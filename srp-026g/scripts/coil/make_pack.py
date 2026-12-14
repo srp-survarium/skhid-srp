@@ -14,8 +14,9 @@ materials 0.26g's own), no config, text or code. It is built as the Rattle was (
 - items_dict row 760 (artefact_coil, category 12, a stack, base cost 0, as Spring's 74 and the
   Rattle's 759);
 - gameplay/items/artefacts/artefact_coil.options, which exe patch 59 (the Coil: Rattle's object with
-  its own vtable) and 109 (what its press does) read: 0.26g's Spring's config with the Coil's values
-  (CONFIG below): type 13, no passive, its active's duration and reach (data/active/radius),
+  its own vtable) and 109 (its Interference, what its press does) read: 0.26g's Spring's config with
+  the Coil's values (CONFIG below): type 13, its passive's reach and share (data/passive/radius,
+  interference: @2), its active's duration and reach (data/active/radius),
   cooldown 60 s, amount -1 (never used up), weight 0.2 (the Rattle's), 0.26g's lobby cell [18, 1]
   (the crystal coil no 0.26g item uses; the hud's quick slot cell 0), its model
   item/artefacts/artefact_coil as 0.26g ships it, its effect artefact_coil (made here);
@@ -43,7 +44,7 @@ rattle = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rattle)
 
 PACK_ID = 'coil'
-VERSION = '1'
+VERSION = '2'
 DICT_ID = 760
 KIND = 'coil'
 CONFIG = 'gameplay/items/artefacts/artefact_coil.options'
@@ -51,6 +52,9 @@ MODEL = 'item/artefacts/artefact_coil'
 # The owner's (2026-12-14): every artefact within 10 m, passive and active. Proposed (coil.md): 10 s
 # (the Rattle's), cooldown 60 s (Onyx's).
 ACTIVE = {'duration': 10, 'radius': 10}
+# The owner's Interference (2026-12-14, @2: "other players' artefacts within 10 m of you work at 90%,
+# every single new coil stacks those 10%"): the share of power each carried copy takes, its reach.
+PASSIVE = {'radius': 10, 'interference': 0.1}
 COOLDOWN_SEC = 60
 WEIGHT = 0.2
 ICON = [18, 1]
@@ -75,7 +79,7 @@ def coil_config(spring):
     data['effect'] = EFFECT
     data['pickup_hint'] = 'st_coil_pickup_hint'
     data['activation_hint'] = 'st_coil_activation_hint'
-    data['passive'] = {}
+    data['passive'] = {key: bcw.loads(bcw.dump({'v': value}))['v'] for key, value in PASSIVE.items()}
     data['active'] = dict(ACTIVE)
     if set(config) != set(spring) or set(data) != set(spring['data']):
         sys.exit('the Coil\'s config has not the sections and keys of 0.26g\'s Spring')
@@ -99,7 +103,7 @@ def main():
 
     spring = bcw.loads(stock.read('gameplay/items/artefacts/artefact_spring.options'))
     files[CONFIG] = bcw.dump(coil_config(spring))
-    log.append(f'{CONFIG}: 0.26g\'s Spring\'s keys, type 13, no passive, active {ACTIVE}, cooldown_sec '
+    log.append(f'{CONFIG}: 0.26g\'s Spring\'s keys, type 13, passive {PASSIVE}, active {ACTIVE}, cooldown_sec '
                f'{COOLDOWN_SEC}, amount -1, weight {WEIGHT}, icon {ICON}, model {MODEL}, effect {EFFECT} (made below)')
     settings = bcw.loads(stock.read(f'models/{MODEL}.model/settings'))
     materials = {s['material_name'] for s in settings['material_settings'].values()}
@@ -120,8 +124,9 @@ def write_pack(out, files, log):
         'id': PACK_ID,
         'version': VERSION,
         'target_build': '0.26g',
-        'description': 'the Coil (items_dict 760; 0.26g\'s unused model artefact_coil): its config (no passive; '
-                       'its press disables every artefact within its reach, exe patches 59 and 109), its active\'s '
+        'description': 'the Coil (items_dict 760; 0.26g\'s unused model artefact_coil): its config (carried, other '
+                       'players\' artefacts near it weakened; its press disables every artefact within its reach, exe '
+                       'patches 59 and 109), its active\'s '
                        'glow (Lifebone\'s effect and particle in a harsh violet, with the first-person twin and the '
                        'worn tiers every kind\'s glow has)',
         'operations': operations,

@@ -215,6 +215,68 @@ pub fn disabling_ms(active_ms: u32, power: f32) -> u32 {
     (active_ms as f32 * power) as u32
 }
 
+/// Whom a carrier's Coils weaken (its Interference; the owner, 2026-12-14: "and coil II makes it so
+/// weaker part is only applied to enemies, not teammates"): every other player, or with Coil II its
+/// enemies alone (in Free for All everyone is an enemy). Coil II is not in the game yet: every
+/// carrier's weaken everyone (`vostok::artefact_skills::interference`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weakens {
+    Everyone,
+    Enemies,
+}
+
+impl Weakens {
+    /// Whether a carrier's Coils weaken a player who is (or is not) its teammate.
+    pub fn reaches(self, teammate: bool) -> bool {
+        match self {
+            Self::Everyone => true,
+            Self::Enemies => !teammate,
+        }
+    }
+}
+
+/// The Coil's Interference (the owner, 2026-12-14: "other players' artefacts within 10 m of you
+/// work at 90%, every single new coil stacks those 10%"; "this should work from the same logic we
+/// already have for making artifacts weaker"): the share of power the Coils other players carry
+/// near a player take off every artefact of its, each copy its config's share (0.1) times its own
+/// wear power, at most [`Room::MOST`] copies in all (a carrier's first 4); what the player's copies
+/// keep scales their wear power, the one factor of every effect (`vostok::artefact_skills::power`):
+/// a copy worn to 90 % near one Coil works at 81 %.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Interference {
+    room: Room,
+    cut: f32,
+}
+
+impl Interference {
+    pub fn new() -> Self {
+        Self { room: Room::after(0), cut: 0.0 }
+    }
+
+    /// Whether one more Coil would count.
+    pub fn open(&self) -> bool {
+        self.room.open()
+    }
+
+    /// A carried Coil's share (its config's share at its wear power), if there is room for it.
+    pub fn offer(&mut self, share: f32) {
+        if self.room.take() {
+            self.cut += share;
+        }
+    }
+
+    /// The share of their power the player's copies keep.
+    pub fn kept(self) -> f32 {
+        (1.0 - self.cut).clamp(0.0, 1.0)
+    }
+}
+
+impl Default for Interference {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// The disabling a player's hud was last told of: the Coil (its registry id) and its activation's
 /// time; a new activation that reaches it is told again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -977,6 +1039,29 @@ mod tests {
     }
 
     #[test]
+    fn interference_takes_10_percent_a_coil_at_most_four_scaled_by_each_one_s_wear() {
+        let kept = |shares: &[f32]| {
+            let mut taken = Interference::new();
+            for &share in shares {
+                taken.offer(share);
+            }
+            taken.kept()
+        };
+        let worn = |uses: u16| 0.1 * ArtefactWear::new(uses).power(WearRate::Standard);
+        assert_eq!(kept(&[]), 1.0);
+        assert!((kept(&[0.1]) - 0.9).abs() < 1e-6 && (kept(&[0.1, 0.1]) - 0.8).abs() < 1e-6);
+        assert!((kept(&[0.1, 0.1, 0.1]) - 0.7).abs() < 1e-6);
+        // At most 4 count, whoever carries them: a fifth takes nothing.
+        assert!((kept(&[0.1; 5]) - 0.6).abs() < 1e-6 && (kept(&[0.1; 8]) - 0.6).abs() < 1e-6);
+        // A worn Coil's share is its power's share of 10 %: two uses, 6.4 %.
+        assert!((kept(&[worn(2)]) - 0.936).abs() < 1e-6);
+        // Never below none, whatever the config says.
+        assert_eq!(kept(&[0.5, 0.5, 0.5]), 0.0);
+        // It scales the wear power: a copy at 90 % near one Coil works at 81 %.
+        assert!((0.9 * kept(&[0.1]) - 0.81).abs() < 1e-6);
+    }
+
+    #[test]
     fn a_hud_is_told_of_each_disabling_once() {
         let first = Disabling { coil: Told::Coil { id: 100, since: 5_000 }, left_ms: 9_950 };
         assert_eq!(owed(Told::Nothing, Some(first)), Some(first));
@@ -990,6 +1075,12 @@ mod tests {
         assert_eq!(owed(first.coil, Some(other)), Some(other));
         // A disabling at its end is nothing to tell.
         assert_eq!(owed(Told::Nothing, Some(Disabling { left_ms: 0, ..first })), None);
+    }
+
+    #[test]
+    fn coil_ii_s_interference_weakens_enemies_alone() {
+        assert!(Weakens::Everyone.reaches(true) && Weakens::Everyone.reaches(false));
+        assert!(!Weakens::Enemies.reaches(true) && Weakens::Enemies.reaches(false));
     }
 
     #[test]

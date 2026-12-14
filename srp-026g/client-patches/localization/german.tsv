@@ -278,7 +278,7 @@ st_artcontainer_time_corr_perc_name	Zeit zum Sammeln der Artefakte
 st_artefact_activated_message	Artefakt ist aktiviert
 st_artefact_booster_description	Die zweite Version des Gerätes, das von Enthusiasten für die Extraktion der Artefakte erfunden wurde. Dank  dem eingebauten Löscher der  anomalen Aktivität des Artefaktes lässt sie, den Prozess der Extraktion beschleunigen.
 st_artefact_booster_name	Artefakten-Master
-st_artefact_coil_description	Schaltet die Artefakte aller anderen Spieler im Umkreis von {data/active/radius} m für {data/active/duration} s ab: keine passiven Effekte, keine Aktivierung.
+st_artefact_coil_description	Getragen: Die Artefakte anderer Spieler im Umkreis von {data/passive/radius} m verlieren je Spule {data/passive/interference %}% ihrer Stärke. Aktiviert: schaltet alle Artefakte im Umkreis von {data/active/radius} m, auch deine, für {data/active/duration} s ab: keine passiven Effekte, keine Aktivierung.
 st_artefact_coil_name	Spule
 st_artefact_hunt_draw	Unentschieden. Die Zeit ist um
 st_artefact_hunt_enemy_delivered	Das gegnerische Team hat das Artefakt abgeliefert
@@ -2370,9 +2370,9 @@ st_clan_window_close_message_commander	Sind Sie sicher, dass Sie die Mannschaft 
 st_clan_window_label	Klan Registrierung
 st_clear	Clear
 st_close	Schließen
-st_coil_activation_hint	Spule aktiviert! Die Artefakte aller anderen Spieler im Umkreis von {data/active/radius} m sind abgeschaltet.
+st_coil_activation_hint	Spule aktiviert! Alle Artefakte im Umkreis von {data/active/radius} m, auch deine, sind abgeschaltet.
 st_coil_disabled_message	Deine Artefakte sind für %s s abgeschaltet.
-st_coil_pickup_hint	Artefakt Spule. Aktiviere sie, um die Artefakte aller anderen Spieler im Umkreis von {data/active/radius} m abzuschalten.
+st_coil_pickup_hint	Artefakt Spule. Die Artefakte anderer Spieler im Umkreis von {data/passive/radius} m verlieren für jede deiner Spulen {data/passive/interference %}% ihrer Stärke.
 st_collect_statistics_option	Die Gebühr der Statistik zu erlauben
 st_colt_m1911_description	Amerikanische Pistole, Munition: .45 ACP. Sieben Jahrzehnte lang die Dienstpistole der US-Armee.
 st_colt_m1911_name	Colt M1911

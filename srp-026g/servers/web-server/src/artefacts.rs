@@ -383,14 +383,17 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
             fired.push((lang.t("Uses"), "1".to_owned()));
             (carried, fired)
         }
-        // No passive; its reach stays, its time is its power's share (exe patch 109's disabling_ms).
-        Effects::Coil { reach, seconds } => {
+        // Carried, its Interference (what it takes off other players' artefacts' power, its power's
+        // share); fired, the disabling. The reaches stay, the share and the time wear (exe patch 109).
+        Effects::Coil { passive_reach, interference, reach, seconds } => {
+            let mut carried = vec![(lang.t("Others' artefact power"), view.percent(-interference * view.power()))];
             let mut fired = Vec::new();
             if view == View::Card {
+                carried.push((lang.t("Interference reach"), metres(lang, *passive_reach)));
                 fired.push((lang.t("Disabling reach"), metres(lang, *reach)));
             }
             fired.push((lang.t("Disabling time"), time(lang, seconds * view.power())));
-            (Vec::new(), fired)
+            (carried, fired)
         }
         // Carried, how much less far its carrier's steps are heard: its quiet steps x its power
         // (exe patch 259, added to the kit's). Active, what a copy takes off a sound: (1 - its
@@ -847,7 +850,7 @@ pub(crate) fn body(lang: Lang) -> String {
         lang.t("Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it."),
         lang.t("Onyx fired together: one reduction, 1 s longer per extra copy."),
         lang.t("Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud."),
-        lang.t("Coil: its activation disables every other player's artefacts within its reach until its active ends."),
+        lang.t("Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends."),
     ];
     let rules: String = rules
         .iter()

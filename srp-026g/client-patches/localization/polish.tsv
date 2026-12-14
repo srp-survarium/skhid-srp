@@ -278,7 +278,7 @@ st_artcontainer_time_corr_perc_name	Czas zbierania artefaktów
 st_artefact_activated_message	Artefakt aktywowany
 st_artefact_booster_description	Druga wersja skonstruowanego przez wykwalifikowanych rzemieślników urządzenia do zbierania artefaktów. Wbudowany tłumik anormalnej aktywności artefaktów pozwala na skrócenie czasu ekstrakcji.
 st_artefact_booster_name	Władca artefaktów
-st_artefact_coil_description	Wyłącza artefakty wszystkich innych graczy w promieniu {data/active/radius} m na {data/active/duration} s: bez efektów pasywnych i bez aktywacji.
+st_artefact_coil_description	Noszona: artefakty innych graczy w promieniu {data/passive/radius} m tracą {data/passive/interference %}% mocy za każdą Cewkę. Aktywowana: wyłącza wszystkie artefakty w promieniu {data/active/radius} m, także twoje, na {data/active/duration} s: bez efektów pasywnych i bez aktywacji.
 st_artefact_coil_name	Cewka
 st_artefact_hunt_draw	Remis. Czas minął
 st_artefact_hunt_enemy_delivered	Drużyna przeciwnika dostarczyła artefakt
@@ -2370,9 +2370,9 @@ st_clan_window_close_message_commander	Czy na pewno chcesz opuścić drużynę?
 st_clan_window_label	Rejestracja klanu
 st_clear	Wyczyść
 st_close	Zamknij
-st_coil_activation_hint	Cewka aktywowana! Artefakty wszystkich innych graczy w promieniu {data/active/radius} m są wyłączone.
+st_coil_activation_hint	Cewka aktywowana! Wszystkie artefakty w promieniu {data/active/radius} m, także twoje, są wyłączone.
 st_coil_disabled_message	Twoje artefakty są wyłączone na %s s.
-st_coil_pickup_hint	Artefakt Cewka. Aktywuj go, aby wyłączyć artefakty wszystkich innych graczy w promieniu {data/active/radius} m.
+st_coil_pickup_hint	Artefakt Cewka. Artefakty innych graczy w promieniu {data/passive/radius} m od ciebie tracą {data/passive/interference %}% mocy za każdą twoją Cewkę.
 st_collect_statistics_option	Zezwól na zbieranie statystyk
 st_colt_m1911_description	Amerykański pistolet, amunicja: .45 ACP. Przez siedem dekad pistolet służbowy armii USA.
 st_colt_m1911_name	Colt M1911

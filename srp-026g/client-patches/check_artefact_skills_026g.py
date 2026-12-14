@@ -1689,27 +1689,42 @@ def registry(m, items):
     g.word(g.core + 0x18944, table + 4 * len(items))
 
 
-def coil(m, player, uses):
+def coil(m, player, uses, state=4):
     """A Coil in `player`'s next container as the cook makes one (coil_construct: Rattle's object
-    with the Coil's vtable, its duration 10000 ms at +364h once its enable_active ran, its reach
-    10 m at +368h), in its active, `uses` uses spent (this activation's among them, 0x31331C); not
-    yet through the activation's hook."""
+    with the Coil's vtable; its reach 10 m at +368h, its Interference's reach 10 m at +36Ch and
+    share 0.1 at +370h; in its active its duration 10000 ms at +364h once its enable_active ran),
+    `uses` uses spent (an activation's among them, 0x31331C); not yet through the activation's
+    hook."""
     g = m.g
-    item = m.artefact(player, None, 4, size=0x400, activate=False, vtable=COIL_VT)
-    g.word(item + 0x364, 10000)
-    g.word(item + 0x368, bits(10.0))
+    item = m.artefact(player, None, state, size=0x400, activate=False, vtable=COIL_VT)
+    g.word(item + 0x364, 10000 if state == 4 else 0)
+    for at, value in ((0x368, 10.0), (0x36C, 10.0), (0x370, 0.1)):
+        g.word(item + at, bits(value))
     g.emu.mem_write(item + 0x286, struct.pack('<H', uses))
     return item
 
 
+def endable(m, item, cooldown_ms):
+    """What artefact_base::end_active (0x313530) reads of a copy: its uses FFFFh (never used up),
+    its item's params (+25Ch, not a stack) and its cooldown (+274h)."""
+    g = m.g
+    g.emu.mem_write(item + 0x27C, struct.pack('<H', 0xFFFF))
+    g.word(item + 0x25C, g.block(0x240))
+    g.word(item + 0x274, cooldown_ms)
+
+
 def check_coil(data):
-    """The Coil (docs/notes/coil.md): its activation (artefact_base::action's hook 0x313333, after
-    its enable_active) takes the places of every other living player within its reach (10 m), and
-    while it is active every artefact of theirs gives nothing (a passive Spring's nodes through the
-    game's getters) and fires nothing (patch 54's press of a ready Spring through the real action
-    0x313300), and each active one of theirs (an Onyx) ends at its next tick (its time left 0); its
-    time is its power's share (two uses: 80 %); the activator's own artefacts and a player past the
-    reach keep theirs; once it ends theirs give again."""
+    """The Coil (docs/notes/coil.md). Its activation (artefact_base::action's hook 0x313333, after its
+    enable_active) takes the places of every living player within its reach (10 m), its holder's
+    too, and while it is active every artefact of theirs gives nothing (a passive Spring's nodes
+    through the game's getters) and fires nothing (patch 54's press of a ready Spring through the
+    real action 0x313300); an active one (an Onyx) ends at once through the game's end_active and
+    its cooldown starts when the disabling ends (60000 + 8000 ms), a cooling one keeps its cooldown;
+    its time is its power's share (two uses: 80 %); a player past the reach keeps its artefacts;
+    once it ends they give and fire again. Its Interference (carried): another player's Spring
+    within 10 m of a carrier works at 90 % for one Coil, 80 % for two, the share a worn Coil's power's
+    (two uses: 6.4 %), times a worn Spring's own (80 % x 90 % = 72 %); 10.5 m away, or the carrier's
+    own, at its own power."""
     near, far = (3.0, 0.0, 0.0), (0.0, 0.0, 10.5)
     passive = 1 + SPRING_PASSIVE[4]
     m = Match(data)
@@ -1717,23 +1732,43 @@ def check_coil(data):
     spring = m.spring(PLAYER, 3)
     stone = onyx(m, PLAYER, 4)
     g.word(stone + 0xF14, 3000)
+    endable(m, stone, 60000)
+    cooling = onyx(m, PLAYER, 3)
+    g.word(cooling + 0x28C, 5000)
     activator = m.player(1, 1, near)
-    stack = m.spring(activator, 3)
     c = coil(m, activator, uses=2)
-    registry(m, [spring, stone, stack, c])
-    close(m.getter(4), passive)
+    registry(m, [spring, stone, cooling, c])
+    # Before the press its holder's Coil weakens PLAYER (its Interference, worn twice: 6.4 %).
+    weak = 1 + SPRING_PASSIVE[4] * (1 - 0.1 * 0.64)
+    close(m.getter(4), weak)
     m.activate(c, time=20000)
     close(m.getter(4), 1.0)
-    assert g.read(c + 0x364) == 8000, g.read(c + 0x364)
-    assert g.read(stone + 0xF14) == 0 and g.read(stone + 0x280) == 4, (g.read(stone + 0xF14), g.read(stone + 0x280))
+    assert g.read(c + 0x364) == 8000 and g.read(c + 0x280) == 4, g.read(c + 0x364)
+    assert g.read(stone + 0x280) == 3 and g.read(stone + 0x28C) == 60000 + 8000, (g.read(stone + 0x280), g.read(stone + 0x28C))
+    assert g.read(cooling + 0x280) == 3 and g.read(cooling + 0x28C) == 5000, g.read(cooling + 0x28C)
     uses = g.read(spring + 0x286) & 0xFFFF
     g.call(ACTION, (1, 21000), ecx=spring)
     assert g.read(spring + 0x280) == 3 and g.read(spring + 0x286) & 0xFFFF == uses, (g.read(spring + 0x280),)
-    # The Coil's active over: its places give again.
     g.word(c + 0x280, 3)
-    close(m.getter(4), passive)
+    close(m.getter(4), weak)
     g.call(ACTION, (1, 22000), ecx=spring)
     assert g.read(spring + 0x280) == 4, g.read(spring + 0x280)
+    # Its holder's own too: PLAYER fires it; its Spring gives nothing, its active Onyx ends with its
+    # cooldown after the disabling, its key fires nothing; the Coil itself goes on.
+    m = Match(data)
+    g = m.g
+    spring = m.spring(PLAYER, 3)
+    stone = onyx(m, PLAYER, 4)
+    g.word(stone + 0xF14, 3000)
+    endable(m, stone, 60000)
+    c = coil(m, PLAYER, uses=1)
+    registry(m, [spring, stone, c])
+    m.activate(c, time=20000)
+    close(m.getter(4), 1.0)
+    assert g.read(c + 0x280) == 4 and g.read(c + 0x364) == 10000, (g.read(c + 0x280), g.read(c + 0x364))
+    assert g.read(stone + 0x280) == 3 and g.read(stone + 0x28C) == 70000, g.read(stone + 0x28C)
+    g.call(ACTION, (1, 21000), ecx=stone)
+    assert g.read(stone + 0x280) == 3, g.read(stone + 0x280)
     # A player past the reach (10.5 m) keeps its artefacts.
     m = Match(data)
     spring = m.spring(PLAYER, 3)
@@ -1742,19 +1777,44 @@ def check_coil(data):
     registry(m, [spring, c])
     m.activate(c, time=20000)
     close(m.getter(4), passive)
-    assert m.g.read(c + 0x364) == 10000, m.g.read(c + 0x364)
-    # The activator's own: PLAYER fires it, its own Spring gives as before.
+    # Interference: Coils another player carries (their passive), 9.5 m and 10.5 m away.
+    def weakened(at, coils, uses=0, own_uses=0, mine=False):
+        m = Match(data)
+        spring = m.spring(PLAYER, 3)
+        m.g.emu.mem_write(spring + 0x286, struct.pack('<H', own_uses))
+        carrier = PLAYER if mine else m.player(1, 1, at)
+        items = [spring] + [coil(m, carrier, uses, state=3) for _ in range(coils)]
+        registry(m, items)
+        return m.getter(4)
+    close(weakened((9.5, 0.0, 0.0), 1), 1 + SPRING_PASSIVE[4] * 0.9)
+    close(weakened((0.0, 9.5, 0.0), 2), 1 + SPRING_PASSIVE[4] * 0.8)
+    close(weakened((0.0, 0.0, 9.5), 5), 1 + SPRING_PASSIVE[4] * 0.6)
+    close(weakened((10.5, 0.0, 0.0), 1), passive)
+    close(weakened(None, 2, mine=True), passive)
+    close(weakened((9.5, 0.0, 0.0), 1, uses=2), 1 + SPRING_PASSIVE[4] * (1 - 0.1 * 0.64))
+    close(weakened((9.5, 0.0, 0.0), 1, own_uses=1), 1 + SPRING_PASSIVE[4] * 0.8 * 0.9)
+    # Coils never weaken a Coil (the owner: "passive coil never weakens coil"): two carriers 5 m
+    # apart; PLAYER's Spring at 90 % (the other's Coil), PLAYER's own Coil at its own power, its press
+    # lasting its whole 10000 ms.
     m = Match(data)
+    g = m.g
     spring = m.spring(PLAYER, 3)
-    m.player(1, 0, near)
-    c = coil(m, PLAYER, uses=1)
-    registry(m, [spring, c])
-    m.activate(c, time=20000)
-    close(m.getter(4), passive)
-    print("Coil: its activation disables every artefact of the other players within 10 m to its active's end "
-          "(their Spring's nodes left out of the game's getters, a press of theirs fires nothing, their active Onyx "
-          "ended at its next tick), for its power's share of its time (two uses: 8000 ms); the activator's own "
-          "and a player at 10.5 m keep theirs; at its end they give and fire again: PASS")
+    mine = coil(m, PLAYER, uses=1)
+    other = coil(m, m.player(1, 1, (5.0, 0.0, 0.0)), uses=0, state=3)
+    registry(m, [spring, mine, other])
+    g.word(mine + 0x280, 3)
+    close(m.getter(4), 1 + SPRING_PASSIVE[4] * 0.9)
+    g.word(mine + 0x280, 4)
+    m.activate(mine, time=20000)
+    assert g.read(mine + 0x364) == 10000, g.read(mine + 0x364)
+    print("Coil: its activation disables every artefact within 10 m, its holder's too, to its active's end (a "
+          "Spring's nodes left out of the game's getters, a press fires nothing; an active Onyx ended by the game's "
+          "end_active with its cooldown starting when the disabling ends, a cooling one's cooldown going on; the Coil "
+          "itself goes on), for its power's share of its time (two uses: 8000 ms); a player at 10.5 m keeps its own; "
+          "at its end they give and fire again. Its Interference: another player's Spring within 10 m of a carrier at "
+          "90 % for one Coil, 80 % for two, 60 % for five (four count), 93.6 % for a Coil worn twice, 72 % for a Spring "
+          "worn once; 10.5 m away or the carrier's own at its own power; a Coil never weakened by another (two carriers "
+          "5 m apart: the press's whole 10000 ms, their Springs at 90 %): PASS")
 
 
 def main():

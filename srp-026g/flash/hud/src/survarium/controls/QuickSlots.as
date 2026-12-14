@@ -30,8 +30,7 @@ package survarium.controls
       // This owner combines native inventory descriptions with native effect
       // snapshots. Neither callback can erase the other's presentation state.
       // Phases: 0 none, 1 waiting (the use time), 2 active, 3 stopped by a
-      // bullet (patch 84; the hook sends it for a second of game time), or an
-      // artefact a Coil disables (patch 109, for as long as it does), 4 an
+      // bullet (patch 84; the hook sends it for a second of game time), 4 an
       // oxygen tank whose Oxygen Rush runs (patch 180: its native countdown
       // in a light blue with a blue glow (Colors.SPEED_BOOST), the rest of the
       // slot as the game gives it).
@@ -42,6 +41,9 @@ package survarium.controls
       public static const ACTIVITY_WEAR:uint = 5;
       // A worn copy whose holder carries the Artifact-master: 90% kept per use, not 80%.
       public static const ACTIVITY_WEAR_MASTER:uint = 6;
+      // An artefact a Coil disables (patch 109, as long as it does): its grey icon, its own
+      // cooldown's sweep as the game gives it.
+      public static const ACTIVITY_DISABLED:uint = 7;
       // A use is paid for at the press, but its drop (old -> new power) waits for the copy's
       // cooldown: until then the slot keeps the power it fires with, then shows the switch.
       public static const WEAR_SWITCH_MS:int = 1200;
@@ -121,10 +123,11 @@ package survarium.controls
             result.activityPhase = activity.phase;
             result.activitySeconds = 0;
          }
-         else if(activity && activity.phase == ACTIVITY_INTERRUPTED && nativeSlot.is_artefact)
+         else if(activity && activity.phase == ACTIVITY_DISABLED && nativeSlot.is_artefact)
          {
-            // An artefact a Coil disables (exe patch 109; docs/notes/coil.md): its icon red, the
-            // rest of the slot as the game gives it, while the hook says so.
+            // An artefact a Coil disables (exe patch 109; docs/notes/coil.md): greyed out (the
+            // slot's object takes its grey icon, create_object), the rest of the slot as the game
+            // gives it, while the hook says so.
             result.activityPhase = activity.phase;
             result.activitySeconds = 0;
          }
@@ -337,6 +340,7 @@ package survarium.controls
                   dictId:currentItemDescr.dictId,
                   name:currentItemDescr.name,
                   icon:icon,
+                  coloredIcon:icon,
                   grayIcon:grayIcon,
                   icon_id:currentItemDescr.icon,
                   count:currentItemDescr.count,
@@ -364,16 +368,19 @@ package survarium.controls
          value.icon = iconId;
          var isSame:Boolean = current_value && value.icon == current_value.icon_id;
          var iconIndex:int = this.hudIcons.indexOf(value.icon);
-         var icon:Icon = isSame ? current_value.icon : this._iconContainer.getIcon(iconIndex);
+         var icon:Icon = isSame ? current_value.coloredIcon : this._iconContainer.getIcon(iconIndex);
          var grayIcon:Icon = null;
          if(this._grayBitmaps[iconIndex])
          {
             grayIcon = isSame ? current_value.grayIcon : (this._grayBitmaps[iconIndex] as Icon).clone();
          }
+         // An artefact a Coil disables shows its grey icon (ACTIVITY_DISABLED, presentation).
+         var disabled:Boolean = value.activityPhase == ACTIVITY_DISABLED && grayIcon != null;
          return {
             id:value.id,
             slot_id:value.slot_id,
-            icon:icon,
+            icon:disabled ? grayIcon : icon,
+            coloredIcon:icon,
             grayIcon:grayIcon,
             icon_id:value.icon,
             count:value.count,

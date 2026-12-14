@@ -927,9 +927,11 @@ Uses	Použití
 Step distance	Dosah kroků
 Step volume	Hlasitost kroků
 Shot volume	Hlasitost výstřelů
+Others' artefact power	Síla cizích artefaktů
+Interference reach	Dosah rušení
 Disabling reach	Dosah vypnutí
 Disabling time	Doba vypnutí
-Coil: its activation disables every other player's artefacts within its reach until its active ends.	Cívka: její aktivace vypne artefakty všech ostatních hráčů v dosahu až do konce jejího účinku.
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Cívka: když ji někdo nese, artefakty ostatních hráčů poblíž jsou slabší; její aktivace vypne všechny artefakty v dosahu, i nositelovy, až do konce jejího účinku.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} plné síly za sekundu, z nuly na plnou za {time}.
 Back to full ({item})	Na plnou ({item})
 every {time}	každých {time}

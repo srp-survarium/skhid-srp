@@ -221,8 +221,9 @@ impl<'t> Inventory<'t> {
         container.or_else(|| (slot < u32::from(SLOTS)).then(|| QuickPlace::Slot(unsafe { self.this.slots().at(slot as usize) })))
     }
 
-    /// Whether quick slot `slot` is an artefact container holding an artefact a Coil disables
-    /// (its holder's, `artefact_skills::disabled`): the hud shows it red.
+    /// Whether quick slot `slot` is an artefact container holding an artefact a Coil disables (its
+    /// holder's, `artefact_skills::disabled`: it gives nothing, its key does nothing): the hud shows
+    /// it grey.
     pub(super) fn slot_disabled(&self, slot: u32) -> bool {
         let held = match self.place_of_slot(slot) {
             Some(QuickPlace::Container(index)) => self.item_in(index).is_some(),

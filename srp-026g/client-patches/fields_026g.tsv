@@ -1127,6 +1127,8 @@ survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as patch 59's Rattle ob
 skhid::rattle	passive_quiet	0x368	f32	a Rattle's data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
 skhid::rattle	active_left	0x364	u32	its active's milliseconds (left_ms): rt_enable_active writes trunc(the config's duration x modifier 39), rt_tick_impl takes dt off it, the active ends at 0; set when artefact_base::action's activation hook (0x313333) runs
 skhid::rattle	reach	0x368	f32	a Coil's data/active/radius, metres (coil_construct); a Rattle has its passive_quiet there
+skhid::rattle	passive_reach	0x36C	f32	a Coil's data/passive/radius, metres its Interference weakens other players' artefacts within (coil_construct); a Rattle has its active steps factor there
+skhid::rattle	interference	0x370	f32	a Coil's data/passive/interference, the share of power a copy at full power takes off those artefacts (coil_construct); a Rattle has its active shots factor there
 skhid::rattle	size	0x378	size	rattle_026g.c's struct rattle: Rattle's object and the Rattle's or the Coil's fields; the cook's size for type 8 (patch 59's RATTLE_SIZES) and 13 (vostok::coil)
 survarium::skill_spring	first_node	0x340	obj<survarium::modifier_node>	its config's five native nodes (the loader 0x33ACF0, ESI = +340h): +340h and +350h the passive's (movement 4; aim 49, patch 54's), +360h, +370h, +380h the active's (4, 3, 19)
 survarium::skill_spring	added_node	0x3B8	obj<survarium::modifier_node>	patch 54's four nodes (artefacts_026g.asm): +3B8h and +3C8h the active's (aim 49, stopping 42), +3D8h the passive's reload (13), +3E8h the active's reload (13)

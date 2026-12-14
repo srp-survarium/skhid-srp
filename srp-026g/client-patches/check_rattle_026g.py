@@ -66,7 +66,7 @@ STATE = SYMBOLS["rt_g"]
 PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-7")
 # struct rattle (rattle_026g.c's _Static_asserts)
 R_DURATION, R_LEFT, R_PASSIVE_QUIET, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
-R_REACH = 0x368                                   # a Coil's reach in place of the Rattle's passive quiet
+R_REACH, R_PASSIVE_REACH, R_INTERFERENCE = 0x368, 0x36C, 0x370   # a Coil's, in place of the Rattle's three factors
 STATE_AT, COOLDOWN, ACTIVATED = 0x280, 0x28C, 0x2A0
 QUIET = 0x3A                                       # a proxy's quiet (u16)
 # the pack's numbers: carried, its quiet steps (patch 259: heard 15 % less far; its step volume
@@ -106,7 +106,7 @@ def coil_options():
                    "particle_on_spawn": "fx/artifacts/emergence_spring",
                    "sound_on_spawn": [257, "artefacts/artefact_appear_default"]},
         "data": {"activation_hint": "st_coil_activation_hint", "pickup_hint": "st_coil_pickup_hint",
-                 "active": {"duration": 10, "radius": 10}, "passive": {},
+                 "active": {"duration": 10, "radius": 10}, "passive": {"radius": 10, "interference": f32(0.1)},
                  "amount": -1, "cooldown_sec": 60, "effect": "artefact_coil", "spawn_sec": 1, "type": 13}}
 
 
@@ -909,10 +909,11 @@ def main():
     coil, made, cleanup = make(r, coil_game)
     check("type 13: the cook's size the Rattle's object's (378h), and construct Rattle's object (its drawable's "
           "vtable 0xA061B8) under the Coil's vtable (not the Rattle's), its config's duration (10000 ms), reach "
-          "(10 m) and cooldown (60000 ms); ret 4 and 10h",
+          "(10 m), Interference reach (10 m) and share (0.1), and cooldown (60000 ms); ret 4 and 10h",
           size == R_SIZE and made == coil and cleanup == 0x10 and r.read(coil) == coil_vt
           and coil_vt != SYMBOLS["rt_vtable"] + 4 and r.read(coil + 0x340) == 0xA061B8
           and r.read(coil + R_DURATION) == 10000 and r.readf(coil + R_REACH) == 10.0
+          and r.readf(coil + R_PASSIVE_REACH) == 10.0 and r.readf(coil + R_INTERFERENCE) == f32(0.1)
           and r.read(coil + 0x274) == 60000 and r.read(coil + R_LEFT) == 0,
           f"size {size:#x}, vtable {r.read(coil):#x}, duration {r.read(coil + R_DURATION)}, "
           f"reach {r.readf(coil + R_REACH)}")
@@ -974,7 +975,7 @@ def main():
     check("driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
           "active's end (amount -1: never used up)",
           len(called_from("rt_disable_active", 0x313530, 0x313600)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
-    coil_pack = os.path.join(args.pack, "..", "coil-1", "files", "gameplay", "items", "artefacts", "artefact_coil.options")
+    coil_pack = os.path.join(args.pack, "..", "coil-2", "files", "gameplay", "items", "artefacts", "artefact_coil.options")
     if os.path.isfile(coil_pack):
         check("the coil pack's artefact_coil.options is the config these cases ran on, value for value",
               bcw.loads(open(coil_pack, "rb").read()) == bcw.loads(bcw.dump(coil_options())))

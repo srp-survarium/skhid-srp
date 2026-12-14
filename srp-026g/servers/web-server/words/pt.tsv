@@ -927,9 +927,11 @@ Uses	Usos
 Step distance	Alcance dos passos
 Step volume	Volume dos passos
 Shot volume	Volume dos tiros
+Others' artefact power	Poder dos artefatos alheios
+Interference reach	Alcance da interferência
 Disabling reach	Alcance da desativação
 Disabling time	Tempo de desativação
-Coil: its activation disables every other player's artefacts within its reach until its active ends.	Bobina: sua ativação desativa os artefatos de todos os outros jogadores ao alcance até o fim do seu efeito.
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Bobina: carregada, os artefatos de outros jogadores por perto ficam mais fracos; sua ativação desativa todos os artefatos ao alcance, inclusive os de quem a carrega, até o fim do seu efeito.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} da força total por segundo, de zero ao total em {time}.
 Back to full ({item})	Até o total ({item})
 every {time}	a cada {time}

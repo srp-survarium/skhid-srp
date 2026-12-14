@@ -73,12 +73,13 @@ impl Observed {
 pub enum Shown {
     Inactive,
     InUse(Course),
-    /// A bullet stopped it (patch 84), or a Coil disables its artefact (patch 109): the slot's
-    /// icon red.
+    /// A bullet stopped it (patch 84): the slot's icon red.
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
     Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    /// An artefact a Coil disables (patch 109; docs/notes/coil.md): the slot's icon grey.
+    Disabled,
 }
 
 /// A copy's shown power in millionths of full (the movie's unit): a restoring copy's climbs between
@@ -100,6 +101,7 @@ impl Shown {
             Self::InUse(Course::Active { remaining, duration }) => [2, remaining.0, duration.0],
             Self::Interrupted => [3, 0, 0],
             Self::Boosted => [4, 0, 0],
+            Self::Disabled => [7, 0, 0],
             // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
             Self::Artefact { id, wear, rate, .. } => {
                 let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };

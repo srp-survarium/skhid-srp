@@ -106,13 +106,18 @@ struct rattle {
             float active_steps;    /* +36Ch data/active/steps_sound_volume_3rd_person */
             float active_shots;    /* +370h data/active/shots_sound_volume_3rd_person */
         };
-        float reach;               /* +368h a Coil's (coil_vtable): data/active/radius, metres */
+        struct {                   /* a Coil's (coil_vtable) */
+            float reach;           /* +368h data/active/radius: metres its press disables within */
+            float passive_reach;   /* +36Ch data/passive/radius: metres its Interference weakens within */
+            float interference;    /* +370h data/passive/interference: the share of power a copy at full power takes */
+        };
     };
     u32 pad;
 };
 _Static_assert(__builtin_offsetof(struct rattle, duration_ms) == RATTLE_SIZE, "after Rattle's object");
 _Static_assert(sizeof(struct rattle) == 0x378, "rattle");
-_Static_assert(__builtin_offsetof(struct rattle, reach) == 0x368, "fields_026g.tsv's skhid::rattle reach");
+_Static_assert(__builtin_offsetof(struct rattle, reach) == 0x368 && __builtin_offsetof(struct rattle, passive_reach) == 0x36C
+               && __builtin_offsetof(struct rattle, interference) == 0x370, "fields_026g.tsv's skhid::rattle Coil fields");
 
 /* the steps' quiet while on_player_sound_event or on_landing runs (the
  * point proxy's hook in 0x657C0 reads it; rattle_026g.asm) */
@@ -264,14 +269,18 @@ STDCALL struct rattle *rt_construct(struct rattle *r, const cfg *root) {
 
 /* The cook's construct for type 13 (patch 59's Rust, vostok::coil): Rattle's
  * constructor, then the Coil's vtable and numbers, every one in its config
- * (pack coil): the active's duration and its reach, data/active/radius. */
+ * (pack coil): the active's duration and its reach, data/active/radius; its
+ * Interference's reach and share, data/passive/radius and interference. */
 void *coil_construct(void *effect, const struct engine_cfg *root, void *memory, void *scene) {
     struct rattle *r = engine_rattle_construct(effect, root, memory, scene);
     memset((u8 *)r + RATTLE_SIZE, 0, sizeof *r - RATTLE_SIZE);
     AT(r, 0, const u32 *) = coil_vtable + 1;
-    const cfg *active = child(child((const cfg *)root, "data"), "active");
+    const cfg *data = child((const cfg *)root, "data");
+    const cfg *passive = child(data, "passive"), *active = child(data, "active");
     r->duration_ms = (u32)(number(child(active, "duration")) * 1000.0f + 0.5f);
     r->reach = number(child(active, "radius"));
+    r->passive_reach = number(child(passive, "radius"));
+    r->interference = number(child(passive, "interference"));
     return r;
 }
 
