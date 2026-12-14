@@ -423,7 +423,7 @@ fn animation_validate_rejects_a_channel_index() {
     w.put(0, 1).put(0, 1); // flag track
     // Node record (0x3A8F40) up to its first channel pick.
     w.put(0, 4).put(0, 1).put(0, 1); // the record head, M = 1
-    w.put(0, 10).put(0, 1); // the one M entry
+    w.put(0, CLIP_ID_BITS).put(0, 1); // the one interval: its clip id, which of its intervals
     w.put(0, 1); // before the first pick
     assert_eq!(animation_validate(w.bytes()), Err(AnimFault::ChannelIndex));
 }
@@ -439,7 +439,7 @@ fn animation_validate_rejects_runaway_recursion() {
     w.put(0, 1).put(0, 1);
     // Node record, M = 1, then the fixed fields and exprs = 1.
     w.put(0, 4).put(0, 1).put(0, 1);
-    w.put(0, 10).put(0, 1);
+    w.put(0, CLIP_ID_BITS).put(0, 1);
     w.put(0, 1);
     for width in [1, 5, 2, 1, 3, 3, 2, 1, 1] {
         w.put(0, width);
@@ -449,6 +449,45 @@ fn animation_validate_rejects_runaway_recursion() {
         w.put(2, 2); // op 2: two children, forever -- past the node cap
     }
     assert_eq!(animation_validate(w.bytes()), Err(AnimFault::Recursion));
+}
+
+/// A tree of one node, one channel and no operand whose intervals are
+/// `intervals` (each a clip id and the bits it is written in), behind its
+/// exact length, and the tables it pops: the duration time, the node's two
+/// base floats and the matrix's 12.
+fn one_node_tree(intervals: &[(u32, usize)]) -> Vec<u8> {
+    let mut tree = BitW::new();
+    tree.put(1, 6).put(0, 1).put(0b0001, 4); // one node, one matrix, one channel
+    tree.put(0, 4); // its base bits
+    tree.put(0, 6).put(0, 2); // no animation event, no weight event
+    tree.put(0, 4).put(0, 1).put(intervals.len() as u32 - 1, 1); // the record's head, M - 1
+    for (interval, &(id, bits)) in intervals.iter().enumerate() {
+        tree.put(id, bits).put(interval as u32, 1); // its clip id, which of the clip's intervals
+    }
+    tree.put(0, 1); // the list's flag (the picks read no bits)
+    for width in [1, 5, 2, 1, 3, 3, 2, 1, 1] {
+        tree.put(0, width);
+    }
+    tree.put(0, 2); // no operand
+    let mut w = BitW::new();
+    w.put(tree.at as u32, 16);
+    for i in 0..tree.at {
+        w.put(u32::from(tree.bytes[i / 8] >> (7 - i % 8) & 1), 1);
+    }
+    w.put(1, 10).put(0, 1).put(0, 32); // times: count 1, the duration time
+    w.put(0, 1).put(14, 10); // floats: not indexed, 14 of them
+    for _ in 0..14 {
+        w.put(0, 32);
+    }
+    w.bytes
+}
+
+#[test]
+fn a_clip_id_takes_eleven_bits() {
+    // Ids past 10 bits, a match's registry of over 1,024 pairs: what patch 392 writes.
+    assert_eq!(animation_validate(&one_node_tree(&[(1500, CLIP_ID_BITS), (2047, CLIP_ID_BITS)])), Ok(()));
+    // A game without it wrote each id in 10: the walk of 11-bit ids ends past its tree.
+    assert_eq!(animation_validate(&one_node_tree(&[(476, 10), (1023, 10)])), Err(AnimFault::TreeLength));
 }
 
 #[test]

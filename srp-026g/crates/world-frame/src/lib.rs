@@ -485,6 +485,20 @@ fn width(count: u32) -> usize {
     (u32::BITS.saturating_sub(count.leading_zeros())).max(1) as usize
 }
 
+/// The bits of a clip's id in the tree part: an animation interval's
+/// (`animation_interval` +8), written by `n_ary_tree_serializer::visit`
+/// (0x3968C0) and read by `anim_read_node_record` (0x3A8F40). The id is the
+/// clip pair's rank among the pairs the match's animations registry numbered
+/// (`animations_registry::actualize` 0x2EF280), so it is below the 0x800
+/// entries of the registry's pool, all of which 11 bits hold. The game wrote
+/// 10, which a match of over 1,024 pairs overflows; exe patch 392 writes and
+/// reads 11 (`saved_mixing_tree.md`).
+pub const CLIP_ID_BITS: usize = 11;
+
+/// A node record's interval: its clip's id, then which of the clip's
+/// intervals it plays (one bit).
+const INTERVAL_BITS: usize = CLIP_ID_BITS + 1;
+
 /// How many bytes the animation state at the start of `bytes` takes
 /// (`decode_data` 0x3A9900): 16 bits `T`, the tree part of `T` bits, the
 /// times table (0x3A9580), the floats table (0x3A9720), padded to a byte.
@@ -611,10 +625,10 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     let mut roots: u64 = 0;
     for _ in 0..nodes {
         b.skip(5).ok_or(Short)?;
-        // The M entry count is this bit plus one, so 0..=bit is M entries.
-        let m = b.read(1).ok_or(Short)?;
-        // Each entry is an 11-bit value, followed by one flag for the whole list.
-        b.skip(if m == 0 { 12 } else { 23 }).ok_or(Short)?;
+        // The node's intervals, one or two (this bit plus one), then one flag
+        // for the whole list.
+        let two = b.read(1).ok_or(Short)? != 0;
+        b.skip(if two { 2 * INTERVAL_BITS + 1 } else { INTERVAL_BITS + 1 }).ok_or(Short)?;
         channel_pick(&mut b, channels)?;
         channel_pick(&mut b, channels)?;
         // The fixed fields between the channel picks and the root count.

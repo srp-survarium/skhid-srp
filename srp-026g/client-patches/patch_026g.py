@@ -3452,6 +3452,11 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 392 (the Rust patch clip_ids' code hooks, clip_ids_026g.asm)
+INSTALLS[0x396910] = (JUMP, "n_ary_tree_serializer::visit: clip_ids_save, an interval's clip id in 11 bits (the "
+                           "game stopped for one past them), then the game's call of append at 0x396919", None, None)
+INSTALLS[0x3A8F76] = (JUMP, "anim_read_node_record: clip_ids_load, an interval's clip id read in 11 bits, then the "
+                           "game's call of the bit reader at 0x3A8F7B", None, None)
 # Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
 INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
                            "table's initializer at 0xF6B51", None, None)

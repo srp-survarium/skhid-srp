@@ -8414,3 +8414,15 @@ va	name	location	role	basis
 0x003930b0	vostok::animation::hand_to_weapon_ik_solver::solve [descriptive]	records	both hands, the right hand record 1, solved in the mode the clip's events set	inferred
 0x00390900	vostok::animation::fingers_to_weapon_corrector::tick [descriptive]	clip events	the fingers' correction, switched with the hand's IK by the clip's events (0.23h's punch_add)	inferred
 0x002e2990	survarium::weapon_core::set_user	at 0x2E2990	patch 391's animation_sets.holder: before the gun's fields are written, the set its holder plays installed (0x2DF050) and its melee state's hits (+144h..+150h) the installed set's	observed
+0x00396180	vostok::animation::mixing::n_ary_tree_serializer::append	EAX	the bits to write (n_ary_tree_serializer::visit's clip id 10 at 0x396914, the tables' counts 10 at 0x396D56 and 0x397167)	observed
+0x00396180	vostok::animation::mixing::n_ary_tree_serializer::append	EDI	the serializer: +2024h the byte written, +202Ch the next bit of it (7..0)	observed
+0x00396180	vostok::animation::mixing::n_ary_tree_serializer::append	entry ESP+4	the value (popped by ret 4)	observed
+0x003968c0	vostok::animation::mixing::n_ary_tree_serializer::visit	EAX	the serializer (kept in EDI for append 0x396180)	observed
+0x003968c0	vostok::animation::mixing::n_ary_tree_serializer::visit	ESI	the node: +18h its intervals (vostok::animation::animation_interval, 14h bytes, EBX over them from 0x396910 to the jnz at 0x3969AC; +8 the clip id written), +48h their count	observed
+0x00394dc0	vostok::animation::mixing::animation_interval::animation_interval	ESI	the interval made	observed
+0x00394dc0	vostok::animation::mixing::animation_interval::animation_interval	EDI	&the clip handle (a managed resource, its reference added at +0DCh)	observed
+0x00394dc0	vostok::animation::mixing::animation_interval::animation_interval	entry ESP+4	the clip's id (+8): the registry's id the resolver gave	observed
+0x00394dc0	vostok::animation::mixing::animation_interval::animation_interval	entry ESP+8	a float kept at +0Ch	observed
+0x00394dc0	vostok::animation::mixing::animation_interval::animation_interval	entry ESP+0Ch	a float kept at +10h (the interval's length, fields_026g.tsv)	observed
+0x003a8f40	anim_read_node_record	EAX	the decoder (kept in EDI for the bit reader 0x3A8980; +2040h the channels' count, +202Ch the channels)	observed
+0x003a8f40	anim_read_node_record	ESI	the record read: its intervals from +0, 8 bytes each (+0 the clip id, read in 10 bits at 0x3A8F76, 11 with patch 392; +4 which of the clip's intervals, 1 bit), +18h their count (1 or 2), then the node's fields +1Ch..+4Ch	observed

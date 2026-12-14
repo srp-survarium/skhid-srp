@@ -1,0 +1,25 @@
+# Patch 392: a world saves an animation interval's clip id in 11 bits, room for
+# every id the match's animations registry can number; an id past them stops the
+# game with its clip's name (clip_ids_026g.asm, clip_ids.rs;
+# docs/notes/saved_mixing_tree.md). Only the decisions: the sites and the code.
+name = "clip_ids"
+patch = 392
+
+# n_ary_tree_serializer::visit 0x3968C0, an interval's clip id written
+[[hook]]
+site = "clip_ids.save"
+source = "clip_ids_026g.asm"
+symbol = "clip_ids_save"
+limit = 48
+
+# anim_read_node_record 0x3A8F40, an interval's clip id read
+[[hook]]
+site = "clip_ids.load"
+source = "clip_ids_026g.asm"
+symbol = "clip_ids_load"
+limit = 16
+
+# the save's id past the field: the game stops with the clip's name
+[[hook]]
+site = "clip_ids.past_field"
+handler = "on_past_field"

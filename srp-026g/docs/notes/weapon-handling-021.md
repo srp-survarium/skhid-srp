@@ -438,7 +438,8 @@ the exe): every 0.26 set names a path, no sibling twice; every 0.21 set names bo
 view, body] and no sibling; each sibling has its 0.26 set's 290 slots and death lists; every clip
 they name is in revision 96's archive or the pack. A kit's batch registers 233 or 234 distinct pairs
 (the 0.21 set's, its hit, the 0.26 set's); the three families together 358 locomotion pairs, where
-revision 96 has 144. The guns' own state pairs come on top, under the registry's 1024: not counted.
+revision 96 has 144. The guns' own state pairs come on top (all 79 live guns: 1,032 pairs at revision
+96, 1,246 with the siblings), under the 2,048 ids a world saves since patch 392 (`saved_mixing_tree.md`).
 
 Not yet followed for a 0.21 player: the footsteps' family test (`footstep.rs` `rifle_contacts`)
 names a rifle by its body sprint's path, `.../ak/player/stand/3rd_view/sprint/sprint`, which a 0.21

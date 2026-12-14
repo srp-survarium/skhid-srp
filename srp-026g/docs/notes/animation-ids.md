@@ -128,3 +128,11 @@ point its object enters the match, the same tick on every client.
 
 Checked: `check_animation_id_log_026g.py` (Unicorn) runs the lookup from its entry in the
 original and the patched exe on a made-up registry. **Not run in a game.**
+
+## The save of an id past the world's field (patch 392)
+
+A world saves an interval's id in 11 bits since patch 392 (`saved_mixing_tree.md`, "The clip id's
+width"): every id the registry's 0x800 entries can number. The 0FFFFh of a pair nobody registered is
+past them, so the save of a tree that holds one no longer logs `bits[10]` and writes 3FFh: it stops
+the game with `clip_ids: clip id 0x0000ffff is past the world's 11 bits: <clip> <name>`, after this
+diagnostic's lines for the pair, where the rev47 games crashed later at 0x1F18C8 with nothing named.

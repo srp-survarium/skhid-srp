@@ -29,7 +29,7 @@ each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.m
 | 2 bits, time | state +8Ch..+97h | the next weight event (100h a weight transition ends; 102h the node ends at weight 0) and its ms (+90h) |
 | not saved | state +A0h | the event the tick takes next: the earlier of +80h and +90h, rebuilt at the load (0x3B17E0) |
 | 12 floats | | the body's transform |
-| 10 bits + 1 bit an interval | interval +8 | **the clip** (its id in the match's registry) and which of its intervals |
+| 11 bits (10 before patch 392) + 1 bit an interval | interval +8 | **the clip** (its id in the match's registry) and which of its intervals |
 | 5 bits | node +40h | **the time group**: 0 the gait, 1 the shake, 2 show and hide, 3 idle, 4 reload (and one round of a tube reload), 5 a tube reload's start and finish, 6 fire, 7 chamber, 8, 9, 10 a grenade's pull, hold and throw, 11 melee, none the on-site clip and the recoil |
 | 2 bits | node +44h | the weight group (legs, upper body) |
 | 1 bit | node +5Dh | the node animates the item's model, not the body |
@@ -41,6 +41,25 @@ each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.m
   sorted at 0x2EF280): the same in every game of a match, another table in another match. The clips are told apart
   without it, by the time group and the node's own-object bit.
 - Every hands clip is a pair: the hands' node (with the rate's expression) and the item's (none; timed by its group).
+
+## The clip id's width (patch 392)
+
+The game wrote a clip's id in 10 bits (`n_ary_tree_serializer::visit` 0x396914, `anim_read_node_record`
+0x3A8F76): 1,024 ids. A match registers every pair of every kit player's guns and sets, and the match's
+registry numbers them all, so a match of revision 96 passes 1,024 with 74 distinct guns (72 in battery modes;
+1,032 pairs for all 79 live guns), and with the 0.21 siblings (#3879, 214 pairs more) with 48 (47). Past the
+field the writer (`append` 0x396180) logs `animation <ERROR> value - bits[10]` and writes the id's low bits:
+another clip, or none, in every game that loads the world.
+
+The registry's pool holds 0x800 entries, so an id the registry numbered is below 2,048. Patch 392
+(`clip_ids_026g.asm`, two `code` hooks) writes and reads the id in 11 bits, room for all of them, and
+`world-frame`'s `CLIP_ID_BITS` walks the same width. An id past 11 bits is no registered pair's: the lookup's
+0FFFFh for a pair nobody registered (`animation-ids.md`). The save then calls the patch's entry
+(`clip_ids.past_field`), which logs `clip_ids: clip id <id> is past the world's 11 bits: <clip> <name>` and
+stops the game, before any bit of it is written. A world of a game without the patch has 10-bit ids: the
+walk of 11-bit ids does not end at its tree's length, so the world check refuses it (`TreeLength`), as it
+refuses one without patch 274's streak byte; the length walk (`animation_len`, `players::walk`) reads both.
+`check_clip_ids_026g.py` saves and loads ids past 10 bits in both exes, and the past-field stop.
 
 ## A weapon's clip position, read from a world
 

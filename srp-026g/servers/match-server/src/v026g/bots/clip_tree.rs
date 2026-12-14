@@ -131,7 +131,7 @@ impl AnimEvents {
             b.skip(4 + 1)?;
             let intervals = b.read(1)?;
             for _ in 0..=intervals {
-                b.skip(10 + 1)?;
+                b.skip(world_frame::CLIP_ID_BITS + 1)?; // its clip id, which of the clip's intervals
             }
             b.skip(1)?;
             channel_pick(&mut b, channels)?;
@@ -341,7 +341,7 @@ mod tests {
             tree.put(0, 4);
             tree.put(0, 1);
             tree.put(0, 1); // one interval
-            tree.put(0, 10);
+            tree.put(0, world_frame::CLIP_ID_BITS);
             tree.put(0, 1);
             tree.put(0, 1);
             tree.put(own, 1);

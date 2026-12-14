@@ -2574,8 +2574,10 @@ vostok::animation::animation_state	seconds	0x64	f32	the time into that interval 
 vostok::animation::animation_state	weight	0x68	f32	its blend weight (saved at 0x396468)
 vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
+vostok::animation::animation_interval	id	0x8	u32	its clip's id in the match's animations registry (animation_interval's constructor 0x394DC0 stores its first stack argument there; a world's tree saves it, n_ary_tree_serializer::visit 0x396910, and its load reads it, anim_read_node_record 0x3A8F76; game_world::animation_resolver 0x1F18B0 takes it as a u16): the clip pair's rank among the registered ones, 0FFFFh for a pair the registry has not
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::clip_id_save_frame	interval	0x4	ptr<vostok::animation::animation_interval>	clip_ids.past_field's argument (by the site ESP, the return address at +0): the interval whose clip id the world's 11 bits do not hold (EBX of n_ary_tree_serializer::visit at 0x396910)
 vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)

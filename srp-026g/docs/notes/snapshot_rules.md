@@ -431,7 +431,7 @@ per node (anim_read_node_base_tracks 0x3A8C10):
 anim_init_node_matrices 0x3A8D60:               pop 12 floats, no bits
 per node (anim_read_node_record 0x3A8F40):
     read(4), read(1)
-    M = read(1)+1;  M x (read(10), read(1))
+    M = read(1)+1;  M x (read(11), read(1))   the clip id (10 bits before exe patch 392), its interval
     read(1)
     channel pick x2 (0 / 1 / 2 bits, see pick below)
     read(1), read(5), read(2), read(1), read(3), read(3),

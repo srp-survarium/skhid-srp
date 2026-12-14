@@ -185,6 +185,8 @@ pub mod sign_in_cipher;
 pub mod offline;
 // patch 391: a set's 0.21 sibling and gun-stock hits, cooked and registered with it
 pub mod animation_sets;
+// patch 392: a world saves a clip's id in 11 bits; one past them stops the game with its name
+pub mod clip_ids;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
 pub mod controller_position;

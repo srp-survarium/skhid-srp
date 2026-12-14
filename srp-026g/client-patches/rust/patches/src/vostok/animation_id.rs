@@ -12,6 +12,10 @@
 //! ids' vector at 0FFFFh (0x1F18B0, unchecked) and the game crashes.
 //! `animations.id_missing` is at that 0FFFFh: what the lookup was asked for,
 //! read once here.
+//!
+//! A world saves an interval's id in 11 bits (patch 392), which hold every
+//! id the registry's pool of 0x800 can number; `clip_ids.past_field` is the
+//! save of one they do not (that 0FFFFh): the interval and its clip.
 
 use core::ffi::CStr;
 
@@ -108,4 +112,27 @@ unsafe fn clip<'t>(resource: raw::ManagedResource) -> Clip<'t> {
     // resource is registered by name.
     let name = unsafe { resource.name_entry().and_then(|entry| c_string(entry.name(), NAME_LIMIT)) };
     Clip { address: resource.address(), name }
+}
+
+/// An interval whose clip id a world's 11 bits do not hold, at
+/// `clip_ids.past_field` (patch 392): what the save was about to write.
+pub struct PastField<'t> {
+    /// Its id (`animation_interval` +8).
+    pub id: u32,
+    pub clip: Clip<'t>,
+}
+
+impl<'t> PastField<'t> {
+    /// The interval at `clip_ids.past_field`; None without the frame.
+    pub fn at_site(ctx: &'t Context<'_>) -> Option<PastField<'t>> {
+        use raw::site::clip_ids_past_field as site;
+        // SAFETY: the site's ESP+4 is the interval n_ary_tree_serializer::visit
+        // is saving (its EBX at 0x396910), alive while its tree is saved; its
+        // clip holds a reference while the interval does.
+        unsafe {
+            let interval = site::frame(ctx)?.interval()?;
+            let clip = interval.clip().map_or(Clip::NONE, |resource| clip(resource));
+            Some(PastField { id: read(interval.id()), clip })
+        }
+    }
 }
