@@ -6394,10 +6394,13 @@ pub mod press_waits {
 }
 
 /// [press forecast] The forecast presses' events ([`PressFlyer`], `Motor::cast_tick`): decide nothing.
-/// [take-off rest] The rests brought onto a jump link's take-off before their ask ([`super::CastLink::takeoff`]), since the last
-/// match end: the match-end nav line ([`take_match_line`]) and the bench's.
+/// [take-off rest] The rests brought onto a jump link's take-off before their ask ([`super::CastLink::takeoff`]): the match-end
+/// nav line ([`take_match_line`]) and the bench's.
 pub mod takeoff_rests {
+    #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Slot {
@@ -6421,6 +6424,7 @@ pub mod takeoff_rests {
         Slow5Pressed,
     }
 
+    #[cfg(test)]
     pub const SLOTS: [Slot; 9] = [
         Slot::ToTakeOff,
         Slot::Taps,
@@ -6433,12 +6437,11 @@ pub mod takeoff_rests {
         Slot::Slow5Pressed,
     ];
 
-    static MATCH: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
     #[cfg(test)]
     static ALL: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     pub fn count(slot: Slot) {
-        MATCH[slot as usize].fetch_add(1, Ordering::Relaxed);
+        here(|c| c.takeoff_rests[slot as usize].add(1));
         bench!(ALL[slot as usize].fetch_add(1, Ordering::Relaxed));
     }
 
@@ -6448,18 +6451,21 @@ pub mod takeoff_rests {
         ALL[slot as usize].load(Ordering::Relaxed)
     }
 
-    /// The match-end nav line's text, and the counts since the last match end set to zero.
+    /// The match-end nav line's text, and the match's counts set to zero.
     pub fn take_match_line() -> String {
-        let n: Vec<u64> = SLOTS.iter().map(|&slot| MATCH[slot as usize].swap(0, Ordering::Relaxed)).collect();
+        let n = here(|c| take_all(&c.takeoff_rests));
         format!(
-            "take-off rests since the last match end (every match on this server): first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}, stored 5-step presses asked with their 6th step {} and pressed {}",
+            "take-off rests in this match: first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}, stored 5-step presses asked with their 6th step {} and pressed {}",
             n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8]
         )
     }
 }
 
 pub mod press_casts {
+    #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::super::counters::{here, take_all};
 
     #[cfg(test)]
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6549,12 +6555,9 @@ pub mod press_casts {
     #[cfg(test)]
     static COUNTS: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
 
-    /// Since the last match end ([`take_match`]): the chains and the flights.
-    static MATCH: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-
-    /// A chain played (a plan made or a rest asked).
+    /// A chain played (a plan made or a rest asked), for the match-end CPU line.
     pub fn chained() {
-        MATCH[0].fetch_add(1, Ordering::Relaxed);
+        here(|c| c.press_casts[0].add(1));
     }
 
     /// [`chained`], passing the chain through.
@@ -6565,12 +6568,12 @@ pub mod press_casts {
 
     /// A flight flown.
     pub fn flown() {
-        MATCH[1].fetch_add(1, Ordering::Relaxed);
+        here(|c| c.press_casts[1].add(1));
     }
 
     /// The chains and the flights since the last call (the match-end CPU line).
     pub fn take_match() -> (u64, u64) {
-        (MATCH[0].swap(0, Ordering::Relaxed), MATCH[1].swap(0, Ordering::Relaxed))
+        here(|c| take_all(&c.press_casts)).into()
     }
 
     #[cfg(test)]

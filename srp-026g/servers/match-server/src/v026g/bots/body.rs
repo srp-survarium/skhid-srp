@@ -343,19 +343,17 @@ pub enum Hands {
     Battery,
 }
 
-/// [A388 (e) gap 18] The worlds whose speed level a carrier's computed level gave, on this server (the match-end line).
+/// [A388 (e) gap 18] The worlds whose speed level a carrier's computed level gave (the match-end line).
 pub(crate) mod carrier_levels {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static COUNT: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     pub(crate) fn count() {
-        COUNT.fetch_add(1, Relaxed);
+        here(|c| c.carrier_levels.add(1));
     }
 
     /// The count since the last call, and zero again.
     pub(crate) fn take() -> u64 {
-        COUNT.swap(0, Relaxed)
+        here(|c| c.carrier_levels.take())
     }
 }
 
@@ -554,52 +552,57 @@ pub(crate) fn crouch_moves(keys: u32) -> bool {
     along || side
 }
 
-/// [F42] The reckoned steps of bodies with both legs broken by their [`Creep`] state, on this server (the match-end line). Decides
-/// nothing.
+/// [F42] The reckoned steps of bodies with both legs broken by their [`Creep`] state (the match-end line). Decides nothing.
 pub(crate) mod creep_steps {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts};
 
-    static ON_SITE: AtomicU64 = AtomicU64::new(0);
-    static RUN: AtomicU64 = AtomicU64::new(0);
-    static UNKNOWN: AtomicU64 = AtomicU64::new(0);
-    static WORLDS: AtomicU64 = AtomicU64::new(0);
-    static STAGGER: AtomicU64 = AtomicU64::new(0);
-    static AGREED: AtomicU64 = AtomicU64::new(0);
-    static MISSED_RUN: AtomicU64 = AtomicU64::new(0);
-    static MISSED_ON_SITE: AtomicU64 = AtomicU64::new(0);
-    static NOT_RECKONED: AtomicU64 = AtomicU64::new(0);
+    parts! {
+        on_site: Count,
+        run: Count,
+        unknown: Count,
+        worlds: Count,
+        stagger: Count,
+        agreed: Count,
+        missed_run: Count,
+        missed_on_site: Count,
+        not_reckoned: Count,
+    }
 
     /// A stagger event the reckoning saw (its value moved, [`super::BodyTrack`]'s `stagger_edge`), any body's.
     pub(crate) fn stagger() {
-        STAGGER.fetch_add(1, Relaxed);
+        here(|c| c.creep_steps.stagger.add(1));
     }
 
     pub(crate) fn step(state: super::Creep) {
-        match state {
-            super::Creep::OnSite => &ON_SITE,
-            super::Creep::Run => &RUN,
-            // The step the legs break on still moves by the state before (free): counted with the not known.
-            super::Creep::Unknown | super::Creep::Free => &UNKNOWN,
-        }
-        .fetch_add(1, Relaxed);
+        here(|c| {
+            match state {
+                super::Creep::OnSite => &c.creep_steps.on_site,
+                super::Creep::Run => &c.creep_steps.run,
+                // The step the legs break on still moves by the state before (free): counted with the not known.
+                super::Creep::Unknown | super::Creep::Free => &c.creep_steps.unknown,
+            }
+            .add(1);
+        });
     }
 
     /// A world that said the state of a body with both legs broken.
     pub(crate) fn world() {
-        WORLDS.fetch_add(1, Relaxed);
+        here(|c| c.creep_steps.worlds.add(1));
     }
 
     /// A world's state (`said`, on site or run) against the reckoned state at its tick (`reckoned`, none when the trail has no
     /// tick there): the same; a run the reckoning had on site, an on-site state it had running (each an event it did not see);
     /// or not reckoned (no tick, or the state not known).
     pub(crate) fn said(reckoned: Option<super::Creep>, said: super::Creep) {
-        match Against::of(reckoned, said) {
-            Against::Agreed => &AGREED,
-            Against::MissedRun => &MISSED_RUN,
-            Against::MissedOnSite => &MISSED_ON_SITE,
-            Against::NotReckoned => &NOT_RECKONED,
-        }
-        .fetch_add(1, Relaxed);
+        here(|c| {
+            match Against::of(reckoned, said) {
+                Against::Agreed => &c.creep_steps.agreed,
+                Against::MissedRun => &c.creep_steps.missed_run,
+                Against::MissedOnSite => &c.creep_steps.missed_on_site,
+                Against::NotReckoned => &c.creep_steps.not_reckoned,
+            }
+            .add(1);
+        });
     }
 
     /// A world's state against the reckoned one at its tick ([`said`]).
@@ -637,86 +640,94 @@ pub(crate) mod creep_steps {
 
     /// (on site, run, unknown, worlds, stagger events, the worlds against the reckoning) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64, u64, u64, u64, Said) {
-        let said = Said {
-            agreed: AGREED.swap(0, Relaxed),
-            missed_run: MISSED_RUN.swap(0, Relaxed),
-            missed_on_site: MISSED_ON_SITE.swap(0, Relaxed),
-            not_reckoned: NOT_RECKONED.swap(0, Relaxed),
-        };
-        (ON_SITE.swap(0, Relaxed), RUN.swap(0, Relaxed), UNKNOWN.swap(0, Relaxed), WORLDS.swap(0, Relaxed), STAGGER.swap(0, Relaxed), said)
+        here(|c| {
+            let Parts { on_site, run, unknown, worlds, stagger, agreed, missed_run, missed_on_site, not_reckoned } = &c.creep_steps;
+            let said = Said {
+                agreed: agreed.take(),
+                missed_run: missed_run.take(),
+                missed_on_site: missed_on_site.take(),
+                not_reckoned: not_reckoned.take(),
+            };
+            (on_site.take(), run.take(), unknown.take(), worlds.take(), stagger.take(), said)
+        })
     }
 }
 
 /// [A388 step 2b] The lip guard's stop forecasts that the margin point's walker-ground test alone called off ([`stays_up`]), and
-/// [phase 2] the margin points whose grid had no client walker to test ([`KeptOff::NoWalker`]), on this server (the match-end line).
+/// [phase 2] the margin points whose grid had no client walker to test ([`KeptOff::NoWalker`]) (the match-end line).
 /// Decides nothing itself.
 pub(crate) mod margin_walk_offs {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts, take_all};
 
-    static ONLY: AtomicU64 = AtomicU64::new(0);
-    static NO_WALKER: AtomicU64 = AtomicU64::new(0);
-    static REFUSED: AtomicU64 = AtomicU64::new(0);
-    static RESTS: AtomicU64 = AtomicU64::new(0);
-    static REST_NS: AtomicU64 = AtomicU64::new(0);
-    static REST_MAX_NS: AtomicU64 = AtomicU64::new(0);
+    /// The places of [`count`], [`no_walker`] and [`refused`] in the match's `margin_walk_offs`.
+    const ONLY: usize = 0;
+    const NO_WALKER: usize = 1;
+    const REFUSED: usize = 2;
 
-    static REST_HITS: AtomicU64 = AtomicU64::new(0);
+    // The client rests at the margin points (the match's `margin_rests`).
+    parts! {
+        made: Count,
+        ns: Count,
+        max_ns: Count,
+        hits: Count,
+        /// [lip client rest] The rests made that ended early, the body held still off the ground (`ClientBody::at_rest_or_wedged`).
+        held: Count,
+    }
 
     /// [lip client rest cache] A rest answered from the cache ([`super::client_rest_at`]).
     pub(crate) fn rest_hit() {
-        REST_HITS.fetch_add(1, Relaxed);
+        here(|c| c.margin_rests.hits.add(1));
     }
 
     /// The rests answered from the cache since the last call, and zero again.
     pub(crate) fn take_rest_hits() -> u64 {
-        REST_HITS.swap(0, Relaxed)
+        here(|c| c.margin_rests.hits.take())
     }
 
     /// [lip client rest] One client body put at rest at a margin point ([`super::client_rest_at`]) and its wall time.
     pub(crate) fn rest_made(took: std::time::Duration) {
         let ns = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
-        RESTS.fetch_add(1, Relaxed);
-        REST_NS.fetch_add(ns, Relaxed);
-        REST_MAX_NS.fetch_max(ns, Relaxed);
+        here(|c| {
+            c.margin_rests.made.add(1);
+            c.margin_rests.ns.add(ns);
+            c.margin_rests.max_ns.raise_to(ns);
+        });
     }
 
     /// (rests made, their µs in all, the longest's µs) since the last call, and zero again.
     pub(crate) fn take_rests() -> (u64, f64, f64) {
-        (RESTS.swap(0, Relaxed), REST_NS.swap(0, Relaxed) as f64 / 1e3, REST_MAX_NS.swap(0, Relaxed) as f64 / 1e3)
+        here(|c| (c.margin_rests.made.take(), c.margin_rests.ns.take() as f64 / 1e3, c.margin_rests.max_ns.take() as f64 / 1e3))
     }
 
-    /// [lip client rest] The rests made that ended early, the body held still off the ground (`ClientBody::at_rest_or_wedged`).
-    static REST_HELD: AtomicU64 = AtomicU64::new(0);
-
     pub(crate) fn rest_held() {
-        REST_HELD.fetch_add(1, Relaxed);
+        here(|c| c.margin_rests.held.add(1));
     }
 
     /// [`rest_held`]'s count since the last call, and zero again.
     pub(crate) fn take_rest_held() -> u64 {
-        REST_HELD.swap(0, Relaxed)
+        here(|c| c.margin_rests.held.take())
     }
 
     /// A forecast called off at its margin; `only`: by the walker-ground test alone.
     pub(crate) fn count(only: bool) {
         if only {
-            ONLY.fetch_add(1, Relaxed);
+            here(|c| c.margin_walk_offs[ONLY].add(1));
         }
     }
 
     /// A margin point the walker-ground test could not be made at (no walker).
     pub(crate) fn no_walker() {
-        NO_WALKER.fetch_add(1, Relaxed);
+        here(|c| c.margin_walk_offs[NO_WALKER].add(1));
     }
 
     /// [lip client rest] A walk-off the walker-ground test called that the client's body at rest refused ([`super::client_rest_at`]).
     pub(crate) fn refused() {
-        REFUSED.fetch_add(1, Relaxed);
+        here(|c| c.margin_walk_offs[REFUSED].add(1));
     }
 
     /// (called off by the test alone, not tested for no walker, refused by the client's rest) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64, u64) {
-        (ONLY.swap(0, Relaxed), NO_WALKER.swap(0, Relaxed), REFUSED.swap(0, Relaxed))
+        here(|c| take_all(&c.margin_walk_offs)).into()
     }
 }
 
@@ -938,18 +949,21 @@ enum Fixpoint {
 /// [lip fixpoint] The steps [`stays_up`] skipped at its body's fixpoint, and TEST ONLY its dual run's answers, the same and
 /// not (`SRP_BENCH_LIP_DUAL`).
 pub(crate) mod lip_fixpoint {
+    #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-    static ENDED: AtomicU64 = AtomicU64::new(0);
-    static SKIPPED: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::{here, take_all};
+
     #[cfg(test)]
     static SAME: AtomicU64 = AtomicU64::new(0);
     #[cfg(test)]
     static DIFFER: AtomicU64 = AtomicU64::new(0);
 
     pub(super) fn ended(skipped: u32) {
-        ENDED.fetch_add(1, Relaxed);
-        SKIPPED.fetch_add(u64::from(skipped), Relaxed);
+        here(|c| {
+            c.lip_fixpoint[0].add(1);
+            c.lip_fixpoint[1].add(u64::from(skipped));
+        });
     }
 
     #[cfg(test)]
@@ -959,7 +973,7 @@ pub(crate) mod lip_fixpoint {
 
     /// (forecasts ended at a fixpoint, steps skipped) since the last take, and zero again.
     pub(crate) fn take() -> (u64, u64) {
-        (ENDED.swap(0, Relaxed), SKIPPED.swap(0, Relaxed))
+        here(|c| take_all(&c.lip_fixpoint)).into()
     }
 
     /// TEST ONLY: the dual run's (same, differ) since the last take, and zero again.
@@ -1695,11 +1709,11 @@ impl FlownJump {
     }
 }
 
-/// [A388 step 3] The reckoning's jump presses by what flew them ([`JumpFlight::Controller`]) on this server: flown short, flown
+/// [A388 step 3] The reckoning's jump presses by what flew them ([`JumpFlight::Controller`]): flown short, flown
 /// sprint, kept on the clip for a side or back key; and how the flights ended: on the ground, or falling on. For the match-end
 /// line; decision-neutral.
 pub(crate) mod flown_jumps {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy)]
     pub(crate) enum Kind {
@@ -1710,32 +1724,30 @@ pub(crate) mod flown_jumps {
         Falling,
     }
 
-    static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
-
     pub(crate) fn count(kind: Kind) {
-        COUNTS[kind as usize].fetch_add(1, Relaxed);
+        here(|c| c.flown_jumps[kind as usize].add(1));
     }
 
     /// (short, sprint, not forward, landed, falling) since the last call, and zero again.
     pub(crate) fn take() -> [u64; 5] {
-        std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed))
+        here(|c| take_all(&c.flown_jumps))
     }
 
     /// [landing walk] The walk after a flown jump's landing ([`super::advance`]), per whose flight (the reckoning's, the press
     /// forecast's): the landings, and the sums in mm/s of the blend's speed it replaced and of the jump's travel it resumes from.
-    static LANDING_WALK: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
-
     pub(crate) fn landing_walk(press: bool, blend_ms: f32, travel_ms: f32) {
         let at = if press { 3 } else { 0 };
-        LANDING_WALK[at].fetch_add(1, Relaxed);
-        LANDING_WALK[at + 1].fetch_add((blend_ms * 1000.0).round() as u64, Relaxed);
-        LANDING_WALK[at + 2].fetch_add((travel_ms * 1000.0).round() as u64, Relaxed);
+        here(|c| {
+            c.landing_walk[at].add(1);
+            c.landing_walk[at + 1].add((blend_ms * 1000.0).round() as u64);
+            c.landing_walk[at + 2].add((travel_ms * 1000.0).round() as u64);
+        });
     }
 
     /// The landing walk's tally since the last call, and zero again: (landings, mean replaced blend speed m/s, mean travel m/s)
     /// for the reckoning, then for the press forecast.
     pub(crate) fn take_landing_walk() -> [(u64, f64, f64); 2] {
-        let v: [u64; 6] = std::array::from_fn(|i| LANDING_WALK[i].swap(0, Relaxed));
+        let v = here(|c| take_all(&c.landing_walk));
         let mean = |sum: u64, n: u64| if n == 0 { 0.0 } else { sum as f64 / n as f64 / 1000.0 };
         [(v[0], mean(v[1], v[0]), mean(v[2], v[0])), (v[3], mean(v[4], v[3]), mean(v[5], v[3]))]
     }
@@ -3447,10 +3459,10 @@ pub(crate) mod walker_holds {
     }
 }
 
-/// [A388] The kept controllers' steps and their time on this server (every match), for the match-end CPU line
+/// [A388] The kept controllers' steps and their time, for the match-end CPU line
 /// (`Bots::drift_report`): decision-neutral, read only by the log.
 pub(crate) mod kept_clock {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts};
 
     /// Whose kept controller's step.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3466,14 +3478,17 @@ pub(crate) mod kept_clock {
         StandIn,
     }
 
-    static STEPS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    static NS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    /// [CPU] The steps' time on the thread's CPU (`cpu_time::thread`), beside their wall time (`NS`): in the bench only (a read is a
-    /// system call; the server keeps the wall clock alone).
-    #[cfg(test)]
-    static CPU_NS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    /// [CPU] Controllers made anew (`WalkGrid::kept_controller_at`: no kept one at the feet).
-    static ANEW: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    // Each by [`Of`].
+    parts! {
+        steps: [Count; 4],
+        ns: [Count; 4],
+        /// [CPU] The steps' time on the thread's CPU (`cpu_time::thread`), beside their wall time (`ns`): in the bench only (a read is
+        /// a system call; the server keeps the wall clock alone).
+        #[cfg(test)]
+        cpu_ns: [Count; 4],
+        /// [CPU] Controllers made anew (`WalkGrid::kept_controller_at`: no kept one at the feet).
+        anew: [Count; 4],
+    }
 
     /// [CPU] A step's clocks, started: the wall's, and in the bench the thread's CPU.
     pub(crate) struct Timer {
@@ -3494,29 +3509,32 @@ pub(crate) mod kept_clock {
         /// `of`'s step ended: counted with its wall time (and in the bench its CPU time). Its wall time, ns.
         pub(crate) fn stop(self, of: Of) -> u64 {
             #[cfg(test)]
-            CPU_NS[of as usize].fetch_add(super::super::cpu_time::thread().saturating_sub(self.cpu).as_nanos() as u64, Relaxed);
+            {
+                let cpu_ns = super::super::cpu_time::thread().saturating_sub(self.cpu).as_nanos() as u64;
+                here(|c| c.kept_clock.cpu_ns[of as usize].add(cpu_ns));
+            }
             let ns = self.wall.elapsed().as_nanos() as u64;
-            STEPS[of as usize].fetch_add(1, Relaxed);
-            NS[of as usize].fetch_add(ns, Relaxed);
+            here(|c| {
+                c.kept_clock.steps[of as usize].add(1);
+                c.kept_clock.ns[of as usize].add(ns);
+            });
             ns
         }
     }
 
     /// [CPU] `of` made a kept controller anew.
     pub(crate) fn anew(of: Of) {
-        ANEW[of as usize].fetch_add(1, Relaxed);
+        here(|c| c.kept_clock.anew[of as usize].add(1));
     }
 
-    /// [A388 (e) gap 16] The reckoning's controller steps crouched by both legs broken with the crouch key up.
-    static LEGS_CROUCHED: AtomicU64 = AtomicU64::new(0);
-
+    /// [A388 (e) gap 16] One of the reckoning's controller steps crouched by both legs broken with the crouch key up.
     pub(crate) fn legs_crouched() {
-        LEGS_CROUCHED.fetch_add(1, Relaxed);
+        here(|c| c.legs_crouched.add(1));
     }
 
     /// [`legs_crouched`]'s count since the last call, and zero again.
     pub(crate) fn take_legs_crouched() -> u64 {
-        LEGS_CROUCHED.swap(0, Relaxed)
+        here(|c| c.legs_crouched.take())
     }
 
     /// What one clock counted: its steps, their wall time (and in the bench their thread CPU), ns, and the controllers it made anew.
@@ -3532,30 +3550,30 @@ pub(crate) mod kept_clock {
     /// `of`'s counts since the last call, and zero again.
     pub(crate) fn take(of: Of) -> Counted {
         let i = of as usize;
-        Counted {
-            steps: STEPS[i].swap(0, Relaxed),
-            ns: NS[i].swap(0, Relaxed),
+        here(|c| Counted {
+            steps: c.kept_clock.steps[i].take(),
+            ns: c.kept_clock.ns[i].take(),
             #[cfg(test)]
-            cpu_ns: CPU_NS[i].swap(0, Relaxed),
-            anew: ANEW[i].swap(0, Relaxed),
-        }
+            cpu_ns: c.kept_clock.cpu_ns[i].take(),
+            anew: c.kept_clock.anew[i].take(),
+        })
     }
 
     /// [CPU] The thread CPU of the bots' own kept steps so far (the reckoning's, the lip guard forecast's, the press forecast's; not
     /// the stand-in's), not zeroed: the bench's split of a poll (`bench_cpu`).
     #[cfg(test)]
     pub(crate) fn bots_cpu_ns() -> u64 {
-        [Of::Reckoning, Of::Forecast, Of::Press].iter().map(|&of| CPU_NS[of as usize].load(Relaxed)).sum()
+        here(|c| [Of::Reckoning, Of::Forecast, Of::Press].iter().map(|&of| c.kept_clock.cpu_ns[of as usize].get()).sum())
     }
 }
 
-/// [A388 step 2] The steps whose kept controller left the ground ([`kept_off_ground`], the reckoning's and the bench stand-in's) on
-/// this server, by what they did: left the floor, kept on it by the walker's ground under the feet (a ramp, a stair), held with no
+/// [A388 step 2] The steps whose kept controller left the ground ([`kept_off_ground`], the reckoning's and the bench stand-in's), by
+/// what they did: left the floor, kept on it by the walker's ground under the feet (a ramp, a stair), held with no
 /// floor under them. For the match-end line (`Bots::drift_report`) and the bench; decision-neutral.
 pub(crate) mod kept_edges {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static OFF: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    #[cfg(test)]
+    use super::super::counters::Count;
+    use super::super::counters::{here, take_all};
 
     pub(crate) fn count(off: super::KeptOff) {
         let i = match off {
@@ -3565,18 +3583,18 @@ pub(crate) mod kept_edges {
             // No kept controller without the walker: not a kept step's.
             super::KeptOff::NoWalker => return,
         };
-        OFF[i].fetch_add(1, Relaxed);
+        here(|c| c.kept_edges[i].add(1));
     }
 
     /// (left the floor, the walker's ground under the feet, no floor under them) so far.
     #[cfg(test)]
     pub(crate) fn counts() -> (u64, u64, u64) {
-        (OFF[0].load(Relaxed), OFF[1].load(Relaxed), OFF[2].load(Relaxed))
+        here(|c| c.kept_edges.each_ref().map(Count::get)).into()
     }
 
     /// [`counts`] since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64, u64) {
-        (OFF[0].swap(0, Relaxed), OFF[1].swap(0, Relaxed), OFF[2].swap(0, Relaxed))
+        here(|c| take_all(&c.kept_edges)).into()
     }
 }
 

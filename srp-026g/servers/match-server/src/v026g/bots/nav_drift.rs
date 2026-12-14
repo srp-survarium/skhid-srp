@@ -281,9 +281,9 @@ pub fn report(tallies: &[(usize, &Tally)]) -> Vec<String> {
 /// error across a line is what a line floor's steering has to keep under that. The direction is the world's own flat move between
 /// the two worlds (the chord): on a curve it holds the curve's part too. Worlds in a jump or after a fall are not counted.
 pub(crate) mod cross_track {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
     use mapdata::Vec3;
+
+    use super::super::counters::{Count, here, parts, take_all};
 
     /// The world moved the body at least this far, flat, m, so that its move has a direction (a still body has none).
     pub const MOVED_M: f32 = 0.5;
@@ -292,8 +292,17 @@ pub(crate) mod cross_track {
     /// The thin top's bars, cm: at rest a 0-wide top's 0.27 m, walking 0.38 m (F2, F3f); a 0.30 m top adds 0.15 m to each.
     const BARS_CM: [usize; 4] = [27, 38, 42, 53];
 
-    static ALONG: [AtomicU64; BINS] = [const { AtomicU64::new(0) }; BINS];
-    static ACROSS: [AtomicU64; BINS] = [const { AtomicU64::new(0) }; BINS];
+    parts! {
+        along: [Count; BINS],
+        across: [Count; BINS],
+        /// By move: the flat error at every world, and along / across at those with a direction.
+        flat_by: [[Count; BINS]; KINDS],
+        along_by: [[Count; BINS]; KINDS],
+        across_by: [[Count; BINS]; KINDS],
+        /// By world age: the flat error at every world, and at those with FIRE held at the world.
+        age_all: [[Count; BINS]; AGES_MS.len()],
+        age_fire: [[Count; BINS]; AGES_MS.len()],
+    }
 
     /// (along, across) of the reckoning's error `reckoned - world`, flat, m, by the world's move `from -> world`; none when it
     /// moved under [`MOVED_M`].
@@ -314,13 +323,15 @@ pub(crate) mod cross_track {
 
     /// One ground world's error.
     pub fn count(along: f32, across: f32) {
-        ALONG[bin(along)].fetch_add(1, Relaxed);
-        ACROSS[bin(across)].fetch_add(1, Relaxed);
+        here(|c| {
+            c.cross_track.along[bin(along)].add(1);
+            c.cross_track.across[bin(across)].add(1);
+        });
     }
 
     /// (along, across) by cm bin since the last call, and zero again.
     pub fn take() -> ([u64; BINS], [u64; BINS]) {
-        (std::array::from_fn(|i| ALONG[i].swap(0, Relaxed)), std::array::from_fn(|i| ACROSS[i].swap(0, Relaxed)))
+        here(|c| (take_all(&c.cross_track.along), take_all(&c.cross_track.across)))
     }
 
     /// The bin a share `q` of the worlds is at or under, cm (`>=200` for the last).
@@ -446,14 +457,6 @@ pub(crate) mod cross_track {
     pub const AGES_MS: [u32; 5] = [300, 600, 1_100, 2_100, u32::MAX];
     const KINDS: usize = Move::ALL.len();
 
-    /// By move: the flat error at every world, and along / across at those with a direction.
-    static FLAT_BY: [[AtomicU64; BINS]; KINDS] = [const { [const { AtomicU64::new(0) }; BINS] }; KINDS];
-    static ALONG_BY: [[AtomicU64; BINS]; KINDS] = [const { [const { AtomicU64::new(0) }; BINS] }; KINDS];
-    static ACROSS_BY: [[AtomicU64; BINS]; KINDS] = [const { [const { AtomicU64::new(0) }; BINS] }; KINDS];
-    /// By world age: the flat error at every world, and at those with FIRE held at the world.
-    static AGE_ALL: [[AtomicU64; BINS]; AGES_MS.len()] = [const { [const { AtomicU64::new(0) }; BINS] }; AGES_MS.len()];
-    static AGE_FIRE: [[AtomicU64; BINS]; AGES_MS.len()] = [const { [const { AtomicU64::new(0) }; BINS] }; AGES_MS.len()];
-
     fn age_index(gap_ms: u32) -> usize {
         AGES_MS.iter().position(|&up| gap_ms <= up).unwrap_or(AGES_MS.len() - 1)
     }
@@ -462,20 +465,19 @@ pub(crate) mod cross_track {
     pub fn count_by(kind: Move, step: &Step, reckoned: Vec3, gap_ms: u32, fire: bool) {
         let k = kind as usize;
         let flat = bin(reckoned.distance_xz(step.world));
-        FLAT_BY[k][flat].fetch_add(1, Relaxed);
-        if let Some((along, across)) = split(step.from, step.world, reckoned) {
-            ALONG_BY[k][bin(along)].fetch_add(1, Relaxed);
-            ACROSS_BY[k][bin(across)].fetch_add(1, Relaxed);
-        }
         let a = age_index(gap_ms);
-        AGE_ALL[a][flat].fetch_add(1, Relaxed);
-        if fire {
-            AGE_FIRE[a][flat].fetch_add(1, Relaxed);
-        }
-    }
-
-    fn take_bins(bins: &[AtomicU64; BINS]) -> [u64; BINS] {
-        std::array::from_fn(|i| bins[i].swap(0, Relaxed))
+        here(|c| {
+            let c = &c.cross_track;
+            c.flat_by[k][flat].add(1);
+            if let Some((along, across)) = split(step.from, step.world, reckoned) {
+                c.along_by[k][bin(along)].add(1);
+                c.across_by[k][bin(across)].add(1);
+            }
+            c.age_all[a][flat].add(1);
+            if fire {
+                c.age_fire[a][flat].add(1);
+            }
+        });
     }
 
     /// The split since the last call, and zero again.
@@ -487,9 +489,12 @@ pub(crate) mod cross_track {
     }
 
     pub fn take_split() -> Box<Split> {
-        Box::new(Split {
-            by_move: std::array::from_fn(|k| [take_bins(&FLAT_BY[k]), take_bins(&ALONG_BY[k]), take_bins(&ACROSS_BY[k])]),
-            by_age: std::array::from_fn(|a| [take_bins(&AGE_ALL[a]), take_bins(&AGE_FIRE[a])]),
+        here(|c| {
+            let c = &c.cross_track;
+            Box::new(Split {
+                by_move: std::array::from_fn(|k| [take_all(&c.flat_by[k]), take_all(&c.along_by[k]), take_all(&c.across_by[k])]),
+                by_age: std::array::from_fn(|a| [take_all(&c.age_all[a]), take_all(&c.age_fire[a])]),
+            })
         })
     }
 
@@ -512,7 +517,7 @@ pub(crate) mod cross_track {
             .zip(&split.by_move)
             .map(|(kind, [flat, along, across])| {
                 format!(
-                    "reckoning error by move ({}), since the last match end: flat {}; across the move {}; along it {}",
+                    "reckoning error by move ({}), in this match: flat {}; across the move {}; along it {}",
                     kind.name(),
                     short(flat, 25),
                     short(across, 38),
@@ -528,7 +533,7 @@ pub(crate) mod cross_track {
                 format!("{age}: all {}; FIRE held at the world {}", short(all, 25), short(fire, 25))
             })
             .collect();
-        lines.push(format!("reckoning flat error by world age, since the last match end: {}", ages.join(" | ")));
+        lines.push(format!("reckoning flat error by world age, in this match: {}", ages.join(" | ")));
         lines
     }
 
@@ -536,7 +541,7 @@ pub(crate) mod cross_track {
     pub fn line(along: &[u64; BINS], across: &[u64; BINS]) -> String {
         let n: u64 = across.iter().sum();
         format!(
-            "reckoning error at ground worlds moved {MOVED_M} m+ since the last match end (every match on this server): {n} worlds; across the move {}; along it {}",
+            "reckoning error at ground worlds moved {MOVED_M} m+ in this match: {n} worlds; across the move {}; along it {}",
             one(across, n),
             one(along, n)
         )
@@ -625,7 +630,7 @@ mod tests {
         assert_eq!(lines.len(), Move::ALL.len() + 1);
         assert_eq!(
             lines[walk],
-            "reckoning error by move (walking straight), since the last match end: flat 4, p50 10 cm, p90 30 cm, 25 cm+ 1 (25.0 %); across the move 2, p50 40 cm, p90 40 cm, 38 cm+ 2 (100.0 %); along it 0, p50 - cm, p90 - cm, 38 cm+ 0 (0.0 %)"
+            "reckoning error by move (walking straight), in this match: flat 4, p50 10 cm, p90 30 cm, 25 cm+ 1 (25.0 %); across the move 2, p50 40 cm, p90 40 cm, 38 cm+ 2 (100.0 %); along it 0, p50 - cm, p90 - cm, 38 cm+ 0 (0.0 %)"
         );
         let ages = &lines[Move::ALL.len()];
         assert!(ages.contains("<=2100 ms: all 4, p50 30 cm, p90 30 cm, 25 cm+ 4 (100.0 %); FIRE held at the world 1,"), "{ages}");

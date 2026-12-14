@@ -192,6 +192,7 @@ use body::Fix;
 use cheats::CheatClock;
 use commander::TeamState;
 use control::Driver;
+pub use counters::MatchCounts;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
@@ -983,6 +984,8 @@ pub struct Bots {
     accuracy: accuracy::Accuracy,
     /// [Gap 14] The last world's received damage from enemies by place ([`Bots::received_damage`]).
     received: Option<Vec<f32>>,
+    /// What the report at the match's end counts ([`counters`]).
+    counts: MatchCounts,
     /// Last, so a search left under way is dropped before it.
     _search_memory: SearchMemory,
 }
@@ -1087,6 +1090,7 @@ impl Bots {
             hit_share: hit_share::HitShare::default(),
             accuracy: accuracy::Accuracy::default(),
             received: None,
+            counts: MatchCounts::new(),
             _search_memory: SearchMemory::hold(),
         }
     }
@@ -2174,8 +2178,14 @@ impl Bots {
         ctx.notes
     }
 
-    /// A294: the match-end lines of the bots' drift (`nav_drift::report`).
+    /// The match's counts, to count for this match while its [`counters::Scope`] is open ([`MatchCounts::enter`]).
+    pub fn counts(&self) -> MatchCounts {
+        self.counts.clone()
+    }
+
+    /// The match-end lines: every counter's, in the order of [`counters::REGISTRY`].
     pub fn drift_report(&self) -> Vec<String> {
+        let _counting = self.counts.enter();
         let mut lines = Vec::new();
         for (_, read) in counters::REGISTRY {
             read(self, &mut lines);

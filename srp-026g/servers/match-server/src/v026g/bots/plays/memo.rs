@@ -359,25 +359,27 @@ struct KeptSteps {
     steps: crate::v026g::bots::zone_search::EntrySteps,
 }
 
-/// [entry steps] The routed entry searches made on another armour's kept steps, and the steps made anew, on this server (every
-/// match), for the match-end nav line: decision-neutral.
+/// [entry steps] The routed entry searches made on another armour's kept steps, and the steps made anew, for the match-end
+/// nav line: decision-neutral.
 pub(crate) mod entry_steps_counts {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use crate::v026g::bots::counters::{Count, here, parts};
 
-    static REUSED: AtomicU64 = AtomicU64::new(0);
-    static MADE: AtomicU64 = AtomicU64::new(0);
+    parts! {
+        reused: Count,
+        made: Count,
+    }
 
     pub(crate) fn reused() {
-        REUSED.fetch_add(1, Relaxed);
+        here(|c| c.crossing_steps.reused.add(1));
     }
 
     pub(crate) fn made() {
-        MADE.fetch_add(1, Relaxed);
+        here(|c| c.crossing_steps.made.add(1));
     }
 
     /// (searched on kept steps, steps made) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64) {
-        (REUSED.swap(0, Relaxed), MADE.swap(0, Relaxed))
+        here(|c| (c.crossing_steps.reused.take(), c.crossing_steps.made.take()))
     }
 }
 
