@@ -168,6 +168,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `contact.rs`: a walking body pressing into a jamb or a wall face, counted.
 - `route_end.rs`: why a bot's route ended and how old it was (`Bot::end_route`, `Bot::set_route`).
 - `bench_cpu.rs`: test builds only: the bench's split of a poll's thread CPU by part.
+- `bench_probe.rs`: test builds only: what the bench reads of a bot beside its state (`Bot::bench`), written through `bench!`.
 - `bench_work.rs`: test builds only: the bench's deterministic work counters, by team.
 - `cpu_time.rs`: test builds only: the calling thread's CPU time.
 - `hold_trace.rs`: test builds only: how the hold plays end.
@@ -246,9 +247,9 @@ shot's clip end (`Sent`), the carry of a route jump (`Carry`), the legs' gate (`
 
 - **Prove it with identical decision digests**: every bench cell (map, mode, size, seed) prints the same `decisions` line
   before and after. Also: the same test count and a clean clippy.
-- **The digest proves the test build, not the server.** Production files hold about 1,200 `#[cfg(test)]` attributes, and
-  `drive/strafe_step.rs` passes `cfg!(test)` as an argument. So a refactor also passes a non-test `cargo check --release` and clippy of
-  the lib, and it adds, removes or moves no line across a `#[cfg(test)]` or `#[cfg(not(test))]` boundary.
+- **The digest proves the test build, not the server.** Production files hold about 1,100 `#[cfg(test)]` attributes and
+  90 `bench!` hooks. So a refactor also passes a non-test `cargo check --release` and clippy of
+  the lib, and it adds, removes or moves no line across a `#[cfg(test)]` or `#[cfg(not(test))]` boundary, a hook's included.
 - **The RNG draw order and the candidate order are behaviour.** Bodies move verbatim. Walk orders are fixed: explicit
   lists, never `inventory` or `linkme` for anything ordered or anything that draws random numbers (those are fine for
   logs, tallies and settings only).
@@ -432,7 +433,7 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
    reset, or kept over the life (`field: _`, with the reason where it is not plain).
 3. `Bot` itself gets a field only for a new sub-state, with its `new` and `new_life` called in `Bot::new` and `Bot::new_life`.
 4. `Motor`, `Reflex` and `TeamKnowledge` are grouped the same way (`motor/state.rs`, `reflex/state.rs`, `know.rs`). What only the
-   bench reads is a `bench` field, under its `#[cfg(test)]`.
+   bench reads is a field of `Probe` (`bench_probe.rs`): see "Add a bench hook".
 
 ### Add a match-end counter
 
@@ -443,11 +444,29 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
    `REGISTRY`. The entries are in the order the report prints them; a new one goes next to the counters it is read with.
 3. No decision reads a counter. `Bots::drift_report` does not change.
 
+### Add a bench hook
+
+Production code tells the bench something with one line, `bench!(call);` (`mod.rs`). In a test build it is the call; every other
+build drops it, arguments included, so the server has nothing of it.
+
+1. One call: no block, no `return`, no `?`. What is longer is a method of `Probe` (`bench_probe.rs`, the bot's field `bench`), or
+   a function of `drive/bench_hooks.rs` when it reads the drive's own types. Call the method on `bot.bench`, not on `bot`: the
+   route is often borrowed there.
+2. It only watches. It takes values and shared references; the only `&mut` is the probe's or a test-only tally's.
+3. It calls nothing that takes or moves the bot's state: no `path::end_since_mark`, no `Route::progress`, no draw of its `Rng`.
+4. Names are written out (`super::super::stuck::blind::count(0)`): an import only a hook uses is unused in the server's build, and so is
+   a value worked out for it alone.
+5. A line that changes what a bot does in the bench (a stand-in, an OFF switch, a pinned goal) is never a `bench!`: it is a
+   `#[cfg(test)]` of its own, with a comment that says what it changes. So are a `let` that must live on (a CPU span) and a
+   gate with a feature in it.
+
+`cfg_boundary.py` counts a hook's lines as test lines: a line moved into or out of one is refused like any other.
+
 ### Add a bench counter or a tally
 
-1. Counts kept by production code: a module in the feature's own file with a `Count` enum, `NAMES`, a `#[cfg(test)]`
-   static array of atomics, and `count()`/`add()` that do nothing outside test builds (see `plays::collect::take_counts`).
-   No decision may read a counter.
+1. Counts kept by production code: a `#[cfg(test)]` module in the feature's own file with a `Count` enum, `NAMES`, a static
+   array of atomics and `count()`/`add()`, called through `bench!` (see `in_flight_counts` in `drive.rs`). Some older ones are
+   plain calls to a `count()` that is empty outside test builds (`plays::collect::take_counts`). No decision may read a counter.
 2. To print it on the bench's `routes:` line: a function returning `Delta::of(now, show)` in
    `tests/tallies/route/counters.rs`, and one line in `topics()` in `tests/tallies/route/mod.rs`. A topic with its own
    state is its own file there with a `RouteTopic` impl. `topics()` is sorted by the topic's name (`tests/sorted.rs`).

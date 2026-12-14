@@ -10,7 +10,7 @@ and the digest would not see it. This check reads both sides of a diff and refus
 Every line of a changed Rust file gets one context:
   P   production: compiled in both builds
   T   gated to the test build inside production code (`#[cfg(test)]` on an item, field, statement or
-      arm, `cfg!(test)` on the line)
+      arm, `cfg!(test)` on the line, a `bench!(..)` call: `bots/mod.rs` drops it from every other build)
   N   gated to the non-test build (`#[cfg(not(test))]`, `cfg!(not(test))`)
   TM  test code: a `#[cfg(test)]` module, or a file whose `mod` line is (`mod tests;`), or a file under a
       `tests/` folder or named `tests.rs`
@@ -297,6 +297,11 @@ def scan(src: str, base: str = PROD) -> FileScan:
                         other = TEST if kind == NOT_TEST else NOT_TEST
                         else_end = _matching(toks, body_end + 2)
                         mark(toks[body_end + 2].line, toks[else_end].line, other)
+            i = close + 1
+            continue
+        if t.text == "bench" and i + 2 < len(toks) and toks[i + 1].text == "!" and toks[i + 2].text == "(":
+            close = _matching(toks, i + 2)
+            mark(t.line, toks[close].line, TEST)
             i = close + 1
             continue
         if t.text == "mod" and i + 2 < len(toks) and toks[i + 1].kind == "id" and toks[i + 2].text == ";":

@@ -101,6 +101,25 @@ mod plain;"""
         self.assertEqual(s.test_mods, {"bench_rows"})
         self.assertEqual(s.prod_mods, {"plain"})
 
+    def test_a_bench_hook_is_gated_to_its_closing_bracket(self):
+        src = """fn run(bot: &mut Bot) {
+    let keys = 1;
+    bench!(bot.bench.keys(keys, "a ) in a string"));
+    bench!(hooks::seen(
+        &mut bot.bench,
+        keys,
+    ));
+    bot.send(keys);
+    workbench(keys);
+}"""
+        c = contexts(src)
+        self.assertEqual(c["let keys = 1;"], P)
+        self.assertEqual(c['bench!(bot.bench.keys(keys, "a ) in a string"));'], T)
+        self.assertEqual(c["&mut bot.bench,"], T)
+        self.assertEqual(c["));"], T)
+        self.assertEqual(c["bot.send(keys);"], P)
+        self.assertEqual(c["workbench(keys);"], P)
+
     def test_cfg_macro_and_strings_and_feature_cfgs(self):
         src = """fn f() {
     let probe_other = cfg!(test);
