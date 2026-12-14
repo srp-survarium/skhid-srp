@@ -16,11 +16,12 @@
 //!
 //! [`check`] reads the steps at start, so data without the files is refused there.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use binary_config_parser::tree::ConfigValue;
 
+use super::dictionary::Dictionary;
 use super::game_data::{self, GameData, GameDataError, GameFiles};
 
 /// The gain a voice must be above to play (0x5CA87): 0.01, −40 dB.
@@ -231,6 +232,76 @@ impl Sound {
     }
 }
 
+/// The events of a weapon's fire state the others hear (`states.fire.sounds.third_view`).
+fn third_view(options: &ConfigValue) -> Vec<&ConfigValue> {
+    options
+        .get("states")
+        .and_then(|s| s.get("fire"))
+        .and_then(|f| f.get("sounds"))
+        .and_then(|s| s.get("third_view"))
+        .map(ConfigValue::children)
+        .unwrap_or_default()
+}
+
+/// The name of a sound event that is a composite (`[257, name]`).
+fn composite(event: &ConfigValue) -> Option<&str> {
+    match event.children()[..] {
+        [kind, name] if kind.as_i32() == Some(COMPOSITE) => name.as_str(),
+        _ => None,
+    }
+}
+
+/// How far the others hear a weapon's shot outdoors ([`OUTDOORS`]), in whole metres: what the
+/// lobby's weapon card ([`lobby_shot_reach`]) and the site's weapon pages show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShotReach {
+    /// Its shot as its config has it: with nothing in its muzzle slot.
+    pub own_m: u16,
+    /// With a muzzle device in place of its factory silencer ([`Reader::muzzle_shot`]); `None` for
+    /// a gun whose shot no device changes.
+    pub muzzle_m: Option<u16>,
+}
+
+/// How far the others hear each weapon's shot ([`ShotReach`]) of `files`, by dict id: every item
+/// of the dictionary whose config is a weapon's (`parameters.type` `wpn_...`, as
+/// [`super::weapons::derive`] takes them).
+pub fn shot_reaches<F: GameFiles>(files: &F) -> Result<BTreeMap<u16, ShotReach>, GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?;
+    let dictionary = Dictionary::parse(dictionary).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let mut reader = Reader::new(files);
+    let mut out = BTreeMap::new();
+    for item in &dictionary.items {
+        let path = item.cfg_name.as_str();
+        let Some(config) = game_data::config(files, path)? else {
+            continue;
+        };
+        let weapon = config
+            .get("parameters")
+            .and_then(|p| p.get("type"))
+            .and_then(ConfigValue::as_str)
+            .is_some_and(|kind| kind.starts_with("wpn_"));
+        if weapon {
+            let reach = reader.shot_reach(&config).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+            out.insert(item.dict_id, reach);
+        }
+    }
+    Ok(out)
+}
+
+/// The lobby's table of how far each weapon's shot is heard (`flash/lobby_menu/movie.json`,
+/// `derived`; `srp-lobby-tables`): `ShotReach.tsv`, for every weapon ([`shot_reaches`]) its
+/// `dict_id`, `metres` ([`ShotReach::own_m`]) and `muzzle` ([`ShotReach::muzzle_m`], empty for
+/// none). The card shows them as they are (`WeaponDetails`).
+pub fn lobby_shot_reach<F: GameFiles>(files: &F) -> Result<(&'static str, String), GameDataError> {
+    let mut text = String::from("dict_id\tmetres\tmuzzle\n");
+    for (dict_id, reach) in shot_reaches(files)? {
+        let muzzle = reach.muzzle_m.map_or_else(String::new, |m| m.to_string());
+        text.push_str(&format!("{dict_id}\t{}\t{muzzle}\n", reach.own_m));
+    }
+    Ok(("ShotReach.tsv", text))
+}
+
 /// Reads sounds of the game's files, each preset once.
 pub struct Reader<'a, F: GameFiles> {
     files: &'a F,
@@ -259,23 +330,54 @@ impl<'a, F: GameFiles> Reader<'a, F> {
     /// third-view composites (`states.fire.sounds.third_view`, `[257, name]` each; the others are
     /// not the shot).
     pub fn shot(&mut self, options: &ConfigValue) -> Result<Sound, GameDataError> {
-        let entries = options
-            .get("states")
-            .and_then(|s| s.get("fire"))
-            .and_then(|f| f.get("sounds"))
-            .and_then(|s| s.get("third_view"))
-            .map(ConfigValue::children)
-            .unwrap_or_default();
+        let names: Vec<&str> = third_view(options).into_iter().filter_map(composite).collect();
+        self.composites(&names)
+    }
+
+    /// The shot of a gun whose factory silencer a muzzle device replaces (its config's
+    /// `data/srp_muzzle_shot`) with a device fitted: the item cook names that table's `third_view`
+    /// in the first third-view event, a composite (`vostok::config::apply_muzzle_shot`;
+    /// `docs/notes/attachments.md`, "Factory muzzle sounds"); `None` for a gun whose shot no device
+    /// changes.
+    pub fn muzzle_shot(&mut self, options: &ConfigValue) -> Result<Option<Sound>, GameDataError> {
+        let Some(muzzle) = options.get("data").and_then(|d| d.get("srp_muzzle_shot")) else {
+            return Ok(None);
+        };
+        let replaced = muzzle
+            .get("third_view")
+            .and_then(ConfigValue::as_str)
+            .ok_or_else(|| GameDataError("data.srp_muzzle_shot without its third_view".into()))?;
+        let events = third_view(options);
+        if events.first().copied().and_then(composite).is_none() {
+            return Err(GameDataError("data.srp_muzzle_shot, and the first third-view event is not a composite".into()));
+        }
+        let names: Vec<&str> =
+            std::iter::once(replaced).chain(events[1..].iter().copied().filter_map(composite)).collect();
+        self.composites(&names).map(Some)
+    }
+
+    /// The sound of the composites `names` played together.
+    fn composites(&mut self, names: &[&str]) -> Result<Sound, GameDataError> {
         let mut layers = Vec::new();
-        for entry in entries {
-            if let [kind, name] = entry.children()[..]
-                && kind.as_i32() == Some(COMPOSITE)
-                && let Some(name) = name.as_str()
-            {
-                self.add(&mut layers, COMPOSITE, name, None, (0.0, f32::INFINITY), 0)?;
-            }
+        for name in names {
+            self.add(&mut layers, COMPOSITE, name, None, (0.0, f32::INFINITY), 0)?;
         }
         Ok(Sound { layers })
+    }
+
+    /// How far the others hear the shot of the weapon whose config is `options` ([`ShotReach`]).
+    pub fn shot_reach(&mut self, options: &ConfigValue) -> Result<ShotReach, GameDataError> {
+        let metres = |sound: &Sound| {
+            let reach = sound.reach_m(OUTDOORS);
+            if !(reach > 0.0 && reach.is_finite()) {
+                return Err(GameDataError(format!("a shot heard {reach} m away")));
+            }
+            Ok(reach.round() as u16)
+        };
+        Ok(ShotReach {
+            own_m: metres(&self.shot(options)?)?,
+            muzzle_m: self.muzzle_shot(options)?.as_ref().map(metres).transpose()?,
+        })
     }
 
     fn add(
@@ -426,11 +528,21 @@ pub fn steps() -> &'static [(Gait, Sound)] {
     STEPS.get_or_init(|| Reader::new(game_data::shared()).steps().expect("the steps' sounds read"))
 }
 
-/// The game data's load (`game_data::init`): the steps read ([`steps`]'s), so data without the
-/// sound files is refused at the start.
+static SHOTS: OnceLock<BTreeMap<u16, ShotReach>> = OnceLock::new();
+
+/// How far the others hear the shot of the weapon `dict_id` of the server's game data
+/// ([`shot_reaches`]); `None` for an item that is not a weapon.
+pub fn shot_reach(dict_id: u16) -> Option<ShotReach> {
+    SHOTS.get_or_init(|| shot_reaches(game_data::shared()).expect("the weapons' shots read")).get(&dict_id).copied()
+}
+
+/// The game data's load (`game_data::init`): the steps and the weapons' shots read ([`steps`]'s,
+/// [`shot_reach`]'s), so data without the sound files is refused at the start.
 pub(super) fn check(data: &GameData) -> Result<(), GameDataError> {
     let steps = Reader::new(data).steps()?;
     STEPS.get_or_init(|| steps);
+    let shots = shot_reaches(data)?;
+    SHOTS.get_or_init(|| shots);
     Ok(())
 }
 
