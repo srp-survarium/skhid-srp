@@ -146,9 +146,7 @@ fn drift_on_a_real_match() {
                 1,
                 1,
                 built.map(std::path::PathBuf::from),
-                tuning.grid.clone(),
-                tuning.needs_wall_clearance(),
-                tuning.needs_open_sides(),
+                super::super::maps::GridRules::of(&tuning),
                 crate::v026g::bots::maps::AtLoad::Build,
             );
             loop {

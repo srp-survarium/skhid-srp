@@ -509,9 +509,7 @@ fn pulled_legs_under_low_ceilings_on_a_real_map() {
         1,
         1,
         var("SRP_A304_BUILT").map(std::path::PathBuf::from),
-        tuning.grid.clone(),
-        tuning.needs_wall_clearance(),
-        tuning.needs_open_sides(),
+        crate::v026g::bots::maps::GridRules::of(&tuning),
         crate::v026g::bots::maps::AtLoad::Build,
     );
     let world = loop {

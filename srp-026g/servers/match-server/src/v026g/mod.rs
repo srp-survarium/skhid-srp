@@ -706,9 +706,7 @@ pub fn bot_maps_with_memo(
         keep,
         at_once,
         built,
-        tuning.grid.clone(),
-        tuning.needs_wall_clearance(),
-        tuning.needs_open_sides(),
+        bots::maps::GridRules::of(tuning),
         at_load,
         grid_memo,
     )
