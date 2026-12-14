@@ -73,7 +73,7 @@ package
             {
                win.show(true);
                take(Win, ["S1;N;0;0;0"], STATE - 1);
-               take(Win, ["S1;L;1;0","1001;15;0;10;20;2;754;61;0;Bob"], STATE - 1);
+               take(Win, ["S1;L;1;0","1001;15;0;10;20;2;754;61;0;Bob;0;0"], STATE - 1);
                var ButtonEvent:Class = domain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
                var buttons:Array = [];
                labelled(win, buttons);

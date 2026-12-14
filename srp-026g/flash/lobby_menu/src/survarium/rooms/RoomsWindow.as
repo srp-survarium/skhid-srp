@@ -895,15 +895,18 @@ package survarium.rooms
                 for (var i:int = 1; i < rows.length; i++)
                 {
                     var f:Array = RoomsWire.fields(rows[i]);
+                    // `players` its humans, `standingBots` a mixed room's bots, `free` the places a
+                    // join takes now (the server's): none, and Join queues.
                     _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
-                        "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "rosterFull": f[11] == "1"});
+                        "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "free": int(f[11]),
+                        "rosterFull": int(f[11]) == 0});
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.rosterFull].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
