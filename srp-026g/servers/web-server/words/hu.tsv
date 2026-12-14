@@ -1308,11 +1308,9 @@ Regenerates up to {limit}	Regenerálódik eddig: {limit}
 {name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
 no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
 wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
-Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Mások a lépteidet {walk} távolságig hallják járáskor, {sprint} sprintkor, {crouch} guggolva
-Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Halk léptek (alábbi összeg): (1 − összeg) × ennyiig hallható; az alábbi görbe ugyanígy zsugorodik
-{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: minden hordott példány {quiet} halk léptet ad, legfeljebb {most}; aktívan: léptek {steps}, lövések {shots}
-not heard	nem hallható
-Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Példa: {item} ({quiet}) és felszerelt {rattle} ({rattle_quiet}): a járás {reach} távolságig hallható {normal} helyett
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	A halk léptek és minden hordott {rattle} (példányonként {quiet}) összeadódnak: a lépteid a szokásos távolság (1 − összeg) részéig hallhatók; az aktivált {rattle} elnémítja a lépteidet és lövéseidet
+Quiet steps: your steps are heard (1 − their sum) as far	Halk léptek: a lépteid a szokásos távolság (1 − összegük) részéig hallhatók
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: a játék nem játssza le a teljes erejének {share}-ánál gyengébb hangot; ahol egy görbe metszi ezt a vonalat, addig hallható
 Quiet steps {parts} = {sum}	Halk léptek {parts} = {sum}
 Heard up to {reach} (normal {normal})	{reach} távolságig hallható (alapból {normal})
 Not heard	Nem hallható

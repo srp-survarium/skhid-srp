@@ -1308,11 +1308,9 @@ Regenerates up to {limit}	Рэгенеруе да {limit}
 {name} (skill): up to {limit}	{name} (навык): да {limit}
 no sprint, no jump for {time}	без спрынту і скачкоў {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	шырэйшы роскід; абедзве: без прыцэльвання, гранат і двухручнай зброі
-Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Іншыя чуюць вашы крокі да {walk} пры хадзе, {sprint} пры спрынце, {crouch} у прысядзе
-Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Ціхія крокі (сума ніжэй): чуваць да (1 − сума) × гэтага; крывая ніжэй сціскаецца гэтак жа
-{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} ціхіх крокаў за кожны асобнік пры сабе, не больш за {most}; актывацыя: крокі {steps}, стрэлы {shots}
-not heard	не чуваць
-Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Прыклад: {item} ({quiet}) і {rattle} пры сабе ({rattle_quiet}): хаду чуваць да {reach} замест {normal}
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Ціхія крокі і {rattle} пры сабе ({quiet} за кожны асобнік) складваюцца: вашы крокі чуваць на (1 − сума) ад звычайнай адлегласці; актывацыя {rattle} глушыць вашы крокі і стрэлы
+Quiet steps: your steps are heard (1 − their sum) as far	Ціхія крокі: вашы крокі чуваць на (1 − іх сума) ад звычайнай адлегласці
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: гульня перастае прайграваць гук, слабейшы за {share} поўнай сілы; дзе крывая перасякае гэтую лінію — так далёка яго чуваць
 Quiet steps {parts} = {sum}	Ціхія крокі {parts} = {sum}
 Heard up to {reach} (normal {normal})	Чуваць да {reach} (звычайна {normal})
 Not heard	Не чуваць

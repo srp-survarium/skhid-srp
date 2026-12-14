@@ -657,7 +657,10 @@ CARDS.steps = box => {
     }
     const m = x => `${num(x)} ${M}`;
     const parts = [state.kit > 0 ? pct(state.kit) : null, state.rattles ? `${state.rattles} × ${pct(r.quiet)} ${r.name}` : null].filter(Boolean);
+    const cut = sounds.cut;
     fill(out, levelChart(heard, yours),
+      el("p", { style: "margin: 0" }, el("small", { text: Tf("{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard",
+        { cut: `−${num(-cut, 0)} dB`, share: pct(10 ** (cut / 20)) }) })),
       !shot && parts.length > 1 ? el("p", { class: "fx-chain", text: Tf("Quiet steps {parts} = {sum}", { parts: parts.join(" + "), sum: pct(q) }) }) : null,
       el("p", { class: "fx-result", text: yours && yours.reach > 0 ? Tf("Heard up to {reach} (normal {normal})", { reach: m(yours.reach), normal: m(heard.reach) }) : T("Not heard") }));
   };

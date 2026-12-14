@@ -91,9 +91,6 @@ const SOURCES: [&str; 22] = [
     "srp_quiet_steps",
 ];
 
-/// The kit modifier of quiet steps (exe patch 259; docs/notes/footsteps.md "Quiet steps"): a
-/// walker whose kit's sum is q is heard 1 - q as far.
-const QUIET_STEPS: &str = "srp_quiet_steps_modifier";
 /// The Rattles whose quiet steps count: a carrier's first 4 (exe patch 259, as every artefact's
 /// count: docs/notes/artefacts.md "At most 4 copies of a kind count").
 const RATTLES_COUNTED: usize = 4;
@@ -1632,23 +1629,6 @@ fn rattle() -> Option<(&'static artefact_data::ArtefactConfig, f32, RattleActive
     })
 }
 
-/// The quiet steps card's worked example: the item with the most quiet steps built in, and that
-/// value.
-fn quietest() -> Option<(u16, f32)> {
-    Dictionary::shared()
-        .items
-        .iter()
-        .filter(|item| in_game(item.dict_id))
-        .map(|item| {
-            (
-                item.dict_id,
-                loadouts::default_modifier(item.dict_id, QUIET_STEPS),
-            )
-        })
-        .filter(|(_, value)| *value > 0.0 && *value < 1.0)
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-}
-
 /// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
 /// the cards toggle, the stagger, the player's stamina and weight, the regenerating pools, the
 /// drugs, and the names of the skills and items the controls name.
@@ -1994,12 +1974,6 @@ struct Levels {
     shot_of: BTreeMap<u16, usize>,
 }
 
-impl Levels {
-    fn step(&self, gait: Gait) -> &Heard {
-        &self.steps.iter().find(|(g, _)| *g == gait).expect("every gait's step").1
-    }
-}
-
 fn levels() -> &'static Levels {
     static SHARED: OnceLock<Levels> = OnceLock::new();
     SHARED.get_or_init(|| {
@@ -2027,60 +2001,23 @@ fn levels() -> &'static Levels {
     })
 }
 
-/// Metres to a tenth.
-fn metres(lang: Lang, value: f32) -> String {
-    let text = format!("{value:.1}");
-    modifiers::with_unit(text.trim_end_matches('0').trim_end_matches('.'), &lang.tc("unit", "m"))
-}
-
-/// How far the others hear a player: each gait's step outdoors (the game's distance curves:
-/// `survarium::v026g::sounds`); quiet steps play a step 1 / (1 - q) times as far from each
-/// listener (exe patch 259), q the kit's sum and each carried Rattle's (of his first
-/// [`RATTLES_COUNTED`]); an active Rattle's factors of his steps and shots (exe patch 59); one
-/// worked example.
+/// How far the others hear a player, in one line (the graph and the live result show the rest):
+/// quiet steps play a step 1 / (1 - q) times as far from each listener (exe patch 259), q the kit's
+/// sum and each carried Rattle's (of his first [`RATTLES_COUNTED`]); an active Rattle silences his
+/// steps and shots (exe patch 59).
 fn quiet_steps_card(lang: Lang) -> String {
-    let reach = |gait| levels().step(gait).reach_m as f32;
-    let mut lines = vec![
-        lang.tf(
-            "Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching",
-            &[
-                ("walk", &metres(lang, reach(Gait::Walk))),
-                ("sprint", &metres(lang, reach(Gait::Sprint))),
-                ("crouch", &metres(lang, reach(Gait::Crouch))),
-            ],
-        ),
-        lang.t("Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way"),
-    ];
-    let rattle = rattle();
-    if let Some((a, quiet, active)) = rattle {
-        let factor = |f: f32| if f > 0.0 { format!("× {}", number(f)) } else { lang.t("not heard") };
-        lines.push(lang.tf(
-            "{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}",
-            &[
-                ("rattle", &artefacts::name(lang, a)),
-                ("quiet", &signed_percent(quiet)),
-                ("most", &RATTLES_COUNTED.to_string()),
-                ("steps", &factor(active.steps.0)),
-                ("shots", &factor(active.shots.0)),
-            ],
-        ));
-    }
-    if let (Some((id, quiet)), Some((a, rattle_quiet, _))) = (quietest(), rattle) {
-        lines.push(lang.tf(
-            "Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}",
-            &[
-                ("item", &modifiers::item_name(lang, id)),
-                ("quiet", &signed_percent(quiet)),
-                ("rattle", &artefacts::name(lang, a)),
-                ("rattle_quiet", &signed_percent(rattle_quiet)),
-                ("reach", &metres(lang, reach(Gait::Walk) * (1.0 - quiet - rattle_quiet))),
-                ("normal", &metres(lang, reach(Gait::Walk))),
-            ],
-        ));
-    }
+    let line = rattle().map_or_else(
+        || lang.t("Quiet steps: your steps are heard (1 − their sum) as far"),
+        |(a, quiet, _)| {
+            lang.tf(
+                "Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots",
+                &[("rattle", &artefacts::name(lang, a)), ("quiet", &signed_percent(quiet))],
+            )
+        },
+    );
     card(
         &modifiers::text(lang, "st_srp_quiet_steps"),
-        &lines,
+        &[line],
         "",
         Some("steps"),
     )
