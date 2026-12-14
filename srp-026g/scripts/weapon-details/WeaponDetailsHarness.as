@@ -109,6 +109,34 @@ package {
    for(var id:String in WEAPON_PIERCE){items.item[id]="weapon";items.pierce[id]=WEAPON_PIERCE[id];items.wall[id]="0";}
    for each(var r:Array in ROUNDS){items.item[String(r[0])]="round";items.pierce[String(r[0])]=r[6];items.wall[String(r[0])]=r[7];}
   }
+  // How far each weapon's shot is heard (ShotReach: metres, and with a muzzle device in place of a
+  // factory silencer): the guns 215 m as the live ones, 2900 an MP7 (its factory silencer 200 m, bare 215
+  // m), 2901 a VSS (silenced for good, 200 m); 2999 a weapon the table lacks.
+  private static const SHOT_REACH:Object={3:["215",""],2229:["215",""],2300:["215",""],2400:["215",""],2500:["215",""],
+   2600:["215",""],2700:["215",""],2800:["215",""],2900:["200","215"],2901:["200",""]};
+  private function shotTables():void {
+   var shots:Object=domain.getDefinition("survarium.data.ShotReach");
+   for(var id:String in SHOT_REACH){shots.metres[id]=SHOT_REACH[id][0];shots.muzzle[id]=SHOT_REACH[id][1];}
+  }
+  // The shot's row (WeaponDetails.shot): on the compact card, quieter better, a dash beside a weapon the
+  // table lacks. A muzzle device in a silenced gun's slot (held Alt) needs the inventory, which no check has.
+  private function shotChecks():void {
+   var L:String=HarnessText.DATA.english.st_srp_weapon_shot_heard;
+   Scene.isShift=false;shows(item(false),weapon(2901,"VSS"));
+   require(line(cards[0],L)==L+": 215m" && line(cards[1],L)==L+": 200m","the shot's reach: "+line(cards[0],L)+" / "+line(cards[1],L));
+   require(both(L)==[RED,GREEN].join(),"a quieter shot is better: "+both(L));
+   shows(weapon(2900,"MP7"),item(false));
+   require(line(cards[0],L)==L+": 200m","a factory silencer, nothing in the muzzle slot: "+line(cards[0],L));
+   shows(item(false),weapon(2999,"Old"));
+   require(line(cards[1],L)==L+": \u2013" && color(cards[1],L)==NEUTRAL,"a weapon the table lacks: a dash");aligned();
+   shows(items[0],items[1]);
+  }
+  // For a capture (-P shot=compare): an MP7 with its factory silencer beside an AK-74M, compact; no
+  // checks. Held Alt: -P alt=1 -P compact=1 -P shotalt=1, after the checks (they make the profile).
+  private function shotCapture(what:String):void {
+   Scene.isShift=false;shows(weapon(2900,"MP7"),item(false));
+   removeEventListener(Event.ENTER_FRAME,tick);trace("DETAILS RESULT capture shot "+what);
+  }
   private static const ROUND_PAIRS:Array=[[3,901],[902,3],[3,905],[2300,901],[2300,902],[2229,903],[2400,904],[2500,906],[2500,907],
    [2600,908],[2600,910],[2600,909],[2700,908],[2700,909],[2800,909]].map(function(p:Array,...rest):Object{return {first_item_dict_id:p[0],second_item_dict_id:p[1]};});
   private function roundDescriptors():Array {
@@ -1072,6 +1100,7 @@ package {
     var kinds:Object=domain.getDefinition("survarium.data.RollKinds");kinds.prop["17"]="20";kinds.icon["17"]="0";kinds.values["17"]="1";
     kinds.prop["11"]="105";kinds.icon["11"]="11";kinds.values["11"]="0.01 0.02 0.03";
     pierceTables();
+    shotTables();
     Details=domain.getDefinition("survarium.item.WeaponDetails");
     DetailsView=domain.getDefinition("survarium.item.ItemDetailsView") as Class;
     Caption=domain.getDefinition("survarium.item.WeaponDetailCaption") as Class;
@@ -1219,6 +1248,7 @@ package {
    frame++;
    try {
     if(frame==20 && loaderInfo.parameters.pierce){pierceCapture(loaderInfo.parameters.pierce);return;}
+    if(frame==20 && loaderInfo.parameters.shot){shotCapture(loaderInfo.parameters.shot);return;}
     if(frame==20){cards[0].data=items[0];cards[1].data=items[1];cards[0].itemCompare.setSecondaryWeapon(items[1]);cards[1].itemCompare.setSecondaryWeapon(items[0]);}
     if(frame==35){
      // Native Scaleform can resize the comparison before ButtonBar.configUI
@@ -1323,6 +1353,7 @@ package {
      require(Math.abs(cards[0].topBlackContainer.height-headerHeight)<.1,"single card restores its natural header");
      cards[1].textFieldDescription.visible=false;cards[0].alignComparisonHeader(cards[1]);aligned();
      pierceChecks();
+     shotChecks();
      altChecks();
      throwableChecks();
      medicineChecks();
@@ -1360,6 +1391,7 @@ package {
   }
   private function finish(error:String):void {removeEventListener(Event.ENTER_FRAME,tick);if(!error){Scene.isCtrl=loaderInfo.parameters.neutral=="1";if(loaderInfo.parameters.compact=="1")Scene.isShift=false;Scene.isAlt=loaderInfo.parameters.alt=="1";
    // For a capture: a kit whose gloves reload faster but aim slower (a green and a red change).
-   if(loaderInfo.parameters.mixed=="1"){wearing([piece(5,[[114,"0.10"],[102,"0.20"]]),piece(2,[[115,"-0.04"]])]);shows(item(false),items[0]);}}trace("DETAILS RESULT "+(error?"fail: "+error:"pass"));}
+   if(loaderInfo.parameters.mixed=="1"){wearing([piece(5,[[114,"0.10"],[102,"0.20"]]),piece(2,[[115,"-0.04"]])]);shows(item(false),items[0]);}
+   if(loaderInfo.parameters.shotalt=="1")shows(weapon(2900,"MP7"),item(false));}trace("DETAILS RESULT "+(error?"fail: "+error:"pass"));}
  }
 }

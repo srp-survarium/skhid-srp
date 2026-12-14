@@ -813,7 +813,8 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
 def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
     """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
     item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
-    the base with every gameplay/, localization/ and game_materials/ file built over it (the packs, the edit lists), and
+    the base with every gameplay/, localization/ and game_materials/ file and every sound's options (how far a
+    shot is heard) built over it (the packs, the edit lists), and
     the names of the projects it makes: what players' game will read. Its code then goes into
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
@@ -837,7 +838,8 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
         spec = flash_tree.load(movie_dir)
         over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
         over.mkdir(parents=True)
-        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))):
+        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))
+                     or p.startswith('sounds/') and p.endswith(('.spl', '.composite_sound', '.sound_collection', '.raw_options'))):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             (over / path).write_bytes(world.data(path))
         # the projects it makes, by name only (empty): the maps the rooms show are those the game has

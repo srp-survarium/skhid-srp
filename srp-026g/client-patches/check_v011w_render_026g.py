@@ -20,7 +20,14 @@ environment_sun_direction):
   inscatter_parameters and s_eye_ray_corner (the context's +53A8h), get_rt(37h) and fill_surfaces
   with that target, no secondary and the flag 1 (as execute's 0x1A5111..0x1A512E); once: the next
   god rays without a new multiplicative pass draw nothing more; the sky stage's never; the body
-  then runs as the original's.
+  then runs as the original's, but for the sky stage on the marked scene with 0.11e's post, which
+  returns at once (no mask, rays or apply: 0.11e draws its rays once a frame).
+- effect_god_rays::compile (0x1D2A40), building and caching, twice each: techniques 0..2 the original's,
+  3..5 their twins, 4 with ps god_rays_v011w; the god-rays pass's rays (0x1A55C7 to apply_pass at
+  0x1A55D4): technique 1 before a marked project, on the lobby's scene, after the removal and for a
+  profile without 0.11e's post, 4 on the marked scene with it; its apply over the frame (0x1A56EC):
+  drawn (technique 2 at apply_pass 0x1A56F9) but on the marked scene with 0.11e's post, where it goes to
+  the pass's end (0x1A5751), the stack as at the site.
 - effect_atmospheric_scattering::compile (0x1D21F0), building and caching, twice each: the original's six
   techniques, then the six again, 6 and 7 with the pixel shaders make_mie_rayleigh_texture_v011w and
   atmosphere_v011w (all else as 0 and 1), 8..11 as 2..5;
@@ -154,7 +161,7 @@ def check(stock, patched):
         technique, events = fog(patched, RENDER_SCENE)
         assert technique == 3, technique
         assert events == [("constant", "inscatter", True, (float(distance), 1.0, 0.0, 0.0))] + ORIGINAL_CONSTANTS, events
-        assert god_rays(patched, RENDER_SCENE, 0) == ("drawn", []), "the sky stage draws no fog"
+        assert god_rays(patched, RENDER_SCENE, 0) == ("returned", []), "the sky stage draws no fog and no rays"
         assert god_rays(patched, RENDER_SCENE, 1) == ("drawn", add_pass(float(distance))), god_rays
         assert god_rays(patched, RENDER_SCENE, 1) == ("drawn", []), "the additive pass once"
         gone(patched, PROJECT)
@@ -1091,6 +1098,76 @@ def check_copy(stock, patched):
           " removal and for a profile without 0.11e's post; on the marked scene with it technique 2")
 
 
+def check_god_rays_compile(stock, patched):
+    for m in (stock, patched):
+        compile_stubs(m)
+    for caching in (0, 1):
+        native = run_compile(stock, 0x1D2A40, caching)
+        assert ([next(e[4] for e in t if e[0] == "begin_pass") for t in native]
+                == ["god_rays_mask", "god_rays", "god_rays_apply"]), native
+        for _ in range(2):
+            ours = run_compile(patched, 0x1D2A40, caching)
+            assert len(ours) == 6 and ours[:3] == native, len(ours)
+            want = [("begin_pass", e[1], e[2], e[3], "god_rays_v011w", e[5]) if e[0] == "begin_pass" else e
+                    for e in native[1]]
+            assert ours[3] == native[0] and ours[4] == want and ours[5] == native[2]
+    for m in (stock, patched):
+        m.stubs = {}
+    print("  ok effect_god_rays::compile (building, caching): techniques 0..2 the original's, 3..5 their twins,"
+          " 4 with ps god_rays_v011w (every state the same), twice")
+
+
+GOD_RAYS_EFFECT = HEAP + 0x3D0000
+
+
+def god_rays_rays(m, drawn):
+    stage(m, drawn, 1)
+    m.w(ATMOSPHERE + 0x54, GOD_RAYS_EFFECT)
+    m.w(GOD_RAYS_EFFECT + 0x5620, 7)
+    m.stubs = {}
+    m.run(0x1A55C7, {0x1A55D4}, regs={UC_X86_REG_EBX: ATMOSPHERE})
+    assert m.emu.reg_read(UC_X86_REG_EAX) == GOD_RAYS_EFFECT
+    return m.r(GOD_RAYS_EFFECT + 0x5620)
+
+
+def god_rays_apply(m, drawn):
+    stage(m, drawn, 1)
+    m.w(ATMOSPHERE + 0x54, GOD_RAYS_EFFECT)
+    m.w(GOD_RAYS_EFFECT + 0x5620, 7)
+    m.stubs = {}
+    at, sp = m.run(0x1A56EC, {0x1A56F9, 0x1A5751}, regs={UC_X86_REG_EBX: ATMOSPHERE})
+    assert m.emu.reg_read(UC_X86_REG_ESP) == sp, "the stack as at the site"
+    if at == 0x1A56F9:
+        assert m.emu.reg_read(UC_X86_REG_EAX) == GOD_RAYS_EFFECT
+        return ("applied", m.r(GOD_RAYS_EFFECT + 0x5620))
+    return ("skipped", None)
+
+
+def check_god_rays(stock, patched):
+    for m, label in ((stock, "the original"), (patched, "before any project")):
+        for drawn in (RENDER_SCENE, LOBBY_SCENE):
+            assert god_rays_rays(m, drawn) == 1, label
+            assert god_rays_apply(m, drawn) == ("applied", 2), label
+    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(300)})
+    insert(patched, PROJECT)
+    assert god_rays_rays(patched, LOBBY_SCENE) == 1, "the lobby's frame"
+    assert god_rays_apply(patched, LOBBY_SCENE) == ("applied", 2), "the lobby's frame"
+    assert god_rays_rays(patched, RENDER_SCENE) == 4, "0.11e's rays on the marked scene"
+    assert god_rays_apply(patched, RENDER_SCENE) == ("skipped", None), "no apply over the frame on the marked scene"
+    remove(patched, PROJECT)
+    assert god_rays_rays(patched, RENDER_SCENE) == 1, "removed"
+    assert god_rays_apply(patched, RENDER_SCENE) == ("applied", 2), "removed"
+    set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": {"inscatter_distance": 300}})
+    insert(patched, PROJECT)
+    assert god_rays_rays(patched, RENDER_SCENE) == 1, "a profile without 0.11e's post"
+    assert god_rays_apply(patched, RENDER_SCENE) == ("applied", 2), "a profile without 0.11e's post"
+    remove(patched, PROJECT)
+    print("  ok the god-rays pass: technique 1 for the rays and their apply over the frame before a marked project,"
+          " on the lobby's scene, after the removal and for a profile without 0.11e's post; on the marked scene with"
+          " it technique 4 and no apply (the pass's end, the stack as at the site)")
+
+
 def cone_pass(m, ps, vertex_input, config):
     """compile_begin to its begin_pass: (the VS in EAX, the PS pushed for it, the configuration)."""
     emu = m.emu
@@ -1156,6 +1233,9 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     check_copy_compile(stock, patched)
     check_copy(stock, patched)
+    stock, patched = Machine(original), Machine(bytes(built))
+    check_god_rays_compile(stock, patched)
+    check_god_rays(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))
     check_motion(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))

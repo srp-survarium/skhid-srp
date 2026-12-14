@@ -61,3 +61,52 @@ Sound and particles only: nothing a match computes (no `simulation_changes.tsv` 
   shot after the death, the build does not; the death's own work and a shot of the next life are the
   original's. Run once, passed.
 - Not run with the patch in a replay or a game; not played.
+
+## Shots that trail or drop (exe patches 394 and 395)
+
+The owner, 2026-12-14: "the sound of shooting sometimes disappears", "might be resync related, might
+not be". Two ways the queue above loses or delays real shots, both the engine's (revision 96 had them;
+0.69d has the same add and process):
+
+- **An off-screen player's gun is not drained.** mt_draw draws a player the renderer saw the last frame;
+  for one it did not (behind the listener, behind a wall, out of the view: `player+0F4E2h`) it calls his
+  held weapon's `on_culled_player_draw` (0x245250, the held item's vtable+4Ch at 0x24781C) in place of
+  its draw (+48h, 0x2477DD), and only `weapon::draw` drains the queue (0x244E2F). His queue then drains
+  only at his own next sound, one link a call (`add`'s process, 0x2454BC). Shots that came closer than a
+  fire clip on the game clock (an input arriving a tick early or late, two ticks simulated in one
+  frame, a burst learned in a rollback) wait behind each other, the chain never shortens while he fires,
+  and past 4 waiting `add` drops the new ones; what is left at the burst's end plays at his next shot
+  (seconds later) or when he comes into view, or ends at his death (patch 391; before it, from his corpse
+  or in his next life).
+- **A late frame delays the rest of a burst for good.** `process` plays a chain's head once due (within a
+  fifth of its clip) and then moves every item of the chain by now less the head's due (0x245904): a late
+  play pushes all the waiting shots as late, and the queue is drained one link a frame. With frames of
+  50 ms and more, or one frame held up (a hitch, a world load), each late play adds to the delay, the
+  shots trail their bullets more and more, and past 2 waiting for one's own gun or 4 for another's the
+  new ones are dropped.
+
+**Patch 394** (`offscreen_sounds.rs`, `weapon.culled_draw`): `on_culled_player_draw` drains the culled
+weapon's queue as `weapon::draw` does, `process(weapon+9FCh, weapon+5A4h)`, on the same draw task.
+**Patch 395** (`delayed_catch_up_026g.asm`, `delayed.chain_shift`): the chain's shift is now less the
+head's due when the head played on time or early, as before; a head played late is moved to now alone
+(as the original moves it: a played head with no follower is its key's record, which add spaces the
+next sound from), and the ones behind keep their own times, so the next process plays the next one due. Sound and particles only: nothing a
+match computes (no `simulation_changes.tsv` row).
+
+### Evidence
+
+- **The owner's own match** (live recording rec026g_20261214-153649_62278b19, revision 97, 16 places),
+  replayed headless twice at once on the same machine (about 17 frames a second there: the machine was
+  busy), 40 to 296 s of match time, with the shot sound log (patch 393, `shot-sound-log.md`) on.
+  Revision 97: 2,738 shots, **75 dropped** by the chain's cap, the rest played a median 168 ms after
+  their shot, 10 % later than 1.4 s, 1 % later than 9.3 s, one 72 s; 20 deaths ended sounds still
+  waiting. With patches 394 and 395 (the run of their final form, about 21 frames a second, to 296 s):
+  2,797 shots, **none dropped**, a median 47 ms late, 99 % within 204 ms, the latest 250 ms; 4 deaths
+  with sounds waiting.
+- **A model of add and process** (the code above, one gun's shot key; the shot times of that replay) at
+  the frame rates players have, inputs arriving 100 ms after their tick give or take a tick, as a live
+  match's do: a gun on screen loses no shot from 30 frames a second up; an off-screen gun loses about
+  one shot in five at any frame rate, the rest a second late on the median (patch 394's case); on
+  screen at 10 to 25 frames a second 0.1 to 3.7 % are lost and the rest trail up to 0.7 s (patch 395's
+  case); with both, none lost, the delay the input's own.
+- Not played; the replay's frame rate is a busy machine's, not a player's.

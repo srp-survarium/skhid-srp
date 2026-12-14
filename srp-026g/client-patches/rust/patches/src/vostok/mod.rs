@@ -264,6 +264,7 @@ pub mod weapon_death;
 pub mod shot_sound;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
+pub mod offscreen_sounds;
 pub mod technical_smoke;
 pub mod keeper;
 pub mod courier;

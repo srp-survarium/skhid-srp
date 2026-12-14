@@ -4885,6 +4885,7 @@ st_srp_weapon_reload	Reload
 st_srp_weapon_reload_empty	Reload (empty)
 st_srp_weapon_reload_tactical	Tactical reload
 st_srp_weapon_shift_hint	Shift: details · Alt: in a match
+st_srp_weapon_shot_heard	Shot heard up to
 st_srp_weapon_slot_closed	%1$s: no second weapon
 st_srp_weapon_spread_growth	Spread growth rate
 st_srp_weapon_spread_max	Maximum extra spread

@@ -1320,4 +1320,6 @@ Heard up to {reach} (normal {normal})	Слышно до {reach} (обычно {n
 Not heard	Не слышно
 Shot	Выстрел
 Sound	Звук
+Shot heard up to	Выстрел слышен до
+{own}, with a muzzle device {bare}	{own}, с дульной насадкой {bare}
 {name} (artefact)	{name} (артефакт)
