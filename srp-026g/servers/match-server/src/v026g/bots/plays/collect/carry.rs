@@ -1,3 +1,14 @@
+//! The carry home: the forecast of it asked before a battery is taken (`carry_forecast`), the wait of a carrier whose way
+//! home is shut (`Strand`), the stand at our container and how a carry ended. The ways it walks are `ways.rs`.
+
+use mapdata::{UsePose, UseStand};
+
+use super::super::{Ctx, TargetRef, Vec3};
+use super::crossing::CROSS_TAKE_S;
+use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
+use crate::v026g::bots::tactics::CROSS_MPS;
+use crate::v026g::bots::view;
+
 /// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
 /// gets there (`hazards::arrival`), at the body's forward walk (a carrier walks, `Kinematics::walk`), its waits within the
 /// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no container of ours, or
@@ -17,7 +28,7 @@
 /// [`Ctx::zone_give_up_left`] in every pool it takes from. Also whether only the rest was priced (for the forecast's line). A carry it does not bear is refused at the stand for this bot
 /// alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the zone line
 /// saying why.
-fn carry_forecast(
+pub(super) fn carry_forecast(
     cx: &Ctx,
     stand: Vec3,
     search: bool,
@@ -154,7 +165,7 @@ pub type WalkIn = Option<mapdata::NodeId>;
 
 /// [bot traps] The line of a forecast for the battery at `at` taken from `stand`, asked `when` (the fetch, the take): one a
 /// battery, verdict and 10 s.
-fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots::carrier_home::Forecast, when: &str) {
+pub(super) fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots::carrier_home::Forecast, when: &str) {
     use crate::v026g::bots::carrier_home::Forecast;
     let what = if forecast.refused() { format!("left at the {when}") } else { format!("taken at the {when}") };
     let kind = match forecast {
@@ -193,7 +204,7 @@ type StrandWhy = (Result<u32, crate::v026g::bots::tactics::NoGate>, Option<crate
 impl Strand {
     /// The wait of a carrier at `now` standing at a way home every search fails: what it waits as next, or `None` to let go. A gate whose time and grace are
     /// past with the searches still failing is missed, and the bound of a no-way runs from then.
-    fn next(self, now: u32, wait_ms: u32) -> Option<Self> {
+    pub(super) fn next(self, now: u32, wait_ms: u32) -> Option<Self> {
         match self {
             Self::NoWay { until } | Self::Missed { until } if now >= until => None,
             Self::Gate { opens } if now >= opens.saturating_add(GATE_GRACE_MS) => Some(Self::Missed { until: now.saturating_add(wait_ms) }),
@@ -204,7 +215,7 @@ impl Strand {
     /// The wait of a carrier that finds every search for the way home failed at `cx.now`: a gate when only zones that switch shut it and the schedule opens
     /// them within `home_gate_max_ms` ([`Tactics::gate_walk`], one search), else the bound. Returns the cached `(gate_walk, carrier_forecast)` results
     /// whenever `home_gate_max_ms` was enabled and no gate was found, avoiding duplicate whole-grid searches when formatting the log line.
-    fn of_with_why(cx: &Ctx, home: Vec3, wait_ms: u32) -> (Self, Option<StrandWhy>) {
+    pub(super) fn of_with_why(cx: &Ctx, home: Vec3, wait_ms: u32) -> (Self, Option<StrandWhy>) {
         use crate::v026g::bots::carrier_home::Forecast;
         let Some(max) = cx.tuning.unstick.home_gate_max_ms else {
             return (Self::NoWay { until: cx.now.saturating_add(wait_ms) }, None);
@@ -234,7 +245,7 @@ impl Strand {
 /// [`super::goals::NO_WAY_FRESH_MS`]: a proof is kept [`crate::v026g::bots::search::NO_WAY_KEEP_MS`] after its last search whether or not a way was found since, and
 /// a carrier whose gate has opened would count as stranded for that long and wait for the gate again at once. With it off, the proof as long as it is kept
 /// (`Ctx::no_way_lately`), the rule of the bound alone.
-fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
+pub(super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
     if cx.tuning.unstick.home_gate_max_ms.is_some() {
         cx.no_way_failing(home)
     } else {
@@ -245,7 +256,7 @@ fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
 /// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:
 /// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::OWN_TRAP_CLEAR_M`] of every own
 /// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`NoWayMemory`).
-fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
+pub(super) fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
     use crate::v026g::bots::traps;
     let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
     if !traps::near_own_trap(&discs, home, traps::OWN_TRAP_CLEAR_M + 0.5) {
@@ -273,7 +284,7 @@ fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
 
 /// The damage-zone fixes' tally of a carrier's wait (`n` more of `ev`, under its team).
 #[cfg(test)]
-fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u64) {
+pub(super) fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u64) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{asked_by, count_by};
     asked_by(cx.me.team, || count_by(ev, n));
 }
@@ -281,7 +292,7 @@ fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u6
 /// Why a carry ended with the bot no longer carrying: `home` if the battery
 /// is in a container; else the view believes another carries it (its uses
 /// at the container put nothing in, `view::Carry`), or it lies dropped.
-fn carry_ended(cx: &Ctx, target: TargetRef, home: &'static str) -> &'static str {
+pub(super) fn carry_ended(cx: &Ctx, target: TargetRef, home: &'static str) -> &'static str {
     match target {
         TargetRef::Battery(b) => match cx.view.batteries.get(b) {
             Some(view::BatteryState::Carried(_)) => "someone else carries it",

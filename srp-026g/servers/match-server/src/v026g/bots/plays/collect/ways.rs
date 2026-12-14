@@ -1,3 +1,8 @@
+//! The ways of a collect by the routes humans took: out to a battery or a spawner round the known dangers
+//! (`way_out_approach`), and home with the battery (`way_home`).
+
+use super::super::{Ctx, PlayKind, Rng, Vec3};
+
 /// Route roles eligible for outgoing flank/stealth approaches to mid/far or contested batteries.
 const APPROACH_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
     crate::v026g::bots::routes::RouteRole::Flank,
@@ -10,20 +15,20 @@ const APPROACH_MIN_M: f32 = 35.0;
 /// Minimum map progress (0..1 from own base) to diversify outgoing approaches even without seen enemies.
 const APPROACH_PROGRESS_MIN: f32 = 0.42;
 /// Max distance (m) from a route waypoint to the battery/spawner to qualify as an approach.
-const APPROACH_GOAL_M: f32 = 30.0;
+pub(super) const APPROACH_GOAL_M: f32 = 30.0;
 /// Maximum total path detour ratio for outgoing approach routes.
-const APPROACH_DETOUR: f32 = 1.45;
+pub(super) const APPROACH_DETOUR: f32 = 1.45;
 /// Maximum number of intermediate waypoints walked before closing onto the battery/spawner.
-const APPROACH_MAX_WP: usize = 3;
+pub(super) const APPROACH_MAX_WP: usize = 3;
 /// Distance (m) from the battery/spawner at which `State::Approach` hands off directly to `Fetch`/`Search`.
-const APPROACH_CLOSE_M: f32 = 18.0;
+pub(super) const APPROACH_CLOSE_M: f32 = 18.0;
 /// Minimum cosine of the XZ angle between `me -> wp` and `me -> goal` (~75.5 deg) for an
 /// outgoing `Collect` approach waypoint so collectors never U-turn backward or hard-sideways.
 const APPROACH_MIN_COS: f32 = 0.25;
 
 /// Whether `wp` lies cleanly forward of `me` toward `goal` on the XZ plane (`dot > 0` and
 /// `cos(angle) >= APPROACH_MIN_COS`).
-fn is_forward_approach(me: Vec3, goal: Vec3, direct: f32, wp: Vec3) -> bool {
+pub(super) fn is_forward_approach(me: Vec3, goal: Vec3, direct: f32, wp: Vec3) -> bool {
     let (vx, vz) = (wp.x - me.x, wp.z - me.z);
     let d_me = vx.hypot(vz);
     if d_me <= 1e-4 || direct <= 1e-4 {
@@ -78,7 +83,7 @@ fn way_danger_count(way: &[Vec3], dangers: &[Vec3], near: f32) -> usize {
 /// line or lies in mid/enemy half (`progress_at >= 0.42`). Picks up to 3 clean `fine_goal`
 /// waypoints from an own-side `Flank | Attack | Steal | Sneak` route passing within 30 m of
 /// `goal`, within 1.45x detour and with 3D same-floor danger clearance.
-fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
+pub(super) fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
     let Some(side) = cx.bot.side else {
         return Vec::new();
     };
@@ -261,7 +266,7 @@ fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
 /// (up to [`ESCAPE_DETOUR`] for stealth/deep-enemy escapes) times as long.
 /// Prefers the lowest danger, then selects with modest variety among equally
 /// safe stealth escape routes. None (the straight way) otherwise.
-fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
+pub(super) fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
     let num = |name| cx.num(PlayKind::Collect, name);
     let Some(side) = cx.bot.side else {
         return Vec::new();

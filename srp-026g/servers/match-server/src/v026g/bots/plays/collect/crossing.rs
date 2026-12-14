@@ -1,3 +1,15 @@
+//! Crossings: the walk to a battery through zones that are on all match, where no other way leads (`Ctx::needs_crossing`):
+//! in a straight line or by a route over the zones' floors, what it costs the bot's pools and whether it bears it. Which
+//! zones a crossing goes through is the bots' `crossing.rs`.
+
+use super::super::{Ctx, Pace, Tactics, Vec3, memo};
+use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
+use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
+use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
+use crate::v026g::bots::view;
+use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
+
 /// A crossing's dry edge is looked for along this many ways ([`CROSS_MAX_M`]).
 const CROSS_WAYS: usize = 16;
 /// A take's walk in stops this short of a battery on the floor, metres:
@@ -6,7 +18,7 @@ const CROSS_WAYS: usize = 16;
 const CROSS_STOP_M: f32 = 1.0;
 /// A take stands this long at the battery, s: the last metre, the aim, up
 /// to two uses `use_every_s` apart. GUESS (the bench's takes, 2-4 s).
-const CROSS_TAKE_S: f32 = 4.0;
+pub(super) const CROSS_TAKE_S: f32 = 4.0;
 
 /// A walk in a line across zones on all match to a battery no way leads
 /// to (`Ctx::needs_crossing`), from a dry floor a way does lead to; or a
@@ -158,7 +170,7 @@ pub fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
 
 /// How far short of its stand a take's walk in stops ([`CROSS_STOP_M`]):
 /// on the floor by the battery; none for a stand beside a shelf.
-pub(super) fn stop_short(stand: Vec3, at: Vec3) -> f32 {
+pub(in crate::v026g::bots::plays) fn stop_short(stand: Vec3, at: Vec3) -> f32 {
     if (stand - at).length() < 0.01 {
         CROSS_STOP_M
     } else {
@@ -170,7 +182,7 @@ pub(super) fn stop_short(stand: Vec3, at: Vec3) -> f32 {
 /// its own (not `from`'s) with no way out by a bot's own jump
 /// (`escape::standing_exit`): a pit inside a zone on all match, where a
 /// crossing would leave the bot to die.
-fn traps(tactics: &Tactics, from: mapdata::NodeId, node: mapdata::NodeId) -> bool {
+pub(super) fn traps(tactics: &Tactics, from: mapdata::NodeId, node: mapdata::NodeId) -> bool {
     let grid = &tactics.world.grid;
     grid.pocket_of(node).is_some_and(|pocket| {
         Some(pocket) != grid.pocket_of(from)
@@ -547,7 +559,7 @@ impl Ctx<'_> {
     /// entry checks including `START_HEALTH`; once committed inside `State::Take`, skips the
     /// `START_HEALTH` start gate (and once already inside a fixed zone relies on the remaining
     /// take + way-out reserve against `zone_give_up_left` so bots beside the battery are not evicted).
-    fn crossing_bears_now(&self, crossing: &Crossing, budget: &Budget, at: Vec3) -> bool {
+    pub(super) fn crossing_bears_now(&self, crossing: &Crossing, budget: &Budget, at: Vec3) -> bool {
         if !self.in_take_of(at) {
             return self.crossing_bears(crossing, budget);
         }
@@ -599,13 +611,13 @@ impl Ctx<'_> {
 
     /// The rule of this team's tuning for crossings: how the motor's route is offered, whether the way out is priced,
     /// what a floor only the margin marks costs. A team's, never the match's (head-to-head runs differ per team).
-    fn rules(&self) -> memo::RoutedRule {
+    pub(super) fn rules(&self) -> memo::RoutedRule {
         memo::RoutedRule::of(&self.tuning.hazard, self.tactics.world.grid.body().radius)
     }
 
     /// The bot's way out of zones on all match when no way leads from where
     /// it stands ([`Ctx::needs_crossing`]): its cheapest crossing.
-    fn way_out(&self) -> Option<Crossing> {
+    pub(super) fn way_out(&self) -> Option<Crossing> {
         let me = self.me.feet;
         if !self.needs_crossing(me) {
             return None;
@@ -621,7 +633,7 @@ impl Ctx<'_> {
 
 /// Whether the way out from the bot's current feet on a crossing to `edge` (for battery `at`)
 /// still leaves [`Ctx::zone_give_up_left`].
-fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
+pub(super) fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
     let me = cx.me.feet;
     let out_cost = crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
         .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg);

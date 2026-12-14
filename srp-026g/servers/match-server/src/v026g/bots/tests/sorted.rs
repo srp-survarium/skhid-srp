@@ -50,6 +50,7 @@ fn the_lists_of_modules_are_in_order() {
         "drive/route_search.rs",
         "fixed/mod.rs",
         "mod.rs",
+        "plays/collect.rs",
         "plays/mod.rs",
         "tests/bench.rs",
         "tests/mod.rs",
