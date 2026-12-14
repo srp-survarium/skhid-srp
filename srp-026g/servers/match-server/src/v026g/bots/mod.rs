@@ -2695,8 +2695,7 @@ impl Bots {
     }
 
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Shared);
+        bench!(bench_work::set(bench_work::Who::Shared));
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;
@@ -2717,11 +2716,9 @@ impl Bots {
         if self.tactics.is_some() {
             for team in 0..2u8 {
                 if self.commander_due(team, &clock, &view) {
-                    #[cfg(test)]
-                    bench_work::set(bench_work::Who::Team(team));
+                    bench!(bench_work::set(bench_work::Who::Team(team)));
                     self.commander(team, &view, &mut notes);
-                    #[cfg(test)]
-                    bench_work::set(bench_work::Who::Shared);
+                    bench!(bench_work::set(bench_work::Who::Shared));
                 }
             }
         }
@@ -2763,8 +2760,7 @@ impl Bots {
                 bots.features.kit_choices.push((bot.place, kit as u8));
             }
         });
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Idle);
+        bench!(bench_work::set(bench_work::Who::Idle));
         self.polls.record(now, &rays);
         #[cfg(any(test, feature = "client-test"))]
         self.client_tests_tick(&clock, &view, &notes);
@@ -2794,8 +2790,7 @@ impl Bots {
             let Some(team) = self.bots[index].as_ref().map(|b| b.team) else {
                 continue;
             };
-            #[cfg(test)]
-            bench_work::set(bench_work::Who::Team(team));
+            bench!(bench_work::set(bench_work::Who::Team(team)));
             each(self, index);
             let left = &mut to_go[usize::from(team & 1)];
             *left = left.saturating_sub(1);
@@ -2803,8 +2798,7 @@ impl Bots {
                 self.features.searching.team_done(team);
             }
         }
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Shared);
+        bench!(bench_work::set(bench_work::Who::Shared));
         if self.features.searching.goes_on_at_poll_end() {
             #[cfg(test)]
             let queue_span = bench_cpu::Span::begin();
@@ -2812,8 +2806,7 @@ impl Bots {
             #[cfg(test)]
             queue_span.end(bench_cpu::Part::Queue);
         }
-        #[cfg(test)]
-        self.features.searching.count_idle();
+        bench!(self.features.searching.count_idle());
     }
 
     /// Whether `team`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once

@@ -133,15 +133,13 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             Some(since) => time.wrapping_sub(since) < IN_FLIGHT_HOLD_MS,
             None => {
                 bot.routing.in_flight_since = Some(time);
-                #[cfg(test)]
-                in_flight_counts::hold();
+                bench!(in_flight_counts::hold());
                 bot.logs.nav_log.push(super::super::nav_log::Kind::Fall, time, super::super::nav_log::in_flight_line(me.feet, at, IN_FLIGHT_HOLD_MS));
                 true
             }
         };
     if replan && !flying && bot.reckoning.reckoned_kept.as_ref().is_some_and(body::KeptBody::airborne) {
-        #[cfg(test)]
-        in_flight_counts::kept_only();
+        bench!(in_flight_counts::kept_only());
         bot.logs.nav_log.push_once(
             super::super::nav_log::Kind::InAir,
             u64::from(time / IN_FLIGHT_HOLD_MS),

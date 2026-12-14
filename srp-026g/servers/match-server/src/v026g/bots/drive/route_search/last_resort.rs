@@ -33,12 +33,11 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     {
         unshut_ran = true;
         let found = tactics.start_route(from, to, time, side, objective, unshut, floors);
-        #[cfg(test)]
-        stuck::drop_shuts::count(match found {
+        bench!(stuck::drop_shuts::count(match found {
             Ok(Some(_)) => stuck::drop_shuts::UNSHUT_FOUND,
             Ok(None) => stuck::drop_shuts::UNSHUT_NONE,
             Err(_) => stuck::drop_shuts::UNSHUT_LEFT,
-        });
+        }));
         match found {
             Ok(Some(way)) => *route = Some(way),
             Ok(None) => unshut_proof = true,

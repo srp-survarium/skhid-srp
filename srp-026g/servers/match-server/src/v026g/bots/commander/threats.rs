@@ -462,8 +462,7 @@ fn threat_tick(
                 };
                 if let Some(spot) = due.filter(|spot| !threat.breach_due.iter().any(|d| d.spot == *spot)) {
                     threat.breach_due.push(breach::Due::flank(spot, now + breach::DUE_MS));
-                    #[cfg(test)]
-                    breach::tally::due(team);
+                    bench!(breach::tally::due(team));
                 }
             }
             notes.push(Note::decision(usize::MAX, now, text));

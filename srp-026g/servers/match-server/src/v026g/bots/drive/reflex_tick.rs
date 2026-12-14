@@ -48,8 +48,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         &tuning.heal,
         time,
     ));
-    #[cfg(test)]
-    super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize));
+    bench!(super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize)));
     bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
     let over = bot.reflex.tick(

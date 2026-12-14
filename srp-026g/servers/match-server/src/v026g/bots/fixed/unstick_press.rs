@@ -63,8 +63,7 @@ impl Bots {
             };
             if keys == 0 {
                 // [NV1] Nothing to press at this step: the trace says why (before, the arm was skipped with no word).
-                #[cfg(test)]
-                stuck::ladder::count(stuck::ladder::NO_KEYS);
+                bench!(stuck::ladder::count(stuck::ladder::NO_KEYS));
                 bot.note(&mut ctx.notes, time, format!("unstick: no key to press: no escape had a floor under its way{no_hop}"));
             } else if recovery == Recovery::Hop && dropped.is_none() {
                 bot.note(&mut ctx.notes, time, format!("unstick: no hop at the hop's step{no_hop}: the escape keys {keys:#x}"));
