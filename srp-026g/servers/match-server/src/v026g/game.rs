@@ -127,6 +127,7 @@ const _: () = assert!(
 use super::afk::{self, Watch};
 use super::battery_cap;
 use super::kill_cap;
+use super::against_humans::{self, Fighter};
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -1289,6 +1290,10 @@ pub(crate) struct Game {
     best_streaks: Vec<u16>,
     /// Who killed whom, as far as the snapshots tell ([`kill_cap`]).
     kill_pairs: kill_cap::Pairs,
+    /// A public match against the server's bots: what its humans did to
+    /// each other ([`against_humans`]). None in any other: a normal match
+    /// counts its kills and deaths whole, a room with a PIN's none.
+    against_humans: Option<against_humans::Tally>,
     /// By place: the kit choices relayed for a tick before play began
     /// (`TimelimitRule::before_play`), when a patched game (patch 31)
     /// respawns a live player in the chosen kit where it stands. At most as
@@ -1386,6 +1391,8 @@ impl Game {
             state: None,
             best_streaks: vec![0; players],
             kill_pairs: kill_cap::Pairs::default(),
+            against_humans: (formed.kind.vs_bots() && !formed.kind.pin_room())
+                .then(against_humans::Tally::default),
             kit_changes: vec![0; players],
             load_waits: vec![late_join::LoadWait::First; players],
             ending: None,
@@ -1500,10 +1507,7 @@ impl Game {
     /// server's own ([`driven`]): a player for the others, no witness of
     /// the world (the top of this file).
     fn is_bot(&self, index: usize) -> bool {
-        self.formed
-            .places
-            .get(index)
-            .is_some_and(|place| place.bot || place.driven)
+        self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
     }
 
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
@@ -4733,6 +4737,10 @@ impl Game {
                 .as_ref()
                 .and_then(|state| state.statistics.as_ref());
             self.kill_pairs.observe(before, statistics, &teams);
+            if let Some(tally) = &mut self.against_humans {
+                let fighters: Vec<Fighter> = self.formed.places.iter().map(Fighter::of).collect();
+                tally.observe(statistics, &fighters);
+            }
         }
         if let Some(read) = &decoded.rules {
             // The map's respawn points are known from its project: a rule
@@ -5989,6 +5997,7 @@ impl Game {
                         .and_then(|state| state.rules.as_ref()?.arms_race.as_ref())
                         .zip(u8::try_from(index).ok().and_then(survarium::v026g::arms_race::Place::new))
                         .map(|(rule, place)| survarium::v026g::arms_race::Climb::of(rule, place)),
+                    against_humans: self.against_humans.as_ref().and_then(|tally| tally.of(index)),
                 }
             })
             .collect();
