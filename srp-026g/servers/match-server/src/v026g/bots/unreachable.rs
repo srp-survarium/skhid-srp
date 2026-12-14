@@ -22,12 +22,13 @@
 //! ([`UnreachableGoals::no_way_view`]): a play's goal there is left (`think`'s `goal_shut`), and a carrier's way home counts
 //! as failing (`collect`'s strand).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use mapdata::Vec3;
 
 use super::drive::REPLAN_MOVED_M;
-use super::search::NO_WAY_KEEP_MS;
+use super::search::{NO_WAY_KEEP_MS, TEAM_NO_WAY_KEEP_MS};
 
 /// How long a goal an exhaustive search failed to reach is left by the bot, ms (the measure above).
 pub const COOL_DOWN_MS: u32 = 5_000;
@@ -131,6 +132,96 @@ impl UnreachableGoals {
     }
 }
 
+/// A bot's no-way memory: the only owner of the goals its own searches proved no way to, and of those on cool-down. The
+/// drive and the trap habit prove, the commander and the plays read.
+#[derive(Clone, Debug, Default)]
+pub struct NoWayMemory {
+    /// Goals a search from its own floor proved no way to (over the floors
+    /// it may walk on then), and until when the plays leave them
+    /// ([`NO_WAY_KEEP_MS`]): a battery ringed by fire is not fetched again
+    /// and again, standing.
+    proven: Vec<(Vec3, u32)>,
+    /// [bot traps] Goals its own exhaustive searches failed to reach from where it stands, on cool-down.
+    pub unreachable: UnreachableGoals,
+}
+
+impl NoWayMemory {
+    /// No way to `goal` is proven at `now`: kept [`NO_WAY_KEEP_MS`] in place of what ran out and of one near it
+    /// ([`REPLAN_MOVED_M`]).
+    pub fn prove_no_way(&mut self, goal: Vec3, now: u32) {
+        self.proven.retain(|&(old, until)| now < until && old.distance_xz(goal) > REPLAN_MOVED_M);
+        self.proven.push((goal, now + NO_WAY_KEEP_MS));
+    }
+
+    /// The goals proven, each with until when, the latest proof last; those on cool-down are not among them.
+    pub fn proven_no_ways(&self) -> &[(Vec3, u32)] {
+        &self.proven
+    }
+
+    /// The proven goals and those on cool-down, as the bot's own play reads them (`BotFacts::no_way_to`).
+    pub fn no_ways_for_play(&self, now: u32) -> Cow<'_, [(Vec3, u32)]> {
+        if self.unreachable.is_empty() {
+            Cow::Borrowed(&self.proven)
+        } else {
+            self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).collect()
+        }
+    }
+
+    /// The bot's own no-way goals (with those on its cool-down) and its team's, for the commander's choice.
+    pub fn no_ways_with_team(&self, team: &TeamNoWays, now: u32) -> Vec<(Vec3, u32)> {
+        self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).chain(team.0.iter().copied()).collect()
+    }
+
+    /// A new life stands elsewhere: its goals are tried again.
+    pub fn forget_no_ways(&mut self) {
+        self.unreachable.clear();
+        self.proven.clear();
+    }
+
+    /// A test's own mark: no way to `goal` until `until`, beside those kept.
+    #[cfg(test)]
+    pub fn mark_no_way(&mut self, goal: Vec3, until: u32) {
+        self.proven.push((goal, until));
+    }
+}
+
+/// Goals a bot of a team proved no way to, and until when the team's plays leave them ([`TEAM_NO_WAY_KEEP_MS`]).
+#[derive(Clone, Debug, Default)]
+pub struct TeamNoWays(Vec<(Vec3, u32)>);
+
+impl TeamNoWays {
+    /// Drops what ran out at `now`.
+    pub fn drop_old_no_ways(&mut self, now: u32) {
+        self.0.retain(|&(_, until)| now < until);
+    }
+
+    /// A team learns its bot's goals with no way lately ([`NoWayMemory::proven_no_ways`],
+    /// kept [`NO_WAY_KEEP_MS`] from the proof): each is left by the team
+    /// [`TEAM_NO_WAY_KEEP_MS`] from its latest proof.
+    pub fn learn_no_ways(&mut self, own: &[(Vec3, u32)], now: u32) {
+        for &(goal, until) in own {
+            let until = until - NO_WAY_KEEP_MS.min(until) + TEAM_NO_WAY_KEEP_MS;
+            if now >= until {
+                continue;
+            }
+            match self
+                .0
+                .iter_mut()
+                .find(|(old, _)| old.distance_xz(goal) <= REPLAN_MOVED_M)
+            {
+                Some(old) => old.1 = old.1.max(until),
+                None => self.0.push((goal, until)),
+            }
+        }
+    }
+
+    /// The goals kept, each with until when.
+    #[cfg(test)]
+    pub fn kept_no_ways(&self) -> &[(Vec3, u32)] {
+        &self.0
+    }
+}
+
 /// The event line of a goal put on cool-down: its failed search started in region `region`.
 pub fn noted_line(goal: Vec3, region: u32, end: super::path::SearchEnd, now: u32) -> String {
     format!(
@@ -162,7 +253,7 @@ pub(super) fn note(
     end: super::path::SearchEnd,
     time: u32,
 ) {
-    bot.unreachable.note(goal, tactics.regions_reached(from), time);
+    bot.no_ways.unreachable.note(goal, tactics.regions_reached(from), time);
     let line = noted_line(goal, tactics.regions().of(from), end, time);
     // [S3] No `nav: ` on this line: the decision digest hashes it.
     bot.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);

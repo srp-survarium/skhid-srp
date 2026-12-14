@@ -1,7 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): each living bot asked for its candidates, and how its running play is held.
 
 use super::super::{Assignment, Ctx, Go, Place, goal_shut, plays, team, threat};
-use super::{CommanderPass, bot_facts, push_commit, team_no_way};
+use super::{CommanderPass, bot_facts, push_commit};
 
 impl CommanderPass<'_> {
     /// Each living bot asked for its candidates, and how its running play is held.
@@ -26,7 +26,7 @@ impl CommanderPass<'_> {
             let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
                 continue;
             };
-            let no_way = team_no_way(bot, &state.features.stuck.no_way_to, now);
+            let no_way = bot.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
@@ -89,7 +89,7 @@ impl CommanderPass<'_> {
                 // are no route the shut-goal tests read).
                 commits.push((bot.place, team::Commit::ZoneWalk));
             } else if cx.view.objective().is_actor(me)
-                || goal_shut(&bot.intent, me, &bot.no_way_to, now)
+                || goal_shut(&bot.intent, me, bot.no_ways.proven_no_ways(), now)
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {
                 shaky.push(bot.place);

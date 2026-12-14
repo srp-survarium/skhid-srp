@@ -2698,7 +2698,7 @@ pub(super) fn own_trap_route_checked(
     // [bot traps] (a) A way ending where no way may ever end, inside an own trap's inside floor ([`goal_in_disc`]): cut short
     // where it is [`CUT_SHORT_M`] from the trap ([`cut_short`]), as near the goal as the rule lets a way end (a carrier puts its
     // battery in from 2 m, `plays/collect.rs`), if the cut way keeps the clearance; else the goal itself is refused, for the plays
-    // (`Bot::no_way_to`, read by the commander's shut-goal test and the carrier's wait for a way home), so the play picks another
+    // (`Bot::no_ways`, read by the commander's shut-goal test and the carrier's wait for a way home), so the play picks another
     // stand or way instead of the same goal at every retry. A body inside a disc still steps out first.
     if let Some((disc, at)) = goal_in_disc(field.discs(), route.end()) {
         let end = route.end();
@@ -2738,8 +2738,7 @@ pub(super) fn own_trap_route_checked(
                 disc.x, disc.y, disc.z
             ),
         );
-        bot.no_way_to.retain(|&(old, until)| now < until && old.distance_xz(end) > super::drive::REPLAN_MOVED_M);
-        bot.no_way_to.push((end, now + super::search::NO_WAY_KEEP_MS));
+        bot.no_ways.prove_no_way(end, now);
         bot.features.traps.refusing.retain(|r| !r.is_to(end));
         return match out {
             Some(step) => OwnTrapRoute::Keep(step),

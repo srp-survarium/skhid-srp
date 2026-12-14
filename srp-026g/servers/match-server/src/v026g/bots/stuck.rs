@@ -922,7 +922,7 @@ impl Stuck {
     /// floors in between (another way out in one stay is not counted).
     /// Then the way there goes in and out again (a zone between it and its
     /// goal that keeps coming on as it gets there), and the goal is given
-    /// up for a while (`Bot::no_way_to`) for the play to choose again. A
+    /// up for a while (`Bot::no_ways`) for the play to choose again. A
     /// zone the body left is not held as on meanwhile: the Cologne anomaly
     /// bench's 15 s memory shut the only way's open windows (run 8: 11
     /// back-outs, 79.5 s to the goal against 41.7 s).
@@ -1458,7 +1458,7 @@ impl Stuck {
         self.failing_landings.clone()
     }
 
-    /// Whether a search of this body that finds no way at `time` proves the goal has none (`Bot::no_way_to`, which its
+    /// Whether a search of this body that finds no way at `time` proves the goal has none (`Bot::no_ways`, which its
     /// team learns for [`super::search::TEAM_NO_WAY_KEEP_MS`]): not while it holds a drop it shut ([`Self::failed_drop`]),
     /// as the search failed for this body's own landings, not for the goal (A199: 47 of the ON side's 95 Collect "no way
     /// to it" ends came within 45 s after that bot's own shut, 1.2 m from its spot at the median). A jump's shut keeps
@@ -2345,7 +2345,7 @@ pub mod self_kills {
 pub struct TeamStuck {
     /// Goals a bot of the team proved no way to, and until when the team's plays leave them
     /// (`TEAM_NO_WAY_KEEP_MS`).
-    pub no_way_to: Vec<(mapdata::Vec3, u32)>,
+    pub no_ways: super::unreachable::TeamNoWays,
     /// Where its bots got stuck or fell, for the match ([`TeamSpots`]).
     pub spots: TeamSpots,
     /// When its bots killed themselves in the last minute (`SelfKill`).

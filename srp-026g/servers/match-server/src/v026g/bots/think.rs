@@ -1036,18 +1036,14 @@ pub(super) fn decide(
     };
     // [bot traps] Its goals on cool-down (`unreachable.rs`): those whose cool-down ran out or that it stands away from go, each
     // with its line; the rest join its own no-way goals for the play.
-    if !bot.unreachable.is_empty() {
+    if !bot.no_ways.unreachable.is_empty() {
         let region = tactics.world.grid.locate(me.feet, unreachable::STAND_M).map(|n| tactics.regions().of(n));
-        for (goal, why) in bot.unreachable.release(region, now) {
+        for (goal, why) in bot.no_ways.unreachable.release(region, now) {
             // [S3] No `nav: ` on this line: the decision digest hashes it.
             bot.nav_log.push_as(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now), super::NoteKind::Decision);
         }
     }
-    let no_way_to: std::borrow::Cow<[(Vec3, u32)]> = if bot.unreachable.is_empty() {
-        std::borrow::Cow::Borrowed(&bot.no_way_to)
-    } else {
-        bot.no_way_to.iter().copied().chain(bot.unreachable.no_way_view(now)).collect()
-    };
+    let no_way_to = bot.no_ways.no_ways_for_play(now);
     let target = bot
         .assignment
         .as_ref()
@@ -1161,7 +1157,7 @@ pub(super) fn decide(
             if let Some(at) = refused_goal
                 && let Some(from) = tactics.world.grid.locate(me.feet, unreachable::STAND_M)
             {
-                bot.unreachable.note(at, tactics.regions_reached(from), now);
+                bot.no_ways.unreachable.note(at, tactics.regions_reached(from), now);
             }
             if let Some(a) = bot.assignment.as_ref() {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
@@ -1177,7 +1173,7 @@ pub(super) fn decide(
         Step::Continue(intent) if goal_shut(&intent, me, &no_way_to, now) => {
             // [bot traps] Set aside while the proof holds, or only while its cool-down does when that alone shut it.
             let until = match intent.go {
-                Go::To { at, .. } if !goal_shut(&intent, me, &bot.no_way_to, now) => bot.unreachable.until(at, now),
+                Go::To { at, .. } if !goal_shut(&intent, me, bot.no_ways.proven_no_ways(), now) => bot.no_ways.unreachable.until(at, now),
                 _ => None,
             }
             .unwrap_or(now + NO_WAY_KEEP_MS);

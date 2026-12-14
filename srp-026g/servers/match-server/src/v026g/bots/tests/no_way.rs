@@ -7,17 +7,17 @@ use super::*;
 #[test]
 pub(crate) fn a_goal_one_bot_found_no_way_to_is_left_by_its_team() {
     let goal = Vec3::new(30.0, 0.0, 10.0);
-    let mut team = Vec::new();
+    let mut team = unreachable::TeamNoWays::default();
     // Proved at 10 s: the bot's own memory until 30 s.
-    learn_no_way(&mut team, &[(goal, 10_000 + NO_WAY_KEEP_MS)], 12_000);
-    assert_eq!(team, vec![(goal, 10_000 + TEAM_NO_WAY_KEEP_MS)]);
+    team.learn_no_ways(&[(goal, 10_000 + NO_WAY_KEEP_MS)], 12_000);
+    assert_eq!(team.kept_no_ways(), [(goal, 10_000 + TEAM_NO_WAY_KEEP_MS)]);
     // Learnt again at the next tick: the same.
-    learn_no_way(&mut team, &[(goal, 10_000 + NO_WAY_KEEP_MS)], 12_500);
-    assert_eq!(team.len(), 1);
+    team.learn_no_ways(&[(goal, 10_000 + NO_WAY_KEEP_MS)], 12_500);
+    assert_eq!(team.kept_no_ways().len(), 1);
     // Another bot proves it again at 40 s, a metre off.
     let near = goal + Vec3::new(1.0, 0.0, 0.0);
-    learn_no_way(&mut team, &[(near, 40_000 + NO_WAY_KEEP_MS)], 41_000);
-    assert_eq!(team, vec![(goal, 40_000 + TEAM_NO_WAY_KEEP_MS)]);
+    team.learn_no_ways(&[(near, 40_000 + NO_WAY_KEEP_MS)], 41_000);
+    assert_eq!(team.kept_no_ways(), [(goal, 40_000 + TEAM_NO_WAY_KEEP_MS)]);
     const { assert!(TEAM_NO_WAY_KEEP_MS >= 3 * NO_WAY_KEEP_MS) };
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                     for i in -20..=20 {
                         for j in -20..=20 {
                             let p = Vec3::new(at.x + 2.0 * i as f32, at.y, at.z + 2.0 * j as f32);
-                            bot.no_way_to.push((p, clock + NO_WAY_KEEP_MS));
+                            bot.no_ways.mark_no_way(p, clock + NO_WAY_KEEP_MS);
                         }
                     }
                     proved = Some((clock, a.kind, a.target, at));
@@ -240,7 +240,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
             (None, &Go::To { at, .. }) if bot.route.is_some() => {
                 let (Some(a), Some((feet, _))) = (bot.assignment.as_ref(), bot.world_feet) else { continue };
                 let Some(from) = tactics.world.grid.locate(feet, 1.5) else { continue };
-                bot.unreachable.note(at, tactics.regions_reached(from), clock);
+                bot.no_ways.unreachable.note(at, tactics.regions_reached(from), clock);
                 noted = Some((clock, a.kind, a.target, at));
             }
             (Some((_, _, _, goal)), go) if !matches!(*go, Go::To { at, .. } if at.distance_xz(goal) <= REPLAN_MOVED_M) => {

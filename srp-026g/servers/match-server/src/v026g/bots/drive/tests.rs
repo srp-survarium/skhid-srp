@@ -752,7 +752,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.lip_hold.swapped(key::LEFT, 1_000);
     bot.jump_air = JumpAir::Carried { at: 1_000 };
     bot.no_way = Some((feet, 5_000));
-    bot.no_way_to.push((feet, 5_000));
+    bot.no_ways.mark_no_way(feet, 5_000);
     bot.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
     bot.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
     assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
@@ -762,7 +762,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     assert_eq!(bot.jump_air, JumpAir::default());
     assert!(matches!(bot.held, Held::Free));
     assert!(bot.no_way.is_none());
-    assert!(bot.no_way_to.is_empty());
+    assert!(bot.no_ways.proven_no_ways().is_empty());
     assert_eq!(bot.queue_hold, apart::QueueHold::Free);
     assert_eq!(bot.lane, apart::Lane::Centre);
     assert!(bot.unstick.is_none());
@@ -1465,9 +1465,9 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     assert!(route.is_none());
     assert!(refused);
     assert_eq!(bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(bot.no_way_to.is_empty(), "must not poison team-wide no_way_to");
-    assert!(bot.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
-    assert_eq!(bot.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
+    assert!(bot.no_ways.proven_no_ways().is_empty(), "must not poison team-wide no_way_to");
+    assert!(bot.no_ways.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
+    assert_eq!(bot.no_ways.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
 
     // Route still clears contact (`keeps_contact == true`): backs off REFUSED_HOLD_MS without marking unreachable.
     let mut contact_bot = Bot::new(1, 9, 0, None, &tuning);
@@ -1483,7 +1483,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     assert!(route.is_none());
     assert!(refused);
     assert_eq!(contact_bot.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
-    assert!(contact_bot.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
+    assert!(contact_bot.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
     // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
     // but never records unreachable or team-wide no_way_to.
@@ -1509,8 +1509,8 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     assert!(route.is_none());
     assert!(refused);
     assert_eq!(carrier_bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(carrier_bot.no_way_to.is_empty());
-    assert!(carrier_bot.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
+    assert!(carrier_bot.no_ways.proven_no_ways().is_empty());
+    assert!(carrier_bot.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
 }
 
 #[test]
