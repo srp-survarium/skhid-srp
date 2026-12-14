@@ -1,19 +1,25 @@
 use super::{
     Arc, BatteryState, Bot, BotFacts, Bots, Clock, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
     Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, TeamState,
-    Tracker, Tuning, Vec3, aimpoint, cheats, drive_tick, goal_shut, key, know, nav_log, path, plays, reflex, sense,
-    signals, stuck, threat, trap_react, traps, unreachable, view, walks_crossing,
+    Tracker, Tuning, Vec3, aimpoint, cheats, goal_shut, key, know, nav_log, plays, reflex, sense, signals, stuck,
+    threat, trap_react, traps, unreachable, view, walks_crossing,
 };
 #[cfg(any(test, feature = "client-test"))]
 use super::client_tests;
-#[cfg(not(feature = "jump-test"))]
-use super::Decision;
 #[cfg(test)]
 use super::{Assignment, Pace};
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
+use tick::TickCtx;
+use tick_encode::encode;
 
 mod smoke_uses;
+mod tick;
+mod tick_drive;
+mod tick_encode;
+mod tick_gates;
+mod tick_reckon;
+mod tick_track;
 
 impl Bots {
     /// A bot's think, when due: senses, memory, reflex, the play's step.
@@ -184,91 +190,28 @@ impl Bots {
         // [press forecast] One forecast of a press a poll for the match's bots, and its learned links (`body::PressMatch`).
         let press = &mut self.features.press;
         press.token.begin(clock.clock);
+        let mut ctx = TickCtx {
+            team,
+            tuning: &tuning,
+            clock,
+            view,
+            tracker: &mut self.tracker,
+            teams: &mut self.teams,
+            tactics: &self.tactics,
+            world: world.as_deref(),
+            searching,
+            press,
+            #[cfg(feature = "jump-test")]
+            jump_test: &mut self.jump_test,
+            made,
+        };
         for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
             #[cfg(test)]
             {
                 bot.bench_driven = clock.clock;
             }
-            let estimate = self
-                .tracker
-                .body(bot.place)
-                .and_then(|body| body.estimate().copied());
-            bot.held_short_m = self.tracker.body(bot.place).map_or(0.0, |body| body.held_short_since_fix());
-            bot.walk_cap = self.tracker.body(bot.place).map_or_else(super::motor::WalkCap::default, |body| super::motor::WalkCap::of_level(body.level()));
-            bot.footing = self.tracker.body(bot.place).and_then(|body| body.estimate()).map_or(super::motor::Footing::Ground, |at| {
-                if at.in_jump() || at.fall != super::body::Fall::Ground { super::motor::Footing::Air } else { super::motor::Footing::Ground }
-            });
-            let me = view.place(bot.place).filter(|p| p.alive);
-            // [A318] Whether a jump this tick would go, before the drive spends the bar: the client's gate (`kin.jump_arc`).
-            // The client's jump gate has no held-item test (0x2FC230..0x2FC293, PROVEN: a carrier jumps): the bar and the legs.
-            let may_jump = bot.stamina.may_jump() && bot.hurt.may_jump(time);
-            // TEST ONLY: the jump test's keys while it stands, runs and records.
-            #[cfg(feature = "jump-test")]
-            let scripted = self
-                .jump_test
-                .as_mut()
-                .and_then(|test| test.drive(bot, time, view));
-            #[cfg(not(feature = "jump-test"))]
-            let scripted: Option<Decision> = None;
-            #[cfg(test)]
-            {
-                bot.bench_go = None;
-            }
-            let tactics = self.tactics.as_ref();
-            #[cfg_attr(not(feature = "jump-test"), allow(unused_mut))]
-            let mut decision = match (scripted, estimate, me, tactics) {
-                (Some(scripted), ..) => {
-                    bot.motor.rest();
-                    scripted
-                }
-                (None, Some(at), Some(me), Some(tactics)) if clock.playing => {
-                    // The base pitch: `drive_tick` adds the kick.
-                    let me = PlaceView {
-                        feet: at.feet,
-                        yaw: at.yaw,
-                        pitch: at.pitch,
-                        velocity: at.velocity,
-                        known_at: at.time,
-                        ..me.clone()
-                    };
-                    {
-                        #[cfg(test)]
-                        path::take_last_no_route();
-                        bot.reckoned_creep = at.creep;
-                        bot.reckoned_kept = at.kept;
-                        bot.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));
-                        bot.held_run = self.tracker.body(bot.place).map(|body| body.held_run()).unwrap_or_default();
-                        // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
-                        #[cfg(test)]
-                        let drive_span = super::bench_cpu::Span::begin();
-                        // [bot traps] A goal the drive's own search failed to reach to the end this tick goes on cool-down.
-                        path::mark_ends();
-                        let team_state = &mut self.teams[usize::from(team)];
-                        let lanes = &mut team_state.features.lanes;
-                        let decision = drive_tick(
-                            bot,
-                            &me,
-                            view,
-                            tactics,
-                            &tuning,
-                            time,
-                            searching,
-                            press,
-                            lanes,
-                            &team_state.knowledge.threat,
-                        );
-                        unreachable::after_drive(bot, &me, tactics, path::end_since_mark(), time);
-                        #[cfg(test)]
-                        drive_span.end(super::bench_cpu::Part::Drive);
-                        #[cfg(test)]
-                        if let Some(life) = bot.bench_life.as_mut() {
-                            life.drove(time, path::take_last_no_route());
-                        }
-                        decision
-                    }
-                }
-                _ => bot.motor.rest(),
-            };
+            let reckoned = ctx.reckon(bot, time);
+            let decision = ctx.drive(bot, time, &reckoned);
             // [A318] The route points each decided tick, folded per side: the stand-in camper's and the bots' (a bench line).
             #[cfg(test)]
             if let Some((route, _)) = bot.route.as_ref() {
@@ -280,72 +223,10 @@ impl Bots {
                     }
                 }
             }
-            #[cfg(feature = "jump-test")]
-            if let Some(test) = self.jump_test.as_mut() {
-                test.quiet(bot.place, &mut decision);
-                test.motor_seen(bot, time, decision.keys);
-            }
-            // Blind: the last world is older than the tuned limit; the reckoning alone does not walk it on.
-            if let Some(limit) = tuning.unstick.blind_stop_ms
-                && self.tracker.body(bot.place).and_then(|body| body.fix()).is_some_and(|fix| time.saturating_sub(fix.time) >= limit)
-                && decision.keys & stuck::BLIND_KEYS != 0
-            {
-                decision.keys &= !stuck::BLIND_KEYS;
-                bot.blind_since.get_or_insert(time);
-                #[cfg(test)]
-                stuck::blind::count(0);
-            }
-            if let Some(line) = bot.reflex.take_friend_note() {
-                bot.traced.push(line);
-            }
-            bot.traced.extend(bot.reflex.take_gate_note());
-            bot.traced.extend(bot.reflex.take_burst_note());
-            let (input, turn) = bot.encoder.encode(time, decision);
-            let keys = bot.encoder.keys();
-            // [recoil] The part of the pitch turn the kick takes, and the
-            // tick's shots: the base pitch moves by the rest.
-            let taken = sent(bot, time, keys, turn.1);
-            #[cfg(test)]
-            {
-                if bot.bench_mirror.len() == 8 {
-                    bot.bench_mirror.pop_front();
-                }
-                bot.bench_mirror.push_back((time, bot.reflex.seen()));
-            }
-            self.tracker.set_may_jump(bot.place, may_jump);
-            // [2e] The bot's own sprint gates for its reckoned body: its reload and its gun's aim time (`kin.sprint_gates`).
-            self.tracker.set_own_gates(
-                bot.place,
-                bot.reflex.reload_note().map(|reload| (reload.at, reload.until)),
-                bot.reflex.held_gun().aim_ms,
-                bot.stamina.low(),
-            );
-            #[cfg(test)]
-            let input_span = super::bench_cpu::Span::begin();
-            self.tracker.input(
-                bot.place,
-                time,
-                keys,
-                (turn.0, turn.1 + taken),
-                bot.reflex.kick(),
-                &tuning.kin,
-                world.as_deref(),
-            );
-            #[cfg(test)]
-            input_span.end(super::bench_cpu::Part::Input);
-            #[cfg(test)]
-            if keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0
-                && let Some(life) = bot.bench_life.take()
-            {
-                super::life_start::moved(life, time);
-            }
-            if let Some(input) = input {
-                made.push(Made {
-                    place: bot.place,
-                    time,
-                    input,
-                });
-            }
+            let decision = ctx.gate(bot, time, decision);
+            let encoded = encode(bot, time, decision);
+            ctx.track(bot, time, reckoned.may_jump, &encoded);
+            ctx.send(bot, time, encoded);
         }
         for line in bot.traced.drain(..) {
             self.trace.line(line);
@@ -1422,7 +1303,7 @@ fn take_ended(
 
 #[cfg(test)]
 mod phase_tests {
-    use super::super::{BotTier, CheatClock, MatchSignals, Mods, Skill, TeamFeatures, commander, tactics};
+    use super::super::{BotTier, CheatClock, MatchSignals, Mods, Skill, TeamFeatures, commander, path, tactics};
     use super::smoke_uses::sniper_eyes;
     use super::*;
 
