@@ -496,7 +496,7 @@ def main():
     # or freeze) the new round should remove active sponge"): thrown by place 10, its zone on.
     sponge, zone, registered = run.allocate(S_SIZE), run.allocate(0x200), run.allocate(4)
     run.word(sponge, ARENA.symbols["sponge_artefact_vtable"] + 4)
-    run.word(sponge + GAME_STATE, 7)
+    run.word(sponge + GAME_STATE, 8)                    # exploded (exe patch 59's 8)
     run.word(sponge + S_DURATION, 15000)
     run.emu.mem_write(sponge + S_STATE, struct.pack("<5I", SP_CLOUD, now, 1, 10, 0))  # {now, place 10, free}
     run.word(sponge + S_ZONE, zone)
