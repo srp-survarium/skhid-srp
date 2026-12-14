@@ -5,25 +5,37 @@ mod bench_hooks;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;
+mod gait;
 mod goal_step;
 mod grenade_avoid;
 mod jump_keys;
+mod jumps;
 mod key_guards;
 mod leg_check;
+mod lip;
+mod lip_keys;
 mod look;
 mod motor_keys;
+mod pincer_tick;
 mod pocket_escape;
 mod queue;
 mod reflex_keys;
 mod reflex_tick;
+mod riser;
 mod route_due;
+mod route_rules;
 mod route_search;
 mod route_walk;
+mod side_steps;
 mod stance;
 mod strafe_step;
 mod trap_habit;
 mod unstick;
+mod unstick_keys;
+mod walk_end;
 mod walk_pace;
+mod watches;
+mod ways_out;
 mod zone_exit;
 mod zone_run;
 
@@ -32,16 +44,62 @@ use std::ops::ControlFlow;
 use super::pitch::Pitch;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
-use super::tactics::StepOutPick;
 use super::unreachable::HoldWhy;
 use super::{
     Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NodeId, Pace,
-    Pending, PlaceView, PlayKind, Pose, Route, RouteEnd, RouteFilter, RoutePress, Searching, Stuck, Tactics, Tuning,
+    Pending, PlaceView, PlayKind, Pose, RouteEnd, RouteFilter, Searching, Tactics, Tuning,
     Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
-    lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
+    lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, threat, trap_react, traps, view_schedule,
 };
 #[cfg(test)]
-use super::{UnstickKind, arc, search, smoke, team, view};
+use super::{Route, UnstickKind, arc, search, smoke, tactics, team, view};
+
+use gait::{
+    apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, slow_pace, sprint_block, sprint_link_pace,
+    tick_sprint_block, urgent,
+};
+pub(super) use gait::pace_gate;
+#[cfg(test)]
+pub(crate) use gait::sprint_link_counts;
+use jumps::{JUMP_WATCH_MS, PressFlyer};
+pub(super) use jumps::{JumpWatch, Landed, jumping};
+#[cfg(test)]
+pub use jumps::{failed_landing_counts, in_flight_counts, press_gate};
+#[cfg(test)]
+pub(super) use jumps::JUMP_HOLD_MS;
+use lip::lip_ok_of;
+pub(super) use lip::{LIP_GLIDE_MPS, LipMemo, LipWatch, lip_repeats};
+#[cfg(test)]
+use lip::{GUARD_FLOOR, GUARD_WHY};
+#[cfg(test)]
+pub(super) use lip::{GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, LipGuard, gave_up_landing, lip_guard_with};
+use lip_keys::{floor_kind_of, guard_keys_at, lip_held};
+pub(super) use lip_keys::{JumpAir, LipHold};
+#[cfg(test)]
+pub use lip_keys::{jump_air_left, walk_off_guards};
+use pincer_tick::{end_pincer, pincer_tick};
+use riser::{RiserStep, riser_gait, sights_yield};
+pub(super) use riser::RiserFace;
+#[cfg(test)]
+pub use riser::riser_counts;
+use route_rules::{
+    IN_FLIGHT_HOLD_MS, RouteProgressCache, RouteStart, apply_leg_relay, apply_own_trap_checked, body_reach,
+    corridor_keeps_plain_exposure, door_route, drive_hard_filter, log_dead_drops_kept, log_falls_closed, replan_moved_m,
+    route_start, route_trap_ends, stranded_leg, unshut_route_filter,
+};
+pub(super) use route_rules::{NoWayRetries, OffSpin, no_way_line};
+pub(super) use side_steps::{Step, choose_step, side_step, weave};
+#[cfg(test)]
+use side_steps::other_side;
+use unstick_keys::unstick_replay_at;
+pub(super) use unstick_keys::unstick_step;
+use walk_end::{Arrival, can_there_step, exact_end_radius, goal_is_on_landing};
+use watches::{creep_watch, crouch_climb_watch, held_watch, steady_creep};
+pub(crate) use watches::steady_creeps;
+pub(super) use watches::{Held, crossing_steps};
+#[cfg(test)]
+pub(crate) use watches::held_counts;
+use ways_out::{AVOID_ARRIVE_M, BlastAround, escape_legs, resolve_escape_and_traps, zone_way_out};
 
 /// The own eye is led at most this far past its last decided tick
 /// (`CombatTuning::lead_own`): a tick, or two after a skipped one.

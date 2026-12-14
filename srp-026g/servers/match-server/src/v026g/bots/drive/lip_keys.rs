@@ -1,5 +1,18 @@
+//! The lip guard on the tick's keys ([`guard_keys_at`]): the route's own drops and jumps it leaves alone ([`OwnDrop`], [`JumpAir`]), and a
+//! swap held its ticks ([`LipHold`]).
+
+use super::jumps::take_off_near;
+use super::lip::{
+    GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, GaveUpFall, LIP_RESUME_M, LipAsk, LipGuard, LipMay, LipOutcome, LipWatch,
+    client_estimate, fall_after_give_up_of, gave_up_landing, lip_guard_detail, lip_guard_with_node,
+};
+use super::route_rules::RouteProgressCache;
+use super::super::{Bot, Decision, NodeId, PlaceView, Tactics, Tuning, Vec3, body, key, kin, motor};
+#[cfg(test)]
+use super::bench_hooks;
+
 /// The route's drops this far on (m along it) are the guard's planned falls.
-const PLANNED_DROP_M: f32 = 6.0;
+pub(super) const PLANNED_DROP_M: f32 = 6.0;
 
 /// [drop give-ups] The ticks the lip guard left a body to its route's own walk-off at release (`guard_keys`).
 /// [fix-lip] The ticks the lip guard left a route jump's flight after its carry ([`JumpAir`]).
@@ -37,7 +50,7 @@ pub mod walk_off_guards {
 
 /// [fix-lip] A route jump's body flown on after its carry is left by the lip guard at most this long (ms): the jump watch's own wait
 /// for its landing.
-const JUMP_AIR_MAX_MS: u32 = 3_000;
+pub(super) const JUMP_AIR_MAX_MS: u32 = 3_000;
 
 /// [fix-lip] A route jump's flight, for the lip guard: carried ([`Motor::carrying`](motor::Motor)), then flown on until the reckoned
 /// body is on the ground again. The carry ends with the jump's clip (24 frames), and a jump down flies on after it: from that tick
@@ -45,7 +58,7 @@ const JUMP_AIR_MAX_MS: u32 = 3_000;
 /// 19 of the 29 lip-guard brakes the game's controller could not judge from the ground came in such a flight (the bodies of the
 /// route jumps "not down", S408 and S325, were braked 1.2-1.4 m above the landing).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum JumpAir {
+pub(in crate::v026g::bots) enum JumpAir {
     /// No route jump in the air.
     #[default]
     Ground,
@@ -57,7 +70,7 @@ pub(super) enum JumpAir {
 
 impl JumpAir {
     /// The flight after a tick at `time`: carried, still in the air after the carry (the reckoned body `on_ground` or not), or down.
-    fn next(self, carrying: bool, on_ground: bool, time: u32) -> Self {
+    pub(super) fn next(self, carrying: bool, on_ground: bool, time: u32) -> Self {
         match self {
             _ if carrying => Self::Carried { at: time },
             Self::Carried { at: carried_at } | Self::After { carried_at } if !on_ground && time.saturating_sub(carried_at) < JUMP_AIR_MAX_MS => {
@@ -80,7 +93,7 @@ pub(super) const LIP_HOLD_TICKS: u32 = 4;
 
 /// [keys] What the lip guard's last swap holds ([`LIP_HOLD_TICKS`]).
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct LipHold {
+pub(in crate::v026g::bots) struct LipHold {
     /// The crouch it swapped in, held to this time, ms.
     crouch_until: Option<u32>,
     /// Its swap of the walk: the motor's walk keys and sprint it was asked, those it gave, held to this time, ms.
@@ -101,9 +114,9 @@ const LIP_WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | k
 
 impl LipHold {
     /// The swap the guard made this tick (to `to`, at `time`), held from the next tick.
-    fn swapped(&mut self, to: u32, time: u32) {
+    pub(super) fn swapped(&mut self, to: u32, time: u32) {
         let asked = self.unheld;
-        let until = time + (LIP_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
+        let until = time + (LIP_HOLD_TICKS - 1) * super::super::anomalies::TICK_MS;
         if to & key::CROUCH != 0 && asked & key::CROUCH == 0 {
             self.crouch_until = Some(until);
         }
@@ -118,7 +131,7 @@ impl LipHold {
 
     /// This tick's keys with the swaps still held: the crouch to its end, the walk while the motor asks the same keys. Not on a jump's
     /// line-up, a press, a carried jump or a forecast press's flight (they let the crouch go and walk their own way).
-    fn hold(&mut self, keys: u32, time: u32, jumping: bool) -> u32 {
+    pub(super) fn hold(&mut self, keys: u32, time: u32, jumping: bool) -> u32 {
         if jumping {
             *self = Self { unheld: keys, ..Self::default() };
             return keys;
@@ -140,14 +153,14 @@ impl LipHold {
 }
 
 /// [keys] The lip guard's swaps held to their end ([`LipHold`]), before the guard asks this tick's keys.
-fn lip_held(bot: &mut Bot, decision: &mut Decision, time: u32) {
+pub(super) fn lip_held(bot: &mut Bot, decision: &mut Decision, time: u32) {
     let jumping = bot.motor.lining_up() || bot.motor.jumped().is_some() || bot.motor.route_jump.carrying || bot.motor.press_flight();
     decision.keys = bot.lips.lip_hold.hold(decision.keys, time, jumping);
-    bot.keying.key_tick.after(super::key_sources::Stage::LipGuard, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);
 }
 
 /// [keys] The floor's kind under `here` for the motor ([`motor::Floor`]): an edge on a lip's floor, next to a lip or a fall, or off the grid.
-fn floor_kind_of(grid: &mapdata::WalkGrid, here: Option<NodeId>) -> motor::Floor {
+pub(super) fn floor_kind_of(grid: &mapdata::WalkGrid, here: Option<NodeId>) -> motor::Floor {
     match here {
         Some(node) if !(grid.is_lip(node) || grid.near_lip(node) || grid.near_fall(node)) => motor::Floor::Open,
         _ => motor::Floor::Edge,
@@ -160,14 +173,14 @@ const LINE_UP_LEVEL_M: f32 = 0.35;
 
 /// [`lip_guard_with`] on the tick's decision.
 #[cfg(test)]
-fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &Tactics, tuning: &Tuning, time: u32) {
+pub(super) fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &Tactics, tuning: &Tuning, time: u32) {
     let here = tactics.world.grid.locate(me.feet, 1.5);
     let mut route_prog = RouteProgressCache::default();
     guard_keys_at(bot, decision, me, here, tactics, tuning, time, &mut route_prog);
 }
 
 #[allow(clippy::too_many_arguments)]
-fn guard_keys_at(
+pub(super) fn guard_keys_at(
     bot: &mut Bot,
     decision: &mut Decision,
     me: &PlaceView,
@@ -238,11 +251,11 @@ fn guard_keys_at(
         if matches!(was, JumpAir::Carried { .. }) {
             let speed = me.velocity[0].hypot(me.velocity[1]);
             bot.logs.nav_log.push(
-                super::nav_log::Kind::Guard,
+                super::super::nav_log::Kind::Guard,
                 time,
                 format!(
                     "{}lip guard left in a route jump's flight after its carry at ({:.2}, {:.2}, {:.2}), speed {speed:.2} m/s, until on the ground",
-                    super::nav_log::PREFIX,
+                    super::super::nav_log::PREFIX,
                     me.feet.x,
                     me.feet.y,
                     me.feet.z
@@ -494,11 +507,11 @@ fn guard_keys_at(
     // the body off, F2).
     let guard = match (bot.motor.steering.precise.line(), guard) {
         (Some(_), LipGuard::Swapped(_)) => {
-            super::precise::counts::add(super::precise::counts::Slot::LipSwap);
+            super::super::precise::counts::add(super::super::precise::counts::Slot::LipSwap);
             LipGuard::Clear
         }
         (Some((line, _)), LipGuard::Braked(_)) if !line.may_stop(me.feet) => {
-            super::precise::counts::add(super::precise::counts::Slot::LipBrake);
+            super::super::precise::counts::add(super::super::precise::counts::Slot::LipBrake);
             LipGuard::Clear
         }
         (_, guard) => guard,
@@ -516,11 +529,11 @@ fn guard_keys_at(
     if let Some((verdict, to)) = changed {
         // The kept controller the guard's forecast was given (`bot.reckoned_kept`): the note said "no kept controller" on every
         // line (591 braked and 783 swapped lines of the live log) because it was handed none.
-        let edge = super::nav_log::EdgeWord::at(&tactics.world.grid, me.feet, bot.reckoning.reckoned_kept.as_ref().map(|kept| kept.airborne()));
+        let edge = super::super::nav_log::EdgeWord::at(&tactics.world.grid, me.feet, bot.reckoning.reckoned_kept.as_ref().map(|kept| kept.airborne()));
         let speed = me.velocity[0].hypot(me.velocity[1]);
         // [fix-lip] With the stop forecast's margin it was judged with.
-        let line = format!("{}, margin {margin:.2} m", super::nav_log::guard_line(verdict, me.feet, decision.keys, to, speed, edge));
-        bot.logs.nav_log.push(super::nav_log::Kind::Guard, time, line);
+        let line = format!("{}, margin {margin:.2} m", super::super::nav_log::guard_line(verdict, me.feet, decision.keys, to, speed, edge));
+        bot.logs.nav_log.push(super::super::nav_log::Kind::Guard, time, line);
     }
     bench!(bench_hooks::guarded(
         &mut bot.bench,
@@ -580,7 +593,7 @@ impl OwnDrop {
 /// Decision-neutral.
 #[allow(clippy::too_many_arguments)]
 fn take_off_note(bot: &mut Bot, me: &PlaceView, here: Option<NodeId>, tactics: &Tactics, tuning: &Tuning, decision: &Decision, time: u32, verdict: &str, rule: &str, to: Option<u32>) {
-    use super::nav_log::Kind;
+    use super::super::nav_log::Kind;
     let Some((link, take_off, records)) =
         bot.routing.route.as_ref().and_then(|(route, _)| take_off_near(route, me.feet).map(|(link, take_off)| (link, take_off, route.record_counts())))
     else {
@@ -596,6 +609,6 @@ fn take_off_note(bot: &mut Bot, me: &PlaceView, here: Option<NodeId>, tactics: &
     let stop = body::Stop { kin: &tuning.kin, level: 1.0, grid, planned: &[], hold: bot.motor.feel.lip_guard_ticks, margin: body::RECKONING_M };
     let end = body::stop_path(&at, decision.keys, decision.turn.0, &stop).last().copied();
     let air = bot.reckoning.footing == motor::Footing::Air;
-    let line = super::nav_log::take_off_line(verdict, rule, me.feet, link, take_off, end, bot.motor.route_jump.carrying, air, decision.keys, to.unwrap_or(decision.keys), records);
+    let line = super::super::nav_log::take_off_line(verdict, rule, me.feet, link, take_off, end, bot.motor.route_jump.carrying, air, decision.keys, to.unwrap_or(decision.keys), records);
     bot.logs.nav_log.push(kind, time, line);
 }

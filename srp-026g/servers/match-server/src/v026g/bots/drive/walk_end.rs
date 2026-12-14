@@ -1,10 +1,16 @@
+//! Where a walk ends: the play's way of arriving ([`Arrival`]), the radius of an exact end, and the last step onto a goal
+//! ([`can_there_step`]).
+
+use super::Gates;
+use super::super::{Go, Intent, Tactics, Vec3, motor, path};
+
 /// [Go::To arrival] Whether a body still walks for a play's [`Go`], the one rule every reader of it in the drive asks. A goal
 /// is reached within its `within_m` across, and only on its floor: the floor a route to it is planned to
 /// ([`path::goal_floor`]) no more than [`motor::ARRIVE_BELOW_M`] over the feet, the motor's own end rule (`Motor::arrived`: an end
 /// up a ledge is jumped to). The flat test alone ended a walk 0.4-0.9 m across from a goal 1.03-1.08 m up a ledge: the body
 /// stood under it with no route asked, the grid's climbs up never tried (the level_04 ledge spots S182, S243, S249, S260, S262).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Arrival {
+pub(super) enum Arrival {
     /// No goal ([`Go::Stay`]) or the goal reached.
     Rests,
     /// A goal beyond its reach across.
@@ -17,7 +23,7 @@ enum Arrival {
 }
 
 impl Arrival {
-    fn of(go: Go, feet: Vec3, grid: &mapdata::WalkGrid) -> Self {
+    pub(super) fn of(go: Go, feet: Vec3, grid: &mapdata::WalkGrid) -> Self {
         let Go::To { at, within_m } = go else {
             return Self::Rests;
         };
@@ -32,7 +38,7 @@ impl Arrival {
     }
 
     /// The goal still walked to.
-    fn goal(self) -> Option<Vec3> {
+    pub(super) fn goal(self) -> Option<Vec3> {
         match self {
             Self::Rests => None,
             Self::Walks(at) | Self::UpTo { at, .. } | Self::DownTo { at, .. } => Some(at),
@@ -42,7 +48,7 @@ impl Arrival {
 
 /// Minimum horizontal arrival radius when tightening `Motor::exact_end` to match an intent with `0 < within_m < arrive_m`,
 /// and minimum micro-step radius when `from == to` (`there == true`).
-const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
+pub(super) const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
 
 /// Maximum horizontal distance at which a body already on the goal's floor (`from == to`) micro-steps via `Motor::step_to`
 /// instead of holding the goal off (`NoWayMemory::hold`) and standing idle.
@@ -52,7 +58,7 @@ const THERE_STEP_MAX_M: f32 = 1.0;
 /// - An exact spot (`within_m == 0.0`) keeps `intent.exact_arrive_m.unwrap_or(arrive_m)`.
 /// - Any tighter goal (`0 < within_m < arrive_m`) passes `within_m.min(arrive_m).max(TIGHT_ARRIVE_MIN_M)` so
 ///   `Motor::end_arrival` does not return `Walked::Arrived` while `Arrival::of` still asks to walk.
-fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f32> {
+pub(super) fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f32> {
     if Gates::exact_spot(intent) == Some(route_at) {
         return Some(intent.exact_arrive_m.unwrap_or(arrive_m));
     }
@@ -84,7 +90,7 @@ fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
 /// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
 /// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of holding
 /// the goal off (`NoWayMemory::hold`).
-fn can_there_step(
+pub(super) fn can_there_step(
     intent: &Intent,
     at: Vec3,
     feet: Vec3,
@@ -115,7 +121,7 @@ fn can_there_step(
 
 /// Whether `goal` sits on the shut landing `landing` (the pathfinder never shuts a goal's own floor, so shutting `landing`
 /// alone would replan the identical route every tick).
-fn goal_is_on_landing(landing: Vec3, goal: Vec3) -> bool {
-    landing.distance_xz(goal) < super::stuck::LANDING_SHUT_M
-        && (landing.y - goal.y).abs() < super::stuck::LANDING_SHUT_UP_M
+pub(super) fn goal_is_on_landing(landing: Vec3, goal: Vec3) -> bool {
+    landing.distance_xz(goal) < super::super::stuck::LANDING_SHUT_M
+        && (landing.y - goal.y).abs() < super::super::stuck::LANDING_SHUT_UP_M
 }

@@ -1,3 +1,8 @@
+//! What the drive watches of a walk for the log and the no-way proofs: a steady creep ([`creep_watch`]), a walk held by the walk grid with a
+//! key down ([`held_watch`], [`held_fail_fast`]), and a crouched climb ([`crouch_climb_watch`]).
+
+use super::super::{Bot, Decision, NodeId, PlaceView, RouteEnd, Vec3, body, key, tactics};
+
 /// [F42] A creep's keys and turn with the key word held steady ([`super::body::Creep`]): the client's crouch selector flips run <->
 /// on site at each change of the key word, and stays with steady keys, so a creep that changes its keys as it steers stops every
 /// other change. The move keys' way is taken by the turn instead (left of facing is a quarter turn to the positive side,
@@ -5,7 +10,7 @@
 /// on-site state with the steady word already sent, one tick lets the move go (the crouch alone: an event that keeps on site), so
 /// the next tick's steady word is the event that flips to the run. Not with the sights or the trigger (the look is the fight's),
 /// nor a turn over the encoder's [`super::encode::MAX_TURN`].
-fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
+pub(super) fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
     if decision.keys & (key::AIM | key::FIRE) != 0 || bot.reflex.throwing_or_smoking() {
         return decision;
     }
@@ -15,17 +20,17 @@ fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
         return decision;
     }
     let turn = decision.turn.0 + left.atan2(ahead);
-    if turn.abs() > super::encode::MAX_TURN {
+    if turn.abs() > super::super::encode::MAX_TURN {
         return decision;
     }
     let steady = (decision.keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT)) | key::CROUCH | key::FORWARD;
     // The word the client gets is the steady one less what the legs refuse (`bot.sent_keys` is after the gate).
-    let parked = bot.reckoning.reckoned_creep == super::body::Creep::OnSite && bot.keying.sent_keys == bot.hits.hurt.leg_damage.at(time).keys(steady);
+    let parked = bot.reckoning.reckoned_creep == super::super::body::Creep::OnSite && bot.keying.sent_keys == bot.hits.hurt.leg_damage.at(time).keys(steady);
     let keys = if parked { steady & !key::FORWARD } else { steady };
     steady_creeps::count(parked);
     if parked {
-        let line = super::nav_log::creep_unpark_line(time);
-        bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, line);
+        let line = super::super::nav_log::creep_unpark_line(time);
+        bot.logs.nav_log.push(super::super::nav_log::Kind::Creep, time, line);
     }
     Decision { keys, turn: (turn, decision.turn.1) }
 }
@@ -33,7 +38,7 @@ fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
 /// [F42] The bots' steady creep ticks and the ticks that let the move go to leave the on-site state (the match-end line).
 /// Decides nothing.
 pub(crate) mod steady_creeps {
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::{here, take_all};
 
     pub(crate) fn count(unpark: bool) {
         here(|c| {
@@ -58,16 +63,16 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
     // The client's move test (0x2FBE50, 0x2FBE78..0x2FBE89): forward xor back, or left xor right.
     let along = (keys & key::FORWARD != 0) != (keys & key::BACK != 0);
     let side = (keys & key::LEFT != 0) != (keys & key::RIGHT != 0);
-    let creeping = bot.hits.hurt.leg_damage.at(time) == super::legs::LegGate::Stand && keys & key::CROUCH != 0 && (along || side);
+    let creeping = bot.hits.hurt.leg_damage.at(time) == super::super::legs::LegGate::Stand && keys & key::CROUCH != 0 && (along || side);
     match (bot.walking.creep, creeping) {
         (None, true) => {
             bot.walking.creep = Some((me.feet, time));
-            bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, super::nav_log::creep_begun_line(me.feet));
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Creep, time, super::super::nav_log::creep_begun_line(me.feet));
         }
         (Some((from, at)), false) => {
             bot.walking.creep = None;
-            let line = super::nav_log::creep_ended_line(from, me.feet, time.saturating_sub(at));
-            bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, line);
+            let line = super::super::nav_log::creep_ended_line(from, me.feet, time.saturating_sub(at));
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Creep, time, line);
         }
         _ => {}
     }
@@ -85,11 +90,11 @@ pub(super) const HELD_NOTE_TICKS: u32 = 4;
 pub(super) const HELD_FAIL_TICKS: u32 = 8;
 
 /// [held watch] No decided tick for this long ends a hold (a death, a stall), ms.
-const HELD_BREAK_MS: u32 = 500;
+pub(super) const HELD_BREAK_MS: u32 = 500;
 
 /// [held watch] A hold of the bot's walk ([`held_watch`]): its reckoning held by the walk grid with a walk key down, tick after tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) enum Held {
+pub(in crate::v026g::bots) enum Held {
     #[default]
     Free,
     Holding(Hold),
@@ -97,7 +102,7 @@ pub(super) enum Held {
 
 /// [held watch] A hold under way, or one ended ([`HeldDone`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Hold {
+pub(in crate::v026g::bots) struct Hold {
     /// Its first held tick, ms.
     pub since: u32,
     /// The last tick that saw it, ms.
@@ -109,7 +114,7 @@ pub(super) struct Hold {
     /// The keys it held.
     pub keys: u32,
     /// The route's leg then: its corner before and the next one (their floors and the next's jump, for the line's link).
-    pub leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+    pub leg: Option<(super::super::path::Waypoint, super::super::path::Waypoint)>,
     /// The motor's steer target and source branch when the hold ran (decides nothing; for the held line).
     pub steer: Option<(Vec3, &'static str)>,
     /// [held fail-fast] When its leg was failed (`Stuck::held_walk`), the fast try at the spot it was, and the walk steps shut.
@@ -118,7 +123,7 @@ pub(super) struct Hold {
 
 /// [held watch] How a hold ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum HeldEnd {
+pub(in crate::v026g::bots) enum HeldEnd {
     /// The reckoning moved again with the same keys: the body got by (a corner, a slide that took).
     MovedOn,
     /// The keys changed (the bot let go, turned its walk, or the stuck ladder took over).
@@ -142,7 +147,7 @@ impl Held {
         time: u32,
         run: body::HeldRun,
         keys: u32,
-        leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+        leg: Option<(super::super::path::Waypoint, super::super::path::Waypoint)>,
         steer: Option<(Vec3, &'static str)>,
     ) -> (Held, Option<HeldDone>) {
         let noted = |hold: Hold, end| (hold.ticks >= HELD_NOTE_TICKS).then_some(HeldDone { hold, end });
@@ -187,16 +192,16 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         |(from, next)| {
             format!(
                 ", the route's next point {} {:.1} m off (leg from {}, {})",
-                super::nav_log::at(next.at),
+                super::super::nav_log::at(next.at),
                 hold.at.distance_xz(next.at),
-                super::nav_log::at(from.at),
+                super::super::nav_log::at(from.at),
                 held_leg_text(grid, &from, &next)
             )
         },
     );
     let steer = hold.steer.map_or_else(
         String::new,
-        |(target, source)| format!(", steer {source} {}", super::nav_log::at(target)),
+        |(target, source)| format!(", steer {source} {}", super::super::nav_log::at(target)),
     );
     let then = match (end, hold.failed) {
         (_, Some((at, try_k, steps))) => {
@@ -208,19 +213,19 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     };
     let line = format!(
         "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}{steer}; then {then}",
-        super::nav_log::PREFIX,
+        super::super::nav_log::PREFIX,
         hold.ticks,
-        super::nav_log::at(hold.at),
+        super::super::nav_log::at(hold.at),
         hold.keys
     );
-    bot.logs.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
+    bot.logs.nav_log.push(super::super::nav_log::Kind::Held, hold.since, line);
 }
 
 /// [held watch] The leg a hold was on, for its line: the floors at its ends and how it is taken. A route jump by the press the route
 /// stores (`path::Leap`: a gap press from rest `Slow(k)` or at the walk cap, its lead; a sprint gap; a ledge); a single grid link
 /// by its kind (an off-mesh one with the grid's press, a sprint climb's `Climb` among them); a walk over several floors as such.
-fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::path::Waypoint, next: &super::path::Waypoint) -> String {
-    use super::path::{GapPress, Leap, WalkPress};
+pub(super) fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::super::path::Waypoint, next: &super::super::path::Waypoint) -> String {
+    use super::super::path::{GapPress, Leap, WalkPress};
     let (a, b) = (from.node, next.node);
     match next.jump {
         Some(Leap::Gap(GapPress { lead, walk: WalkPress::Slow(k), .. })) => format!("jump {a}->{b} gap Slow({k}) lead {:.2}", lead.metres()),
@@ -266,7 +271,7 @@ pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
 /// and no floor is kept out (a first version kept a 2 m spot clear round the next point: no way +100 % on its A/B). With no such
 /// step under the body nothing is shut and the leg is left to the world's watch. Past `stuck::HELD_FAST_TRIES` at one spot the
 /// world's watch and its ladder take it, as before.
-fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
+pub(super) fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Held::Holding(hold) = bot.walking.held else {
         return;
     };
@@ -285,8 +290,8 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let at_end = bot.routing.route.as_ref().is_some_and(|(route, _)| route.segment() + 2 == route.points().len());
     let jump_approach = bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
     let free = bot.control.reacts()
-        && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
-        && bot.hits.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
+        && !bot.stuck.escape.as_ref().is_some_and(super::super::escape::Escape::trying)
+        && bot.hits.hurt.leg_damage.at(time) != super::super::legs::LegGate::Stand
         && !bot.motor.letting_go()
         && !bot.jumping.carry.holds(time);
     let arrived = at_end && hold.at.distance_xz(next.at) < tactics::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
@@ -326,7 +331,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
 /// its leg (-22.1, -2.1) -> (-21.9, -2.1) was told failed on the step (-22.4, -2.1) -> (-22.1, -2.1) behind it (the most aligned);
 /// 3.5 s later its back-off and return crossed that step, which made it for the match (`Stuck::walk_passed`,
 /// `DeadLinks::made`), and the step that held it was never told.
-pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
+pub(in crate::v026g::bots) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
     let (wx, wz) = (next.x - feet.x, next.z - feet.z);
     let wl = wx.hypot(wz);
     if wl < 1e-3 {
@@ -337,7 +342,7 @@ pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -
         .floors_in([feet.x - r, feet.z - r, feet.x + r, feet.z + r])
         .filter(|&n| {
             let p = grid.position(n);
-            p.distance_xz(feet) <= r && (p.y - feet.y).abs() < super::stuck::LANDING_SHUT_UP_M
+            p.distance_xz(feet) <= r && (p.y - feet.y).abs() < super::super::stuck::LANDING_SHUT_UP_M
         })
         .flat_map(|a| grid.links(a).filter(|&(_, k)| k == mapdata::LinkKind::Walk).map(move |(b, _)| (a, b)))
         .filter_map(|(a, b)| {
@@ -370,11 +375,11 @@ pub(crate) mod held_counts {
     /// The replays' own switch (`tests/held_spots.rs`): the fail-fast off, to compare the same place without it. No bench sets it.
     pub static FAST_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-    pub(in super::super) fn failed() {
+    pub(in super::super::super) fn failed() {
         COUNTS[FAILED].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(in super::super) fn count(hold: &super::Hold, end: super::HeldEnd) {
+    pub(in super::super::super) fn count(hold: &super::Hold, end: super::HeldEnd) {
         let class = FROM.iter().rposition(|&from| hold.ticks >= from).unwrap_or(0);
         let end = match end {
             super::HeldEnd::MovedOn => 0,
@@ -402,8 +407,8 @@ pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time:
     if let Some((take_off, top, at)) = bot.jumping.crouch_climb {
         let up = body::is_up(me.feet, take_off, top);
         if up || time >= at + CROUCH_CLIMB_WATCH_MS {
-            let line = super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
-            bot.logs.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
+            let line = super::super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::CrouchClimb, time, line);
             bot.jumping.crouch_climb = None;
         }
         return;

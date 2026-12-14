@@ -1,29 +1,35 @@
+//! The gait at a riser the walking body is held by: sprinted into, jumped or refused ([`riser_gait`]), the face it is held at
+//! ([`RiserFace`]), and the look that yields to it ([`sights_yield`]).
+
+use super::gait::sprint_block;
+use super::super::{Bot, PlaceView, Tuning, Vec3, key, motor, path, reflex};
+
 /// [C2 riser] Where a body meets a riser's face, its top's floor is at most this far (flat, m): the capsule's radius (half of
 /// `stand_capsule_width` 0.76, PROVEN: `mapdata::Body::radius`) to the face, and the top's floor at its cell's centre at most a
 /// cell (`mapdata::CELL`, 0.25) past the face.
 const RISER_FACE_M: f32 = 0.38 + mapdata::CELL;
 /// [C2 riser] One input's walk: the walk cap 3.5 m/s (PROVEN, `kin`) over a tick (50 ms).
-const RISER_TICK_WALK_M: f32 = RISER_WALK_MPS * super::kin::TICK_S;
+pub(super) const RISER_TICK_WALK_M: f32 = RISER_WALK_MPS * super::super::kin::TICK_S;
 /// The walk cap, m/s: 3.71 (rev 76, `kin`).
-const RISER_WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
+pub(super) const RISER_WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 /// [C2 riser] A walking jump is pressed this near the top (0.805 m): the press moves the body a tick later (the held-back input,
 /// `StepInput::Previous`, PROVEN), so it is pressed a tick's walk before the face, where the body is held and jumps up.
 const RISER_JUMP_M: f32 = RISER_FACE_M + RISER_TICK_WALK_M;
 /// [C2 riser] The sprint is held from this near (0.98 m): its keys reach the step a tick later as a jump's do, and the sprint
 /// state's flag one input AHEAD of the walk vector (A364 P10, PROVEN: 99.5 % of 220,994 steps) wants them on the input before
 /// the face's step: two ticks' walk before the face.
-const RISER_SPRINT_M: f32 = RISER_FACE_M + 2.0 * RISER_TICK_WALK_M;
+pub(super) const RISER_SPRINT_M: f32 = RISER_FACE_M + 2.0 * RISER_TICK_WALK_M;
 /// A riser's jump is not pressed again within the jump's own air and landing (the bot's last jump watched): [`jumping`]'s gate
 /// drops a press made in it (F3).
-const RISER_JUMP_AGAIN_MS: u32 = super::body::JUMP_AIR_MS;
+const RISER_JUMP_AGAIN_MS: u32 = super::super::body::JUMP_AIR_MS;
 /// [fix-move S284] A sprint held at a riser's face this long, ms, and not up is one the client does not lift: the motor's give-up
 /// of the same lift ([`motor::LIFT_WAIT_S`], PROVEN on the exe: every lift came within 0.85 s at the face, none later).
-const RISER_LIFT_WAIT_MS: u32 = (motor::LIFT_WAIT_S * 1000.0) as u32;
+pub(super) const RISER_LIFT_WAIT_MS: u32 = (motor::LIFT_WAIT_S * 1000.0) as u32;
 
 /// [fix-move S284] A riser the body sprints into at its face (within [`RISER_JUMP_M`] of its top, the top still over the feet,
 /// [`path::Route::riser_ahead`]): its top and the tick it was first there ([`riser_gait`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct RiserFace {
+pub(in crate::v026g::bots) struct RiserFace {
     top: Vec3,
     since: u32,
 }
@@ -31,7 +37,7 @@ pub(super) struct RiserFace {
 impl RiserFace {
     /// The face after this tick: kept while the body sprints at the same riser's face, begun where it first does, none otherwise
     /// (away from it, not sprinting into it, or a riser that is gone: climbed, or the route changed).
-    fn next(was: Option<Self>, top: Vec3, sprinting_at_face: bool, time: u32) -> Option<Self> {
+    pub(super) fn next(was: Option<Self>, top: Vec3, sprinting_at_face: bool, time: u32) -> Option<Self> {
         match (was, sprinting_at_face) {
             (_, false) => None,
             (Some(face), true) if face.top == top => Some(face),
@@ -40,12 +46,12 @@ impl RiserFace {
     }
 
     /// How long it has sprinted at this face, ms.
-    fn held_ms(self, time: u32) -> u32 {
+    pub(super) fn held_ms(self, time: u32) -> u32 {
         time.wrapping_sub(self.since)
     }
 }
 
-fn riser_gait(
+pub(super) fn riser_gait(
     bot: &mut Bot,
     me: &PlaceView,
     keys: &mut u32,
@@ -59,7 +65,7 @@ fn riser_gait(
         return None;
     };
     let top = riser.top;
-    let leg_free = bot.hits.hurt.leg_damage.at(time) == super::legs::LegGate::Free;
+    let leg_free = bot.hits.hurt.leg_damage.at(time) == super::super::legs::LegGate::Free;
     let block = sprint_block(bot, me, time, true);
     let mut held = *keys & (key::CROUCH | key::AIM | key::FIRE | key::BACK);
     // On a standable floor, clear a crouch key so the body stands and sprints cleanly up the riser instead of
@@ -91,7 +97,7 @@ fn riser_gait(
     let refused = |no: &str| {
         Some(RiserStep::Refused {
             top,
-            line: format!("nav: riser up to {} refused ({why}; {no}): planned again without it", super::nav_log::at(top)),
+            line: format!("nav: riser up to {} refused ({why}; {no}): planned again without it", super::super::nav_log::at(top)),
         })
     };
     let near = match riser.press {
@@ -109,7 +115,7 @@ fn riser_gait(
             // neighbourhood it scored the share over ([`motor::cap_press_off`]), as the gap presses are; a press off it is a flight
             // the grid never tried.
             let side = ((me.feet.x - riser.take_off.x) * way[1] - (me.feet.z - riser.take_off.z) * way[0]).abs();
-            let turn = super::kin::wrap(me.yaw - super::kin::yaw_of(way)).abs();
+            let turn = super::super::kin::wrap(me.yaw - super::super::kin::yaw_of(way)).abs();
             let due = motor::press_due(before, lead.metres(), along);
             // [F3] Its stored window (F1b) on the lead where it has width ([`motor::cap_press_off`]).
             let window = match riser.press {
@@ -169,7 +175,7 @@ fn riser_gait(
             path::RiserPress::Flown(path::Leap::Gap(path::GapPress { lead, .. })) => format!("its flown walking press at {:.2} m", lead.metres()),
             _ => "the jump at its face".to_string(),
         };
-        Some(RiserStep::Press(format!("nav: riser up to {} pressed by {press} ({why})", super::nav_log::at(top))))
+        Some(RiserStep::Press(format!("nav: riser up to {} pressed by {press} ({why})", super::super::nav_log::at(top))))
     } else {
         None
     }
@@ -178,7 +184,7 @@ fn riser_gait(
 /// [C2 riser, fix-move] What the riser gait does at a riser it does not sprint into: its walking jump (the log's line), or a
 /// refusal (its top, the log's line).
 #[derive(Clone, Debug, PartialEq)]
-enum RiserStep {
+pub(super) enum RiserStep {
     Press(String),
     Refused { top: Vec3, line: String },
 }
@@ -189,7 +195,7 @@ enum RiserStep {
 /// a route jump whose take-off is within the motor's line-up ([`motor::SPRINT_LINE_UP_FROM_M`]) plus that way. The way: the held
 /// gun's aim transition (`aim_time`: the client's hands refuse the sprint until it is back at exactly 0, `can_sprint` 0x2E3A10,
 /// `sprint_gates.rs`) at the walk cap, and a tick's walk for the key that reaches the step a tick later (as [`RISER_SPRINT_M`]'s).
-fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYield> {
+pub(super) fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYield> {
     if bot.motor.lining_up() || bot.motor.on_jump_line() {
         return Some(reflex::SightsYield::Jump);
     }
@@ -237,7 +243,7 @@ pub mod riser_counts {
 /// [A386] The flown riser presses due but held back as off the window the grid flew them over ([`motor::cap_press_off`]): off the
 /// height, the line, the heading, the lead (the match-end line). Decides nothing.
 pub(crate) mod riser_window {
-    use super::super::counters::here;
+    use super::super::super::counters::here;
 
     pub(super) fn off(why: super::motor::CapPressOff) {
         here(|c| c.riser_window[why as usize].add(1));

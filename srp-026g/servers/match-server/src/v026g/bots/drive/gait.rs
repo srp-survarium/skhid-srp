@@ -1,12 +1,19 @@
+//! How fast the tick's keys may go: why a body cannot sprint now ([`sprint_block`]), the pace before a sprint link, and what a calm walk,
+//! a held line and a ring of enemies do to the sprint key ([`apply_calm_sprint_gate`], [`pace_gate`]).
+
+use super::super::{Bot, Go, Intent, Pace, PlaceView, Tuning, Vec3, key, motor, pace, path, threat};
+#[cfg(test)]
+use super::super::plays;
+
 /// [A331] The keys a bot sends while it carries a battery: no SPRINT (a carrier cannot sprint). Others as they are.
-fn carrier_keys(keys: u32, carrying: bool) -> u32 {
+pub(super) fn carrier_keys(keys: u32, carrying: bool) -> u32 {
     if carrying { keys & !key::SPRINT } else { keys }
 }
 
 /// Why the client takes no sprint jump now, as far as the bot knows (`base_player::can_sprint` and the stagger, the
 /// sprint-jump RE §1.4 and §1.8): the keys it sent in the tick before (aiming, firing or throwing), a reload on, a hit
 /// within [`motor::STAGGER_SPRINT_MS`], the reckoned bar in its low state, a battery carried.
-fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Option<motor::SprintBlock> {
+pub(super) fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Option<motor::SprintBlock> {
     let sent = bot.keying.sent_keys;
     if me.carrying.is_some() {
         Some(motor::SprintBlock::Carrying)
@@ -34,7 +41,7 @@ fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Optio
 /// landing is shut and the route planned round it, so the play's pace stands there. Only the play's own pace gives way (the
 /// caller asks it with no reflex legs, no trap reaction, no aim, fire or use): the client's own blocks (aiming, firing, a reload,
 /// a stagger, the bar, a battery) and the tight walk by an own trap are not the play's and stay.
-fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
+pub(super) fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
     if sprint_ahead && slow_pace(&intent) {
         Intent { pace: Pace::Run, crouch: false, ..intent }
     } else {
@@ -43,7 +50,7 @@ fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
 }
 
 /// [sprint link] A play's slow pace: a walk, a sneak or a crouch ([`sprint_link_pace`]).
-fn slow_pace(intent: &Intent) -> bool {
+pub(super) fn slow_pace(intent: &Intent) -> bool {
     matches!(intent.pace, Pace::Walk | Pace::Sneak) || intent.crouch
 }
 
@@ -74,7 +81,7 @@ pub(crate) mod sprint_link_counts {
 /// `decision.keys` after it: feeding them into [`motor::Pose::sprint_block`] prevents the
 /// motor from emitting a sprint jump (`key::JUMP | key::SPRINT`) whose `SPRINT` is stripped
 /// later in the same tick.
-fn tick_sprint_block(
+pub(super) fn tick_sprint_block(
     over_fire: bool,
     using: bool,
     over_keys: u32,
@@ -99,7 +106,7 @@ fn tick_sprint_block(
 
 /// Applies the calm-sprint `Gate::Walk` strip unless the motor is lined up for a sprint jump
 /// (`Motor::keeps_sprint`), returning whether `key::SPRINT` was actually stripped.
-fn apply_calm_sprint_gate(keys: &mut u32, gate: pace::Gate, keeps_sprint: bool) -> bool {
+pub(super) fn apply_calm_sprint_gate(keys: &mut u32, gate: pace::Gate, keeps_sprint: bool) -> bool {
     let walk_gate = matches!(gate, pace::Gate::Walk(_));
     if walk_gate && !keeps_sprint {
         let stripped = *keys & key::SPRINT != 0;
@@ -115,7 +122,7 @@ fn apply_calm_sprint_gate(keys: &mut u32, gate: pace::Gate, keeps_sprint: bool) 
 
 /// Whether the bot's current position or next `2..=6 m` along its route enters an active
 /// `HeldLine` danger zone (pure O(1) arithmetic over active held lines, zero raycasts).
-fn crossing_held_line(
+pub(super) fn crossing_held_line(
     threat: &threat::Picture,
     feet: Vec3,
     route: Option<(&path::Route, path::RouteHeight)>,
@@ -139,7 +146,7 @@ fn crossing_held_line(
 
 /// Overrides `calm_sprint`'s `Gate::Walk` -> `Gate::Run` when dashing across a known held-line
 /// danger threshold so bots do not slow to an upright walk inside a sniper's pre-aimed lane.
-fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate {
+pub(super) fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate {
     if dash_held_line && matches!(gate, pace::Gate::Walk(_)) {
         pace::Gate::Run
     } else {
@@ -156,7 +163,7 @@ const FIGHT_KNOWN_MS: u32 = 8_000;
 /// Whether the body is in a fight or a rush, for the motor's sprint lift ([`Feel::fight_lift`]): it runs (the play's pace)
 /// and an enemy is known near it (fair: the bot's own senses and its team's calls, [`Track::own`]) or it is bound for the
 /// enemy base (`Intent::objective`). The intent has no other sign of a rush.
-fn urgent(bot: &Bot, intent: &Intent, me: &PlaceView, time: u32) -> bool {
+pub(super) fn urgent(bot: &Bot, intent: &Intent, me: &PlaceView, time: u32) -> bool {
     intent.pace == Pace::Run
         && (intent.objective
             || bot.memory.tracks().iter().any(|track| {
@@ -173,7 +180,7 @@ fn urgent(bot: &Bot, intent: &Intent, me: &PlaceView, time: u32) -> bool {
 /// no jump while it fires.
 /// The sprint gate for a play that may run (`pace.rs`): the ring is looked at along the route the bot walks, or along the
 /// line to the intent's goal without one.
-pub(super) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tuning, time: u32) -> pace::Gate {
+pub(in crate::v026g::bots) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tuning, time: u32) -> pace::Gate {
     let look_m = tuning.pace.look_s.get() * tuning.kin.sprint;
     let (points, n) = match (bot.routing.route.as_mut(), intent.go) {
         (Some((route, _)), _) => pace::ahead_points(route, feet, look_m),

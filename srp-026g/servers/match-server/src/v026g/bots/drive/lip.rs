@@ -1,24 +1,31 @@
+//! The lip guard's question: whether a tick's keys walk the body off a floor it should stay on ([`lip_guard_detail`]), asked of the stop
+//! forecast; its watch over its own hold ([`LipWatch`]), its kept answer ([`LipMemo`]) and the falls it gave up on ([`GaveUpFall`]).
+
+use super::lip_keys::PLANNED_DROP_M;
+use super::route_rules::RouteProgressCache;
+use super::super::{Bot, NodeId, PlaceView, Tactics, Tuning, Vec3, body, key, kin, motor};
+
 /// The guard also looks this far on along the velocity (s) for a lip's floor.
 const LIP_LOOK_S: f32 = 0.4;
 /// A tick that changed the keys adds this to the [`LipWatch`] score, and one that did not takes 1 off.
-const LIP_HELD_SCORE: u8 = 3;
+pub(super) const LIP_HELD_SCORE: u8 = 3;
 /// The score at which the guard gives a bot up for [`LIP_OFF_MS`].
-const LIP_GIVE_UP: u8 = 30;
+pub(super) const LIP_GIVE_UP: u8 = 30;
 const LIP_OFF_MS: u32 = 3_000;
 /// [`Feel::lip_guard_full`]: a body with no move key held is still a glide to stop when it is faster than this (m/s).
-pub(super) const LIP_GLIDE_MPS: f32 = 0.5;
+pub(in crate::v026g::bots) const LIP_GLIDE_MPS: f32 = 0.5;
 /// [`Feel::lip_guard_full`]: a bot the guard gave up is watched again when it has moved this far from where it was given up (m).
-const LIP_RESUME_M: f32 = 0.5;
+pub(super) const LIP_RESUME_M: f32 = 0.5;
 
 #[cfg(test)]
 thread_local! {
     /// The bench's reason for the lip guard's last verdict that the keys fall (`Probe::guard_why`): 1 the walk from the reckoned
     /// feet falls, 2 only the same walk a reckoning's error to a side falls ([`Feel::lip_guard_full`]'s sides), plus 2 when the lip
     /// was seen only on the floors about the reckoned feet (3, 4).
-    static GUARD_WHY: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    pub(super) static GUARD_WHY: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// The floors the lip guard's last ask was made for (A269c): 0 a lip's, 1 only an open side's with a deep fall's route cost
     /// (`WalkGrid::near_fall`), 2 only an open side's with no route cost.
-    static GUARD_FLOOR: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static GUARD_FLOOR: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The lip guard's watch over its own hold on a bot: a guard that keeps changing a bot's keys has stopped its
@@ -26,7 +33,7 @@ thread_local! {
 /// tick the keys are changed and falls with each that they are not; past [`LIP_GIVE_UP`] the guard leaves
 /// the bot's keys alone for [`LIP_OFF_MS`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum LipWatch {
+pub(in crate::v026g::bots) enum LipWatch {
     Watching(u8),
     /// Left off until this time (ms).
     Off(u32),
@@ -54,7 +61,7 @@ impl Default for LipWatch {
 
 impl LipWatch {
     /// The watch after a tick's verdict at `time`; whether the guard may change the keys this tick.
-    fn after(self, guard: LipGuard, time: u32) -> (Self, bool) {
+    pub(super) fn after(self, guard: LipGuard, time: u32) -> (Self, bool) {
         match self {
             Self::Off(until) if time < until => (self, false),
             Self::Off(_) | Self::GaveUp { .. } => Self::Watching(0).after(guard, time),
@@ -74,7 +81,7 @@ impl LipWatch {
 
     /// [`Self::after`] with [`Feel::lip_guard_full`]: the bot given up is not left for a timer but for where it is and what it
     /// presses (`feet`, `keys` now), and the guard may still change a tick with no move key.
-    fn after_full(self, guard: LipGuard, time: u32, feet: Vec3, keys: u32) -> (Self, LipMay) {
+    pub(super) fn after_full(self, guard: LipGuard, time: u32, feet: Vec3, keys: u32) -> (Self, LipMay) {
         const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
         let score = match self {
             Self::GaveUp { feet: at, keys: held } => {
@@ -103,24 +110,24 @@ impl LipWatch {
 
 /// [gave-up fall] Route distance ahead of `feet` (m) that a given-up guard's fall may come down on and be the route's way
 /// (replaces fixed leg count so 0.25 m stairs/ledges and 10 m pulled straights share the same spatial window).
-pub(super) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
+pub(in crate::v026g::bots) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
 
 /// [gave-up fall] How far across a leg of the route the fall's end may be and be on it (m): the route's own line test's
 /// [`body::RECKONING_M`] and the body's radius about it.
-pub(super) const GAVE_UP_WAY_M: f32 = 0.75;
+pub(in crate::v026g::bots) const GAVE_UP_WAY_M: f32 = 0.75;
 
 /// [gave-up fall] How far under a stop forecast's end its landing is looked for (m).
 const GAVE_UP_GROUND_M: f32 = 10.0;
 
 /// [gave-up fall] Where a stop forecast that ends in the air comes down: the client walker's ground under its end (the forecast stops
 /// mid-fall: at Mamayev Kurgan (90.8, 30.6, 121.4), 1.1 m under the feet at 248.85 s, with its ground 2.0 m under them), else its end.
-pub(super) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec3) -> Vec3 {
+pub(in crate::v026g::bots) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec3) -> Vec3 {
     grid.walker_ground_below(end, end.y + 0.1, GAVE_UP_GROUND_M).map_or(end, |y| Vec3::new(end.x, y, end.z))
 }
 
 /// [gave-up fall] What a given-up guard does with a walk the full guard would change ([`fall_after_give_up`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum GaveUpFall {
+pub(super) enum GaveUpFall {
     /// The asked keys' own forecast stays up: the walk is left alone.
     Up,
     /// It falls, but comes down on the route's way ahead: the walk is left alone.
@@ -139,7 +146,7 @@ enum GaveUpFall {
 /// its route's way (its route went west, the fall east). The team-0 spawn rim of level_01 (81.5, 19.6, 42.4): the crouched walk
 /// down it is the route's (the #2918 gate held it there 1.5 s).
 #[allow(clippy::too_many_arguments)]
-fn fall_after_give_up_of(
+pub(super) fn fall_after_give_up_of(
     plain: LipGuard,
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
@@ -179,7 +186,7 @@ fn fall_after_give_up_of(
 
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-fn fall_after_give_up(
+pub(super) fn fall_after_give_up(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
     me: &PlaceView,
@@ -199,13 +206,13 @@ fn fall_after_give_up(
 
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
 /// what the lip guard's forecast starts from.
-fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
+pub(super) fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
     bot.reckoning.reckoned.filter(|(at, _)| at.client.is_some())
 }
 
 /// [lip client] The lip guard's forecasts by the body they started from: the client's, or the view (the match-end line).
 pub(crate) mod lip_client {
-    use super::super::counters::here;
+    use super::super::super::counters::here;
 
     pub(crate) fn count(client: bool) {
         here(|c| c.lip_client[if client { 0 } else { 1 }].add(1));
@@ -220,25 +227,25 @@ pub(crate) mod lip_client {
 /// [M7] The route's drop landings, which it reads too, are compared by [`LipMemo::answer`] against its own kept copy (no copy an ask).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct LipAsk {
-    feet: [u32; 3],
-    velocity: [u32; 2],
-    yaw: u32,
-    view_keys: u32,
-    turn: u32,
-    keys: u32,
-    hold: u32,
-    full: bool,
+    pub(super) feet: [u32; 3],
+    pub(super) velocity: [u32; 2],
+    pub(super) yaw: u32,
+    pub(super) view_keys: u32,
+    pub(super) turn: u32,
+    pub(super) keys: u32,
+    pub(super) hold: u32,
+    pub(super) full: bool,
     /// [A388 step 2b] The reckoning's kept controller the forecast starts from (compared field by field).
-    kept: Option<body::KeptBody>,
+    pub(super) kept: Option<body::KeptBody>,
     /// [fix-lip] The stop forecast's margin ([`body::Stop::margin`]).
-    margin: u32,
+    pub(super) margin: u32,
     /// [lip client] The client reckoned estimate the centre forecast starts from, and its speed level (none: the view's).
-    client: Option<(body::Estimate, u32)>,
+    pub(super) client: Option<(body::Estimate, u32)>,
 }
 
 impl LipAsk {
     #[allow(clippy::too_many_arguments)]
-    fn of(me: &PlaceView, turn: f32, keys: u32, hold: u32, full: bool, kept: Option<body::KeptBody>, margin: f32, client: Option<(body::Estimate, f32)>) -> Self {
+    pub(super) fn of(me: &PlaceView, turn: f32, keys: u32, hold: u32, full: bool, kept: Option<body::KeptBody>, margin: f32, client: Option<(body::Estimate, f32)>) -> Self {
         Self {
             feet: point_bits(me.feet),
             velocity: [me.velocity[0].to_bits(), me.velocity[1].to_bits()],
@@ -263,18 +270,18 @@ impl LipAsk {
 /// Output of [`lip_guard_detail`], carrying the plain-centre fall and side-body facts so
 /// `guard_keys_at`'s given-up check can reuse them without re-running `lip_guard_with(..., full: false, ...)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LipOutcome {
-    guard: LipGuard,
+pub(super) struct LipOutcome {
+    pub(super) guard: LipGuard,
     /// True when the body was on a plain lip (`plain == true`) and the asked keys' centre forecast failed.
-    plain_falls: bool,
+    pub(super) plain_falls: bool,
     /// True when at least one side body was evaluated (`full && speed > 0.3` with a located side floor).
-    has_sides: bool,
+    pub(super) has_sides: bool,
 }
 
 /// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list; the match-end
 /// line).
-pub(super) mod lip_repeats {
-    use super::super::counters::here;
+pub(in crate::v026g::bots) mod lip_repeats {
+    use super::super::super::counters::here;
 
     pub(crate) fn skipped() {
         here(|c| c.lip_repeats.add(1));
@@ -293,21 +300,21 @@ fn point_bits(v: Vec3) -> [u32; 3] {
 /// [A388 step 2b] A bot's last lip guard forecast and its ask ([`LipAsk`]), and the match's counts: forecasts asked anew, and the
 /// same ask's answer used again (the log's match-end line). A body standing or pushing at a lip asks the same each tick.
 #[derive(Clone, Debug, Default)]
-pub(super) struct LipMemo {
+pub(in crate::v026g::bots) struct LipMemo {
     last: Option<(LipAsk, LipOutcome)>,
     /// [M7] The last ask's route drop landings, bit for bit (part of the ask; the buffer is kept between asks).
     planned: Vec<[u32; 3]>,
     /// The bench's reasons the forecast left (`GUARD_WHY`, `GUARD_FLOOR`), put back with a reused answer.
     #[cfg(test)]
     why: (u8, usize),
-    pub(super) asked: u32,
-    pub(super) reused: u32,
+    pub(in crate::v026g::bots) asked: u32,
+    pub(in crate::v026g::bots) reused: u32,
 }
 
 impl LipMemo {
     /// The answer to `ask` with the route's drop landings `planned`: the last one when it was the same ask, else `forecast`'s (kept
     /// for the next).
-    fn answer(&mut self, ask: LipAsk, planned: &[Vec3], forecast: impl FnOnce() -> LipOutcome) -> LipOutcome {
+    pub(super) fn answer(&mut self, ask: LipAsk, planned: &[Vec3], forecast: impl FnOnce() -> LipOutcome) -> LipOutcome {
         let same_planned = self.planned.len() == planned.len() && self.planned.iter().zip(planned).all(|(a, &b)| *a == point_bits(b));
         if let Some((last, outcome)) = &self.last
             && *last == ask
@@ -338,7 +345,7 @@ impl LipMemo {
 
 /// What the lip guard made of a tick's keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LipGuard {
+pub(in crate::v026g::bots) enum LipGuard {
     /// Not on a lip's floors, nor about to be: the keys as they are.
     Clear,
     /// The keys stop on the floor.
@@ -371,7 +378,7 @@ pub(super) fn lip_guard(grid: &mapdata::WalkGrid, kin: &kin::Kinematics, me: &Pl
 /// its way the same stop must not fall either ([`body::Stop::margin`]: the bot's measured [`body::MeasuredError::margin_m`]).
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-pub(super) fn lip_guard_with(
+pub(in crate::v026g::bots) fn lip_guard_with(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
     me: &PlaceView,
@@ -389,7 +396,7 @@ pub(super) fn lip_guard_with(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn lip_guard_with_node(
+pub(super) fn lip_guard_with_node(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
     me: &PlaceView,
@@ -407,7 +414,7 @@ fn lip_guard_with_node(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn lip_guard_detail(
+pub(super) fn lip_guard_detail(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
     me: &PlaceView,
@@ -567,7 +574,7 @@ fn lip_guard_detail(
 /// [#2081] Whether keys stay up by the lip guard's own test ([`lip_guard_with`], with the inputs [`guard_keys`] gives it): for the
 /// own-trap guard's replacement keys. Always with the lip guard off (`Feel::lip_guard_ticks` 0).
 /// Computed lazily so ticks where the own-trap guard is clear (~99.9%) skip `route.progress` and `Vec<Vec3>` allocation.
-fn lip_ok_of<'a>(
+pub(super) fn lip_ok_of<'a>(
     me: &'a PlaceView,
     here: Option<NodeId>,
     tactics: &'a Tactics,
