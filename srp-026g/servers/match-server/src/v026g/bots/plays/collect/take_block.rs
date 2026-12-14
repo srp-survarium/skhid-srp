@@ -1,3 +1,14 @@
+//! Why a battery lying about is no Collect candidate (`Ctx::take_block`, `Ctx::collect_block`): no way to its stand, no way
+//! home from it, a crossing the bot cannot bear, the map's contract; and the notes of what changed (`take_blocks`).
+
+use super::super::{Candidate, Ctx, Place, PlayKind, TargetRef, TeamKnowledge, Vec3};
+use super::crossing::CrossingAsk;
+use super::stand::{FIRST_PITCH_MAX_RAD, OLD_VIEW_STOP_RAD, USE_LINE_SLACK_M};
+use super::take::ZONE_HURTS_TOO_MUCH;
+use super::{battery_candidate, take_counts};
+use crate::v026g::bots::curve::Input;
+use crate::v026g::bots::view;
+
 /// [F4] What the map's objective contract takes from the take (`mapdata::objective::ContractInputs`): the still eye standing
 /// and crouched (`view::eye_height`) and the first press's steepest look down at the client's pitch stop (`pitch.rs`, 67.48
 /// degrees, less the margin [`take_pitch_limits`] keeps). The client's pitch unit, not the tuning's: the contract is the
@@ -165,8 +176,8 @@ impl Ctx<'_> {
             }
             let Some(crossing) = asked.answer() else {
                 // [anomaly batteries] A stand in an energy core's zones that switch: by its own way in, if a rule lets it.
-                if super::zone_take::in_core(self, at) {
-                    return match super::zone_take::decide(self, at, false) {
+                if super::super::zone_take::in_core(self, at) {
+                    return match super::super::zone_take::decide(self, at, false) {
                         Ok(plan) => self.take_block_from(at, self.tactics.world.grid.position(plan.way[0])),
                         Err(why) => Some(why),
                     };
@@ -207,13 +218,13 @@ impl Ctx<'_> {
     }
 
     /// [goal floor] The floor the drive plans to for a stand at `stand` ([`crate::v026g::bots::path::goal_floor`]), when it
-    /// lies off the stand by more than the no-way marks' height ([`super::goals::NO_WAY_UP_M`]): a stand on no floor (a prop's
+    /// lies off the stand by more than the no-way marks' height ([`super::super::goals::NO_WAY_UP_M`]): a stand on no floor (a prop's
     /// top `held_floors` took) is searched to the floor 1-6 m under it, and its failed searches are marked there. On level_07
     /// six bots took Collect on one battery for 60 s, each search failing at the floor 1.9 m under its stand (a zone on).
     fn stand_goal_floor(&self, stand: Vec3) -> Option<Vec3> {
         let grid = &self.tactics.world.grid;
         let floor = grid.position(crate::v026g::bots::path::goal_floor(grid, stand)?);
-        ((floor.y - stand.y).abs() > super::goals::NO_WAY_UP_M).then_some(floor)
+        ((floor.y - stand.y).abs() > super::super::goals::NO_WAY_UP_M).then_some(floor)
     }
 
     /// [`Self::take_block`]'s tests past the zones, for the battery lying at `at` taken from `stand` (or a crossing's dry
@@ -255,7 +266,7 @@ pub struct TakeBlocks {
     now: u32,
     /// Battery, why it is not offered (`None`: it is), the bot's ground
     /// distance to it (m).
-    list: Vec<(usize, Option<&'static str>, f32)>,
+    pub(super) list: Vec<(usize, Option<&'static str>, f32)>,
 }
 
 /// Each battery the bot believes lies about, and why it is not offered a

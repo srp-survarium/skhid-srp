@@ -1,3 +1,11 @@
+//! Where a bot stands to take a battery and how it looks at it: the stands round one (on its floor, beside a shelf, over a
+//! sunk one), the walk to a stand, and the client's use ray from the eye against the battery's box. What the take does at
+//! its stands, and when it gives one up, is `take.rs`.
+
+use super::super::{Ctx, Intent, Look, Pace, Vec3};
+use super::crossing::traps;
+use crate::v026g::bots::view;
+
 /// How far over a lying battery's position a bot aims to take it: inside
 /// its box whether the position is the box's foot or its middle (the box
 /// is about 0.25 m high).
@@ -24,7 +32,7 @@ pub const TAKE_PITCH_RAD: f32 = 0.6;
 
 /// How far off a battery `below` metres under the eye the look down at
 /// it is `pitch`, on the ground.
-fn take_flat_m(below: f32, pitch: f32) -> f32 {
+pub(super) fn take_flat_m(below: f32, pitch: f32) -> f32 {
     below.max(0.0) / pitch.tan()
 }
 
@@ -37,9 +45,9 @@ const RING_M: [f32; 4] = [0.45, 0.6, 0.9, 1.2];
 /// patched client takes through the floor (its use ray passes floors and
 /// accepts a battery whose origin is below the feet, within 1 m across,
 /// `client_patch.md` patch 11), metres: the margin over the position error.
-const SUNK_MIN_M: f32 = 0.2;
+pub(super) const SUNK_MIN_M: f32 = 0.2;
 /// ... from at most this far across (the client's 1 m less 0.1), metres.
-const SUNK_ACROSS_M: f32 = 0.9;
+pub(super) const SUNK_ACROSS_M: f32 = 0.9;
 /// The aim of such a take: just under the top of the battery's box, over its position, metres: the position is the box's
 /// centre and the box is 0.24 m high, 0.12 m each way (`docs/notes/using_the_world.md`; the 0.22 before took the position
 /// for the box's foot, so the ray passed 0.10 m over the box)...
@@ -53,16 +61,16 @@ const SUNK_FAR_M: f32 = 0.16;
 const RING_PITCH_MAX_RAD: f32 = 0.95;
 /// ... and the eye at most this far from it (the use's ray is 2 m; the
 /// body stops up to [`AT_STAND_M`] off the stand).
-const RING_USE_M: f32 = 1.7;
+pub(super) const RING_USE_M: f32 = 1.7;
 /// Where it stopped, a use is pressed if the look down is at most this,
 /// radians: the view stops at 1 rad, and in the soaks uses at the stop
 /// over a steeper look passed 0.33-0.36 m from the battery's middle.
-const FIRST_PITCH_MAX_RAD: f32 = 0.98;
+pub(super) const FIRST_PITCH_MAX_RAD: f32 = 0.98;
 /// A stand is reached within this up or down, metres (one on a crate is
 /// not reached from the floor beside it).
-const AT_STAND_UP_M: f32 = 0.4;
+pub(super) const AT_STAND_UP_M: f32 = 0.4;
 /// A stand is reached within this, metres.
-const AT_STAND_M: f32 = 0.25;
+pub(super) const AT_STAND_M: f32 = 0.25;
 /// A bot this far below the floor it would stand on for a take is on
 /// another floor (it fell off the ledge the battery lies by, or stands
 /// under an overhang), metres. Once a stand there failed, the take goes up
@@ -75,19 +83,19 @@ pub const BELOW_STAND_M: f32 = 1.2;
 /// A stand this near in a clear line is walked to straight, by keys
 /// (`Intent::straight`); the route's arrival (the motor's `arrive_m`,
 /// 0.6 m) is too loose for a stand.
-const STRAIGHT_M: f32 = 2.5;
+pub(super) const STRAIGHT_M: f32 = 2.5;
 /// The line from the eye to the battery is clear if nothing is hit short
 /// of it by more than this, metres (what it lies on or against).
-const USE_LINE_SLACK_M: f32 = 0.15;
+pub(super) const USE_LINE_SLACK_M: f32 = 0.15;
 
 /// At a stand over a sunk battery, a use is pressed once the view is on the battery within this, radians, or after this
 /// long there anyway, ms; [take.press_on_meet] at any other stand the drive presses whenever the view ray meets the box,
 /// and a stand with no such press in this long is given up (no timed press).
 const SETTLED_RAD: f32 = 0.06;
-const SETTLE_MS: u32 = 1_500;
+pub(super) const SETTLE_MS: u32 = 1_500;
 
 /// How far the bot's use ray, from its eye along its view, passes `point`.
-fn use_ray_miss(cx: &Ctx, point: Vec3) -> f32 {
+pub(super) fn use_ray_miss(cx: &Ctx, point: Vec3) -> f32 {
     let eye = cx.me.eye();
     let [fx, fz] = crate::v026g::bots::kin::forward(cx.me.yaw);
     let (sin, cos) = cx.me.pitch.sin_cos();
@@ -104,18 +112,18 @@ pub struct TakeStand {
 }
 
 impl TakeStand {
-    fn same(&self, feet: Vec3, crouch: bool) -> bool {
+    pub(super) fn same(&self, feet: Vec3, crouch: bool) -> bool {
         self.crouch == crouch && self.feet.distance_xz(feet) < SAME_STAND_M
     }
 
-    fn eye(&self) -> Vec3 {
+    pub(super) fn eye(&self) -> Vec3 {
         view::still_eye(self.feet, self.crouch)
     }
 }
 
 /// How a use of a battery (its point `aim`) goes from a stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum UseFrom {
+pub(super) enum UseFrom {
     /// The ray reaches it in a clear line; the look down, radians.
     Clear(f32),
     /// Right over it: the view does not look down that far.
@@ -130,7 +138,7 @@ enum UseFrom {
 /// patched client's: from a crouch (a standing eye that close looks down
 /// past the view's clamp), the feet over the origin and not far across. The
 /// game passes the floor for it, so no line is asked of the bullet mesh.
-fn sunk_take(stand: TakeStand, at: Vec3) -> bool {
+pub(super) fn sunk_take(stand: TakeStand, at: Vec3) -> bool {
     stand.crouch
         && stand.feet.y >= at.y + SUNK_MIN_M
         && stand.feet.distance_xz(at) <= SUNK_ACROSS_M
@@ -138,7 +146,7 @@ fn sunk_take(stand: TakeStand, at: Vec3) -> bool {
 
 /// Where a take from `stand` aims at a sunk battery: the far top of its
 /// box ([`SUNK_FAR_M`], [`SUNK_AIM_M`]).
-fn sunk_aim(stand: TakeStand, at: Vec3) -> Vec3 {
+pub(super) fn sunk_aim(stand: TakeStand, at: Vec3) -> Vec3 {
     let (dx, dz) = (at.x - stand.feet.x, at.z - stand.feet.z);
     let len = dx.hypot(dz);
     let away = if len > 1e-3 {
@@ -149,7 +157,7 @@ fn sunk_aim(stand: TakeStand, at: Vec3) -> Vec3 {
     at + away + Vec3::new(0.0, SUNK_AIM_M, 0.0)
 }
 
-fn use_from(
+pub(super) fn use_from(
     cx: &Ctx,
     stand: TakeStand,
     at: Vec3,
@@ -190,7 +198,7 @@ fn use_from(
 /// line, with their look down. On a crossing (`crossing`), a zone's
 /// floors are stands too, and no way need lead to them: they are walked to
 /// in a line.
-fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand, f32)> {
+pub(super) fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand, f32)> {
     let grid = &cx.tactics.world.grid;
     let mut out: Vec<(TakeStand, f32)> = Vec::new();
     let (ring_pitch, first_pitch) = take_pitch_limits(cx);
@@ -253,12 +261,12 @@ fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand,
 
 /// The view's stop the fixed limits ([`RING_PITCH_MAX_RAD`], [`FIRST_PITCH_MAX_RAD`]) were set under, radians: 1 rad, the
 /// old reading of the view's pitch unit (`bots/pitch.rs`, `PitchScale::Radian`).
-const OLD_VIEW_STOP_RAD: f32 = 1.0;
+pub(super) const OLD_VIEW_STOP_RAD: f32 = 1.0;
 
 /// The steepest looks down a take's stands are judged by: a ring's stand, and where the bot stopped (`take.pitch`). Fixed:
 /// the constants; by the view's scale: the same margins under the view's real stop (`kin.pitch_scale`: 67.48 degrees down
 /// for the client's), A281 (d).
-fn take_pitch_limits(_cx: &Ctx) -> (f32, f32) {
+pub(super) fn take_pitch_limits(_cx: &Ctx) -> (f32, f32) {
     let stop = -crate::v026g::bots::pitch::Pitch::new(-1.0).elevation();
     (
         stop - (OLD_VIEW_STOP_RAD - RING_PITCH_MAX_RAD),
@@ -270,7 +278,7 @@ fn take_pitch_limits(_cx: &Ctx) -> (f32, f32) {
 /// aimed at `aim`), bounded so a crouched eye is guaranteed within `USE_NEAR_M - 0.1` in 3D
 /// (preventing `0.00 m/s` stalls on slopes/ramps/steps) while staying outside the downward pitch
 /// clamp when not sunk.
-fn take_approach_within(me: Vec3, to: Vec3, at: Vec3, aim: Vec3, first_pitch_max: f32) -> f32 {
+pub(super) fn take_approach_within(me: Vec3, to: Vec3, at: Vec3, aim: Vec3, first_pitch_max: f32) -> f32 {
     let below = view::still_eye(me, true).y - aim.y;
     let reach = USE_NEAR_M - 0.1;
     let within = if (to - at).length() < 0.01 {
@@ -306,7 +314,7 @@ fn take_approach_within(me: Vec3, to: Vec3, at: Vec3, aim: Vec3, first_pitch_max
 /// in the stance not tried last, with an easy look down, on a side not
 /// tried; right over the battery (`steep`), only one it walks off to in a
 /// line.
-fn next_stand(
+pub(super) fn next_stand(
     cx: &Ctx,
     at: Vec3,
     aim: Vec3,
@@ -340,7 +348,7 @@ fn next_stand(
 }
 
 /// To a stand, looking at the battery: straight if near in a clear line.
-fn to_stand(cx: &Ctx, s: TakeStand, aim: Vec3, crossing: bool) -> Intent {
+pub(super) fn to_stand(cx: &Ctx, s: TakeStand, aim: Vec3, crossing: bool) -> Intent {
     let mut intent = Intent::to(s.feet, Pace::Walk).within(AT_STAND_M * 0.5);
     if s.crouch {
         intent = intent.crouched();
@@ -351,7 +359,7 @@ fn to_stand(cx: &Ctx, s: TakeStand, aim: Vec3, crossing: bool) -> Intent {
 /// The intent walked straight ([`Intent::straight`]) if `to` is within
 /// [`STRAIGHT_M`] in a line the walk grid clears; on a crossing, however
 /// far, in a line over the zones' floors too.
-fn straight_if_clear(cx: &Ctx, intent: Intent, to: Vec3, crossing: bool) -> Intent {
+pub(super) fn straight_if_clear(cx: &Ctx, intent: Intent, to: Vec3, crossing: bool) -> Intent {
     let me = cx.me.feet;
     if (crossing || me.distance_xz(to) <= STRAIGHT_M) && clear_line(cx, me, to, crossing) {
         intent.straight()
@@ -376,7 +384,7 @@ fn clear_line(cx: &Ctx, a: Vec3, b: Vec3, crossing: bool) -> bool {
 /// [`BATTERY_INNER_M`] of the position, enters that ball within the ray's length, and the bullet mesh has nothing in the
 /// way short of it (as [`use_from`]). A battery whose centre is under the feet is the patched client's take through the
 /// floor (patch 23, [`sunk_take`]): not this test.
-fn view_ray_meets(cx: &Ctx, at: Vec3) -> bool {
+pub(super) fn view_ray_meets(cx: &Ctx, at: Vec3) -> bool {
     view_ray_meets_at(&cx.tactics.world.sight, cx.me.feet, cx.me.eye(), cx.me.yaw, cx.me.pitch, at, cx.tactics.use_ray_m)
         == RayMeets::Meets
 }
@@ -436,7 +444,7 @@ pub(in crate::v026g::bots) fn view_ray_meets_at(
 /// on which the drive finds the stop.
 ///
 /// [`Kinematics::blend_ticks`]: crate::v026g::bots::kin::Kinematics::blend_ticks
-fn coast_m(cx: &Ctx) -> f32 {
+pub(super) fn coast_m(cx: &Ctx) -> f32 {
     use crate::v026g::bots::kin;
     let speed = cx.me.velocity[0].hypot(cx.me.velocity[1]);
     let k = &cx.tuning.kin;
@@ -446,7 +454,7 @@ fn coast_m(cx: &Ctx) -> f32 {
 
 /// [take.on_the_move, F7] The nearest across from a battery on the floor at `at` a body standing at `feet` still has its
 /// standing eye's look down at the battery within the first press's pitch limit ([`take_pitch_limits`]); at least 0.25 m.
-fn upright_nearest_m(cx: &Ctx, feet: Vec3, at: Vec3) -> f32 {
+pub(super) fn upright_nearest_m(cx: &Ctx, feet: Vec3, at: Vec3) -> f32 {
     let dy = view::still_eye(feet, false).y - at.y;
     take_flat_m(dy, take_pitch_limits(cx).1).max(0.25)
 }
@@ -484,7 +492,7 @@ pub(in crate::v026g::bots) fn meet_aim(eye: Vec3, at: Vec3, ray_m: f32) -> Vec3 
 /// `Feel::turn_time_s`), an exponential with that time constant, so `turn_time_s ln(angle / tolerance)`. From the level view,
 /// not the view now: read from the view now, the time fell to nothing once the view was on the lead, the window shut, the
 /// fetch let the look go for a think and took it up again too late (the full-loop test at a sprint's 5 m/s, 2026-11-19).
-fn look_turn_s(cx: &Ctx, eye: Vec3, p: Vec3) -> f32 {
+pub(super) fn look_turn_s(cx: &Ctx, eye: Vec3, p: Vec3) -> f32 {
     let to = p - eye;
     let angle = to.y.atan2(to.x.hypot(to.z)).abs();
     let tolerance = BATTERY_INNER_M / (cx.tactics.use_ray_m - BATTERY_INNER_M);
@@ -497,7 +505,7 @@ fn look_turn_s(cx: &Ctx, eye: Vec3, p: Vec3) -> f32 {
 /// the box, and comes to rest still within a look down the view allows (0.25 m of a stand beside it); there, standing,
 /// turning onto it while a use reaches from the standing eye ([`use_from`]). None: no such walk (a crossing's line, a
 /// battery under the feet, no stand), or there with the view on it and no use from there: the take's stands.
-fn approach(cx: &Ctx, at: Vec3, crossing: bool) -> Option<Intent> {
+pub(super) fn approach(cx: &Ctx, at: Vec3, crossing: bool) -> Option<Intent> {
     if crossing {
         return None;
     }
@@ -524,7 +532,7 @@ fn approach(cx: &Ctx, at: Vec3, crossing: bool) -> Option<Intent> {
 
 /// Whether the view looks at `aim` from the stand's eye (its own estimate
 /// of its view, `PlaceView`), within [`SETTLED_RAD`].
-fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
+pub(super) fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
     cx.me.crouched() == stand.crouch && aimed_at(cx, aim)
 }
 
@@ -532,7 +540,7 @@ fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
 /// way with `take.pitch` fixed (the old reading); by the view's scale, the scale's stops (the client's: 67.48 degrees down,
 /// 60 up). Without it a stand the view-scale limits allow, needing a look down past 1 rad, was never called aimed (the view
 /// turns there, `drive.rs` aims unclamped), so its use waited out `SETTLE_MS` each time (A281).
-pub(super) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
+pub(in crate::v026g::bots::plays) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
     use crate::v026g::bots::kin::{wrap, yaw_of};
     use crate::v026g::bots::pitch::Pitch;
     let eye = cx.me.eye();

@@ -22,19 +22,43 @@
 //! enemy carrier the team knew of died, the team looks first
 //! (`LookSpot`, `TargetRef::Point`).
 
+mod carry;
+mod crossing;
+mod stand;
+mod take;
+mod take_block;
+mod ways;
+
 use super::{
-    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
-    Score, SlotKey, Step, Tactics, TakeThreat, TargetRef, TeamKnowledge, ThreatBy, Vec3, considerations, memo,
+    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS, Score, SlotKey,
+    Step, TakeThreat, TargetRef, ThreatBy, Vec3, considerations,
 };
-use crate::v026g::bots::hazards::HurtTest;
-use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
-use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
-use crate::v026g::bots::view;
-use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
-use mapdata::{UsePose, UseStand};
 use crate::v026g::drive::key;
+use mapdata::{UsePose, UseStand};
+
+pub use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+#[cfg(test)]
+pub use crossing::routed_asks;
+pub(super) use crossing::stop_short;
+pub use crossing::{
+    Crossing, CrossingAsk, ENTRY_WITHIN_M, crossing_to, needs_crossing_at, routed_crossing_ask, routed_crossing_to, zone_errand,
+    zone_spend_rows,
+};
+pub(super) use stand::aimed_at;
+pub use stand::{BATTERY_AIM_M, BELOW_STAND_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD, TakeStand};
+pub(in crate::v026g::bots) use stand::{RayMeets, meet_aim, view_ray_meets_at};
+pub use take::{FailedStand, NO_STAND_LEFT, StandFail, TakeEnd, TeamTakes, UsePresses, personal_failure};
+pub(in crate::v026g::bots) use take_block::contract_inputs;
+pub use take_block::{ENTRY_PENDING, POCKET_BLOCK, TakeBlocks, note_take_blocks, take_blocks};
+
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_line, no_way_home};
+#[cfg(test)]
+use carry::tally;
+use crossing::crossing_leaves_give_up;
+use stand::{AT_STAND_UP_M, SETTLE_MS, coast_m, upright_nearest_m, use_ray_miss};
+use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line, use_seen};
+use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
 /// No fire this long after a use pressed at a battery: the take may have
 /// worked, and `PlaceView::carrying` comes with the worlds, up to 2 s

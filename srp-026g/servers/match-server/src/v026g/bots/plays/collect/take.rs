@@ -1,11 +1,28 @@
+//! The take of a battery (`State::Take`): the first press on the move, then the stands one after another, each with its
+//! presses and its wait for a world that judges them; and what a take that failed leaves for the next one, the bot's own
+//! (`FailedStand`) and its team's (`TeamTakes`).
+
+use super::super::{Ctx, Intent, Look, Pace, PlayKind, Step, TakeThreat, TargetRef, ThreatBy, Vec3};
+#[cfg(test)]
+use super::crossing::routed_asks;
+use super::crossing::crossing_leaves_give_up;
+use super::stand::{
+    AT_STAND_M, AT_STAND_UP_M, BATTERY_AIM_M, RING_USE_M, SETTLE_MS, STRAIGHT_M, SUNK_MIN_M, TAKE_PITCH_MAX_RAD, TakeStand,
+    USE_NEAR_M, UseFrom, approach, look_turn_s, meet_aim, next_stand, settled, straight_if_clear, sunk_aim, sunk_take,
+    take_approach_within, take_pitch_limits, to_stand, use_from, view_ray_meets,
+};
+use super::{FirstPress, State, take_counts};
+use crate::v026g::bots::tactics::CROSS_MPS;
+use crate::v026g::drive::key;
+
 /// The way it came: where it last stood at least this far off the
 /// battery, metres; a step back out of a nook goes that way...
-const FROM_M: f32 = 0.8;
+pub(super) const FROM_M: f32 = 0.8;
 /// ... until this far off the battery, metres, or for at most this, ms.
 const BACKED_M: f32 = 0.6;
 const BACKING_MS: u32 = 2_000;
 /// A stand failed is kept this long, ms.
-const FAILED_KEEP_MS: u32 = 90_000;
+pub(super) const FAILED_KEEP_MS: u32 = 90_000;
 
 /// A use (a take, a put-in) is judged by a world of this long after it, ms,
 /// before it counts as failed or the next is pressed: the world showing
@@ -21,7 +38,7 @@ const USE_SEEN_WAIT_MS: u32 = 3_000;
 /// Whether a use pressed at `pressed` (0: none yet), whose effect shows
 /// `lasts` ms after the press, has been judged by a world
 /// ([`USE_SEEN_MS`] after that).
-fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
+pub(super) fn use_seen(cx: &Ctx, pressed: u32, lasts: u32) -> bool {
     pressed == 0
         || cx.view.world_time >= pressed + lasts + USE_SEEN_MS
         || cx.now >= pressed + lasts + USE_SEEN_WAIT_MS
@@ -227,7 +244,7 @@ impl FailedStand {
 
 /// The take's threat ([`Ctx::take_threat`]) for a battery lying at `at`, with its own numbers: the enemies it knows of by
 /// the battery only with `take.known_threats`.
-fn take_threat(cx: &Ctx, at: Vec3) -> Option<TakeThreat> {
+pub(super) fn take_threat(cx: &Ctx, at: Vec3) -> Option<TakeThreat> {
     let num = |name| cx.num(PlayKind::Collect, name);
     cx.take_threat(
         Some(at),
@@ -239,7 +256,7 @@ fn take_threat(cx: &Ctx, at: Vec3) -> Option<TakeThreat> {
 
 /// [take.press_on_meet] The line of a take that ended carrying the battery: the drive's presses since the take last asked
 /// for none (`UsePresses`), the first press's and the play's start's times; and the bench's counts.
-fn taken_line(cx: &Ctx, target: TargetRef) {
+pub(super) fn taken_line(cx: &Ctx, target: TargetRef) {
     let started = cx.bot.current.map_or(cx.now, |(_, _, since)| since);
     let presses = cx.bot.use_pressed;
     take_counts::count(take_counts::Count::Taken);
@@ -268,7 +285,7 @@ fn taken_line(cx: &Ctx, target: TargetRef) {
 /// (`stand_walk_s`) runs from when the walk should be done, not from when
 /// it starts (School's battery 3: two plays ended "could not take it" 28
 /// and 34 m off, still climbing). 0 on one level.
-fn storey_walk_ms(cx: &Ctx, to: Vec3) -> u32 {
+pub(super) fn storey_walk_ms(cx: &Ctx, to: Vec3) -> u32 {
     cx.storey_walk_dist(to)
         .map_or(0, |walk| (walk / CROSS_MPS * 1000.0) as u32)
 }
@@ -292,7 +309,7 @@ fn back_spot(cx: &Ctx, at: Vec3, from: Option<Vec3>) -> Vec3 {
 /// at other stands round the battery, crouched and standing in turn, none
 /// it gave up at lately (`BotFacts::failed_stands`); wedged right over
 /// it with no line to walk off by, a step back the way it came.
-fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
+pub(super) fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
     let num = |name| cx.num(PlayKind::Collect, name);
     let every = (num("use_every_s") * 1000.0) as u32;
     let per_stand = num("tries") as u8;
@@ -731,7 +748,7 @@ impl UsePresses {
 }
 
 /// The drive's presses at the battery lying at `at` ([`UsePresses`]), if any.
-fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
+pub(super) fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
     cx.bot.use_pressed.filter(|p| p.at_battery(at))
 }
 
@@ -744,7 +761,7 @@ fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
 /// the fetch's view looked along the way till the take's step at `reach_m` (1.5 m across), and the use look took the view
 /// only within `drive::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
 /// view 0.25-0.3 rad short of the look down (the full-loop test's trace, `f7_run`).
-fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
+pub(super) fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
     if stand.y >= at.y + SUNK_MIN_M
         || at.y < cx.me.feet.y
         || matches!(take_threat(cx, at), Some(TakeThreat { by: ThreatBy::Sight, .. }))
