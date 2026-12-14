@@ -195,12 +195,10 @@ impl NoWayMemory {
     /// ([`Self::search_failed_now`]).
     pub fn hold_failed_search(&mut self, goal: Vec3, now: u32) {
         self.hold(goal, now, NO_WAY_RETRY_MS, HoldWhy::SearchFailed);
-        // Only test builds read the end here, and reading takes it ([`super::path::end_since_mark`]): [`after_drive`] then
-        // finds none, so a test build puts no goal on cool-down there, while the server does. Taking it in both builds
-        // would end the server's cool-down.
+        // The bench's row reads the end and leaves it: [`after_drive`] takes it, for the goal's cool-down.
         #[cfg(test)]
         if let Some(held) = &mut self.held {
-            held.bench_end = super::path::end_since_mark();
+            held.bench_end = super::path::peek_end_since_mark();
         }
     }
 
@@ -416,6 +414,18 @@ mod tests {
         }
         assert_eq!(kept.len(), KEPT);
         assert!(!kept.holds(goal, 30_000));
+    }
+
+    /// The bench's word for a failed search leaves the search's end for [`after_drive`], as the server has it.
+    #[test]
+    fn a_failed_searchs_hold_leaves_its_end_for_the_cool_down() {
+        use super::super::path::{SearchEnd, end_since_mark, mark_ends, mark_no_exit};
+        mark_ends();
+        mark_no_exit();
+        let mut no_ways = NoWayMemory::default();
+        no_ways.hold_failed_search(Vec3::new(10.0, 0.0, 10.0), 1_000);
+        assert_eq!(no_ways.bench_held_why(), SearchEnd::NoExit.short());
+        assert_eq!(end_since_mark(), Some(SearchEnd::NoExit));
     }
 
     /// Only the drive's failed search is the tick's failure, and only in its tick: no other cause is, whatever its hold
