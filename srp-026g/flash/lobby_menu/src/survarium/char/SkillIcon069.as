@@ -15,6 +15,7 @@ package survarium.char
    import ArtefactSkill069532;
    import ArtefactSkill069533;
    import ArtefactSkill069534;
+   import ArtefactSkill069535;
    import ArtefactSkill069541;
    import ArtefactSkill069542;
    import MedicalSkill069301;
@@ -121,6 +122,7 @@ package survarium.char
             case 532: type = ArtefactSkill069532; break;
             case 533: type = ArtefactSkill069533; break;
             case 534: type = ArtefactSkill069534; break;
+            case 535: type = ArtefactSkill069535; break;
             case 541: type = ArtefactSkill069541; break;
             case 542: type = ArtefactSkill069542; break;
             default: image.bitmapData = null; return false;

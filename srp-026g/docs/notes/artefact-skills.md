@@ -30,6 +30,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 4 | 15 | 531 | Spring II | 1 | Spring: reload +5% passive, +15% active | exe (patch 54's Spring) |
 | 4 | 15 | 532 | Onyx II | 1 | no fall damage while Onyx is active | exe (patch 54's Onyx) |
 | 4 | 15 | 533 | Larkspur II | 1 | activation restores all energy | exe |
+| 4 | 15 | 535 | Coil II | 1 | your Coils weaken only enemies' artefacts (coil.md) | exe |
 | 5 | 17 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
 | 5 | 17 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
 
@@ -37,19 +38,21 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   and Cascade an either/or pair in row V, as every tree's last row; 2026-11-07: Artifact Sight in
   row II, Forest Protection moved to row III (511 became 523), beside Keeper as an either/or
   pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other; 2026-12-14:
-  Courier from row IV to row III's free column 4, "move courier to lvl 3"):
+  Courier from row IV to row III's free column 4, "move courier to lvl 3"; Coil II in row IV's
+  column 4, "like all other artis II"):
 
 ```text
 | - Q R - |    Quick Hands, Resistance
 | - - K S |    Knowledge of Artifacts, Artifact Sight
 | F P A C |    Forest Protection, Keeper of the Artifacts, Artifact Container, Courier
-| S O L - |    Spring II, Onyx II, Larkspur II
+| S O L I |    Spring II, Onyx II, Larkspur II, Coil II
 | - N X - |    Resonance or Cascade (antiskills of each other)
 ```
 
-- Points (26 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
-  I-III 21 (20 with Courier in row IV), rows I-IV 24, a full build 25. Without Forest Protection
-  rows I-IV hold 20: row V opens without it.
+- Points (27 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
+  I-III 21 (20 with Courier in row IV), rows I-IV 25 (24 before Coil II), a full build 26. Without
+  Forest Protection rows I-IV hold 21: row V opens without it. Coil II (2026-12-14) is a new skill:
+  no saved build has it, and every saved build stays as it is.
 - Thresholds 0/5/10/15/17 (the owner, 2026-11-14: row V at 17; the stock 0/5/10/15/20 from
   2026-11-07): every row opens (row I holds 8 for 5; rows I-IV hold 24 for 17, 20 without Forest
   Protection).
@@ -81,7 +84,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   in the patch); invalid (fractional, negative, too large, a rank past its levels) is no
   artefact skill at all. Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
   6 Onyx II, 7 Larkspur II, 8 Cascade, 9..11 Keeper's draw, 12 Artifact Sight, 13 a late
-  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier.
+  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier, 15 Coil II.
 - Modifier 40 evidence (the exact 0.26g exe, 2026-11-05): all 94 calls of `apply_modifier` and
   its wrapper 0x2D5B80 resolve to an index, none 40; `artefact_power_modifier` is referenced
   only by the two name tables (0x9284E8, 0x9C9C88); no other config, edit list or code
@@ -90,7 +93,9 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
   1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it
   from the static info. The parser takes 1..6.
-- Bit 15 and above: nothing (a payload with one is refused).
+- Bit 16 and above: nothing (a payload with one is refused). The bots' Resistance estimate
+  (`bots/zone_cost.rs` `resistance_rank`) still reads payloads below 16384 only, so a kit with
+  Courier or Coil II counts no Resistance there (since Courier, not changed here).
 
 ## Quick Hands (501)
 

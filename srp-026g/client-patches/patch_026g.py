@@ -3834,8 +3834,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # Earlier limits were 0x100000 through patch 120, 0x180000 through 160,
 # 0x310000 through 269, then 0x320000, 0x340000 and 0x360000. The lobby
 # stack in revision 88 took the limit to 0x370000, the December 10 merges
-# to 0x380000, Sponge and Rattle to 0x390000 and Vostok to 0x3a0000.
-ARENA_LIMIT = 0x3a0000
+# to 0x380000, Sponge and Rattle to 0x390000, Vostok to 0x3a0000 and the Coil to 0x3b0000.
+ARENA_LIMIT = 0x3b0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

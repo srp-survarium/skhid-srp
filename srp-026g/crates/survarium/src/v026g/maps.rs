@@ -40,6 +40,11 @@ pub mod fixtures;
 /// Where `maps_dict`'s `cfg_mode_name` is.
 pub const GAME_MODES_DIR: &str = "gameplay/game_modes/";
 
+/// The core world's artefact registry: its ids are a byte, 0xFF none; exe patch 109 gives it room
+/// for 255 where the game keeps 128 inline (the hidden Keeper pool's six kinds beside a map's own:
+/// Radar's 28 and 120). A map with more is refused.
+pub const WORLD_ARTEFACTS: usize = 255;
+
 /// `mode.mode` of a config srp plays: the rules a match runs, what the
 /// client and the simulation know it by. A config of another mode (0, the
 /// engine's own `loopback_client` and `gather_server_resources`) has no
@@ -974,11 +979,8 @@ pub fn world_objects(
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
     };
-    // The core world's artefact registry: its ids are a byte, 0xFF none; exe patch 109 gives it
-    // room for 255 where the game keeps 128 inline (the hidden Keeper pool's six kinds beside a
-    // map's own: Radar's 28 and 120).
-    if map.artefacts() > 255 {
-        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 255", map.artefacts())));
+    if map.artefacts() > WORLD_ARTEFACTS {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of {WORLD_ARTEFACTS}", map.artefacts())));
     }
     Ok(Box::leak(Box::new(map)))
 }

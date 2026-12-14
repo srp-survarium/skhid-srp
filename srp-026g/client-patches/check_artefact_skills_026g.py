@@ -67,7 +67,7 @@ def hit(g, kind, armour, piercing, damage, pool):
 def check_resistance(data, kit):
     outcomes = []
     for payload, rank in [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (5 + 8 + 256, 5), (4096 + 5, 5),
-                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (32768, 0), (32768 + 5, 0), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
+                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (65536, 0), (65536 + 5, 0), (32768 + 5, 5), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
                           (7 * 512 + 1, 0), (8 + 7 * 512 + 5, 0), (8 + 6 * 512 + 5, 5)]:
         g = MedicalGame(data)
         g.emu.mem_write(PLAYER + 0x115, bytes([kit]))
@@ -82,7 +82,7 @@ def check_resistance(data, kit):
                     close(have, want)
                     outcomes.append((payload, name, kind, armour, piercing, round(have, 4)))
     print(f'Resistance kit {kit}: anomalous hits (4..7) A + 0.05 a rank 0..5 before piercing and the clamp, '
-          'other types and refused payloads (6, 7, 2.5, -1, 32768, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13) and Courier (bit 14) accepted: PASS')
+          'other types and refused payloads (6, 7, 2.5, -1, 65536, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13), Courier (bit 14) and Coil II (bit 15) accepted: PASS')
     return outcomes
 
 
@@ -258,6 +258,7 @@ def check_spring(data):
 
 
 RESONANCE, CASCADE = 16, 256
+COIL_II = 32768             # modifier 40 bit 15 (535)
 ENGINE_WORLD = 0x1F1D310    # the engine world's global: +2D0h its game, +18h its game world, +4D4Ch its match
 WEIGHTED = 0x2D5BC0         # apply_modifiers (the kit's modifiers, &{begin, end} of {index, weight}, B), ret 0Ch
 SPRING_ACTIVE, LIFEBONE_ACTIVE_, ONYX_ACTIVE_ = 0x3118D0, 0x312250, 0x3128C0
@@ -1778,11 +1779,11 @@ def check_coil(data):
     m.activate(c, time=20000)
     close(m.getter(4), passive)
     # Interference: Coils another player carries (their passive), 9.5 m and 10.5 m away.
-    def weakened(at, coils, uses=0, own_uses=0, mine=False):
+    def weakened(at, coils, uses=0, own_uses=0, mine=False, team=1, skills=0):
         m = Match(data)
         spring = m.spring(PLAYER, 3)
         m.g.emu.mem_write(spring + 0x286, struct.pack('<H', own_uses))
-        carrier = PLAYER if mine else m.player(1, 1, at)
+        carrier = PLAYER if mine else m.player(1, team, at, skills)
         items = [spring] + [coil(m, carrier, uses, state=3) for _ in range(coils)]
         registry(m, items)
         return m.getter(4)
@@ -1793,6 +1794,11 @@ def check_coil(data):
     close(weakened(None, 2, mine=True), passive)
     close(weakened((9.5, 0.0, 0.0), 1, uses=2), 1 + SPRING_PASSIVE[4] * (1 - 0.1 * 0.64))
     close(weakened((9.5, 0.0, 0.0), 1, own_uses=1), 1 + SPRING_PASSIVE[4] * 0.8 * 0.9)
+    # Coil II (535, modifier 40 bit 15): its holder's Coils weaken enemies alone. PLAYER is team 0:
+    # an enemy carrier with it at 9 m weakens it, a teammate with it does not, one without it does.
+    close(weakened((9.0, 0.0, 0.0), 1, team=1, skills=COIL_II), 1 + SPRING_PASSIVE[4] * 0.9)
+    close(weakened((9.0, 0.0, 0.0), 1, team=0, skills=COIL_II), passive)
+    close(weakened((9.0, 0.0, 0.0), 1, team=0), 1 + SPRING_PASSIVE[4] * 0.9)
     # Coils never weaken a Coil (the owner: "passive coil never weakens coil"): two carriers 5 m
     # apart; PLAYER's Spring at 90 % (the other's Coil), PLAYER's own Coil at its own power, its press
     # lasting its whole 10000 ms.
@@ -1814,7 +1820,8 @@ def check_coil(data):
           "at its end they give and fire again. Its Interference: another player's Spring within 10 m of a carrier at "
           "90 % for one Coil, 80 % for two, 60 % for five (four count), 93.6 % for a Coil worn twice, 72 % for a Spring "
           "worn once; 10.5 m away or the carrier's own at its own power; a Coil never weakened by another (two carriers "
-          "5 m apart: the press's whole 10000 ms, their Springs at 90 %): PASS")
+          "5 m apart: the press's whole 10000 ms, their Springs at 90 %); a carrier with Coil II weakens an enemy at 9 m, "
+          "not a teammate (one without it weakens both): PASS")
 
 
 def main():

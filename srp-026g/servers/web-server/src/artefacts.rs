@@ -31,10 +31,11 @@ use crate::{Lang, equipment, escape, formulas, skills};
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/artefacts";
 
-/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II).
+/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II, Coil II).
 fn own_skill(kind: Kind) -> u16 {
     match kind {
-        Kind::Sponge | Kind::Rattle | Kind::Coil => 521,
+        Kind::Sponge | Kind::Rattle => 521,
+        Kind::Coil => 535,
         Kind::Spring => 531,
         Kind::Onyx => 532,
         Kind::Lifebone => 533,

@@ -183,8 +183,8 @@ pub(super) fn disabled(thread: &Thread, player: raw::Player) -> bool {
 }
 
 /// The Interference on `player` (docs/notes/coil.md): each other living player not disabled carrying
-/// Coils in their passive or active, in place order, whose Coils weaken it ([`Weakens`]: everyone
-/// until Coil II), gives each of its first 4 Coils (container order) whose `data/passive/radius`
+/// Coils in their passive or active, in place order, whose Coils weaken it ([`Weakens`]: everyone,
+/// or with its Coil II its enemies), gives each of its first 4 Coils (container order) whose `data/passive/radius`
 /// reaches it (feet to feet, as Resonance's) that copy's `data/passive/interference` times its own
 /// wear power, at most 4 copies in all. A Coil's share is its wear's alone: no Interference on it,
 /// so carriers near each other do not lean on each other.
@@ -203,7 +203,7 @@ fn interference(thread: &Thread, core: raw::CoreWorld, player: raw::Player) -> I
         if !taken.open() {
             break;
         }
-        let weakens = Weakens::Everyone;
+        let weakens = Weakens::of(skills(carrier.get()));
         if carrier.get() == player || !carrier.active() || !weakens.reaches(carrier.ally(victim)) || disabled(thread, carrier.get()) {
             continue;
         }

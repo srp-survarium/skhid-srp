@@ -101,14 +101,15 @@ impl Skills {
     const SIGHT: u16 = 1 << 12;
     const LATE: u16 = 1 << 13;
     const COURIER: u16 = 1 << 14;
+    const COIL_II: u16 = 1 << 15;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
-    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier.
-    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 14) is no skill
+    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15
+    /// Coil II. Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 15) is no skill
     /// at all.
     pub fn parse(value: f32) -> Option<Self> {
-        if !(0.0..32768.0).contains(&value) || value != (value as u32) as f32 {
+        if !(0.0..65536.0).contains(&value) || value != (value as u32) as f32 {
             return None;
         }
         let bits = value as u16;
@@ -143,6 +144,11 @@ impl Skills {
 
     /// Courier taken: at a respawn into another kit, the artefacts of the kit that died come
     /// along into the new kit's empty containers (crate::artefact_courier).
+    /// Coil II (535; the owner, 2026-12-14): its holder's Coils weaken only enemies ([`Weakens`]).
+    pub fn coil_ii(self) -> bool {
+        self.has(Self::COIL_II)
+    }
+
     pub fn courier(self) -> bool {
         self.has(Self::COURIER)
     }
@@ -216,9 +222,8 @@ pub fn disabling_ms(active_ms: u32, power: f32) -> u32 {
 }
 
 /// Whom a carrier's Coils weaken (its Interference; the owner, 2026-12-14: "and coil II makes it so
-/// weaker part is only applied to enemies, not teammates"): every other player, or with Coil II its
-/// enemies alone (in Free for All everyone is an enemy). Coil II is not in the game yet: every
-/// carrier's weaken everyone (`vostok::artefact_skills::interference`).
+/// weaker part is only applied to enemies, not teammates"): every other player, or with Coil II
+/// (535, row IV) its enemies alone (in Free for All everyone is an enemy).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weakens {
     Everyone,
@@ -226,6 +231,11 @@ pub enum Weakens {
 }
 
 impl Weakens {
+    /// A carrier's, by its kit's skills.
+    pub fn of(skills: Skills) -> Self {
+        if skills.coil_ii() { Self::Enemies } else { Self::Everyone }
+    }
+
     /// Whether a carrier's Coils weaken a player who is (or is not) its teammate.
     pub fn reaches(self, teammate: bool) -> bool {
         match self {
@@ -1081,11 +1091,13 @@ mod tests {
     fn coil_ii_s_interference_weakens_enemies_alone() {
         assert!(Weakens::Everyone.reaches(true) && Weakens::Everyone.reaches(false));
         assert!(!Weakens::Enemies.reaches(true) && Weakens::Enemies.reaches(false));
+        assert_eq!(Weakens::of(Skills::parse(32768.0).unwrap()), Weakens::Enemies);
+        assert_eq!(Weakens::of(Skills::parse(16384.0 + 8.0).unwrap()), Weakens::Everyone);
     }
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 32768.0, 32768.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 65536.0, 65536.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -1120,7 +1132,7 @@ mod tests {
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..32768u32 {
+        for bits in 0..65536u32 {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
@@ -1128,8 +1140,8 @@ mod tests {
             let bit = |n: u32| bits & (1 << n) != 0;
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
-            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier()],
-                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14)], "{bits}");
+            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii()],
+                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15)], "{bits}");
             assert_eq!(skills.spring_reload(), if bit(5) { (0.05, 0.10) } else { (0.0, 0.0) });
             assert_eq!((skills.reach(Phase::Passive).is_some(), skills.reach(Phase::Active).is_some()), (bit(4), bit(8)));
             assert_eq!(Skills::parse(bits as f32 + 0.5), None);

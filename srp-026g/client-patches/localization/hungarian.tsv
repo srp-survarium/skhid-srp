@@ -3944,6 +3944,8 @@ st_srp_artefact_533_description	A Szarkaláb aktiválása visszaadja az összes 
 st_srp_artefact_533_name	Szarkaláb II
 st_srp_artefact_534_description	Halál után a felszerelés artefaktumai átkerülnek abba a felszerelésbe, amellyel újraéledsz, amennyi a tárolóiba fér.
 st_srp_artefact_534_name	Futár
+st_srp_artefact_535_description	A Tekercseid csak az ellenfelek artefaktumait gyengítik, a csapattársakét nem.
+st_srp_artefact_535_name	Tekercs II
 st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapattársakra is hat 9 m-en belül.
 st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"

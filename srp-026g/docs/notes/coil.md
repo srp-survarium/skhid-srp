@@ -52,9 +52,12 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
   another carrier's: a Coil's power is its wear's alone (its share, its disabling's time), so Coils
   near each other never lean on each other; their carriers' other artefacts are weakened as anyone's.
 - The carrier's own artefacts are not weakened; a carrier a Coil disables weakens nobody.
-- Coil II (the owner: "makes it so weaker part is only applied to enemies, not teammates"): not built;
-  he is asked what it is. The code has its switch (`artefact_skills::Weakens`: every carrier's weaken
-  everyone until Coil II exists). In Free for All everyone is an enemy.
+- Coil II (the owner: "makes it so weaker part is only applied to enemies, not teammates"; "like all
+  other artis II"): skill 535 of the artefact tree, row IV column 4 (15 points, one rank, beside
+  Spring II, Onyx II and Larkspur II; artefact-skills.md), modifier 40 bit 15: its holder's Coils
+  weaken only enemies (`artefact_skills::Weakens`, the carrier's current kit). A teammate is a
+  player of the same team (0 or 1, `Player::ally`): in Free for All and Arms Race everyone is an
+  enemy. Icon 0.69d0's anomaly/13 (a figure in lightning beside a blue crystal).
 
 ## Active: the disabling
 
@@ -94,6 +97,12 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 - **Proposed later** (particle work and a capture): a violet pulse running out to 10 m, arcs.
 - Texts: name, description, pickup and activation hints in the twelve languages, the numbers from
   its config.
+- Held in the hand as every kind (patch 78, held_artefact_transfer.md): H and its quick key raise it
+  over the open palm, E hands it to a teammate, a death drops it to the ground (state 6). It is
+  Rattle's object, so Rattle's callback draws it (`carry_runtime::ArtefactDraw::of_item`), at the
+  palm fit every model gets from its bounds (the largest side 14 cm: 0.26g's artefact_coil, 28 x 12 x
+  33 cm, shows 12 x 5 x 14 cm, the Spring's size). `check_artefact_carry_026g.py` holds, hands over
+  and drops a Coil.
 
 ## The registry's room
 
