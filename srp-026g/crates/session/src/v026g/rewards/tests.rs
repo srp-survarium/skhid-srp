@@ -4877,3 +4877,31 @@ fn pvb_min_actions_soft_floor_finish_silver_and_drop_chance() {
     let p = run(&br_events, &at_0, 1);
     assert_eq!((p.reward.drop, p.reward.drop_chance), (None, 0.0));
 }
+
+/// A late joiner of a match against bots (the BOT room) needs the share of
+/// `SRP_PVB_MIN_ACTIONS` it was in for, rounded up: in for a tenth of play,
+/// 2 of 12. The same counters over the whole of play stay below the floor.
+#[test]
+fn pvb_min_actions_of_a_late_joiner_are_its_share_of_play() {
+    let terms = Terms {
+        pvb_finish_silver: Some(20_000),
+        pvb_min_actions: 12,
+        pvb_drop_chance: 1.0,
+        ..terms()
+    };
+    let run = |time_in_match_ms: u32| {
+        let (store, _) = against_bots_account();
+        let mut outcome = against_bots(MatchEnd::TimeLimit, true);
+        outcome.players[0] = player(0, 0, "Alice", counters_of(0, &[(event::KILL, 2)]));
+        outcome.players[0].time_in_match_ms = time_in_match_ms;
+        let report = Results::new().settle(&outcome, &store, &terms, &mut Rng::new(1)).unwrap();
+        report.players[0].reward.clone()
+    };
+    let whole = run(600_000);
+    assert_eq!((whole.drop.is_some(), whole.drop_chance), (false, 0.0));
+    let late = run(60_000);
+    assert_eq!((late.drop.is_some(), late.drop_chance), (true, 1.0));
+    assert_eq!(late.money, whole.money + 20_000);
+    let later = run(30_000);
+    assert!(later.drop.is_some());
+}

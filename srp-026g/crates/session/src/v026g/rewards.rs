@@ -87,7 +87,10 @@
 //!   its results) is an item of level 12, 13 or 14 at 40 %, 40 % and 20 %
 //!   whatever the match's level ([`Terms::pvb_drop_levels`],
 //!   `SRP_PVB_DROP_LEVELS`; the owner's of 2026-12-12), and a player whose
-//!   score is 0 finds no drop (the owner's of 2026-12-03). It
+//!   score is 0 finds no drop (the owner's of 2026-12-03); nor does one
+//!   below `SRP_PVB_MIN_ACTIONS` kills, assists and twice its batteries, a
+//!   late joiner its share of them (`Shared::min_actions`), which withholds
+//!   the flat silver for staying and the floor too. It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
 //!   of the server's, moves no balance rating; of a public one the K/D
 //!   counts what its humans did to each other alone
@@ -130,7 +133,7 @@
 //! | the player | gets |
 //! |---|---|
 //! | stayed to the end | everything above |
-//! | stayed to the end of a match against bots with a score of 0 | everything above but the drop |
+//! | stayed to the end of a match against bots with a score of 0, or below its actions floor | everything above but the drop (and, below the floor, the floor and the flat silver for staying) |
 //! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid; what it used is taken ([`Reward::forfeited`]) |
 //! | left early | what its counters earned (kills, help, other score), quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
 //! | never got into the match | nothing |
@@ -520,6 +523,7 @@ pub struct Terms {
     pub pvb_finish_silver: Option<u32>,
     /// Minimum `kills + assists + 2 * batteries` required in PvB for finish silver,
     /// median floor top-up, and end-of-match drops (`SRP_PVB_MIN_ACTIONS`, default 8; 0 disables).
+    /// Over the whole of play; a player that came in late needs its share (`Shared::min_actions`).
     pub pvb_min_actions: u32,
     /// Probability a qualifying PvB match rolls the end-of-match drop table
     /// (`SRP_PVB_DROP_CHANCE`, default 1).
@@ -2351,6 +2355,22 @@ impl<'a> Shared<'a> {
         }
     }
 
+    /// The actions ([`pvb_actions`]) a player of a match against bots needs
+    /// for its finish silver, floor top-up and drop: `SRP_PVB_MIN_ACTIONS`
+    /// for the whole of play, and the share of it it was in, rounded up, for
+    /// one that came in late (the BOT room seats players in a running round:
+    /// the owner's match of 2026-12-14, in for its last 139 s of 900, 3 kills
+    /// against a floor of 12, and no drop).
+    fn min_actions(&self, player: &PlayerResult) -> u32 {
+        let floor = self.terms.pvb_min_actions;
+        match self.result.played_ms {
+            Some(played) if player.time_in_match_ms < played => (u64::from(floor)
+                * u64::from(player.time_in_match_ms))
+            .div_ceil(u64::from(played)) as u32,
+            _ => floor,
+        }
+    }
+
     fn standing(&self, player: &PlayerResult) -> Standing {
         self.judged().standing(player)
     }
@@ -2720,8 +2740,7 @@ impl<'a> Shared<'a> {
         let vs_bots = self.result.paid_as == PaidAs::WithBots;
         let forfeited = reward.forfeited;
         let pvb_qualified = !vs_bots
-            || (reward.score > 0
-                && pvb_actions(&self.events(player)) >= self.terms.pvb_min_actions);
+            || (reward.score > 0 && pvb_actions(&self.events(player)) >= self.min_actions(player));
         let pvb_pay = if forfeited { 0.0 } else { self.pay_share() };
         let rate = f64::from(self.terms.experience_rate) * pvb_pay;
         let reputation_share = if forfeited {
@@ -2892,7 +2911,8 @@ impl<'a> Shared<'a> {
         // A match against the server's bots drops as any other (the owner,
         // 2026-12-03: "bot match loot is always 100%"; its pay share is of
         // the silver and experience alone), but nothing for a score of 0
-        // ([`Self::gives_drop`]), and a forfeited one drops nothing.
+        // ([`Self::gives_drop`]), nor below its actions floor
+        // ([`Self::min_actions`]), and a forfeited one drops nothing.
         if standing == Standing::Finished
             && game > 0
             && !forfeited
