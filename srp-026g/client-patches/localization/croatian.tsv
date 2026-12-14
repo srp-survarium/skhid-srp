@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Pobjeda! Vrijeme je isteklo
 st_artefact_hunt_won_wiped	Pobjeda! Protivnički tim je ispao
 st_artefact_hunt_you_picked	Podigao si artefakt
 st_artefact_no_free_slots	Nema slobodnih mjesta za preuzimanje artefakta!
-st_artefact_rattle_description	Smanjuje glasnoću koraka za 50 %. Potpuno utišava korake i pucnjeve na 10 s.
+st_artefact_rattle_description	Tvoji se koraci čuju s udaljenosti manje za {data/passive/srp_quiet_steps_modifier %} %. Potpuno utišava korake i pucnjeve na 10 s.
 st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Dobili ste artefakt! 
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Jeste li sigurni da želite da ovaj igrač posta
 st_ranking	Poredak
 st_ranking_diff	Razlika
 st_rattle_activation_hint	Potpuno utišava korake i pucnjeve na 10 s.
-st_rattle_pickup_hint	Smanjuje glasnoću koraka za 50 %.
+st_rattle_pickup_hint	Tvoji se koraci čuju s udaljenosti manje za {data/passive/srp_quiet_steps_modifier %} %.
 st_rdgm_descr	Ručna dimna granata. Stvara gustu zavjesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	dosegnuo je <green>razinu</green>

@@ -914,7 +914,7 @@ Regenerates up to	Аднаўляецца да
 HP	АЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У кантэйнеры: пасіў. Пасля смерці яны застаюцца ў тым камплекце.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша актывуе ўсе гатовыя копіі свайго віду і наноў запускае перазарадку тых, што яшчэ перазараджаюцца.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса і Бразготкі памнажаецца); дзейнічаюць не больш за 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса і актывацыя Бразготкі памнажаюцца); дзейнічаюць не больш за 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Актывацыя Спружыны і Жывакосту дадаецца да пасіву; Онікса і Бразготкі — замяняе яго.
 Full in	Цалкам за
 {item} speed	Хуткасць: {item}
@@ -924,6 +924,7 @@ Kills in	Забівае за
 Cloud radius	Радыус воблака
 Cloud height	Вышыня воблака
 Uses	Выкарыстанняў
+Step distance	Далёкасць крокаў
 Step volume	Гучнасць крокаў
 Shot volume	Гучнасць стрэлаў
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} поўнай сілы за секунду, ад нуля да поўнай за {time}.

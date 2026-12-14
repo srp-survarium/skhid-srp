@@ -3,7 +3,7 @@
 in the default build on made-up cooks, inventories, players, weapons, sound
 proxies and propagators, beside the original exe where they differ.
 
-    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-6 folder>]
+    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-7 folder>]
 
 Requires Python `unicorn`. The built exe's sections are loaded as they are
 and its code (the arena's block rattle.code, linked by link_026g.py) runs as
@@ -59,15 +59,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
 STATE = SYMBOLS["rt_g"]
-# the content pack (release/content.tsv rattle@6), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-6")
+# the content pack (release/content.tsv rattle@7), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-7")
 # struct rattle (rattle_026g.c's _Static_asserts)
-R_DURATION, R_LEFT, R_PASSIVE_STEPS, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
+R_DURATION, R_LEFT, R_PASSIVE_QUIET, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
 STATE_AT, COOLDOWN, ACTIVATED = 0x280, 0x28C, 0x2A0
 QUIET = 0x3A                                       # a proxy's quiet (u16)
-# the pack's factors: 0.20e's own third-person step volumes, carried 0.5 a Rattle and
-# active 0; the active's shots 0 (the owner, 2026-10-25: an active Rattle dampens 100 %)
-PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS = 0.5, 0.0, 0.0
+# the pack's numbers: carried, its quiet steps (patch 259: heard 15 % less far; its step volume
+# the stock); active, 0.20e's own third-person step volume 0 and its shots 0 (the owner,
+# 2026-10-25: an active Rattle dampens 100 %)
+PASSIVE_QUIET, ACTIVE_STEPS, ACTIVE_SHOTS = 0.15, 0.0, 0.0
 HUD_KIND = 0x80                                    # a proxy's kind: 3 a hud proxy (0x5A840), 0 a point one (0x5A6B0)
 
 
@@ -85,7 +86,7 @@ def rattle_options():
         "data": {"activation_hint": "st_rattle_activation_hint", "pickup_hint": "st_rattle_pickup_hint",
                  "active": {"duration": 10, "shots_sound_volume_3rd_person": 0,
                             "steps_sound_volume_3rd_person": 0},
-                 "passive": {"steps_sound_volume_3rd_person": 0.5},
+                 "passive": {"srp_quiet_steps_modifier": f32(PASSIVE_QUIET)},
                  "amount": -1, "cooldown_sec": 40, "effect": "artefact_rattle", "spawn_sec": 1, "type": 8}}
 
 
@@ -382,7 +383,6 @@ def real_path(check, built, original, options):
 
     steps = lambda own: (lambda world: world.step(first_person=own)[0:1])
     fires = lambda own: (lambda world: world.fire(first_person=own)[0:1])
-    p2 = PASSIVE_STEPS * PASSIVE_STEPS
     for own, kind, where in ((False, 0, "others hear (a point proxy: 0x64F80 at 0x65874, 0x65670 at 0x297F79)"),
                              (True, 3, "the carrier hears in his own game (in first person: a hud proxy, 0x65100 "
                                        "at 0x65803 and 0x297F5E)")):
@@ -391,20 +391,26 @@ def real_path(check, built, original, options):
               "on_step 0x248AD0, play_sound 0x657C0, the proxy's constructor, position and play) to the volume "
               "XAudio2 gets (the propagator 0x5CB00, calculate_hdr_audio_frame 0x5C7A0, the voice's volume "
               "0x5C710..0x633F0, the voice started 0x5DB30, SetVolume): audible gain 1 with no Rattle (0.2 at 8 m, "
-              f"the original's too with an active one), {PASSIVE_STEPS:g} carried, {ACTIVE_STEPS:g} active (no voice)",
-              whole and gains(none, passive, active, original) == [1.0, PASSIVE_STEPS, ACTIVE_STEPS, 1.0]
+              f"the original's too with an active one) and carried (no mark: its steps are patch 259's, how far), "
+              f"{ACTIVE_STEPS:g} active (no voice)",
+              whole and gains(none, passive, active, original) == [1.0, 1.0, ACTIVE_STEPS, 1.0]
               and near(none[4], full) and near(none[6], full) and active[4] is None
-              and [none[1], passive[1], active[1], original[1]] == [0, quiet_of(PASSIVE_STEPS), 0xFFFF, 0]
-              and abs(passive[3] - (none[3] + 20 * math.log10(PASSIVE_STEPS))) < 1e-3,
+              and [none[1], passive[1], active[1], original[1]] == [0, 0, 0xFFFF, 0]
+              and abs(passive[3] - none[3]) < 1e-3,
               f"audible {gains(none, passive, active, original)} (the last the original's)")
 
         hold(r, game, (3, 3))
         played, cleanup = w.landing(first_person=own)
         landing = one(w, played)
+        hold(r, game, (4, 3))
+        played, active_cleanup = w.landing(first_person=own)
+        active_landing = one(w, played)
         check(f"a landing {where}, from player::on_landing 0x1F3B30 (its step 0x23FBE0, on_step, 0x657C0): two "
-              f"carried Rattles, audible gain {p2:g}; ret 4, nothing pending after",
-              landing and landing[0] and landing[5] == kind and gains(landing) == [p2]
-              and landing[1] == quiet_of(p2) and cleanup == 4 and r.read(STATE) == 0, str(gains(landing)))
+              f"carried Rattles, audible gain 1 (not marked); one active and one carried, {ACTIVE_STEPS:g}; ret 4, "
+              "nothing pending after",
+              landing and landing[0] and landing[5] == kind and gains(landing) == [1.0] and landing[1] == 0
+              and active_landing and gains(active_landing) == [ACTIVE_STEPS] and active_landing[1] == 0xFFFF
+              and cleanup == active_cleanup == 4 and r.read(STATE) == 0, str(gains(landing, active_landing)))
 
         (bare, passive_shot, active_shot, two_active), original, whole = sounds(
             fires(own), kind, ((), (3,), (4,), (4, 4)), "shot")
@@ -435,7 +441,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
     parser.add_argument("--pack", default=os.environ.get("SRP_RATTLE_PACK", PACK),
-                        help="the content pack's folder (rattle@6: private/content-packs/rattle-6)")
+                        help="the content pack's folder (rattle@7: private/content-packs/rattle-7)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -490,9 +496,9 @@ def main():
           and r.read(rattle + 0x274) == 40000 and r.read(rattle + 0x278) == 1000,
           f"vtable {r.read(rattle):#x}, amount {r.read(rattle + 0x27C, 2):#x}, cooldown {r.read(rattle + 0x274)}, "
           f"spawn {r.read(rattle + 0x278)}")
-    check(f"the config's numbers: duration 10000 ms (data/active), passive steps {PASSIVE_STEPS:g}, active steps "
-          f"{ACTIVE_STEPS:g}, active shots {ACTIVE_SHOTS:g}, nothing left of an active",
-          r.read(rattle + R_DURATION) == 10000 and r.readf(rattle + R_PASSIVE_STEPS) == PASSIVE_STEPS
+    check(f"the config's numbers: duration 10000 ms (data/active), passive quiet steps {PASSIVE_QUIET:g} (for patch "
+          f"259), active steps {ACTIVE_STEPS:g}, active shots {ACTIVE_SHOTS:g}, nothing left of an active",
+          r.read(rattle + R_DURATION) == 10000 and r.readf(rattle + R_PASSIVE_QUIET) == f32(PASSIVE_QUIET)
           and r.readf(rattle + R_ACTIVE_STEPS) == ACTIVE_STEPS and r.readf(rattle + R_ACTIVE_SHOTS) == ACTIVE_SHOTS
           and r.read(rattle + R_LEFT) == 0)
     from check_sponge_026g import config_resource, sponge_options
@@ -637,16 +643,16 @@ def main():
         return r.read(proxy + QUIET, 2), cleanup
 
     cases = []
-    P, A, S = PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS
-    for states, steps, shots in (((), 1.0, 1.0), ((3,), P, 1.0), ((3, 3), P * P, 1.0), ((3, 3, 3), P ** 3, 1.0),
+    A, S = ACTIVE_STEPS, ACTIVE_SHOTS
+    for states, steps, shots in (((), 1.0, 1.0), ((3,), 1.0, 1.0), ((3, 3, 3), 1.0, 1.0),
                                  ((4,), A, S), ((4, 4), A * A, S * S), ((4, 4, 4, 4), A ** 4, S ** 4),
-                                 ((4, 3), A * P, S), ((5, 5), 1.0, 1.0)):
+                                 ((4, 3), A, S), ((5, 5), 1.0, 1.0)):
         holding(states)
         step_q, step_cleanup = steps_quiet(game.player)
         shot_q, shot_cleanup = shot_quiet(handler + 0x168)
         g_steps = 1.0
         for s in states:
-            g_steps *= {3: f32(P), 4: f32(A)}.get(s, 1.0)
+            g_steps *= {4: f32(A)}.get(s, 1.0)
         cases.append((states, step_q, quiet_of(g_steps), shot_q, quiet_of(shots), step_cleanup, shot_cleanup))
         check(f"Rattles in states {states or 'none'}: steps x{steps:g} (quiet {step_q}), shots x{shots:g} "
               f"(quiet {shot_q}); stdcall, 4 and 8",
@@ -658,29 +664,29 @@ def main():
           shot_quiet(pistol + 0x170)[0] == quiet_of(S) and shot_quiet(other + 0x168)[0] == 0
           and (r.word(weapon + 8, 0) or shot_quiet(handler + 0x168)[0] == 0))
     r.word(weapon + 8, game.player)
-    check(f"percent (gain, from the quiet): carried steps {P * 100:g} / {P * P * 100:g} / {P ** 3 * 100:g} % for one, "
-          f"two, three; active steps and shots {A * 100:g} and {S * 100:g} %",
-          [round(1 - c[1] / 65535, 4) for c in cases[1:4]] == [round(P, 4), round(P * P, 4), round(P ** 3, 4)]
-          and [round(1 - c[1] / 65535, 4) for c in cases[4:7]] == [A] * 3
-          and [round(1 - c[3] / 65535, 4) for c in cases[4:7]] == [S] * 3)
+    check(f"percent (gain, from the quiet): carried steps 100 % for one and three (not marked); active steps and "
+          f"shots {A * 100:g} and {S * 100:g} % for one, two, four",
+          [c[1] for c in cases[1:3]] == [0, 0]
+          and [round(1 - c[1] / 65535, 4) for c in cases[3:6]] == [A] * 3
+          and [round(1 - c[3] / 65535, 4) for c in cases[3:6]] == [S] * 3)
 
     # Worn copies (patch 109 counts a copy's uses at +286h; each keeps 80 % of its power, the holder no
     # Artifact-master): a factor f is 1 - (1 - f) x the power, the active's the power it fired with.
     worn = []
-    for state, spent, steps, shots in ((3, 1, 1 - (1 - P) * 0.8, 1.0), (3, 2, 1 - (1 - P) * 0.64, 1.0), (4, 1, A, S),
+    for state, spent, steps, shots in ((3, 1, 1.0, 1.0), (3, 2, 1.0, 1.0), (4, 1, A, S),
                                        (4, 2, 1 - (1 - A) * 0.8, 1 - (1 - S) * 0.8),
                                        (4, 3, 1 - (1 - A) * 0.64, 1 - (1 - S) * 0.64)):
         holding((state,))
         r.emu.mem_write(r.read(game.inventory + 0x10C + 4 * 13) + 0x286, spent.to_bytes(2, "little"))
         worn.append((steps_quiet(game.player)[0], shot_quiet(handler + 0x168)[0], quiet_of(steps), quiet_of(shots)))
-    check("a worn Rattle takes off its share of full power's part (rt's gains ask patch 109, artefact.rattle_power): "
-          f"carried after one use steps x{1 - (1 - P) * 0.8:g}, after two x{1 - (1 - P) * 0.64:g}; its second "
+    check("a worn active Rattle takes off its share of full power's part (rt's gains ask patch 109, "
+          "artefact.rattle_power): a carried one after one or two uses not marked; its second "
           f"activation (the first fired at full power) steps and shots x{1 - (1 - A) * 0.8:g}, its third "
           f"x{1 - (1 - A) * 0.64:g}",
           all((a, b) == (c, d) for a, b, c, d in worn), str(worn))
 
     # 5. The hooks in the game's code.
-    holding((3,))
+    holding((4,))
     # on_player_sound_event: the steps' quiet pending while it runs, none after
     seen = []
     r.emu.hook_add(UC_HOOK_CODE, lambda emu, address, size, user: seen.append(r.read(STATE)),
@@ -690,9 +696,9 @@ def main():
     r.word(game.player + 0x120, 0)
     r.word(event, someone)
     value, cleanup = r.thiscall(0x2A6470, sound_effect, event)
-    check(f"on_player_sound_event (0x2A6470): runs with the player's steps' quiet pending (quiet of {P * 100:g} %), its own "
-          "code after the entry's two instructions; nothing pending after it; eax 0, ret 4",
-          seen == [quiet_of(P)] and pending() == 0 and value == 0 and cleanup == 4, f"{seen}, {pending()}")
+    check(f"on_player_sound_event (0x2A6470): runs with the player's steps' quiet pending (an active Rattle: quiet of "
+          f"{A * 100:g} %), its own code after the entry's two instructions; nothing pending after it; eax 0, ret 4",
+          seen == [quiet_of(A)] and pending() == 0 and value == 0 and cleanup == 4, f"{seen}, {pending()}")
 
     # 0x657C0's point proxy, marked with what is pending
     made_proxies = []
@@ -786,13 +792,14 @@ def main():
                         emu.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF, [emu.arg(i) for i in range(4)], emu.read(STATE)))
         return 0
     r.stub(landing_step, 0x10, at=0x23FBE0, name="landing step")
-    holding((3, 3))
+    holding((4, 3))
     r.emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", 7.5))[0])
     _, cleanup = r.call(SYMBOLS["rattle_landing"], (11, 22, 33, 44),
                         {UC_X86_REG_ECX: 0x1, UC_X86_REG_EDX: 123456, UC_X86_REG_EDI: game.player})
     check("on_landing's step (0x1F3BB6): 0x23FBE0 gets cl, edx, xmm0 and its four arguments as they were, with "
-          f"the player's steps' quiet ({P * P * 100:g} %) pending; nothing pending after; ret 10h",
-          landing == [(1, 123456, struct.unpack("<I", struct.pack("<f", 7.5))[0], [11, 22, 33, 44], quiet_of(P * P))]
+          f"the player's steps' quiet (one active Rattle and one carried: {A * 100:g} %) pending; nothing pending after; "
+          "ret 10h",
+          landing == [(1, 123456, struct.unpack("<I", struct.pack("<f", 7.5))[0], [11, 22, 33, 44], quiet_of(A))]
           and pending() == 0 and cleanup == 0x10, str(landing))
 
     # 6. The sound thread: a propagator's amplitude and HDR loudness by its proxy's quiet.

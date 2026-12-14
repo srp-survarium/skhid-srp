@@ -1,12 +1,13 @@
-//! Patch 259: quiet steps, the boots' roll 1410-1414 (docs/notes/footsteps.md, "Quiet steps"). A
-//! walker whose kit carries quiet steps q is heard 1 - q as far: each game plays his step's point
-//! sound (step_manager::on_step, a foot's or a landing's) on the line from its own listener to the
-//! step, 1 / (1 - q) times as far away. The engine reads everything of a point sound's distance from
-//! its place (the gain on the spl curve, the HDR loudness, the pan's low-pass: notify_listener2
-//! 0x5C438), so at any distance d the step sounds as a stock one at d / (1 - q), from the same side,
-//! and falls silent at 1 - q of the curve's end. Every game has every player's kit, so every listener
-//! hears it so. The player's own step in first person is a hud sound and stays as it is; the decal
-//! and particles stay at the foot. Presentation only: nothing a match computes reads it.
+//! Patch 259: quiet steps, the boots' roll 1410-1414 and the carried Rattle (docs/notes/footsteps.md,
+//! "Quiet steps"). A walker whose kit and carried Rattles give quiet steps q, their sum, is heard
+//! 1 - q as far: each game plays his step's point sound (step_manager::on_step, a foot's or a
+//! landing's) on the line from its own listener to the step, 1 / (1 - q) times as far away. The
+//! engine reads everything of a point sound's distance from its place (the gain on the spl curve, the
+//! HDR loudness, the pan's low-pass: notify_listener2 0x5C438), so at any distance d the step sounds
+//! as a stock one at d / (1 - q), from the same side, and falls silent at 1 - q of the curve's end.
+//! Every game has every player's kit and artefacts, so every listener hears it so. The player's own
+//! step in first person is a hud sound and stays as it is; the decal and particles stay at the foot.
+//! Presentation only: nothing a match computes reads it.
 #![forbid(unsafe_code)]
 
 use crate::srp_modifiers::SrpModifier;
@@ -33,7 +34,9 @@ impl Reach {
 /// `step.sound`: a point sound of a walker with quiet steps plays farther from this game's listener.
 pub fn on_step_sound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(sound) = StepSound::at(ctx) else { return Flow::Continue };
-    let reach = sound.walker(ctx.thread()).and_then(|walker| Reach::of(walker.srp_modifier(SrpModifier::QuietSteps)));
+    let reach = sound
+        .walker(ctx.thread())
+        .and_then(|walker| Reach::of(walker.srp_modifier(SrpModifier::QuietSteps) + walker.rattle_quiet_steps()));
     if let (Some(reach), Some((listener, at))) = (reach, sound.listener_and_point(ctx.thread())) {
         sound.sound_at(ctx, reach.place(listener, at), at);
     }

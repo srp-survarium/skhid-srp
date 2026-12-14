@@ -15,8 +15,10 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
 - items_dict row 759 (artefact_rattle, category 12, a stack, base cost 0, as Spring's 74);
 - gameplay/items/artefacts/artefact_rattle.options: 0.20e's file, which exe patch 59 (the Rattle's
   artefact_rattle_core) reads, made 0.26g's (CONFIG below): the duration under data/active, the
-  sound factors (@4: 0.20e's own third-person step volumes, 0.5 carried and 0 active, for the
-  carrier too, and the active's shots 0; 0.20e's first-person keys dropped), cooldown 40 s,
+  passive its carrier's steps heard 15 % less far (@7: srp_quiet_steps_modifier, which exe patch
+  259 adds to his kit's; @4 to @6 0.20e's step volume 0.5), the active's sound factors (@4: 0.20e's
+  own third-person step volume 0, for the carrier too, and its shots 0; 0.20e's first-person keys
+  and its passive's dropped), cooldown 40 s,
   amount -1 (0.20e's 1 would use it up at its first active's end: artefact_base::decrement_amount
   0x313530), 0.26g's lobby cell [21, 1], Lifebone's spawn particle (0.20e's fx/explosions/grenate
   is not in 0.26g), spawn_sec 0.26g's Spring's (1, an int as every 0.26g artefact's; 0.20e's 0.5
@@ -63,16 +65,18 @@ artefact_glow = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(artefact_glow)
 
 PACK_ID = 'rattle'
-VERSION = '6'
+VERSION = '7'
 DICT_ID = 759
 CONFIG = 'gameplay/items/artefacts/artefact_rattle.options'
 MODEL = 'models/item/artefacts/artefact_pogremushka.model/'
 SETTINGS = MODEL + 'settings'
-# The factors (rattle.md, @4, 2026-10-25): 0.20e's own third-person step volumes (carried 0.5 a
-# Rattle, active 0), for the carrier himself too (the owner, 2026-10-24); active (10 s, cooldown
-# 40 s) his shots silent as well (the owner, 2026-10-25: an active Rattle dampens 100 %).
+# 0.20e's own third-person step volumes, carried and active (rattle.md, @4)
 RETAIL_STEPS = {'passive': 0.5, 'active': 0}
-PASSIVE = {'steps_sound_volume_3rd_person': RETAIL_STEPS['passive']}
+# Carried (@7; the owner, 2026-12-14: "-15% not sound but length"): its carrier's steps are heard
+# 15 % less far, the boots' quiet steps' key, which exe patch 259 adds to his kit's sum. Active
+# (10 s, cooldown 40 s): his steps (0.20e's 0) and shots silent (the owner, 2026-10-25: an active
+# Rattle dampens 100 %), for the carrier himself too (the owner, 2026-10-24).
+PASSIVE = {'srp_quiet_steps_modifier': 0.15}
 ACTIVE = {'duration': 10, 'steps_sound_volume_3rd_person': RETAIL_STEPS['active'], 'shots_sound_volume_3rd_person': 0}
 COOLDOWN_SEC = 40
 ICON = [21, 1]
@@ -312,8 +316,9 @@ def write_pack(out, files, log):
         'id': PACK_ID,
         'version': VERSION,
         'target_build': '0.26g',
-        'description': 'the Rattle (items_dict 759, 0.20e\'s artefact_rattle): its config (0.20e\'s step '
-                       'factors, silent shots when active, read by exe patch 59), 0.20e\'s model, its active\'s glow '
+        'description': 'the Rattle (items_dict 759, 0.20e\'s artefact_rattle): its config (carried, steps '
+                       'heard 15 % less far, exe patch 259; active, silent steps and shots, exe patch 59), 0.20e\'s '
+                       'model, its active\'s glow '
                        '(Lifebone\'s effect and particle in a greyish yellow, with the first-person twin and the '
                        'worn tiers every kind\'s glow has)',
         'operations': operations,

@@ -914,7 +914,7 @@ Regenerates up to	Відновлюється до
 HP	ОЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У контейнері: пасив. Після смерті вони лишаються в тому комплекті.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша активує всі готові копії свого виду й заново запускає перезарядку тих, що ще перезаряджаються.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копії одного виду додаються (пасив Онікса й Брязкальця множиться); діють щонайбільше 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копії одного виду додаються (пасив Онікса й активація Брязкальця множаться); діють щонайбільше 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Активація Пружини й Живокосту додається до пасиву; Онікса й Брязкальця — замінює його.
 Full in	Повністю за
 {item} speed	Швидкість: {item}
@@ -924,6 +924,7 @@ Kills in	Вбиває за
 Cloud radius	Радіус хмари
 Cloud height	Висота хмари
 Uses	Використань
+Step distance	Дальність кроків
 Step volume	Гучність кроків
 Shot volume	Гучність пострілів
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} повної сили за секунду, від нуля до повної за {time}.

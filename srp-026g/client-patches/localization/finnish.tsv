@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Voitto! Aika loppui
 st_artefact_hunt_won_wiped	Voitto! Vastustajan joukkue putosi
 st_artefact_hunt_you_picked	Poimit artefaktin
 st_artefact_no_free_slots	Artefaktille ei ole vapaata paikkaa!
-st_artefact_rattle_description	Vaimentaa askelten ääntä 50 %. Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
+st_artefact_rattle_description	Askeleesi kuuluvat {data/passive/srp_quiet_steps_modifier %} % lyhyemmän matkan päähän. Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
 st_artefact_rattle_name	Helistin
 st_artefact_search_failed	Artefaktia ei löytynyt
 st_artefact_search_success	Sait artefaktin! 
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Haluatko varmasti siirtää klaanin komennon tä
 st_ranking	Sijoitus
 st_ranking_diff	Ero
 st_rattle_activation_hint	Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
-st_rattle_pickup_hint	Vaimentaa askelten ääntä 50 %.
+st_rattle_pickup_hint	Askeleesi kuuluvat {data/passive/srp_quiet_steps_modifier %} % lyhyemmän matkan päähän.
 st_rdgm_descr	Savukäsikranaatti. Levittää sakean savuverhon, joka kätkee liikkeen.
 st_rdgm_name	RDG-M-savukranaatti
 st_reach_level	saavutti <green>tason</green>

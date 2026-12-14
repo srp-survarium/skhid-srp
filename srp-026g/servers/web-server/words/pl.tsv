@@ -914,7 +914,7 @@ Regenerates up to	Regeneruje do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	W pojemniku: pasyw. Po śmierci zostają w tym zestawie.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klawisz aktywuje każdą gotową kopię swojego rodzaju i od nowa uruchamia odnowienie tych, które jeszcze się odnawiają.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i Grzechotki się mnoży); liczą się najwyżej 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i aktywacja Grzechotki się mnożą); liczą się najwyżej 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu i Grzechotki — zastępuje go.
 Full in	Do pełna w
 {item} speed	Szybkość: {item}
@@ -924,6 +924,7 @@ Kills in	Zabija w
 Cloud radius	Promień chmury
 Cloud height	Wysokość chmury
 Uses	Użycia
+Step distance	Zasięg kroków
 Step volume	Głośność kroków
 Shot volume	Głośność strzałów
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pełnej mocy na sekundę, od zera do pełna w {time}.

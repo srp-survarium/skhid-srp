@@ -914,7 +914,7 @@ Regenerates up to	Obnovuje se do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	V kontejneru: pasiv. Po smrti zůstanou v té sadě.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klávesa aktivuje každou připravenou kopii svého druhu a znovu spustí dobu obnovy těch, které se ještě obnovují.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu a Chrastítka se násobí); počítají se nejvýše 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu a aktivace Chrastítka se násobí); počítají se nejvýše 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktivace Pružiny a Ostrožky se přičítá k pasivu; aktivace Onyxu a Chrastítka ho nahrazuje.
 Full in	Plné za
 {item} speed	Rychlost: {item}
@@ -924,6 +924,7 @@ Kills in	Zabije za
 Cloud radius	Poloměr mraku
 Cloud height	Výška mraku
 Uses	Použití
+Step distance	Dosah kroků
 Step volume	Hlasitost kroků
 Shot volume	Hlasitost výstřelů
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} plné síly za sekundu, z nuly na plnou za {time}.

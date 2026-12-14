@@ -1,5 +1,6 @@
 # Patch 259: quiet steps, the boots' roll (docs/notes/footsteps.md, "Quiet steps"): a walker's step
-# sound plays farther from each game's listener by his kit's srp_quiet_steps_modifier (patch 229).
+# sound plays farther from each game's listener by his kit's srp_quiet_steps_modifier (patch 229)
+# and his carried Rattles' (patch 59).
 # The site is sites_026g.tsv's; the logic is quiet_steps.rs.
 name = "quiet_steps"
 patch = 259

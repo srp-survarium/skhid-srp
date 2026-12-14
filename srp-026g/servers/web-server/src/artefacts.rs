@@ -382,13 +382,21 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
             fired.push((lang.t("Uses"), "1".to_owned()));
             (carried, fired)
         }
-        // What a copy takes off a sound: (1 - its factor) x its power (rattle_026g.c `worn`).
-        Effects::Rattle { steps, active } => {
+        // Carried, how much less far its carrier's steps are heard: its quiet steps x its power
+        // (exe patch 259, added to the kit's). Active, what a copy takes off a sound: (1 - its
+        // factor) x its power (rattle_026g.c `worn`).
+        Effects::Rattle {
+            quiet_steps,
+            active,
+        } => {
             let cut = |Volume(factor): Volume| {
                 view.percent(-(1.0 - factor.clamp(0.0, 1.0)) * view.power())
             };
             (
-                vec![(lang.t("Step volume"), cut(*steps))],
+                vec![(
+                    lang.t("Step distance"),
+                    view.percent(-quiet_steps * view.power()),
+                )],
                 vec![
                     (lang.t("Step volume"), cut(active.steps)),
                     (lang.t("Shot volume"), cut(active.shots)),
@@ -825,7 +833,7 @@ pub(crate) fn body(lang: Lang) -> String {
     let rules = [
         lang.t("Carried in a container: passive. A death leaves them in that kit."),
         lang.t("A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling."),
-        lang.t("Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count."),
+        lang.t("Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count."),
         lang.t("Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it."),
         lang.t("Onyx fired together: one reduction, 1 s longer per extra copy."),
         lang.t("Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud."),
