@@ -999,6 +999,36 @@ model's foreground byte +114h, or its own +63h: what `render_forward_models` 0x1
 `stage_lights::execute_foreground` 0x192DC4 draw in the first-person pass); a world surface keeps
 its answer. The first person is a handful of surfaces, drawn every frame they are in the frustum.
 
+**Which camera the test uses.** `hw_hiz_occlusion_manager::render_model_bounds` (0x1D7AA0)
+draws the bounds with the view, projection and view-projection it kept at its last call
+(manager +10Ch, +14Ch, +18Ch, copied from the context's +4E18h, +4F58h, +5098h at 0x1D7DE8..
+0x1D7E19; its first call, +E4h set, copies the current ones first, 0x1D7D18): the camera of the
+frame before, the frame of the depth it tests. So a surface's answer is about the view before,
+and only for a surface that was in it: one that came into view is tested where it was off that
+screen. A pass gives the camera list's surfaces their indices in list order from 0 (models
+first, the counter zeroed at 0x1B79D7), so a surface's index is its place in the list.
+PROVEN (instructions read).
+
+Patch 392 (`model_occlusion`) leaves a world surface out only on an answer of its own, from a
+test of a view it was in. Turning at level_05's tunnel corner (map 129, 2560x1440, the owner's
+settings, a capture burst at 180 degrees a second), revision 97 left out the tunnel's far end
+wall for two frames and a floor plank for one, which the same exe with the hi-Z off drew (the
+option byte +12Dh stored 0 by `options::set_default_values`, 0x3CD6A4): a surface coming into
+view kept the occluded answer it had when last in view, then read another's answer at its old
+index, then the answer of a test where it was off screen. The patch keeps the places of the last
+pass (the surface at each index, and whether its query tested a view it was in) while their
+surfaces stay in the camera's list (`hiz.camera_list`, every frame after the culling); a surface
+in the list without a place is drawn. At a pass (`hiz.models_pass`, occlusion_culling's start)
+a surface whose place is not its own one, tested in view, gets +40h -1: the pass stores it
+visible, as a surface never queried. A surface is so drawn for its first two passes in view and
+left out from the third on an occluded answer. Measured on the same burst, each frame against
+the hi-Z-off run on the same camera (pixels of the frame's left 1000 columns whose luma differs
+by more than 24 of 255; grass moving in the wind is the rest): frames 8 and 9 differed by 0.71 %
+and 0.31 % with revision 97, 0.57 % and 0.33 % with revision 96 (its own content), 0.03 % and
+0.02 % with the patch, as every other frame (0.00 to 0.03 %). A pass's places are 8192 (32 KiB);
+a surface further down the list is drawn whatever its answer. Walking and strafing round the
+same corner, with no turn, left nothing out in either build.
+
 ## 6. Composition and emission
 
 ### 6.1 Composition (`stage_composition::execute` 0x1A8170)

@@ -2869,3 +2869,8 @@ survarium::weapon	delayed	0x9FC	obj<survarium::delayed_callbacks>	its delayed_ca
 survarium::delayed_callbacks	begin	0x0	ptr<survarium::delayed_callback>	its first item (0 before the first add)
 survarium::delayed_callbacks	end	0x4	ptr<survarium::delayed_callback>	past its last item (destroy_range 0x245C50 reads it; ~weapon sets it to begin, 0x2438D4)
 survarium::delayed_callback	size	0x38	size	one queued callback: its boost::function (+0 the manager table, low bit set for one copied bytewise; +8 its storage), +20h the next of its chain, +24h the event's time, +28h when it is due, +2Ch its spacing, +30h its key, +34h a chain link not yet its head
+vostok::render::stage_visibility	context	0x4	ptr<vostok::render::renderer_context>	the frame's renderer context (execute_stage 0x1B6A6D, get_results_and_prepare_bounds_models 0x1B7A74 through its argument)
+vostok::render::scene_view	camera_surfaces	0x44A0	ptr<vostok::render::camera_surface>	the camera's surfaces in the frustum this frame, begin: frustum_culling fills it (scene::select_models mask 1, 0x1B790D), get_results_and_prepare_bounds_models gives each its hi-Z query index in this order from 0 (0x1B7A8D..0x1B7AC0, models first in occlusion_culling 0x1B79DF), filter_and_sort_models leaves out the occluded (0x1B8F41)
+vostok::render::scene_view	camera_surfaces_end	0x44A4	ptr<vostok::render::camera_surface>	its end
+vostok::render::camera_surface	surface	0x0	ptr<vostok::render::render_surface_instance>	a surface of the camera's list
+vostok::render::camera_surface	size	0x4	size	one pointer (get_results_and_prepare_bounds_models steps 4, 0x1B7BAE)
