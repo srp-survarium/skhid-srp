@@ -2495,7 +2495,7 @@ fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
     );
     assert_eq!(
         desk.asked.locked().last().unwrap(),
-        r#"set [("aim.class_aim.rifle", "19")] from t"#
+        r#"set [("aim.class_aim.rifle", "19")] from on the server page from t"#
     );
     let saved = world.admin(&[
         ("tab", "bots"),
@@ -2511,7 +2511,7 @@ fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
     );
     assert_eq!(
         desk.asked.locked().last().unwrap(),
-        r#"set [("skill.step", "0.2")] from t"#
+        r#"set [("skill.step", "0.2")] from on the server page from t"#
     );
     // The audit, the newest first.
     assert!(saved.contains("2025-11-01 12:00"), "{saved}");
@@ -2547,13 +2547,13 @@ fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
     );
     assert_eq!(
         desk.asked.locked().last().unwrap(),
-        r#"reset Some("balance") from t"#
+        r#"reset Some("balance") from on the server page from t"#
     );
     // The whole tab's reset asks for no group; then nothing is left to reset.
     let all = world.admin(&[("tab", "bots"), ("bots_do", "reset:all")]);
     assert!(all.contains("aim.class_aim.rifle 19 → 18.5"), "{all}");
     world.admin(&[("tab", "bots"), ("bots_do", "confirm:all")]);
-    assert_eq!(desk.asked.locked().last().unwrap(), "reset None from t");
+    assert_eq!(desk.asked.locked().last().unwrap(), "reset None from on the server page from t");
     let nothing = world.admin(&[("tab", "bots"), ("bots_do", "reset:all")]);
     assert!(nothing.contains("Nothing to reset"), "{nothing}");
     // Without the token nothing is asked.
