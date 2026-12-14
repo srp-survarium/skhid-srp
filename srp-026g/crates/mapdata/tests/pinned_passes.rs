@@ -1,4 +1,4 @@
-//! The passes of the walk grid that had a switch until S10c step 3, pinned: a small world that makes each of them work (its
+//! The passes of the walk grid that had a switch until S10c steps 3 and 4, pinned: a small world that makes each of them work (its
 //! build's counts say so), its grid digest fixed, and the file key of the default build fixed. A change that alters what a pass
 //! builds fails here until the pin is moved, and moving the pin is the moment to raise the pass's constant (`GAP_LINKS_ALGO`,
 //! `EXACT_EROSION_ALGO`, `HONEST_DROPS_ALGO`, `CLIENT_BODY_ALGO`): the stored grids are found by the file key, so a pass that
@@ -71,7 +71,8 @@ fn print(name: &str, value: u64) -> u64 {
 /// The default build, with the passes every grid has (S10c step 3): the gap links (the walking and sprint jumps, the drops
 /// walked off, the two-way filter), the exact erosion (the floors a wall comes nearer to than the radius less a quarter cell)
 /// and the honest drops (a Drop kept only if the body that walks off comes down within the harmless fall). The world makes each
-/// of them work.
+/// of them work. Since S10c step 4 it has the press rest and centre rules and the narrow jumps' teaching too
+/// (`PRESS_REST_CENTRE_ALGO`, `JUMP_WINDOW_TAUGHT_ALGO`, in every key).
 #[test]
 fn the_gap_links_exact_erosion_and_honest_drops_are_pinned() {
     assert_eq!(GAP_LINKS_ALGO, 5, "raise GAP_LINKS_ALGO with the pin");
@@ -106,10 +107,11 @@ fn the_default_file_key_is_pinned() {
     assert_ne!(key, grid_key(&t, area, 0.25, Body::client(), &seeds));
 }
 
-const PIN_DEFAULT: u64 = 6_196_468_520_812_197_398;
-const PIN_CLIENT: u64 = 12_268_300_198_920_953_404;
-/// The default build's key (GRID_ALGO 18: [tie-safe] a tie may take away, never promote, and a tied floor is taken only for a
+const PIN_DEFAULT: u64 = 8_245_662_858_585_553_315;
+const PIN_CLIENT: u64 = 9_306_013_360_525_874_290;
+/// The default build's key (S10c step 4: the press rest and centre rules and the narrow jumps' teaching in every body's key;
+/// GRID_ALGO 18: [tie-safe] a tie may take away, never promote, and a tied floor is taken only for a
 /// fall; 17 was [tie-safe] an answer that turns on the order of a tie's contacts is the one that claims less; 16 was [content order] a box's walker faces in the order of their content; 15 a floor's
 /// and a walk's room by the cell's centre, A364 C2; 14 was the up sweeps' hit
 /// filter of the walk tick, 0x869D0, which the grid's controlled walks run; 13 the step for walks and walls again).
-const PIN_DEFAULT_KEY: u64 = 11_041_570_598_913_924_416;
+const PIN_DEFAULT_KEY: u64 = 3_637_050_412_705_616_485;

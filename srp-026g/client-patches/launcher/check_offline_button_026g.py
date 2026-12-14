@@ -330,7 +330,7 @@ def main():
     ORIGINAL = Path(sys.argv[1]).read_bytes()
     CODE = L.code()
     patched, _ = L.build(ORIGINAL, CODE)
-    C.use_documents(C.DOCUMENTS_FOLDERS[0])
+    C.use_game(C.GAME_FOLDERS[0])
     for delta in (0, 0x100000):
         print(f'base+{delta:#x}: {check(bytes(patched), delta)} OFFLINE cases pass')
     print('ALL OFFLINE BUTTON CASES PASSED')

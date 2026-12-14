@@ -23,7 +23,7 @@
 //! name (the Flash UI, whose every block is one site's otherwise).
 //!
 //! A [`Moment`] writes a snapshot to `srp_memory_profile.txt` in the game's
-//! user data folder (Documents\Survarium): a world in, a match closing, a
+//! user data folder (`game\user`, patch 390): a world in, a match closing, a
 //! fixed arena full before out_of_memory_with_crash ends the game, and
 //! Scroll Lock (polled by the gates, [`Keys`]). A snapshot is each arena (its heap walked: used, largest
 //! free, the free blocks by size), its sites, and the address space region

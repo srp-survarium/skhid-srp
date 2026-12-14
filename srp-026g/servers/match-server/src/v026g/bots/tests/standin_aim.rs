@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn an_arm_grid_switch_leaves_the_campers_grid_alone() {
         let mut arm = Tuning::default();
-        arm.grid.press_rest_centre = !arm.grid.press_rest_centre;
+        arm.grid.jump_window_cut = !arm.grid.jump_window_cut;
         let human = human_tuning();
         assert_eq!(human.grid, human_grid());
         assert_ne!(arm.grid, human.grid, "the arm's flip is a grid change");

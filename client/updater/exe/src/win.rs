@@ -683,30 +683,16 @@ pub fn list_with_times(folder: &str, pattern: &str) -> Vec<(String, u64)> {
     out
 }
 
-/// The player's Documents folder, the one the game keeps its settings and
-/// baked textures in (CSIDL_PERSONAL).
-pub fn documents() -> Option<String> {
-    use windows_sys::Win32::UI::Shell::SHGetFolderPathW;
-    const CSIDL_PERSONAL: i32 = 5;
-    let mut folder = [0_u16; 260];
-    let status = unsafe { SHGetFolderPathW(null_mut(), CSIDL_PERSONAL, null_mut(), 0, folder.as_mut_ptr()) };
-    if status != 0 {
-        return None;
-    }
-    let end = folder.iter().position(|&unit| unit == 0)?;
-    Some(from_wide(&folder[..end]))
-}
-
-/// The game's `<documents>\survarium\user.cfg`, as the launcher reads it
-/// (64 KiB at most); read only.
-fn user_cfg(documents: &str) -> Option<Vec<u8>> {
-    read_file(&alloc::format!("{documents}\\survarium\\user.cfg"), 1 << 16).ok()
+/// The game's `<user>\user.cfg` (`Layout::user_dir`), as the launcher reads
+/// it (64 KiB at most); read only.
+fn user_cfg(user_dir: &str) -> Option<Vec<u8>> {
+    read_file(&alloc::format!("{user_dir}\\user.cfg"), 1 << 16).ok()
 }
 
 /// The game's language, which its Settings and the launcher's menu keep
 /// (`localization` of user.cfg), as a number of `replay::LANGUAGES`.
-pub fn game_language(documents: &str) -> Option<u32> {
-    updater_logic::replay::language_of_user_cfg(&user_cfg(documents)?)
+pub fn game_language(user_dir: &str) -> Option<u32> {
+    updater_logic::replay::language_of_user_cfg(&user_cfg(user_dir)?)
 }
 
 /// Whether the game, which reads its command line as ANSI text
@@ -946,9 +932,7 @@ pub fn run_wait(
 /// The launcher's "Allow torrent" in user.cfg (`updater_logic::user_cfg`).
 /// Off until the launcher's one-time reset of the original game's default
 /// `on` (launcher patch 15), so a line the player never chose is never taken.
-pub fn launcher_torrent_allowed() -> bool {
-    documents().is_some_and(|documents| {
-        let reset = alloc::format!("{documents}\\survarium\\{}", updater_logic::user_cfg::RESET_FILE);
-        exists(&reset) && user_cfg(&documents).is_some_and(|text| updater_logic::user_cfg::torrent_allowed(&text))
-    })
+pub fn launcher_torrent_allowed(user_dir: &str) -> bool {
+    let reset = alloc::format!("{user_dir}\\{}", updater_logic::user_cfg::RESET_FILE);
+    exists(&reset) && user_cfg(user_dir).is_some_and(|text| updater_logic::user_cfg::torrent_allowed(&text))
 }

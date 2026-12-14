@@ -3347,7 +3347,7 @@ fn drive_tick_inner(
                         bot.bench_walk = if aim.is_some() { 2 } else { 1 };
                     }
                     let walks_the_route = aim.is_none();
-                    // [press forecast] The body model the motor asks when to press a route jump (`Feel::press_forecast`).
+                    // [press forecast] The body model the motor asks when to press a route jump (`motor::PressFlyer`).
                     // On a pocket escape's final try (`left == 1`), bypass the forecast for a pocket-only blind-jump last resort.
                     let pocket_last_resort = bot
                         .stuck

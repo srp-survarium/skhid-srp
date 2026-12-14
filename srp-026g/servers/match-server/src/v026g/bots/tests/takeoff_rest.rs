@@ -8,7 +8,7 @@
 use super::*;
 
 use crate::v026g::bots::body::{AfterLanding, BodyTrack, Estimate, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, press_chain, press_forecast};
-use crate::v026g::bots::motor::{Feel, Motor, Pose, PressFlyer, Walked};
+use crate::v026g::bots::motor::{Motor, Pose, PressFlyer, Walked};
 use crate::v026g::bots::path::{self, Route};
 
 /// The ten links of the exe batch (its exe check): name, project, take-off, landing.
@@ -186,7 +186,7 @@ fn walk_to_link(world: &World, take_off: Vec3, landing: Vec3, start: Vec3, yaw: 
     let t = Tuning::default();
     let kin = t.kin.clone();
     let mut rng = Rng::new(7);
-    let mut motor = Motor::new(Feel { press_forecast: true, ..t.feel.clone() }, &mut rng);
+    let mut motor = Motor::new(t.feel.clone(), &mut rng);
     // The case's own link, walked onto from the start: the start, the link's take-off node and its landing node, the jump labelled
     // as the planner labels it (`path::Leap::of_link` for a gap or rim link, a plain jump link's `Leap::Ledge`).
     let (from, to) = (grid.locate(take_off, 0.3).expect("take-off node"), grid.locate(landing, 0.3).expect("landing node"));

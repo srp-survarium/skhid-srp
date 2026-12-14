@@ -45,6 +45,12 @@ use super::plays::PlayKind;
 use super::route_end::RouteEnd;
 use super::route_filter::RouteFilter;
 use super::think::Due;
+/// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
+/// team's own trap use it.
+pub use super::trap_clear::OWN_TRAP_CONTACT_M;
+use super::trap_clear::{
+    CLEAR_SLACK_M, INSIDE_FLOOR_M, OTHER_FLOOR_M, clearance_for, clearance_leaving, clearance_need, off_route_m,
+};
 use super::trap_know::TrapField;
 use super::tuning::{LaneSource, PressClear, TrapTuning};
 use super::view::PlaceView;
@@ -725,6 +731,8 @@ pub struct Search<'a> {
     pub lanes: &'a HumanLanes,
     /// Where the team's standing traps are.
     pub own: &'a [Vec3],
+    /// [own way out] Those of `own` still only promised (their floors shut wider, [`PROMISE_MARGIN_M`]).
+    pub promised: &'a [Vec3],
     /// Base containers on the map: no trap within [`CONTAINER_KEEP_OUT_M`] on the same floor.
     pub containers: &'a [Vec3],
     /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
@@ -1924,28 +1932,6 @@ fn good_floor(grid: &WalkGrid, spot: Vec3, t: &TrapTuning) -> Option<Vec3> {
     (open >= t.open_floors).then_some(spot)
 }
 
-/// The ground distance from `at` to the polyline through `points`; far if
-/// there are none.
-pub fn off_route_m(points: &[Vec3], at: Vec3) -> f32 {
-    let mut best = f32::MAX;
-    for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let (dx, dz) = (b.x - a.x, b.z - a.z);
-        let length2 = dx * dx + dz * dz;
-        let along = if length2 > 1e-9 {
-            (((at.x - a.x) * dx + (at.z - a.z) * dz) / length2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let nearest = Vec3::new(a.x + along * dx, at.y, a.z + along * dz);
-        best = best.min(nearest.distance_xz(at));
-    }
-    if points.len() == 1 {
-        best = points[0].distance_xz(at);
-    }
-    best
-}
-
 /// Minimum ground clearance of an own trap from any base container (same floor), metres.
 pub const CONTAINER_KEEP_OUT_M: f32 = 3.0;
 
@@ -1965,6 +1951,59 @@ pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
         (leg[0].y - spot.y).abs().min((leg[1].y - spot.y).abs()) < OTHER_FLOOR_M && off_route_m(leg, spot) < OWN_TRAP_CLEAR_M
     })
 }
+
+/// [own way out] Whether a trap at `spot` would shut its placer in where it stands at the press (`feet`): from its floor, a walk
+/// that only goes farther from the new trap (the floors the placer's own searches may take by its fresh trap: off the trap's
+/// height band, or past [`FIELD_M`] and farther from it than the feet by 0.1 m, `keep_off_open`; the nearer ones `fresh_shut`)
+/// and keeps off the floors the team's other traps `own` shut (`hard_m` round each at about its height, and `hard_m` +
+/// [`PROMISE_MARGIN_M`] round those still only `promised`, `TrapField::shut_promised_within`) comes to no floor out of them all:
+/// beyond `hard_m` + [`PROMISE_MARGIN_M`] of the new trap and of every other one, where the searches keep off none. The walk is
+/// held to [`WAY_OUT_M`] of the feet. Timed level_07 s12: a placer 1.14 m from its trap, in a pocket whose one way out passed
+/// 0.86 m from it (inside even the fallback's [`FALLBACK_REACH_M`]), stood 154 s, every search "no way over the allowed floors".
+/// A player does not put a trap between himself and the only way out of where he stands. Feet on no floor: not refused.
+fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32, own: &[Vec3], promised: &[Vec3]) -> bool {
+    let Some(start) = grid.locate(feet, 1.0) else {
+        return false;
+    };
+    let mine = feet.distance_xz(spot);
+    let clear = hard_m + PROMISE_MARGIN_M;
+    let others: Vec<(Vec3, f32)> = own
+        .iter()
+        .map(|&at| (at, if promised.iter().any(|p| p.distance_xz(at) < 0.05) { clear } else { hard_m }))
+        .collect();
+    let level = |p: Vec3, at: Vec3| (p.y - at.y).abs() < 1.0;
+    let shut = |p: Vec3| others.iter().any(|&(at, r)| level(p, at) && p.distance_xz(at) <= r);
+    let out = |p: Vec3| {
+        p.distance_xz(spot) > clear && others.iter().all(|&(at, r)| !level(p, at) || p.distance_xz(at) > r + PROMISE_MARGIN_M)
+    };
+    let away = |p: Vec3| {
+        let d = p.distance_xz(spot);
+        !level(p, spot) || (d >= FIELD_M && d > mine + 0.1)
+    };
+    let mut seen = std::collections::HashSet::from([start]);
+    let mut queue = std::collections::VecDeque::from([start]);
+    while let Some(node) = queue.pop_front() {
+        for (next, _) in grid.links(node) {
+            if !seen.insert(next) {
+                continue;
+            }
+            let at = grid.position(next);
+            if shut(at) {
+                continue;
+            }
+            if out(at) {
+                return false;
+            }
+            if away(at) && at.distance_xz(feet) <= WAY_OUT_M {
+                queue.push_back(next);
+            }
+        }
+    }
+    true
+}
+
+/// [own way out] How far from its feet [`shuts_placer_in`] looks for the placer's way out, metres.
+const WAY_OUT_M: f32 = 6.0;
 
 /// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
 /// think whose candidates all fail the rules before it reads none), once.
@@ -2142,6 +2181,11 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
                     defeated::count(defeated::R_BODY);
                 }
             }
+            continue;
+        }
+        // [own way out] Not where its placer would be shut in by it.
+        if shuts_placer_in(s.grid, s.feet, spot, t.keep_off.hard_m, s.own, s.promised) {
+            refuse(Candidate::ShutsIn);
             continue;
         }
         // The mates are the ones who walk onto a killed holder's spot next: a wider guard there.
@@ -2431,28 +2475,6 @@ pub const OWN_TRAP_CLEAR_M: f32 = OWN_TRAP_CONTACT_M + WALK_P90_M;
 /// median 0.25, p95 1.25).
 pub const WALK_P90_M: f32 = 0.80;
 
-/// [#2081] The feet off the route of a body walking it within [`TIGHT_ZONE_M`] of a standing own trap, P90 and P50, metres: the
-/// bench's 1,735 thinks of the walk mover (no weave, side step, step apart or sprint) in 16 plain matches (m8, Rudnya TDM and
-/// Batteries, 600 s; the matches' quantiles weighted by their samples; P95 0.58, P99 0.83, max 1.32).
-pub const TIGHT_WALK_P90_M: f32 = 0.47;
-const TIGHT_WALK_P50_M: f32 = 0.18;
-
-/// The slack of the clearance test, metres: a leg between two open floors of the walk grid (`mapdata::CELL` 0.25 m apart, a
-/// diagonal 0.354 m) passes at most 0.011 m nearer a disc of 1.47 m than its two ends.
-pub(super) const CLEAR_SLACK_M: f32 = 0.05;
-
-/// A trap this far above or below a leg's ends is on another floor (the field's own rule for its shut floors).
-const OTHER_FLOOR_M: f32 = 1.0;
-
-/// [#2081] Where a body touches a trap's sensor, metres between the trap's point and the body's centre: the sensor cylinder's radius
-/// 0.25 m (`booby_trap_core::on_enter` 0x304BD0, `docs/notes/thrown_and_placed.md`) + the body capsule's radius 0.38 m (`mapdata`
-/// `grid/controlled.rs`: startup.cfg's stand size 0.76 x 1.8) + the controller's 0.04 m move margin (`mapdata` `controller/tick.rs`).
-/// Which shape the sensor tests is not proven; the 0.6 m of a foot point seen live (565 of 566 samples) lies inside it.
-pub const OWN_TRAP_CONTACT_M: f32 = 0.67;
-
-/// [#2081] The nearest a way from inside a disc ever comes to the trap, metres: the contact and the tight walk's median drift.
-const INSIDE_FLOOR_M: f32 = OWN_TRAP_CONTACT_M + TIGHT_WALK_P50_M;
-
 /// [#2081] Whether the polyline `points`, walked from `from`, keeps `reach` from every disc of `discs` on its floor: never nearer
 /// than `reach`; when `from` is already nearer (a body inside a disc, as a placer by its fresh trap), never more than a floor of
 /// the walk grid (`mapdata::CELL` 0.25 m: the feet's own floor may lie that much nearer) nearer than `from`, and never under
@@ -2483,18 +2505,6 @@ fn refused_legs_cross_floors(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: 
     refused
 }
 
-/// [#2081] The nearest `points` may come to a disc, for an end `at` metres from it ([`keeps_clear`]'s rule).
-fn clearance_for(at: f32, reach: f32) -> f32 {
-    if at >= reach { reach - CLEAR_SLACK_M } else { (at - mapdata::CELL).max(INSIDE_FLOOR_M).min(reach) }
-}
-
-/// [#2081] [`clearance_for`] for the start of a way: never above the feet's own distance (less the slack), so a body nearer than the
-/// inside floor already walks out (the bench's tdm s7: a bot 0.71 m from its trap refused every way out 464 times). A goal keeps
-/// [`clearance_for`]: a way never ends nearer than the inside floor.
-fn clearance_leaving(at: f32, reach: f32) -> f32 {
-    clearance_for(at, reach).min(at - CLEAR_SLACK_M)
-}
-
 /// [#2081] [`keeps_clear`] for a route to `goal`: its end is held to the same rule as its start, so a goal inside a disc (a guard's
 /// spot by the trap it put down there, 1.2-1.4 m off on the bench) is reached, never nearer than a floor short of it nor under
 /// [`INSIDE_FLOOR_M`]. A step (no goal) keeps the start's rule alone: it never steps in.
@@ -2508,21 +2518,6 @@ pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Opti
             _ => points.windows(2).all(|leg| (!near(leg[0]) && !near(leg[1])) || off_route_m(leg, *disc) >= need),
         }
     })
-}
-
-/// [#2081] [shut links] The nearest a way walked from `from` to `goal` may pass `disc` ([`route_keeps_clear`]'s need): the start's
-/// rule ([`clearance_leaving`]; none, a start outside the disc) and the goal's ([`clearance_for`]; none, a step). The searches' trap
-/// links shut a link by the same need (`TrapLinks::for_ends`), so the search and the check agree on every link.
-pub(super) fn clearance_need(disc: Vec3, from: Option<Vec3>, goal: Option<Vec3>, reach: f32) -> f32 {
-    let need = from.map_or(reach - CLEAR_SLACK_M, |from| clearance_leaving(from.distance_xz(disc), reach));
-    goal.map_or(need, |g| need.min(clearance_for(g.distance_xz(disc), reach)))
-}
-
-/// [shut links] Whether the leg from `a` to `b` passes the disc at `disc` nearer than `need` with an end on its floor (within
-/// [`OTHER_FLOOR_M`] of its height): [`route_keeps_clear`]'s test of a leg whose ends are both `need` or more from the disc.
-pub fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
-    let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
-    (near(a) || near(b)) && off_route_m(&[a, b], disc) < need
 }
 
 /// The polyline of `route` from its progress at `feet`, `ahead` metres of it (all of it with `f32::MAX`): the point there, the
@@ -2924,12 +2919,12 @@ pub(super) fn step_keeps_clear(field: &TrapField, from: Vec3, to: Vec3) -> bool 
 }
 
 /// [#2081] Within this of a team trap a body on a fallback route walks tight ([`walks_tight`]), metres: the zone the tight walk's
-/// tolerance ([`TIGHT_WALK_P90_M`]) was measured in (the bench's feet off route by an own trap).
+/// tolerance (`trap_clear::TIGHT_WALK_P90_M`) was measured in (the bench's feet off route by an own trap).
 pub const TIGHT_ZONE_M: f32 = 3.0;
 
 /// [#2081] Whether `bot` walks tight at `feet`: on a fallback route ([`on_fallback`]: a way that passes a team trap nearer than the
 /// clearance, held only to the guard's contact) within [`TIGHT_ZONE_M`] of a team trap on its floor. Then no sprint, side step,
-/// weave or step apart (`drive.rs`): the walk's tolerance there is the tight walk's ([`TIGHT_WALK_P90_M`] 0.47 m), not every
+/// weave or step apart (`drive.rs`): the walk's tolerance there is the tight walk's (`trap_clear::TIGHT_WALK_P90_M` 0.47 m), not every
 /// walk's 0.80 m the clearance is made of.
 pub(super) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
     on_fallback(bot)
@@ -3800,6 +3795,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .standing()
         .map(|trap| trap.at)
         .collect();
+    let promised: Vec<Vec3> = state
+        .knowledge
+        .traps
+        .standing()
+        .filter(|trap| matches!(trap.phase, super::trap_know::Phase::Promised { .. }))
+        .map(|trap| trap.at)
+        .collect();
     let containers: Vec<Vec3> = due
         .view
         .containers
@@ -3838,6 +3840,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         mates: &mates,
         lanes: lanes_of(t, state),
         own: &own,
+        promised: &promised,
         containers: &containers,
         spawners: &spawners,
         carrier_ways: Some(&carrier_ways),
@@ -5134,10 +5137,12 @@ pub mod tally {
         Objective,
         /// [carrier ways] On a way home the team's carriers keep ([`super::on_carrier_way`]).
         CarrierWay,
+        /// [own way out] Its placer would be shut in by it ([`super::shuts_placer_in`]).
+        ShutsIn,
     }
 
     impl Candidate {
-        pub const ALL: [Self; 11] = [
+        pub const ALL: [Self; 12] = [
             Self::Floor,
             Self::NoLook,
             Self::Spawn,
@@ -5149,6 +5154,7 @@ pub mod tally {
             Self::LowScore,
             Self::Objective,
             Self::CarrierWay,
+            Self::ShutsIn,
         ];
 
         pub const fn index(self) -> usize {
@@ -5164,6 +5170,7 @@ pub mod tally {
                 Self::LowScore => 8,
                 Self::Objective => 9,
                 Self::CarrierWay => 10,
+                Self::ShutsIn => 11,
             }
         }
 
@@ -5180,6 +5187,7 @@ pub mod tally {
                 Self::LowScore => "score too low",
                 Self::Objective => "container or spawner",
                 Self::CarrierWay => "a carrier's way home",
+                Self::ShutsIn => "shuts its placer in",
             }
         }
     }

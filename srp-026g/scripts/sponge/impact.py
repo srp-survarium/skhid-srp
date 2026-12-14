@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build sponge@6 from an existing sponge@5 and stock 0.26g sound assets.
+"""Build sponge@7 from an existing sponge@6 and stock 0.26g sound assets.
 
-python3 -I impact.py --base <packs>/sponge-5 --stock <extracted stock> --out <packs>/sponge-6
+python3 -I impact.py --base <packs>/sponge-6 --stock <extracted stock> --out <packs>/sponge-7
 make_pack.py calls write_pack directly for a fresh build from donor assets.
 Uses ffmpeg 8.1.2 with libvorbis. The sound is a mono positional effect at the cloud.
 """
@@ -14,12 +14,14 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
+sys.path.insert(0, str(HERE.parent / 'artefact-hunt'))
+import dxt  # noqa: E402
 
 spec = importlib.util.spec_from_file_location('music_pack', HERE.parent / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
 
-BASE = 'e77056c4fa728d2519291dc201304370e558dd155b966e060509daec4f4f23be'
+BASE = '0e6348945038f6d104e1b0359fafbbc9bd3104fe0c18b42ac4e6f87aa98ffd65'
 CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
 BURST = 'artefacts/sponge_burst'
 ATTACK = 'sounds/single/weapons/f1/f1_base_01.high.ogg'
@@ -36,12 +38,15 @@ def sound(stock):
         music.read(stock, path, digest)
     # A short, pitched-down pop without the deep boom or distant layers. A flutter
     # on the gas anomaly hisses over it, with an unmodulated high end fading last.
+    # The two hiss layers together are as loud as the gas anomaly's own hit, the
+    # recording they are made of and whose spatial settings the sound has: above
+    # 2.65 kHz -21.5 dB RMS against its -20.8 (sponge@6, at 1.5 and 1: -17.1).
     mix = (
         '[0:a]atrim=end=0.32,asetrate=32500,aresample=44100,highpass=f=180,lowpass=f=1250,'
         'volume=2,asoftclip=type=tanh:threshold=0.55,afade=t=out:st=0.09:d=0.32[pop];'
         '[1:a]asplit[wet][air];'
-        '[wet]asetrate=36600,aresample=44100,highpass=f=350,tremolo=f=17:d=0.65,volume=1.5[gas];'
-        '[air]highpass=f=2650,adelay=55:all=1[hiss];'
+        '[wet]asetrate=36600,aresample=44100,highpass=f=350,tremolo=f=17:d=0.65,volume=0.75[gas];'
+        '[air]highpass=f=2650,adelay=55:all=1,volume=0.5[hiss];'
         '[pop][gas][hiss]amix=inputs=3:normalize=0,alimiter=limit=0.66:level=false:latency=true,'
         'afade=t=out:st=1.65:d=0.8,atrim=end=2.45'
     )
@@ -61,8 +66,35 @@ def sound(stock):
     }
 
 
+def alpha_from_colour(files):
+    """0.28d0's use_ttransparency_dxt1 (0.69d0's use_t_transparency_g): a particle material's
+    transparency is the colour of a DXT1 texture. 0.26g's forward material reads a texture's alpha,
+    and a DXT1 texture has none: each particle is a solid square. Every such texture of the pack
+    becomes DXT5, its alpha its colour (artefact-hunt's dxt.py)."""
+    made = []
+    for path in sorted(files):
+        if not path.endswith('.material'):
+            continue
+        for stage in bcw.loads(files[path])['material'].values():
+            effect = stage.get('effect') if isinstance(stage, dict) else None
+            if effect is None or effect.get('use_ttransparency', {}).get('value') is not True:
+                continue
+            texture = 'textures/' + effect['texture_transparency']['value']
+            if files.get(texture + '.dds', b'')[84:88] != b'DXT1':
+                continue
+            options = bcw.loads(files[texture + '.options'])
+            if options['options']['srgb'] != 1:
+                sys.exit(f'{texture}: not an sRGB texture (dxt.py makes the alpha the linear colour)')
+            options['options']['format'] = 'DXT5'
+            files[texture + '.dds'] = dxt.dxt1_to_dxt5(files[texture + '.dds'])
+            files[texture + '.options'] = bcw.dump(options)
+            made.append(f'{texture}.dds: DXT1 -> DXT5, its alpha its colour ({path[len("material_instances/"):]})')
+    return made
+
+
 def write_pack(out, files, stock):
-    """The same pack from the original donor assets or a cached v5."""
+    """The same pack from the original donor assets or a cached v6."""
+    textures = alpha_from_colour(files)
     config = bcw.loads(files[CONFIG])
     zone = config['data']['active']['damage_zone']
     zone.update(activated_sound=BURST, activated_sound_resource_id=258)  # sound collection
@@ -76,11 +108,11 @@ def write_pack(out, files, stock):
     pack = {
         'format_version': 1,
         'id': 'sponge',
-        'version': '6',
+        'version': '7',
         'target_build': '0.26g',
         'description': 'Keeper Sponge, contact only, with a positional gas burst',
         'operations': operations,
-        'notes': ['scripts/sponge/impact.py from sponge@5', BASE] + [
+        'notes': ['scripts/sponge/impact.py from sponge@6', BASE] + textures + [
             f'{path} {music.sha256(blob)}' for path, blob in sorted(assets.items())
         ],
     }
@@ -91,7 +123,7 @@ def write_pack(out, files, stock):
         target.write_bytes(blob)
     manifest = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (out / 'pack.json').write_bytes(manifest)
-    print(f'pack\tsponge@6\t{music.sha256(manifest)}\t{pack["description"]} (scripts/sponge/impact.py)')
+    print(f'pack\tsponge@7\t{music.sha256(manifest)}\t{pack["description"]} (scripts/sponge/impact.py)')
 
 
 def main():
@@ -101,11 +133,7 @@ def main():
     args = parser.parse_args()
     base = json.loads(music.read(args.base, 'pack.json', BASE))
     files = {op['path']: (args.base / 'files' / op['path']).read_bytes()
-             for op in base['operations'] if op['op'] == 'add_file'}
-    config = bcw.loads(files[CONFIG])
-    for key in ('safe_time', 'ttl_ms', 'explode_on_contact'):
-        del config['data'][key]
-    files[CONFIG] = bcw.dump(config)
+             for op in base['operations'] if op['op'] == 'add_file' and not op['path'].startswith('sounds/')}
     write_pack(args.out, files, args.stock)
 
 

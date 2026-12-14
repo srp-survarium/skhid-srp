@@ -3063,9 +3063,9 @@ fn cast_route() -> Route {
     gap_route(Leap::Gap(GapPress { lead: mapdata::PressLead::from_metres(0.6), walk: WalkPress::Cap, share: mapdata::Share::UNFLOWN, aim: PressAim::STRAIGHT, way: None }))
 }
 
-fn cast_motor(on: bool) -> Motor {
+fn cast_motor() -> Motor {
     let mut rng = Rng::new(3);
-    let mut motor = Motor::new(Feel { sway: 0.0, press_forecast: on, ..Feel::default() }, &mut rng);
+    let mut motor = Motor::new(Feel { sway: 0.0, ..Feel::default() }, &mut rng);
     motor.walking = true;
     motor
 }
@@ -3125,7 +3125,7 @@ fn cast_walk<F: Fn(&Estimate) -> bool>(motor: &mut Motor, route: &mut Route, stu
 /// flight a poll.
 #[test]
 fn a_forecast_press_is_made_on_the_middle_of_the_landing_ticks() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.71, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
@@ -3151,7 +3151,7 @@ fn after_press(motor: &mut Motor, route: &mut Route, stub: &mut Stub<impl Fn(&Es
 #[test]
 fn a_press_the_reckoning_has_down_off_the_landing_is_held_for_a_world() {
     const MOVE_OR_JUMP: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT | key::JUMP;
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
@@ -3177,7 +3177,7 @@ fn a_press_the_reckoning_has_down_off_the_landing_is_held_for_a_world() {
 /// before (the press is judged not up at its time).
 #[test]
 fn a_world_that_shows_the_press_down_ends_its_hold() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
@@ -3197,7 +3197,7 @@ fn a_world_that_shows_the_press_down_ends_its_hold() {
 /// end in a press from rest in them or the link failing).
 #[test]
 fn late_flights_never_press_off_the_landing_ticks() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     stub.busy = |tick| tick % 2 == 1;
@@ -3212,7 +3212,7 @@ fn late_flights_never_press_off_the_landing_ticks() {
 /// steps, and presses from the rest (step 0: it and step 1 land).
 #[test]
 fn a_forecast_with_no_landing_tick_stops_and_presses_from_its_rest() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
     let mut stub = Stub::new(-4.4, 3.71, slow);
@@ -3230,7 +3230,7 @@ fn a_forecast_with_no_landing_tick_stops_and_presses_from_its_rest() {
 fn a_creeping_rest_is_asked_from_the_end_of_its_hold() {
     let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
     let run = |creep: f32| {
-        let mut motor = cast_motor(true);
+        let mut motor = cast_motor();
         let mut route = cast_route();
         let mut stub = Stub::new(-4.4, 3.71, slow);
         stub.creep = creep;
@@ -3288,7 +3288,7 @@ fn stand_route() -> Route {
 /// no run of three). Before, the first rest's ask spent the try, each try alike, and the link failed.
 #[test]
 fn a_first_rest_with_no_press_is_tapped_onto_the_take_off_and_pressed_from_a_stand() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = stand_route();
     let mut stub = Stub::new(-4.4, 3.5, on_the_take_off);
     stub.back = true;
@@ -3306,7 +3306,7 @@ fn a_first_rest_with_no_press_is_tapped_onto_the_take_off_and_pressed_from_a_sta
 /// flew `SSSSSS`) taps back onto the take-off rest and presses from a stand.
 #[test]
 fn a_first_rest_past_the_take_off_is_tapped_back_onto_it() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = stand_route();
     let mut stub = Stub::new(0.12, 0.0, on_the_take_off);
     stub.back = true;
@@ -3322,7 +3322,7 @@ fn a_first_rest_past_the_take_off_is_tapped_back_onto_it() {
 /// where the forecast had refused).
 #[test]
 fn a_link_flown_at_the_cap_is_not_tapped_onto_its_take_off() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, on_the_take_off);
     stub.back = true;
@@ -3339,7 +3339,7 @@ fn a_link_flown_at_the_cap_is_not_tapped_onto_its_take_off() {
 #[test]
 fn a_first_rest_that_presses_is_not_moved() {
     let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.71, slow);
     let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 80);
@@ -3361,7 +3361,7 @@ fn rising_cast_route() -> Route {
 #[test]
 fn a_rise_over_the_standing_jump_is_walked_in_and_pressed_at_a_sprint() {
     let fast = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) > 4.0 && (-2.0..=-1.0).contains(&at.feet.x);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = rising_cast_route();
     let mut stub = Stub::new(-6.0, 3.5, fast);
     stub.sprints = true;
@@ -3372,7 +3372,7 @@ fn a_rise_over_the_standing_jump_is_walked_in_and_pressed_at_a_sprint() {
     let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
     assert!(line.contains("press forecast: try 1 pressed sprinting at plan tick"), "{line}");
     // The sprint refused (the bar): no sprint pass, the walk-in at the cap (no press: only a sprint lands here).
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = rising_cast_route();
     let mut stub = Stub::new(-6.0, 3.5, fast);
     stub.sprints = true;
@@ -3386,7 +3386,7 @@ fn a_rise_over_the_standing_jump_is_walked_in_and_pressed_at_a_sprint() {
 #[test]
 fn a_sprint_walk_in_with_no_run_falls_back_to_the_rest_and_is_learned() {
     let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = rising_cast_route();
     let mut stub = Stub::new(-6.0, 3.71, slow);
     stub.sprints = true;
@@ -3406,7 +3406,7 @@ fn a_walk_in_with_no_run_is_skipped_on_the_next_crossing() {
     let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
     let mut stub = Stub::new(-4.4, 3.71, slow);
     let mut route = cast_route();
-    let (pressed, ends) = cast_walk(&mut cast_motor(true), &mut route, &mut stub, 80, None);
+    let (pressed, ends) = cast_walk(&mut cast_motor(), &mut route, &mut stub, 80, None);
     assert!(pressed.is_some(), "{ends:?}");
     let (take_off, landing) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, -1.7, 0.0));
     assert_eq!(stub.learned.get(take_off, landing, 3.71).walk_in, WalkIn::NoRun);
@@ -3414,7 +3414,7 @@ fn a_walk_in_with_no_run_is_skipped_on_the_next_crossing() {
     let learned = std::mem::take(&mut stub.learned);
     let mut stub = Stub::new(-4.4, 3.71, slow);
     stub.learned = learned;
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 80, None);
     assert!(pressed.is_some(), "{ends:?}");
@@ -3427,7 +3427,7 @@ fn a_walk_in_with_no_run_is_skipped_on_the_next_crossing() {
 /// [`JUMP_TRIES`] the link fails, no press made.
 #[test]
 fn a_forecast_that_never_lands_spends_its_tries_and_the_link_fails() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
     let spent = press_casts::get(press_casts::Slot::SpentNoPress) + press_casts::get(press_casts::Slot::SpentRestAgain) + press_casts::get(press_casts::Slot::SpentDeadline);
@@ -3442,7 +3442,7 @@ fn a_forecast_that_never_lands_spends_its_tries_and_the_link_fails() {
 /// still pressed in the landing ticks.
 #[test]
 fn a_pushed_body_is_planned_again() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.71, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let moved = press_casts::get(press_casts::Slot::Moved);
@@ -3459,7 +3459,7 @@ fn a_pushed_body_is_planned_again() {
 /// ticks on its first try.
 #[test]
 fn a_body_pushed_back_out_of_the_lock_spends_no_try_by_the_deadline() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let mut pushes = 0;
@@ -3488,17 +3488,6 @@ fn a_body_pushed_back_out_of_the_lock_spends_no_try_by_the_deadline() {
     // Try 1: no try was spent while the body was held back; the pushes' restarts are in its line.
     let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
     assert!(line.contains("try 1 pressed") && line.contains("deadline restarted: off the lock"), "{line}");
-}
-
-/// [press forecast] With the switch off no forecast is asked: the press is the motor's own as before.
-#[test]
-fn with_the_switch_off_no_forecast_is_asked() {
-    let mut motor = cast_motor(false);
-    let mut route = cast_route();
-    let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| true);
-    let _ = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
-    assert_eq!((stub.chains, stub.flights), (0, 0));
-    assert_eq!(motor.take_cast_line(), None);
 }
 
 #[test]
@@ -3593,7 +3582,7 @@ fn stay_flying_and_settling_time_out_instead_of_hanging_forever() {
 /// and locked plan does not wipe `self.cast`, does not turn off the locked chain, and presses cleanly on try 1.
 #[test]
 fn walk_aiming_with_preserves_press_forecast_across_hip_glances() {
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
     let mut pressed = None;
@@ -3786,7 +3775,7 @@ fn press_token_starvation_pauses_deadline_with_bounded_grace() {
 
     // Starved for 50 ticks (2.5 s > PLAN_DEADLINE_S = 2.0 s), then token becomes available:
     // must NOT hit CastWhy::Deadline and must press cleanly on try 1.
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-0.8, 0.0, slow);
     stub.busy = |tick| tick < 50;
@@ -3801,7 +3790,7 @@ fn press_token_starvation_pauses_deadline_with_bounded_grace() {
 
     // Prolonged starvation past PLAN_DEADLINE_S + MAX_STARVE_GRACE_TICKS (> 4.0 s):
     // must NOT spend at 2.5 s, and MUST spend cleanly with CastWhy::Deadline shortly after 4.0 s.
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut route = cast_route();
     let mut stub = Stub::new(-0.8, 0.0, slow);
     stub.busy = |_| true;
@@ -3865,7 +3854,7 @@ fn wide_gap_pass_selects_sprint_and_falls_back_on_refusal_or_learned_no_run() {
     let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
     let mut route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(3.0, 0.69, Some(leap)), p(6.0, 0.69, None)]);
     let fast = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) > 4.0 && (-2.0..=-1.0).contains(&at.feet.x);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut stub = Stub::new(-6.0, 3.5, fast);
     stub.sprints = true;
     let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 80, None);
@@ -3894,7 +3883,7 @@ fn wide_gap_on_short_balcony_uses_stored_sprint_zone() {
     // Short balcony (x >= -3.2): blocks full 3.70 m run-up, clears stored sprint run-up (2.10-2.60 m).
     for (label, target) in [("wide gap", p(3.0, 0.0, Some(leap))), ("rising jump", p(1.0, 1.15, Some(leap)))] {
         let mut route = Route::new(vec![p(-3.2, 0.0, None), p(0.0, 0.0, None), target, p(6.0, target.at.y, None)]);
-        let mut motor = cast_motor(true);
+        let mut motor = cast_motor();
         let mut stub = Stub::new(-3.1, 3.5, fast);
         stub.sprints = true;
         let mut pressed = None;
@@ -3920,7 +3909,7 @@ fn wide_gap_on_short_balcony_uses_stored_sprint_zone() {
 
     // Balcony too short even for the stored sprint run-up (x >= -1.8 < 2.10 m): falls back to Walk (no sprint press).
     let mut route = Route::new(vec![p(-1.8, 0.0, None), p(0.0, 0.0, None), p(3.0, 0.0, Some(leap)), p(6.0, 0.0, None)]);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut stub = Stub::new(-1.7, 3.5, fast);
     stub.sprints = true;
     let mut pressed_short = None;
@@ -3957,7 +3946,7 @@ fn impossible_rise_exhausts_on_try_1_and_creeping_zero_exhausts_after_try_2() {
 
     // Reachable rim rise (2.05 m <= IMPOSSIBLE_RISE_M): must NOT exhaust on try 1.
     let mut rim_route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 2.05, Some(leap)), p(4.0, 2.05, None)]);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
     let (_, ends, lines) = cast_walk_lines(&mut motor, &mut rim_route, &mut stub, 400);
     assert!(matches!(ends.first(), Some(Walked::JumpFailed(_))), "expected JumpFailed: {ends:?}");
@@ -3965,7 +3954,7 @@ fn impossible_rise_exhausts_on_try_1_and_creeping_zero_exhausts_after_try_2() {
 
     // Impossible rise (2.40 m > IMPOSSIBLE_RISE_M): fails immediately after 1 spent try.
     let mut high_route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 2.40, Some(leap)), p(4.0, 2.40, None)]);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
     let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut high_route, &mut stub, 200);
     assert_eq!(pressed, None);
@@ -3974,7 +3963,7 @@ fn impossible_rise_exhausts_on_try_1_and_creeping_zero_exhausts_after_try_2() {
 
     // Creeping floor on normal rise (0.50 m <= IMPOSSIBLE_RISE_M) with longest == 0: fails after 2 spent tries.
     let mut creep_route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 0.50, Some(leap)), p(4.0, 0.50, None)]);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
     stub.creep = -0.0037;
     let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut creep_route, &mut stub, 400);
@@ -4001,7 +3990,7 @@ fn world_fix_during_asking_and_sizing_resets_cleanly_without_creeping_or_stored_
     });
     let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
     let mut route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 0.5, Some(leap)), p(4.0, 0.5, None)]);
-    let mut motor = cast_motor(true);
+    let mut motor = cast_motor();
     // Walk-in fails (no landing tick), so body comes to rest and enters Asking.
     let mut stub = Stub::new(-0.8, 0.0, |_: &Estimate| false);
     let mut seen_at = 1_000u32;

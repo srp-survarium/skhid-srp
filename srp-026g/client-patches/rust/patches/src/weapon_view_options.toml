@@ -36,17 +36,15 @@ site = "weapon_view.world_tick"
 handler = "on_world_tick"
 order = 1
 
+# The pack's first-person clips never enter a pair: the simulation's pairs,
+# the registry's entries, ids and trees are those of the body clips.
 [[hook]]
-site = "animations.new_interval"
-handler = "on_new_interval"
+site = "animations.pair"
+handler = "on_pair"
 
 [[hook]]
-site = "animations.sprint_end"
-handler = "on_sprint_end"
-
-[[hook]]
-site = "animations.player_clip"
-handler = "on_clip"
+site = "animations.registry_entry"
+handler = "on_registry_entry"
 
 [[hook]]
 site = "animations.own_view"

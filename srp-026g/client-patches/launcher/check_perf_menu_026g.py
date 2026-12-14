@@ -78,7 +78,7 @@ def main():
     original = Path(sys.argv[1]).read_bytes()
     code = L.code()
     patched, _ = L.build(original, code)
-    C.use_documents(C.DOCUMENTS_FOLDERS[0])
+    C.use_game(C.GAME_FOLDERS[0])
     for delta in (0, 0x100000):
         print(f'base+{delta:#x}: {check(bytes(patched), delta)} Measure performance cases pass')
     print('ALL MEASURE PERFORMANCE CASES PASSED')

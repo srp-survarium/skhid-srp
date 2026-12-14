@@ -113,8 +113,9 @@ impl Sensed {
     }
 }
 
-/// initialize_match is making the match's markers anew (`player_icons.enemy_ids`, before them):
-/// every grenade marker is a frag's again.
+/// initialize_match is about to make the six grenade markers (`grenade_icons.markers_made`), each a
+/// frag's. The one place they are made: the players' lists made again in a match (the late join's
+/// rebuild_lists) run initialize_match's lists and leave before it, the markers as they were.
 pub fn markers_made(thread: &Thread) {
     TOLD.set(thread, Told::MADE);
 }
