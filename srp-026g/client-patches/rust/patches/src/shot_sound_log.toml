@@ -1,0 +1,25 @@
+# Patch 393: the shot sound log, SKHID_SHOT_SOUND_LOG=on (docs/notes/shot-sound-log.md): a line
+# for each shot sound the weapon's queue plays, each weapon sound it drops, and the sounds a
+# dying player's weapon still had waiting. It only reads. Off, each site tests a byte.
+name = "shot_sound_log"
+patch = 393
+
+# play_sound_callback's entry: a sound the queue dropped (play 0)
+[[hook]]
+gate = "Log"
+site = "weapon_sound.callback"
+handler = "on_callback"
+
+# play_sound_callback with its new proxy (after Sharp Ears' handler, order 2)
+[[hook]]
+gate = "Log"
+site = "weapon_sound.made"
+handler = "on_made"
+order = 3
+
+# weapon::on_player_death, before patch 391 ends the queue (1)
+[[hook]]
+gate = "Log"
+site = "weapon.holder_death"
+handler = "on_holder_death"
+order = 0
