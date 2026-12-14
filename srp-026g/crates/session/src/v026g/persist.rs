@@ -24,6 +24,7 @@ use crate::LockExt;
 use crate::persist::{DB_FILE, DB_VAR, PersistError, Scratch, connect};
 
 mod admin_actions;
+mod animation_sets;
 mod balance;
 mod clans;
 mod comments;
@@ -204,6 +205,8 @@ const MIGRATIONS: &[&str] = &[
     // 35: offline mode: the real server's cutoffs, srp_offline's journal and
     // logins (`offline`).
     offline::MIGRATION,
+    // 36: the animation set an account chose (`animation_sets`).
+    animation_sets::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -755,6 +758,7 @@ impl GameRepository for SqliteGameRepository {
                         presets: [const { None }; super::presets::PRESETS],
                         active_preset: super::presets::FIRST_PRESET,
                         face: Default::default(),
+                        animations: Default::default(),
                         item_names: Default::default(),
                         loadout_names: Default::default(),
                         offline_cutoff: None,
@@ -777,6 +781,7 @@ impl GameRepository for SqliteGameRepository {
             account.presets = presets::load(&transaction, account_id)?;
             account.active_preset = presets::load_active(&transaction, account_id)?;
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
+            account.animations = animation_sets::load(&transaction, account_id)?;
             account.skill_builds = skill_builds::load(&transaction, account_id)?;
             account.item_names = item_names::load(&transaction, account_id)?;
             account.loadout_names = item_names::load_loadouts(&transaction, account_id)?;
@@ -1063,6 +1068,7 @@ fn write_account(
     presets::save(transaction, account_id, &account.presets)?;
     presets::save_active(transaction, account_id, account.active_preset)?;
     faces::save(transaction, account_id, account.face)?;
+    animation_sets::save(transaction, account_id, account.animations)?;
     skill_builds::save(transaction, account_id, &account.skill_builds)?;
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;

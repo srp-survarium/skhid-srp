@@ -642,6 +642,7 @@ mod tests {
             squad: 0,
             face: crate::v026g::faces::Face::DEFAULT,
             notice: static_info::Notice::Skipped,
+            animations: srp_modifier_kinds::AnimationSet::V026,
         }
     }
 

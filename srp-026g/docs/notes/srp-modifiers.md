@@ -43,8 +43,9 @@ bonus names kinds by it); its content a modification row with its path and the k
 configs that can carry it.
 
 A whole armour set's bonus may name srp's modifiers too (`set-bonuses.md`): srp decides the kit wears
-the set whole and packs the lines into the kit's block's modifier 37 (`SetLines`); the getter below
-adds them to the items' sum (`with_set`).
+the set whole and packs the lines into the kit's block's modifier 37 (`SetLines`), beside the
+player's animation set (`KitSrp`, `weapon-handling-021.md`); the getter below adds the lines to the
+items' sum (`with_set`).
 
 ## The owner and its rule
 

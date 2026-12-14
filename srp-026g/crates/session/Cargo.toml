@@ -11,6 +11,8 @@ workspace = true
 ban-reason = { workspace = true }
 survarium = { workspace = true }
 quick-order = { path = "../quick-order" }
+# An account's animation set (`v026g::account::Account::animations`).
+srp-modifier-kinds = { path = "../srp-modifier-kinds" }
 argon2 = { workspace = true }
 log = { workspace = true }
 password-hash = { workspace = true }

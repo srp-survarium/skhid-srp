@@ -38,6 +38,7 @@
 
 use std::fmt;
 
+pub mod animation_sets;
 pub mod client_model;
 pub mod client_rules;
 pub mod faces;

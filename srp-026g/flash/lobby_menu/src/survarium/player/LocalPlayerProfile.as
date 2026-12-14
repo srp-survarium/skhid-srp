@@ -27,6 +27,7 @@ package survarium.player
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.motion.Tween;
    import survarium.Util;
+   import survarium.animations.AnimationSetBox;
    import survarium.controls.Message;
    import survarium.controls.Transient;
    import survarium.controls.PlayerProfileBase;
@@ -974,6 +975,8 @@ package survarium.player
          // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
          if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
          _setBonus.show(ArmourSet.whole(this.wornDicts()));
+         // Right of the boots, in their row: the account's animation set (weapon-handling-021.md).
+         AnimationSetBox.shared().attach(this,profileItems.slotFoot);
       }
       
       // The dictionary ids of what the kit wears, slot by slot as the kit lists them.

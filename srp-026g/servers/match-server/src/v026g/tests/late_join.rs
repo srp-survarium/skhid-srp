@@ -189,6 +189,39 @@ fn a_newcomers_face_reaches_the_games_in_with_its_proposal_and_its_own_with_the_
     bench.assert_no_faults();
 }
 
+/// A newcomer whose account plays 0.21d's animation set (`weapon-handling-021.md`).
+fn of_021(place: usize) -> MatchPlayer {
+    let mut player = player(place);
+    player.profile.animations = srp_modifier_kinds::AnimationSet::V021;
+    player
+}
+
+/// A newcomer's animation set: in the proposal the games in get and in its own options, in each
+/// of its kits' modifier 37; and in the options its game is given again when it comes back.
+#[test]
+fn a_newcomers_animation_set_reaches_every_game_and_its_own_again_when_it_comes_back() {
+    use srp_modifier_kinds::AnimationSet;
+    let mut bench = running();
+    let place = reserve_as(&mut bench, of_021);
+    bench.clients[place].connect();
+    assert!(bench.until(1_000, |b| b.clients[place].model.options.is_some()));
+    let options = bench.clients[place].model.options.clone().unwrap();
+    assert_eq!(options.players[place].animations, AnimationSet::V021);
+    assert_eq!(options.players[0].animations, AnimationSet::V026);
+    bench.clients[place].ready();
+    assert!(bench.until(1_000, |b| !b.clients[1].prepares.is_empty()));
+    assert_eq!(bench.clients[1].prepares[0].profile.animations, AnimationSet::V021);
+    assert!(bench.until(8_000, |b| b.stages() == "LLL"));
+    // Its game starts anew and comes back to its place from another address: the options again,
+    // its set in them.
+    bench.clients[place] = Client::growing(session_of(place), place + 1, MAP_BATTERIES);
+    bench.addrs[place] = super::direct_peer(42_000 + place as u16);
+    bench.join(place);
+    let again = bench.clients[place].model.options.clone().unwrap();
+    assert_eq!(again.players[place].animations, AnimationSet::V021);
+    bench.assert_no_faults();
+}
+
 #[test]
 fn a_roster_grows_across_both_mask_boundaries_and_stops_at_twenty() {
     let mut bench = running();

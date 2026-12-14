@@ -107,6 +107,7 @@ package
    import survarium.lobbypick.LobbyWindow;
    import survarium.rooms.CardWindow;
    import survarium.face.FaceChoice;
+   import survarium.animations.AnimationSetBox;
    import survarium.face.FaceWindow;
    import survarium.controls.QuestWindow;
    import survarium.controls.SrvContextMenu;
@@ -2956,6 +2957,8 @@ package
          {
             this.inventory_list.signedIn(value);
          }
+         // The account's animation set (weapon-handling-021.md), asked for.
+         AnimationSetBox.shared().signedIn();
       }
       
       // The server's silver: shown with the buys and sales not yet answered (lobby-prediction.md).

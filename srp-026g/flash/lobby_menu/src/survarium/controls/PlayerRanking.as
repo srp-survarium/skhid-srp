@@ -18,6 +18,7 @@ package survarium.controls
    import survarium.char.PlayerSkills;
    import survarium.data.LocalizationData;
    import survarium.face.FaceChoice;
+   import survarium.animations.AnimationSetBox;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.player.LocalPlayerProfile;
    import survarium.rooms.RoomsWindow;
@@ -201,6 +202,11 @@ package survarium.controls
          }
          // The account's face (face-choice.md): srp's answer to the Face button's asks.
          if(FaceChoice.take(players))
+         {
+            return;
+         }
+         // The account's animation set (weapon-handling-021.md): the kit panel's box.
+         if(AnimationSetBox.take(players))
          {
             return;
          }

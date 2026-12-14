@@ -1,8 +1,9 @@
 //! srp's own player modifiers beside the game's 68 (`docs/notes/srp-modifiers.md`): their kinds,
-//! each a key of an item config's `parameters` that exe patch 229 reads from the worn items, and a
-//! whole armour set's lines of them ([`SetLines`], `docs/notes/set-bonuses.md`), which srp packs
-//! into the kit's modifier [`SET_MODIFIER`] and patch 229 adds to the items'. One definition for
-//! the exe's arena and srp's servers. Pure Rust, no game bindings.
+//! each a key of an item config's `parameters` that exe patch 229 reads from the worn items, and
+//! what srp packs into the kit's modifier [`SET_MODIFIER`] ([`KitSrp`]): a whole armour set's lines
+//! of them ([`SetLines`], `docs/notes/set-bonuses.md`), which patch 229 adds to the items', and the
+//! player's [`AnimationSet`] (`docs/notes/weapon-handling-021.md`). One definition for the exe's
+//! arena and srp's servers. Pure Rust, no game bindings.
 #![cfg_attr(not(test), no_std)]
 
 use core::ffi::CStr;
@@ -81,7 +82,7 @@ impl SrpModifier {
 }
 
 /// Kit modifier 37, `use_artefact`: no code of the exe reads it and no config sets it
-/// (`stamina_and_modifiers.md`, "Not read"). srp puts a whole armour set's [`SetLines`] there.
+/// (`stamina_and_modifiers.md`, "Not read"). srp puts its [`KitSrp`] there.
 pub const SET_MODIFIER: usize = 37;
 
 /// A line's value is a whole number of steps: half a percent.
@@ -204,6 +205,67 @@ impl SetLines {
     }
 }
 
+/// The clips a player's body plays in a match, chosen in the lobby with his account
+/// (`docs/notes/weapon-handling-021.md`): 0.26g's own, or Survarium 0.21d's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AnimationSet {
+    #[default]
+    V026,
+    V021,
+}
+
+impl AnimationSet {
+    pub const ALL: [AnimationSet; 2] = [AnimationSet::V026, AnimationSet::V021];
+
+    /// Its number on the lobby's wire and in the account's row.
+    pub const fn code(self) -> u8 {
+        match self {
+            AnimationSet::V026 => 0,
+            AnimationSet::V021 => 1,
+        }
+    }
+
+    pub fn of_code(code: u8) -> Option<AnimationSet> {
+        Self::ALL.into_iter().find(|set| set.code() == code)
+    }
+
+    /// A kit's modifier [`SET_MODIFIER`] for a player of this set, `lines` what it holds of the
+    /// kit's whole set ([`SetLines::modifier`]): [`KitSrp::modifier`].
+    pub fn carrying(self, lines: f32) -> f32 {
+        match self {
+            AnimationSet::V026 => lines,
+            AnimationSet::V021 => -1.0 - lines,
+        }
+    }
+}
+
+/// What srp packs into a kit's modifier [`SET_MODIFIER`]: the kit's whole armour set's lines, and
+/// its player's animation set, the same in each of the player's kits. A [`AnimationSet::V026`]
+/// player's is the lines' value itself (0 or up, as before the animation sets), a
+/// [`AnimationSet::V021`] player's -1 less it: every value an exact integer of an `f32`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KitSrp {
+    pub lines: SetLines,
+    pub animations: AnimationSet,
+}
+
+impl KitSrp {
+    /// The modifier's value that holds it.
+    pub fn modifier(self) -> f32 {
+        self.animations.carrying(self.lines.modifier())
+    }
+
+    /// What the kit's modifier `modifier` holds.
+    pub fn parse(modifier: f32) -> Result<KitSrp, Malformed> {
+        let (animations, lines) = if modifier < 0.0 {
+            (AnimationSet::V021, -1.0 - modifier)
+        } else {
+            (AnimationSet::V026, modifier)
+        };
+        Ok(KitSrp { lines: SetLines::parse(lines)?, animations })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,5 +321,38 @@ mod tests {
         for modifier in [0.5, -266.0, 16_777_216.0, f32::NAN, (10 << 8) as f32, 20.0, (266 << 12) as f32] {
             assert_eq!(SetLines::parse(modifier), Err(Malformed), "{modifier}");
         }
+    }
+
+    #[test]
+    fn a_kit_carries_its_players_animation_set_beside_its_lines() {
+        let crouch = SetLine::new(SrpModifier::CrouchSpeed, 0.05).unwrap();
+        let quiet = SetLine::new(SrpModifier::QuietSteps, 0.1).unwrap();
+        let most = SetLine::new(SrpModifier::ArtefactRestore, 0.635).unwrap();
+        // A 0.26 player's is the lines' alone: what every kit carried before the animation sets.
+        for lines in [SetLines::Empty, SetLines::One(crouch), SetLines::Two(crouch, quiet)] {
+            assert_eq!(KitSrp { lines, animations: AnimationSet::V026 }.modifier(), lines.modifier());
+        }
+        assert_eq!(KitSrp { lines: SetLines::Empty, animations: AnimationSet::V021 }.modifier(), -1.0);
+        assert_eq!(KitSrp { lines: SetLines::One(crouch), animations: AnimationSet::V021 }.modifier(), -267.0);
+        for lines in [SetLines::Empty, SetLines::One(crouch), SetLines::Two(most, most)] {
+            for animations in AnimationSet::ALL {
+                let kit = KitSrp { lines, animations };
+                assert_eq!(KitSrp::parse(kit.modifier()), Ok(kit));
+            }
+        }
+        // A fraction, a code past the kinds and past 24 bits behind the sign, no number.
+        for modifier in [-0.5, -1.5, -2561.0, -16_777_217.0, f32::NEG_INFINITY, f32::NAN] {
+            assert_eq!(KitSrp::parse(modifier), Err(Malformed), "{modifier}");
+        }
+        assert_eq!(KitSrp::parse(-0.0), Ok(KitSrp::default()));
+    }
+
+    #[test]
+    fn an_animation_set_is_its_code() {
+        for set in AnimationSet::ALL {
+            assert_eq!(AnimationSet::of_code(set.code()), Some(set));
+        }
+        assert_eq!(AnimationSet::of_code(2), None);
+        assert_eq!(AnimationSet::default(), AnimationSet::V026);
     }
 }

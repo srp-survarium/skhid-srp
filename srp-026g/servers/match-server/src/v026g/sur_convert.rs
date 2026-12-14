@@ -285,6 +285,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         squad: 0,
         face: survarium::v026g::faces::Face::DEFAULT,
         notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
+        animations: srp_modifier_kinds::AnimationSet::V026,
     };
     // Even an empty Arms Race replay needs a ladder and the corresponding
     // profile. A fixed seed keeps repeated captures of this map identical.
@@ -1659,6 +1660,7 @@ mod tests {
             squad: 0,
             face: survarium::v026g::faces::Face::DEFAULT,
             notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
+            animations: srp_modifier_kinds::AnimationSet::V026,
         }
     }
 

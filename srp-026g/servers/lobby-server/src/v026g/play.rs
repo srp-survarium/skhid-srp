@@ -442,6 +442,7 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
         squad,
         face: account.face,
         notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
+        animations: account.animations,
     }
 }
 

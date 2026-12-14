@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
+st_srp_animations_021	0.21-es animációk
+st_srp_animations_021_hint	Tested minden meccsen úgy mozog, mint a Survarium 0.21-ben: így látják a többiek, és ott találják el a lövések. A következő meccstől.
 st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ A TAA csökkenti a vezetékek és a fű vibrálását. Az FXAA gyorsabb.\n- A TAA a mozgást, az FXAA a finom mintákat moshatja el.
 st_srp_ao_quality_hint	Sötétíti a sarkokat és a tárgyak érintkezési pontjait.\n+ A HDAO csökkenti a vibrálást. Az SSDO a közvetlen fényt is kezeli.\n- Az SSDO terheli legjobban a videokártyát.
 st_srp_armor_zone_arms	Karok

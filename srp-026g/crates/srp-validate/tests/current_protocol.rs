@@ -31,6 +31,7 @@ fn options(blackout: bool) -> info::MatchOptions {
             squad: 0,
             face: survarium::v026g::faces::Face::DEFAULT,
             notice: info::Notice::Skipped,
+            animations: srp_modifier_kinds::AnimationSet::V026,
         }],
         // Blackout is its maps' mode (#1243): the options carry its SRPX entry.
         map: if blackout {
@@ -206,6 +207,38 @@ fn the_faces_entry_is_a_face_a_place_of_the_roster() {
             assert!(messages::options(&bad, &data).is_err(), "{suffix:?}");
             assert!(info::parse_options(&bad, data.0).is_err(), "{suffix:?}");
         }
+    }
+}
+
+/// A player's animation set (`weapon-handling-021.md`): in each of his kits' modifier 37 beside
+/// the kit's whole set's lines (`KitSrp`), as the server writes it. The clients' check refuses a
+/// modifier 37 that is none of srp's and a place whose kits carry two sets.
+#[test]
+fn a_places_kits_carry_one_animation_set_in_modifier_37() {
+    use srp_modifier_kinds::{AnimationSet, SET_MODIFIER};
+    let data = Data(Dictionary::shared());
+    let mut options = options(false);
+    let mut bob = options.players[0].clone();
+    bob.name = "bob".into();
+    bob.team = 1;
+    bob.animations = AnimationSet::V021;
+    bob.kits.push(info::MatchKit::empty(2, ""));
+    options.players.push(bob);
+    let bytes = info::options_bytes(&options, data.0).unwrap();
+    assert_eq!(messages::options(&bytes, &data), Ok(2));
+    assert_eq!(info::parse_options(&bytes, data.0).unwrap(), options);
+    // As written in-memory, each kit holds its lines alone: put a 0.21 kit beside a 0.26 one, or
+    // a value no packing, and the 0.26 writer sends it as it is.
+    for (value, reason) in [
+        (AnimationSet::V021.carrying(0.0), "two sets"),
+        (0.5, "no packing"),
+    ] {
+        let mut bad = options.clone();
+        bad.players[1].animations = AnimationSet::V026;
+        bad.players[1].kits[1].modifiers[SET_MODIFIER] = value;
+        let bytes = info::options_bytes(&bad, data.0).unwrap();
+        assert!(messages::options(&bytes, &data).is_err(), "{reason}");
+        assert!(info::parse_options(&bytes, data.0).is_err(), "{reason}");
     }
 }
 

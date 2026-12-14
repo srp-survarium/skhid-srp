@@ -44,6 +44,7 @@ use srp_validate::world::{AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAP
 use super::snapshot::event;
 use super::{MAX_PLAYERS, ServerMessage};
 use quick_order::{Index, Order};
+use srp_modifier_kinds::{AnimationSet, KitSrp, SET_MODIFIER};
 
 /// A profile holds 3 kits.
 pub const MAX_KITS: usize = 3;
@@ -393,6 +394,10 @@ pub struct MatchProfile {
     /// ([`maps::GameMode::notice`]) and only there; not a part of the
     /// profile on the wire.
     pub notice: Notice,
+    /// The clips its body plays (`weapon-handling-021.md`), its account's
+    /// choice: on the wire in each kit's modifier [`SET_MODIFIER`] beside the
+    /// kit's whole set's lines ([`KitSrp`]), which the kits here hold alone.
+    pub animations: AnimationSet,
 }
 
 /// A place's mode notice ([`MatchProfile::notice`]): the lobby's word, by
@@ -508,6 +513,7 @@ impl MatchProfile {
             squad: 0,
             face: Face::DEFAULT,
             notice: Notice::Skipped,
+            animations: AnimationSet::V026,
         }
     }
 
@@ -836,6 +842,10 @@ pub enum StaticInfoError {
     Trailing(usize),
     /// Reading: srp's block after the options is not one the patches read.
     SrpBlock,
+    /// Reading: a kit's modifier [`SET_MODIFIER`] is no [`KitSrp`].
+    SrpModifier { player: usize, kit: usize },
+    /// Reading: a player's kits carry different animation sets.
+    AnimationSets { player: usize },
     /// Reading: the stream is not stored LZMA2 chunks.
     Lzma2,
     /// Reading: the local index is not below N.
@@ -877,6 +887,12 @@ impl std::fmt::Display for StaticInfoError {
             Self::Truncated => write!(f, "the options end early"),
             Self::Trailing(len) => write!(f, "{len} bytes after the options"),
             Self::SrpBlock => write!(f, "srp's block after the options is not one the patches read"),
+            Self::SrpModifier { player, kit } => {
+                write!(f, "player {player}: kit {kit}'s modifier 37 is none of srp's")
+            }
+            Self::AnimationSets { player } => {
+                write!(f, "player {player}: kits of different animation sets")
+            }
             Self::Lzma2 => write!(f, "not a stored LZMA2 stream"),
             Self::LocalIndex { index, roster } => {
                 write!(f, "local index {index} in a roster of {roster}")
@@ -1037,7 +1053,9 @@ fn write_profile(profile: &MatchProfile, dictionary: &Dictionary, out: &mut Vec<
             out.extend(index.to_le_bytes());
             out.extend(count.to_le_bytes());
         }
-        write_modifier_block(&kit.modifiers, out);
+        let mut modifiers = kit.modifiers;
+        modifiers[SET_MODIFIER] = profile.animations.carrying(modifiers[SET_MODIFIER]);
+        write_modifier_block(&modifiers, out);
     }
     for item in &profile.items {
         write_item(item, dictionary, out);
@@ -1322,6 +1340,7 @@ fn read_profile(
         }
         kits.push(kit);
     }
+    let animations = kit_animations(player, &mut kits)?;
     let items = (0..item_count)
         .map(|_| read_item(reader, player, dictionary))
         .collect::<Result<Vec<_>, _>>()?;
@@ -1335,7 +1354,23 @@ fn read_profile(
         squad: 0,
         face: Face::DEFAULT,
         notice: Notice::Skipped,
+        animations,
     })
+}
+
+/// The animation set `player`'s kits carry in their modifier [`SET_MODIFIER`], each left with its
+/// whole set's lines alone: one set for all of them ([`AnimationSet::V026`] with no kit).
+fn kit_animations(player: usize, kits: &mut [MatchKit]) -> Result<AnimationSet, StaticInfoError> {
+    let mut carried = None;
+    for (at, kit) in kits.iter_mut().enumerate() {
+        let srp = KitSrp::parse(kit.modifiers[SET_MODIFIER])
+            .map_err(|_| StaticInfoError::SrpModifier { player, kit: at })?;
+        kit.modifiers[SET_MODIFIER] = srp.lines.modifier();
+        if *carried.get_or_insert(srp.animations) != srp.animations {
+            return Err(StaticInfoError::AnimationSets { player });
+        }
+    }
+    Ok(carried.unwrap_or_default())
 }
 
 /// Reads options the way the client does (`match_options::deserialize`
@@ -1701,6 +1736,7 @@ mod tests {
             squad: 0,
             face: Face::DEFAULT,
             notice: Notice::Skipped,
+            animations: AnimationSet::V026,
         }
     }
 
@@ -2110,6 +2146,45 @@ mod tests {
         assert_eq!(block, expected);
     }
 
+    /// A player's animation set (`weapon-handling-021.md`): in each of his kits' modifier 37 beside
+    /// the kit's whole set's lines, read back into the profile, the kits left with their lines; a
+    /// 0.26 player's bytes are those of before the sets.
+    #[test]
+    fn every_kit_carries_its_players_animation_set_in_modifier_37() {
+        use srp_modifier_kinds::{SetLine, SetLines, SrpModifier};
+        let crouch = SetLines::One(SetLine::new(SrpModifier::CrouchSpeed, 0.05).unwrap()).modifier();
+        let mut bob = MatchProfile { name: "bob".into(), ..alice() };
+        bob.kits.push(MatchKit::empty(2, ""));
+        bob.kits[1].modifiers[SET_MODIFIER] = crouch;
+        let mut before = Vec::new();
+        write_profile(&alice(), dictionary(), &mut before);
+        assert_eq!(before, alice_bytes());
+        let v021 = MatchProfile { animations: AnimationSet::V021, ..bob.clone() };
+        let mut out = Vec::new();
+        write_profile(&v021, dictionary(), &mut out);
+        // The first kit's block (after 12 bytes of bob and 17 of the kit): bit 37 only, -1.
+        let mut block = vec![0; 8];
+        block.extend((1u64 << 37).to_le_bytes());
+        block.extend((-1.0f32).to_le_bytes());
+        assert_eq!(&out[29..29 + 20], &block[..]);
+        let sent = options(vec![alice(), v021.clone(), bob.clone()]);
+        let read = parse_options(&options_bytes(&sent, dictionary()).unwrap(), dictionary()).unwrap();
+        assert_eq!(read, sent);
+        assert_eq!(read.players[1].kits[1].modifiers[SET_MODIFIER], crouch);
+        // Kits of two sets, a modifier 37 that is none of srp's: refused.
+        let mut mixed = bob.clone();
+        mixed.kits[0].modifiers[SET_MODIFIER] = AnimationSet::V021.carrying(0.0);
+        let mut malformed = bob;
+        malformed.kits[1].modifiers[SET_MODIFIER] = 0.5;
+        for (profile, error) in [
+            (mixed, StaticInfoError::AnimationSets { player: 1 }),
+            (malformed, StaticInfoError::SrpModifier { player: 1, kit: 1 }),
+        ] {
+            let bytes = options_bytes(&options(vec![alice(), profile]), dictionary()).unwrap();
+            assert_eq!(parse_options(&bytes, dictionary()), Err(error));
+        }
+    }
+
     #[test]
     fn what_is_written_reads_back_as_the_client_reads_it() {
         let mut alice = alice();
@@ -2450,6 +2525,7 @@ mod tests {
             squad: 0,
             face: Face::DEFAULT,
             notice: Notice::Skipped,
+            animations: AnimationSet::V026,
         };
         let held: Vec<Held> = profile.held().collect();
         assert_eq!(held, [Held::Grenade, Held::Grenade, Held::Trap, Held::Grenade]);
@@ -2507,6 +2583,7 @@ mod tests {
             squad: 0,
             face: Face::DEFAULT,
             notice: Notice::Skipped,
+            animations: AnimationSet::V026,
         };
         let items = profile.inventory(0, dictionary).unwrap();
         let slots: Vec<u8> = items.iter().map(|item| item.slot).collect();

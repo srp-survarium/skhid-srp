@@ -306,3 +306,41 @@ The picture is chosen at the draw alone:
   transition to idle. Confirm both mouse actions work after the normal fade. Check
   third person, return to the lobby, then load a second map without restarting the
   client. The offline measurements above do not establish how the live blend looks.
+
+## The choice: one animation set a player, chosen in the lobby
+
+The owner, 2026-12-13/14: the animations for 0.21 "selected in lobby before the match", affecting
+the hitboxes, per player (issue #3874). This part is the value alone: who plays which set, and how
+every game learns it. No game reads it yet, so nothing a match computes changes.
+
+- **The account's.** `AnimationSet { V026, V021 }` (`crates/srp-modifier-kinds`, one definition for
+  srp's servers, srp-validate and the exe's arena), `Account::animations`, 0.26g's until the
+  player chooses: kept in `g26_animation_sets` (schema 36, a row only for 0.21d's), so
+  `srp_offline`'s copy of the account (`persist::offline::account_copy`) carries it.
+- **The lobby.** The kit panel's box "0.21 animations" right of the boots, in their row
+  (`survarium/animations/AnimationSetBox`, its hint in every dictionary), on srp's wire
+  (`lobby.md` §2.16.10): asked at each sign-in, a click shown at once, refused in a match or on the
+  way to one (that match was made with the set the player had).
+- **The match.** The lobby puts the account's set into the place's `MatchProfile::animations`
+  (`play::match_profile`); a server's bot is 0.26g's. On the wire it is in each of the player's
+  kits' modifier 37, beside the kit's whole armour set's srp lines (`KitSrp`): a 0.26 player's kit
+  holds the lines' value as before (its bytes are revision 96's), a 0.21 player's -1 less it, every
+  value an exact integer of an `f32` (`set-bonuses.md`). The reader takes it back out of the kits
+  into the profile (`static_info::kit_animations`) and refuses kits of two sets or a modifier 37
+  that is none of srp's; srp-validate's options check does the same (`messages::kit`).
+- **Every game, a late joiner, a resync, a replay.** The kit's block is the static info's, which
+  every game of the match has from its start, a late joiner in its own options and the games in
+  in its proposal's profile, a game that comes back in its options again, a recording in its
+  chunk 1; a resync loads a world into a game that keeps its options. So the set of a player is
+  one value from before his first tick to the match's end, in every game alike.
+- **In the game**, patch 229's getter (`srp_modifiers::with_set`) parses modifier 37 as a `KitSrp`
+  and adds its lines, so a 0.21 player's whole set gives its bonus as a 0.26 player's does
+  (`tools/check srp-modifiers` holds it, both builds). The exe stage reads the set from the same
+  block: the player's profile (+6B8h), his current kit (+115h), modifier 37.
+
+Checked: `srp-modifier-kinds` (the packing, every set and line back), `survarium` (the profile's
+bytes, a 0.26 player's unchanged, kits of two sets refused), `srp-validate`'s options check,
+`session` (the row, a reopen and the offline copy), `lobby-server` (the state, a choice, a refusal
+in a match, the match's profile and its static info), `match-server` (a late joiner's set in its
+proposal and its own options, and again when its game comes back), `srp-modifiers` (Unicorn) and
+the patches crate's tests, `animation-set` (Ruffle: the box).

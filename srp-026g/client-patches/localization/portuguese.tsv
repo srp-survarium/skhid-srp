@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Balote
 st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
+st_srp_animations_021	Animações 0.21
+st_srp_animations_021_hint	Seu corpo se move em toda partida como no Survarium 0.21: os outros o veem assim e os tiros o acertam ali. A partir da próxima partida.
 st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ TAA reduz a cintilação de fios e grama. FXAA é mais leve.\n- TAA pode borrar o movimento e FXAA pode borrar texturas finas.
 st_srp_ao_quality_hint	Escurece cantos e pontos de contato entre objetos.\n+ HDAO reduz a cintilação. SSDO também considera a luz direta.\n- SSDO é a opção que mais exige da placa de vídeo.
 st_srp_armor_zone_arms	Braços

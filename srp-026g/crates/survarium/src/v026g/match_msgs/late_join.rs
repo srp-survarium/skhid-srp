@@ -201,6 +201,7 @@ mod tests {
                 squad: 7,
                 face: crate::v026g::faces::Face::DEFAULT,
                 notice: crate::v026g::match_msgs::static_info::Notice::Skipped,
+                animations: srp_modifier_kinds::AnimationSet::V026,
             },
         }
     }

@@ -96,6 +96,7 @@
 //!   whose module says what each does). Their numbers are game data:
 //!   `gameplay/srp/rooms.options` (`RoomRules`).
 
+mod animation_sets;
 mod away;
 #[cfg(feature = "client-test")]
 pub mod client_test;

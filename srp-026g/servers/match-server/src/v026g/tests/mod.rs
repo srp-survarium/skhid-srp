@@ -73,6 +73,7 @@ fn profile(name: &str, team: u8) -> MatchProfile {
         squad: 0,
         face: survarium::v026g::faces::Face::DEFAULT,
         notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
+        animations: srp_modifier_kinds::AnimationSet::V026,
     }
 }
 

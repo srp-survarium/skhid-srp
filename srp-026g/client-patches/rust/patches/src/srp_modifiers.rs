@@ -7,14 +7,15 @@
 //! own 68 are, and nothing of it is kept in the world. A kit that wears a whole armour set with
 //! srp modifiers in its bonus has them too: srp decides the set is whole (as for the set's lines of
 //! the 68) and packs them into the kit's block, which the game has from the match's static info
-//! ([`SetLines`], [`with_set`]).
+//! ([`SetLines`], [`with_set`]), beside its player's animation set ([`KitSrp`]).
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks};
 
 /// srp's modifiers and a whole set's lines of them: one definition with srp's servers, which pack a
-/// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`).
-pub use srp_modifier_kinds::{SetLines, SrpModifier};
+/// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`) with its
+/// player's animation set ([`KitSrp`]).
+pub use srp_modifier_kinds::{KitSrp, SetLines, SrpModifier};
 
 /// An item's srp modifiers, as its config gives them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -35,10 +36,11 @@ impl Values {
 }
 
 /// A kit's value of `kind`: `items`, what its linked items carry, and then what its whole armour
-/// set adds: `set`, the kit's block's [`srp_modifier_kinds::SET_MODIFIER`] as srp packed it (0 for
-/// a kit in no whole set; srp is its only writer, so a value that is no packing adds nothing).
+/// set adds: `set`, the kit's block's [`srp_modifier_kinds::SET_MODIFIER`] as srp packed it
+/// ([`KitSrp`]: 0 for a 0.26 player's kit in no whole set; srp is its only writer, so a value that
+/// is no packing adds nothing).
 pub fn with_set(items: f32, set: f32, kind: SrpModifier) -> f32 {
-    items + SetLines::parse(set).map_or(0.0, |lines| lines.get(kind))
+    items + KitSrp::parse(set).map_or(0.0, |srp| srp.lines.get(kind))
 }
 
 /// A blast's damage to a player whose kit's [`SrpModifier::BlastDamage`] is `sum`: times
@@ -528,6 +530,12 @@ mod tests {
         // No whole set (or one piece off: srp sends 0), and a value that is no packing.
         assert_eq!(with_set(0.12, 0.0, QuietSteps), 0.12);
         assert_eq!(with_set(0.12, 0.5, QuietSteps), 0.12);
+        // A 0.21 player's kit: the same lines beside his animation set.
+        let animations = srp_modifier_kinds::AnimationSet::V021;
+        let v021 = KitSrp { lines: SetLines::Two(quiet, blast), animations }.modifier();
+        assert_eq!(with_set(0.12, v021, QuietSteps), 0.12 + 0.1);
+        assert_eq!(with_set(-0.1, v021, BlastDamage), -0.1 + -0.15);
+        assert_eq!(with_set(0.12, animations.carrying(0.0), QuietSteps), 0.12);
     }
 
     #[test]

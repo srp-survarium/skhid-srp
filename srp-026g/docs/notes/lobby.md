@@ -532,6 +532,17 @@ reconciliation and reconnect handling are in `lobby-prediction.md`.
 
 Not asked: right before each `93` of a player's kits the server sends one `91`, the header `G1;<n>` at **2 097 600 000** (`PLAYER_SKILLS_PLACE`) and the ranks `<skill>.<points>,...` at the next places, for the information window's Skills button (`player_gear.md`, "The player's skills"). A `3B` at that start gets no answer.
 
+#### 2.16.10 The animation set, on `3B` / 0x91: srp's own (contract A1, 2026-12-14)
+
+The account's animation set (`weapon-handling-021.md`, "The choice"; `lobby::animation_sets`, `ANIMATION_SETS_FIRST`): above the faces, below the action mark, inside an `int`.
+
+| start | request |
+|---|---|
+| 2 097 100 000 | the account's set |
+| 2 097 100 001 + code | choose it (code 0: 0.26g's, 1: 0.21d's) |
+
+Each is answered with one `91` at 2 097 100 000, its row `A1;<done>;<code>` (`done` 0 the state, 1 chosen, 2 refused: the asker is in a match or on its way to one, which plays the set it was made with; `code` the account's). Kept with the account (`g26_animation_sets`, schema 36; no row: 0.26g's). The movie asks at each lobby sign-in, again every 2 s until answered, five times at most. No exe change: the movie sends and reads it as the faces' wire.
+
 ### 2.17 0x94 account services (old 0x36 0F) — PROVEN 0x2714D0 (0.21d 0x19E358)
 `u8 n`, n × 10 bytes {`u8 type`, `u8 skipped`, `u32 a`, `u32 b` (skipped)}. Only type 0 is used: premium = true, hours = a → `root.set_premium_state` 0x227D80 (`st_less_then_hour`, `%d %s` hours/days). **Types 1..4 (faction loyalty bonuses → `set_faction_bonus`) are no longer read: the loyalty display is gone.** The 0.21d 8-entry stack overflow hazard is gone with it.
 

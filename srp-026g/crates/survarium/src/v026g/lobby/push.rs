@@ -779,7 +779,8 @@ pub fn ranking_flush(top: &[Ranked]) -> Option<Result<ServerMessage, WireError>>
 /// `rooms::ROOMS_LAST`), the kit presets (`presets::PRESETS_FIRST` to
 /// `presets::PRESETS_LAST`), the ask of the shop's "Hide owned" box
 /// (`shop_filter::SHOP_FILTER_FIRST`), the faces (`faces::FACES_FIRST` to
-/// `faces::FACES_LAST`) and the action mark ([`ACTION_MARK_START`]) and the replay poll ([`REPLAY_START`])
+/// `faces::FACES_LAST`), the animation sets
+/// (`animation_sets::ANIMATION_SETS_FIRST` and the next two) and the action mark ([`ACTION_MARK_START`]) and the replay poll ([`REPLAY_START`])
 /// are answered (a lobby pick, `lobby_pick::LOBBY_PICK_BASE` + id, is kept and
 /// shown back in `0xA1`, and the box's click, the next two starts, is kept,
 /// not answered); every other one gets no answer (the "matches now" list and

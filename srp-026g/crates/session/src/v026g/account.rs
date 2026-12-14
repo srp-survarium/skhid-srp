@@ -223,6 +223,10 @@ pub struct Account {
     /// The face it is drawn with, one an account (`face-choice.md`): 0 until
     /// it chooses one in the lobby.
     pub face: Face,
+    /// The clips its body plays in a match (`weapon-handling-021.md`): 0.26g's
+    /// until it chooses 0.21d's in the lobby. Every kit of its match profile
+    /// carries it ([`survarium::v026g::match_msgs::static_info::MatchProfile::animations`]).
+    pub animations: srp_modifier_kinds::AnimationSet,
     /// The names it gave its weapons and armour ([`super::item_names`]).
     pub item_names: super::item_names::ItemNames,
     /// The names it gave its loadouts ([`super::item_names`]).
@@ -366,6 +370,7 @@ impl Account {
             presets: [const { None }; super::presets::PRESETS],
             active_preset: super::presets::FIRST_PRESET,
             face: Face::DEFAULT,
+            animations: srp_modifier_kinds::AnimationSet::V026,
             item_names: Default::default(),
             loadout_names: Default::default(),
             offline_cutoff: None,

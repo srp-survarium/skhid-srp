@@ -141,7 +141,9 @@ srp's own modifiers have no place among the 68 (patch 229 sums them from the wor
 so a set's lines of them ride in the block's modifier 37 (`use_artefact`: no exe code reads it, no
 config or skill sets it): `srp-modifier-kinds` `SetLines` packs at most two lines into one exact
 integer below 2^24, a line 12 bits (its kind's place in `SrpModifier::ALL` + 1, then its value in
-half percents as a signed byte), the first lowest; 0 is no set. Patch 229's one getter
+half percents as a signed byte), the first lowest; 0 is no set. The same modifier carries the
+player's animation set (`KitSrp`, `weapon-handling-021.md`, "The choice"): a 0.26 player's kit
+holds the lines' value as above, a 0.21 player's -1 less it. Patch 229's one getter
 (`vostok::srp_modifiers::of`, every reader of srp's modifiers: patch 228's crouch and backpedal
 speeds, the blast's cut, patch 259's steps, the grenade and crate times, patch 109's wear and
 restoration, the ragdoll's knockback) adds the current kit's lines to what its linked items carry

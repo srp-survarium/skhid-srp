@@ -162,6 +162,7 @@ def kit_block(kit):
 # a line is its kind's place + 1 (crouch speed 1, quiet steps 6) above its steps of half a percent.
 SET_CROUCH_5 = float(1 << 8 | 10)                                    # crouch speed +5 %
 SET_CROUCH_5_QUIET_10 = float((1 << 8 | 10) | (6 << 8 | 20) << 12)   # and quiet steps +10 %
+# A 0.21 player's kit carries -1 less its lines (`KitSrp`, the animation set beside them).
 
 
 class Life(Run):
@@ -402,6 +403,10 @@ def main():
     check("a whole set of two lines: the crouch line only")
     emptied(SPAWN); linked(1, 4)
     check("a respawn in the whole set: the items once, the set once")
+    whole_set(0, -1.0 - SET_CROUCH_5, 0.05)
+    check("a 0.21 player's whole set: his animation set beside its lines (-1 less them)")
+    whole_set(0, -1.0, 0.0)
+    check("a 0.21 player in no whole set: the items alone")
     whole_set(0, 0.0, 0.0)
     check("a piece of the set off (srp sends 0): the items alone")
     whole_set(0, 266.5, 0.0)

@@ -84,6 +84,7 @@ dependencies = [
  "recoil",
  "second-sight",
  "sponge",
+ "srp-modifier-kinds",
  "technical-skills",
  "weapon-pickup",
  "world-frame",

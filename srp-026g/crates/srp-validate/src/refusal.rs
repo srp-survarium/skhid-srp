@@ -587,6 +587,14 @@ pub enum Reason {
     OptionsNotNumber {
         place: usize,
     },
+    /// A kit's modifier 37 is no packing of srp's (`srp_modifier_kinds::KitSrp`).
+    OptionsSrpModifier {
+        place: usize,
+    },
+    /// A place's kits carry different animation sets: a player has one.
+    OptionsAnimationSets {
+        place: usize,
+    },
     OptionsDictId {
         place: usize,
         dict_id: u16,
@@ -1036,6 +1044,12 @@ impl fmt::Display for Reason {
             }
             Reason::OptionsNotNumber { place } => {
                 write!(f, "place {place} has a kit modifier that is no number")
+            }
+            Reason::OptionsSrpModifier { place } => {
+                write!(f, "place {place} has a kit modifier 37 that is none of srp's")
+            }
+            Reason::OptionsAnimationSets { place } => {
+                write!(f, "place {place} has kits of different animation sets")
             }
             Reason::OptionsDictId { place, dict_id } => write!(
                 f,

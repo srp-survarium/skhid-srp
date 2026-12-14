@@ -2913,6 +2913,7 @@ fn the_operators_text_reaches_everyone_and_who_signs_in_later() {
 }
 
 mod admin_mute_tests;
+mod animation_sets_tests;
 mod away_tests;
 mod balance_tests;
 mod chat_mute_tests;

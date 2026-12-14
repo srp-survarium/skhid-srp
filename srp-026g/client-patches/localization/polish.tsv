@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
+st_srp_animations_021	Animacje z wersji 0.21
+st_srp_animations_021_hint	W każdym meczu twoje ciało porusza się jak w Survarium 0.21: tak widzą je inni i tam trafiają je strzały. Od następnego meczu.
 st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ TAA ogranicza migotanie przewodów i trawy. FXAA działa szybciej.\n- TAA może rozmywać ruch, a FXAA drobne szczegóły tekstur.
 st_srp_ao_quality_hint	Przyciemnia narożniki i miejsca styku obiektów.\n+ HDAO ogranicza migotanie. SSDO uwzględnia też światło bezpośrednie.\n- SSDO najbardziej obciąża kartę graficzną.
 st_srp_armor_zone_arms	Ręce

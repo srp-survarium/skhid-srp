@@ -115,7 +115,7 @@ the Keeper's draw into it), 42 the stagger under a Spring's active (`artefacts_0
 45 the medical tree's packed ranks (`medical_skills.rs` `Skills::parse`). 37 and 47 have no reader found (no getter
 call, no direct read at the 144 sites that index a kit's block, nothing in the patches' sources); since then srp's
 patches read both: 47 the technical tree's packed ranks (`technical-skills`), 37 a whole armour set's srp modifiers
-(patch 229, `set-bonuses.md`).
+(patch 229, `set-bonuses.md`) and the player's animation set (`KitSrp`, `weapon-handling-021.md`).
 
 ## The kit's modifier indices
 

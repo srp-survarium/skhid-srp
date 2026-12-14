@@ -735,6 +735,7 @@ pub(crate) mod live_kit {
                 squad: 0,
                 face: Default::default(),
                 notice: Default::default(),
+                animations: Default::default(),
             },
             state,
         }

@@ -628,7 +628,10 @@ impl Core<'_> {
     /// and its id: kept, shown back in `0xA1`), the shop's "Hide owned" box
     /// (`lobby::shop_filter::SHOP_FILTER_FIRST` and the next two: `shop`),
     /// a faces start (`lobby::faces::FACES_FIRST` to `FACES_LAST`) with the
-    /// face (`faces`), and the action mark with its acknowledgement;
+    /// face (`faces`), an animation sets start
+    /// (`lobby::animation_sets::ANIMATION_SETS_FIRST` and the next two) with
+    /// the account's set (`animation_sets`), and the action mark with its
+    /// acknowledgement;
     /// any other gets no answer.
     /// Nothing of the ranking is read, sent or kept for them.
     fn reserved_ranking(&mut self, who: &Who, start: u32, count: u8, now: Instant) {
@@ -666,6 +669,10 @@ impl Core<'_> {
             lobby::faces::face_request(start, survarium::v026g::faces::Faces::shared())
         {
             self.face_request(who, request);
+            return;
+        }
+        if let Some(request) = lobby::animation_sets::animation_set_request(start) {
+            self.animation_set_request(who, request);
             return;
         }
         if let Some(request) = lobby::rooms::room_request(start, count) {

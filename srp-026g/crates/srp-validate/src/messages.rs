@@ -286,6 +286,8 @@ const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 const MAX_ITEMS: usize = 69;
 /// A kit's slots (the mask's loop count 0x17 at 0x1F11DF).
 const SLOTS: u32 = 23;
+/// A kit's modifiers (`static_info.md` §3.1).
+const MODIFIERS: usize = 68;
 /// The name buffers: 64 and 15 bytes with their NUL.
 const NAME_BUFFER: usize = 64;
 const CLAN_BUFFER: usize = 15;
@@ -310,6 +312,8 @@ struct Place {
     slotted: u128,
     /// The offset of the profile, for a refusal of it.
     at: usize,
+    /// The animation set its kits carry, once a kit is read.
+    animations: Option<srp_modifier_kinds::AnimationSet>,
 }
 
 /// The match options after the decompressor (`match_options::deserialize`
@@ -338,6 +342,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         empty_items: 0,
         slotted: 0,
         at: 0,
+        animations: None,
     }; MAX_PLAYERS];
     let mut teams = [0u8; MAX_PLAYERS];
     for (place, (held, team)) in places.iter_mut().zip(&mut teams).enumerate() {
@@ -628,7 +633,8 @@ fn text(reader: &mut Reader, buffer: usize, place: usize) -> Result<(), Fault> {
 
 /// A kit (0x1F112A..0x1F12F5): state, id, name, the slot mask and each
 /// slot's item index and count, the modifier mask (high qword first) and a
-/// float for each modifier set.
+/// float for each modifier set. Modifier 37 is srp's (`KitSrp`), its
+/// animation set the place's other kits'.
 fn kit(reader: &mut Reader, place: usize, held: &mut Place) -> Result<(), Fault> {
     let _state = reader.u8()?;
     let _id = reader.u32()?;
@@ -654,15 +660,23 @@ fn kit(reader: &mut Reader, place: usize, held: &mut Place) -> Result<(), Fault>
     if high.checked_shr(4).unwrap_or(0) != 0 || top != 0 {
         return Err(Fault::At(at, Reason::OptionsModifierMask { place }));
     }
-    let count = high
-        .count_ones()
-        .saturating_add(low.count_ones())
-        .saturating_add(middle.count_ones());
-    for _ in 0..count {
+    let mask = u128::from(high) << 64 | u128::from(middle) << 32 | u128::from(low);
+    let mut srp = 0.0;
+    for index in (0..MODIFIERS).filter(|&index| mask & 1 << index != 0) {
         let at = reader.at();
-        if !finite(reader.f32_bits()?) {
+        let bits = reader.f32_bits()?;
+        if !finite(bits) {
             return Err(Fault::At(at, Reason::OptionsNotNumber { place }));
         }
+        if index == srp_modifier_kinds::SET_MODIFIER {
+            srp = f32::from_bits(bits);
+        }
+    }
+    let animations = srp_modifier_kinds::KitSrp::parse(srp)
+        .map_err(|_| Fault::At(at, Reason::OptionsSrpModifier { place }))?
+        .animations;
+    if *held.animations.get_or_insert(animations) != animations {
+        return Err(Fault::At(at, Reason::OptionsAnimationSets { place }));
     }
     Ok(())
 }

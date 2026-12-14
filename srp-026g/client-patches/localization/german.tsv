@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
+st_srp_animations_021	Animationen aus 0.21
+st_srp_animations_021_hint	Dein Körper bewegt sich in jedem Match wie in Survarium 0.21: So sehen ihn die anderen, und dort treffen ihn Schüsse. Ab deinem nächsten Match.
 st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ TAA mindert das Flimmern von Drähten und Gras. FXAA ist schneller.\n- TAA kann Bewegungen verwischen, FXAA feine Texturen.
 st_srp_ao_quality_hint	Dunkelt Ecken und Kontaktstellen ab.\n+ HDAO mindert Flimmern. SSDO berücksichtigt auch direktes Licht.\n- SSDO beansprucht die Grafikkarte am stärksten.
 st_srp_armor_zone_arms	Arme

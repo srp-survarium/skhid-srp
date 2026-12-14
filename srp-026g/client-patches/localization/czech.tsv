@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Kulka
 st_srp_ammo_socom16_desc	Průbojné náboje 7,62x51 M59 pro SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statistiky střeliva
+st_srp_animations_021	Animace z verze 0.21
+st_srp_animations_021_hint	Tvé tělo se v každém zápase pohybuje jako v Survarium 0.21: tak ho vidí ostatní a tam ho zasahují výstřely. Od příštího zápasu.
 st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ TAA omezuje blikání drátů a trávy. FXAA je rychlejší.\n- TAA může rozmazat pohyb, FXAA jemné detaily textur.
 st_srp_ao_quality_hint	Ztmaví rohy a místa, kde se objekty dotýkají.\n+ HDAO omezuje blikání. SSDO zohledňuje i přímé světlo.\n- SSDO zatěžuje grafickou kartu nejvíce.
 st_srp_armor_zone_arms	Paže

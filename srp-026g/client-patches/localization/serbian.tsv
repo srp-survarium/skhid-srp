@@ -3905,6 +3905,8 @@ st_srp_ammo_slug	Kugla
 st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
+st_srp_animations_021	Animacije iz 0.21
+st_srp_animations_021_hint	Tvoje telo se u svakom meču kreće kao u Survarium 0.21: tako ga drugi vide i tu ga pogađaju hici. Od sledećeg meča.
 st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ TAA smanjuje treperenje žica i trave. FXAA je brži.\n- TAA može zamutiti pokret, a FXAA sitne detalje tekstura.
 st_srp_ao_quality_hint	Zatamnjuje uglove i mesta gde se predmeti dodiruju.\n+ HDAO smanjuje treperenje. SSDO uzima u obzir i direktno svetlo.\n- SSDO najviše opterećuje grafičku karticu.
 st_srp_armor_zone_arms	Ruke
