@@ -3542,10 +3542,11 @@ impl Motor {
         clear: &impl Fn(Vec3) -> bool,
         flyer: Option<&mut dyn PressFlyer>,
     ) -> Option<Ahead> {
-        let Some((k, before_route)) = route.next_jump(s) else {
-            bench!(self.timing.links.lost(link_time::Lost::NoJump));
-            return None;
-        };
+        let next = route.next_jump(s);
+        bench!(if next.is_none() {
+            self.timing.links.lost(link_time::Lost::NoJump)
+        });
+        let (k, before_route) = next?;
         let points = route.points();
         let (take_off, landing) = (points[k - 1].at, points[k].at);
         let flown = points[k].jump.unwrap_or(Leap::Ledge);
