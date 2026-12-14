@@ -1852,6 +1852,46 @@ and `render-scale@3` through several idle animations. The fixture
 predates the backpack. See `private/taa-history-check/render-detail/`
 and the paired AA-off measurements in [high-end-rendering.md](high-end-rendering.md).
 
+**Thin world detail in motion** (`temporal-aa@16`, 2026-12-14). The owner on
+revision 97, level_01/day_4 (map 117), a thin sparse tree against the sky:
+"with antialiasing on that tree starts to shimmer its branches", "when
+walking", only with TAA. Standing, its branches were pale and thin (the
+jitter's samples averaged); walking, dense and dark. The position target holds
+the sky at the far plane (1500 m in a capture, read with a debug build of the
+resolve), so branches against it are nearer surfaces with farther neighbours.
+Two rules of @12–@15 dropped their history in motion, neither in @10:
+
+- a change of the sampled surface at a world pixel (the jitter moving a
+  silhouette across it) and the thin-detail states took the history only
+  while the camera was still (under half a pixel a frame);
+- `fresh` (a neighbour across a depth step moved apart) counted the sky
+  moving apart from a branch against the branch too, and gave its pixels
+  this frame alone.
+
+So in motion each branch pixel was one jitter sample, all branch or none,
+and averaged again once the camera stopped. @16: for a world pixel those
+rules hold while no nearer surface has moved apart from it, standing or
+walking (an object's contour still needs a still camera), and only a nearer
+neighbour across a depth step makes a world pixel fresh: what a nearer
+surface uncovers is the farther surface's pixels, whose history is still
+dropped. A still camera takes the same paths as @15, so do objects.
+
+Headless bursts at his place (eye 27.83 20.32 14.76, his settings, 2560 ×
+1440, one step a frame at 75 frames a second), the tree's box: the share of
+it drawn at full branch darkness (luma under 40), standing → moving.
+
+| Motion | @10 (rev. 96) | @15 (rev. 97) | @16 |
+|---|---:|---:|---:|
+| Standing | 19.6 % | 19.6 % | 19.6 % |
+| Walking 3.5 m/s | 20.0 → 20.8 | 19.9 → 24.6 | 20.0 → 20.3 |
+| Turning 4°/s | 19.4 → 18.2 | 18.6 → 24.0 | 19.4 → 18.1 |
+| Walking and turning | 19.6 → 19.6 | 18.9 → 26.2 | 19.4 → 20.1 |
+| Strafing 2 m/s | 19.4 → 17.0 | 19.8 → 20.4 | 18.8 → 18.1 |
+
+@15 also swung with the jitter's eight-frame cycle (20 to 30 % walking and
+turning). Strafing, @10 smeared the branches over the sky; @16 does not.
+The pictures: `private/renders/taa-tree-shimmer/`.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
