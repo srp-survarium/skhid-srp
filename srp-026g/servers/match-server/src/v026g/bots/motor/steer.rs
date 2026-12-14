@@ -201,7 +201,7 @@ impl Motor {
 
     /// The steering point `target` moved over to the lane, when the route is plain ahead of the body and the shifted point is one the body walks to in a line and a floor the route
     /// chose (`lane.safe`); else `target` itself, with the reason in [`Self::lane_use`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one caller, whose steering point and its place on the route it moves")]
     fn laned(&mut self, route: &Route, s: f32, ahead: f32, feet: Vec3, target: Vec3, lane: LaneAim<'_>, clear: &impl Fn(Vec3) -> bool) -> Vec3 {
         use super::super::apart::LaneUse;
         let reach = ahead.max(self.feel.look_ahead_m) + LANE_ROUTE_M;

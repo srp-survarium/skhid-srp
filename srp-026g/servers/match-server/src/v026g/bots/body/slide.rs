@@ -96,7 +96,6 @@ pub enum Bridges {
 }
 
 /// [`slide_supported`] with a bridge rule ([`Bridges`]).
-#[allow(clippy::too_many_arguments)]
 pub fn slide_supported_with(
     grid: &WalkGrid,
     node: NodeId,
@@ -110,7 +109,7 @@ pub fn slide_supported_with(
 }
 
 /// [`slide_supported`] with the landings a step off a ledge may come down on ([`WalkOffs`]) and a bridge rule ([`Bridges`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the slide's own rules, which its wrappers fix and nothing else takes")]
 pub fn slide_supported_by(
     grid: &WalkGrid,
     mut node: NodeId,

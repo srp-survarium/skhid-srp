@@ -463,7 +463,6 @@ const LEAD_WIDTH_EPS_M: f32 = 0.005;
 /// ([`FlownWindow`], as [`flown_press_off`] for a gap's), if it is: `before` the take-off along the way, m; `side` off the line, m;
 /// `above` the take-off's height, m; `along` the speed along the way, m/s; `turn` off the way's heading, rad; `lead` the flown lead,
 /// m. The key acts a step later ([`press_due`]), so the jump's first step starts a step's travel on.
-#[allow(clippy::too_many_arguments)]
 pub(in crate::v026g::bots) fn cap_press_off(
     before: f32,
     side: f32,
