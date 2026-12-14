@@ -134,6 +134,7 @@ pub mod zone_search;
 pub(crate) mod bench_cpu;
 #[cfg(test)]
 pub mod bench_work;
+mod bot_state;
 mod commander;
 mod counters;
 mod drive;
@@ -377,343 +378,60 @@ pub(super) struct Unstick {
 pub struct Bot {
     place: Place,
     team: u8,
-    /// The smoke clouds it knows of, and its watches of their edges (`smoke.rs`).
-    clouds: smoke::KnownClouds,
-    /// [own base] The smoke plans it refused for holding the team's own container or a battery of ours lying loose (the
-    /// match's, never reset; [`Bots::smoke_report`]).
-    own_base_smokes: smoke::OwnBaseRefusals,
     rng: Rng,
     encoder: Encoder,
     motor: Motor,
     reflex: Reflex,
     memory: Memory,
-    /// Its target sights that ended, for the match-end log line.
-    sight_counts: polls::SightCounts,
-    /// By place, when a ray test of that enemy last came to an answer
-    /// (seen or no part showing; one the rays ran out on did not): the
-    /// longest unchecked is looked at first (`sense::look_order`).
-    tested: Vec<u32>,
     stuck: Stuck,
-    /// Its stamina bar as the bot reckons it from the keys it sent ([`stamina`]), and those keys.
-    stamina: stamina::Reckoning,
-    /// The sprint gate (`pace.rs`): its walk from the ring, and its last answer for the counts.
-    pace: pace::PaceState,
-    sent_keys: u32,
-    /// [keys] Where its sent keys came from: this tick's stages and the ticks before (`key_sources`, a debug trace).
-    key_tick: key_sources::Tick,
-    key_trail: key_sources::Trail,
-    /// [keys] The lip guard's last swap, held its ticks (`drive::LipHold`).
-    lip_hold: drive::LipHold,
-    /// [fix-lip] A route jump's flight, which the lip guard leaves until the body is on the ground ([`drive::JumpAir`]).
-    jump_air: drive::JumpAir,
-    /// Its rest, kept off a lip ([`rest`]).
-    rest: rest::RestWatch,
-    /// Whether it presses against something as it walks ([`contact`]), counted only.
-    contact: contact::ContactWatch,
-    /// Its last resort when nothing is left to try (`stuck::SelfKill`), and
-    /// when it last used it (any life).
-    self_kill: stuck::SelfKill,
-    self_killed_at: Option<u32>,
-    /// The regions the team's held threat spots see ([`threat`]), told at
-    /// the commander's ticks; its routes keep out of them where they can.
-    threat: Arc<threat::Covered>,
-    /// The regions K1's sprint and the lane smoke read: [`Self::threat`]'s, or (a `SniperMemory` switch apart from the
-    /// routes') those of the other held spots.
-    sprint_threat: Arc<threat::Covered>,
-    smoke_threat: Arc<threat::Covered>,
-    /// [smoke] The team's held lanes, told at the commander's ticks while `smoke.cross_lane` is on.
-    lanes: Arc<[threat::HeldLane]>,
     personality: usize,
     /// The skill it took at its last spawn.
     skill: f32,
-    /// [fix-team 5] Its life's key for the advanced tactics split by lives (`signals::life_key`).
-    life_key: u64,
     /// Its map side (the spawns' team it first came out of).
     side: Option<i32>,
-    /// Where its first life began: the side is read from it when the map comes after that spawn (a map built
-    /// cold, after the countdown's spawns: without a side its first life had no Cut, HoldExit or Crossfire).
-    first_feet: Option<Vec3>,
-    running: Option<Running>,
-    assignment: Option<Assignment>,
-    last_ran: Vec<(PlayKind, u32)>,
-    /// What it means to do now, for its play (`Bot::set_intent`).
-    intent: Intent,
-    /// The plays the commander has given it, counted (a new assignment, `commander.rs`).
-    plays_given: u32,
-    /// The count of plays given when `intent` was made: the intent is for the play it has now when they agree
-    /// (`Bot::intent_is_current`).
-    intent_for: u32,
-    /// The route and the goal it was planned to.
-    route: Option<(Route, Vec3)>,
-    /// When the current route was installed (ms, always tracked for off-route spin backoff).
-    route_set_ms: u32,
-    /// Consecutive immediate `RouteEnd::Off` tracker at a single spot (`drive::OffSpin`).
-    off_spin: drive::OffSpin,
-    /// When the route was put in place, and how the last one ended with its
-    /// age in ms (the bench's counts and the jump test's log, `route_end.rs`).
-    #[cfg(any(test, feature = "jump-test"))]
-    route_born: u32,
-    #[cfg(any(test, feature = "jump-test"))]
-    route_end: Option<(RouteEnd, u32)>,
-    /// A goal no way was found to, and until when it is not tried again.
-    no_way: Option<(Vec3, u32)>,
-    /// The goals its own searches proved no way to or failed to reach, and until when the plays leave them (`unreachable.rs`).
-    no_ways: unreachable::NoWayMemory,
-    /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
-    /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
-    world_feet: Option<(Vec3, u32)>,
-    /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for the play's [`Intent::use_on_meet`]
-    /// (`drive::press_on_meet`); cleared once the play's intent asks for no such press (`think`).
-    use_pressed: Option<plays::collect::UsePresses>,
-    /// The enemy and the place its Crossfire began on, and when
-    /// (`commit.crossfire_point`): the choke after the memory forgot him.
-    held_choke: Option<(Place, Vec3, u32)>,
-    /// The lip guard's watch over its own hold on this bot's keys (`drive::LipWatch`).
-    lip_watch: drive::LipWatch,
-    /// [A388 step 2b] The lip guard's last forecast and what it was asked ([`drive::LipMemo`]).
-    lip_memo: drive::LipMemo,
-    /// The bench's stood line (`real_bot_cost`): whether the reflex had the
-    /// legs at its last motor tick (a fight, not a route missing), and the
-    /// poll clock of that tick (a play taken after it has had no motor
-    /// tick yet to plan its route).
-    #[cfg(test)]
-    pub(crate) bench_legs: bool,
-    /// Which reflex play had the legs at that tick (the falls probe; a client test's `Mind`).
-    #[cfg(any(test, feature = "client-test"))]
-    pub(crate) bench_legs_why: Option<reflex::LegsWhy>,
-    /// The goal the last motor tick walked to, after every override of the play's (the reflex's legs, the grenade
-    /// avoid, the rest point); `None` when the tick walked to none (the stood count reads this, not the play's goal).
-    #[cfg(test)]
-    pub(crate) bench_go: Option<plays::Go>,
-    /// TEST ONLY: the spot suite's goal (`tests/spot_suite.rs`): the bot plays nothing and walks there.
-    #[cfg(test)]
-    pub(crate) bench_pin: Option<Vec3>,
-    /// The side step of the last motor tick: 0 none, 1 standing and taken, 2 woven into a walk and taken, 3 refused.
-    #[cfg(test)]
-    pub(crate) bench_stepped: u8,
-    /// The step apart from a teammate of the last drive tick (`spacing.apart`): 0 no teammate inside, 1 taken, 2 refused (no clear ground that side), 3 held off (the reflex strafes or fires, a use is held, a side key is down).
-    #[cfg(test)]
-    pub(crate) bench_apart: u8,
-    /// What gave the last drive tick its side keys before the lip guard (A269c): 0 the walk, 1 the reflex's side step (its own
-    /// side or slid), 2 the step apart from a teammate.
-    #[cfg(test)]
-    pub(crate) bench_keys_from: u8,
-    /// The line the bot walks (`spacing.lane`, A175): the route's own, or one beside it.
-    pub(crate) lane: apart::Lane,
-    /// Hysteresis hold state for the teammate queue (`spacing.queue`, `apart::queue_step`).
-    pub(crate) queue_hold: apart::QueueHold,
-    /// What the lane did to the steering point in the last walk tick.
-    #[cfg(test)]
-    pub(crate) bench_lane: apart::LaneUse,
-    /// What the queue (`spacing.queue`, A212) did on the last drive tick.
-    #[cfg(test)]
-    pub(crate) bench_queue: apart::QueueUse,
-    /// The lip guard of the last motor tick: 0 not near a lip, 1 keys safe, 2 changed, 3 none safe (braked), 4 planned drop, 5 jumping.
-    #[cfg(test)]
-    pub(crate) bench_guard: u8,
-    /// Why that verdict said the keys fall (`drive::GUARD_WHY`): 0 not, 1 the walk, 2 only a side's, plus 2 seen only about the feet.
-    #[cfg(test)]
-    pub(crate) bench_guard_why: u8,
-    #[cfg(test)]
-    pub(crate) bench_guard_dbg: u8,
-    /// How the route was walked at the last motor tick: 0 not, 1 facing the way, 2 aiming (the eight keys).
-    #[cfg(test)]
-    pub(crate) bench_walk: u8,
-    /// The keys the motor gave at the last drive tick, before the side step, the step apart and the lip guard (A198).
-    #[cfg(test)]
-    pub(crate) bench_motor_keys: u32,
-    /// The velocity and feet the last guard check was made from.
-    #[cfg(test)]
-    pub(crate) bench_guard_at: ([f32; 2], Vec3),
-    /// The feet the bot reckoned for a tick (known_at ms), the last ten (the falls probe's reckoning error).
-    #[cfg(test)]
-    pub(crate) bench_est: std::collections::VecDeque<(u32, Vec3)>,
-    /// The reflex's mirror of the kick at each of its last ticks (`time`, [`Reflex::seen`]): what the stand-in's own kick is read against.
-    #[cfg(test)]
-    pub(crate) bench_mirror: std::collections::VecDeque<(u32, (f32, u8))>,
-    /// The time of its last route search, for the bench's counts of asks (`search::asks`).
-    #[cfg(test)]
-    pub(crate) bench_asked: search::asks::Asked,
-    /// Whether the last drive tick had it shut in its pocket (`search::asks::Ask::Episodes`).
-    #[cfg(test)]
-    pub(crate) bench_shut_in: bool,
-    /// Why the drive last asked for a new route while it had a goal (the smoke topic's throw classes).
-    #[cfg(test)]
-    pub(crate) bench_replan: &'static str,
-    /// The polls in a row it wanted a search and got none (`search::queue`).
-    #[cfg(test)]
-    pub(crate) bench_starved_polls: u32,
-    /// [A362] The bench's times of this life's start: the world that started it, its first think, its first route, its first move
-    /// key (`life_start`).
-    #[cfg(test)]
-    pub(crate) bench_life: Option<life_start::Life>,
-    /// Whether its route is a search's way so far (a partial route), and when it last walked one (`search::queue`).
-    #[cfg(test)]
-    pub(crate) bench_on_partial: bool,
-    #[cfg(test)]
-    pub(crate) bench_partial_at: Option<u32>,
-    #[cfg(test)]
-    pub(crate) bench_driven: u32,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
     pub(crate) control: Driver,
-    /// The bench's zone stretches: this tick's motives ([`why`]), what its
-    /// route is, and whether the search that went on over polls ended in a
-    /// ring's walk out.
-    #[cfg(test)]
-    pub(crate) bench_why: u16,
-    #[cfg(test)]
-    bench_route: u16,
-    #[cfg(test)]
-    bench_found_ring: bool,
-    /// [goal check] What set [`Self::no_way`] last (the bench's "no way by cause" row).
-    #[cfg(test)]
-    pub(crate) bench_no_way_why: &'static str,
-    /// Keys to press for one tick.
-    press: u32,
-    /// Keys held for a few ticks to get unstuck.
-    unstick: Option<Unstick>,
-    /// [A318] The body track's [`body::BodyTrack::held_short_since_fix`] this tick (set before the drive), for the hop.
-    held_short_m: f32,
-    /// [A386] The body's own walk cap this tick (set before the drive, from the reckoning's speed level), for the sprint jump's
-    /// speed test ([`motor::WalkCap`]).
-    walk_cap: motor::WalkCap,
-    /// [A386] Whether the reckoned body is on the ground or in a jump or a fall this tick (set before the drive), for the let-go
-    /// after a reckoned landing ([`motor::Footing`]).
-    footing: motor::Footing,
-    /// Since when it stands for want of a world (`UnstickTuning::blind_stop_ms`); none: it walks as it will.
-    blind_since: Option<u32>,
-    /// Ticks left of a jump held with the trigger let go ([`JUMP_HOLD_MS`]),
-    /// and the last tick the trigger was down.
-    jump_hold: u32,
-    /// [F3] The jump held is a press from a crouch: the crouch key stays up while it is held.
-    jump_crouch: bool,
-    /// [fix-move S284] The riser it sprints into at the face, and since when ([`drive::RiserFace`]); none away from one.
-    riser_face: Option<drive::RiserFace>,
-    /// [2d] The route jump carried through its clip ([`jump_carry`], `feel.carry_jumps`).
-    carry: jump_carry::JumpCarry,
-    fired_at: Option<u32>,
-    /// Its hurts as the last trusted world showed them ([`Bots::hurt`]).
-    hurt: Hurt,
-    /// [Gap 14] Whether its last hits were an enemy's ([`hit_kind::HitKind`]), and the last hit its fight decisions go by
-    /// ([`Bots::hit_kind`]): an enemy's with `combat.hit_kind`, else any.
-    hit_kind: hit_kind::HitKind,
-    fight_hit_ms: Option<u32>,
-    fight_hit_source: reflex::HitSource,
-    /// The last jump, until what followed it is traced.
-    jump_watch: Option<JumpWatch>,
-    /// [jump start] The bot's reckoned feet at its last ticks (time, feet), newest first: a route press's start speed for the log.
-    reckoned_recent: [Option<(u32, Vec3)>; 3],
-    /// [S7] The crouched climb under way, for its log line ([`drive::crouch_climb_watch`]): (take-off, top, crouched at).
-    crouch_climb: Option<(Vec3, Vec3, u32)>,
-    /// [held watch] Its reckoning's held ticks in a row up to the last decided one (`body::BodyTrack::held_run`), as think read
-    /// them for this tick.
-    held_run: body::HeldRun,
-    /// [held watch] A hold of its walk under way ([`drive::held_watch`]).
-    held: drive::Held,
-    /// [F42] A creep under way (both legs broken, the crouch key with move keys): where and when it began
-    /// ([`drive::creep_watch`]).
-    creep: Option<(Vec3, u32)>,
-    /// [A388 step 2b] Its own reckoned body's kept controller at its last decided tick ([`body::Estimate::kept`]), which the lip
-    /// guard's forecast starts from; set before each drive.
-    reckoned_kept: Option<body::KeptBody>,
-    /// [N1] Since when its reckoned body has been in the air on its own (the kept controller's verdict) while a search was due:
-    /// none is started then ([`drive::IN_FLIGHT_HOLD_MS`]).
-    in_flight_since: Option<u32>,
-    /// [pull unknown] When its route was cut back before a leg that failed its walk test ahead of the body
-    /// ([`path::LegCheck::FailsAhead`]): a plan from the body is due at once, the cut route walked meanwhile; none once a
-    /// route is set or ends.
-    leg_cut: Option<u32>,
-    /// Last in-place relayed route leg `(from, to, time)` in `drive.rs`: repeated relays on the same leg within
-    /// `5_000 ms` are refused so the route cuts/ends and replans around unwalkable geometry.
-    last_relaid: Option<(Vec3, Vec3, u32)>,
-    /// [press forecast] Its own reckoned body before this tick's decision and its speed level ([`body::BodyTrack::level`]): what
-    /// the motor's forecast presses fly from (`motor::PressFlyer`).
-    reckoned: Option<(body::Estimate, f32)>,
-    /// [F42] Its own reckoned body's crouch selector state at its last decided tick ([`body::Creep`]), for the steady creep
-    /// ([`drive::steady_creep`]); set before each drive.
-    reckoned_creep: body::Creep,
-    /// [fix-lip] The reckoning's error measured at its last worlds: the lip guard's margin ([`body::MeasuredError`]).
-    reckon_error: body::MeasuredError,
-    /// Its falls and route jumps for the log (A285, `nav_log.rs`): written, never read back.
-    nav_log: nav_log::NavLog,
-    /// [A416] Where its walking view is: on the course, in a glance, or free ([`view_schedule::View`]).
-    view: view_schedule::View,
-    /// [A391] Its last offer of each job role since it was given ([`threat::LastOffers`]): the class of a role let go.
-    offers: threat::LastOffers,
-    /// Its drift over the match for the match-end table (A294, `nav_drift.rs`): written, never read back.
-    drift: nav_drift::Tally,
-    /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
-    carrier_keep: carrier_strike::KeepCounts,
-    carrier_keeping: bool,
-    /// Whether the match traces, and the trace lines made while driving
-    /// (written at the bot's ticks).
-    tracing: bool,
-    traced: Vec<serde_json::Value>,
-    /// Standing still until, after giving a spot up.
-    pause_until: u32,
-    next_think: u32,
-    /// Sounds up to this time were heard already.
-    heard_until: u32,
-    /// [patch 179] Its enemies' gun shots it heard or saw, and the lives whose protection they ended.
-    shots_known: protection::ShotsKnown,
-    entered: Option<u32>,
-    last_trace: u32,
-    partner: Option<Place>,
-    /// Whether its partner has it for partner too (a pair); a team's odd
-    /// bot has a partner one way, for its trades only.
-    paired: bool,
-    /// Its route searches dropped since it last noted them.
-    dropped: path::Dropped,
-    /// Its walk over a zone's floors, because it stands on floors the zone refuses (`Tactics::zone_exit`); none off
-    /// them. The note of each change is `zone_note`, said once.
-    zone_walk: Option<ZoneWalk>,
-    zone_note: Option<String>,
-    /// Its kits by index (the profile's, `survarium::v026g::loadouts::
-    /// bot_kits` of its tier and role) and the rounds of weapon 1's ammo
-    /// each has left for the match (its storage, `guns::Arms::reserve`):
-    /// a spawn fills a life's rounds from it, and only the rounds fired
-    /// are gone. Empty for a bot of no role.
-    kits: Vec<(&'static guns::Arms, u32)>,
-    /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
-    /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
-    kit_rates: Vec<stamina::Rates>,
-    /// [S6] Its fall-damage scale, `max(0, 1 + modifier 30)` of its kit's modifier block (`bot_skills::bot_modifiers`: the
-    /// `fall_damage` modifier, `apply_modifier` 0x2D5AE0 at 0x2D82C8, PROVEN `docs/notes/fall_damage.md`); `None` for a bot of
-    /// no role (its block not known).
-    pub(super) fall_scale: Option<f32>,
-    /// [S6] What may stop a lethal fall's hit, as its latest world shows ([`FallSave`]).
-    pub(super) fall_save: FallSave,
-    /// The rounds this life started with (what its kit's storage gave).
-    life_carried: u32,
     /// Its role, read from its gear (`Bots::new`'s `roles`).
     role: Option<BotRole>,
-    /// Rolls for a grenade refused because its kit held no frag (`CombatTuning::grenade_kit_cap`), the lives before this one's
-    /// reflex (which counts its own).
-    frag_rolls_refused: u32,
-    /// [A277] [measure] Reloads at an emptying shot's clip end (`CombatTuning::empty_reload`), the lives before this one's
-    /// reflex (which counts its own).
-    empty_reloads: reflex::EmptyReloads,
-    /// [Gap 3] [measure] What the worlds did to its gun ledger, the lives before this one's ([`Self::gun_reads`]).
-    gun_reads: guns::GunReads,
-    /// [G624] [measure] Its grenade logic's counts, the lives before this one's ([`Self::grenade_stats`]).
-    grenade_stats: reflex::GrenadeStats,
-    /// [Gap 15] [measure] Lives put in the world's kit in use, not the one it counted on ([`Self::wear`]).
-    worn_kit_moves: u32,
-    /// [measure] [A241] Its trigger ticks with the aim sway taken back and the degrees taken back, the lives before this one's
-    /// reflex (which counts its own).
-    sway_taken: (u32, f32),
-    /// [measure] [range-fire] Its bursts begun, the lives before this one's ([`Self::burst_stats`]).
-    burst_stats: reflex::BurstStats,
-    /// [A241] Whether the client sways its aimed automatic shots ([`Bots::with_client_sway`]); told to the reflex each tick.
-    client_sway: recoil::ClientSway,
-    /// The frags its lives carried and threw (the lives over; the present life's throws are the reflex's).
-    frag_lives: live_grenades::FragLives,
-    /// The kit of this life, and the one it picked for its next (a kit
-    /// choice, 0xF3, takes effect at the spawn).
-    kit: usize,
-    kit_chosen: usize,
-    /// The resupply holds it finished this match (`Intent::resupplied`).
-    resupplies: u32,
+    /// The smoke clouds it knows of, and the plans it refused.
+    smokes: bot_state::BotSmokes,
+    /// What it looked at, heard and was shot at by lately.
+    sensing: bot_state::BotSensing,
+    /// Its stamina bar as it reckons it, and the sprint gate.
+    effort: bot_state::BotEffort,
+    /// The keys it sent and where they came from, and the keys it is to press.
+    keying: bot_state::BotKeys,
+    /// The lip guard: its hold, its watch and its last forecast.
+    lips: bot_state::BotLips,
+    /// How it walks: its rest, what it presses against, its lane and queue, its view, a hold or a creep under way.
+    walking: bot_state::BotWalking,
+    /// What gets it unstuck: the replay under way, and its last resort.
+    freeing: bot_state::BotFreeing,
+    /// What the team told it of the held threat spots, and the jobs it was offered on them.
+    dangers: bot_state::BotDangers,
+    /// This life: its key, where the first one began, when it came in.
+    life: bot_state::BotLife,
+    /// Its hurts and hits as the worlds showed them, and what a fall does to it.
+    hits: bot_state::BotHits,
+    /// The play it runs, what it means to do for it, and whom it runs it with.
+    playing: bot_state::BotPlaying,
+    /// Its route and what ended the last one, the goals with no way, and the zone floors it walks over.
+    routing: bot_state::BotRouting,
+    /// Its own reckoned body, set before each drive.
+    reckoning: bot_state::BotReckoning,
+    /// The jump under way: the key held, the riser, the carry, the flight and its watch.
+    jumping: bot_state::BotJumping,
+    /// Its kits, the one in hand and the next, and what each has left.
+    gear: bot_state::BotGear,
+    /// What it counts over the match, for the report.
+    measured: bot_state::BotMeasured,
+    /// Its log and trace lines.
+    logs: bot_state::BotLogs,
+    /// When it thinks next, and what it waits for.
+    clocks: bot_state::BotClocks,
+    /// The bench's and the tests' hooks.
+    #[cfg(any(test, feature = "client-test"))]
+    pub(crate) bench: bot_state::BotBench,
     /// What each feature keeps of it ([`features`]).
     features: BotFeatures,
 }
@@ -756,184 +474,221 @@ impl Bot {
         Self {
             place,
             team,
-            clouds: smoke::KnownClouds::default(),
-            own_base_smokes: smoke::OwnBaseRefusals::default(),
             rng,
             encoder: Encoder::default(),
             motor,
             reflex: Reflex::armed(arms),
             memory: Memory::default(),
-            sight_counts: Default::default(),
-            tested: Vec::new(),
             stuck: Stuck::default(),
-            stamina: stamina::Reckoning::default(),
-            pace: pace::PaceState::default(),
-            sent_keys: 0,
-            key_tick: key_sources::Tick::default(),
-            key_trail: key_sources::Trail::default(),
-            lip_hold: drive::LipHold::default(),
-            jump_air: drive::JumpAir::default(),
-            rest: rest::RestWatch::default(),
-            contact: contact::ContactWatch::default(),
-            self_kill: stuck::SelfKill::default(),
-            self_killed_at: None,
-            threat: Arc::default(),
-            sprint_threat: Arc::default(),
-            smoke_threat: Arc::default(),
-            lanes: Arc::from(Vec::new()),
             personality,
             skill: tuning.skill.of_tier(BotTier::default()).start,
-            life_key: 0,
             side: None,
-            first_feet: None,
-            running: None,
-            assignment: None,
-            last_ran: Vec::new(),
-            intent: Intent::stay(),
-            plays_given: 0,
-            intent_for: 0,
-            route: None,
-            route_set_ms: 0,
-            off_spin: drive::OffSpin::default(),
-            #[cfg(any(test, feature = "jump-test"))]
-            route_born: 0,
-            #[cfg(any(test, feature = "jump-test"))]
-            route_end: None,
-            no_way: None,
-            no_ways: Default::default(),
-            world_feet: None,
-            use_pressed: None,
-            held_choke: None,
-            lip_watch: drive::LipWatch::default(),
-            lip_memo: drive::LipMemo::default(),
-            #[cfg(test)]
-            bench_legs: false,
-            #[cfg(any(test, feature = "client-test"))]
-            bench_legs_why: None,
-            #[cfg(test)]
-            bench_go: None,
-            #[cfg(test)]
-            bench_pin: None,
-            #[cfg(test)]
-            bench_stepped: 0,
-            #[cfg(test)]
-            bench_apart: 0,
-            #[cfg(test)]
-            bench_keys_from: 0,
-            lane: apart::Lane::Centre,
-            queue_hold: apart::QueueHold::Free,
-            #[cfg(test)]
-            bench_lane: apart::LaneUse::Idle,
-            #[cfg(test)]
-            bench_queue: apart::QueueUse::Idle,
-            #[cfg(test)]
-            bench_guard: 0,
-            #[cfg(test)]
-            bench_guard_why: 0,
-            #[cfg(test)]
-            bench_guard_dbg: 0,
-            #[cfg(test)]
-            bench_walk: 0,
-            #[cfg(test)]
-            bench_motor_keys: 0,
-            #[cfg(test)]
-            bench_guard_at: ([0.0; 2], Vec3::ZERO),
-            #[cfg(test)]
-            bench_est: std::collections::VecDeque::new(),
-            #[cfg(test)]
-            bench_mirror: std::collections::VecDeque::new(),
-            #[cfg(test)]
-            bench_asked: Default::default(),
-            #[cfg(test)]
-            bench_shut_in: false,
-            #[cfg(test)]
-            bench_replan: "none",
-            #[cfg(test)]
-            bench_starved_polls: 0,
-            #[cfg(test)]
-            bench_life: None,
-            #[cfg(test)]
-            bench_on_partial: false,
-            #[cfg(test)]
-            bench_partial_at: None,
-            #[cfg(test)]
-            bench_driven: 0,
             control: Driver::Own,
-            #[cfg(test)]
-            bench_why: 0,
-            #[cfg(test)]
-            bench_route: 0,
-            #[cfg(test)]
-            bench_found_ring: false,
-            #[cfg(test)]
-            bench_no_way_why: "",
-            press: 0,
-            unstick: None,
-            held_short_m: 0.0,
-            walk_cap: motor::WalkCap::default(),
-            footing: motor::Footing::default(),
-            blind_since: None,
-            jump_hold: 0,
-            jump_crouch: false,
-            riser_face: None,
-            carry: jump_carry::JumpCarry::Free,
-            fired_at: None,
-            hurt: Hurt::default(),
-            hit_kind: hit_kind::HitKind::default(),
-            fight_hit_ms: None,
-            fight_hit_source: reflex::HitSource::HealthFallback,
-            jump_watch: None,
-            reckoned_recent: [None; 3],
-            crouch_climb: None,
-            held_run: body::HeldRun::default(),
-            held: drive::Held::Free,
-            creep: None,
-            reckoned_kept: None,
-            in_flight_since: None,
-            leg_cut: None,
-            last_relaid: None,
-            reckoned: None,
-            reckoned_creep: body::Creep::Unknown,
-            reckon_error: body::MeasuredError::default(),
-            nav_log: nav_log::NavLog::default(),
-            view: view_schedule::View::default(),
-            offers: threat::LastOffers::default(),
-            drift: nav_drift::Tally::default(),
-            carrier_keep: carrier_strike::KeepCounts::default(),
-            carrier_keeping: false,
-            tracing: false,
-            traced: Vec::new(),
-            pause_until: 0,
-            next_think: 0,
-            heard_until: 0,
-            shots_known: protection::ShotsKnown::default(),
-            entered: None,
-            last_trace: 0,
-            partner: None,
-            paired: false,
-            dropped: path::Dropped::default(),
-            zone_walk: None,
-            zone_note: None,
-            kits,
-            kit_rates: Vec::new(),
-            fall_scale: None,
-            fall_save: FallSave::Unread,
-            life_carried,
             role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
-            frag_rolls_refused: 0,
-            empty_reloads: reflex::EmptyReloads::default(),
-            gun_reads: guns::GunReads::default(),
-            grenade_stats: reflex::GrenadeStats::default(),
-            worn_kit_moves: 0,
-            sway_taken: (0, 0.0),
-            burst_stats: reflex::BurstStats::default(),
-            client_sway: recoil::ClientSway::Absent,
-            frag_lives: live_grenades::FragLives::default(),
-            kit: 0,
-
-
-            kit_chosen: 0,
-            resupplies: 0,
+            smokes: bot_state::BotSmokes {
+                clouds: smoke::KnownClouds::default(),
+                own_base_smokes: smoke::OwnBaseRefusals::default(),
+            },
+            sensing: bot_state::BotSensing {
+                tested: Vec::new(),
+                heard_until: 0,
+                shots_known: protection::ShotsKnown::default(),
+            },
+            effort: bot_state::BotEffort {
+                stamina: stamina::Reckoning::default(),
+                pace: pace::PaceState::default(),
+            },
+            keying: bot_state::BotKeys {
+                sent_keys: 0,
+                key_tick: key_sources::Tick::default(),
+                key_trail: key_sources::Trail::default(),
+                press: 0,
+                fired_at: None,
+            },
+            lips: bot_state::BotLips {
+                lip_hold: drive::LipHold::default(),
+                lip_watch: drive::LipWatch::default(),
+                lip_memo: drive::LipMemo::default(),
+            },
+            walking: bot_state::BotWalking {
+                rest: rest::RestWatch::default(),
+                contact: contact::ContactWatch::default(),
+                lane: apart::Lane::Centre,
+                queue_hold: apart::QueueHold::Free,
+                view: view_schedule::View::default(),
+                held: drive::Held::Free,
+                creep: None,
+                carrier_keeping: false,
+            },
+            freeing: bot_state::BotFreeing {
+                unstick: None,
+                self_kill: stuck::SelfKill::default(),
+                self_killed_at: None,
+            },
+            dangers: bot_state::BotDangers {
+                threat: Arc::default(),
+                sprint_threat: Arc::default(),
+                smoke_threat: Arc::default(),
+                lanes: Arc::from(Vec::new()),
+                offers: threat::LastOffers::default(),
+            },
+            life: bot_state::BotLife {
+                life_key: 0,
+                first_feet: None,
+                entered: None,
+            },
+            hits: bot_state::BotHits {
+                hurt: Hurt::default(),
+                hit_kind: hit_kind::HitKind::default(),
+                fight_hit_ms: None,
+                fight_hit_source: reflex::HitSource::HealthFallback,
+                fall_scale: None,
+                fall_save: FallSave::Unread,
+            },
+            playing: bot_state::BotPlaying {
+                running: None,
+                assignment: None,
+                last_ran: Vec::new(),
+                intent: Intent::stay(),
+                plays_given: 0,
+                intent_for: 0,
+                world_feet: None,
+                use_pressed: None,
+                held_choke: None,
+                partner: None,
+                paired: false,
+            },
+            routing: bot_state::BotRouting {
+                route: None,
+                route_set_ms: 0,
+                off_spin: drive::OffSpin::default(),
+                #[cfg(any(test, feature = "jump-test"))]
+                route_born: 0,
+                #[cfg(any(test, feature = "jump-test"))]
+                route_end: None,
+                no_way: None,
+                no_ways: Default::default(),
+                in_flight_since: None,
+                leg_cut: None,
+                last_relaid: None,
+                dropped: path::Dropped::default(),
+                zone_walk: None,
+                zone_note: None,
+            },
+            reckoning: bot_state::BotReckoning {
+                held_short_m: 0.0,
+                walk_cap: motor::WalkCap::default(),
+                footing: motor::Footing::default(),
+                reckoned_recent: [None; 3],
+                held_run: body::HeldRun::default(),
+                reckoned_kept: None,
+                reckoned: None,
+                reckoned_creep: body::Creep::Unknown,
+                reckon_error: body::MeasuredError::default(),
+            },
+            jumping: bot_state::BotJumping {
+                jump_air: drive::JumpAir::default(),
+                jump_hold: 0,
+                jump_crouch: false,
+                riser_face: None,
+                carry: jump_carry::JumpCarry::Free,
+                jump_watch: None,
+                crouch_climb: None,
+            },
+            gear: bot_state::BotGear {
+                kits,
+                kit_rates: Vec::new(),
+                life_carried,
+                worn_kit_moves: 0,
+                client_sway: recoil::ClientSway::Absent,
+                kit: 0,
+                kit_chosen: 0,
+                resupplies: 0,
+            },
+            measured: bot_state::BotMeasured {
+                sight_counts: Default::default(),
+                drift: nav_drift::Tally::default(),
+                carrier_keep: carrier_strike::KeepCounts::default(),
+                frag_rolls_refused: 0,
+                empty_reloads: reflex::EmptyReloads::default(),
+                gun_reads: guns::GunReads::default(),
+                grenade_stats: reflex::GrenadeStats::default(),
+                sway_taken: (0, 0.0),
+                burst_stats: reflex::BurstStats::default(),
+                frag_lives: live_grenades::FragLives::default(),
+            },
+            logs: bot_state::BotLogs {
+                nav_log: nav_log::NavLog::default(),
+                tracing: false,
+                traced: Vec::new(),
+                last_trace: 0,
+            },
+            clocks: bot_state::BotClocks {
+                blind_since: None,
+                pause_until: 0,
+                next_think: 0,
+            },
+            #[cfg(any(test, feature = "client-test"))]
+            bench: bot_state::BotBench {
+                #[cfg(test)]
+                bench_legs: false,
+                #[cfg(any(test, feature = "client-test"))]
+                bench_legs_why: None,
+                #[cfg(test)]
+                bench_go: None,
+                #[cfg(test)]
+                bench_pin: None,
+                #[cfg(test)]
+                bench_stepped: 0,
+                #[cfg(test)]
+                bench_apart: 0,
+                #[cfg(test)]
+                bench_keys_from: 0,
+                #[cfg(test)]
+                bench_lane: apart::LaneUse::Idle,
+                #[cfg(test)]
+                bench_queue: apart::QueueUse::Idle,
+                #[cfg(test)]
+                bench_guard: 0,
+                #[cfg(test)]
+                bench_guard_why: 0,
+                #[cfg(test)]
+                bench_guard_dbg: 0,
+                #[cfg(test)]
+                bench_walk: 0,
+                #[cfg(test)]
+                bench_motor_keys: 0,
+                #[cfg(test)]
+                bench_guard_at: ([0.0; 2], Vec3::ZERO),
+                #[cfg(test)]
+                bench_est: std::collections::VecDeque::new(),
+                #[cfg(test)]
+                bench_mirror: std::collections::VecDeque::new(),
+                #[cfg(test)]
+                bench_asked: Default::default(),
+                #[cfg(test)]
+                bench_shut_in: false,
+                #[cfg(test)]
+                bench_replan: "none",
+                #[cfg(test)]
+                bench_starved_polls: 0,
+                #[cfg(test)]
+                bench_life: None,
+                #[cfg(test)]
+                bench_on_partial: false,
+                #[cfg(test)]
+                bench_partial_at: None,
+                #[cfg(test)]
+                bench_driven: 0,
+                #[cfg(test)]
+                bench_why: 0,
+                #[cfg(test)]
+                bench_route: 0,
+                #[cfg(test)]
+                bench_found_ring: false,
+                #[cfg(test)]
+                bench_no_way_why: "",
+            },
             features: BotFeatures::default(),
         }
     }
