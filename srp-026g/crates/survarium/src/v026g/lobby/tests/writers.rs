@@ -538,14 +538,14 @@ fn money_skills_and_the_small_pushes() {
     );
     assert_bytes(&reputations(&[], 0).unwrap(), "8E 00 00");
     assert_bytes(&base_info(42, "Alice"), "8F 2A000000 'Alice'");
-    // The own row: place, games (42), weapon (155).
-    let ak = Some(FavouriteWeapon { weapon: 155, games: 42 });
+    // The own row: place, kills (42), weapon (155).
+    let ak = Some(FavouriteWeapon { weapon: 155, kills: 42 });
     assert_bytes(&player_row(7, ak), "90 07000000 2A00 9B00");
-    // None, and games past the most a rating would move the level by.
+    // None, and kills past the most a rating would move the level by.
     assert_bytes(&player_row(7, None), "90 07000000 0000 0000");
-    let many = Some(FavouriteWeapon { weapon: 155, games: 20_000 });
+    let many = Some(FavouriteWeapon { weapon: 155, kills: 20_000 });
     assert_bytes(&player_row(7, many), "90 07000000 1027 9B00");
-    // A row: name, place, games, games - weapon (-113).
+    // A row: name, place, kills, kills - weapon (-113).
     assert_bytes(
         &ranking_list(
             10,
@@ -562,7 +562,7 @@ fn money_skills_and_the_small_pushes() {
     let top = [
         Ranked {
             name: "Bob".into(),
-            favourite: Some(FavouriteWeapon { weapon: 100, games: 102 }),
+            favourite: Some(FavouriteWeapon { weapon: 100, kills: 102 }),
         },
         Ranked {
             name: "Al".into(),

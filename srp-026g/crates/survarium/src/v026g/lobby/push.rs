@@ -653,29 +653,29 @@ pub fn base_info(ranked_players: u32, nickname: &str) -> ServerMessage {
 
 /// A player's favourite weapon as the Players page shows it (the ranking's
 /// page; srp keeps no rating since 2026-12-08): its items_dict id and the
-/// recent matches it was the weapon of.
+/// recent kills made with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FavouriteWeapon {
     pub weapon: u16,
-    pub games: u16,
+    pub kills: u16,
 }
 
-/// The most games a row says. The client takes the `90`'s first number for
+/// The most kills a row says. The client takes the `90`'s first number for
 /// a rating and adds its `elo_modifiers` row to the lobby's equipment level
 /// (0x2274B0 keeps it at ui+0x3128, `matchmaking.md` §1); the data's rows up
 /// to 10 000 add nothing.
-pub const MOST_GAMES: u16 = 10_000;
+pub const MOST_KILLS: u16 = 10_000;
 
 /// The two numbers of a ranking row that once were the rating and the rating
-/// before: the games and the weapon. The page reads the games as `ranking`
+/// before: the kills and the weapon. The page reads the kills as `ranking`
 /// and the weapon as `ranking - ranking_diff`, which the `91` sends as it is
 /// and the client works out for the `90` (0x22762A). `(0, 0)` for none, and
 /// for a weapon whose difference does not fit the `91`'s i16 (no items_dict
 /// id is that high).
 fn ranking_numbers(favourite: Option<FavouriteWeapon>) -> (u16, u16) {
     match favourite {
-        Some(FavouriteWeapon { weapon, games }) if weapon <= i16::MAX as u16 => {
-            (games.min(MOST_GAMES), weapon)
+        Some(FavouriteWeapon { weapon, kills }) if weapon <= i16::MAX as u16 => {
+            (kills.min(MOST_KILLS), weapon)
         }
         _ => (0, 0),
     }
@@ -685,10 +685,10 @@ fn ranking_numbers(favourite: Option<FavouriteWeapon>) -> (u16, u16) {
 /// its favourite weapon ([`ranking_numbers`]; `lobby.md` §2.16, layout as
 /// 0.21d's `36 0B`).
 pub fn player_row(place: u32, favourite: Option<FavouriteWeapon>) -> ServerMessage {
-    let (games, weapon) = ranking_numbers(favourite);
+    let (kills, weapon) = ranking_numbers(favourite);
     Writer::new()
         .u32(place)
-        .u16(games)
+        .u16(kills)
         .u16(weapon)
         .done(ServerId::PlayerElo)
 }
@@ -702,7 +702,7 @@ pub struct Ranked {
 }
 
 /// `91`: the Players page from place `start + 1` on, the answer to
-/// `3B 00 <start> <count>`: each row `{name, place, games, games - weapon}`
+/// `3B 00 <start> <count>`: each row `{name, place, kills, kills - weapon}`
 /// ([`ranking_numbers`]; layout as 0.21d's `36 0C`).
 pub fn ranking_list(start: u32, rows: &[Ranked]) -> Result<ServerMessage, WireError> {
     let placed: Vec<(u32, &Ranked)> = rows
@@ -719,13 +719,13 @@ pub(super) fn elo_rows(rows: &[(u32, &Ranked)]) -> Result<ServerMessage, WireErr
     let mut writer = Writer::new();
     writer.u8(rows.len() as u8);
     for (place, row) in rows {
-        let (games, weapon) = ranking_numbers(row.favourite);
+        let (kills, weapon) = ranking_numbers(row.favourite);
         // Both at most i16::MAX: the difference fits.
-        let change = i32::from(games) - i32::from(weapon);
+        let change = i32::from(kills) - i32::from(weapon);
         writer
             .str(&row.name, limits::NAME)
             .u32(*place)
-            .u16(games)
+            .u16(kills)
             .u16(change as i16 as u16);
     }
     Ok(writer.done(ServerId::EloList))

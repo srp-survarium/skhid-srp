@@ -91,7 +91,8 @@ pub type FlushHook = Box<dyn Fn(&mut dyn GameRepository) + Send + Sync>;
 pub struct PlayerRow {
     pub account_id: u32,
     pub name: String,
-    /// `None`: no counted match in the window ([`favourite::WINDOW_SECONDS`]).
+    /// `None`: no kill in a counted match of the window
+    /// ([`favourite::WINDOW_SECONDS`]).
     pub favourite: Option<favourite::Favourite>,
 }
 
@@ -587,7 +588,7 @@ impl GameAccounts {
     }
 
     /// Every account with its favourite weapon at `now` (Unix seconds,
-    /// [`favourite`]), the Players page's order: the most matches with its
+    /// [`favourite`]), the Players page's order: the most kills with its
     /// favourite first, those with none last, ties by id. Test bots
     /// ([`bots`]) are not in it. Locks each account in turn: call it with
     /// none locked.
@@ -618,8 +619,8 @@ impl GameAccounts {
             }
         }
         rows.sort_by(|a, b| {
-            let games = |row: &PlayerRow| row.favourite.map_or(0, |favourite| favourite.games);
-            games(b).cmp(&games(a)).then(a.account_id.cmp(&b.account_id))
+            let kills = |row: &PlayerRow| row.favourite.map_or(0, |favourite| favourite.kills);
+            kills(b).cmp(&kills(a)).then(a.account_id.cmp(&b.account_id))
         });
         rows
     }
@@ -652,10 +653,11 @@ impl GameAccounts {
         self.favourites.locked().record(record);
     }
 
-    /// One counted public match of `account_id`'s, ended at `ended_at`
-    /// (Unix seconds), was of `weapon` ([`favourite::FavouriteWeapons::played`]).
-    pub fn favourite_played(&self, account_id: u32, ended_at: u64, weapon: u16) {
-        self.favourites.locked().played(account_id, ended_at, weapon);
+    /// `account_id` killed `kills` with `weapon` in a counted public match
+    /// that ended at `ended_at` (Unix seconds,
+    /// [`favourite::FavouriteWeapons::killed`]).
+    pub fn favourite_killed(&self, account_id: u32, ended_at: u64, weapon: u16, kills: u64) {
+        self.favourites.locked().killed(account_id, ended_at, weapon, kills);
     }
 
     /// What the launcher's page shows of the accounts: the first `count` of
@@ -1383,25 +1385,25 @@ mod tests {
     }
 
     #[test]
-    fn the_ranking_is_by_the_favourite_weapons_matches() {
+    fn the_ranking_is_by_the_favourite_weapons_kills() {
         let store = GameAccounts::new();
         store.get_or_create(1, "Alice");
         store.get_or_create(2, "Bob");
         store.get_or_create(3, "Eve");
         {
             let mut favourites = store.favourites.locked();
-            favourites.played(3, 1_000, 7);
-            favourites.played(2, 1_000, 5);
-            favourites.played(2, 1_100, 5);
+            favourites.killed(3, 1_000, 7, 3);
+            favourites.killed(2, 1_000, 5, 2);
+            favourites.killed(2, 1_100, 5, 2);
         }
         let rows: Vec<(String, Option<u16>)> = store
             .ranking(2_000)
             .into_iter()
-            .map(|row| (row.name, row.favourite.map(|favourite| favourite.games)))
+            .map(|row| (row.name, row.favourite.map(|favourite| favourite.kills)))
             .collect();
         assert_eq!(
             rows,
-            [("Bob".into(), Some(2)), ("Eve".into(), Some(1)), ("Alice".into(), None)]
+            [("Bob".into(), Some(4)), ("Eve".into(), Some(3)), ("Alice".into(), None)]
         );
         // Past the window nobody has one: by id.
         let names: Vec<String> = store
@@ -1417,23 +1419,21 @@ mod tests {
         let store = GameAccounts::new();
         // No favourite: not on the board, whatever it played.
         store.get_or_create(1, "Alice");
-        for (id, name, games, plays) in [(2, "Bob", 2, 3), (3, "Eve", 3, 1), (4, "Dan", 1, 2)] {
+        for (id, name, kills, plays) in [(2, "Bob", 2, 3), (3, "Eve", 3, 1), (4, "Dan", 1, 2)] {
             let account = store.get_or_create(id, name);
             let mut account = account.locked();
             account.clan_tag = if id == 3 { "TAG".into() } else { String::new() };
             for _ in 0..plays {
                 matchmaking::count_map_play(&mut account, 1 + id as u8 % 2);
             }
-            for game in 0..games {
-                store.favourites.locked().played(id, 100 + game, 9);
-            }
+            store.favourites.locked().killed(id, 100, 9, kills);
         }
         matchmaking::count_map_play(&mut store.get(1).unwrap().locked(), 1);
         let board = store.board(10, 1_000);
         let rows: Vec<(&str, &str, u16)> = board
             .top
             .iter()
-            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.favourite.games))
+            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.favourite.kills))
             .collect();
         assert_eq!(rows, [("Eve", "TAG", 3), ("Bob", "", 2), ("Dan", "", 1)]);
         assert_eq!(board.battles, 7);

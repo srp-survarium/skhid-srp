@@ -182,11 +182,11 @@ impl World {
 
     /// The client's account. (The guard must not be held across a round:
     /// the lobby locks the account too.)
-    /// A counted public match of now with `weapon` for the client at `index`
-    /// (the Players page's order).
+    /// A kill of now with `weapon` in a counted public match for the client at
+    /// `index` (the Players page's order).
     fn played_with(&self, index: usize, weapon: u16) {
         self.accounts
-            .favourite_played(self.ids[index].0, session::v026g::quests::now(), weapon);
+            .favourite_killed(self.ids[index].0, session::v026g::quests::now(), weapon, 1);
     }
 
     fn account(&self, index: usize) -> std::sync::MutexGuard<'static, Account> {

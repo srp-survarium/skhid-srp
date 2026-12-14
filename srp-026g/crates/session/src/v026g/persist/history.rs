@@ -3970,7 +3970,7 @@ mod tests {
         assert_eq!(favourites.weapons[0], ItemTotals { dict_id: VSSK, matches: 3 });
         assert_eq!(favourites.armour, [ItemTotals { dict_id: HELMET, matches: 3 }]);
         let mut favourite = FavouriteWeapons::of_history(&history.held_since(0).unwrap());
-        assert_eq!(favourite.of(10, 400), Some(Favourite { weapon: VSSK, games: 3 }));
+        assert_eq!(favourite.of(10, 400), Some(Favourite { weapon: VSSK, kills: 10 + 2 + 3 + 5 }));
 
         assert_eq!(made_once.history_retired_to_plain_once(&retired).unwrap(), None);
         assert_eq!(dump(&history), made_plain);

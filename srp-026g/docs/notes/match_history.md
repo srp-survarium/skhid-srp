@@ -266,22 +266,22 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 ## Favourite weapon (the lobby's Players page)
 
 The owner, 2026-12-08: "rethink the rating; remove it", and in its place on the Players page "just
-number of games with most favourite weapon, sorted by this".
+number of games with most favourite weapon, sorted by this". Then, 2026-12-14: "let's change from
+top weapon in matches in leaderboards to highest weapon kills".
 
-- A player's weapon of a match is the one it held longest in it, alive (`g26_match_weapons.held_ms`,
-  exe patch 165); more kills, then the lower id, break a tie (`favourite::match_weapon`). The time
-  in the hands, not the kills: every match has one, many have no kill. A match with no weapon
-  counted (no trusted snapshot, a game of before patch 165) has none.
-- Only counted public matches count, as for the site's favourites and totals.
-- The favourite is the weapon of the most of those matches that ended in the last 30 days; a tie
-  is the weapon of the latest of them. Its number is those matches. A player with none has no
-  favourite: an empty cell, and the end of the list.
+- The favourite is the weapon a player killed the most with in its matches that ended in the last
+  30 days (`g26_match_weapons.kills`, exe patch 165), its kills of the weapons of every match added
+  up; a tie is the weapon of the latest of them. Its number is those kills. A player with no kill
+  there has no favourite: an empty cell, and the end of the list.
+- Only counted public matches count, as for the site's favourites. No bot is in one, so every kill
+  counted is of a human. A match with bots is not: its weapons' kills are of bots and humans
+  together, and nothing keeps by weapon which were of humans.
 - Kept by srp in memory (`favourite::FavouriteWeapons`, in `GameAccounts`): read from the history
   once at its start (`MatchHistory::held_since`: one query over the window's counted matches), and
   added to as each match is settled (`Results::settle`, before the history is written). A
   player's favourite is worked out when its matches change, and again only when one of them has
   left the window at a read; a request reads what is kept.
-- The Players page (`GameAccounts::ranking`): every account but the test bots, the most matches
+- The Players page (`GameAccounts::ranking`): every account but the test bots, the most kills
   first, those with none last, ties by account id; a row's place is its place in that order. Its
   wire is `lobby.md` §2.16; the movie shows the weapon's icon and the number (`PlayerRanking.as`).
 - The launcher's page lists its first ten with a favourite: name, clan, level, the weapon's name

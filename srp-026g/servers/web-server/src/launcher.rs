@@ -7,7 +7,7 @@
 //!   it installed last, and the revision with what the game exe says.
 //! - `GET /launcher/…`: the page the launcher shows in its window, in the
 //!   place of the original game's news page: the Players page's first (by
-//!   their favourite weapon's matches, `GameAccounts::board`) and the
+//!   their favourite weapon's kills, `GameAccounts::board`) and the
 //!   matches being played, as two tabs, what the server counts, and the
 //!   legal notice. It is made for the launcher's embedded browser (Internet
 //!   Explorer's engine, 899 by 335 pixels): fixed sizes, old CSS only, and
@@ -559,7 +559,7 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
             escape(&row.name),
             row.level,
             escape(&crate::modifiers::item_name(lang, row.favourite.weapon)),
-            row.favourite.games,
+            row.favourite.kills,
         );
     }
     let table = if board.top.is_empty() {
@@ -759,13 +759,13 @@ mod tests {
                     name: "Sasha".into(),
                     clan_tag: "TAG".into(),
                     level: 31,
-                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 42 },
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 42 },
                 },
                 BoardRow {
                     name: "<b>x</b>".into(),
                     clan_tag: String::new(),
                     level: 4,
-                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 7 },
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 7 },
                 },
             ],
             battles: 1_234_567,
@@ -786,7 +786,7 @@ mod tests {
                     name: format!("ДужеДовгеІм'яГравця_ABCDEFGHIJKLMNOPQRSTUVWXYZ_{i}"),
                     clan_tag: "ДОВГИЙТЕГ".into(),
                     level: 100,
-                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 9999 - i as u16 },
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 9999 - i as u16 },
                 })
                 .collect(),
             battles: 1_234_567,
