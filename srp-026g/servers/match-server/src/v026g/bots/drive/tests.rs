@@ -408,11 +408,11 @@ fn the_quiet_look_yields_to_a_route_jump_or_a_riser_close_ahead() {
     };
     for (take_off, want) in [(52.0 + reach - 0.1, Some(SightsYield::Jump)), (52.0 + reach + 0.1, None)] {
         let route = jump_at(take_off);
-        bot.route = Some((route.clone(), route.end()));
+        bot.routing.route = Some((route.clone(), route.end()));
         assert_eq!(sights_yield(&bot, &me), want, "take-off {:.2} m on", take_off - 52.0);
     }
     let walk = path::Route::new(vec![way(52.0, None), way(54.0, None), way(60.0, None)]);
-    bot.route = Some((walk.clone(), walk.end()));
+    bot.routing.route = Some((walk.clone(), walk.end()));
     assert_eq!(sights_yield(&bot, &me), None, "a plain walk");
     let riser = |x: f32| path::RiserUp {
         top: Vec3::new(x, 3.0, 33.0),
@@ -420,7 +420,7 @@ fn the_quiet_look_yields_to_a_route_jump_or_a_riser_close_ahead() {
         press: path::RiserPress::Unflown,
     };
     for (top, want) in [(52.0 + RISER_SPRINT_M + lower - 0.05, Some(SightsYield::Riser)), (52.0 + RISER_SPRINT_M + lower + 0.05, None)] {
-        bot.route = Some((walk.clone().with_riser(riser(top)), walk.end()));
+        bot.routing.route = Some((walk.clone().with_riser(riser(top)), walk.end()));
         assert_eq!(sights_yield(&bot, &me), want, "riser top {:.2} m on", top - 52.0);
     }
 }
@@ -438,7 +438,7 @@ fn a_riser_with_neither_the_sprint_nor_a_press_is_refused() {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let route = path::Route::new(vec![way(52.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off: Vec3::new(52.2, 2.0, 33.0), press });
-        bot.route = Some((route.clone(), route.end()));
+        bot.routing.route = Some((route.clone(), route.end()));
         let mut keys = keys;
         let step = riser_gait(&mut bot, &me, &mut keys, 1_000, None, &tuning);
         (step, keys)
@@ -474,7 +474,7 @@ fn a_riser_sprint_held_at_its_face_past_the_lift_wait_is_given_up() {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let route = path::Route::new(vec![way(50.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off: Vec3::new(52.2, 2.0, 33.0), press });
-        bot.route = Some((route.clone(), route.end()));
+        bot.routing.route = Some((route.clone(), route.end()));
         bot
     };
     let tick = |bot: &mut Bot, me: &PlaceView, time: u32| {
@@ -495,7 +495,7 @@ fn a_riser_sprint_held_at_its_face_past_the_lift_wait_is_given_up() {
     let later = start + RISER_LIFT_WAIT_MS + 50;
     assert_eq!(tick(&mut bot, &away, later), (None, key::SPRINT));
     assert_eq!(tick(&mut bot, &me, later + 50), (None, key::SPRINT), "the hold starts again");
-    assert_eq!(bot.riser_face.map(|face| face.held_ms(later + 50)), Some(0));
+    assert_eq!(bot.jumping.riser_face.map(|face| face.held_ms(later + 50)), Some(0));
     // No press flown: refused after the same wait, with the hold as its reason.
     let mut bot = bot_at(path::RiserPress::NoPress);
     for time in (start..start + RISER_LIFT_WAIT_MS).step_by(50) {
@@ -524,24 +524,24 @@ fn a_route_the_own_trap_guard_holds_at_rest_ends_and_shuts_the_trap() {
     let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
     let route = path::Route::new(vec![way(52.0), way(55.5)]);
     let goal = route.end();
-    bot.route = Some((route, goal));
+    bot.routing.route = Some((route, goal));
     let start = 1_000;
     let mut now = start;
-    while bot.route.is_some() && now < start + 3_000 {
+    while bot.routing.route.is_some() && now < start + 3_000 {
         let keys = traps::guard_own_traps(&mut bot, key::FORWARD, 0.0, &me, &tuning, &world.grid, |_| true, now);
         assert_eq!(keys.map(|k| k & key::FORWARD), Some(0), "the walk onto it is held at {now}");
         now += 50;
     }
-    assert!(bot.route.is_none(), "the route ended");
+    assert!(bot.routing.route.is_none(), "the route ended");
     assert!(now - start > tuning.think.think_ms.1, "only past the longest think gap: {} ms", now - start);
     let shut = bot.features.traps.react.blocked_field();
     assert!(!shut.is_empty() && !shut.open(world.grid.locate(trap, 1.5).unwrap()), "the trap is shut for its searches");
     // Walking away the guard says nothing and the route stands.
-    bot.route = Some((path::Route::new(vec![way(52.0), way(50.5)]), Vec3::new(50.5, 2.0, 33.0)));
+    bot.routing.route = Some((path::Route::new(vec![way(52.0), way(50.5)]), Vec3::new(50.5, 2.0, 33.0)));
     for k in 0..20 {
         assert_eq!(traps::guard_own_traps(&mut bot, key::BACK, 0.0, &me, &tuning, &world.grid, |_| true, now + 50 * k), None);
     }
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
 }
 
 /// [#2081 a-c] The guard's own-trap discs: a jump's line-up and a press held for its gate walk on the ground and are guarded,
@@ -566,7 +566,7 @@ fn the_own_trap_guard_keeps_line_ups_off_and_reads_the_worlds_trap() {
     bot.motor.test_line_up();
     assert_eq!(guard(&mut bot, key::FORWARD).map(|k| k & key::FORWARD), Some(0), "a line-up walks on the ground");
     let mut bot = fresh();
-    bot.jump_hold = 2;
+    bot.jumping.jump_hold = 2;
     assert_eq!(guard(&mut bot, key::FORWARD).map(|k| k & key::FORWARD), Some(0), "a held press too");
     // The press's own tick is left to the route.
     assert_eq!(guard(&mut fresh(), key::FORWARD | key::JUMP), None);
@@ -684,10 +684,10 @@ fn a_hop_turns_to_its_way_and_then_jumps_forward() {
     let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.arm_hop(toward, 4, 16, me.feet, super::UnstickKind::Floor);
-    bot.footing = motor::Footing::Air;
+    bot.reckoning.footing = motor::Footing::Air;
     let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_500).expect("waiting");
     assert_eq!(d.keys, 0, "no press in the air: {:#x}", d.keys);
-    bot.footing = motor::Footing::Ground;
+    bot.reckoning.footing = motor::Footing::Ground;
     let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_550).expect("the hop");
     assert_eq!(d.keys & (key::FORWARD | key::JUMP), key::FORWARD | key::JUMP, "{:#x}", d.keys);
     // Two ticks for the same turn: it turns, then gives up with no key pressed.
@@ -701,7 +701,7 @@ fn a_hop_turns_to_its_way_and_then_jumps_forward() {
                 me.yaw = kin::wrap(me.yaw + d.turn.0);
             }
             None => {
-                assert!(bot.unstick.is_none());
+                assert!(bot.freeing.unstick.is_none());
                 return;
             }
         }
@@ -720,27 +720,27 @@ fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard()
 
     // Zero keys never arm unstick (and clear any stale replay).
     assert!(!bot.arm_unstick(0, 15, start_me.feet, super::UnstickKind::Floor));
-    assert!(bot.unstick.is_none());
+    assert!(bot.freeing.unstick.is_none());
     assert!(unstick_replay(&mut bot, &start_me, &tactics, &tuning, 1_000).is_none());
 
     // Exits early once moved > UNSTICK_CLEAR_M (0.6 m) from start.
     assert!(bot.arm_unstick(key::FORWARD, 15, start_me.feet, super::UnstickKind::Floor));
     let moved_me = PlaceView { feet: Vec3::new(52.7, start_me.feet.y, start_me.feet.z), ..start_me.clone() };
     assert!(unstick_replay(&mut bot, &moved_me, &tactics, &tuning, 1_050).is_none());
-    assert!(bot.unstick.is_none(), "early exit must clear unstick");
+    assert!(bot.freeing.unstick.is_none(), "early exit must clear unstick");
 
     // Near the rim (x = 55.4 facing +x): Floor unstick walking off the rim is caught by lip_guard and cancelled.
     let rim_me = on_the_slab(55.4, toward, 3.5);
     assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::Floor));
     let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_100).expect("guarded tick");
     assert_ne!(d.keys, key::FORWARD, "lip_guard must brake or swap off-rim unstick");
-    assert!(bot.unstick.is_none(), "lip_guard intervention must cancel remaining unstick ticks");
+    assert!(bot.freeing.unstick.is_none(), "lip_guard intervention must cancel remaining unstick ticks");
 
     // Intentional LedgeDrop unstick skips lip_guard so trapped-ledge drops still execute.
     assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::LedgeDrop));
     let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_150).expect("ledge-drop tick");
     assert_eq!(d.keys, key::FORWARD);
-    assert!(bot.unstick.is_some());
+    assert!(bot.freeing.unstick.is_some());
 }
 
 #[test]
@@ -748,24 +748,24 @@ fn bot_new_life_resets_nav_and_lip_state() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     let feet = Vec3::new(10.0, 0.0, 10.0);
-    bot.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
-    bot.lip_hold.swapped(key::LEFT, 1_000);
-    bot.jump_air = JumpAir::Carried { at: 1_000 };
-    bot.no_way = Some((feet, 5_000));
-    bot.no_way_to.push((feet, 5_000));
-    bot.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
-    bot.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
+    bot.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
+    bot.lips.lip_hold.swapped(key::LEFT, 1_000);
+    bot.jumping.jump_air = JumpAir::Carried { at: 1_000 };
+    bot.routing.no_way = Some((feet, 5_000));
+    bot.routing.no_ways.mark_no_way(feet, 5_000);
+    bot.walking.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
+    bot.walking.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
     assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
 
     bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));
-    assert_eq!(bot.lip_watch, LipWatch::default());
-    assert_eq!(bot.jump_air, JumpAir::default());
-    assert!(matches!(bot.held, Held::Free));
-    assert!(bot.no_way.is_none());
-    assert!(bot.no_way_to.is_empty());
-    assert_eq!(bot.queue_hold, apart::QueueHold::Free);
-    assert_eq!(bot.lane, apart::Lane::Centre);
-    assert!(bot.unstick.is_none());
+    assert_eq!(bot.lips.lip_watch, LipWatch::default());
+    assert_eq!(bot.jumping.jump_air, JumpAir::default());
+    assert!(matches!(bot.walking.held, Held::Free));
+    assert!(bot.routing.no_way.is_none());
+    assert!(bot.routing.no_ways.proven_no_ways().is_empty());
+    assert_eq!(bot.walking.queue_hold, apart::QueueHold::Free);
+    assert_eq!(bot.walking.lane, apart::Lane::Centre);
+    assert!(bot.freeing.unstick.is_none());
 }
 
 /// [fix-lip] The guard leaves a carried route jump (the carry's keys are the client's, `JumpCarry::hold`); the same walk at the
@@ -786,7 +786,7 @@ fn the_guard_leaves_a_carried_jump() {
     assert!(bot.motor.feel.lip_guard_ticks > 0, "the guard is on");
     assert_ne!(guarded(&mut bot), key::FORWARD, "on the ground the walk over the rim is held");
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    bot.motor.carrying = true;
+    bot.motor.route_jump.carrying = true;
     assert_eq!(guarded(&mut bot), key::FORWARD, "a carried jump");
 }
 
@@ -801,7 +801,7 @@ fn the_guard_leaves_a_straight_line_up_only() {
     let guarded = |bot: &mut Bot, keys: u32| {
         let mut decision = Decision { keys, turn: (0.0, 0.0) };
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
-        (decision.keys, bot.bench_guard)
+        (decision.keys, bot.bench.bench_guard)
     };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.motor.test_line_up();
@@ -810,18 +810,18 @@ fn the_guard_leaves_a_straight_line_up_only() {
     let way = |x: f32, y: f32, jump| path::Waypoint { at: Vec3::new(x, y, 33.0), node: 0, jump, low: false };
     let route = path::Route::new(vec![way(52.0, 2.0, None), way(55.9, 2.0, None), way(57.5, 0.0, Some(path::Leap::Ledge))]);
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    bot.route = Some((route.clone(), route.end()));
+    bot.routing.route = Some((route.clone(), route.end()));
     bot.motor.test_line_up();
     let (keys, verdict) = guarded(&mut bot, key::FORWARD | key::RIGHT | key::AIM);
     assert!(verdict != 5 && keys & (key::FORWARD | key::RIGHT) != key::FORWARD | key::RIGHT, "a line-up with a side key is judged: {keys:#x} {verdict}");
     // Up on a landing a metre over that take-off, still lining up: left (a brake there walked bodies back off the top).
     let up = PlaceView { feet: me.feet + Vec3::new(0.0, 1.0, 0.0), ..me.clone() };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    bot.route = Some((route.clone(), route.end()));
+    bot.routing.route = Some((route.clone(), route.end()));
     bot.motor.test_line_up();
     let mut decision = Decision { keys: key::FORWARD | key::RIGHT, turn: (0.0, 0.0) };
     guard_keys(&mut bot, &mut decision, &up, &tactics, &tuning, 1_000);
-    assert_eq!((decision.keys, bot.bench_guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
+    assert_eq!((decision.keys, bot.bench.bench_guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
 }
 
 /// [press forecast] The guard leaves a forecast press in its flight (`Motor::press_flight`): the same walk at the same rim, out
@@ -1026,16 +1026,16 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
             .map(|tick| {
                 let time = from + tick * 50;
                 let at = press_on_meet(bot, me, me.eye(), intent, using, &s.tactics, time);
-                let keys = std::mem::take(&mut bot.press);
+                let keys = std::mem::take(&mut bot.keying.press);
                 keep_use_press(bot, me, me.eye(), at, keys, time);
-                bot.sent_keys = keys;
-                bot.sent_keys & key::USE != 0
+                bot.keying.sent_keys = keys;
+                bot.keying.sent_keys & key::USE != 0
             })
             .collect()
     };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     assert_eq!(run(&mut bot, &me, &asks, true, 1_000), [true, false, true, false, true, false]);
-    assert_eq!(bot.use_pressed, Some(UsePresses { at, first: 1_000, last: 1_200, count: 3 }));
+    assert_eq!(bot.playing.use_pressed, Some(UsePresses { at, first: 1_000, last: 1_200, count: 3 }));
     // The view held for a throw: no press.
     assert_eq!(run(&mut bot, &me, &asks, false, 2_000), [false; 6]);
     // The view off the box: no press, however long.
@@ -1043,13 +1043,13 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     assert_eq!(run(&mut bot, &away, &asks, true, 3_000), [false; 6]);
     // The play asks for none: no press.
     assert_eq!(run(&mut bot, &me, &Intent::stay().looking(Look::Use(at)), true, 4_000), [false; 6]);
-    assert_eq!(bot.use_pressed.map(|p| p.count), Some(3));
+    assert_eq!(bot.playing.use_pressed.map(|p| p.count), Some(3));
     // Another battery: its presses begin anew.
     let other = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at + Vec3::new(0.0, 0.0, 0.05));
     let mut fresh = Bot::new(1, 0, 0, None, &tuning);
-    fresh.use_pressed = bot.use_pressed;
+    fresh.playing.use_pressed = bot.playing.use_pressed;
     assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
-    assert_eq!(fresh.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
+    assert_eq!(fresh.playing.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
     // A carrier: no press (and no ray).
     let carrier = PlaceView { carrying: Some(0), ..me.clone() };
     assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
@@ -1058,7 +1058,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);
     assert_eq!(pressed, Some(at));
     keep_use_press(&mut stripped, &me, me.eye(), pressed, 0, 7_000);
-    assert_eq!(stripped.use_pressed, None);
+    assert_eq!(stripped.playing.use_pressed, None);
 }
 
 #[test]
@@ -1152,7 +1152,7 @@ fn tighter_within_m_syncs_exact_end_with_arrival_of() {
     let p = |x: f32| path::Waypoint { at: Vec3::new(x, 0.0, 0.0), node: 0, jump: None, low: false };
     let mut rng = crate::v026g::bots::rng::Rng::new(7);
     let mut motor = motor::Motor::new(motor::Feel::default(), &mut rng);
-    motor.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
+    motor.steering.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
     let pose = |x: f32| motor::Pose { feet: Vec3::new(x, 0.0, 0.0), yaw: kin::yaw_of([1.0, 0.0]), ..Default::default() };
     assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.55), 5.0, |_| true).1, motor::Walked::OnTheWay);
     assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.75), 5.0, |_| true).1, motor::Walked::Arrived);
@@ -1175,7 +1175,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     assert!(feet.distance_xz(goal) > 0.25, "dist={}", feet.distance_xz(goal));
 
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
+    bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
     let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
     let view = MatchView {
         mode: super::view::Mode::Batteries,
@@ -1201,7 +1201,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         &threat::Picture::default(),
         &mut route_prog,
     );
-    assert_eq!(bot.no_way, None, "same-floor clear goal must not set bot.no_way");
+    assert_eq!(bot.routing.no_way, None, "same-floor clear goal must not set bot.no_way");
     assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
 
     // Off-grid goal (no floor under goal): must NOT micro-step.
@@ -1230,7 +1230,7 @@ fn a_riser_flown_cap_pinned_at_face_is_refused() {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let route = path::Route::new(vec![way(50.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off, press: cap_press });
-        bot.route = Some((route.clone(), route.end()));
+        bot.routing.route = Some((route.clone(), route.end()));
         bot
     };
     // Pinned right at the face (before = 0.0, along = 0.0) past RISER_LIFT_WAIT_MS: refused.
@@ -1247,7 +1247,7 @@ fn a_riser_flown_cap_pinned_at_face_is_refused() {
         Some(RiserStep::Refused { top: at, .. }) => assert_eq!(at, top),
         other => panic!("expected RiserStep::Refused after lift wait, got {other:?}"),
     }
-    assert_eq!(bot.riser_face, None);
+    assert_eq!(bot.jumping.riser_face, None);
 
     // Non-sprinting (aim held) and pinned at face (before = 0.05, along = 0.0): refused immediately.
     let mut bot = make_bot();
@@ -1284,7 +1284,7 @@ fn riser_gait_clears_crouch_on_standable_floor() {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let route = path::Route::new(vec![way(feet.x), way(feet.x + 4.0)])
             .with_riser(path::RiserUp { top, take_off: feet, press: path::RiserPress::NoPress });
-        bot.route = Some((route.clone(), route.end()));
+        bot.routing.route = Some((route.clone(), route.end()));
         let me = PlaceView { feet, velocity: [0.0, 0.0], ..on_the_slab(feet.x, toward, 0.0) };
         let mut keys = key::FORWARD | key::CROUCH;
         let step = riser_gait(&mut bot, &me, &mut keys, 1_000, Some(&grid), &tuning);
@@ -1315,7 +1315,7 @@ fn repeated_relaid_leg_refuses_without_shutting_walk_shuts() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     let route = path::Route::new(vec![from_wp, next_wp]);
-    bot.route = Some((route.clone(), route.end()));
+    bot.routing.route = Some((route.clone(), route.end()));
 
     // First relay: accepted and recorded.
     assert!(apply_leg_relay(&mut bot, from, from, to, true, Some(route.clone()), 10_000));
@@ -1444,7 +1444,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     // Non-objective play (Crossfire), route fails FALLBACK_REACH_M (`keeps_contact == false`):
     // backs off OWN_TRAP_NO_WAY_MS (not 500 ms), marks per-bot unreachable, never poisons team `no_way_to`.
     let mut bot = Bot::new(1, 8, 0, None, &tuning);
-    bot.assignment = Some(super::team::Assignment {
+    bot.playing.assignment = Some(super::team::Assignment {
         kind: plays::PlayKind::Crossfire,
         target: plays::TargetRef::None,
         slot: None,
@@ -1464,10 +1464,10 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(bot.no_way_to.is_empty(), "must not poison team-wide no_way_to");
-    assert!(bot.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
-    assert_eq!(bot.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
+    assert_eq!(bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert!(bot.routing.no_ways.proven_no_ways().is_empty(), "must not poison team-wide no_way_to");
+    assert!(bot.routing.no_ways.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
+    assert_eq!(bot.routing.no_ways.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
 
     // Route still clears contact (`keeps_contact == true`): backs off REFUSED_HOLD_MS without marking unreachable.
     let mut contact_bot = Bot::new(1, 9, 0, None, &tuning);
@@ -1482,13 +1482,13 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(contact_bot.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
-    assert!(contact_bot.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
+    assert_eq!(contact_bot.routing.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
+    assert!(contact_bot.routing.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
     // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
     // but never records unreachable or team-wide no_way_to.
     let mut carrier_bot = Bot::new(1, 10, 0, None, &tuning);
-    carrier_bot.assignment = Some(super::team::Assignment {
+    carrier_bot.playing.assignment = Some(super::team::Assignment {
         kind: plays::PlayKind::Collect,
         target: plays::TargetRef::Battery(1),
         slot: None,
@@ -1508,9 +1508,9 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(carrier_bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(carrier_bot.no_way_to.is_empty());
-    assert!(carrier_bot.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
+    assert_eq!(carrier_bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert!(carrier_bot.routing.no_ways.proven_no_ways().is_empty());
+    assert!(carrier_bot.routing.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
 }
 
 #[test]
@@ -1526,14 +1526,14 @@ fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_
 
     // Stationary `GaveUp { keys: 0 }` (entered on self-induced wall-brake loop): glide brake is suppressed.
     let mut bot_stat = Bot::new(0, 0, 0, None, &tuning);
-    bot_stat.lip_watch = LipWatch::GaveUp { feet, keys: 0 };
+    bot_stat.lips.lip_watch = LipWatch::GaveUp { feet, keys: 0 };
     let mut dec_stat = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
     guard_keys_at(&mut bot_stat, &mut dec_stat, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
     assert_eq!(dec_stat.keys, 0, "stationary GaveUp must suppress infinite glide brake loop");
 
     // Moving `GaveUp { keys: key::FORWARD }` when bot releases keys while genuinely gliding: still brakes!
     let mut bot_mov = Bot::new(0, 0, 0, None, &tuning);
-    bot_mov.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
+    bot_mov.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     let mut dec_mov = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
     guard_keys_at(&mut bot_mov, &mut dec_mov, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
     assert_ne!(dec_mov.keys, 0, "genuine glide after moving GaveUp must still be braked");

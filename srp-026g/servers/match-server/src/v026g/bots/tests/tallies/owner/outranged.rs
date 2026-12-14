@@ -245,13 +245,13 @@ impl Topic for OutrangedCounts {
                 self.deaths[team].detour_m += f64::from(added);
             }
             self.living[place].last_round = round;
-            self.living[place].walk = self.living[place].walk.next(taken, bot.route_born, game.tick);
+            self.living[place].walk = self.living[place].walk.next(taken, bot.routing.route_born, game.tick);
             if body.health <= 0.0 {
                 continue;
             }
             let living = &mut self.living[place];
             living.detoured = rounded_within(place, game.tick, DETOUR_MS);
-            living.covered = bot.threat.exposed_at(grid, body.feet);
+            living.covered = bot.dangers.threat.exposed_at(grid, body.feet);
             living.kill_lines = regions.is_some_and(|map| {
                 grid.locate(body.feet, 1.5).is_some_and(|n| kill_lines[team].binary_search(&map.of(n)).is_ok())
             });

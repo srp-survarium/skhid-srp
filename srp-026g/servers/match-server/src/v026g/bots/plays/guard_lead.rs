@@ -202,14 +202,14 @@ fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
     if ours.batteries == 0 {
         return None;
     }
-    let thefts = cx.team.thefts_match as usize;
+    let thefts = cx.team.stolen.thefts_match as usize;
     let quiet_ms = (cx.num(PlayKind::GuardLead, "holder_quiet_s") * 1000.0) as u32;
     // `TeamKnowledge::thefts` keeps the last 60 s; `last_theft_ms` extends through
     // `holder_quiet_s` without locking a holder for the entire rest of the match.
-    let recent_theft = !cx.team.thefts.is_empty()
+    let recent_theft = !cx.team.stolen.thefts.is_empty()
         || cx
             .team
-            .last_theft_ms
+            .stolen.last_theft_ms
             .is_some_and(|at| cx.now.saturating_sub(at) <= quiet_ms);
     let near = cx.enemies_near(container, cx.num(PlayKind::GuardLead, "holder_near_m")) > 0;
     (recent_theft || near)
@@ -385,7 +385,7 @@ impl Ctx<'_> {
     fn holder_approach(&self, container: Vec3) -> Vec3 {
         let within = self.num(PlayKind::GuardLead, "holder_lane_m");
         self.team
-            .humans
+            .enemies.humans
             .thief_lane(container, within, self.now)
             .first()
             .map_or_else(|| self.guard_approach(container), |&(at, _)| at)
@@ -454,7 +454,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     match hold {
         Hold::EndGame => {
             let started = cx.bot.current.map_or(cx.now, |(_, _, since)| since);
-            if cx.team.thefts.iter().any(|t| t.time >= started) {
+            if cx.team.stolen.thefts.iter().any(|t| t.time >= started) {
                 return Step::Done("a theft: the alarm answers it");
             }
             if cx.sig.score_gap <= 0.0 {
@@ -463,7 +463,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         }
         Hold::Holder { off_since } => {
             let started = cx.bot.current.map_or(cx.now, |(_, _, since)| since);
-            if cx.team.thefts.iter().any(|t| t.time >= started) {
+            if cx.team.stolen.thefts.iter().any(|t| t.time >= started) {
                 log::debug!(
                     "guard_lead: bot {} ends holder on fresh theft at {} ms",
                     cx.me.place,
@@ -791,8 +791,8 @@ mod tests {
         });
         let pick = |on: f32, seed: u64| {
             let mut s = holder_scene();
-            s.team.thefts_match = 1;
-            s.team.last_theft_ms = Some(s.view.clock);
+            s.team.stolen.thefts_match = 1;
+            s.team.stolen.last_theft_ms = Some(s.view.clock);
             s.tactics = Tactics::new(world.clone(), 1.0);
             s.tuning
                 .plays
@@ -847,8 +847,8 @@ mod tests {
     fn a_holder_only_with_a_need() {
         let mut s = holder_scene();
         assert!(guards(&s, 0).is_empty(), "no theft, no enemy by it");
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         let found = holders(&s, 0);
         assert_eq!(found.len(), 1, "{found:#?}");
         assert_eq!(found[0].target, TargetRef::Container(0));
@@ -868,8 +868,8 @@ mod tests {
         assert_eq!(holders(&s, 0).len(), 1);
         let mut s = holder_scene();
         s.view.mode = Mode::TeamDeathmatch;
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         assert!(holders(&s, 0).is_empty());
     }
 
@@ -878,8 +878,8 @@ mod tests {
         let score = |batteries: usize, thefts: u32| {
             let mut s = holder_scene();
             s.container_count(0, batteries);
-            s.team.thefts_match = thefts;
-            s.team.last_theft_ms = Some(s.view.clock);
+            s.team.stolen.thefts_match = thefts;
+            s.team.stolen.last_theft_ms = Some(s.view.clock);
             holders(&s, 0)[0].score.get()
         };
         assert!(score(1, 1) < score(3, 1));
@@ -890,8 +890,8 @@ mod tests {
     #[test]
     fn one_holder_beside_the_end_game_guards() {
         let mut s = holder_scene();
-        s.team.thefts_match = 2;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 2;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         let asking = [0, 2, 4]
             .into_iter()
             .map(|place| Asking {
@@ -925,8 +925,8 @@ mod tests {
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0));
         s.time_left(500.0).container_count(0, 2);
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         assert_eq!(holders(&s, 0).len(), 1, "nothing loose");
         s.battery(BatteryState::Free(Vec3::new(45.0, 0.0, 20.0)));
         assert!(holders(&s, 0).is_empty());
@@ -937,18 +937,18 @@ mod tests {
     #[test]
     fn the_holders_spot_faces_the_thiefs_lane() {
         let mut s = holder_scene();
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         // A human thief came to our container from the north (+z); the
         // enemy container is east (+x).
         s.human(7, 1, Vec3::new(60.0, 0.0, 50.0));
         let lane = OURS + Vec3::new(0.0, 0.0, 16.0);
         for i in 0..6u32 {
             s.team
-                .humans
+                .enemies.humans
                 .knew(7, lane, s.view.clock - 60_000 + i * 1_000);
         }
-        s.team.humans.stole(7, 0, s.view.clock - 50_000);
+        s.team.enemies.humans.stole(7, 0, s.view.clock - 50_000);
         let steps = s.run(
             0,
             PlayKind::GuardLead,
@@ -998,8 +998,8 @@ mod tests {
     #[test]
     fn a_fresh_theft_ends_the_holder_immediately_and_the_need_gone_ends_after_off_window() {
         let mut s = holder_scene();
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock - 5_000);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock - 5_000);
         let mut rng = Rng::new(2);
         let target = TargetRef::Container(0);
         s.current = Some((PlayKind::GuardLead, target, s.view.clock));
@@ -1025,8 +1025,8 @@ mod tests {
 
         // Without a fresh theft, when the container empties the need drops and ends after holder_off_s.
         let mut s = holder_scene();
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock - 5_000);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock - 5_000);
         s.current = Some((PlayKind::GuardLead, target, s.view.clock));
         let mut state = start(target, slot, &s.cx(0), &mut rng);
         s.container_count(0, 0);
@@ -1051,8 +1051,8 @@ mod tests {
     fn holder_need_decays_after_quiet_window_instead_of_locking_all_match() {
         let mut s = holder_scene();
         let theft_at = s.view.clock;
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(theft_at);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(theft_at);
         let target = TargetRef::Container(0);
         s.current = Some((PlayKind::GuardLead, target, theft_at));
         let slot = Some(SlotKey {
@@ -1096,8 +1096,8 @@ mod tests {
         // An end-game guard's slot with the holder's need on is still an
         // end-game guard: a theft after it started ends it.
         let mut s = holder_scene();
-        s.team.thefts_match = 1;
-        s.team.last_theft_ms = Some(s.view.clock);
+        s.team.stolen.thefts_match = 1;
+        s.team.stolen.last_theft_ms = Some(s.view.clock);
         let mut rng = Rng::new(2);
         s.current = Some((PlayKind::GuardLead, target, s.view.clock));
         let guard = Some(SlotKey {
@@ -1106,7 +1106,7 @@ mod tests {
         });
         let mut state = start(target, guard, &s.cx(0), &mut rng);
         assert_eq!(hold_of(&state), Hold::EndGame);
-        s.team.thefts.push(Theft {
+        s.team.stolen.thefts.push(Theft {
             battery: 1,
             at: OURS,
             time: s.view.clock + 1,
@@ -1148,7 +1148,7 @@ mod tests {
             step(&mut state, TargetRef::Container(0), &s.cx(0), &mut rng),
             Step::Continue(_)
         ));
-        s.team.thefts.push(Theft {
+        s.team.stolen.thefts.push(Theft {
             battery: 0,
             at: OURS,
             time: s.view.clock + 1,
@@ -1159,7 +1159,7 @@ mod tests {
             step(&mut state, TargetRef::Container(0), &s.cx(0), &mut rng),
             Step::Done("a theft: the alarm answers it")
         );
-        s.team.thefts.clear();
+        s.team.stolen.thefts.clear();
         s.points(3, 3);
         assert_eq!(
             step(&mut state, TargetRef::Container(0), &s.cx(0), &mut rng),

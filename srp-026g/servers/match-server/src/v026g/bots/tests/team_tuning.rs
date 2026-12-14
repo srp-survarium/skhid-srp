@@ -64,10 +64,10 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     assert_eq!(bots.teams[1].next_commander, now + 9_000);
     // The think (`think::schedule`): when each bot's next think is.
     for place in [0, 1] {
-        assert_eq!(bots.bots[place].as_ref().unwrap().next_think, now + 100, "team 0 bot {place}");
+        assert_eq!(bots.bots[place].as_ref().unwrap().clocks.next_think, now + 100, "team 0 bot {place}");
     }
     for place in [2, 3] {
-        assert_eq!(bots.bots[place].as_ref().unwrap().next_think, now + 700, "team 1 bot {place}");
+        assert_eq!(bots.bots[place].as_ref().unwrap().clocks.next_think, now + 700, "team 1 bot {place}");
     }
     // The drive (`drive_tick`, from `START_AFTER_MS` past the bot's entry on): every bot has its stamina gauge.
     let mut bots = bots;
@@ -75,7 +75,7 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
     }
     for place in 0..4 {
-        assert!(bots.bots[place].as_ref().unwrap().motor.gauge.is_some(), "bot {place} has stamina");
+        assert!(bots.bots[place].as_ref().unwrap().motor.bar.gauge.is_some(), "bot {place} has stamina");
     }
 }
 
@@ -644,19 +644,19 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
         bots.bullet_hit(place, 10_000);
     }
     // Team 0 (the default window) saw the hit on bot 1; team 1 (1 ms) did not see the one on bot 0.
-    assert!(bots.teams[0].knowledge.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
-    assert_eq!(bots.teams[1].knowledge.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
+    assert!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
+    assert_eq!(bots.teams[1].knowledge.enemies.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
     // A bullet that left long after the hit is not the hit's: no credit for a second one.
-    let one = bots.teams[0].knowledge.wounds.hurt(1, 0, 10_500, 0, 400);
+    let one = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 12_000);
     bots.bullet_hit(1, 10_500);
-    assert_eq!(bots.teams[0].knowledge.wounds.hurt(1, 0, 10_500, 0, 400), one);
+    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400), one);
     // [Gap 9] A hit its marker did not show (a zone's, a fall's, a mate's): fired at him just before, still no credit.
     bots.hit_markers(&[1, 1]);
-    let before = bots.teams[0].knowledge.wounds.hurt(1, 0, 14_000, 0, 400);
+    let before = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 13_900);
     bots.bullet_hit(1, 14_000);
-    assert_eq!(bots.teams[0].knowledge.wounds.hurt(1, 0, 14_000, 0, 400), before);
+    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400), before);
 }
 
 /// [Gap 14] A bot's fight decisions go by its last hit only when the worlds show it was an enemy's (its received damage
@@ -681,7 +681,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
             bots.hit_kind(place, time);
         }
     };
-    let fight_hit = |bots: &Bots, place: usize| bots.bots[place].as_ref().unwrap().fight_hit_ms;
+    let fight_hit = |bots: &Bots, place: usize| bots.bots[place].as_ref().unwrap().hits.fight_hit_ms;
     world(&mut bots, 2_000, 0, [0.0, 0.0]);
     // A bullet at 3.1 s: the received damage grew.
     world(&mut bots, 4_000, 3_100, [20.0, 20.0]);

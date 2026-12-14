@@ -71,14 +71,14 @@ pub(crate) struct StoodRead {
 impl StoodRead {
     /// What `bot` reads as, as `tests/bench.rs`'s count of the stood ticks takes it.
     pub(crate) fn of(bot: &Bot) -> Option<Self> {
-        let Some(Go::To { at, within_m }) = bot.bench_go else {
+        let Some(Go::To { at, within_m }) = bot.bench.bench_go else {
             return None;
         };
-        if bot.route.is_some() || bot.intent.straight {
+        if bot.routing.route.is_some() || bot.playing.intent.straight {
             return None;
         }
-        let new_play = bot.assignment.as_ref().is_some_and(|a| a.since > bot.bench_driven);
-        let why = match bot.bench_legs_why {
+        let new_play = bot.playing.assignment.as_ref().is_some_and(|a| a.since > bot.bench.bench_driven);
+        let why = match bot.bench.bench_legs_why {
             Some(legs) => Stood::Legs(legs),
             None if new_play => Stood::NewPlay,
             None => Stood::Nothing,
@@ -1465,19 +1465,19 @@ pub(crate) fn a_bot_reads_as_stood_only_with_a_goal_and_no_route() {
     assert_eq!(StoodRead::of(bot), None);
     // The play's goal is not the walked one: a tick that walked to none (the reflex's legs, the rest point, an unstick)
     // reads as no stand, whatever the play wants.
-    bot.intent.go = Go::To { at: Vec3::new(90.0, 0.0, 90.0), within_m: 1.0 };
+    bot.playing.intent.go = Go::To { at: Vec3::new(90.0, 0.0, 90.0), within_m: 1.0 };
     assert_eq!(StoodRead::of(bot), None);
-    bot.bench_go = Some(Go::To { at: goal, within_m: 1.0 });
-    bot.route = None;
-    bot.intent.straight = false;
+    bot.bench.bench_go = Some(Go::To { at: goal, within_m: 1.0 });
+    bot.routing.route = None;
+    bot.playing.intent.straight = false;
     assert_eq!(
         StoodRead::of(bot),
         Some(StoodRead { at: goal, within_m: 1.0, why: Stood::Nothing })
     );
     // The reflex's legs are the reason when it has them.
-    bot.bench_legs_why = Some(LegsWhy::RePeek);
+    bot.bench.bench_legs_why = Some(LegsWhy::RePeek);
     assert_eq!(StoodRead::of(bot).map(|s| s.why), Some(Stood::Legs(LegsWhy::RePeek)));
     // A step walked straight has no route and is no stand.
-    bot.intent.straight = true;
+    bot.playing.intent.straight = true;
     assert_eq!(StoodRead::of(bot), None);
 }

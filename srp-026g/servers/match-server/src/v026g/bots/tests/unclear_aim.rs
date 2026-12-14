@@ -61,7 +61,7 @@ fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent {
+            bot.playing.intent = Intent {
                 go: Go::To { at: goal, within_m: 0.0 },
                 pace: Pace::Run,
                 fire: false,

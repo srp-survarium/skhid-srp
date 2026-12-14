@@ -24,10 +24,10 @@ pub(crate) fn a_bot_that_left_is_forgotten() {
         bots.fixed(place, standing(1_000, x, true), Some(1.0));
     }
     // Bot 3 leaves: it is forgotten, and no partner of anyone.
-    bots.bots[1].as_mut().unwrap().partner = Some(3);
+    bots.bots[1].as_mut().unwrap().playing.partner = Some(3);
     bots.entered(3, false, 6_000);
     assert!(!bots.is_bot(3) && bots.is_bot(1));
-    assert_eq!(bots.bots[1].as_ref().unwrap().partner, None);
+    assert_eq!(bots.bots[1].as_ref().unwrap().playing.partner, None);
     assert!(
         !bots
             .tracker()
@@ -161,7 +161,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
     bots.poll(clock(1_100));
     let partner = |bots: &Bots, place: usize| {
         let bot = bots.bots[place].as_ref().unwrap();
-        (bot.partner, bot.paired)
+        (bot.playing.partner, bot.playing.paired)
     };
     assert_eq!(partner(&bots, 0), (Some(1), true));
     assert_eq!(partner(&bots, 1), (Some(0), true));
@@ -190,7 +190,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         "{:?}",
         view.deaths
     );
-    let danger = &bots.teams[0].knowledge.danger;
+    let danger = &bots.teams[0].knowledge.combat.danger;
     assert_eq!(danger.len(), 1, "{danger:?}");
     assert_eq!(danger[0].victim, 1);
     assert!(danger[0].at.distance_xz(spots[1]) < 1.0, "{danger:?}");
@@ -203,7 +203,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
     for place in [0, 2] {
         let bot = bots.bots[place].as_ref().unwrap();
         assert_eq!(
-            bot.assignment.as_ref().map(|a| a.kind),
+            bot.playing.assignment.as_ref().map(|a| a.kind),
             Some(plays::PlayKind::Trade),
             "bot {place}"
         );

@@ -128,11 +128,11 @@ pub(crate) fn entry_below(cx: &Ctx) -> f32 {
         return base;
     }
     let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
-    let push_commit_near = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
-        && cx.team.push.role(cx.me.place).is_some()
+    let push_commit_near = matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.orders.push.role(cx.me.place).is_some()
         && cx
             .team
-            .push
+            .orders.push
             .target()
             .is_some_and(|t| cx.me.feet.distance_xz(t.at()) <= PUSH_COMMIT_NEAR_M)
         && cx.health() >= PUSH_COMMIT_MIN_HEALTH;
@@ -888,7 +888,7 @@ mod tests {
         b.sig.time_left_s = 300.0;
         b.sig.score_gap = -1.0;
         let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };
-        b.team.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        b.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
         assert!(
             b.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
             "Push::Commit member 15 m from target at 0.24 HP stays in fight"

@@ -58,7 +58,7 @@ fn poll(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool) -> Vec<Stri
 /// The side-0 routes the team-0 bots run along, by bot (a follower runs none).
 fn routes_run(bots: &Bots) -> Vec<Option<usize>> {
     (0..6)
-        .map(|p| bots.bots[p].as_ref().and_then(|b| b.running.as_ref()).and_then(Running::route_claim).map(|(route, _)| route))
+        .map(|p| bots.bots[p].as_ref().and_then(|b| b.playing.running.as_ref()).and_then(Running::route_claim).map(|(route, _)| route))
         .collect()
 }
 
@@ -82,7 +82,7 @@ fn the_commander_picks_the_opening_plays_in_the_countdown_and_the_bots_rest() {
     assert!(leaders >= 3, "the three leaders run routes: {runs:?}");
     assert_eq!(claimed(&bots, 3_000), leaders, "each pick is claimed");
     for place in 0..6 {
-        let intent = &bots.bots[place].as_ref().unwrap().intent;
+        let intent = &bots.bots[place].as_ref().unwrap().playing.intent;
         assert_eq!(format!("{intent:?}"), format!("{:?}", crate::v026g::bots::plays::Intent::stay()), "bot {place} rests before go");
     }
 }

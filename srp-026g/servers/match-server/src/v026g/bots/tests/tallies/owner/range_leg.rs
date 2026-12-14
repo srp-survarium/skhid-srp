@@ -109,7 +109,7 @@ impl Topic for RangeLegCounts {
 
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
         if let Some(slot) = self.now.get_mut(place) {
-            *slot = bot.and_then(|bot| bot.bench_legs_why);
+            *slot = bot.and_then(|bot| bot.bench.bench_legs_why);
         }
     }
 

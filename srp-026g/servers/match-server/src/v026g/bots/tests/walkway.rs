@@ -99,13 +99,13 @@ pub(crate) fn a_carrier_fallen_under_its_walkway_route_gets_home() {
         // it fell).
         if !planted
             && let Some(bot) = bots.bots[0].as_mut()
-            && let Some((_, goal)) = bot.route
+            && let Some((_, goal)) = bot.routing.route
             && goal.distance_xz(Vec3::new(7.0, 0.0, 32.5)) < 3.0
         {
             let from = grid.locate(Vec3::new(21.0, 3.0, 32.5), 0.5).unwrap();
             let to = grid.locate(goal, 3.0).unwrap();
             assert!(grid.position(to).y > 2.5, "home is on the walkway: {goal:?}");
-            bot.route = Some((path::plan(grid, from, to).unwrap(), goal));
+            bot.routing.route = Some((path::plan(grid, from, to).unwrap(), goal));
             planted = true;
         }
         let (made, _) = bots.poll(Clock {
@@ -198,7 +198,7 @@ pub(crate) fn walk_to_goals(
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, &mut made);
         if let Some(bot) = bots.bots[0].as_mut()
-            && let Some(text) = bot.dropped.take()
+            && let Some(text) = bot.routing.dropped.take()
         {
             bot.note(&mut notes, clock, text);
         }
@@ -235,13 +235,13 @@ pub(crate) fn a_bot_keeps_walking_its_route_while_its_next_search_goes_on() {
         11_000,
         |clock| if clock < changed { first } else { moved },
         |clock, bot, body, _| {
-            had |= bot.route.is_some();
-            if had && bot.route.is_none() {
+            had |= bot.routing.route.is_some();
+            if had && bot.routing.route.is_none() {
                 routeless += 1;
             }
             if to_moved.is_none()
                 && clock > changed
-                && bot.route.as_ref().is_some_and(|(_, goal)| goal.distance_xz(moved) < 0.5)
+                && bot.routing.route.as_ref().is_some_and(|(_, goal)| goal.distance_xz(moved) < 0.5)
             {
                 to_moved = Some(clock);
             }
@@ -269,9 +269,9 @@ pub(crate) fn a_bot_keeps_walking_its_route_while_its_next_search_goes_on() {
         16_000,
         |clock| Vec3::new(48.0, 0.0, 10.0 + 3.0 * ((clock / 25) % 8) as f32),
         |clock, bot, body, polled| {
-            had |= bot.route.is_some();
+            had |= bot.routing.route.is_some();
             polls += 1;
-            if had && bot.route.is_none() {
+            if had && bot.routing.route.is_none() {
                 routeless += 1;
             }
             for note in polled {
@@ -313,7 +313,7 @@ pub(crate) fn a_goal_in_the_air_is_walked_to_the_floor_under_it() {
         12_000,
         |_| goal,
         |_, bot, body, _| {
-            had |= bot.route.is_some();
+            had |= bot.routing.route.is_some();
             end = body.feet;
         },
     );

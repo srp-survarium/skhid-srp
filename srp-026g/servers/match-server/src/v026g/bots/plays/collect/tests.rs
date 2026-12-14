@@ -651,13 +651,13 @@ fn in_timed_batteries_a_spawner_search_waits_for_the_mates_at_the_stations() {
     s.battery(BatteryState::Free(items[2]));
     let spawners = (0..3).map(TargetRef::Spawner).collect::<Vec<_>>();
     assert_eq!(collects(&s), spawners);
-    s.team.stationed = vec![3];
+    s.team.running.stationed = vec![3];
     assert_eq!(collects(&s), spawners, "no message: a mate at a station holds nothing");
-    s.team.announced = Some(crate::v026g::bots::know::Announced { placed: 2, at: s.view.clock - 1_900 });
+    s.team.loose.announced = Some(crate::v026g::bots::know::Announced { placed: 2, at: s.view.clock - 1_900 });
     assert!(collects(&s).is_empty(), "1.9 s after the message a mate at a station looks first");
-    s.team.stationed = vec![0];
+    s.team.running.stationed = vec![0];
     assert_eq!(collects(&s), spawners, "its own Station play");
-    s.team.stationed = vec![3];
+    s.team.running.stationed = vec![3];
     s.current = Some((PlayKind::Collect, TargetRef::Spawner(0), s.view.clock));
     assert!(collects(&s).contains(&TargetRef::Spawner(0)), "{:?}", collects(&s));
     s.current = None;
@@ -685,10 +685,10 @@ fn without_the_cheat_a_bot_takes_known_batteries_and_looks_for_the_rest() {
     let spawners = (0..3).map(TargetRef::Spawner).collect::<Vec<_>>();
     assert_eq!(collects(&s), spawners);
     // Two bots looking already: no more.
-    s.team.searching = vec![(1, 0), (2, 1)];
+    s.team.running.searching = vec![(1, 0), (2, 1)];
     assert!(collects(&s).is_empty());
     // One looking at spawner 2: the others are left to this bot.
-    s.team.searching = vec![(1, 2)];
+    s.team.running.searching = vec![(1, 2)];
     assert_eq!(collects(&s), spawners[..2].to_vec());
     // A bot saw battery 0 at spawner 1: it comes first, spawner 1
     // needs no look, and one battery is missing.
@@ -700,7 +700,7 @@ fn without_the_cheat_a_bot_takes_known_batteries_and_looks_for_the_rest() {
             hud: false,
         }),
     );
-    s.team.searching.clear();
+    s.team.running.searching.clear();
     let mut out = Vec::new();
     candidates(&s.cx(0), &mut out);
     out.sort_by(|a, b| b.score.get().total_cmp(&a.score.get()));
@@ -708,9 +708,9 @@ fn without_the_cheat_a_bot_takes_known_batteries_and_looks_for_the_rest() {
     assert_eq!(targets[0], TargetRef::Battery(0), "{out:?}");
     assert!(!targets.contains(&TargetRef::Spawner(1)));
     assert_eq!(s.cx(0).batteries_unaccounted(), 1);
-    s.team.searching = vec![(1, 2)];
+    s.team.running.searching = vec![(1, 2)];
     assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-    s.team.searching.clear();
+    s.team.running.searching.clear();
     // Looking at spawner 0: it walks there until the spot is seen.
     let target = TargetRef::Spawner(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
@@ -843,7 +843,7 @@ fn a_search_counts_the_spots_no_way_leads_to_and_the_teams_losses() {
     // A teammate died on the way there a moment ago: less; a few
     // more by it, none.
     let now = s.view.clock;
-    s.team.losses.push(Loss {
+    s.team.combat.losses.push(Loss {
         at: Vec3::new(45.0, 0.0, 15.0),
         time: now - 1_000,
         spawner: Some(4),
@@ -851,7 +851,7 @@ fn a_search_counts_the_spots_no_way_leads_to_and_the_teams_losses() {
     let one = score_of(&s, far).expect("one loss");
     assert!(one < shut_far * 0.7, "{one} against {shut_far}");
     for _ in 0..2 {
-        s.team.losses.push(Loss {
+        s.team.combat.losses.push(Loss {
             at: Vec3::new(53.0, 0.0, 14.0),
             time: now - 2_000,
             spawner: None,
@@ -861,7 +861,7 @@ fn a_search_counts_the_spots_no_way_leads_to_and_the_teams_losses() {
     // Forgotten after LOSS_KEEP_MS: as before.
     s.view.clock += crate::v026g::bots::know::LOSS_KEEP_MS + 1;
     s.team.forget_old(s.view.clock);
-    assert!(s.team.losses.is_empty());
+    assert!(s.team.combat.losses.is_empty());
     assert!(score_of(&s, far).is_some());
 }
 
@@ -914,7 +914,7 @@ fn a_look_where_a_carrier_died_comes_first_and_ends_once_looked_at() {
         }),
     );
     s.team.settle_looks(0, &s.view);
-    assert!(s.team.looks.is_empty());
+    assert!(s.team.loose.looks.is_empty());
     assert_eq!(
         step(&mut state, target, &s.cx(0), &mut rng),
         Step::Done("looked where the carrier died")
@@ -965,9 +965,9 @@ fn looks_after_a_dropped_theft_share_one_slot_and_end_in_time() {
     assert!(!out.iter().any(|c| matches!(c.target, TargetRef::Point(_))));
     // Gone after their time.
     s.team.forget_old(now + 30_000);
-    assert_eq!(s.team.looks.len(), 2 * ring.len());
+    assert_eq!(s.team.loose.looks.len(), 2 * ring.len());
     s.team.forget_old(now + 30_001);
-    assert!(s.team.looks.is_empty());
+    assert!(s.team.loose.looks.is_empty());
 }
 
 /// A battery in a pocket that toxic ground (on all match) rings: the
@@ -2913,7 +2913,7 @@ fn a_teammates_failed_stand_and_aside_reach_the_bot() {
         until: s.view.clock + FAILED_KEEP_MS,
         why: StandFail::NoTake { ray_m: 1.0, down: 0.8, off: 0.0 },
     };
-    s.team.takes.stand_failed(failed, s.view.clock, 90_000);
+    s.team.taking.takes.stand_failed(failed, s.view.clock, 90_000);
     let target = TargetRef::Battery(0);
     let mut rng = Rng::new(1);
     let mut state = fresh_take(&s, None);
@@ -2922,9 +2922,9 @@ fn a_teammates_failed_stand_and_aside_reach_the_bot() {
     assert!(!s.cx(0).set_aside(PlayKind::Collect, target));
     // [A394] Two failed plays at one place set the battery aside for the team (`aside_after`), whatever the failures.
     let rule = TeamMemory::default();
-    assert!(!s.team.takes.play_ended(0, TAKE_AT, TakeEnd::NoWay, s.view.clock, &rule));
+    assert!(!s.team.taking.takes.play_ended(0, TAKE_AT, TakeEnd::NoWay, s.view.clock, &rule));
     assert!(!s.cx(0).set_aside(PlayKind::Collect, target), "one failed play is not enough");
-    assert!(s.team.takes.play_ended(0, TAKE_AT, TakeEnd::NoWay, s.view.clock, &rule));
+    assert!(s.team.taking.takes.play_ended(0, TAKE_AT, TakeEnd::NoWay, s.view.clock, &rule));
     assert!(s.cx(0).set_aside(PlayKind::Collect, target), "set aside for the team");
 }
 
@@ -4012,9 +4012,9 @@ fn a_push_counts_a_batterys_guard_net_of_its_own() {
     let score = |s: &Scenario| battery_candidate(&s.cx(0), 0).map_or(0.0, |c| c.score.get());
     assert_eq!(score(&s), 0.0, "no push: four men weigh it out");
     let target = Target::Battery { index: 0, at: TAKE_AT };
-    s.team.push = Push::Commit { target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
+    s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
     assert!(score(&s) > 0.0, "the push's taker with two members by it: net of its own");
-    s.team.push = Push::Commit { target, taker: 2, escorts: vec![4], short_since: None, second: None };
+    s.team.orders.push = Push::Commit { target, taker: 2, escorts: vec![4], short_since: None, second: None };
     assert_eq!(score(&s), 0.0, "a bot not in the push: the men weigh it out");
 }
 
@@ -4119,7 +4119,7 @@ fn push_battery_taker_survives_held_while_escorts_converge_and_stages_until_comm
         "without active Push, defender within hold_near_m zeroes Collect via Weighed::held"
     );
     let push_target = Target::Battery { index: 0, at: TAKE_AT };
-    s.team.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2, 4], since: 0 };
+    s.team.orders.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2, 4], since: 0 };
     assert!(
         battery_candidate(&s.cx(0), 0).is_some(),
         "Battery Push taker with live escorts >25 m away must survive Weighed::held during Gather"
@@ -4157,7 +4157,7 @@ fn push_battery_taker_survives_held_while_escorts_converge_and_stages_until_comm
         other => panic!("expected PushGather, got {other:?}"),
     }
     // Once Push::Commit fires, taker advances immediately into Fetch toward the battery.
-    s.team.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
+    s.team.orders.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
     let Step::Continue(advance) = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng) else {
         panic!("{state:?}");
     };
@@ -4481,7 +4481,7 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
     s.bot(0, 0, home + Vec3::new(10.0, 0.0, 0.0)).carrying = Some(0);
     // Own trap sits 0.75 m east of container, blocking direct `home` (recorded in `no_way_to`).
     let trap_at = home + Vec3::new(0.75, 0.0, 0.0);
-    s.team.traps.promise(2, trap_at, s.view.clock);
+    s.team.trapping.traps.promise(2, trap_at, s.view.clock);
     s.no_way_to = vec![(home, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS)];
     let mut state = State::Bring { via: None };
     let mut rng = Rng::new(1);
@@ -4500,7 +4500,7 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
     let near_trap = goal + Vec3::new(1.1, 0.0, 0.0);
     assert!(near_trap.distance_xz(goal) > crate::v026g::bots::traps::FALLBACK_REACH_M);
     assert!(near_trap.distance_xz(goal) < crate::v026g::bots::traps::OWN_TRAP_CLEAR_M);
-    s.team.traps.promise(3, near_trap, s.view.clock);
+    s.team.trapping.traps.promise(3, near_trap, s.view.clock);
     let next_stand = clear_home_stand(&s.cx(0), home);
     assert_ne!(
         next_stand.map(|st| st.feet),

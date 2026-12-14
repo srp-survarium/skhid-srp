@@ -21,15 +21,15 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     );
     let bot = bots.bots[0].as_mut().unwrap();
     let items: Vec<&str> = bot
-        .kits
+        .gear.kits
         .iter()
         .map(|(arms, _)| arms.primary.0.item)
         .collect();
     assert_eq!(items, ["vityaz", "ak_74u", "mp_153"]);
     // Each kit full: a life's rounds (the bags' most) times the lives.
-    let life: Vec<u32> = bot.kits.iter().map(|(arms, _)| arms.primary.1).collect();
+    let life: Vec<u32> = bot.gear.kits.iter().map(|(arms, _)| arms.primary.1).collect();
     assert_eq!(life, [200, 120, 60]);
-    let left: Vec<u32> = bot.kits.iter().map(|&(_, left)| left).collect();
+    let left: Vec<u32> = bot.gear.kits.iter().map(|&(_, left)| left).collect();
     assert_eq!(
         left,
         life.iter().map(|n| n * BOT_AMMO_LIVES).collect::<Vec<_>>()
@@ -43,11 +43,11 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     assert_eq!(bot.pick_kit(), None);
     // The next life in the same kit starts full again from its storage.
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.kit, bot.kits[0].1, bot.reflex.left()), (0, 1040, 200));
+    assert_eq!((bot.gear.kit, bot.gear.kits[0].1, bot.reflex.left()), (0, 1040, 200));
     // Its storage down to 210, and this life fires 190 of them: 20 left,
     // under a magazine. The fullest other kit for the next life (the
     // AK-74U's 720 before the MP-153's 360), chosen once.
-    bot.kits[0].1 = 210;
+    bot.gear.kits[0].1 = 210;
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (10, 0);
     assert_eq!(bot.pick_kit(), Some((1, 20, 720)));
@@ -55,14 +55,14 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     // Its next life is in kit 2 with a life's 120 of the AK-74U; kit 1
     // keeps its 20.
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!(bot.kit, 1);
+    assert_eq!(bot.gear.kit, 1);
     assert_eq!(bot.reflex.held_gun().item, "ak_74u");
     assert_eq!(bot.reflex.left(), 120);
-    assert_eq!(bot.kits[0].1, 20);
+    assert_eq!(bot.gear.kits[0].1, 20);
     // The rusher's kits: the MP-153, the Vityaz, the AK-74U.
     let rusher = bots.bots[1].as_ref().unwrap();
     let items: Vec<&str> = rusher
-        .kits
+        .gear.kits
         .iter()
         .map(|(arms, _)| arms.primary.0.item)
         .collect();
@@ -86,20 +86,20 @@ pub(crate) fn a_bot_with_its_first_kit_empty_picks_the_fullest() {
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();
-    assert_eq!(bot.kits.len(), 3);
+    assert_eq!(bot.gear.kits.len(), 3);
     // This life's 200 were the kit's last, all fired.
-    bot.kits[0].1 = 200;
-    bot.kits[1].1 = 100;
-    bot.kits[2].1 = 300;
+    bot.gear.kits[0].1 = 200;
+    bot.gear.kits[1].1 = 100;
+    bot.gear.kits[2].1 = 300;
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (0, 0);
     assert!(bot.reflex.dry());
     assert_eq!(bot.pick_kit(), Some((2, 0, 300)));
     assert_eq!(bot.pick_kit(), None);
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.kit, bot.reflex.held_gun().item), (2, "mp_153"));
+    assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (2, "mp_153"));
     assert_eq!(bot.reflex.left(), 60);
-    assert_eq!(bot.kits[0].1, 0);
+    assert_eq!(bot.gear.kits[0].1, 0);
 }
 
 /// Every kit under a magazine: another only when it has more rounds than
@@ -122,9 +122,9 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
     let bot = bots.bots[0].as_mut().unwrap();
     // The Vityaz's storage 200, this life fired 180: 20 left (under a
     // magazine). The AK-74U's kit 10 (of 30), the MP-153's 1.
-    bot.kits[0].1 = 200;
-    bot.kits[1].1 = 10;
-    bot.kits[2].1 = 1;
+    bot.gear.kits[0].1 = 200;
+    bot.gear.kits[1].1 = 10;
+    bot.gear.kits[2].1 = 1;
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (20, 0);
     // Nothing fuller than the present kit: it stays.
@@ -137,7 +137,7 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
         assert_eq!(bot.pick_kit(), None, "{rounds}");
     }
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.kit, bot.reflex.left()), (1, 10));
+    assert_eq!((bot.gear.kit, bot.reflex.left()), (1, 10));
     // In the AK-74U's kit with its 10: the Vityaz's has nothing, the
     // MP-153's 1. No kit with more: it stays, and never goes back to the empty one.
     assert_eq!(bot.pick_kit(), None);
@@ -172,7 +172,7 @@ pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
         bots.bots[place]
             .as_ref()
             .unwrap()
-            .kits
+            .gear.kits
             .iter()
             .map(|(arms, _)| arms.primary.0.item)
             .collect()
@@ -183,7 +183,7 @@ pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
     assert!(items(2).is_empty());
     let support = bots.bots[0].as_ref().unwrap();
     assert_eq!(support.reflex.held_gun().item, "ak_12");
-    assert_eq!(support.reflex.left(), support.kits[0].0.primary.1);
+    assert_eq!(support.reflex.left(), support.gear.kits[0].0.primary.1);
     assert_eq!(support.role, Some(BotRole::Support));
 }
 
@@ -221,7 +221,7 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
                 bots.bots[place]
                     .as_ref()
                     .unwrap()
-                    .kits
+                    .gear.kits
                     .iter()
                     .map(|(arms, _)| arms.primary.0.item)
                     .collect()
@@ -258,7 +258,7 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
             );
             assert_eq!(
                 rusher_bot.reflex.left(),
-                rusher_bot.kits[0].0.primary.1,
+                rusher_bot.gear.kits[0].0.primary.1,
                 "{at}"
             );
         }
@@ -314,10 +314,10 @@ pub(crate) fn a_top_up_moves_the_kits_storage_into_the_stack_and_nowhere_else() 
     assert_eq!(bot.ammo().missing(), 0);
     // The storage short: only what it has. The kit's last 70 rounds, 10 in
     // hand: 60 more, not the 190 the life's count would allow.
-    bot.kits[0].1 = 70;
+    bot.gear.kits[0].1 = 70;
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (0, 10);
-    bot.life_carried = 80;
+    bot.gear.life_carried = 80;
     assert_eq!(bot.kit_left(0), 70 - (80 - 10));
     let ammo = bot.ammo();
     assert_eq!(ammo.storage, 0);
@@ -344,19 +344,19 @@ pub(crate) fn a_life_the_world_shows_in_another_kit_takes_that_kits_arms() {
         )
     };
     let mut bots = new(Tuning::default());
-    let storage: Vec<u32> = bots.bots[0].as_ref().unwrap().kits.iter().map(|&(_, left)| left).collect();
+    let storage: Vec<u32> = bots.bots[0].as_ref().unwrap().gear.kits.iter().map(|&(_, left)| left).collect();
     assert!(bots.worn_kit(0, 0, 1_000).is_empty(), "its own kit");
     assert!(bots.worn_kit(0, 5, 1_000).is_empty(), "no such kit");
     let notes = bots.worn_kit(0, 1, 1_000);
     assert_eq!(notes.len(), 1, "{notes:?}");
     let bot = bots.bots[0].as_mut().unwrap();
-    assert_eq!((bot.kit, bot.reflex.held_gun().item, bot.reflex.left()), (1, "ak_74u", 120));
-    assert_eq!(bot.kits.iter().map(|&(_, left)| left).collect::<Vec<_>>(), storage, "no storage spent");
+    assert_eq!((bot.gear.kit, bot.reflex.held_gun().item, bot.reflex.left()), (1, "ak_74u", 120));
+    assert_eq!(bot.gear.kits.iter().map(|&(_, left)| left).collect::<Vec<_>>(), storage, "no storage spent");
     assert_eq!(bot.worn_kit_moves(), 1);
     // This life fires 20 of the AK-74U's: at the next spawn (in the kit of its choice, the first) that kit has them off.
     let hands = bot.reflex.hands();
     hands.primary.rounds -= 20;
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.kits[0].1, bot.kits[1].1), (storage[0], storage[1] - 20));
-    assert_eq!((bot.kit, bot.reflex.held_gun().item), (0, "vityaz"));
+    assert_eq!((bot.gear.kits[0].1, bot.gear.kits[1].1), (storage[0], storage[1] - 20));
+    assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (0, "vityaz"));
 }

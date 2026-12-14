@@ -568,11 +568,11 @@ impl TeamObjectiveView<'_> {
     /// here, whatever the server's truth.
     pub fn enemy_actors(&self) -> impl Iterator<Item = Known<Actor>> + '_ {
         let homes = self.map.has_items();
-        let seen = self.know.carriers_seen.iter().map(|s| Known::Seen {
+        let seen = self.know.carriers.carriers_seen.iter().map(|s| Known::Seen {
             what: Actor::Hauler { place: s.who, battery: s.battery },
             at: s.time,
         });
-        let told = self.know.thefts.iter().filter_map(|t| {
+        let told = self.know.stolen.thefts.iter().filter_map(|t| {
             Some(Known::Told { what: Actor::Hauler { place: t.thief?, battery: t.battery }, at: t.time })
         });
         seen.chain(told).filter(move |_| homes)
@@ -830,7 +830,7 @@ mod tests {
         assert_eq!(actors, [Known::Seen { what: Actor::Hauler { place: 1, battery: 3 }, at: 290_000 }]);
 
         // Told by the HUD's theft, a thief of ours is known too.
-        s.team.thefts.push(Theft { battery: 5, at: Vec3::ZERO, time: 295_000, thief: Some(2) });
+        s.team.stolen.thefts.push(Theft { battery: 5, at: Vec3::ZERO, time: 295_000, thief: Some(2) });
         let actors: Vec<_> = objective.for_team(&s.view, &s.team, 0).enemy_actors().collect();
         assert_eq!(actors.len(), 2);
         assert_eq!(actors[1], Known::Told { what: Actor::Hauler { place: 2, battery: 5 }, at: 295_000 });

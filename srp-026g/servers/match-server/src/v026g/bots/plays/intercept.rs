@@ -146,7 +146,7 @@ impl Ctx<'_> {
     /// alone may be a battery dropped or home again while an older one is still on its way, and the play would end at
     /// its first step on the one its candidate chased.
     fn intercept_theft(&self, at: Vec3) -> Option<&Theft> {
-        self.team.thefts.iter().rev().filter(|t| t.at == at).find(|t| {
+        self.team.stolen.thefts.iter().rev().filter(|t| t.at == at).find(|t| {
             matches!(self.view.batteries.get(t.battery), Some(BatteryState::Carried(carrier))
                 if carrier.is_none_or(|p| self.intercept_is_enemy(p)))
         })
@@ -443,7 +443,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         let carrier = cx.intercept_known_carrier(battery, carrier);
         let theft = cx
             .team
-            .thefts
+            .stolen.thefts
             .iter()
             .filter(|t| t.battery == battery && t.time + recent >= cx.now)
             .max_by_key(|t| t.time);
@@ -653,7 +653,7 @@ mod tests {
         s.view.places[1].carrying = Some(0);
         s.battery(BatteryState::Carried(Some(1)));
         if theft {
-            s.team.thefts.push(Theft {
+            s.team.stolen.thefts.push(Theft {
                 battery: 0,
                 at: Vec3::new(12.0, 0.0, 30.0),
                 time: s.view.clock - 2_000,
@@ -917,7 +917,7 @@ mod tests {
         s.memory = Default::default();
         let spot = Vec3::new(12.0, 0.0, 30.0);
         s.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 30.0)));
-        s.team.thefts.push(Theft { battery: 1, at: spot, time: s.view.clock - 500, thief: Some(1) });
+        s.team.stolen.thefts.push(Theft { battery: 1, at: spot, time: s.view.clock - 500, thief: Some(1) });
         let found = intercepts(&s, 0);
         assert!(!found.is_empty() && found.iter().all(|c| c.target == TargetRef::Point(spot)), "{found:#?}");
         let cx = s.cx(0);

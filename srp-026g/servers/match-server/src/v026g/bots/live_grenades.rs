@@ -842,8 +842,8 @@ impl super::Bots {
         let mut out = [(0, 0.0); 2];
         for bot in self.bots.iter().flatten() {
             let team = &mut out[usize::from(bot.team.min(1))];
-            team.0 += bot.sway_taken.0 + bot.reflex.sway_taken().0;
-            team.1 += bot.sway_taken.1 + bot.reflex.sway_taken().1;
+            team.0 += bot.measured.sway_taken.0 + bot.reflex.sway_taken().0;
+            team.1 += bot.measured.sway_taken.1 + bot.reflex.sway_taken().1;
         }
         out
     }
@@ -856,7 +856,7 @@ impl super::Bots {
             if let Some(role) = bot.role
                 && let Some(at) = BotRole::ALL.iter().position(|&each| each == role)
             {
-                out[usize::from(bot.team.min(1))][at] += bot.frag_rolls_refused + bot.reflex.refused_no_frag();
+                out[usize::from(bot.team.min(1))][at] += bot.measured.frag_rolls_refused + bot.reflex.refused_no_frag();
             }
         }
         out
@@ -870,7 +870,7 @@ impl super::Bots {
             if let Some(role) = bot.role
                 && let Some(at) = BotRole::ALL.iter().position(|&each| each == role)
             {
-                let mut lives = bot.frag_lives;
+                let mut lives = bot.measured.frag_lives;
                 lives.thrown += u32::from(bot.reflex.grenades_thrown());
                 out[usize::from(bot.team.min(1))][at].add(&lives);
             }

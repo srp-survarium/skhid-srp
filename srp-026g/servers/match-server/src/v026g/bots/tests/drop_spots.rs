@@ -118,7 +118,7 @@ fn run(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, until: u3
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent { go: Go::To { at: landing, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
+            bot.playing.intent = Intent { go: Go::To { at: landing, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, &mut made);
@@ -132,11 +132,11 @@ fn run(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, until: u3
         // The guard's verdict of this tick, judged on the bot's own feet (its reckoning, not the stand-in's body), taken once: the
         // bot drives every other tick and an unstick replay skips the guard, so it is cleared once read.
         if let Some(bot) = bots.bots[0].as_mut() {
-            let (guarded, judged) = (matches!(bot.bench_guard, 2 | 3), bot.bench_guard_at.1);
-            bot.bench_guard = 0;
+            let (guarded, judged) = (matches!(bot.bench.bench_guard, 2 | 3), bot.bench.bench_guard_at.1);
+            bot.bench.bench_guard = 0;
             if guarded && judged.distance_xz(take_off) <= 2.0 && (judged.y - take_off.y).abs() <= 0.6 {
                 // `progress` moves the route's cursor: asked only here, of the feet the bot itself asked it of this tick.
-                let on_the_drop = bot.route.as_mut().is_some_and(|(route, _)| {
+                let on_the_drop = bot.routing.route.as_mut().is_some_and(|(route, _)| {
                     route.points().windows(2).any(|w| w[0].at == take_off && w[1].at == landing) && route.progress(judged).1 <= body::RECKONING_M
                 });
                 if on_the_drop {

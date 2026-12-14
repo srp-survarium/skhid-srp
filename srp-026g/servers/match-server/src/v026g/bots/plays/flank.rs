@@ -129,7 +129,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // [K2] The team's job on a held spot gives this bot the flank: the
     // kills tell where he is and which way he faces, not his keys (a human
     // camper stands and peeks, RC1). The gate below stays a second trigger.
-    if let Some((job, Role::Flanker, line)) = cx.team.threat.job_of(cx.me.place) {
+    if let Some((job, Role::Flanker, line)) = cx.team.orders.threat.job_of(cx.me.place) {
         let has_spot = job_spot(cx, line);
         #[cfg(test)]
         if !has_spot {
@@ -144,7 +144,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         && cx.me.carrying.is_none()
         && !cx.bot.dry
         && let Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, slot_index, .. }) =
-            cx.team.tdm_strike.role(cx.me.place)
+            cx.team.orders.tdm_strike.role(cx.me.place)
         && slot_index >= 1
     {
         let target = TargetRef::Place(st.enemy());
@@ -228,7 +228,7 @@ fn job_line<'a>(cx: &Ctx<'a>, target: TargetRef) -> Option<&'a crate::v026g::bot
     let TargetRef::ThreatSpot(id) = target else {
         return None;
     };
-    cx.team.threat.line(id)
+    cx.team.orders.threat.line(id)
 }
 
 /// Whether this bot has a flank for a job's flanker role on `line`: it runs that flank already, or one of the side's
@@ -264,12 +264,12 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // by at least `bearing_min_deg` from the lead striker's bearing around the target.
     if let Some(rule) = cx.tuning.tdm.strike
         && let Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, slot_index, total, .. }) =
-            cx.team.tdm_strike.role(cx.me.place)
+            cx.team.orders.tdm_strike.role(cx.me.place)
         && slot_index >= 1
         && st.enemy() == who
     {
         let him = cx.known_place(who).unwrap_or_else(|| st.at());
-        let lead_from = match &cx.team.tdm_strike {
+        let lead_from = match &cx.team.orders.tdm_strike {
             crate::v026g::bots::tdm_strike::TdmStrike::Commit { members, .. } => members
                 .first()
                 .and_then(|&p| cx.view.place(p).filter(|pv| pv.alive).map(|pv| pv.feet))
@@ -404,7 +404,7 @@ fn job_flank_spots(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> std
         let mut spots = flank_spots_of(cx, line.at, facing, kin::yaw_of(facing), Some(line), &mut rng);
         #[cfg(test)]
         let found = spots.len();
-        spots.retain(|&at| cx.team.threat.line_at(at).is_none());
+        spots.retain(|&at| cx.team.orders.threat.line_at(at).is_none());
         #[cfg(test)]
         if spots.is_empty() {
             // The bench's class of a spot with no flank spot: why flank_spots found none (its tests), or all in a
@@ -516,7 +516,7 @@ fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<
             cx.tactics.fine_goal(p, cx.now, Some(side))
                 && !cx.tactics.in_spawn_area(p, None)
                 && cx.can_go(p)
-                && cx.team.threat.line_at(p).is_none()
+                && cx.team.orders.threat.line_at(p).is_none()
                 && route_point_clear(cx, him, p, 12.0)
                 && !cx.tactics.sees(his_eye, crate::v026g::bots::view::still_eye(p, false))
         })
@@ -554,7 +554,7 @@ fn route_flank_anchor(cx: &Ctx, him: Vec3, facing: [f32; 2]) -> Option<Vec3> {
                 && cx.tactics.fine_goal(p, cx.now, Some(side))
                 && !cx.tactics.in_spawn_area(p, None)
                 && cx.can_go(p)
-                && cx.team.threat.line_at(p).is_none()
+                && cx.team.orders.threat.line_at(p).is_none()
                 && route_point_clear(cx, him, p, 12.0)
                 && !cx.tactics.sees(his_eye, crate::v026g::bots::view::still_eye(p, false))
         })
@@ -657,7 +657,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     {
         return Step::Failed("flanked too long");
     }
-    let strike_at = match cx.team.tdm_strike.role(cx.me.place) {
+    let strike_at = match cx.team.orders.tdm_strike.role(cx.me.place) {
         Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, .. })
             if target == TargetRef::Place(st.enemy()) =>
         {
@@ -870,7 +870,7 @@ mod tests {
         let now = s.view.clock;
         let line = HeldLine::for_test(7, 15, him, &[Vec3::new(45.0, 0.0, 12.0)], Some(now));
         let job = Job::of(7, 15, Some(Holder { place: 0, since: now }), None);
-        s.team.threat = std::sync::Arc::new(Picture { held: vec![line], jobs: vec![job], ..Picture::default() });
+        s.team.orders.threat = std::sync::Arc::new(Picture { held: vec![line], jobs: vec![job], ..Picture::default() });
         let mut log = NavLog::default();
         for _ in 0..3 {
             let cx = s.cx(0);
@@ -898,7 +898,7 @@ mod tests {
         let him = Vec3::new(60.0, 0.0, 20.0);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         let line = HeldLine::for_test(7, 15, him, &[Vec3::new(30.0, 0.0, 20.0), Vec3::new(30.0, 0.0, 21.0)], Some(s.view.clock));
-        s.team.threat = std::sync::Arc::new(Picture { held: vec![line], ..Picture::default() });
+        s.team.orders.threat = std::sync::Arc::new(Picture { held: vec![line], ..Picture::default() });
         s.enemy(15, 1, him, Some(crate::v026g::bots::know::Source::Seen));
         let (in_lane, out) = (TargetRef::Point(Vec3::new(40.0, 0.0, 20.0)), TargetRef::Point(Vec3::new(60.0, 0.0, 60.0)));
         assert_eq!(s.cx(0).lane_goal_weight(PlayKind::Cut, in_lane), 1.0);
@@ -986,7 +986,7 @@ mod tests {
         // Enemy is standing (no CROUCH) and moving fast (>= 2 * still_speed).
         s.view.places[1].keys = 0;
         s.view.places[1].velocity = [3.5, 0.0];
-        s.team.tdm_strike = TdmStrike::Commit {
+        s.team.orders.tdm_strike = TdmStrike::Commit {
             target: StrikeTarget::Cluster { enemy: 1, at: him },
             anchor: him,
             members: vec![2, 0], // bot 0 is slot_index = 1 (flanker)
@@ -1015,7 +1015,7 @@ mod tests {
         s.bot(2, 0, Vec3::new(22.0, 0.0, 30.0));
         let him = Vec3::new(55.0, 0.0, 30.0);
         s.enemy(1, 1, him, Some(Source::Heard));
-        s.team.tdm_strike = TdmStrike::Commit {
+        s.team.orders.tdm_strike = TdmStrike::Commit {
             target: StrikeTarget::Cluster { enemy: 1, at: him },
             anchor: him,
             members: vec![2, 0],

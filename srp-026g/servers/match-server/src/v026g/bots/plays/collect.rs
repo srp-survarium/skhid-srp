@@ -1172,7 +1172,7 @@ fn search_danger(cx: &Ctx, index: usize, at: Vec3) -> f32 {
     let num = |name| cx.num(PlayKind::Collect, name);
     let (cut, near) = (num("danger_cut"), num("danger_m"));
     cx.team
-        .losses
+        .combat.losses
         .iter()
         .filter(|loss| loss.spawner == Some(index) || loss.at.distance_xz(at) <= near)
         .map(|loss| {
@@ -1299,14 +1299,14 @@ pub const COLLECT_ENEMY_MARGIN: f32 = 1.0;
 fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
     cx.tuning.mods.push.is_some()
         && matches!(
-            cx.team.push.role(cx.me.place),
+            cx.team.orders.push.role(cx.me.place),
             Some(crate::v026g::bots::push::Role::Taker(t)) if t.play() == (PlayKind::Collect, target)
         )
 }
 
 fn push_has_live_mate(cx: &Ctx) -> bool {
     cx.team
-        .push
+        .orders.push
         .members()
         .into_iter()
         .any(|m| m != cx.me.place && cx.view.place(m).is_some_and(|p| p.alive))
@@ -1315,7 +1315,7 @@ fn push_has_live_mate(cx: &Ctx) -> bool {
 fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
     cx.tuning.mods.push.is_some()
         && matches!(
-            &cx.team.push,
+            &cx.team.orders.push,
             crate::v026g::bots::push::Push::Gather { target: pt, taker, .. }
                 if *taker == cx.me.place && pt.play() == (PlayKind::Collect, target)
         )
@@ -1367,7 +1367,7 @@ fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
     let counted = cx.input(Input::EnemiesNearTarget, PlayKind::Collect, target);
     let near = match cx.battery_lying(battery) {
         Some(at) => {
-            let own = cx.team.thefts.iter().any(|theft| theft.battery == battery);
+            let own = cx.team.stolen.thefts.iter().any(|theft| theft.battery == battery);
             let weighed = enemies_weighed(cx, at, own);
             if weighed.sum > counted {
                 take_counts::count(take_counts::Count::ScoreWeighed);
@@ -2324,7 +2324,7 @@ pub fn note_take_blocks(
 ) -> Vec<String> {
     let now = blocks.now;
     let was = |battery: usize| {
-        team.take_blocked
+        team.taking.take_blocked
             .iter()
             .find(|&&(p, b, _, _)| p == place && b == battery)
             .map(|&(_, _, why, since)| (why, since))
@@ -2362,8 +2362,8 @@ pub fn note_take_blocks(
         };
         rows.push((place, battery, why, since));
     }
-    team.take_blocked.retain(|&(p, _, _, _)| p != place);
-    team.take_blocked.extend(rows);
+    team.taking.take_blocked.retain(|&(p, _, _, _)| p != place);
+    team.taking.take_blocked.extend(rows);
     notes
 }
 
@@ -2425,9 +2425,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A battery of ours a thief dropped alive: the spots round our
     // container and where the team last sensed him, all one bot's (one
     // slot), each spot once.
-    for (index, look) in cx.team.looks.iter().enumerate() {
+    for (index, look) in cx.team.loose.looks.iter().enumerate() {
         if cx.team.battery(look.battery).is_some()
-            || cx.team.looks[..index].iter().any(|l| l.at == look.at)
+            || cx.team.loose.looks[..index].iter().any(|l| l.at == look.at)
             || !cx.can_take(look.at)
         {
             continue;
@@ -2457,7 +2457,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     );
     let others: Vec<usize> = cx
         .team
-        .searching
+        .running.searching
         .iter()
         .filter(|(place, _)| *place != cx.me.place)
         .map(|(_, index)| *index)
@@ -2472,8 +2472,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let glance_ms = (cx.num(PlayKind::Station, "look_s") * 1000.0) as u32;
     if !searching
         && cx.view.objective().refills_on_a_clock()
-        && cx.team.announced.is_some_and(|announced| cx.now < announced.at.saturating_add(glance_ms))
-        && cx.team.stationed.iter().any(|&place| place != cx.me.place)
+        && cx.team.loose.announced.is_some_and(|announced| cx.now < announced.at.saturating_add(glance_ms))
+        && cx.team.running.stationed.iter().any(|&place| place != cx.me.place)
     {
         return;
     }
@@ -2648,7 +2648,7 @@ fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
 /// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`Bot::no_way`).
 fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
     use crate::v026g::bots::traps;
-    let discs: Vec<Vec3> = cx.team.traps.standing().map(|t| t.at).collect();
+    let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
     if !traps::near_own_trap(&discs, home, traps::OWN_TRAP_CLEAR_M + 0.5) {
         return None;
     }
@@ -2855,7 +2855,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         }
                     }
                     TargetRef::Point(_) => {
-                        if !cx.team.looks.iter().any(|look| look.at == at) {
+                        if !cx.team.loose.looks.iter().any(|look| look.at == at) {
                             return Step::Done("looked where the carrier died");
                         }
                     }
@@ -2951,7 +2951,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 // Where an enemy carrier died: looked at once a bot of the
                 // team stood by it, or the battery is known (seen there).
                 TargetRef::Point(_) => {
-                    if !cx.team.looks.iter().any(|look| look.at == at) {
+                    if !cx.team.loose.looks.iter().any(|look| look.at == at) {
                         return Step::Done("looked where the carrier died");
                     }
                 }
@@ -3497,7 +3497,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 } else {
                     *arrived = None;
                     if stand.is_none() {
-                        let discs: Vec<Vec3> = cx.team.traps.standing().map(|t| t.at).collect();
+                        let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
                         *stand = cx
                             .use_stands(container)
                             .iter()
@@ -4128,7 +4128,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                     crouch: f.crouch,
                 }
                 .same(s.feet, s.crouch)
-        }) || cx.team.takes.gave_up(battery, at, s, cx.now)
+        }) || cx.team.taking.takes.gave_up(battery, at, s, cx.now)
     };
     // Stepping back out of a nook: straight, no line looked at.
     if let Some(started) = *backing {

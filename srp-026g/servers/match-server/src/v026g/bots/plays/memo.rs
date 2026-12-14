@@ -2163,8 +2163,8 @@ mod tests {
                 note_take_blocks(&mut asked, 0, &take_blocks(&cx, &[])),
                 "health {health}"
             );
-            assert_eq!(given.take_blocked, asked.take_blocked, "health {health}");
-            assert!(!given.take_blocked.is_empty());
+            assert_eq!(given.taking.take_blocked, asked.taking.take_blocked, "health {health}");
+            assert!(!given.taking.take_blocked.is_empty());
         }
     }
 

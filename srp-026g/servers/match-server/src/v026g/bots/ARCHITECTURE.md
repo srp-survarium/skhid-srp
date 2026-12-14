@@ -85,7 +85,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `lane_draw.rs`: a second lane for a long walk, and the draw between the two.
 - `lane_ahead.rs`: the one "known lane ahead" test for crossing decisions.
 - `dead_links.rs`: the match's dead links: grid jumps and drops that bodies failed too often.
-- `unreachable.rs`: goals a bot's own exhaustive search proved it has no way to, and their cool-down.
+- `unreachable.rs`: the one owner of the goals with no way to them: a bot's (`NoWayMemory`, with its failed searches' cool-down) and its team's (`TeamNoWays`).
 
 ### Senses and knowledge
 
@@ -103,7 +103,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Hands and legs: motor, reflex, unstick
 
 - `motor.rs`: how a bot moves its body: the keys and the view's turn each tick, smooth as a player's hands (`Motor`, `Feel`).
-- `motor/`: `motor/tests.rs`, the unit tests of `motor.rs`.
+- `motor/`: `motor/state.rs`, the sub-states of `Motor`; `motor/tests.rs`, the unit tests of `motor.rs`.
 - `press_plan.rs`: when a route jump is pressed, by the body model's own forecast.
 - `jump_carry.rs`: a route jump once pressed is carried through the client's jump clip.
 - `walk_off.rs`: the walk-off at release for a shallow drop link.
@@ -114,7 +114,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `apart.rs`: a teammate inside the body: the side to step to.
 - `stuck.rs`: a stuck bot (walk keys held, body not moving) and the steps that free it.
 - `reflex.rs`: the combat reflex: target, aim, fire, turn to a sound; it may take the legs for a moment to survive.
-- `reflex/`: `reflex/tests.rs`, the unit tests of `reflex.rs`.
+- `reflex/`: `reflex/state.rs`, the sub-states of `Reflex`; `reflex/tests.rs`, the unit tests of `reflex.rs`.
 - `aimpoint.rs`: where on a seen enemy a bot aims, and whether its shot would go clear.
 - `aim_settle.rs`: the aim settling with time on target, and the deliberate shot.
 - `friends.rs`: holding fire while a teammate is in the line of fire.
@@ -136,23 +136,27 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots, `Bots::poll`), `Bot`, the module list.
+- `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...).
+- `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
 - `features.rs`: per-feature state, one line each in sorted lists (`BotFeatures`, `MatchFeatures`, `TeamFeatures`).
 - `control.rs`: who has a bot's body (`Driver`): its play, the bench's stand-in, or a client test's script.
 - `signals.rs`: adjusting the bots during a match: match signals, team modifiers, the skill.
 - `team.rs`: the commander's rules: rank bands, scores, slots and commitment.
 - `commander.rs`: `TeamState` and `Bots::commander`, the team pass that hands out plays, jobs and Breaches.
+- `commander/`: the stages of `Bots::commander`, one file each, run in the order of `COMMANDER_STAGES` in `commander.rs`.
 - `think.rs`: `impl Bots`: a bot's think when due (`think`) and its ticks (`ticks`).
-- `think/`: `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
+- `think/`: the stages of a tick (`think/tick.rs` their shared types, `think/tick_*.rs`); `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
   lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
-- `drive/`: the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
+- `drive/`: the stages of `drive_tick`, one file each, run in the order of `STAGES` in `drive.rs` (`drive/ctx.rs` holds what they share); the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
 - `tuning/`: every number the bots go by: one section per area file, `all_off/` (the all-off patch, one file a section) and `report_golden.txt` (the switch report, one entry a line).
 
 ### Logs, counters and test tools (they decide nothing)
 
 - `trace.rs`: the decision trace: one JSON line per bot when its play changes and every `trace_every_ms`.
 - `switch_log.rs`: the data files and environment switches the bots run on, for the logs.
+- `counters.rs`: the registry of the per-match counters the match-end report prints (`Bots::drift_report`).
 - `polls.rs`: what a match's polls and the bots' sight came to, for the match-end log line.
 - `accuracy.rs`: the bots' shooting accuracy by bot, weapon class and skill band.
 - `hit_share.rs`: the match's hit share by who fired.
@@ -171,7 +175,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_twins.rs`: test builds only: teammates who draw the same human route at nearly the same time.
 - `jump_test.rs`: feature `jump-test` only: the jump test for the real client.
 - `client_tests/`: feature `client-test` only: client tests run by the server while a person plays (`client_tests/mod.rs` the runner, `client_tests/plan.rs`, `client_tests/step.rs`, `client_tests/run.rs`).
-- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
+- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`; its stages in `tests/bench/`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
 
 ## Layers
 

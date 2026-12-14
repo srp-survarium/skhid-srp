@@ -221,13 +221,13 @@ impl RouteTally {
                 run.teams[place] = Some(bot.team);
             }
             let before = std::mem::replace(&mut run.feet[place], body.alive.then_some(body.feet));
-            let exact_now = bot.is_some_and(|bot| bot.motor.exact_end.is_some());
+            let exact_now = bot.is_some_and(|bot| bot.motor.steering.exact_end.is_some());
             let exact = std::mem::replace(&mut run.exact_was[place], exact_now) || exact_now;
             // Its route drops at `at`: a corner over a metre under the one before, within a metre of it (with `top`, the
             // corner before it too), or a drop the planner recorded (a drop link under a metre, onto a shelf above the
             // floor the body lands on: Mamayev Kurgan's spawn deck).
             let drops_at = |at: Vec3, top: bool| {
-                bot.and_then(|bot| bot.route.as_ref()).is_some_and(|(route, _)| {
+                bot.and_then(|bot| bot.routing.route.as_ref()).is_some_and(|(route, _)| {
                     route.points().windows(2).any(|w| {
                         w[0].at.y - w[1].at.y >= 1.0
                             && (w[1].at.distance_xz(at) <= 1.0 || top && w[0].at.distance_xz(at) <= 1.0)

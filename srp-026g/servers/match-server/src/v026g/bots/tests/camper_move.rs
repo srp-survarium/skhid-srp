@@ -1369,7 +1369,7 @@ impl BenchCamper {
                             area: area_of(moving, tactics, side, at, self.options.crouch),
                             now,
                             me,
-                            last_hit_ms: bot.hurt.last_hit_ms,
+                            last_hit_ms: bot.hits.hurt.last_hit_ms,
                         })),
                     },
                 },
@@ -1418,7 +1418,7 @@ impl BenchCamper {
                 };
                 bot.control = Driver::BenchCamper;
                 let enemy = nearest_known(bot.memory.tracks(), me.feet, now);
-                bot.set_intent(motion.step(&Think { now, me, enemy, tactics, side, last_hit_ms: bot.hurt.last_hit_ms }));
+                bot.set_intent(motion.step(&Think { now, me, enemy, tactics, side, last_hit_ms: bot.hits.hurt.last_hit_ms }));
                 motion.holds_cover().then(|| motion.spot())
             }
         };
@@ -1433,8 +1433,8 @@ impl BenchCamper {
                 .then(|| nearest_known(bot.memory.tracks(), me.feet, now))
                 .flatten()
                 .map(|at| at + Vec3::new(0.0, 1.3, 0.0));
-            bot.intent.look = Look::At(known.unwrap_or(look));
-            bot.intent.hold |= key::AIM;
+            bot.playing.intent.look = Look::At(known.unwrap_or(look));
+            bot.playing.intent.hold |= key::AIM;
             scoped = true;
         }
         // [A302 calibration] The held scope's start, for his aim-in.

@@ -805,7 +805,7 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
 pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
     let near = cx.num(PlayKind::Crossfire, "partner_m");
     cx.team
-        .posts
+        .running.posts
         .iter()
         .filter(|&&(place, _)| place != cx.me.place)
         .filter_map(|&(place, _)| cx.team.claims_of_others(cx.me.place, cx.now).find(|c| c.who == place).map(|c| (place, c.at)))
@@ -976,7 +976,7 @@ mod tests {
         assert_eq!(apart_from_posts(&s.cx(0), PlayKind::HoldExit, centre, fine.clone()), fine, "no posts");
         s.team.claim(3, centre + Vec3::new(-15.0, 0.0, 0.0), now);
         assert_eq!(apart_from_posts(&s.cx(0), PlayKind::HoldExit, centre, fine.clone()), fine, "its claim, but on no position play");
-        s.team.posts = vec![(3, PlayKind::Cut)];
+        s.team.running.posts = vec![(3, PlayKind::Cut)];
         let cx = s.cx(0);
         assert_eq!(posts_round(&cx, centre), vec![(3, centre + Vec3::new(-15.0, 0.0, 0.0))]);
         assert_eq!(apart_from_posts(&cx, PlayKind::HoldExit, centre, fine.clone()), vec![east, north]);

@@ -979,8 +979,8 @@ pub(super) fn camper_tick(
 ) {
     use super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
     let Some(j) = t.camper_job else {
-        knowledge.camper_traps.clear();
-        knowledge.camper_no_way.clear();
+        knowledge.trapping.camper_traps.clear();
+        knowledge.trapping.camper_no_way.clear();
         return;
     };
     let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
@@ -990,7 +990,7 @@ pub(super) fn camper_tick(
     let xyz = |v: Vec3| format!("({:.1}, {:.1}, {:.1})", v.x, v.y, v.z);
     // The sent bots: who is done, who is let go.
     let give_up_ms = (j.give_up_s * 1000.0) as u32;
-    knowledge.camper_traps.retain_mut(|c| {
+    knowledge.trapping.camper_traps.retain_mut(|c| {
         let CamperTrapState::Sent { placer, since, placed_before } = c.state else {
             return true;
         };
@@ -1019,7 +1019,7 @@ pub(super) fn camper_tick(
         // [#2081] A bot that left the job's play is let go: the job stayed sent to it while it ran another (12 of 26 sends of the
         // bench's m7: Retreat, Flank, Ambush, Trade, PairUp, none). Past its first thinks ([`LEFT_PLAY_GRACE_MS`]).
         let left_play = now.saturating_sub(since) > LEFT_PLAY_GRACE_MS
-            && bot_of(placer).is_some_and(|b| b.assignment.as_ref().is_none_or(|a| a.kind != PlayKind::TrapSpot));
+            && bot_of(placer).is_some_and(|b| b.playing.assignment.as_ref().is_none_or(|a| a.kind != PlayKind::TrapSpot));
         let why = if body.is_none() {
             Some(if alive(placer) { "carrying" } else { "dead" })
         } else if now.saturating_sub(since) > give_up_ms {
@@ -1042,7 +1042,7 @@ pub(super) fn camper_tick(
                     camper::walk_state(bot_of(placer), c.at)
                 );
                 camper::count(team, camper::GAVE_UP);
-                let playing = bot_of(placer).and_then(|b| b.assignment.as_ref()).is_some_and(|a| a.kind == PlayKind::TrapSpot);
+                let playing = bot_of(placer).and_then(|b| b.playing.assignment.as_ref()).is_some_and(|a| a.kind == PlayKind::TrapSpot);
                 let near = view.place(placer).is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0);
                 if why == "dead" {
                     let at = view.deaths.iter().rev().find(|d| d.place == placer).map(|d| d.at);
@@ -1081,8 +1081,8 @@ pub(super) fn camper_tick(
     // walks cost 15 more deaths of sent bots in 96 bench matches for 6 more traps. What is over: a point that long past its hold.
     // A point with a standing trap of the team on it is trapped (nothing sent, not searched again); when that trap is gone it
     // wants another.
-    let standing: Vec<Vec3> = knowledge.traps.standing().map(|k| k.at).collect();
-    knowledge.camper_traps.retain_mut(|c| {
+    let standing: Vec<Vec3> = knowledge.trapping.traps.standing().map(|k| k.at).collect();
+    knowledge.trapping.camper_traps.retain_mut(|c| {
         let held = sources.iter().any(|l| l.id == c.spot);
         match (c.hold, held) {
             (CamperHold::Over { .. }, true) => c.hold = CamperHold::Held,
@@ -1140,7 +1140,7 @@ pub(super) fn camper_tick(
         }
         over.is_none()
     });
-    knowledge.camper_no_way.retain(|spot| sources.iter().any(|l| l.id == *spot));
+    knowledge.trapping.camper_no_way.retain(|spot| sources.iter().any(|l| l.id == *spot));
     // The way in of each held place without a point, searched once while it is held: [sliced way-in] each asking place gets an
     // equal share of `ROUTE_ALL_MATCH_PASS` floors a pass (`way_in_share`: at most `ROUTE_ALL_MATCH_SLICE`); past as many places
     // as the pass has shares, they take turns pass by pass. A place whose search goes on, or waits for a slot or its turn, is
@@ -1148,7 +1148,7 @@ pub(super) fn camper_tick(
     let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
     let asks = |line: &super::threat::HeldLine| {
-        !knowledge.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.camper_no_way.contains(&line.id)
+        !knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.trapping.camper_no_way.contains(&line.id)
     };
     let asking = sources.iter().filter(|line| asks(line)).count();
     let (share, turns) = super::tactics::way_in_share(asking);
@@ -1157,7 +1157,7 @@ pub(super) fn camper_tick(
     let mut rank = 0;
     let mut wanted = Vec::new();
     for line in sources {
-        if knowledge.camper_traps.iter().any(|c| c.spot == line.id) || knowledge.camper_no_way.contains(&line.id) {
+        if knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) || knowledge.trapping.camper_no_way.contains(&line.id) {
             continue;
         }
         let in_turn = (rank + asking - first) % asking < turns;
@@ -1213,11 +1213,11 @@ pub(super) fn camper_tick(
             Ok(at) => {
                 // [bot traps T1] One point a way in: a kept point within `near_own_m` (its place no longer held, no bot walking
                 // to it) gives way to this one; a point of a place still held there, or one a bot walks to, keeps it.
-                if let Some(other) = knowledge.camper_traps.iter().position(|c| c.at.distance_xz(at) <= t.near_own_m) {
-                    let o = &knowledge.camper_traps[other];
+                if let Some(other) = knowledge.trapping.camper_traps.iter().position(|c| c.at.distance_xz(at) <= t.near_own_m) {
+                    let o = &knowledge.trapping.camper_traps[other];
                     if matches!(o.hold, CamperHold::Over { .. }) && !matches!(o.state, CamperTrapState::Sent { .. }) {
                         said.push(format!("team {team}: {}'s kept way in at {} gives way to {}'s", o.spot, xyz(o.at), line.id));
-                        knowledge.camper_traps.remove(other);
+                        knowledge.trapping.camper_traps.remove(other);
                     } else {
                         said.push(format!(
                             "team {team}: {:?} {} held by player {} at {}: its way in at {} is {}'s point",
@@ -1228,11 +1228,11 @@ pub(super) fn camper_tick(
                             xyz(at),
                             o.spot
                         ));
-                        knowledge.camper_no_way.push(line.id);
+                        knowledge.trapping.camper_no_way.push(line.id);
                         continue;
                     }
                 }
-                knowledge.camper_traps.push(CamperTrap {
+                knowledge.trapping.camper_traps.push(CamperTrap {
                     spot: line.id,
                     shooter: line.shooter,
                     held: line.at,
@@ -1254,7 +1254,7 @@ pub(super) fn camper_tick(
                 said.push(format!("team {team}: {:?} {} held by player {} at {}: his way in at {} wants a trap", kind, line.id, line.shooter, xyz(line.at), xyz(at)));
             }
             Err(why) => {
-                knowledge.camper_no_way.push(line.id);
+                knowledge.trapping.camper_no_way.push(line.id);
                 #[cfg(test)]
                 {
                     camper::count(team, camper::NO_WAY);
@@ -1272,20 +1272,20 @@ pub(super) fn camper_tick(
     let _ = freed;
     // Who goes: [bot traps T1] to an open point of a place still held only (a kept point is laid in passing, `think`).
     let mut taken: Vec<super::view::Place> = knowledge
-        .camper_traps
+        .trapping.camper_traps
         .iter()
         .filter_map(|c| match c.state {
             CamperTrapState::Sent { placer, .. } => Some(placer),
             CamperTrapState::Open | CamperTrapState::Trapped => None,
         })
         .collect();
-    for c in knowledge.camper_traps.iter_mut().filter(|c| c.state == CamperTrapState::Open && c.hold == CamperHold::Held) {
+    for c in knowledge.trapping.camper_traps.iter_mut().filter(|c| c.state == CamperTrapState::Open && c.hold == CamperHold::Held) {
         let pick = bots
             .iter()
             .flatten()
             .filter(|b| b.team == team && !taken.contains(&b.place))
             .filter(|b| b.features.traps.habit.may_plan(t).is_ok())
-            .filter(|b| b.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
+            .filter(|b| b.playing.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
             .filter_map(|b| {
                 let body = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
                 let d = body.feet.distance_xz(c.at);
@@ -1322,7 +1322,7 @@ pub(super) fn camper_tick(
 
 /// [A324] The camper trap point `place` is sent to, if any (`TrapTuning::camper_job`).
 pub fn camper_point(knowledge: &super::know::TeamKnowledge, place: super::view::Place) -> Option<&super::know::CamperTrap> {
-    knowledge.camper_traps.iter().find(|c| matches!(c.state, super::know::CamperTrapState::Sent { placer, .. } if placer == place))
+    knowledge.trapping.camper_traps.iter().find(|c| matches!(c.state, super::know::CamperTrapState::Sent { placer, .. } if placer == place))
 }
 
 /// [A324] The bench's counts of the camper trap jobs, by team: points noted (a K2 job's spot, a battery hold, a killed holder's
@@ -1472,12 +1472,12 @@ pub mod camper {
         let Some(b) = bot else {
             return "bot -".to_string();
         };
-        let go = match b.intent.go {
+        let go = match b.playing.intent.go {
             crate::v026g::bots::plays::Go::Stay => "stay".to_string(),
             crate::v026g::bots::plays::Go::To { at, .. } => format!("to_point {:.1}", at.distance_xz(point)),
         };
-        let route = b.route.as_ref().map_or("none".to_string(), |(r, goal)| format!("{:.1}m goal_point {:.1}", r.length(), goal.distance_xz(point)));
-        format!("play {:?} go {go} route {route} hold {} pace {:?}", b.assignment.as_ref().map(|a| a.kind), b.intent.hold != 0, b.intent.pace)
+        let route = b.routing.route.as_ref().map_or("none".to_string(), |(r, goal)| format!("{:.1}m goal_point {:.1}", r.length(), goal.distance_xz(point)));
+        format!("play {:?} go {go} route {route} hold {} pace {:?}", b.playing.assignment.as_ref().map(|a| a.kind), b.playing.intent.hold != 0, b.playing.intent.pace)
     }
 
     /// [#2081 v6 measure] Whether this is the first tick the bot sent at `since` to `spot` is at its point.
@@ -1863,7 +1863,7 @@ pub(super) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &sup
 /// humans' lanes before the commander's first tick).
 fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
     match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
-        LaneSource::Humans => &state.knowledge.humans,
+        LaneSource::Humans => &state.knowledge.enemies.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
     }
 }
@@ -2411,11 +2411,11 @@ impl TeamState {
     /// [keep_off] With `keep_off` the field shuts its floors within `hard_m` ([`OWN_TRAP_CLEAR_M`]), else within [`FIELD_M`].
     /// [#2081] No narrower fallback field: a search's route is checked by the same clearance ([`own_trap_route`]).
     pub(super) fn refresh_traps(&mut self, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::tuning::KeepOff>) -> bool {
-        let version = self.knowledge.traps.version();
+        let version = self.knowledge.trapping.traps.version();
         if version == self.features.traps.field_version {
             return false;
         }
-        self.features.traps.field = field_of(&self.knowledge.traps, grid, ring_m, keep_off);
+        self.features.traps.field = field_of(&self.knowledge.trapping.traps, grid, ring_m, keep_off);
         self.features.traps.field_version = version;
         true
     }
@@ -2449,9 +2449,9 @@ pub(super) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, rin
         traps.field = state.features.traps.field.clone();
         return;
     }
-    let versions = (state.knowledge.traps.version(), traps.mine.version());
+    let versions = (state.knowledge.trapping.traps.version(), traps.mine.version());
     if traps.mine_fields.as_ref().is_none_or(|built| built.versions != versions) {
-        let field = field_of(&state.knowledge.traps.with(&traps.mine), grid, ring_m, keep_off);
+        let field = field_of(&state.knowledge.trapping.traps.with(&traps.mine), grid, ring_m, keep_off);
         traps.mine_fields = Some(MineFields { versions, field });
     }
     if let Some(built) = &traps.mine_fields {
@@ -2658,7 +2658,7 @@ pub(super) fn own_trap_route_checked(
         eprintln!(
             "  own trap route refused: t {now} place {} play {:?} start {:.2} m end {:.2} m nearest pass {pass:.2} m length {:.1} at ({:.1}, {:.1}, {:.1}); {leg}",
             bot.place,
-            bot.assignment.as_ref().map(|a| a.kind),
+            bot.playing.assignment.as_ref().map(|a| a.kind),
             feet.distance_xz(disc),
             end.distance_xz(disc),
             route.length(),
@@ -2698,7 +2698,7 @@ pub(super) fn own_trap_route_checked(
     // [bot traps] (a) A way ending where no way may ever end, inside an own trap's inside floor ([`goal_in_disc`]): cut short
     // where it is [`CUT_SHORT_M`] from the trap ([`cut_short`]), as near the goal as the rule lets a way end (a carrier puts its
     // battery in from 2 m, `plays/collect.rs`), if the cut way keeps the clearance; else the goal itself is refused, for the plays
-    // (`Bot::no_way_to`, read by the commander's shut-goal test and the carrier's wait for a way home), so the play picks another
+    // (`Bot::no_ways`, read by the commander's shut-goal test and the carrier's wait for a way home), so the play picks another
     // stand or way instead of the same goal at every retry. A body inside a disc still steps out first.
     if let Some((disc, at)) = goal_in_disc(field.discs(), route.end()) {
         let end = route.end();
@@ -2738,8 +2738,7 @@ pub(super) fn own_trap_route_checked(
                 disc.x, disc.y, disc.z
             ),
         );
-        bot.no_way_to.retain(|&(old, until)| now < until && old.distance_xz(end) > super::drive::REPLAN_MOVED_M);
-        bot.no_way_to.push((end, now + super::search::NO_WAY_KEEP_MS));
+        bot.routing.no_ways.prove_no_way(end, now);
         bot.features.traps.refusing.retain(|r| !r.is_to(end));
         return match out {
             Some(step) => OwnTrapRoute::Keep(step),
@@ -3185,7 +3184,7 @@ pub(super) fn guard_own_traps_at(
     }
     // The press's own tick, or a body in the jump's air time (`body::JUMP_AIR_MS`, the press gate's); a line-up and a press held
     // for its gate walk on the ground and are guarded (the bench's batt s2: a line-up walked a placer onto its trap).
-    let airborne = bot.jump_watch.as_ref().is_some_and(|watch| now < watch.at + super::body::JUMP_AIR_MS);
+    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| now < watch.at + super::body::JUMP_AIR_MS);
     let jumping = keys & super::key::JUMP != 0 || airborne;
     let max_stop_m = guard_max_stop_m(kin, me.velocity, me.keys, keys);
     if jumping || discs.iter().all(|d| d.at.distance_xz(me.feet) > max_stop_m + d.contact) {
@@ -3193,7 +3192,7 @@ pub(super) fn guard_own_traps_at(
         return None;
     }
     // The body's own stop forecast, as the lip guard's (its kept controller, at speed level 1: the fastest a kit moves).
-    let at = super::body::Estimate { kept: bot.reckoned_kept, ..super::body::Estimate::of_view(me, here) };
+    let at = super::body::Estimate { kept: bot.reckoning.reckoned_kept, ..super::body::Estimate::of_view(me, here) };
     let stop = super::body::Stop { kin, level: 1.0, grid, planned: &[], hold: GUARD_HOLD_TICKS, margin: super::body::RECKONING_M };
     let path_of = |k: u32| super::body::stop_path(&at, k, turn, &stop);
     let guard = own_trap_guard_within(path_of, |k| allowed(bot, k), me.feet, me.velocity, me.yaw, turn, keys, &discs, jumping, max_stop_m);
@@ -3204,7 +3203,7 @@ pub(super) fn guard_own_traps_at(
     let fallback = on_fallback(bot);
     #[cfg(test)]
     {
-        if at_rest && bot.route.is_none() {
+        if at_rest && bot.routing.route.is_none() {
             own_trap_counts::bump(own_trap_counts::HELD_WITHOUT_ROUTE);
         }
         if fallback && !matches!(guard, OwnTrapGuard::Clear) {
@@ -3214,7 +3213,7 @@ pub(super) fn guard_own_traps_at(
             own_trap_counts::bump(own_trap_counts::HELD_ON_FALLBACK);
         }
     }
-    let held = at_rest && bot.route.is_some();
+    let held = at_rest && bot.routing.route.is_some();
     bot.features.traps.guard_stall = if held { Some(bot.features.traps.guard_stall.unwrap_or(now)) } else { None };
     if let Some(since) = bot.features.traps.guard_stall.filter(|&since| now.saturating_sub(since) >= tuning.think.think_ms.1) {
         let path = path_of(keys);
@@ -3411,7 +3410,7 @@ fn route_hits_within(bot: &Bot, field: &TrapField, feet: Vec3, reach: f32) -> bo
     if !near_a_disc(field, feet) {
         return false;
     }
-    let Some((route, _)) = bot.route.as_ref() else {
+    let Some((route, _)) = bot.routing.route.as_ref() else {
         return false;
     };
     !route_keeps_clear(&route_points(route, feet, KEEP_OFF_M), field.discs(), feet, Some(route.end()), reach)
@@ -3433,7 +3432,7 @@ pub struct FallbackRoute {
 
 /// [#2081] Whether the bot walks the route the fallback search gave.
 pub(super) fn on_fallback(bot: &Bot) -> bool {
-    match (bot.features.traps.fallback, bot.route.as_ref()) {
+    match (bot.features.traps.fallback, bot.routing.route.as_ref()) {
         (Some(m), Some((route, _))) => route.end().distance_xz(m.end) < 0.01 && (route.end().y - m.end.y).abs() < 0.01 && (route.length() - m.length).abs() < 0.01,
         _ => false,
     }
@@ -3460,7 +3459,7 @@ pub(super) fn filter_within(bot: &Bot, field: &Arc<TrapField>, landings: Vec<sup
 /// [#2081] Marks the route the bot just took as the fallback search's, with a note: its length, the nearest own trap from its start
 /// and its goal.
 pub(super) fn mark_fallback(bot: &mut Bot, now: u32) {
-    let Some((route, goal)) = bot.route.as_ref() else {
+    let Some((route, goal)) = bot.routing.route.as_ref() else {
         bot.features.traps.fallback = None;
         return;
     };
@@ -3481,7 +3480,7 @@ fn route_within(bot: &Bot, field: &TrapField, feet: Vec3, reach: f32) -> bool {
     if !near_a_disc(field, feet) {
         return false;
     }
-    let Some((route, _)) = bot.route.as_ref() else {
+    let Some((route, _)) = bot.routing.route.as_ref() else {
         return false;
     };
     // A copy: the motor's own progress along the route is not touched.
@@ -3595,7 +3594,7 @@ fn fresh_shut(bot: &mut Bot, due: &Due, ring_m: f32) {
 /// (`aimpoint::body_shows`, the sense's body parts from its eye).
 fn knows_a_new_trap(bot: &Bot, due: &Due, state: &TeamState) -> bool {
     let mine = bot.features.traps.field.discs();
-    state.knowledge.traps.standing().filter(|k| !mine.iter().any(|d| d.distance_xz(k.at) < 0.05)).any(|k| {
+    state.knowledge.trapping.traps.standing().filter(|k| !mine.iter().any(|d| d.distance_xz(k.at) < 0.05)).any(|k| {
         k.by == bot.place
             || due
                 .view
@@ -3615,7 +3614,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     // Its trap let go of in the ticks since: promised to the team at once,
     // the field built again, the bot keeping off it from this think on.
     if let Some((at, released)) = bot.features.traps.placed.take() {
-        state.knowledge.traps.promise(bot.place, at, released);
+        state.knowledge.trapping.traps.promise(bot.place, at, released);
         state.refresh_traps(&due.tactics.world.grid, t.ring_m, Some(t.keep_off));
     }
     // [#2081] A trap the team's field has and this bot's does not: taken at this think when the bot is its placer or sees its
@@ -3649,7 +3648,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     // the point is its wished spot. The trap there is the team's: no skill share and no chance roll; [D1] a task play does not
     // refuse it (only a trap on the point then), an enemy within `PASS_ENEMY_M` does.
     let passing = if job.is_none() { passed_points(bot, me, t, &state.knowledge) } else { Vec::new() };
-    let task_waived = !passing.is_empty() && bot.assignment.as_ref().is_some_and(|a| urgent(a.kind));
+    let task_waived = !passing.is_empty() && bot.playing.assignment.as_ref().is_some_and(|a| urgent(a.kind));
     #[cfg(test)]
     if !passing.is_empty() {
         camper::count(me.team, camper::PASS_WISHED);
@@ -3660,7 +3659,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         && passing.is_empty()
         && let Some(tactics) = due.tuning.skill.tactics
         && !crate::v026g::bots::signals::life_uses(
-            bot.life_key,
+            bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Traps,
             tactics.share(crate::v026g::bots::tuning::Tactic::Traps, bot.skill),
         )
@@ -3676,7 +3675,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         return;
     }
     // A job's play whose job is over (placed, let go, its time out): no trap on the rest of its way.
-    if job.is_none() && bot.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
+    if job.is_none() && bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
         #[cfg(test)]
         camper::count(me.team, camper::THINK_JOB_OVER);
         return;
@@ -3685,7 +3684,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let waiting = bot.features.traps.pass_wait.is_some();
     let facts = Facts {
         now: due.now,
-        play: bot.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
+        play: bot.playing.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
         carrying: me.carrying.is_some(),
         health: super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
@@ -3695,13 +3694,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         } else {
             enemy_near(bot, due)
         },
-        last_hit: bot.fight_hit_ms,
+        last_hit: bot.hits.fight_hit_ms,
         reloading: bot
             .reflex
             .reload_note()
             .is_some_and(|reload| due.now < reload.until),
         jump_ahead: false,
-        team_standing: state.knowledge.traps.standing_count(),
+        team_standing: state.knowledge.trapping.traps.standing_count(),
     };
     // The cheap gate first; the route is read only once it passes.
     #[cfg(test)]
@@ -3713,7 +3712,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         // the nearest how far; summed on its job for the job's note, and counted.
         if refusal == Refusal::Enemy
             && job.is_some()
-            && let Some(point) = state.knowledge.camper_traps.iter_mut().find(
+            && let Some(point) = state.knowledge.trapping.camper_traps.iter_mut().find(
                 |c| matches!(c.state, super::know::CamperTrapState::Sent { placer, .. } if placer == bot.place),
             )
         {
@@ -3770,7 +3769,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None);
     // Where the head ray will meet the floor at the look it presses with, from the eye of the pose it has now
     // (a crouched holder lands 0.3 m nearer than a walker): none, and no trap, where no look reaches that far.
-    let crouched = bot.intent.crouch;
+    let crouched = bot.playing.intent.crouch;
     let press = Some((crouched, wanted_m(t, t.press_landing_m)));
     let reach_m = match press {
         None => t.reach_m,
@@ -3791,13 +3790,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     };
     let own: Vec<Vec3> = state
         .knowledge
-        .traps
+        .trapping.traps
         .standing()
         .map(|trap| trap.at)
         .collect();
     let promised: Vec<Vec3> = state
         .knowledge
-        .traps
+        .trapping.traps
         .standing()
         .filter(|trap| matches!(trap.phase, super::trap_know::Phase::Promised { .. }))
         .map(|trap| trap.at)
@@ -3920,7 +3919,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         if chosen.wished {
             defeated::count_team(me.team, defeated::PLACED);
             let point = camper_point(&state.knowledge, bot.place).or_else(|| {
-                state.knowledge.camper_traps.iter().filter(|c| passing.contains(&c.at)).min_by(|a, b| {
+                state.knowledge.trapping.camper_traps.iter().filter(|c| passing.contains(&c.at)).min_by(|a, b| {
                     a.at.distance_xz(chosen.spot).total_cmp(&b.at.distance_xz(chosen.spot))
                 })
             });
@@ -4007,7 +4006,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             let share = homes_of(&due.tactics.world.map, bot.side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
             bot.features.traps.planned_by = Some((source, way, to_home, share));
         }
-        let play = bot.assignment.as_ref().map(|a| a.kind);
+        let play = bot.playing.assignment.as_ref().map(|a| a.kind);
         let near = nearest_lane(lanes_of(t, state), chosen.spot);
         notes.push(tally::note(
             bot.place,
@@ -4028,8 +4027,8 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 if on_pass { ", after a wait on its route" } else if staying { ", standing" } else { ", walking" },
             ),
         ));
-        if bot.tracing {
-            bot.traced.push(serde_json::json!({
+        if bot.logs.tracing {
+            bot.logs.traced.push(serde_json::json!({
                 "t": due.now, "bot": bot.place, "trap_plan": chosen.spot.to_array(),
                 "score": chosen.score, "defeated": chosen.wished,
             }));
@@ -4220,7 +4219,7 @@ pub mod passes {
     }
 
     fn clearance_bin(bot: &Bot, feet: Vec3, at: Vec3) -> usize {
-        let Some((route, _)) = bot.route.as_ref() else {
+        let Some((route, _)) = bot.routing.route.as_ref() else {
             return 5;
         };
         let mut route = route.clone();
@@ -4237,31 +4236,31 @@ pub mod passes {
     /// standing own trap within 2 m of the feet.
     pub(in crate::v026g::bots) fn route_near(bot: &Bot, due: &Due, state: &TeamState) -> (bool, Option<f32>) {
         let feet = due.me.feet;
-        let trap = state.knowledge.traps.standing().map(|k| k.at).filter(|at| at.distance_xz(feet) < 2.0).min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
+        let trap = state.knowledge.trapping.traps.standing().map(|k| k.at).filter(|at| at.distance_xz(feet) < 2.0).min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
         let near = trap.and_then(|at| {
-            let (route, _) = bot.route.as_ref()?;
+            let (route, _) = bot.routing.route.as_ref()?;
             let mut route = route.clone();
             let (s, _) = route.progress(feet);
             let points: Vec<Vec3> = (0..=15).map(|k| route.point_at((s + k as f32).min(route.length()))).collect();
             Some(super::off_route_m(&points, at))
         });
-        (bot.route.is_some(), near)
+        (bot.routing.route.is_some(), near)
     }
 
     pub(in crate::v026g::bots) fn observe(bot: &mut Bot, due: &Due, state: &TeamState, pre: (bool, Option<f32>)) {
         let feet = due.me.feet;
         // [#2081 FIX 2] Within 3 m of a standing own trap, with a route: the feet off it, by mover.
-        if let Some((route, _)) = bot.route.as_ref()
-            && state.knowledge.traps.standing().any(|k| k.at.distance_xz(feet) < 3.0)
+        if let Some((route, _)) = bot.routing.route.as_ref()
+            && state.knowledge.trapping.traps.standing().any(|k| k.at.distance_xz(feet) < 3.0)
         {
             let mut route = route.clone();
             let off = route.progress(feet).1;
             if off.is_finite() {
-                let mover = if bot.bench_keys_from == 2 {
+                let mover = if bot.bench.bench_keys_from == 2 {
                     super::tight::APART
-                } else if bot.bench_stepped == 2 {
+                } else if bot.bench.bench_stepped == 2 {
                     super::tight::WEAVE
-                } else if bot.bench_stepped == 1 {
+                } else if bot.bench.bench_stepped == 1 {
                     super::tight::SIDE
                 } else if due.me.speed() > super::tight::SPRINT_MPS {
                     super::tight::SPRINT
@@ -4272,19 +4271,19 @@ pub mod passes {
             }
         }
         // [#2081 v6 measure] What moved its legs while within 2 m of a standing own trap (the own-catch line's).
-        if let Some(d) = state.knowledge.traps.standing().map(|k| k.at.distance_xz(feet)).filter(|&d| d < 2.0).min_by(f32::total_cmp) {
+        if let Some(d) = state.knowledge.trapping.traps.standing().map(|k| k.at.distance_xz(feet)).filter(|&d| d < 2.0).min_by(f32::total_cmp) {
             let m = super::NearMove {
                 t: due.now,
                 d,
-                keys_from: bot.bench_keys_from,
-                apart: bot.bench_apart,
-                stepped: bot.bench_stepped,
-                route: bot.route.is_some(),
-                stay: matches!(bot.intent.go, crate::v026g::bots::plays::Go::Stay),
-                hold: bot.intent.hold != 0,
+                keys_from: bot.bench.bench_keys_from,
+                apart: bot.bench.bench_apart,
+                stepped: bot.bench.bench_stepped,
+                route: bot.routing.route.is_some(),
+                stay: matches!(bot.playing.intent.go, crate::v026g::bots::plays::Go::Stay),
+                hold: bot.playing.intent.hold != 0,
                 speed: due.me.speed(),
                 route_m: pre.1,
-                ended: pre.0 && bot.route.is_none(),
+                ended: pre.0 && bot.routing.route.is_none(),
             };
             let moves = &mut bot.features.traps.near_moves;
             if moves.len() == 6 {
@@ -4294,7 +4293,7 @@ pub mod passes {
         }
         let nearest = state
             .knowledge
-            .traps
+            .trapping.traps
             .standing()
             .map(|trap| (trap, trap.at.distance_xz(feet)))
             .filter(|&(_, d)| d < 3.0)
@@ -4320,7 +4319,7 @@ pub mod passes {
         }
         let field = bot.features.traps.field.clone();
         let field_has = field.discs().iter().any(|d| d.distance_xz(trap.at) < 0.3);
-        let (route, goal_in) = match bot.route.as_ref() {
+        let (route, goal_in) = match bot.routing.route.as_ref() {
             None => (0, false),
             Some((_, goal)) => (
                 if route_hits(bot, &field, feet) { 2 } else { 1 },
@@ -4343,7 +4342,7 @@ pub mod passes {
                 CAUGHT[usize::from(placer)][class].fetch_add(1, Ordering::Relaxed);
                 if !placer {
                     CLEAR_CAUGHT[clear].fetch_add(1, Ordering::Relaxed);
-                    let deviation = bot.route.as_ref().map_or(5, |(route, _)| {
+                    let deviation = bot.routing.route.as_ref().map_or(5, |(route, _)| {
                         let mut route = route.clone();
                         bin(route.progress(feet).1, [0.2, 0.4, 0.7, 1.2])
                     });
@@ -4462,7 +4461,7 @@ fn passed_points(bot: &Bot, me: &PlaceView, t: &TrapTuning, knowledge: &super::k
     let Some(j) = t.camper_job else {
         return Vec::new();
     };
-    let open: Vec<Vec3> = knowledge.camper_traps.iter().filter(|c| c.state == CamperTrapState::Open).map(|c| c.at).collect();
+    let open: Vec<Vec3> = knowledge.trapping.camper_traps.iter().filter(|c| c.state == CamperTrapState::Open).map(|c| c.at).collect();
     if open.is_empty() {
         return Vec::new();
     }
@@ -4560,7 +4559,7 @@ fn enemy_near_kind(bot: &Bot, due: &Due) -> Option<tally::EnemyNear> {
 /// The points of the route ahead, a metre apart, and whether a jump lies
 /// within `jump_ahead_m`.
 fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec3>, bool) {
-    let Some((route, _)) = bot.route.as_ref() else {
+    let Some((route, _)) = bot.routing.route.as_ref() else {
         return (Vec::new(), false);
     };
     // A copy: the motor's own progress along the route is not touched.
@@ -4688,10 +4687,10 @@ pub(super) fn drive(
         }
         #[cfg(test)]
         if matches!(ended, Ended::CalledAway) {
-            called::count(why_not_calm, bot.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot));
+            called::count(why_not_calm, bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot));
         }
-        if bot.tracing && !matches!(ended, Ended::Placed) {
-            bot.traced.push(serde_json::json!({
+        if bot.logs.tracing && !matches!(ended, Ended::Placed) {
+            bot.logs.traced.push(serde_json::json!({
                 "t": now, "bot": bot.place, "trap_look_ended": format!("{ended:?}"),
                 "at": me.feet.to_array(),
             }));
@@ -4741,12 +4740,12 @@ pub(super) fn drive(
                 at.x,
                 at.z,
                 now,
-                bot.assignment.as_ref().map(|a| a.kind),
+                bot.playing.assignment.as_ref().map(|a| a.kind),
                 me.speed(),
                 // [A324] How near the landing lies to the body's own path over the next second (`traps.press_clear`).
                 swept_m(me.feet, me.velocity, 1.0, at),
                 at.distance_xz(me.feet),
-                bot.route.is_some()
+                bot.routing.route.is_some()
             );
         }
         // [A292] The press: its note and count.
@@ -4773,8 +4772,8 @@ pub(super) fn drive(
             ),
         };
         bot.features.traps.notes.push((now, text));
-        if bot.tracing {
-            bot.traced.push(serde_json::json!({
+        if bot.logs.tracing {
+            bot.logs.traced.push(serde_json::json!({
                 "t": now, "bot": bot.place, "trap_promise": landed.map(Vec3::to_array),
                 "planned": planned.to_array(),
                 "crouched": crouched, "speed": me.speed(),
@@ -4899,7 +4898,7 @@ fn swept_m(feet: Vec3, velocity: [f32; 2], sweep_s: f32, at: Vec3) -> f32 {
 
 /// Whether the bot stays where it is: its play holds it and it is slow. Its spot then need not lie off the route.
 fn is_staying(bot: &Bot, me: &PlaceView) -> bool {
-    matches!(bot.intent.go, super::plays::Go::Stay) && me.speed() < STANDING_MS
+    matches!(bot.playing.intent.go, super::plays::Go::Stay) && me.speed() < STANDING_MS
 }
 
 /// What the habit asks of a drive tick.

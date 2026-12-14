@@ -33,6 +33,8 @@
 //!
 //! The numbers are [`Feel`]'s: tuning, not game data.
 
+mod state;
+
 use std::collections::VecDeque;
 use std::f32::consts::PI;
 
@@ -49,6 +51,10 @@ use super::rng::Rng;
 use super::tactics::ARRIVE_M;
 use super::tuning::{Metres, Positive, Span};
 use crate::v026g::drive::key;
+use state::{
+    DropWatch, GaitState, HopMemory, KeyPick, LandingState, LinkTiming, PressForecast, RouteJump, SprintBar,
+    TickDecision, ViewTurn, WalkSteering,
+};
 
 /// The look ahead is not shortened below this, metres.
 const MIN_AHEAD_M: f32 = 0.5;
@@ -770,141 +776,30 @@ const LANE_MIN_AIM_M: f32 = 0.5;
 #[derive(Clone, Debug)]
 pub struct Motor {
     pub feel: Feel,
-    /// Walk ticks in a row whose look-ahead was cut to a drop's landing ([`Feel::drop_aim`]).
-    drop_aim_run: u32,
-    /// The view's turning speed now (yaw, pitch), radians a second.
-    rate: (f32, f32),
-    walking: bool,
-    sprinting: bool,
-    /// Ticks faced the way well enough to sprint.
-    facing_ticks: u32,
-    /// The route jump being made ([`Motor::jump_ahead`]).
-    jump_try: Option<JumpTry>,
-    /// [A387] The presses at each route jump that no world has shown up yet, for the match.
-    link_tries: LinkTries,
-    /// Whether this tick's walk lines up for a jump of the route, and for which kind (the caller lets go of crouch
-    /// then: a crouched body does not jump).
-    lining: Lining,
-    /// The route jump this tick's decision pressed, if any.
-    pressed: Option<RoutePress>,
-    /// The last sprint-band jump given up: a pick of it again soon is counted.
-    band_gave_up: Option<GaveUp>,
-    /// The sprint-band press being followed for the strict got-up count ([`band_jumps::Slot::StrictUp`]).
-    band_watch: Option<BandWatch>,
-    /// The landing being watched: from the last press of a route jump or the last take-off of a planned drop.
-    last_press: Option<LandingWatch>,
-    /// The route's progress at the last walk, for the edge of a drop crossed since ([`Route::left_drop_edge`]).
-    last_s: Option<f32>,
-    /// A planned drop's edge crossed at a sprint (`Feel::drop_walk` on, so one safe at a sprint): the tick of the
-    /// motor's clock and the feet's height there, till a fall of [`DROP_SPRINTED_WATCH_S`] has shown whether it was a
-    /// hard one.
-    sprinted_drop: Option<(u32, f32)>,
-    /// A release of the sprint before a planned drop that is on (the trace of #671).
-    release: Option<Release>,
-    /// [A1b] The walk-off at release under way ([`super::walk_off`]).
-    walk_off: super::walk_off::WalkOff,
-    /// [A1b] The log line of the last let-go that ended, for the driver ([`Self::take_walk_off_line`]).
-    walk_off_line: Option<String>,
-    /// [item 10] The log line of the last held sprint's walk that ended ([`Self::take_held_line`]).
-    held_line: Option<String>,
-    /// [fix-lip] The log line of the last hop kept off the route's drop ([`Self::take_hop_line`]).
-    hop_line: Option<String>,
-    /// [T3] The route end the feet stand over by more than [`ARRIVE_OVER_M`], within its reach across, and how far over: not
-    /// arrived at, walked on ([`Self::take_over_end`]).
-    over_end: Option<(Vec3, f32)>,
-    /// [press forecast] The forecast press of the route jump under way ([`PressFlyer`]).
-    cast: Option<PressCast>,
-    /// [press forecast] The log line of its last press or spent try ([`Self::take_cast_line`]).
-    cast_line: Option<String>,
-    /// [due hold] A flown gap or rim press that was due by its lead and held by another gate of the due test ([`DueHeld`]):
-    /// counted until it is pressed, then its log line ([`Self::take_due_line`]). Logging only.
-    due_held: Option<DueHeld>,
-    /// [due hold] The log line of the last such press ([`Self::take_due_line`]).
-    due_line: Option<String>,
-    /// [T1] The log line of the last try a line-up hold spent ([`Self::take_line_hold_line`]).
-    line_hold_line: Option<String>,
-    /// [press forecast] The last forecast press, followed for its line ([`Self::cast_watch_tick`]).
-    cast_watch: Option<CastWatch>,
-    /// [press forecast] What the last forecast press's watch makes of this tick ([`Self::cast_watch_tick`]).
-    watch_now: WatchNow,
-    /// [press forecast] A world ended a press's hold showing the body up on the landing, here, for the driver
-    /// ([`Self::take_held_up`]).
-    held_up: Option<Vec3>,
-    /// [press forecast] This tick's keys by the forecast press, if it decided them ([`Self::press_stops`]).
-    cast_keys: Option<CastKeys>,
-    /// The sway's phase and the time, seconds, for it.
-    phase: f32,
-    t: f32,
-    /// Standing: the heading looked at, and ticks till the next look.
-    look: Option<(f32, u32)>,
-    /// What this tick's lane did to the steering point ([`LaneAim`], A175): the bench counts it by reason.
-    pub lane_use: super::apart::LaneUse,
-    /// The turn's time constant for this tick when not the feel's (the
-    /// reflex aims faster or slower by skill).
-    pub turn_time: Option<f32>,
-    /// [A416] The bot's skill, 0 to 1, for the turn cap ([`Feel::max_turn_speed_top`]); set by the driver each tick.
-    pub skill: f32,
-    /// The aim's turn rate this tick, yaw and pitch, radians a second (the
-    /// reflex's, at a seen target: `CombatTuning::turn_feed`): a turn onto
-    /// the aim follows it ([`Motor::aim_toward`]).
-    pub track: Option<(f32, f32)>,
-    /// This tick's route ends at an exact spot the play asked for (a goal
-    /// within 0: Collect's walk to its stand): it is not arrived at from over
-    /// it ([`ARRIVE_ABOVE_M`]), and it is walked to within this many metres
-    /// (the play's own, else [`Feel::arrive_m`]). Cleared each tick before the
-    /// walk sets it.
-    pub exact_end: Option<f32>,
-    /// This tick's walk looks no further ahead on the route than this, m (set by the caller each tick: on a
-    /// lip's floors, where a line to a point further on cuts a corner over the rim).
-    pub ahead_cap: Option<f32>,
-    /// [S5] This tick's mode on a thin top ([`super::precise::Precise`], set by the caller each tick).
-    pub precise: super::precise::Precise,
-    /// [S5] The thin top's line the walk last steered on, kept while the feet stay within its moving bar (set by the caller with
-    /// [`Self::precise`], [`super::precise::Precise::kept`]).
-    pub precise_kept: Option<super::precise::Line>,
-    /// The bar as the bot reckons it ([`stamina`]), when `think.stamina` is on: the sprint is let go of at an empty
-    /// bar and for a jump the bar could not pay.
-    pub gauge: Option<super::stamina::Gauge>,
-    /// [2d] A route jump is carried through its clip now (`jump_carry`, set by the driver each tick): no jump is pressed.
-    pub carrying: bool,
-    /// Tired: the sprint was let go of at the empty bar and is not taken up again before the bar is back over
-    /// [`stamina::CLEAR_ABOVE`](super::stamina::CLEAR_ABOVE).
-    tired: bool,
-    /// The bar this life's sprint is let go of at and taken up again over (`pace.reserve`, drawn at each spawn, [`Motor::reserve_for_life`]);
-    /// none: [`STAMINA_TIRED_AT`] and [`stamina::CLEAR_ABOVE`](super::stamina::CLEAR_ABOVE).
-    reserve: Option<(f32, f32)>,
-    /// The sprint was let go of at the reserve this tick (the pace counts' cause of a burst's end).
-    released_by_bar: bool,
-    /// The take-off of the sprint segment that was short of the bar when first seen ([`stamina::counts`]).
-    short_for: Option<Vec3>,
-    /// The ticks decided so far (each decision is a tick).
-    clock: u32,
-    /// The hop's memory ([`Motor::hop_key`]): the feet at the last walking
-    /// ticks, with their tick, the newest last (the floors the reckoning
-    /// walked: `body` keeps it on the walk grid) …
-    trail: VecDeque<(u32, Vec3)>,
-    /// … the way the keys took the body at the newest (unit, map x/z) …
-    way: [f32; 2],
-    /// … and the tick of the last hop.
-    hopped: Option<u32>,
-    /// The jump this tick's decision pressed, if any.
-    jump: Option<JumpBy>,
-    /// This tick's route jump being lined up for: how far before its take-off along its way the feet are ([`Motor::on_jump_line`]).
-    jump_line: Option<f32>,
-    /// [A386] A gap or rim link's landing let go on ([`Stay`]).
-    stay: Stay,
-    /// The link being timed ([`link_time`]), and what the last tick's walk was doing with the body in its approach.
-    links: super::link_time::Watch,
-    link_why: link_time::Why,
-    /// The walk key set held ([`Motor::pick_keys`]).
-    key_hold: Option<KeyHold>,
-    /// [keys] The motor's tick of its last eight-way pick (the debug trace `key_sources`).
-    picked_at: Option<u32>,
-    /// [F5] The last walk tick's steering and its motor tick, for the key trace ([`Self::steer`]).
-    steer: Option<(u32, super::key_sources::Steer)>,
-    /// [spot suite] TEST ONLY: what held the route jump's press last, and the motor's tick ([`PressHeld`]).
-    #[cfg(test)]
-    bench_held: Option<(u32, PressHeld)>,
+    /// What this tick decides and the tick itself: set anew as each tick begins ([`Motor::next_tick`]).
+    decision: TickDecision,
+    /// How the view turns: its speed, its sway, the look round while standing, and what this tick asks of the turn.
+    pub view: ViewTurn,
+    /// Whether the body walks or sprints, and the ticks faced the way for a sprint.
+    gait: GaitState,
+    /// The stamina bar the sprint goes by ([`Motor::sprint_by_the_bar`]).
+    pub bar: SprintBar,
+    /// The walk keys' eight-way pick ([`Motor::pick_keys`]).
+    key_pick: KeyPick,
+    /// Where a walk of the route steers: what the caller asks of it this tick, and what it did.
+    pub steering: WalkSteering,
+    /// The route's planned drops: the look-ahead cut to a landing, the edge crossed, the sprint let go of before one, the walk-off.
+    drops: DropWatch,
+    /// What follows a landing: the press or take-off watched for it, and the landing let go on.
+    landing: LandingState,
+    /// The route jump being made: its tries, its sprint band, what holds its press.
+    pub route_jump: RouteJump,
+    /// [press forecast] The forecast press of the route jump under way ([`PressFlyer`]), its watch and its keys.
+    forecast: PressForecast,
+    /// The hop's memory ([`Motor::hop_key`]).
+    hops: HopMemory,
+    /// The timing of a jump link ([`link_time`]).
+    timing: LinkTiming,
 }
 
 /// The walk key set held: its sector (45 degrees apart, 0 forward, positive
@@ -2187,72 +2082,96 @@ impl Motor {
     /// [body physics S3] The bench's missed-jump note: the route jump being made (take-off, landing, tries, pressed), if any.
     #[cfg(test)]
     pub(crate) fn bench_jump_try(&self) -> Option<(Vec3, Vec3, u32, bool)> {
-        self.jump_try.map(|t| (t.take_off, t.landing, t.tries, t.pressed.is_some()))
+        self.route_jump.jump_try.map(|t| (t.take_off, t.landing, t.tries, t.pressed.is_some()))
     }
 
     pub fn new(feel: Feel, rng: &mut Rng) -> Self {
         Self {
             feel,
-            rate: (0.0, 0.0),
-            walking: false,
-            sprinting: false,
-            facing_ticks: 0,
-            jump_try: None,
-            link_tries: LinkTries::default(),
-            lining: Lining::No,
-            pressed: None,
-            band_gave_up: None,
-            band_watch: None,
-            last_press: None,
-            last_s: None,
-            sprinted_drop: None,
-            release: None,
-            walk_off: super::walk_off::WalkOff::Idle,
-            walk_off_line: None,
-            held_line: None,
-            hop_line: None,
-            over_end: None,
-            cast: None,
-            cast_line: None,
-            due_held: None,
-            due_line: None,
-            line_hold_line: None,
-            cast_watch: None,
-            watch_now: WatchNow::Off,
-            held_up: None,
-            cast_keys: None,
-            phase: rng.range(0.0, 2.0 * PI),
-            t: 0.0,
-            look: None,
-            lane_use: super::apart::LaneUse::Idle,
-            turn_time: None,
-            skill: 0.0,
-            track: None,
-            exact_end: None,
-            drop_aim_run: 0,
-            ahead_cap: None,
-            precise: super::precise::Precise::Off,
-            precise_kept: None,
-            gauge: None,
-            carrying: false,
-            tired: false,
-            reserve: None,
-            released_by_bar: false,
-            short_for: None,
-            clock: 0,
-            trail: VecDeque::new(),
-            way: [0.0, 0.0],
-            hopped: None,
-            jump: None,
-            jump_line: None,
-            stay: Stay::Idle,
-            links: super::link_time::Watch::default(),
-            link_why: link_time::Why::Unknown,
-            key_hold: None,
-            picked_at: None,
-            steer: None,
-            #[cfg(test)]
-            bench_held: None,
+            decision: TickDecision {
+                lining: Lining::No,
+                pressed: None,
+                clock: 0,
+                jump: None,
+                jump_line: None,
+            },
+            view: ViewTurn {
+                rate: (0.0, 0.0),
+                phase: rng.range(0.0, 2.0 * PI),
+                t: 0.0,
+                look: None,
+                turn_time: None,
+                skill: 0.0,
+                track: None,
+            },
+            gait: GaitState {
+                walking: false,
+                sprinting: false,
+                facing_ticks: 0,
+            },
+            bar: SprintBar {
+                gauge: None,
+                tired: false,
+                reserve: None,
+                released_by_bar: false,
+                short_for: None,
+            },
+            key_pick: KeyPick {
+                key_hold: None,
+                picked_at: None,
+            },
+            steering: WalkSteering {
+                over_end: None,
+                lane_use: super::apart::LaneUse::Idle,
+                exact_end: None,
+                ahead_cap: None,
+                precise: super::precise::Precise::Off,
+                precise_kept: None,
+                steer: None,
+            },
+            drops: DropWatch {
+                last_s: None,
+                sprinted_drop: None,
+                release: None,
+                walk_off: super::walk_off::WalkOff::Idle,
+                walk_off_line: None,
+                drop_aim_run: 0,
+            },
+            landing: LandingState {
+                last_press: None,
+                held_line: None,
+                stay: Stay::Idle,
+            },
+            route_jump: RouteJump {
+                jump_try: None,
+                link_tries: LinkTries::default(),
+                band_gave_up: None,
+                band_watch: None,
+                due_held: None,
+                due_line: None,
+                line_hold_line: None,
+                carrying: false,
+                #[cfg(test)]
+                bench_held: None,
+            },
+            forecast: PressForecast {
+                cast: None,
+                cast_line: None,
+                cast_watch: None,
+                watch_now: WatchNow::Off,
+                held_up: None,
+                cast_keys: None,
+            },
+            hops: HopMemory {
+                hop_line: None,
+                trail: VecDeque::new(),
+                way: [0.0, 0.0],
+                hopped: None,
+            },
+            timing: LinkTiming {
+                links: super::link_time::Watch::default(),
+                link_why: link_time::Why::Unknown,
+            },
         }
     }
 
@@ -2260,70 +2179,70 @@ impl Motor {
     /// match-wide knowledge (`feel`, `link_tries`, `phase`, `clock`). Returns `true` when
     /// active `stay` or `walk_off` state was cleared.
     pub fn new_life(&mut self) -> bool {
-        let leaked_stay = !matches!(self.stay, Stay::Idle);
-        let leaked_walk_off = !matches!(self.walk_off, super::walk_off::WalkOff::Idle);
+        let leaked_stay = !matches!(self.landing.stay, Stay::Idle);
+        let leaked_walk_off = !matches!(self.drops.walk_off, super::walk_off::WalkOff::Idle);
         if leaked_stay || leaked_walk_off {
             log::debug!(
                 "motor::new_life cleared active state: stay={:?} walk_off={:?}",
-                self.stay,
-                self.walk_off
+                self.landing.stay,
+                self.drops.walk_off
             );
         }
-        self.drop_aim_run = 0;
-        self.rate = (0.0, 0.0);
-        self.walking = false;
-        self.sprinting = false;
-        self.facing_ticks = 0;
-        self.jump_try = None;
-        self.lining = Lining::No;
-        self.pressed = None;
-        self.band_gave_up = None;
-        self.band_watch = None;
-        self.last_press = None;
-        self.last_s = None;
-        self.sprinted_drop = None;
-        self.release = None;
-        self.walk_off = super::walk_off::WalkOff::Idle;
-        self.walk_off_line = None;
-        self.held_line = None;
-        self.hop_line = None;
-        self.over_end = None;
-        self.cast = None;
-        self.cast_line = None;
-        self.due_held = None;
-        self.due_line = None;
-        self.line_hold_line = None;
-        self.cast_watch = None;
-        self.watch_now = WatchNow::Off;
-        self.held_up = None;
-        self.cast_keys = None;
-        self.look = None;
-        self.lane_use = super::apart::LaneUse::Idle;
-        self.turn_time = None;
-        self.track = None;
-        self.exact_end = None;
-        self.ahead_cap = None;
-        self.precise = super::precise::Precise::Off;
-        self.precise_kept = None;
-        self.gauge = None;
-        self.carrying = false;
-        self.tired = false;
-        self.released_by_bar = false;
-        self.short_for = None;
-        self.trail.clear();
-        self.way = [0.0, 0.0];
-        self.hopped = None;
-        self.jump = None;
-        self.jump_line = None;
-        self.stay = Stay::Idle;
-        self.links = super::link_time::Watch::default();
-        self.link_why = link_time::Why::Unknown;
-        self.key_hold = None;
-        self.picked_at = None;
-        self.steer = None;
+        self.drops.drop_aim_run = 0;
+        self.view.rate = (0.0, 0.0);
+        self.gait.walking = false;
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
+        self.route_jump.jump_try = None;
+        self.decision.lining = Lining::No;
+        self.decision.pressed = None;
+        self.route_jump.band_gave_up = None;
+        self.route_jump.band_watch = None;
+        self.landing.last_press = None;
+        self.drops.last_s = None;
+        self.drops.sprinted_drop = None;
+        self.drops.release = None;
+        self.drops.walk_off = super::walk_off::WalkOff::Idle;
+        self.drops.walk_off_line = None;
+        self.landing.held_line = None;
+        self.hops.hop_line = None;
+        self.steering.over_end = None;
+        self.forecast.cast = None;
+        self.forecast.cast_line = None;
+        self.route_jump.due_held = None;
+        self.route_jump.due_line = None;
+        self.route_jump.line_hold_line = None;
+        self.forecast.cast_watch = None;
+        self.forecast.watch_now = WatchNow::Off;
+        self.forecast.held_up = None;
+        self.forecast.cast_keys = None;
+        self.view.look = None;
+        self.steering.lane_use = super::apart::LaneUse::Idle;
+        self.view.turn_time = None;
+        self.view.track = None;
+        self.steering.exact_end = None;
+        self.steering.ahead_cap = None;
+        self.steering.precise = super::precise::Precise::Off;
+        self.steering.precise_kept = None;
+        self.bar.gauge = None;
+        self.route_jump.carrying = false;
+        self.bar.tired = false;
+        self.bar.released_by_bar = false;
+        self.bar.short_for = None;
+        self.hops.trail.clear();
+        self.hops.way = [0.0, 0.0];
+        self.hops.hopped = None;
+        self.decision.jump = None;
+        self.decision.jump_line = None;
+        self.landing.stay = Stay::Idle;
+        self.timing.links = super::link_time::Watch::default();
+        self.timing.link_why = link_time::Why::Unknown;
+        self.key_pick.key_hold = None;
+        self.key_pick.picked_at = None;
+        self.steering.steer = None;
         #[cfg(test)]
         {
-            self.bench_held = None;
+            self.route_jump.bench_held = None;
         }
         leaked_stay || leaked_walk_off
     }
@@ -2331,18 +2250,18 @@ impl Motor {
     /// [keys] Whether this tick's walk keys are the eight-way pick's ([`Motor::pick_keys`]), for the debug trace of where a key
     /// change comes from (`key_sources`).
     pub fn picked(&self) -> bool {
-        self.picked_at == Some(self.clock)
+        self.key_pick.picked_at == Some(self.decision.clock)
     }
 
     /// [F5] How this tick's walk steered (its heading, the point and the route there, `walking`), if a walk decided this tick:
     /// the key trace's (`key_sources::Steer`). Decides nothing.
     pub fn steer(&self) -> Option<super::key_sources::Steer> {
-        self.steer.filter(|&(at, _)| at == self.clock).map(|(_, steer)| steer)
+        self.steering.steer.filter(|&(at, _)| at == self.decision.clock).map(|(_, steer)| steer)
     }
 
     /// The last walk tick's steer target and source, for the held watch line (decides nothing).
     pub fn last_steer(&self) -> Option<(Vec3, &'static str)> {
-        self.steer.map(|(_, steer)| (steer.target, steer.source))
+        self.steering.steer.map(|(_, steer)| (steer.target, steer.source))
     }
 
     /// The walk keys for a way to go `relative` to the facing (positive to
@@ -2357,8 +2276,8 @@ impl Motor {
         let relative = wrap(relative);
         let nearest = (relative / FRAC_PI_4).round() as i32;
         let held = self
-            .key_hold
-            .filter(|hold| self.clock.wrapping_sub(hold.at) <= 2);
+            .key_pick.key_hold
+            .filter(|hold| self.decision.clock.wrapping_sub(hold.at) <= 2);
         // [keys] On open floors the longer hold and the band past the sector's edge.
         let (hold_ticks, band) = match floor {
             Floor::Open => (KEY_HOLD_OPEN_TICKS, KEY_BAND_RAD),
@@ -2387,10 +2306,10 @@ impl Motor {
             Some(hold) if hold.sector != sector => super::key_sources::pick(super::key_sources::Pick::AfterHold),
             Some(_) => {}
         }
-        self.picked_at = Some(self.clock);
-        self.key_hold = Some(KeyHold {
+        self.key_pick.picked_at = Some(self.decision.clock);
+        self.key_pick.key_hold = Some(KeyHold {
             sector,
-            at: self.clock,
+            at: self.decision.clock,
             held: ticks,
         });
         keys_toward(sector as f32 * FRAC_PI_4)
@@ -2403,12 +2322,12 @@ impl Motor {
 
     /// The route walked ended for this reason ([`link_time::Watch::route_ended`]).
     pub fn link_route_ended(&mut self, why: usize) {
-        self.links.route_ended(why);
+        self.timing.links.route_ended(why);
     }
 
     /// The jump this tick's decision pressed, and why.
     pub fn jumped(&self) -> Option<JumpBy> {
-        self.jump
+        self.decision.jump
     }
 
     /// Whether this tick's body is on a route jump's line ([`Feel::straight_jumps`]): lined up for it within
@@ -2416,28 +2335,28 @@ impl Motor {
     /// off its way: the client's jump goes the way of the keys at the press, and the air control follows the keys after it
     /// (`get_air_control_vector` 0x2D7990).
     pub fn on_jump_line(&self) -> bool {
-        self.jump_line.is_some_and(|before| before <= STRAIGHT_JUMP_M)
-            || self.jump == Some(JumpBy::Route)
-            || self.last_press.is_some_and(|press| press.from == LandingFrom::Jump && self.since(press.at) < CARRY_S)
+        self.decision.jump_line.is_some_and(|before| before <= STRAIGHT_JUMP_M)
+            || self.decision.jump == Some(JumpBy::Route)
+            || self.landing.last_press.is_some_and(|press| press.from == LandingFrom::Jump && self.since(press.at) < CARRY_S)
     }
 
     /// The route jump this tick's decision pressed, if any: where, which
     /// try, how lined up.
     pub fn route_press(&self) -> Option<RoutePress> {
-        self.pressed
+        self.decision.pressed
     }
 
     /// Whether this tick's walk lines up for a jump of the route, or is in
     /// one ([`Motor::jump_ahead`]): no crouch then.
     pub fn lining_up(&self) -> bool {
-        self.lining != Lining::No
+        self.decision.lining != Lining::No
     }
 
     /// [take-off rest] Whether the press forecast holds the body at a route jump's take-off on purpose: coming to rest, brought onto
     /// the stored press's rest, or asked there (no key, or a tap's, for up to [`PLAN_DEADLINE_S`] a rest). A held-body watch
     /// counts this as the jump's approach, as [`Self::lining_up`] and [`Self::on_jump_line`].
     pub fn at_takeoff_rest(&self) -> bool {
-        self.cast.as_ref().is_some_and(|cast| {
+        self.forecast.cast.as_ref().is_some_and(|cast| {
             matches!(
                 cast.state,
                 CastState::Stopping | CastState::Placing { .. } | CastState::Sizing(_) | CastState::Asking { .. } | CastState::Creeping(_)
@@ -2448,19 +2367,19 @@ impl Motor {
     /// [#2081] Tests: a walking jump's line-up under way.
     #[cfg(test)]
     pub(crate) fn test_line_up(&mut self) {
-        self.lining = Lining::Walk;
+        self.decision.lining = Lining::Walk;
     }
 
     /// Tests: on a jump's straight line within [`STRAIGHT_JUMP_M`] ([`Self::on_jump_line`]).
     #[cfg(test)]
     pub(crate) fn test_on_jump_line(&mut self) {
-        self.jump_line = Some(0.5);
+        self.decision.jump_line = Some(0.5);
     }
 
     /// Tests: forecast cast holding at a take-off rest ([`Self::at_takeoff_rest`]).
     #[cfg(test)]
     pub(crate) fn test_at_takeoff_rest(&mut self) {
-        self.cast = Some(PressCast {
+        self.forecast.cast = Some(PressCast {
             take_off: Vec3::ZERO,
             landing: Vec3::new(1.0, 1.0, 0.0),
             tries: 0,
@@ -2478,19 +2397,19 @@ impl Motor {
     /// [press forecast] Tests: a forecast press in its flight ([`Self::press_flight`]).
     #[cfg(test)]
     pub(crate) fn test_press_flight(&mut self) {
-        self.watch_now = WatchNow::Flight;
+        self.forecast.watch_now = WatchNow::Flight;
     }
 
     /// [take-off rest] Tests: forecast placement tap active ([`Self::press_tapping`]).
     #[cfg(test)]
     pub(crate) fn test_press_tapping(&mut self, keys: u32) {
-        self.cast_keys = Some(CastKeys::Tap(keys));
+        self.forecast.cast_keys = Some(CastKeys::Tap(keys));
     }
 
     /// [spot suite] TEST ONLY: this tick's route jump went unpressed for `held` ([`Self::bench_link_text`]).
     #[cfg(test)]
     fn bench_hold(&mut self, held: PressHeld) {
-        self.bench_held = Some((self.clock, held));
+        self.route_jump.bench_held = Some((self.decision.clock, held));
     }
 
     /// [spot suite] TEST ONLY: what the motor is doing with its route's link now, as one short line for the suite's notes
@@ -2499,16 +2418,16 @@ impl Motor {
     /// last ([`PressHeld`], seconds ago). Decides nothing.
     #[cfg(test)]
     pub(crate) fn bench_link_text(&self) -> String {
-        let lining = match self.lining {
+        let lining = match self.decision.lining {
             Lining::No => "none",
             Lining::Walk => "walk",
             Lining::Sprint => "sprint",
         };
-        let mut text = format!("lining {lining}, approach {:?}", self.link_why);
-        if self.carrying {
+        let mut text = format!("lining {lining}, approach {:?}", self.timing.link_why);
+        if self.route_jump.carrying {
             text.push_str(", carrying");
         }
-        let Some(jump) = self.jump_try else {
+        let Some(jump) = self.route_jump.jump_try else {
             text.push_str(", no route jump");
             return text;
         };
@@ -2529,7 +2448,7 @@ impl Motor {
         if jump.walk_up != WalkUp::ToRest {
             text.push_str(&format!(", walk-up {:?}", jump.walk_up));
         }
-        if let Some((tick, held)) = self.bench_held {
+        if let Some((tick, held)) = self.route_jump.bench_held {
             text.push_str(&format!(", held {held:?} {:.1} s ago", self.since(tick)));
         }
         text
@@ -2537,20 +2456,20 @@ impl Motor {
 
     /// A new tick's decision begins.
     fn next_tick(&mut self) {
-        self.clock = self.clock.wrapping_add(1);
-        self.jump = None;
-        self.pressed = None;
-        self.lining = Lining::No;
+        self.decision.clock = self.decision.clock.wrapping_add(1);
+        self.decision.jump = None;
+        self.decision.pressed = None;
+        self.decision.lining = Lining::No;
         // [press forecast] Set again by a walk's `cast_watch_tick`; a tick with no walk has no forecast flight to leave nor hold.
-        self.watch_now = WatchNow::Off;
-        self.jump_line = None;
+        self.forecast.watch_now = WatchNow::Off;
+        self.decision.jump_line = None;
     }
 
     /// Whether this tick's lining up for a jump keeps the sprint (a sprint ledge under [`Feel::band_jump_gate`], or [sprint
     /// pass] a forecast press's sprint walk-in this tick): the driver lets go of it for a walking jump's lining up, but a sprint
     /// jump is run up to at a sprint.
     pub fn keeps_sprint(&self) -> bool {
-        self.lining == Lining::Sprint
+        self.decision.lining == Lining::Sprint
     }
 
     /// The keys a lining up lets through ([`Self::lining_up`]): no crouch (a crouched body seldom jumps: 9 route jumps of 12
@@ -2558,7 +2477,7 @@ impl Motor {
     /// §8.9), and no sprint unless the lining keeps it ([`Self::keeps_sprint`]). The drive's one rule for it, after every other
     /// stage: a forecast press's plan is flown with the keys this lets through, so its chain and the body's keys stay one.
     pub fn lined_keys(&self, keys: u32) -> u32 {
-        match self.lining {
+        match self.decision.lining {
             Lining::No => keys,
             Lining::Walk => keys & !(key::CROUCH | key::SPRINT),
             Lining::Sprint => keys & !key::CROUCH,
@@ -2570,15 +2489,15 @@ impl Motor {
     /// was a walking jump's and the drive let the sprint go: the plan, flown with forward and the sprint, had the body off its
     /// chain on its first tick, every time (the combined checks of 2026-11-23: 55 sprint plans, none pressed).
     fn keep_cast_sprint(&mut self) {
-        if self.lining == Lining::Walk {
+        if self.decision.lining == Lining::Walk {
             press_casts::count(press_casts::Slot::SprintKept);
         }
-        self.lining = Lining::Sprint;
+        self.decision.lining = Lining::Sprint;
     }
 
     /// Seconds since the tick `at` of this motor's clock.
     fn since(&self, at: u32) -> f32 {
-        self.clock.wrapping_sub(at) as f32 * TICK_S
+        self.decision.clock.wrapping_sub(at) as f32 * TICK_S
     }
 
     /// The tick's turn toward `yaw` and `pitch` from the pose: eased, within
@@ -2592,25 +2511,25 @@ impl Motor {
     /// look.
     pub(super) fn turn_to(&mut self, pose: &Pose, yaw: f32) -> (f32, f32) {
         self.next_tick();
-        self.walking = false;
-        self.sprinting = false;
-        self.facing_ticks = 0;
-        self.look = None;
+        self.gait.walking = false;
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
+        self.view.look = None;
         self.turn_toward(pose, yaw, pose.pitch)
     }
 
     /// [NV1] The view's turn stopped, its rate zeroed: a hop's turn that ended with no press, so the walk after it does not carry
     /// its rate on.
     pub(super) fn stop_turn(&mut self) {
-        self.rate = (0.0, 0.0);
+        self.view.rate = (0.0, 0.0);
     }
 
     /// [NV1] The ticks this motor's own turn ([`Self::turn_to`], its skill's limits) takes from rest to bring a view within
     /// `within` of a turn of `angle` radians, at most `cap`: the hop's turn's budget.
     pub(super) fn turn_ticks(&self, angle: f32, within: f32, cap: u32) -> u32 {
         let mut motor = self.clone();
-        motor.rate = (0.0, 0.0);
-        motor.turn_time = None;
+        motor.view.rate = (0.0, 0.0);
+        motor.view.turn_time = None;
         let mut pose = Pose::default();
         let target = wrap(angle);
         for tick in 0..cap {
@@ -2626,7 +2545,7 @@ impl Motor {
     /// [`Self::turn_toward`] onto the aim, following its turn rate
     /// ([`Self::track`]).
     fn aim_toward(&mut self, pose: &Pose, yaw: f32, pitch: f32) -> (f32, f32) {
-        let feed = self.track.unwrap_or((0.0, 0.0));
+        let feed = self.view.track.unwrap_or((0.0, 0.0));
         self.turn_fed(pose, yaw, pitch, feed)
     }
 
@@ -2638,8 +2557,8 @@ impl Motor {
     /// of it, and that is what is added (none at a tick's time constant).
     fn turn_fed(&mut self, pose: &Pose, yaw: f32, pitch: f32, feed: (f32, f32)) -> (f32, f32) {
         let feel = &self.feel;
-        let skill = self.skill;
-        let turn_time = self.turn_time.unwrap_or(feel.turn_time_s).max(0.02);
+        let skill = self.view.skill;
+        let turn_time = self.view.turn_time.unwrap_or(feel.turn_time_s).max(0.02);
         let share = (1.0 - TICK_S / turn_time).max(0.0);
         let ease = |rate: &mut f32, left: f32, feed: f32| {
             let cap = feel.max_turn_speed + skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0);
@@ -2659,18 +2578,18 @@ impl Motor {
         };
         let yaw_left = wrap(yaw - pose.yaw);
         let pitch_left = pitch - pose.pitch;
-        let (mut yaw_rate, mut pitch_rate) = self.rate;
+        let (mut yaw_rate, mut pitch_rate) = self.view.rate;
         let turn = (
             ease(&mut yaw_rate, yaw_left, feed.0),
             ease(&mut pitch_rate, pitch_left, feed.1),
         );
-        self.rate = (yaw_rate, pitch_rate);
+        self.view.rate = (yaw_rate, pitch_rate);
         turn
     }
 
     fn sway(&mut self) -> f32 {
-        self.t += TICK_S;
-        self.feel.sway * (self.phase + self.t * 2.0 * PI / self.feel.sway_period_s).sin()
+        self.view.t += TICK_S;
+        self.feel.sway * (self.view.phase + self.view.t * 2.0 * PI / self.feel.sway_period_s).sin()
     }
 
     /// The look-ahead cut to the landing of a drop within it that the body (`feet`) is still
@@ -2683,13 +2602,13 @@ impl Motor {
             .map(|(along, _)| (along - s).max(0.0) + DROP_AIM_PAST_M);
         match cap {
             Some(cap) if cap < ahead => {
-                self.drop_aim_run += 1;
+                self.drops.drop_aim_run += 1;
                 #[cfg(test)]
-                drop_aim::tick(self.drop_aim_run);
+                drop_aim::tick(self.drops.drop_aim_run);
                 cap
             }
             _ => {
-                self.drop_aim_run = 0;
+                self.drops.drop_aim_run = 0;
                 ahead
             }
         }
@@ -2812,26 +2731,26 @@ impl Motor {
             || route.gate_within(s, reach).is_some()
             || route.link_ahead(s, reach, mapdata::Body::client().step)
         {
-            self.lane_use = LaneUse::RouteBusy;
+            self.steering.lane_use = LaneUse::RouteBusy;
             return target;
         }
         let (dx, dz) = (target.x - feet.x, target.z - feet.z);
         let len = dx.hypot(dz);
         if len < LANE_MIN_AIM_M {
-            self.lane_use = LaneUse::RouteBusy;
+            self.steering.lane_use = LaneUse::RouteBusy;
             return target;
         }
         // The left of the way is a quarter turn: (-dz, dx).
         let shifted = Vec3::new(target.x - dz / len * lane.offset_m, target.y, target.z + dx / len * lane.offset_m);
         if let Err(why) = lane.body.and_then(|()| (lane.safe)(shifted, target)) {
-            self.lane_use = LaneUse::UnsafeFloor(why);
+            self.steering.lane_use = LaneUse::UnsafeFloor(why);
             return target;
         }
         if !clear(shifted) {
-            self.lane_use = LaneUse::NoRoom;
+            self.steering.lane_use = LaneUse::NoRoom;
             return target;
         }
-        self.lane_use = LaneUse::Applied;
+        self.steering.lane_use = LaneUse::Applied;
         shifted
     }
 
@@ -2875,30 +2794,30 @@ impl Motor {
 
     /// Track drop edges, drop-walk release landing, and sprinted-drop hard falls for this tick's progress `s`.
     fn track_drop_edge(&mut self, route: &Route, pose: &Pose, s: f32) {
-        if self.last_s.replace(s).is_some_and(|before| route.left_drop_edge(before, s)) {
-            self.last_press = Some(LandingWatch { at: self.clock, counted: false, from: LandingFrom::Drop });
-            if self.sprinting {
-                self.sprinted_drop = Some((self.clock, pose.feet.y));
+        if self.drops.last_s.replace(s).is_some_and(|before| route.left_drop_edge(before, s)) {
+            self.landing.last_press = Some(LandingWatch { at: self.decision.clock, counted: false, from: LandingFrom::Drop });
+            if self.gait.sprinting {
+                self.drops.sprinted_drop = Some((self.decision.clock, pose.feet.y));
             }
-            if let Some(release) = self.release.as_mut()
+            if let Some(release) = self.drops.release.as_mut()
                 && release.edge.is_none()
             {
-                release.edge = Some(Edge { at: self.clock, y: pose.feet.y, last_y: pose.feet.y, landed: None });
-                drop_walks::edge_after(self.clock.wrapping_sub(release.start) as f32 * TICK_S, release.dist);
+                release.edge = Some(Edge { at: self.decision.clock, y: pose.feet.y, last_y: pose.feet.y, landed: None });
+                drop_walks::edge_after(self.decision.clock.wrapping_sub(release.start) as f32 * TICK_S, release.dist);
             }
         }
-        if let Some(edge) = self.release.as_mut().and_then(|release| release.edge.as_mut()) {
+        if let Some(edge) = self.drops.release.as_mut().and_then(|release| release.edge.as_mut()) {
             if edge.landed.is_none() && edge.y - pose.feet.y >= 0.5 && (edge.last_y - pose.feet.y).abs() < 0.03 {
-                edge.landed = Some(self.clock);
+                edge.landed = Some(self.decision.clock);
             }
             edge.last_y = pose.feet.y;
         }
-        if let Some((at, y)) = self.sprinted_drop {
+        if let Some((at, y)) = self.drops.sprinted_drop {
             if y - pose.feet.y >= super::stuck::HARD_FALL_M {
-                self.sprinted_drop = None;
+                self.drops.sprinted_drop = None;
                 drop_walks::hard_fall_sprinted();
             } else if self.since(at) > DROP_SPRINTED_WATCH_S {
-                self.sprinted_drop = None;
+                self.drops.sprinted_drop = None;
             }
         }
     }
@@ -2919,7 +2838,7 @@ impl Motor {
         }
         let mut ahead = self.feel.look_ahead_m + self.feel.look_ahead_per_speed * pose.speed;
         let mut cap_source = "aim_clear";
-        ahead = ahead.min(self.ahead_cap.unwrap_or(f32::INFINITY));
+        ahead = ahead.min(self.steering.ahead_cap.unwrap_or(f32::INFINITY));
         let after_drop = self.drop_cap(route, s, pose.feet, ahead);
         if after_drop < ahead {
             cap_source = "aim_clear_drop_cap";
@@ -2940,11 +2859,11 @@ impl Motor {
         if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
             return Some((target, "flown_drop"));
         }
-        match (self.aim_point(route, s, pose.feet, ahead, clear), self.precise.line()) {
+        match (self.aim_point(route, s, pose.feet, ahead, clear), self.steering.precise.line()) {
             // [S5] Along a thin top: on its line.
             (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => Some((line.target(pose.feet, forward, ahead), "precise_line")),
             (Aim::Clear(target), None) => match lane {
-                Some(lane) if !self.precise.holds_line() => {
+                Some(lane) if !self.steering.precise.holds_line() => {
                     let moved = self.laned(route, s, ahead, pose.feet, target, lane, clear);
                     let src = if moved != target { "aim_clear_laned" } else { cap_source };
                     Some((moved, src))
@@ -2971,29 +2890,29 @@ impl Motor {
         self.next_tick();
         let mut flyer = flyer;
         self.cast_watch_tick(pose, flyer.as_deref_mut());
-        self.cast_keys = None;
-        self.look = None;
-        self.lane_use = super::apart::LaneUse::Idle;
+        self.forecast.cast_keys = None;
+        self.view.look = None;
+        self.steering.lane_use = super::apart::LaneUse::Idle;
         if matches!(view, WalkView::Aim(_)) {
-            self.facing_ticks = 0;
+            self.gait.facing_ticks = 0;
         }
         self.under_jump(route, pose.feet);
         self.follow_band_press(pose.feet);
-        self.links.tick(self.clock, pose.feet, pose.speed, self.link_why);
+        self.timing.links.tick(self.decision.clock, pose.feet, pose.speed, self.timing.link_why);
         route.set_below_walk(self.feel.off_walk_below_m);
         let (s, off) = route.progress(pose.feet);
         self.track_drop_edge(route, pose, s);
         match self.end_arrival(route, s, pose.feet) {
             EndArrival::Arrived => {
-                self.walking = false;
-                self.sprinting = false;
+                self.gait.walking = false;
+                self.gait.sprinting = false;
                 let turn = match view {
                     WalkView::Course { .. } => self.turn_toward(pose, pose.yaw, 0.0),
                     WalkView::Aim((yaw, pitch)) => self.aim_toward(pose, yaw, pitch),
                 };
                 return (Decision { keys: 0, turn }, Walked::Arrived);
             }
-            EndArrival::Over(over) => self.over_end = Some((route.end(), over)),
+            EndArrival::Over(over) => self.steering.over_end = Some((route.end(), over)),
             EndArrival::Short => {}
         }
         if off > off_m {
@@ -3004,7 +2923,7 @@ impl Motor {
             return (Decision { keys: 0, turn }, Walked::Off(off));
         }
         let jump = self.jump_ahead(route, pose, s, &clear, flyer);
-        self.jump_line = jump.filter(|jump| jump.lined).map(|jump| jump.before);
+        self.decision.jump_line = jump.filter(|jump| jump.lined).map(|jump| jump.before);
         let (aim, lane) = match view {
             WalkView::Course { lane } => (None, lane),
             WalkView::Aim(aim) => (Some(aim), None),
@@ -3022,7 +2941,7 @@ impl Motor {
         let (turn, still, mut keys) = match aim {
             None => {
                 // No sway lining up: the jump's line is narrow; nor on or onto a thin top ([S5]).
-                let sway = if jump.is_some() || self.precise.holds_line() { 0.0 } else { self.sway() };
+                let sway = if jump.is_some() || self.steering.precise.holds_line() { 0.0 } else { self.sway() };
                 let heading = if dx.abs() + dz.abs() < 1e-3 {
                     pose.yaw
                 } else {
@@ -3045,24 +2964,24 @@ impl Motor {
                 // line for a turn off its way: it stands and turns to it first.
                 if jump.is_some_and(|jump| jump.stand) {
                     // [A386] A slow press's body comes to rest at its run-up point.
-                    self.walking = false;
+                    self.gait.walking = false;
                 } else if let Some(jump) = lined_jump {
-                    self.walking = jump.walks_lined(still);
-                } else if self.walking && still > self.feel.stop_turn {
-                    self.walking = false;
-                } else if !self.walking && still < self.feel.go_turn {
-                    self.walking = true;
+                    self.gait.walking = jump.walks_lined(still);
+                } else if self.gait.walking && still > self.feel.stop_turn {
+                    self.gait.walking = false;
+                } else if !self.gait.walking && still < self.feel.go_turn {
+                    self.gait.walking = true;
                 }
                 // [S5] Off a thin top's rest bar a stop slides the body off (F2): it walks on toward the line while it turns.
-                if !lined && !self.walking && self.precise.line().is_some_and(|(line, _)| !line.may_stop(pose.feet)) {
+                if !lined && !self.gait.walking && self.steering.precise.line().is_some_and(|(line, _)| !line.may_stop(pose.feet)) {
                     super::precise::counts::add(super::precise::counts::Slot::WalkedOn);
-                    self.walking = true;
+                    self.gait.walking = true;
                 }
                 self.update_link_why(jump, pose, lined);
                 let low = self.sprint_gate(route, pose, s, jump, still <= SPRINT_KEYS_RAD);
                 self.activate_lined_sprint(jump, pose, still);
                 // [F5] The key trace's steering of this tick (decides nothing).
-                self.steer = Some((self.clock, super::key_sources::Steer {
+                self.steering.steer = Some((self.decision.clock, super::key_sources::Steer {
                     heading,
                     yaw: wrap(pose.yaw + turn.0),
                     relative,
@@ -3070,29 +2989,29 @@ impl Motor {
                     dist: target.distance_xz(pose.feet),
                     s,
                     leg: route.segment(),
-                    walking: self.walking,
+                    walking: self.gait.walking,
                     aimed: false,
                     lined,
                     source: steer_source,
                 }));
                 let mut keys = 0;
-                if self.walking {
+                if self.gait.walking {
                     // A jump's line is walked facing its way, forward only; any
                     // other walk by the key set nearest the way to go.
                     keys |= if lined {
-                        self.key_hold = None;
+                        self.key_pick.key_hold = None;
                         key::FORWARD
                     } else {
                         self.pick_keys(relative, pose.floor)
                     };
-                    if self.sprinting {
+                    if self.gait.sprinting {
                         keys |= key::SPRINT;
                     }
                     if low {
                         keys |= key::CROUCH;
                     }
                 } else {
-                    self.key_hold = None;
+                    self.key_pick.key_hold = None;
                 }
                 (turn, still, keys)
             }
@@ -3120,22 +3039,22 @@ impl Motor {
                 let mut keys;
                 if jump.is_some_and(|jump| jump.stand) {
                     // [A386] A slow press's body comes to rest at its run-up point.
-                    self.walking = false;
-                    self.key_hold = None;
+                    self.gait.walking = false;
+                    self.key_pick.key_hold = None;
                     keys = 0;
                 } else if let Some(jump) = lined_jump {
-                    self.walking = jump.walks_lined(still);
-                    self.key_hold = None;
-                    keys = if self.walking { key::FORWARD } else { 0 };
+                    self.gait.walking = jump.walks_lined(still);
+                    self.key_pick.key_hold = None;
+                    keys = if self.gait.walking { key::FORWARD } else { 0 };
                 } else {
-                    self.walking = true;
+                    self.gait.walking = true;
                     // The set nearest the way to go, and the other nearest in
                     // proportion ([`Motor::pick_keys`]): no steady bias.
                     keys = self.pick_keys(relative, pose.floor);
                 }
                 self.update_link_why(jump, pose, lined);
                 // [F5] The key trace's steering of this tick (decides nothing).
-                self.steer = Some((self.clock, super::key_sources::Steer {
+                self.steering.steer = Some((self.decision.clock, super::key_sources::Steer {
                     heading,
                     yaw: wrap(pose.yaw + turn.0),
                     relative,
@@ -3143,7 +3062,7 @@ impl Motor {
                     dist: target.distance_xz(pose.feet),
                     s,
                     leg: route.segment(),
-                    walking: self.walking,
+                    walking: self.gait.walking,
                     aimed: true,
                     lined,
                     source: steer_source,
@@ -3151,9 +3070,9 @@ impl Motor {
                 if lined {
                     // On a jump's line the view faces the jump's way with forward held alone, so a sprint jump runs
                     // identically to a course walk unless the client actually blocks sprint (`pose.sprint_block`).
-                    self.sprint_gate(route, pose, s, jump, self.walking && still <= SPRINT_KEYS_RAD);
+                    self.sprint_gate(route, pose, s, jump, self.gait.walking && still <= SPRINT_KEYS_RAD);
                     self.activate_lined_sprint(jump, pose, still);
-                    if self.sprinting && self.walking {
+                    if self.gait.sprinting && self.gait.walking {
                         keys |= key::SPRINT;
                         log::trace!(
                             "walk_aiming lined sprint active: approach={:?} still={:.2} cast={:?}",
@@ -3166,8 +3085,8 @@ impl Motor {
                     // [A416, human-steering part D] The sprint by the walk's own rules and the client's predicate on the key set
                     // (W, W+A, W+D: the way within 67.5 degrees of the view), not by facing the way. The client's own refusals
                     // (AIM, FIRE, CROUCH, a reload, the stagger) are the driver's strips.
-                    let low = self.sprint_gate(route, pose, s, jump, self.walking && forward_set(keys));
-                    if self.sprinting && self.walking && forward_set(keys) {
+                    let low = self.sprint_gate(route, pose, s, jump, self.gait.walking && forward_set(keys));
+                    if self.gait.sprinting && self.gait.walking && forward_set(keys) {
                         keys |= key::SPRINT;
                     }
                     if low {
@@ -3185,7 +3104,7 @@ impl Motor {
                         "route jump refused at {:?}: sprint_block={:?} tired={}",
                         take_off.to_array(),
                         pose.sprint_block,
-                        self.tired
+                        self.bar.tired
                     );
                     return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off));
                 }
@@ -3197,23 +3116,23 @@ impl Motor {
             // the sprint.
             match jump.cast {
                 Some(CastKeys::Walk(gait) | CastKeys::Press(gait)) => {
-                    self.sprinting = gait == CastGait::Sprint;
+                    self.gait.sprinting = gait == CastGait::Sprint;
                     keys = gait.keys() | (keys & key::JUMP);
                     if gait == CastGait::Sprint {
                         self.keep_cast_sprint();
                     }
                 }
                 Some(CastKeys::Stand | CastKeys::Hold) => {
-                    self.sprinting = false;
+                    self.gait.sprinting = false;
                     keys = 0;
                 }
                 // [take-off rest] A tap's move key alone: no jump, no sprint ([`CastState::Placing`]).
                 Some(CastKeys::Tap(tap)) => {
-                    self.sprinting = false;
+                    self.gait.sprinting = false;
                     keys = tap;
                 }
                 Some(CastKeys::Line(CastGait::Sprint)) if keys & key::FORWARD != 0 => {
-                    self.sprinting = true;
+                    self.gait.sprinting = true;
                     keys |= key::SPRINT;
                     self.keep_cast_sprint();
                 }
@@ -3235,11 +3154,11 @@ impl Motor {
         if self.lift_at_face() && keys & (key::SPRINT | key::FORWARD) != (key::SPRINT | key::FORWARD) {
             lifts::motor_off(if braked {
                 lifts::MotorOff::Brake
-            } else if !self.walking {
+            } else if !self.gait.walking {
                 lifts::MotorOff::Standing
             } else if pose.no_jump {
                 lifts::MotorOff::NoJump
-            } else if self.tired {
+            } else if self.bar.tired {
                 lifts::MotorOff::Tired
             } else if keys & key::SPRINT == 0 {
                 lifts::MotorOff::NotSprinting
@@ -3259,13 +3178,13 @@ impl Motor {
     }
 
     fn update_link_why(&mut self, jump: Option<Ahead>, pose: &Pose, lined: bool) {
-        self.link_why = if jump.is_none() {
+        self.timing.link_why = if jump.is_none() {
             link_time::Why::Unknown
         } else if matches!(pose.sprint_block, Some(SprintBlock::Aiming | SprintBlock::Busy | SprintBlock::Reloading | SprintBlock::Staggered)) {
             link_time::Why::Fight
         } else if !lined {
             link_time::Why::Approach
-        } else if !self.walking {
+        } else if !self.gait.walking {
             link_time::Why::Turning
         } else {
             link_time::Why::Lined
@@ -3278,21 +3197,21 @@ impl Motor {
         if let Some(j) = jump
             && j.approach.sprints()
             && j.lined
-            && self.walking
+            && self.gait.walking
             && still < LINE_UP_GO
             && !pose.no_jump
         {
-            if self.tired {
+            if self.bar.tired {
                 super::stamina::counts::sprint_jump_kept_walking();
             } else {
-                self.sprinting = true;
+                self.gait.sprinting = true;
             }
         }
     }
 
     /// This life's bar reserve, drawn once at the spawn from the tuning's spans (none without them).
     pub fn reserve_for_life(&mut self, reserve: Option<&super::tuning::Reserve>, rng: &mut Rng) {
-        self.reserve = reserve.map(|r| {
+        self.bar.reserve = reserve.map(|r| {
             let (stop_lo, stop_hi) = r.stop.get();
             let (gap_lo, gap_hi) = r.gap.get();
             let stop = rng.range(stop_lo, stop_hi);
@@ -3316,7 +3235,7 @@ impl Motor {
         keys: u32,
     ) -> u32 {
         let (walk_off, effect) = super::walk_off::step(
-            self.walk_off,
+            self.drops.walk_off,
             super::walk_off::Input {
                 on_leg,
                 standing: pose.footing == Footing::Ground,
@@ -3324,12 +3243,12 @@ impl Motor {
                 footing: pose.footing,
                 speed: pose.speed,
                 velocity: pose.velocity,
-                clock: self.clock,
+                clock: self.decision.clock,
             },
         );
-        self.walk_off = walk_off;
+        self.drops.walk_off = walk_off;
         if let Some(ended) = effect.ended {
-            self.walk_off_line = Some(super::walk_off::line(ended));
+            self.drops.walk_off_line = Some(super::walk_off::line(ended));
         }
         effect.keys(keys)
     }
@@ -3342,20 +3261,20 @@ impl Motor {
     /// key) and walked it off the top's near edge: v54's UP_THEN_DOWN presses replayed by their own keys, 28 of 44 that got up came
     /// back down, with no move keys from the landing on all 44 stay (port; rig_real_v3 the same).
     pub fn letting_go(&self) -> bool {
-        matches!(self.walk_off, super::walk_off::WalkOff::LetGo { .. })
+        matches!(self.drops.walk_off, super::walk_off::WalkOff::LetGo { .. })
             || self.holding_landing()
             || self.press_hold()
-            || matches!(self.stay, Stay::Settling { .. })
+            || matches!(self.landing.stay, Stay::Settling { .. })
     }
 
     /// [A1b] The log line of the last walk-off at release that ended, once.
     pub fn take_walk_off_line(&mut self) -> Option<String> {
-        self.walk_off_line.take()
+        self.drops.walk_off_line.take()
     }
 
     /// Whether the sprint was let go of this tick at the life's reserve (the bar), not at the map.
     pub fn released_by_bar(&self) -> bool {
-        self.released_by_bar
+        self.bar.released_by_bar
     }
 
     /// The sprint by the reckoned bar ([`Motor::gauge`]): let go of at an empty bar (the client walks it under the low flag
@@ -3363,29 +3282,29 @@ impl Motor {
     /// when a jump of the route within [`STAMINA_LOOKAHEAD_M`] would find the bar short of what the sprint there, its
     /// run-up and the jump cost ([`stamina::Reckoning::covers`]): walking, the bar comes back.
     fn sprint_by_the_bar(&mut self, route: &Route, s: f32) {
-        self.released_by_bar = false;
-        let Some(gauge) = self.gauge else {
-            self.tired = false;
-            self.short_for = None;
+        self.bar.released_by_bar = false;
+        let Some(gauge) = self.bar.gauge else {
+            self.bar.tired = false;
+            self.bar.short_for = None;
             return;
         };
-        let (stop, start) = self.reserve.unwrap_or((STAMINA_TIRED_AT, super::stamina::CLEAR_ABOVE));
+        let (stop, start) = self.bar.reserve.unwrap_or((STAMINA_TIRED_AT, super::stamina::CLEAR_ABOVE));
         if gauge.low || gauge.value <= stop {
-            self.tired = true;
+            self.bar.tired = true;
         } else if gauge.value >= start {
-            self.tired = false;
+            self.bar.tired = false;
         }
-        if !self.sprinting {
+        if !self.gait.sprinting {
             return;
         }
-        if self.tired {
-            self.sprinting = false;
-            self.released_by_bar = true;
+        if self.bar.tired {
+            self.gait.sprinting = false;
+            self.bar.released_by_bar = true;
             super::stamina::counts::released_low();
             return;
         }
         let Some((k, before)) = route.next_jump(s) else {
-            self.short_for = None;
+            self.bar.short_for = None;
             return;
         };
         if before > STAMINA_LOOKAHEAD_M {
@@ -3405,10 +3324,10 @@ impl Motor {
         };
         let reckoning = super::stamina::Reckoning::of(gauge);
         if !reckoning.covers(before.max(0.0), run_up) {
-            self.sprinting = false;
+            self.gait.sprinting = false;
             super::stamina::counts::saved((TICK_S * 1000.0) as u32);
-            if self.short_for.is_none_or(|at| at.distance_xz(take_off) > 0.3) {
-                self.short_for = Some(take_off);
+            if self.bar.short_for.is_none_or(|at| at.distance_xz(take_off) > 0.3) {
+                self.bar.short_for = Some(take_off);
                 super::stamina::counts::short_segment();
                 if gap && reckoning.covers(before.max(0.0), 0.0) {
                     super::stamina::counts::gap_run_short();
@@ -3429,7 +3348,7 @@ impl Motor {
         s: f32,
         clear: &impl Fn(Vec3) -> bool,
     ) -> Option<u32> {
-        let LandingWatch { at, counted, from } = self.last_press?;
+        let LandingWatch { at, counted, from } = self.landing.last_press?;
         let t = self.since(at);
         let first = match from {
             LandingFrom::Jump => LANDING_FROM_S,
@@ -3451,7 +3370,7 @@ impl Motor {
         let limit = self.feel.landing_cancel_deg.to_radians();
         let cancel = limit > 0.0 && (blocked || against > limit);
         if !counted {
-            self.last_press = Some(LandingWatch { at, counted: true, from });
+            self.landing.last_press = Some(LandingWatch { at, counted: true, from });
             landings::seen(from, against, blocked, cancel);
         }
         cancel.then(|| keys_toward(wrap(carried + PI - pose.yaw)))
@@ -3469,13 +3388,13 @@ impl Motor {
         } else {
             ARRIVE_BELOW_M
         };
-        let radius = self.exact_end.unwrap_or(self.feel.arrive_m);
-        end_arrival_at(route.length() - s, feet, end, radius, below, self.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M))
+        let radius = self.steering.exact_end.unwrap_or(self.feel.arrive_m);
+        end_arrival_at(route.length() - s, feet, end, radius, below, self.steering.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M))
     }
 
     /// [T3] The route end the feet stood over this walk, not arrived at ([`EndArrival::Over`]): for the driver's nav line, once.
     pub fn take_over_end(&mut self) -> Option<(Vec3, f32)> {
-        self.over_end.take()
+        self.steering.over_end.take()
     }
 
     /// The decision of one tick that walks the route while the view looks
@@ -3511,52 +3430,52 @@ impl Motor {
     fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, forward: bool) -> bool {
         // Sprint on a long straight stretch, facing the way.
         let (straight, _) = route.straight_ahead(s, self.feel.corner);
-        if self.walking && forward {
-            self.facing_ticks += 1;
+        if self.gait.walking && forward {
+            self.gait.facing_ticks += 1;
         } else {
-            self.facing_ticks = 0;
+            self.gait.facing_ticks = 0;
         }
         // Out of a blast the sprint needs no long straight (the walks are 2-10 m), only the way
         // faced as for any sprint.
         let escaping = pose.gait == Gait::Escape;
-        let settled = self.walking && forward;
-        if !self.sprinting && settled && (escaping || straight >= self.feel.sprint_from_m) {
-            self.sprinting = true;
-        } else if self.sprinting
-            && (!self.walking
+        let settled = self.gait.walking && forward;
+        if !self.gait.sprinting && settled && (escaping || straight >= self.feel.sprint_from_m) {
+            self.gait.sprinting = true;
+        } else if self.gait.sprinting
+            && (!self.gait.walking
                 || (straight < self.feel.sprint_until_m && !escaping)
                 || !forward)
         {
-            self.sprinting = false;
+            self.gait.sprinting = false;
         }
         // Crouched where a standing body does not fit (a low passage):
         // no sprint there. Lining up for a jump: neither (a crouched body
         // does not jump).
         let low = jump.is_none() && route.low_ahead(s, LOW_AHEAD_M);
         if low || jump.is_some() {
-            self.sprinting = false;
+            self.gait.sprinting = false;
         }
         // The reckoned bar: let go of the sprint at the empty bar, and short of the bar for a jump ahead.
         self.sprint_by_the_bar(route, s);
         // A planned drop is a link too: timed from the lining up to it.
         if let Some(&landing) = route.drop_landings(s, DROP_WALK_AHEAD_M).first() {
             let link = link_time::Link { kind: link_time::Kind::Drop, take_off: pose.feet, landing, top: None };
-            if self.links.idle() {
-                self.links.begin(self.clock, link, pose.feet, pose.speed);
+            if self.timing.links.idle() {
+                self.timing.links.begin(self.decision.clock, link, pose.feet, pose.speed);
             }
         }
         // A planned drop just ahead is walked off, not sprinted into the air, unless its flight at a sprint comes down
         // within the harmless fall as well.
-        if self.sprinting && !route.drop_landings(s, DROP_WALK_AHEAD_M).is_empty() {
+        if self.gait.sprinting && !route.drop_landings(s, DROP_WALK_AHEAD_M).is_empty() {
             let record = route.drop_record(s, DROP_WALK_AHEAD_M);
             match record {
                 // A drop a sprint would not land within the harmless fall, or one nothing is known of.
                 super::path::DropRecord::Unsafe | super::path::DropRecord::Unknown => {
-                    self.sprinting = false;
+                    self.gait.sprinting = false;
                     drop_walks::released(record);
-                    if self.release.is_none() {
+                    if self.drops.release.is_none() {
                         let dist = route.next_drop_edge_along(s, DROP_WALK_AHEAD_M).map_or(0.0, |edge| (edge - s).max(0.0));
-                        self.release = Some(Release { start: self.clock, dist, edge: None });
+                        self.drops.release = Some(Release { start: self.decision.clock, dist, edge: None });
                         drop_walks::episode(record);
                     }
                 }
@@ -3566,20 +3485,20 @@ impl Motor {
                 super::path::DropRecord::Walk | super::path::DropRecord::None => drop_walks::skipped_as_descent(),
             }
         }
-        if let Some(release) = self.release {
+        if let Some(release) = self.drops.release {
             match release.edge {
-                None if self.sprinting => {
+                None if self.gait.sprinting => {
                     drop_walks::unresolved(false);
-                    self.release = None;
+                    self.drops.release = None;
                 }
-                Some(edge) if self.sprinting => {
-                    let from = |at: u32| self.clock.wrapping_sub(at) as f32 * TICK_S;
+                Some(edge) if self.gait.sprinting => {
+                    let from = |at: u32| self.decision.clock.wrapping_sub(at) as f32 * TICK_S;
                     drop_walks::resumed(from(edge.at), edge.landed.map(from));
-                    self.release = None;
+                    self.drops.release = None;
                 }
                 _ if self.since(release.start) > DROP_RELEASE_WATCH_S => {
                     drop_walks::unresolved(release.edge.is_some());
-                    self.release = None;
+                    self.drops.release = None;
                 }
                 _ => {}
             }
@@ -3613,7 +3532,7 @@ impl Motor {
         flyer: Option<&mut dyn PressFlyer>,
     ) -> Option<Ahead> {
         let Some((k, before_route)) = route.next_jump(s) else {
-            self.links.lost(link_time::Lost::NoJump);
+            self.timing.links.lost(link_time::Lost::NoJump);
             return None;
         };
         let points = route.points();
@@ -3652,7 +3571,7 @@ impl Motor {
         // and its run-up behind that.
         let flyer = flyer.filter(|flyer| flyer.ready() && matches!(leap, Leap::Gap(_)) && !sprint);
         if before_route > if sprint || flyer.is_some() { SPRINT_LINE_UP_FROM_M } else { LINE_UP_FROM_M } {
-            self.links.lost(link_time::Lost::Far);
+            self.timing.links.lost(link_time::Lost::Far);
             return None;
         }
         // [retarget] The line the grid flew the press along (`Leap::press_way`): its stored grid way where the link's landing
@@ -3662,7 +3581,7 @@ impl Motor {
         let feet = pose.feet;
         if is_up(feet, take_off, landing) {
             if sprint_ledge
-                && let Some(t) = self.jump_try.as_mut()
+                && let Some(t) = self.route_jump.jump_try.as_mut()
                 && t.tries > 0
                 && !t.sprint_counted
                 && (t.take_off - take_off).length() < 0.3
@@ -3673,7 +3592,7 @@ impl Motor {
                 band_jumps::face(take_off, landing.y - take_off.y, band_jumps::Event::Up);
             }
             if sprint_gap
-                && let Some(t) = self.jump_try.as_mut()
+                && let Some(t) = self.route_jump.jump_try.as_mut()
                 && t.tries > 0
                 && !t.sprint_counted
                 && (t.take_off - take_off).length() < 0.3
@@ -3683,7 +3602,7 @@ impl Motor {
                 sprint_gaps::across();
             }
             #[cfg(test)]
-            if let Some(t) = self.jump_try.as_mut()
+            if let Some(t) = self.route_jump.jump_try.as_mut()
                 && t.tries > 0
                 && !t.counted
                 && (t.take_off - take_off).length() < 0.3
@@ -3724,12 +3643,12 @@ impl Motor {
                 && t.pressed.is_none_or(|at| self.since(at) < TRY_KEPT_S)
                 && t.band.last().is_none_or(|at| self.since(at) < TRY_KEPT_S)
         };
-        let mut jump = match self.jump_try {
+        let mut jump = match self.route_jump.jump_try {
             Some(t) if same(&t) => t,
             _ => JumpTry {
                 take_off,
                 landing,
-                tries: self.link_tries.of(take_off, landing),
+                tries: self.route_jump.link_tries.of(take_off, landing),
                 pressed: None,
                 back: false,
                 #[cfg(test)]
@@ -3743,14 +3662,14 @@ impl Motor {
             },
         };
         let in_the_air = jump.pressed.is_some_and(|at| self.since(at) < CARRY_S);
-        self.lining = if sprint_ledge || sprint_gap { Lining::Sprint } else { Lining::Walk };
+        self.decision.lining = if sprint_ledge || sprint_gap { Lining::Sprint } else { Lining::Walk };
         if band && jump.tries == 0 && jump.band == BandTry::Approaching
-            && let Some(gave_up) = self.band_gave_up
+            && let Some(gave_up) = self.route_jump.band_gave_up
             && (gave_up.take_off - take_off).length() < 0.3
             && self.since(gave_up.at) < BAND_REPICK_S
         {
             band_jumps::repicked();
-            self.band_gave_up = None;
+            self.route_jump.band_gave_up = None;
         }
         if jump.tries >= JUMP_TRIES && !in_the_air {
             if sprint_ledge && !jump.sprint_counted {
@@ -3758,7 +3677,7 @@ impl Motor {
                 sprint_jumps::gave_up(landing.y - take_off.y);
                 band_jumps::face(take_off, landing.y - take_off.y, band_jumps::Event::GaveUp);
                 if band {
-                    self.band_gave_up = Some(GaveUp { take_off, at: self.clock });
+                    self.route_jump.band_gave_up = Some(GaveUp { take_off, at: self.decision.clock });
                 }
             }
             if sprint_gap && !jump.sprint_counted {
@@ -3832,7 +3751,7 @@ impl Motor {
             && clear(at(SPRINT_RUN_UP_M));
         let sprint = sprint || through;
         if through {
-            self.lining = Lining::Sprint;
+            self.decision.lining = Lining::Sprint;
         }
         // A gap link is pressed at its own point: the run-up starts
         // [`mapdata::grid::gap::GAP_RUN_UP_M`] behind it, or the jump is
@@ -3891,7 +3810,7 @@ impl Motor {
         // behind the lock where it is clear, so a body from rest there walks in at the cap.
         // [sprint pass] Above the standing jump's top a walk-in sprints where the body may ([`CastLink::pass`]) and its run-up behind
         // the sprint's lock is clear; else the walk-in is at the cap, its run-up and lock as before.
-        let may_sprint = !self.sprint_refused(pose) && !self.carrying;
+        let may_sprint = !self.sprint_refused(pose) && !self.route_jump.carrying;
         let learned = flyer.as_deref().map(|flyer| flyer.learned(take_off, landing, pose.walk_cap.ms())).unwrap_or_default();
         let cast_zone = forecast_here.then(|| {
             let lead = match leap {
@@ -3943,7 +3862,7 @@ impl Motor {
         let on_line =
             !under && side <= LINED_SIDE_M && along <= LINED_PAST_M && along >= -(run_up + LINED_BEHIND_M);
         if jump.back && !in_the_air {
-            self.links.backing();
+            self.timing.links.backing();
         }
         if jump.back && (at(run_up).distance_xz(feet) <= AT_RUN_UP_M || (run_up == 0.0 && on_line))
         {
@@ -4012,7 +3931,7 @@ impl Motor {
                     side,
                     level,
                     in_the_air,
-                    may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
+                    may_press: !pose.no_jump && !self.route_jump.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: match leap {
                         Leap::SprintGap(SprintPress { after: AfterLanding::Held { steps }, .. }) if gait == CastGait::Sprint => {
                             super::body::AfterLanding::Held { steps }
@@ -4036,11 +3955,11 @@ impl Motor {
                 Some(self.cast_tick(&mut jump, &link, pose, flyer))
             }
             _ => {
-                self.cast = None;
+                self.forecast.cast = None;
                 None
             }
         };
-        self.cast_keys = cast;
+        self.forecast.cast_keys = cast;
         let stand = match cast {
             Some(cast) => matches!(cast, CastKeys::Stand | CastKeys::Hold),
             None => stand,
@@ -4103,9 +4022,9 @@ impl Motor {
         // body facing the way but still moving off it (back from the
         // run-up, the walk's blend) is not pressed for.
         let going = self
-            .trail
+            .hops.trail
             .back()
-            .filter(|&&(at, _)| self.clock.wrapping_sub(at) <= 1)
+            .filter(|&&(at, _)| self.decision.clock.wrapping_sub(at) <= 1)
             .is_none_or(|&(_, before)| {
                 let (mx, mz) = (feet.x - before.x, feet.z - before.z);
                 let moved = mx.hypot(mz);
@@ -4120,7 +4039,7 @@ impl Motor {
             Leap::Gap(_) => link_time::Kind::Gap,
         };
         let top = route.ledge_top(k);
-        self.links.begin(self.clock, link_time::Link { kind, take_off, landing, top }, feet, pose.speed);
+        self.timing.links.begin(self.decision.clock, link_time::Link { kind, take_off, landing, top }, feet, pose.speed);
         Some(Ahead {
             aim,
             lined,
@@ -4176,18 +4095,18 @@ impl Motor {
         if keys & key::JUMP == 0
             && !pose.no_jump
             && ahead.cast.is_none_or(|cast| matches!(cast, CastKeys::Approach | CastKeys::Line(_)))
-            && self.walking
+            && self.gait.walking
             && pose.speed < STILL_MS
-            && let Some(mut jump) = self.jump_try
+            && let Some(mut jump) = self.route_jump.jump_try
             && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S))
         {
             let spent_try = self.hold_tick(&mut jump);
             press_waits::blocked();
             // [press forecast] A forecast try the wait spent before its lock writes its line too (the forecast's own spends do).
             if let Some(spent_try) = spent_try
-                && let Some(cast) = self.cast.as_ref().filter(|cast| matches!(cast.state, CastState::Approach))
+                && let Some(cast) = self.forecast.cast.as_ref().filter(|cast| matches!(cast.state, CastState::Approach))
             {
-                self.cast_line = Some(format!(
+                self.forecast.cast_line = Some(format!(
                     "{}press forecast: try {} spent by the try's wait (still {PRESS_WAIT_S:.1} s, not locked) at ({:.2}, {:.2}, {:.2}){}{}; take-off ({:.2}, {:.2}, {:.2}) landing ({:.2}, {:.2}, {:.2})",
                     super::nav_log::PREFIX,
                     spent_try,
@@ -4216,19 +4135,19 @@ impl Motor {
     /// (`pose.no_jump`), and not inside an active forecast deadline runs the try's hold; once it has lasted [`LINE_HOLD_S`] the
     /// try is spent as a back-off spends it, with a line ([`Self::take_line_hold_line`]).
     fn line_hold_tick(&mut self, pressed: bool, pose: &Pose, forecast_active: bool) {
-        let Some(mut jump) = self.jump_try else {
+        let Some(mut jump) = self.route_jump.jump_try else {
             return;
         };
         let flying = jump.pressed.is_some_and(|at| self.since(at) < JUMP_AGAIN_S.max(CARRY_S));
         if pressed || flying || pose.no_jump || forecast_active || jump.tries >= JUMP_TRIES {
             if jump.hold.take().is_some() {
-                self.jump_try = Some(jump);
+                self.route_jump.jump_try = Some(jump);
             }
             return;
         }
         let hold = match jump.hold {
-            Some(hold) if hold.tries == jump.tries && self.since(hold.last) <= LINE_HOLD_GAP_S => LineHold { last: self.clock, ..hold },
-            _ => LineHold { since: self.clock, last: self.clock, tries: jump.tries },
+            Some(hold) if hold.tries == jump.tries && self.since(hold.last) <= LINE_HOLD_GAP_S => LineHold { last: self.decision.clock, ..hold },
+            _ => LineHold { since: self.decision.clock, last: self.decision.clock, tries: jump.tries },
         };
         if self.since(hold.since) >= LINE_HOLD_S {
             jump.tries += 1;
@@ -4239,8 +4158,8 @@ impl Motor {
             jump.back = true;
             jump.wait = None;
             jump.hold = None;
-            self.links.backed_off();
-            self.line_hold_line = Some(format!(
+            self.timing.links.backed_off();
+            self.route_jump.line_hold_line = Some(format!(
                 "{}jump try {} spent by its line-up hold ({LINE_HOLD_S:.1} s, no press) at ({:.2}, {:.2}, {:.2}), speed {:.1} m/s; take-off ({:.2}, {:.2}, {:.2}) landing ({:.2}, {:.2}, {:.2})",
                 super::nav_log::PREFIX,
                 spent_try,
@@ -4263,7 +4182,7 @@ impl Motor {
 
     /// [T1] The log line of the last try a line-up hold spent ([`Self::line_hold_tick`]), once (for the driver's nav log).
     pub fn take_line_hold_line(&mut self) -> Option<String> {
-        self.line_hold_line.take()
+        self.route_jump.line_hold_line.take()
     }
 
     /// [loops] A tick of the try's wait ([`PressWait`]): from its first tick at this try; once it has lasted [`PRESS_WAIT_S`]
@@ -4271,7 +4190,7 @@ impl Motor {
     fn hold_tick(&mut self, jump: &mut JumpTry) -> Option<u32> {
         let wait = match jump.wait {
             Some(wait) if wait.tries == jump.tries => wait,
-            _ => PressWait { since: self.clock, tries: jump.tries },
+            _ => PressWait { since: self.decision.clock, tries: jump.tries },
         };
         let spent = if self.since(wait.since) >= PRESS_WAIT_S {
             jump.tries += 1;
@@ -4281,7 +4200,7 @@ impl Motor {
             }
             jump.back = true;
             jump.wait = None;
-            self.links.backed_off();
+            self.timing.links.backed_off();
             press_waits::spent();
             Some(spent_try)
         } else {
@@ -4299,7 +4218,7 @@ impl Motor {
             return CastKeys::Approach;
         };
         let same_link = |cast: &PressCast| (cast.take_off - link.take_off).length() < 0.3 && (cast.landing - link.landing).length() < 0.3;
-        let mut cast = match self.cast.take() {
+        let mut cast = match self.forecast.cast.take() {
             Some(cast) if same_link(&cast) => cast,
             _ => PressCast {
                 take_off: link.take_off,
@@ -4325,7 +4244,7 @@ impl Motor {
             cast.notes.clear();
         }
         let keys = self.cast_step(&mut cast, jump, link, pose, &body, flyer);
-        self.cast = Some(cast);
+        self.forecast.cast = Some(cast);
         keys
     }
 
@@ -4346,7 +4265,7 @@ impl Motor {
             cast.note(&format!("deadline restarted: off the lock at {before:.2} m out (the lock from {:.2} m)", link.lock_from));
         }
         if at_lock && cast.since.is_none() {
-            cast.reset_since(Some(self.clock));
+            cast.reset_since(Some(self.decision.clock));
         }
         if cast.since.is_some_and(|since| self.since(since) > PLAN_DEADLINE_S) {
             self.cast_spend(cast, jump, link, body, CastWhy::Deadline);
@@ -4391,13 +4310,13 @@ impl Motor {
             CastState::Approach => match flyer.chain(body, link.gait.keys(), link.chain_ticks(before)) {
                 None => {
                     if !token_free {
-                        cast.note_starved(self.clock);
+                        cast.note_starved(self.decision.clock);
                     }
                     if bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, line) }
                 }
                 Some(chain) => {
                     cast.starved_ticks = 0;
-                    match Plan::new(self.clock, Ask::Moving { zone: link.zone, gait: link.gait }, press_casts::chained_with(chain), |p| link.before(p)) {
+                    match Plan::new(self.decision.clock, Ask::Moving { zone: link.zone, gait: link.gait }, press_casts::chained_with(chain), |p| link.before(p)) {
                         Some(plan) => {
                             press_casts::count(press_casts::Slot::Planned);
                             if link.gait == CastGait::Sprint {
@@ -4435,13 +4354,13 @@ impl Motor {
                 TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, link.rest_ticks(cast.asks)) {
                     None => {
                         if !token_free {
-                            cast.note_starved(self.clock);
+                            cast.note_starved(self.decision.clock);
                         }
                         (CastState::Stopping, CastKeys::Stand)
                     }
                     Some(chain) => {
                         cast.starved_ticks = 0;
-                        match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
+                        match Plan::new(self.decision.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
                             Some(plan) => {
                                 press_casts::count(press_casts::Slot::RestAsk);
                                 press_casts::chained();
@@ -4474,7 +4393,7 @@ impl Motor {
             CastState::Sizing(sizing) => match flyer.tap(body, sizing.keys, sizing.held) {
                 None => {
                     if !token_free {
-                        cast.note_starved(self.clock);
+                        cast.note_starved(self.decision.clock);
                     }
                     (CastState::Sizing(sizing), CastKeys::Stand)
                 }
@@ -4497,8 +4416,8 @@ impl Motor {
                                 sizing.at
                             ));
                             // [try deadline] A tap starts it again, as an arrival at the lock: the taps are bounded ([`TAKEOFF_TAPS_MAX`]).
-                            cast.reset_since(Some(self.clock));
-                            (CastState::Placing { keys: sizing.keys, until: self.clock + held }, CastKeys::Tap(sizing.keys))
+                            cast.reset_since(Some(self.decision.clock));
+                            (CastState::Placing { keys: sizing.keys, until: self.decision.clock + held }, CastKeys::Tap(sizing.keys))
                         }
                         SizeStep::None { held, to } => {
                             cast.note(&format!(
@@ -4514,7 +4433,7 @@ impl Motor {
                     }
                 }
             },
-            CastState::Placing { keys, until } if self.clock < until => (CastState::Placing { keys, until }, CastKeys::Tap(keys)),
+            CastState::Placing { keys, until } if self.decision.clock < until => (CastState::Placing { keys, until }, CastKeys::Tap(keys)),
             CastState::Placing { .. } => (CastState::Stopping, CastKeys::Stand),
             CastState::Asking { plan, seen_at }
                 if !same_body(body, plan.at(0)) && pose.seen_at == seen_at && creeps(body, plan.at(0)) =>
@@ -4536,11 +4455,11 @@ impl Motor {
                     (CastState::Stopping, CastKeys::Stand)
                 } else {
                     self.cast_fly(cast, &mut plan, link, flyer, token_free);
-                    match plan.decide(self.clock) {
+                    match plan.decide(self.decision.clock) {
                         Choice::Pending => (CastState::Asking { plan, seen_at: pose.seen_at }, CastKeys::Hold),
                         Choice::Press { .. } => {
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
-                            plan.start(self.clock);
+                            plan.start(self.decision.clock);
                             self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
                         }
                         Choice::NoLanding { flown, longest, .. } => {
@@ -4603,16 +4522,16 @@ impl Motor {
             Creep::Seen => match flyer.chain(body, 0, CREEP_HOLD_TICKS) {
                 None => {
                     if !token_free {
-                        cast.note_starved(self.clock);
+                        cast.note_starved(self.decision.clock);
                     }
                     held(Creep::Seen)
                 }
                 Some(path) => {
                     cast.starved_ticks = 0;
-                    held(Creep::Held(Hold { lock: self.clock, path: press_casts::chained_with(path) }))
+                    held(Creep::Held(Hold { lock: self.decision.clock, path: press_casts::chained_with(path) }))
                 }
             },
-            Creep::Held(hold) | Creep::Asking(hold, _) if !hold.follows(body, self.clock) => {
+            Creep::Held(hold) | Creep::Asking(hold, _) if !hold.follows(body, self.decision.clock) => {
                 press_casts::count(press_casts::Slot::Moved);
                 cast.note("creeping rest off its hold: asked again");
                 held(Creep::Seen)
@@ -4620,7 +4539,7 @@ impl Motor {
             Creep::Held(hold) => match flyer.chain(hold.end(), key::FORWARD, link.rest_ticks(cast.asks)) {
                 None => {
                     if !token_free {
-                        cast.note_starved(self.clock);
+                        cast.note_starved(self.decision.clock);
                     }
                     held(Creep::Held(hold))
                 }
@@ -4650,13 +4569,13 @@ impl Motor {
                         plan.text()
                     )
                 };
-                match plan.decide(self.clock) {
-                    Choice::Press { .. } if self.clock == hold.end_tick() => {
+                match plan.decide(self.decision.clock) {
+                    Choice::Press { .. } if self.decision.clock == hold.end_tick() => {
                         cast.note(&rest(&plan));
-                        plan.start(self.clock);
+                        plan.start(self.decision.clock);
                         self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
                     }
-                    Choice::Press { .. } | Choice::Pending if self.clock < hold.end_tick() => held(Creep::Asking(hold, plan)),
+                    Choice::Press { .. } | Choice::Pending if self.decision.clock < hold.end_tick() => held(Creep::Asking(hold, plan)),
                     Choice::Press { .. } | Choice::Pending => {
                         cast.note(&format!("creeping rest: the ask not flown by the hold's end ({}): asked again", plan.text()));
                         held(Creep::Seen)
@@ -4701,24 +4620,24 @@ impl Motor {
             CastGait::Walk => "walk-in",
             CastGait::Sprint => "sprint walk-in",
         };
-        if plan.expected(self.clock).is_none_or(|expected| !same_body(body, expected)) {
+        if plan.expected(self.decision.clock).is_none_or(|expected| !same_body(body, expected)) {
             press_casts::count(press_casts::Slot::Moved);
             cast.note(&format!(
                 "{}: body off the chain at plan tick {} ({:.2} m out) {}",
                 if rest { "rest walk-up" } else { walk_in },
-                self.clock.wrapping_sub(plan.lock()),
+                self.decision.clock.wrapping_sub(plan.lock()),
                 link.before(body.feet),
                 plan.text()
             ));
             cast.why = Some(CastWhy::Moved);
             // [try deadline] Pushed off the plan's chain: the deadline starts again from here (the chain test above, no margin of
             // its own), as from a new arrival at the lock.
-            cast.reset_since(Some(self.clock));
+            cast.reset_since(Some(self.decision.clock));
             return if rest || bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, CastKeys::Line(link.gait)) };
         }
         self.cast_fly(cast, &mut plan, link, flyer, token_free);
-        let tick = self.clock.wrapping_sub(plan.lock());
-        match plan.decide(self.clock) {
+        let tick = self.decision.clock.wrapping_sub(plan.lock());
+        match plan.decide(self.decision.clock) {
             Choice::Press { j, run } if j == tick => {
                 if !link.may_press {
                     return (CastState::Stopping, CastKeys::Stand);
@@ -4773,7 +4692,7 @@ impl Motor {
                 );
                 let rest_lead = rest.then(|| link.before(plan.at(0).feet));
                 let watch = CastWatch {
-                    at: self.clock,
+                    at: self.decision.clock,
                     take_off: link.take_off,
                     landing: link.landing,
                     forecast,
@@ -4782,8 +4701,8 @@ impl Motor {
                     text,
                     phase: WatchPhase::Flying,
                 };
-                if let Some(old) = self.cast_watch.replace(watch) {
-                    self.cast_line = Some(format!("{}; not followed to its rest", old.text));
+                if let Some(old) = self.forecast.cast_watch.replace(watch) {
+                    self.forecast.cast_line = Some(format!("{}; not followed to its rest", old.text));
                 }
                 (CastState::Approach, CastKeys::Press(gait))
             }
@@ -4821,14 +4740,14 @@ impl Motor {
 
     /// [press forecast] The plan's next flight, when the poll's forecast is free.
     fn cast_fly(&mut self, cast: &mut PressCast, plan: &mut Plan, link: &CastLink, flyer: &mut dyn PressFlyer, token_free: bool) {
-        if let Some(j) = plan.next_flight(self.clock) {
+        if let Some(j) = plan.next_flight(self.decision.clock) {
             if let Some(outcome) = flyer.fly(plan.at(j), &link.press(plan.gait())) {
                 cast.starved_ticks = 0;
                 press_casts::count(press_casts::Slot::Flights);
                 press_casts::flown();
                 plan.record(j, outcome);
             } else if !token_free {
-                cast.note_starved(self.clock);
+                cast.note_starved(self.decision.clock);
             }
         }
     }
@@ -4837,13 +4756,13 @@ impl Motor {
     fn cast_spend(&mut self, cast: &mut PressCast, jump: &mut JumpTry, link: &CastLink, body: &Estimate, why: CastWhy) {
         jump.tries += 1;
         jump.back = true;
-        self.links.backed_off();
+        self.timing.links.backed_off();
         press_casts::count(match why {
             CastWhy::Deadline => press_casts::Slot::SpentDeadline,
             CastWhy::RestAgain => press_casts::Slot::SpentRestAgain,
             _ => press_casts::Slot::SpentNoPress,
         });
-        self.cast_line = Some(format!(
+        self.forecast.cast_line = Some(format!(
             "{}press forecast: try {} spent: {}{} at ({:.2}, {:.2}, {:.2}), {:.2} m before the take-off{}{}; take-off ({:.2}, {:.2}, {:.2}) landing ({:.2}, {:.2}, {:.2})",
             super::nav_log::PREFIX,
             jump.tries,
@@ -4874,7 +4793,7 @@ impl Motor {
     /// clip's air time only; a rest press up a metre is still in the air after it (the suite's S057/2: 0.75 s after the press,
     /// braked back and right, pulled back to the top's edge and walked off).
     pub fn press_flight(&self) -> bool {
-        self.watch_now == WatchNow::Flight
+        self.forecast.watch_now == WatchNow::Flight
     }
 
     /// [press forecast] Whether the last forecast press's body is held this tick ([`WatchPhase::Held`]): the reckoning has it down
@@ -4882,25 +4801,25 @@ impl Motor {
     /// the lip guard, the landing brake and the stuck and progress watches leave it ([`Self::letting_go`]): they would act on that
     /// reckoning.
     pub fn press_hold(&self) -> bool {
-        self.watch_now == WatchNow::Hold
+        self.forecast.watch_now == WatchNow::Hold
     }
 
     /// [press forecast] Whether the forecast press stops the body this tick (no key, coming to rest: no press from this walk-in, the
     /// jump blocked at its tick): it coasts on up to [`let_go_travel_m`], so the lip guard judges it as any body (`drive::guard_keys`).
     /// A body walking a plan's chain or held at rest for its ask is not stopping.
     pub fn press_stops(&self) -> bool {
-        self.cast_keys == Some(CastKeys::Stand)
+        self.forecast.cast_keys == Some(CastKeys::Stand)
     }
 
     /// [take-off rest] Whether the forecast press is executing a placement tap (`CastKeys::Tap`):
     /// side or back taps from rest toward the stored take-off rest are intentional and exempt from the lip guard.
     pub fn press_tapping(&self) -> bool {
-        matches!(self.cast_keys, Some(CastKeys::Tap(_)))
+        matches!(self.forecast.cast_keys, Some(CastKeys::Tap(_)))
     }
 
     /// [press forecast] The log line of the last forecast press or spent try, for the driver.
     pub fn take_cast_line(&mut self) -> Option<String> {
-        self.cast_line.take()
+        self.forecast.cast_line.take()
     }
 
     /// [press forecast] Where a world showed a held press's body up on its landing ([`WatchPhase::Held`]), once: the reckoning had it
@@ -4908,15 +4827,15 @@ impl Motor {
     /// world `REPLAN_ERROR_M` off it (the suite's S204/2: up 0.7 m from the reckoned fall, the walk on to the link's landing point,
     /// 0.3 m over the floor it lands on, held the forward key into the rim for 3.5 s).
     pub fn take_held_up(&mut self) -> Option<Vec3> {
-        self.held_up.take()
+        self.forecast.held_up.take()
     }
 
     /// [press forecast] A forecast press followed to [`CAST_WATCH_S`] after it: its line, with whether the body is up and how far
     /// it is from the forecast's rest (the reckoned body, the world's fixes in it).
     fn cast_watch_tick<'f>(&mut self, pose: &Pose, flyer: Option<&mut (dyn PressFlyer + 'f)>) {
-        let clock = self.clock;
-        let Some(watch) = self.cast_watch.as_mut() else {
-            self.watch_now = WatchNow::Off;
+        let clock = self.decision.clock;
+        let Some(watch) = self.forecast.cast_watch.as_mut() else {
+            self.forecast.watch_now = WatchNow::Off;
             return;
         };
         let after = clock.wrapping_sub(watch.at) as f32 * TICK_S;
@@ -4935,7 +4854,7 @@ impl Motor {
             WatchPhase::Held { at, tick, .. } => !up && pose.seen_at < at && clock.wrapping_sub(tick) as f32 * TICK_S < HOLD_MOST_S,
             WatchPhase::Flying => false,
         };
-        self.watch_now = if flying {
+        self.forecast.watch_now = if flying {
             WatchNow::Flight
         } else if held {
             WatchNow::Hold
@@ -4945,7 +4864,7 @@ impl Motor {
         if held || (!up && after < CAST_WATCH_S) {
             return;
         }
-        let Some(watch) = self.cast_watch.take() else {
+        let Some(watch) = self.forecast.cast_watch.take() else {
             return;
         };
         press_casts::count(if up { press_casts::Slot::WatchedUp } else { press_casts::Slot::WatchedNotUp });
@@ -4956,7 +4875,7 @@ impl Motor {
                 if up {
                     press_casts::count(press_casts::Slot::HeldUp);
                     if seen {
-                        self.held_up = Some(pose.feet);
+                        self.forecast.held_up = Some(pose.feet);
                     }
                 }
                 let world = match (seen, up) {
@@ -4992,7 +4911,7 @@ impl Motor {
             }
             format!(", {flat:.2} m flat and {:+.2} m in height off the forecast rest ({:.2}, {:.2}, {:.2})", pose.feet.y - rest.y, rest.x, rest.y, rest.z)
         });
-        self.cast_line = Some(format!(
+        self.forecast.cast_line = Some(format!(
             "{}; {} {after:.2} s after at ({:.2}, {:.2}, {:.2}){off}{hold}",
             watch.text,
             if up { "landed up" } else { "not up" },
@@ -5004,10 +4923,10 @@ impl Motor {
 
     /// [`Self::jump_key`]'s press: the gates in their order.
     fn press_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose) -> u32 {
-        let Some(mut jump) = self.jump_try else {
+        let Some(mut jump) = self.route_jump.jump_try else {
             return 0;
         };
-        if pose.no_jump || self.carrying {
+        if pose.no_jump || self.route_jump.carrying {
             #[cfg(test)]
             self.bench_hold(if pose.no_jump { PressHeld::NoJump } else { PressHeld::Carrying });
             return 0;
@@ -5038,9 +4957,9 @@ impl Motor {
             // 0x2F1220: the motor's line holds forward only; a block or an aimed walk is fire or aim), and `can_sprint`
             // 0x2DBF40 ([`Pose::sprint_block`]).
             Approach::SprintGap => {
-                self.sprinting && block.is_none() && pose.velocity[0].hypot(pose.velocity[1]) >= pose.walk_cap.ms()
+                self.gait.sprinting && block.is_none() && pose.velocity[0].hypot(pose.velocity[1]) >= pose.walk_cap.ms()
             }
-            _ => self.sprinting && pose.speed >= SPRINT_PRESS_SPEED_MS && (!band || (block.is_none() && aligned)),
+            _ => self.gait.sprinting && pose.speed >= SPRINT_PRESS_SPEED_MS && (!band || (block.is_none() && aligned)),
         };
         // [A386] A sprint link not at the client's sprint at its press: no press (the short jump the client would play is not the
         // link's), and at the press a back-off for another run-up; the try is spent, so it is no loop ([`JUMP_TRIES`]).
@@ -5058,7 +4977,7 @@ impl Motor {
                 jump.tries += 1;
                 jump.back = true;
                 self.keep_try(jump);
-                self.links.backed_off();
+                self.timing.links.backed_off();
                 sprint_gaps::backed_off();
             }
             #[cfg(test)]
@@ -5094,7 +5013,7 @@ impl Motor {
         // [A386] A flown press faces its way within the flight's tested turn ([`FlownWindow::TURN_RAD`]); a body still turning
         // waits for it.
         let facing = ahead.press_facing();
-        if !forecast && !(ahead.lined && ahead.going && self.walking && still <= facing && near && rested) {
+        if !forecast && !(ahead.lined && ahead.going && self.gait.walking && still <= facing && near && rested) {
             // [loops] At the press point and not pressing: the wait's clock, from its first tick at this try; once it has
             // lasted [`PRESS_WAIT_S`] the try is spent as a back-off spends it, so the link fails after [`JUMP_TRIES`]. Only
             // with the take-off within the feet's reach: a body a floor under it is held and walks the route's legs up, and
@@ -5113,19 +5032,19 @@ impl Motor {
                         0
                     } else if !ahead.going {
                         1
-                    } else if !self.walking {
+                    } else if !self.gait.walking {
                         2
                     } else if still > facing {
                         3
                     } else {
                         4
                     };
-                    let mut held = match self.due_held {
+                    let mut held = match self.route_jump.due_held {
                         Some(h) if h.take_off == jump.take_off => h,
-                        _ => DueHeld { take_off: jump.take_off, lead, first_before: ahead.before, since: self.clock, ticks: [0; DUE_GATES.len()] },
+                        _ => DueHeld { take_off: jump.take_off, lead, first_before: ahead.before, since: self.decision.clock, ticks: [0; DUE_GATES.len()] },
                     };
                     held.ticks[gate] += 1;
-                    self.due_held = Some(held);
+                    self.route_jump.due_held = Some(held);
                 }
             }
             #[cfg(test)]
@@ -5133,7 +5052,7 @@ impl Motor {
                 DueTerm::NotLined
             } else if !ahead.going {
                 DueTerm::NotGoing
-            } else if !self.walking {
+            } else if !self.gait.walking {
                 DueTerm::NotWalking
             } else if still > facing {
                 DueTerm::Facing
@@ -5150,7 +5069,7 @@ impl Motor {
             jump.tries += 1;
             jump.back = true;
             self.keep_try(jump);
-            self.links.backed_off();
+            self.timing.links.backed_off();
             flown_presses::off(off);
             #[cfg(test)]
             self.bench_hold(PressHeld::FlownOff(off));
@@ -5171,7 +5090,7 @@ impl Motor {
             };
             if passes && waited <= BAND_HOLD_S {
                 if !matches!(jump.band, BandTry::Held { .. }) {
-                    jump.band = BandTry::Held { since: self.clock, refused: jump.band.refused() };
+                    jump.band = BandTry::Held { since: self.decision.clock, refused: jump.band.refused() };
                     band_jumps::held_off();
                 }
             } else {
@@ -5180,7 +5099,7 @@ impl Motor {
                 }
                 jump.tries += 1;
                 let refused = jump.band.refused() + 1;
-                jump.band = BandTry::BackedOff { refused, at: self.clock };
+                jump.band = BandTry::BackedOff { refused, at: self.decision.clock };
                 if refused >= BAND_REFUSALS {
                     // Backed off enough: the next arrival gives it up, the route is planned again.
                     jump.tries = JUMP_TRIES;
@@ -5188,8 +5107,8 @@ impl Motor {
             }
             jump.back = true;
             self.keep_try(jump);
-            self.links.backed_off();
-            band_jumps::refused(block, self.sprinting, self.sprinting && pose.speed >= SPRINT_PRESS_SPEED_MS && !aligned);
+            self.timing.links.backed_off();
+            band_jumps::refused(block, self.gait.sprinting, self.gait.sprinting && pose.speed >= SPRINT_PRESS_SPEED_MS && !aligned);
             band_jumps::face(jump.take_off, ahead.rise, band_jumps::Event::Refused);
             #[cfg(test)]
             self.bench_hold(PressHeld::Band);
@@ -5212,7 +5131,7 @@ impl Motor {
             jump.tries += 1;
             jump.back = true;
             self.keep_try(jump);
-            self.links.backed_off();
+            self.timing.links.backed_off();
             late_presses::backed_off();
             #[cfg(test)]
             self.bench_hold(PressHeld::LatePress);
@@ -5236,7 +5155,7 @@ impl Motor {
                     jump.faced = true;
                     jump.back = true;
                     self.keep_try(jump);
-                    self.links.backed_off();
+                    self.timing.links.backed_off();
                     walk_reach::backed_off();
                     #[cfg(test)]
                     self.bench_hold(PressHeld::WalkReach);
@@ -5247,20 +5166,20 @@ impl Motor {
         }
         if let BandTry::Held { refused, .. } = jump.band {
             band_jumps::pressed_after_hold();
-            jump.band = if refused == 0 { BandTry::Approaching } else { BandTry::BackedOff { refused, at: self.clock } };
+            jump.band = if refused == 0 { BandTry::Approaching } else { BandTry::BackedOff { refused, at: self.decision.clock } };
         }
         jump.tries += 1;
-        jump.pressed = Some(self.clock);
+        jump.pressed = Some(self.decision.clock);
         jump.back = true;
         #[cfg(test)]
         {
-            self.bench_held = None;
+            self.route_jump.bench_held = None;
         }
         self.keep_try(jump);
-        self.links.pressed(self.clock, pose.feet, pose.speed);
+        self.timing.links.pressed(self.decision.clock, pose.feet, pose.speed);
         // [owner-5] A sprint link pressed without sprint: the gate that held it, for the log (decides nothing).
         // The order is `sprinted`'s own: the sprint on, the speed, then (a band face only) a block and the run's way.
-        let gate = if !self.sprinting {
+        let gate = if !self.gait.sprinting {
             SprintGate::NotSprinting
         } else if pose.speed < SPRINT_PRESS_SPEED_MS {
             SprintGate::Slow { speed: pose.speed }
@@ -5270,7 +5189,7 @@ impl Motor {
             SprintGate::NotAligned
         };
         let sprint_gate = (ahead.approach.sprints() && !sprinted).then_some(gate);
-        self.pressed = Some(RoutePress {
+        self.decision.pressed = Some(RoutePress {
             take_off: jump.take_off,
             landing: jump.landing,
             tries: jump.tries,
@@ -5292,7 +5211,7 @@ impl Motor {
                 window: ahead.leap.window(),
             },
         });
-        self.jump = Some(JumpBy::Route);
+        self.decision.jump = Some(JumpBy::Route);
         // [item 10] A held sprint holds the forward key on after its landing whether or not the route goes on off the top; only
         // when the press goes out as the sprint jump the grid flew held (a short clip, a sprint link pressed without the sprint,
         // lands as any walking press: let go).
@@ -5304,20 +5223,20 @@ impl Motor {
             _ => ahead.let_go.then_some(StayLanding::LetGo),
         };
         if let Some(landing) = landing {
-            self.stay = Stay::Pressed { at: self.clock, landing };
+            self.landing.stay = Stay::Pressed { at: self.decision.clock, landing };
         }
-        self.last_press = Some(LandingWatch { at: self.clock, counted: false, from: LandingFrom::Jump });
+        self.landing.last_press = Some(LandingWatch { at: self.decision.clock, counted: false, from: LandingFrom::Jump });
         if matches!(ahead.leap, Leap::Ledge | Leap::SprintLedge) && ahead.rise <= LIFT_MAX_RISE_M {
             lifts::jumped(ahead.rise, pose.urgent);
         }
         if ahead.approach == Approach::Sprint {
             sprint_jumps::pressed(jump.landing.y - jump.take_off.y);
             {
-                band_jumps::pressed(speed, self.sprinting);
+                band_jumps::pressed(speed, self.gait.sprinting);
                 band_jumps::face(jump.take_off, ahead.rise, band_jumps::Event::Press);
                 // A press still followed when the next comes did not get up on its own.
                 let watch = BandWatch {
-                    at: self.clock,
+                    at: self.decision.clock,
                     landing: jump.landing,
                     #[cfg(test)]
                     from: pose.feet,
@@ -5326,9 +5245,9 @@ impl Motor {
                     #[cfg(test)]
                     speed,
                     #[cfg(test)]
-                    sprint: self.sprinting,
+                    sprint: self.gait.sprinting,
                 };
-                if let Some(_old) = self.band_watch.replace(watch) {
+                if let Some(_old) = self.route_jump.band_watch.replace(watch) {
                     band_jumps::strict(false);
                     #[cfg(test)]
                     band_jumps::trace("second press", self.since(_old.at), &_old, pose.feet);
@@ -5353,7 +5272,7 @@ impl Motor {
                 pose.feet.y - jump.take_off.y,
                 speed,
                 along,
-                u8::from(self.sprinting),
+                u8::from(self.gait.sprinting),
                 jump.tries,
                 ahead.run_up,
                 pose.sprint_block,
@@ -5363,11 +5282,11 @@ impl Motor {
         }
         if ahead.approach == Approach::SprintGap {
             sprint_gaps::pressed(speed);
-            sprint_gaps::sprint_held(self.sprinting);
+            sprint_gaps::sprint_held(self.gait.sprinting);
         }
         // [due hold] The press that ends a hold of its own take-off: its line (decision-neutral).
-        if let Some(held) = self.due_held.take().filter(|h| h.take_off == jump.take_off) {
-            self.due_line = Some(held.line(ahead.before, speed, self.clock));
+        if let Some(held) = self.route_jump.due_held.take().filter(|h| h.take_off == jump.take_off) {
+            self.route_jump.due_line = Some(held.line(ahead.before, speed, self.decision.clock));
         }
         key::JUMP
     }
@@ -5375,7 +5294,7 @@ impl Motor {
     /// [due hold] The log line of the last flown gap press that was due by its lead and held by another term, once
     /// ([`DueHeld`]).
     pub fn take_due_line(&mut self) -> Option<String> {
-        self.due_line.take()
+        self.route_jump.due_line.take()
     }
 
     /// A world showed the body still under the jump it last pressed (on the
@@ -5391,17 +5310,17 @@ impl Motor {
     /// ([`Pose::sprint_block`]: ADS aiming, firing, a reload, a stagger, the bar, a battery), or the motor's bar is spent
     /// ([`Self::tired`]). Hip-looking off the course (`walk_aiming`) without a sprint block does not refuse sprint jumps.
     fn sprint_refused(&self, pose: &Pose) -> bool {
-        pose.sprint_block.is_some() || self.tired
+        pose.sprint_block.is_some() || self.bar.tired
     }
 
     /// [A386] The keys after a gap or rim link's press ([`Stay`]): into the air on the reckoning; on its first step on the ground
     /// the move keys and the sprint let go until the body is at rest. A press the reckoning never takes into the air within
     /// [`CARRY_S`] is let be.
     fn stay_keys(&mut self, pose: &Pose, keys: u32) -> u32 {
-        self.stay = match (self.stay, pose.footing) {
-            (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { since: self.clock, landing },
+        self.landing.stay = match (self.landing.stay, pose.footing) {
+            (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { since: self.decision.clock, landing },
             (Stay::Pressed { at, .. }, Footing::Ground) if self.since(at) > CARRY_S => Stay::Idle,
-            (Stay::Flying { landing: StayLanding::LetGo, .. }, Footing::Ground) => Stay::Settling { since: self.clock },
+            (Stay::Flying { landing: StayLanding::LetGo, .. }, Footing::Ground) => Stay::Settling { since: self.decision.clock },
             // [item 10] The landing tick is the first held step. The walk ends after its steps, or when the body leaves the
             // ground (then let go, as a let-go landing).
             (Stay::Flying { landing: StayLanding::Held(walk), .. }, Footing::Ground) => Stay::Held { walk, left: walk.steps },
@@ -5418,10 +5337,10 @@ impl Motor {
             (Stay::Held { walk, left }, Footing::Ground) if left > 1 => Stay::Held { walk, left: left - 1 },
             (Stay::Held { walk, left }, footing) => {
                 let off_ground = footing == Footing::Air;
-                self.held_line = Some(stays::held(pose.feet, walk.landing, walk.steps - left + 1, off_ground));
+                self.landing.held_line = Some(stays::held(pose.feet, walk.landing, walk.steps - left + 1, off_ground));
                 match walk.then {
-                    _ if off_ground => Stay::Settling { since: self.clock },
-                    AfterHeld::Settle => Stay::Settling { since: self.clock },
+                    _ if off_ground => Stay::Settling { since: self.decision.clock },
+                    AfterHeld::Settle => Stay::Settling { since: self.decision.clock },
                     AfterHeld::WalkOn => Stay::Idle,
                 }
             }
@@ -5439,7 +5358,7 @@ impl Motor {
             }
             (stay, _) => stay,
         };
-        match self.stay {
+        match self.landing.stay {
             Stay::Settling { .. } => {
                 stays::let_go();
                 keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT)
@@ -5453,13 +5372,13 @@ impl Motor {
 
     /// [item 10] Whether the body is in a held sprint's held steps ([`Stay::Held`]).
     fn holding_landing(&self) -> bool {
-        matches!(self.stay, Stay::Held { .. })
+        matches!(self.landing.stay, Stay::Held { .. })
     }
 
     /// [item 10] From a held sprint's press through its flight and its held steps, the yaw toward the press's heading (pitch as
     /// `turn`): the grid flew it on one heading (`jump::held_flight` walks the held steps along it); else `turn`.
     fn held_turn(&self, pose: &Pose, turn: (f32, f32)) -> (f32, f32) {
-        match self.stay {
+        match self.landing.stay {
             Stay::Pressed { landing: StayLanding::Held(walk), .. }
             | Stay::Flying { landing: StayLanding::Held(walk), .. }
             | Stay::Held { walk, .. } => (wrap(yaw_of(walk.heading) - pose.yaw), turn.1),
@@ -5469,24 +5388,24 @@ impl Motor {
 
     /// [item 10] The log line of the last held sprint's walk that ended, once (for the driver's nav log).
     pub fn take_held_line(&mut self) -> Option<String> {
-        self.held_line.take()
+        self.landing.held_line.take()
     }
 
     /// [fix-lip] The log line of the last hop kept off the route's drop, once.
     pub fn take_hop_line(&mut self) -> Option<String> {
-        self.hop_line.take()
+        self.hops.hop_line.take()
     }
 
     /// The route jump's try as it now is, its tries kept for the link ([`LinkTries`]).
     fn keep_try(&mut self, jump: JumpTry) {
-        self.link_tries.set(jump.take_off, jump.landing, jump.tries);
-        self.jump_try = Some(jump);
+        self.route_jump.link_tries.set(jump.take_off, jump.landing, jump.tries);
+        self.route_jump.jump_try = Some(jump);
     }
 
     /// [A387] A world showed the body up the route jump from `take_off` to `landing` ([`on_top`]): the link's tries start again.
     pub fn link_up_seen(&mut self, take_off: Vec3, landing: Vec3) {
-        self.link_tries.set(take_off, landing, 0);
-        if let Some(t) = self.jump_try.as_mut()
+        self.route_jump.link_tries.set(take_off, landing, 0);
+        if let Some(t) = self.route_jump.jump_try.as_mut()
             && (t.take_off - take_off).length() < 0.3
             && (t.landing - landing).length() < 0.3
         {
@@ -5495,24 +5414,24 @@ impl Motor {
     }
 
     fn follow_band_press(&mut self, feet: Vec3) {
-        let Some(watch) = self.band_watch else {
+        let Some(watch) = self.route_jump.band_watch else {
             return;
         };
         if feet.distance_xz(watch.landing) <= BAND_UP_NEAR_M && (feet.y - watch.landing.y).abs() <= BAND_UP_FLOOR_M {
             band_jumps::strict(true);
             #[cfg(test)]
             band_jumps::trace("up", self.since(watch.at), &watch, feet);
-            self.band_watch = None;
+            self.route_jump.band_watch = None;
         } else if self.since(watch.at) > BAND_UP_S {
             band_jumps::strict(false);
             #[cfg(test)]
             band_jumps::trace("not up", self.since(watch.at), &watch, feet);
-            self.band_watch = None;
+            self.route_jump.band_watch = None;
         }
     }
 
     fn under_jump(&self, route: &mut Route, feet: Vec3) {
-        let Some(jump) = self.jump_try else {
+        let Some(jump) = self.route_jump.jump_try else {
             return;
         };
         if jump.pressed.is_none_or(|at| self.since(at) >= TRY_KEPT_S)
@@ -5565,17 +5484,17 @@ impl Motor {
     ) -> u32 {
         let feel = &self.feel;
         let fresh = self
-            .trail
+            .hops.trail
             .back()
-            .is_some_and(|&(at, _)| self.clock.wrapping_sub(at) <= HOP_GAP_TICKS);
+            .is_some_and(|&(at, _)| self.decision.clock.wrapping_sub(at) <= HOP_GAP_TICKS);
         if !fresh {
-            self.trail.clear();
+            self.hops.trail.clear();
         }
         let cooled = self
-            .hopped
-            .is_none_or(|at| self.clock.wrapping_sub(at) as f32 * TICK_S >= feel.hop_every_s.get());
+            .hops.hopped
+            .is_none_or(|at| self.decision.clock.wrapping_sub(at) as f32 * TICK_S >= feel.hop_every_s.get());
         let jumped = self
-            .jump_try
+            .route_jump.jump_try
             .and_then(|jump| jump.pressed)
             .is_some_and(|at| self.since(at) < feel.hop_after_jump_s);
         let from = (s - feel.hop_look_m).max(0.0);
@@ -5601,7 +5520,7 @@ impl Motor {
         let climb = drop_edge.is_some_and(|edge| self.climbs_before(route, s, edge, feet));
         let drop_near = drop_edge.filter(|_| !climb);
         let hop_but_drop = may
-            && !self.carrying
+            && !self.route_jump.carrying
             && cooled
             && !jumped
             && !low
@@ -5611,7 +5530,7 @@ impl Motor {
         let hop = hop_but_drop && drop_near.is_none();
         if hop && climb {
             hop_off_drops::climbed();
-            self.hop_line = Some(format!(
+            self.hops.hop_line = Some(format!(
                 "{}hop over a rise before the route's drop: feet ({:.2}, {:.2}, {:.2}), its take-off {:.2} m on along the route",
                 super::nav_log::PREFIX,
                 feet.x,
@@ -5622,7 +5541,7 @@ impl Motor {
         }
         if hop_but_drop && let Some(edge) = drop_near {
             hop_off_drops::kept();
-            self.hop_line = Some(format!(
+            self.hops.hop_line = Some(format!(
                 "{}hop kept off the route's drop: feet ({:.2}, {:.2}, {:.2}), its take-off {:.2} m on along the route",
                 super::nav_log::PREFIX,
                 feet.x,
@@ -5631,16 +5550,16 @@ impl Motor {
                 edge - s
             ));
         }
-        self.trail.push_back((self.clock, feet));
-        while self.trail.len() > HOP_TRAIL_TICKS {
-            self.trail.pop_front();
+        self.hops.trail.push_back((self.decision.clock, feet));
+        while self.hops.trail.len() > HOP_TRAIL_TICKS {
+            self.hops.trail.pop_front();
         }
         if let Some(way) = way {
-            self.way = way;
+            self.hops.way = way;
         }
         if hop {
-            self.hopped = Some(self.clock);
-            self.jump = Some(JumpBy::Hop);
+            self.hops.hopped = Some(self.decision.clock);
+            self.decision.jump = Some(JumpBy::Hop);
             key::JUMP
         } else {
             0
@@ -5665,19 +5584,19 @@ impl Motor {
     /// [`Feel::hop_behind_share`] of the way the reckoning went since the
     /// correction before (a tick's move longer than a step is one).
     fn stalled(&self, feet: Vec3, held_short_m: f32) -> bool {
-        let Some(&(_, before)) = self.trail.back() else {
+        let Some(&(_, before)) = self.hops.trail.back() else {
             return false;
         };
         // [A318] The kept controller holds the reckoning where the body is (a step the grid walks up and the client's walk tick
         // does not), so no world puts it back: the grid's steps it was held short of since the last world are the same "behind"
         // (zero without the grid's walker, where this is as it was).
-        let behind = ((before.x - feet.x) * self.way[0] + (before.z - feet.z) * self.way[1]).max(held_short_m);
+        let behind = ((before.x - feet.x) * self.hops.way[0] + (before.z - feet.z) * self.hops.way[1]).max(held_short_m);
         if behind < self.feel.hop_behind_m {
             return false;
         }
         let mut meant = held_short_m;
         let mut later = before;
-        for &(_, at) in self.trail.iter().rev().skip(1) {
+        for &(_, at) in self.hops.trail.iter().rev().skip(1) {
             let step = at.distance_xz(later);
             if step > HOP_STEP_M {
                 break;
@@ -5705,9 +5624,9 @@ impl Motor {
         if within(route_rise) {
             return true;
         }
-        let [wx, wz] = self.way;
+        let [wx, wz] = self.hops.way;
         let mut ground: Vec<(f32, f32)> = self
-            .trail
+            .hops.trail
             .iter()
             .map(|&(_, at)| at)
             .chain([feet])
@@ -5733,10 +5652,10 @@ impl Motor {
     /// The decision of one tick standing and looking at `aim`.
     pub fn aim_still(&mut self, pose: &Pose, aim: (f32, f32)) -> Decision {
         self.next_tick();
-        self.walking = false;
-        self.sprinting = false;
-        self.facing_ticks = 0;
-        self.look = None;
+        self.gait.walking = false;
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
+        self.view.look = None;
         let turn = self.aim_toward(pose, aim.0, aim.1);
         let keys = self.step_walk_off(None, pose, 0);
         Decision { keys, turn }
@@ -5750,10 +5669,10 @@ impl Motor {
     pub fn step_to(&mut self, pose: &Pose, to: Vec3, aim: Option<(f32, f32)>) -> Decision {
         self.next_tick();
         // Moved by keys off any route: the hop's trail is not the way.
-        self.trail.clear();
-        self.sprinting = false;
-        self.facing_ticks = 0;
-        self.look = None;
+        self.hops.trail.clear();
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
+        self.view.look = None;
         let turn = match aim {
             Some((yaw, pitch)) => self.aim_toward(pose, yaw, pitch),
             None => self.turn_toward(pose, pose.yaw, pose.pitch),
@@ -5765,25 +5684,25 @@ impl Motor {
             keys_toward(wrap(yaw_of([dx, dz]) - (pose.yaw + turn.0)))
         };
         let keys = self.step_walk_off(None, pose, raw_keys);
-        self.walking = keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0;
+        self.gait.walking = keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0;
         Decision { keys, turn }
     }
 
     /// The decision of one tick standing still and looking about.
     pub fn stand(&mut self, pose: &Pose, rng: &mut Rng) -> Decision {
         self.next_tick();
-        self.walking = false;
-        self.sprinting = false;
-        self.facing_ticks = 0;
+        self.gait.walking = false;
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
         let (low, high) = self.feel.look_every_s;
-        let (aim, ticks) = match self.look {
+        let (aim, ticks) = match self.view.look {
             Some((aim, ticks)) if ticks > 0 => (aim, ticks - 1),
             _ => (
                 wrap(pose.yaw + rng.range(-self.feel.look_turn, self.feel.look_turn)),
                 (rng.range(low, high) / TICK_S) as u32,
             ),
         };
-        self.look = Some((aim, ticks));
+        self.view.look = Some((aim, ticks));
         let turn = self.turn_toward(pose, aim, 0.0);
         let keys = self.step_walk_off(None, pose, 0);
         Decision { keys, turn }
@@ -5792,12 +5711,12 @@ impl Motor {
     /// Hands off: no keys, no turn (dead, or waiting for a world).
     pub fn rest(&mut self) -> Decision {
         self.next_tick();
-        self.trail.clear();
-        self.rate = (0.0, 0.0);
-        self.walking = false;
-        self.sprinting = false;
-        self.facing_ticks = 0;
-        self.look = None;
+        self.hops.trail.clear();
+        self.view.rate = (0.0, 0.0);
+        self.gait.walking = false;
+        self.gait.sprinting = false;
+        self.gait.facing_ticks = 0;
+        self.view.look = None;
         Decision::default()
     }
 }

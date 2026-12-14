@@ -3,12 +3,12 @@ use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter,
 /// A goal no way was found to is not planned to again for this long, ms.
 pub(super) const NO_WAY_RETRY_MS: u32 = 500;
 
-/// How long the plays leave a goal no way was found to (`Bot::no_way_to`):
+/// How long the plays leave a goal no way was found to (`Bot::no_ways`):
 /// a zone on a timer may open meanwhile, and the bot does something else.
 pub const NO_WAY_KEEP_MS: u32 = 20_000;
 
 /// How long the whole team leaves a goal one of its bots proved no way to
-/// (`TeamState::no_way_to`): in the owner's match of 2026-10-16 all six
+/// (`TeamStuck::no_ways`): in the owner's match of 2026-10-16 all six
 /// bots tried one battery 183 times, each learning on its own, for 20 s.
 /// A pocket that zones on all match close is left for the match anyway
 /// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn
@@ -369,7 +369,7 @@ impl Searching {
 pub(super) fn living(bots: &[Option<Bot>], view: &MatchView) -> [usize; 2] {
     let mut n = [0usize; 2];
     for bot in bots.iter().flatten() {
-        if bot.entered.is_some() && view.place(bot.place).is_some_and(|p| p.alive) {
+        if bot.life.entered.is_some() && view.place(bot.place).is_some_and(|p| p.alive) {
             n[usize::from(bot.team & 1)] += 1;
         }
     }
@@ -767,7 +767,7 @@ impl Bots {
             pending.absorb_falls_closed();
             for closed in &pending.falls_closed {
                 let line = super::nav_log::fall_closed_line(&tactics.world.grid, closed);
-                bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(closed), time, line);
+                bot.logs.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(closed), time, line);
             }
             if route.is_none() {
                 let retried = super::drive::NoWayRetries {
@@ -787,7 +787,7 @@ impl Bots {
                 bot.features.crossing.long_kept = Some((pending.goal, time + crossing::LONG_RETRY_MS));
             }
             if let Some(line) = crossing_line.take() {
-                bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+                bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
             }
             if past_shuts_nothing {
                 crossing::past_shuts_took_nothing(&mut bot.features.crossing, time);
@@ -803,11 +803,11 @@ impl Bots {
                     filter.landings().len(),
                     time,
                 );
-                bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+                bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
             }
             #[cfg(test)]
             {
-                bot.bench_found_ring = crossed && crossing::last_ring();
+                bot.bench.bench_found_ring = crossed && crossing::last_ring();
             }
             // [shut links] The search it finished on reached a shut trap link (the plain search's floors when a search in this
             // poll ended it: those are a part of what a search with more opened reaches).

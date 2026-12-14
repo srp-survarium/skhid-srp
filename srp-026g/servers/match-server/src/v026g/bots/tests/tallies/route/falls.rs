@@ -49,7 +49,7 @@ impl RouteTopic for Falls {
             self.falls.0 += 1;
             self.past_edge += u32::from(at.body.past_edge_down.is_some_and(|t| at.time.saturating_sub(t) <= PAST_EDGE_FALL_MS));
             self.repeats.1 += u32::from(self.mark(run, at.place, fall.from));
-            self.unsticking += u32::from(at.bots.bots[at.place].as_ref().is_some_and(|bot| bot.unstick.is_some()));
+            self.unsticking += u32::from(at.bots.bots[at.place].as_ref().is_some_and(|bot| bot.freeing.unstick.is_some()));
         }
     }
 

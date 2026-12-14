@@ -106,7 +106,6 @@ const KNOWN: &[(&str, &str)] = &[
     ("traps", "features"),
     ("traps", "mod"),
     ("traps", "plays"),
-    ("traps", "search"),
     ("traps", "signals"),
     ("traps", "think"),
     ("unreachable", "drive"),

@@ -131,7 +131,7 @@ fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView>
             p.place != cx.me.place
                 && p.feet.distance_xz(at) + num("nearer_by_m") <= mine
                 && p.feet.distance_xz(cx.me.feet) <= num("mate_max_m")
-                && !(hidden && cx.team.threat.line_at(p.feet).is_some())
+                && !(hidden && cx.team.orders.threat.line_at(p.feet).is_some())
         })
         .min_by(|a, b| {
             a.feet
@@ -238,7 +238,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
         .spots(&query, cx.now, 6, rng)
         .into_iter()
         .map(|s| s.at)
-        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.side) && cx.team.threat.line_at(*at).is_none())
+        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.side) && cx.team.orders.threat.line_at(*at).is_none())
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
 }
 

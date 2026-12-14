@@ -83,7 +83,7 @@ impl PushTally {
                 if other.place != note.place
                     && other.team == me.team
                     && self.last_take[other.place].as_deref() == Some(what.as_str())
-                    && !other.assignment.as_ref().is_some_and(running)
+                    && !other.playing.assignment.as_ref().is_some_and(running)
                 {
                     self.handoffs += 1;
                     self.last_take[other.place] = None;
@@ -134,7 +134,7 @@ impl PushTally {
     pub(crate) fn tick(&mut self, bots: &Bots) {
         use super::plays::{PlayKind, Running, crossfire, cut, hold_exit};
         for bot in bots.bots.iter().flatten() {
-            let run = bot.assignment.as_ref().and_then(|a| {
+            let run = bot.playing.assignment.as_ref().and_then(|a| {
                 let kind = match a.kind {
                     PlayKind::HoldExit => 0,
                     PlayKind::Crossfire => 1,
@@ -144,7 +144,7 @@ impl PushTally {
                 Some((kind, a.since))
             });
             let held = matches!(
-                bot.running,
+                bot.playing.running,
                 Some(Running::HoldExit(hold_exit::State::Hold { .. }))
                     | Some(Running::Crossfire(crossfire::State::Hold { .. }))
                     | Some(Running::Cut(cut::State::Hold { .. }))

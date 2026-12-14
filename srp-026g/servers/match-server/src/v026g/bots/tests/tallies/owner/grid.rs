@@ -237,7 +237,7 @@ pub(super) struct RouteDrop {
 /// The drops of `bot`'s route. A fall that lands within [`PLANNED_LANDING_M`] of one's landing is the route's own (this
 /// topic's falls; the fight topic's fire in the air, which also takes a flight that left from one's top).
 pub(super) fn route_drops_of(bot: &Bot) -> Vec<RouteDrop> {
-    bot.route.as_ref().map_or_else(Vec::new, |(route, _)| {
+    bot.routing.route.as_ref().map_or_else(Vec::new, |(route, _)| {
         route
             .points()
             .windows(2)
@@ -257,9 +257,9 @@ impl Topic for GridCounts {
             return;
         };
         self.route_drops[place] = route_drops_of(bot).into_iter().map(|drop| drop.landing).collect();
-        self.guard[place] = bot.bench_guard;
-        self.walking_out[place] = bot.zone_walk.is_some();
-        self.chosen[place] = bot.intent.zone_ok;
+        self.guard[place] = bot.bench.bench_guard;
+        self.walking_out[place] = bot.routing.zone_walk.is_some();
+        self.chosen[place] = bot.playing.intent.zone_ok;
     }
 
     fn bots(&mut self, bots: &Bots, game: &Game) {
