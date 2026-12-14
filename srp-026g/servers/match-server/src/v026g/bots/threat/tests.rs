@@ -1,4 +1,13 @@
+use mapdata::Vec3;
+
+use super::super::geom::angle_xz;
+use super::super::path::{Route, RouteHeight};
 use super::*;
+use super::jobs::JOB_MS;
+use super::spots::{
+    AREA_EXACT_MS, AREA_WIDE_M, AREA_WIDE_MS, Eyes, LOOKED_EMPTY_DECAY_AFTER_MS, QUIET_DECAY_AFTER_MS, SniperLife, SpotEvent,
+    SpotModel, SpotNote, area_m,
+};
 
 /// Regions 10 m apart on a line; the ones in `blind` are behind a wall.
 struct Line {

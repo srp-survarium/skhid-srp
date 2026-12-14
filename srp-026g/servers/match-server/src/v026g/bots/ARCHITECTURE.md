@@ -94,6 +94,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `know.rs`: what a bot and its team know; every enemy fact carries the sense it came by (`Source`, `Memory`, `TeamKnowledge`).
 - `fairness.rs`: the bench's fairness count: decisions that read an enemy position the team had not sensed in 15 s.
 - `threat.rs`: threat spots: where a shooter killed the team's bots from, so routes keep out of his line.
+- `threat/`: parts split out of `threat.rs`: `threat/spots.rs` (the spots and what a held one covers), `threat/jobs.rs` (the team's jobs on held spots), `threat/exposure.rs` (a route through covered ground), `threat/counts.rs` (the bench's counts and a job's offers); `threat/tests.rs` holds the unit tests of `threat.rs`.
 - `concede.rs`: the team's memory of failed tries on a shooter's area, and when the area is conceded.
 - `trap_know.rs`: what a team knows of its bear traps, and the floors its bots keep off.
 - `grenade_threat.rs`: stepping out of a live grenade the bot knows of.

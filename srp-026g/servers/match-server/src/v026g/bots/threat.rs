@@ -36,12 +36,36 @@
 //! the avoiding one only past an exposure (Darken's cheap test first, the
 //! Close Quarters AI article's flank around the exposed nodes only).
 
-use mapdata::Vec3;
+mod counts;
+mod exposure;
+mod jobs;
+mod spots;
 
-use super::geom::angle_xz;
-use super::path::{Route, RouteHeight};
-use super::tactics::Tactics;
-use super::view::{Place, eye_height};
+use super::view::Place;
+
+#[cfg(test)]
+pub use counts::{
+    checks, counted, detour_path_tally, job_lives, job_tallied, look_tally, new_match, no_spot_centre, offer_counts, rounded_at,
+    rounded_within, searches, spents,
+};
+pub use counts::{
+    Asked, COUNTS, Count, JOB_TALLIES, JUDGE_MS, JobTally, LastOffers, Offer, Searched, checked, count, count_job, count_n,
+    job_life, job_tally, judged, most_failed, no_spot_why, offered, offers_reset, passed_unplayed, role_name, rounded, searched,
+    sniper_way_tally, spent,
+};
+pub use exposure::{
+    DETOUR_MARGIN_M, EXPOSED_M, Exposure, FREE_M, HORIZON_M, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
+};
+pub use jobs::{
+    BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
+    JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, holds, holds_merged, jobs_tick, retain_rested,
+    wipe_effective_until,
+};
+pub use spots::{
+    AREA_M, CAMP_KILLS_KEPT_MS, CLEAR_MS, Covered, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, FireEyes, HeldLane, KeptOut, LANE_DEG,
+    LaneKill, MERGE_M, NOW_MS, REACH_PLUS_M, RELOCATE_DY_M, RegionOf, SEEN_MS, SENSED_MS, Sense, SniperLaneStats, SpotRules,
+    ThreatSpots, View, Watcher, seen_empty_now,
+};
 
 /// [A391] A team's Breach counts over the match (decision-neutral; the match-end line `the bots' Breaches: ...`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

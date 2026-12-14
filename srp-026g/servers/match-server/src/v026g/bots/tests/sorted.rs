@@ -56,6 +56,7 @@ fn the_lists_of_modules_are_in_order() {
         "tests/mod.rs",
         "tests/tallies/owner/mod.rs",
         "think.rs",
+        "threat.rs",
         "tuning/mod.rs",
     ] {
         let source = std::fs::read_to_string(root.join(file)).unwrap();
