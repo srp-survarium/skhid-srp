@@ -166,6 +166,10 @@ TUBES = TUBE_Y.keys() | {'lamp2', 'lamp2_bad', 'lamp2_good'}
 LIT_ALARMS = {prefix + 'props/light/alarm_red_light' for prefix in PORT_PREFIXES}
 ALARM_GLOW_REACH = 2.5
 LEGACY_CONE = 'ported/v011e/editor/cone'
+# The v0.11 weathers' own copy of it, the name v011w-cones-1.json gives their cones after the lamp
+# lists bound them (only check_built meets it).
+CONES_EDIT = Path(__file__).resolve().parents[1] / 'content-edit/v011w-cones-1.json'
+CONE_COPIES = {r['to'] for r in json.loads(CONES_EDIT.read_text())['replace_string'] if r['from'] == LEGACY_CONE}
 CONE_APEX = (0.0, -0.009467163123190403, 0.0)
 CONE_LIGHT_START = (0.0, -0.1327432245016098, 0.0)
 
@@ -549,7 +553,8 @@ def check_built(path, data):
                     model == broken_of[model_name(intact)] and \
                     all(v[k] == intact[k] for k in ('position', 'rotation', 'scale'))
             else:
-                ok = role == 'cone' and (model == LEGACY_CONE or model.endswith('props/light/cone_light_volume'))
+                ok = role == 'cone' and (model == LEGACY_CONE or model in CONE_COPIES
+                                         or model.endswith('props/light/cone_light_volume'))
             if not ok:
                 problems.append(f'{path}: {name} {key}: render_visuals[{row["visuals"][key]["index"]}] is {model!r}')
         pieces_of = {figure: ([models[1]], 'headwear') for figure, models in FIGURES.items()} \

@@ -36,6 +36,9 @@ materials 0.26g's own), no config, text or code. It is built as the Rattle was (
   Lifebone effect playing fx/artifacts/human_coil, human_zhivokost with its materials' copies in
   VIOLET, the composite with the first-person twin and a worn copy's tiers;
 - the client localization tables provide its texts (st_artefact_coil_*, st_coil_*).
+
+A file made at the path of a stock file it was made from (the model's settings) replaces 0.26g's
+(replace_file, guarded by that file's sha256); every other is new (add_file).
 """
 import argparse
 import copy
@@ -55,7 +58,7 @@ rattle = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rattle)
 
 PACK_ID = 'coil'
-VERSION = '3'
+VERSION = '4'
 DICT_ID = 760
 KIND = 'coil'
 CONFIG = 'gameplay/items/artefacts/artefact_coil.options'
@@ -133,7 +136,7 @@ def main():
     log.append(f'model {MODEL}: 0.26g\'s own, its crystal (artefacts_s1) in {CRYSTAL}: 0.26g\'s {STOCK_CRYSTAL}, '
                f'its emission multiplier 100 -> {CRYSTAL_EMISSION}')
     rattle.glow(stock, files, log, kind=KIND, colour=VIOLET)
-    write_pack(args.out, files, log)
+    write_pack(args.out, files, log, stock)
 
 
 def crystal(stock):
@@ -153,8 +156,10 @@ def crystal(stock):
     return bcw.write(data)
 
 
-def write_pack(out, files, log):
-    operations = [{'op': 'add_file', 'path': path} for path in sorted(files)]
+def write_pack(out, files, log, stock):
+    operations = [{'op': 'replace_file', 'path': path, 'base_sha256': base}
+                  if (base := stock.sums.get(f'{stock.what}/{path}')) else {'op': 'add_file', 'path': path}
+                  for path in sorted(files)]
     operations.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': [{
         'base_cost': 0, 'cfg_name': CONFIG, 'dict_id': DICT_ID, 'is_premium': False, 'is_stack': True,
         'item_category': 12, 'name': 'artefact_coil'}]})

@@ -1682,7 +1682,7 @@ def lamp_check(world, cache):
     lamps = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lamps)
     projects = sorted(p for p in world if p.endswith('/client_project'))
-    key = Cache.key('the lamps of made projects', files_digest([path, Path(lamps.EDIT)]), sys.version)
+    key = Cache.key('the lamps of made projects', files_digest([path, Path(lamps.EDIT), lamps.CONES_EDIT]), sys.version)
     earlier = (cache.get(key) or ({}, {}))[1]
     key_of = {p: f'{world.sha256(p)} {p}' for p in projects}
     found = {key_of[p]: lamps.check_built(p, bytearray(world.data(p))) for p in projects if key_of[p] not in earlier}
