@@ -2,8 +2,8 @@
 //! run (`player_bots_research.md` B1 points 3-4, B3 rules against
 //! spaghetti, B4 "plays as data and functions").
 //!
-//! - One file per play, each with the same parts: `NUMBERS` (its tunable
-//!   numbers and their defaults), `tuning()` (its rank band and default
+//! - One file per play, each with the same parts: its numbers ([`num`]:
+//!   the tunable ones with their defaults), `tuning()` (its rank band and default
 //!   considerations), `candidates()` (scoring each target it could take),
 //!   `State`, `start()` and `step()` (a small state machine) and its tests.
 //! - [`PlayKind`] keys the tuning, the logs and the tests; [`Running`]
@@ -45,6 +45,7 @@ pub mod intercept;
 pub mod late_denial;
 pub mod memo;
 pub mod memory;
+pub mod num;
 pub mod pair_up;
 pub mod raid;
 pub mod resupply;
@@ -59,6 +60,7 @@ pub mod zone_take;
 use std::borrow::Cow;
 
 use mapdata::Vec3;
+pub use num::Num;
 use serde::{Deserialize, Serialize};
 
 use super::curve::{self, Explain, Input, Score};
@@ -245,7 +247,7 @@ pub struct Play {
     /// Its default tuning: the rank band and the considerations.
     pub tuning: fn() -> PlayTuning,
     /// Its numbers and their defaults.
-    pub numbers: &'static [(&'static str, f32)],
+    pub numbers: &'static [Num],
 }
 
 impl PlayKind {
@@ -772,8 +774,8 @@ impl Ctx<'_> {
     }
 
     /// A play's number (its tuning's, else its default).
-    pub fn num(&self, kind: PlayKind, name: &str) -> f32 {
-        self.tuning.number(kind, name)
+    pub fn num(&self, number: Num) -> f32 {
+        self.tuning.number(number)
     }
 
     /// What a decision weighs a zone's cost against (F2): the body pool and the raw hit as they always
@@ -1963,7 +1965,7 @@ pub fn default_tuning(kind: PlayKind) -> PlayTuning {
 }
 
 /// A play's numbers and their defaults.
-pub fn numbers(kind: PlayKind) -> &'static [(&'static str, f32)] {
+pub fn numbers(kind: PlayKind) -> &'static [Num] {
     kind.play().numbers
 }
 

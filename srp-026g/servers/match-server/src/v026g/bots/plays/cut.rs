@@ -37,10 +37,11 @@
 //!   Moved on after 1-2 kills.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 
@@ -91,6 +92,15 @@ super::num::numbers! { Cut {
     MERGE_M = 10.0,
     MOST_CUTS = 6.0,
 }}
+
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+    tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+};
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -298,7 +308,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
-    let weight = cx.num(PlayKind::Cut, cx.view.objective().weight_key());
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     if weight <= 0.0 {
         return;
     }
@@ -466,10 +476,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num(n::REACH_M) {
-                let (lo, hi) = {
-                    let keys = cx.view.objective().hold_keys();
-                    (num(keys.min_s), num(keys.max_s))
-                };
+                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
                     .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)
                     .floor()

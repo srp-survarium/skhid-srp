@@ -16,10 +16,11 @@
 //! starts the count again.
 
 use super::{
-    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
+    Candidate, Ctx, Explain, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
     Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::kin;
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::SpotQuery;
@@ -79,6 +80,9 @@ super::num::numbers! { Flank {
     SAMPLES = 64.0,
 }}
 
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+
 pub fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
@@ -112,8 +116,8 @@ pub const PLAY: Play = Play {
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
-fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(kind, cx.view.objective().weight_key());
+fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -183,7 +187,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         if running || holding(cx, track.who) {
             out.extend(
                 cx.candidate(PlayKind::Flank, target, Some(track.who as u32))
-                    .and_then(|c| weighed(cx, PlayKind::Flank, c)),
+                    .and_then(|c| weighed(cx, c)),
             );
         }
     }

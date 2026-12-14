@@ -1,7 +1,8 @@
 //! The ways of a collect by the routes humans took: out to a battery or a spawner round the known dangers
 //! (`way_out_approach`), and home with the battery (`way_home`).
 
-use super::super::{Ctx, PlayKind, Rng, Vec3};
+use super::super::{Ctx, Rng, Vec3};
+use super::n;
 
 /// Route roles eligible for outgoing flank/stealth approaches to mid/far or contested batteries.
 const APPROACH_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[

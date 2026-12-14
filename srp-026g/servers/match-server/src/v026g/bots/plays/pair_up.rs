@@ -16,7 +16,7 @@
 //! players on purpose is not built.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
     Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -99,14 +99,14 @@ pub struct TopRule {
 }
 
 impl TopRule {
-    /// The rule with the numbers `num` gives (a tuning's, or [`NUMBERS`]).
-    pub fn of(num: impl Fn(&str) -> f32) -> Self {
-        Self { streak_weight: num("streak_weight"), top_min: num("top_min"), top_lead: num("top_lead") }
+    /// The rule with the numbers as `num` gives them (a tuning's, or their defaults).
+    pub fn of(num: impl Fn(Num) -> f32) -> Self {
+        Self { streak_weight: num(n::STREAK_WEIGHT), top_min: num(n::TOP_MIN), top_lead: num(n::TOP_LEAD) }
     }
 
-    /// The rule with the default numbers ([`NUMBERS`]); a missing name is a bug and panics.
+    /// The rule with the default numbers ([`NUMBERS`]).
     pub fn default_numbers() -> Self {
-        Self::of(|name| NUMBERS.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("pair_up has no number {name}")).1)
+        Self::of(Num::default_value)
     }
 
     /// The top among `players` (place, kills, streak), if one stands out.
@@ -122,7 +122,7 @@ impl TopRule {
 
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
-    TopRule::of(|name| cx.num(PlayKind::PairUp, name))
+    TopRule::of(|number| cx.num(number))
         .top(cx.view.places.iter().filter(|p| p.present && p.team != cx.me.team).map(|p| (p.place, p.kills, p.streak)))
 }
 

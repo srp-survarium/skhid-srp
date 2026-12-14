@@ -34,7 +34,7 @@
 //! the commander's role budget, CG-13, decides it).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use mapdata::UseStand;
@@ -421,9 +421,8 @@ impl Ctx<'_> {
     }
 }
 
-fn draw_ms(cx: &Ctx, rng: &mut Rng, lo: &str, hi: &str) -> u32 {
-    let num = |number| cx.num(number);
-    (rng.range(num(lo), num(hi)) * 1000.0) as u32
+fn draw_ms(cx: &Ctx, rng: &mut Rng, lo: Num, hi: Num) -> u32 {
+    (rng.range(cx.num(lo), cx.num(hi)) * 1000.0) as u32
 }
 
 /// A guard's start. Its rules are the slot's: a holder's slot is a holder
@@ -442,7 +441,7 @@ pub fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) 
     match cx.guard_spot(container, None, face(cx, hold, container), rng) {
         Some(spot) => State::Going {
             spot,
-            move_at: cx.now + draw_ms(cx, rng, "move_min_s", "move_max_s"),
+            move_at: cx.now + draw_ms(cx, rng, n::MOVE_MIN_S, n::MOVE_MAX_S),
             hold,
         },
         None => State::NoSpot,
@@ -505,7 +504,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         && cx.now >= move_at
     {
         let next = cx.guard_spot(container, Some(spot), face(cx, hold, container), rng);
-        let move_at = cx.now + draw_ms(cx, rng, "move_min_s", "move_max_s");
+        let move_at = cx.now + draw_ms(cx, rng, n::MOVE_MIN_S, n::MOVE_MAX_S);
         *state = State::Going {
             spot: next.unwrap_or(spot),
             move_at,
@@ -520,7 +519,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     spot,
                     move_at,
                     at_container: true,
-                    glance_at: cx.now + draw_ms(cx, rng, "glance_min_s", "glance_max_s"),
+                    glance_at: cx.now + draw_ms(cx, rng, n::GLANCE_MIN_S, n::GLANCE_MAX_S),
                     hold,
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(container)));
@@ -536,7 +535,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         } => {
             if cx.now >= glance_at {
                 at_container = !at_container;
-                glance_at = cx.now + draw_ms(cx, rng, "glance_min_s", "glance_max_s");
+                glance_at = cx.now + draw_ms(cx, rng, n::GLANCE_MIN_S, n::GLANCE_MAX_S);
                 *state = State::Holding {
                     spot,
                     move_at,

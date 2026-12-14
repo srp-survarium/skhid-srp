@@ -16,10 +16,11 @@
 //!   spot is at least `moved_min_m` from where the bot stands.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 
 super::num::numbers! { HoldExit {
@@ -68,6 +69,15 @@ super::num::numbers! { HoldExit {
     /// poll (`fine_spots`).
     SPOTS_KEEP_S = 60.0,
 }}
+
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+    tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+};
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -120,7 +130,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
-    if cx.num(PlayKind::HoldExit, cx.view.objective().weight_key()) <= 0.0 {
+    if cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0 {
         return;
     }
     let running = match cx.bot.current {
@@ -140,7 +150,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
         out.extend(
             cx.candidate(PlayKind::HoldExit, target, Some(index as u32))
-                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+                .and_then(|c| weighed(cx, c)),
         );
     }
     let other_holders = cx
@@ -170,7 +180,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
         out.extend(
             cx.candidate(PlayKind::HoldExit, target, Some(CAMP_HIGH_SLOT_BASE + idx as u32))
-                .and_then(|c| weighed(cx, PlayKind::HoldExit, c))
+                .and_then(|c| weighed(cx, c))
                 .and_then(weigh_camp_high),
         );
     }
@@ -193,8 +203,8 @@ pub enum State {
 
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`): the players' research favours the play in one mode.
-fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(kind, cx.view.objective().weight_key());
+fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -305,10 +315,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num(n::REACH_M) {
-                let (lo, hi) = {
-                    let keys = cx.view.objective().hold_keys();
-                    (num(keys.min_s), num(keys.max_s))
-                };
+                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
                     .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)
                     .floor()
@@ -560,7 +568,7 @@ mod tests {
         let base_raw = s
             .cx(0)
             .candidate(PlayKind::HoldExit, emitted.target, Some(CAMP_HIGH_SLOT_BASE))
-            .and_then(|c| weighed(&s.cx(0), PlayKind::HoldExit, c))
+            .and_then(|c| weighed(&s.cx(0), c))
             .expect("raw candidate");
         assert!(
             (emitted.score.get() - base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,
