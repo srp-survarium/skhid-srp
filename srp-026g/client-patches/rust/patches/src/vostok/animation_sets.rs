@@ -13,7 +13,8 @@ use super::config::{ConfigTable, ConfigValue};
 use super::log::{Piece, line};
 use super::world::read;
 use super::{Context, Lock, Reg, Thread};
-use crate::animation_sets::{Extra, Other, Refused, Sets, Sibling};
+use crate::animation_sets::{Extra, Holder, Other, Refused, Sets, Sibling, chosen};
+use crate::srp_modifiers::KitSrp;
 use crate::raw;
 
 /// A 0.26 set config's key naming its 0.21 sibling: a set's path.
@@ -208,8 +209,24 @@ impl KeptClip {
         Self(clip)
     }
 
+    /// A reference the caller hands over (a handle's of the game that we
+    /// take out of it).
+    ///
+    /// # Safety
+    /// `clip` is a live managed resource and one of its references is the caller's.
+    unsafe fn adopt(clip: raw::ManagedResource) -> Self {
+        Self(clip)
+    }
+
     pub fn clip(&self) -> raw::ManagedResource {
         self.0
+    }
+
+    /// The reference handed back to the caller (into a handle of the game's).
+    fn give_back(self) -> raw::ManagedResource {
+        let clip = self.0;
+        core::mem::forget(self);
+        clip
     }
 }
 
@@ -338,4 +355,153 @@ fn register_melee(thread: &Thread, registry: raw::AnimationsRegistry, v021: raw:
             raw::engine_register_animation(Some(registry), Some(first_handle), Some(body_handle));
         }
     }
+}
+
+/// The holder of a gun, as his current kit carries it (the static info's
+/// modifier 37, the same in each of his kits). A kit whose modifier is no
+/// packing of srp's is a game srp did not make.
+fn holder_of(player: raw::Player) -> Holder {
+    let Some(modifiers) = super::medical::kit_modifiers(player) else { return Holder::Lobby };
+    // SAFETY: the live player's current kit's modifiers container, its float of modifier 37.
+    match KitSrp::parse(unsafe { *modifiers.set_srp_modifiers() }) {
+        Ok(srp) => Holder::Match(srp.animations),
+        Err(_) => refuse("a holder's kit carries no animation set"),
+    }
+}
+
+/// `animation_sets.holder`: a gun about to be its holder's takes the set of
+/// its pair the holder plays (the game's own installer, only when it is not
+/// the one in), then its melee state the installed set's gun-stock hits.
+pub fn holder(ctx: &Context<'_>) {
+    use raw::site::animation_sets_holder as site;
+    // SAFETY: weapon_core::set_user's entry: ECX the gun, [esp+4] its holder,
+    // both alive through the call on the game's thread.
+    let (Some(weapon), Some(player)) = (unsafe { (site::weapon(ctx), site::frame(ctx).and_then(|frame| frame.player())) })
+    else {
+        return;
+    };
+    // SAFETY: the gun's controller (+278h, made with it) and its set (+48h).
+    let Some(core) = (unsafe { weapon.user_animations() }) else { return };
+    let Some(installed) = (unsafe { core.clips() }) else { return };
+    let thread = ctx.thread();
+    let other = SETS.with(thread, |sets| sets.other(Set(installed)));
+    let set = match chosen(Set(installed), other, holder_of(player)) {
+        Some(Set(wanted)) => {
+            let mut holder = Some(wanted);
+            // SAFETY: the game's installer (0x2DF050: EAX the controller, EDI a holder
+            // of the set it takes a reference of); the set lives while its pair does.
+            unsafe { raw::engine_set_user_animations(Some(core), &mut holder) };
+            wanted
+        }
+        None => installed,
+    };
+    let hits = SETS.with(thread, |sets| sets.melee(Set(set)).map(|clips| clips.each_ref().map(KeptClip::clip)));
+    melee(thread, weapon, hits);
+}
+
+/// A melee state, by its handle (compared, read in the hooks that hold the
+/// gun alive).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct State(raw::WeaponState);
+
+// SAFETY: a name of a state, read only in the hooks that hold its gun.
+unsafe impl Send for State {}
+
+/// A melee state holding a 0.21 set's hits, and the gun's own, ours until
+/// they go back.
+struct Swap {
+    state: State,
+    own: [Option<KeptClip>; HITS],
+}
+
+/// A melee state's hit handles: the standing hit's first-person and body
+/// clips, the sprint hit's.
+const HITS: usize = 4;
+
+/// Room for every gun a 0.21 player holds or held in a match's life.
+static SWAPPED: Lock<[Option<Swap>; 256]> = Lock::new([const { None }; 256]);
+
+/// The gun's melee state (a gun without one has none to give).
+///
+/// # Safety
+/// `weapon` is a live gun.
+unsafe fn melee_state(weapon: raw::Weapon) -> Option<raw::WeaponState> {
+    // SAFETY: the caller's; the states' vector and each state live with the gun.
+    unsafe {
+        let (first, end) = (weapon.states()?, weapon.states_end()?);
+        let count = end.index_from(first)?;
+        (0..count).filter_map(|at| first.at(at).state()).find(|state| {
+            let vtable = read(state.vtable());
+            vtable == raw::image::MELEE_STATE_VTABLE || vtable == raw::image::CORE_MELEE_STATE_VTABLE
+        })
+    }
+}
+
+/// The melee state of `weapon` holds `hits` (a 0.21 set's, one reference
+/// each the state's), or its gun's own for None. References move, never are
+/// lost: the gun's own are ours while the state holds a 0.21 set's, and a
+/// 0.21 set's the state's.
+fn melee(thread: &super::Thread, weapon: raw::Weapon, hits: Option<[raw::ManagedResource; HITS]>) {
+    // SAFETY: the gun is alive through the hook.
+    let Some(state) = (unsafe { melee_state(weapon) }) else { return };
+    // SAFETY: a melee state's four hit handles.
+    let slots = unsafe { state.hits() };
+    // SAFETY: each a handle of the state, alive with it.
+    let held = |at: usize| unsafe { slots.at(at).clip() };
+    let now = [held(0), held(1), held(2), held(3)];
+    let given_back = match hits {
+        Some(hits) if now == hits.map(Some) => None,
+        Some(hits) => {
+            let swapped = SWAPPED.with(thread, |swaps| swaps.iter().flatten().any(|swap| swap.state == State(state)));
+            if !swapped {
+                // SAFETY: the state's references of its own hits move to us.
+                let own = now.map(|clip| clip.map(|clip| unsafe { KeptClip::adopt(clip) }));
+                let room = SWAPPED.with(thread, |swaps| {
+                    let slot = swaps.iter_mut().find(|slot| slot.is_none())?;
+                    *slot = Some(Swap { state: State(state), own });
+                    Some(())
+                });
+                if room.is_none() {
+                    refuse("more guns with a 0.21 set's hits than the room");
+                }
+            }
+            for (at, clip) in hits.into_iter().enumerate() {
+                // SAFETY: a clip the 0.21 set holds (alive with it); the state takes its own reference.
+                let kept = unsafe { KeptClip::retain(clip) };
+                // SAFETY: one of the state's four handles, the reference just taken moved into it.
+                unsafe { slots.at(at).set_clip(Some(kept.give_back())) };
+            }
+            // another 0.21 set's hits the state held before: the state's references of them go
+            // SAFETY: each was the state's, one reference of it the state's.
+            swapped.then(|| now.map(|clip| clip.map(|clip| unsafe { KeptClip::adopt(clip) })))
+        }
+        None => {
+            let Some(swap) = SWAPPED.with(thread, |swaps| {
+                swaps.iter_mut().find(|slot| slot.as_ref().is_some_and(|swap| swap.state == State(state)))?.take()
+            }) else {
+                return;
+            };
+            for (at, own) in swap.own.into_iter().enumerate() {
+                // SAFETY: the state's own references back into its handles.
+                unsafe { slots.at(at).set_clip(own.map(KeptClip::give_back)) };
+            }
+            // SAFETY: the 0.21 set's hits it held: the state's references go.
+            Some(now.map(|clip| clip.map(|clip| unsafe { KeptClip::adopt(clip) })))
+        }
+    };
+    drop(given_back);
+}
+
+/// `animation_sets.melee_gone`: a melee state destroyed while it holds a
+/// 0.21 set's hits gives its gun's own back to the game (its destructor
+/// releases what it holds).
+pub fn melee_gone(ctx: &Context<'_>) {
+    // SAFETY: the destructor's argument, the state, alive until it returns.
+    let Some(state) = (unsafe { raw::site::animation_sets_melee_gone::frame(ctx).and_then(|frame| frame.state()) }) else {
+        return;
+    };
+    let swap = SWAPPED.with(ctx.thread(), |swaps| {
+        swaps.iter_mut().find(|slot| slot.as_ref().is_some_and(|swap| swap.state == State(state)))?.take()
+    });
+    drop(swap);
 }

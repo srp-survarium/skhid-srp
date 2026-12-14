@@ -3140,3 +3140,8 @@ va	status	ref_021d	name
 0x002cf9a0	observed		survarium::weapon_user_animations_container::weapon_user_animations_container [descriptive]
 0x002cfa10	observed		survarium::weapon_user_animations_container::`scalar deleting destructor' [descriptive]
 0x002cfbc0	observed		survarium::weapon_user_animations_container::~weapon_user_animations_container [descriptive]
+0x002557e0	observed		survarium::weapon_core_melee_state::~weapon_core_melee_state [descriptive]
+0x002557c0	observed		survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::`scalar deleting destructor' [descriptive]
+0x0024b920	observed		survarium::weapon_core_melee_state::register_animations
+0x00310cf0	observed		survarium::weapon_core_melee_state::on_hit_animation_event
+0x0031e960	observed		survarium::weapon_core_base_state::make_hands_lexeme_parameters

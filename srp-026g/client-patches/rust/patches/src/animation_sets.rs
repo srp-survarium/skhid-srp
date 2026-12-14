@@ -20,6 +20,15 @@
 //!
 //! A set config without these keys is the game's own: its cook, its
 //! registration and every id.
+//!
+//! A gun's set follows its holder (`on_holder`, weapon_core::set_user, before
+//! the gun's activate on every path): a `V021` player's gun plays its set's
+//! 0.21 sibling, a `V026` player's (and the lobby's) its 0.26 set, installed
+//! with the game's own installer (set_user_animation_resource 0x2DF050) only
+//! when it differs; every getter, wait and lexeme reads that one field. Its
+//! melee state's gun-stock hits follow the installed set: a 0.21 set's own,
+//! else the gun's (kept by us while the 0.21 set's are in, given back at the
+//! state's end, `on_melee_gone`).
 
 #![forbid(unsafe_code)]
 
@@ -49,6 +58,18 @@ pub fn on_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// `animation_sets.holder`: a gun gets its holder.
+pub fn on_holder(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_sets::holder(ctx);
+    Flow::Continue
+}
+
+/// `animation_sets.melee_gone`: a melee state is destroyed.
+pub fn on_melee_gone(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_sets::melee_gone(ctx);
+    Flow::Continue
+}
+
 /// `animation_sets.register`: a set's pairs are registered.
 pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
     animation_sets::register(ctx);
@@ -57,6 +78,31 @@ pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// A set's extra, as its config names one: never both (a 0.26 set has no
 /// melee of its own here, a 0.21 set no sibling).
+pub use srp_modifier_kinds::AnimationSet;
+
+/// Who holds a gun, for its set: a match's player and the set his kit
+/// carries, or the lobby's character (no match kit: 0.26's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Holder {
+    Lobby,
+    Match(AnimationSet),
+}
+
+/// The set a gun takes for `holder`, `installed` its set now and `other`
+/// the other set of its pair: None to keep the installed one (a set in no
+/// pair, or the one the holder takes already).
+pub fn chosen<S: Copy + Eq>(installed: S, other: Option<Other<S>>, holder: Holder) -> Option<S> {
+    let (v026, v021) = match other? {
+        Other::V021(sibling) => (installed, sibling),
+        Other::V026(own) => (own, installed),
+    };
+    let wanted = match holder {
+        Holder::Match(AnimationSet::V021) => v021,
+        Holder::Match(AnimationSet::V026) | Holder::Lobby => v026,
+    };
+    (wanted != installed).then_some(wanted)
+}
+
 #[derive(Debug)]
 pub enum Extra<S, M> {
     /// A 0.26 set's 0.21 sibling, held.
@@ -231,6 +277,23 @@ mod tests {
         assert_eq!(sets.other(2), None);
         assert!(matches!(sets.uncook(2), Some(Extra::Melee([10, 11, 12, 13]))));
         assert!(sets.uncook(2).is_none());
+    }
+
+    #[test]
+    fn a_gun_takes_the_set_of_its_holder_and_keeps_it_when_it_has_it() {
+        let (v021, v026, lobby) = (Holder::Match(AnimationSet::V021), Holder::Match(AnimationSet::V026), Holder::Lobby);
+        // a 0.26 set installed (as cooked), its sibling 2
+        assert_eq!(chosen(1, Some(Other::V021(2)), v021), Some(2));
+        assert_eq!(chosen(1, Some(Other::V021(2)), v026), None);
+        assert_eq!(chosen(1, Some(Other::V021(2)), lobby), None);
+        // its 0.21 set installed (a gun a 0.21 player held before)
+        assert_eq!(chosen(2, Some(Other::V026(1)), v026), Some(1));
+        assert_eq!(chosen(2, Some(Other::V026(1)), lobby), Some(1));
+        assert_eq!(chosen(2, Some(Other::V026(1)), v021), None);
+        // a set in no pair: the game's own for every holder
+        for holder in [v021, v026, lobby] {
+            assert_eq!(chosen(3, None, holder), None);
+        }
     }
 
     #[test]

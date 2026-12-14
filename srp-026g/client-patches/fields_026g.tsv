@@ -2880,3 +2880,12 @@ survarium::locomotion_clips	death_count	0x594	u32	the death list's length (0x2CF
 survarium::locomotion_clips	death_hud	0xA20	ptr<survarium::locomotion_clip>	its death_hud list, right after the death list (0x2CF414)
 survarium::locomotion_clips	death_hud_count	0xA24	u32	the death_hud list's length (0x2CF41C)
 vostok::query_result	clips	0x0	ptr<survarium::locomotion_clips>	the result's resource, a set (class 7Ah, user_animations): patch 391's sibling, the last result of a set cook's query
+survarium::weapon_set_user_frame	player	0x4	ptr<survarium::player>	weapon_core::set_user's argument at its entry (mov ecx,[esp+4] at 0x2E2992): the gun's new holder (weapon::set_user reads [edi+0F4E3h] of it after, 0x2445EE: never 0 there)
+survarium::weapon	states	0x2F0	ptr<survarium::weapon_state_slot>	its states: a vector of state pointers, the first (weapon_core::register_animations walks it at 0x2DF739, each state's vtable +1Ch)
+survarium::weapon	states_end	0x2F4	ptr<survarium::weapon_state_slot>	past the last state
+survarium::weapon_state_slot	state	0x0	ptr<survarium::weapon_state>	one of a weapon's states
+survarium::weapon_state_slot	size	0x4	size	a pointer
+survarium::weapon_state	hits	0x144	obj<survarium::locomotion_clip>	a melee state's gun-stock hits: the standing hit's first-person and body clips at +144h, +148h, the sprint hit's at +14Ch, +150h (registered pair by pair, 0x24B929..0x24B94E; weapon_and_hands_expression 0x310B10 plays them; the end compares 0x30DB8E and 0x310D06 read them through +130h; the destructor 0x2557E0 releases them)
+survarium::state_destroy_frame	state	0x4	ptr<survarium::weapon_state>	the melee state destructor's argument (mov ebx,[esp+8] at 0x2557E1 after one push)
+survarium::image	melee_state_vtable	0xA05438	u32	weapon_sound_events_handler_state<weapon_core_melee_state>: the client's melee state (scalar destructor 0x2557C0; +1Ch its register_animations 0x24B920, +20h weapon_and_hands_expression 0x310B10)
+survarium::image	core_melee_state_vtable	0xA153E0	u32	weapon_core_melee_state's own (scalar destructor 0x3108B0; +1Ch 0x24B920)

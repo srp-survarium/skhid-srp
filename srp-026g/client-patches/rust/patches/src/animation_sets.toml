@@ -29,3 +29,13 @@ handler = "on_unmade"
 [[hook]]
 site = "animation_sets.register"
 handler = "on_register"
+
+# a gun gets its holder: the set of its pair he plays, its melee state the set's hits
+[[hook]]
+site = "animation_sets.holder"
+handler = "on_holder"
+
+# a melee state destroyed: the gun's own hits we kept go back
+[[hook]]
+site = "animation_sets.melee_gone"
+handler = "on_melee_gone"

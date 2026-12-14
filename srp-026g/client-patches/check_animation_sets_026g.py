@@ -26,7 +26,17 @@ the build:
   sibling's own walk registers its 0.26 set's and its hits, then its own;
 - the set's destructor (0x2CFBC0..0x2CFBC5): the 0.26 set gives back its
   sibling's reference (the last one through the game's release 0xE0210), the
-  0.21 set its clips'; a set without nothing; the original nothing.
+  0.21 set its clips'; a set without nothing; the original nothing;
+- a gun's new holder (weapon_core::set_user 0x2E2990, whole, to its
+  controller's set_user): a 0.21 player's gun takes its set's sibling through
+  the game's installer 0x2DF050 (the hit selector's rebuild 0x3303B0 recorded),
+  its melee state the sibling's hits; the sprint, jump and hit pairs
+  (0x2DEFA0, 0x336AC0, 0x3300E0) made from the gun's set are the sibling's, and
+  the melee end's compare (0x30DB60) matches the punch's first-person clip,
+  not the kick's; a 0.26 player then gets the gun's own set and hits back,
+  references as before; a 0.26 player's and the lobby's fresh gun are written
+  nothing; a melee state destroyed with the hits in gives the gun's own back
+  (0x2557E0); the original: every pair, compare and byte revision 96's.
 """
 import struct
 import sys
@@ -35,7 +45,8 @@ import zlib
 from unicorn import UC_ARCH_X86, UC_HOOK_CODE, UC_MODE_32, UC_PROT_ALL, Uc
 from unicorn.x86_const import (UC_X86_REG_EAX as EAX, UC_X86_REG_EBP as EBP, UC_X86_REG_EBX as EBX,
                                UC_X86_REG_ECX as ECX, UC_X86_REG_EDI as EDI, UC_X86_REG_EDX as EDX,
-                               UC_X86_REG_EIP as EIP, UC_X86_REG_ESI as ESI, UC_X86_REG_ESP as ESP)
+                               UC_X86_REG_EFLAGS as EFLAGS, UC_X86_REG_EIP as EIP, UC_X86_REG_ESI as ESI,
+                               UC_X86_REG_ESP as ESP)
 
 import patch_026g as base
 
@@ -48,6 +59,11 @@ ASK, ASK_END = 0x2CF2AD, 0x2CF2B3
 MADE, MADE_END = 0x2CF942, 0x2CF947
 UNMADE, UNMADE_END = 0x2CFBC0, 0x2CFBC5
 REGISTER, REGISTER_ANIMATION, RELEASE = 0x3388A0, 0x2EF130, 0xE0210
+SET_USER, HIT_SELECTOR = 0x2E2990, 0x3303B0
+SPRINT_PAIR, JUMP_PAIR, HIT_PAIR = 0x2DEFA0, 0x336AC0, 0x3300E0
+MELEE_END, MELEE_COMPARED = 0x30DB60, 0x30DB92
+MELEE_GONE, MELEE_GONE_END = 0x2557E0, 0x2557E5
+MELEE_STATE_VTABLE = 0xA05438
 SLOTS, SET_CLASS, CLIP_CLASS = 290, 0x7A, 0x31
 GAME = {EAX: 0x0A0A0A0A, ECX: 0x0C0C0C0C, EDX: 0x0D0D0D0D, EBX: 0x0B0B0B0B, ESI: 0x05050505, EDI: 0x0E0E0E0E}
 SIBLING_PATH = "gameplay/items/weapons/common/rifles_021.user_animations"
@@ -106,6 +122,8 @@ class Machine:
         self.registered, self.released = [], []
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=REGISTER_ANIMATION, end=REGISTER_ANIMATION)
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=RELEASE, end=RELEASE)
+        emu.hook_add(UC_HOOK_CODE, self.stub, begin=HIT_SELECTOR, end=HIT_SELECTOR)
+        self.rebuilt = []
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))
@@ -124,6 +142,9 @@ class Machine:
             registry, first, second = (self.read(sp + 4 * i) for i in (1, 2, 3))
             self.registered.append((registry, self.read(first), self.read(second)))
             pops = 12
+        elif address == HIT_SELECTOR:            # the hit selector's set: ECX &set, [esp+4] the selector; ret 4
+            self.rebuilt.append(self.read(emu.reg_read(ECX)))
+            pops = 4
         else:                                    # release(ECX the object, EAX its count), ret
             self.released.append(emu.reg_read(ECX))
             pops = 0
@@ -217,6 +238,67 @@ class Machine:
         self.run(REGISTER, SENTINEL, sp, {EDI: at})
         return [(first, second) for _, first, second in self.registered]
 
+    def gun(self, set_):
+        """A gun whose controller holds `set_`, its states one melee state holding the kick."""
+        weapon, core, vtable, state, states = (self.block(0x1000) for _ in range(5))
+        self.word(weapon + 0x278, core)
+        self.word(core, vtable)
+        self.word(vtable, SENTINEL)                   # its set_user: where the run ends
+        self.word(core + 0x48, set_)
+        self.word(weapon + 0x2F0, states)
+        self.word(weapon + 0x2F4, states + 4)
+        self.word(states, state)
+        self.word(state, MELEE_STATE_VTABLE)
+        kick = [self.clip(7) for _ in range(4)]
+        for i, clip in enumerate(kick):
+            self.word(state + 0x144 + 4 * i, clip)
+        self.word(state + 0x120, 0x7A7A7A7A)
+        self.word(state + 0x130, state + 0x144)
+        return weapon, core, state, kick
+
+    def player(self, modifier):
+        """A player whose current kit (0) carries `modifier` as its modifier 37; None: no match profile."""
+        player = self.block(0x1000)
+        if modifier is not None:
+            profile = self.block(0x2000)
+            self.word(player + 0x6B8, profile)
+            self.emu.mem_write(profile + 0xF4 + 0x94, struct.pack("<f", modifier))
+        return player
+
+    def held(self, weapon, player):
+        self.rebuilt = []
+        sp = STACK + 0x8000
+        self.word(sp, 0x0BADF00D)
+        self.word(sp + 4, player)
+        self.run(SET_USER, SENTINEL, sp, {ECX: weapon})
+        return list(self.rebuilt)
+
+    def pair(self, getter, index, set_):
+        out = self.block(0x10)
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, set_)
+        self.run(getter, SENTINEL, sp, {EAX: index, ECX: out})
+        return self.read(out), self.read(out + 4)
+
+    def melee_ends(self, state, clip, sprint=False):
+        """Whether the melee end's compare (0x30DB8E) takes an event of `clip` as the hit's end."""
+        event = self.block(0x40)
+        self.word(event, 0x7A7A7A7A)
+        self.word(event + 4, clip)
+        self.emu.mem_write(state + 0x134, bytes([2 if sprint else 0]))
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, event)
+        self.run(MELEE_END, MELEE_COMPARED, sp, {ECX: state})
+        return bool(self.emu.reg_read(EFLAGS) & 0x40)
+
+    def melee_gone(self, state):
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, state)
+        self.run(MELEE_GONE, MELEE_GONE_END, sp, {})
+
     def unmade(self, at):
         self.released = []
         sp = STACK + 0x8000
@@ -296,6 +378,61 @@ def main():
         expect([m.read(clip + 0xDC) for clip in punch] == [5] * 4,
                f"{name}: the 0.21 set's destruction gives its hits back" if ours else f"{name}: hits untouched")
         expect(m.register(v026) == own, f"{name}: a set whose pair is gone registers its own alone")
+
+        # the set follows its holder
+        v026, v021 = m.made_set(deaths), m.made_set(deaths)
+        punch = [m.clip(5) for _ in range(4)]
+        if ours:
+            m.made(v021, deaths, [("managed", clip) for clip in punch])
+            m.made(v026, deaths, [("unmanaged", v021)])
+        V021, V026 = -1.0, 0.0                         # KitSrp: a 0.21 player's -1 less his lines
+        weapon, core, state, kick = m.gun(v026)
+        sets_before = (m.read(v026 + 0xD0), m.read(v021 + 0xD0))
+        rebuilt = m.held(weapon, m.player(V021))
+        expect(m.read(core + 0x48) == (v021 if ours else v026) and rebuilt == ([v021] if ours else []),
+               f"{name}: a 0.21 player's gun takes its set's sibling through the game's installer"
+               if ours else f"{name}: a gun keeps its set")
+        expect((m.read(v026 + 0xD0), m.read(v021 + 0xD0)) == ((sets_before[0] - 1, sets_before[1] + 1) if ours
+                                                               else sets_before),
+               f"{name}: the installer's references: the sibling taken, the set let go"
+               if ours else f"{name}: no reference moved")
+        hits = [m.read(state + 0x144 + 4 * i) for i in range(4)]
+        expect(hits == (punch if ours else kick) and [m.read(c + 0xDC) for c in punch] == [5 + 2 * ours] * 4
+               and [m.read(c + 0xDC) for c in kick] == [7] * 4,
+               f"{name}: its melee state holds the sibling's hits, the gun's own kept" if ours
+               else f"{name}: the melee state keeps the kick")
+        installed = m.read(core + 0x48)
+        expect(m.pair(SPRINT_PAIR, 0, installed) == (m.read(installed + 0x468), m.read(installed + 0x8F8))
+               and m.pair(JUMP_PAIR, 4, installed) == (m.read(installed + 0x490), m.read(installed + 0x920))
+               and m.pair(HIT_PAIR, 1, installed) == (m.read(installed + 0x574), m.read(installed + 0xA04))
+               and installed == (v021 if ours else v026),
+               f"{name}: the sprint, jump and hit pairs of a 0.21 player's gun are its sibling's" if ours
+               else f"{name}: the pairs are the set's own")
+        expect(m.melee_ends(state, punch[0]) == ours and m.melee_ends(state, kick[0]) != ours
+               and m.melee_ends(state, punch[2], sprint=True) == ours,
+               f"{name}: the melee end is the punch's, not the kick's" if ours else f"{name}: the melee end is the kick's")
+
+        rebuilt = m.held(weapon, m.player(V026))
+        expect(m.read(core + 0x48) == v026 and rebuilt == ([v026] if ours else [])
+               and (m.read(v026 + 0xD0), m.read(v021 + 0xD0)) == sets_before,
+               f"{name}: a 0.26 player gets the gun's own set back, references as before")
+        expect([m.read(state + 0x144 + 4 * i) for i in range(4)] == kick
+               and [m.read(c + 0xDC) for c in punch] == [5 + ours] * 4 and [m.read(c + 0xDC) for c in kick] == [7] * 4,
+               f"{name}: and its own hits, references as before")
+
+        for holder, modifier in (("a 0.26 player's", V026), ("the lobby's", None)):
+            fresh, fresh_core, fresh_state, _ = m.gun(v026)
+            before = [bytes(m.emu.mem_read(at, 0x400)) for at in (fresh_core, fresh_state)]
+            rebuilt = m.held(fresh, m.player(modifier))
+            expect(rebuilt == [] and [bytes(m.emu.mem_read(at, 0x400)) for at in (fresh_core, fresh_state)] == before,
+                   f"{name}: {holder} fresh gun is written nothing")
+
+        gone, _, gone_state, gone_kick = m.gun(v026)
+        m.held(gone, m.player(V021))
+        m.melee_gone(gone_state)
+        expect([m.read(c + 0xDC) for c in gone_kick] == [7 - ours] * 4,
+               f"{name}: a melee state destroyed with a sibling's hits in gives the gun's own back" if ours
+               else f"{name}: a destroyed melee state's kick untouched by us")
     print(f"{checks} checks")
 
 
