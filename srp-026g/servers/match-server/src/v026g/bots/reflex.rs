@@ -87,39 +87,64 @@
 //! - **play 21, trade (its reflex half):** the partner died within
 //!   `trade_ms`: look at that spot, aiming down the sights.
 
+mod aim;
+mod cover;
+mod fire;
+mod gates;
+mod grenade;
+mod grenade_arc;
+mod gun;
+mod legs;
+mod matchup;
+mod smoke;
 mod state;
+mod stats;
+mod tables;
+mod target;
 
 use mapdata::Vec3;
-use serde::{Deserialize, Serialize};
-use survarium::v026g::weapons::Optic;
 
+use crate::v026g::drive::key;
 use super::aim_settle;
-use super::arc;
 use super::guns::{
-    Arms, AutoClass, Gun, GunAt, GunReads, GunWorld, Handling, Hands, Kept, KeptReload, LoopEnd, MG_CATEGORY,
-    ModCounts, PISTOL_CATEGORY, RIFLE_CATEGORY, Reload, ReloadClip, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
+    Arms, Handling, MG_CATEGORY, PISTOL_CATEGORY, RIFLE_CATEGORY, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
     WeaponClass,
 };
-use super::geom::{step_along, yaw_to};
-use super::kin::{forward, wrap, yaw_of};
+use super::know::{Memory, TeamKnowledge};
 use super::pitch::Pitch;
-use super::aimpoint::PartsLook;
-use super::know::{LookOutcome, Memory, Miss, SeenTrack, Source, TeamKnowledge};
-use super::plays::heal::Wish as HealWish;
-use super::recoil::{Cadence, Recoil, hold_of};
+use super::recoil::{Cadence, Recoil};
 use super::rng::Rng;
 use super::signals::mix;
-use super::tactics::{SpotQuery, Tactics};
-use super::tuning::{AimTuning, CombatTuning, SenseTuning};
-use super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
-use super::worth::{Known, Worth, WorthStats};
-use crate::v026g::drive::key;
+use super::tactics::Tactics;
+use super::tuning::AimTuning;
+use super::view::{MatchView, Place, PlaceView};
+use super::worth::Known;
+use aim::{SightsFrom, bearing_rate, hip_cone_fits, lead, off_by, zoom_error_factor};
+use cover::{Cover, ReloadCover};
+use fire::{FRIEND_NOTE_MS, SPRAY_FIRING_MS, blocked_gate, presses_more, ray_stops};
+use grenade::RollView;
+use matchup::PoolsHit;
 use state::{
     ReflexAim, ReflexBrokenHands, ReflexBurst, ReflexCoverReload, ReflexEngage, ReflexFootwork, ReflexGating,
     ReflexGrenade, ReflexGun, ReflexHeal, ReflexHit, ReflexLook, ReflexManeuver, ReflexMirror, ReflexMoment, ReflexNote,
     ReflexOutrange, ReflexProtection, ReflexShot, ReflexSightsUp, ReflexSmoke, ReflexSpotting, ReflexSuppress,
     ReflexThrough, ReflexWait, ReflexWorth,
 };
+
+pub use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
+pub use cover::{HealNote, HealWhy};
+pub use gates::{Gates, LOST_MS, gate};
+pub use grenade::Retreat;
+pub use gun::{ReloadNote, ReloadWhy};
+pub use legs::{Legs, LegsWhy};
+pub use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
+pub use smoke::PincerEnd;
+pub use stats::{BurstStats, EmptyReloads, GrenadeStats, OutrangedStats, StrafeStats, ThroughStats, hit_marks};
+pub use tables::{BurstPause, BurstRow, HUMAN_SMOKE_HOLD_MS, HeldGroups, HeldPoint, HoldDraw, HumanBursts, WaitRow};
+#[cfg(test)]
+pub use aim::sights_up_counts;
+#[cfg(test)]
+pub use stats::burst_rays;
 
 /// A weapon's kind as the matchup (play 11) reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

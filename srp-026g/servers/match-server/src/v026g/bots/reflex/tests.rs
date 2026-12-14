@@ -69,6 +69,27 @@ fn the_aim_in_counts_from_the_clients_gate_with_the_switch() {
 }
 
 use super::*;
+use survarium::v026g::weapons::Optic;
+use super::super::arc;
+use super::super::geom::{step_along, yaw_to};
+use super::super::guns::{AutoClass, Gun, GunAt, GunWorld};
+use super::super::kin::{wrap, yaw_of};
+use super::super::know::Source;
+use super::super::plays::heal::Wish as HealWish;
+use super::super::recoil::hold_of;
+use super::super::tuning::{CombatTuning, SenseTuning};
+use super::super::view::{SoundKind, still_eye};
+use super::aim::SIGHTS_CHEST_M;
+use super::cover::{Sought, another_angle, hide_wait_range};
+use super::grenade::{PlaceSource, Throw, grenade_roll_cooldown_ms};
+use super::grenade_arc::{
+    ArcPick, Refuse, away_arc, grenade_fuse_ms, mate_in_blast, pick_place, pick_place_noting, planned_thrower,
+    reachable_away_yaw_rad, throw_view, throw_view_of, weigh_place, weigh_throw, weigh_view,
+};
+use super::matchup::{HitBy, LatestHit, OUTRANGED_MEMORY_MS, OutrangedFact, outranged_fact, preferred_band};
+use super::smoke::{SmokePhase, SmokeThrowing};
+use super::stats::GRENADE_SOURCES;
+use super::target::Threat;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::tuning::FireTuning;
 use std::sync::Arc;

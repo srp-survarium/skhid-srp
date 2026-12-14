@@ -1,21 +1,34 @@
+//! The reflex's part of a smoke: the throw's steps, and the holds it stands at (for a cloud, at a pincer's stage).
+
+use mapdata::Vec3;
+
+use super::super::arc;
+use super::super::know::Memory;
+use super::super::tuning::CombatTuning;
+use super::super::view::{MatchView, Place, PlaceView};
+use super::{Override, Reflex};
+use super::aim::off_by;
+use super::grenade_arc::THROW_SETTLE_MPS;
+use super::legs::{Legs, LegsWhy};
+
 /// [smoke] A smoke being thrown with its quick-use key (`smoke::SmokePlan`): from the decision, the view turned to the
 /// plan's, the key held, let go, and the look kept until the grenade has left the hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct SmokeThrowing {
-    plan: super::smoke::SmokePlan,
+pub(super) struct SmokeThrowing {
+    pub(super) plan: super::super::smoke::SmokePlan,
     /// The quick-use key of the kit's smoke pocket at the decision (`live_grenades::Pockets::smoke_key`).
-    key: u32,
-    started: u32,
-    phase: SmokePhase,
+    pub(super) key: u32,
+    pub(super) started: u32,
+    pub(super) phase: SmokePhase,
     /// [A208] The hold after the launch, if any.
-    wait: Option<super::smoke::CloudWait>,
+    pub(super) wait: Option<super::super::smoke::CloudWait>,
 }
 
 /// [A208 `smoke.wait_for_cloud`] A hold for a cloud under way: since when (the press for its own smoke), its latest end,
 /// and its legs.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct CloudHolding {
-    wait: super::smoke::CloudWait,
+pub(super) struct CloudHolding {
+    pub(super) wait: super::super::smoke::CloudWait,
     since: u32,
     until: u32,
     legs: HoldLegs,
@@ -23,7 +36,7 @@ struct CloudHolding {
 
 /// [pincer] A hold at a pincer's stage: where it stands, what it looks at (the objective), since when, and its cap.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct PincerHolding {
+pub(super) struct PincerHolding {
     at: Vec3,
     look: Vec3,
     since: u32,
@@ -60,9 +73,9 @@ const HOLD_SAME_CROSSING_M: f32 = 3.0;
 /// [A208, the bench's] A thrown smoke's crossing, watched until the bot comes to it or this time passes.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct CrossingWatch {
-    for_use: super::smoke::SmokeUse,
-    line: super::smoke::SmokeLine,
+pub(super) struct CrossingWatch {
+    pub(super) for_use: super::super::smoke::SmokeUse,
+    line: super::super::smoke::SmokeLine,
     until: u32,
 }
 
@@ -75,7 +88,7 @@ const CROSSING_AT_M: f32 = 2.5;
 
 /// Where a smoke throw is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SmokePhase {
+pub(super) enum SmokePhase {
     /// The view turning to the plan's.
     Turning,
     /// The key down since this time.
@@ -84,6 +97,7 @@ enum SmokePhase {
     Released(u32),
 }
 
+impl Reflex {
     /// The smoke notes of the last ticks (a target lost to smoke, a spray begun and ended), for the bot's log.
     pub fn take_smoke_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.smoke.smoke_notes)
@@ -94,7 +108,7 @@ enum SmokePhase {
         self.smoke.smoke_notes.push(text);
     }
 
-    /// [smoke] The quick-use key that throws a smoke from the kit now ([`super::view::Tracker::smoke_key`]).
+    /// [smoke] The quick-use key that throws a smoke from the kit now ([`super::super::view::Tracker::smoke_key`]).
     pub fn set_smoke_key(&mut self, key: Option<u32>) {
         self.smoke.smoke_key = key;
     }
@@ -124,7 +138,7 @@ enum SmokePhase {
 
     /// [A208 `smoke.wait_for_cloud`] A hold for a mate's cloud from now (`smoke::WaitsFor::Mates`), if nothing has the
     /// legs: no throw, no hold, no target. Whether it was begun.
-    pub fn hold_for_cloud(&mut self, wait: super::smoke::CloudWait, me: &PlaceView, now: u32) -> bool {
+    pub fn hold_for_cloud(&mut self, wait: super::super::smoke::CloudWait, me: &PlaceView, now: u32) -> bool {
         if self.waits.cloud_hold.is_some() || self.smoke.smoke_throw.is_some() || self.grenades.throw.is_some() || self.engage.target.is_some() {
             return false;
         }
@@ -140,11 +154,11 @@ enum SmokePhase {
     }
 
     /// [A208] A hold begun, counted from `since`.
-    fn begin_hold(&mut self, wait: super::smoke::CloudWait, me: &PlaceView, since: u32) {
+    fn begin_hold(&mut self, wait: super::super::smoke::CloudWait, me: &PlaceView, since: u32) {
         let legs = if me.feet.distance_xz(wait.hold) <= HOLD_AT_M { HoldLegs::Standing(me.feet) } else { HoldLegs::Walking };
         self.waits.cloud_hold = Some(CloudHolding { wait, since, until: since.saturating_add(wait.cap_ms), legs });
         #[cfg(test)]
-        super::smoke::tally::wait(me.team, wait.waits_for, super::smoke::tally::Wait::Begun, 1);
+        super::super::smoke::tally::wait(me.team, wait.waits_for, super::super::smoke::tally::Wait::Begun, 1);
     }
 
     /// [pincer] A hold at a pincer's stage `at` from `now`, looking at `look`, for at most `cap_ms` (a hold under way is replaced).
@@ -174,7 +188,7 @@ enum SmokePhase {
     /// target, no reload or weapon switch. Whether it was begun.
     /// With `wait` (`smoke::CloudWait::of`, `smoke.wait_for_cloud`), after the launch it holds short of the plan's
     /// crossing until the cloud hides the line.
-    pub fn start_smoke(&mut self, plan: super::smoke::SmokePlan, now: u32, wait: Option<super::smoke::CloudWait>) -> bool {
+    pub fn start_smoke(&mut self, plan: super::super::smoke::SmokePlan, now: u32, wait: Option<super::super::smoke::CloudWait>) -> bool {
         if now < self.smoke.smoke_abort_until {
             return false;
         }
@@ -185,7 +199,7 @@ enum SmokePhase {
         // this bot (`outranged_by`): never drop a gun mid-close-range duel.
         let outranged_target = self.outrange.outranged_by.is_some_and(|o| Some(o.who) == self.engage.target);
         let fighting = self.engage.target.is_some()
-            && !(plan.for_use == super::smoke::SmokeUse::AntiSniper && outranged_target);
+            && !(plan.for_use == super::super::smoke::SmokeUse::AntiSniper && outranged_target);
         if fighting || now < self.gun.busy_until {
             if fighting {
                 log::debug!(
@@ -205,8 +219,8 @@ enum SmokePhase {
             wait,
         });
         match plan.for_use {
-            super::smoke::SmokeUse::CrossLane => self.smoke.lane_smokes += 1,
-            super::smoke::SmokeUse::AntiSniper => self.smoke.sniper_smokes += 1,
+            super::super::smoke::SmokeUse::CrossLane => self.smoke.lane_smokes += 1,
+            super::super::smoke::SmokeUse::AntiSniper => self.smoke.sniper_smokes += 1,
             _ => {}
         }
         true
@@ -228,15 +242,15 @@ enum SmokePhase {
     /// up to 3 bounded `Reach::aim` probes (`plan.at`, then ±1.5 m along `plan.line`) only if the
     /// planned arc now clips or bounces short after coasting. Rejects blocked arcs and near-thrower
     /// wall bounces (`smoke_landing_ok`).
-    fn reverify_smoke_aim(
+    pub(super) fn reverify_smoke_aim(
         mesh: &mapdata::RayTree,
         me: &PlaceView,
-        plan: &super::smoke::SmokePlan,
+        plan: &super::super::smoke::SmokePlan,
         hold_ms: u32,
-    ) -> Option<super::smoke::SmokeAim> {
-        let reach = super::smoke::Reach {
+    ) -> Option<super::super::smoke::SmokeAim> {
+        let reach = super::super::smoke::Reach {
             mesh,
-            grenade: *super::smoke::SmokeGrenade::of_game_data(),
+            grenade: *super::super::smoke::SmokeGrenade::of_game_data(),
             thrower: arc::Thrower {
                 feet: me.feet,
                 crouched: me.throw_crouched(),
@@ -244,12 +258,12 @@ enum SmokePhase {
             },
         };
         if let Some(aim) = reach.check_aim(plan.aim.yaw, plan.aim.pitch)
-            && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
+            && super::super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
         {
             return Some(aim);
         }
         if let Some(aim) = reach.aim(plan.at)
-            && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
+            && super::super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
         {
             return Some(aim);
         }
@@ -268,7 +282,7 @@ enum SmokePhase {
             let Some(aim) = reach.aim(floor) else {
                 continue;
             };
-            if super::smoke::smoke_landing_ok(me.feet, floor, aim.rest)
+            if super::super::smoke::smoke_landing_ok(me.feet, floor, aim.rest)
                 && aim.rest.distance_xz(plan.at) <= 4.0
             {
                 return Some(aim);
@@ -283,7 +297,7 @@ enum SmokePhase {
     /// `grenade_within_deg`, lets go, and keeps the look to the launch (`arc::launch_after_ms` of
     /// that hold) and `grenade_look_after_ms` more. Given up after `grenade_give_up_ms` without a
     /// press. `None`: no smoke throw this tick.
-    fn smoke_throwing(
+    pub(super) fn smoke_throwing(
         &mut self,
         me: &PlaceView,
         view: &MatchView,
@@ -302,7 +316,7 @@ enum SmokePhase {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: carrying", t.plan.for_use));
                 #[cfg(test)]
-                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning if self.hands_broken(now) => {
@@ -310,7 +324,7 @@ enum SmokePhase {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: hands broken", t.plan.for_use));
                 #[cfg(test)]
-                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning if self.hit_since(t.started) => {
@@ -318,13 +332,13 @@ enum SmokePhase {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: hit", t.plan.for_use));
                 #[cfg(test)]
-                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning
                 if {
                     let outranged_ok = |who: Place| {
-                        t.plan.for_use == super::smoke::SmokeUse::AntiSniper
+                        t.plan.for_use == super::super::smoke::SmokeUse::AntiSniper
                             && self.outrange.outranged_by.is_some_and(|o| o.who == who)
                     };
                     self.engage.target.is_some_and(|who| !outranged_ok(who))
@@ -338,7 +352,7 @@ enum SmokePhase {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: enemy spotted", t.plan.for_use));
                 #[cfg(test)]
-                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning
@@ -358,7 +372,7 @@ enum SmokePhase {
                             t.plan.for_use
                         ));
                         #[cfg(test)]
-                        super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                         return None;
                     };
                     t.plan.aim = aim;
@@ -370,7 +384,7 @@ enum SmokePhase {
                         self.smoke.smoke_throw = None;
                         self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: the view did not come round", t.plan.for_use));
                         #[cfg(test)]
-                        super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                         return None;
                     }
                 } else {
@@ -382,7 +396,7 @@ enum SmokePhase {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: the view did not come round", t.plan.for_use));
                 #[cfg(test)]
-                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                super::super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
             SmokePhase::Turning => {}
@@ -396,10 +410,10 @@ enum SmokePhase {
                 ));
                 #[cfg(test)]
                 {
-                    super::smoke::tally::thrown(me.team, t.plan.for_use, true);
-                    super::smoke::tally::threw(me.place, now);
+                    super::super::smoke::tally::thrown(me.team, t.plan.for_use, true);
+                    super::super::smoke::tally::threw(me.place, now);
                     if let Some(w) = self.smoke.crossing_watch.take() {
-                        super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
+                        super::super::smoke::tally::wait(me.team, super::super::smoke::WaitsFor::Own(w.for_use), super::super::smoke::tally::Wait::CrossedNever, 1);
                     }
                     self.smoke.crossing_watch =
                         Some(CrossingWatch { for_use: t.plan.for_use, line: t.plan.line, until: now + CROSSING_WATCH_MS });
@@ -436,8 +450,8 @@ enum SmokePhase {
     /// hold point, then standing there looking at the threat's eye, until the clouds hide the line, a target that is
     /// not the threat, a hit since the hold began, an enemy its own senses put within `close_m` lately, or the cap.
     /// `None`: no hold, or walking to it.
-    fn cloud_holding(&mut self, me: &PlaceView, view: &MatchView, memory: &Memory, now: u32, settle_s: f32) -> Option<Override> {
-        use super::smoke::HoldEnd;
+    pub(super) fn cloud_holding(&mut self, me: &PlaceView, view: &MatchView, memory: &Memory, now: u32, settle_s: f32) -> Option<Override> {
+        use super::super::smoke::HoldEnd;
         let mut h = self.waits.cloud_hold?;
         let w = h.wait;
         let hit = |at: Option<u32>| at.is_some_and(|at| at >= h.since);
@@ -446,7 +460,7 @@ enum SmokePhase {
                 track.own.is_some_and(|(at, time)| now.saturating_sub(time) <= w.close_sensed_ms && at.distance_xz(me.feet) <= w.close_m)
             })
         };
-        let end = if view.smoke.toxic_at(me.feet, super::smoke::MatchMs(now)).is_some() {
+        let end = if view.smoke.toxic_at(me.feet, super::super::smoke::MatchMs(now)).is_some() {
             Some(HoldEnd::Toxic)
         } else if w.hidden(&view.smoke, now) {
             Some(HoldEnd::Hidden)
@@ -468,7 +482,7 @@ enum SmokePhase {
             self.smoke.smoke_notes.push(format!("walks on after holding for the cloud ({:?}): {why:?}", w.waits_for));
             #[cfg(test)]
             {
-                use super::smoke::tally::{self, Wait};
+                use super::super::smoke::tally::{self, Wait};
                 tally::wait(me.team, w.waits_for, Wait::ended(why), 1);
                 tally::wait(me.team, w.waits_for, Wait::HeldMs, u64::from(now.saturating_sub(h.since)));
             }
@@ -495,7 +509,7 @@ enum SmokePhase {
 
     /// [pincer] A hold at a stage: standing there looking at the objective until the drive lets it go, or at once on a hit since the
     /// hold began, a target (a fight), an enemy its own senses noticed since it began, or the cap. `None`: no hold.
-    fn pincer_holding(&mut self, me: &PlaceView, memory: &Memory, now: u32, settle_s: f32) -> Option<Override> {
+    pub(super) fn pincer_holding(&mut self, me: &PlaceView, memory: &Memory, now: u32, settle_s: f32) -> Option<Override> {
         let h = self.waits.pincer_hold?;
         let hit = |at: Option<u32>| at.is_some_and(|at| at >= h.since);
         let end = if hit(self.hits.hit_at) || hit(self.hits.bullet_hit_at) {
@@ -526,17 +540,17 @@ enum SmokePhase {
     /// [A208, the bench's] The last thrown smoke's crossing: reached (within [`CROSSING_AT_M`]) with its line hidden from
     /// the client's eyes (`smoke::Forming::Client`, the default thinness) or open, or not reached in time.
     #[cfg(test)]
-    fn watch_crossing(&mut self, me: &PlaceView, view: &MatchView, now: u32) {
-        use super::smoke::tally::Wait;
+    pub(super) fn watch_crossing(&mut self, me: &PlaceView, view: &MatchView, now: u32) {
+        use super::super::smoke::tally::Wait;
         let Some(w) = self.smoke.crossing_watch else {
             return;
         };
         let what = if me.feet.distance_xz(w.line.crossing) <= CROSSING_AT_M {
-            let veil = super::smoke::Veil::Smoke {
+            let veil = super::super::smoke::Veil::Smoke {
                 clouds: view.smoke.all(),
-                at: super::smoke::MatchMs(now),
-                thin_m: super::tuning::SmokeTuning::default().thin_m.get(),
-                forming: super::smoke::Forming::Client,
+                at: super::super::smoke::MatchMs(now),
+                thin_m: super::super::tuning::SmokeTuning::default().thin_m.get(),
+                forming: super::super::smoke::Forming::Client,
             };
             if veil.hides(w.line.eye, w.line.target) { Wait::CrossedHidden } else { Wait::CrossedOpen }
         } else if now >= w.until {
@@ -545,5 +559,6 @@ enum SmokePhase {
             return;
         };
         self.smoke.crossing_watch = None;
-        super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), what, 1);
+        super::super::smoke::tally::wait(me.team, super::super::smoke::WaitsFor::Own(w.for_use), what, 1);
     }
+}

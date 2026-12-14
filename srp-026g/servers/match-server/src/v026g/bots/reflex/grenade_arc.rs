@@ -1,14 +1,24 @@
+//! Where a grenade comes down: the throw's view traced on the map, weighed by the blast of the thrower and his teammates, and the
+//! search for one that lands at the place.
+
+use mapdata::Vec3;
+
+use super::super::arc;
+use super::super::kin::forward;
+use super::super::tuning::CombatTuning;
+use super::super::view::{MatchView, Place, PlaceView};
+
 /// [play 20] The bots' grenade's fuse (`loadouts::BOT_GRENADE`'s
 /// `ttl_ms`, from the throw to the blast), ms; none without its config,
 /// and then no throw.
-fn grenade_fuse_ms() -> Option<u32> {
+pub(super) fn grenade_fuse_ms() -> Option<u32> {
     survarium::v026g::weapons::grenade_named(survarium::v026g::loadouts::BOT_GRENADE.name)
         .map(|g| g.ttl_ms)
 }
 
 /// [play 20] A teammate of `me` within `grenade_friend_m` of `at`, now or
 /// on his way there: along his velocity for `grenade_lead_s`.
-fn friend_in_blast(me: &PlaceView, view: &MatchView, at: Vec3, c: &CombatTuning) -> Option<Place> {
+pub(super) fn friend_in_blast(me: &PlaceView, view: &MatchView, at: Vec3, c: &CombatTuning) -> Option<Place> {
     view.team(me.team)
         .filter(|p| p.place != me.place)
         .find(|p| {
@@ -32,14 +42,14 @@ fn nearest_xz(a: Vec3, b: Vec3, at: Vec3) -> f32 {
 
 /// Bounded lateral step-out out of cover before pulling the grenade pin.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct ThrowStep {
-    at: Vec3,
-    deadline: u32,
+pub(super) struct ThrowStep {
+    pub(super) at: Vec3,
+    pub(super) deadline: u32,
 }
 
 /// [play 20] Why a throw is not made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Refuse {
+pub(super) enum Refuse {
     /// No pitch lands it at the place.
     Reach,
     /// The arc meets no ground before the blast.
@@ -59,7 +69,7 @@ enum Refuse {
 
 impl Refuse {
     /// The note's reason ("holds a grenade back at (x, y, z): <reason>").
-    fn why(self) -> String {
+    pub(super) fn why(self) -> String {
         match self {
             Self::Reach => "out of reach".to_owned(),
             Self::Nowhere => "lands nowhere before the blast".to_owned(),
@@ -72,7 +82,7 @@ impl Refuse {
     }
 
     /// The reason's place in [`GrenadeStats::refused`].
-    fn index(self) -> usize {
+    pub(super) fn index(self) -> usize {
         match self {
             Self::Thrower => 0,
             Self::Wall => 1,
@@ -89,7 +99,7 @@ impl Refuse {
 /// another yaw (an offset of the view from the bearing to the place) with a
 /// pitch: what the search found.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum ArcPick {
+pub(super) enum ArcPick {
     Flat,
     Pitch { pitch: f32 },
     Yawed { dyaw: f32, pitch: f32 },
@@ -100,7 +110,7 @@ enum ArcPick {
 
 impl ArcPick {
     /// The yaw offset of the view from the bearing to the place.
-    fn dyaw(self) -> f32 {
+    pub(super) fn dyaw(self) -> f32 {
         match self {
             Self::Flat | Self::Pitch { .. } => 0.0,
             Self::Yawed { dyaw, .. } | Self::Away { dyaw, .. } => dyaw,
@@ -109,7 +119,7 @@ impl ArcPick {
 
     /// The kind's place in [`GrenadeStats::passed`]: 0 the flat arc, 1 another
     /// pitch at the yaw of the place, 2 another yaw (an arc away from the place too).
-    fn kind(self) -> usize {
+    pub(super) fn kind(self) -> usize {
         match self {
             Self::Flat => 0,
             Self::Pitch { .. } => 1,
@@ -120,12 +130,12 @@ impl ArcPick {
 
 /// [play 20] `me` as the thrower of a throw it plans: its feet and stance now, its grenade leaving the hand after the
 /// throw's own hold, drawn at its roll (`grenade_hold`, [`arc::launch_after_ms`]).
-fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
+pub(super) fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
     arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
 }
 
 /// Real frag tap reach from `me` over `target_y`, at least `c.grenade_m.1`.
-fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
+pub(super) fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
     let thrower =
         arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(0) };
     thrower
@@ -137,18 +147,18 @@ fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
 /// [play 20] The yaw and pitch of the view that throws at `at`: the yaw whose line from the release point meets the
 /// place, and the pitch whose flight from there comes down at it ([`arc::Thrower::pitch_for`], the flat arc), none when
 /// no pitch does.
-fn throw_view(me: &PlaceView, at: Vec3, _c: &CombatTuning, hold_ms: u32) -> Option<(f32, f32)> {
+pub(super) fn throw_view(me: &PlaceView, at: Vec3, _c: &CombatTuning, hold_ms: u32) -> Option<(f32, f32)> {
     planned_thrower(me, hold_ms).pitch_for(arc::Grenade::bots(), at)
 }
 
 /// The yaw of a throw over `at` from `me`'s release point ([`arc::Thrower::aim`]).
-fn bearing_to(me: &PlaceView, at: Vec3, hold_ms: u32) -> f32 {
+pub(super) fn bearing_to(me: &PlaceView, at: Vec3, hold_ms: u32) -> f32 {
     planned_thrower(me, hold_ms).aim(at).0
 }
 
 /// [G2] The view of `pick` at `at`: the flat arc's ([`throw_view`]), or the
 /// search's pitch with its yaw offset from the bearing to the place.
-fn throw_view_of(
+pub(super) fn throw_view_of(
     me: &PlaceView,
     at: Vec3,
     c: &CombatTuning,
@@ -163,14 +173,14 @@ fn throw_view_of(
 }
 
 /// [play 20] The point `d` metres out along the view (`yaw`, `pitch`) from `eye`: the look the driver turns to.
-fn throw_point(eye: Vec3, yaw: f32, pitch: f32, d: f32) -> Vec3 {
+pub(super) fn throw_point(eye: Vec3, yaw: f32, pitch: f32, d: f32) -> Vec3 {
     let [x, z] = forward(yaw);
     Vec3::new(eye.x + x * d, eye.y + pitch.tan() * d, eye.z + z * d)
 }
 
 /// [play 20] `f` with the ground a grenade meets: the bullet mesh; a level
 /// plane at `level` for a reflex never told a map.
-fn over_ground<R>(
+pub(super) fn over_ground<R>(
     tree: Option<&mapdata::RayTree>,
     level: f32,
     f: impl FnOnce(&dyn arc::Ground) -> R,
@@ -186,7 +196,7 @@ fn over_ground<R>(
 /// `grenade_recheck` off), his feet within `grenade_friend_m` of the
 /// landing zone of its usual spread. With the nearest his feet come to the
 /// zone, metres.
-fn mate_in_blast(
+pub(super) fn mate_in_blast(
     me: &PlaceView,
     view: &MatchView,
     landing: &arc::Landing,
@@ -215,7 +225,7 @@ fn mate_in_blast(
 /// `mates`, with no teammate in the blast. Without
 /// `grenade_trace`, only the teammate near the place.
 #[allow(clippy::too_many_arguments)]
-fn weigh_throw(
+pub(super) fn weigh_throw(
     me: &PlaceView,
     view: &MatchView,
     at: Vec3,
@@ -231,12 +241,12 @@ fn weigh_throw(
 
 /// Maximum horizontal coasting speed before pulling the pin on a smoke or frag throw, m/s.
 /// Waiting for movement blend to settle prevents releasing while sliding past a doorframe or corner.
-const THROW_SETTLE_MPS: f32 = 0.5;
+pub(super) const THROW_SETTLE_MPS: f32 = 0.5;
 
 /// [play 20] The checks of [`weigh_throw`] for the view `(yaw, pitch)` of a
 /// throw at `at`, the first contact to be within `off_m` of the place (none: anywhere, [`ArcPick::Away`]).
 #[allow(clippy::too_many_arguments)]
-fn weigh_view(
+pub(super) fn weigh_view(
     me: &PlaceView,
     view: &MatchView,
     at: Vec3,
@@ -441,8 +451,8 @@ fn search_arc(
 /// Conservative yaw angle a bot of `skill` can complete turning through in `remaining_ms`
 /// before grenade launch (accounting for one tick of input latency, motor turn acceleration,
 /// skill turn-speed cap, and ease-out settling), radians.
-fn reachable_away_yaw_rad(remaining_ms: u32, skill: f32) -> f32 {
-    let feel = super::motor::Feel::default();
+pub(super) fn reachable_away_yaw_rad(remaining_ms: u32, skill: f32) -> f32 {
+    let feel = super::super::motor::Feel::default();
     let cap = feel.max_turn_speed
         + skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0);
     let accel = feel.max_turn_accel.max(1.0);
@@ -466,7 +476,7 @@ fn reachable_away_yaw_rad(remaining_ms: u32, skill: f32) -> f32 {
 /// indoor redirects under 2.5-3.0 m ceilings from bouncing back), whose landing passes [`weigh_view`] with no place (the
 /// thrower out of his own blast, no steep wall near him, no teammate in it).
 #[allow(clippy::too_many_arguments)]
-fn away_arc(
+pub(super) fn away_arc(
     me: &PlaceView,
     view: &MatchView,
     at: Vec3,
@@ -479,10 +489,10 @@ fn away_arc(
     const DYAWS_DEG: [f32; 10] = [0.0, 20.0, -20.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0];
     const PITCHES_DEG: [f32; 4] = [35.0, 20.0, 10.0, 0.0];
     let bearing = bearing_to(me, at, hold_ms);
-    let current_dyaw = super::kin::wrap(me.yaw - bearing - error.0);
+    let current_dyaw = super::super::kin::wrap(me.yaw - bearing - error.0);
     let candidates = std::iter::once(current_dyaw)
         .chain(DYAWS_DEG.iter().map(|d| d.to_radians()))
-        .filter(|&dyaw| super::kin::wrap(bearing + dyaw + error.0 - me.yaw).abs() <= max_yaw_rad + 1e-4);
+        .filter(|&dyaw| super::super::kin::wrap(bearing + dyaw + error.0 - me.yaw).abs() <= max_yaw_rad + 1e-4);
     for dyaw in candidates {
         for &pitch_deg in &PITCHES_DEG {
             let pitch = pitch_deg.to_radians();
@@ -498,7 +508,7 @@ fn away_arc(
 /// with `grenade_search` the others ([`search_arc`]) where the flat arc is
 /// refused for what is in the way (not for a teammate, nor a place out of
 /// reach), else why it was refused.
-fn weigh_place(
+pub(super) fn weigh_place(
     me: &PlaceView,
     view: &MatchView,
     at: Vec3,
@@ -522,7 +532,7 @@ fn weigh_place(
 /// refused. One ground for all the places: the mesh; for a reflex never told
 /// a map, a level plane at the nearest place's height.
 #[cfg(test)]
-fn pick_place(
+pub(super) fn pick_place(
     me: &PlaceView,
     view: &MatchView,
     places: &[Vec3],
@@ -537,7 +547,7 @@ fn pick_place(
 /// [`pick_place`], with the arc, telling `weighed` each place it weighs (its
 /// index in `places`) and the verdict, for the bench's counts.
 #[allow(clippy::too_many_arguments)]
-fn pick_place_noting(
+pub(super) fn pick_place_noting(
     me: &PlaceView,
     view: &MatchView,
     places: &[Vec3],

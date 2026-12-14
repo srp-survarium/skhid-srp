@@ -1,14 +1,28 @@
 //! [`super::Reflex`]'s state, by what it is about: each struct is one field of `Reflex`.
 
-#[cfg(test)]
-use super::CrossingWatch;
-use super::{
-    Arms, BurstStats, Cadence, Camp, CloudHolding, CombatTempo, Cover, EmptyReloads, FireAim, FiredBurst,
-    Gates, GrenadeStats, GunReads, Hands, HealNote, HealWish, HeldFragShare, HitBy, Kept, Known, Lapse, LatestHit,
-    LoopEnd, ModCounts, OpenBurst, OutrangedBy, OutrangedStats, PincerEnd, PincerHolding, Place, Push, Recoil,
-    ReloadCover, ReloadCoverStats, ReloadNote, SightsUp, SightsYield, SmokeThrowing, StrafeStats, Threat, ThroughStats,
-    Throw, Vec3, WorthStats,
+use mapdata::Vec3;
+
+use super::super::guns::{Arms, GunReads, Hands, Kept, LoopEnd, ModCounts};
+use super::super::plays::heal::Wish as HealWish;
+use super::super::recoil::{Cadence, Recoil};
+use super::super::view::Place;
+use super::super::worth::{Known, WorthStats};
+use super::CombatTempo;
+use super::aim::{FireAim, Lapse, SightsUp, SightsYield};
+use super::cover::{Cover, HealNote, ReloadCover};
+use super::gates::Gates;
+use super::grenade::{HeldFragShare, Throw};
+use super::gun::ReloadNote;
+use super::legs::Push;
+use super::matchup::{HitBy, LatestHit, OutrangedBy};
+use super::smoke::{CloudHolding, PincerEnd, PincerHolding, SmokeThrowing};
+use super::stats::{
+    BurstStats, EmptyReloads, FiredBurst, GrenadeStats, OpenBurst, OutrangedStats, ReloadCoverStats, StrafeStats,
+    ThroughStats,
 };
+use super::target::{Camp, Threat};
+#[cfg(test)]
+use super::smoke::CrossingWatch;
 
 /// Whom it fights: the target, when it took or lost him, when an enemy was last seen. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]

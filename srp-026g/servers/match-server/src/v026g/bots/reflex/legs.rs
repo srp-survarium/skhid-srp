@@ -1,3 +1,15 @@
+//! When the reflex takes the legs to go at an enemy or step aside: the punish of a reload, the push on a hurt one, the side steps.
+
+use mapdata::Vec3;
+
+use crate::v026g::drive::key;
+use super::super::know::{Memory, Source};
+use super::super::rng::Rng;
+use super::super::tuning::CombatTuning;
+use super::super::view::{Place, PlaceView, SoundKind};
+use super::{Reflex, Situation};
+use super::cover::Cover;
+
 /// Paired urgency finish pressure bounds (when global `worth.push_m` is `0.0`).
 const PAIRED_FINISH_BEHIND_LATE: f32 = 0.4;
 const PAIRED_FINISH_MATE_M: f32 = 20.0;
@@ -42,7 +54,7 @@ pub enum LegsWhy {
 }
 
 /// [`CombatTuning::gate_from_client`] A jump key held this long is one press (the drive holds a jump `JUMP_HOLD_MS`).
-const JUMP_PRESS_MS: u32 = 500;
+pub(super) const JUMP_PRESS_MS: u32 = 500;
 
 /// The legs as the reflex wants them this tick, instead of the play's go,
 /// pace and stance.
@@ -57,20 +69,21 @@ pub struct Legs {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Push {
-    toward: Vec3,
-    from: u32,
-    until: u32,
-    run: bool,
-    why: LegsWhy,
+pub(super) struct Push {
+    pub(super) toward: Vec3,
+    pub(super) from: u32,
+    pub(super) until: u32,
+    pub(super) run: bool,
+    pub(super) why: LegsWhy,
 }
 
-fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
+pub(super) fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     let (dx, dz) = (to.x - from.x, to.z - from.z);
     let d = dx.hypot(dz).max(1e-3);
     Vec3::new(from.x + dx / d * m, from.y, from.z + dz / d * m)
 }
 
+impl Reflex {
     /// [measure] Whether the legs are in the push after a grenade at `now`.
     pub fn after_grenade(&self, now: u32) -> bool {
         self.maneuver.push
@@ -89,7 +102,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     /// Play 5 + fair audio/visual vulnerability rush (`SoundKind::Reload | Switch | PinPull | Use` and
     /// `TeamKnowledge::vulnerable` cues): at a vulnerable enemy within fair audible/visual range,
     /// sprinting beyond `8 m` and never into a `kills >= 2` `HeldLine`.
-    fn punish(
+    pub(super) fn punish(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -98,7 +111,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
         c: &CombatTuning,
         rng: &mut Rng,
     ) {
-        use super::know::{VULN_HEARD_MAX_M, VULN_SEEN_MAX_M, VulnerableKind};
+        use super::super::know::{VULN_HEARD_MAX_M, VULN_SEEN_MAX_M, VulnerableKind};
         const PUNISH_HEALTH_MIN: f32 = 0.45;
         const PUNISH_HELD_NEAR_M: f32 = 8.0;
         const PUNISH_HELD_KILLS: usize = 2;
@@ -162,7 +175,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
             let Some(track) = memory.tracks().iter().find(|t| t.who == sound.from) else {
                 continue;
             };
-            if !track.source.own() || now.saturating_sub(track.time) > super::worth::SENSED_WITHIN_MS {
+            if !track.source.own() || now.saturating_sub(track.time) > super::super::worth::SENSED_WITHIN_MS {
                 continue;
             }
             let d = sound.at.distance_xz(me.feet);
@@ -171,7 +184,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
             let seen = memory.seen(sound.from, now, view.clock).is_some() && d <= seen_limit;
             let heard_cull = match sound.kind {
                 SoundKind::Use => c.punish_heard_m.min(VULN_HEARD_MAX_M),
-                _ => c.punish_heard_m.min(super::sense::RELOAD_CULL_M),
+                _ => c.punish_heard_m.min(super::super::sense::RELOAD_CULL_M),
             };
             let heard = track.source == Source::Heard
                 && track.time + 300 >= sound.time
@@ -180,7 +193,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
             if !in_duel && push_at.distance_xz(me.feet) > VULN_SEEN_MAX_M {
                 continue;
             }
-            if (!in_duel || d > super::sense::RELOAD_CULL_M) && dangerous_held(sound.from, push_at) {
+            if (!in_duel || d > super::super::sense::RELOAD_CULL_M) && dangerous_held(sound.from, push_at) {
                 continue;
             }
             let chance_ok = if in_duel {
@@ -213,7 +226,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
             && let Some(track) = memory.tracks().iter().find(|t| {
                 t.who == cue.who
                     && t.source.own()
-                    && now.saturating_sub(t.time) <= super::worth::SENSED_WITHIN_MS
+                    && now.saturating_sub(t.time) <= super::super::worth::SENSED_WITHIN_MS
             })
         {
             let push_at = track.own.map_or(track.at, |(at, _)| at);
@@ -236,14 +249,14 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     /// R2: a hurt enemy this bot fired at has broken sight within `push_m`: it goes on his last place
     /// while his pain cannot have mended (`push_ms` from the hit, the pain refills from 8 s), one bot
     /// of the team or two (`push_bots`, the team's claim), the others hold their angles. By what the team
-    /// saw land ([`super::worth::Wounds`]), never the enemy's pools. Not a carrier, not a bot that sees
+    /// saw land ([`super::super::worth::Wounds`]), never the enemy's pools. Not a carrier, not a bot that sees
     /// an enemy, not one hiding or already pushing; a seen enemy ends it (the fight is the reflex's).
     ///
     /// When global `worth.push_m <= 0.0`, paired urgency finish pressure still allows a bounded finish
     /// (`18 m`, `4_000 ms`) when `behind_late >= 0.4` or `in_push_commit`, a living teammate is within
     /// `20 m`, the team can respawn, the target is wounded (`health <= 0.55` via fair `Wounds`), and
     /// the target is not inside a proven `HeldLine` (`kills >= 2`).
-    fn finish(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning) {
+    pub(super) fn finish(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning) {
         let w = &c.worth;
         // The push is the legs' state ([`LegsWhy::Finish`]): it ends with its time, or with a target.
         if let Some((victim, until)) = self.pushing()
@@ -298,11 +311,11 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
         let Some(track) = memory.tracks().iter().find(|t| {
             t.who == victim
                 && t.source.own()
-                && now.saturating_sub(t.time) <= super::worth::SENSED_WITHIN_MS
+                && now.saturating_sub(t.time) <= super::super::worth::SENSED_WITHIN_MS
         }) else {
             return;
         };
-        super::fairness::read(me.team, super::fairness::Site::Push, track, now);
+        super::super::fairness::read(me.team, super::super::fairness::Site::Push, track, now);
         let at = track.own.map_or(track.at, |(at, _)| at);
         if at.distance_xz(me.feet) > push_m {
             return;
@@ -338,7 +351,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     }
 
     /// A run of the side step the other way than the last.
-    fn step_aside(&mut self, now: u32, c: &CombatTuning, rng: &mut Rng) {
+    pub(super) fn step_aside(&mut self, now: u32, c: &CombatTuning, rng: &mut Rng) {
         let next = match self.footwork.strafe_last {
             key::LEFT => key::RIGHT,
             key::RIGHT => key::LEFT,
@@ -353,7 +366,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
 
     /// The side step this tick while it stands to aim: runs one way then
     /// the other, now and then a still moment between.
-    fn side_step(&mut self, now: u32, c: &CombatTuning, rng: &mut Rng) -> u32 {
+    pub(super) fn side_step(&mut self, now: u32, c: &CombatTuning, rng: &mut Rng) -> u32 {
         if now >= self.footwork.strafe_until {
             if self.footwork.strafe != 0 && rng.unit() < c.strafe_still_chance {
                 self.footwork.strafe = 0;
@@ -367,7 +380,7 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     }
 
     /// The legs the reflex takes this tick, if any.
-    fn legs(&mut self, me_feet: Vec3, now: u32) -> Option<Legs> {
+    pub(super) fn legs(&mut self, me_feet: Vec3, now: u32) -> Option<Legs> {
         if self.maneuver.push.is_some_and(|p| now >= p.until) {
             self.maneuver.push = None;
         }
@@ -410,3 +423,4 @@ fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
             why: LegsWhy::Range,
         })
     }
+}

@@ -1,3 +1,12 @@
+//! What the recorded matches gave the reflex: how long players hold a grenade key, how long they fire and pause by distance
+//! (`HumanBursts`), as tables to draw from.
+
+use serde::{Deserialize, Serialize};
+
+use super::super::guns::AutoClass;
+use super::super::rng::Rng;
+use super::super::signals::mix;
+
 /// [hold] The live humans' frag-key holds, ms, as `(share, hold)` knots of their distribution: the frag throws of the
 /// live recordings (PvB and PvP, matches of 6+ players) whose press and release the relayed keys hold, 5,959 throws
 /// (`docs/notes/thrown_and_placed.md`, Counted; the s7-thrown tables): 86 % are taps of at most 400 ms (the launch at the

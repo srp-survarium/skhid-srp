@@ -1,33 +1,56 @@
+//! The fragmentation grenades (play 20): the roll, the throw and its steps, the places kept and given up.
+
+use mapdata::Vec3;
+
+use crate::v026g::drive::key;
+use super::super::arc;
+use super::super::know::{Memory, Source};
+use super::super::rng::Rng;
+use super::super::signals::mix;
+use super::super::tuning::{AimTuning, CombatTuning};
+use super::super::view::{MatchView, PlaceView};
+use super::{Override, Reflex, Situation};
+use super::aim::off_by;
+use super::gates::gate;
+use super::grenade_arc::{
+    ArcPick, Refuse, ThrowStep, away_arc, bearing_to, frag_max_reach, friend_in_blast, grenade_fuse_ms, over_ground,
+    pick_place_noting, planned_thrower, reachable_away_yaw_rad, throw_point, throw_view_of, weigh_place, weigh_throw,
+    weigh_view,
+};
+use super::legs::{Legs, LegsWhy, Push};
+use super::smoke::SmokePhase;
+use super::stats::REST_APART_M;
+
 /// A grenade being thrown (play 20).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Throw {
-    at: Vec3,
-    started: u32,
-    hold_ms: u32,
-    pressed: Option<u32>,
+pub(super) struct Throw {
+    pub(super) at: Vec3,
+    pub(super) started: u32,
+    pub(super) hold_ms: u32,
+    pub(super) pressed: Option<u32>,
     /// The aim's error, radians (yaw, pitch): drawn once, so the view that
     /// was weighed is the view held.
-    error: (f32, f32),
+    pub(super) error: (f32, f32),
     /// The key let go: the throw counted, the push set. The look is still
     /// held until the grenade has left the hand.
-    released: bool,
+    pub(super) released: bool,
     /// The pitch the view was last turned to for the place: held after the
     /// let-go when the thrower's own height has moved the place out of
     /// reach (the grenade leaves at the launch whatever the bot does).
-    pitch: Option<f32>,
+    pub(super) pitch: Option<f32>,
     /// The arc weighed and held: the flat one, or the search's.
-    pick: ArcPick,
+    pub(super) pick: ArcPick,
     /// Where its place came from.
-    source: PlaceSource,
+    pub(super) source: PlaceSource,
     /// [A170] The held spot (`threat::HeldLine::id`) a [`PlaceSource::Spot`] throw is at: the throw is given up when the team's
     /// picture drops it (`grenade_held_recheck`).
-    spot: Option<u32>,
+    pub(super) spot: Option<u32>,
     /// Whether `at` passed `tactics.fine_goal` when the throw started (gates `LegsWhy::AfterGrenade` push).
-    push_safe: bool,
+    pub(super) push_safe: bool,
     /// Stand-to-throw recovery: strip `key::CROUCH` before pressing and while throwing (`1.29 -> 1.73 m`).
-    stand: bool,
+    pub(super) stand: bool,
     /// Optional lateral step-out waypoint walked before pressing `key::GRENADE`.
-    step: Option<ThrowStep>,
+    pub(super) step: Option<ThrowStep>,
 }
 
 /// [G3] What the thrower's way out of his own blast is judged by: the
@@ -45,17 +68,17 @@ pub struct Retreat {
 /// [play 20] What a grenade roll looks at: the bot, its situation (the
 /// match view, the team's claims), its memory of the enemies, the time.
 #[derive(Clone, Copy)]
-struct RollView<'a, 'b> {
-    me: &'a PlaceView,
-    sit: &'a Situation<'b>,
-    memory: &'a Memory,
-    now: u32,
+pub(super) struct RollView<'a, 'b> {
+    pub(super) me: &'a PlaceView,
+    pub(super) sit: &'a Situation<'b>,
+    pub(super) memory: &'a Memory,
+    pub(super) now: u32,
 }
 
 /// [measure] Where a throw's place came from: an enemy seen holding an
 /// angle (`Reflex::held`) or one sensed staying at a spot (`Reflex::camps`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PlaceSource {
+pub(super) enum PlaceSource {
     Held,
     Camp,
     /// [G1] Where the bot's own senses last gave an enemy it saw (now out
@@ -70,7 +93,7 @@ enum PlaceSource {
 }
 
 impl PlaceSource {
-    fn index(self) -> usize {
+    pub(super) fn index(self) -> usize {
         match self {
             Self::Held => 0,
             Self::Camp => 1,
@@ -100,7 +123,7 @@ impl Default for HeldFragShare {
 /// Scales the grenade roll cooldown by `[0%, -25%]` across `skill` `0.60 -> 0.75`
 /// (`high_skill_readiness`), preserving bit-identical baseline pacing for `skill <= 0.60`.
 pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
-    let readiness = super::signals::high_skill_readiness(skill);
+    let readiness = super::super::signals::high_skill_readiness(skill);
     if readiness == 0.0 {
         base_ms
     } else {
@@ -108,6 +131,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     }
 }
 
+impl Reflex {
     /// [fix-team 5 T7] The held-spot frag's share at the bot's skill (`skill.tactics.frags`; 1 with the tactics off).
     pub fn set_held_frag_share(&mut self, share: f32) {
         self.grenades.held_frag_share = HeldFragShare(share.clamp(0.0, 1.0));
@@ -140,12 +164,12 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     }
 
     #[cfg(test)]
-    pub(super) fn throw_order(&self) -> Option<(Vec3, u32)> {
+    pub(in super::super) fn throw_order(&self) -> Option<(Vec3, u32)> {
         self.grenades.throw_order
     }
 
     #[cfg(test)]
-    pub(super) fn next_grenade_roll(&self) -> u32 {
+    pub(in super::super) fn next_grenade_roll(&self) -> u32 {
         self.grenades.next_grenade_roll
     }
 
@@ -191,7 +215,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     /// throw is weighed ([`weigh_throw`]) once the chance has said yes; one
     /// that fails is not made, and the next place is weighed
     /// ([`pick_place`]), up to `grenade_places` of them, nearest first.
-    fn grenade_roll(&mut self, look: RollView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
+    pub(super) fn grenade_roll(&mut self, look: RollView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
         if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
@@ -261,7 +285,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
                 team.orders.threat
                     .held
                     .iter()
-                    .any(|line| line.seen.is_some_and(|sensed| now.saturating_sub(sensed) <= super::threat::SENSED_MS))
+                    .any(|line| line.seen.is_some_and(|sensed| now.saturating_sub(sensed) <= super::super::threat::SENSED_MS))
             }) {
                 self.grenades.grenade_stats.held_busy[reason] += 1;
             }
@@ -604,7 +628,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     /// Play 20: the view is held for a grenade or smoke: from the key's press to the
     /// launch and `grenade_look_after_ms` more (the grenade leaves along the
     /// view then). The play's use of something waits for it
-    /// ([`super::drive::Gates::using`]).
+    /// ([`super::super::drive::Gates::using`]).
     pub fn view_held(&self) -> bool {
         self.grenades.throw.is_some_and(|throw| throw.pressed.is_some())
             || self
@@ -639,7 +663,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     /// [G2] The arc for `throw`'s place searched again from where the
     /// thrower stands now, when the chosen arc failed for what is in the way
     /// (`why`) and `grenade_repick` is on: the new arc, or none (counted).
-    fn repick(
+    pub(super) fn repick(
         &mut self,
         mesh: Option<&mapdata::RayTree>,
         throw: &Throw,
@@ -724,7 +748,7 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     /// more. `None`: the throw is over, given up or not made, and the tick
     /// goes on without it.
     #[allow(clippy::too_many_arguments)]
-    fn throwing(
+    pub(super) fn throwing(
         &mut self,
         mut throw: Throw,
         me: &PlaceView,
@@ -990,3 +1014,4 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
             ..Override::default()
         })
     }
+}

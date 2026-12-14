@@ -1,8 +1,31 @@
+//! Whom the reflex fights and where it looks: the pick of a target, the threats and sounds it turns to, the enemies it keeps watch
+//! on.
+
+use mapdata::Vec3;
+
+use crate::v026g::drive::key;
+use super::super::geom::{step_along, yaw_to};
+use super::super::guns::Handling;
+use super::super::kin::wrap;
+use super::super::know::{Memory, SeenTrack, Source, TeamKnowledge};
+use super::super::rng::Rng;
+use super::super::signals::mix;
+use super::super::tactics::Tactics;
+use super::super::tuning::{AimTuning, CombatTuning};
+use super::super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
+use super::super::worth::{Worth, WorthStats};
+use super::{Reflex, Situation};
+use super::cover::anti_preaim_duration_ms;
+use super::fire::presses_more;
+use super::gates::LOST_MS;
+use super::matchup::{HeldOff, HitBy, Sights, looks_off};
+use super::stats::hit_marks;
+
 /// An enemy sensed firing lately ([`Reflex::threats`]): who, where, the place's error, seen now.
 type Sensed = (Place, Vec3, f32, bool);
 
 /// The nearest Heard or Told track sensed within `fresh_ms` and within `max_m` of `feet`, with the time it was sensed.
-fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh_ms: u32, max_m: f32) -> Option<(Vec3, u32)> {
+pub(super) fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh_ms: u32, max_m: f32) -> Option<(Vec3, u32)> {
     memory
         .tracks()
         .iter()
@@ -14,28 +37,29 @@ fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh_ms: u32, m
 
 /// An enemy sensed staying at one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Camp {
+pub(super) struct Camp {
     who: Place,
-    at: Vec3,
-    since: u32,
-    last: u32,
+    pub(super) at: Vec3,
+    pub(super) since: u32,
+    pub(super) last: u32,
 }
 
 /// A threat to turn to: a hit's likely shooter, or a near shot heard from
 /// outside the view.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Threat {
+pub(super) struct Threat {
     /// Where it was sensed, and that place's error, metres.
-    at: Vec3,
-    error_m: f32,
-    until: u32,
+    pub(super) at: Vec3,
+    pub(super) error_m: f32,
+    pub(super) until: u32,
     /// Made by a hit (play 7 hides from it).
-    hit: bool,
+    pub(super) hit: bool,
     /// Only a direction (the HUD's hit marker): `at` is a point along it
     /// at `hit_look_m`, not where the shooter is.
-    bearing: Option<f32>,
+    pub(super) bearing: Option<f32>,
 }
 
+impl Reflex {
     pub fn target(&self) -> Option<Place> {
         self.engage.target
     }
@@ -46,7 +70,7 @@ struct Threat {
     }
 
     /// The target as seen: noticed ([`Memory::seen`]).
-    fn seen_target(
+    pub(super) fn seen_target(
         &self,
         memory: &Memory,
         target: Place,
@@ -57,7 +81,7 @@ struct Threat {
     }
 
     /// The target is no more (none seen): [measure] noted as lost at `now`.
-    fn lose_target(&mut self, now: u32) {
+    pub(super) fn lose_target(&mut self, now: u32) {
         self.footwork.anti_preaim_until = None;
         if let Some(who) = self.engage.target.take() {
             self.engage.lost = Some((who, now));
@@ -94,7 +118,7 @@ struct Threat {
 
     /// Maximum acquisition / firing ceiling for the currently held weapon:
     /// `bolt_range_m` for bolt-action rifles, `aim.range_m` otherwise.
-    fn target_ceiling_m(&self, aim: &AimTuning) -> f32 {
+    pub(super) fn target_ceiling_m(&self, aim: &AimTuning) -> f32 {
         let gun = self.held_gun();
         if gun.handling == Handling::Bolt {
             aim.combat.fire.bolt_range_m.max(aim.range_m)
@@ -105,7 +129,7 @@ struct Threat {
 
     /// Effective shootable range for the currently held weapon at `now`
     /// (widened to the ceiling for `hit_shot_ms` after a combat hit).
-    fn shoot_range_m(&self, now: u32, aim: &AimTuning) -> f32 {
+    pub(super) fn shoot_range_m(&self, now: u32, aim: &AimTuning) -> f32 {
         let ceiling_m = self.target_ceiling_m(aim);
         let c = &aim.combat;
         if self.hits.hit_at.is_some_and(|at| now < at + c.hit_shot_ms) {
@@ -125,7 +149,7 @@ struct Threat {
     /// view), but not over a nearer one who has the bot in his sights
     /// ([`Self::in_his_sights`]); or a sound to turn to.
     #[allow(clippy::too_many_arguments)]
-    fn choose(
+    pub(super) fn choose(
         &mut self,
         me: &PlaceView,
         view: Option<&MatchView>,
@@ -420,7 +444,7 @@ struct Threat {
     /// than its target. By its own senses only: a shot sound of an enemy
     /// it sees now, or whose place it heard (a heard track as new as the
     /// shot window).
-    fn threats(
+    pub(super) fn threats(
         &mut self,
         me: &PlaceView,
         view: &MatchView,
@@ -482,15 +506,15 @@ struct Threat {
                 .iter()
                 .filter(|s| {
                     !s.3 && d(s.1) <= c.threat_heard_m
-                        && !super::sense::in_view(me.feet, me.yaw, s.1, c.threat_off_deg * 2.0)
+                        && !super::super::sense::in_view(me.feet, me.yaw, s.1, c.threat_off_deg * 2.0)
                         && target_at.is_none_or(|at| d(s.1) < d(at))
                 })
                 .min_by(|a, b| d(a.1).total_cmp(&d(b.1)))
         };
         if let Some(&(_, at, error_m, _)) = pick {
             if hit {
-                self.hits.last_hit = Some(super::concede::Hit { shooter_at: at, from: me.feet, at: now });
-                super::concede::tally(me.team, super::concede::Tally::LoneHit);
+                self.hits.last_hit = Some(super::super::concede::Hit { shooter_at: at, from: me.feet, at: now });
+                super::super::concede::tally(me.team, super::super::concede::Tally::LoneHit);
             }
             self.looks.threat = Some(Threat {
                 at,
@@ -521,7 +545,7 @@ struct Threat {
                 t.source == Source::Heard
                     && t.time + c.threat_shot_ms >= now
                     && d(t.at) <= c.glance_heard_m
-                    && !super::sense::in_view(me.feet, me.yaw, t.at, c.threat_off_deg * 2.0)
+                    && !super::super::sense::in_view(me.feet, me.yaw, t.at, c.threat_off_deg * 2.0)
                     && target_at.is_none_or(|at| d(t.at) < d(at) * c.glance_heard_share)
             })
             .min_by(|a, b| d(a.at).total_cmp(&d(b.at)));
@@ -538,7 +562,7 @@ struct Threat {
     }
 
     /// No target: a glance at a teammate's "shot from there" callout along its direction, outside the view.
-    fn glances(
+    pub(super) fn glances(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -559,7 +583,7 @@ struct Threat {
         }
         let d = |at: Vec3| at.distance_xz(me.feet);
         let outside =
-            |at: Vec3| !super::sense::in_view(me.feet, me.yaw, at, c.threat_off_deg * 2.0);
+            |at: Vec3| !super::super::sense::in_view(me.feet, me.yaw, at, c.threat_off_deg * 2.0);
         // A teammate hit from a direction near by: along it, once.
         let weighed = self.looks.told_until;
         let shot_from = sit
@@ -602,7 +626,7 @@ struct Threat {
     }
 
     /// Play 21: the partner died at a spot lately: watch it.
-    fn trade_watch(&mut self, sit: &Situation, now: u32, c: &CombatTuning) {
+    pub(super) fn trade_watch(&mut self, sit: &Situation, now: u32, c: &CombatTuning) {
         if self.looks.trade.is_some_and(|(_, until)| now >= until) {
             self.looks.trade = None;
         }
@@ -620,7 +644,7 @@ struct Threat {
 
     /// What the senses showed of the enemies' habits: who holds an angle
     /// (seen crouched, aiming, still) and who stays at one place.
-    fn watch_enemies(&mut self, view: &MatchView, memory: &Memory, now: u32, c: &CombatTuning) {
+    pub(super) fn watch_enemies(&mut self, view: &MatchView, memory: &Memory, now: u32, c: &CombatTuning) {
         for track in memory.all_seen(now, view.clock) {
             let Some(body) = view.place(track.who()) else {
                 continue;
@@ -666,3 +690,4 @@ struct Threat {
             .find(|camp| camp.who == who && camp.last >= camp.since + camp_ms)
             .map(|camp| camp.at)
     }
+}
