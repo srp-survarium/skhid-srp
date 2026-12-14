@@ -1,3 +1,14 @@
+//! The match at one moment as the layers above read it ([`MatchView`]): its places, sounds, deaths, batteries and containers, and where a
+//! body's eye is ([`eye_height`]).
+
+use mapdata::Vec3;
+
+use crate::v026g::drive::key;
+use super::Place;
+use super::super::live_grenades::LiveGrenade;
+use super::super::objective::{Mode, ObjectiveMap};
+use super::super::smoke::Clouds;
+
 /// Where the game's bullet starts, over the feet, metres: the player's head
 /// matrix (`player+0x44C`, the Head locator of its animation), which
 /// `weapon_core::instant_fire` (0x2E23A0) copies as the bullet's transform
