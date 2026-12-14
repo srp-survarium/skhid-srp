@@ -5,11 +5,28 @@ The Keeper draw is the only source of Sponge (item 758, type 12). The map has
 See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
 once-per-place rule and late joins.
 
+## The passive
+
+While the Sponge is in the inventory (held or armed), the carrier's toxin
+pool (`infection`) heals 1/60 of itself a second: the whole pool in 60 s,
+half the antitoxin's rate (0.5 over its 15 s, 1/30 a second; the owner,
+2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it
+should be twice slower as antitoxin"). It heals from the hit on, with no
+delay, up to full, and stops when the carrier dies or the Sponge leaves the
+inventory. It is a regeneration modifier of the pool, linked as a Lifebone's
+(callback 0x312590): `data/passive` regen_add 1/60 (a second), timeout_mul 0,
+threshold_add 1.5; the pool's own rate, delay and limit are 0. Each carried
+Sponge adds its own. Until sponge@9 regen_add was 1000, which refilled the
+pool at the next tick.
+
+0.28d0 and retail (0.69d0) heal nothing there (regen_add 0). Retail's passive
+takes 20 % off radiation and explosive damage instead (`damage_mod` -0.2,
+`protecting_from_hit_types`), which 0.26g's Sponge does not read.
+
 ## Contact and the cloud
 
-The passive keeps the carrier's toxin level full. The item key uses the
-existing throw animation. The pull selects the thrower. Holding the item has
-no time limit. If the animation is interrupted before launch, the item returns
+The item key uses the existing throw animation. The pull selects the
+thrower. Holding the item has no time limit. If the animation is interrupted before launch, the item returns
 to its passive state. Removing it from the inventory during that animation
 lets it fall from the hand.
 
@@ -81,7 +98,9 @@ gets no credit. The HUD uses combat log icon 17.
 Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
 stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
-Only version 7 is in the manifest.
+`scripts/sponge/passive.py` makes sponge@9 from sponge@7 (the passive's
+rate), and `scripts/sponge/tiling.py` sponge@10 from sponge@9 (the cloud's
+tiled maps). Only version 10 is in the manifest.
 
 The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
 mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly
@@ -96,6 +115,81 @@ take their transparency from the colour of a DXT1 texture in the donor builds
 reads a texture's alpha, and a DXT1 texture has none, so each particle drew as
 a solid square. `impact.py` ships those textures as DXT5 with their colour as
 the alpha (`scripts/artefact-hunt/dxt.py`).
+
+### The cloud from inside (sponge@10)
+
+The owner, in the test of release 97: "from outside it looked fine, inside I
+am not so sure". The cloud is `particles/fx/artifacts/mochalka_explosion`,
+0.69d0's file (but its `MarginMultiplier`, 0 everywhere, which 0.26g's loader
+has not). Two of its emitters last the cloud's whole time:
+
+| Emitter | Material | Particles | Size | Fade by distance to the eye |
+|---|---|---|---|---|
+| `glow_sphere_small` (smoke) | `glow_spher_distortion` | 2 a second, 3.5 to 4 s, alpha to 0.45 | 8.1 to 11.2 m | whole from 6 m, gone at 2 m; gone past 100 m |
+| `dust_offset` (dust) | `dust_tiled2` | 12 a second, 3.5 to 4 s (about 45 alive), alpha 1 | 3.0 to 5.8 m | none near; gone past 20 m |
+
+Both spawn within 4 m of the axis, 1.6 m up. From outside the smoke is the
+cloud. From inside the smoke has faded away and the dust squares fill the
+view. 0.26g reads the four distances (`particle_action_distance_attenuation`,
+0x36FC60) as the later builds name them.
+
+Until sponge@10 the two materials drew their maps once across a particle:
+`make_pack.py` drops the fields 0.26g's forward effect did not read before exe
+patch 169, the tiling among them. The dust's map (`dust_tile`, 128 x 128)
+covered 3 to 5.8 m, a texel 2.3 to 4.5 cm wide where retail's is 0.6 to
+1.1 cm: a blur at arm's length. `tiling.py` gives both `use_uv_tiling` and
+retail's factors.
+
+Every build with the Sponge that could be read has the same cloud:
+
+| Build | Cloud's emitters | Dust map tiled | Smoke map tiled | Soft edges | Maps |
+|---|---|---|---|---|---|
+| 0.28d0 | the two above; their rate falls to 0 at 6 to 7 s (the cloud lasts 10) | 4 x 4 | 2 x 2 | on | `dust_tile` 128 x 128 DXT5, `smoke_tiled` 256 x 256 DXT1 |
+| 0.31a2, 0.32a4, 0.45a6 | as 0.69d0 (one file in the three) | 4 x 4 | 2 x 2 | on | the same pictures |
+| 0.46c2 | as 0.69d0 | 4 x 4 | 2 x 2 | on | the same pictures |
+| 0.69d0 | the two above, for 20 s | 4 x 4 | 2 x 2 | on | the same sizes; `smoke_tiled` brighter (mean 199 of 255 against 171) |
+| sponge@9 | 0.69d0's | 1 x 1 | 1 x 1 | on | 0.26g's `dust_tile` (0.31a2's bytes), 0.28d0's `smoke_tiled` |
+| sponge@10 | 0.69d0's | 4 x 4 | 2 x 2 | on | as sponge@9 |
+
+Sizes, rates, lifetimes, spawn volumes, the near and far fades, the facing
+(`Rectangle` for the smoke, `ToPath` for the dust) and every other value of
+the particle are equal from 0.31a2 to 0.69d0 (the earlier ones differ from
+0.69d0 in six unused `SubImg` counts). No build fades the dust near the eye
+or draws the cloud another way from inside, so the reference is 0.69d0 and
+the tiling is the one difference. 0.44a5 (its archive is no longer on disk)
+and 0.52ab (the archive has no setup program) were not read; 0.44a5 lies
+between 0.32a4 and 0.45a6, whose particle is one file. Not compared: the
+renderers themselves (how 0.69d0's programs fade a soft edge or sort the
+squares against 0.26g's); that would be exe work.
+
+A tiled material asks for other shader programs, and 0.26g stops a map's load
+with "binary data for shader ... not found!" when one is missing. The keys,
+as the game composes them: `effect_fstage_default_materials::compile`
+(0x1D8F40) run on each material of the pack in the original exe and in the
+patched one, `compile_begin`'s vertex input type (0x1CD0C1; type 8 sets
+CONFIG_USE_SUBUV), `fill_shader_configuration_macros` (0x3C9B80) run on the
+result, and the masks of players' `shaders/masks` (`modify_shader_configuration`
+0x3D9DC0 keeps only a mask's macros). `{V}` is the vertex input type.
+
+| Material | Configuration | `forward_base.ps` | `vertex_base_z_shifted.vs` |
+|---|---|---|---|
+| `dust_tiled2` | `00008080 00004002 00002000 40880000` | `______1________2_011__{V}________0_0__________1_0_1__100_0________0__` | `_________________0____{V}________0_0_________________1_0_____________` |
+| `glow_spher_distortion` | `00000080 00000002 00002000 00880000` | `______0________2_010__{V}________0_0__________0_0_1__100_0________0__` | the same |
+
+In `forward_base.ps`'s key: CONFIG_TNORMAL (the uv distortion), CONFIG_EMISSIVE
+2 (a map), CONFIG_USE_SUBUV 0, CONFIG_TTRANSPARENCY 1, CONFIG_REFLECTION (the
+angle attenuation), CONFIG_USE_UV_SCROLLING, CONFIG_USE_FUZZINESS 0,
+CONFIG_USE_SOFT_EDGES 1, CONFIG_USE_DISPLACEMENT 1 (the tiling), CONFIG_USE_OLTA
+0. The other four materials of the pack keep the keys they had.
+
+Players' `resources.db.base_96` (sha256 `db9073e7...c8a9`, `release/base.tsv`)
+holds all three keys for every vertex input type, 0 to 14: 45 programs, each
+byte for byte pack `forward-effects@1`'s file (`resources.db.patch_69`
+brought them; the stock db has none with CONFIG_USE_DISPLACEMENT 1).
+`release/patches.tsv` lists no patch over the base. Release 97's test patches
+add no program of either family, and their `shaders/masks` (new for
+`composition_v011w.ps`) has both families' masks as the base's. Nothing was
+compiled.
 
 The body uses the default material to avoid a grenade bounce.
 The twelve client localization tables supply all player-facing text.

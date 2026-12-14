@@ -103,6 +103,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Body armour, trousers | Experience received (36) | 1240 | +20 % | none: srp's pay | 127 `st_experience_modifier` |
 | Body armour, trousers of a faction | Reputation with it (37-40) | 1250, 1260, 1270, 1280 | +50 % | none: srp's pay | 128-131 `st_*_rep_modifier` |
 
+The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxygen_1, scavenger_oxygen_2) roll the backpacks' four kinds too, backpedal speed, explosion damage, back armour and ammo crate refill time (the owner, 2026-12-14: "oxygen tanks should allow roll more modifiers like other backpacks"): their `armor.tsv` masks take characters 48, 49, 52 and 54, and the four kinds' edit lists give their configs the keys at 0.
+
 - **The pay bonuses roll** (the owner, 2026-12-07: "let's make the + to silver modifier rollable on
   weapons"; experience "for equipment", body and legs, "it should just be 20% and that's it";
   "make equipment of a specific faction able to roll +50 % [reputation] for that faction", "like

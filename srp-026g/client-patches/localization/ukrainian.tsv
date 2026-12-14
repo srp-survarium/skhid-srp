@@ -293,7 +293,7 @@ st_artefact_rattle_description	Зменшує гучність кроків на
 st_artefact_rattle_name	Брязкальце
 st_artefact_search_failed	Артефакт не знайдено
 st_artefact_search_success	Ви дістали артефакт!
-st_artefact_sponge_description	Підтримує рівень токсинів на максимумі. При ударі лопається й утворює токсичну хмару на 15 с.
+st_artefact_sponge_description	Повільно відновлює рівень токсинів. При ударі лопається й утворює токсичну хмару на 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Взяти артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -3880,7 +3880,7 @@ st_special_offer	Спеціальна пропозиція
 st_speed_booster_description	Енергетичний напій з високим вмістом кофеїну і таурину. Стимулює центральну нервову систему і надає заряд бадьорості.
 st_speed_booster_name	Енергетик "Торнадо"
 st_sponge_activation_hint	При ударі лопається й утворює токсичну хмару на 15 с.
-st_sponge_pickup_hint	Підтримує рівень токсинів на максимумі.
+st_sponge_pickup_hint	Повільно відновлює рівень токсинів.
 st_spot_action	Позначення ворога
 st_spring_activation_hint	Пружину активовано! Ви швидше рухаєтесь, цілитесь і відновлюєте енергію. Кулі менше сповільнюють вас.
 st_spring_pickup_hint	Артефакт Пружина. Підвищує швидкість пересування і прицілювання на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

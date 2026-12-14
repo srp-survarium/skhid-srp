@@ -293,7 +293,7 @@ st_artefact_rattle_description	Reduz o som dos passos em 50%. Silencia os passos
 st_artefact_rattle_name	Chocalho
 st_artefact_search_failed	Artefato não encontrado
 st_artefact_search_success	Você está com o artefato!
-st_artefact_sponge_description	Mantém o nível de toxinas no máximo. Estoura no impacto e libera uma nuvem tóxica por 15 s.
+st_artefact_sponge_description	Restaura lentamente o nível de toxinas. Estoura no impacto e libera uma nuvem tóxica por 15 s.
 st_artefact_sponge_name	Esponja
 st_artefact_take_teammate	Pegar artefato ({USE})
 st_ash12_description	Descrição ainda não disponível.
@@ -3880,7 +3880,7 @@ st_special_offer	Oferta especial
 st_speed_booster_description	Bebida energética com cafeína e taurina. Revigora e estimula o sistema nervoso central.
 st_speed_booster_name	Energético Tornado
 st_sponge_activation_hint	Estoura no impacto e libera uma nuvem tóxica por 15 s.
-st_sponge_pickup_hint	Mantém o nível de toxinas no máximo.
+st_sponge_pickup_hint	Restaura lentamente o nível de toxinas.
 st_spot_action	Marcar inimigos
 st_spring_activation_hint	Mola ativada! Você se move, mira e recupera energia mais rápido. Os tiros reduzem menos sua velocidade.
 st_spring_pickup_hint	Artefato Fonte. Aumenta a velocidade de movimento e de mira em {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

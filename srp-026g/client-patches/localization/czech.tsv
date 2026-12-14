@@ -293,7 +293,7 @@ st_artefact_rattle_description	Snižuje hlasitost kroků o 50 %. Na 10 s zcela z
 st_artefact_rattle_name	Chrastítko
 st_artefact_search_failed	Artefakt nenalezen
 st_artefact_search_success	Získal jsi artefakt! 
-st_artefact_sponge_description	Udržuje hladinu toxinů na maximu. Při dopadu praskne a na 15 s vytvoří toxický oblak.
+st_artefact_sponge_description	Pomalu obnovuje hladinu toxinů. Při dopadu praskne a na 15 s vytvoří toxický oblak.
 st_artefact_sponge_name	Houba
 st_artefact_take_teammate	Vzít artefakt ({USE})
 st_ash12_description	Popis zatím není k dispozici.
@@ -3880,7 +3880,7 @@ st_special_offer	Speciální nabídka
 st_speed_booster_description	Energetický nápoj s kofeinem a taurinem. Povzbuzuje a stimuluje centrální nervový systém.
 st_speed_booster_name	Energetický nápoj Tornado
 st_sponge_activation_hint	Při dopadu praskne a na 15 s vytvoří toxický oblak.
-st_sponge_pickup_hint	Udržuje hladinu toxinů na maximu.
+st_sponge_pickup_hint	Pomalu obnovuje hladinu toxinů.
 st_spot_action	Označit nepřítele
 st_spring_activation_hint	Pružina aktivována! Rychleji se pohybuješ, míříš a obnovuješ energii. Zásahy tě méně zpomalují.
 st_spring_pickup_hint	Artefakt Pružina. Zvyšuje rychlost pohybu a míření o {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

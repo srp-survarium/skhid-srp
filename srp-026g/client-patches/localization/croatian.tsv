@@ -293,7 +293,7 @@ st_artefact_rattle_description	Smanjuje glasnoću koraka za 50 %. Potpuno utiša
 st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Dobili ste artefakt! 
-st_artefact_sponge_description	Održava razinu toksina na maksimumu. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_description	Polako obnavlja razinu toksina. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
 st_artefact_sponge_name	Spužva
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
@@ -3880,7 +3880,7 @@ st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće s kofeinom i taurinom. Okrepljuje i stimulira središnji živčani sustav.
 st_speed_booster_name	Energetsko piće Tornado
 st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
-st_sponge_pickup_hint	Održava razinu toksina na maksimumu.
+st_sponge_pickup_hint	Polako obnavlja razinu toksina.
 st_spot_action	Neprijatelj je uočen
 st_spring_activation_hint	Opruga aktivirana! Brže se krećeš, ciljaš i obnavljaš energiju. Meci te manje usporavaju.
 st_spring_pickup_hint	Artefakt Opruga. Povećava brzinu kretanja i ciljanja za {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
