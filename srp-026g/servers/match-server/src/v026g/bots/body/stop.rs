@@ -3,9 +3,9 @@
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::TICK_MS;
 
-use super::super::kin::{Kinematics, SpeedBonuses};
+use super::super::kin::Kinematics;
 use super::{Estimate, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick};
-use super::advance::{advance, advance_finish, advance_move};
+use super::advance::{Moved, StepWorld, advance, advance_finish, advance_move};
 use super::counters::{lip_fixpoint, margin_walk_offs};
 use super::kept::WALKER_GROUND_OVER_M;
 use super::slide::{WalkOffs, slide_edge, under_edge};
@@ -126,11 +126,9 @@ enum Fixpoint {
 pub struct StopStep0 {
     before: Estimate,
     /// `None` when step `k = 0` already failed the fall or margin check (every `(keys, turn)` fails).
-    stepped: Option<Estimate>,
-    started: Vec3,
+    stepped: Option<Moved>,
     top: f32,
     steps: u32,
-    client_walker: bool,
 }
 
 impl StopStep0 {
@@ -142,11 +140,11 @@ impl StopStep0 {
         let top = before.feet.y;
         let steps = kin.blend_ticks + hold + 2;
         if steps == 0 {
-            return Self { before, stepped: Some(before), started: before.feet, top, steps, client_walker: false };
+            return Self { before, stepped: Some(Moved { at: before, started: before.feet, client_walker: false }), top, steps };
         }
-        let (mut stepped, started, client_walker) = advance_move(before, 1, false, kin, level, SpeedBonuses::default(), Some(grid), None, Role::Forecast);
-        let ok = stays_up_step_ok(&mut stepped, top, grid, planned, margin_m);
-        Self { before, stepped: ok.then_some(stepped), started, top, steps, client_walker }
+        let mut stepped = advance_move(before, 1, false, &StepWorld::forecast(kin, level, grid), Role::Forecast);
+        let ok = stays_up_step_ok(&mut stepped.at, top, grid, planned, margin_m);
+        Self { before, stepped: ok.then_some(stepped), top, steps }
     }
 
     /// Whether step `k = 0` already failed: every candidate `(keys, turn)` returns `false`.
@@ -173,6 +171,7 @@ impl StopStep0 {
         }
         let _sweep_memo = mapdata::controller::sweep_memo::On::new();
         let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
+        let over = StepWorld::forecast(kin, level, grid);
         let (held0, turn0) = if hold > 0 { (keys, turn) } else { (keys & !MOVE_KEYS, 0.0) };
         let tick0 = Tick {
             time: self.before.time + TICK_MS,
@@ -182,7 +181,7 @@ impl StopStep0 {
             jump: JumpGate::Open,
             legs_broken: false,
         };
-        let mut at = advance_finish(stepped, tick0, 1, level, Some(grid), Role::Forecast, false, self.started, self.client_walker);
+        let mut at = advance_finish(stepped, tick0, 1, &over, Role::Forecast, false);
         if fixpoint == Fixpoint::Ends && hold == 0 && self.before.same_bits_but_time(&at) {
             lip_fixpoint::ended(self.steps - 1);
             return true;
@@ -193,10 +192,7 @@ impl StopStep0 {
             at = advance(
                 at,
                 Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false },
-                kin,
-                level,
-                Some(grid),
-                None,
+                &over,
                 Role::Forecast,
                 false,
             );
@@ -287,6 +283,7 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
     // bit its callback reads): a lip guard's bodies stand where the last poll's stood, and their sweeps come again bit for bit.
     let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
+    let over = StepWorld::forecast(kin, level, grid);
     let mut at = at.landed(grid);
     let top = at.feet.y;
     let steps = kin.blend_ticks + hold + 2;
@@ -294,7 +291,7 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
         // The keys count a tick more than the model's one-tick lag (the game may take them at once).
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
         let before = at;
-        at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
+        at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &over, Role::Forecast, false);
         // [lip fixpoint] A step with the keys let go (the inputs every later step takes too: `held` and no turn) that left the
         // body bit for bit as it was (its time aside, which `advance` reads only to count one step) is the body's fixpoint:
         // every later step gives it again, and the checks below, which read the body alone, give what they give now.
@@ -317,6 +314,7 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
 pub fn stop_path(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> Vec<Vec3> {
     let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let Stop { kin, level, grid, hold, .. } = *stop;
+    let over = StepWorld::forecast(kin, level, grid);
     let mut at = at.landed(grid);
     let steps = kin.blend_ticks + hold + 2;
     let mut path = Vec::with_capacity(steps as usize + 1);
@@ -324,7 +322,7 @@ pub fn stop_path(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> Vec<Vec3> 
     for k in 0..steps {
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
         let before = at;
-        at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
+        at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &over, Role::Forecast, false);
         path.push(at.feet);
         // [lip fixpoint] Once the body settles after release (bit-identical apart from time), every later tick stays at the same feet.
         if k >= hold && before.same_bits_but_time(&at) {

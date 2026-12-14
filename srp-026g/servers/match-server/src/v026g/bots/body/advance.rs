@@ -1,4 +1,4 @@
-//! One reckoned tick of the body ([`advance_held`], [`advance_with`]): the move, the fall, the jump and the turn.
+//! One reckoned tick of the body ([`advance_held`], [`advance`]): the move, the fall, the jump and the turn.
 
 use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
 use mapdata::controller::tick::Saved;
@@ -24,22 +24,40 @@ const GRAVITY: f32 = 9.8;
 /// 67.48 degrees, not a radian: `pitch::PitchScale`).
 const MAX_PITCH: f32 = 1.0;
 
+/// What a tick of the body goes by: its movement model, speed level and bonuses, the floors, and the walls.
+#[derive(Clone, Copy)]
+pub(super) struct StepWorld<'a> {
+    pub(super) kin: &'a Kinematics,
+    pub(super) level: f32,
+    pub(super) bonuses: SpeedBonuses,
+    pub(super) grid: Option<&'a WalkGrid>,
+    pub(super) walls: Option<&'a RayTree>,
+}
+
+impl<'a> StepWorld<'a> {
+    /// A forecast's: no speed bonuses, and no walls beside the grid's.
+    pub(super) fn forecast(kin: &'a Kinematics, level: f32, grid: &'a WalkGrid) -> Self {
+        Self { kin, level, bonuses: SpeedBonuses::default(), grid: Some(grid), walls: None }
+    }
+}
+
+/// A tick's body between its two phases ([`advance_move`], [`advance_finish`]).
+#[derive(Clone, Copy)]
+pub(super) struct Moved {
+    pub(super) at: Estimate,
+    /// Its feet before the move.
+    pub(super) started: Vec3,
+    /// Whether the client walker moved it.
+    pub(super) client_walker: bool,
+}
+
 /// [`advance`], and whether the walk grid held the body on that tick ([`Reckoned::held`]): the keys it moved by meant a move
 /// ([`Kinematics::target_local`]) and the reckoning ends the tick at rest, which only a slide stopped short does (a blend from rest
 /// toward a move is under way after its first tick).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn advance_held(
-    at: Estimate,
-    tick: Tick,
-    kin: &Kinematics,
-    level: f32,
-    bonuses: SpeedBonuses,
-    grid: Option<&WalkGrid>,
-    walls: Option<&RayTree>,
-    event: bool,
-) -> (Estimate, bool) {
+pub(super) fn advance_held(at: Estimate, tick: Tick, over: &StepWorld<'_>, event: bool) -> (Estimate, bool) {
+    let StepWorld { kin, level, bonuses, grid, .. } = *over;
     let meant = kin.target_local_with(at.step_by().0, level, bonuses);
-    let next = advance_with(at, tick, kin, level, bonuses, grid, walls, Role::Reckoning, event);
+    let next = advance(at, tick, over, Role::Reckoning, event);
     let held = grid.is_some() && meant[0].hypot(meant[1]) > 1e-3 && next.velocity == [0.0, 0.0];
     (next, held)
 }
@@ -49,52 +67,16 @@ pub(super) fn advance_held(
 /// tick's turn and keys taken. In the air ([`Estimate::air_until`]), a step
 /// a ledge stops that walks into a floor its floor jumps to gets up on it. `event`: the tick's input is a selector event the
 /// reckoning sees (its actions word changed, or the stagger started or ended since the last tick: [`Creep`]).
-#[allow(clippy::too_many_arguments)] // the body's step: the track's own inputs, passed apart so the forecasts can leave each out
-pub(super) fn advance(
-    at: Estimate,
-    tick: Tick,
-    kin: &Kinematics,
-    level: f32,
-    grid: Option<&WalkGrid>,
-    walls: Option<&RayTree>,
-    role: Role,
-    event: bool,
-) -> Estimate {
-    advance_with(at, tick, kin, level, SpeedBonuses::default(), grid, walls, role, event)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn advance_with(
-    at: Estimate,
-    tick: Tick,
-    kin: &Kinematics,
-    level: f32,
-    bonuses: SpeedBonuses,
-    grid: Option<&WalkGrid>,
-    walls: Option<&RayTree>,
-    role: Role,
-    event: bool,
-) -> Estimate {
+pub(super) fn advance(at: Estimate, tick: Tick, over: &StepWorld<'_>, role: Role, event: bool) -> Estimate {
     let steps = (tick.time.saturating_sub(at.time) / TICK_MS).max(1);
-    let (at, started, client_walker) = advance_move(at, steps, tick.legs_broken, kin, level, bonuses, grid, walls, role);
-    advance_finish(at, tick, steps, level, grid, role, event, started, client_walker)
+    let moved = advance_move(at, steps, tick.legs_broken, over, role);
+    advance_finish(moved, tick, steps, over, role, event)
 }
 
 /// First phase of [`advance`]: steps the body forward by `steps` ticks using its already-held input
-/// `(at.keys, at.yaw)` (independent of the incoming tick's `keys` and `turn`). Returns the moved
-/// estimate, its starting feet, and whether the client walker moved it.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn advance_move(
-    mut at: Estimate,
-    steps: u32,
-    legs_broken: bool,
-    kin: &Kinematics,
-    level: f32,
-    bonuses: SpeedBonuses,
-    grid: Option<&WalkGrid>,
-    walls: Option<&RayTree>,
-    role: Role,
-) -> (Estimate, Vec3, bool) {
+/// `(at.keys, at.yaw)` (independent of the incoming tick's `keys` and `turn`).
+pub(super) fn advance_move(mut at: Estimate, steps: u32, legs_broken: bool, over: &StepWorld<'_>, role: Role) -> Moved {
+    let StepWorld { kin, level, bonuses, grid, walls } = *over;
     let falls = role.steps_as_reckoning();
     at.grid_extra = GridExtra::default();
     // [A364] The body's last horizontal move, the client's player+334h: what a jump pressed now reads for its kind and its carry.
@@ -355,22 +337,13 @@ pub(super) fn advance_move(
             _ => at.feet = to,
         }
     }
-    (at, started, client_walker.is_some())
+    Moved { at, started, client_walker: client_walker.is_some() }
 }
 
 /// Second phase of [`advance`]: applies the incoming tick's jump press and input (`keys`, `turn`, `time`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn advance_finish(
-    mut at: Estimate,
-    tick: Tick,
-    steps: u32,
-    level: f32,
-    grid: Option<&WalkGrid>,
-    role: Role,
-    event: bool,
-    started: Vec3,
-    client_walker: bool,
-) -> Estimate {
+pub(super) fn advance_finish(moved: Moved, tick: Tick, steps: u32, over: &StepWorld<'_>, role: Role, event: bool) -> Estimate {
+    let Moved { mut at, started, client_walker } = moved;
+    let StepWorld { level, grid, .. } = *over;
     // [A318] A press starts the client's jump when it may (`on_ground` 0x7EF90: standing, uncrouched, not falling; none under
     // way). [A390] Uncrouched is the capsule, not the key: a body let go of the key where it has no room to stand stays
     // crouched (the stand test 0x7F7B0 fails), and so does a body on a floor a standing capsule does not fit.

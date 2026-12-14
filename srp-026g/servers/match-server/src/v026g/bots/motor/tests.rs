@@ -355,7 +355,7 @@ fn climb_ledge_hurt(
 }
 
 /// [`climb_ledge_hurt`] with the motor's `feel`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn climb_ledge_feel(
     route: &mut Route,
     ledge: &Ledge,
@@ -370,7 +370,7 @@ fn climb_ledge_feel(
 }
 
 /// [`climb_ledge_feel`] with the pose's `urgent` flag (a fight or a rush).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn climb_ledge_urgent(
     route: &mut Route,
     ledge: &Ledge,

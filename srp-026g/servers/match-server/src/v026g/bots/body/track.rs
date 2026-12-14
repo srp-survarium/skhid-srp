@@ -12,7 +12,7 @@ use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP,
 use super::super::legs::{LegDamage, LegGate};
 use super::super::sprint_gates::{OwnGates, Stagger};
 use super::{ClientPress, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
-use super::advance::{CLIENT_FALLING_MS, advance_held, advance_with, capsule_crouched, put_down};
+use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
 use super::counters::{carrier_levels, creep_steps};
 use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
 use crate::v026g::drive::key;
@@ -482,7 +482,8 @@ impl BodyTrack {
         };
         // A stall holds the keys: only the stagger's edge is an event.
         let event = self.stagger_edge(estimate.time, tick.time);
-        Some(advance_with(estimate, self.as_taken(tick), kin, self.level_at(tick.time), self.speed_bonuses, grid, self.walls.as_ref().map(|w| &*w.0), Role::Reckoning, event))
+        let over = StepWorld { kin, level: self.level_at(tick.time), bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
+        Some(advance(estimate, self.as_taken(tick), &over, Role::Reckoning, event))
     }
 
     /// Where the body is, or was last reckoned alive, and in which of its
@@ -550,7 +551,8 @@ impl BodyTrack {
         let event = word_changed || staggered;
         if let Some(estimate) = self.estimate.as_mut() {
             let held;
-            (*estimate, held) = advance_held(*estimate, tick, kin, level, self.speed_bonuses, grid, self.walls.as_ref().map(|w| &*w.0), event);
+            let over = StepWorld { kin, level, bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
+            (*estimate, held) = advance_held(*estimate, tick, &over, event);
             self.trail.push_back(Reckoned { time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
             while self
                 .trail
@@ -930,16 +932,8 @@ impl BodyTrack {
             let held;
             let event = tick.keys != word || self.stagger_edge(estimate.time, tick.time);
             word = tick.keys;
-            (estimate, held) = advance_held(
-                estimate,
-                self.as_taken(*tick),
-                kin,
-                self.level_at(tick.time),
-                self.speed_bonuses,
-                grid,
-                self.walls.as_ref().map(|w| &*w.0),
-                event,
-            );
+            let over = StepWorld { kin, level: self.level_at(tick.time), bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
+            (estimate, held) = advance_held(estimate, self.as_taken(*tick), &over, event);
             self.trail.push_back(Reckoned { time: tick.time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
         }
         // A world newer than every decided tick: the body is as it shows.
