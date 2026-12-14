@@ -451,9 +451,14 @@ Every list row ends `;<bots>;<free>` (since 2026-12-14; until then only a mixed 
 header. The bot count is a mixed room's alone (0 in any other) and refers to the current
 match or the projected lineup when bots lead the vote: the movie shows it apart from the
 players, `3 (+6) / 16` (the owner's of 2026-12-14: players counted alone, bots in brackets).
-`free` is the places a join takes now (`Room::free_places`, what Join and Play check): a bot's
-place is free, a public bot match's 20 lifetime roster places count; the movie shows it under
-the players (`13 open`) and queues for a room with none. The card count always
+`free` is the places a join takes now (`Room::free_places`, what Join and Play check): the
+room's size less its members (a bot holds no seat), and in an open room whose match runs no
+more than the match's 20 lifetime roster places have left (every place ever taken: its bots,
+who left, who took a bot's place; and one a member waiting in the room; the owner's of
+2026-12-14: "it should take into account how many slots were taken ... since max is 20"). A
+room with no match running has a fresh 20 for its next one: its size less its members. A
+private room's newcomer comes in and plays its next match: its seats alone. The movie shows
+`free` under the players (`13 open`) and queues for a room with none. The card count always
 refers to the open ballot, including during a match. Only humans have member
 indices. PvP starts in the second row even when fewer than four bot maps are ready.
 

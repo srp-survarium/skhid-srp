@@ -751,8 +751,9 @@ pub struct RoomRow {
     /// The server's bots of a mixed room: in its match, or the 5 v 5 its bot vote leads to
     /// (0 in any other room).
     pub bots: u8,
-    /// The places a join takes now (`Room::free_places`): a bot's place is free, a public
-    /// bot match's lifetime roster counts.
+    /// The places a join takes now (`Room::free_places`): its size less its members (a bot
+    /// holds no seat), in an open room's running match no more than its 20 lifetime roster
+    /// places have left (leavers and bots counted).
     pub free: u8,
 }
 
