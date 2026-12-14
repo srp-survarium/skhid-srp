@@ -1,0 +1,26 @@
+{
+ "_about": "The light cones under the lamps of Vostok Radar Station (v0.11)'s day, evening and rain as 0.11e draws them (the owner, 2026-12-14, map 512: \"lamps used to have a different cone on 0.11\"): a narrow dusty shaft under the lamp, where 0.26g's cone program spread a wide bright wedge over the wall below it. The versions name the live v0.11 port's cone (ported/v011e/editor/cone) and its material, which has no srp_cone_v011w and so draws 0.26g's program. Their own copy, ported/v011w/editor/cone, binds a copy of that material with srp_cone_v011w in material/forward/effect, whose forward_volume_cone_base passes exe patch 350 begins with 0.11e's program (pack v011e-radar-fog: its sphere falloff and distance fade), and cull_mode 1 (D3D11_CULL_NONE): 0.11e's effect draws both sides of the cone (0.10b's effect_fstage_volume_cone_base_materials::compile sets D3D_CULL_NONE after compile_begin), and its shaft is the far side, whose faces look at the camera; 0.26g's compile (0x1DD410) sets no cull mode of its own, and its compile_begin (0x1CD0B0) takes the effect config's cull_mode, else the configuration's. Without it 0.11e's program drew next to nothing (docs/notes/v011-weather.md, The lamp cones). The material's values stay 0.11e's. Only the versions' render visuals are renamed, after breakable-lamps-v011w-1, which finds them by the old name (its lamp table keeps their indices). The live day, Vostok Radar Station (v0.11-skhid), keeps its cones.",
+ "copy": [
+  {"files": "models/ported/v011e/editor/cone.model/render/*", "from": "models/ported/v011e/", "to": "models/ported/v011w/"},
+  {"files": "models/ported/v011e/editor/cone.model/settings", "from": "models/ported/v011e/", "to": "models/ported/v011w/"},
+  {"files": "material_instances/ported/v011e/fx/cone_volume_material.material", "from": "material_instances/ported/v011e/", "to": "material_instances/ported/v011w/"}
+ ],
+ "replace_string": [
+  {"files": "models/ported/v011w/editor/cone.model/settings", "from": "ported/v011e/fx/cone_volume_material", "to": "ported/v011w/fx/cone_volume_material"},
+  {"files": "projects/v011w_level_03*/*/client_project", "from": "ported/v011e/editor/cone", "to": "ported/v011w/editor/cone"}
+ ],
+ "add_value": [
+  {
+   "files": ["material_instances/ported/v011w/fx/cone_volume_material.material"],
+   "table": "material/forward/effect",
+   "key": "srp_cone_v011w",
+   "value": {"value": true, "is_model_parameter": false}
+  },
+  {
+   "files": ["material_instances/ported/v011w/fx/cone_volume_material.material"],
+   "table": "material/forward/effect",
+   "key": "cull_mode",
+   "value": {"value": 1, "is_model_parameter": false}
+  }
+ ]
+}

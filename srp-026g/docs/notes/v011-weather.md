@@ -512,9 +512,8 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   after every list that makes their modes, the breakable lamps, the sitting skeleton's cap, the kitchen ware
   and the wading water (`breakable-lamps-v011w-1.json`, `skeleton-cap-v011w-1.json`,
   `kitchen-ware-v011w-1.json`, `water-steps-v011w-1.json`, each by its generator). The vignette stays 0.11e's
-  1 (`no-vignette-1.json` does not name them) until the owner says. The cones are the live day's (its cone
-  material is shared): 0.11e's own (patch 350's `srp_cone_v011w`, no material marks it now) drew next to
-  nothing where the owner looked.
+  1 (`no-vignette-1.json` does not name them) until the owner says. The lamp cones are their own, as 0.11e draws them
+  (`v011w-cones-1.json`, "The lamp cones" below).
 - **The live day's layout, but Team Deathmatch's spawns** (the owner, 2026-12-14: "spawns on our new 0.11 maps should
   be like in redux", "on tdm current spawns are fine", "on batteries the redux ones are needed", "there is also refill
   ammo containers need to be placed like in redux"; "redux" is v0.11-skhid, whose 0.26g layout came from his request
@@ -591,7 +590,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale
-  (the earlier fourfold edit was retired on 2026-12-13). The lamp cones are the live day's (above).
+  (the earlier fourfold edit was retired on 2026-12-13), and 0.11e's lamp cones (below).
 - **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
   position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
   (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal AA changes and new comparison are above.
@@ -822,7 +821,7 @@ branch draws on a scene whose project carries `srp_renderer_v011w`.
 | 7 | resolve lighting | `resolve_lighting.ps`: `saturate(acc)² · 8` per accumulator, x albedo | linear sum x albedo | - | with 6 |
 | 8 | sky: scattering tables | `make_mie_rayleigh` into rt_rayleigh / rt_mie: rayleighSun, mieSun, rayleighPi, miePi (env +B8h..+C4h) | sun_intensity where 0.11e reads rayleighSun | `atmosphere.tables_constants`: 0.11e's four | none |
 | 9 | sky: atmosphere, clouds, sun/moon | `atmosphere_pass` on rt_generic_0, the clouds (alpha blend or modulate by `sky_clouds_blend_mode`) | the same order; clouds in the use_sky_clouds block (env +C9h) | 0.11e's sky and cloud programs, dome uv | none known |
-| 10 | forward | forward materials on rt_generic_0; `forward_volume_cone_base`: alpha = depth fade x distance fade (attenuation_scale·z) x spot falloff x **sphere falloff** x volume alpha x constant_transparency | 0.26g's cone program: (spot falloff - 0.1) x 0.1 x volume alpha x constant_transparency x depth fade, no sphere falloff; 0.26g's own cones carry constant_transparency 0.05, 0.11e's 1 | - | done: 0.11e's program (forward_volume_cone_base_v011w_<input>) per marked material at `material.begin_pass`, and 0.11e's `fx/sphere_falloff` |
+| 10 | forward | forward materials on rt_generic_0; `forward_volume_cone_base`: alpha = depth fade x distance fade (attenuation_scale·z) x spot falloff x **sphere falloff** x volume alpha x constant_transparency | 0.26g's cone program: (spot falloff - 0.1) x 0.1 x volume alpha x constant_transparency x depth fade, no sphere falloff; 0.26g's own cones carry constant_transparency 0.05, 0.11e's 1 | - | done: 0.11e's program (forward_volume_cone_base_v011w_<input>) per marked material at `material.begin_pass`, and 0.11e's `fx/sphere_falloff`; the material also says `cull_mode` 1 ("The lamp cones") |
 | 11 | atmosphere on geometry | two passes, `scattering_on_geometry_pass_mul` then `_add`, over rt_generic_0 | one pass | 0.11e's two passes and tables | none |
 | 12 | forward sky, rain, particles, volume fog | `stage_rain` drops (effect_rain technique 1), particles, volume fog | the same families | - | not compared pass by pass |
 | 13 | post | `complex_post_process_blend`: key = 1.03 - 2/(20·(log10(avg+1)+2)), exposure (key/avg)^0.2, avg clamped to [0.09, 0.4], 0.11e's filmic curve (eight numbers a weather), bloom, grain, colour grading | the same key formula, avg floored at 0.001 without the clamp, an exponential curve | the twin, on a profile with the filmic curve (the rain's) | the rest is the light encoding's |
@@ -959,6 +958,40 @@ exactly, red within 0.08), so the twin reads it as 0.26g's program does where 0.
 shows at 4.4° above the horizon and each table row a little higher; computed over the three weathers' tables,
 the port's sky is 1 to 5 % brighter, its saturation the same. The sun's shadow is 0.26g's (patch 341's tent
 filter, 7, 5, 3 and 3 texels across the cascades) where 0.11e's sun.ps filters with a turned 16-tap disc.
+
+## The lamp cones (2026-12-14)
+
+The owner, on the day's Free for All (map 512, the lamp under the checkpoint's canopy at (20.2, 3.9, 28.4)):
+"lamps used to have a different cone on 0.11". The lamp's light is 0.11e's (its `spot_light` record, range 5,
+umbra 1.365, penumbra 1.887, falloff 3.06, intensity 0.54, is the same in 0.11e's `level_03`, and 0.26g's
+spot program takes `range / sin(penumbra / 2)` as 0.10b's `stage_lights.cpp` does); the cone is not. Since the
+versions moved onto the live port's models (2026-12-11) their cones were the live day's visual and material
+(`ported/v011e/editor/cone`, `fx/cone_volume_material`), which no material key sends to 0.11e's program: 0.26g's
+`forward_volume_cone_base` drew its wedge, (spot falloff - 0.1) x 0.1 x the volume alpha, over the whole near
+side of the 3.2 m cone, a broad bright triangle on the wall below the lamp.
+
+0.11e's program alone was not enough (it was what drew "next to nothing" before): it multiplies the spot falloff
+by `fx/sphere_falloff` at the tangent-space view direction, bright only where a face looks at the camera, and
+from below the lamp that is the cone's far side. 0.10b's `effect_fstage_volume_cone_base_materials::compile`
+sets `D3D_CULL_NONE` after `compile_begin`; 0.26g's (0x1DD410) sets no cull mode, and its `compile_begin`
+(0x1CD0B0) takes the effect config's `cull_mode`, else the configuration's, so the far side was culled.
+`v011w-cones-1.json` gives the versions their own cone, `ported/v011w/editor/cone`, whose material copy says
+`srp_cone_v011w` and `cull_mode` 1 (D3D11_CULL_NONE), after `breakable-lamps-v011w-1.json`, which finds the
+cones by their old name. Measured (headless, 1280x720, the owner's settings, map 512, the east hangar lamp
+of "Fixed cameras", `radar_011e_east_hangar_lamp`, against 0.11e's day frame there; mean luma of 20-pixel rows
+under the lamp at y 400 to 500, the shaft's centre / the wall left of it):
+
+| | y 400 | 420 | 440 | 460 | 480 | 500 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.11e | 95 / 30 | 84 / 33 | 81 / 42 | 69 / 42 | 57 / 50 | 46 / 48 |
+| 0.26g's program (before) | 86 / 33 | 75 / 30 | 77 / 50 | 69 / 66 | 60 / 68 | 49 / 57 |
+| 0.11e's program, back faces culled | the wall alone: 51 at the centre, 35 beside it | | | | | |
+| 0.11e's program, both sides (now) | 72 / 27 | 48 / 30 | 81 / 38 | 79 / 38 | 70 / 51 | 56 / 50 |
+
+The wedge beside the shaft is gone and the shaft is 0.11e's narrow dusty one; its brightest part sits about
+40 px lower than 0.11e's. Not traced: 0.26g's `vertex_base` turns the tangent frame with the normalised
+columns of the world-view matrix, 0.11e's with its rows as they are, so on the cone's (1.7, 1.162, 1.7) scale
+the two frames differ a little. The live day keeps 0.26g's cones (its material has neither key).
 
 ## Rain stage boundary
 
