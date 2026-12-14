@@ -392,8 +392,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         float2 steps = depth_steps(depth, sides);
         depthEdge = depthEdge || any(steps > 0);
         thin = thin || (all(steps > 0) && all(sides > depth));
-        fresh = max(fresh, (marked || o0.z > 0 ? 1 : steps.x) * apart_of(ray, here, depth, object, sides.x, o0, size));
-        fresh = max(fresh, (marked || o1.z > 0 ? 1 : steps.y) * apart_of(ray, here, depth, object, sides.y, o1, size));
+        // Only a nearer surface can cover or uncover this one. A farther one
+        // moving apart leaves this pixel's history its own.
+        float2 nearer = sides < depth ? steps : 0;
+        fresh = max(fresh, (marked || o0.z > 0 ? 1 : nearer.x) * apart_of(ray, here, depth, object, sides.x, o0, size));
+        fresh = max(fresh, (marked || o1.z > 0 ? 1 : nearer.y) * apart_of(ray, here, depth, object, sides.y, o1, size));
         float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
@@ -436,8 +439,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         nearest = lerp(nearest, MEAN_NEAREST, contour);
     }
     bool still = speed < STILL_PIXELS && fresh < 0.5;
-    bool stillWorld = still && !marked && !outline;
-    bool wire = stillWorld && thin;
+    // The world moves with the camera as one piece. Until a nearer surface
+    // moves apart from a world pixel, only the jitter changes which side of a
+    // silhouette it samples, standing or walking.
+    bool settledWorld = !marked && !outline && fresh < 0.5;
+    bool wire = settledWorld && thin;
     float alpha = coverage(depth, marked, outline || depthEdge);
     int2 oldPixel = clamp(int2(previousUV * size), 0, last);
     float4 old = t_previous_frame_color.Load(int3(oldPixel, 0));
@@ -452,11 +458,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // A vanished foreground sample may be a moving object. Discard its
     // colour on the first miss. A single return can be a reversal, so
     // require two more narrow hits here before blending across misses.
-    // Every hit renews the evidence for one jitter cycle. Motion, a
-    // coverage change or a miss at the stored phase ends the exception.
+    // Every hit renews the evidence for one jitter cycle. A surface moving
+    // apart, a coverage change or a miss at the stored phase ends it.
     [branch] if (wire_stamp(stamp))
     {
-        if (!stillWorld) return float4(current, alpha);
+        if (!settledWorld) return float4(current, alpha);
         if (wire)
         {
             if (stamp < REPEATED) return float4(current, (REPEATED + phase) / 255.0);
@@ -472,12 +478,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     }
     else if (!same)
     {
-        // Jitter may sample either side of a stationary silhouette.
+        // Jitter may sample either side of a silhouette that stays together.
         int z = stamp & 63;
-        bool jitterEdge = still && oldEdge && (marked == oldMarked ? depthEdge : outline);
+        bool jitterEdge = (still || settledWorld) && oldEdge && (marked == oldMarked ? depthEdge : outline);
         if (z == 0 || z == 63 || !jitterEdge)
         {
-            if (stillWorld && !depthEdge && !oldMarked && oldEdge && z > 0 && z < encoded_depth(expected, false, true))
+            if (settledWorld && !depthEdge && !oldMarked && oldEdge && z > 0 && z < encoded_depth(expected, false, true))
                 alpha = (CANDIDATE + phase) / 255.0;
             return float4(current, alpha);
         }
@@ -498,7 +504,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // A layer with no depth or motion can arrive over a still background.
     // Test whether its colour existed near this pixel in the last frame.
     // A stationary wire already has its own coverage state.
-    [branch] if (stillWorld && !depthEdge && !oldEdge && !wire_stamp(stamp) &&
+    [branch] if (still && settledWorld && !depthEdge && !oldEdge && !wire_stamp(stamp) &&
                  any(abs(centre - history) > 2 * COLOUR_SLACK))
     {
         float3 spread = 0;
