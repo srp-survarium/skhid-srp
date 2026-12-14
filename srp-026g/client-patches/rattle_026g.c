@@ -20,6 +20,11 @@
  * parameters, which the constructors 0x5A6B0 and 0x5A840 zero and no code
  * reads): gain 1 - q/65535.
  *
+ * A Rattle wears as every combat artefact does (artefacts.md, "Wear from
+ * activation"; patch 109 counts its uses at artefact_base::action): what a
+ * worn copy takes off a sound is its factor's share times the copy's share
+ * of full power, which patch 109 answers (artefact_skills_on_rattle_power).
+ *
  * Every address is a VA of the original exe (image base 0x10000; never
  * rebased). The game's functions are called through the engine-function
  * library (engine_026g.h); the arena's link (link_026g.py) places this code
@@ -242,9 +247,22 @@ STDCALL struct rattle *rt_construct(struct rattle *r, const cfg *root) {
 
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
+/* Patch 109's entry (artefact_skills.toml, `artefact.rattle_power`; cdecl,
+ * every register kept): the share of full power a carried Rattle in its
+ * passive or active has by its wear, 1 a fresh one. */
+void artefact_skills_on_rattle_power(const struct rattle *r, float *power);
+
+/* A factor as a copy at `power` gives it: what a fresh one takes off, times
+ * the power (as a worn Onyx's protect, OnyxProtection::at_power). */
+static float worn(float factor, float power) {
+    factor = clamp01(factor);
+    return power == 1.0f ? factor : 1.0f - (1.0f - factor) * power;
+}
+
 /* The gains of what `player` makes, for others and himself alike: his steps
  * and movement noise (each Rattle he owns, x its passive's factor or,
- * active, its active's), his shots (x each active Rattle's). */
+ * active, its active's), his shots (x each active Rattle's); each factor as
+ * the copy's wear leaves it. */
 static void gains(const u8 *player, float *steps, float *shots) {
     *steps = 1, *shots = 1;
     u8 *inventory = player ? AT(player, P_INVENTORY, u8 *) : 0;
@@ -253,11 +271,14 @@ static void gains(const u8 *player, float *steps, float *shots) {
         const struct rattle *r = AT(inventory, INV_SLOTS + 4 * slot, const struct rattle *);
         if (!r || AT(r, 0, const u32 *) != rt_vtable + 1) continue;
         u32 state = AT(r, A_STATE, u32);
+        if (state != ST_PASSIVE && state != ST_ACTIVE) continue;
+        float power;
+        artefact_skills_on_rattle_power(r, &power);
         if (state == ST_PASSIVE) {
-            *steps *= clamp01(r->passive_steps);
-        } else if (state == ST_ACTIVE) {
-            *steps *= clamp01(r->active_steps);
-            *shots *= clamp01(r->active_shots);
+            *steps *= worn(r->passive_steps, power);
+        } else {
+            *steps *= worn(r->active_steps, power);
+            *shots *= worn(r->active_shots, power);
         }
     }
 }

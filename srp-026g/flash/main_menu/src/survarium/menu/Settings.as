@@ -305,9 +305,9 @@ package survarium.menu
       // its name, label and saved state (shown, so no change is pending).
       public function setCheckOption(values:Array) : void
       {
-         if(values.length > 0 && (values[0] == SrpWeaponView.WORLD || values[0] == SrpWeaponView.HANDLING))
+         if(values.length > 0 && values[0] == SrpWeaponView.WORLD)
          {
-            this._weaponView.answerCheck(values[0],values.slice(1));
+            this._weaponView.answerCheck(values.slice(1));
             this.weaponViewChanged(null);
             return;
          }
@@ -814,7 +814,7 @@ package survarium.menu
          for each(var weaponControl:Object in this._weaponView.controls)
          {
             this._changed[weaponControl] = 0;
-            weaponControl.addEventListener(weaponControl is CheckBoxSkinned ? Event.SELECT : IndexEvent.INDEX_CHANGE,
+            weaponControl.addEventListener(weaponControl == this._weaponView.box ? Event.SELECT : IndexEvent.INDEX_CHANGE,
                this.weaponViewChanged);
          }
          this._micTest = new SrpMicTest(this.settings_content);

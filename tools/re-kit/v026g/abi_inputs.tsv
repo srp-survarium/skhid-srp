@@ -7066,6 +7066,9 @@ va	name	location	role	basis
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+8	the user's bones' matrices (Weapon and Item among them)	observed
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+0xC	the item's bones' matrices	observed
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+0x10	pointer to the user's skeleton pointer (bone names)	observed
+0x002959d0	survarium::portable_interactive_object::process_hands_ik	ESP+0x14 from 0x295A03	the first-person test (0x1F3BD0 of the user) as a byte, kept on every way to 0x295B00	observed
+0x002959d0	survarium::portable_interactive_object::process_hands_ik	ESP+0x18 from 0x295A09	the held item as a weapon (its vtable +70h), 0 for none; kept on every way to 0x295B00, where the three ways (no weapon, not the first person, not aimed) and the aimed branch join before the hand IK (call 0x3930B0 at 0x295B17)	observed
+0x00244d40	survarium::weapon::calculate_aim_alignment	ECX (matrices)	the gun's bones with the hang's half turn about Y in them: the gun is drawn at its bone x the Weapon bone, so the aim locator x its bone x Weapon = rotY(pi)^-1 x T(0, 0, -aim_offset) x Item (run under Unicorn on the TT-33's, the PM's and the Glock 17's own clips, 2026-12-14)	observed
 0x0030e5c0	survarium::weapon_core_fire_state::clip_time_scale [descriptive]	EDI	pointer to the clip's resource pointer (the first hands clip)	observed
 0x0030e5c0	survarium::weapon_core_fire_state::clip_time_scale [descriptive]	entry ESP+4	float: the shots a second (rounds_per_minute / 60); the caller pops	observed
 0x0030e5c0	survarium::computed_fire_animation_time_scale	EDI	clip	observed
@@ -8390,6 +8393,7 @@ va	name	location	role	basis
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19de9a, forwarded to begin_pass	observed
 0x002d9b90	survarium::base_player::hit_impl	ECX at 0x2D9CE0	the hit's inflictor ([hit+20h], EDI the hit): its vtable slot +4 (is_grenade) called, no stack arguments, only when the damage source's ([hit+40h]) slot +64h answered non-zero (0x2D9CC8); the result pushed to the source's +64h again and grenade_set_core::explosive 0x30A350	observed
 0x00330890	survarium::hit_animations_selector::on_hit	stack+16	a hit inflictor or 0 (0 skips the whole: 0x3308A1); its vtable slot +8 (position) called at 0x3308CD with ECX the inflictor, the 3 floats it returns turned into the owner's frame (the owner [this+0F8h]); ret 10h	observed
+0x002392b0	survarium::game_world_ui::initialize_minimap	project config	its `project_name` (0x2392E5, the only reference to the name in the exe; "" 0x9DB708 without it) goes as `map` to root.set_minimap_props (0x2393B3): the name does nothing but pick the HUD's minimap picture and frame	observed
 0x00242ae0	survarium::replay_network_client::attach_to_player	ECX	the replay network client (the delegate 0x218A8F binds it: the console command attach_to_player, kind 1)	observed
 0x00242ae0	survarium::replay_network_client::attach_to_player	stack+4	text: the command's argument, a C string read as a place (sscanf %d at 0x242AF3; a place under 20 with a player: its vtable +5Ch attaches the camera, then first person 0x1F8200)	observed
 0x002e1050	survarium::weapon_core::state_transition_time	ECX	the state's id; XMM0 out the seconds its hands lexeme's weight takes to come in: 8 (melee) 0.1 (0x2E107B), 3 under the tests at 0x2E1089..0x2E109F 0.3, else 0	observed
@@ -8421,3 +8425,7 @@ va	name	location	role	basis
 0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+12	the event's id (its +8h)	observed
 0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+16	the spacing in ms: the clip's length over its speed (0x297DAF..0x297DF0)	observed
 0x002981a0	survarium::weapon_sound_effect::play_from_event	AL	the sound's index in its view's list (effect +39h)	observed
+0x00330090	survarium::weapon_core::register_recoil_animations [descriptive]	EAX	the 24 clip handles (the gun +4BCh)	observed
+0x00330090	survarium::weapon_core::register_recoil_animations [descriptive]	entry ESP+4	the animations registry	observed
+0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	ECX	the state	observed
+0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	entry ESP+4	the animations registry	observed

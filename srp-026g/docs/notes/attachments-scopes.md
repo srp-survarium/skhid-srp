@@ -350,6 +350,8 @@ revision 73 eye: the pistols 38 to 43 cm farther back, Uzi 23, PPSh 22, RPD 20, 
 the A-545 (its `aim_offset` +15 cm already) 1.3; twelve within 0.5 cm. The fourteen guns with an
 optic of their own (SVD, VSS, VSK-94, Rem 700, SV-98, VSSK and their premiums, HK416, MSBS, Kriss
 Vector, P90) keep theirs: it is that optic's eye relief, and their iron sights are never seen.
+The TT-33, PM, APS, Fort-17 and Magnum go 17 to 20 cm nearer than the table says: see "The pistols'
+place in the first person".
 
 **The projection.** 0.69d0's first-person camera (`update_camera` 0x2002C2D70) makes two
 projections every frame: the world's, the view setting times the sight's zoom
@@ -419,6 +421,66 @@ and camera code, relative to revision 73.
 
 The A-545 with the XPS2 was also aimed in a local match on the final executable.
 Its ring measured 18.0 px across at the same resolution.
+
+## The pistols' place in the first person (2026-12-14)
+
+The owner, 2026-12-14: the pistols are "too close to camera", in every Skhid build; the reference is
+0.69d0's ("I guess they should be taken from 0.69"). Measured offline on the players' files of
+revision 96 (main's are the same for these), stock 0.26g's resources.db and 0.69d0's, each pistol put
+together as each build does (`scripts/weapon-modules/hip_places.py`): the stance, the gun's hands clip
+added, the gun on the `Weapon` bone half turned (0x2FF600) and posed by its item clip, the eye `Item`;
+aimed, the game's own calculate_aim_alignment run under Unicorn. The gun's body (its vertices on
+`offset`), cm right, up and forward of the eye:
+
+| | stock 0.26g (65 degrees) | Skhid (48.75; aimed 39) | 0.69d0 (48.75; aimed 39) |
+|---|---|---|---|
+| TT-33, PM, APS, Fort-17 at the hip | 12, -12, 36 to 38 | 12, -12, 36 to 38 | 8, -8, 38 to 41 |
+| the same aimed | 0, -5, 20 to 28 | 0, -5, 63 to 67 | 0, -5, 43 to 47 |
+| MP-443, CZ 75, Glock 17, Beretta 93R, Colt M1911 at the hip | | 14, -11, 15 to 18 | 8, -8, 37 to 41 |
+| the same aimed | | 0, -5, 43 to 45 | 0, -5, 43 to 45 |
+| Magnum at the hip | 12, -11, 39 | 12, -11, 39 | 12, -8, 47 |
+| Magnum aimed | 0, -5, 30 | 0, -5, 73 | 0, -5, 56 |
+| Mauser M.712 | | 0.69d0's (its rifles' stance), at the hip and aimed | |
+
+- **The lens.** Patch 161 draws a pistol at 0.69d0's 0.75 of 65 degrees at the hip, its 0.6 aimed
+  ("The projection"); stock 0.26g and revision 73 drew it at the world's 65. 0.69d0 holds its pistols
+  on a stance of its own (`base/player/1st_view/stand/pistol/on_site_idle`, its pistol set's
+  stand_hud[1]); 0.26g on the rifles' with the pistol's hands clip. At the same distance from the
+  eye, 0.26g's pistol sits 4 cm lower and 4 cm more to the right, turned 3 degrees: at 0.69d0's lens
+  it is drawn 20 % larger than 0.69d0 draws it and runs off the screen's bottom edge, 42 % larger
+  than stock 0.26g draws it (the body's height on the screen).
+- **The 0.46c2 pistols.** Their item clips (0.69d0's) hang the gun on the `Weapon` bone, where the
+  0.26g clips the TT-33's hands clip is made for hold it 20 cm out: the gun is drawn 22.5 cm nearer
+  than 0.69d0's, low at the screen's right edge, the IK putting the hands on it there (since pack
+  weapons-046 @8 gave them the TT-33's hands; #1634, which re-based their own, was closed).
+- **Aimed.** The eye is the gun's `aim` locator moved along its line by `aim_offset`
+  (calculate_aim_alignment: the Weapon bone is inverse(the aim offset x a half turn x the locator x
+  its bone) x Item, the gun's bones half turned). iron_sights.tsv puts it at 0.69d0's eye plane in
+  the modules table's pose of the gun; the TT-33's, PM's, APS's, Fort-17's and Magnum's 0.26g item
+  clips pose the body 20 cm (the Magnum's 17) from the root bone their `aim` hangs on, so the
+  aimed gun stood that much farther than 0.69d0's, beyond the arms' reach. The Magnum's clip also
+  holds it 8 cm nearer than 0.69d0 at the hip.
+
+**The fix.** At the hip, `hands_ik.placed` (0x295B00, process_hands_ik where its ways join before the
+hand IK) moves the first-person player's `Weapon` bone by its gun's row in `srp_weapon_views`:
+`hip_move` and `hip_turn`, the rigid move of the eye's space that takes the gun from where 0.26g's
+clips hold it to where 0.69d0 holds it (hip_places_069.tsv, the two meshes 0.000 mm apart after it),
+whole at the hip and none fully aimed (the aim's progress shares it; fully aimed the alignment's bone
+is left bit for bit). The hand IK then puts the hands on the gun there, and mt_draw draws the gun
+there (0x247716). Aimed, iron-sights-1.json takes the five guns' eye hip_places_069.tsv's last column
+nearer (`iron_sights.py`): the TT-33's aim_offset -0.4318 to -0.2314, the PM's -0.2791, the APS's
+-0.2792, the Fort-17's -0.2905, the Magnum's -0.2603 (and the Colt's 0.0003 to 0). After it each of the
+ten is where 0.69d0 has it at the hip and aimed, to the millimetre, and in a run within a centimetre
+(0.26g's run moves it about 0.69d0's rest as it moved it about 0.26g's): `private/renders/
+pistol-animations/` in the main checkout, its `numbers.tsv`.
+
+Drawing only. The simulation's bones are not these (the hit model takes the body clips, the shot
+leaves from `Item`, 0x2DA4B0); `aim_offset` is read by calculate_aim_alignment alone. No
+`simulation_changes.tsv` row. The third person is revision 96's. Left: the Mauser (0.69d0's already),
+the TOZ-66 (a shotgun on the pistols' set: 0.69d0 holds it 6 cm higher on its rifles' stance),
+collimators on the five guns (their eye is the table's eye plane on the posed gun: not measured), and
+the 0.46c2 pistols in the third person (their gun hangs 20 cm behind where the TT-33's hands clip
+holds a pistol there too).
 
 ## State, 2026-11-21 (06:00)
 

@@ -1,5 +1,5 @@
 {
- "_about": "Each gun's parameters/aim_offset is its iron sights' 0.69d0 eye: the whole body's eye along its line to the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv (made by iron_sights.py); a gun with an optic of its own keeps its own (_left_out).",
+ "_about": "Each gun's parameters/aim_offset is its iron sights' 0.69d0 eye: the whole body's eye along its line to the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv, a pistol's the nearer hip_places_069.tsv says (its 0.26g item clip poses the body away from its aim's bone; made by iron_sights.py); a gun with an optic of its own keeps its own (_left_out).",
  "set": [
   {
    "file": "gameplay/items/weapons/wpn_a545.options",
@@ -17,7 +17,7 @@
    "file": "gameplay/items/weapons/wpn_aps.options",
    "path": "parameters/aim_offset",
    "from": -0.1,
-   "to": -0.4788
+   "to": -0.2792
   },
   {
    "file": "gameplay/items/weapons/wpn_benelli_m4.options",
@@ -41,7 +41,7 @@
    "file": "gameplay/items/weapons/wpn_fort_17.options",
    "path": "parameters/aim_offset",
    "from": -0.1,
-   "to": -0.4903
+   "to": -0.2905
   },
   {
    "file": "gameplay/items/weapons/wpn_ks_23m.options",
@@ -96,7 +96,7 @@
    "file": "gameplay/items/weapons/wpn_pm.options",
    "path": "parameters/aim_offset",
    "from": -0.05,
-   "to": -0.4789
+   "to": -0.2791
   },
   {
    "file": "gameplay/items/weapons/wpn_ppsh.options",
@@ -181,7 +181,7 @@
    "file": "gameplay/items/weapons/wpn_tt_33.options",
    "path": "parameters/aim_offset",
    "from": -0.05,
-   "to": -0.4318
+   "to": -0.2314
   },
   {
    "file": "gameplay/items/weapons/wpn_val.options",
@@ -333,7 +333,7 @@
    ],
    "table": "parameters",
    "key": "aim_offset",
-   "value": 0.0003
+   "value": 0.0
   },
   {
    "files": [
@@ -445,7 +445,7 @@
    ],
    "table": "parameters",
    "key": "aim_offset",
-   "value": -0.4292
+   "value": -0.2603
   },
   {
    "files": [

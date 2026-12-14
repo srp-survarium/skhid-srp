@@ -30,7 +30,11 @@
 //!   slot k with no bound, and the history item has 20;
 //! - has no player state over [`PLAYER_STATE_CAP`]: a longer one reaches
 //!   `mutable_buffer::reallocate` 0x7AB70, which has no allocator for it
-//!   (the fatal "mutable buffer overflow", then a call through null).
+//!   (the fatal "mutable buffer overflow", then a call through null);
+//! - has animation streams a game decodes within its buffers
+//!   ([`animation_validate`]), whose highest clip id it keeps: an index into
+//!   the match's registered pairs, held below their count by
+//!   [`Frame::clips_within`] with the match's [`Clips`].
 //!
 //! The six sections have no buffer of their own to fit: patch 98 gives each
 //! the game's multithreaded allocator, so they grow (a section is under
@@ -140,6 +144,36 @@ impl Slot {
     }
 }
 
+/// The clip pairs a match's animations registry has numbered
+/// (`animations_registry`, `animation-ids.md`): the table a world's clip ids
+/// index. A player's tree names each clip by its pair's rank there, the index
+/// the id resolvers read the ids' vector at (`game_world::animation_resolver`
+/// 0x1F18B0, `base_player::animation_resolver` 0x2D7C50): an index bounded by
+/// its table, every id is below their count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clips(usize);
+
+impl Clips {
+    /// A registry of `count` numbered pairs.
+    pub const fn registered(count: usize) -> Clips {
+        Clips(count)
+    }
+
+    pub const fn count(self) -> usize {
+        self.0
+    }
+}
+
+/// A clip id a world names: the highest of its trees' ([`Frame::highest_clip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedClip {
+    pub id: u16,
+    /// Whose tree names it.
+    pub slot: Slot,
+    /// Where that tree starts in the body.
+    pub at: usize,
+}
+
 /// The active-clients mask of a world, every bit a [`Slot`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slots(u32);
@@ -183,6 +217,8 @@ pub struct SectionBytes<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Frame<'a> {
     slots: Slots,
+    /// The highest clip id the players' trees name, and where.
+    highest_clip: Option<NamedClip>,
     /// Each slot's state (`base_player::serialize`'s bytes), by slot index;
     /// empty for a slot the mask does not have.
     states: [&'a [u8]; MAX_PLAYERS as usize],
@@ -217,6 +253,7 @@ impl<'a> Frame<'a> {
         })?;
         let slots = Slots::parse(mask, places)?;
         let mut states: [&'a [u8]; MAX_PLAYERS as usize] = [&[]; MAX_PLAYERS as usize];
+        let mut highest_clip: Option<NamedClip> = None;
         for slot in slots.iter() {
             let short = |at| Refusal::Short {
                 part: Part::Player(slot),
@@ -237,8 +274,13 @@ impl<'a> Frame<'a> {
             if reader.u8().ok_or(short(reader.at))? != 0 {
                 let at = reader.at;
                 let len = animation_len(reader.rest()).ok_or(short(at))?;
-                animation_validate(reader.rest())
+                let tree = animation_validate(reader.rest())
                     .map_err(|fault| Refusal::Animation { slot, at, fault })?;
+                if let Some(id) = tree.highest_clip
+                    && highest_clip.is_none_or(|named| id > named.id)
+                {
+                    highest_clip = Some(NamedClip { id, slot, at });
+                }
                 reader.take(len).ok_or(short(at))?;
             }
         }
@@ -253,7 +295,7 @@ impl<'a> Frame<'a> {
             let bytes = reader.take(len).ok_or(short(at))?;
             *place = SectionBytes { at, bytes };
         }
-        Ok((Frame { slots, states, sections }, reader.rest()))
+        Ok((Frame { slots, highest_clip, states, sections }, reader.rest()))
     }
 
     /// A world as the game's reader has it at the load (0x2D0B70): its time
@@ -265,6 +307,23 @@ impl<'a> Frame<'a> {
 
     pub fn slots(&self) -> Slots {
         self.slots
+    }
+
+    /// The highest clip id its players' trees name, and where: `None` when
+    /// no tree has a node.
+    pub fn highest_clip(&self) -> Option<NamedClip> {
+        self.highest_clip
+    }
+
+    /// Whether every clip id it names is one of `clips`: each is an index
+    /// into the match's numbered pairs, bounded by them ([`Clips`]).
+    pub fn clips_within(&self, clips: Clips) -> Result<(), Refusal> {
+        match self.highest_clip {
+            Some(NamedClip { id, slot, at }) if usize::from(id) >= clips.count() => {
+                Err(Refusal::ClipPastRegistry { slot, at, id, clips })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Each slot's player state, ascending (the order of the player
@@ -343,6 +402,9 @@ pub enum Refusal {
     /// A player's animation state at `at` is malformed in a way a native
     /// client over-reads on (`animation_validate`).
     Animation { slot: Slot, at: usize, fault: AnimFault },
+    /// A player's tree at `at` names the clip `id`, which the match's
+    /// registry has not numbered ([`Frame::clips_within`]).
+    ClipPastRegistry { slot: Slot, at: usize, id: u16, clips: Clips },
 }
 
 impl Refusal {
@@ -354,7 +416,9 @@ impl Refusal {
             Refusal::SlotPastPlaces { .. } => Part::Mask,
             Refusal::StateOverCap { slot, .. } => Part::Player(slot),
             Refusal::Trailing { .. } => Part::End,
-            Refusal::Animation { slot, .. } => Part::Player(slot),
+            Refusal::Animation { slot, .. } | Refusal::ClipPastRegistry { slot, .. } => {
+                Part::Player(slot)
+            }
         }
     }
 
@@ -365,7 +429,8 @@ impl Refusal {
             Refusal::Short { at, .. }
             | Refusal::StateOverCap { at, .. }
             | Refusal::Trailing { at, .. }
-            | Refusal::Animation { at, .. } => at,
+            | Refusal::Animation { at, .. }
+            | Refusal::ClipPastRegistry { at, .. } => at,
         }
     }
 
@@ -379,6 +444,7 @@ impl Refusal {
             Refusal::StateOverCap { .. } => "a state over its buffer",
             Refusal::Trailing { .. } => "bytes after the effects",
             Refusal::Animation { .. } => "an animation a client over-reads",
+            Refusal::ClipPastRegistry { .. } => "a clip the match's registry has not numbered",
         }
     }
 }
@@ -398,6 +464,11 @@ impl fmt::Display for Refusal {
             }
             Refusal::OverBuffer { len } => write!(f, "{len:#x} bytes, over {MAX_BODY:#x}"),
             Refusal::Trailing { len, .. } => write!(f, "{len} bytes after the effects"),
+            Refusal::ClipPastRegistry { id, clips, .. } => write!(
+                f,
+                "clip id {id}, past the {} pairs the match registered",
+                clips.count()
+            ),
             refusal => f.write_str(refusal.reason()),
         }
     }
@@ -480,6 +551,13 @@ impl Bits<'_> {
     }
 }
 
+/// The bits of a clip's id in a node record: an animation interval's
+/// (`animation_interval` +8), written by `n_ary_tree_serializer::visit`
+/// (0x3968C0: at 0x396910, through `append` 0x396180) and read by
+/// `anim_read_node_record` (0x3A8F76): the clip pair's rank among the pairs
+/// the match's registry numbered ([`Clips`]).
+pub const CLIP_ID_BITS: usize = 10;
+
 /// The bits an index below `count` takes (0x3A961E, 0x396120).
 fn width(count: u32) -> usize {
     (u32::BITS.saturating_sub(count.leading_zeros())).max(1) as usize
@@ -554,12 +632,14 @@ pub enum AnimFault {
 /// bound, so a crafted stream over-reads or (the expression recursion) runs
 /// the thread stack out. Decode the tree the way the client does, with a node
 /// cap and the bounds of `snapshot_rules.md` 7.2.1, and refuse on any breach.
-/// `Ok(())` means a native client decodes it within its buffers.
+/// `Ok` means a native client decodes it within its buffers; what it names
+/// that only the match bounds is the [`Tree`] (its clip ids:
+/// [`Frame::clips_within`]).
 ///
 /// The expression forest is a binary tree the client reads pre-order; a
 /// pending-node counter reproduces that read order exactly and caps the depth
 /// without recursing, so validating cannot itself overflow the stack.
-pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
+pub fn animation_validate(bytes: &[u8]) -> Result<Tree, AnimFault> {
     use AnimFault::Short;
     /// The whole tree is `T` <= 65535 bits and each expression node costs at
     /// least 2 bits, so a valid forest holds under 32768 nodes; more than this
@@ -607,14 +687,22 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     // Matrix init (0x3A8D60): the first matrix's 12 affine floats, no bits.
     pops_floats = pops_floats.saturating_add(12);
 
-    // Node records (anim_read_node_record 0x3A8F40); sum the expression roots.
+    // Node records (anim_read_node_record 0x3A8F40); sum the expression roots
+    // and keep the highest clip id.
     let mut roots: u64 = 0;
+    let mut highest_clip: Option<u16> = None;
     for _ in 0..nodes {
         b.skip(5).ok_or(Short)?;
-        // The M entry count is this bit plus one, so 0..=bit is M entries.
-        let m = b.read(1).ok_or(Short)?;
-        // Each entry is an 11-bit value, followed by one flag for the whole list.
-        b.skip(if m == 0 { 12 } else { 23 }).ok_or(Short)?;
+        // The node's intervals, one or two (this bit plus one): each its
+        // clip's id and which of the clip's intervals it plays (one bit).
+        let intervals = b.read(1).ok_or(Short)?;
+        for _ in 0..=intervals {
+            let id = b.read(CLIP_ID_BITS).ok_or(Short)? as u16;
+            highest_clip = highest_clip.max(Some(id));
+            b.skip(1).ok_or(Short)?;
+        }
+        // One flag for the whole list.
+        b.skip(1).ok_or(Short)?;
         channel_pick(&mut b, channels)?;
         channel_pick(&mut b, channels)?;
         // The fixed fields between the channel picks and the root count.
@@ -660,7 +748,14 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     if pops_times > times || pops_floats > floats {
         return Err(AnimFault::TableUnderrun);
     }
-    Ok(())
+    Ok(Tree { highest_clip })
+}
+
+/// What a tree names that only its match bounds, kept by [`animation_validate`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tree {
+    /// The highest clip id of its nodes' intervals; `None` without a node.
+    pub highest_clip: Option<u16>,
 }
 
 /// A channel pick (`anim_pick_channel_value` 0x3A8EF0): the index into the

@@ -23,7 +23,6 @@ console variable kept in `user.cfg`, so it can also be set from the console.
 | `srp_weapon_fov_aimed` | Weapon FOV over sights | 20 to 65, step 0.5 | 32.5 | A rifle's angle fully aimed over iron sights, a collimator or the rail iron sight. Each gun is scaled by its own aimed factor over 0.5 (a pistol 1.2 times it, the SKS 0.7). |
 | `srp_weapon_fov_scope` | Weapon FOV in scopes | 16.25 to 32.5, step 0.25 | 32.5 | The same rule, through a magnified scope. |
 | `srp_weapon_fov_world` | Weapon at the world FOV | on / off | off | On: everything held is drawn at the world's projection, as before revision 74. The three sliders above are greyed while it is ticked. |
-| `srp_handling_021` | 0.21 animations | on / off | off | Use the [0.21d movement clips](weapon-handling-021.md) in first person. The static preview shows the projection and sight distance only. |
 | `srp_sight_distance` | Sight distance (its value "+10 cm", its note "+ farther, - closer") | -20 to +50 cm, step 1 | 0 | Aimed over iron sights and sights in the gun's eye plane: how much farther from the sight the eye stands than 0.69d0's place (revision 74), negative nearer, within the clamps below. Never a magnified scope's or an optic of its own. |
 
 - A move or a toggle is a pending change of the tab: Apply saves it (user.cfg at once), Cancel puts
@@ -108,8 +107,8 @@ Nothing a match computes changes; no `simulation_changes.tsv` row.
   - Iron sights come no nearer than the nearer of the two eyes released builds drew: revision 73's
     `aim_offset` (the row's `aim_offset_026g`, iron-sights-1.json's `from`, 0 where it added the key)
     and the content's. Their rear sight's place is in no table, so the eyes players saw are the
-    known-safe ones: the PM's may come 42.9 cm nearer, the MP5's not at all. A gun without a row may
-    only go farther.
+    known-safe ones: the PM's may come 22.9 cm nearer (42.9 until its aimed place was 0.69d0's,
+    2026-12-14), the MP5's not at all. A gun without a row may only go farther.
 - **The menu** (`flash/main_menu`, `SrpWeaponView.as`, `Settings.as`). The exe answers each name in
   the Settings' call (`weapon_view_options.rs`). A slider's answer is `name, label, saved, least,
   most, steps a unit`: 1, 10, 100 and 1, so every default and end is whole and of four digits at
@@ -120,8 +119,8 @@ Nothing a match computes changes; no `simulation_changes.tsv` row.
   game's Scaleform measuring the text wider. Negative values take a plain hyphen, as the stock sliders'
   numbers do; the unit is the dictionary's `st_srp_unit_cm` ("%1$s cm", "%1$s см"), answered with the
   window's texts.
-- **The texts**: fourteen keys in the twelve dictionaries (`st_srp_weapon_view_heading`,
-  `st_srp_weapon_fov_option`, `_aimed_option`, `_scope_option`, `_world_option`, `st_srp_handling_021_option`,
+- **The texts**: thirteen keys in the twelve dictionaries (`st_srp_weapon_view_heading`,
+  `st_srp_weapon_fov_option`, `_aimed_option`, `_scope_option`, `_world_option`,
   `st_srp_sight_distance_option`, `st_srp_sight_distance_note`, `st_srp_unit_cm`, `st_srp_world_fov_option`;
   the preview's `st_srp_weapon_view_hip`, `_iron`, `_red_dot` and `_scope`).
 
@@ -301,8 +300,8 @@ revision 73's 16.25, covers more of the screen. A mask like 0.69d0's would be a 
     revision 73's eye 1.3 cm nearer: bit for bit at 0, within 2e-6 otherwise.
   - A weapon the camera did not sample is not moved.
 - `check_weapon_view_options_026g.py` (`tools/check hud-options`, Unicorn): the registration, each
-  slider's steps within and out of its range, both checkboxes, the heading and the animation resolvers.
-- `scripts/hud-options/check.sh` (Ruffle, `tools/check weapon-view-menu`):
+  slider's steps within and out of its range, the checkbox, the heading; the original answers none.
+- `scripts/hud-options/check.sh` (Ruffle; its harness has no row in `tools/checks.tsv`):
   - the tab's standard button under World FOV, the window in the Settings' skin (the Key bindings
     window's frame, title and close button) at 1280x720 and with the movie scaled
     1.5;
@@ -311,7 +310,7 @@ revision 73's 16.25, covers more of the screen. A mask like 0.69d0's would be a 
   - every dictionary's labels and the distance's note inside the window;
   - Esc and the close button close it, its changes still pending;
   - Apply sends the steps, and Cancel and the exe's answers keep or restore the saved values;
-  - only the world projection checkbox greys the angles, and both checkboxes follow Apply, Cancel and Default.
+  - the checkbox greys the angles;
   - the preview: the slider moved picks its view and selects its tab, a tab picks its view, the
     layer's scale is tan(16.25) / tan(a / 2) at the sights' and the scopes' angles and at the world's
     with the checkbox, the scope's world at 16.25 degrees, 10 cm crossfades two renders at 40 %;

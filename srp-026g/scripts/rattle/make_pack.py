@@ -22,14 +22,21 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
   is not in 0.26g), spawn_sec 0.26g's Spring's (1, an int as every 0.26g artefact's; 0.20e's 0.5
   is a float, which release/build-content's value-type check refuses at that path: @2); its effect
   0.20e's name artefact_rattle, made here (@3);
-- the active's glow, grey (@3; the owner, 2026-10-25): gameplay/effects/effect_artefact_rattle.options,
-  0.26g's effect_artefact_lifebone (0.20e's effect_artefact_rattle was Lifebone's particle too) with
-  the particle fx/artifacts/human_rattle: 0.26g's human_zhivokost with its materials' grey copies
-  (GLOW_MATERIALS: up_green, stroke_scroll_green and rays_green, their constant_emissive GREY in
-  place of green, alpha kept) and its point light's colour (LightColor and its data source) GREY.
-  The green is the materials' constant_emissive (the particles' ColorLife is white; 0.26g's plain
-  up, stroke_scroll and rays give the same textures an orange one): the copies change that colour
-  alone. Lifebone keeps its green;
+- the active's glow, a greyish yellow (@6; the owner, 2026-12-13: "it should be there of greish-yellow
+  color"; grey from @3, 2026-10-25): the particle fx/artifacts/human_rattle, 0.26g's
+  human_zhivokost with its materials' copies (GLOW_MATERIALS: up_green, stroke_scroll_green and
+  rays_green, their constant_emissive MIST in place of green, alpha kept) and its point light's
+  colour (LightColor and its data source) MIST. The green is the materials' constant_emissive (the
+  particles' ColorLife is white; 0.26g's plain up, stroke_scroll and rays give the same textures an
+  orange one): the copies change that colour alone. Lifebone keeps its green;
+- that glow as Onyx, Spring and Lifebone have theirs (@6: until then the carrier saw none of his own,
+  the owner, 2026-12-13): the artefact-glow pack's maker makes it of 0.26g's effect_artefact_lifebone
+  playing human_rattle (0.20e's effect_artefact_rattle was Lifebone's particle too), as it makes each
+  kind's of its stock effect (../artefact-glow/make_pack.py kind_glow): effect_artefact_rattle a
+  composite of that effect (no `view`: what everyone else sees) and a first-person twin (`view` 0)
+  playing human_rattle_fp (Head, Face and Neck off), and a worn copy's
+  effect_artefact_rattle_wear_<tier>, the same at each tier's share of the emission (exe patch 109
+  plays the tier of the copy's power);
 - the model item/artefacts/artefact_pogremushka: 0.20e's files (0.26g's model format: 0.20e's and
   0.26g's Spring are byte for byte the same), its settings' LOD switching Spring's in 0.26g
   (200, 300, 400; 0.20e said default). Its materials item/artefacts_02 and
@@ -40,6 +47,7 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
 import argparse
 import copy
 import hashlib
+import importlib.util
 import json
 import struct
 from pathlib import Path
@@ -49,8 +57,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+# the artefact-glow pack's maker: what makes a kind's glow of its particle effect (kind_glow)
+_spec = importlib.util.spec_from_file_location('artefact_glow', HERE.parent / 'artefact-glow' / 'make_pack.py')
+artefact_glow = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(artefact_glow)
+
 PACK_ID = 'rattle'
-VERSION = '5'
+VERSION = '6'
 DICT_ID = 759
 CONFIG = 'gameplay/items/artefacts/artefact_rattle.options'
 MODEL = 'models/item/artefacts/artefact_pogremushka.model/'
@@ -65,16 +78,16 @@ COOLDOWN_SEC = 40
 ICON = [21, 1]
 # 0.20e's spawn particle 0.26g has not
 SPAWN_PARTICLE = ('fx/explosions/grenate', 'fx/artifacts/emergence_zhivokost_single')
-# The active's glow (@3): 0.20e's effect name, made of 0.26g's Lifebone's effect and particle in grey
+# The active's glow: 0.20e's effect name, made of 0.26g's Lifebone's effect and particle in MIST
 EFFECT = 'artefact_rattle'
-EFFECT_FILE = f'gameplay/effects/effect_{EFFECT}.options'
 LIFEBONE_EFFECT = 'gameplay/effects/effect_artefact_lifebone.options'
 GLOW_PARTICLE = ('fx/artifacts/human_zhivokost', 'fx/artifacts/human_rattle')
 GLOW_MATERIALS = {'fx/artifacts/up_green': 'fx/artifacts/up_rattle',
                   'fx/artifacts/stroke_scroll_green': 'fx/artifacts/stroke_scroll_rattle',
                   'fx/artifacts/rays_green': 'fx/artifacts/rays_rattle'}
-# a light-to-mid grey, about the green's brightness (its luminance 0.57..0.59), not white
-GREY = (0.5, 0.5, 0.5)
+# a greyish yellow (the owner, 2026-12-13): a muted yellow leaning to grey, of about the green's
+# brightness (its luminance 0.57..0.59; this one's 0.57)
+MIST = (0.62, 0.57, 0.35)
 # 0.26g's Spring's LOD switching (its 0.20e settings said default_params true, as the Rattle's)
 LOD_SWITCHING = {'default_params': False, 'type': 0, 'param0': 200, 'param1': 300, 'param2': 400}
 
@@ -171,9 +184,9 @@ def float4(node):
     return struct.unpack('<4f', node[1]) if node[0] == 8 else None
 
 
-def greyed(node):
-    """A float4 colour node in GREY, its alpha kept."""
-    return (8, struct.pack('<4f', *GREY, float4(node)[3]), node[2])
+def recoloured(node):
+    """A float4 colour node in MIST, its alpha kept."""
+    return (8, struct.pack('<4f', *MIST, float4(node)[3]), node[2])
 
 
 def is_green(rgba):
@@ -181,7 +194,8 @@ def is_green(rgba):
 
 
 def glow(stock, files, log):
-    """The active's glow in grey (the docstring): the effect, its particle and the materials."""
+    """The active's glow in MIST (the docstring): its particle and the materials, and of them the
+    effect, its first-person twin and the worn tiers, as the artefact-glow pack makes a kind's."""
     effect = bcw.read(stock.read(LIFEBONE_EFFECT))
     seen = []
 
@@ -192,10 +206,9 @@ def glow(stock, files, log):
             seen.append(path)
             return (bcw.STRING, GLOW_PARTICLE[1].encode('cp1251'), len(GLOW_PARTICLE[1]) + 1)
         return None
-    files[EFFECT_FILE] = bcw.write(edit(effect, (), particle_name))
+    effect = bcw.write(edit(effect, (), particle_name))
     if len(seen) != 1:
         sys.exit(f'stock {LIFEBONE_EFFECT}: no effect/particle_system')
-    log.append(f'{EFFECT_FILE}: 0.26g\'s {LIFEBONE_EFFECT}, its particle {GLOW_PARTICLE[0]} -> {GLOW_PARTICLE[1]}')
 
     source = f'particles/{GLOW_PARTICLE[0]}.particle'
     particle = bcw.read(stock.read(source))
@@ -209,23 +222,33 @@ def glow(stock, files, log):
                 new = GLOW_MATERIALS[name]
                 return (bcw.STRING, new.encode('cp1251'), len(new) + 1)
             if name.endswith('_green'):
-                sys.exit(f'stock {source}: a green material {name} this pack has no grey of')
+                sys.exit(f'stock {source}: a green material {name} this pack has no copy of')
             return None
         # the point light's colour: the Light action's LightColor ramp and the data source it names
         if path and path[-1] == 'value' and ('LightColor' in path or path[:3] == ('data_sources', 'color', 'color0')):
             if not is_green(float4(node)):
                 sys.exit(f'stock {source}: {"/".join(path)} is not Lifebone\'s green {float4(node)}')
             lights.append('/'.join(path))
-            return greyed(node)
+            return recoloured(node)
         return None
-    files[f'particles/{GLOW_PARTICLE[1]}.particle'] = bcw.write(edit(particle, (), recolour))
+    particle = bcw.write(edit(particle, (), recolour))
+    files[f'particles/{GLOW_PARTICLE[1]}.particle'] = particle
     if set(materials) != set(GLOW_MATERIALS) or len(lights) != 2:
         sys.exit(f'stock {source}: not the materials {sorted(GLOW_MATERIALS)} and one light '
                  f'({sorted(set(materials))}, {lights})')
     log.append(f'particle {GLOW_PARTICLE[1]}: 0.26g\'s {GLOW_PARTICLE[0]}, its {len(materials)} emitters\' materials '
-               f'the grey copies, its light\'s colour (LightColor, data source color0) green -> {GREY}')
+               f'the copies below, its light\'s colour (LightColor, data source color0) green -> {MIST}')
+    made = artefact_glow.kind_glow('rattle', GLOW_PARTICLE[1], artefact_glow.parse(effect), artefact_glow.parse(particle))
+    for path, tree in made:
+        files[path] = artefact_glow.serialize(tree)
+    tiers = [tier for tier, _ in artefact_glow.wear_tiers()]
+    log.append(f'gameplay/effects/effect_{EFFECT}.options: a composite of 0.26g\'s {LIFEBONE_EFFECT} playing '
+               f'{GLOW_PARTICLE[1]} and its first-person twin (view 0) playing {GLOW_PARTICLE[1]}_fp (Head, Face and '
+               f'Neck off); effect_{EFFECT}_wear_<tier> the same of {GLOW_PARTICLE[1]}_wear_<tier>, the emission '
+               f'at 0.8^tier, for the {len(tiers)} tiers {tiers[0]}..{tiers[-1]} of a distinct 8-bit intensity '
+               f'(artefact-glow\'s kind_glow: {len(made)} files)')
 
-    for green, grey in GLOW_MATERIALS.items():
+    for green, copy_name in GLOW_MATERIALS.items():
         found = []
 
         def emissive(path, node):
@@ -233,14 +256,14 @@ def glow(stock, files, log):
                 if not is_green(float4(node)):
                     sys.exit(f'stock {green}: constant_emissive {float4(node)} is not green')
                 found.append(float4(node))
-                return greyed(node)
+                return recoloured(node)
             return None
         data = edit(bcw.read(stock.read(f'material_instances/{green}.material')), (), emissive)
         if len(found) != 1:
             sys.exit(f'stock {green}: no forward constant_emissive')
-        files[f'material_instances/{grey}.material'] = bcw.write(data)
-        log.append(f'material {grey}: 0.26g\'s {green}, constant_emissive '
-                   f'{tuple(round(v, 4) for v in found[0][:3])} -> {GREY}')
+        files[f'material_instances/{copy_name}.material'] = bcw.write(data)
+        log.append(f'material {copy_name}: 0.26g\'s {green}, constant_emissive '
+                   f'{tuple(round(v, 4) for v in found[0][:3])} -> {MIST}')
 
 
 def main():
@@ -291,7 +314,8 @@ def write_pack(out, files, log):
         'target_build': '0.26g',
         'description': 'the Rattle (items_dict 759, 0.20e\'s artefact_rattle): its config (0.20e\'s step '
                        'factors, silent shots when active, read by exe patch 59), 0.20e\'s model, its active\'s glow '
-                       '(Lifebone\'s effect and particle in grey)',
+                       '(Lifebone\'s effect and particle in a greyish yellow, with the first-person twin and the '
+                       'worn tiers every kind\'s glow has)',
         'operations': operations,
         'notes': ['made by srp-026g/scripts/rattle/make_pack.py from inputs.sha256',
                   'donor: Survarium 0.20e'] + log,

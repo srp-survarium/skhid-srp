@@ -2162,6 +2162,7 @@ mod tests {
                 dict_ids: None,
                 artefact_hunt: None,
                 catch_the_battery: None,
+                clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };
             assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);

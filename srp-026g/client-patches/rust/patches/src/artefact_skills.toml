@@ -156,6 +156,11 @@ handler = "on_heal_amount"
 site = "artefact.wear_glow"
 handler = "on_wear_glow"
 
+# Patch 59's quiet (rattle_026g.c `gains`): a carried Rattle's share of full power.
+[[hook]]
+site = "artefact.rattle_power"
+handler = "on_rattle_power"
+
 [[hook]]
 site = "artefact.fall"
 handler = "on_fall"

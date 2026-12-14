@@ -195,17 +195,10 @@ def movement_audio(built):
     run.word(state + 0x24, 2)
     assert run.event(0, 2400, 2350, effect=effect) == []
     assert run.event(0, 2500, 2450, effect=effect) == step(LEFT)
-    selector, clips, handle, entry, name = (DATA + 0x22000 + 0xA00*i for i in range(5))
+    selector, clips, handle, entry, name = (DATA + 0x22000 + 0x800*i for i in range(5))
     run.word(state + 0x18, selector)
     run.word(selector + 0x40, clips)
-    # The HUD slot has a different name under the optional 0.21 pack.
-    # Footstep timing must still follow the body set.
-    hud = name + 0x200
-    run.word(clips + 0x468, hud)
-    run.word(hud + 0xB0, hud + 0x100)
-    run.word(hud + 0x108, hud + 0x200)
-    emu.mem_write(hud + 0x200, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/sprint/sprint\0")
-    run.word(clips + 0x8F8, handle)
+    run.word(clips + 0x468, handle)
     run.word(handle + 0xB0, entry)
     run.word(entry + 8, name)
     for start, family, expected in ((8100, 'ak', 13), (9000, 'tt33', 14)):

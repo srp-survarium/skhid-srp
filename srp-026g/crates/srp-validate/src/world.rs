@@ -45,7 +45,7 @@ mod rules;
 mod statistics;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
-pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
+pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
     CatchTheBattery, PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
@@ -124,6 +124,13 @@ pub struct Context<'a> {
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
+    /// The clip pairs the match's games registered, when known: every clip
+    /// id of the players' trees is an index into them, below their count. The server's, from the game data
+    /// and the match's kits (`survarium::v026g::animation_registry`). The
+    /// game leaves it `None` and bounds the ids by its own registry
+    /// ([`Frame::clips_within`]) once the guns its world names are
+    /// registered (patch 87, after patch 279's ladder guns).
+    pub clips: Option<Clips>,
 }
 
 /// What a world's player block is checked against.
@@ -222,6 +229,7 @@ pub fn physics(section: &Section) -> Result<(), Refusal> {
 /// Validate all supported semantic sections after parsing the frame once.
 /// Optional context bounds checks that need a live map or player profile.
 pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    clips(frame, context)?;
     for block in frame.blocks() {
         player_head(&block, context)?;
         player_tail(&block, context)?;
@@ -235,6 +243,11 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     relations(frame, context)?;
     physics(&frame.physics())?;
     effects(&frame.effects())
+}
+
+/// The players' clip ids within the match's registry, when the context has it ([`Context::clips`]).
+fn clips(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    context.clips.map_or(Ok(()), |clips| frame.clips_within(clips))
 }
 
 /// Mode 13: the statistics' standing is the rule's
@@ -421,6 +434,7 @@ pub fn validate_kept<'a>(
     keep: &mut dyn for<'k> FnMut(u8, &PlayerState<'a>, Option<&ItemsAndRest<'a, 'k>>),
 ) -> Result<(), Refusal> {
     let frame = frame(body, context.places)?;
+    clips(&frame, context)?;
     for block in frame.blocks() {
         player_head(&block, context)?;
         player_tail_kept(&block, context, keep)?;

@@ -11,10 +11,11 @@ use super::{
 use super::carry_runtime::{self, Key};
 use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
+use artefact_carry::keeper;
 use crate::{
     artefact_skills::{
         Copies, HitKind, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Regeneration, Restoration, Room,
-        SPRING_LISTS, Skills, State,
+        SPRING_LISTS, Skills, State, wears,
     },
     raw,
     srp_modifiers::SrpModifier,
@@ -46,16 +47,20 @@ pub fn isolation(ctx: &mut Context<'_>) {
     ctx.set_xmm_f32(0, armour);
 }
 
-/// An artefact's kind by its virtual table's enable_active (+80h).
+/// An artefact's kind ([`super::artefact::kind`], by its vtable).
+fn artefact_kind(artefact: raw::Artefact) -> Option<keeper::Kind> {
+    // SAFETY: a live artefact is its inventory item, at its start.
+    super::artefact::kind(unsafe { artefact.item() })
+}
+
+/// An artefact's kind as the tree shares it; none for the Sponge and the Rattle.
 pub(super) fn kind_of(artefact: raw::Artefact) -> Option<Kind> {
-    // SAFETY: a carried artefact's own virtual table.
-    let enable_active = unsafe { *artefact.vtable()?.enable_active() };
-    match enable_active {
-        raw::image::SPRING_ACTIVE => Some(Kind::Spring),
-        raw::image::LIFEBONE_ACTIVE => Some(Kind::Lifebone),
-        raw::image::ONYX_ACTIVE => Some(Kind::Onyx),
-        _ => None,
-    }
+    Kind::of(artefact_kind(artefact)?)
+}
+
+/// Whether `artefact` is of a kind whose copies wear ([`wears`]).
+pub(super) fn worn_kind(artefact: raw::Artefact) -> bool {
+    artefact_kind(artefact).is_some_and(wears)
 }
 
 /// A copy at its activation (artefact_base::action's hook, after its enable_active): its kind and
@@ -82,9 +87,15 @@ struct Carried {
     state: State,
 }
 
-/// The artefacts of `player`'s containers, in their order (the Rattle and empty containers
-/// left out).
+/// The artefacts of `player`'s containers the tree reads, in their order (the Sponge and the
+/// Rattle left out).
 fn carried(player: raw::Player) -> impl Iterator<Item = Carried> {
+    contained(player).filter_map(|(at, kind, state)| Some(Carried { at, kind: Kind::of(kind)?, state }))
+}
+
+/// The artefacts of `player`'s containers, in their order, each with its kind and state (empty
+/// containers left out).
+fn contained(player: raw::Player) -> impl Iterator<Item = (raw::Artefact, keeper::Kind, State)> {
     // SAFETY: a hook's live player owns its inventory and the container array it points at
     // (`artefact_slot_count` entries).
     let slots = unsafe {
@@ -101,7 +112,7 @@ fn carried(player: raw::Player) -> impl Iterator<Item = Carried> {
         let at = unsafe { first?.at(index).item()?.artefact() };
         // SAFETY: the artefact's own state.
         let state = State::parse(unsafe { *at.state() });
-        Some(Carried { at, kind: kind_of(at)?, state })
+        Some((at, artefact_kind(at)?, state))
     })
 }
 
@@ -949,10 +960,10 @@ pub fn wear_load(ctx: &mut Context<'_>) {
 
 /// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
 /// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
-/// the tick's uses back on each worn copy of its containers in its passive, at the holder's wear
-/// rate (an active copy keeps the power it fires with). A restored Spring's movement node is read
-/// at the next selection of the holder's animations, so one is asked for this tick, as a Spring
-/// linked or unlinked is.
+/// the tick's uses back on each worn copy of its containers in its passive, of every kind that
+/// wears ([`wears`]), at the holder's wear rate (an active copy keeps the power it fires with). A
+/// restored Spring's movement node is read at the next selection of the holder's animations, so
+/// one is asked for this tick, as a Spring linked or unlinked is.
 pub fn restore(ctx: &Context<'_>) {
     use raw::site::battery_carrier_tick as site;
     // SAFETY: base_player::tick's live player.
@@ -961,8 +972,8 @@ pub fn restore(ctx: &Context<'_>) {
     if unsafe { *player.alive() } == 0 {
         return;
     }
-    let mut resting = carried(player).filter(|copy| copy.state == State::Passive);
-    if resting.all(|copy| wear(copy.at) == ArtefactWear::FRESH) {
+    let resting = || contained(player).filter(|&(_, kind, state)| wears(kind) && state == State::Passive);
+    if resting().all(|(copy, ..)| wear(copy) == ArtefactWear::FRESH) {
         return;
     }
     let Some(restoration) = Restoration::per_second(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
@@ -971,12 +982,12 @@ pub fn restore(ctx: &Context<'_>) {
     };
     let (rate, now, elapsed) = (holder_rate(ctx.thread(), player), GameTime(ctx.reg(Reg::Edi)), ctx.reg(Reg::Ebp));
     let mut spring = false;
-    for copy in carried(player).filter(|copy| copy.state == State::Passive) {
-        let worn = wear(copy.at);
+    for (copy, kind, _) in resting() {
+        let worn = wear(copy);
         let restored = restoration.restored(worn, rate, now, elapsed);
         if restored != worn {
-            set_wear(copy.at, restored);
-            spring |= copy.kind == Kind::Spring;
+            set_wear(copy, restored);
+            spring |= kind == keeper::Kind::Spring;
         }
     }
     if spring {
@@ -987,8 +998,26 @@ pub fn restore(ctx: &Context<'_>) {
 pub fn wear_use(ctx: &mut Context<'_>) {
     // SAFETY: the site holds the live artefact base.
     if let Some(item) = unsafe { raw::site::artefact_wear_use::item(ctx) }
-        && kind_of(item).is_some() {
+        && worn_kind(item) {
         set_wear(item, wear(item).after_use());
+    }
+}
+
+/// A carried Rattle's share of full power, for patch 59's quiet (`artefact.rattle_power`, from
+/// rattle_026g.c `gains`, a Rattle in its passive or active): its active's while it is active
+/// (the power it fired with), its passive's otherwise.
+pub fn rattle_power(ctx: &Context<'_>) {
+    use raw::site::artefact_rattle_power as site;
+    // SAFETY: the quiet's frame: a live Rattle in its holder's containers, and the float its
+    // caller owns.
+    unsafe {
+        let Some(frame) = site::frame(ctx) else { return };
+        let (Some(rattle), Some(cell)) = (frame.rattle(), frame.power()) else { return };
+        let phase = match State::parse(*rattle.state()) {
+            State::Active => Phase::Active,
+            State::Passive | State::Other => Phase::Passive,
+        };
+        *cell.value() = power(ctx.thread(), rattle, phase);
     }
 }
 
@@ -1025,7 +1054,7 @@ pub fn heal_amount(ctx: &mut Context<'_>) {
 }
 
 pub(super) fn worn_resource(thread: &Thread, item: raw::Artefact) -> Option<raw::MedicalEffectResource> {
-    crate::forest_glow::worn_glow(thread, kind_of(item)?, power(thread, item, Phase::Active)).map(|kept| kept.resource())
+    crate::forest_glow::worn_glow(thread, artefact_kind(item)?, power(thread, item, Phase::Active)).map(|kept| kept.resource())
 }
 
 pub fn wear_glow(ctx: &mut Context<'_>) -> bool {

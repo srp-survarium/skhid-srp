@@ -89,6 +89,22 @@ impl<'t> WorldLoad<'t> {
             crate::free_for_all::ladder(self.thread).is_some())
     }
 
+    /// The clip pairs this game's match registry has numbered (`pvp_match`
+    /// +19238h, the ids' vector at `animations_registry` +E044h): what the
+    /// world's clip ids index. `None` before its load's `actualize` (0x2EF280)
+    /// numbered them.
+    pub fn registered_clips(&self) -> Option<srp_validate::world::Clips> {
+        // SAFETY: the handler's client on the game's thread: its match wrapper
+        // and the registry it retains live while the match does; the flag and
+        // the vector's two words are read as they are, no entry followed.
+        let (actualized, begin, end) = unsafe {
+            let registry = self.client.pvp_match()?.animations()?;
+            (read(registry.actualized()), read(registry.ids_begin()), read(registry.ids_end()))
+        };
+        let bytes = end.checked_sub(begin).filter(|_| actualized != 0)?;
+        Some(srp_validate::world::Clips::registered(bytes as usize / 4))
+    }
+
     /// The hook's thread.
     pub fn thread(&self) -> &'t Thread {
         self.thread

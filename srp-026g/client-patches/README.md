@@ -3655,7 +3655,9 @@ arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 Keeper can grant [Sponge](../docs/notes/sponge.md) or
 [Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
 Sponge bursts on contact and releases a cloud. Rattle makes footsteps
-quieter and silences footsteps and shots while active.
+quieter and silences footsteps and shots while active; it wears as the
+other combat artefacts do (patch 109 counts its uses, and answers its
+quiet's code the power a worn copy has left: `artefact.rattle_power`).
 
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 
@@ -9971,7 +9973,7 @@ class is not known while its tag loads.
 | movie | bitmaps | when decoded |
 |---|---|---|
 | `lobby_menu.swf`, `main_menu.swf`, `login_menu.swf` | all | at the first draw: a match hides the lobby's movie (#2942) and the login's is not shown after the login; the main menu's shows when the player opens it (Esc in a match too: its pictures are then decoded as the menu first shows) |
-| `hud.swf` | a square of 458 pixels or more: the 20 minimaps (458, 512 and 567 pixels; 19.6 MiB decoded, 2.7 MiB as tags) | at the first draw: the Tab map reads the picture's bounds when the exe names the match's map (`set_minimap_props` -> `Minimap.getVisibleRectangle`, `getColorBoundsRect`), which makes its texture then, at the match's load, whether or not the corner map shows |
+| `hud.swf` | a square of 458 pixels or more: the 23 minimaps (458, 512 and 567 pixels; 22.4 MiB decoded, 3.2 MiB as tags) | at the first draw: the Tab map reads the picture's bounds when the exe names the match's map (`set_minimap_props` -> `Minimap.getVisibleRectangle`, `getColorBoundsRect`), which makes its texture then, at the match's load, whether or not the corner map shows |
 | `hud.swf` | every other one (231; 30.9 MiB decoded): the six 1280 x 720 hit, grenade and effect pictures (21.1 MiB), `hudItems` 342 x 2048 (2.7 MiB), a 1244 x 505 picture (2.4 MiB), 223 smaller ones (4.8 MiB; the largest other square is 107 pixels) | at the movie's load, as the game does: any of them may first show in a fight |
 | any other movie (`cursor`, `player_icons`, `replay_player`, `debug_animations`), an image of a file | all | as the game does |
 
@@ -10152,3 +10154,14 @@ nothing a match computes changes, no `simulation_changes.tsv` row. Checked with 
 game::tick's own choice of the world's tick, at 1 to 4 ms and under a millisecond. The three frames
 under a millisecond fail with the hook back at `game.tick`. Not run in a game. The reasoning:
 `../docs/notes/client_patch.md` 3.148.
+
+## A pistol at 0.69d0's place in the first person (patch 161, unreleased)
+
+The owner, 2026-12-14: the pistols are too close to the camera; 0.69d0 is the reference. At the hip
+0.26g holds a pistol on the rifles' stance, which 0.69d0's lens draws large and low, and the five
+0.46c2 pistols 22.5 cm nearer still. New site `hands_ik.placed` (0x295B00, process_hands_ik before its
+hand IK): the first-person player's Weapon bone is moved in the eye's axes by its gun's `hip_move` and
+`hip_turn` (`srp_weapon_views`, from `scripts/weapon-modules/hip_places_069.tsv`), whole at the hip,
+none fully aimed; the IK puts the hands on the gun there. Drawing only: no `simulation_changes.tsv` row.
+Checked with Unicorn (`check_attachments_026g.py`, `tools/check attachments`). Not run in a game. The
+reasoning: `../docs/notes/client_patch.md` 3.150, `../docs/notes/attachments-scopes.md`.

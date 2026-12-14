@@ -697,14 +697,11 @@ survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of 
 survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
-survarium::medical_artefact	vtable	0x0	ptr<survarium::medical_vtable>	Medical hook typed object boundary; medical-skills.md
 survarium::medical_artefact	removes	0x360	ptr<survarium::medical_remove>	configured removed-affect records begin
 survarium::medical_artefact	removes_end	0x364	ptr<survarium::medical_remove>	configured removed-affect records end
 survarium::medical_remove	name	0x0	ptr<u8>	body part name
 survarium::medical_remove	affect	0x1C	u32	affect kind
 survarium::medical_remove	size	0x20	size	Medical hook typed object boundary; medical-skills.md
-survarium::medical_vtable	enable_active	0x80	u32	artefact active callback
-survarium::image	lifebone_active	0x312250	u32	Lifebone active callback (RTTI confirmed class)
 survarium::medical_artefact	active_resource	0x290	ptr<survarium::medical_effect_resource>	active effect resource; native 0x313359 passes it to 0x329050 for each activation
 survarium::medical_effect_query	requested	0xF8	ptr<u8>	named effect request fallback; native 0x2EC838..0x2EC867
 survarium::medical_effect_query	resolved	0xFC	ptr<u8>	named effect request preferred pointer; native 0x2EC838..0x2EC867
@@ -1103,14 +1100,15 @@ survarium::image	victory_item_core_usable_vtable	0xA13E8C	u32	victory_item_core'
 survarium::image	victory_item_usable_vtable	0xA0437C	u32	victory_item's usable_object vtable (RTTI): the client's battery; +30h 0x300710, +44h 0x246ED0 as victory_item_core's (the only two vtables holding 0x300710 at +30h)
 vostok::memory::pthreads3_allocator	vtable	0x0	u32	its vtable (0x9E6000: call_realloc +14h, call_free +18h)
 survarium::player_params_modifiers_container	artefact_ranks	0xA0	f32	modifier 40 artefact_power (no getter call, no code reference to its name, no config sets it): the artefact tree's packed skills; artefact-skills.md
-survarium::artefact	vtable	0x0	ptr<survarium::medical_vtable>	an inventory slot's artefact's (core) virtual table: its +80h enable_active names the kind (Onyx 0x3128C0, Lifebone 0x312250)
-survarium::image	onyx_active	0x3128C0	u32	artefact_onyx_core::enable_active_effects (vtable +80h; abi_inputs 0x3128C0)
 survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stamina (ctor 0x2D6E5C, tick 0x2D8FBC lea eax,[edi+6C0h])
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
 survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
 survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
 survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
+survarium::rattle_power_frame	rattle	0x4	ptr<survarium::artefact>	artefact.rattle_power's first argument (by the site ESP, the return address at +0): a Rattle in its holder's containers, in its passive (state 3) or active (4)
+survarium::rattle_power_frame	power	0x8	ptr<survarium::power_cell>	its second: where the Rattle's share of full power in that state goes
+survarium::power_cell	value	0x0	f32	a copy's share of full power by its wear (1 a fresh one), a float the caller owns (rattle_026g.c gains)
 survarium::skill_spring	item	0x0	obj<survarium::item>	the Spring's inventory item (its inventory +250h, holder +174h)
 survarium::skill_spring	active_left	0x394	u32	its active's milliseconds: enable_active 0x3118D0 writes trunc(+390h config x modifier 39) at 0x31193B, disable_active 0x311970 zeroes it; set when artefact_base::action's activation hook (0x313333) runs
 survarium::skill_spring	passive_reload	0x3E4	f32	Spring II's passive reload node's value (patch 54's node at +3D8h, list 13; the object grown to 3F8h)
@@ -1120,9 +1118,9 @@ vostok::engine::engine_world_slot	world	0x0	ptr<vostok::engine::engine_world>	th
 vostok::engine::engine_world	game	0x2D0	ptr<survarium::game>	the game: 0 from the constructor (0x138D6), the game module's factory's result at 0x19E58; message_processor calls its slot 44h (game::is_text_input_focused 0x1EE7C0, ECX the game, its +586Ch) through it at 0x1835F
 vostok::engine::engine_world	logic_frame_id	0x2EC	u32	the logic thread's frames ticked (0.10b m_logic_frame_id): 0 at initialize_logic (0x19EE6), one more after each tick (logic_tick 0x1A030 and 0x1A140), one less when the game is enabled again in the wait (0x1A4EB); engine_world::logic waits while it is past the render's frames ended plus one (0x1A405, 0x1A594)
 survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool 0x2E58C0 compares it; body_part::regenerate hands it to each regeneration modifier at 0x32A505)
-survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable's enable_active is Spring's (0x3118D0)
-survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable's enable_active is Lifebone's (0x312250)
-survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable's enable_active is Onyx's (0x3128C0)
+survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable is Spring's (vostok::artefact::kind)
+survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable is Lifebone's (vostok::artefact::kind)
+survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
 survarium::skill_spring	first_node	0x340	obj<survarium::modifier_node>	its config's five native nodes (the loader 0x33ACF0, ESI = +340h): +340h and +350h the passive's (movement 4; aim 49, patch 54's), +360h, +370h, +380h the active's (4, 3, 19)
 survarium::skill_spring	added_node	0x3B8	obj<survarium::modifier_node>	patch 54's four nodes (artefacts_026g.asm): +3B8h and +3C8h the active's (aim 49, stopping 42), +3D8h the passive's reload (13), +3E8h the active's reload (13)
 survarium::modifier_node	index	0x8	u32	the index of the kit list it is linked into (+110h + index x 14h; the getter 0x2D5AE0 sums a list's values)
@@ -1164,7 +1162,6 @@ survarium::skill_onyx	active_piercing_mul	0xF08	f32	the active's piercing factor
 survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absorb_total (+0F0Ch) from enable_active (0x312934), only read by protect (0x312C77)
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
 survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
-survarium::image	spring_active	0x3118D0	u32	artefact_spring_core::enable_active_effects: +80h of the Spring core vtable 0xA1558C (its constructor 0x31185C writes it)
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
@@ -2005,6 +2002,11 @@ survarium::weapon_user	place	0x4	u8	its player's place (player + 114h)
 survarium::medical_hit	time	0x3C	u32	the hit's simulation time, ms (hit_info +3Ch: base_player::hit's first argument, 0x2D9B72; body_part::hit stores it as the pool's last hit, 0x32A29B)
 survarium::hands_ik_frame	weapon	0x1C	ptr<survarium::weapon>	ESP+1Ch at hands_ik.aim_alignment (0x295AA5): the held item as a weapon (its vtable +70h at 0x295A07, kept at 0x295A09; never 0 here, the je at 0x295A0F)
 survarium::hands_ik_frame	item	0x0	ptr<vostok::float4x4>	ESP+0 at hands_ik.aim_alignment (0x295AA5): calculate_aim_alignment's one stack argument, the Item bone's matrix (the camera) in the user's bones, pushed at 0x295AA4 (EDI [ebp+0Ch] + its index x 40h); read by the call, never written
+survarium::hands_ik_tail	first_person	0x14	u8	ESP+14h at hands_ik.placed (0x295B00): process_hands_ik's first-person test (0x1F3BD0 of its user, kept at 0x295A03): not 0 when the user is the camera's first-person player
+survarium::hands_ik_tail	weapon	0x18	ptr<survarium::weapon>	ESP+18h at hands_ik.placed (0x295B00): the held item as a weapon (its vtable +70h, kept at 0x295A09), 0 when it is none (the je at 0x295A0F)
+survarium::hands_ik_args	bones	0xC	ptr<vostok::float4x4>	EBP+0Ch in process_hands_ik (0x2959D0): the user's bones' matrices, model space, object_movement left out (the skeleton's index - 1: 0x295A4F..0x295A69), the Weapon bone the aimed branch writes (0x295AFA) and the IK and mt_draw read
+survarium::hands_ik_args	skeleton	0x14	ptr<survarium::skeleton_ref>	EBP+14h in process_hands_ik (0x2959D0): where the user's skeleton pointer is (its player model's +10Ch, mt_draw 0x2476A1), read at 0x295A38
+survarium::skeleton_ref	skeleton	0x0	ptr<vostok::animation::skeleton>	the skeleton it points to (process_hands_ik 0x295A3B)
 survarium::weapon	state	0x330	ptr<survarium::weapon_state>	the state it is in (selected_animations 0x2E10CD calls its vtable +20h for the item's and the hands' expression)
 survarium::weapon_state	id	0x124	u32	which state it is, the base constructor's second argument (0x31EB22): 1 show, 2 hide, 3 idle (the three idle classes: 0x30D412, 0x30F0C3, 0x30F923), 4 reload, 5 fire, 6 chamber a round, 7 and 8 a grenade's, 9 the preview's
 survarium::weapon_state	vtable	0x0	u32	its class's vtable: 0xA1C0B8 a round-by-round reload (weapon_core_shotgun_reload_state, state type 306: its constructor 0x339923, the one class with that vtable)
@@ -2410,7 +2412,7 @@ survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effec
 vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
-survarium::locomotion_clips	body_sprint_forward	0x8F8	ptr<vostok::resources::managed_resource>	First body sprint handle (0x2CF8DB). The HUD block at +468h (0x2CF8C7) is loaded first and can hold a separate animation.
+survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
 survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
 skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
 skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
@@ -2852,16 +2854,6 @@ survarium::rattle_object	size	0x360	size	artefact<artefact_rattle_core>'s object
 survarium::scene_drawable	vtable	0x0	u32	its vtable (Rattle's drawable's 0xA061B8)
 survarium::physics_allocator_slot	allocator	0x0	ptr<vostok::memory::pthreads3_allocator>	the physics allocator: always the static pthreads3_allocator 0xA8001C (the only write of 0x1F1D384, 0x7A895)
 skhid::sponge	loading_handle	0x364	obj<survarium::config_handle>	the same field as a cook's &config (the cook's finish 0x2EE8D0 takes its address, as the stock callback 0x25E960 passes its own)
-survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registry>	the match registry bound by first_third_person_animations_resolver at 0x1F2680
-vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
-vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
-vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
-survarium::locomotion_clip	clip	0x0	ptr<vostok::resources::managed_resource>	one clip handle of a locomotion set's blocks, and what animations_pair's two arguments point to (0x296F7A, 0x296FA5)
-survarium::locomotion_clip	size	0x4	size	one pointer (register_animations steps by 4, 0x3388E1)
-survarium::animations_pair_frame	second	0x4	ptr<survarium::locomotion_clip>	the stack argument at the entry of animations_pair and of the registry entry's constructor (0x2EEFE0): the handle its second clip is read from (mov ebx,[esp+8] after one push)
-survarium::user_animations	clips	0x48	ptr<survarium::locomotion_clips>	a gun's locomotion clip set ([weapon+278h]+48h: on_sprint_animation_ended passes it to sprint_clip_pair, 0x2E25D3)
-survarium::locomotion_clips	first_view	0x108	obj<survarium::locomotion_clip>	the `_hud` block, 290 handles: stand, aimed_stand, crouch, aimed_crouch 54 each, sprint 6, jump 60, stand_hit 8 (register_animations 0x3388AB walks it to +590h)
-survarium::locomotion_clips	body	0x598	obj<survarium::locomotion_clip>	the body block, the same 290 slots (register_animations 0x3388B7 pairs slot for slot)
 vostok::render::process_streaming_frame	eye_x	0x10	f32	eye passed at 0x15497C
 vostok::render::process_streaming_frame	eye_y	0x14	f32	the by-value eye passed to the next worker (0x15497C)
 vostok::render::process_streaming_frame	eye_z	0x18	f32	eye passed at 0x15497C

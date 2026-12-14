@@ -221,11 +221,12 @@ impl<'t> Inventory<'t> {
         container.or_else(|| (slot < u32::from(SLOTS)).then(|| QuickPlace::Slot(unsafe { self.this.slots().at(slot as usize) })))
     }
 
-    /// The artefact quick slot `slot` holds: its id, wear, rate and shown share of full power.
+    /// The artefact quick slot `slot` holds, of a kind that wears: its id, wear, rate and shown
+    /// share of full power.
     pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear, srp_validate::world::WearRate, f32)> {
         let QuickPlace::Container(index) = self.place_of_slot(slot)? else { return None };
         let item = self.item_in(index)?;
-        super::artefact_skills::kind_of(item)?;
+        super::artefact_skills::worn_kind(item).then_some(())?;
         // SAFETY: the live container holds this registered artefact.
         Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item),
             super::artefact_skills::shown_power(self.thread, item)))

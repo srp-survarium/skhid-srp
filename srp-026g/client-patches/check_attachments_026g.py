@@ -102,9 +102,10 @@ FRAME_ENDS = (GAME_TICK + 6, GAME_STEPPED, WORLD_TICK + 6)
 QPC_SLOT, QPF_SLOT = 0x870158, 0x870150                   # kernel32's, read by game.tick's other handlers
 CONFIGS_START, CONFIGS_START_END = 0x1EA210, 0x1EA216     # on_configs_loaded's start, after its replayed prologue
 ALIGN, ALIGNED = 0x295AA5, 0x295AB8                       # process_hands_ik before calculate_aim_alignment; after
+PLACED, PLACED_END = 0x295B00, 0x295B17                   # process_hands_ik where its ways join; its hand IK's call
 LIST_HEAD = 0x1F1D66C                                     # the console's list of variables
 COOKED_SHOT, COOKED_SHOT_END = 0x2F1FD3, 0x2F1FD8
-ENDS = VIEW_ENDS + FRAME_ENDS + (COOKED_SHOT_END, CONFIGS_START_END, ALIGNED, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
+ENDS = VIEW_ENDS + FRAME_ENDS + (COOKED_SHOT_END, CONFIGS_START_END, ALIGNED, PLACED_END, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
         HIDDEN_END, HANDS_END, FINGERS_VIEW_END, SHELLS_END, RELEASE_END, SCOPE_RESULT_END, SCOPE_RESULT_SCOPED)
 
 AK_ID = 3        # the sample's AK-74M
@@ -951,6 +952,110 @@ def weapon_view_settings(original, built, report):
     report(stopped == ALIGNED and ours == theirs, "a weapon the camera did not sample: its alignment the original's")
 
 
+def quaternion_rows(x, y, z, w):
+    """The row-vector 3x3 of a unit quaternion's turn (it turns column vectors; its transpose rows)."""
+    return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
+            2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+            2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]
+
+
+def rigid_inverse(m):
+    r = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]]
+    t = [-sum(m[12 + k] * r[3 * k + c] for k in range(3)) for c in range(3)]
+    return [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, *t, 1]
+
+
+def pistol_hip(original, built, report):
+    """A pistol at 0.69d0's place at the hip (view.rs, HipPlace): process_hands_ik from where its ways join
+    to its hand IK's call (0x295B00 to 0x295B17), a made-up user of five bones (object_movement, Root,
+    Hip, Item, Weapon; the bones' array without the first), the gun's row with hip_move and hip_turn (the
+    TT-33's of hip_places_069.tsv). The Weapon bone moved in the camera's axes by the row's move at the
+    hip, half of it half aimed, not at all fully aimed; nothing for a gun without the row's place, a
+    user not seen in the first person or no weapon; rows of a half place or a turn of no unit length left
+    out with a line."""
+    move, turn = (-0.061325, 0.035469, 0.029354), (-0.008562, 0.025326, 0.000326, 0.999643)
+    item_bone = multiply(rotation_y(0.4), translate(0.12, 1.46, -0.3))
+    tilt = [1, 0, 0, 0, 0, math.cos(0.2), math.sin(0.2), 0, 0, -math.sin(0.2), math.cos(0.2), 0, 0, 0, 0, 1]
+    weapon_bone = multiply(multiply(rotation_y(2.9), tilt), translate(0.31, 1.18, 0.05))
+
+    def setup(data):
+        r = Run(data)
+        entry, config = r.block(0x118), r.block(0x10C)
+
+        def vector(kind, values):
+            at = r.block(4 * len(values))
+            r.put_floats(at, values)
+            return r.node(kind, at, 4 * len(values))
+
+        rows = [{"gun": r.node(T_INT, 220), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move), "hip_turn": vector(8, turn)},
+                {"gun": r.node(T_INT, 221), "fov": vector(6, (0.75, 0.6))},
+                {"gun": r.node(T_INT, 222), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move)},
+                {"gun": r.node(T_INT, 223), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move),
+                 "hip_turn": vector(8, (0.0, 0.0, 0.5, 1.0))}]
+        array = r.block(0x18 * len(rows))
+        for n, entries in enumerate(rows):
+            at = array + 0x18 * n
+            r.u32(at, r.block(0x18 * len(entries)))
+            r.emu.mem_write(at + 0x14, struct.pack("<HH", T_TABLE, len(entries)))
+            for name, child in entries.items():
+                r.children[(at, name.encode())] = child
+        r.u32(config + 0x108, r.table({"srp_weapon_views": r.node(T_TABLE, array, len(rows))}))
+        r.dictionary_configs(5, None, config)
+        names = ("object_movement", "Root", "Hip", "Item", "Weapon")
+        skeleton, slot = r.block(0x110 + 0x1C * len(names)), r.block(4)
+        r.u32(skeleton + 0x108, len(names))
+        for n, name in enumerate(names):
+            r.u32(skeleton + 0x110 + 0x1C * n, r.string(name))
+        r.u32(slot, skeleton)
+        return r, entry, slot
+
+    def placed(r, entry, slot, gun=220, progress=0.0, first_person=1, weapon=True):
+        bones = r.block(0x40 * 4)
+        for n, bone in enumerate((translate(0, 1, 0), translate(0, 0.9, 0.02), item_bone, weapon_bone)):
+            r.put_floats(bones + 0x40 * n, bone)
+        held = 0
+        if weapon:
+            held = r.block(0x1900)
+            r.u32(held + 0x26C, entry)
+            r.u32(entry, gun)
+            r.put_floats(held + 0x5FC, [progress])
+        sp, bp = STACK - 0x3000, STACK - 0x2E00
+        r.emu.mem_write(sp, bytes(0x200))
+        r.u32(sp + 0x10, 0x77770000)
+        r.emu.mem_write(sp + 0x14, bytes([first_person, 0xCC, 0xCC, 0xCC]))
+        r.u32(sp + 0x18, held)
+        for at, value in ((bp + 8, 0x5150), (bp + 0xC, bones), (bp + 0x10, 0x6160), (bp + 0x14, slot)):
+            r.u32(at, value)
+        stopped = r.run(PLACED, (PLACED_END,), sp, ebp=bp, esi=0x10000, ebx=0x3B3B, edi=0xE0E0, eax=0, ecx=0, edx=0)
+        regs = {name: r.emu.reg_read(reg) for name, reg in REGS.items()}
+        return stopped, [r.floats(bones + 0x40 * n) for n in range(4)], regs
+
+    r, entry, slot = setup(built)
+    said = r.logged.decode(errors="replace")
+    report("row 2" in said and "row 3" in said and "hip_move and hip_turn" in said and "row 0" not in said
+           and "row 1" not in said, "srp_weapon_views: a row with hip_move alone and one with a turn of no unit "
+                                    "length each left out with a line, the others kept")
+    stock, stock_entry, stock_slot = setup(original)
+    _, before, stock_regs = placed(stock, stock_entry, stock_slot)
+    d = matrix([*quaternion_rows(*turn), *move])
+    want = multiply(multiply(multiply(weapon_bone, rigid_inverse(item_bone)), d), item_bone)
+    stopped, after, regs = placed(r, entry, slot)
+    report(stopped == PLACED_END and close(after[3], want, 1e-5) and after[:3] == before[:3] and regs == stock_regs,
+           "at the hip: the Weapon bone is the bone x Item^-1 x the row's move x Item, every other bone and the "
+           "registers at the IK's call the original's")
+    report(close(before[3], weapon_bone, 1e-6), "the original leaves the Weapon bone")
+    _, half, _ = placed(r, entry, slot, progress=0.5)
+    middle = [(a + b) / 2 for a, b in zip(weapon_bone[12:15], want[12:15])]
+    report(close(half[3][12:15], middle, 1e-3), "half aimed: the bone half way (the move's half, its turn's half)")
+    for what, kwargs in (("fully aimed", dict(progress=1.0)), ("a gun whose row has no place", dict(gun=221)),
+                         ("a gun whose row was left out", dict(gun=222)), ("a gun with no row", dict(gun=999)),
+                         ("not the first person", dict(first_person=0)), ("no weapon", dict(weapon=False))):
+        stopped, got, regs = placed(r, entry, slot, **kwargs)
+        _, theirs, stock_regs = placed(stock, stock_entry, stock_slot, **kwargs)
+        report(stopped == PLACED_END and got == theirs and regs == stock_regs,
+               f"{what}: every bone and the registers the original's bit for bit")
+
+
 def factory_muzzle_shots(built, report):
     """Run the hook on distinct private loadout configs, just before publication."""
     run = Run(built)
@@ -1011,6 +1116,7 @@ def main():
     for data, patched in [(original, False), (built, True)]:
         weapon_projection(data, patched, report)
     weapon_view_settings(original, built, report)
+    pistol_hip(original, built, report)
     factory_muzzle_shots(built, report)
 
     def with_table(data=built):

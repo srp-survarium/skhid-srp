@@ -83,20 +83,18 @@ click position back to the 1536 px image first.
   frames in the patch-22 hud.swf (`_minimapProps` / `_levels` keyed by their
   project_name), and their renders use those frames. Their geometry is read
   with the released patches mounted over the 0.26g db (`extract_level.py --patch`).
-- The ported 0.21d maps use project_name `level_03` / `level_06`, so the game
-  shows them in the native level_03 / level_06 HUD frames. Their renders use the
-  same frames. They have no outline, because the native bitmaps show the 0.26g
-  layout. Their geometry comes from the content pack
-  `/mnt/hdd/Projects/release-20/packs/maps-021d-7/files`, with the 0.26g db
-  supplying the rest.
-- School and Tarakanovsky Fort v0.21 (pack maps-021d-school-fort@4) use project_name `level_02` /
-  `level_05`: native School's and the Fort's HUD frames and bitmaps, their renders in the same frames.
-  School's bitmap and frame are 0.21d's byte for byte. The Fort's bitmap was redrawn for 0.26 with its
-  frame (posX -10 in 0.21d's hud.swf, -1.096 in 0.26g's); under their own frames both bitmaps show the
-  same world (best correlation at a 0 m shift), and the importer places the 0.21d Fort exactly where
-  0.26's is (layout offset 0), so the native frame fits the port. align_check: the native bitmap on the
-  port's render fits at 0.5 m (0.21d's bitmap in the native frame at the search's -8 m edge, its own
-  frame's -8.9 m).
+- The ported 0.21d maps were made with the donor's project_name (`level_01` ... `level_06`), so the game
+  showed them on the native levels' HUD bitmaps and frames, and their renders are in those frames. They
+  have no outline, because the native bitmaps show the 0.26g layout. Their geometry comes from their
+  content packs, with the 0.26g db supplying the rest.
+- Rudnya's, School's and Chemical Plant's bitmaps and frames are 0.21d's byte for byte. 0.26g redrew
+  Vostok's, the Fort's and Mamayev's for its reworked maps (1.4 %, 31 % and 23 % of the pixels differ) and
+  framed the Fort's anew (posX -10 in 0.21d's hud.swf, -1.096 in 0.26g's): under their own frames both
+  Fort bitmaps show the same world, and the importer places the 0.21d maps exactly where 0.26's are
+  (layout offset 0), so the places were right and the pictures another build's. Since
+  `v021d-minimaps-1` those three ports are `v021d_level_03`, `_05`, `_06` by project_name and the HUD
+  has 0.21d's own bitmaps and frames for them (`srp-026g/flash/hud`); their renders here stay in the
+  native frames they were made in (`world_bounds`), which the Maps tab reads apart from the minimap's.
 - The STALKER ports played in Free for All (pack stalker-maps@6, patch 57) have
   their own minimaps and frames in hud.swf, by project_name (`cs_mp_bath`,
   `cs_mp_military_1`, `cs_training_camp`). They have no day_2: their renders are

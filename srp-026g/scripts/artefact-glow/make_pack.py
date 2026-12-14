@@ -765,6 +765,36 @@ def check_bites(stock):
     refused(head(head_on), 'the head on')
 
 
+def wear_tiers():
+    """The worn glows: (tier, intensity) for each visibly distinct 8-bit intensity round(255 x
+    0.8^tier), tiers 1 to 28; one pooled resource each."""
+    previous = 255
+    for tier in range(1, 29):
+        intensity = round(255 * 0.8 ** tier)
+        if intensity != previous:
+            previous = intensity
+            yield tier, intensity
+
+
+def kind_glow(kind, system, effect, particle):
+    """A kind's activation glow, as every kind has it, from its particle effect `effect` (type
+    114, no `view`) playing `particle` (fx/artifacts/human_<...>, `system`): [(path, tree)], the
+    effect first. effect_artefact_<kind> a composite of that effect and its first-person twin
+    (`system`_fp: Head, Face and Neck off), then for each worn tier effect_artefact_<kind>_wear_<tier>
+    made the same way of the system with every emitter's Rate and MaxParticles at the tier's share."""
+    twin = first_person_particle(particle)
+    check_particle(twin, particle)
+    glow = [(f'gameplay/effects/effect_artefact_{kind}.options', composite_effect(effect, system + '_fp')),
+            (f'particles/{system}_fp.particle', twin)]
+    for tier, intensity in wear_tiers():
+        weakened = smoke_scaled(particle, intensity / 255, names=None)
+        name = f'{system}_wear_{tier}'
+        glow += [(f'gameplay/effects/effect_artefact_{kind}_wear_{tier}.options', forest_effect(effect, name)),
+                 (f'particles/{name}.particle', weakened),
+                 (f'particles/{name}_fp.particle', first_person_particle(weakened))]
+    return glow
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--stock', type=Path, required=True)
@@ -782,39 +812,16 @@ def main():
     files, operations = {}, []
     for kind, system in KINDS.items():
         effect_path = f'gameplay/effects/effect_artefact_{kind}.options'
-        particle_path = f'particles/{system}.particle'
-        fp_system = system + '_fp'
-        particle = parse(stock[particle_path])
-        fp_tree = first_person_particle(particle)
-        check_particle(fp_tree, particle)
+        particle = parse(stock[f'particles/{system}.particle'])
         check_bites(particle)
-        effect = composite_effect(parse(stock[effect_path]), fp_system)
-        for path, tree in ((effect_path, effect), (f'particles/{fp_system}.particle', fp_tree)):
-            data = serialize(tree)
-            assert sort_key(parse(data)) == sort_key(tree), path
-            files[path] = data
-        operations.append({'op': 'replace_file', 'path': effect_path, 'base_sha256': STOCK[effect_path]})
-        operations.append({'op': 'add_file', 'path': f'particles/{fp_system}.particle'})
+        glow = kind_glow(kind, system, parse(stock[effect_path]), particle)
         # the stock child is the stock effect, value for value
-        assert sort_key(get(effect, 'effect/effects')[1][0]) == sort_key(get(parse(stock[effect_path]), 'effect'))
-        # Each visibly distinct 8-bit intensity gets one pooled resource.
-        previous = 255
-        for tier in range(1, 29):
-            intensity = round(255 * 0.8 ** tier)
-            if intensity == previous:
-                continue
-            previous = intensity
-            weakened = smoke_scaled(particle, intensity / 255, names=None)
-            name = f'{system}_wear_{tier}'
-            variants = {
-                f'gameplay/effects/effect_artefact_{kind}_wear_{tier}.options': forest_effect(parse(stock[effect_path]), name),
-                f'particles/{name}.particle': weakened,
-                f'particles/{name}_fp.particle': first_person_particle(weakened),
-            }
-            for path, tree in variants.items():
-                files[path] = serialize(tree)
-                assert sort_key(parse(files[path])) == sort_key(tree), path
-                operations.append({'op': 'add_file', 'path': path})
+        assert sort_key(get(glow[0][1], 'effect/effects')[1][0]) == sort_key(get(parse(stock[effect_path]), 'effect'))
+        for path, tree in glow:
+            files[path] = serialize(tree)
+            assert sort_key(parse(files[path])) == sort_key(tree), path
+            operations.append({'op': 'replace_file', 'path': path, 'base_sha256': STOCK[path]} if path == effect_path
+                              else {'op': 'add_file', 'path': path})
     # Forest Protection's glow: its effect, its particle system and the grey materials.
     onyx = parse(stock[f'particles/{KINDS[FOREST_FROM]}.particle'])
     forest = forest_particle(onyx)
