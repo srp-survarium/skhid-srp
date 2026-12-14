@@ -161,15 +161,6 @@ pub struct Feel {
     /// walk's keys are the ones against the run until it is slow (the owner's rule, 2026-10-27: a landing run is
     /// cancelled when it is against the bot's direction and path, and a wall is no direction). 0 is off (the counters ([`landings`]) count the landings either way). 60 is a GUESS to tune on the bench.
     pub landing_cancel_deg: f32,
-    /// [press forecast] A gap or rim link walked at the cap (`Leap::Gap`) and the plain ledge pressed from a stand are pressed when
-    /// the body model's forecast of the press lands (`body::press_forecast`, the reckoning's own steps of the client's walk and
-    /// flight; design `DESIGN-press-by-prediction` §2-§3): the line moved to the middle of the stored side window, locked facing
-    /// its way, the ticks before the take-off flown one a poll, the middle of the longest run of landing ticks pressed; with no
-    /// landing tick the body stops and asks from its rest (the slow press, 0-5 steps), and a try is spent when that finds none.
-    /// The motor's own press gates (the flown window, the lead, the walk-up from a rest box) are not asked then. Off: as before.
-    /// Each try writes one nav line (`Motor::take_cast_line`): every plan's candidates and verdicts, the press or the reason
-    /// none was made, and 2.5 s after a press where the body is against the forecast's rest.
-    pub press_forecast: bool,
 }
 
 /// [A416] The way within this of the view is a W, W+A or W+D key set ([`Motor::pick_keys`]'s nearest sector 0 or 1): 67.5 degrees.
@@ -208,7 +199,6 @@ impl Default for Feel {
             lip_look_ahead_m: Metres::of(0.8),
             carrier_jump_m: Positive::of(0.998),
             landing_cancel_deg: 60.0,
-            press_forecast: true,
         }
     }
 }
@@ -822,7 +812,7 @@ pub struct Motor {
     /// [T3] The route end the feet stand over by more than [`ARRIVE_OVER_M`], within its reach across, and how far over: not
     /// arrived at, walked on ([`Self::take_over_end`]).
     over_end: Option<(Vec3, f32)>,
-    /// [press forecast] The forecast press of the route jump under way ([`Feel::press_forecast`]).
+    /// [press forecast] The forecast press of the route jump under way ([`PressFlyer`]).
     cast: Option<PressCast>,
     /// [press forecast] The log line of its last press or spent try ([`Self::take_cast_line`]).
     cast_line: Option<String>,
@@ -977,8 +967,17 @@ struct PressWait {
     tries: u32,
 }
 
-/// [press forecast] What the motor asks of the body model at a route jump ([`Feel::press_forecast`]): the caller builds it each tick
-/// (`drive.rs`: the reckoned body, the grid's client walker, the match's forecast of the poll, `body::PressToken`).
+/// [press forecast] What the motor asks of the body model at a route jump: the caller builds it each tick (`drive.rs`: the
+/// reckoned body, the grid's client walker, the match's forecast of the poll, `body::PressToken`).
+///
+/// A gap or rim link walked at the cap (`Leap::Gap`) and the plain ledge pressed from a stand are pressed when the body model's
+/// forecast of the press lands (`body::press_forecast`, the reckoning's own steps of the client's walk and flight; design
+/// `DESIGN-press-by-prediction` §2-§3): the line moved to the middle of the stored side window, locked facing its way, the ticks
+/// before the take-off flown one a poll, the middle of the longest run of landing ticks pressed; with no landing tick the body
+/// stops and asks from its rest (the slow press, 0-5 steps), and a try is spent when that finds none. The motor's own press gates
+/// (the flown window, the lead, the walk-up from a rest box) are not asked then; they press when no flyer is ready. Each try
+/// writes one nav line (`Motor::take_cast_line`): every plan's candidates and verdicts, the press or the reason none was made,
+/// and 2.5 s after a press where the body is against the forecast's rest.
 pub trait PressFlyer {
     /// Whether it can forecast at all (a reckoned body, a grid with the client's walker): with none the motor presses as before.
     fn ready(&self) -> bool;
@@ -2861,7 +2860,7 @@ impl Motor {
         self.walk_with(route, pose, off_m, clear, lane, None)
     }
 
-    /// [`Self::walk_in_lane`] with the body model to ask when to press a route jump ([`Feel::press_forecast`], [`PressFlyer`]).
+    /// [`Self::walk_in_lane`] with the body model to ask when to press a route jump ([`PressFlyer`]).
     pub fn walk_with(
         &mut self,
         route: &mut Route,
@@ -3493,7 +3492,7 @@ impl Motor {
         self.walk_aiming_with(route, pose, off_m, clear, aim, None)
     }
 
-    /// [`Self::walk_aiming`] with the body model to ask when to press a route jump ([`Feel::press_forecast`], [`PressFlyer`]).
+    /// [`Self::walk_aiming`] with the body model to ask when to press a route jump ([`PressFlyer`]).
     pub fn walk_aiming_with(
         &mut self,
         route: &mut Route,
@@ -3649,9 +3648,9 @@ impl Motor {
             leap
         };
         // [press forecast] A gap or rim link walked at the cap (and the plain ledge from a stand) is pressed by the body model's
-        // forecast ([`Feel::press_forecast`]); lined up from as far as a sprint jump, so its lock is [`LOCK_TICKS`] before the zone
+        // forecast ([`PressFlyer`]); lined up from as far as a sprint jump, so its lock is [`LOCK_TICKS`] before the zone
         // and its run-up behind that.
-        let flyer = flyer.filter(|flyer| self.feel.press_forecast && flyer.ready() && matches!(leap, Leap::Gap(_)) && !sprint);
+        let flyer = flyer.filter(|flyer| flyer.ready() && matches!(leap, Leap::Gap(_)) && !sprint);
         if before_route > if sprint || flyer.is_some() { SPRINT_LINE_UP_FROM_M } else { LINE_UP_FROM_M } {
             self.links.lost(link_time::Lost::Far);
             return None;
@@ -4293,7 +4292,7 @@ impl Motor {
         spent
     }
 
-    /// [press forecast] This tick of the forecast press of `link` ([`Feel::press_forecast`], design §2-§3): its keys. The state is the
+    /// [press forecast] This tick of the forecast press of `link` ([`PressFlyer`], design §2-§3): its keys. The state is the
     /// link's ([`PressCast`]), started again at each try; `jump`'s tries are spent here when the forecast finds no press.
     fn cast_tick(&mut self, jump: &mut JumpTry, link: &CastLink, pose: &Pose, flyer: &mut dyn PressFlyer) -> CastKeys {
         let Some(body) = flyer.body() else {
@@ -6437,7 +6436,7 @@ pub mod press_waits {
     }
 }
 
-/// [press forecast] The forecast presses' events ([`Feel::press_forecast`], `Motor::cast_tick`): decide nothing.
+/// [press forecast] The forecast presses' events ([`PressFlyer`], `Motor::cast_tick`): decide nothing.
 /// [take-off rest] The rests brought onto a jump link's take-off before their ask ([`super::CastLink::takeoff`]), since the last
 /// match end: the match-end nav line ([`take_match_line`]) and the bench's.
 pub mod takeoff_rests {

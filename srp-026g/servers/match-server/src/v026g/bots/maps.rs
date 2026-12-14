@@ -3179,7 +3179,7 @@ pub(crate) mod tests {
         assert!(why.contains("is not this binary's"), "names that match that SRC_GRID are refused too: {why}");
         // Another tuning (a grid switch flipped): refused.
         let mut other = tuning.clone();
-        other.grid.press_rest_centre = !other.grid.press_rest_centre;
+        other.grid.jump_window_cut = !other.grid.jump_window_cut;
         let other_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &other, AtLoad::Refuse);
         assert_ne!(other_store.built_file_names_algo2(project, src_grid).unwrap()[0], then[0], "the switch is in the key");
         let why = relabel_plan(&other_store, &listing, &projects, src_grid).unwrap_err();

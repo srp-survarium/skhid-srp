@@ -1,5 +1,5 @@
 //! [press forecast] Mamayev Kurgan's rise (map 91, the gap jump (-22.60, 24.27, 57.88) -> (-21.85, 25.81, 57.88)) with the press
-//! forecast on (`Feel::press_forecast`, the defaults): a bot on the stand-in over the real mapdata and the server's game data is
+//! forecast (`motor::PressFlyer`): a bot on the stand-in over the real mapdata and the server's game data is
 //! sent across the link from the starts `rest_spots` finds (up to 4, 3-8 m off, whose planned route takes it). Per crossing it
 //! prints the forecast's cost (the press clock's controller steps and ns, its chains and flights), the motor's forecast lines
 //! (`press forecast: ...`) and where the bot came down.
@@ -41,7 +41,6 @@ fn press_forecast_crossings_on_map_91() {
         return;
     };
     let tuning = Tuning::default();
-    assert!(tuning.feel.press_forecast, "the forecast is on by default");
     let _ = kept_clock::take(kept_clock::Of::Press);
     let _ = press_casts::take_match();
     let (mut pressed, mut landed, mut not_forecast) = (0, 0, Vec::new());
@@ -51,7 +50,7 @@ fn press_forecast_crossings_on_map_91() {
     let (mut clean, mut retry) = (Vec::<(u64, u64, f64)>::new(), Vec::<(u64, u64, f64)>::new());
     let n_starts = starts.len();
     for start in starts {
-        let c = cross(&world, start, a, b, goal, 40_000, tuning.clone());
+        let c = cross(&world, start, b, goal, 40_000, tuning.clone());
         let kept_clock::Counted { steps, ns, .. } = kept_clock::take(kept_clock::Of::Press);
         let (chains, flights) = press_casts::take_match();
         let ms = ns as f64 / 1e6;

@@ -117,6 +117,7 @@ pub mod tdm_strike;
 pub mod team;
 pub mod threat;
 pub mod trace;
+pub mod trap_clear;
 pub mod trap_know;
 pub mod trap_react;
 pub mod traps;

@@ -381,6 +381,12 @@ pub fn on_pair(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// So are the registry's entries, which its lookups find.
+pub fn on_registry_entry(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_id::registry_entry(ctx);
+    Flow::Continue
+}
+
 /// Only the looked-through player's draw can take a different clip.
 pub fn on_own_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if SHOW_021.load(Ordering::Relaxed) {
