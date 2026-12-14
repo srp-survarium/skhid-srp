@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build the Radar render-seam content pack from pinned published source meshes.
+"""Build the Radar seam content pack from pinned published source meshes.
 
 This creates a content pack for release/build-content, never a resources.db patch.
-Collision, indices, vertex bases and UVs retain their source bytes.
+Only the listed vertex positions change: indices, vertex bases, UVs and every other vertex
+retain their source bytes. A render mesh is a native static model (28-byte vertices); a
+collision mesh's `vertices` is its own chunk 25 of 12-byte positions.
 """
 import argparse
 import hashlib
@@ -19,12 +21,23 @@ def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def layout(path, raw):
+    """(first vertex, stride, count, end of the vertices) of a render or collision mesh."""
+    if path.endswith('/converted_model'):
+        kind, size, count = struct.unpack_from('<III', raw)
+        if kind != 3 or size != 4 + 28 * count:
+            raise ValueError('expected native 28-byte static vertices')
+        return 12, 28, count, 8 + size
+    kind, size = struct.unpack_from('<II', raw)
+    if not path.endswith('collision/vertices') or kind != 25 or size != len(raw) - 8 or size % 12:
+        raise ValueError('expected a collision vertex chunk of 12-byte positions')
+    return 8, 12, size // 12, len(raw)
+
+
 def repair(raw, spec):
     if sha(raw) != spec['sha256']:
         raise ValueError(f"{spec['file']}: source mesh differs from reviewed input")
-    kind, size, count = struct.unpack_from('<III', raw)
-    if kind != 3 or size != 4 + 28 * count:
-        raise ValueError('expected native 28-byte static vertices')
+    first, stride, count, end = layout(spec['file'], raw)
     out = bytearray(raw)
     seen = set()
     for move in spec['moves']:
@@ -32,21 +45,21 @@ def repair(raw, spec):
         if index in seen or not 0 <= index < count:
             raise ValueError('duplicate or out-of-range vertex')
         seen.add(index)
-        at = 12 + 28 * index
+        at = first + stride * index
         if raw[at:at + 12] != struct.pack('<3f', *move['from']):
             raise ValueError(f'vertex {index}: unexpected source position')
         out[at:at + 12] = struct.pack('<3f', *move['to'])
     # Retain the original model bounds: neither seam repair reaches an extremum.
-    before = [struct.unpack_from('<3f', raw, 12 + 28 * i) for i in range(count)]
-    after = [struct.unpack_from('<3f', out, 12 + 28 * i) for i in range(count)]
+    before = [struct.unpack_from('<3f', raw, first + stride * i) for i in range(count)]
+    after = [struct.unpack_from('<3f', out, first + stride * i) for i in range(count)]
     bounds = lambda points: [(min(p[a] for p in points), max(p[a] for p in points)) for a in range(3)]
     if bounds(before) != bounds(after):
         raise ValueError('repair requires an explicit bounding-box update')
-    if out[8 + size:] != raw[8 + size:]:
+    if out[end:] != raw[end:]:
         raise ValueError('index/chunk data changed')
     for i in range(count):
-        at = 12 + 28 * i
-        if out[at + 12:at + 28] != raw[at + 12:at + 28]:
+        at = first + stride * i
+        if out[at + 12:at + stride] != raw[at + 12:at + stride]:
             raise ValueError('vertex basis or UV changed')
     return bytes(out)
 
@@ -68,9 +81,9 @@ def main():
             raw = source.read_bytes()
             made[spec['file']] = repair(raw, spec)
             operations.append({'op': 'replace_file', 'path': spec['file'], 'base_sha256': sha(raw)})
-    manifest = {'format_version': 1, 'id': 'radar-v011e-seams', 'version': '1',
+    manifest = {'format_version': 1, 'id': 'radar-v011e-seams', 'version': '2',
                 'target_build': '0.26g', 'operations': operations,
-                'notes': [recipe['why'], 'Render positions only; collision and scene placement are unchanged.']}
+                'notes': [recipe['why'], 'Vertex positions only; scene placement is unchanged.']}
     args.out.mkdir(parents=True, exist_ok=False)
     for path, raw in made.items():
         dest = args.out / 'files' / path
@@ -78,7 +91,7 @@ def main():
         dest.write_bytes(raw)
     raw = (json.dumps(manifest, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(raw)
-    print(f"radar-v011e-seams@1: {len(made)} meshes; pack.json {sha(raw)}")
+    print(f"radar-v011e-seams@{manifest['version']}: {len(made)} meshes; pack.json {sha(raw)}")
 
 
 if __name__ == '__main__':

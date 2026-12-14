@@ -1,5 +1,5 @@
 {
-  "why": "Owner screenshots 2026-11-12 01-05-31 and 01-13-11: extend the wall-side terrain edge 10 cm into the wall, and align the barrel-side seam vertex with its neighbor (as LOD1 already does).",
+  "why": "Owner screenshots 2026-11-12 01-05-31 and 01-13-11: extend the wall-side terrain edge 10 cm into the wall, and align the barrel-side seam vertex with its neighbor (as LOD1 already does). Owner screenshot 2026-12-14 07-11-26 (Vostok Radar Station (v0.11), rain, at -4.5 5.6 -23.4): a sky-coloured wedge between terrain_p_08 and the antenna base's low west wall, 0.11e's own (its mesh has the same gap): the terrain corner 8 cm short of the wall's face moves 10 cm into the wall, in both render LODs and both collision meshes, which had the same 8 cm slit for bullets.",
   "meshes": [
     {
       "file": "models/ported/v011e/level/03/terrain_p_01.model/render/l3terr_/converted_model",
@@ -392,6 +392,76 @@
             40.15093231201172,
             0.4651874899864197,
             -42.817901611328125
+          ]
+        },
+        {
+          "index": 708,
+          "from": [
+            -4.258579254150391,
+            5.443543910980225,
+            -21.526540756225586
+          ],
+          "to": [
+            -4.405710697174072,
+            5.443543910980225,
+            -21.41908073425293
+          ]
+        }
+      ]
+    },
+    {
+      "file": "models/ported/v011e/level/03/terrain_p_08.model/render/l3terr_lod_1/converted_model",
+      "sha256": "81c47c7f194fecc0efa77f676bd17cdf47abe994e3427e7077dc6d412483c11e",
+      "moves": [
+        {
+          "index": 289,
+          "from": [
+            -4.258579254150391,
+            5.443543910980225,
+            -21.526540756225586
+          ],
+          "to": [
+            -4.405710697174072,
+            5.443543910980225,
+            -21.41908073425293
+          ]
+        }
+      ]
+    },
+    {
+      "file": "models/ported/v011e/level/03/terrain_p_08.model/collision/vertices",
+      "sha256": "4b0575c260dadbf4ee8c26211eb1d035bb4b36f7caec8519067d3635c379875f",
+      "moves": [
+        {
+          "index": 1148,
+          "from": [
+            -4.258579254150391,
+            5.443543910980225,
+            -21.526540756225586
+          ],
+          "to": [
+            -4.405710697174072,
+            5.443543910980225,
+            -21.41908073425293
+          ]
+        }
+      ]
+    },
+    {
+      "file": "models/ported/v011e/level/03/terrain_p_08.model/hq_collision/vertices",
+      "sha256": "8e070e8364a668c111d6bd3bbd501bc12c399c1a19e0ecfbe67270c853e743d0",
+      "moves": [
+        {
+          "index": 1610,
+          "from": [
+            -4.258579254150391,
+            5.443543910980225,
+            -21.526540756225586
+          ],
+          "to": [
+            -4.405710697174072,
+            5.443543910980225,
+            -21.41908073425293
           ]
         }
       ]
