@@ -13,7 +13,7 @@ use core::marker::PhantomData;
 use core::num::NonZeroU32;
 
 use super::context::{Context, Reg};
-use super::world::read;
+use super::world::{floats, read, write_floats};
 use crate::raw;
 
 /// What the hi-Z query answered for an object.
@@ -121,7 +121,28 @@ impl SurfaceId {
     }
 }
 
-/// The camera's surfaces in the frustum this frame (its context's scene view +44A0h), at
+/// At `hiz.camera_list`, every frame: the hi-Z test's camera made this frame's. The depth a pass
+/// copies is the frame before's, and render_model_bounds draws the bounds with the matrices it
+/// kept at its own last call (manager +10Ch view, +14Ch projection, +18Ch view-projection), the
+/// camera of the last pass: the frame before's only while every frame is a pass. Kept every
+/// frame, the next pass tests the depth with the camera it was drawn with. render_model_bounds
+/// still keeps them at its end (the same matrices) and, on its first call, takes the current
+/// ones first.
+pub fn keep_depth_camera(ctx: &Context<'_>) {
+    // SAFETY: the site's ESI, the visibility stage, alive for the frame; its context and manager.
+    let Some((context, manager)) = (unsafe {
+        raw::site::hiz_camera_list::stage(ctx).and_then(|stage| stage.context().zip(stage.manager()))
+    }) else {
+        return;
+    };
+    // SAFETY: three 16-float matrices of the context, read, and of the manager, which only its
+    // render_model_bounds reads and writes, on this render thread, at the frame's passes.
+    unsafe {
+        write_floats::<16>(manager.test_view(), floats::<16>(context.view()));
+        write_floats::<16>(manager.test_projection(), floats::<16>(context.projection()));
+        write_floats::<16>(manager.test_view_projection(), floats::<16>(context.view_projection()));
+    }
+}/// The camera's surfaces in the frustum this frame (its context's scene view +44A0h), at
 /// `hiz.models_pass` or `hiz.camera_list`: frustum_culling has made the list, which stays as it
 /// is until the frame's filter (filter_and_sort_models 0x1B7360). A surface's place in it is the
 /// hi-Z query index the pass of this frame gives it (models first, from 0).
