@@ -6,11 +6,11 @@ The branch's changed files against its merge-base with main; no sizes are checke
   - a production function has at most FN_LIMIT lines of code; one over it has no more production lines than at the
     merge-base, so a bench hook in it is free;
   - a function of SPLIT is a list of stages now, with a limit of its own.
-A line counts when it is not blank and not a comment. Production lines are those `cfg_boundary.py` calls P: no test
+A line counts when it is not blank and not a comment. Production lines are those `cfg_boundary.py` calls P or N: no test
 module, no `#[cfg(test)]` line. A function's lines of code are those and its gated ones. Test code is not held, save
 the bench's own line in SPLIT. A moved or renamed function or file is held to its old size: a file by git's rename,
 a function by its lines, when most of them were one function that is gone or smaller now; the parts of a split one
-share its size.
+share its size, and what still stands under its old name has its part of it first.
 
 What to do when a fix makes one grow:
   1. take the new work out: a function of its own in a smaller file, a stage, a feature's module (`bots/ARCHITECTURE.md`,
@@ -56,6 +56,9 @@ SPLIT = [
 ]
 # A function over its limit that has no namesake at the merge-base came from the one most of its lines were in.
 MOVED_SHARE = 0.5
+# What may stay of a moved function under its old name for nothing: a signature and a call of the new one.
+SHELL = 10
+SERVER = (cb.PROD, cb.NOT_TEST)  # the contexts of `cfg_boundary.py` that are compiled into the server
 TRAILER = "Ratchet-exception:"
 _EXCEPTION = re.compile(r"(\S+\.rs)(?: (\w+))? \+(\d+): *(\S.*)")
 
@@ -120,8 +123,8 @@ def functions(tree: cb.Tree, path: str) -> list[Fn]:
             if t.text == "fn":
                 lines = [counted[n] for n in range(t.line, toks[end].line + 1) if n in counted]
                 _, ctx = counted[t.line]
-                production = [text for text, c in lines if c == cb.PROD]
-                out.append(Fn(path, "/".join(s for _, s in scopes), toks[i + 1].text, ctx != cb.PROD, len(lines), production))
+                production = [text for text, c in lines if c in SERVER]
+                out.append(Fn(path, "/".join(s for _, s in scopes), toks[i + 1].text, ctx not in SERVER, len(lines), production))
                 label = toks[i + 1].text
             else:
                 label = " ".join(x.text for x in toks[i:open_at])
@@ -133,7 +136,7 @@ def functions(tree: cb.Tree, path: str) -> list[Fn]:
 
 
 def production_lines(tree: cb.Tree, path: str) -> int:
-    return sum(ctx == cb.PROD for _, ctx, _ in tree.lines(path))
+    return sum(ctx in SERVER for _, ctx, _ in tree.lines(path))
 
 
 def changed(root: str, base: str, head: str, bots: str) -> list[tuple[str | None, str | None]]:
@@ -225,15 +228,16 @@ def check(
             sizes[fn.key] = max(sizes.get(fn.key, 0), len(fn.production))
         old_fns: dict[tuple[str, str, str], Fn] = {}
         gone: list[Fn] = []
+        left: dict[int, int] = {}  # of each gone one, the lines that no function has answered with yet
         for old, new in pairs:
             for fn in functions(before, old) if old else []:
                 if fn.test:
                     continue
                 if (key := (new or old, fn.scope, fn.name)) not in old_fns or len(old_fns[key].production) < len(fn.production):
                     old_fns[key] = fn
-                if sizes.get(key, 0) < len(fn.production):
+                if (stands := sizes.get(key, 0)) < len(fn.production):
                     gone.append(fn)
-        left = {id(fn): len(fn.production) for fn in gone}  # of each, the lines no moved function has answered with yet
+                    left[id(fn)] = len(fn.production) - max(stands - SHELL, 0)
         for fn in sorted(big, key=lambda fn: -len(fn.production)):
             here = old_fns.get(fn.key)
             was, source = (len(here.production) if here else 0), ""

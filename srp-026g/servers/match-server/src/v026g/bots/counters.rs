@@ -1,7 +1,7 @@
 //! The per-match counters of the match-end report (`Bots::drift_report`): [`Counts`], one row a counter in [`counters!`].
 //!
 //! A count is made deep in the walk, the motor or the searches, where no match is at hand. It finds its match by the thread: a
-//! match is made, fed and polled by one thread, and while that happens its [`Scope`] is open there ([`MatchCounts::enter`],
+//! match is fed, polled and closed by one thread, and while that happens its [`Scope`] is open there ([`MatchCounts::enter`],
 //! in `Game::receive`, `Game::poll` and `Game::close`; the bench, once over a match and its report). A count made with no scope
 //! open (a map's build on a loader's thread, a unit test) goes to [`OUTSIDE`], which no report prints. Work that a match gives to
 //! another thread must enter the scope there too.
