@@ -7,6 +7,11 @@ use crate::v026g::bots::body::tests::floor;
 /// (every build since S10c step 3, not capped by `max_jump`), so a pit up to 1.6 m is left by a flown GapJump and is no pocket;
 /// 2.0 m deep it is a shut pocket with no exit.
 fn pit(depth: f32) -> Arc<World> {
+    world_of(&pit_tris(depth))
+}
+
+/// [`pit`]'s triangles.
+fn pit_tris(depth: f32) -> Vec<Triangle> {
     let y = -depth;
     let mut tris: Vec<Triangle> = Vec::new();
     tris.extend(floor(0.0, 0.0, 30.0, 40.0, 0.0));
@@ -17,7 +22,7 @@ fn pit(depth: f32) -> Arc<World> {
     for (a, b) in [((30.0, 18.0), (34.0, 18.0)), ((30.0, 22.0), (34.0, 22.0)), ((30.0, 18.0), (30.0, 22.0)), ((34.0, 18.0), (34.0, 22.0))] {
         tris.extend(face(a, b, y, 0.0, WalkerBehaviour::BySlope));
     }
-    world_of(&tris)
+    tris
 }
 
 /// [S10c step 3] The pit with a rock over its rim, as Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2): a slab 0.3 m wide jutting
@@ -66,18 +71,19 @@ fn face(a: (f32, f32), b: (f32, f32), low: f32, top: f32, walker: WalkerBehaviou
 
 /// The world of `tris` as the pits' tests build it: the grid kept from two spawns, for a body that links no plain jump over 0.6 m.
 fn world_of(tris: &[Triangle]) -> Arc<World> {
-    let spawns = [Vec3::new(5.0, 0.0, 10.0), Vec3::new(75.0, 0.0, 10.0)];
-    let grid = WalkGrid::build_kept(
+    world_with(
         tris,
-        [0.0, 0.0, 80.0, 40.0],
-        0.25,
         mapdata::Body {
             max_jump: 0.6,
             ..mapdata::Body::default()
         },
-        &spawns,
-        &spawns,
-    );
+    )
+}
+
+/// [`world_of`] with the grid built for `body`.
+fn world_with(tris: &[Triangle], body: mapdata::Body) -> Arc<World> {
+    let spawns = [Vec3::new(5.0, 0.0, 10.0), Vec3::new(75.0, 0.0, 10.0)];
+    let grid = WalkGrid::build_kept(tris, [0.0, 0.0, 80.0, 40.0], 0.25, body, &spawns, &spawns);
     let spawn = |team: i32, at: Vec3| Spawn {
         position: at,
         rotation: Vec3::ZERO,
@@ -112,6 +118,11 @@ fn drive(world: Arc<World>, start: Vec3, goal: Vec3, until: u32) -> Seen {
 
 /// [`drive`] on map `level`'s world.
 fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -> Seen {
+    drive_tuned(world, level, Tuning::all_off(), start, goal, until)
+}
+
+/// [`drive_on`] with the bots' `tuning`.
+fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: Vec3, until: u32) -> Seen {
     let teams = [0u8];
     let mut bots = Bots::new(
         0xB17,
@@ -120,7 +131,7 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
         &teams,
         &[true],
         &[None],
-        Arc::new(Tuning::all_off()),
+        Arc::new(tuning),
         Trace::none(0),
     );
     bots.map_ready(world.clone());
@@ -157,7 +168,7 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+            bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         let mut made = Vec::new();
         bots.ticks(0, &now, &view, None, &mut made);
@@ -363,7 +374,8 @@ fn a_steep_exit_is_a_way_out_but_not_a_carriers() {
 }
 
 /// A pit 0.9 m deep is no pocket: the rim jumps fly the client's press out of it (a GapJump onto the rim, S10c step 3), the bot
-/// in it goes up by that press and on to its goal, and no pocket is seen on the way.
+/// in it goes up by that press and on to its goal, and no pocket is seen on the way. The bot runs the default tuning: with the
+/// press rules on (S10c step 4), the all-off tuning's bot no longer leaves this pit (it stands at its start).
 #[test]
 fn a_bot_in_a_pit_0_9_m_deep_leaves_by_the_flown_press_and_goes_on() {
     let world = pit(0.9);
@@ -376,7 +388,7 @@ fn a_bot_in_a_pit_0_9_m_deep_leaves_by_the_flown_press_and_goes_on() {
         way.nodes.windows(2).any(|w| grid.links(w[0]).any(|l| l == (w[1], mapdata::LinkKind::GapJump)) && grid.position(w[1]).y > -0.1),
         "out by a flown press"
     );
-    let seen = drive(world, Vec3::new(32.0, -0.9, 20.0), Vec3::new(55.0, 0.0, 32.0), 40_000);
+    let seen = drive_tuned(world, 0, Tuning::default(), Vec3::new(32.0, -0.9, 20.0), Vec3::new(55.0, 0.0, 32.0), 40_000);
     assert!(seen.out_ms.is_some_and(|at| at <= 15_000), "{seen:?}");
     assert!(seen.arrived_ms.is_some(), "{seen:?}");
     assert_eq!(seen.trapped, None, "{seen:?}");
@@ -479,7 +491,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+            bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         if clock >= next_think {
             next_think += 100;
@@ -487,7 +499,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             bots.think(0, &view, &mut rays, &mut notes);
             // The test's goal stands in for the plays': think's own intent is put back.
             if let Some(bot) = bots.bots[0].as_mut() {
-                bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+                bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
             }
         }
         let mut made = Vec::new();
@@ -520,8 +532,8 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             .collect(),
         end: game.bodies[0].feet,
         world,
-        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench_asked.total),
-        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench_shut_in),
+        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench.asked.total),
+        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench.shut_in),
     }
 }
 
@@ -905,3 +917,4 @@ fn a_goal_out_of_a_pocket_is_left_to_the_pockets_ways_out() {
     s.bot(0, 0, inside);
     assert!(!s.cx(0).search_refuses(outside, false), "left to the pit's ways out");
 }
+

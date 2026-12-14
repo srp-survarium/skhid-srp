@@ -189,7 +189,7 @@ fn the_kind_follows_the_held_weapon() {
     let held = |bot: &super::super::Bot| (bot.reflex.held_gun().item, bot.weapon(&[], &tuning));
     assert_eq!(held(bot), ("vityaz", Some(WeaponKind::Smg)));
     // The kit changes at the next life, as `a_bot_with_its_first_kit_empty_picks_the_fullest`.
-    bot.kit_chosen = 2;
+    bot.gear.kit_chosen = 2;
     bot.new_life(0.5, None, Vec3::ZERO);
     assert_eq!(held(bot), ("mp_153", Some(WeaponKind::Shotgun)));
     // The support's AK-74U: an SMG by the data.

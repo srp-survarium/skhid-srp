@@ -86,10 +86,10 @@ def name(language, number):
     return FORMS[language](number)
 
 
-def item_rows():
+def item_rows(columns):
     """items.tsv: dict_id, name, base_cost 0 (sold back for nothing), premium (as the other
-    give-only decals: never dropped, and shop.tsv says no shop sells it)."""
-    return [f'{dict_id(n)}\t{item_name(n)}\t0\ttrue\t\t' for n in NUMBERS]
+    give-only decals: never dropped, and shop.tsv says no shop sells it), every other of its `columns` empty."""
+    return ['\t'.join([str(dict_id(n)), item_name(n), '0', 'true'] + [''] * (columns - 4)) for n in NUMBERS]
 
 
 def shop_rows():
@@ -120,7 +120,8 @@ def planned():
         rows = [f'{name_key(n)}\t{name(language, n)}' for n in NUMBERS]
         files[path] = with_rows(path.read_text(encoding='utf-8').splitlines(),
                                 lambda line: line.startswith('st_character_decals_num_'), rows, True)
-    for path, rows, prefix in ((ITEMS_TSV, item_rows(), None), (SHOP_TSV, shop_rows(), 'decals_num_')):
+    header = next(line for line in ITEMS_TSV.read_text(encoding='utf-8').splitlines() if not line.startswith('#'))
+    for path, rows, prefix in ((ITEMS_TSV, item_rows(len(header.split('\t'))), None), (SHOP_TSV, shop_rows(), 'decals_num_')):
         lines = path.read_text(encoding='utf-8').splitlines()
         if prefix is None:
             ids = {str(dict_id(n)) for n in NUMBERS}

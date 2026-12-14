@@ -6,14 +6,17 @@
 name = "sponge"
 patch = 59
 
-# the artefact cook: type 12 constructed, sized and queried as a sponge
+# the artefact cook: type 12 constructed, sized and queried as a sponge (the Coil, type 13, after
+# it: coil.toml)
 [[hook]]
 site = "sponge.construct"
 handler = "on_construct"
+order = 1
 
 [[hook]]
 site = "sponge.size"
 handler = "on_size"
+order = 1
 
 [[hook]]
 site = "sponge.query"
@@ -120,12 +123,12 @@ proof = "driven: the drawable's draw, through the scene's loop 0x23DD41"
 [[hook]]
 site = "sponge_inflictor.is_grenade"
 handler = "on_is_grenade"
-proof = "driven: the inflictor's is_grenade, through the splash's hit"
+proof = "driven: slot 1, the inflictor's is_grenade, through base_player::hit_impl's call 0x2D9CE0"
 
 [[hook]]
 site = "sponge_inflictor.position"
 handler = "on_position"
-proof = "driven: the inflictor's position, through the splash's hit"
+proof = "driven: slot 2, the inflictor's position, through the hit animation selector's call 0x3308CD"
 
 # the runtime callbacks the sponge hands the game
 [[hook]]

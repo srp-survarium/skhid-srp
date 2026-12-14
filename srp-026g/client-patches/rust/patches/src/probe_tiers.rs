@@ -46,6 +46,7 @@ use core::ffi::CStr;
 
 use crate::vostok::effect_compile::CompilerId;
 use crate::vostok::probe_tiers_gate_Draw as DRAW;
+use crate::vostok::render_stage::{self, StageSite};
 use crate::vostok::probe_tiers::{self, Blend, CompileSite, LoopSite, ProbeEffect, ProbeRadii, Side, Targets};
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
 
@@ -227,36 +228,60 @@ impl Tier {
 
 // ---------------------------------------------------------------------------
 // The compiles: each of the four box effects compiles its two techniques three
-// more times after its own, one round a tier.
+// more times after its own, one round a tier. The non-blending box with
+// diffuse lighting also compiles Vostok's two regular alpha-blended passes.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Round {
+    Local(Tier),
+    Vostok,
+}
+
+impl Round {
+    fn next(self, effect: ProbeEffect) -> Option<Round> {
+        match self {
+            Round::Local(Tier::Light) if effect == ProbeEffect::P1001 => Some(Round::Vostok),
+            Round::Local(tier) => tier.next().map(Round::Local),
+            Round::Vostok => None,
+        }
+    }
+
+    fn pixel_shader(self) -> &'static CStr {
+        match self {
+            Round::Local(tier) => tier.pixel_shader(),
+            Round::Vostok => c"environment_probe_box_v011w",
+        }
+    }
+}
 
 /// Compiles at once: one per resource thread at most; past this many the
 /// game stops (a round lost would leave an effect without its tiers).
 const ROUNDS: usize = 64;
 
 /// The compilers in a tier round, and which.
-struct Rounds([Option<(CompilerId, Tier)>; ROUNDS]);
+struct Rounds([Option<(CompilerId, Round)>; ROUNDS]);
 
 impl Rounds {
     const fn new() -> Rounds {
         Rounds([None; ROUNDS])
     }
 
-    fn tier(&self, compiler: CompilerId) -> Option<Tier> {
+    fn current(&self, compiler: CompilerId) -> Option<Round> {
         self.0.iter().flatten().find(|(c, _)| *c == compiler).map(|(_, t)| *t)
     }
 
     /// The compile by `compiler` is at its end: the round to compile next, or
     /// None when the last is done.
-    fn end(&mut self, compiler: CompilerId) -> Option<Tier> {
+    fn end(&mut self, compiler: CompilerId, effect: ProbeEffect) -> Option<Round> {
         match self.0.iter().position(|slot| matches!(slot, Some((c, _)) if *c == compiler)) {
             None => {
                 let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
-                *free = Some((compiler, Tier::FIRST));
-                Some(Tier::FIRST)
+                *free = Some((compiler, Round::Local(Tier::FIRST)));
+                Some(Round::Local(Tier::FIRST))
             }
             Some(i) => {
-                let (_, tier) = self.0[i].expect("a round");
-                let next = tier.next();
+                let (_, round) = self.0[i].expect("a round");
+                let next = round.next(effect);
                 self.0[i] = next.map(|t| (compiler, t));
                 next
             }
@@ -266,27 +291,27 @@ impl Rounds {
 
 static ROUNDS_NOW: Lock<Rounds> = Lock::new(Rounds::new());
 
-fn round(ctx: &Context<'_>, site: CompileSite) -> Option<Tier> {
+fn round(ctx: &Context<'_>, site: CompileSite) -> Option<Round> {
     let compiler = probe_tiers::compiler_id(ctx, site);
-    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.tier(compiler))
+    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.current(compiler))
 }
 
 fn begin_pass(ctx: &mut Context<'_>, effect: ProbeEffect, side: Side) -> Flow<NoExit> {
-    if let Some(tier) = round(ctx, CompileSite::Pass(effect, side)) {
-        probe_tiers::set_pixel_shader(ctx, effect, side, tier.pixel_shader());
+    if let Some(pass) = round(ctx, CompileSite::Pass(effect, side)) {
+        probe_tiers::set_pixel_shader(ctx, effect, side, pass.pixel_shader());
     }
     Flow::Continue
 }
 
 fn blend(ctx: &mut Context<'_>, effect: ProbeEffect, side: Side) -> Flow<NoExit> {
-    if let Some(tier) = round(ctx, CompileSite::Blend(effect, side)) {
+    if let Some(Round::Local(tier)) = round(ctx, CompileSite::Blend(effect, side)) {
         probe_tiers::set_blend(ctx, effect, side, tier.blend());
     }
     Flow::Continue
 }
 
 fn texture(ctx: &mut Context<'_>, effect: ProbeEffect, side: Side) -> Flow<NoExit> {
-    if round(ctx, CompileSite::Texture(effect, side)).is_some() {
+    if let Some(Round::Local(_)) = round(ctx, CompileSite::Texture(effect, side)) {
         probe_tiers::bind_texture(ctx, effect, side, WEIGHTS_SLOT, WEIGHTS_TARGET);
     }
     Flow::Continue
@@ -295,7 +320,7 @@ fn texture(ctx: &mut Context<'_>, effect: ProbeEffect, side: Side) -> Flow<NoExi
 /// True: back to technique 0's start for the next round.
 fn compiled(ctx: &mut Context<'_>, effect: ProbeEffect) -> bool {
     let compiler = probe_tiers::compiler_id(ctx, CompileSite::End(effect));
-    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler)).is_some()
+    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, effect)).is_some()
 }
 
 macro_rules! effect_hooks {
@@ -337,6 +362,8 @@ effect_hooks! {
 /// The probe loop of the frame being drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Draw {
+    /// The two passes of one alpha probe, with the original geometry and blend.
+    Vostok,
     /// The globals, every probe of a scene without local ones.
     Native,
     /// The tier `group`, from the sorted list's probe number `first` to the
@@ -347,6 +374,8 @@ pub(crate) enum Draw {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DrawEvent {
+    Vostok,
+    VostokDone,
     /// A native probe has no targets to save.
     Global { index: u32 },
     Probe { index: u32, group: Group, targets: Targets },
@@ -376,6 +405,10 @@ enum Action {
 impl Draw {
     fn step(self, event: DrawEvent) -> (Draw, Action) {
         match (self, event) {
+            (Draw::Native, DrawEvent::Vostok) => (Draw::Vostok, Action::None),
+            (Draw::Vostok, DrawEvent::VostokDone) => (Draw::Native, Action::None),
+            (_, DrawEvent::VostokDone) => panic!("no alpha probe in progress"),
+            (Draw::Vostok, _) | (Draw::Tiers { .. }, DrawEvent::Vostok) => panic!("a probe draw is already in progress"),
             (Draw::Native, DrawEvent::Global { .. }) => (Draw::Native, Action::None),
             (Draw::Native, DrawEvent::Probe { index, group, targets }) => {
                 (Draw::Tiers { tier: Tier::FIRST, group, first: index, targets }, Action::StartWeights)
@@ -387,7 +420,9 @@ impl Draw {
                 panic!("probe_tiers: probe {index} of the sorted list starts the {other:?} tier inside the {group:?} tier's run")
             }
             (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { .. }) => (tiers, Action::None),
-            (Draw::Native, DrawEvent::Done { .. }) => (Draw::Native, Action::None),
+            (Draw::Native, DrawEvent::Done { index, .. }) => {
+                panic!("probe_tiers: probe {index}'s loop end with no tier drawn (the gate passes it only in a tier)")
+            }
             (tiers @ Draw::Tiers { group, .. }, DrawEvent::Done { next: Some(next), .. }) if next == group => (tiers, Action::None),
             (Draw::Tiers { tier, group, first, targets }, DrawEvent::Done { index, next }) => match (tier.next(), next) {
                 (Some(run), _) => {
@@ -404,9 +439,16 @@ impl Draw {
     }
 
     /// The technique of a probe's pass (0 front, 1 back).
-    fn technique(self, pass: u32) -> u32 {
+    fn technique(self, effect: u32, pass: u32) -> u32 {
         match self {
             Draw::Native => pass,
+            // 8 * geometry + 4 * smart attenuation + 2 * blend + diffuse.
+            // The sphere compiles one extra pair, the box follows the three tiers.
+            Draw::Vostok => match effect {
+                1 => 2 + pass,
+                9 => 8 + pass,
+                _ => pass,
+            },
             Draw::Tiers { tier, .. } => tier.technique(pass),
         }
     }
@@ -418,6 +460,11 @@ impl vostok::GateState for Draw {
 
 /// env_probes.next: the loop at a probe.
 pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let scene = render_stage::drawn_scene(ctx, StageSite::ProbeNext);
+    if crate::v011w_render::uses_alpha_lighting(ctx, scene) {
+        DRAW.transition(ctx.thread(), |draw| draw.step(DrawEvent::Vostok));
+        return Flow::Continue;
+    }
     let probe = probe_tiers::probe_at_next(ctx);
     let index = probe.index;
     let event = match Group::of_probe(probe.marker, probe.radius) {
@@ -435,8 +482,9 @@ pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// env_probes.technique: a local probe's pass draws with its run's technique.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let draw = DRAW.read(ctx.thread());
+    let index = probe_tiers::effect_index(ctx);
     if let Draw::Tiers { .. } = draw {
-        let (probe, index) = probe_tiers::technique_at(ctx);
+        let probe = probe_tiers::probe_at_technique(ctx);
         if ProbeEffect::of_index(index).is_none() {
             panic!(
                 "probe_tiers: the local probe {:#x} (number {} of the sorted list, radius bits {:#x}) draws with effect {} of 16 (8 geometry + 4 smart_attenuation + 2 blend + affect_diffuse), which has no tiers: a 0.69d local probe is a box without smart attenuation",
@@ -455,20 +503,23 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
             );
         };
         probe_tiers::send_light_range_and_inner_radius(ctx, constants.light_range(), constants.inner_radius());
-        let pass = probe_tiers::pass_at(ctx);
-        probe_tiers::set_technique(ctx, draw.technique(pass));
     }
+    let pass = probe_tiers::pass_at(ctx);
+    probe_tiers::set_technique(ctx, draw.technique(index, pass));
     Flow::Continue
 }
 
 /// env_probes.done: after a probe's passes; at its tier's last probe, the
 /// next run, or the next tier.
 pub fn on_probe_done(ctx: &mut Context<'_>) -> Flow<vostok::ProbeTiersOnProbeDoneExit> {
-    if DRAW.read(ctx.thread()) == Draw::Native {
-        return Flow::Continue;
-    }
-    let at = probe_tiers::done_at(ctx);
-    let event = DrawEvent::Done { index: at.index, next: at.next_radius.map(Group::of) };
+    let event = match DRAW.read(ctx.thread()) {
+        Draw::Native => unreachable!("probe_tiers: env_probes.done passes the gate only while a probe draw runs"),
+        Draw::Vostok => DrawEvent::VostokDone,
+        Draw::Tiers { .. } => {
+            let at = probe_tiers::done_at(ctx);
+            DrawEvent::Done { index: at.index, next: at.next_radius.map(Group::of) }
+        }
+    };
     let action = DRAW.transition(ctx.thread(), |draw| draw.step(event));
     match action {
         Action::None | Action::StartWeights => Flow::Continue,
@@ -504,18 +555,29 @@ mod tests {
     }
 
     #[test]
-    fn a_compile_runs_three_rounds_then_returns() {
+    fn only_the_diffuse_box_compiles_an_alpha_pair_after_the_local_tiers() {
         let mut rounds = Rounds::new();
         let (a, b) = (compiler(1), compiler(2));
-        assert_eq!(rounds.end(a), Some(Tier::Weight));
-        assert_eq!(rounds.tier(a), Some(Tier::Weight));
-        assert_eq!(rounds.end(b), Some(Tier::Weight));
-        assert_eq!(rounds.end(a), Some(Tier::Damp));
-        assert_eq!(rounds.end(a), Some(Tier::Light));
-        assert_eq!(rounds.tier(a), Some(Tier::Light));
-        assert_eq!(rounds.end(a), None);
-        assert_eq!(rounds.tier(a), None);
-        assert_eq!(rounds.tier(b), Some(Tier::Weight));
+        for tier in [Tier::Weight, Tier::Damp, Tier::Light] {
+            for (id, effect) in [(a, ProbeEffect::P1001), (b, ProbeEffect::P1011)] {
+                assert_eq!(rounds.end(id, effect), Some(Round::Local(tier)));
+                assert_eq!(rounds.current(id), Some(Round::Local(tier)));
+            }
+        }
+        assert_eq!(rounds.end(a, ProbeEffect::P1001), Some(Round::Vostok));
+        assert_eq!(rounds.end(b, ProbeEffect::P1011), None);
+        assert_eq!(rounds.current(a), Some(Round::Vostok));
+        assert_eq!(rounds.end(a, ProbeEffect::P1001), None);
+        assert_eq!(rounds.current(a), None);
+    }
+
+    #[test]
+    fn alpha_probes_use_one_pair_and_leave_the_next_probe_native() {
+        let (draw, action) = Draw::Native.step(DrawEvent::Vostok);
+        assert_eq!(action, Action::None);
+        assert_eq!([0, 1].map(|p| draw.technique(1, p)), [2, 3]);
+        assert_eq!([0, 1].map(|p| draw.technique(9, p)), [8, 9]);
+        assert_eq!(draw.step(DrawEvent::VostokDone), (Draw::Native, Action::None));
     }
 
     #[test]
@@ -523,7 +585,7 @@ mod tests {
         assert_eq!([0, 1].map(|p| Tier::Weight.technique(p)), [2, 3]);
         assert_eq!([0, 1].map(|p| Tier::Damp.technique(p)), [4, 5]);
         assert_eq!([0, 1].map(|p| Tier::Light.technique(p)), [6, 7]);
-        assert_eq!(Draw::Native.technique(1), 1);
+        assert_eq!(Draw::Native.technique(9, 1), 1);
     }
 
     const LOCAL: Option<Group> = Some(Group::Local);
@@ -627,10 +689,8 @@ mod tests {
             let (next, action) = draw.step(probe(i, None, targets));
             assert_eq!((next, action), (Draw::Native, Action::None));
             draw = next;
-            let (next, action) = draw.step(done(i, (i < 2).then_some(Group::Local)));
-            assert_eq!((next, action), (Draw::Native, Action::None));
         }
-        assert_eq!(draw.technique(0), 0);
+        assert_eq!(draw.technique(9, 0), 0);
     }
 
     #[test]
@@ -638,17 +698,17 @@ mod tests {
         let targets = Targets::for_test([31, 34, 0, 0]);
         let (draw, action) = Draw::Native.step(probe(2, LOCAL, targets));
         assert_eq!(action, Action::StartWeights);
-        assert_eq!(draw.technique(0), 2);
+        assert_eq!(draw.technique(9, 0), 2);
         let (draw, action) = draw.step(done(2, LOCAL));
         assert_eq!(action, Action::None);
         let (draw, action) = draw.step(probe(3, LOCAL, targets));
         assert_eq!(action, Action::None);
         let (draw, action) = draw.step(done(3, None));
         assert_eq!(action, Action::EndWeights { first: 2, targets });
-        assert_eq!(draw.technique(1), 5);
+        assert_eq!(draw.technique(9, 1), 5);
         let (draw, action) = draw.step(done(3, None));
         assert_eq!(action, Action::Rewind { first: 2 });
-        assert_eq!(draw.technique(0), 6);
+        assert_eq!(draw.technique(9, 0), 6);
         let (draw, action) = draw.step(done(3, None));
         assert_eq!((draw, action), (Draw::Native, Action::Finish { targets }));
     }
@@ -664,7 +724,7 @@ mod tests {
         assert_eq!(action, Action::EndWeights { first: 1, targets });
         let (draw, action) = draw.step(done(2, DETAIL));
         assert_eq!(action, Action::Rewind { first: 1 });
-        assert_eq!(draw.technique(0), 6);
+        assert_eq!(draw.technique(9, 0), 6);
         // after the local tier's light, the detail tier's weights from 3 on
         let (draw, action) = draw.step(done(2, DETAIL));
         assert_eq!(action, Action::NextGroup);

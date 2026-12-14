@@ -226,9 +226,9 @@ const CARDS = {
     paint();
   },
 
-  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll (0:
-  // none; it adds to the weapon's): the slow after each hit, the hits to the cap, and how far a
-  // target moves until the next bullet, running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
+  // Hits in a row at the weapon's rate of fire with the picked stopping power roll (0: none; it
+  // adds to the weapon's), up to the hit that reaches the cap: the slow after each hit and how far
+  // a target moves until the next bullet, running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
   // is at its speed cap, max_speed's walk_fwd × (1 − slow), so it slows at once; a strafe is under
   // it: its clip's rate takes each change of the slow over the ramp, the changes adding up (a
   // second change during a ramp nests), and never above the cap (stagger_and_legs.md).
@@ -242,45 +242,35 @@ const CARDS = {
       const { w, a } = gun(state);
       let k = Math.max(0, 1 + state.sum + (state.spring ? DATA.spring.mod : 0));
       if (state.painkiller) k *= 1 - state.unflinching * DATA.unflinching;
-      const base = w.stopping_power * a.k_power * k, rolled = (w.stopping_power + state.roll) * a.k_power * k;
-      if (!(rolled > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
+      const each = (w.stopping_power + state.roll) * a.k_power * k;
+      if (!(each > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
       // A hit counts while younger than the window: bullets `gap` apart, at most `fit` of them at once.
       const gap = 60 / w.rpm, fit = Math.max(1, Math.ceil(window / gap - 1e-6));
-      const toCap = each => Math.ceil(cap / each - 1e-6);
-      const n0 = toCap(base), n1 = toCap(rolled);
-      const rows = Math.min(fit, Math.max(n0, n1));
+      // The table ends at the hit that reaches the cap, or at the most hits the window holds.
+      const toCap = Math.ceil(cap / each - 1e-6), rows = Math.min(fit, toCap);
       // Bullets at 0, gap, 2 gap ...
       const times = Array.from({ length: rows + 1 }, (_, i) => i * gap);
-      const slowAt = (each, t) => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each);
+      const slowAt = t => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each);
+      const changes = [...new Set(times.flatMap(h => [h, h + window]))].sort((x, y) => x - y)
+        .map(t => [t, slowAt(t) - slowAt(t - 1e-9)]).filter(([, d]) => d !== 0);
+      const forward = t => run * (1 - slowAt(t));
+      const side = t => Math.min(forward(t), strafe * (1 - changes.reduce((s, [at, d]) => s + d * Math.min(1, Math.max(0, (t - at) / ramp)), 0)));
       // The cm a target moves from the n-th bullet to the next (0: the gap before the first), in
       // hundredths of the gap.
-      const moved = each => {
-        const changes = [...new Set(times.flatMap(h => [h, h + window]))].sort((x, y) => x - y)
-          .map(t => [t, slowAt(each, t) - slowAt(each, t - 1e-9)]).filter(([, d]) => d !== 0);
-        const forward = t => run * (1 - slowAt(each, t));
-        const side = t => Math.min(forward(t), strafe * (1 - changes.reduce((s, [at, d]) => s + d * Math.min(1, Math.max(0, (t - at) / ramp)), 0)));
-        const span = n => { let f = 0, s = 0; for (let i = 0.5; i < 100; i++) { const t = (n - 1 + i / 100) * gap; f += forward(t); s += side(t); } return [f * gap, s * gap]; };
-        return Array.from({ length: rows + 1 }, (_, n) => span(n));
-      };
-      const [m0, m1] = [moved(base), moved(rolled)];
-      const step = (x, y) => (x === y ? x : `${x} → ${y}`);
-      const body = Array.from({ length: rows + 1 }, (_, n) => [String(n),
-        step(num(Math.min(cap, n * base) * 100), num(Math.min(cap, n * rolled) * 100)),
-        step(num(m0[n][0]), num(m1[n][0])), step(num(m0[n][1]), num(m1[n][1]))]);
-      const shown = n => (n <= fit ? String(n) : "—");
-      const withRoll = state.roll !== 0;
-      const result = n0 === 1 ? (withRoll ? T("One hit reaches the cap: the roll does nothing for this gun") : T("One hit reaches the cap"))
-        : n1 > fit ? T("Never at the cap at its rate of fire")
-          : withRoll ? Tf("Hits to the cap: {without}, with {roll}: {with}", { without: shown(n0), roll: signed(state.roll), with: shown(n1) })
-            : Tf("Hits to the cap: {n}", { n: shown(n0) });
+      const span = n => { let f = 0, s = 0; for (let i = 0.5; i < 100; i++) { const t = (n - 1 + i / 100) * gap; f += forward(t); s += side(t); } return [f * gap, s * gap]; };
+      const body = Array.from({ length: rows + 1 }, (_, n) => {
+        const [f, s] = span(n);
+        return [String(n), num(Math.min(cap, n * each) * 100), num(f), num(s)];
+      });
+      const result = toCap === 1 ? T("One hit reaches the cap")
+        : toCap > fit ? T("Never at the cap at its rate of fire")
+          : Tf("Hits to the cap: {n}", { n: toCap });
       const target = { run: `${num(run, 2)} ${MS}`, strafe: `${num(strafe, 2)} ${MS}`, gap: `${num(gap, 3)} ${S}`, rpm: `${w.rpm} ${RPM}` };
       fill(out,
         table([T("Hits"), T("Slow, %"), T("Forward, cm"), T("Strafe, cm")], body),
-        el("p", { style: "margin: 0.3em 0" }, el("small", { text: withRoll
-          ? Tf("No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", { roll: signed(state.roll), ...target })
-          : Tf("The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", target) })),
+        el("p", { style: "margin: 0.3em 0" }, el("small", { text: Tf("The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", target) })),
         el("p", { class: "fx-result", text: result }),
-        fit < Math.max(n0, n1) ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
+        toCap > fit ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
     };
     box.append(gunPicker(state, paint),
       row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips([0, ...rolls], ["0", ...rolls.map(signed)], state.roll, v => { state.roll = v; paint(); })),
@@ -614,6 +604,72 @@ CARDS.sway = box => {
   const out = el("p", { class: "fx-result" });
   const paint = () => { out.textContent = Tf("Sway × {k}", { k: num(Math.max(0, 1 + state.sway), 2) }); };
   box.append(sources("breath_vibration", v => { state.sway = v; paint(); }), out);
+  paint();
+};
+
+// A sound's level in dB against metres (DATA.sounds: `db` every `step` metres): the normal one
+// dashed, `yours` over it (null: not heard), the cut where a sound stops playing, and a dot where
+// each curve meets it.
+function levelChart(heard, yours) {
+  const W = 240, H = 112, x0 = 34, x1 = 232, y0 = 92, y1 = 12, top = 0, floor = -50;
+  const xMax = heard.step * (heard.db.length - 1), cut = DATA.sounds.cut;
+  const X = x => x0 + (x / xMax) * (x1 - x0), Y = db => y0 - ((Math.max(floor, db) - floor) / (top - floor)) * (y0 - y1);
+  const path = points => points.map(([x, db], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(db).toFixed(1)}`).join("");
+  const dot = reach => (reach > 0 ? `<circle class="sim-shot" cx="${X(reach).toFixed(1)}" cy="${Y(cut).toFixed(1)}" r="3"/>` : "");
+  const normal = heard.db.map((db, i) => [i * heard.step, db]);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="sim-grid" d="M${x0} ${y0}H${x1}M${x0} ${y0}V${y1}"/>`;
+  svg += `<path class="sim-cursor" d="M${x0} ${Y(cut).toFixed(1)}H${x1}"/>`;
+  svg += `<path class="sim-curve series-1" d="${path(normal)}"/>${dot(heard.reach)}`;
+  if (yours) svg += `<path class="sim-curve" d="${path(yours.points)}"/>${dot(yours.reach)}`;
+  const label = db => (db < 0 ? "−" : "") + num(Math.abs(db), 0) + (db === 0 ? " dB" : "");
+  for (const db of [0, -20, cut]) svg += `<text x="${x0 - 4}" y="${(Y(db) + 3).toFixed(1)}" text-anchor="end">${label(db)}</text>`;
+  svg += `<text x="${x0}" y="${H - 6}">0</text><text x="${x1}" y="${H - 6}" text-anchor="end">${num(xMax, 0)} ${M}</text></svg>`;
+  const box = el("div", { class: "fx-chart" });
+  box.innerHTML = svg;
+  return box;
+}
+
+// Steps and shots: how far the others hear them, outdoors (DATA.sounds, from the game's distance
+// curves). Quiet steps (the kit's sum, and each carried Rattle's of the first `most`) play a step
+// as a normal one 1 / (1 − q) times as far: heard (1 − q) as far, its curve (1 − q) as wide (a sum
+// of 1 or more: as the stock, exe patch 259). An active Rattle multiplies its carrier's steps and
+// shots (0: not heard, exe patch 59).
+CARDS.steps = box => {
+  const r = DATA.rattle, sounds = DATA.sounds;
+  const state = { ...startGun(), kit: 0, rattles: 0, active: false, sound: 0 };
+  const out = el("div", { class: "fx-out" });
+  const gunRow = gunPicker(state, () => paint(), false);
+  const paint = () => {
+    const shot = state.sound === sounds.steps.length;
+    gunRow.hidden = !shot;
+    const heard = shot ? sounds.shots[DATA.weapons.find(w => w.key === state.weapon)?.shot] : sounds.steps[state.sound];
+    if (!heard) { fill(out); return; }
+    const share = r ? state.rattles * r.quiet : 0, q = shot ? 0 : state.kit + share;
+    const k = q > 0 && q < 1 ? 1 - q : 1;
+    const factor = state.active ? (shot ? r.shots : r.steps) : 1;
+    // An active Rattle's factor lowers the curve; it is heard to where the lowered curve meets the cut.
+    const lowered = factor > 0 ? 20 * Math.log10(factor) : null;
+    let yours = null;
+    if (lowered !== null) {
+      const points = heard.db.map((db, i) => [i * heard.step * k, db + lowered]);
+      const last = points.filter(([, db]) => db > sounds.cut).pop();
+      yours = { points, reach: lowered === 0 ? heard.reach * k : last?.[0] ?? 0 };
+    }
+    const m = x => `${num(x)} ${M}`;
+    const parts = [state.kit > 0 ? pct(state.kit) : null, state.rattles ? `${state.rattles} × ${pct(r.quiet)} ${r.name}` : null].filter(Boolean);
+    const cut = sounds.cut;
+    fill(out, levelChart(heard, yours),
+      el("p", { style: "margin: 0" }, el("small", { text: Tf("{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard",
+        { cut: `−${num(-cut, 0)} dB`, share: pct(10 ** (cut / 20)) }) })),
+      !shot && parts.length > 1 ? el("p", { class: "fx-chain", text: Tf("Quiet steps {parts} = {sum}", { parts: parts.join(" + "), sum: pct(q) }) }) : null,
+      el("p", { class: "fx-result", text: yours && yours.reach > 0 ? Tf("Heard up to {reach} (normal {normal})", { reach: m(yours.reach), normal: m(heard.reach) }) : T("Not heard") }));
+  };
+  const names = [T("Walking"), T("Sprinting"), T("Crouching"), T("Shot")];
+  box.append(sources("srp_quiet_steps", v => { state.kit = v; paint(); }),
+    r ? row([icon(r.icon), Tf("{name} (artefact)", { name: r.name })], chips([...Array(r.most + 1).keys(), "active"], [...[...Array(r.most + 1).keys()].map(String), T("active")], 0,
+      v => { state.active = v === "active"; state.rattles = state.active ? 0 : v; paint(); })) : null,
+    row(T("Sound"), chips(names.map((_, i) => i), names, 0, v => { state.sound = v; paint(); })),
+    gunRow, out);
   paint();
 };
 

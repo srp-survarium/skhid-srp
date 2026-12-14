@@ -187,6 +187,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 )],
                 weapons: weapons(),
                 whole: false,
+                against_humans: None,
             },
             PlayerRecord {
                 account_id: bob,
@@ -205,6 +206,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 kits: vec![kit(1, &[(7, "uzi")])],
                 weapons: BTreeMap::new(),
                 whole: false,
+                against_humans: None,
             },
         ],
     }
@@ -289,6 +291,7 @@ fn world(name: &str) -> World {
         bots: None,
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
+        bot_data: Default::default(),
     };
     World {
         dir,
@@ -329,7 +332,7 @@ fn keys(value: &Value) -> Vec<&str> {
     keys
 }
 
-const TOTALS: [&str; 23] = [
+const TOTALS: [&str; 24] = [
     "accuracy",
     "artefacts",
     "assists",
@@ -347,6 +350,7 @@ const TOTALS: [&str; 23] = [
     "losses",
     "matches",
     "melee_kills",
+    "mixed_matches",
     "played_s",
     "score",
     "score_avg",
@@ -1356,6 +1360,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits,
                     weapons,
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1479,6 +1484,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1562,6 +1568,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1655,6 +1662,7 @@ fn preview_bot_runs(
                     weapons: BTreeMap::new(),
                     // The 31st joined late.
                     whole: !(i == 30 && nth == 0),
+                    against_humans: None,
                 }
             })
             .collect();

@@ -70,6 +70,7 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         weapons: Vec::new(),
         held: None,
         climb: None,
+        against_humans: None,
     }
 }
 
@@ -3521,12 +3522,118 @@ fn a_rated_match_counts_kills_and_deaths_at_its_equipment_level() {
         .settle(&result(players.clone()), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     assert!(account(&store, 10).level_stats.rows().is_empty());
+    // A match against the server's bots counts none of its kills and deaths
+    // as such: its kills of bots, its deaths to them, nor the kills between
+    // its humans the match server could not tell apart (Dave is a bot, Bob
+    // plays with him; none of them has `against_humans`, as in a room with a
+    // PIN's). The history keeps it as against bots.
+    let mut vs_bots = players.clone();
+    vs_bots[3].driven = true;
+    vs_bots[3].account_id = 0;
+    vs_bots[3].session_id = 0;
+    let store = accounts(&players);
+    let results = Results::new();
+    results.raise_match_gear(MATCH, 6);
+    let mut with_bots = result(vs_bots);
+    with_bots.paid_as = PaidAs::WithBots;
+    results
+        .settle(&with_bots, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    for human in [10, 11, 12, 14] {
+        let stats = account(&store, human).level_stats;
+        assert!(stats.rows().is_empty(), "{human}: {stats:?}");
+        assert_eq!(stats.kd_at(6), crate::v026g::level_stats::DEFAULT_KD);
+    }
+    assert_eq!(history_of(&results)[0].kind, MatchKind::VsBots);
     let store = accounts(&players);
     Results::new()
         .settle(&result(players), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     assert!(account(&store, 10).level_stats.rows().is_empty());
     assert_eq!(account(&store, 10).balance.matches, 1);
+}
+
+/// The owner's of 2026-12-14: people playing each other in a public room's
+/// match with bots are represented. Alice killed Bob twice (once by a
+/// headshot) and Bob's bot five times, and died once to the bot; the match
+/// server's `against_humans` says so. Her K/D counts 2 kills and no death,
+/// Bob's 2 deaths; the bot's kills and deaths add nothing, and no balance
+/// rating moves. The history keeps her line whole and the part beside it.
+#[test]
+fn a_match_with_bots_counts_what_its_humans_did_to_each_other() {
+    use crate::v026g::level_stats::{AgainstHumans, KillsDeaths};
+
+    let mut alice = player(
+        0,
+        0,
+        "Alice",
+        counters_of(0, &[(event::KILL, 7), (event::HEADSHOT_KILL, 1), (event::DEATH, 1)]),
+    );
+    alice.against_humans = Some(AgainstHumans {
+        kills: 2,
+        headshots: 1,
+        ..AgainstHumans::default()
+    });
+    let mut bob = player(1, 1, "Bob", counters_of(0, &[(event::DEATH, 2)]));
+    bob.against_humans = Some(AgainstHumans {
+        deaths: 2,
+        ..AgainstHumans::default()
+    });
+    let mut bot = player(
+        2,
+        1,
+        "Bot",
+        counters_of(0, &[(event::KILL, 1), (event::DEATH, 5)]),
+    );
+    bot.driven = true;
+    bot.account_id = 0;
+    bot.session_id = 0;
+    let players = vec![alice, bob, bot];
+    // The bot has no account.
+    let store = accounts(&players[..2]);
+    let results = Results::new();
+    results.raise_match_gear(MATCH, 6);
+    let mut with_bots = result(players);
+    with_bots.paid_as = PaidAs::WithBots;
+    results
+        .settle(&with_bots, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+
+    let alice = account(&store, 10);
+    assert_eq!(alice.level_stats.rows(), [(6, KillsDeaths { kills: 2, deaths: 0 })]);
+    let bob = account(&store, 11);
+    assert_eq!(bob.level_stats.rows(), [(6, KillsDeaths { kills: 0, deaths: 2 })]);
+    assert_eq!((alice.balance.matches, bob.balance.matches), (0, 0));
+
+    let record = &history_of(&results)[0];
+    assert_eq!(record.kind, MatchKind::VsBots);
+    let lines: Vec<_> = record
+        .players
+        .iter()
+        .map(|player| (player.account_id, player.line.kills, player.against_humans))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (
+                10,
+                7,
+                Some(AgainstHumans {
+                    kills: 2,
+                    headshots: 1,
+                    ..AgainstHumans::default()
+                })
+            ),
+            (
+                11,
+                0,
+                Some(AgainstHumans {
+                    deaths: 2,
+                    ..AgainstHumans::default()
+                })
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -4769,4 +4876,32 @@ fn pvb_min_actions_soft_floor_finish_silver_and_drop_chance() {
     };
     let p = run(&br_events, &at_0, 1);
     assert_eq!((p.reward.drop, p.reward.drop_chance), (None, 0.0));
+}
+
+/// A late joiner of a match against bots (the BOT room) needs the share of
+/// `SRP_PVB_MIN_ACTIONS` it was in for, rounded up: in for a tenth of play,
+/// 2 of 12. The same counters over the whole of play stay below the floor.
+#[test]
+fn pvb_min_actions_of_a_late_joiner_are_its_share_of_play() {
+    let terms = Terms {
+        pvb_finish_silver: Some(20_000),
+        pvb_min_actions: 12,
+        pvb_drop_chance: 1.0,
+        ..terms()
+    };
+    let run = |time_in_match_ms: u32| {
+        let (store, _) = against_bots_account();
+        let mut outcome = against_bots(MatchEnd::TimeLimit, true);
+        outcome.players[0] = player(0, 0, "Alice", counters_of(0, &[(event::KILL, 2)]));
+        outcome.players[0].time_in_match_ms = time_in_match_ms;
+        let report = Results::new().settle(&outcome, &store, &terms, &mut Rng::new(1)).unwrap();
+        report.players[0].reward.clone()
+    };
+    let whole = run(600_000);
+    assert_eq!((whole.drop.is_some(), whole.drop_chance), (false, 0.0));
+    let late = run(60_000);
+    assert_eq!((late.drop.is_some(), late.drop_chance), (true, 1.0));
+    assert_eq!(late.money, whole.money + 20_000);
+    let later = run(30_000);
+    assert!(later.drop.is_some());
 }

@@ -1,0 +1,10 @@
+{
+ "_about": "Vostok Radar Station (v0.11), level 33 (pack v011e-radar-weather: 0.11e's own day, evening and rain), is named by st_level_33_name, \"Vostok Radar Station (v0.11)\" in every language; the pack's mode configs come from native Vostok's and say st_level_03_name. The live day, level 13 (v011e_level_03), is named by st_level_13_name, \"Vostok Radar Station (v0.11-skhid)\".",
+ "replace_string": [
+  {
+   "files": "gameplay/game_modes/v011w_level_03_*.options",
+   "from": "st_level_03_name",
+   "to": "st_level_33_name"
+  }
+ ]
+}

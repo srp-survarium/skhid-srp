@@ -51,11 +51,28 @@ def without_set_values(root, released, project):
     return replace_child(root, 'client_objects', (table[0], objects, table[2]))
 
 
+def released_with_keeper(reference, path):
+    """The shared Keeper edit appends to the released pool on both Radar maps.
+    Expect exactly its current list, retaining the rest of the released object.
+    """
+    recipe = json.loads((pack.HERE.parent / 'content-edit/artefact-keeper-1.json').read_text())
+    keeper, = (row['value'] for row in recipe['append_entry'] if str(path) in row['files'])
+    root = pack.bcw.read((reference / path).read_bytes())
+    table = pack.child(root, 'client_objects')
+    objects = list(table[1])
+    index, = (i for i, obj in enumerate(objects)
+              if pack.bcw.to_py(pack.child(obj, 'full_name')) == keeper['full_name'])
+    released = pack.bcw.to_py(pack.child(objects[index], 'artefacts'))
+    assert released == keeper['artefacts'][:len(released)], f'{path}: released Keeper entries changed'
+    objects[index] = replace_child(objects[index], 'artefacts', pack.bcw.from_py(keeper['artefacts']))
+    return replace_child(root, 'client_objects', (table[0], objects, table[2]))
+
+
 def check(reference, composed, packs):
     prefixes = tuple(prefix for _, prefix, _ in pack.GROUPS)
     for mode in pack.MODES:
         path = pack.project('v011e_level_03', mode)
-        before = pack.bcw.read((reference / path).read_bytes())
+        before = released_with_keeper(reference, path)
         # Free for All is on its own projects (day_8, #1756): ffa-maps checks its spawns.
         after = without_set_values(pack.bcw.read((composed / path).read_bytes()), before, f'v011e_level_03/{mode}')
         original_objects = pack.child(before, 'client_objects')
@@ -87,8 +104,8 @@ def check(reference, composed, packs):
         parsed = pack.bcw.to_py(after)
         assert any(o['full_name'] == 'srp/artefact_keeper/pool' for o in parsed['client_objects'])
         for donor, prefix, _ in pack.GROUPS:
-            source = pack.bcw.load(reference / pack.project(donor, mode))
             if donor == 'v021d_level_03':
+                source = pack.bcw.to_py(released_with_keeper(reference, pack.project(donor, mode)))
                 # Both ports restore the original transformer pulse. Corridor
                 # tuning remains in the current 0.21d map, outside this group.
                 raw = pack.bcw.load(packs / 'v011e-vostok-anomalies-1/files' / path)
@@ -109,6 +126,8 @@ def check(reference, composed, packs):
                 source['client_objects'] = [replacements.get(o['full_name'], o) for o in source['client_objects']]
                 actual_donor = pack.bcw.load(composed / pack.project(donor, mode))
                 assert actual_donor == source, '0.21d changed beyond its transformer pulse and coverage fixes'
+            else:
+                source = pack.bcw.load(reference / pack.project(donor, mode))
             expected = [copy.deepcopy(o) for o in source['client_objects'] if o['full_name'].startswith(prefix)]
             # maps.tsv gives v0.11 a six-second search; v0.21 uses five.
             for obj in expected:
@@ -128,7 +147,7 @@ def check(reference, composed, packs):
               '28 player spawns, protection, lamps and Keeper retained; 70 additions match current donors')
     check_research(reference, composed)
     repaired = 0
-    for ident in ('radar-v011e-seams-1', 'radar-v011e-textures-1'):
+    for ident in ('radar-v011e-seams-2', 'radar-v011e-textures-1'):
         folder = packs / ident
         manifest = json.loads((folder / 'pack.json').read_text())
         for op in manifest['operations']:

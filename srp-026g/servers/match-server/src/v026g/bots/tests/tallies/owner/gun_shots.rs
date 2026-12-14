@@ -272,9 +272,9 @@ impl Topic for GunShots {
             self.strafe[place] = Some(bot.reflex.strafe_stats());
         }
         self.driver[place] = bot.map(|bot| Driver {
-            legs: bot.bench_legs_why,
-            play: bot.assignment.as_ref().map(|a| a.kind),
-            going: matches!(bot.intent.go, Go::To { .. }),
+            legs: bot.legs_seen,
+            play: bot.playing.assignment.as_ref().map(|a| a.kind),
+            going: matches!(bot.playing.intent.go, Go::To { .. }),
         });
     }
 

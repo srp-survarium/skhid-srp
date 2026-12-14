@@ -1888,10 +1888,10 @@ va	name	location	role	basis
 0x001acf30	vostok::render::stage_screen_space_reflections::accumulate_models_local_reflections	stack+4	reflection stage receiver	inferred
 0x001acf30	vostok::render::stage_screen_space_reflections::accumulate_models_local_reflections	EAX	model list	inferred
 0x001ad3e0	vostok::render::stage_screen_space_reflections::execute	ECX	reflection stage receiver	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	ESI	rain stage receiver	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	ECX	renderer	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	EAX	renderer context	inferred
-0x001adb00	vostok::render::stage_rain::execute	ECX	rain stage receiver	inferred
+0x001ad830	vostok::render::stage_rain::stage_rain	ESI	rain stage receiver	observed
+0x001ad830	vostok::render::stage_rain::stage_rain	ECX	renderer	observed
+0x001ad830	vostok::render::stage_rain::stage_rain	EAX	renderer context	observed
+0x001adb00	vostok::render::stage_rain::execute	ECX	rain stage receiver	observed
 0x001ae200	vostok::render::backend::flush_rt_views	EDI	backend receiver	observed
 0x001ae3b0	vostok::render::stage_apply_distortion::execute	ECX	apply-distortion stage receiver	inferred
 0x001aeb50	vostok::render::stage_volume_fog::execute	ECX	volume-fog stage receiver	inferred
@@ -1927,6 +1927,7 @@ va	name	location	role	basis
 0x001b69f0	vostok::render::stage_visibility::debug_render	ECX	receiver with forwarded fields4,14,18,20	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	EAX	receiver copied to ESI	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	dword [[surface+3Ch]+110h] at 0x1B6ABB	each surface of the camera's list (scene view +44A0h..+44A4h; with the options' +12Dh on, not one whose +61h is set) has its model instance's +110h exchanged with the frame count plus one ([[ESI+8]+1D8h]+28h, inc at 0x1B6AB4): what player::mt_draw's cull reads	observed
+0x001b6a10	vostok::render::stage_visibility::execute_stage	byte [ESI+10h]	the hi-Z results came in this frame (quary_and_get_results_if_ready's AL, stored at 0x1B6A50): occlusion_culling runs (0x1B6A5D), then the byte is cleared (0x1B6A62); with the option byte [[2260498h]+12Dh] or [ESI+11h] 0 neither runs (0x1B6A38, 0x1B6A3D)	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+4	stage_visibility owner	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+8 low byte	nonzero bypasses initial occlusion/enable filtering; sorting or material partition still occurs	observed
 0x001b7210	vostok::render::stage_visibility::filter_and_sort_ambient_lights	EAX	stage_visibility owner	observed
@@ -1936,6 +1937,8 @@ va	name	location	role	basis
 0x001b7360	vostok::render::stage_visibility::filter_and_sort_models	the camera list (scene view +44A0h) at 0x1B7392	with ESP+8 0, remove_if 0x1B8F10 drops every surface with +61h set while [0x2260498]+12Dh (hi-Z) is on (0x1B8F41), the first person's too; the list is then copied to the forward list +C4B8h (0x1B740A), which stage_forward::execute_foreground draws from (0x1AB82C)	observed
 0x001b74d0	vostok::render::stage_visibility::frustum_culling	stack+4	visibility stage receiver	inferred
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	ESI	visibility stage receiver	inferred
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESP+0Ch] after 0x1B79D7	the hi-Z query index counter of the pass, 0 at 0x1B79D7, passed in EDI to each get_results_and_prepare_bounds_*; the models' function runs first (0x1B79DF), so a surface of the camera list takes its place in the list as its index	observed
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	byte [[ESI+14h]+0E4h]	set: the manager has no results, and the results buffer [ESI+1Ch] (10000h bytes) is filled with 0FFh, every answer visible (0x1B79A6..0x1B79C5)	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+4	stage_visibility owner	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+8	address of advancing 16-byte output pointer	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	EDI	address of accumulated index/count	observed
@@ -2200,6 +2203,7 @@ va	name	location	role	basis
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+8	renderer context passed to set_w and temporal matrix cache reads	observed
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+0xC	model bounds/data pointer forwarded to upload helper	observed
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+0x10	model count forwarded to capacity check	observed
+0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	manager +10Ch, +14Ch, +18Ch	the view, projection and view-projection the bounds are drawn with (0x1D7D5F..0x1D7DBC): those of its last call, copied from the context's +4E18h, +4F58h, +5098h at its end (0x1D7DE1..0x1D7E19). It runs only at a pass (occlusion_culling, a frame whose no-wait map of the results succeeded, 0x3D0FCC), so stock they are the last pass's camera, the depth's (the frame before's) only while every frame is a pass; with +E4h set (its first call) it copies the current ones first and clears +E4h (0x1D7D0F..0x1D7D58). The constructor sets them (0x1D707A..0x1D70B0); nothing else reads them	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	EDI	occlusion manager receiver	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	entry ESP+4	output byte buffer	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	entry ESP+8	output byte count	observed
@@ -4249,7 +4253,7 @@ va	name	location	role	basis
 0x003d6fd0	vostok::render::compare	ECX	left record pointer	observed
 0x003d6fd0	vostok::render::compare	EDX	right record pointer	observed
 0x003d7170	vostok::render::res_effect::~res_effect	ECX	res_effect owner	observed
-0x003d7230	vostok::render::res_effect::apply_pass	EAX	effect receiver; selected technique and its first pass	observed
+0x003d7230	vostok::render::res_effect::apply_pass	EAX	effect receiver; it applies the first pass (the technique record +8, 0x3D724E..0x3D7251) of the technique at +5620h	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+4	res_effect owner	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+8	width dword output pointer	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+12	height dword output pointer	observed
@@ -4366,8 +4370,8 @@ va	name	location	role	basis
 0x003dc790	vostok::render::binary_shader_source::~binary_shader_source	ECX	binary_shader_source receiver	inferred
 0x003dc7f0	vostok::render::binary_shader_source::`scalar deleting destructor'	ECX	binary_shader_source receiver	inferred
 0x003dc7f0	vostok::render::binary_shader_source::`scalar deleting destructor'	stack+4	deletion flags bit0	inferred
-0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+4	continuation payload	inferred
-0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+8	results/query-result record	inferred
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+4	continuation payload	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+8	results/query-result record	observed
 0x003dcb90	vostok::render::shader_binary_source_cook::translate_query	ECX	cook receiver retained in callback binding	inferred
 0x003dcb90	vostok::render::shader_binary_source_cook::translate_query	stack+4	query result object	inferred
 0x003dd0d0	vostok::render::shader_binary_source_cook::delete_resource	stack+4	shader resource to delete	inferred
@@ -5675,7 +5679,6 @@ va	name	location	role	basis
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
 0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
-0x003d7230	vostok::render::res_effect::apply_pass	selected technique+8	always the first pass (0x3D724E..0x3D7251)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
@@ -6733,6 +6736,32 @@ va	name	location	role	basis
 0x00070f40	vostok::physics::new_bt_element_joint	EAX	the config node of one element (keys type, position, rotation, scale)	observed
 0x00071080	vostok::physics::new_compound_shape_from_hit_targets_config	EAX	the config node (key hit_targets: per child hit_param, animation_bone, type, position, rotation, scale; 6Ch bytes per child in the body's list)	observed
 0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+16	byte +6 bits 0..5: the vertex input type, written from the options record's byte 0 (0x1CD0C1..0x1CD0CD) before begin_pass; 0Bh grassmesh_vertex_input	observed
+0x002911c0	survarium::object_volume_fog::load	ECX	volume fog object receiver; density_offset stored as float at +0x178	observed
+0x002911c0	survarium::object_volume_fog::load	stack+4	binary config value; density_offset accepts float type 2 or signed integer	observed
+0x001af7c0	vostok::render::scene_shader_constants::scene_shader_constants	EDI	scene_shader_constants receiver	observed
+0x001afb10	vostok::render::scene_shader_constants::set	ESI	scene_shader_constants receiver	observed
+0x001afb10	vostok::render::scene_shader_constants::set	ECX	height_lights float3 reference; fourth component is fixed to 1	observed
+0x001afb10	vostok::render::scene_shader_constants::set	EAX	fade_color float3 reference; fourth component is fixed to 1	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+4	mid_tones float3 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+8	shadows float3 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+12	gamma_correction_factor float value	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+16	image_grain_parameters float4 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+20	environment_properties reference; reads blueshift at +0x1f8 and bloom scale at +0x230	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EDI	backend receiver; must match backend singleton	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EAX	shader_constant_host pointer; reflected slot/size and update marker checked	observed
+0x00132a90	vostok::render::backend::set_ps_constant	entry ESP+4	constant data reference; reflected host determines byte count	observed
+0x001af590	vostok::render::dof_shader_constants::dof_shader_constants	EDI	receiver; four named hosts at +0/+4/+8/+C (Unicorn check_post_constants.py)	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	ESI	receiver; host pointers at +0/+4/+8/+C	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	EAX	DOF highlights float3 reference	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+4	focus distance, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+8	focus region, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+12	near blur amount, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+16	far blur amount, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+20	bokeh radius, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+24	bokeh density, float; focus power is fixed to 1.0	observed
+0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+4	environment destination, kept in EBX; image_grain_intensity float/int config written to +20Ch at 0x34F399; use_image_grain +208h, update_frequency +210h	observed
+0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+8	binary_config_value table, kept in EBP; has_key 0xF6C00 and child 0xF6B10 read named environment fields	observed
+0x001b2270	vostok::render::stage_postprocess::execute	ESI at 0x1B24DA	selected integer rendering option; x87 multiplies it by float 1/1920 at 0xA2DC94 and authored grain at original ESP+31Ch, writes intensity original ESP+70h at 0x1B2518; 30 Unicorn arithmetic cases	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	body ESP+10h	a worn item's config (a binary_config, held +0D0h, taken 0x204ACD..0x204B02): its root +108h is asked for the item's entry at 0x204B3A	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	body ESP+60h	the profile slot of the slot table's entry being made (0xA79870's first column, 0x204A4A/0x204A60): 0 helmet, 1 mask, 2 torso, 4 pants, 5 gloves, 6 boots	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	EDI at 0x204B36	a worn item's entry's key: "data" (0x9FD6C4), the torso's (slot 2) and the pants' (slot 4) data_<model_type> of the gloves' and the boots' entries (ESP+54h, ESP+3Ch); operator[] of the item's root by it at 0x204B40, no test that it is there; patch 123 gives a helmet or a mask data_head_<face>	observed
@@ -6895,6 +6924,8 @@ va	name	location	role	basis
 0x002f4c20	survarium::shared_statistics::clear	EDI	the statistics: the batteries cleared (0x3348A0), +31C0h 0 (0x2F4C31), the winner 0FFh, the count 0, the team points and items 0, every place's events (0A8h bytes) and damage record (0x335340) zeroed (0x2F4C7E..0x2F4CD6), then the options +31C8h 0 (0x2F4CDA): no event is counted until the next start_match sets them; called only by the handler's clear 0x26D880 (0x26D884), which the network clients run at a match's close when the option 0xAA2FF0 says so (0x27B4C9, 0x218CE8)	observed
 0x0026d8d0	survarium::base_game_statistics_handler::start_match	ECX, entry ESP+4, ESP+8	the handler, the world core, the match options: the core kept at +3238h and the handler at core+18FA8h (0x26D8E1, 0x26D8E7), the options at +323Ch and at the shared statistics' +31C8h (handler+31D0h, 0x26D954), their places' count at +3240h and the shared +31E0h, the winner 3; ret 8	observed
 0x0026da00	survarium::base_game_statistics_handler::on_player_killed	entry ESP at 0x26DA00	patch 165's site: +8 the killer's place, +10h the source's dict id (a word), +18h a pointer to the killer's position (a float3 on the caller's stack, zeros when the place has no player, 0x2DA28E), +20h the killer's kit, +24h the victim's place, +28h a pointer to the victim's position (its transform's +30h), +30h the victim's kit, +38h the headshot byte, +3Ch the melee byte, +44h the killing bullet or 0; the slot's only caller is 0x2DA46C (each of the 35 loads of core+18FA8h read)	observed
+0x0026da00	survarium::base_game_statistics_handler::on_player_killed	entry ESP+14h	u8 the damage source's item category (generate_killed_event: movzx edi,byte [[source+25Ch]+228h] 0x2DA3FD, push edi 0x2DA45A; 0 with no source), passed on as 0x2F4EB0's 9th argument (mov eax,[esp+1Ch] 0x26DA17); +40h the carrier-kill byte, its 8th (event 10)	observed
+0x002ca360	survarium::items_dictionary::items_dictionary	global 0x1F1DA1C	written at 0x2CA631 with &this+168h: this+168h the u8 item_category_grenades and +169h item_category_booby_traps of gameplay/item_categories (0x2CA5FB, 0x2CA624; 0 when the config has none); shared_statistics::on_player_killed reads the grenades' through it (0x2F5141)	observed
 0x002d7800	survarium::base_player::on_fire	ESI at 0x2D7843	the player + 110h (ECX's copy), entry ESP+4 the count at the site's ESP+14h; the handler is called (slot +8, 0x2D78A5, its only caller) when core+18FA8h is not 0, with the place [esi+4] and kit [esi+5]	observed
 0x002d9f40	survarium::base_player::generate_hit_event	EDI at 0x2DA10C	the attacker's player (the place's kit's, 0x2D9F55..0x2D9F6E) or 0, whose kit the handler is given, 0 with none (0x2DA127..0x2DA134); [ESP+30h] the 5th argument, the pain lost, which the handler's slot +18h adds to the victim's received damage (0x2DA0C6..0x2DA10A, 0x2F58E0: another team's attacker only); the function is the only caller of the handler's slots +4 (0x2DA164) and +18h (0x2DA10A)	observed
 0x002daa60	survarium::base_player::tick	EBP, EDI at 0x2DAAD3	the time less the player's last tick's (+324h before 0x2DAA7F), and the time; the tick is 50 ms (match.md section 1)	observed
@@ -7041,6 +7072,9 @@ va	name	location	role	basis
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+8	the user's bones' matrices (Weapon and Item among them)	observed
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+0xC	the item's bones' matrices	observed
 0x002959d0	survarium::portable_interactive_object::process_hands_ik	entry ESP+0x10	pointer to the user's skeleton pointer (bone names)	observed
+0x002959d0	survarium::portable_interactive_object::process_hands_ik	ESP+0x14 from 0x295A03	the first-person test (0x1F3BD0 of the user) as a byte, kept on every way to 0x295B00	observed
+0x002959d0	survarium::portable_interactive_object::process_hands_ik	ESP+0x18 from 0x295A09	the held item as a weapon (its vtable +70h), 0 for none; kept on every way to 0x295B00, where the three ways (no weapon, not the first person, not aimed) and the aimed branch join before the hand IK (call 0x3930B0 at 0x295B17)	observed
+0x00244d40	survarium::weapon::calculate_aim_alignment	ECX (matrices)	the gun's bones with the hang's half turn about Y in them: the gun is drawn at its bone x the Weapon bone, so the aim locator x its bone x Weapon = rotY(pi)^-1 x T(0, 0, -aim_offset) x Item (run under Unicorn on the TT-33's, the PM's and the Glock 17's own clips, 2026-12-14)	observed
 0x0030e5c0	survarium::weapon_core_fire_state::clip_time_scale [descriptive]	EDI	pointer to the clip's resource pointer (the first hands clip)	observed
 0x0030e5c0	survarium::weapon_core_fire_state::clip_time_scale [descriptive]	entry ESP+4	float: the shots a second (rounds_per_minute / 60); the caller pops	observed
 0x0030e5c0	survarium::computed_fire_animation_time_scale	EDI	clip	observed
@@ -8309,6 +8343,34 @@ va	name	location	role	basis
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
 0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	ECX	the pair to make	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	EAX	the clip index, of jump_clip_index 0x337660	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	entry ESP+4	the active clip set (the state selector's +40h)	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	EAX	the base index: 0 a start, as its callers 0x342FA3 and 0x3435A0 pass	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	CL	the stand jump state's byte +198h (LIKELY m_from_right_leg), read for a sprint jump only	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	entry ESP+4	m_jump_type (the state's +190h), 1..12	observed
+0x00341440	survarium::animations_pair::assign [descriptive]	EDI	the pair written (a jump step's +1Ch, jump_logic_state_start's sprint pair +28h)	observed
+0x00341440	survarium::animations_pair::assign [descriptive]	ESI	the pair copied	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event [descriptive]	ECX	the state	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event [descriptive]	entry ESP+4	the callback params	observed
+0x00337750	survarium::player_logic_crouch_state::movement_clip_pair [descriptive]	EAX	the clip set: the pair of slot [esp+14h] from its crouch tables (+2B8h and +748h, or the aimed ones +390h and +820h when the byte at [esp+0Ch] is set), by animations_pair 0x3377ED, as the stand state's 0x335990 from +108h/+598h and +1E0h/+670h	observed
+0x003388a0	survarium::user_animations::register_animations [descriptive]	EDI	the clip set	observed
+0x003388a0	survarium::user_animations::register_animations [descriptive]	entry ESP+4	the animations registry	observed
+0x003375a0	survarium::player_logic_stand_jump_state::prepare_time_scale [descriptive]	EAX	the stand jump state (+1Ch its player, [+18h]+40h the clip set), as jump_logic_state_prepare::initialize passes its +18h (0x3425C1)	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+4	the calculator to make	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+8	the clip set	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+12	the player	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	at 0x34451D	EAX the first clip of the pair movement_clip_pair 0x335990 made of a stand slot (aimed for the second six), kept in the list; the pair's second is not read	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	at 0x3445AA	EAX the first clip of the pair sprint_clip_pair 0x2DEFA0 made of sprint 0, 2 or 4, kept in the list	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	ECX	the calculator	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	entry ESP+4	the animation state's record, as n_ary_tree::dump_animation_states 0x39EDE0 hands it	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	at 0x34466D	EDI the state's current interval (its clip at +0), EAX and ESI the calculator's fifteen clips' begin and end: the clip the tree plays is looked for among the pairs' first clips	observed
+0x00335990	survarium::player_logic_stand_state::movement_clip_pair [descriptive]	at 0x344503	called by the calculator's constructor for the slots 6, 7, 12, 13, 48, 49 of the stand tables, then of the aimed ones (EAX the set, the stack the pair, the aimed byte, the slot)	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	at 0x344590	called by the calculator's constructor for the sprints 0, 2, 4	observed
+0x002ef060	survarium::animations_registry::less	at 0x2EF077	compares the two entries' first clips by name (0xF7200 of each resource, a strcmp), then their second clips by name: the order actualize 0x2EF280 sorts the vector in before it numbers the ids, so an id is its pair's rank among the registered pairs' names	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	at 0x296F60	every pair of a user_animations set: sprint_clip_pair 0x2DF026, jump_clip_pair 0x336B46, the stand and crouch movement pairs 0x335A2D and 0x3377ED, the hit pair 0x330166, register_animation's key 0x2EF1A6 (its entry is made by 0x2EEFE0); the indexed reads of the set's first-person tables (+1E0h, +2B8h, +390h, +468h, +480h, +570h) are in those five getters alone	observed
+0x00341780	survarium::short_jump_start_state::on_animation_end	at 0x34178A	the event's clip (params +4) against the first clip of the state's pair (+1Ch); a match sets m_jump_animation_ended (+28h), the state's is_ready_for_transition	observed
+0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	at 0x342A5A	the event's clip (params +4) against the first clip of the state's pair (+1Ch), the sprint pair of 0x34267A	observed
 0x001c89c0	vostok::render::potential_request::cancel_request	EAX	request (mov eax,esi at 0x1543B7). Restores wanted mips and dimensions to resident, clears +44h and +61h	observed
 0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	entry ESP+4	ready vector at scene+210170h	observed
 0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	EDI	source ready entry (0x154DE8)	observed
@@ -8321,3 +8383,89 @@ va	name	location	role	basis
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ESI	past-last potential_request	observed
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	unused predicate	observed
+0x001af500	vostok::render::bloom_shader_constants::set	XMM0	bloom intensity	observed
+0x001af500	vostok::render::bloom_shader_constants::set	ESI	linear halo RGB	observed
+0x001af500	vostok::render::bloom_shader_constants::set	stack+4	two constant hosts at stage+318h	observed
+0x001b10e0	vostok::render::stage_postprocess::fill_surface2	stack+4	render target reference from renderer_context::get_rt	observed
+0x0011b510	vostok::math::color_rgba	stack+4	red float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+8	green float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+12	blue float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	XMM0	alpha float, multiplied by 255 then rounded	observed
+0x001997d0	vostok::render::point_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x1997da, forwarded to begin_pass	observed
+0x0019a650	vostok::render::point_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19a65a, forwarded to begin_pass	observed
+0x0019b4d0	vostok::render::point_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19b4da, forwarded to begin_pass	observed
+0x0019c350	vostok::render::point_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19c35a, forwarded to begin_pass	observed
+0x0019d1d0	vostok::render::spot_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x19d1da, forwarded to begin_pass	observed
+0x0019d610	vostok::render::spot_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19d61a, forwarded to begin_pass	observed
+0x0019da50	vostok::render::spot_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19da5a, forwarded to begin_pass	observed
+0x0019de90	vostok::render::spot_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19de9a, forwarded to begin_pass	observed
+0x002d9b90	survarium::base_player::hit_impl	ECX at 0x2D9CE0	the hit's inflictor ([hit+20h], EDI the hit): its vtable slot +4 (is_grenade) called, no stack arguments, only when the damage source's ([hit+40h]) slot +64h answered non-zero (0x2D9CC8); the result pushed to the source's +64h again and grenade_set_core::explosive 0x30A350	observed
+0x00330890	survarium::hit_animations_selector::on_hit	stack+16	a hit inflictor or 0 (0 skips the whole: 0x3308A1); its vtable slot +8 (position) called at 0x3308CD with ECX the inflictor, the 3 floats it returns turned into the owner's frame (the owner [this+0F8h]); ret 10h	observed
+0x002392b0	survarium::game_world_ui::initialize_minimap	project config	its `project_name` (0x2392E5, the only reference to the name in the exe; "" 0x9DB708 without it) goes as `map` to root.set_minimap_props (0x2393B3): the name does nothing but pick the HUD's minimap picture and frame	observed
+0x00242ae0	survarium::replay_network_client::attach_to_player	ECX	the replay network client (the delegate 0x218A8F binds it: the console command attach_to_player, kind 1)	observed
+0x00242ae0	survarium::replay_network_client::attach_to_player	stack+4	text: the command's argument, a C string read as a place (sscanf %d at 0x242AF3; a place under 20 with a player: its vtable +5Ch attaches the camera, then first person 0x1F8200)	observed
+0x002e1050	survarium::weapon_core::state_transition_time	ECX	the state's id; XMM0 out the seconds its hands lexeme's weight takes to come in: 8 (melee) 0.1 (0x2E107B), 3 under the tests at 0x2E1089..0x2E109F 0.3, else 0	observed
+0x002e1050	survarium::weapon_core::state_transition_time	EDX	the weapon: +2ECh 0 gives 0.3; +2E8h the other state, 7 on either side gives 0.3 (0x2E1050..0x2E1074)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+0Ch	parameters +4Ch (the melee state passes 0Bh)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+10h	float, parameters +44h: the clip's time scale (the melee state's +138h: its clip's length over melee_time)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+18h	parameters +58h, the bone mask (the melee state: -1 on site with no second context, else 3)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
+0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed
+0x00298eb0	survarium::damage_zone::play_deactivated	ESI	the client damage_zone (+42Ch deactivated sounds, +44Ch deactivated particles)	observed
+0x00308170	survarium::collision_sensor::remove	stack+4	the sensor (a damage zone's +108h)	observed
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+4	the particle system instance, an intrusive pointer by value (released at the end, 0x11540)	observed
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+8	the time, float seconds	observed
+0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	EAX	pointer to the first resource_ptr: register_animation's stack+8 as given (0x2EF251), not its key's	observed
+0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	entry ESP+4	pointer to the second resource_ptr: register_animation's stack+12	observed
+0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	ESI	the entry, from the pool (take_entry 0x2EF8D0)	observed
+0x002ef8d0	survarium::animations_registry::take_entry [descriptive]	ECX	the pool, registry+20h: +0 the free list, +4 the entries taken, +8 800h, +0Ch the storage	observed
+0x002ef130	survarium::animations_registry::register_animation	at 0x2EF257	the key is animations_pair of its two handles (0x2EF1A6), looked up in the map (0x2DD650); when absent an entry is taken (0x2EF8D0, +24h counted) and made of the two handles themselves (0x2EEFE0), and the map is ordered and searched by the entries' own clips (0x2EF750). A key unlike the entry it makes is never found: each registration takes another entry, and 0x2D6590 answers 0FFFFh	observed
+0x001f18b0	survarium::game_world::animation_resolver	at 0x1F18C8	the first read of the id's entry (cmp dword [ids[id]+4],0): an id the registry does not have (0FFFFh from 0x2D6590) faults here, drawing a gun by its holder's body clip (mt_draw 0x2476AD -> weapon_core::compute_bones_matrices -> bone_matrices_computer 0x3B19A5 -> 0x395D70 -> 0x1F5650)	observed
+0x002453e0	survarium::weapon::on_player_death	ECX	the item: the client weapon + 10h (what its inventory slot holds), ESI from 0x2453E2	observed
+0x00245430	survarium::weapon::already_played [descriptive]	ECX	the weapon (its fx history at +828h)	observed
+0x00245430	survarium::weapon::already_played [descriptive]	EAX	the event's key {time, id, float}	observed
+0x00245860	survarium::delayed_callbacks_queue<64>::process	entry ESP+4	the queue (weapon+9FCh: begin, end, capacity end; 38h-byte items)	observed
+0x00245860	survarium::delayed_callbacks_queue<64>::process	entry ESP+8	now: the weapon's last tick (+5A4h) from weapon::draw 0x244E20, the game clock from add 0x2454BC	observed
+0x00245c50	survarium::delayed_callbacks_queue::destroy_range	EAX	the first item to destroy: the begin of the queue (weapon+9FCh)	observed
+0x00245c50	survarium::delayed_callbacks_queue::destroy_range	entry ESP+4	the address of the end it destroys up to (read each item, not written: weapon+A00h at 0x2438C8)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+4	the effect	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+8	the animation event's time (its +10h)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+12	the event's id (its +8h)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+16	the spacing in ms: the clip's length over its speed (0x297DAF..0x297DF0)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	AL	the sound's index in its view's list (effect +39h)	observed
+0x00330090	survarium::weapon_core::register_recoil_animations [descriptive]	EAX	the 24 clip handles (the gun +4BCh)	observed
+0x00330090	survarium::weapon_core::register_recoil_animations [descriptive]	entry ESP+4	the animations registry	observed
+0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	ECX	the state	observed
+0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	entry ESP+4	the animations registry	observed
+0x002e5080	survarium::damage_model::hit_body_part	[hit+20h]+4 at 0x2E50BF	the hit id it hands hit_by_type (its second argument): the initiator's u32 at +4 (grenade_core's FFFFFFFFh, 0x303653), FFFFFFFFh without an initiator (a damage zone's own hits)	observed
+0x00329ff0	survarium::body_part_parameters::hit_by_type	entry ESP+8	the hit id: FFFFFFFFh keeps no record (0x32A139); another is looked up in the part's records (+0DCh..+0E0h, {id, largest damage}, 0x32B830): a later hit of that id takes only what is past the largest (0x32A160..0x32A19B, 0 when not past it), until the part regenerates and drops its records	observed
+0x0031b5b0	survarium::generic_anomaly_core::tick	ECX	the anomaly, ticked from the core's delegate list 6 (+188A0h), the step's last: server_game_project::insert puts its delegate (+194h) there (0x318B2C, its byte +14h 6) before it registers its pool (0x318B63); the respawn rule's tick is in list 0 (0x316A56), so a step's respawns come before its anomalies' artefact and zone ticks	observed
+0x002d9a60	survarium::base_player::hit	stack+4	the hit's time, ms (hit +3Ch): try_pierce's bullet +60h (0x32DA33)	observed
+0x002d9a60	survarium::base_player::hit	stack+8	the attacker, a player's +110h (bullet_owner): its +4 byte, the place, read with no null check (0x2D9AA6) and stored at hit +44h, the place kill credit and the kill feed name; try_pierce's bullet +8 (0x32DA2F), explode's inflictor +8, its instigator (0x33986B)	observed
+0x002d9a60	survarium::base_player::hit	stack+12	the bone: its hit part's name is the player's hit model (ECX+380h, player +498h) +120h, 6Ch a bone, +4Ch (0x2D9A82..0x2D9AAF), copied into hit +0Ch	observed
+0x002d9a60	survarium::base_player::hit	stack+28	the initiator (hit +20h): try_pierce's bullet (0x32DA1C), explode's hit inflictor (0x33986A); its +4 is the hit's id (hit_body_part 0x2E50BF), not a place	observed
+0x002d9a60	survarium::base_player::hit	stack+32	the hit's position, a float3 pointer (hit +24h: hit_info::hit_info's EDI, 0x2D9A79)	observed
+0x002d9a60	survarium::base_player::hit	stack+40	the item (hit +40h): try_pierce's weapon item, explode's inflictor +0Ch (the grenade or trap set)	observed
+0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+8	the hit's time, passed to base_player::hit (0x304B63)	observed
+0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+0Ch	the attacker passed to base_player::hit (0x304B5F): on_enter's, the trap set's holder's player +110h, or 0 with no holder (0x304C62..0x304C8C); its hits pass no initiator (push 0, 0x304B2F)	observed
+0x0036c0f0	vostok::particle::particle_action_distance_attenuation::fill_emitter_parameters [descriptive]	ECX	the action	observed
+0x0036c0f0	vostok::particle::particle_action_distance_attenuation::fill_emitter_parameters [descriptive]	entry ESP+8	the emitter's parameter record the distances are copied into	observed
+0x0036fc60	vostok::particle::particle_action_distance_attenuation::load_distances [descriptive]	entry ESP+4	the action	observed
+0x0036fc60	vostok::particle::particle_action_distance_attenuation::load_distances [descriptive]	entry ESP+8	the action's config table	observed
+0x003bb910	vostok::render::shader_binary_key::shader_binary_key [descriptive]	ESI	the key written	observed
+0x003bb910	vostok::render::shader_binary_key::shader_binary_key [descriptive]	ECX	the shader's name (create_xs_hw_impl passes its first argument, 0x3C259F)	observed
+0x003bb910	vostok::render::shader_binary_key::shader_binary_key [descriptive]	entry ESP+8..ESP+17h	the 16-byte shader configuration by value, as begin_pass left it (masked by modify_shader_configuration 0x3D9DC0)	observed
+0x003c9670	vostok::render::shader_macros::add_bool_macro [descriptive]	EAX	the shader macro vector	observed
+0x003c9670	vostok::render::shader_macros::add_bool_macro [descriptive]	entry ESP+4	the macro's name	observed
+0x003c9670	vostok::render::shader_macros::add_bool_macro [descriptive]	entry ESP+8	the value, a byte: not 0 is "1"	observed
+0x003c9730	vostok::render::shader_macros::add_vertex_input_type_macro [descriptive]	entry ESP+4	the value, a word (fill_shader_configuration_macros passes byte 6 bits 0..5)	observed
+0x003c97d0	vostok::render::shader_macros::add_number_macro [descriptive]	ECX	the macro's name	observed
+0x003c97d0	vostok::render::shader_macros::add_number_macro [descriptive]	entry ESP+4	the value, a byte	observed
+0x003c9b80	vostok::render::shader_macros::fill_shader_configuration_macros	entry ESP+4..ESP+13h	the 16-byte shader configuration by value; 62 macros in the key's order after the five quality globals (fill_shader_macro_list 0x3C9B40 adds those first, 0x3CF410). A forward_default material: byte 2 bit 7 CONFIG_TNORMAL (use_uv_distortion), byte 3 bit 7 CONFIG_TTRANSPARENCY, byte 3 bit 6 CONFIG_USE_SUBUV (compile_begin: vertex input 8), byte 6 bit 6 CONFIG_REFLECTION (use_angle_depended_attenuation), byte 7 bits 0..1 CONFIG_EMISSIVE (1 constant, 2 map), 0Ch bit 6 CONFIG_USE_UV_SCROLLING, 0Dh bit 3 CONFIG_USE_SOFT_EDGES, bit 7 CONFIG_USE_DISPLACEMENT	observed
+0x003d9dc0	vostok::render::modify_shader_configuration	stack+4	writes the quality globals into bytes 0..2 (the options at [2260498h]: +9Ch, +0D8h, +0DCh, +0E8h, +0E0h, 3 bits each), then, when shaders/masks ([resource manager+88028h]+108h) lists macros for this shader name and stage, clears the configuration (byte 0Ah 20h) and copies back only the listed macros (merge_with 0x3D8C20): a macro the mask lacks does not reach the key	observed
+0x00025f30	vostok::math::curve_line_points<float,0>::value_at	entry ESP+4..ESP+20	x; the value with no keys or no segment; nonzero: x as it is, 0: x a share of the keys' range (+0, +4); the factors of the first and of the second key's value pair (each (1 - f) x value +4 + f x value +0). A segment is a line when both keys' +14h are 0, else the Hermite of the values and the keys' slopes (+0Ch of the first, +8 of the second) over t 0..1, not scaled by the width (0x260BD..0x26136). The sound code passes (distance, 0, 1, 0, 0) at 0x5C9F2	observed
+0x00062a80	vostok::math::curve_line_points<float,0>::load<vostok::configs::binary_config_value>	entry ESP+12	each key%d (0x62BE7..0x62D5F) kept as 18h bytes: +0 position y + delta, +4 y - delta (delta 0 without it, int or float), +8 (y - left_tangent y) / (x - left_tangent x), +0Ch (right_tangent y - y) / (right_tangent x - x), each run at least 1e-5 (0x9CBA48), +10h x, +14h key_type != 3 (1 without key_type): 3 is linear, any other cubic	observed
+0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	the options at [esp+18h]	+0 spl_value, +4 volume_k, +8 lp_filter_k, +0Dh can_be_displaced, +0Fh use_hdr, +0Eh spl_preset is not "default" (0x614C6): the flag the emitter options keep at +12h, which calculate_hdr_audio_frame reads to take the preset's curves (+108h, +128h) or 2 / d (0x5C9F9)	observed
+0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5CA87	a propagator plays a voice only while its gain +4Ch (after any Rattle factor of patch 59) is above 0.01 (0xA2D774, -40 dB); at or under it the voice is released when the options let it be displaced (+11h)	observed
+0x00297bc0	survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]	ESI	the effect (a weapon sound handler state +158h..+170h)	observed
+0x00245d80	survarium::weapon::fx_history_find [descriptive]	entry ESP+12	the ring's oldest index (weapon+82Ch); ESP+20 past its newest (+828h); ESI the key {time, id, float}: a record of the same id and float within 49 ms is found (0x245DF9)	observed

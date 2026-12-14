@@ -94,6 +94,9 @@ TYPE_CHANGES = {
        "head-pain-1's 1.5: the boxes' coefficients are read as a float or an int alike (the hips' and feet's "
        "0.9 / 0.8 are floats where the other boxes hold a whole 1; srp's damage.rs as_f32)"
        for part in ('brain', 'face') for kind in ('slash', 'shock', 'fire', 'explosive', 'ranged', 'blunt')},
+    ('gameplay/items/artefacts/artefact_sponge.options', '/data/passive/regen_add'):
+        "sponge@9's 1/60 (scripts/sponge/passive.py): exe patch 59 reads the Sponge's passive as a float or an "
+        "int alike (vostok::sponge::number)",
 }
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
@@ -193,6 +196,14 @@ TYPE_ALLOWLIST = {
        "Same authored Rudnya day swamp sensor's 0.02; damage_zone_core::hit_objects 0x319AF0 "
        "reads float +1C4h beside max_hit +1C0h (mapdata f32_or), retained in both original weathers"
        for weather in ('rain', 'evening') for mode in (2, 4, 8, 'ah')},
+    # Vostok v0.11 evening (pack v011e-radar-weather): the original fog's fractional density.
+    **{(f'projects/v011w_level_03_evn/evening_{mode}/client_project',
+        '/client_objects[volume_fog]/density_offset'):
+       'Original 0.11e evening fog uses 5.2. Verified stock 0.26g load at '
+       '0x291362 reads density_offset, branches on config type 2 (float) at '
+       '0x29137b, otherwise converts int, and stores float at object+0x178. '
+       'Keep the authored fractional density; see docs/notes/v011-weather.md.'
+       for mode in (2, 4, 5, 8, 'ah')},
     # The M4A1's hip-fire spread 0.75 (#3434, weapon-stats.tsv hip_spread): the only config that adds
     # the key, a fraction where 0.26g's configs have whole numbers.
     ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
@@ -802,7 +813,8 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
 def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
     """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
     item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
-    the base with every gameplay/, localization/ and game_materials/ file built over it (the packs, the edit lists), and
+    the base with every gameplay/, localization/ and game_materials/ file and every sound's options (how far a
+    shot is heard) built over it (the packs, the edit lists), and
     the names of the projects it makes: what players' game will read. Its code then goes into
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
@@ -826,7 +838,8 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
         spec = flash_tree.load(movie_dir)
         over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
         over.mkdir(parents=True)
-        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))):
+        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))
+                     or p.startswith('sounds/') and p.endswith(('.spl', '.composite_sound', '.sound_collection', '.raw_options'))):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             (over / path).write_bytes(world.data(path))
         # the projects it makes, by name only (empty): the maps the rooms show are those the game has
@@ -1391,9 +1404,16 @@ def apply_edits(rows, tree, base, work, world, cache):
 # rows above leave them, each build, and this step after them. The consolidated resources.db that
 # follows rev75 keeps each file's bytes as they are, these dead bytes included: it has to re-lay
 # every config an edit list makes the same way (or this list grows to them all).
+# Rev97: Vostok Radar Station (v0.11)'s 15 version projects, made by copies and edits of 0.11e's:
+# 4.8 to 12.7 MB each, 0.9 to 3.5 MB compacted (day_5, Research: 12,732,552 bytes, over CONFIG_MAX,
+# 3,483,184 compacted; the live v0.11 day's day_5 compacts to 3.5 MB too).
 COMPACTED = ('gameplay/db_static_dictionaries',
              *(f'projects/level_07/{weather}_{mode}/client_project'
-               for weather in ('day', 'evening', 'rain') for mode in (2, 3, 4, 5, 8, 'ah')))
+               for weather in ('day', 'evening', 'rain') for mode in (2, 3, 4, 5, 8, 'ah')),
+             *(f'projects/{folder}/{weather}_{mode}/client_project'
+               for folder, weather in (('v011w_level_03', 'day'), ('v011w_level_03_evn', 'evening'),
+                                       ('v011w_level_03_rain', 'rain'))
+               for mode in (2, 4, 5, 8, 'ah')))
 
 
 def compact_configs(world, cache):

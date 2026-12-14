@@ -638,6 +638,7 @@ mod tests {
             artefact_hunt: None,
             catch_the_battery: None,
             weapon_lab: crate::world::WeaponLab::Off,
+            clips: None,
         }
     }
     fn checked(records: &[u8], count: u32, context: &Context<'_>) -> Result<(), Refusal> {

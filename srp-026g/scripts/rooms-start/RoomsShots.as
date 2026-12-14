@@ -17,7 +17,8 @@ package
    // Parameters: movie, members (1 to 20), owner (1: the asker owns the room), teams (a digit a
    // member, its team), phase (0 waiting, 2 in match, 3 the vote), squads, pool (the match pool's
    // `S1;M` rows, "|" between them: what the cards and the create window name), view ("create": the
-   // create window over the list instead of a room; "open": an open room of 8 v 8, max level 15),
+   // create window over the list instead of a room; "open": an open room of 8 v 8, max level 15;
+   // "level": a permanent level room's, its BOT and PvP rows, the first four cards the bots'),
    // cards (the room's `C` rows, "|" between them;
    // none: four on maps 61, 63, 117 and 65). Traces "SHOT ready" once drawn.
    public class RoomsShots extends Sprite
@@ -73,7 +74,7 @@ package
             {
                win.show(true);
                take(Win, ["S1;N;0;0;0"], STATE - 1);
-               take(Win, ["S1;L;1;0","1001;15;0;10;20;2;754;61;0;Bob"], STATE - 1);
+               take(Win, ["S1;L;1;0","1001;15;0;10;20;2;754;61;0;Bob;0;0"], STATE - 1);
                var ButtonEvent:Class = domain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
                var buttons:Array = [];
                labelled(win, buttons);
@@ -86,8 +87,10 @@ package
             }
             // view "open": an open room as the lobby's own ("FFA-only": 8 v 8, max level 15, no PIN,
             // no teams); else a private one.
-            var open:Boolean = p.view == "open";
-            var head:String = (open ? ["S1","R",4242,15,15,8,30,phase,12,0,24,count,99,0,0,2,0]
+            var level:Boolean = p.view == "level";
+            var open:Boolean = p.view == "open" || level;
+            var head:String = (level ? ["S1","R",4242,15,15,8,30,phase,12,0,24,count,99,0,0,1,0,10 - count,4]
+               : open ? ["S1","R",4242,15,15,8,30,phase,12,0,24,count,99,0,0,2,0]
                : ["S1","R",4242,7,0,10,30,phase,0,owner ? 1 : 0,24,count,99,1,0,1,0]).join(";");
             var names:Array = [head].concat(p.cards ? String(p.cards).split("|")
                : ["C;0;61;1;0","C;1;63;0;0","C;2;117;0;0","C;3;65;0;0"]);

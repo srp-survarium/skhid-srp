@@ -91,9 +91,9 @@ impl RouteTopic for Zones {
                 self.zone_left[place] = None;
             }
             if let (Some(node), Some(bot)) = (node, bots.bots[place].as_ref())
-                && bot.bench_walk != 0
+                && bot.bench.walk != 0
                 && hazards.in_band(node)
-                && let Some((route, _)) = bot.route.as_ref()
+                && let Some((route, _)) = bot.routing.route.as_ref()
             {
                 let (_, off) = route.clone().progress(body.feet);
                 if off.is_finite() {

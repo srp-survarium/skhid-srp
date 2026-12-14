@@ -26,8 +26,9 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ::sponge::machine::{self, Consumed, Effect, Event, Hold, Physics, Rules, State, Step, Thrower};
 use ::sponge::record::{self, Field, Motion, Saved};
 use ::sponge::{GameTime, Place, TICK};
+use artefact_carry::keeper::Kind;
 
-use super::world::read;
+use super::world::{PhysicsWorld, read};
 use super::{Context, GameCell, Handle, Reg, Thread};
 use crate::raw;
 
@@ -49,6 +50,11 @@ const SLOTS: u32 = 0x17;
 const TYPE_SPONGE: u32 = 12;
 /// The zone's own "no hit yet" (+1CCh, as 0x31B9A0 resets it).
 const ZONE_NO_HIT: u32 = u32::MAX;
+/// The id of the inflictor's hits: none, as grenade_core's (0x303653). A
+/// part keeps its largest damage of any other id until it regenerates and
+/// takes a later hit of that id only past it (hit_by_type 0x32A136): with
+/// one id every cloud tick after the first came to nothing.
+const NO_HIT_ID: u32 = u32::MAX;
 /// Sound and effect zones moved with the explosion.
 const MAX_ZONES: u32 = 4;
 /// The resource classes of the sponge's query.
@@ -62,6 +68,16 @@ const M_THROW: u32 = 27;
 /// 0.69d0's sensor: its way swept with spheres of the body's radius.
 const SENSOR_RADIUS: f32 = 0.1;
 const SENSOR_STEPS: u32 = 16;
+/// The ray to the floor below a burst, as a carried artefact's drop finds
+/// its own (carry_ground): down from 0.1 m above it (the walker collision
+/// can lie a little above the drawn ground a body touches), 200 m long,
+/// meeting the walker collision alone (group 24h, mask 2: the foot IK's; not
+/// the players, their hit models, the thrown bodies or the batteries).
+const DOWN: [f32; 3] = [0.0, -1.0, 0.0];
+const FLOOR_LIFT: f32 = 0.1;
+const FLOOR_REACH: f32 = 200.0;
+const WALKER_GROUP: u32 = 0x24;
+const WALKER_MASK: u32 = 2;
 /// The physics world's group and mask of a thrown body (grenade_core's 0x303C10).
 const BODY_GROUP: u32 = 0x818;
 const BODY_MASK: u32 = 8;
@@ -842,24 +858,48 @@ impl Sponge<'_> {
         }
     }
 
-    /// The explosion at `transform`: the splash, the zone on there, out of
-    /// the physics world, game state 7, the passive out (0.28 leaves it in
-    /// the thrower's list). Still in its slot while a throw state holds it.
+    /// The explosion at `transform`: the splash there, the zone on at the
+    /// cloud's place (`cloud_at`), out of the physics world, game state 7,
+    /// the passive out (0.28 leaves it in the thrower's list). Still in its
+    /// slot while a throw state holds it.
     fn explode(&self, transform: &Matrix, physics: Option<Physics>, time: u32) {
+        let burst = position(transform);
         self.place(transform);
-        self.splash_hit(position(transform), time);
-        self.set_transform(transform); // the explosion point: the zone's hits' position
+        self.splash_hit(burst, time);
+        let cloud = self.cloud_at(burst);
+        self.set_transform(&cloud); // the cloud's: its hits' position, and what a world keeps of it
+        self.place(&cloud);
         self.zone_on();
         if let Some(geometry) = self.geometry() {
             // SAFETY: our zone's geometry.
-            unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
+            unsafe { raw::engine_geometry_set_transform(Some(geometry), cloud.as_ptr()) };
         }
-        self.zone_place(transform);
+        self.zone_place(&cloud);
         if let Some(physics) = physics {
             self.leave_physics(physics);
         }
         self.set_game_state(ST_ZONE);
         self.disable_passive();
+    }
+
+    /// The cloud of a burst at `burst`: upright on the floor below it (the
+    /// walker collision players stand on, as the foot IK's ray and a carried
+    /// artefact's drop meet it), at the burst itself with none below. The
+    /// zone's cylinder (its mesh 1 m up its axis, radius 5.5 m, half height
+    /// 1.5 m: the shape's half extents are the mesh's scale, 0x7A1F0) then
+    /// reaches from 0.5 m below that floor to 2.5 m above it, and a player's
+    /// feet there, the point its hit curve is read at (damage_of_body
+    /// 0x31A410, player+40Ch), lie inside it. The burst's own transform
+    /// stood it on the axis of the thrower's hand bone, tipped over, and a
+    /// burst on a body or a wall lifted it off the feet.
+    fn cloud_at(&self, burst: [f32; 3]) -> Matrix {
+        // SAFETY: the physics world of the world it is registered in, alive for the tick.
+        let physics = unsafe { PhysicsWorld::from_raw(self.thread, self.physics_world()) };
+        let start = [burst[0], burst[1] + FLOOR_LIFT, burst[2]];
+        let floor = physics.and_then(|p| p.ray_test(start, DOWN, FLOOR_REACH, WALKER_GROUP, WALKER_MASK));
+        let mut cloud = IDENTITY;
+        cloud[12..15].copy_from_slice(&floor.map_or(burst, |hit| hit.point));
+        cloud
     }
 
     /// Out of its slot when it is still in it (0x2FC680; its
@@ -975,9 +1015,11 @@ impl Sponge<'_> {
     /// 0.28's action 0x514580: a press (not armed) puts it in the grenade
     /// slot (the throw state starts: its pull arms it); a release takes it
     /// out (the throw state throws it). Another grenade in the grenade slot
-    /// (a stock grenade being cooked) is its throw state's, not ours.
+    /// (a stock grenade being cooked) is its throw state's, not ours. A press while a Coil disables
+    /// its holder's artefacts does not raise it (docs/notes/coil.md).
     pub fn action(&self, pressed: bool) {
         let Some(inventory) = self.inventory() else { return };
+        let disabled = self.holder().is_some_and(|holder| super::artefact_skills::disabled(self.thread, holder));
         // SAFETY: the live inventory's grenade slot.
         unsafe {
             let grenade = read(inventory.grenade_slot());
@@ -985,7 +1027,7 @@ impl Sponge<'_> {
             if grenade != NO_SLOT && grenade != mine {
                 return;
             }
-            *inventory.grenade_slot() = if pressed && self.state() == State::Held { mine } else { NO_SLOT };
+            *inventory.grenade_slot() = if pressed && self.state() == State::Held && !disabled { mine } else { NO_SLOT };
         }
     }
 
@@ -1089,11 +1131,26 @@ impl Sponge<'_> {
             self.zone_tick(dt, time);
         }
         if step.effect == Effect::CloudOff {
-            self.zone_off(0);
-            self.set_state(step.state);
-            if step.state == State::Held && self.game_state() == ST_ZONE {
-                self.set_game_state(ST_NONE);
-            }
+            self.cloud_off(step.state);
+        }
+    }
+
+    /// Its cloud over: the zone off (0x319D30 with 0: its sensor out of the physics
+    /// world, each player in it let out), then `state`.
+    fn cloud_off(&self, state: State) {
+        self.zone_off(0);
+        self.set_state(state);
+        if state == State::Held && self.game_state() == ST_ZONE {
+            self.set_game_state(ST_NONE);
+        }
+    }
+
+    /// A round's start: its cloud ends now, as at its time's end; any other
+    /// state stays.
+    fn round_start(&self) {
+        let step = machine::transition(&self.rules(), self.state(), Event::RoundStart);
+        if step.effect == Effect::CloudOff {
+            self.cloud_off(step.state);
         }
     }
 
@@ -1239,15 +1296,12 @@ impl Sponge<'_> {
         unsafe { raw::engine_artefact_deserialize(Some(self.artefact()), Some(reader), a, b) };
         let was = self.state();
         let base = self.game_state() as u8;
-        // A world refused by the world check (patch 87) never gets here; a
-        // record not the Sponge's is read as an artefact's.
-        let saved = match record::parse(base, unread(reader)) {
-            Ok((saved, used)) => {
-                advance(reader, used);
-                saved
-            }
-            Err(_) => Saved::Held { base },
-        };
+        // Every world a game loads is the server's own (untouched_objects) or passed its upload
+        // check, which parses each
+        // Sponge's record and cloud transform (world_validation.rs, objects); the game's own
+        // check (patch 87) does not read objects.
+        let (saved, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
+        advance(reader, used);
         let now = match saved {
             Saved::InAir(armed, motion) => {
                 self.set_transform(&motion.transform);
@@ -1262,18 +1316,17 @@ impl Sponge<'_> {
                                 raw::engine_body_set_linear_velocity(motion.linear.as_ptr(), at!(body));
                             }
                         }
-                        Some(air.physics)
+                        air.physics
                     }
-                    _ => self.launch(&motion.transform, motion.linear),
+                    // register_artefacts' set_world (0x31B97C) gave every
+                    // artefact the world reads (the list at +1B0h) its body
+                    _ => self.launch(&motion.transform, motion.linear).expect("a sponge in a world has its body"),
                 };
                 if let Some(body) = self.body() {
                     // SAFETY: our body.
                     unsafe { raw::engine_body_set_angular_velocity(motion.angular.as_ptr(), at!(body)) };
                 }
-                match physics {
-                    Some(physics) => State::InAir(machine::Air { armed, physics }),
-                    None => State::InHand(armed),
-                }
+                State::InAir(machine::Air { armed, physics })
             }
             other => {
                 if let State::InAir(air) = was {
@@ -1297,16 +1350,16 @@ impl Sponge<'_> {
                 }
                 // SAFETY: our zone's serializable on the live reader.
                 unsafe { raw::engine_zone_deserialize(Some(zone.serial()), at!(reader), a_pointer, b_pointer) };
-                if let Ok((transform, used)) = record::parse_cloud_transform(unread(reader)) {
-                    advance(reader, used);
-                    self.set_transform(&transform);
-                    self.place(&transform);
-                    if let Some(geometry) = self.geometry() {
-                        // SAFETY: our zone's geometry.
-                        unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
-                    }
-                    self.zone_place(&transform);
+                let (transform, used) =
+                    record::parse_cloud_transform(unread(reader)).expect("the server's upload check parsed this cloud's transform");
+                advance(reader, used);
+                self.set_transform(&transform);
+                self.place(&transform);
+                if let Some(geometry) = self.geometry() {
+                    // SAFETY: our zone's geometry.
+                    unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
                 }
+                self.zone_place(&transform);
                 // SAFETY: as above, the world registered.
                 unsafe { raw::engine_zone_after_load(Some(zone.serial()), self.world()) };
             }
@@ -1451,15 +1504,20 @@ impl SpongeDrawable<'_> {
     }
 
     /// 0.28's presenter (0x4B9F20): armed, the model at the sponge's
-    /// transform (the hand, the body in the air), added when it comes,
-    /// updated, taken away when it goes; every other state the stock draw's.
+    /// transform (the hand, the body in the air), added when it is not in
+    /// the scene, else moved there, taken away when it goes; every other
+    /// state the stock draw's. Patch 78's carry presents the same model in a
+    /// palm, and a pull that comes with no frame drawn since the carry's end
+    /// finds it in the scene still: its render instance's own bit decides.
     pub fn draw(&self) {
         let client = self.sponge.client();
         // SAFETY: the callback's state field.
         let last = unsafe { read(client.cached_state()) };
         if self.sponge.state().armed().is_some() {
             let m = self.sponge.current_transform();
-            self.model_call(Some(last != ST_ARMED), &m);
+            // SAFETY: the drawable's model holder (alive with it) and its render instance's bit.
+            let shown = unsafe { client.model().is_some_and(|model| super::carry_runtime::Scene::has(model)) };
+            self.model_call(Some(!shown), &m);
             // SAFETY: as above.
             unsafe { *client.cached_state() = ST_ARMED };
             return;
@@ -1571,7 +1629,7 @@ fn construct_object(ctx: &Context<'_>) -> u32 {
                                raw::Sponge::SIZE - raw::RattleObject::SIZE);
         install_vtables(this);
         let inflictor = this.inflictor();
-        *inflictor.id() = 0xFFFF;
+        *inflictor.id() = NO_HIT_ID;
         inflictor.set_item(Some(this.artefact()));
         read_config(this, root);
         let node = this.node();
@@ -1599,10 +1657,24 @@ fn install_vtables(this: raw::Sponge) {
     }
 }
 
-/// Is this artefact a sponge (its vtable the Sponge's copy)?
-pub(super) fn is_sponge(artefact: raw::Item) -> bool {
-    // SAFETY: a live item's vtable, compared only.
-    unsafe { read(artefact.vtable()) == super::sponge_artefact_vtable_handle().address() }
+/// A round's start in a mode played in rounds (`round_countdown::respawn_tick`, at the step
+/// that respawns everyone, before its spawns): every sponge's cloud ends. Every sponge is one
+/// of the core world's registered artefacts (the Keeper pool's). The anomalies tick their
+/// artefacts, and so the clouds' zones, in the step's last delegate list (6, 0x318B2C), the
+/// respawn rule in its first (0, 0x316A56): no zone of the last round ticks again, and no
+/// player of the new round is in one.
+pub(super) fn round_start(world: raw::CoreWorld, thread: &Thread) {
+    for (_, artefact) in super::keeper::registered(world) {
+        // SAFETY: a registered artefact's item (+0).
+        if let Some(sponge) = sponge_item(thread, Some(unsafe { artefact.item() })) {
+            sponge.round_start();
+        }
+    }
+}
+
+/// Is this item a sponge (its vtable the Sponge's copy)?
+pub(super) fn is_sponge(item: raw::Item) -> bool {
+    super::artefact::kind(item) == Some(Kind::Sponge)
 }
 
 /// The item a site names, if it is a sponge.

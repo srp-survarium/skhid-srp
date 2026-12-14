@@ -135,7 +135,7 @@ fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.5), ..Intent::stay() };
+            bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.5), ..Intent::stay() };
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, None, &mut made);
@@ -148,7 +148,7 @@ fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
         }
         out.stuck += notes.iter().filter(|n| n.text.contains("is stuck at")).count();
         if let Some(bot) = bots.bots[0].as_mut() {
-            for (_, line, _) in bot.nav_log.take() {
+            for (_, line, _) in bot.logs.nav_log.take() {
                 if let Some(ms) = line.strip_prefix("nav: held ").and_then(|rest| rest.split(' ').next()).and_then(|ms| ms.parse().ok()) {
                     out.holds.push(ms);
                 }

@@ -134,8 +134,8 @@ fn alone_wait_ms(behind_late: f32) -> u32 {
 }
 
 /// The play `kind`'s `intent` at a held battery (see the module), with `memory` the bot's state across thinks; and the hold to
-/// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with `take.clear_first` off,
-/// no battery held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
+/// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with no battery
+/// held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
 pub fn clear_first(
     cx: &Ctx,
     kind: PlayKind,
@@ -144,14 +144,13 @@ pub fn clear_first(
     intent: Intent,
 ) -> (Intent, Option<BatteryHold>) {
     let known = |h: HeldBattery| known_spot(&h).map(|spot| (h, spot));
-    let nearest = if cx.tuning.take.clear_first { cx.held_battery().and_then(known) } else { None };
+    let nearest = cx.held_battery().and_then(known);
     // The team hears of the man at the nearest held battery, whatever the play.
     let hold = nearest.map(|(h, (at, sensed))| BatteryHold::new(h.threat.who, at, sensed, h.battery, h.at));
     // [row 8] A take holds off only for its own battery: in the 16 own-play matches of 2026-11-18, 15 of the 16 Collect
     // holds of 2 s or more at a free battery were for another loose battery a remembered man stood by.
     let held = match own_battery(cx, kind) {
-        Some(battery) if cx.tuning.take.clear_first => held_at(cx, battery).and_then(known),
-        Some(_) => None,
+        Some(battery) => held_at(cx, battery).and_then(known),
         None => nearest,
     };
     // [anomaly batteries] Nor a walk on a zone's floor by the play's choice (`Intent::zone_ok`: a crossing's or a zone take's
@@ -159,12 +158,12 @@ pub fn clear_first(
     let gated = cx.me.carrying.is_none()
         && !intent.zone_ok
         && !matches!(kind, PlayKind::Heal | PlayKind::Retreat | PlayKind::Breach)
-        && breach::role_in(&cx.team.breaches, cx.me.place).is_none();
+        && breach::role_in(&cx.team.orders.breaches, cx.me.place).is_none();
     let on_job_for = |who: Place| {
-        cx.team.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
+        cx.team.orders.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
     };
-    let in_push_commit = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
-        && cx.team.push.role(cx.me.place).is_some();
+    let in_push_commit = matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.orders.push.role(cx.me.place).is_some();
     let walking_in = |spot: Vec3| match intent.go {
         Go::To { at, .. } => at.distance_xz(spot) < cx.me.feet.distance_xz(spot),
         _ => false,
@@ -176,7 +175,7 @@ pub fn clear_first(
         let (battery, who) = c.of();
         alive(who)
             && (held.is_some_and(|(h, _)| (h.battery, h.threat.who) == (battery, who))
-                || cx.team.battery_holds.iter().any(|h| h.who == who && h.battery == battery && h.look != HoldLook::Cleared))
+                || cx.team.taking.battery_holds.iter().any(|h| h.who == who && h.battery == battery && h.look != HoldLook::Cleared))
     };
     let Some((held, (spot, _))) = held.filter(|(h, (spot, _))| {
         if on_job_for(h.threat.who) {
@@ -218,8 +217,8 @@ pub fn clear_first(
     }
     // A team job on him: a Breach whose shooter he is (on his battery's line, or on his kill spot, which keeps his battery's
     // Breach from opening: one job a shooter), or a Flank job on him.
-    let job_on = cx.team.breaches.iter().any(|b| b.shooter == key.1 && !b.phase.ended())
-        || cx.team.threat.jobs.iter().any(|j| j.shooter == key.1);
+    let job_on = cx.team.orders.breaches.iter().any(|b| b.shooter == key.1 && !b.phase.ended())
+        || cx.team.orders.threat.jobs.iter().any(|j| j.shooter == key.1);
     let Some(Clearing::Waiting { stand, since, wait, .. }) = memory.as_mut() else {
         // Released: the play walks on.
         return (intent, hold);
@@ -407,7 +406,7 @@ mod tests {
     const ME: Vec3 = Vec3::new(8.0, 0.0, 12.0);
 
     /// The field with `solids`, a loose battery, the bot of team 0 on Intercept at `ME`, and a man of team 1 heard at
-    /// `HIM` (2 m from the battery); both switches on.
+    /// `HIM` (2 m from the battery); the default tuning.
     fn scene(solids: &[mapdata::Triangle]) -> Scenario {
         let mut s = Scenario::field(Mode::Batteries);
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(solids, |_| {}), 1.0);
@@ -415,7 +414,6 @@ mod tests {
         s.bot(0, 0, ME);
         s.current = Some((PlayKind::Intercept, TargetRef::Place(1), s.view.clock));
         s.enemy(1, 1, HIM, Some(Source::Heard));
-        s.tuning.take.clear_first = true;
         s
     }
 
@@ -433,7 +431,7 @@ mod tests {
 
     /// A walk in on a man heard by a loose battery does not walk in, whatever the play: it waits, sights up on him, and tells
     /// the team of him (his spot, its sensing, the battery); dead, the play walks on. A walk away, a retreat and a carrier
-    /// walk on; the switch off tells nobody.
+    /// walk on.
     #[test]
     fn a_walk_in_on_a_man_heard_by_a_battery_waits_and_tells_the_team() {
         let walk_in = walk_to(BATTERY);
@@ -458,9 +456,6 @@ mod tests {
         let mut s = scene(&[]);
         s.view.places[0].carrying = Some(0);
         assert_eq!(run(&s, PlayKind::Collect, &mut None, walk_in).0, walk_in, "a carrier");
-        let mut s = scene(&[]);
-        s.tuning.take.clear_first = false;
-        assert_eq!(run(&s, PlayKind::Intercept, &mut None, walk_in), (walk_in, None), "off");
     }
 
     /// [row 8] A take holds off only for its own battery: a Collect of a loose battery no man is known by walks on though its
@@ -528,13 +523,13 @@ mod tests {
             points_at_open: None,
             phase: Phase::Gather { until: now + 30_000 },
         };
-        s.team.breaches = std::sync::Arc::new(vec![job]);
+        s.team.orders.breaches = std::sync::Arc::new(vec![job]);
         assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0));
         assert!(matches!(memory, Some(Clearing::Waiting { wait: Wait::Job, .. })), "{memory:?}");
         s.view.clock += breach::DUE_MS + 1_000;
         s.enemy(1, 1, HIM, Some(Source::Heard));
         assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "the Breach runs: still waiting");
-        s.team.breaches = std::sync::Arc::default();
+        s.team.orders.breaches = std::sync::Arc::default();
         assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "the Breach ended: walks on");
         assert_eq!(memory, Some(Clearing::Released { battery: 0, who: 1 }));
         // A Flank job on him (his kill spot): the wait goes past DUE_MS while it runs.
@@ -542,7 +537,7 @@ mod tests {
         let mut memory = None;
         run(&s, PlayKind::GuardLead, &mut memory, walk_in);
         let flank = crate::v026g::bots::threat::Job::for_test(4, 1, now, Some(Holder { place: 2, since: now }), None);
-        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![flank], ..Default::default() });
+        s.team.orders.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![flank], ..Default::default() });
         s.view.clock += breach::DUE_MS + 1_000;
         s.enemy(1, 1, HIM, Some(Source::Heard));
         assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "a Flank on him runs: still waiting");
@@ -567,7 +562,7 @@ mod tests {
         let now = s.view.clock;
         // Bot 0 is the Flanker on shooter 1: not gated.
         let as_flanker = crate::v026g::bots::threat::Job::for_test(4, 1, now, Some(Holder { place: 0, since: now }), None);
-        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_flanker], ..Default::default() });
+        s.team.orders.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_flanker], ..Default::default() });
         let mut memory = None;
         let (out, hold) = run(&s, PlayKind::Flank, &mut memory, walk_in);
         assert_eq!(out, walk_in, "Flanker on shooter 1 walks on");
@@ -575,14 +570,14 @@ mod tests {
         assert!(hold.is_some(), "still reports the battery hold to the team");
         // Bot 0 is the Pinner on shooter 1: not gated.
         let as_pinner = crate::v026g::bots::threat::Job::for_test(4, 1, now, None, Some(Holder { place: 0, since: now }));
-        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_pinner], ..Default::default() });
+        s.team.orders.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_pinner], ..Default::default() });
         let mut memory = None;
         let (out, _) = run(&s, PlayKind::Crossfire, &mut memory, walk_in);
         assert_eq!(out, walk_in, "Pinner on shooter 1 walks on");
         assert_eq!(memory, None);
         // Bot 0 is the Flanker on a *different* shooter (place 5): still gated on shooter 1.
         let other_job = crate::v026g::bots::threat::Job::for_test(9, 5, now, Some(Holder { place: 0, since: now }), None);
-        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![other_job], ..Default::default() });
+        s.team.orders.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![other_job], ..Default::default() });
         let mut memory = None;
         let (out, _) = run(&s, PlayKind::Flank, &mut memory, walk_in);
         assert!(waits_on_him(&out), "job on another shooter does not exempt from shooter 1");
@@ -710,7 +705,7 @@ mod tests {
         team.hold_battery(hold(1_000));
         team.hold_battery(hold(900));
         team.hold_battery(hold(1_200));
-        assert_eq!(team.battery_holds, vec![hold(1_200)]);
+        assert_eq!(team.taking.battery_holds, vec![hold(1_200)]);
         let line = HeldLine::at_battery(&hold(1_200));
         assert_eq!((line.id, line.shooter, line.battery, line.seen), (line_id(1), 1, Some(0), Some(1_200)));
         assert!(!line.covers(HIM) && !line.covers(BATTERY) && !line.covers(ME));
@@ -724,13 +719,13 @@ mod tests {
         // During Push::Gather, clear_first still gates a walk-in toward the held battery.
         let mut s = scene(&[]);
         s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
-        s.team.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2], since: 0 };
+        s.team.orders.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2], since: 0 };
         let mut memory = None;
         let (waiting, hold) = run(&s, PlayKind::Collect, &mut memory, walk_in);
         assert!(matches!(waiting.go, Go::Stay) && waits_on_him(&waiting), "still gated in Gather: {waiting:?}");
         assert!(hold.is_some());
         // Once Push::Commit fires, both the Push taker and escort walk straight through and clear any prior wait.
-        s.team.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2], short_since: None, second: None };
         let (committed, hold) = run(&s, PlayKind::Collect, &mut memory, walk_in);
         assert_eq!(committed, walk_in, "Push::Commit taker walks on without 20 s freeze");
         assert_eq!(memory, None, "prior wait cleared on Push::Commit");
@@ -751,8 +746,8 @@ mod tests {
         team.hold_battery(BatteryHold::new(1, HIM, 1_000, 0, BATTERY));
         team.hold_battery(BatteryHold::new(2, HIM, 1_000, 0, BATTERY));
         team.forget_callouts(1);
-        assert!(team.battery_holds.iter().all(|h| h.who != 1), "dead enemy pruned immediately");
-        assert!(team.battery_holds.iter().any(|h| h.who == 2), "other living enemy kept");
+        assert!(team.taking.battery_holds.iter().all(|h| h.who != 1), "dead enemy pruned immediately");
+        assert!(team.taking.battery_holds.iter().any(|h| h.who == 2), "other living enemy kept");
 
         // Even before a commander tick prunes `team.battery_holds`, a dead `who` in `view` releases `clear_first`.
         let mut s = scene(&[]);

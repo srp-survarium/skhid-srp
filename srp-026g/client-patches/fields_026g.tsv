@@ -7,6 +7,7 @@ survarium::match_options	places	0x577B5	u8	the match's places' count (match_opti
 survarium::player	references	0xD0	u32	its reference count (get_active_player 0x27A9C0 adds one; released by 0x0E0210 at 0)
 survarium::player	inventory	0x10C	ptr<survarium::inventory>	its inventory (inventory::serialize from base_player 0x2DB1E0)
 survarium::player	place	0x114	u8	its place in the match
+survarium::player	local	0x116	u8	not 0 for the local player (the profile's local flag, player creation 0x2D6A26); play_from_event lets 2 sounds of a key of its weapon wait behind one, 4 for another player's (0x298252)
 survarium::player	held_item	0x128	ptr<survarium::item>	the held item (mt_draw's [+128h]; 0 none)
 survarium::player	decal_pose	0xF49C	u8	drawn in the decal editor's pose: mt_draw draws its held item with the frame's decal transform (0x24778F, 0x2476F8)
 survarium::player	spawned	0x328	u32	m_inserted_time_in_ms, the life's spawn time (set 0x2DAC43, serialized 0x2DB2FE): a death's key
@@ -121,6 +122,7 @@ survarium::profile_kit	size	0x704	size	stride of profile kits (0x33D3E2)
 survarium::profile_kit	modifiers	0x0	obj<survarium::player_params_modifiers_container>	the kit's modifiers (apply_modifier 0x2D5AE0's EAX, 0x33D3E8)
 survarium::medkit	use_delay	0x2A4	u32	configured activation delay ms; native set_active applies modifier 33 with weight 1 at 0x33D45A..0x33D491
 vostok::core::image	localization	0x21E75E0	obj<vostok::buffer_string>	the game language, a buffer_string {begin, end, capacity end} over 16 bytes at 21E75ECh: "original" (0x84E3E0) or -localization= (core::preinitialize 0xE3C52); every reader of the dictionary's name reads it (load_text_localization 0x1FEED6, the swear filter 0x1EA868, the Flash texts 0x21EC9E, the chat language 0x26C1DE)
+vostok::core::image	command_line	0xA7DDD0	obj<vostok::buffer_string>	the game's command line after the program's name, a buffer_string {begin, end, capacity end} over 4 KiB at A7DDDCh: written once at the start by vostok::command_line::initialize (0xDE300: GetCommandLineA, the name dropped, the rest copied, its end at 0xDE4A0), before any hook; the keys' parses read it (0xDED6A, 0xDF0BD)
 vostok::buffer_string	begin	0x0	ptr<u8>	the text's first byte (zero-terminated at end, +4)
 survarium::game_options_interface	menu	0x8	ptr<vostok::ui::movie_holder>	the main menu's movie holder (game_options+0Ch), the movie the options invoke ([[+8]+108h]+4, 0x1FF98F); not the callback's first argument, a static object
 survarium::game_options_interface	game	0x30	ptr<survarium::game>	the game (game_options+34h; game_options::scaleform_callback's ECX is game_options+4)
@@ -286,10 +288,13 @@ survarium::carry_lifebone	callback	0x498	obj<survarium::artefact_client>	client 
 survarium::image	spring_vtable	0xA05F44	u32	client artefact vtable, constructor write at 0x25EA5F; callback layout verified
 survarium::image	lifebone_vtable	0xA05FE4	u32	client artefact vtable, constructor write at 0x25EFA3; callback layout verified
 survarium::image	onyx_vtable	0xA06084	u32	client artefact vtable, constructor write at 0x25F4F2; callback layout verified
-survarium::image	rattle_vtable	0xA06124	u32	client artefact vtable, constructor write at 0x25FA32; callback layout verified
 survarium::item	world	0x248	ptr<survarium::core_world>	registered core world, inventory_item::register_in_game_world 0x2FFFD0
 survarium::core_world	artefacts_begin	0x18940	ptr<survarium::inventory_slot>	registered artefact reference vector, inventory::deserialize 0x2FE655
 survarium::core_world	artefacts_end	0x18944	ptr<survarium::inventory_slot>	registered artefact vector end, registration 0x31B935
+survarium::core_world	registry_begin	0x18940	u32	the artefact registry's begin as an address (artefacts_begin): keeper.registry_room points it at its block
+survarium::core_world	registry_end	0x18944	u32	its end as an address (artefacts_end)
+survarium::core_world	registry_capacity	0x18948	u32	its capacity's end, an address: the constructor's inline buffer + 200h (0x2CFFE8), keeper.registry_room's block + 255 x 4
+survarium::core_world	registry_inline	0x1894C	obj<survarium::inventory_slot>	the registry's inline buffer, 128 entries (the constructor's lea 0x2CFFD1)
 survarium::core_world	time	0x18FC0	u32	completed simulation time, tick writes EDI at 0x2D1E84; serialized 0x2D2583
 survarium::artefact	item	0	obj<survarium::item>	zero-offset inventory item base of every artefact
 survarium::item	artefact	0	obj<survarium::artefact>	only for entries read from artefact containers or registry
@@ -680,9 +685,7 @@ survarium::medical_protection	size	0x90	size	Medical hook typed object boundary;
 survarium::player_params_modifiers_container	medical_ranks	0xAC	f32	Medical hook typed object boundary; medical-skills.md
 survarium::medical_hit	name	0x0	ptr<u8>	hit body part name
 survarium::medical_hit	kind	0x1C	u32	hit type
-survarium::medical_hit	owner	0x20	ptr<survarium::medical_owner>	hit owner reference
 survarium::medical_hit	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
-survarium::medical_owner	place	0x4	u32	owner place
 survarium::medical_damage	owner	0x3B0	ptr<survarium::player>	owning player
 survarium::medical_damage	pools	0x108	obj<survarium::medical_pools>	body part lookup list
 survarium::medical_pools	first	0x0	ptr<survarium::medical_pool>	Medical hook typed object boundary; medical-skills.md
@@ -697,14 +700,11 @@ survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of 
 survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
-survarium::medical_artefact	vtable	0x0	ptr<survarium::medical_vtable>	Medical hook typed object boundary; medical-skills.md
 survarium::medical_artefact	removes	0x360	ptr<survarium::medical_remove>	configured removed-affect records begin
 survarium::medical_artefact	removes_end	0x364	ptr<survarium::medical_remove>	configured removed-affect records end
 survarium::medical_remove	name	0x0	ptr<u8>	body part name
 survarium::medical_remove	affect	0x1C	u32	affect kind
 survarium::medical_remove	size	0x20	size	Medical hook typed object boundary; medical-skills.md
-survarium::medical_vtable	enable_active	0x80	u32	artefact active callback
-survarium::image	lifebone_active	0x312250	u32	Lifebone active callback (RTTI confirmed class)
 survarium::medical_artefact	active_resource	0x290	ptr<survarium::medical_effect_resource>	active effect resource; native 0x313359 passes it to 0x329050 for each activation
 survarium::medical_effect_query	requested	0xF8	ptr<u8>	named effect request fallback; native 0x2EC838..0x2EC867
 survarium::medical_effect_query	resolved	0xFC	ptr<u8>	named effect request preferred pointer; native 0x2EC838..0x2EC867
@@ -1103,14 +1103,15 @@ survarium::image	victory_item_core_usable_vtable	0xA13E8C	u32	victory_item_core'
 survarium::image	victory_item_usable_vtable	0xA0437C	u32	victory_item's usable_object vtable (RTTI): the client's battery; +30h 0x300710, +44h 0x246ED0 as victory_item_core's (the only two vtables holding 0x300710 at +30h)
 vostok::memory::pthreads3_allocator	vtable	0x0	u32	its vtable (0x9E6000: call_realloc +14h, call_free +18h)
 survarium::player_params_modifiers_container	artefact_ranks	0xA0	f32	modifier 40 artefact_power (no getter call, no code reference to its name, no config sets it): the artefact tree's packed skills; artefact-skills.md
-survarium::artefact	vtable	0x0	ptr<survarium::medical_vtable>	an inventory slot's artefact's (core) virtual table: its +80h enable_active names the kind (Onyx 0x3128C0, Lifebone 0x312250)
-survarium::image	onyx_active	0x3128C0	u32	artefact_onyx_core::enable_active_effects (vtable +80h; abi_inputs 0x3128C0)
 survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stamina (ctor 0x2D6E5C, tick 0x2D8FBC lea eax,[edi+6C0h])
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
 survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
 survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
 survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
+survarium::rattle_power_frame	rattle	0x4	ptr<survarium::artefact>	artefact.rattle_power's first argument (by the site ESP, the return address at +0): a Rattle in its holder's containers, in its passive (state 3) or active (4)
+survarium::rattle_power_frame	power	0x8	ptr<survarium::power_cell>	its second: where the Rattle's share of full power in that state goes
+survarium::power_cell	value	0x0	f32	a copy's share of full power by its wear (1 a fresh one), a float the caller owns (rattle_026g.c gains)
 survarium::skill_spring	item	0x0	obj<survarium::item>	the Spring's inventory item (its inventory +250h, holder +174h)
 survarium::skill_spring	active_left	0x394	u32	its active's milliseconds: enable_active 0x3118D0 writes trunc(+390h config x modifier 39) at 0x31193B, disable_active 0x311970 zeroes it; set when artefact_base::action's activation hook (0x313333) runs
 survarium::skill_spring	passive_reload	0x3E4	f32	Spring II's passive reload node's value (patch 54's node at +3D8h, list 13; the object grown to 3F8h)
@@ -1120,9 +1121,16 @@ vostok::engine::engine_world_slot	world	0x0	ptr<vostok::engine::engine_world>	th
 vostok::engine::engine_world	game	0x2D0	ptr<survarium::game>	the game: 0 from the constructor (0x138D6), the game module's factory's result at 0x19E58; message_processor calls its slot 44h (game::is_text_input_focused 0x1EE7C0, ECX the game, its +586Ch) through it at 0x1835F
 vostok::engine::engine_world	logic_frame_id	0x2EC	u32	the logic thread's frames ticked (0.10b m_logic_frame_id): 0 at initialize_logic (0x19EE6), one more after each tick (logic_tick 0x1A030 and 0x1A140), one less when the game is enabled again in the wait (0x1A4EB); engine_world::logic waits while it is past the render's frames ended plus one (0x1A405, 0x1A594)
 survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool 0x2E58C0 compares it; body_part::regenerate hands it to each regeneration modifier at 0x32A505)
-survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable's enable_active is Spring's (0x3118D0)
-survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable's enable_active is Lifebone's (0x312250)
-survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable's enable_active is Onyx's (0x3128C0)
+survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable is Spring's (vostok::artefact::kind)
+survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable is Lifebone's (vostok::artefact::kind)
+survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
+survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as patch 59's Rattle object (rattle_026g.c struct rattle: a Rattle or a Coil): only after its vtable is one of theirs (vostok::artefact::kind)
+skhid::rattle	passive_quiet	0x368	f32	a Rattle's data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
+skhid::rattle	active_left	0x364	u32	its active's milliseconds (left_ms): rt_enable_active writes trunc(the config's duration x modifier 39), rt_tick_impl takes dt off it, the active ends at 0; set when artefact_base::action's activation hook (0x313333) runs
+skhid::rattle	reach	0x368	f32	a Coil's data/active/radius, metres (coil_construct); a Rattle has its passive_quiet there
+skhid::rattle	passive_reach	0x36C	f32	a Coil's data/passive/radius, metres its Interference weakens other players' artefacts within (coil_construct); a Rattle has its active steps factor there
+skhid::rattle	interference	0x370	f32	a Coil's data/passive/interference, the share of power a copy at full power takes off those artefacts (coil_construct); a Rattle has its active shots factor there
+skhid::rattle	size	0x378	size	rattle_026g.c's struct rattle: Rattle's object and the Rattle's or the Coil's fields; the cook's size for type 8 (patch 59's RATTLE_SIZES) and 13 (vostok::coil)
 survarium::skill_spring	first_node	0x340	obj<survarium::modifier_node>	its config's five native nodes (the loader 0x33ACF0, ESI = +340h): +340h and +350h the passive's (movement 4; aim 49, patch 54's), +360h, +370h, +380h the active's (4, 3, 19)
 survarium::skill_spring	added_node	0x3B8	obj<survarium::modifier_node>	patch 54's four nodes (artefacts_026g.asm): +3B8h and +3C8h the active's (aim 49, stopping 42), +3D8h the passive's reload (13), +3E8h the active's reload (13)
 survarium::modifier_node	index	0x8	u32	the index of the kit list it is linked into (+110h + index x 14h; the getter 0x2D5AE0 sums a list's values)
@@ -1164,7 +1172,6 @@ survarium::skill_onyx	active_piercing_mul	0xF08	f32	the active's piercing factor
 survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absorb_total (+0F0Ch) from enable_active (0x312934), only read by protect (0x312C77)
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
 survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
-survarium::image	spring_active	0x3118D0	u32	artefact_spring_core::enable_active_effects: +80h of the Spring core vtable 0xA1558C (its constructor 0x31185C writes it)
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
@@ -1632,6 +1639,7 @@ vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE55
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
+vostok::render::scene_view	atmosphere_targets	0x1DE38	u32	the id of the targets its scattering tables were last made for (stage_atmosphere::execute writes the context's targets' id at 0x1A44EB after making them, compares it at 0x1A4300; unequal remakes them)
 vostok::render::scene_view	render_frame	0x1DE08	u32	renderer::render increments this frame counter at 0x13D2E4 and postprocess reads its parity at 0x1B2F05
 vostok::render::scene_view	probes_diffuse_intensity	0x290	f32	the environment's environment_probes_diffuse_intensity_multiplier (environment +178h, load_environment_properties_impl 0x34EE25): stage_ambient_lighting's deferred probe pass (0x181527..0x18156F) and stage_lights' particle pass (0x19770D) multiply a probe's diffuse multiplier by it; 0.44a5's particle pass sends that product as probe_diffuse_mult (0x47BF20..0x47BF36)
 vostok::render::environment_probe	diffuse_multiplier	0x328	f32	a render environment probe's diffuse multiplier (+32Ch the specular's): color_parameters.x of the deferred probe pass (0x181527), probe_parameters1.x of the particle pass (0x19770D); 0.44a5's at +2C8h
@@ -1647,6 +1655,7 @@ vostok::render::rain_execute_frame	parameters1_z	0x40	f32	stage_rain::execute's 
 vostok::render::rain_execute_frame	parameters1_w	0x44	f32	rain_v_scale * 0.4 (0x1ADDEF, one push deeper), copied to rain_drops_parameters1.w (0x1ADF8F)
 vostok::render::effect_compiler	caching	0x61F4C	u8	not 0: the shader-cache pass of an effect's compile (begin_pass only records its shaders 0x3D9FED, end_technique keeps nothing; 0.10b m_shaders_cache_mode): each compile's technique blocks skip begin_technique and the states then (effect_wet_surface::compile 0x1CE10D..0x1CE116)
 vostok::render::begin_pass_frame	pixel_shader	0x0	ptr<u8>	begin_pass's (0x3D9F60) arguments as its caller pushes them, at effect_wet_surface::compile's 0x1CE16C (technique 0): +0 the ps family name (pushed at 0x1CE142), +4 the 16-byte shader configuration being written; the gs name and the compiler pushed after
+vostok::render::compile_return_frame	compiler	0x4	ptr<vostok::render::effect_compiler>	an effect compile's (stdcall, ret 0Ch) first argument, by ESP at its ret: +0 the return address, +4 the compiler
 vostok::render::compile_begin_frame	pixel_shader	0x0	ptr<u8>	the PS family name begin_pass (0x3D9F60) takes: compile_begin's second argument as it pushed it at 0x1CD1B5 (mov eax,[esp+2Ch] / push eax; the forward water's forward_water or forward_water_local_reflections, 0x1E6017..0x1E601E), the slot begin_pass reads, nothing after
 vostok::render::compile_begin_frame	vertex_shader	0x2C	ptr<u8>	effect_material_base::compile_begin's (0x1CD0B0) first argument, the VS family name, at 0x1CD1B6 (the entry's ESP less 28h): the mov there reads it for begin_pass, nothing after
 vostok::render::compile_begin_frame	config	0x3C	ptr<vostok::engine_cfg>	its fifth argument, the effect's merged config tree (the material's <stage>.effect table with the cook's options; cull_mode and blend_mode are read from it, 0x1CD0DC, 0x1CD148)
@@ -1660,8 +1669,57 @@ vostok::render::particle_lighting_begin_frame	tree	0x0	ptr<vostok::engine_cfg>	e
 vostok::render::particle_lighting_begin_frame	configuration	0x48	obj<vostok::render::shader_configuration>	its +48h: the 16-byte shader configuration, the compile's local [esp+40h] (zeroed 0x1DB184..0x1DB197), whose address it pushes next (lea eax,[esp+48h] / push eax)
 vostok::render::gstage_compile_frame	compiler	0x8	ptr<vostok::render::effect_compiler>	effect_gstage_default_materials::compile's (0x1DDD50) EBP frame: its first argument, the effect compiler (every set_constant and set_texture of the compile is given [ebp+8], e.g. t_height_map's at 0x1DFF9C)
 vostok::render::god_rays_entry_frame	stage	0x4	ptr<vostok::render::stage_atmosphere>	the god-rays pass's (0x1A5520) one argument at its entry, the stage_atmosphere it draws for (pushed at 0x1A5133)
+vostok::render::stage_ambient_lighting	skylight_effect	0x58	ptr<vostok::render::res_effect>	its effect_skylight (render_skylight 0x18245C applies its technique 1)
+vostok::render::stage_ambient_lighting	eye_ray_constant	0xF0	ptr<vostok::render::constant_host>	the host of s_eye_ray_corner (the constructor 0x17F946)
+vostok::render::stage_ambient_lighting	skylight_constant_0	0x114	ptr<vostok::render::constant_host>	the host of skylight_parameters0 (the constructor 0x17FB9F); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_1	0x118	ptr<vostok::render::constant_host>	the host of skylight_parameters1 (the constructor 0x17FBEA); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_2	0x11C	ptr<vostok::render::constant_host>	the host of skylight_parameters2 (the constructor 0x17FC35); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_3	0x120	ptr<vostok::render::constant_host>	the host of skylight_parameters3 (the constructor 0x17FC80); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_4	0x124	ptr<vostok::render::constant_host>	the host of skylight_parameters4 (the constructor 0x17FCCB); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_5	0x128	ptr<vostok::render::constant_host>	the host of skylight_parameters5 (the constructor 0x17FD16); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_6	0x12C	ptr<vostok::render::constant_host>	the host of skylight_parameters6 (the constructor 0x17FD61); 0.26g sets only 0
+vostok::render::stage_ambient_lighting	skylight_constant_7	0x130	ptr<vostok::render::constant_host>	the host of skylight_parameters7 (the constructor 0x17FDAC); 0.26g sets only 0
+vostok::render::skylight_fill_frame	default_depth	0x10	u32	render_skylight's fill_surface (0x11D950) arguments as pushed at 0x1824D3: +0 target1, +4 target2, +8 target3, +0Ch the depth target (0), +10h the flag pushed 1 at 0x1824AD (fill_surface binds the default depth-stencil when nonzero, and the skylight's stencil test, NOT_EQUAL 0 (0x1CF5FC), then fails on every pixel of 0.26g's frame)
+vostok::render::stage_postprocess	bloom_effect	0x74	ptr<vostok::render::res_effect>	effect_gather_bloom (0x1B25B0 and 0x1B296F)
+vostok::render::stage_postprocess	bloom_scale	0x318	ptr<vostok::render::constant_host>	bloom_parameters, the first host passed at 0x1B25C3
+vostok::render::stage_postprocess	bloom_color	0x31C	ptr<vostok::render::constant_host>	bloom_parameters1, the second host read by 0x1AF542
+vostok::render::stage_postprocess	temporal_effect	0xE4	ptr<vostok::render::res_effect>	effect_temporal_antialiasing, read at 0x1B2EC2
+vostok::render::stage_postprocess	aberration_effect	0xF8	ptr<vostok::render::res_effect>	effect_aberration_and_sharpen<1,0,0>, 0x1B33E8 with edx=3Eh
+vostok::render::stage_postprocess	blend_00	0xA4	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<0,0> (the constructor's 0x1B00CC; execute's blend index 0)
+vostok::render::stage_postprocess	blend_01	0xA8	ptr<vostok::render::res_effect>	the blend of index 1 (the constructor makes none)
+vostok::render::stage_postprocess	blend_10	0xAC	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<1,0> (0x1B00DC; index 2)
+vostok::render::stage_postprocess	blend_11	0xB0	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<1,1> (0x1B00EC; index 3)
+vostok::render::stage_postprocess	motion_effect	0xD4	ptr<vostok::render::res_effect>	its effect_motion_blur (0x1B2FF0, 0x1B31B2)
+vostok::render::stage_postprocess	copy_effect	0xB4	ptr<vostok::render::res_effect>	its effect_copy_image (the constructor's create_effect 0x1B3E90 at 0x1B0102; execute applies technique 0 at 0x1B2DB5, execute_disabled at 0x1B173C)
+vostok::render::stage_postprocess	filmic_0_constant	0x344	ptr<vostok::render::constant_host>	the host of filmic_tonemap_packed_parameters_0 (0x1AF7C0, the block at +330h: +14h), which 0.26g registers and never sets
+vostok::render::stage_postprocess	filmic_1_constant	0x348	ptr<vostok::render::constant_host>	the host of filmic_tonemap_packed_parameters_1 (+18h of the block), never set by 0.26g
 vostok::render::stage_atmosphere	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (the god-rays pass 0x1A5528: its +4170h scene view)
 vostok::render::stage_atmosphere	mode	0xAC	u32	the constructor's second argument: 0 the sky stage, 1 the geometry stage (execute 0x1A50C9 fills the geometry's scattering target only in mode 1; 0x1A42B7 updates the scattering lookup only in mode 0)
+vostok::render::stage_atmosphere	scattering_effect	0x50	ptr<vostok::render::res_effect>	its effect_atmospheric_scattering (create_effect 0x1A5F90 from the ctor, 0x1A3A74 with EDI = this+50h): execute applies technique 0 (the lookup tables, 0x1A4422), 2 (the sun disc, 0x1A47BA) and, in the geometry stage, 5 (its one fog pass, apply_pass 0x1A50FA); techniques 3 and 4, the two fog passes of 0.11e (effect_atmospheric_scattering::compile 0x1D2585, 0x1D2722), are compiled and never drawn
+vostok::render::stage_atmosphere	god_rays_effect	0x54	ptr<vostok::render::res_effect>	its effect_god_rays (the ctor zeroes it at 0x1A3A27 and passes this+54h in EBX at 0x1A3A2D): the god-rays pass (0x1A5520) applies technique 0 (the mask, 0x1A5565), 1 (the rays, 0x1A55CA) and 2 (their apply over generic0, 0x1A56EF)
+vostok::render::stage_atmosphere	to_sun_constant	0x6C	ptr<vostok::render::constant_host>	the host of to_sun_direction_parameter (the ctor 0x1A3B68..0x1A3B9B): execute sets it after technique 0 (0x1A4465) to minus environment_sun_direction (0x1A4276..0x1A42B1), .w the environment +48h
+vostok::render::stage_atmosphere	scattering_constant	0x70	ptr<vostok::render::constant_host>	the host of atmosphere_rayleigh_mie_parameters: the scattering tables' pass sets it to (sun_intensity, mieSun, rayleighPi, miePi) of the environment at 0x1A44A7
+vostok::render::stage_atmosphere	inscatter_constant	0xA4	ptr<vostok::render::constant_host>	the host of inscatter_parameters (the ctor 0x1A3C94..0x1A3CC7); 0.26g never sets it (0.11e sets its stage's to the weather's inscatter distance before its two fog passes, 0.11e 0x60E243)
+vostok::render::stage_atmosphere	eye_ray_constant	0xA8	ptr<vostok::render::constant_host>	the host of s_eye_ray_corner: execute sets it after the geometry fog's apply_pass (0x1A50FF..0x1A510C) to the renderer context's +53A8h
+vostok::render::stage_atmosphere	cloud_effect_0	0x40	ptr<vostok::render::res_effect>	its effect_atmosphere_clouds of index 0 (execute applies +40h + 4*(EDI + 2*EDX) at 0x1A4E91)
+vostok::render::stage_atmosphere	cloud_effect_1	0x44	ptr<vostok::render::res_effect>	its effect_atmosphere_clouds of index 1 (execute applies +40h + 4*(EDI + 2*EDX) at 0x1A4E91)
+vostok::render::stage_atmosphere	cloud_effect_2	0x48	ptr<vostok::render::res_effect>	its effect_atmosphere_clouds of index 2 (execute applies +40h + 4*(EDI + 2*EDX) at 0x1A4E91)
+vostok::render::stage_atmosphere	cloud_effect_3	0x4C	ptr<vostok::render::res_effect>	its effect_atmosphere_clouds of index 3 (execute applies +40h + 4*(EDI + 2*EDX) at 0x1A4E91)
+vostok::render::stage_atmosphere	clouds_constant_0	0x80	ptr<vostok::render::constant_host>	the host of sky_clouds_parameters0 (the ctor 0x1A3D30..0x1A3D63); execute sets it (the clouds' colour, w 0) at 0x1A4CA7
+vostok::render::stage_atmosphere	clouds_constant_1	0x84	ptr<vostok::render::constant_host>	the host of sky_clouds_parameters1 (the ctor 0x1A3D7E..0x1A3DB1); execute sets it at 0x1A4CE2
+vostok::render::renderer_context	eye_ray_x	0x53A8	f32	s_eye_ray_corner's x (stage_atmosphere::execute passes +53A8h to set_ps_constant at 0x1A510C); y at +53ACh, z at +53B0h
+vostok::render::renderer_context	eye_ray_y	0x53AC	f32	s_eye_ray_corner's y
+vostok::render::renderer_context	eye_ray_z	0x53B0	f32	s_eye_ray_corner's z
+vostok::render::scene_view	environment	0x118	obj<vostok::render::environment_properties>	its environment record: stage_atmosphere::execute passes +118h to environment_sun_direction (0x1A4267..0x1A4276); stage_rain reads its +1D0h as the view's +2E8h
+vostok::render::environment_properties	sun_intensity	0x48	f32	the sun's intensity (stage_atmosphere::execute 0x1A42A6: to_sun_direction_parameter.w)
+vostok::render::environment_properties	sun_red	0x4C	f32	linear sun colour before multiplying by intensity (0x191FE3..0x192063)
+vostok::render::environment_properties	sun_green	0x50	f32	linear sun colour, green
+vostok::render::environment_properties	sun_blue	0x54	f32	linear sun colour, blue
+vostok::render::environment_properties	clouds_blend_mode	0xE8	u32	sky_clouds_blend_mode (the project reader 0x34E8CC): stage_atmosphere::execute applies technique 1 of its cloud effect when 0 (modulate), 0 when not (alpha blend) (cmp [ebx+0E8h],ecx / sete cl, 0x1A4E87)
+vostok::render::environment_properties	rayleigh_sun	0xB8	f32	atmosphere_rayleighSun_multiplier (the project reader 0x34E693); 0.26g's scattering-tables pass does not upload it (0x1A446A..0x1A44A7 send sun_intensity in its place); 0.10b/0.11e's atmosphere_parameters.x
+vostok::render::environment_properties	mie_sun	0xBC	f32	atmosphere_mieSun_multiplier (0x34E6C5); the tables pass's atmosphere_rayleigh_mie_parameters.y
+vostok::render::environment_properties	rayleigh_pi	0xC0	f32	atmosphere_rayleighPi_multiplier (0x34E6F7); .z
+vostok::render::environment_properties	mie_pi	0xC4	f32	atmosphere_miePi_multiplier (0x34E729); .w
 vostok::render::stage_composition	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (its constructor 0x1A7280 stores EAX there first, 0x1A7293; execute reads +5098h of it, 0x1A866E)
 vostok::render::res_effect	technique	0x5620	u32	the technique res_effect::apply_pass (0x3D7230) applies: stage_composition::execute writes 0 into its composition effect's (0x1A85B4) and 2 into its +30h effect's (0x1A838E) before each call; the techniques are in the order the effect's compile ends them (end_technique 0x3DA6B0; patch 130's twins 3 and 2, patch 178's 1)
 survarium::player_profile	name	0x8	u8	the player's name, 64 bytes with its zero (the account body's first string, deserialize_static 0x1F1070; a match place's too, match_place +8h): patch 123's key of a face
@@ -1735,14 +1793,18 @@ survarium::weapon_cook_frame	requests_count	-0xC	u32	the requests it will push (
 survarium::weapon_cook_frame	cook	-0x1C	ptr<survarium::weapon_cook>	the cook itself (ECX kept at 0x24A926; its game read at 0x24AA4F)
 survarium::weapon_cook	game	0x24	ptr<survarium::game>	the game (on_weapon_config_loaded 0x24AA4F: [cook+24h]+53A4h the items dictionary the scope's dict id is looked up in)
 survarium::item_entry	cfg_path	0x118	ptr<u8>	its config's path, a C string (the weapon cook asks a scope item's config by it, class 4Dh: 0x24AA67)
-survarium::item_entry	name	0x4	ptr<u8>	its name, a C string (buffer_string's text; upgrade_preview_026g.asm's record_dict compares a srp_scope_fit's names with it)
-survarium::item_entry	category	0x228	u8	its item category, 22 the scopes (upgrade_preview_026g.asm's record_dict: a scope's record holds the variant made for the weapon)
+survarium::item_entry	name	0x4	ptr<u8>	its name, a C string (buffer_string's text)
+survarium::item_entry	category	0x228	u8	its item category, 22 the scopes
 survarium::weapon_ready_body_frame	scope_taken	0x24	u32	on_weapon_subresources_ready's body by its ESP after its four pushes (0x24AD13): the scope object the cook's setter 0x245BC0 fills (its out argument, lea esi,[esp+24h] at 0x24AD96), cleared at 0x24AD17
 survarium::weapon_ready_body_frame	cook	0x30	ptr<survarium::weapon_cook>	the cook, ECX kept there at 0x24AD13
 survarium::shared_statistics	options	0x31C8	ptr<survarium::match_options>	the match's options, set by the handler's start_match (0x26D954: handler+31D0h): a place's team at +45ECh + place x 45FCh (on_player_killed 0x2F4EE7, on_player_damaged 0x2F5464)
 survarium::base_game_statistics_handler	core	0x3238	ptr<survarium::core_world>	the world core of its match, set by start_match (0x26D8E1) and 0 after its end (0x26D9F2)
 survarium::player_killed_frame	killer	0x8	u8	on_player_killed's 2nd argument by the site's ESP at 0x26DA00: the killer's place, 0FFh none (generate_killed_event's own, 0x2DA456)
 survarium::player_killed_frame	dict_id	0x10	u16	4th: the damage source's dict id, word [[source+25Ch]] (0x2DA3F7..0x2DA404), 0 with no source (0x2DA409)
+survarium::player_killed_frame	category	0x14	u8	5th: the damage source's item category, byte [[source+25Ch]+228h] (0x2DA3FD), 0 with no source (EDI at 0x2DA409); the handler passes it on as shared_statistics::on_player_killed's 9th argument (0x26DA17), which counts a grenade kill, event 25, when it is the grenades' (0x2F5147)
+survarium::image	special_categories_global	0x1F1DA1C	obj<survarium::special_categories_slot>	the global of the items dictionary's two item categories read from gameplay/item_categories: its constructor 0x2CA360 stores &dictionary+168h there (0x2CA631); on_player_killed reads the grenades' through it (0x2F5141)
+survarium::special_categories_slot	categories	0x0	ptr<survarium::special_categories>	the items dictionary's +168h (0 before the dictionary is made)
+survarium::special_categories	grenades	0x0	u8	item_category_grenades (24 in the config; the dictionary's +168h, 0x2CA5FB), then item_category_booby_traps at +1 (0x2CA624)
 survarium::player_killed_frame	killer_position	0x18	ptr<f32>	6th: the killer's position, a float3 copied from its transform's +30h (0x2DA278..0x2DA2B4), zeros when the place has no player (0x2DA28E)
 survarium::player_killed_frame	killer_kit	0x20	u8	8th: the killer's kit (its player's +115h, 0 with none: 0x2DA31E, 0x2DA355)
 survarium::player_killed_frame	victim	0x24	u8	9th: the victim's place ([victim+114h], 0x2DA43F)
@@ -1873,6 +1935,9 @@ survarium::booby_trap_set	traps_end	0x26C	u32	the vector's end: (end - begin) / 
 survarium::weapon_sound_effect	world	0x34	ptr<survarium::game_world>	its game world (play_sound_callback 0x297E44: +9Ch its game, +53ACh the network client, +4 the local player whose place 0x297E6F compares with the user's; 0x297EFC: +94h the scene it emits into)
 survarium::weapon_sound_effect	pull_pin_handler	-0x148	u32	the word 148h before it: when the effect is weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s (its +160h, initialize 0x2537C3), that state's +18h vtable 0xA052F0 (ctor 0x255386, the only write of that value in the image); inside its own state, as core_fire_handler
 survarium::image	pull_pin_sound_handler	0xA052F0	u32	weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s +18h vtable (ctor 0x255386, the primary 0xA052C4 at 0x255380; "GThrow(pull)" 0x25534F)
+survarium::image	fire_sound_handler	0xA04EE4	u32	weapon_sound_events_handler_state<weapon_core_fire_state>'s vtable, the word 168h before its effect (initialize 0x251760; rattle_026g.c FIRE_HANDLERS)
+survarium::image	double_barreled_fire_sound_handler	0xA05150	u32	weapon_sound_events_handler_state<double_barreled_weapon_core_fire_state>'s vtable, the word 170h before its effect (initialize 0x2529D0)
+survarium::image	pistol_fire_sound_handler	0xA05248	u32	weapon_sound_events_handler_state<pistol_weapon_core_fire_state>'s vtable, the word 170h before its effect (initialize 0x2533C0)
 survarium::grenade_core	spent	0x154	u8	exploded: explode sets it (0x303B85, the game's 0x248758), arm clears it (0x303BA8); saved (serialize's flag bit 2)
 survarium::grenade_core	centre	0x1C0	f32	this tick's position, a float3: the transform +190h's translation (+30h), from the body while in the world (tick 0x303A8B..0x303A96), the hand's otherwise; deserialize loads it (0x3040B5)
 survarium::grenade_set	throw_power	0x2B8	f32	throw_power (ctor 0x309BB9): a throw's speed, times the thrower's modifier 27 (grenade_set_core::throw_grenade 0x30A2D5..0x30A312)
@@ -1949,12 +2014,26 @@ survarium::grenade_core	stack	0xC	ptr<survarium::grenade_set>	its stack, the thr
 survarium::select_profile_frame	value	0x4	u8	game_world::select_profile's argument by ESP at its start: the profile input's value (a kit 0..2 from the hud: movzx ecx,byte [eax+8] / push ecx at 0x233F1A; patch 180's Dead Man's Switch 80h)
 vostok::sound::proxy_slot	proxy	0x0	ptr<vostok::sound::sound_instance_proxy>	an intrusive_ptr<sound_instance_proxy> an emit fills: the new proxy with one reference, or 0 (emit_point_sound 0x65670, new_hud_sound_instance_proxy 0x65100)
 survarium::weapon_play_sound_frame	effect	0x24	ptr<survarium::weapon_sound_effect>	play_sound_callback's effect (its ECX, kept at [esp+24h] by 0x297E32; at 0x297F7E both paths' pushes are popped by their callees, the same ESP)
+survarium::weapon_play_sound_frame	first_person	0xF	u8	1 when the effect plays its first view's sound as a hud sound (its weapon's user is the local player and the camera mode 0 or 4, 0x297EAE), 0 for the third view's point sound (0x297EB9)
+survarium::weapon_sound_effect	gun	0x30	ptr<survarium::weapon>	its weapon, the client weapon (play_from_event 0x298214: +8 its user, +9FCh the delayed callbacks queue it adds to)
+survarium::weapon_sound_effect	handler_168	-0x168	u32	the word 168h before it: weapon_sound_events_handler_state<weapon_core_fire_state>'s vtable 0xA04EE4 when the effect is that fire state's (initialize 0x251760; rattle_026g.c FIRE_HANDLERS)
+survarium::weapon_sound_effect	handler_170	-0x170	u32	the word 170h before it: the double-barreled (0xA05150, initialize 0x2529D0) and pistol (0xA05248, 0x2533C0) fire states' sound handler vtable when the effect is theirs
+survarium::weapon_sound_call	event_time	0x8	u32	play_sound_callback 0x297E20's second argument at its entry: the sound event's time, bound by play_from_event (0x2981DD, its [ebp+0Ch])
+survarium::weapon_sound_call	now	0xC	u32	the third: the queue's time it is invoked at (add 0x24564B, 0x245847: the game clock's ms; process 0x2458DB: the time it drains to, weapon::draw's weapon+5A4h)
+survarium::weapon_sound_call	play	0x10	u8	the fourth: 1 to play; 0 from add's drop (0x2456C2: a chain past its cap, or patch 25's full queue), which returns at once (0x297E3E)
+survarium::weapon_sound_call_frame	event_time	0xC	u32	play_sound_callback's event time in its body, by its EBP (push ebp / mov ebp,esp at 0x297E20)
+survarium::weapon_sound_call_frame	now	0x10	u32	its invoke time, by its EBP
 survarium::weapon_sound_effect	weapon	0x30	ptr<survarium::weapon_core>	its weapon (on_sound_event 0x297C60, play_sound_callback 0x297E47: +594h its user's place)
 survarium::weapon_core	user	0x594	ptr<survarium::weapon_user>	its user: the holder's player + 110h (instant_fire calls its slot +4, 0x2E258D; on_sound_event and play_sound_callback read its place, 0x297C69, 0x297E50); deactivate leaves it (0x2E2EA4)
 survarium::weapon_user	place	0x4	u8	its player's place (player + 114h)
 survarium::medical_hit	time	0x3C	u32	the hit's simulation time, ms (hit_info +3Ch: base_player::hit's first argument, 0x2D9B72; body_part::hit stores it as the pool's last hit, 0x32A29B)
 survarium::hands_ik_frame	weapon	0x1C	ptr<survarium::weapon>	ESP+1Ch at hands_ik.aim_alignment (0x295AA5): the held item as a weapon (its vtable +70h at 0x295A07, kept at 0x295A09; never 0 here, the je at 0x295A0F)
 survarium::hands_ik_frame	item	0x0	ptr<vostok::float4x4>	ESP+0 at hands_ik.aim_alignment (0x295AA5): calculate_aim_alignment's one stack argument, the Item bone's matrix (the camera) in the user's bones, pushed at 0x295AA4 (EDI [ebp+0Ch] + its index x 40h); read by the call, never written
+survarium::hands_ik_tail	first_person	0x14	u8	ESP+14h at hands_ik.placed (0x295B00): process_hands_ik's first-person test (0x1F3BD0 of its user, kept at 0x295A03): not 0 when the user is the camera's first-person player
+survarium::hands_ik_tail	weapon	0x18	ptr<survarium::weapon>	ESP+18h at hands_ik.placed (0x295B00): the held item as a weapon (its vtable +70h, kept at 0x295A09), 0 when it is none (the je at 0x295A0F)
+survarium::hands_ik_args	bones	0xC	ptr<vostok::float4x4>	EBP+0Ch in process_hands_ik (0x2959D0): the user's bones' matrices, model space, object_movement left out (the skeleton's index - 1: 0x295A4F..0x295A69), the Weapon bone the aimed branch writes (0x295AFA) and the IK and mt_draw read
+survarium::hands_ik_args	skeleton	0x14	ptr<survarium::skeleton_ref>	EBP+14h in process_hands_ik (0x2959D0): where the user's skeleton pointer is (its player model's +10Ch, mt_draw 0x2476A1), read at 0x295A38
+survarium::skeleton_ref	skeleton	0x0	ptr<vostok::animation::skeleton>	the skeleton it points to (process_hands_ik 0x295A3B)
 survarium::weapon	state	0x330	ptr<survarium::weapon_state>	the state it is in (selected_animations 0x2E10CD calls its vtable +20h for the item's and the hands' expression)
 survarium::weapon_state	id	0x124	u32	which state it is, the base constructor's second argument (0x31EB22): 1 show, 2 hide, 3 idle (the three idle classes: 0x30D412, 0x30F0C3, 0x30F923), 4 reload, 5 fire, 6 chamber a round, 7 and 8 a grenade's, 9 the preview's
 survarium::weapon_state	vtable	0x0	u32	its class's vtable: 0xA1C0B8 a round-by-round reload (weapon_core_shotgun_reload_state, state type 306: its constructor 0x339923, the one class with that vtable)
@@ -2161,6 +2240,8 @@ vostok::render::environment_probe	geometry	0x33C	u32	0 sphere, 1 box (any other 
 vostok::render::stage_ambient_lighting	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (render_environment_probes 0x1809AE; clear_surfaces 0x180824)
 vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_target_table>	the render targets' table (renderer_context::get_rt 0x11C1D0: index x A0h + 98h)
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
+vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
+vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)
@@ -2233,6 +2314,13 @@ vostok::render::shadow_target	texture	0x1C	ptr<vostok::render::res_texture>	a ca
 vostok::render::shadow_target	view	0x18	u32	its depth-stencil view (the clear 0x1736F1, the static draw's binding 0x17389D)
 vostok::render::shadow_loop_frame	stage	0x20	ptr<vostok::render::stage_shadow_direct>	stage_shadow_direct::execute's [esp+20h] in its cascade loops (0x17351F, 0x1736AF, 0x173A6D): the stage
 vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the cascade's scroll this frame, 3 f32 (0x1735BA..0x1735C6: the last kept origin less this frame's, the copy's constant)
+vostok::render::postprocess_frame	grain_scale	0x70	f32	z of image_grain_parameters at esp+68h, scaled by render width at 0x1B2518, passed to 0x1AFB10 at 0x1B2B75
+vostok::render::postprocess_frame	grain_intensity	0x31C	f32	authored image_grain_intensity in the frame copy of the environment (+20Ch, 0x34F399)
+vostok::render::postprocess_frame	has_lens_mask	0x17	u8	texture presence (setne 0x1B248C), tested before binding t_lensdirt
+vostok::render::postprocess_frame	bloom_ratio	0x340	f32	environment+230h (0x34F530), alpha bloom_scale
+vostok::render::postprocess_frame	bloom_red	0x348	f32	environment+238h (0x34F581), linear halo colour passed to 0x1AF500
+vostok::render::postprocess_frame	bloom_green	0x34C	f32	environment+23Ch
+vostok::render::postprocess_frame	bloom_blue	0x350	f32	environment+240h
 vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4); rewritten after the TAA, at 0x1B3357
 vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into $user$albedo and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
 vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
@@ -2267,6 +2355,7 @@ survarium::max_speed_frame	desired	0x4	f32	base_player::max_speed by ESP after i
 survarium::max_speed_frame	minimal	0x8	f32	its minimal speed, walk_fwd's (+1F0h, 0x2DC033) or sprint_fwd's (+1F4h, 0x2DC062); the cap is the larger of desired x max(0, 1 + S4) and this
 vostok::render::scene_view	ao_saturation	0x288	f32	the environment's ao_saturation (environment +170h, load_environment_properties_impl 0x34EDC1; an integer in the config is read as a float): ao_parameters.x of the SSAO pass (stage_ambient_occlusion::execute 0x17DA57); the exponent of 0.26g's programs (2x at quality 1, 3x at 2 and 3), 4x of patch 240's
 vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (environment +174h, 0x34EDF3): ao_parameters.y of the SSAO pass (0x17DA4F); 0.26g's programs scale their screen-space kernel by it, patch 240's draws its radius in metres; below 0 a map keeps 0.26g's programs (patch 240), which get its magnitude
+vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
 survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
 survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
@@ -2350,7 +2439,7 @@ survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effec
 vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
-survarium::locomotion_clips	body_sprint_forward	0x8F8	ptr<vostok::resources::managed_resource>	First body sprint handle (0x2CF8DB). The HUD block at +468h (0x2CF8C7) is loaded first and can hold a separate animation.
+survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
 survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
 skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
 skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
@@ -2756,6 +2845,7 @@ survarium::cook	context	0x20	ptr<survarium::cook_context>	a cook's context (gene
 vostok::query_result	zone	0x0	ptr<survarium::damage_zone>	the result's resource, a damage zone for a class 75h request (the Sponge's fourth)
 vostok::resources::queries_result	query	0x20	u32	the query the results are for (the artefact cook's callback 0x25E9DF hands it to finish_query)
 survarium::artefact_construct_frame	memory	0x10	ptr<skhid::sponge>	the artefact cook's construct 0x25E660 at 0x25E685 (three pushes): the memory (0 for none)
+survarium::artefact_construct_frame	room	0x10	u32	the same memory as an address, for an artefact of Rattle's object (a Coil, rattle_026g.c coil_construct)
 survarium::artefact_construct_frame	config	0x14	ptr<survarium::config_handle>	&the config
 survarium::artefact_construct_frame	effect	0x18	u32	the spawn effect's emitter (Rattle's constructor's EAX)
 survarium::artefact_construct_frame	scene	0x1C	u32	the scene (its stack argument)
@@ -2803,9 +2893,8 @@ survarium::regeneration_node	this	0x10	u32	the bound object
 survarium::regeneration_node	modifier	0x14	ptr<survarium::lifebone_regeneration>	the bound modifier record
 survarium::image	regeneration_function_vtable	0xA1566C	u32	the regeneration node's boost::function vtable (Lifebone's constructor 0x311F4C, plus 1: trivially copied)
 survarium::image	lifebone_regeneration	0x312590	u32	artefact_lifebone_core::regeneration_modifier (the passive's callback)
-survarium::hit_inflictor	vtable	0x0	u32	hit_inflictor {vt, u16 id, u8 flag, the instigator, the item} (0.28's +3C4h; grenade_core's at its +0): its vtable
-survarium::hit_inflictor	id	0x4	u16	FFFFh
-survarium::hit_inflictor	flag	0x6	u8	0
+survarium::hit_inflictor	vtable	0x0	u32	hit_inflictor {vt, id, the instigator, the item} (0.28's +3C4h; grenade_core's at its +0): its vtable
+survarium::hit_inflictor	id	0x4	u32	the id of its hits, FFFFFFFFh none (grenade_core's constructor 0x303653): damage_model::hit_body_part 0x2E50BF hands it to body_part_parameters::hit_by_type, which keeps a part's largest damage of each other id and takes a later hit of that id only past it, until the part regenerates (0x32A136..0x32A19B)
 survarium::hit_inflictor	instigator	0x8	ptr<survarium::hit_instigator>	the hit's instigator (the thrower's game object)
 survarium::hit_inflictor	item	0xC	ptr<survarium::artefact>	the item
 survarium::hit_inflictor	position	0x10	f32	where it is (3 f32): the position getter 0x346480 (lea eax,[ecx+10h]) the Sponge's vtable names reads it
@@ -2840,10 +2929,6 @@ survarium::rattle_object	size	0x360	size	artefact<artefact_rattle_core>'s object
 survarium::scene_drawable	vtable	0x0	u32	its vtable (Rattle's drawable's 0xA061B8)
 survarium::physics_allocator_slot	allocator	0x0	ptr<vostok::memory::pthreads3_allocator>	the physics allocator: always the static pthreads3_allocator 0xA8001C (the only write of 0x1F1D384, 0x7A895)
 skhid::sponge	loading_handle	0x364	obj<survarium::config_handle>	the same field as a cook's &config (the cook's finish 0x2EE8D0 takes its address, as the stock callback 0x25E960 passes its own)
-survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registry>	the match registry bound by first_third_person_animations_resolver at 0x1F2680
-vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
-vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
-vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
 vostok::render::process_streaming_frame	eye_x	0x10	f32	eye passed at 0x15497C
 vostok::render::process_streaming_frame	eye_y	0x14	f32	the by-value eye passed to the next worker (0x15497C)
 vostok::render::process_streaming_frame	eye_z	0x18	f32	eye passed at 0x15497C
@@ -2865,3 +2950,20 @@ survarium::image	armour_vtable	0xA1C944	u32	armor::armor 0x33EAC9 sets this befo
 vostok::animation::animation_node	interval_count	0x48	u32	number of intervals at +18h (resolve_links 0x3958D0)
 vostok::animation::lab_sample_frame	values	0x4	ptr<f32>	animation_layers_026g.asm after engine_evaluate_frame, the sample (at least six floats)
 vostok::animation::lab_sample_frame	channels	0x8	ptr<u8>	that call's channels, for sampling the clip's rest pose
+survarium::weapon_item	weapon	-0x10	obj<survarium::weapon>	the client weapon it is the inventory item of (weapon+10h: what its inventory slot holds, ECX of the item vtable 0xA0422C's methods; weapon::on_player_death 0x2453E2)
+survarium::weapon	delayed	0x9FC	obj<survarium::delayed_callbacks>	its delayed_callbacks_queue<64>: the sounds (play_from_event 0x2981A0) and particle effects (0x24427D, 0x24453A) of its states' animation events still to play; add 0x2454A0 drains it by the game clock, weapon::draw by +5A4h (0x244E20); only ~weapon empties it (0x2438BC)
+survarium::delayed_callbacks	begin	0x0	ptr<survarium::delayed_callback>	its first item (0 before the first add)
+survarium::delayed_callbacks	end	0x4	ptr<survarium::delayed_callback>	past its last item (destroy_range 0x245C50 reads it; ~weapon sets it to begin, 0x2438D4)
+survarium::delayed_callbacks	limit	0x8	ptr<survarium::delayed_callback>	past its room, 64 items (push_back 0x245AD9 compares end with it; patch 25 drops a new sound when end reached it, 0x835A20)
+survarium::delayed_callback	size	0x38	size	one queued callback: its boost::function (+0 the manager table, low bit set for one copied bytewise; +8 its storage), +20h the next of its chain, +24h the event's time, +28h when it is due, +2Ch its spacing, +30h its key, +34h a chain link not yet its head
+survarium::delayed_callback	functor	0x0	u32	its boost::function's manager table, 0 once it was invoked (process 0x2458FE) or destroyed (destroy_range 0x245C50): not 0 while it waits
+vostok::render::stage_visibility	context	0x4	ptr<vostok::render::renderer_context>	the frame's renderer context (execute_stage 0x1B6A6D, get_results_and_prepare_bounds_models 0x1B7A74 through its argument)
+vostok::render::scene_view	camera_surfaces	0x44A0	ptr<vostok::render::camera_surface>	the camera's surfaces in the frustum this frame, begin: frustum_culling fills it (scene::select_models mask 1, 0x1B790D), get_results_and_prepare_bounds_models gives each its hi-Z query index in this order from 0 (0x1B7A8D..0x1B7AC0, models first in occlusion_culling 0x1B79DF), filter_and_sort_models leaves out the occluded (0x1B8F41)
+vostok::render::scene_view	camera_surfaces_end	0x44A4	ptr<vostok::render::camera_surface>	its end
+vostok::render::camera_surface	surface	0x0	ptr<vostok::render::render_surface_instance>	a surface of the camera's list
+vostok::render::camera_surface	size	0x4	size	one pointer (get_results_and_prepare_bounds_models steps 4, 0x1B7BAE)
+vostok::render::renderer_context	view_projection	0x5098	f32	the view-projection the frame draws with, 16 f32 (row vectors): frustum_culling selects the camera's surfaces with it (0x1B78FD), render_model_bounds keeps it as the hi-Z test's (0x1D7E0E)
+vostok::render::stage_visibility	manager	0x14	ptr<vostok::render::hw_hiz_occlusion_manager>	the hi-Z occlusion manager (execute_stage 0x1B6A45 passes it in EDI to quary_and_get_results_if_ready; occlusion_culling reads its +E4h at 0x1B79A6)
+vostok::render::hw_hiz_occlusion_manager	test_view	0x10C	f32	the view the bounds are tested with, 16 f32: render_model_bounds sets it as the bounds pass's constant (0x1D7D5F) and then keeps the context's +4E18h there for its next call (0x1D7DE8); stock, so the camera of the last pass, not of the depth copied at the next (the frame before's)
+vostok::render::hw_hiz_occlusion_manager	test_projection	0x14C	f32	the projection the bounds are tested with, 16 f32 (0x1D7D80; kept from the context's +4F58h at 0x1D7DFD)
+vostok::render::hw_hiz_occlusion_manager	test_view_projection	0x18C	f32	the view-projection the bounds are tested with, 16 f32 (0x1D7DA2; kept from the context's +5098h at 0x1D7E0E)

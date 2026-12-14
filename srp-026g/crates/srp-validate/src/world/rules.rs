@@ -1579,6 +1579,7 @@ mod tests {
             artefact_hunt: None,
             catch_the_battery: None,
             weapon_lab: crate::world::WeaponLab::Off,
+            clips: None,
         }
     }
 

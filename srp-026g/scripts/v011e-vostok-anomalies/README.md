@@ -81,7 +81,7 @@ now lie within its coverage. Research inherits the corrected group.
 
 The manifest retains:
 
-- `radar-v011e-seams@1`, `radar-v011e-textures@1`, and
+- `radar-v011e-seams@2`, `radar-v011e-textures@1`, and
   `radar-v011e-render-1.json`: repaired wall/barrel seams, native-compatible
   tire atlas mip chains, and detailed terrain materials.
 - Runtime vegetation, breakable lamps and their light/cone bindings.

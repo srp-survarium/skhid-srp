@@ -75,6 +75,12 @@ TEAM0, TEAM1 = (0, 1, 2, 3), (10, 11, 12, 13)
 LINES = ("art_spawned", "art_is_our", "enemy_got_art", "we_lost_art", "enemy_loose_art", "art_on_our_base",
          "art_on_enemy_base")
 SPAWNERS = [(10.0, 0.0, 0.0), (40.0, 0.0, 0.0), (60.0, 0.0, 0.0), (90.0, 0.0, 0.0)]
+# a Sponge (patch 59; fields_026g.tsv skhid::sponge, its state the sponge crate's machine::State):
+# the core's registered artefacts (+18940h..+18944h), the game's state +280h (7 its cloud), and
+# damage_zone_core::deactivate / ::tick and artefact_base::tick, answered here
+REGISTERED, REGISTERED_END, GAME_STATE = 0x18940, 0x18944, 0x280
+S_DURATION, S_STATE, S_ZONE, S_SIZE, SP_CLOUD, ZONE_ACTIVE = 0x3A4, 0x41C, 0x480, 0x6C8, 3, 0x124
+ZONE_OFF, ZONE_TICK, ARTEFACT_TICK = 0x319D30, 0x319A70, 0x313200
 
 
 def config_bytes():
@@ -486,6 +492,36 @@ def main():
     run.word(respawn + 0x114, 15000)
     run.emu.mem_write(respawn + 0x138, b"\xff" * 80)
 
+    # A Sponge's cloud from the round's 3 s (the owner, 2026-12-14: "in round modes (like arthunt
+    # or freeze) the new round should remove active sponge"): thrown by place 10, its zone on.
+    sponge, zone, registered = run.allocate(S_SIZE), run.allocate(0x200), run.allocate(4)
+    run.word(sponge, ARENA.symbols["sponge_artefact_vtable"] + 4)
+    run.word(sponge + GAME_STATE, 8)                    # exploded (exe patch 59's 8)
+    run.word(sponge + S_DURATION, 15000)
+    run.emu.mem_write(sponge + S_STATE, struct.pack("<5I", SP_CLOUD, now, 1, 10, 0))  # {now, place 10, free}
+    run.word(sponge + S_ZONE, zone)
+    run.emu.mem_write(zone + ZONE_ACTIVE, b"\x01")
+    run.word(registered, sponge)
+    run.word(CORE + REGISTERED, registered)
+    run.word(CORE + REGISTERED_END, registered + 4)
+    zone_calls = []
+
+    def zone_call(emu, address, size, user):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        if address == ZONE_OFF:
+            # the step's time and place 0's respawn time then
+            zone_calls.append(("off", run.read(sp + 4), run.read(sp + 8), run.read(STACK + 0x7000 + 0xC),
+                               run.read(respawn + 0x138)))
+            emu.mem_write(run.read(sp + 4) + ZONE_ACTIVE, b"\x00")
+            run.ret(0, 8)
+        elif address == ZONE_TICK:
+            zone_calls.append(("tick", emu.reg_read(UC_X86_REG_ECX)))
+            run.ret(0, 0xC)
+        else:
+            run.ret(0, 8)
+    for address in (ZONE_OFF, ZONE_TICK, ARTEFACT_TICK):
+        run.emu.hook_add(UC_HOOK_CODE, zone_call, begin=address, end=address)
+
     def respawn_tick(time):
         frame = STACK + 0x7000
         run.word(frame + 8, 50)
@@ -512,6 +548,15 @@ def main():
           "countdown begins", fade_end is not None and got.get("round") == 8
           and all(t[p] == fade_end for p in TEAM0 + TEAM1) and t[5] == 0xFFFFFFFF,
           f"{got}, fade end {fade_end}")
+    check("that tick ends the Sponge's cloud, 4 s into its 15 s, before it makes the places due (its spawns "
+          "follow it in the tick): its zone off as at its time's end (0x319D30(zone, 0)) once, at that step; "
+          "an artefact again (state Held, game state 0); in the 3 s and the fade it stood",
+          zone_calls == [("off", zone, 0, fade_end, 0xFFFFFFFF)] and run.read(sponge + S_STATE) == 0
+          and run.read(sponge + GAME_STATE) == 0, f"{zone_calls}, {run.read(sponge + S_STATE)}")
+    run.thiscall(run.read(run.read(sponge) + 4 * 29), sponge, 50, fade_end)
+    check("its own tick in that step (the anomalies tick theirs in the step's last list, 6, 0x318B2C; the "
+          "respawn rule in its first, 0) ticks no zone: nobody spawned into the cloud's place is hit",
+          zone_calls == [("off", zone, 0, fade_end, 0xFFFFFFFF)], str(zone_calls))
 
     # 11. The countdown is the match start's (vostok::round_countdown): the
     # core's time state 4, which the client time rule's camera test reads as

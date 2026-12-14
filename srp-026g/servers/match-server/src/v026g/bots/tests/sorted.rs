@@ -45,16 +45,33 @@ fn unsorted(source: &str) -> Vec<(String, usize)> {
 fn the_lists_of_modules_are_in_order() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
     for file in [
+        "commander.rs",
+        "drive.rs",
+        "drive/route_search.rs",
+        "fixed/mod.rs",
         "mod.rs",
         "plays/mod.rs",
+        "tests/bench.rs",
         "tests/mod.rs",
         "tests/tallies/owner/mod.rs",
+        "think.rs",
         "tuning/mod.rs",
     ] {
         let source = std::fs::read_to_string(root.join(file)).unwrap();
         let wrong = unsorted(&source);
         assert!(wrong.is_empty(), "{file}: `mod` out of alphabetical order at (name, line) {wrong:?}");
     }
+}
+
+/// The match-end counters (`counters::counters!`): the report's lines come in the rows' order.
+#[test]
+fn the_match_end_counters_are_in_order() {
+    use super::super::counters::{REGISTRY, ROWS};
+    let rows = ROWS.iter().enumerate().map(|(at, row)| (Some((*row).to_owned()), at + 1));
+    let wrong = out_of_order(rows);
+    assert!(wrong.is_empty(), "counters.rs: a counter out of alphabetical order at (name, row) {wrong:?}");
+    let mut rows = ROWS.iter();
+    assert!(REGISTRY.iter().all(|(name, _)| rows.any(|row| row == name)), "the report's lines are not in the rows' order");
 }
 
 #[test]

@@ -34,11 +34,10 @@ pub const TICK: u32 = 50;
 pub struct GameTime(pub u32);
 
 impl GameTime {
-    /// `self` + `ms`, wrapping.
-    pub const fn after(self, ms: u32) -> GameTime {
-        GameTime(self.0.wrapping_add(ms))
+    /// The ms from `earlier` to `self`, wrapping.
+    pub const fn since(self, earlier: GameTime) -> u32 {
+        self.0.wrapping_sub(earlier.0)
     }
-
 }
 
 /// A place of the match (below [`PLACES`]): who threw a sponge.

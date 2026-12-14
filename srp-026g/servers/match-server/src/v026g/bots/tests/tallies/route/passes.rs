@@ -291,7 +291,7 @@ impl RouteTopic for Passes {
             return;
         }
         self.alive[place] = Some(at.body.carrying.is_some());
-        let route = at.bots.bots[place].as_ref().and_then(|bot| bot.route.as_ref()).map(|(route, _)| route);
+        let route = at.bots.bots[place].as_ref().and_then(|bot| bot.routing.route.as_ref()).map(|(route, _)| route);
         let replanned = route.is_some_and(|route| self.read_spots(place, route, at.grid));
         match self.watching[place] {
             Some(mut watch) => {

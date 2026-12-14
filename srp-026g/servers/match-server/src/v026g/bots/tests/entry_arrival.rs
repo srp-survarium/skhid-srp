@@ -120,7 +120,7 @@ fn walk_thinking(
             Some(_) => thought.unwrap_or_else(|| intent(&world.grid, at, feet)),
         };
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = now;
+            bot.playing.intent = now;
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, None, &mut made);

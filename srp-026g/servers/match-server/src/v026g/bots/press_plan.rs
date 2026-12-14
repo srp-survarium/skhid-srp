@@ -1,5 +1,5 @@
 //! [press forecast] When a route jump is pressed, by the body model's own forecast ([`super::body::press_forecast`],
-//! `Feel::press_forecast`): a plan made on one tick from the body as reckoned, its candidate ticks, the order its flights are
+//! `motor::PressFlyer`): a plan made on one tick from the body as reckoned, its candidate ticks, the order its flights are
 //! flown in, and the press rule. Pure: the motor gives it the ground chain ([`super::body::press_chain`]) and each flight's
 //! outcome, and asks it on each tick whether this tick is the press.
 //!

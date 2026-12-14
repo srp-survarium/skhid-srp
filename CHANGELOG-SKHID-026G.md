@@ -9,6 +9,39 @@ release that made it what it is now.
 
 ---
 
+## 14 Dec, 12:01 — Game update 97 (update required)
+
+<!-- Revision 97 (026g-rev97), released 2026-12-14 12:01 UTC. -->
+
+### General
+* Offline mode to play against bots without the server being online.
+* **Vostok Radar Station (v0.11)**: day, evening and rain variations, as close to the alpha looks as possible.
+* New artefacts, Sponge and Rattle, for now given only by the **Keeper** skill.
+* Public rooms now offer playing against bots through votes and allow starting matches alone. Matches then start 5vs5 filled with bots, as new players join bots are removed.
+* Permanent level rooms: levels 6, 10 and 15.
+* Everything in the game folder: your settings and data now live in **game\user**, copied over from Documents.
+
+### Weapons and balance
+- All pistols are buffed and have unique recoil.
+- All pistol holding animations are improved.
+* Changed recoil of M4A1 and G3SG/1.
+- Stopping power roll: it now adds +4/+6/+8 points instead of multiplying.
+- Fixed **Brothers in Arms** perk not working properly
+- Oxygen tanks: can now roll the backpacks' modifiers: backpedal speed, explosion damage, back armour and ammo crate refill time.
+
+### Fixes
+- No stray gunshot sounds from dying players.
+- Teammates' grenade markers show the right grenade.
+- v0.21 maps: batteries and artefacts no longer buried.
+- Scopes: dropping a scope on a weapon in the Attachments window shows it right away.
+- The weapon at high frame rates: it no longer jumps around.
+- The lobby: selling duplicates no longer freezes it.
+
+### Graphics and performance
+- Sharper anti-aliasing (TAA): finer detail at 125% and 150% render scale, less shimmer on characters, and no ghosting when turning.
+- Less texture pop-in after camera cuts.
+- Smoother performance: dozens of small speed-ups in sound, physics, particles and the lobby.
+
 ## 13 Dec, 06:10 — TODO: the owner's words (update required)
 
 <!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->

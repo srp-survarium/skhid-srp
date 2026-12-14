@@ -2209,11 +2209,11 @@ pub(crate) mod tests {
         let done = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
         assert_eq!(done.len(), 1);
         assert!(done[0].made.grid == Source::Built && done[0].made.sight == Source::Built && done[0].made.tactics == Source::Built);
+        let mapdata = crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) };
         let server = crate::v026g::parse_mapdata_dir(
-            dir.to_str(),
+            Some(mapdata),
             KEEP as u32,
             AT_ONCE as u32,
-            built.to_str(),
             &tuning,
             AtLoad::Refuse,
         )
@@ -2354,7 +2354,14 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let server =
-            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Refuse).unwrap();
+            crate::v026g::parse_mapdata_dir(
+                Some(crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) }),
+                KEEP as u32,
+                AT_ONCE as u32,
+                &other,
+                AtLoad::Refuse,
+            )
+            .unwrap();
         let started = Instant::now();
         let reason = loop {
             match server.get(project) {
@@ -2379,7 +2386,14 @@ pub(crate) mod tests {
             }
         }
         let local =
-            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Build).unwrap();
+            crate::v026g::parse_mapdata_dir(
+                Some(crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) }),
+                KEEP as u32,
+                AT_ONCE as u32,
+                &other,
+                AtLoad::Build,
+            )
+            .unwrap();
         wait_ready(&local, project, Duration::from_secs(10));
         assert_eq!(local.made(project).map(|made| made.grid), Some(Source::Built));
         let _ = std::fs::remove_dir_all(dir);
@@ -3165,7 +3179,7 @@ pub(crate) mod tests {
         assert!(why.contains("is not this binary's"), "names that match that SRC_GRID are refused too: {why}");
         // Another tuning (a grid switch flipped): refused.
         let mut other = tuning.clone();
-        other.grid.press_rest_centre = !other.grid.press_rest_centre;
+        other.grid.jump_window_cut = !other.grid.jump_window_cut;
         let other_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &other, AtLoad::Refuse);
         assert_ne!(other_store.built_file_names_algo2(project, src_grid).unwrap()[0], then[0], "the switch is in the key");
         let why = relabel_plan(&other_store, &listing, &projects, src_grid).unwrap_err();

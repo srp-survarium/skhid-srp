@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Collection time
 st_artefact_activated_message	Artifact activated
 st_artefact_booster_description	The second version of the device invented by craftsmen to retrieve artifacts. The built-in suppressor of the abnormal activity from the artifact allows you to accelerate the extraction process.
 st_artefact_booster_name	Artifact-master
+st_artefact_coil_description	Carried, other players' artifacts within {data/passive/radius} m lose {data/passive/interference %}% of their power for each Coil. Activated, it disables every artifact within {data/active/radius} m, yours too, for {data/active/duration} s: no passive effects, no activation.
+st_artefact_coil_name	Coil
 st_artefact_hunt_draw	Draw. Time is out
 st_artefact_hunt_enemy_delivered	The opponent team delivered the artifact
 st_artefact_hunt_lost_collected	Defeat. All artifacts collected
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Victory! Time is out
 st_artefact_hunt_won_wiped	Victory! The opposing team is out
 st_artefact_hunt_you_picked	You picked the artifact
 st_artefact_no_free_slots	No empty slots to pick up the artifact!
-st_artefact_rattle_description	Makes your footsteps 50% quieter. Silences your footsteps and shots for 10 s.
+st_artefact_rattle_description	Your footsteps are heard {data/passive/srp_quiet_steps_modifier %}% less far away. Silences your footsteps and shots for 10 s.
 st_artefact_rattle_name	Rattle
 st_artefact_search_failed	Artifact not found
 st_artefact_search_success	You got an artifact! 
-st_artefact_sponge_description	Keeps your toxin level full while carried. Bursts on impact and releases a toxic cloud for 15 s.
+st_artefact_sponge_description	Slowly restores your toxin level while carried. Bursts on impact and releases a toxic cloud for 15 s.
 st_artefact_sponge_name	Sponge
 st_artefact_take_teammate	Take artifact ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Are you sure you want to leave the team?
 st_clan_window_label	Clan registration
 st_clear	Clear
 st_close	Close
+st_coil_activation_hint	Coil activated! Every artifact within {data/active/radius} m, yours too, is disabled.
+st_coil_disabled_message	Your artifacts are disabled for %s s.
+st_coil_pickup_hint	Coil artifact. Other players' artifacts within {data/passive/radius} m of you lose {data/passive/interference %}% of their power for each Coil you carry.
 st_collect_statistics_option	Enable statistics collection
 st_colt_m1911_description	American pistol, ammo: .45 ACP. The US Army's service pistol for seven decades.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Vostok Radar Station (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
 st_level_12_name	Chemical Plant (v0.11)
-st_level_13_name	Vostok Radar Station (v0.11)
+st_level_13_name	Vostok Radar Station (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	School (v0.21)
 st_level_26_name	Tarakanovsky Fort (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Cologne (v0.69)
 st_level_31_name	Chemical Plant (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Vostok Radar Station (v0.11)
 st_lifebone_activation_hint	Larkspur activated! All the critical wounds cured! Health restored!
 st_lifebone_pickup_hint	Larkspur artifact. Increases health regeneration. 
 st_lightning_quality_option	Lighting quality
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Are you sure you want the player to become the c
 st_ranking	Ranking
 st_ranking_diff	Difference
 st_rattle_activation_hint	Silences your footsteps and shots for 10 s.
-st_rattle_pickup_hint	Makes your footsteps 50% quieter.
+st_rattle_pickup_hint	Your footsteps are heard {data/passive/srp_quiet_steps_modifier %}% less far away.
 st_rdgm_descr	Hand smoke grenade. Lays a thick screen that hides movement.
 st_rdgm_name	Smoke grenade RDG-M
 st_reach_level	reached <green>Level</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Special offer
 st_speed_booster_description	Energy drink with caffeine and taurine. Invigorates and stimulates the central nervous system.
 st_speed_booster_name	Tornado Energy Drink
 st_sponge_activation_hint	Bursts on impact and releases a toxic cloud for 15 s.
-st_sponge_pickup_hint	Keeps your toxin level full while carried.
+st_sponge_pickup_hint	Slowly restores your toxin level while carried.
 st_spot_action	Enemy spotted
 st_spring_activation_hint	Spring activated! You move and aim faster, recover energy faster, and bullets slow you less.
 st_spring_pickup_hint	Spring artifact. Increases movement speed and aiming speed by {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Activating a Larkspur restores all energy.
 st_srp_artefact_533_name	Larkspur II
 st_srp_artefact_534_description	After a death, your kit's artifacts move into the kit you respawn in, as many as its free containers hold.
 st_srp_artefact_534_name	Courier
+st_srp_artefact_535_description	Your Coils weaken only your enemies' artifacts, not your teammates'.
+st_srp_artefact_535_name	Coil II
 st_srp_artefact_541_description	Your artifacts' passive effects also work on living teammates within 9 m.
 st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier f
 st_srp_graphics_preset_hint	Changes several graphics settings at once.\n+ Higher presets add richer lighting and finer shadows.\n- They can lower FPS. Only Minimal reduces distance detail.\nResolution, render scale and antialiasing stay as set.
 st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
-st_srp_handling_021_option	0.21 animations
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
 st_srp_no_muzzle_flash	No muzzle flash
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Only bot matches and private rooms can be played.
 st_srp_optics	Optics
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Controls how lights affect smoke and sparks.\n+ Higher settings let more lights illuminate smoke.\n- Dense effects take more work to draw.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Reload
 st_srp_weapon_reload_empty	Reload (empty)
 st_srp_weapon_reload_tactical	Tactical reload
 st_srp_weapon_shift_hint	Shift: details · Alt: in a match
+st_srp_weapon_shot_clear	Shot clearly heard up to
 st_srp_weapon_slot_closed	%1$s: no second weapon
 st_srp_weapon_spread_growth	Spread growth rate
 st_srp_weapon_spread_max	Maximum extra spread

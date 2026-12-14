@@ -169,13 +169,6 @@ Edits (edits.json):
                                                        byte for byte; a clip that is not in the live
                                                        folder or has no such bone stops it with its
                                                        name. Declare the clips in _inputs
-  "clips_follow": [{"files", "at", "count", "bones", "placed"}]   a check, nothing is written: in every `user_animations`
-                                                       config of the glob `files`, a first-person entry
-                                                       (`<group>_hud[i]`) under `at` must be the body clip
-                                                       of its slot (`<group>[i]`) but for the turns of
-                                                       `bones` and the place of the bone `placed`
-                                                       (clip_follows). Expect `count` pairs. Declare the
-                                                       sets and both clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -1245,7 +1238,9 @@ def medicine_card(buf):
 # <table>.tsv, a row each of what `configs` names, a column a stat:
 #   'dir/x_*.ext'      a row per name the first `*` takes (x_name); the rest of the glob may match several
 #                      files, each the row's (a level's projects of every weather: a cell goes into those
-#                      that have its key, and one at least must); a list of such globs or
+#                      that have its key, and one at least must, but for `[field=cell]` entries none of
+#                      them has yet: a later list adds them, and the stats check reads the result);
+#                      a list of such globs or
 #                      of files (a row each, by its name)
 #   'file#list[key]'   a row per entry of the indexed table `list`, named by its `key`
 #   'file'             no `columns`: a key/value table (`key  value`), a row a key path; the config is
@@ -1257,6 +1252,44 @@ def medicine_card(buf):
 # A key/value table never adds a key.
 # `match`: the columns (of a key/value table: keys, or a table: every key in it) a match computes with:
 # a change needs the `next` row of simulation_changes.tsv. `cards`: the lobby card lines a config's values make.
+# `refuse`: a row's problems ({column: cell} -> [why]), any of them refusing the table.
+
+
+def recoil_problems(row):
+    """Why exe patch 274 cannot read a weapon-stats row's recoil keys: the rules of recoil::Tuning::parse
+    (srp-026g/crates/recoil), which the game and the server's game data check read them by."""
+    out = []
+    def f32(value):
+        return struct.unpack('<f', struct.pack('<f', value))[0]
+    def number(column):
+        # The writer adds a key as a number only in NUMBER's form (anything else would be text),
+        # and the game reads it as an f32.
+        if row[column] == '':
+            return None
+        if not NUMBER.fullmatch(row[column]):
+            return out.append('%s is %s, not a number' % (column, row[column]))
+        try:
+            value = f32(float(row[column]))
+        except OverflowError:
+            return out.append('%s is %s, not a number' % (column, row[column]))
+        return value
+    for column in ('recoil_delay', 'kick_time', 'first_shot', 'first_shot_after', 'aimed_recoil', 'crouch_recoil'):
+        value = number(column)
+        if value is not None and value < 0:
+            out.append('%s is %s, below 0' % (column, row[column]))
+    # A limit: 0 for none, else more than zero once in the game's units (recoil::Tuning::parse, its
+    # TOP_PER_UNIT and SIDE_PER_UNIT).
+    for column, unit in (('recoil_limit', 63.735), ('side_limit', 21.48), ('shake_limit', 1.0)):
+        value = number(column)
+        if value is not None and value != 0 and not f32(value / f32(unit)) > 0:
+            out.append('%s is %s, not 0 or more than 0' % (column, row[column]))
+    for axis in ('top', 'left', 'right'):
+        growth, limit = number(axis + '_growth'), number(axis + '_growth_limit')
+        if limit is not None and not growth:
+            out.append('%s_growth_limit without a %s_growth' % (axis, axis))
+    return out
+
+
 STATS = {
     'weapon-stats': {
         'configs': 'gameplay/items/weapons/wpn_*.options',
@@ -1324,6 +1357,7 @@ STATS = {
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
                   'recoil_bonus'},
         'cards': weapon_card,
+        'refuse': recoil_problems,
         # the card is this table's: every line weapon_card makes (and none it does not), in its order
         'card_order': WEAPON_CARD_ORDER,
         'edits': {
@@ -1677,7 +1711,12 @@ def read_stats(path):
     unknown, missing = [c for c in columns if c not in known], [c for c in known if c not in columns]
     if unknown or missing or len(set(columns)) != len(columns):
         raise ValueError('%s: unknown columns %s, missing %s' % (path, unknown, missing))
-    return category, known, {fields[0]: dict(zip(columns, fields[1:])) for fields in body}
+    rows = {fields[0]: dict(zip(columns, fields[1:])) for fields in body}
+    for name, row in rows.items():
+        problems = category.get('refuse', lambda row: [])(row)
+        if problems:
+            raise ValueError('%s: %s: %s' % (path, name, '; '.join(problems)))
+    return category, known, rows
 
 
 def resolve(buf, path, off=0):
@@ -1782,6 +1821,14 @@ def stats_present(files, places, columns, row):
     return {c for p, off in places for c, v in stats_values(files[p], off, columns, row).items() if v}
 
 
+def later_entries(columns, cells, present):
+    """The columns a row gives a cell whose key is under `[field=cell]` entries none of its files has
+    yet (a map's artefact containers that a later list adds): nothing to write now; the stats check of
+    the made files holds them to the row."""
+    return {c for c, key in columns.items()
+            if cells[c] and c not in present and isinstance(key, str) and re.search(r'\[[^\]=]+=', key)}
+
+
 def stats_unmatched(category, rows, targets, table):
     """A config without its row, a row without its config."""
     return (['%s: no row in %s' % (stats_label(category, row, p), table)
@@ -1833,6 +1880,11 @@ def stats_write(category, columns, rows, data, table, read=None):
     written, lists = {p: [] for p in made}, {}
     for row, places in sorted(targets.items()):
         present = stats_present(data, places, columns, row)
+        later = later_entries(columns, rows[row], present)
+        for column in sorted(later):
+            print('%s %s: %s, no entries yet (a later list adds them)' % (stats_label(category, row), column,
+                                                                          rows[row][column]))
+        present |= later
         for p, off in places:
             b = data[p]
             root = dict(zip(value_offsets(b), (q for q, _, _ in walk(b))))[off]  # the entry's own path
@@ -2685,28 +2737,6 @@ def scale_bone_motion(source, names, bone, by):
     return out
 
 
-def clip_follows(made, body, names, bones, placed):
-    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the place of the
-    bone `placed`: the same bones, type and event channels, and every other track the body's own,
-    point for point. The tick and the chosen view must agree on duration, root, events and eye
-    (docs/notes/weapon-handling-021.md)."""
-    a, b = clip_parse(made), clip_parse(body)
-    if a[0][:CLIP_HEAD.size] != b[0][:CLIP_HEAD.size] or len(names) != CLIP_HEAD.unpack_from(body, 0)[0]:
-        raise ValueError('another header than its body clip')
-    if clip_end(a[2]) != clip_end(b[2]):
-        raise ValueError('another duration than its body clip')
-    for x, y in zip(a[3], b[3]):
-        if x != y:
-            raise ValueError('the event channel %s is not its body clip\'s' % y['name'])
-    free = set()
-    for bone in bones:
-        i = names.index(bone)
-        free.update(range(9 * i + (0 if bone == placed else 3), 9 * i + 6))
-    for i, ((k, p), (k0, p0)) in enumerate(zip(_spline_tracks(a[2]), _spline_tracks(b[2]))):
-        if i not in free and (p != p0 or k != k0):
-            raise ValueError('track %d of %s is not its body clip\'s' % (i % 9, names[i // 9]))
-
-
 def game_path(name):
     return name.replace('__', '/')
 
@@ -3437,37 +3467,6 @@ def main():
             print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
                                                  ', '.join(os.path.basename(c) for c in configs)))
         print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
-
-    for entry in edits.get('clips_follow', []):
-        pairs = set()
-        for p in sorted(fnmatch.filter(files, entry['files'])):
-            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
-            for path, kind, value in walk(config):
-                group, _, index = path.strip('/').partition('[')
-                if kind == T_STR and group.endswith('_hud') and value.decode().startswith('resources/' + entry['at']):
-                    body = value_of(config, find(config, group.removesuffix('_hud') + '[' + index))
-                    pairs.add((value.decode().removeprefix('resources/'), body.removeprefix('resources/')))
-        if not pairs:
-            sys.exit('clips_follow: no first-person entry of %s is under %s' % (entry['files'], entry['at']))
-        if len(pairs) != entry['count']:
-            sys.exit('clips_follow: expected %d clip pairs, found %d' % (entry['count'], len(pairs)))
-        for made, body in sorted(pairs):
-            read = {}
-            for stem in (made, body):
-                for ext in ('.b-spline', '.bones_names'):
-                    if stem + ext not in files and stem + ext not in clips:
-                        sys.exit('clips_follow: %s is not in the live folder: declare it in _inputs' % (stem + ext))
-                    read[stem + ext] = bytes(clips[stem + ext]) if stem + ext in clips else Path(files[stem + ext]).read_bytes()
-            names = read[body + '.bones_names']
-            if read[made + '.bones_names'] != names:
-                sys.exit('clips_follow: %s and %s name other bones' % (made, body))
-            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
-            try:
-                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
-            except ValueError as why:
-                sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
-                         'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))
-        print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

@@ -661,17 +661,8 @@ package survarium.player
       // after the last. One draw per sale rebuilt the whole inventory list each time.
       public static function sellAll(sales:Array) : void
       {
-         var made:Object;
-         if(me == null)
-         {
-            for each(made in sales)
-            {
-               exe("sell_ok_clicked",made.id,made.steps);
-            }
-            return;
-         }
          var drawn:int = 0;
-         for each(made in sales)
+         for each(var made:Object in sales)
          {
             var step:int = me._guesses.guess(made);
             if(step == Guesses.ASK)

@@ -126,7 +126,9 @@ const _: () = assert!(
 
 use super::afk::{self, Watch};
 use super::battery_cap;
+use super::bots::MatchCounts;
 use super::kill_cap;
+use super::against_humans;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -1507,10 +1509,7 @@ impl Game {
     /// server's own ([`driven`]): a player for the others, no witness of
     /// the world (the top of this file).
     fn is_bot(&self, index: usize) -> bool {
-        self.formed
-            .places
-            .get(index)
-            .is_some_and(|place| place.bot || place.driven)
+        self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
     }
 
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
@@ -1569,12 +1568,14 @@ impl Game {
     /// The match is dropped without having ended by itself (everyone left,
     /// or nobody came): its result, unless it gave one already.
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         // A desync capture on its way is written with what came.
         self.finish_capture();
         self.end_rejoin_window("the match was dropped", now);
         if let Some(walkers) = self.walkers.take() {
-            // Drain server-wide match-end bot counters so a deserted/closed match does not
-            // leak telemetry into the next match, and release Maps::at_once immediately.
+            // The report's one server-wide total (`mapdata`'s skipped casts) starts again, as at a match's end; the match's own
+            // counts go with its bots, and Maps::at_once is released immediately.
             let _ = walkers.bots.drift_report();
             log::debug!("Match {:#x}: dropped bot walkers on close", self.id);
         }
@@ -1985,6 +1986,8 @@ impl Game {
 
     /// A datagram from the client at roster place `index`.
     pub fn receive(&mut self, index: usize, datagram: &[u8], now: Instant) {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         if self.peers.get(index).is_some_and(Option::is_some) {
             self.record_in(index, datagram, now);
         }
@@ -5934,6 +5937,13 @@ impl Game {
         let kills_deaths = state
             .and_then(|state| state.rules.as_ref())
             .map(|read| &read.kills_deaths);
+        // A public match against the server's bots: what its humans did to
+        // each other. A normal match counts its kills and deaths whole, a
+        // room with a PIN's none.
+        let against_humans = statistics
+            .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
+            .and_then(|statistics| statistics.deaths.as_deref())
+            .map(|deaths| against_humans::of(deaths, &self.formed.places));
         let players = self
             .formed
             .places
@@ -6008,6 +6018,9 @@ impl Game {
                         .and_then(|state| state.rules.as_ref()?.arms_race.as_ref())
                         .zip(u8::try_from(index).ok().and_then(survarium::v026g::arms_race::Place::new))
                         .map(|(rule, place)| survarium::v026g::arms_race::Climb::of(rule, place)),
+                    against_humans: against_humans
+                        .as_ref()
+                        .and_then(|fights| fights.get(index).copied().flatten()),
                 }
             })
             .collect();
@@ -6221,6 +6234,12 @@ impl Game {
         self.finished_at = Some(now);
     }
 
+    /// The counts of this match's bots, entered by every call that reaches them ([`Self::receive`], [`Self::poll`],
+    /// [`Self::close`]), so that what they count on this thread meanwhile is this match's.
+    fn bot_counts(&self) -> Option<MatchCounts> {
+        self.walkers.as_ref().map(|walkers| walkers.bots.counts())
+    }
+
     /// Whether this match runs server-driven map-walking bots (`Walkers`).
     pub(crate) fn has_walkers(&self) -> bool {
         self.walkers.is_some()
@@ -6228,6 +6247,8 @@ impl Game {
 
     /// Advance the match, and return the datagrams to send.
     pub fn poll(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         for peer in self.peers.iter_mut().flatten() {
             if peer.stage == Stage::Gone { peer.executable.cancel(); peer.code.cancel(); } else { peer.executable.expire(now); peer.code.expire(now); }
         }
@@ -6621,25 +6642,11 @@ impl Game {
             self.inputs.retain(|(at, _, _)| *at >= keep_from);
         }
 
-        let mut datagrams = Vec::new();
-        for (index, slot) in self.peers.iter_mut().enumerate() {
-            let Some(peer) = slot else {
-                continue;
-            };
-            let addr = peer.addr;
-            if !peer.held.is_empty() && now >= peer.held_until {
-                flush_held(peer);
-                peer.held_until = now + WAITING_RELAY_FLUSH;
-            }
-            let sent = peer.transport.poll(now);
-            if let Some(recording) = self.recording.as_mut() {
-                for datagram in &sent {
-                    recording.datagram_out(index, datagram, now);
-                }
-            }
-            datagrams.extend(sent.into_iter().map(|datagram| (addr, datagram)));
-            if peer.stage == Stage::Gone && peer.transport.is_gone_after(now, timing.client_timeout)
-            {
+        let datagrams = self.transmit(now);
+        for slot in &mut self.peers {
+            if slot.as_ref().is_some_and(|peer| {
+                peer.stage == Stage::Gone && peer.transport.is_gone_after(now, timing.client_timeout)
+            }) {
                 *slot = None;
             }
         }
@@ -6659,6 +6666,31 @@ impl Game {
                     self.clock(now)
                 );
             }
+        }
+        datagrams
+    }
+
+    /// What the peers' transports send now: what was queued for them since
+    /// the last call (relays, answers) and the resends that are due. [`Self::poll`]
+    /// ends with it; a bot match's worker also sends with it as soon as it
+    /// has taken its datagrams, before the poll (`server::run_bot_worker`).
+    pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
+        let mut datagrams = Vec::new();
+        for (index, peer) in self.peers.iter_mut().enumerate() {
+            let Some(peer) = peer else {
+                continue;
+            };
+            if !peer.held.is_empty() && now >= peer.held_until {
+                flush_held(peer);
+                peer.held_until = now + WAITING_RELAY_FLUSH;
+            }
+            let sent = peer.transport.poll(now);
+            if let Some(recording) = self.recording.as_mut() {
+                for datagram in &sent {
+                    recording.datagram_out(index, datagram, now);
+                }
+            }
+            datagrams.extend(sent.into_iter().map(|datagram| (peer.addr, datagram)));
         }
         datagrams
     }

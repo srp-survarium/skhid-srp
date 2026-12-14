@@ -83,8 +83,8 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> Run {
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
-            bot.hurt.last_hit_ms = Some(clock);
+            bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
+            bot.hits.hurt.last_hit_ms = Some(clock);
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, None, &mut made);

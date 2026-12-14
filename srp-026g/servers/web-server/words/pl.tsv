@@ -572,7 +572,6 @@ Machine gun	Karabin maszynowy
 Stat	Parametr
 Better	Lepiej
 Worse	Gorzej
-weapons	szt. broni	count
 Find a weapon	Znajdź broń
 Values with the chosen round, without upgrades or character bonuses.	Wartości z wybranym nabojem, bez ulepszeń i bonusów postaci.
 Weapon class	Klasa broni
@@ -914,8 +913,29 @@ Regenerates up to	Regeneruje do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	W pojemniku: pasyw. Po śmierci zostają w tym zestawie.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klawisz aktywuje każdą gotową kopię swojego rodzaju i od nowa uruchamia odnowienie tych, które jeszcze się odnawiają.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu się mnoży); liczą się najwyżej 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu — zastępuje go.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i aktywacja Grzechotki się mnożą); liczą się najwyżej 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu i Grzechotki — zastępuje go.
+Full in	Do pełna w
+{item} speed	Szybkość: {item}
+Burst	Wybuch
+Cloud	Chmura
+Kills in	Zabija w
+Cloud radius	Promień chmury
+Cloud height	Wysokość chmury
+Uses	Użycia
+Step distance	Zasięg kroków
+Step volume	Głośność kroków
+Shot volume	Głośność strzałów
+Others' artefact power	Moc cudzych artefaktów
+Interference reach	Zasięg zakłóceń
+Disabling reach	Zasięg wyłączenia
+Disabling time	Czas wyłączenia
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Cewka: noszona osłabia artefakty innych graczy w pobliżu; jej aktywacja wyłącza wszystkie artefakty w zasięgu, także noszącego, do końca jej działania.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pełnej mocy na sekundę, od zera do pełna w {time}.
+Back to full ({item})	Do pełna ({item})
+every {time}	co {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Myjka: rzucona wybucha na pierwszym graczu, którego dotknie; nowa runda usuwa jej chmurę.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Onyksy aktywowane razem: jedno zmniejszenie, o 1 s dłużej za każdą dodatkową kopię.
 Power per activation	Siła po aktywacjach
 Activations	Aktywacje
@@ -1204,10 +1224,7 @@ No slow	Bez spowolnienia
 Slow, %	Spowolnienie, %
 Forward, cm	Do przodu, cm
 Strafe, cm	W bok, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez modyfikacji → {roll}; cel biegnie {run} do przodu, {strafe} w bok; pocisk co {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Jedno trafienie osiąga maksimum: modyfikacja nic tej broni nie daje
 Never at the cap at its rate of fire	Przy jej szybkostrzelności nigdy na maksimum
-Hits to the cap: {without}, with {roll}: {with}	Trafień do maksimum: {without}, z {roll}: {with}
 One hit reaches the cap	Jedno trafienie osiąga maksimum
 Hits to the cap: {n}	Trafień do maksimum: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cel biegnie {run} do przodu, {strafe} w bok; pocisk co {gap} ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Kwas
 Armour on {part}	Pancerz: {part}
 Blunt	Uderzenie
 Burner	Palnik
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy)), w każdą część, którą trafia
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy) w zakresie 0..1), w każdą część, którą trafia
 Dead in {time}	Śmierć po {time}
 Electra	Elektra
 Empty in	Pusta po
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Regeneruje się do {limit}
 {name} (skill): up to {limit}	{name} (umiejętność): do {limit}
 no sprint, no jump for {time}	bez sprintu i skoku przez {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Ciche kroki i {rattle} przy sobie ({quiet} za każdy egzemplarz) sumują się: twoje kroki słychać na (1 − suma) zwykłej odległości; {rattle} po aktywacji wycisza twoje kroki i strzały
+Quiet steps: your steps are heard (1 − their sum) as far	Ciche kroki: twoje kroki słychać na (1 − ich suma) zwykłej odległości
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: gra przestaje odtwarzać dźwięk słabszy niż {share} pełnej siły; tam, gdzie krzywa przecina tę linię, tak daleko go słychać
+Quiet steps {parts} = {sum}	Ciche kroki {parts} = {sum}
+Heard up to {reach} (normal {normal})	Słychać do {reach} (zwykle {normal})
+Not heard	Niesłyszalne
+Shot	Strzał
+Sound	Dźwięk
+Shot clearly heard up to ({level})	Strzał wyraźnie słychać do ({level})
+Shot heard at all up to ({level})	Strzał w ogóle słychać do ({level})
+dB	dB	unit
+{own}, with a muzzle device {bare}	{own}, z nasadką lufy {bare}
+{name} (artefact)	{name} (artefakt)

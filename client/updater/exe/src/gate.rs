@@ -30,6 +30,7 @@ use updater_logic::sha256::to_hex;
 use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 
+use crate::bot_data::BotData;
 use crate::http::{self, HttpError};
 use crate::install::Layout;
 use crate::log::log;
@@ -177,9 +178,14 @@ pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen,
     }
     let mut missed = 0;
     let mut down = false;
+    // The bots' data of offline mode is downloaded in the pauses, never
+    // while PLAY is off for a server that does not answer.
+    let mut bot_data = BotData::new(layout);
     // Shares from the start, and again at each ask should it have stopped.
     share(session, layout);
-    while session.pipe.is_some() && session.pause(WATCH_MS) {
+    while session.pipe.is_some()
+        && if down { session.pause(WATCH_MS) } else { bot_data.work(session, server, site, WATCH_MS) }
+    {
         share(session, layout);
         let result = http::get(site, server, "/api/client-files", 4096, &mut |_, _| {
             session.pump()

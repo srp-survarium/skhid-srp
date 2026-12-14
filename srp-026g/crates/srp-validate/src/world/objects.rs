@@ -99,9 +99,14 @@
 //!                        three kits with a player object
 //!   when that kit has a player: u8 m_slot_id, its inventory slot, an
 //!                        artefact slot 13..18 ([`ArtefactSlot`])
-//!   u8   wear << 3 | m_state for 0..31 uses, else FF, u16 use count, u8 m_state
+//!   u8   wear << 3 | m_state for 0..31 uses and a state below 8, else FF,
+//!                        u16 use count, u8 m_state
 //!                        0 free, 1 spawning in a container, 2 ready in
-//!                        it, 3 taken, 4 active, 5 disabled, 6 dropped (Sponge 6 armed, 7 exploded)
+//!                        it, 3 taken, 4 active, 5 disabled, 6 dropped
+//!                        (patch 78's ground copy, every kind), a Sponge's
+//!                        own 7 armed and 8 exploded (exe patch 59: the two
+//!                        past the others', as retail 0.69d0's 7 and 8 past
+//!                        its 0..6)
 //!   1, 2: u8 m_container_id; 1: u32 m_time_left_to_spawn
 //!   else: u32 m_time_left_to_cool
 //!   4: u32 reached       client patch 109's, written at 0x313735 and read
@@ -116,12 +121,15 @@
 //!     7 onyx (0x312A80 / 0x312AF0): u32 m_time_left_to_deactivate,
 //!       f32 m_damage_to_absorb
 //!     8 rattle: u32 m_time_left_to_deactivate
+//!     13 coil (exe patch 59, the Rattle's object and slots): u32
+//!       m_time_left_to_deactivate; its `reached` the places whose
+//!       artefacts it disabled (docs/notes/coil.md)
 //!   12 the Sponge (exe patch 59, `sp_serialize` / `sp_deserialize` after
 //!   artefact_base's; never 4: its enable_active is none): in every state
 //!   its own fields, as `sponge::record` reads them (m_explode_time_ms,
 //!   m_is_pin_pulled, thrown() and in the air its motion, m_contact,
 //!   m_zone_owner, m_throw_state_holds); exploded with its cloud on, then
-//!   the zone's damage_zone_core and f32 x16, the explosion's transform
+//!   the zone's damage_zone_core and f32 x16, the cloud's transform
 //! ```
 //!
 //! The artefact states (PROVEN where they are set): on_removed 0x313490
@@ -331,6 +339,8 @@ pub enum Artefact {
     Onyx,
     /// 8 (patch 59, Rattle).
     Rattle,
+    /// 13 (exe patch 59's Coil, items_dict 760): the Rattle's object and record.
+    Coil,
     /// 12 (exe patch 59's Sponge, items_dict 758): saves its own fields in
     /// every state, and has the states 6 and 7 ([`ArtefactState`]).
     Sponge,
@@ -338,11 +348,22 @@ pub enum Artefact {
 
 impl Artefact {
     /// What an untouched artefact of it (free, never activated) saves after
-    /// artefact_base's record: the Sponge's fields unarmed.
-    pub fn untouched_own(self) -> &'static [u8] {
+    /// artefact_base's record: the Sponge's fields unarmed (`sponge::record`'s
+    /// writer of a held one).
+    pub fn untouched_own(self, out: &mut impl Extend<u8>) {
         match self {
-            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle => &[],
-            Artefact::Sponge => &SPONGE_UNARMED,
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle | Artefact::Coil => {}
+            Artefact::Sponge => sponge::record::write_bytes(&sponge::record::Saved::Held { base: 0 }, out),
+        }
+    }
+
+    /// Keeper's own kinds (artefact-skills.md "Keeper of the Artifacts"):
+    /// never in a map container (states 1 and 2), srp refuses an anomaly
+    /// that could spawn one.
+    pub fn keeper_only(self) -> bool {
+        match self {
+            Artefact::Sponge | Artefact::Rattle | Artefact::Coil => true,
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx => false,
         }
     }
 
@@ -354,6 +375,7 @@ impl Artefact {
             Artefact::Spring => Some(Activated::Spring),
             Artefact::Onyx => Some(Activated::Onyx),
             Artefact::Rattle => Some(Activated::Rattle),
+            Artefact::Coil => Some(Activated::Coil),
             Artefact::Sponge => None,
         }
     }
@@ -363,14 +385,11 @@ impl Artefact {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Activated {
     Rattle,
+    Coil,
     Lifebone,
     Spring,
     Onyx,
 }
-
-/// A Sponge's own fields unarmed (`sponge::record::write` of
-/// `Saved::Held`): no fuse, no pin, not thrown, no contact, nobody, no hold.
-const SPONGE_UNARMED: [u8; 9] = [0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0xFF, 0];
 
 /// An anomaly's state: its zone groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1168,6 +1187,7 @@ impl Owner {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveCore {
     Rattle { time_left_to_deactivate: u32 },
+    Coil { time_left_to_deactivate: u32 },
     Lifebone {
         time_left_to_deactivate: u32,
     },
@@ -1185,6 +1205,7 @@ impl ActiveCore {
         let time_left_to_deactivate = reader.u32()?;
         Ok(match core {
             Activated::Rattle => ActiveCore::Rattle { time_left_to_deactivate },
+            Activated::Coil => ActiveCore::Coil { time_left_to_deactivate },
             Activated::Lifebone => ActiveCore::Lifebone {
                 time_left_to_deactivate,
             },
@@ -1202,6 +1223,7 @@ impl ActiveCore {
     pub fn time_left_to_deactivate(&self) -> u32 {
         match *self {
             ActiveCore::Rattle { time_left_to_deactivate }
+            | ActiveCore::Coil { time_left_to_deactivate }
             | ActiveCore::Lifebone {
                 time_left_to_deactivate,
             }
@@ -1240,15 +1262,15 @@ pub enum ArtefactState {
     },
     /// 5: its holder's player down (LIKELY, the module doc).
     Disabled { time_left_to_cool: u32 },
-    /// 6: patch 78's ground copy. A missing release is saved as twenty FF bytes.
+    /// 6: patch 78's ground copy, of every kind (a Sponge's unarmed). A missing release is saved
+    /// as twenty FF bytes.
     Dropped { time_left_to_cool: u32, release: Option<artefact_carry::ground::Drop> },
-    /// 6, a Sponge's only (exe patch 59): armed, its pin pulled. Patch 78's
-    /// carry record (no release) was read with it.
+    /// 7, a Sponge's only (exe patch 59): armed, its pin pulled.
     Armed {
         time_left_to_cool: u32,
         sponge: SpongeArmed,
     },
-    /// 7, a Sponge's only: exploded.
+    /// 8, a Sponge's only: exploded.
     Exploded {
         time_left_to_cool: u32,
         sponge: SpongeExploded,
@@ -1266,7 +1288,7 @@ pub enum SpongeArmed {
 /// An exploded Sponge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpongeExploded {
-    /// Its damage zone on: the zone's record and the explosion's transform
+    /// Its damage zone on: the zone's record and the cloud's transform
     /// follow its fields.
     Cloud {
         cloud: sponge::machine::Cloud,
@@ -1293,40 +1315,22 @@ enum StateByte {
 }
 
 impl StateByte {
-    /// The state `byte` names for an artefact of `kind`: 6 means armed for a Sponge
-    /// and dropped for other kinds. Only a Sponge has state 7.
+    /// The state `byte` names for an artefact of `kind`: 7 and 8 are a Sponge's only, 6 is the
+    /// ground copy of every kind.
     fn of(byte: u8, kind: Artefact) -> Option<Self> {
         let sponge = kind == Artefact::Sponge;
         Some(match byte {
             0 => StateByte::Free,
-            1 if !matches!(kind, Artefact::Sponge | Artefact::Rattle) => StateByte::Spawning,
-            2 if !matches!(kind, Artefact::Sponge | Artefact::Rattle) => StateByte::Ready,
+            1 if !kind.keeper_only() => StateByte::Spawning,
+            2 if !kind.keeper_only() => StateByte::Ready,
             3 => StateByte::Taken,
             4 => StateByte::Active(kind.activated()?),
             5 => StateByte::Disabled,
+            artefact_carry::ground::STATE => StateByte::Dropped,
             sponge::record::STATE_ARMED if sponge => StateByte::Armed,
             sponge::record::STATE_EXPLODED if sponge => StateByte::Exploded,
-            6 => StateByte::Dropped,
             _ => return None,
         })
-    }
-}
-
-/// Patch 78's carry record of an artefact in state 6 (`carry.ground_save`,
-/// `Drop::snapshot`, 20 bytes): a Sponge's has no release, all 0xFF
-/// (`NO_RELEASE`; its load restores none of it, `Drop::restore`).
-const CARRY_NO_RELEASE: [u8; 20] = [0xFF; 20];
-
-fn carry_no_release(reader: &mut Reader) -> Result<(), ObjectFault> {
-    let at = reader.at();
-    let record = reader.take(CARRY_NO_RELEASE.len())?;
-    match record.iter().zip(at..).find(|&(&value, _)| value != 0xFF) {
-        None => Ok(()),
-        Some((&value, at)) => Err(ObjectFault::Value {
-            at,
-            field: "carry release",
-            value: value.into(),
-        }),
     }
 }
 
@@ -1364,7 +1368,7 @@ fn sponge_own(reader: &mut Reader, base: u8) -> Result<sponge::record::Saved, Ob
     Ok(saved)
 }
 
-/// The explosion's transform after a cloud's zone record.
+/// The cloud's transform after a cloud's zone record.
 fn cloud_transform(reader: &mut Reader) -> Result<[f32; 16], ObjectFault> {
     let at = reader.at();
     let (transform, len) = sponge::record::parse_cloud_transform(reader.rest())
@@ -1492,9 +1496,7 @@ impl ArtefactBase {
                     (state, last)
                 }
                 StateByte::Armed => {
-                    let time_left_to_cool = reader.u32()?;
-                    carry_no_release(reader)?;
-                    let last = reader.u32()?;
+                    let (time_left_to_cool, last) = cooling(reader)?;
                     use sponge::record::Saved;
                     let sponge = match sponge_own(reader, raw_state)? {
                         Saved::InHand(armed) => SpongeArmed::InHand(armed),
@@ -2068,6 +2070,7 @@ mod tests {
             artefact_hunt: None,
             catch_the_battery: None,
             weapon_lab: crate::world::WeaponLab::Off,
+            clips: None,
         }
     }
 
@@ -2708,36 +2711,62 @@ mod tests {
 
     /// The Sponge's own fields as the patch writes them.
     fn own(saved: &sponge::record::Saved) -> Vec<u8> {
-        use sponge::record::Field;
         let mut out = Vec::new();
-        sponge::record::write(saved, |field| match field {
-            Field::U32 { value, .. } => out.extend(value.to_le_bytes()),
-            Field::U8 { value, .. } => out.push(value),
-            Field::Matrix { value, .. } => value.iter().for_each(|v| out.extend(v.to_le_bytes())),
-            Field::Float3 { value, .. } => value.iter().for_each(|v| out.extend(v.to_le_bytes())),
-        });
+        sponge::record::write_bytes(saved, &mut out);
         out
     }
 
     const CLOUD_ZONE: [u8; 5] = [1, 2, 3, 4, 0xFF];
 
-    /// The section with the Sponge `saved`, its base `m_state` `base`, held
-    /// by place 1's kit 0 in slot 13.
+    /// The ground state (patch 78), the armed and exploded ones (exe patch 59).
+    const GROUND: u8 = artefact_carry::ground::STATE;
+    const ARMED: u8 = sponge::record::STATE_ARMED;
+    const EXPLODED: u8 = sponge::record::STATE_EXPLODED;
+
+    /// Whether a Sponge in `base` is in a kit: taken, disabled, armed (its throw state holds it
+    /// in its slot) or exploded; free, in a container and on the ground it is in none.
+    fn owned(base: u8) -> bool {
+        !matches!(base, 0..=2 | GROUND)
+    }
+
+    /// Where the Sponge's state byte is, after its amount and owner.
+    fn state_at(base: u8) -> usize {
+        before_sponge().len() + if owned(base) { 5 } else { 3 }
+    }
+
+    /// Where the Sponge's own fields start: after its state (a state past the three bits in the
+    /// extended form), its cooldown, a ground copy's release and the activation time.
+    fn own_at(base: u8) -> usize {
+        let state = if base < 8 { 1 } else { 4 };
+        state_at(base) + state + 4 + if base == GROUND { 20 } else { 0 } + 4
+    }
+
+    /// The section with the Sponge `saved`, its base `m_state` `base`: in place 1's kit 0, slot 13,
+    /// while owned; on the ground with `release`'s 20 bytes.
     fn with_sponge(saved: &sponge::record::Saved, base: u8) -> Vec<u8> {
+        with_sponge_released(saved, base, [0xFF; 20])
+    }
+
+    fn with_sponge_released(saved: &sponge::record::Saved, base: u8, release: [u8; 20]) -> Vec<u8> {
         use sponge::record::Saved;
         let mut bytes = before_sponge();
-        if base <= 2 {
-            bytes.extend([1, 0, 0xff, base]);
+        if owned(base) {
+            bytes.extend([1, 0, 1, 0, 13]);
         } else {
-            bytes.extend([1, 0, 1, 0, 13, base]);
+            bytes.extend([1, 0, 0xff]);
+        }
+        if base < 8 {
+            bytes.push(base);
+        } else {
+            bytes.extend([0xFF, 0, 0, base]);
         }
         match base {
             1 => bytes.extend([0, 0, 0, 0, 0]),
             2 => bytes.push(0),
             _ => bytes.extend(9u32.to_le_bytes()),
         }
-        if base == 6 {
-            bytes.extend([0xFF; 20]);
+        if base == GROUND {
+            bytes.extend(release);
         }
         bytes.extend(5u32.to_le_bytes());
         bytes.extend(own(saved));
@@ -2783,24 +2812,16 @@ mod tests {
     }
 
     #[test]
-    fn a_sponges_unarmed_record_is_the_patchs() {
-        use sponge::record::Saved;
-        assert_eq!(own(&Saved::Held { base: 0 }), SPONGE_UNARMED);
-        assert_eq!(Artefact::Sponge.untouched_own(), SPONGE_UNARMED);
-        assert_eq!(Artefact::Onyx.untouched_own(), [0u8; 0]);
-    }
-
-    #[test]
     fn a_sponge_reads_in_every_state_the_game_writes() {
         use sponge::machine::Contact;
         use sponge::record::Saved;
         // These kinds never spawn in a map container.
-        for kind in [Artefact::Sponge, Artefact::Rattle] {
+        for kind in [Artefact::Sponge, Artefact::Rattle, Artefact::Coil] {
             for state in [1, 2] {
                 assert!(StateByte::of(state, kind).is_none());
             }
         }
-        for base in [0, 3, 5] {
+        for base in [0, 3, 5, GROUND] {
             let bytes = with_sponge(&Saved::Held { base }, base);
             assert_eq!(reason(&SPONGE_LIST, &bytes), None, "{base}");
             let artefact = sponge_state(&bytes);
@@ -2810,9 +2831,17 @@ mod tests {
             ));
             assert_eq!(artefact.last_activation_time_ms(), 5);
         }
-        // Armed in the hand: patch 78's 20 bytes before the activation time.
+        // On the ground with its release, as every kind.
+        let drop = artefact_carry::ground::Drop::new([1.0, 2.0, 3.0], 0.5, artefact_carry::carry::Time(7)).unwrap();
+        let bytes = with_sponge_released(&Saved::Held { base: GROUND }, GROUND, drop.snapshot());
+        assert_eq!(
+            sponge_state(&bytes).state(),
+            ArtefactState::Dropped { time_left_to_cool: 9, release: Some(drop) }
+        );
+        assert_eq!(sponge_state(&bytes).owner(), None);
+        // Armed in the hand.
         let hand = armed(Contact::Waiting);
-        let bytes = with_sponge(&Saved::InHand(hand), 6);
+        let bytes = with_sponge(&Saved::InHand(hand), ARMED);
         let artefact = sponge_state(&bytes);
         assert_eq!(
             artefact.state(),
@@ -2824,7 +2853,7 @@ mod tests {
         assert_eq!(artefact.last_activation_time_ms(), 5);
         // In the air, with each first contact.
         for contact in [Contact::Waiting, Contact::Seen] {
-            let bytes = with_sponge(&Saved::InAir(armed(contact), motion()), 6);
+            let bytes = with_sponge(&Saved::InAir(armed(contact), motion()), ARMED);
             assert_eq!(
                 sponge_state(&bytes).state(),
                 ArtefactState::Armed {
@@ -2833,8 +2862,8 @@ mod tests {
                 }
             );
         }
-        // Its cloud on: the zone's record and the explosion's transform.
-        let bytes = with_sponge(&Saved::Cloud(cloud()), 7);
+        // Its cloud on: the zone's record and the cloud's transform.
+        let bytes = with_sponge(&Saved::Cloud(cloud()), EXPLODED);
         let ArtefactState::Exploded {
             time_left_to_cool: 9,
             sponge: SpongeExploded::Cloud {
@@ -2850,7 +2879,7 @@ mod tests {
         assert_eq!((zone.last_hit_time_ms(), zone.hitting()), (0x0403_0201, true));
         assert_eq!(transform[15], 15.0);
         // Spent.
-        let bytes = with_sponge(&Saved::Spent, 7);
+        let bytes = with_sponge(&Saved::Spent, EXPLODED);
         assert_eq!(
             sponge_state(&bytes).state(),
             ArtefactState::Exploded {
@@ -2865,44 +2894,38 @@ mod tests {
         use sponge::machine::Contact;
         use sponge::record::Saved;
         let sponge_at = before_sponge().len();
-        let state_at = sponge_at + 5;
-        // Never active. State 6 is a ground drop for other kinds.
+        // Never active.
         let mut active = with_sponge(&Saved::Held { base: 3 }, 3);
-        active[state_at] = 4;
+        active[state_at(3)] = 4;
         assert_eq!(field(&SPONGE_LIST, &active), Some("artefact m_state"));
+        // The ground state is every kind's; 7 and 8 a Sponge's only.
         let mut onyx = before_sponge();
         onyx.truncate(onyx.len() - 12);
-        onyx.extend([1, 0, 0xFF, 6, 0, 0, 0, 0]);
+        onyx.extend([1, 0, 0xFF, GROUND, 0, 0, 0, 0]);
         onyx.extend([0xFF; 20]);
         onyx.extend([0; 4]);
         onyx.extend(with_sponge(&Saved::Held { base: 0 }, 0).split_off(sponge_at));
         assert_eq!(reason(&SPONGE_LIST, &onyx), None);
-        onyx[before_sponge().len() - 12 + 3] = 7;
+        onyx[before_sponge().len() - 12 + 3] = ARMED;
         assert_eq!(field(&SPONGE_LIST, &onyx), Some("artefact m_state"));
-        // An armed Sponge's carry record names no release.
-        let mut carry = with_sponge(&Saved::InHand(armed(Contact::Waiting)), 6);
-        carry[state_at + 1 + 4 + 7] = 0;
-        assert!(matches!(
-            reason(&SPONGE_LIST, &carry),
-            Some(Reason::ObjectsField {
-                fault: ObjectFault::Value {
-                    field: "carry release",
-                    value: 0,
-                    at,
-                },
-                ..
-            }) if at == 0x100 + state_at + 1 + 4 + 7
-        ));
+        // An exploded Sponge's 8 is past the three bits: only in the extended form.
+        let mut inline = with_sponge(&Saved::Spent, EXPLODED);
+        let at = state_at(EXPLODED);
+        inline.splice(at..at + 4, [EXPLODED]);
+        assert!(reason(&SPONGE_LIST, &inline).is_some());
+        // On the ground a Sponge is unarmed: its pin is in.
+        let ground = with_sponge(&Saved::InHand(armed(Contact::Waiting)), GROUND);
+        assert_eq!(field(&SPONGE_LIST, &ground), Some("m_is_pin_pulled"));
         // Its own fields, at their place in the message: a fuse while
         // unarmed, a pin not pulled while armed, a thrower past the 20, a
         // hold neither 0 nor 1.
-        let own_at = |base: u8| state_at + 9 - usize::from(base == 0) * 2 + if base == 6 { 20 } else { 0 };
         for (base, saved, offset, value, name) in [
             (0, Saved::Held { base: 0 }, 0, 0, "m_explode_time_ms"),
-            (6, Saved::InHand(armed(Contact::Waiting)), 4, 0, "m_is_pin_pulled"),
-            (6, Saved::InHand(armed(Contact::Waiting)), 7, 20, "m_zone_owner"),
-            (7, Saved::Cloud(cloud()), 8, 2, "m_throw_state_holds"),
-            (7, Saved::Spent, 8, 0, "m_throw_state_holds"),
+            (GROUND, Saved::Held { base: GROUND }, 0, 0, "m_explode_time_ms"),
+            (ARMED, Saved::InHand(armed(Contact::Waiting)), 4, 0, "m_is_pin_pulled"),
+            (ARMED, Saved::InHand(armed(Contact::Waiting)), 7, 20, "m_zone_owner"),
+            (EXPLODED, Saved::Cloud(cloud()), 8, 2, "m_throw_state_holds"),
+            (EXPLODED, Saved::Spent, 8, 0, "m_throw_state_holds"),
         ] {
             let mut bytes = with_sponge(&saved, base);
             let at = own_at(base) + offset;
@@ -2921,15 +2944,15 @@ mod tests {
         }
         // A thrown Sponge's motion and a cloud's transform are numbers; the
         // zone's m_hitting a bool.
-        let mut air = with_sponge(&Saved::InAir(armed(Contact::Seen), motion()), 6);
-        let motion_at = own_at(6) + 6;
+        let mut air = with_sponge(&Saved::InAir(armed(Contact::Seen), motion()), ARMED);
+        let motion_at = own_at(ARMED) + 6;
         air[motion_at..motion_at + 4].copy_from_slice(&f32::NAN.to_le_bytes());
         assert_eq!(field(&SPONGE_LIST, &air), Some("m_transform"));
-        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), 7);
-        let zone_at = own_at(7) + 9;
+        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), EXPLODED);
+        let zone_at = own_at(EXPLODED) + 9;
         cloud_bytes[zone_at + 4] = 1;
         assert_eq!(field(&SPONGE_LIST, &cloud_bytes), Some("m_hitting"));
-        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), 7);
+        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), EXPLODED);
         let end = cloud_bytes.len();
         cloud_bytes[end - 4..].copy_from_slice(&f32::INFINITY.to_le_bytes());
         assert_eq!(
@@ -2937,8 +2960,7 @@ mod tests {
             Some("m_damage_zone->get_collision_geometry(0)->transform()")
         );
         // Cut short anywhere: the section does not read to its end.
-        for saved in [Saved::Held { base: 0 }, Saved::Spent] {
-            let base = if saved == Saved::Spent { 7 } else { 0 };
+        for (saved, base) in [(Saved::Held { base: 0 }, 0), (Saved::Held { base: GROUND }, GROUND), (Saved::Spent, EXPLODED)] {
             let mut bytes = with_sponge(&saved, base);
             bytes.pop();
             assert!(matches!(
@@ -2946,7 +2968,7 @@ mod tests {
                 Some(Reason::ObjectsUnread { .. })
             ));
         }
-        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), 7);
+        let mut cloud_bytes = with_sponge(&Saved::Cloud(cloud()), EXPLODED);
         cloud_bytes.truncate(cloud_bytes.len() - 64);
         assert!(matches!(
             reason(&SPONGE_LIST, &cloud_bytes),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Sponge from its cook to a contact burst, cloud and world reload in Unicorn.
 
-Pass the stock executable and --pack <sponge-6>. The linked client runs against
+Pass the stock executable and --pack <sponge-12>. The linked client runs against
 fixture inventories, players, physics callbacks and damage zones.
 """
 import argparse
@@ -62,8 +62,8 @@ def pull_pin(r, sponge, time):
     r.emu.mem_write(state + 0x180, b"\xFF")
     r.word(sub + 0x138, state)
     return r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: sub, UC_X86_REG_EAX: time, UC_X86_REG_EDI: 0})
-# the content pack (release/content.tsv sponge@6), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-6")
+# the content pack (release/content.tsv sponge@12), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-12")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
@@ -73,6 +73,8 @@ S_LOADING, S_PASSIVE, S_DURATION, S_POWER, S_SPLASH, S_NODE, S_LINKED = \
 S_STATE, S_BODY, S_TRANSFORM, S_ZONE, S_SIZE = 0x41C, 0x438, 0x440, 0x480, 0x6C8
 S_CONTACT_FN = 0x6A8
 SP_HELD, SP_IN_HAND, SP_IN_AIR, SP_CLOUD, SP_SPENT = range(5)
+# the Sponge's game states (artefact_base +280h): armed and exploded, past patch 78's ground copy (6)
+ARMED, EXPLODED = 7, 8
 FIRST_WAITING, FIRST_SEEN = range(2)
 CONTACT_ARMED, CONTACT_HIT = 1, 2                      # the stream's m_contact bits (waiting 1, seen 3, spent 0)
 CONTACT_VTABLE = 0xA13FAC                              # grenade_core's contact boost::function (invoker 0x202300)
@@ -131,10 +133,11 @@ FIRE = 6                                               # retail's "fire" (0x9257
 
 
 def sponge_options():
-    """The Sponge's artefact_sponge.options as the pack (sponge@6) makes it,
+    """The Sponge's artefact_sponge.options as the pack (sponge@12) makes it,
     but the pack's passive and description (0.28d0's here): 0.28d0's file
-    with contact-only behavior and retail damage in 0.26g's keys
-    (bcw: tuples are float vectors); --options compares it with the pack's."""
+    with contact-only behavior and retail damage in 0.26g's keys, its cloud on
+    every part's pool past any isolation (bcw: tuples are float vectors);
+    --options compares it with the pack's."""
     curve = lambda k0, k1: {"key1": k1, "key0": k0}
     key = lambda lt, rt, pos: {"key_type": 3, "left_tangent": lt, "right_tangent": rt, "position": pos, "delta": 0}
     zero = (0.0, 0.0, 0.0)
@@ -150,15 +153,16 @@ def sponge_options():
             "active": {
                 "damage_zone": {
                     "activated_sound_resource_id": 258, "damage_type": "fire",
-                    "lib_guid": "4587e8ff-b988-4320-a34a-118731e8e87b", "rotation": zero, "max_armor_piercing": 0,
+                    "lib_guid": "4587e8ff-b988-4320-a34a-118731e8e87b", "rotation": zero, "max_armor_piercing": 10,
                     "effect_zones": [{"rotation": zero, "position": zero}],
                     "position": (-53.3129997253418, 0.6710000038146973, 100.65799713134766),
-                    "max_hit": 0.20000000298023224, "interval_in_msec": 1000, "name": "damage_zone",
+                    "max_hit": 0.1599999964237213, "interval_in_msec": 1000, "name": "damage_zone",
                     "idle_particle": "fx/artifacts/mochalka_explosion",
                     "speed_curve": curve(key((-1.0, 0.0), (3.3329999446868896, 1.0), (0.0, 1.0)),
                                          key((6.666999816894531, 1.0), (11.0, 0.0), (10.0, 1.0))),
                     "continuous_hit": True, "lib_name": "damage_zone", "tool_name": "misc", "type": "object",
-                    "sound_zones": [{"position": zero}], "is_temporary": False, "hit_parts_filter": ["body"],
+                    "sound_zones": [{"position": zero}], "is_temporary": False,
+                    "hit_parts_filter": ["body", "head", "left_hand", "right_hand", "left_leg", "right_leg"],
                     "pivot": zero,
                     "collision_geometries": [{
                         "collision_filter_group": 1, "filter_mask": 32, "rotation": zero, "filter_group": 1,
@@ -265,13 +269,20 @@ class Run:
 
     def stub(self, handler, cleanup=0, at=None, name=None):
         """`handler(run)` answers a call to `at` (a fresh address when none):
-        it returns eax (None: 0) and the stub pops `cleanup`."""
+        it returns eax (None: 0) and the stub pops `cleanup`. A stub at an
+        address another answers replaces it: one hook an address, so a call
+        returns once (two hooks both returned, the second to what the caller
+        had pushed under its arguments)."""
         if at is None:
             at = self.next_stub
             self.next_stub += 0x10
+        hooked = at in self.stubs
         self.stubs[at] = (handler, cleanup, name)
+        if hooked:
+            return at
 
         def hook(emu, address, size, user):
+            handler, cleanup, name = self.stubs[at]
             value = handler(self)
             self.calls.append((name or hex(at), address))
             if value is not False:
@@ -400,6 +411,10 @@ class Game:
                                        (0x758B0, physics_slots[11]), (0x75A60, physics_slots[14]),
                                        (0x78310, physics_slots[28]), (0x783A0, physics_slots[29])):
             r.stub(handler, cleanup, at=va)
+        # bullet_physics_world::ray_test (0x75E20, `ret 20h`): the cloud's ray to the floor; a floor at
+        # `floor` under every point above it for the walker collision's filter (24h/2), else no hit
+        self.floor, self.rays = None, []
+        r.stub(self.ray_test, 0x20, at=0x75E20, name="ray_test")
         r.word(CORE + 0x18FA4, self.physics)
         r.word(CORE + 0x18FBC, 50)
         # the hit manager: its collision world (the splash's queries)
@@ -471,11 +486,23 @@ class Game:
         r.word(world + 0x5360, holder)
         r.word(holder + 0x200064, renderer)
         self.renderer = renderer
-        for at, name in ((0x21CD0, "add_model"), (0x22280, "update_model")):
-            r.stub(lambda r, name=name: self.log.append((name, r.emu.reg_read(UC_X86_REG_EAX), r.arg(0), r.arg(1),
-                                                         r.readf(r.arg(2) + 0x30, 3))), 0x10, at=at)
-        r.stub(lambda r: self.log.append(("remove_model", r.emu.reg_read(UC_X86_REG_EAX), r.arg(0), r.arg(1))), 8,
-               at=0x21F40)
+        def shown(r, bit):
+            # the render instance's own bit (+10Dh), which the renderer's add and remove set
+            instance = r.read(r.emu.reg_read(UC_X86_REG_EAX))
+            if instance:
+                r.emu.mem_write(instance + 0x10D, bytes([bit]))
+
+        def placed(r, name, bit):
+            self.log.append((name, r.emu.reg_read(UC_X86_REG_EAX), r.arg(0), r.arg(1), r.readf(r.arg(2) + 0x30, 3)))
+            if bit is not None:
+                shown(r, bit)
+
+        def removed(r):
+            self.log.append(("remove_model", r.emu.reg_read(UC_X86_REG_EAX), r.arg(0), r.arg(1)))
+            shown(r, 0)
+        for at, name, bit in ((0x21CD0, "add_model", 1), (0x22280, "update_model", None)):
+            r.stub(lambda r, name=name, bit=bit: placed(r, name, bit), 0x10, at=at)
+        r.stub(removed, 8, at=0x21F40)
         return scene
 
     # physics stubs
@@ -503,6 +530,16 @@ class Game:
         body, out = r.emu.reg_read(UC_X86_REG_ECX), r.arg(0)
         r.emu.mem_write(out, r.bytes(body + 0x100, 0x40))
         return out
+
+    def ray_test(self, r):
+        world, result = r.emu.reg_read(UC_X86_REG_ECX), r.arg(0)
+        origin, direction = r.readf(r.arg(1), 3), r.readf(r.arg(2), 3)
+        length, group, mask = struct.unpack("<f", struct.pack("<I", r.arg(3)))[0], r.arg(4), r.arg(5)
+        self.rays.append((world, origin, direction, length, group, mask))
+        if (world, direction, group, mask) == (self.physics, [0.0, -1.0, 0.0], 0x24, 2) and self.floor is not None \
+                and origin[1] - length <= self.floor <= origin[1]:
+            r.floats(result, [origin[0], self.floor, origin[2]])
+            r.word(result + 0x1C, self.physics)                       # an object met
 
     def ray_query(self, r):
         return 0                                                       # nothing between: the result empty
@@ -557,7 +594,7 @@ def main():
     parser.add_argument("original")
     parser.add_argument("--options", help="the pack's gameplay/items/artefacts/artefact_sponge.options")
     parser.add_argument("--pack", default=os.environ.get("SRP_SPONGE_PACK", PACK),
-                        help="the content pack's folder (sponge@6: private/content-packs/sponge-6)")
+                        help="the content pack's folder (sponge@12: private/content-packs/sponge-12)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -572,11 +609,11 @@ def main():
     if args.options:
         shipped = bcw.load(args.options)
         mine = sponge_options()
-        mine["data"]["passive"] = dict(mine["data"]["passive"], regen_add=1000, timeout_mul=0)
+        mine["data"]["passive"] = dict(mine["data"]["passive"], regen_add=f32(1 / 60), timeout_mul=0)
         mine["ui_desc"]["text_descriptions"] = dict(mine["ui_desc"]["text_descriptions"],
                                                     description="st_artefact_sponge_description")
         check("the config written here is the pack's artefact_sponge.options, value for value, but the pack's "
-              "passive (regen_add 1000, timeout_mul 0) and description", shipped == mine)
+              "passive (regen_add 1/60, timeout_mul 0) and description", shipped == mine)
 
     run = Run(pe_sections(built))
     stock = Run(pe_sections(original))
@@ -613,9 +650,10 @@ def main():
           and hit["type"] == FIRE and hit["bodies"] == [18] + [-1] * 7
           and hit["stamina"] == 0.0 and hit["stopping"] == 0.0, str(hit))
     check("not armed (m_explode_time_ms -1), the pin in, no body, identity m_transform, its inflictor "
-          "{FFFFh, the sponge}, its regeneration node Lifebone's (0xA1566C|1, 0x312590, the sponge, the passive)",
+          "{no hit id (FFFFFFFFh, grenade_core's 0x303653), the sponge}, its regeneration node Lifebone's "
+          "(0xA1566C|1, 0x312590, the sponge, the passive)",
           explode_of(r, sponge) == NEVER and pin_of(r, sponge) == 0 and r.read(sponge + S_BODY) == 0
-          and r.readf(sponge + S_TRANSFORM, 16) == IDENTITY and r.read(sponge + S_INFLICTOR + 4, 2) == 0xFFFF
+          and r.readf(sponge + S_TRANSFORM, 16) == IDENTITY and r.read(sponge + S_INFLICTOR + 4) == NEVER
           and r.read(sponge + S_INFLICTOR + 0xC) == sponge and r.read(sponge + S_NODE) == 0xA1566C | 1
           and r.read(sponge + S_NODE + 8) == 0x312590 and r.read(sponge + S_NODE + 0x10) == sponge
           and r.read(sponge + S_NODE + 0x14) == sponge + S_PASSIVE)
@@ -819,14 +857,14 @@ def main():
     r.emu.mem_write(throw_state + 0x180, b"\xFF")
     r.word(substate + 0x138, throw_state)
     eip, moved = r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: substate, UC_X86_REG_EAX: 100050, UC_X86_REG_EDI: 0})
-    check("pull enters state 6 without a deadline", eip == 0x3103E3 and pin_of(r, sponge) == 1
-          and r.read(throw_state + 0x180, 1) == 0 and r.read(sponge + STATE_AT) == 6
+    check("pull enters state 7 without a deadline", eip == 0x3103E3 and pin_of(r, sponge) == 1
+          and r.read(throw_state + 0x180, 1) == 0 and r.read(sponge + STATE_AT) == ARMED
           and explode_of(r, sponge) == NEVER and contact_of(r, sponge) == CONTACT_ARMED)
     eip, _ = r.span(0x33A66D, 0x33A692, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EAX: 0})
     check("is_ready (0x33A66D): no zone on, not done", eip == 0x33A692, f"eip {eip:#x}")
     _, cleanup = r.thiscall(vt(sponge, 11), sponge, 0, 100060)
     check("release clears the selected slot without starting a timer",
-          r.read(game.inventory + 0x17C) == 0x17 and r.read(sponge + STATE_AT) == 6
+          r.read(game.inventory + 0x17C) == 0x17 and r.read(sponge + STATE_AT) == ARMED
           and explode_of(r, sponge) == NEVER)
     pull_pin(r, sponge, 100100)
     r.thiscall(vt(sponge, 11), sponge, 1, 100100)
@@ -897,9 +935,12 @@ def main():
     r.word(sponge + 0xD0, 2)                              # the anomaly's reference and the slot's
     time, flight = 100100, []
     impact = 103050
+    game.floor = 0.25                                    # the walker collision under the throw
     while time < impact:
         time += 50
-        r.floats(body + 0x100, translation(5.2 + (time - 100100) / 1000.0, 1.5, 7.1 + (time - 100100) / 500.0))
+        place = translation(5.2 + (time - 100100) / 1000.0, 1.5, 7.1 + (time - 100100) / 500.0)
+        # tipped over at the contact (a quarter turn about x), as a thrown body turns with the hand bone
+        r.floats(body + 0x100, place if time < impact else [1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, -1.0, 0, 0] + place[12:])
         game.log.clear()
         if time == impact:
             contact(sponge)
@@ -907,7 +948,7 @@ def main():
         flight.append((time, r.readf(sponge + S_TRANSFORM + 0x30, 3), ("pw_update", body + 0x180) in game.log,
                        r.read(sponge + STATE_AT)))
     before_last = flight[-2]
-    check("every flight tick updates the body until contact", all(f[2] for f in flight) and before_last[3] == 6
+    check("every flight tick updates the body until contact", all(f[2] for f in flight) and before_last[3] == ARMED
           and before_last[1] == [f32(5.2 + (impact - 50 - 100100) / 1000.0), 1.5,
                                  f32(7.1 + (impact - 50 - 100100) / 500.0)], str(before_last))
     hit, manager, at, when, instigator = splashes[0] if splashes else ({}, 0, [], 0, 0)
@@ -923,9 +964,16 @@ def main():
           and instigator == game.player + 0x110, str(splashes))
     transform = r.readf(sponge + S_TRANSFORM, 16)
     zone_ticks = [e for e in events if e[0] == "zone_tick"]
+    check("the cloud upright on the floor below the burst: one ray down from 0.1 m above the burst, 200 m, "
+          "the walker collision's filter (24h/2), and m_transform (the zone hits' position, what a world "
+          "keeps) and the inflictor's position its hit, not the tipped burst",
+          game.rays == [(game.physics, [at[0], f32(at[1] + f32(0.1)), at[2]], [0.0, -1.0, 0.0], 200.0, 0x24, 2)]
+          and transform == translation(at[0], 0.25, at[2])
+          and r.readf(sponge + S_INFLICTOR + 0x10, 3) == [at[0], 0.25, at[2]], f"{game.rays} {transform}")
+    game.floor = None
     check("the zone on (0.28's 0x51E520 as 0.26g's anomaly does it: +1A8h the physics world, its geometries' "
           "ghosts in (0x3080B0), timers reset; its vt+1Ch activation is damage_zone's 0x75AF0, `ret 4`, not called), "
-          "its geometry at the sponge's transform, its sound and "
+          "its geometry at the cloud's transform, its sound and "
           "effect zones there, the thrower's place (3) kept for its hits",
           ("activate", zone + 0x108, game.physics) in events and not [e for e in events if e[0] == "zone_on_activate"]
           and r.read(zone + 0x1A8) == game.physics and r.read(zone + 0x1CC) == NEVER
@@ -939,11 +987,11 @@ def main():
           "world", ("pw_contact_remove", body, sponge + S_CONTACT_FN) in game.log and ("pw_remove", body, 1) in game.log
           and game.log.index(("pw_contact_remove", body, sponge + S_CONTACT_FN)) < game.log.index(("pw_remove", body, 1))
           and registered_of(r, sponge) == 0, str(game.log))
-    check("the body out of the physics world, the pin in, the passive out, state 7; still in its slot 13 this "
+    check("the body out of the physics world, the pin in, the passive out, state 8; still in its slot 13 this "
           "tick (a throw state holding it lets it go at its is_ready)",
           ("pw_remove", body, 1) in game.log and physics_of(r, sponge) == 0 and pin_of(r, sponge) == 0
           and r.read(game.inventory + 0x10C + 4 * 13) == sponge and r.read(sponge + SLOT) == 13
-          and r.read(sponge + S_LINKED) == 0 and r.read(infection + 0x2EC) == 0 and r.read(sponge + STATE_AT) == 7)
+          and r.read(sponge + S_LINKED) == 0 and r.read(infection + 0x2EC) == 0 and r.read(sponge + STATE_AT) == EXPLODED)
     check("the same tick the zone ticks (0x319A70: 50, the time, on the tick grid) naming its thrower, the "
           "inflictor and the sponge for the hit hook; nothing named after",
           zone_ticks and zone_ticks[0][1:5] == (zone, 50, impact, 1)
@@ -969,9 +1017,9 @@ def main():
         time += 50
         r.thiscall(vt(sponge, 29), sponge, 50, time)
     ticks = [e for e in events if e[0] == "zone_tick"]
-    check("the zone ticks every tick for fifteen seconds (0.69d0's duration), still state 7 at 14.95 s",
+    check("the zone ticks every tick for fifteen seconds (0.69d0's duration), still state 8 at 14.95 s",
           len(ticks) == 299 and all(e[1:4] == (zone, 50, impact + 50 * (i + 1)) for i, e in enumerate(ticks))
-          and r.read(sponge + STATE_AT) == 7 and not [e for e in events if e[0] == "zone_off"])
+          and r.read(sponge + STATE_AT) == EXPLODED and not [e for e in events if e[0] == "zone_off"])
     time += 50
     r.thiscall(vt(sponge, 29), sponge, 50, time)
     check("at m_explode_time_ms + duration (118050): the zone off (0x319D30(zone, 0)), state 0, not armed",
@@ -1152,6 +1200,8 @@ def main():
             res = r.allocate(0x480)
             r.word(res + 0xD0, 1)
             r.word(place + 0x2E0 * i + 0x12C, res)
+        # the model's render instance (+108h), out of the scene
+        r.word(r.read(place + 0x12C) + 0x108, r.allocate(0x120))
         zone_at = r.read(place + 0x2E0 * 3 + 0x12C)
         r.word(zone_at, zone_vtable)
         r.word(zone_at + 0x130, serial_vtable)
@@ -1224,9 +1274,9 @@ def main():
     pull_pin(r, b_sponge, 200000)
     r.thiscall(vt(b_sponge, 11), b_sponge, 0, 200050)
     blob, names, c, c_zone, c_body, read_ok, same = round_trip(b_sponge, 16, "armed")
-    check("armed in the hand (state 6, the pin out, not thrown, the first contact armed): read back the same, "
+    check("armed in the hand (state 7, the pin out, not thrown, the first contact armed): read back the same, "
           "the same bytes again",
-          read_ok and same and r.read(c + STATE_AT) == 6 and explode_of(r, c) == NEVER
+          read_ok and same and r.read(c + STATE_AT) == ARMED and explode_of(r, c) == NEVER
           and pin_of(r, c) == 1 and physics_of(r, c) == 0
           and contact_of(r, c) == CONTACT_ARMED and registered_of(r, c) == 0, f"{explode_of(r, c)}")
     r.word(throw_state + 0x17C, b_sponge)
@@ -1240,7 +1290,7 @@ def main():
     r.thiscall(vt(b_sponge, 29), b_sponge, 50, 200100)
     blob, names, c, c_zone, c_body, read_ok, same = round_trip(b_sponge, 17, "thrown")
     c_bullet = r.read(c_body + 0x14)
-    check("thrown (state 6 in the air): m_transform, linear_velocity, angular_velocity written; read back the "
+    check("thrown (state 7 in the air): m_transform, linear_velocity, angular_velocity written; read back the "
           "body goes into the physics world at m_transform with both velocities, the same bytes again",
           read_ok and same and names[-9:] == ["m_explode_time_ms", "m_is_pin_pulled", "thrown()", "m_transform",
                                               "linear_velocity", "angular_velocity", "m_contact", "m_zone_owner",
@@ -1266,7 +1316,7 @@ def main():
     r.thiscall(vt(b_sponge, 29), b_sponge, 50, time)
     r.thiscall(vt(b_sponge, 29), b_sponge, 50, time + 50)
     blob, names, c, c_zone, c_body, read_ok, same = round_trip(b_sponge, 18, "zone")
-    check("the zone (state 7): the thrower's place (ours, from the arming), then the zone's serializable (+130h) "
+    check("the zone (state 8): the thrower's place (ours, from the arming), then the zone's serializable (+130h) "
           "and the explosion point (0.28's geometry transform: m_transform, the zone hits' position); read back "
           "the zone is on, read, placed there, m_transform the explosion point, the thrower kept, the same bytes "
           "again",
@@ -1275,7 +1325,7 @@ def main():
           and r.readf(c + S_TRANSFORM + 0x30, 3) == [-1.0, 2.5, 7.0]
           and b"ZONE!" in blob and ("activate", c_zone + 0x108, game.physics) in events
           and ("zone_deserialize", c_zone + 0x130, b"ZONE!") in zone_io and ("zone_after", c_zone + 0x130, CORE) in zone_io
-          and thrower_place_of(r, c) == 3 and r.read(c + STATE_AT) == 7
+          and thrower_place_of(r, c) == 3 and r.read(c + STATE_AT) == EXPLODED
           and r.readf(r.read(c_zone + 0x43C) + 0x30, 3) == [-1.0, 2.5, 7.0], f"{names[-3:]} {zone_io}")
     r.word(c_zone + 0x124, 1)
     events.clear()
@@ -1291,8 +1341,17 @@ def main():
     check("after (state 0): read back the same, the same bytes again; read into one whose zone is on, the zone "
           "goes off (0x319D30(zone, 1))", read_ok and same and r.read(c2 + STATE_AT) == 0
           and ("zone_off", c_zone, 1) in events and r.read(c + STATE_AT) == 0, str(events))
+    # On the ground (patch 78's 6, as a carrier's death leaves any artefact): out of its slot, unarmed.
+    g_sponge = make_sponge(20)[0]
+    r.call(0x2FC680, regs={UC_X86_REG_EAX: 20, UC_X86_REG_ESI: game.inventory})
+    r.word(g_sponge + STATE_AT, 6)
+    blob, names, c3, _, _, read_ok, same = round_trip(g_sponge, 21, "ground")
+    check("on the ground (state 6, patch 78's, as any artefact): its fields unarmed after the base's and its "
+          "ground record; read back the same, held, the same bytes again",
+          read_ok and same and r.read(c3 + STATE_AT) == 6 and tag_of(r, c3) == SP_HELD
+          and blob[-9:] == b"\xff\xff\xff\xff\x00\x00\x00\xff\x00", f"{blob.hex()}")
 
-    # 10. The draw (the drawable's slot 0): state 6 the model at the hand / the body, else the stock draw's.
+    # 10. The draw (the drawable's slot 0): state 7 the model at the hand / the body, else the stock draw's.
     hand_matrix = translation(0.4, 1.7, 0.2)
     r.stub(lambda r: (r.floats(r.arg(0), hand_matrix), r.arg(0))[1], 4, at=0x309F00)
     d_sponge, d_zone, d_body = make_sponge(20)
@@ -1310,11 +1369,11 @@ def main():
     r.thiscall(draw, drawable)
     r.thiscall(draw, drawable)
     models = [e for e in game.log if "model" in e[0]]
-    check("armed in the hand (state 6): the model added at the hand's transform (0x309F00), then updated "
+    check("armed in the hand (state 7): the model added at the hand's transform (0x309F00), then updated "
           "(scene_renderer add_model / update_model, the renderer and the scene's +4)",
           [m[0] for m in models] == ["add_model", "update_model"] and all(
               m[1] == model and m[2] == game.renderer and m[3] == game.scene + 4 and m[4] == [f32(0.4), f32(1.7), f32(0.2)]
-              for m in models) and r.read(drawable + 0x10) == 6, str(models))
+              for m in models) and r.read(drawable + 0x10) == ARMED, str(models))
     r.word(throw_state + 0x17C, d_sponge)
     r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: game.player},
            [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in translation(1.0, 1.0, 1.0)])
@@ -1330,9 +1389,24 @@ def main():
     game.log.clear()
     r.thiscall(draw, drawable)
     models = [e for e in game.log if "model" in e[0]]
-    check("exploded (state 7): the model taken away (remove_model), the stock draw then on (it last drew 7)",
+    check("exploded (state 8): the model taken away (remove_model), the stock draw then on (it last drew 8)",
           [m[0] for m in models] == ["remove_model"] and models[0][1:4] == (model, game.renderer, game.scene + 4)
-          and r.read(drawable + 0x10) == 7, str(models))
+          and r.read(drawable + 0x10) == EXPLODED, str(models))
+    # Up in a palm (patch 78's carry presents the same model: the callback's state 5, its model in the
+    # scene) when the pull comes with no frame drawn since the carry's end.
+    palm = make_sponge(20)[0]
+    palm_drawable = palm + 0x340
+    r.emu.mem_write(r.read(r.read(palm_drawable + 0x14) + 0x108) + 0x10D, b"\x01")
+    r.word(palm_drawable + 0x10, 5)
+    r.thiscall(vt(palm, 11), palm, 1, 310000)
+    pull_pin(r, palm, 310000)
+    r.thiscall(vt(palm, 11), palm, 0, 310000)
+    game.log.clear()
+    r.thiscall(draw, palm_drawable)
+    models = [e for e in game.log if "model" in e[0]]
+    check("armed while its model is up in a palm (patch 78's carry): moved to the hand (update_model), "
+          "not added a second time", [m[0] for m in models] == ["update_model"]
+          and r.read(palm_drawable + 0x10) == ARMED, str(models))
 
     # 11. Death and back: the base tick (states 0..5) takes the passive off and puts state 5; +38h brings it back.
     alive = make_sponge(21)[0]
@@ -1435,16 +1509,16 @@ def main():
     remove_from_slot(13)
     a_bullet = r.read(a_body + 0x14)
     check("taken out of its inventory armed in the hand (0x2FC680): the passive out of the holder's pool (0.28's "
-          "+30h skipped state 6 and left it there); it falls from the hand (into the physics world there, no "
+          "+30h skipped its armed state and left it there); it falls from the hand (into the physics world there, no "
           "speed), still armed (no timer), the thrower kept",
           was_in == 1 and in_pool(a + S_NODE) == 0 and r.read(a + S_LINKED) == 0 and r.read(a + INVENTORY) == 0
-          and r.read(a + STATE_AT) == 6 and explode_of(r, a) == deadline == NEVER
+          and r.read(a + STATE_AT) == ARMED and explode_of(r, a) == deadline == NEVER
           and ("body_set", a_body, [f32(0.4), f32(1.7), f32(0.2)]) in game.log and ("pw_add", a_body, 0x818, 8) in game.log
           and physics_of(r, a) == game.physics and r.readf(a_bullet + 0x140, 3) == [0.0, 0.0, 0.0]
           and thrower_place_of(r, a) == 3, f"deadline {deadline} log {game.log}")
     r.floats(a_body + 0x100, translation(0.4, 0.1, 0.2))
     splashes.clear()
-    end = tick_until(a, 600000, 7)
+    end = tick_until(a, 600000, EXPLODED)
     hit, _, at, when, instigator = splashes[0] if splashes else ({}, 0, [], 0, 0)
     check("it bursts on contact where it fell, the splash the thrower's (his game object, his modifiers: "
           "radius 15)", end == 600050 and len(splashes) == 1 and at == [f32(0.4), f32(0.1), f32(0.2)]
@@ -1477,7 +1551,7 @@ def main():
     r.thiscall(vt(e, 11), e, 0, 700000)
     throw(e, 1.0, 1.0, 1.0)
     r.floats(e_body + 0x100, translation(6.0, 0.5, -2.0))
-    e_end = tick_until(e, 700000, 7)
+    e_end = tick_until(e, 700000, EXPLODED)
     blob, names, j, j_zone, j_body, read_ok, same = round_trip(e, 18, "late")
     events.clear()
     r.thiscall(vt(j, 29), j, 50, e_end + 50)
@@ -1516,15 +1590,15 @@ def main():
     check("a tap (press and release before the pull substate): not armed yet, nothing kept; the pull a tick "
           "later arms it once,  the first contact armed, the thrower its holder",
           tapped == (NEVER, 0, 0x17) and read_ok and same and contact_of(r, t2) == CONTACT_ARMED
-          and explode_of(r, t2) == NEVER and r.read(t2 + STATE_AT) == 6 and thrower_place_of(r, t2) == 3,
+          and explode_of(r, t2) == NEVER and r.read(t2 + STATE_AT) == ARMED and thrower_place_of(r, t2) == 3,
           f"{tapped} {explode_of(r, t2)}")
     r.thiscall(vt(t2, 11), t2, 0, 800100)
     again = explode_of(r, t2)
     throw(t2, 2.0, 1.0, 2.0)
-    t_end = tick_until(t2, 800050, 7)
+    t_end = tick_until(t2, 800050, EXPLODED)
     pull_pin(r, t, 800000)
     check("a quick tap still needs contact, including when pulled the same tick",
-          again == NEVER and t_end == 800100 and r.read(t2 + STATE_AT) == 7 and explode_of(r, t) == NEVER)
+          again == NEVER and t_end == 800100 and r.read(t2 + STATE_AT) == EXPLODED and explode_of(r, t) == NEVER)
 
     # 14e. The destructor (at a match's end, when the world goes in whatever order its parts go) touches
     #      nothing the world owns, as 0.26g's grenade, Spring, Rattle and collision sensor destructors: the
@@ -1576,7 +1650,7 @@ def main():
     pull_pin(r, spent, 900000)
     r.thiscall(vt(spent, 11), spent, 0, 900000)
     throw(spent, 1.0, 2.0, 3.0)
-    tick_until(spent, 900000, 7)
+    tick_until(spent, 900000, EXPLODED)
     zone_on_then = r.read(s_zone + 0x124, 1) == 1                     # Z_ACTIVE
     r.word(s_zone + 0xD0, 2)
     set_zone_hit(r, (s_zone, 0, 0, 0))                  # the zone's hit hook's zone: this one
@@ -1591,8 +1665,8 @@ def main():
           and events[1][1:] == (made, 0x5A110C) and r.read(r.read(s_zone + 0x11C)) == 0
           and r.read(s_zone + 0xD0) == 1 and r.read(ZONE_HIT) == 0, faulted or str(events))
 
-    # 14f. Nothing takes a spent sponge (state 7): a container's can_use (0x31C6B0) wants state 2; the zone
-    #      runs on whatever the item's state, and its end touches only a sponge still in state 7.
+    # 14f. Nothing takes a spent sponge (state 8): a container's can_use (0x31C6B0) wants state 2; the zone
+    #      runs on whatever the item's state, and its end touches only a sponge still in state 8.
     container, user, picker_inv = r.allocate(0x80), r.allocate(4), r.allocate(0x200)
     picker = r.allocate(0x200)
     r.word(user, picker)
@@ -1603,7 +1677,7 @@ def main():
     pull_pin(r, z, 1000000)
     r.thiscall(vt(z, 11), z, 0, 1000000)
     throw(z, 1.0, 2.0, 3.0)
-    z_end = tick_until(z, 1000000, 7)
+    z_end = tick_until(z, 1000000, EXPLODED)
     r.word(container + 0x4C, z)
     spent_use, _ = r.thiscall(0x31C6B0, container, user)
     r.word(z + STATE_AT, 2)
@@ -1615,7 +1689,7 @@ def main():
         t_z += 50
         r.thiscall(vt(z, 29), z, 50, t_z)
     z_ticks = [x for x in events if x[0] == "zone_tick"]
-    check("a container's can_use: no for the spent sponge (state 7), yes in state 2 (so nothing picks one up "
+    check("a container's can_use: no for the spent sponge (state 8), yes in state 2 (so nothing picks one up "
           "while its zone runs); and were its state changed, the zone still ticks to its end, and the end leaves "
           "that state alone",
           (spent_use & 0xFF) == 0 and (ready_use & 0xFF) == 1 and len(z_ticks) == 300
@@ -1638,7 +1712,7 @@ def main():
         `contacts`; the splashes' times"""
         splashes.clear()
         t = start
-        while t < until and r.read(obj + STATE_AT) != 7:
+        while t < until and r.read(obj + STATE_AT) != EXPLODED:
             t += 50
             if t in contacts:
                 contact(obj)
@@ -1685,7 +1759,7 @@ def main():
     game.log.clear()
     t, booms = run_to(late_obj, 2100000, 2104000, contacts=(2101550,))
     check("a later contact also bursts on the first tick with contact",
-          booms == [2101550] and t == 2101550 and r.read(late_obj + STATE_AT) == 7
+          booms == [2101550] and t == 2101550 and r.read(late_obj + STATE_AT) == EXPLODED
           and explode_of(r, late_obj) == 2101550 and r.readf(late_obj + S_TRANSFORM + 0x30, 3) == [4.0, 0.25, -3.0]
           and ("pw_contact_remove", late_body, late_obj + S_CONTACT_FN) in game.log
           and registered_of(r, late_obj) == 0, f"{booms} {t}")
@@ -1794,7 +1868,7 @@ def main():
           "back in the physics world, its callback registered) explodes at the same tick as the one that wrote it",
           read_ok and same and loaded_contact == (1, CONTACT_ARMED | CONTACT_HIT, True)
           and names[-3:] == ["m_contact", "m_zone_owner", "m_throw_state_holds"]
-          and [x[3] for x in splashes] == [2301600, 2301600] and r.read(j + STATE_AT) == 7 == r.read(pend + STATE_AT),
+          and [x[3] for x in splashes] == [2301600, 2301600] and r.read(j + STATE_AT) == EXPLODED == r.read(pend + STATE_AT),
           f"{[x[3] for x in splashes]} {loaded_contact}")
 
     held, _, _ = make_sponge(20)
@@ -1888,7 +1962,7 @@ def main():
     r.word(part + 0x4C, r.allocate(0x40))
     f32w = lambda v: struct.unpack("<I", struct.pack("<f", v))[0]
     # the zone's: (time, instigator, &part, type, hit, power, inflictor, item)
-    r.thiscall(0x2D9AE0, victim + 0x118, 4000100, thrower_go, part, FIRE, f32w(0.2), f32w(1.0), inflictor_at,
+    r.thiscall(0x2D9AE0, victim + 0x118, 4000100, thrower_go, part, FIRE, f32w(0.008), f32w(1.0), inflictor_at,
                killer_sponge)
     # the splash's: (time, instigator, the hit target, type, damage, pierce, inflictor, &a vector, ?, item)
     r.thiscall(0x2D9A60, victim + 0x118, 4000050, thrower_go, 18, FIRE, f32w(0.3), f32w(0.1), inflictor_at,
@@ -1948,7 +2022,7 @@ def main():
           "slot, release clears it without starting a timer",
           eip1 == eip2 == 0x2FCB33 and moved1 == moved2 == 0 and pressed_slot == 2
           and r.read(game.inventory + 0x17C) == 0x17 and explode_of(r, act) == NEVER
-          and r.read(act + STATE_AT) == 6, f"deadline {explode_of(r, act)}")
+          and r.read(act + STATE_AT) == ARMED, f"deadline {explode_of(r, act)}")
     # slot 29: generic_anomaly_core::tick's loop (edi the core, esi the index; push ebx (time), push ebp (dt))
     throw(act, 1.0, 0.5, 2.0)
     artefacts_of(act)
@@ -1962,7 +2036,7 @@ def main():
         late.append((eip, moved, r.read(act + STATE_AT)))
     check("driven: slot 29, tick(dt, time), through generic_anomaly_core::tick's loop 0x31B690: armed until the "
           "contact, the splash and the zone at it (dt and time in their places: swapped, the time would be 50)",
-          late == [(0x31B6A2, 0, 6), (0x31B6A2, 0, 7)] and len(splashes) == 1 and splashes[0][3] == 1103050,
+          late == [(0x31B6A2, 0, ARMED), (0x31B6A2, 0, EXPLODED)] and len(splashes) == 1 and splashes[0][3] == 1103050,
           f"{late} {[s[3] for s in splashes]}")
     # slots 26, 27: generic_anomaly_core::serialize's loop (ebx the core's +118h, edi the writer, [ebp+0Ch]
     # the dumper) and deserialize's (edi the same, ebx the reader, [esp+14h] and [esp+18h] its two others)
@@ -2045,9 +2119,28 @@ def main():
           "destructor with the same flags (0: the memory is the resource system's)",
           eip == 0xFBB58 and moved == 0 and left == 1 and r.read(gone + S_LINKED) == 0
           and ("rattle_dtor", gone, 0) in game.log, str([e for e in game.log if e[0] == "rattle_dtor"]))
+    # the inflictor's slot 1: base_player::hit_impl's one call of it (ecx the hit's +20h, esi loaded from its
+    # +40h, the damage source, after it), made for a source whose slot 25 (+64h) answers, which a Sponge's
+    # (0x300040) does not: 0.28's answer, not a grenade
+    struck, _, _ = make_sponge(9)
+    hit = r.allocate(0x48)
+    r.word(hit + 0x20, struck + S_INFLICTOR)
+    r.word(hit + 0x40, struck)
+    eip, moved = r.span(0x2D9CD5, 0x2D9CE2, {UC_X86_REG_EDI: hit, UC_X86_REG_EAX: 1})
+    grenade, source = r.emu.reg_read(UC_X86_REG_EAX), r.emu.reg_read(UC_X86_REG_ESI)
+    check("driven: slot 1, the inflictor's is_grenade, through base_player::hit_impl's call 0x2D9CE0: not a "
+          "grenade (0)", eip == 0x2D9CE2 and moved == 0 and grenade == 0 and source == struck
+          and r.read(r.read(struck) + 4 * 25) == 0x300040, f"{eip:#x} {moved} {grenade} {source:#x}")
+    # the inflictor's slot 2: the hit animation selector's hit 0x330890 asks its inflictor argument (esi)
+    # where it is, for the hit's direction from its owner
+    eip, moved = r.span(0x3308C6, 0x3308CF, {UC_X86_REG_ESI: struck + S_INFLICTOR})
+    where = r.emu.reg_read(UC_X86_REG_EAX)
+    check("driven: slot 2, the inflictor's position, through the hit animation selector's call 0x3308CD: its "
+          "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
+          and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
-    # 15. The content pack's own config (release/content.tsv sponge@6, SRP_SPONGE_PACK or --pack: its
-    #     folder), loaded as the game loads it: the cook reads it, and its passive keeps infection full.
+    # 15. The content pack's own config (release/content.tsv sponge@12, SRP_SPONGE_PACK or --pack: its
+    #     folder), loaded as the game loads it: the cook reads it, and its passive heals infection 1/60 a second.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_sponge.options")
     if os.path.exists(pack_config):
         prun = Run(pe_sections(built))
@@ -2071,7 +2164,7 @@ def main():
         check("the pack's cloud duration, throw power, passive and splash",
               made == psponge and size == S_SIZE and p.read(psponge + S_DURATION) == 15000
               and p.readf(psponge + S_POWER) == 15.0
-              and p.readf(psponge + S_PASSIVE + 0x1C, 6) == [1000.0, 1.0, 0.0, 0.0, 1.5, 1.0]
+              and p.readf(psponge + S_PASSIVE + 0x1C, 6) == [f32(1 / 60), 1.0, 0.0, 0.0, 1.5, 1.0]
               and phit["radius"] == 10.0 and phit["min"] == f32(0.3) and phit["max"] == f32(0.3)
               and phit["pierce"] == f32(0.1) and phit["type"] == FIRE and phit["bodies"] == [18] + [-1] * 7,
               f"{p.readf(psponge + S_PASSIVE + 0x1C, 6)} {phit}")
@@ -2100,17 +2193,19 @@ def main():
             p.word(pool + 0xB0, 20000)                        # the hit, just now
             p.call(0x32A4B0, (dt, 20000), {UC_X86_REG_EDI: pool})
             return round(p.readf(pool + 0xA0), 5)
-        full = [toxic(0.25, 0, 50), toxic(0.0001, 8000, 1)]
+        healed = [toxic(0.25, 0, 50), toxic(0.0001, 8000, 1), toxic(0.99, 0, 1000)]
         p.thiscall(pvt(psponge, 33), psponge)
         without = toxic(0.25, 0, 50)
         p.thiscall(pvt(psponge, 31), psponge)
         p.float(pool + 0xA8, 0.0)
         threshold0 = toxic(0.25, 0, 50)
         p.float(pool + 0xA8, 1.0)
-        check("owned (picked up: its node on infection, 0x313470), a toxic hit's damage is back to full at the next "
-              "regeneration tick (0x32A4B0, the game's: 50 ms; a 1 ms tick with a regeneration timeout of 8 s too: "
-              "timeout_mul 0); not owned, the pool does not regenerate (speed 0); with a threshold of 0 full too",
-              full == [1.0, 1.0] and without == 0.25 and threshold0 == 1.0, f"{full} {without} {threshold0}")
+        check("owned (picked up: its node on infection, 0x313470), the pool heals 1/60 a second from a toxic hit on "
+              "(the regeneration tick 0x32A4B0: a 50 ms tick 0.25 -> 0.25083; a 1 ms tick with a regeneration "
+              "timeout of 8 s too: timeout_mul 0), up to full (a 1 s tick from 0.99); not owned, the pool does not "
+              "regenerate (speed 0); with a threshold of 0 the same",
+              healed == [0.25083, 0.00012, 1.0] and without == 0.25 and threshold0 == 0.25083,
+              f"{healed} {without} {threshold0}")
         # the passive's links (14a, 14b) with the pack's numbers: a load of a held state, a death, a removal
         p.emu.mem_write(pgame.player + 0x33C, b"\x00")
         p.thiscall(pvt(psponge, 29), psponge, 50, 30000)
@@ -2120,8 +2215,8 @@ def main():
         back = toxic(0.25, 0, 50)
         p.call(0x2FC680, regs={UC_X86_REG_EAX: 13, UC_X86_REG_ESI: pgame.inventory})
         removed = toxic(0.25, 0, 50)
-        check("with its links: the holder dead (state 5, out) the pool stays hit; back (state 3) full again; taken "
-              "out of the inventory, it stays hit", dead == (5, 0.25) and back == 1.0 and removed == 0.25
+        check("with its links: the holder dead (state 5, out) the pool stays hit; back (state 3) it heals again; "
+              "taken out of the inventory, it stays hit", dead == (5, 0.25) and back == 0.25083 and removed == 0.25
               and p.read(pool + 0x2EC) == 0, f"{dead} {back} {removed}")
     else:
         print(f"  --  the content pack's config not checked (no {pack_config}: SRP_SPONGE_PACK or --pack)")

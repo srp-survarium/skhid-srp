@@ -390,6 +390,7 @@ def main(argv=None):
             print('tools/check: no merge-base with origin/main (git fetch origin main); comparing with HEAD',
                   file=sys.stderr)
             base = 'HEAD'
+    os.environ['CHECK_BASE'] = base  # what the checks' own comparisons go by, with --base too
     changed = tree.changed(base)
     affected = {c.name for c in manifest.checks if any(c.inputs.matches(p) for p in changed)}
     uncovered = [p for p in changed if not any(c.inputs.matches(p) for c in manifest.checks)

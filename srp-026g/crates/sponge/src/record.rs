@@ -5,19 +5,20 @@
 //!
 //! ```text
 //! u32  m_explode_time_ms      the cloud's start, FFFFFFFFh otherwise
-//! u8   m_is_pin_pulled        1 armed (game state 6), else 0
+//! u8   m_is_pin_pulled        1 armed (game state 7), else 0
 //! u8   thrown()               1 armed in the air, else 0
 //! thrown: f32 x 16 m_transform, f32 x 3 linear_velocity, f32 x 3 angular_velocity
 //! u8   m_contact              armed: 1 waiting, 3 seen; else 0
 //! u8   m_zone_owner           the thrower's place (< 20), FFh nobody
 //! u8   m_throw_state_holds    0 or 1
 //! exploded with its cloud on: the damage zone's own record (damage_zone_core's
-//! serializable +130h, 0x3193F0), then f32 x 16, the explosion's transform
+//! serializable +130h, 0x3193F0), then f32 x 16, the cloud's transform
 //! ```
 //!
-//! The game state (artefact_base's m_state, read before) says which: 0..5
-//! [`Saved::Held`], 6 armed, 7 exploded ([`Saved::Cloud`]) or spent. Any other
-//! combination is no sponge the game writes and is refused, naming the field.
+//! The game state (artefact_base's m_state, read before) says which: 0..5 or
+//! patch 78's ground copy (6) [`Saved::Held`], 7 armed, 8 exploded
+//! ([`Saved::Cloud`]) or spent. Any other combination is no sponge the game
+//! writes and is refused, naming the field.
 
 use crate::machine::{Armed, Cloud, Contact, Hold, State, Thrower};
 use crate::{GameTime, Place};
@@ -26,11 +27,17 @@ use crate::{GameTime, Place};
 pub const NO_CLOUD: u32 = 0xFFFF_FFFF;
 /// m_zone_owner of no thrower.
 pub const NOBODY: u8 = 0xFF;
-/// The game states (artefact_base +280h) the Sponge adds.
-pub const STATE_ARMED: u8 = 6;
-pub const STATE_EXPLODED: u8 = 7;
+/// The game states (artefact_base +280h) the Sponge adds: the two past every other artefact's,
+/// as in the builds that have it. Retail 0.69d0 arms its Sponge at the pull with 7 and bursts it
+/// with 8 (its set_state, vtable +170h, at 0x20039F84D and 0x20039FFDD), past its base game's
+/// 0..6; 0.28d0 uses 6 and 7 past its 0..5 (0x5145D8, 0x514304). 0.26g's base has 0..5, and
+/// patch 78's ground copy (`artefact_carry::ground::STATE`, 6) is one more every kind has.
+pub const STATE_ARMED: u8 = artefact_carry::ground::STATE + 1;
+pub const STATE_EXPLODED: u8 = artefact_carry::ground::STATE + 2;
 /// The last of artefact_base's own states (5, its holder dead).
 pub const STATE_LAST_BASE: u8 = 5;
+/// On the ground (patch 78): an unarmed sponge as any artefact there.
+const STATE_GROUND: u8 = artefact_carry::ground::STATE;
 
 /// Where an armed sponge is in the air: its body's transform and velocities.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,7 +54,7 @@ pub enum Saved {
     Held { base: u8 },
     InHand(Armed),
     InAir(Armed, Motion),
-    /// The zone's record and the explosion's transform follow.
+    /// The zone's record and the cloud's transform follow.
     Cloud(Cloud),
     Spent,
 }
@@ -74,8 +81,20 @@ pub enum Field {
     Float3 { name: &'static str, line: u32, value: [f32; 3] },
 }
 
-/// The explosion's transform after the zone's record (0.28 wrote its
-/// geometry's, which is the explosion's).
+impl Field {
+    /// Its bytes in a world: little-endian, no padding.
+    pub fn put_bytes(self, out: &mut impl Extend<u8>) {
+        match self {
+            Field::U32 { value, .. } => out.extend(value.to_le_bytes()),
+            Field::U8 { value, .. } => out.extend([value]),
+            Field::Matrix { value, .. } => out.extend(value.iter().flat_map(|v| v.to_le_bytes())),
+            Field::Float3 { value, .. } => out.extend(value.iter().flat_map(|v| v.to_le_bytes())),
+        }
+    }
+}
+
+/// The cloud's transform after the zone's record: its geometry's (as 0.28
+/// wrote it), upright on the floor below the burst.
 pub fn cloud_transform(value: [f32; 16]) -> Field {
     Field::Matrix { name: "m_damage_zone->get_collision_geometry(0)->transform()", line: 0x4F, value }
 }
@@ -130,6 +149,11 @@ pub fn write(saved: &Saved, mut put: impl FnMut(Field)) {
     put(Field::U8 { name: "m_contact", line: 0x48, value: armed.map_or(0, |a| wire_contact(a.contact)) });
     put(Field::U8 { name: "m_zone_owner", line: 0x49, value: wire_thrower(thrower) });
     put(Field::U8 { name: "m_throw_state_holds", line: 0x4A, value: wire_hold(hold) });
+}
+
+/// [`write`]'s bytes, as a world holds them.
+pub fn write_bytes(saved: &Saved, out: &mut impl Extend<u8>) {
+    write(saved, |field| field.put_bytes(out));
 }
 
 /// Why bytes are no sponge's: where (from the start of the slice) and what.
@@ -193,8 +217,10 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
     let (thrown_at, thrown) = r.u8()?;
     let armed = match (base, pin) {
         (STATE_ARMED, 1) => true,
-        (STATE_ARMED, _) | (0..=STATE_LAST_BASE | STATE_EXPLODED, 1..) => return refuse(pin_at, "m_is_pin_pulled", pin.into()),
-        (0..=STATE_LAST_BASE | STATE_EXPLODED, 0) => false,
+        (STATE_ARMED, _) | (0..=STATE_LAST_BASE | STATE_GROUND | STATE_EXPLODED, 1..) => {
+            return refuse(pin_at, "m_is_pin_pulled", pin.into());
+        }
+        (0..=STATE_LAST_BASE | STATE_GROUND | STATE_EXPLODED, 0) => false,
         (_, _) => return refuse(0, "artefact m_state", base.into()),
     };
     let motion = match thrown {
@@ -252,14 +278,14 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
         match (base, hold) {
             (STATE_EXPLODED, Hold::ThrowState) => Saved::Spent,
             // never 4 (active): its action slot is the Sponge's, artefact_base's 0x313339 never runs
-            (0 | 3 | STATE_LAST_BASE, Hold::Free) => Saved::Held { base },
+            (0 | 3 | STATE_LAST_BASE | STATE_GROUND, Hold::Free) => Saved::Held { base },
             _ => return refuse(hold_at, "m_throw_state_holds", wire_hold(hold).into()),
         }
     };
     Ok((saved, r.at))
 }
 
-/// The explosion's transform after a cloud's zone record: 64 bytes.
+/// The cloud's transform after a cloud's zone record: 64 bytes.
 pub fn parse_cloud_transform(bytes: &[u8]) -> Result<([f32; 16], usize), Fault> {
     let mut r = Reader { bytes, at: 0 };
     let transform = r.floats::<16>("m_damage_zone->get_collision_geometry(0)->transform()")?;
@@ -275,12 +301,7 @@ mod tests {
 
     fn bytes(saved: &Saved) -> Vec<u8> {
         let mut out = Vec::new();
-        write(saved, |field| match field {
-            Field::U32 { value, .. } => out.extend_from_slice(&value.to_le_bytes()),
-            Field::U8 { value, .. } => out.push(value),
-            Field::Matrix { value, .. } => value.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-            Field::Float3 { value, .. } => value.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-        });
+        write_bytes(saved, &mut out);
         out
     }
 
@@ -300,6 +321,7 @@ mod tests {
         let all = [
             Saved::Held { base: 0 },
             Saved::Held { base: 3 },
+            Saved::Held { base: STATE_GROUND },
             Saved::InHand(Armed { contact: Contact::Waiting, ..armed }),
             Saved::InAir(armed, motion),
             Saved::InAir(Armed { thrower: Thrower::Nobody, contact: Contact::Waiting, hold: Hold::Free }, motion),
@@ -317,7 +339,10 @@ mod tests {
     #[test]
     fn refuses_what_the_game_never_writes() {
         let held = bytes(&Saved::Held { base: 0 });
-        assert_eq!(parse(8, &held), Err(Fault::Value { at: 0, field: "artefact m_state", value: 8 }));
+        assert_eq!(parse(9, &held), Err(Fault::Value { at: 0, field: "artefact m_state", value: 9 }));
+        assert!(matches!(parse(STATE_GROUND, &bytes(&Saved::InHand(Armed {
+            thrower: Thrower::Nobody, contact: Contact::Waiting, hold: Hold::ThrowState,
+        }))), Err(Fault::Value { field: "m_is_pin_pulled", .. })));
         assert!(matches!(parse(STATE_ARMED, &held), Err(Fault::Value { field: "m_is_pin_pulled", .. })));
         assert!(matches!(parse(STATE_EXPLODED, &held), Err(Fault::Value { field: "m_throw_state_holds", .. })));
         assert!(matches!(parse(4, &held), Err(Fault::Value { field: "m_throw_state_holds", .. })));

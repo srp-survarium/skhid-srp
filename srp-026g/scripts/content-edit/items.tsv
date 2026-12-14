@@ -414,6 +414,7 @@ items	name	base_cost	premium	like	start	form	retired
 755	ren_legs_8	11550	false				
 758	artefact_sponge	0	false				
 759	artefact_rattle	0	false				
+760	artefact_coil	0	false				
 822	bm_torso_6	34650	false				
 823	bm_torso_7	52500	false				
 824	scav_torso_6	16150	false				
@@ -797,12 +798,12 @@ items	name	base_cost	premium	like	start	form	retired
 2280	cz_75	13500	false				
 2281	mp443	13500	false				
 2282	beretta93r	14000	false				
-2283	glock_17	15000	false				
+2283	glock_17	55000	false				
 2284	colt_m1911	4500	false				
 2290	akmsu	19000	false				
 2291	famas	100000	false				
 2292	g3sg1	80000	false				
-2293	mauser_m712	13000	false				
+2293	mauser_m712	55000	false				
 2294	ks_23m	26000	false				
 2295	ppsh_drum	6000	false				
 2401	fitn_acog_ta31_hk416	0	false				

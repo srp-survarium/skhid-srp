@@ -221,15 +221,15 @@ def main():
     # reader does not take such an offset for a slot. The pockets emptied, the container is cell 0.
     r.word(INVENTORY + 0x10c + 4*(POCKET - 1), 0)
     r.word(INVENTORY + 0x10c + 4*POCKET, 0)
-    r.word(ITEM2, DATA + 0xf000)
-    r.word(DATA + 0xf080, 0x3128c0)
+    r.word(ITEM2, 0xA06084)                            # the image's Onyx vtable: a kind that wears
     r.emu.mem_write(ITEM2 + 0x27e, bytes([17]))
     for where, container in (('after', DATA + 0xe000), ('before', DATA + 0x100)):
         r.containers(container, [ITEM2])
         index = (container - INVENTORY - 0x10c) // 4
         for uses in (0, 1, 4, 5, 6, 21, 32, 256, 65535):
             r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
-            assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, uses, 17)], where
+            power = round(1e6 * 0.8 ** uses)             # the copy's share of full power, in millionths
+            assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, uses, 17, power)], where
         r.word(container, 0)
         assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 0, 0, 0)], where
         print(f'ok native artefact container {where} the inventory: use count through and beyond the inline '

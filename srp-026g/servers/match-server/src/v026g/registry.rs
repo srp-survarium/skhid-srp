@@ -15,6 +15,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
+use session::v026g::level_stats::AgainstHumans;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::arms_race;
@@ -203,6 +204,13 @@ pub(crate) struct Place {
     pub driven: bool,
 }
 
+impl Place {
+    /// A test bot's (`SRP_BOT_ACCOUNTS`) or the server's own.
+    pub fn is_bot(&self) -> bool {
+        self.bot || self.driven
+    }
+}
+
 /// A made match, until it is over.
 #[derive(Clone)]
 pub(crate) struct Formed {
@@ -249,7 +257,7 @@ impl Formed {
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]); none on any other map. `None` as an error: the game data has no race (srp refused such data at start).
-fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
+pub(super) fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
     if played.mode() != GameMode::ArmsRace {
         return Ok(None);
     }
@@ -1312,6 +1320,12 @@ pub struct PlayerResult {
     /// Arms Race: how far it climbed in the last trusted snapshot whose rule read
     /// (`arms_race::read_back`). `None`: another mode, or no such snapshot.
     pub climb: Option<survarium::v026g::arms_race::Climb>,
+    /// A human's of a public match against the server's bots (not a room
+    /// with a PIN's, whose sides are its owner's): what it did to the other
+    /// humans, from the last trusted world's table of who killed whom
+    /// (`against_humans`). `None` in any other match, and for a place that
+    /// killed no human and died at no human's hand.
+    pub against_humans: Option<AgainstHumans>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match
@@ -1407,7 +1421,7 @@ mod tests {
     use session::v026g::match_kind::{BotsFrom, Entry};
 
     /// The draws of matches made one after another, from the registry's own random numbers:
-    /// each kind near its share (Onyx 4 %: now and then, not every match).
+    /// each kind near its share (Onyx 5 %: now and then, not every match).
     #[test]
     fn keeper_draws_of_successive_matches_land_near_their_shares() {
         const MATCHES: u32 = 20_000;
@@ -1417,7 +1431,7 @@ mod tests {
         }
         for (n, &(kind, share)) in keeper::SHARES.iter().enumerate() {
             let (name, percent) = (kind.name(), f64::from(seen[n]) * 100.0 / f64::from(MATCHES));
-            // The largest standard deviation over 20 000 matches (Larkspur, Spring) is 0.35 points.
+            // The largest standard deviation over 20 000 matches (a 19 % kind) is 0.28 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
         }

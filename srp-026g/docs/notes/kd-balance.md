@@ -12,9 +12,10 @@ The visible rating (an Elo of wins and losses) never counted in the sides; it wa
 
 Code: `session::v026g::level_stats` (the record, the formula), `session::v026g::rooms` (`Party`,
 `sides`, `NOISE_MILLI`), `session::v026g::rewards` (`Results::raise_match_gear`, what `settle`
-counts), `session::Strength`, the lobby's `rooms.rs` (`room_start`, `late_placement`) and
-`play.rs` (`launch`, `strength_in`, `seated_late`), `persist/level_stats.rs` (`g26_level_stats`,
-schema step 12).
+counts), `match-server` `against_humans` (the kills between humans of a match with bots),
+`session::Strength`, the lobby's `rooms.rs` (`room_start`, `late_placement`) and `play.rs`
+(`launch`, `strength_in`, `seated_late`), `persist/level_stats.rs` (`g26_level_stats`, schema
+step 12).
 
 ## The rule
 
@@ -91,9 +92,29 @@ strength = (kills at L + 10 * overall) / (deaths at L + 10)
   a PvP match of an open room or Play with a trusted winner (or a draw), both sides in it, at
   least 4 players in it for half of it or more (`SRP_BALANCE_RATED_PLAYERS`). A player who left
   early counts its kills and deaths in full.
-- **Not counted:** Player vs Bots, any match with a bot, a private room's (its owner arranges the
-  sides; nothing is balanced there), one with no trusted result, one a whole side left, one
-  called off, and one the server does not know the level of (made before a restart).
+- **A public match against the server's bots** (Play vs Bots, an open room with bots, a level
+  room's BOTS card, the BOT room) counts what its humans did to each other alone (the owner,
+  2026-12-14: "bot kills/deaths shouldn't count", and people playing each other there must be
+  represented): each human's kills of humans and deaths at a human's hand, at its level,
+  whatever its size, winner or end. Its kills of bots and deaths to them, its suicides and
+  deaths to the world or a teammate count nothing. A room with a PIN's with bots counts nothing
+  (its owner arranges the sides). It moves no balance rating.
+  - Who killed whom is the games' own record (the owner, 2026-12-14: "we can do it properly by
+    modifying exe and passing who killed whom"): exe patch 165 counts every death by its victim
+    and the place the game credits with it, in the world's statistics (`snapshot_rules.md` 3.6,
+    `srp_validate::world::Deaths`), which the server checks with the rest of a world. The match
+    server reads the last trusted world's table (`match-server` `against_humans`): a death whose
+    victim and killer are humans of different sides is a kill for the one, with how it was dealt
+    (a headshot, a stock's blow, a grenade), and a death for the other. Nothing is inferred and
+    nothing dropped. The result carries it as `PlayerResult::against_humans`
+    (`level_stats::AgainstHumans`).
+  - No match count: the K/D leans on its prior deaths (`PRIOR_DEATHS`), never on how many matches
+    were played, so a match against bots counts toward nothing but its kills and deaths.
+  - The matches against bots played before this kept nothing of whom their kills were of: they
+    stay out.
+- **Not counted:** one with a test bot; a private room's (its owner arranges the sides; nothing
+  is balanced there); one with no trusted result, one a whole side left, one called off, and one
+  the server does not know the level of (made before a restart).
 - The overall balance rating (`Account::balance`) is still moved and written in the log's "sides"
   lines; it no longer counts for the sides. (`scripts/balance-refit`, which fitted the old weights
   from those lines, was retired: K/D balancing superseded it.)

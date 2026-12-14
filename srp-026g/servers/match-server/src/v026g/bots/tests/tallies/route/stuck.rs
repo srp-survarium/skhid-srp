@@ -214,7 +214,7 @@ impl RouteTopic for Stuck {
         // The route as seen up to the tick before: the recovery may put a new one in this tick.
         let seen_before = self.routes[at.place];
         let bot = at.bots.bots[at.place].as_ref();
-        let route = bot.and_then(|bot| bot.route.as_ref()).map(|(route, goal)| (route.length().to_bits(), goal.to_array().map(f32::to_bits)));
+        let route = bot.and_then(|bot| bot.routing.route.as_ref()).map(|(route, goal)| (route.length().to_bits(), goal.to_array().map(f32::to_bits)));
         // A route gone keeps its record: the note's tick ends it.
         if let Some(key) = route {
             self.routes[at.place] = Some(match self.routes[at.place] {
@@ -228,7 +228,7 @@ impl RouteTopic for Stuck {
                 let Some(bot) = bot else {
                     continue;
                 };
-                let (est, real) = (bot.bench_guard_at.1, at.body.feet);
+                let (est, real) = (bot.bench.guard_at.1, at.body.feet);
                 let dy = est.y - real.y;
                 let lip = at.grid.locate(real, 1.0).is_some_and(|n| at.grid.near_lip(n) || at.grid.is_lip(n));
                 let gap = if dy >= VERTICAL_M {
@@ -314,7 +314,7 @@ impl RouteTopic for Stuck {
                 }
             }
             if body.alive
-                && bot.route.is_some()
+                && bot.routing.route.is_some()
                 && body.keys & crate::v026g::bots::stuck::HELD_KEYS != 0
                 && let Some(seen) = self.routes.get(place).copied().flatten()
             {

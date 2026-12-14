@@ -69,7 +69,7 @@ better names too"). Exe patch 83
 - **Apply saves:** a toggle or a pick is a pending change of the tab like any option there; Apply
   saves it, Cancel or leaving without Apply puts the saved state back.
 - **At once:** the hud takes a change in its next frame, in a match too (no next-match wait).
-- **Stored in user.cfg** (`Documents\survarium\user.cfg`): `srp_hide_hit_markers off|hits|on` (the
+- **Stored in user.cfg** (`game\user\user.cfg`): `srp_hide_hit_markers off|hits|on` (the
   hit marker list: All, Kill marker only, Hidden; a saved string, so the checkbox's `on` and `off`
   carry over as Hidden and All; no line or another word is All),
   `srp_hide_scores on|off`, `srp_map_names on|off`, `srp_minimap_names on|off`, `srp_hide_crosshair on|off` (saved bools, as the game's own options;

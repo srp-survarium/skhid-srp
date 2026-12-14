@@ -1,6 +1,6 @@
 //! The active players held by a world during a read-only hook.
 
-use super::{Thread, medical::Player, types::Place};
+use super::{Thread, medical::Player};
 use crate::raw;
 
 /// A world's places as core_active_player (0x2D0AB0) reads them: the places' vector and the bit of
@@ -43,14 +43,14 @@ impl<'t> Roster<'t> {
     /// Keep the vector index, including holes, when building a candidate set.
     pub(super) fn indexed(self) -> impl Iterator<Item = (srp_validate::Place, Player<'t>)> {
         let (first, count, active) = self.places.map_or((None, 0, 0), |places| (Some(places.first), places.count, places.active));
-        (0..count.min(Place::COUNT)).filter(move |&place| active & (1 << place) != 0).filter_map(move |place| {
+        srp_validate::Place::all().take(count).filter(move |place| active & (1 << place.index()) != 0).filter_map(move |place| {
             // SAFETY: a place below the vector's end: its kit and that kit's player, the array
             // core_active_player indexes by it.
             let at = unsafe {
-                let entry = first?.at(place);
+                let entry = first?.at(place.index());
                 entry.kits().at(usize::from(*entry.kit())).player()?
             };
-            Some((srp_validate::Place::new(place as u8)?, Player::new(self.thread, at)))
+            Some((place, Player::new(self.thread, at)))
         })
     }
 

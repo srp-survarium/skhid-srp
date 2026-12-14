@@ -205,6 +205,24 @@ def run(command, **kw):
     return done.stdout
 
 
+def original_of(bin, setup, spec, out):
+    """A movie tree's original at `out`/<its path>: from the archive movie.json names, or, in a game
+    folder on the base (release/base.tsv: the numbered patches are inside resources.db, which holds
+    each path's newest file only), from the originals the checks keep by their sha256."""
+    import flash_tree
+    archive = setup.game / spec['archive']
+    if archive.is_file():
+        patch = [] if spec['archive'] == 'resources.db' else ['--patch', archive]
+        run([bin, 'get', '--db', setup.game / 'resources.db', *patch, '--out', out, spec['movie']])
+        return
+    kept = flash_tree.ORIGINALS / f"{spec['movie_sha256']}.swf"
+    if not kept.is_file():
+        raise Refused(f"{archive} is not there (a game on the base) and {kept} is not kept: "
+                      f"tools/checks/movie.sh keeps the originals (run a movie check once)")
+    (out / spec['movie']).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(kept, out / spec['movie'])
+
+
 def game_data_bin():
     if os.environ.get('SRP_GAME_DATA_BIN'):
         return Path(os.environ['SRP_GAME_DATA_BIN'])
@@ -221,7 +239,8 @@ def lobby_tables_bin():
 
 def derived(tree, setup, files, work):
     """The folder of a movie tree's derived tables (movie.json `derived`, flash_tree.derived_tables), made
-    of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files over it, and the
+    of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files and sounds'
+    options (how far a shot is heard) over it, and the
     names of the projects they make (the maps the rooms show; the armour
     sets go by the pieces' names and a set's own name is a text), as release/build-content makes them of
     what it builds (srp-lobby-tables); None for a tree that has none."""
@@ -231,7 +250,8 @@ def derived(tree, setup, files, work):
     over, out = work / f'derived-files-{tree.name}', work / f'derived-{tree.name}'
     over.mkdir()
     for path, data in files.items():
-        if path.startswith(('gameplay/', 'localization/', 'game_materials/')):
+        if path.startswith(('gameplay/', 'localization/', 'game_materials/')) or \
+                path.startswith('sounds/') and path.endswith(('.spl', '.composite_sound', '.sound_collection', '.raw_options')):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             if isinstance(data, Path):
                 shutil.copyfile(data, over / path)
@@ -288,15 +308,12 @@ def gather(inputs, setup, bin, work):
         elif (Path(given) / 'movie.json').is_file():
             tree = Path(given).resolve()
             spec = flash_tree.load(tree)
-            archive = [] if spec['archive'] == 'resources.db' else ['--patch', setup.game / spec['archive']]
-            run([bin, 'get', '--db', setup.game / 'resources.db', *archive, '--out', work / f'original-{i}', spec['movie']])
+            original_of(bin, setup, spec, work / f'original-{i}')
             # the originals glyphs.tsv takes fonts' glyphs from, by their sha256
             originals = work / f'originals-{i}'
             for j, (donor, digest) in enumerate(flash_tree.donor_trees(tree).items()):
                 donor_spec = flash_tree.load(tree.parent / donor)
-                donor_archive = [] if donor_spec['archive'] == 'resources.db' else ['--patch', setup.game / donor_spec['archive']]
-                run([bin, 'get', '--db', setup.game / 'resources.db', *donor_archive, '--out', work / f'donor-{i}-{j}',
-                     donor_spec['movie']])
+                original_of(bin, setup, donor_spec, work / f'donor-{i}-{j}')
                 originals.mkdir(exist_ok=True)
                 (work / f'donor-{i}-{j}' / donor_spec['movie']).rename(originals / f'{digest}.swf')
             original = work / f'original-{i}' / spec['movie']

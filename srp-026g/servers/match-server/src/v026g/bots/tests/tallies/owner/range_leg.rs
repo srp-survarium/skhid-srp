@@ -3,7 +3,7 @@
 //! that begins again within a second of ending, is the flip-flop that cost 4.4 % of bot time before the sight fix.
 //!
 //! A *run* is a stretch of consecutive ticks in which the bot's legs are the reflex's, for the reason [`LegsWhy::Range`]
-//! (`Bot::bench_legs_why`); it is whole when it ends with the leg given back (the bot dies, or the match ends, in the middle of one
+//! (`Bot::legs_seen`); it is whole when it ends with the leg given back (the bot dies, or the match ends, in the middle of one
 //! that is not counted whole). A run is *short* if it lasts [`SHORT_TICKS`] ticks (1 s) or fewer; a *restart* is a run that begins
 //! within [`RESTART_TICKS`] ticks (1 s) of the end of the one before it, in the same life.
 //!
@@ -109,7 +109,7 @@ impl Topic for RangeLegCounts {
 
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
         if let Some(slot) = self.now.get_mut(place) {
-            *slot = bot.and_then(|bot| bot.bench_legs_why);
+            *slot = bot.and_then(|bot| bot.legs_seen);
         }
     }
 

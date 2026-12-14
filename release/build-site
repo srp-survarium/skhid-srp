@@ -23,7 +23,8 @@
 #      then the calculator's again (it takes the maps' names, order and
 #      minimaps from the Maps tab and its skills' icons from the skills);
 #   4. each built-from.tsv must name exactly the list's patches (and
-#      --with's), in any order (release.sh compares them so too); else it
+#      --with's) and what the base leaves out of them, in any order
+#      (release.sh compares them so too); else it
 #      fails.
 # Relative paths (--with, $SKHID_STOCK_DB, $SKHID_PATCH_LIST, $SKHID_DBGRAB)
 # are of the folder it is run in.
@@ -179,5 +180,5 @@ if ((built_now)) && [[ -n $key ]]; then
     find "$cache/site" -mindepth 1 -maxdepth 1 -type d ! -name '*.part' -printf '%T@ %p\n' | sort -rn | tail -n +5 |
         while read -r _ old; do rm -rf "$old"; done
 fi
-say "the Maps tab, the calculator and the skills: built in $tree/srp-026g/servers/web-server/ from the stock resources.db and $(grep -c . <<<"$want") patch(es):"
+say "the Maps tab, the calculator and the skills: built in $tree/srp-026g/servers/web-server/ from the stock resources.db and $(grep -c "^resources\.db\.patch_" <<<"$want") patch(es):"
 while read -r name sha; do say "  $name $sha"; done <<<"$want"

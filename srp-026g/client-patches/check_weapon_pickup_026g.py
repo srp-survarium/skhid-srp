@@ -1156,6 +1156,13 @@ def install_validation_context(r, world):
     slots=r.blk(max(4,batteries*4))
     r.word(rule+0x110,slots);r.word(rule+0x114,slots+batteries*4)
     r.word(respawn,0xA06D1C);r.word(respawn+0x194,points)
+    # The match's animations registry, numbered at its load (+10050h): patch 87 bounds a world's clip ids by
+    # its ids' vector (+E044h..+E048h, never read through here), which numbers every id 10 bits hold.
+    registry = r.blk(0x10054)
+    r.word(MATCH + 0x19238, registry)
+    r.word(registry + 0xE044, registry)
+    r.word(registry + 0xE048, registry + 4 * 0x400)
+    r.emu.mem_write(registry + 0x10050, b"\x01")
 
 
 def load_world(r, world):

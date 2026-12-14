@@ -133,39 +133,16 @@ pub struct WeaponParams {
     /// `recoil`: `min/max_top_recoil`, `min/max_left_recoil`,
     /// `min/max_right_recoil`, `min/max_shake_recoil` (the config's degrees/units),
     /// `recoil_power`, the controller's gains (proportional, integral, derivational),
-    /// and the optional client patch 274 recoil tuning keys.
+    /// and exe patch 274's values over the game's rule (its keys as the `recoil` crate reads them).
     pub top_recoil: Range,
     pub left_recoil: Range,
     pub right_recoil: Range,
     pub shake_recoil: Range,
     pub recoil_power: f32,
     pub recoil_gains: (f32, f32, f32),
-    pub recoil_tuning: RecoilTuningKeys,
+    pub recoil_tuning: recoil::Tuning,
     /// The `dispersion` block: how wide its shots spread.
     pub dispersion: Dispersion,
-}
-
-/// Optional weapon recoil tuning keys added by client patch 274 (`recoil` crate):
-/// stored as plain numbers here so `survarium` (and transitively `mapdata`) takes
-/// no dependency on `crates/recoil`. A present non-numeric value is stored as `f32::NAN`
-/// so `recoil::Tuning::parse` treats it as invalid, matching the client.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct RecoilTuningKeys {
-    pub compensation_delay: Option<f32>,
-    pub recoil_limit: Option<f32>,
-    pub side_recoil_limit: Option<f32>,
-    pub shake_recoil_limit: Option<f32>,
-    pub top_recoil_growth: Option<f32>,
-    pub top_recoil_growth_limit: Option<f32>,
-    pub left_recoil_growth: Option<f32>,
-    pub left_recoil_growth_limit: Option<f32>,
-    pub right_recoil_growth: Option<f32>,
-    pub right_recoil_growth_limit: Option<f32>,
-    pub first_shot_recoil_scale: Option<f32>,
-    pub first_shot_reset_time: Option<f32>,
-    pub aimed_recoil_scale: Option<f32>,
-    pub crouch_recoil_scale: Option<f32>,
-    pub kick_time: Option<f32>,
 }
 
 /// A weapon's `dispersion` block (`weapon_dispersion_params` 0x330EE0;
@@ -480,29 +457,33 @@ impl WeaponParams {
                 number(recoil, "compensation_integral_gain")?,
                 number(recoil, "compensation_derivational_gain")?,
             ),
+            // exe patch 274 reads these keys of the game's own config (its `recoil.rs`) by the same parse: a
+            // value it cannot read refuses the game data here, before a game is given it.
             recoil_tuning: {
-                let key = |k: &str| {
+                let key = |k: &str| -> Result<Option<f32>, ConfigError> {
                     recoil
                         .and_then(|t| t.get(k))
-                        .map(|value| value.as_f32().unwrap_or(f32::NAN))
+                        .map(|value| value.as_f32().ok_or_else(|| ConfigError(format!("`recoil.{k}` is not a number"))))
+                        .transpose()
                 };
-                RecoilTuningKeys {
-                    compensation_delay: key("compensation_delay"),
-                    recoil_limit: key("recoil_limit"),
-                    side_recoil_limit: key("side_recoil_limit"),
-                    shake_recoil_limit: key("shake_recoil_limit"),
-                    top_recoil_growth: key("top_recoil_growth"),
-                    top_recoil_growth_limit: key("top_recoil_growth_limit"),
-                    left_recoil_growth: key("left_recoil_growth"),
-                    left_recoil_growth_limit: key("left_recoil_growth_limit"),
-                    right_recoil_growth: key("right_recoil_growth"),
-                    right_recoil_growth_limit: key("right_recoil_growth_limit"),
-                    first_shot_recoil_scale: key("first_shot_recoil_scale"),
-                    first_shot_reset_time: key("first_shot_reset_time"),
-                    aimed_recoil_scale: key("aimed_recoil_scale"),
-                    crouch_recoil_scale: key("crouch_recoil_scale"),
-                    kick_time: key("kick_time"),
-                }
+                recoil::Tuning::parse(recoil::Keys {
+                    compensation_delay: key("compensation_delay")?,
+                    recoil_limit: key("recoil_limit")?,
+                    side_recoil_limit: key("side_recoil_limit")?,
+                    shake_recoil_limit: key("shake_recoil_limit")?,
+                    top_recoil_growth: key("top_recoil_growth")?,
+                    top_recoil_growth_limit: key("top_recoil_growth_limit")?,
+                    left_recoil_growth: key("left_recoil_growth")?,
+                    left_recoil_growth_limit: key("left_recoil_growth_limit")?,
+                    right_recoil_growth: key("right_recoil_growth")?,
+                    right_recoil_growth_limit: key("right_recoil_growth_limit")?,
+                    first_shot_recoil_scale: key("first_shot_recoil_scale")?,
+                    first_shot_reset_time: key("first_shot_reset_time")?,
+                    aimed_recoil_scale: key("aimed_recoil_scale")?,
+                    crouch_recoil_scale: key("crouch_recoil_scale")?,
+                    kick_time: key("kick_time")?,
+                })
+                .map_err(|key| ConfigError(format!("`recoil.{}` is no value (recoil::Tuning::parse)", key.name())))?
             },
             dispersion: Dispersion::from_config(config.get("dispersion"))?,
         })
@@ -580,12 +561,21 @@ pub fn derive(
     Ok(rows)
 }
 
+static SHARED: std::sync::OnceLock<Vec<WeaponParams>> = std::sync::OnceLock::new();
+
 /// Every weapon of the game data, read once.
 pub fn all() -> &'static [WeaponParams] {
-    static SHARED: std::sync::OnceLock<Vec<WeaponParams>> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| {
         derive(super::game_data::shared(), Dictionary::shared()).expect("the weapon configs read")
     })
+}
+
+/// The game data's load (`game_data::init`): every weapon read ([`all`]'s), so a config the
+/// weapons cannot be read from refuses the data at the start, not at the first use.
+pub(super) fn check(data: &GameData) -> Result<(), GameDataError> {
+    let rows = derive(data, Dictionary::shared())?;
+    SHARED.get_or_init(|| rows);
+    Ok(())
 }
 
 /// The weapon `dict_id`.

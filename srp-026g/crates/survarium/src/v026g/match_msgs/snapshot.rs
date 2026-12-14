@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::SpawnHistory;
+use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -751,6 +751,10 @@ pub struct Statistics {
     /// By roster place, its weapons in rising dict id (exe patch 165).
     /// `None`: the world's game counts none.
     pub weapons: Option<Vec<Vec<WeaponCounts>>>,
+    /// Who killed whom (exe patch 165): by roster place, the victim, its
+    /// deaths by the place that killed it. It follows the weapons: `None`
+    /// without them, and from a game of before the table.
+    pub deaths: Option<Vec<PlaceDeaths>>,
 }
 
 impl Statistics {
@@ -772,23 +776,29 @@ impl Statistics {
             return None;
         }
         let mut reader = Reader::new(bytes);
+        let records = (0..players)
+            .map(|_| PlayerStatistics::read(&mut reader))
+            .collect::<Option<_>>()?;
+        let victory_items = (0..batteries)
+            .map(|_| VictoryItemStatus::read(&mut reader, players, layout))
+            .collect::<Option<_>>()?;
+        let tail = StatisticsTail::read(&mut reader)?;
+        // To the section's exact end, by the blocks' own lengths.
+        let counted = srp_validate::world::Counted::read(reader.take_rest(), players).ok()?;
         Some(Self {
-            players: (0..players)
-                .map(|_| PlayerStatistics::read(&mut reader))
-                .collect::<Option<_>>()?,
-            victory_items: (0..batteries)
-                .map(|_| VictoryItemStatus::read(&mut reader, players, layout))
-                .collect::<Option<_>>()?,
-            tail: StatisticsTail::read(&mut reader)?,
-            // To the section's exact end, by the block's own length.
-            weapons: srp_validate::world::Weapons::read(reader.take_rest(), players)
-                .ok()?
-                .map(|weapons| {
-                    weapons
-                        .places()
-                        .map(|place| place.counts().iter().map(WeaponCounts::of).collect())
-                        .collect()
-                }),
+            players: records,
+            victory_items,
+            tail,
+            weapons: counted.map(|counted| {
+                counted
+                    .weapons()
+                    .places()
+                    .map(|place| place.counts().iter().map(WeaponCounts::of).collect())
+                    .collect()
+            }),
+            deaths: counted
+                .and_then(|counted| counted.deaths())
+                .map(|deaths| deaths.places().collect()),
         })
     }
 
@@ -814,6 +824,9 @@ impl Statistics {
             out.push(srp_validate::world::weapon_block::VERSION);
             out.extend((places.len() as u16).to_le_bytes());
             out.extend(places);
+            if let Some(deaths) = &self.deaths {
+                out.extend(death_block::encode(deaths, &mut [0; death_block::MAX_BLOCK]));
+            }
         }
         out
     }
@@ -2106,6 +2119,7 @@ mod tests {
             victory_items: Vec::new(),
             tail: tail(),
             weapons: None,
+            deaths: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 3, 0), Some(statistics));
@@ -2305,6 +2319,7 @@ mod tests {
                     WeaponCounts { dict_id: 21, deaths: 2, ..WeaponCounts::default() },
                 ],
             ]),
+            deaths: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&statistics));
@@ -2322,6 +2337,24 @@ mod tests {
         wrong.weapons.as_mut().unwrap()[0][1].kills = 2;
         assert!(check(&wrong.encode()).is_err());
         assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0), None);
+        // Who killed whom follows the weapons: the victim's three deaths at
+        // the shooter's hand, one by a headshot.
+        use srp_validate::{Place, world::Death};
+        let shot = Death { killer: Place::new(0), ..Death::default() };
+        let mut table = death_block::Table::NONE;
+        for death in [Death { headshot: true, ..shot }, shot, shot] {
+            table.count(Place::new(1).unwrap(), death);
+        }
+        let killed = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };
+        let bytes = killed.encode();
+        assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&killed));
+        assert_eq!(check(&bytes), Ok(()));
+        let died = killed.deaths.as_ref().unwrap()[1].by(Place::new(0));
+        assert_eq!((died.deaths(), died.headshots()), (3, 1));
+        // A death the records do not count: refused.
+        table.count(Place::new(1).unwrap(), shot);
+        let wrong = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };
+        assert!(check(&wrong.encode()).is_err());
     }
 
     /// The timelimit rule at 539 650 ms (snapshot_rules.md §2.2): in

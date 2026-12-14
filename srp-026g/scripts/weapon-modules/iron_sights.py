@@ -18,6 +18,11 @@ grip, the eye is 0.69d0's; a fitted optic's modification sets aim_offset to 0 as
 own (addons/rifle_scope_dict_id), whose aim_offset is that optic's eye relief and whose iron sights
 are never seen. The table's records of the weapons' own camouflages (keyed by the camouflage) have
 their rows too; no config is theirs.
+
+The table takes the gun at its own pose; the game poses it by its item clip, and 0.26g's pistol clips (the
+TT-33's, PM's, Fort-17's, the APS's, the Magnum's) hold the body 17 to 20 cm from the root bone their
+`aim` hangs on: their eye goes the last column of hip_places_069.tsv nearer (hip_places.py measures it
+against 0.69d0's own aimed gun), so that the aimed gun is where 0.69d0 has it.
 """
 import json
 import re
@@ -29,14 +34,22 @@ EDITS = HERE.parent / 'content-edit'
 OUT = EDITS / 'iron-sights-1.json'
 PATH = 'parameters/aim_offset'
 ABOUT = ("Each gun's parameters/aim_offset is its iron sights' 0.69d0 eye: the whole body's eye along its line to "
-         "the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv (made by iron_sights.py); a gun "
-         "with an optic of its own keeps its own (_left_out).")
+         "the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv, a pistol's the nearer "
+         "hip_places_069.tsv says (its 0.26g item clip poses the body away from its aim's bone; made by "
+         "iron_sights.py); a gun with an optic of its own keeps its own (_left_out).")
 
 
 def offsets():
-    """{gun dict id: aim_offset} of iron_sights.tsv."""
+    """{gun dict id: aim_offset}: iron_sights.tsv's, and a pistol's eye the nearer hip_places_069.tsv says."""
     rows = [line.split('\t') for line in (HERE / 'iron_sights.tsv').read_text().splitlines() if not line.startswith('#')]
-    return {int(gun): float(value) for gun, value in rows}
+    out = {int(gun): float(value) for gun, value in rows}
+    named = guns()
+    for line in (HERE / 'hip_places_069.tsv').read_text().splitlines():
+        if not line.startswith('#'):
+            stem, *_, nearer = line.split('\t')
+            gun = named['gameplay/items/weapons/%s.options' % stem]
+            out[gun] = round(out[gun] + float(nearer), 4) + 0.0
+    return out
 
 
 def guns():

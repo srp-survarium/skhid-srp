@@ -220,6 +220,7 @@ fn search<'a>(
         mates: &[],
         lanes,
         own: &[],
+        promised: &[],
         containers: &[],
         spawners: &[],
         carrier_ways: None,
@@ -438,27 +439,27 @@ fn a_route_over_a_trap_is_dropped_and_one_that_keeps_off_it_is_kept() {
     bot.features.traps.field = Arc::new(TrapField::of(&list, &s.tactics.world.grid));
     // Over the disc: dropped.
     let goal = Vec3::new(35.0, 0.0, 10.0);
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 10.0), waypoint(35.0, 10.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // Three metres off it: kept.
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 13.0), waypoint(35.0, 13.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
     // No trap known: nothing is ever dropped.
     bot.features.traps.field = Arc::new(TrapField::default());
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 10.0), waypoint(35.0, 10.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
 }
 
 #[test]
@@ -525,21 +526,21 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     // keep_off: the marked route stands; the same route unmarked is dropped.
     let me = s.view.places[0].clone();
     let due = Due { now: 1_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-    bot.route = Some((kept.clone(), goal));
+    bot.routing.route = Some((kept.clone(), goal));
     mark_fallback(&mut bot, 1_000);
     assert!(on_fallback(&bot));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some(), "keep_off keeps the fallback's route");
+    assert!(bot.routing.route.is_some(), "keep_off keeps the fallback's route");
     bot.features.traps.fallback = None;
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none(), "unmarked, the clearance drops it");
+    assert!(bot.routing.route.is_none(), "unmarked, the clearance drops it");
     // The guard: a body 0.9 m from the trap walking at it is still let go.
     let yaw = std::f32::consts::FRAC_PI_2; // facing -x
     let at = PlaceView { feet: trap + Vec3::new(0.9, 0.0, 0.0), yaw, velocity: [0.0, 0.0], keys: 0, seen_at: 0, known_at: 0, ..me.clone() };
     let keys = guard_own_traps(&mut bot, super::super::key::FORWARD, 0.0, &at, &tuning, grid, |_| true, 1_000);
     assert_eq!(keys.map(|k| k & super::super::key::FORWARD), Some(0), "the guard holds contact on the fallback's way");
     // On the fallback's route by the trap the body walks tight; off it, or far from the trap, it does not.
-    bot.route = Some((kept.clone(), goal));
+    bot.routing.route = Some((kept.clone(), goal));
     mark_fallback(&mut bot, 1_000);
     assert!(walks_tight(&bot, trap + Vec3::new(1.5, 0.0, 0.0)), "tight within 3 m on the fallback's route");
     assert!(!walks_tight(&bot, trap + Vec3::new(5.0, 0.0, 0.0)), "not beyond 3 m");
@@ -550,7 +551,7 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     for k in 0..20 {
         guard_own_traps(&mut bot, super::super::key::FORWARD, 0.0, &at, &tuning, grid, |_| true, 2_000 + 50 * k);
     }
-    assert!(bot.route.is_some() && on_fallback(&bot), "held 1 s at rest, the fallback's route is not ended");
+    assert!(bot.routing.route.is_some() && on_fallback(&bot), "held 1 s at rest, the fallback's route is not ended");
 }
 
 /// [bot traps] A route whose one leg nearer than the clearance climbs from the trap's floor to one 1.08 m up beside it (the
@@ -587,7 +588,7 @@ fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact(
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("taken at the guard's contact")), "{:?}", bot.features.traps.notes);
     bot.set_route(Some((taken, goal)), 1_000);
     assert!(on_fallback(&bot) && bot.features.traps.taken_at_contact.is_none(), "held as the fallback's, the mark spent");
-    bot.route = None;
+    bot.routing.route = None;
     bot.features.traps.fallback = None;
     assert!(own_trap_route(&mut bot, feet, Some(route(0.0)), 2_000, &s.tactics, false).is_none(), "on the trap's floor: refused");
     assert_eq!(bot.features.traps.taken_at_contact, None);
@@ -616,7 +617,7 @@ fn straight_way(from: Vec3, to: Vec3) -> crate::v026g::bots::path::Route {
 
 /// [bot traps] (a) A way home ending 0.61 m from a team trap (the bench's v117 batt-m7-s7, refused 150 times over 76 s): no way
 /// may end there at any reach, so it is cut short where it is [`CUT_SHORT_M`] from the trap, and kept; a way whose last
-/// [`CUT_MAX_M`] all runs inside that is refused, and its goal with it for the plays (`no_way_to`), with a note.
+/// [`CUT_MAX_M`] all runs inside that is refused, and its goal with it for the plays (`Bot::no_ways`), with a note.
 #[test]
 fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     use crate::v026g::bots::path::{Route, Waypoint};
@@ -633,7 +634,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     assert!(off > OWN_TRAP_CONTACT_M && OWN_TRAP_CONTACT_M > TRIGGER_M);
     assert!((way.length() - cut.length() - (off - 0.61)).abs() < 0.01, "cut along the way: {} of {}", cut.length(), way.length());
     assert!(off_route_m(&route_points(&cut, feet, f32::MAX), trap) >= INSIDE_FLOOR_M);
-    assert!(bot.no_way_to.is_empty(), "a cut way refuses no goal");
+    assert!(bot.routing.no_ways.proven_no_ways().is_empty(), "a cut way refuses no goal");
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("its way cut")), "{:?}", bot.features.traps.notes);
     // A last leg that drops 1.73 m onto the trap's floor (the fix arm's batt-m7-s7): never cut inside the drop (in the air);
     // cut at the waypoint on top of it.
@@ -651,7 +652,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     let hook = Route::new(vec![point(26.0, 20.0), point(20.85, 19.55), point(19.9, 19.2), point(19.3, 19.8), point(19.6, 20.5)]);
     let end = hook.end();
     assert!(own_trap_route(&mut bot, feet, Some(hook), 1_000, &s.tactics, false).is_none());
-    assert!(bot.no_way_to.iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.no_way_to);
+    assert!(bot.routing.no_ways.proven_no_ways().iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.routing.no_ways.proven_no_ways());
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("refused as a goal")), "{:?}", bot.features.traps.notes);
     assert_eq!(bot.features.traps.taken_at_contact, None);
     let _ = trap;
@@ -759,33 +760,33 @@ fn a_route_within_the_ring_is_searched_again_once_for_each_change_of_the_traps()
     let goal = Vec3::new(35.0, 0.0, 10.0);
     // A route 1.0 m off the centre: clear of the hard field (0.75 m), within the ring of 1.3 m.
     let near = |bot: &mut Bot| {
-        bot.route = Some((Route::new(vec![waypoint(15.0, 11.0), waypoint(35.0, 11.0)]), goal));
+        bot.routing.route = Some((Route::new(vec![waypoint(15.0, 11.0), waypoint(35.0, 11.0)]), goal));
     };
     // Ring off: kept, as it was.
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 0.0));
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
     // Ring on: dropped once ...
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // ... and a route of the same kind, planned after it (a corridor with no way round), is kept.
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some(), "not searched again for the same change");
+    assert!(bot.routing.route.is_some(), "not searched again for the same change");
     // A change of the traps looks again.
     list.promise(1, Vec3::new(30.0, 0.0, 30.0), 600);
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // A route 2 m off is never looked at.
-    bot.route = Some((Route::new(vec![waypoint(15.0, 12.0), waypoint(35.0, 12.0)]), goal));
+    bot.routing.route = Some((Route::new(vec![waypoint(15.0, 12.0), waypoint(35.0, 12.0)]), goal));
     list.promise(2, Vec3::new(30.0, 0.0, 33.0), 700);
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
 }
 
 /// [#2081] One clearance: a route the search gives past an own trap keeps `OWN_TRAP_CLEAR_M` from it, and keep_off keeps that
@@ -825,9 +826,9 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
         s2.bot(0, 0, points[k]);
         let me = s2.view.places[0].clone();
         let due = Due { now: 1_000, view: &s2.view, me: &me, tactics: &s2.tactics, tuning: &tuning };
-        bot.route = Some((kept.clone(), goal));
+        bot.routing.route = Some((kept.clone(), goal));
         keep_off(&mut bot, &due);
-        assert!(bot.route.is_some(), "keep_off dropped the search's way at {:?}", points[k]);
+        assert!(bot.routing.route.is_some(), "keep_off dropped the search's way at {:?}", points[k]);
     }
     // A way 1.0 m off the trap: refused by the search's check and dropped by keep_off.
     let waypoint = |x: f32, z: f32| Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
@@ -846,9 +847,9 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     s3.bot(0, 0, Vec3::new(15.0, 0.0, 11.0));
     let me = s3.view.places[0].clone();
     let due = Due { now: 2_000, view: &s3.view, me: &me, tactics: &s3.tactics, tuning: &tuning };
-    bot.route = Some((near, goal));
+    bot.routing.route = Some((near, goal));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none(), "keep_off drops what the check refuses");
+    assert!(bot.routing.route.is_none(), "keep_off drops what the check refuses");
     // From inside the disc (1.1 m off, a placer by its own trap): out is clear, in is not.
     let inside = trap + Vec3::new(-1.1, 0.0, 0.0);
     assert!(keeps_clear(&[inside, trap + Vec3::new(-2.5, 0.0, 0.0)], field.discs(), inside, OWN_TRAP_CLEAR_M));
@@ -1517,7 +1518,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
         camper_tick(&[], k, view, &tactics, t, 0, sources, now, 500, notes)
     };
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
-    let point = *k.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
+    let point = *k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
     assert_eq!(point.kind, CamperTrapKind::Job);
     assert!(out_of_his_sight(&tactics.world.sight, held, point.at), "{point:?}");
     let d = point.at.distance_xz(held);
@@ -1525,10 +1526,10 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     assert!(notes.iter().any(|n| n.text.contains("his way in at")), "{notes:?}");
     // A trap of the team on the point: trapped, and tick after tick not searched again, nor sent, nor dropped.
     let before = camper::counted();
-    k.traps.promise(3, point.at, 1_000);
+    k.trapping.traps.promise(3, point.at, 1_000);
     for now in [1_500, 2_000, 2_500, 3_000] {
         tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], now, &mut notes);
-        assert_eq!(k.camper_traps.iter().find(|c| c.spot == 7).map(|c| c.state), Some(CamperTrapState::Trapped), "at {now}");
+        assert_eq!(k.trapping.camper_traps.iter().find(|c| c.spot == 7).map(|c| c.state), Some(CamperTrapState::Trapped), "at {now}");
     }
     let after = camper::counted();
     for kind in [camper::NOTED_JOB, camper::NO_WAY, camper::SENT, camper::DROPPED] {
@@ -1536,27 +1537,27 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     }
     assert_eq!(notes.iter().filter(|n| n.text.contains("trapped while it stands")).count(), 1, "{notes:?}");
     // The battery's man stands in the open field's east half, seen from all of his way from the west spawn: no way in.
-    assert!(k.camper_no_way.contains(&battery.id) || k.camper_traps.iter().any(|c| c.kind == CamperTrapKind::Battery));
+    assert!(k.trapping.camper_no_way.contains(&battery.id) || k.trapping.camper_traps.iter().any(|c| c.kind == CamperTrapKind::Battery));
     // Another line held near his place finds the same way in: no second point.
     let near = HeldLine::for_test(8, 13, held + Vec3::new(0.5, 0.0, 0.0), &[], Some(1_000));
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone(), near.clone()], 3_200, &mut notes);
-    assert!(k.camper_traps.iter().all(|c| c.spot != 8), "{:?}", k.camper_traps);
-    assert!(k.camper_no_way.contains(&8));
+    assert!(k.trapping.camper_traps.iter().all(|c| c.spot != 8), "{:?}", k.trapping.camper_traps);
+    assert!(k.trapping.camper_no_way.contains(&8));
     assert!(notes.iter().any(|n| n.text.contains("is 7's point")), "{notes:?}");
     // He dies: the point is kept past its hold, then goes.
     s.view.places.iter_mut().find(|p| p.place == 11).unwrap().alive = false;
     tick(&mut k, &t, &s.view, &[battery.clone()], 4_000, &mut notes);
-    let kept = k.camper_traps.iter().find(|c| c.spot == 7).expect("kept past its hold");
+    let kept = k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("kept past its hold");
     assert_eq!(kept.hold, crate::v026g::bots::know::CamperHold::Over { since: 4_000 });
     assert!(notes.iter().any(|n| n.text.contains("no longer held; the point is kept")), "{notes:?}");
     let gone = 4_001 + crate::v026g::bots::threat::CAMP_KILLS_KEPT_MS;
     tick(&mut k, &t, &s.view, &[battery.clone()], gone, &mut notes);
-    assert!(k.camper_traps.iter().all(|c| c.spot != 7), "{:?}", k.camper_traps);
+    assert!(k.trapping.camper_traps.iter().all(|c| c.spot != 7), "{:?}", k.trapping.camper_traps);
     assert!(notes.iter().any(|n| n.text.contains("dropped")), "{notes:?}");
     let at = gone + 1;
     // Off: nothing.
     tick(&mut k, &TrapTuning { camper_job: None, ..t.clone() }, &s.view, std::slice::from_ref(&line), at + 1, &mut notes);
-    assert!(k.camper_traps.is_empty());
+    assert!(k.trapping.camper_traps.is_empty());
 }
 
 /// [#2081] A sent bot that runs another play than the job's past its first thinks is let go (the point is open again); within
@@ -1575,9 +1576,9 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     let line = HeldLine::for_test(7, 11, held, &[], Some(1_000));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
     let bots = vec![Some(Bot::new(1, 0, 0, None, &tuning))];
-    assert!(bots[0].as_ref().unwrap().assignment.is_none(), "on no play");
+    assert!(bots[0].as_ref().unwrap().playing.assignment.is_none(), "on no play");
     let mut k = TeamKnowledge::default();
-    k.camper_traps.push(CamperTrap {
+    k.trapping.camper_traps.push(CamperTrap {
         spot: 7,
         shooter: 11,
         held,
@@ -1589,19 +1590,19 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     });
     let mut notes = Vec::new();
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
-    assert!(matches!(k.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
+    assert!(matches!(k.trapping.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open);
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open);
     assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
     // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
     // and sent to nobody.
-    k.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
+    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_100, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
     assert!(camper_point(&k, 0).is_none());
     assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_200, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
 }
 
 /// [bot traps T1] A bot not sent whose route ahead passes an open camper point wishes it (`passed_points`); one whose route
@@ -1616,7 +1617,7 @@ fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     let me = s.view.places[0].clone();
     let route = s.tactics.route(me.feet, Vec3::new(35.0, 0.0, 30.0), 0, Some(0)).expect("a route");
-    bot.route = Some((route, Vec3::new(35.0, 0.0, 30.0)));
+    bot.routing.route = Some((route, Vec3::new(35.0, 0.0, 30.0)));
     let mut state = crate::v026g::bots::know::TeamKnowledge::default();
     let point = |at: Vec3, state: CamperTrapState| CamperTrap {
         spot: 7,
@@ -1629,11 +1630,11 @@ fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
         seen: SeenRefusals::default(),
     };
     let on = Vec3::new(15.0, 0.0, 30.0);
-    state.camper_traps.push(point(on, CamperTrapState::Open));
+    state.trapping.camper_traps.push(point(on, CamperTrapState::Open));
     assert_eq!(passed_points(&bot, &me, &t, &state), vec![on]);
-    state.camper_traps[0].state = CamperTrapState::Trapped;
+    state.trapping.camper_traps[0].state = CamperTrapState::Trapped;
     assert!(passed_points(&bot, &me, &t, &state).is_empty(), "trapped");
-    state.camper_traps[0] = point(Vec3::new(15.0, 0.0, 5.0), CamperTrapState::Open);
+    state.trapping.camper_traps[0] = point(Vec3::new(15.0, 0.0, 5.0), CamperTrapState::Open);
     assert!(passed_points(&bot, &me, &t, &state).is_empty(), "off its route");
 }
 
@@ -1849,4 +1850,84 @@ fn step_out_from_near_clear_edge_never_ends_within_motor_arrive_m() {
         "step_out must never return an endpoint snapped within ARRIVE_M + 0.05: {:?}",
         narrow_out.map(|r| (r.end(), r.end().distance_xz(narrow_feet))),
     );
+}
+
+/// [own way out] A placer at the dead end of a corridor 1.5 m wide: a trap 1.3 m on toward the way out shuts it in (every floor
+/// past the trap lies nearer it than the feet); in the same corridor with its far end open behind the placer, or in an open room,
+/// it walks away from the trap. Every way out farther from the trap than `hard_m` and its promise's margin counts.
+#[test]
+fn a_trap_between_its_placer_and_the_only_way_out_shuts_it_in() {
+    use crate::v026g::bots::body::tests::floor;
+    let hard_m = OWN_TRAP_CLEAR_M;
+    let corridor = WalkGrid::build(&floor(0.0, 0.0, 12.0, 1.5, 0.0), [-1.0, -1.0, 13.0, 2.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 0.75);
+    assert!(shuts_placer_in(&corridor, feet, Vec3::new(1.9, 0.0, 0.75), hard_m, &[], &[]), "the dead end");
+    // Behind it the corridor goes on: it walks away from the trap.
+    let feet = Vec3::new(6.0, 0.0, 0.75);
+    assert!(!shuts_placer_in(&corridor, feet, Vec3::new(7.3, 0.0, 0.75), hard_m, &[], &[]), "a corridor open both ways");
+    // An open room: round the trap, or away from it.
+    let room = WalkGrid::build(&floor(0.0, 0.0, 10.0, 10.0, 0.0), [-1.0, -1.0, 11.0, 11.0], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 5.0);
+    assert!(!shuts_placer_in(&room, feet, Vec3::new(1.9, 0.0, 5.0), hard_m, &[], &[]), "a room");
+    // Feet on no floor: not judged.
+    assert!(!shuts_placer_in(&corridor, Vec3::new(5.0, 0.0, 8.0), Vec3::new(6.0, 0.0, 8.0), hard_m, &[], &[]));
+}
+
+/// [own way out] The team's other traps shut the way out too: in a corridor open both ways, a placer between an own trap
+/// 2.7 m behind it and the new spot 1.3 m ahead is boxed in, the old trap promised (its floors shut to `hard_m` + the promise's
+/// margin) or armed (shut to `hard_m`, and its floors out to the margin are no way out); with no other trap it walks back.
+#[test]
+fn a_trap_that_boxes_its_placer_in_with_another_own_trap_shuts_it_in() {
+    use crate::v026g::bots::body::tests::floor;
+    let hard_m = OWN_TRAP_CLEAR_M;
+    let corridor = WalkGrid::build(&floor(-8.0, 0.0, 12.0, 1.5, 0.0), [-9.0, -1.0, 13.0, 2.5], 0.25, mapdata::Body::default());
+    let (feet, spot, old) = (Vec3::new(2.7, 0.0, 0.75), Vec3::new(4.0, 0.0, 0.75), Vec3::new(0.0, 0.0, 0.75));
+    assert!(!shuts_placer_in(&corridor, feet, spot, hard_m, &[], &[]), "no other trap");
+    assert!(shuts_placer_in(&corridor, feet, spot, hard_m, &[old], &[old]), "the old trap promised");
+    assert!(shuts_placer_in(&corridor, feet, spot, hard_m, &[old], &[]), "the old trap armed");
+    // The old trap on another floor (3 m over): no box.
+    let over = old + Vec3::new(0.0, 3.0, 0.0);
+    assert!(!shuts_placer_in(&corridor, feet, spot, hard_m, &[over], &[over]), "another floor");
+}
+
+/// [own way out] In `choose`: at the dead end of a corridor walled 3 m high, the spot toward the way out is refused as shutting its
+/// placer in; in a corridor open both ways none is, until an own trap promised behind the placer boxes it in.
+#[test]
+fn the_spot_that_shuts_its_placer_in_is_refused() {
+    use crate::v026g::bots::body::tests::{floor, wall_x};
+    use mapdata::{Triangle, WalkerBehaviour};
+    let wall_z = |z: f32, x0: f32, x1: f32| {
+        let walker = WalkerBehaviour::BySlope;
+        let (a, b, c, d) = (Vec3::new(x0, 0.0, z), Vec3::new(x1, 0.0, z), Vec3::new(x1, 3.0, z), Vec3::new(x0, 3.0, z));
+        [Triangle { v: [a, b, c], walker }, Triangle { v: [a, c, d], walker }]
+    };
+    let s = Scenario::field(Mode::TeamDeathmatch);
+    let tuning = t();
+    let not_spawn = |_: Vec3| false;
+    // A corridor 1.5 m wide from x = 0 (its dead end) to x = 12, walls along both sides, in a wider floor.
+    let mut tris = floor(-2.0, -2.0, 14.0, 3.5, 0.0).to_vec();
+    tris.extend(wall_z(0.0, 0.0, 12.0));
+    tris.extend(wall_z(1.5, 0.0, 12.0));
+    tris.extend(wall_x(0.0, 0.0, 1.5));
+    let dead_end = WalkGrid::build(&tris, [-3.0, -3.0, 15.0, 4.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 0.75);
+    let lanes = lanes_at(Vec3::new(3.0, 0.0, 0.75), 6, 100_000);
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &dead_end, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert!(refused[tally::Candidate::ShutsIn.index()] > 0, "the dead end: {refused:?}");
+    // The same corridor open both ways (x = -8 to 12).
+    let mut tris = floor(-10.0, -2.0, 14.0, 3.5, 0.0).to_vec();
+    tris.extend(wall_z(0.0, -8.0, 12.0));
+    tris.extend(wall_z(1.5, -8.0, 12.0));
+    let open = WalkGrid::build(&tris, [-11.0, -3.0, 15.0, 4.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(-1.3, 0.0, 0.75);
+    let lanes = lanes_at(Vec3::new(1.0, 0.0, 0.75), 6, 100_000);
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &open, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert_eq!(refused[tally::Candidate::ShutsIn.index()], 0, "open both ways: {refused:?}");
+    // An own trap promised 3.1 m behind it, 4.1 m from the spot ahead (past `near_own_m`): boxed in.
+    let old = [Vec3::new(-4.4, 0.0, 0.75)];
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &open, own: &old, promised: &old, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert!(refused[tally::Candidate::ShutsIn.index()] > 0, "boxed in by the promised trap behind: {refused:?}");
 }

@@ -1,0 +1,36 @@
+{
+ "_about": "Vostok Radar Station (v0.11)'s day, evening and rain, every mode's project (v011w_level_03*), which name the live Vostok v0.11 port's models (pack v011e-radar-weather@9) and so take what its projects took, by the same rule: the wading water of water-steps-1.json (the same water collision, srp/water/v011e_level_03: the map's geometry is the live port's).",
+ "add_entry": [
+  {
+   "files": "projects/v011w_level_03*/*/client_project",
+   "list": "collision_objects",
+   "after": {
+    "lib_name": "resources/models/ported/v011e/generic/cistern/pipes_cistern.model/collision"
+   },
+   "like": {
+    "lib_name": "resources/models/ported/v011e/generic/cistern/pipes_cistern.model/collision"
+   },
+   "values": {
+    "lib_name": "resources/models/srp/water/v011e_level_03.model/collision",
+    "cgroup": 4096,
+    "cmask": 4096,
+    "position": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "expected_files": 15
+  }
+ ]
+}

@@ -572,7 +572,6 @@ Machine gun	Maschinengewehr
 Stat	Wert
 Better	Besser
 Worse	Schlechter
-weapons	Waffen	count
 Find a weapon	Waffe finden
 Values with the chosen round, without upgrades or character bonuses.	Werte mit der gewählten Patrone, ohne Upgrades und Charakterboni.
 Weapon class	Waffenklasse
@@ -914,8 +913,29 @@ Regenerates up to	Regeneriert bis
 HP	LP	unit
 Carried in a container: passive. A death leaves them in that kit.	Im Behälter: Passiv. Nach dem Tod bleiben sie in diesem Kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Eine Taste aktiviert jede bereite Kopie ihrer Art und startet die Abklingzeit der noch abklingenden neu.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx multipliziert sich); höchstens 4 zählen.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Das Aktiv von Feder und Lebknochen kommt zum Passiv hinzu; das von Onyx ersetzt es.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx und die Aktivierung der Klapper multiplizieren sich); höchstens 4 zählen.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Das Aktiv von Feder und Lebknochen kommt zum Passiv hinzu; das von Onyx und Klapper ersetzt es.
+Full in	Voll in
+{item} speed	Tempo: {item}
+Burst	Explosion
+Cloud	Wolke
+Kills in	Tötet in
+Cloud radius	Wolkenradius
+Cloud height	Wolkenhöhe
+Uses	Einsätze
+Step distance	Schrittreichweite
+Step volume	Schrittlautstärke
+Shot volume	Schusslautstärke
+Others' artefact power	Stärke fremder Artefakte
+Interference reach	Störradius
+Disabling reach	Abschaltradius
+Disabling time	Abschaltdauer
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Spule: Getragen sind die Artefakte anderer Spieler in der Nähe schwächer; ihre Aktivierung schaltet alle Artefakte in Reichweite ab, auch die ihres Trägers, bis ihre Wirkung endet.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} der vollen Stärke pro Sekunde, von null bis voll in {time}.
+Back to full ({item})	Bis voll ({item})
+every {time}	alle {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Schwamm: geworfen, platzt er am ersten Spieler, den er berührt; eine neue Runde räumt seine Wolke weg.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Zusammen aktivierte Onyx: eine Verringerung, je weitere Kopie 1 s länger.
 Power per activation	Stärke pro Aktivierung
 Activations	Aktivierungen
@@ -1204,10 +1224,7 @@ No slow	Keine Verlangsamung
 Slow, %	Verlangsamung, %
 Forward, cm	Vorwärts, cm
 Strafe, cm	Seitwärts, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ohne Modifikation → {roll}; das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Ein Treffer erreicht das Maximum: die Modifikation bringt dieser Waffe nichts
 Never at the cap at its rate of fire	Bei ihrer Feuerrate nie am Maximum
-Hits to the cap: {without}, with {roll}: {with}	Treffer bis zum Maximum: {without}, mit {roll}: {with}
 One hit reaches the cap	Ein Treffer erreicht das Maximum
 Hits to the cap: {n}	Treffer bis zum Maximum: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Säure
 Armour on {part}	Rüstung: {part}
 Blunt	Aufprall
 Burner	Brenner
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone)), an jedem Teil, das sie trifft
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone) begrenzt auf 0..1), an jedem Teil, das sie trifft
 Dead in {time}	Tot nach {time}
 Electra	Elektra
 Empty in	Leer nach
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Regeneriert bis {limit}
 {name} (skill): up to {limit}	{name} (Fähigkeit): bis {limit}
 no sprint, no jump for {time}	kein Sprint, kein Sprung für {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	breitere Streuung; beide: kein Zielen, keine Granaten, keine Zweihandwaffen
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Leise Schritte und getragene {rattle} ({quiet} je Kopie) addieren sich: deine Schritte sind auf (1 − die Summe) der normalen Entfernung hörbar; aktiviert macht {rattle} deine Schritte und Schüsse unhörbar
+Quiet steps: your steps are heard (1 − their sum) as far	Leise Schritte: deine Schritte sind auf (1 − ihre Summe) der normalen Entfernung hörbar
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: Das Spiel spielt keinen Klang mehr ab, der schwächer als {share} seiner vollen Stärke ist; wo eine Kurve diese Linie kreuzt, so weit ist er hörbar
+Quiet steps {parts} = {sum}	Leise Schritte {parts} = {sum}
+Heard up to {reach} (normal {normal})	Hörbar bis {reach} (normal {normal})
+Not heard	Nicht hörbar
+Shot	Schuss
+Sound	Geräusch
+Shot clearly heard up to ({level})	Schuss deutlich hörbar bis ({level})
+Shot heard at all up to ({level})	Schuss überhaupt hörbar bis ({level})
+dB	dB	unit
+{own}, with a muzzle device {bare}	{own}, mit Mündungsaufsatz {bare}
+{name} (artefact)	{name} (Artefakt)

@@ -515,7 +515,7 @@ fn on_the_route(ahead: f32) -> impl FnMut(&Bots) -> Option<Vec3> {
     let mut at: Option<Vec3> = None;
     move |bots| {
         if at.is_none()
-            && let Some((route, _)) = bots.bots[0].as_ref().and_then(|b| b.route.as_ref())
+            && let Some((route, _)) = bots.bots[0].as_ref().and_then(|b| b.routing.route.as_ref())
         {
             at = Some(route.point_at(ahead.min(route.length())));
         }

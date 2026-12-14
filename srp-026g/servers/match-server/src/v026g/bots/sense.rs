@@ -643,7 +643,7 @@ pub fn sense_batteries(
             consider(BatteryLook::Battery(battery, at), at);
         }
     }
-    for (battery, known) in team.batteries.iter().enumerate() {
+    for (battery, known) in team.loose.batteries.iter().enumerate() {
         if let Some(known) = known
             && !known.hud
             && !lying_at(battery, known.at)
@@ -672,7 +672,7 @@ pub fn sense_batteries(
     // A spot where an enemy carrier died is looked at once a bot of the
     // team stands by it with a clear unsmoked line of sight: what lies
     // there it sees within `battery_near_m`.
-    team.looks
+    team.loose.looks
         .retain(|look| !(near(look.at) && sees_near(look.at, &BATTERY_HEIGHTS, rays)));
     if looks.is_empty() {
         return;
@@ -1214,7 +1214,7 @@ mod tests {
         assert_eq!(team.battery(0).map(|k| k.hud), Some(false));
         assert_eq!(team.spawner_seen(0), Some(view.clock));
         // Each change is noted, with the bot, its eye and how it saw.
-        let notes = std::mem::take(&mut team.battery_notes);
+        let notes = std::mem::take(&mut team.loose.battery_notes);
         assert_eq!(notes.len(), 3, "{notes:?}");
         assert!(
             notes[0]
@@ -1459,7 +1459,7 @@ mod tests {
         team.add_look(spot);
         let mut rays = RayBudget::new(100);
         sense_batteries_clear(&me, &v, &near_wall, &[], &tuning, &mut team, |_| false, &mut rays);
-        assert_eq!(team.looks.len(), 1, "near look spot behind wall must not be erased");
+        assert_eq!(team.loose.looks.len(), 1, "near look spot behind wall must not be erased");
         assert_eq!(rays.left, 100, "near look-spot checks are exempt from RayBudget");
         assert_eq!(rays.exempt, BATTERY_HEIGHTS.len() as u32);
 
@@ -1480,7 +1480,7 @@ mod tests {
         team.add_look(spot);
         let mut rays = RayBudget::new(100);
         sense_batteries(&me, &v, &open, veil, &[], &tuning, &mut team, |_| false, &mut rays);
-        assert_eq!(team.looks.len(), 1, "near look spot behind smoke must not be erased");
+        assert_eq!(team.loose.looks.len(), 1, "near look spot behind smoke must not be erased");
         assert_eq!(rays.left, 100);
         assert_eq!(rays.exempt, 0);
 
@@ -1489,7 +1489,7 @@ mod tests {
         team.add_look(spot);
         let mut empty_budget = RayBudget::new(0);
         sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| false, &mut empty_budget);
-        assert!(team.looks.is_empty(), "clear near look spot must be erased");
+        assert!(team.loose.looks.is_empty(), "clear near look spot must be erased");
         assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
     }
 

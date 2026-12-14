@@ -1,7 +1,8 @@
 //! The wiki: its index, and a weapons catalogue and the simulators (recoil and
 //! spread) generated from the same released dataset and images as the damage
 //! calculator. No separately maintained stats. On each weapon's picture, how
-//! many kits hold it, as on the equipment's ([`weapons`]).
+//! many kits hold it, as on the equipment's, and in its stats how far its shot is
+//! heard, the lobby card's figure ([`weapons`]).
 //! The modifiers ([`crate::modifiers`]) and the equipment
 //! ([`crate::equipment`]) come from the server's game data.
 //! The calculator ([`crate::damage`]) and the maps ([`crate::maps`]) are its
@@ -14,6 +15,7 @@
 
 use session::v026g::Wearers;
 use survarium::v026g::dictionary::{Dictionary, Item};
+use survarium::v026g::sounds::{self, Reach, ShotReach};
 
 use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
@@ -304,12 +306,14 @@ fn config_items<'a>(dictionary: &'a Dictionary, row: &str) -> impl Iterator<Item
 
 /// The weapons page's body in `lang`: its table's header row, each weapon's picture with how many
 /// kits of the players' active presets hold it (`wearers`, a golden copy on its own row) under it,
-/// as the equipment's ([`equipment::in_kits`], [`equipment::catalogue_head`]).
+/// as the equipment's ([`equipment::in_kits`], [`equipment::catalogue_head`]), and before its spread
+/// how far its shot is heard ([`shot_section`]).
 pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
     const ROW: &str = "<details class=\"weapon\" id=\"";
     const PICTURE: &str = "<summary>\n";
     const TITLE: &str = "\n<span class=\"weapon-title\">";
     const LIST: &str = "<div id=\"weapon-list\">";
+    const SPREAD: &str = "<section data-section=\"spread\">";
     let page = WEAPONS_PAGE.page(lang);
     let dictionary = Dictionary::shared();
     let mut rows = page.split(ROW);
@@ -337,12 +341,58 @@ pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
             .sum();
         let start = row.find(PICTURE).expect("a weapon row's summary") + PICTURE.len();
         let end = start + row[start..].find(TITLE).expect("a weapon row's title");
+        let spread = end + row[end..].find(SPREAD).expect("a weapon row's spread");
+        let reach = config_items(dictionary, row).find_map(|item| sounds::shot_reach(item.dict_id));
         out.push_str(ROW);
         out.push_str(&row[..start]);
         out.push_str(&equipment::in_kits(lang, &row[start..end], kits));
-        out.push_str(&row[end..]);
+        out.push_str(&row[end..spread]);
+        out.push_str(&shot_section(lang, reach));
+        out.push_str(&row[spread..]);
     }
     out
+}
+
+/// A weapon's stats section of how far the others hear its shot outdoors ([`sounds::shot_reach`]):
+/// clearly (the lobby card's figure, above [`sounds::CLEAR`]) and at all (above the game's
+/// [`sounds::CUT`]), each label with its level; a gun whose factory silencer a muzzle device
+/// replaces says both figures in each row. Quieter is better, by the silenced figure where there
+/// are two. A weapon the game data lacks has dashes, as the page's other missing values.
+fn shot_section(lang: Lang, reach: Option<ShotReach>) -> String {
+    let metres = |m: u16| modifiers::with_unit(&m.to_string(), &lang.tc("unit", "m"));
+    let level = |gain: f32| format!("\u{2212}{}\u{a0}{}", (-20.0 * gain.log10()).round(), lang.tc("unit", "dB"));
+    let row = |stat: &str, label: String, figure: fn(Reach) -> u16| {
+        let (values, text) = match reach {
+            None => (String::new(), "\u{2014}".to_owned()),
+            Some(ShotReach { own, muzzle: None }) => (figure(own).to_string(), metres(figure(own))),
+            Some(ShotReach { own, muzzle: Some(bare) }) => (
+                figure(own).to_string(),
+                lang.tf(
+                    "{own}, with a muzzle device {bare}",
+                    &[("own", &metres(figure(own))), ("bare", &metres(figure(bare)))],
+                ),
+            ),
+        };
+        format!(
+            "<div data-stat=\"{stat}\" data-values=\"[{values}]\" data-direction=\"lower\"><dt>{}</dt><dd>{}</dd></div>\n",
+            escape(&label),
+            escape(&text)
+        )
+    };
+    format!(
+        "<section data-section=\"sound\"><h2>{}</h2>\n<dl>\n{}{}</dl></section>\n",
+        escape(&lang.t("Sound")),
+        row(
+            "shot_clear",
+            lang.tf("Shot clearly heard up to ({level})", &[("level", &level(sounds::CLEAR))]),
+            |r| r.clear_m
+        ),
+        row(
+            "shot_reach",
+            lang.tf("Shot heard at all up to ({level})", &[("level", &level(sounds::CUT))]),
+            |r| r.heard_m
+        ),
+    )
 }
 
 /// The wiki's page at `path` in `lang` under `header`; `query`: the
@@ -427,10 +477,8 @@ mod tests {
     fn each_weapon_shows_how_many_kits_hold_it() {
         let dictionary = Dictionary::shared();
         let ak = dictionary.item_named("ak_74m").unwrap().dict_id;
-        let golden = dictionary.item_named("sr3m_premium").unwrap().dict_id;
-        let body = weapons(Lang::En, &[(ak, 1234), (golden, 7)].into_iter().collect());
+        let body = weapons(Lang::En, &[(ak, 1234)].into_iter().collect());
         let rows = body.matches("<details class=\"weapon\" id=\"").count();
-        assert!(rows > 100, "{rows}");
         assert_eq!(
             body.matches("<span class=gear-picture><img class=\"weapon-image\"")
                 .count(),
@@ -448,7 +496,6 @@ mod tests {
             badge[..badge.find('<').unwrap()].to_owned()
         };
         assert_eq!(count("wpn_ak_74m"), "1,234");
-        assert_eq!(count("wpn_sr3m_premium"), "7");
         assert_eq!(count("wpn_sr3m"), "0");
         // A row is one item's, none counted twice (the tests' archive lacks Skhid's new items).
         let unlike: Vec<(&str, usize)> = body

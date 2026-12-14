@@ -1,0 +1,110 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "dof_functions.h"
+#include "luminance.h"
+
+Texture2D 	t_frame_color;
+Texture2D 	t_frame_luminance;
+
+#define NUM_SAMPLES 8
+
+#if TARGET_026G
+// stage_postprocess::execute on 0.11e uses one full-resolution pixel.
+// The 0.26g effect has a two-coordinate vertex and one bloom output.
+static const float2 offsets[NUM_SAMPLES] = {
+    float2(-1, 1), float2(1, 1), float2(-1, -1), float2(1, -1),
+    float2(-1, 0), float2(1, 0), float2(0, -1), float2(0, 1)
+};
+struct bloom_vertex
+{
+    float4 position : SV_POSITION;
+    float2 Tex0 : TEXCOORD0;
+};
+#else
+uniform float4 kernel_offsets[NUM_SAMPLES];
+#endif
+uniform float4 bloom_parameters;
+uniform float4 bloom_parameters1;
+uniform float4 frame_luminance_parameter;
+
+static const float bloom_scale  = bloom_parameters.x;
+
+float get_min_frame_luminance( )
+{
+	return t_frame_luminance.Sample(s_accumulator, float2(0.5f, 0.5f)).g;
+}
+
+float get_max_frame_luminance( )
+{
+	return max( t_frame_luminance.Sample(s_accumulator, float2(0.5f, 0.5f)).b, 1.0f);
+}
+
+float get_average_frame_luminance( )
+{
+	return clamp( t_frame_luminance.Sample(s_accumulator, float2(0.5f, 0.5f)).r, 0.1f, 4.0f);
+}
+
+#if TARGET_026G
+float4 main(bloom_vertex vin) : SV_TARGET
+{
+    float3 colors[NUM_SAMPLES];
+    [unroll] for (int i = 0; i < NUM_SAMPLES; ++i)
+        colors[i] = t_frame_color.Sample(s_material1, vin.Tex0 + offsets[i] * screen_res.zw).rgb;
+#else
+struct ps_output
+{
+	float4	frame	: SV_Target0;
+	float4	bloom	: SV_Target1;
+};
+
+ps_output main( v2p_TL vin)
+{
+	ps_output	output;
+
+	float3	colors[NUM_SAMPLES];
+
+	// The centre tap seeds the average; the loop adds the eight kernel taps,
+	// and ship still divides by NUM_SAMPLES - nine taps over eight.
+	float4	out_frame_color_and_depth	= float4( t_frame_color.Sample(s_material1, vin.Tex0).rgb, gbuffer_read_frame_depth(vin.Tex0));
+
+	[unroll] for(int i = 0; i < NUM_SAMPLES; i++)
+	{
+		float2 uv					= vin.Tex0 + kernel_offsets[i].xy;
+
+		colors[i]					= t_frame_color.Sample(s_material1, uv).rgb;
+		out_frame_color_and_depth	+= float4( colors[i], gbuffer_read_frame_depth(uv));
+	}
+
+	out_frame_color_and_depth		= out_frame_color_and_depth/NUM_SAMPLES;
+
+	float	blurriness				= get_blurriness( out_frame_color_and_depth.a);
+
+	output.frame.w					= blurriness;
+	output.frame.xyz				= max( blurriness*out_frame_color_and_depth.rgb, 0.0f);
+
+#endif
+	float	min_frame_luminance		= get_min_frame_luminance();
+	float	difference				= get_max_frame_luminance() - min_frame_luminance;
+	float	average_luminance_pct	= ( get_average_frame_luminance() - min_frame_luminance)/difference;
+
+	float3	out_bloom_color			= 0;
+
+	[unroll] for(int j = 0; j < NUM_SAMPLES; j++)
+	{
+		float	luminance_pct		= ( get_luminance( colors[j]) - min_frame_luminance)/difference;
+		float	bright_power		= max( luminance_pct - average_luminance_pct, 0.0f);
+
+		out_bloom_color				+= bright_power*colors[j];
+	}
+
+	out_bloom_color					= out_bloom_color*bloom_scale*bloom_parameters1.xyz/NUM_SAMPLES;
+
+#if TARGET_026G
+	return float4(max(out_bloom_color, 0.0f), 0.0f);
+#else
+	output.bloom.xyz				= max( out_bloom_color, 0.0f);
+	output.bloom.w					= 0.0f;
+
+	return	output;
+#endif
+}

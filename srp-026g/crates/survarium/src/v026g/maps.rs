@@ -40,6 +40,11 @@ pub mod fixtures;
 /// Where `maps_dict`'s `cfg_mode_name` is.
 pub const GAME_MODES_DIR: &str = "gameplay/game_modes/";
 
+/// The core world's artefact registry: its ids are a byte, 0xFF none; exe patch 109 gives it room
+/// for 255 where the game keeps 128 inline (the hidden Keeper pool's six kinds beside a map's own:
+/// Radar's 28 and 120). A map with more is refused.
+pub const WORLD_ARTEFACTS: usize = 255;
+
 /// `mode.mode` of a config srp plays: the rules a match runs, what the
 /// client and the simulation know it by. A config of another mode (0, the
 /// engine's own `loopback_client` and `gather_server_resources`) has no
@@ -524,6 +529,9 @@ impl Place {
             Some((prefix, rest)) if reads_as_a_build(prefix) => rest,
             _ => folder,
         };
+        // an early build's weather has a folder of its own, `level_MM_evn` or `level_MM_rain`
+        // (0.11e's `level_03_evn`; `v011w_level_03_evn` ported)
+        let level = level.strip_suffix("_evn").or_else(|| level.strip_suffix("_rain")).unwrap_or(level);
         level
             .strip_prefix("level_")
             .filter(|number| number.len() == 2 && number.bytes().all(|b| b.is_ascii_digit()))
@@ -920,7 +928,7 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
-                if matches!(core, srp_validate::world::Artefact::Sponge | srp_validate::world::Artefact::Rattle)
+                if core.keeper_only()
                     && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
                         || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
                 {
@@ -971,8 +979,8 @@ pub fn world_objects(
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
     };
-    if map.artefacts() > 128 {
-        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 128", map.artefacts())));
+    if map.artefacts() > WORLD_ARTEFACTS {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of {WORLD_ARTEFACTS}", map.artefacts())));
     }
     Ok(Box::leak(Box::new(map)))
 }
@@ -1000,7 +1008,7 @@ pub fn untouched_objects(held: impl IntoIterator<Item = Held>, map: &Map) -> Vec
             }
             for item in artefacts.artefacts {
                 bytes.extend([0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-                bytes.extend(item.core.untouched_own());
+                item.core.untouched_own(&mut bytes);
             }
         }
     }
@@ -1622,6 +1630,9 @@ mod tests {
             ("v021d_level_01/evn_2", 29, Place::Level(1)),
             ("level_03/day_2", 3, Place::Level(3)),
             ("v011e_level_03/day_4", 13, Place::Level(3)),
+            ("v011w_level_03/day_2", 33, Place::Level(3)),
+            ("v011w_level_03_evn/evening_4", 33, Place::Level(3)),
+            ("v011w_level_03_rain/rain_2", 33, Place::Level(3)),
             ("v021d_level_03/rain_4", 10, Place::Level(3)),
             ("v011e_level_04/day_2", 12, Place::Level(4)),
             ("v021d_level_04/day_2", 31, Place::Level(4)),
@@ -2157,6 +2168,7 @@ mod tests {
                 artefact_hunt: None,
                 catch_the_battery: None,
                 weapon_lab: srp_validate::world::WeaponLab::Off,
+                clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };
             assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);

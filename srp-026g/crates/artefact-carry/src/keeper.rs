@@ -17,18 +17,20 @@ pub enum Kind {
     Spring,
     Sponge,
     Rattle,
+    Coil,
 }
 
 /// Every kind, in draw order (draw 1 is the first).
-pub const KINDS: [Kind; 5] = [Kind::Larkspur, Kind::Onyx, Kind::Spring, Kind::Sponge, Kind::Rattle];
+pub const KINDS: [Kind; 6] = [Kind::Larkspur, Kind::Onyx, Kind::Spring, Kind::Sponge, Kind::Rattle, Kind::Coil];
 
-/// One match-wide roll. Onyx stays rare and the four other kinds split the rest equally.
+/// One match-wide roll. Onyx stays rare and the five other kinds split the rest equally.
 pub const SHARES: [(Kind, u32); KINDS.len()] = [
-    (Kind::Larkspur, 24),
-    (Kind::Onyx, 4),
-    (Kind::Spring, 24),
-    (Kind::Sponge, 24),
-    (Kind::Rattle, 24),
+    (Kind::Larkspur, 19),
+    (Kind::Onyx, 5),
+    (Kind::Spring, 19),
+    (Kind::Sponge, 19),
+    (Kind::Rattle, 19),
+    (Kind::Coil, 19),
 ];
 
 /// Dormant artefacts of each kind in the hidden pool: one a place (20 places, one gift a place a
@@ -41,7 +43,7 @@ impl Kind {
         KINDS.get(usize::from(draw).checked_sub(1)?).copied()
     }
 
-    /// Its draw, 1..=5.
+    /// Its draw, 1..=6.
     pub fn draw(self) -> u8 {
         match self {
             Kind::Larkspur => 1,
@@ -49,6 +51,7 @@ impl Kind {
             Kind::Spring => 3,
             Kind::Sponge => 4,
             Kind::Rattle => 5,
+            Kind::Coil => 6,
         }
     }
 
@@ -60,6 +63,7 @@ impl Kind {
             Kind::Spring => 74,
             Kind::Sponge => 758,
             Kind::Rattle => 759,
+            Kind::Coil => 760,
         }
     }
 
@@ -71,6 +75,7 @@ impl Kind {
             Kind::Spring => "artefact_spring",
             Kind::Sponge => "artefact_sponge",
             Kind::Rattle => "artefact_rattle",
+            Kind::Coil => "artefact_coil",
         }
     }
 
@@ -82,6 +87,7 @@ impl Kind {
             Kind::Spring => "Spring",
             Kind::Sponge => "Sponge",
             Kind::Rattle => "Rattle",
+            Kind::Coil => "Coil",
         }
     }
 }
@@ -97,7 +103,7 @@ mod tests {
             assert_eq!(Kind::of_draw(kind.draw()), Some(kind));
         }
         assert_eq!(Kind::of_draw(0), None);
-        assert_eq!(Kind::of_draw(6), None);
+        assert_eq!(Kind::of_draw(7), None);
         let mut ids = KINDS.map(Kind::dict_id);
         ids.sort();
         assert!(ids.windows(2).all(|w| w[0] != w[1]));

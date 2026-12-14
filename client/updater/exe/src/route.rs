@@ -1,6 +1,6 @@
 //! The player's route (`updater_logic::route`) and why the server cannot be
 //! reached (`updater_logic::diagnosis`). This module is the one owner of the
-//! choice: read once from `<Documents>\survarium\launcher_skhid.route`, the
+//! choice: read once from `<game>\user\launcher_skhid.route`, the
 //! first time decided by the Windows region and saved at once (so that it is
 //! the player's from then on, shown and changed in the launcher's "Relay" row), and
 //! changed only by that row or a block found ([`set`]). Beside it, the
@@ -20,13 +20,14 @@ use updater_logic::diagnosis::{Diagnosis, Internet, Reach, Via, diagnose};
 use updater_logic::route::{self as routing, CHOICE_FILE, Choice, Event, PLAYED_FILE, Probed, Shown, SiteRoute};
 use updater_logic::url::Url;
 
+use crate::install::Layout;
 use crate::log::log;
 use crate::{http, win};
 
 static CHOICE: Mutex<Option<Choice>> = Mutex::new(None);
 
 fn folder() -> Option<String> {
-    win::documents().map(|documents| format!("{documents}\\survarium"))
+    Layout::find().ok().map(|layout| layout.user_dir)
 }
 
 /// The player's choice. Only asked in a download with a relay.
@@ -67,12 +68,11 @@ pub fn blocked() {
 
 fn save(folder: Option<&str>, choice: Choice) {
     let Some(folder) = folder else {
-        log!("route: no Documents folder: {} not saved", choice.word());
+        log!("route: no game folder: {} not saved", choice.word());
         return;
     };
-    let written = win::create_folders(folder).and_then(|()| {
-        win::write_file(&format!("{folder}\\{CHOICE_FILE}"), format!("{}\r\n", choice.word()).as_bytes())
-    });
+    // `<game>\user` is made by the launcher or the game: without it, not saved.
+    let written = win::write_file(&format!("{folder}\\{CHOICE_FILE}"), format!("{}\r\n", choice.word()).as_bytes());
     match written {
         Ok(()) => log!("route: {} saved", choice.word()),
         Err(code) => log!("route: {} not saved: {}", choice.word(), win::error_text(code)),
@@ -92,11 +92,10 @@ pub fn set_played(via: Via) {
     }
     let word = routing::played_word(via);
     let Some(folder) = folder() else {
-        log!("route: no Documents folder: played {word} not saved");
+        log!("route: no game folder: played {word} not saved");
         return;
     };
-    let written = win::create_folders(&folder)
-        .and_then(|()| win::write_file(&format!("{folder}\\{PLAYED_FILE}"), format!("{word}\r\n").as_bytes()));
+    let written = win::write_file(&format!("{folder}\\{PLAYED_FILE}"), format!("{word}\r\n").as_bytes());
     match written {
         Ok(()) => log!("route: played {word} saved"),
         Err(code) => log!("route: played {word} not saved: {}", win::error_text(code)),

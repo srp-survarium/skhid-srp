@@ -21,7 +21,6 @@ use core::mem::ManuallyDrop;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::cell::GameCell;
-use super::config::ConfigValue;
 use super::context::Context;
 use super::gun_cook::ProfileCopy;
 use super::hook::Thread;
@@ -184,10 +183,9 @@ pub struct NearModules {
 /// `srp_near_modules(weapon item id, module item id, slot, module item id, slot, ...)`: the
 /// modules the open upgrade window would put on its weapon (the module under the pointer
 /// first, then the list shown), each with the window's slot it goes in. Each becomes the change
-/// patch 48 queues for that click: {the module's id, the dict id its record on the weapon holds
-/// (a scope's, the variant made for that weapon), the slot}. Modules past [`MODULES`] and those
-/// the account has no record of (or a scope with no variant for the weapon) are left out. None:
-/// not such a call (an even count, a weapon the account does not have).
+/// patch 48 queues for that click: {the module's id, its record's dict id (a scope's too, the
+/// item's own), the slot}. Modules past [`MODULES`] and those the account has no record of are
+/// left out. None: not such a call (an even count, a weapon the account does not have).
 pub fn near_modules(call: &LobbyCall<'_>) -> Option<NearModules> {
     let count = call.argument_count();
     if count % 2 != 1 {
@@ -195,75 +193,23 @@ pub fn near_modules(call: &LobbyCall<'_>) -> Option<NearModules> {
     }
     let menu = call.menu()?;
     let host = call.uint_argument(0)?;
-    // SAFETY: the menu of this call, on its thread: its account profile, its game's dictionary
-    // and their records and entries, live for the call.
+    // SAFETY: the menu of this call, on its thread: its account profile and its records, live
+    // for the call.
     unsafe {
         let account = menu.account_profile()?;
-        let dictionary = menu.game().and_then(|game| game.dictionary());
-        let weapon = *record_of(account, host)?.dict();
+        record_of(account, host)?;
         let mut modules = [None; MODULES];
         let mut rooms = modules.iter_mut();
         for pair in 0..(count - 1) / 2 {
             let upgrade = call.uint_argument(1 + 2 * pair)?;
             let slot = u8::try_from(call.uint_argument(2 + 2 * pair)?).ok()?;
-            let Some(own) = record_of(account, upgrade).map(|record| *record.dict()) else { continue };
-            let Some(dict) = dictionary.and_then(|dictionary| record_dict(dictionary, own, weapon)) else { continue };
+            let Some(dict) = record_of(account, upgrade).map(|record| *record.dict()) else { continue };
             match rooms.next() {
                 Some(room) => *room = Some(PreviewChange::Put { upgrade, dict: u32::from(dict), slot }),
                 None => break,
             }
         }
         Some(NearModules { host, modules })
-    }
-}
-
-/// The item category of the scopes (upgrade_preview_026g.asm's SCOPE_CATEGORY).
-const SCOPE_CATEGORY: u8 = 22;
-/// An item's name is read no further than this (the dictionary's names are short).
-const NAME_LIMIT: usize = 256;
-
-/// The dict id the record of upgrade `upgrade` (a dict id) holds on weapon `weapon` (a dict id),
-/// as patch 48's record_dict finds it: a scope's the variant made for the weapon (srp's
-/// ScopeFits: the first scope entry whose config's `srp_scope_fit` names the scope and the
-/// weapon, by name or dict id), any other upgrade's its own. None: an upgrade the dictionary
-/// lacks, or a scope with no variant for the weapon.
-///
-/// # Safety
-/// `dictionary` is the game's items dictionary, its entries and their configs live.
-unsafe fn record_dict(dictionary: raw::ItemsDictionary, upgrade: u16, weapon: u16) -> Option<u16> {
-    // SAFETY: the caller's dictionary: `entry_count` entries of 3A0h, each config's root a
-    // binary config the dictionary keeps loaded.
-    unsafe {
-        let (first, count) = (dictionary.entries()?, *dictionary.entry_count() as usize);
-        let entry = |dict: u16| (0..count).map(|i| first.at(i)).find(|entry| *entry.dict_id() == dict);
-        let scope = entry(upgrade)?;
-        if *scope.category() != SCOPE_CATEGORY {
-            return Some(upgrade);
-        }
-        // an entry's name: its buffer_string's text, a C string the dictionary keeps
-        let name = |entry: raw::ItemEntry| super::ui::c_string(entry.name().cast_const(), NAME_LIMIT);
-        let (scope_name, weapon_name) = (name(scope)?, name(entry(weapon)?)?);
-        let names = |value: Option<ConfigValue<'_>>, dict: u16, wanted: &core::ffi::CStr| match value {
-            Some(ConfigValue::Integer(id)) => id == u32::from(dict),
-            Some(ConfigValue::Text(text)) => text == wanted,
-            _ => false,
-        };
-        (0..count).map(|i| first.at(i)).find_map(|variant| {
-            if *variant.category() != SCOPE_CATEGORY {
-                return None;
-            }
-            let root = variant.config().and_then(|config| config.root())?;
-            let fit = ConfigValue::read(root).ok()?.table().ok()?.get(c"srp_scope_fit").ok()??.table().ok()?;
-            if !names(fit.get(c"scope").ok()?, upgrade, scope_name) {
-                return None;
-            }
-            let weapons = fit.get(c"weapons").ok()??;
-            let ConfigValue::Array(weapons) = weapons else { return None };
-            weapons
-                .iter()
-                .any(|named| names(named.ok(), weapon, weapon_name))
-                .then(|| *variant.dict_id())
-        })
     }
 }
 
@@ -865,7 +811,7 @@ impl Character<'_> {
     /// the shown copy (the window's kit as shown) whose item `host` holds `records`, given to
     /// the game's setup_profile as [`Character::cook_player`] gives one. The records are those
     /// patch 48's apply makes of the module's click (weapon_kit's `Logical`), each dict id an
-    /// item the account has or the scope's variant the dictionary holds.
+    /// item the account has.
     pub fn cook_module(&self, kit: Kit, host: u32, records: &Records) -> Result<(), NotMade> {
         let character = self.character;
         // SAFETY: the own character's frame, on the lobby's thread; the shown copy is a live

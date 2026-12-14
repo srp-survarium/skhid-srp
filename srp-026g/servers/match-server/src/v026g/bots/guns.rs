@@ -1553,26 +1553,20 @@ pub fn reload_clip_s(w: &survarium::v026g::weapons::WeaponParams, magazine: u32,
 /// [patch 205] [measure] The worlds' empty-clip reload reads ([`reload_clip_s`]): by the world's pick, those of them whose
 /// pick differs from the magazine's (after the seat: the old read's tactical clip), and those with no pick yet.
 pub mod reload_picks {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static PICKED: AtomicU64 = AtomicU64::new(0);
-    static DIFFERED: AtomicU64 = AtomicU64::new(0);
-    static UNPICKED: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     /// One read: `Some(differed)` by the world's pick, `None` with no pick.
     pub fn count(by_pick: Option<bool>) {
-        match by_pick {
-            None => UNPICKED.fetch_add(1, Relaxed),
-            Some(differed) => {
-                DIFFERED.fetch_add(u64::from(differed), Relaxed);
-                PICKED.fetch_add(1, Relaxed)
+        here(|c| {
+            let [picked, differed, unpicked] = &c.reload_picks;
+            match by_pick {
+                None => unpicked.add(1),
+                Some(differs) => {
+                    differed.add(u64::from(differs));
+                    picked.add(1);
+                }
             }
-        };
-    }
-
-    /// The counts since the last call ([by pick, differed from the magazine, no pick]), set back to 0.
-    pub fn take() -> [u64; 3] {
-        [&PICKED, &DIFFERED, &UNPICKED].map(|c| c.swap(0, Relaxed))
+        });
     }
 }
 

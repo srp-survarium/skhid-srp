@@ -3,10 +3,13 @@
 //! (`docs/notes/damage_model.md`, `pierce_line.md`, `stagger_and_legs.md`,
 //! `stamina_and_modifiers.md`, `medicines.md`; the damage calculator's `engine.js`). The numbers
 //! come from the server's game data: the body's pools and routes (`human_hit_params`), the
-//! player's stamina and stagger (`default.player`), Spring's active, the drugs' protection and the
-//! overdose; the rules around them are the exe's and its patches'.
+//! player's stamina and stagger (`default.player`), Spring's active, the Rattle's quiet steps and
+//! active, how far the steps and shots are heard (the sounds' distance curves), the drugs'
+//! protection and the overdose; the rules around them are the exe's and its patches'.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::sync::OnceLock;
 
 use serde_json::{Map, Value, json};
 use session::v026g::level_stats::{self, LevelStats};
@@ -15,7 +18,7 @@ use session::v026g::{matchmaking, pay};
 
 use binary_config_parser::tree::ConfigValue;
 use survarium::v026g::armour_sets::ArmourSets;
-use survarium::v026g::artefacts::{self as artefact_data, Effects};
+use survarium::v026g::artefacts::{self as artefact_data, Effects, RattleActive};
 use survarium::v026g::damage::{self, BodyPart};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params;
@@ -25,6 +28,7 @@ use survarium::v026g::localization;
 use survarium::v026g::maps::{self, GameMode};
 use survarium::v026g::modifications::{self, Modifications};
 use survarium::v026g::skills::{self as skills_tree, SkillsTree};
+use survarium::v026g::sounds::{self, Gait, Sound};
 use survarium::v026g::twist::LobbyMode;
 use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
 
@@ -62,7 +66,7 @@ const SLOW_WEAPON: &str = "ak_74m";
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
 /// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
-const SOURCES: [&str; 21] = [
+const SOURCES: [&str; 22] = [
     "respawn_time",
     "fall_damage",
     "aim_time",
@@ -84,7 +88,17 @@ const SOURCES: [&str; 21] = [
     "max_carried_weight_ultimate",
     "anomaly_damage",
     "toxic_damage",
+    "srp_quiet_steps",
 ];
+
+/// The Rattles whose quiet steps count: a carrier's first 4 (exe patch 259, as every artefact's
+/// count: docs/notes/artefacts.md "At most 4 copies of a kind count").
+const RATTLES_COUNTED: usize = 4;
+/// The points of a sound's level the steps card draws, and how far past its reach they go.
+const LEVEL_STEPS: usize = 120;
+const LEVEL_PAST: f64 = 1.2;
+/// The least level drawn: a gain of 0 is drawn there.
+const LEVEL_FLOOR_DB: f32 = -60.0;
 
 /// The skills the formulas name (their names are the game's).
 const METABOLISM: u16 = 311;
@@ -259,7 +273,7 @@ fn thresholds(name: &str) -> Vec<Threshold> {
 }
 
 /// A drug's protection (`data/damage_protection`): its pool, hit type, coefficient and threshold.
-struct Protection {
+pub(crate) struct Protection {
     pool: String,
     hit_type: String,
     coefficient: f32,
@@ -268,7 +282,7 @@ struct Protection {
 }
 
 /// The drug item `name` of the dictionary: its id, its protections and its config.
-fn drug(name: &str) -> Option<(u16, Vec<Protection>, ConfigValue)> {
+pub(crate) fn drug(name: &str) -> Option<(u16, Vec<Protection>, ConfigValue)> {
     let item = Dictionary::shared().item_named(name)?;
     let config = ConfigValue::parse(game_data::shared().file(&item.cfg_name)?).ok()?;
     let protections = config
@@ -1603,6 +1617,18 @@ fn roll_glyph(path: &str) -> Option<String> {
         .and_then(|m| icons::url(IconSet::Modifier, &m.shown.icon.to_string()))
 }
 
+/// The Rattle of the game data, if it has one: its config, what a carried copy adds to its
+/// carrier's quiet steps (`data/passive/srp_quiet_steps_modifier`), and its active's factors.
+fn rattle() -> Option<(&'static artefact_data::ArtefactConfig, f32, RattleActive)> {
+    artefact_data::all().iter().find_map(|a| match &a.effects {
+        Effects::Rattle {
+            quiet_steps,
+            active,
+        } => Some((a, *quiet_steps, *active)),
+        _ => None,
+    })
+}
+
 /// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
 /// the cards toggle, the stagger, the player's stamina and weight, the regenerating pools, the
 /// drugs, and the names of the skills and items the controls name.
@@ -1651,6 +1677,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 w.reload_time
             },
             "rounds": rounds,
+            "shot": levels().shot_of.get(&w.dict_id),
         }));
     }
     weapons.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -1731,6 +1758,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         )),
         _ => None,
     });
+    let rattle = rattle();
     let body = damage::human();
     let mut pools: Vec<Value> = Vec::new();
     for part in body
@@ -1800,6 +1828,22 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         "spring": {
             "mod": spring.map_or(0.0, |s| s.1),
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
+        },
+        // The Rattle: each carried copy's quiet steps, of the first `most`; its active's factors of
+        // its carrier's steps and shots.
+        "rattle": rattle.map(|(a, quiet, active)| json!({
+            "name": artefacts::name(lang, a),
+            "icon": item_icon(a.dict_id),
+            "quiet": quiet,
+            "most": RATTLES_COUNTED,
+            "steps": active.steps.0,
+            "shots": active.shots.0,
+        })),
+        // How far the steps of each gait and the shots are heard, and their levels.
+        "sounds": {
+            "cut": level_db(sounds::CUT),
+            "steps": levels().steps.iter().map(|(_, heard)| heard.json()).collect::<Vec<_>>(),
+            "shots": levels().shots.iter().map(Heard::json).collect::<Vec<_>>(),
         },
         "unflinching": UNFLINCHING_STEP,
         "metabolism": damage::METABOLISM_MS as f32 / 1000.0,
@@ -1882,6 +1926,101 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     });
     // Data, not markup: no `<` of a name ends the element.
     value.to_string().replace('<', "\\u003c")
+}
+
+/// A sound's level in dB: 20 log10 of its gain, [`LEVEL_FLOOR_DB`] at the least.
+fn level_db(gain: f32) -> f32 {
+    if gain > 0.0 {
+        (20.0 * gain.log10()).max(LEVEL_FLOOR_DB)
+    } else {
+        LEVEL_FLOOR_DB
+    }
+}
+
+/// A sound on the steps card: how far it is heard outdoors ([`sounds::OUTDOORS`]), to a tenth of a
+/// metre, and its level to a tenth of a dB every `step_m` metres from 0 to [`LEVEL_PAST`] times
+/// that.
+#[derive(Clone, Debug, PartialEq)]
+struct Heard {
+    reach_m: f64,
+    step_m: f64,
+    db: Vec<f64>,
+}
+
+impl Heard {
+    fn of(sound: &Sound) -> Self {
+        let reach_m = sound.reach_m(sounds::OUTDOORS, sounds::CUT);
+        assert!(reach_m.is_finite(), "a sound heard at any distance, which no graph ends");
+        let tenth = |x: f64| (x * 10.0).round() / 10.0 + 0.0;
+        let reach_m = tenth(f64::from(reach_m));
+        let step_m = (reach_m.max(1.0) * LEVEL_PAST / LEVEL_STEPS as f64 * 1e4).round() / 1e4;
+        let db = (0..=LEVEL_STEPS)
+            .map(|i| tenth(f64::from(level_db(sound.gain((i as f64 * step_m) as f32, sounds::OUTDOORS)))))
+            .collect();
+        Self { reach_m, step_m, db }
+    }
+
+    fn json(&self) -> Value {
+        json!({ "reach": self.reach_m, "step": self.step_m, "db": self.db })
+    }
+}
+
+/// The steps card's sounds, of the server's game data: each gait's step ([`sounds::steps`]), each
+/// weapon's shot (its third view's), the weapons with one shot sharing it.
+struct Levels {
+    steps: Vec<(Gait, Heard)>,
+    shots: Vec<Heard>,
+    /// A weapon's shot in `shots`, by its dictionary id.
+    shot_of: BTreeMap<u16, usize>,
+}
+
+fn levels() -> &'static Levels {
+    static SHARED: OnceLock<Levels> = OnceLock::new();
+    SHARED.get_or_init(|| {
+        let data = game_data::shared();
+        let mut reader = sounds::Reader::new(data);
+        let mut shots: Vec<Heard> = Vec::new();
+        let mut shot_of = BTreeMap::new();
+        for w in weapons::all().iter().filter(|w| in_game(w.dict_id)) {
+            let path = &Dictionary::shared().item(w.dict_id).expect("a weapon of the dictionary").cfg_name;
+            let config = game_data::config(data, path)
+                .and_then(|c| c.ok_or_else(|| game_data::GameDataError(format!("no {path}"))))
+                .expect("a weapon's config");
+            let heard = Heard::of(&reader.shot(&config).expect("a weapon's shot reads"));
+            let at = shots.iter().position(|h| *h == heard).unwrap_or_else(|| {
+                shots.push(heard);
+                shots.len() - 1
+            });
+            shot_of.insert(w.dict_id, at);
+        }
+        Levels {
+            steps: sounds::steps().iter().map(|(gait, sound)| (*gait, Heard::of(sound))).collect(),
+            shots,
+            shot_of,
+        }
+    })
+}
+
+/// How far the others hear a player, in one line (the graph and the live result show the rest):
+/// quiet steps play a step 1 / (1 - q) times as far from each listener (exe patch 259), q the kit's
+/// sum and each carried Rattle's (of his first [`RATTLES_COUNTED`]); an active Rattle silences his
+/// steps and shots (exe patch 59).
+fn quiet_steps_card(lang: Lang) -> String {
+    let line = rattle().map_or_else(
+        || lang.t("Quiet steps: your steps are heard (1 − their sum) as far"),
+        |(a, quiet, _)| {
+            lang.tf(
+                "Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots",
+                &[("rattle", &artefacts::name(lang, a)), ("quiet", &signed_percent(quiet))],
+            )
+        },
+    );
+    card(
+        &modifiers::text(lang, "st_srp_quiet_steps"),
+        &[line],
+        "",
+        Some("steps"),
+    )
 }
 
 /// The page's body in `lang`.
@@ -2017,6 +2156,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             ),
             None,
         ),
+        quiet_steps_card(lang),
         card(
             &lang.t("Weight"),
             &[
@@ -2208,7 +2348,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         &lang.t("Anomalies"),
         &[
             lang.t(
-                "Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits",
+                "Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits",
             ),
             lang.t("Toxins and radiation go to infection; the rest to the part's pools and pain"),
         ],
@@ -2428,14 +2568,22 @@ mod tests {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
             }
             assert!(page.contains("class=formula-trio"));
+            // A key left in the page is one of srp's own texts (`client-patches/localization`,
+            // the players' dictionaries), which the test data's stock localizations lack.
+            const DICTIONARY: &str =
+                include_str!("../../../client-patches/localization/english.tsv");
             let shown = page.split("<script").next().unwrap();
-            let key = shown
-                .find("st_")
-                .map(|at| &shown[at..(at + 60).min(shown.len())]);
-            assert!(
-                key.is_none(),
-                "{lang:?}: a game text left as its key: {key:?}"
-            );
+            for (at, _) in shown.match_indices("st_") {
+                let key: String = shown[at..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                assert!(
+                    DICTIONARY.lines().any(|line| line.split('\t').next() == Some(&key)),
+                    "{lang:?}: a game text left as its key: {}",
+                    &shown[at..(at + 60).min(shown.len())]
+                );
+            }
         }
     }
 

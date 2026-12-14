@@ -39,6 +39,8 @@ resources-db = { workspace = true }
 # The world objects of a map, in the shape the world check reads them
 # (`v026g::maps::world_objects`).
 srp-validate = { workspace = true }
+# A weapon's exe patch 274 recoil values, parsed at the game data's load (`v026g::weapons`).
+recoil = { path = "../recoil" }
 log = { workspace = true }
 lzma-rust2 = { workspace = true }
 # The lobby's results types are kept in srp's database as JSON

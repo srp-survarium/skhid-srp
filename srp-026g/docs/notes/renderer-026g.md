@@ -843,6 +843,10 @@ out = ssao_accumulator_full_x.r; technique 1 (d0e93b6b...865015): out = ssao *
 lerp(hba_low_color, hba_high_color, pow(sat((worldY - p.x)/(p.y - p.x)), p.z)), with
 hba_parameters = scene_view+29Ch.., low = +2ACh.., high = +2BCh... PROVEN.
 
+For Vostok 0.11e, the skylight and probes supply the 2.5 scale for diffuse. The multiply
+above applies the R8 visibility exactly once. Specular uses `saturate(2.5 * visibility)^5`
+inside each probe. The game still owns the history and its upsample.
+
 ### 5.6 SSAO and SSDO (`stage_ambient_occlusion::execute` 0x17D880)
 
 Runs when the stage is enabled, opt+ECh `r_ambient_occlusion_quality` != 0 and scene_view+284h.
@@ -858,7 +862,8 @@ SSDO (use_ssdo 0x3CD440:    ssdo.ps (25c645d7...e0db4b) -> rt 28 ssdo_accumulato
 SSAO                        technique 1 ssao_hemisphere_stable_radius.ps (d929aea7...73b16c) when
                             quality >= 2, else ssao_hemisphere_optimized.ps (4028bc60...251397)
                             -> rt 20 ssao_accumulator (R8, half)
-filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filtering opt+12Fh):
+filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filtering opt+12Fh and
+        r_post_process_quality 3, 0x17D908 and 0x17D57B: below High never temporal):
   temporal_mask -> rt 22
   ssao_filter_upsample_temporal.ps (ca308f72...eabf0c, SSDO variant):
       RT0 rt 21 ssao_accumulator_full_x (R8, full), RT1 rt 24 counts, RT2 rt 26 z,
@@ -866,6 +871,14 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
   or ssao_filter_upsample.ps (e60b078c...b00fc6): RT0 rt 21, RT1 rt 29
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
+
+On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (0.11e's ring program,
+16 taps) or 5 at 2 and 3 (0.11e's hemisphere program, ssao_accumulation_hq), as 0.11e's stage
+does. Both use the full depth and the original rotation sampler.
+At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
+Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
+102/255, which decodes to exactly 1. This includes the disabled path. No other clear
+changes. The 0.11e profiles use their authored AO radius and saturation.
 
 rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
 by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
@@ -896,8 +909,21 @@ ssao_hemisphere_stable_radius.ps (2, 3): 32 directions fixed in the world (m_V),
   screen distances (0.005, 0.01, 0.02 x 20 ao_radius x (0.5 + rnd.x / 2)), 96 samples, the same
   ratio test (x 58.3); out = (1 - sum / 96)^(3 ao_saturation) * 1.2
 ssao_filter_upsample.ps: 3 x 3 taps at half resolution, depth-weighted (1 - saturate((z - z_s) /
-  (0.01 z_s))), bilinear to full resolution
+  (0.01 z_s))), bilinear to full resolution; ao = the centre tap if sum(ao w) == sum(w), else
+  sum(ao w) / max(sum(w), 0.001); ssdo = sum(ssdo w) / max(sum(w), 0.001)
+ssao_filter_upsample_temporal.ps: the same taps weighted 1 / (|z - z_s| + 0.1), never 0, then the
+  history reprojected through prev_view
 ```
+
+A full-resolution pixel nearer than none of its nine taps (behind them all by 1 % of their depth:
+the ground in a gap of grass, a far wall past a rail) weighs them all 0. The occlusion then takes the
+centre tap; the stock SSDO took 0 / 0.001 = 0, s = (-1,-1,-1, 0) in the sun's and the lights'
+factor (0.5 + saturate(0.5 - 0.5 (dot(to_light, s.xyz) + s.w)))^6: 1/64 to 11.4 times the light by where
+the light is in the view. With SSDO (AO quality 3 and r_ssdo) below post-process High, white
+half-resolution specks in every gap of the grass (the owner, 2026-12-14, Chemical Plant (v0.21): "low
+postprocessing quality breaks grass", Low and Medium, not High). PROVEN (bytecode). The pack
+`ssao-filter` (`../../shaders/sm_4_0/ssao_filter_upsample.ps`) gives the SSDO the centre tap
+there too, and sum(ssdo w) / sum(w) wherever a tap counts.
 
 What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
 `ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
@@ -972,6 +998,59 @@ Patch 213 (`first_person_occlusion`) stores every first-person surface's answer 
 model's foreground byte +114h, or its own +63h: what `render_forward_models` 0x1AB412 and
 `stage_lights::execute_foreground` 0x192DC4 draw in the first-person pass); a world surface keeps
 its answer. The first person is a handful of surfaces, drawn every frame they are in the frustum.
+
+**Which camera the test uses.** `hw_hiz_occlusion_manager::render_model_bounds` (0x1D7AA0)
+draws the bounds with the view, projection and view-projection it kept at its last call
+(manager +10Ch, +14Ch, +18Ch: set as constants at 0x1D7D5F..0x1D7DBC, then the context's
++4E18h, +4F58h, +5098h copied there at 0x1D7DE1..0x1D7E19; its first call, +E4h set, copies the
+current ones first, 0x1D7D0F..0x1D7D58). It runs only at a pass, so stock that is the camera of
+the last pass. The depth it tests is copied at this pass (`copy_scene_depth`, at
+stage_visibility, before this frame's G-buffer): the frame before's. The two are the same view
+only while every frame is a pass. A pass runs only on a frame whose no-wait map of the results
+succeeded (`quary_and_get_results_if_ready` 0x1D7E30, the map at 0x3D0FCC with
+D3D11_MAP_FLAG_DO_NOT_WAIT); when the GPU is behind, passes are frames apart and the query at
+pass n projects the bounds with camera n-k onto frame n-1's depth: a turn or a step in between
+moves the occluders under the bounds, and after a respawn or camera cut the camera is the old
+place's. The answer is about a view, and only for a surface that was in it: one that came into
+view is tested where it was off that screen. A pass gives the camera list's surfaces their
+indices in list order from 0 (models first, the counter zeroed at 0x1B79D7), so a surface's
+index is its place in the list. The list holds at most 4096 surfaces (scene_view's constructor
+0x15DF7B..0x15DF92: 4000h bytes of pointers). PROVEN (instructions read).
+Measured (2026-12-14, a diagnostic build counting the frames between passes; this machine's
+RTX 3060 Ti under Wine and DXVK, the owner's settings at 2560x1440, his place on map 129, the
+frames run free with no picture read back, about 9 a second with the GPU shared with other
+games): of 150 passes in 300 frames, 148 came two frames
+after the pass before and 2 one frame after. So in play the results come every other frame, and
+stock the test drew the bounds with the camera of two frames back on the frame before's depth.
+A capture burst reads each frame back (the GPU done before the next), so there every frame is a
+pass. A local build that skipped every other pass (results every second frame, as measured),
+on a burst turning at 540 degrees a second at his place: with the stock camera the tunnel's far
+end wall was left out in frames 8 to 10 (0.05, 0.08 and 0.14 % of the frame's pixels off the
+hi-Z-off run, the wall at frame 10), with the camera kept the frame's it was drawn (0.01, 0.02,
+0.00 %).
+
+Patch 392 (`model_occlusion`) leaves a world surface out only on an answer of its own, from a
+test of a view it was in. Turning at level_05's tunnel corner (map 129, 2560x1440, the owner's
+settings, a capture burst at 180 degrees a second), revision 97 left out the tunnel's far end
+wall for two frames and a floor plank for one, which the same exe with the hi-Z off drew (the
+option byte +12Dh stored 0 by `options::set_default_values`, 0x3CD6A4): a surface coming into
+view kept the occluded answer it had when last in view, then read another's answer at its old
+index, then the answer of a test where it was off screen. The patch keeps the places of the last
+pass (the surface at each index, and whether its query tested a view it was in) while their
+surfaces stay in the camera's list (`hiz.camera_list`, every frame after the culling); a surface
+in the list without a place is drawn. At a pass (`hiz.models_pass`, occlusion_culling's start)
+a surface whose place is not its own one, tested in view, gets +40h -1: the pass stores it
+visible, as a surface never queried. A surface is so drawn for its first two passes in view and
+left out from the third on an occluded answer. Measured on the same burst, each frame against
+the hi-Z-off run on the same camera (pixels of the frame's left 1000 columns whose luma differs
+by more than 24 of 255; grass moving in the wind is the rest): frames 8 and 9 differed by 0.71 %
+and 0.31 % with revision 97, 0.57 % and 0.33 % with revision 96 (its own content), 0.03 % and
+0.02 % with the patch, as every other frame (0.00 to 0.03 %). Walking and strafing round the
+same corner, with no turn, left nothing out in either build. Those bursts read each frame back,
+so every frame was a pass; with passes frames apart the stock camera above is another view's,
+and the patch keeps the manager's three matrices the frame's every frame (`hiz.camera_list`,
+`occlusion::keep_depth_camera`): the next pass tests the depth with the camera it was drawn
+with. A pass's places are 4096, as the list (32 KiB).
 
 ## 6. Composition and emission
 
@@ -1248,6 +1327,10 @@ screenshot of the 0.21d Radar's glass (2026-11-09 15:21, 2560x1440) the glass ha
 (mean |v(y) - v(y+1)| 2.47 inside a pair against 6.44 across pairs, the wall beside it 3.6/3.5):
 the resolve runs there. OBSERVED.
 
+The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
+ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
+off the pairs remain and no line shows. OBSERVED (captures).
+
 **The carrier is not reset.** `stage_gbuffer::execute` binds normal, albedo and surface parameters
 (0x177C4E) and clears none of them; after the resolve the post-process uses albedo as scratch
 (TAA: `CopyResource(albedo, present)` 0x1B2EAE; the aberration/sharpen pass drawn into albedo
@@ -1272,8 +1355,10 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
 
 ```
-1 accumulate_motion_vectors (0x1B1B50)  if r_use_motion_vectors_in_taa (opt+133h) and
-                                        r_post_process_quality (opt+DCh) != 0
+1 accumulate_motion_vectors (0x1B1B50)  if r_post_process_quality (opt+DCh) != 0 and
+                                        either r_motion_blur_quality (opt+E4h) != 0 with
+                                        the game not paused, or r_use_motion_vectors_in_taa
+                                        (opt+133h) with TAA (opt+F0h 2) (0x1B2334..0x1B236F)
 2 compute_luminance_parameters (0x1B1650):
    measure_per_pixel_luminance (0x1B1210): gather_log_luminance.ps (add3c268...b72a1e)
      L = dot(clamp(c,0,1e6), (0.2125, 0.7154, 0.0721)) + 0.001, then 2x2 reductions
@@ -1281,11 +1366,11 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
    compute_per_pixel_eye_adaptated_luminance (0x1B1400): eye_adaptation.ps (137f8461...837fa3)
      L = max(lerp(L_prev, L_cur, adaptation_factor), 0); dt = context+413Ch clamped to
      [0, 1/30]; second constant dt / scene_view+1F0h (LIKELY adaptation_factor = dt / T)
-3 bloom ("L:bloom"): gather_bloom.ps (ff13d55d...1597e7) = 4-tap average *
-   (bloom_parameters.x * bloom_parameters1.rgb, bloom_parameters.x) into bright_pixels_2x
-   (no threshold in this shader); then downsample + blur at 4x..128x (bloom_* rt 40..51,
-   RGBA16F); bloom_combine.ps (141eee47...814f08) = 0.5*b0 + 0.3*b1 + 0.2*b2 (variant 1:
-   six levels and lens dirt) into bloom_combine (rt 39)
+3 bloom ("L:bloom"): copy to bright_pixels_2x (rt 38), gather_bloom.ps (ff13d55d...1597e7)
+   = 4-tap average * (bloom_parameters.x * bloom_parameters1.rgb, bloom_parameters.x)
+   into rt 40 at 4x. Optional flare before blur (0x1B2666..0x1B273D), then the blur
+   and downsample chain. bloom_combine.ps (141eee47...814f08) = 0.5*b0 + 0.3*b1 + 0.2*b2
+   (variant 1 uses six levels and lens dirt) into bloom_combine (rt 39)
 4 process_color_grading_texture (0x1B1F80): color_grading_lut_blending (LUT blend)
 5 complex_blend: complex_post_process_blend.ps (744f4b59...7cc399, no DOF):
      c  = lerp(frame, bloom_combine, bloom_parameters.x) + light_scattering_result (god rays)
@@ -1305,6 +1390,11 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      pow(c, 1/(2.4 * r_gamma_correction_factor)) * 1.055 - 0.055   (gamma here)
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
 ```
+
+Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
+blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the
+masked flare into rt 39. In step 5 the three adapted shaders add it before exposure.
+See `v011-weather.md` for the different order of the original engine's reductions.
 
 PROVEN for the shaders quoted and the label order; which branches run (AA method, sharpen flag
 at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial blur,
@@ -1629,8 +1719,11 @@ resolution and motion source, and matching projection scales within 0.1%.
 Both reprojections use the current projection, so zoom can invalidate them.
 Jumps over two metres or turns over 30 degrees in one frame count as cuts.
 Bits 0–2 of `frame_index` still select the jitter. Bit 16 skips all history
-reads and bit 17 ignores an object motion target the stage may have left
-untouched (post-process quality zero or object vectors disabled).
+reads and bit 17 ignores an object motion target the stage did not draw for
+this frame: `motion_vectors.accumulate` (0x1B1B50, accumulate_motion_vectors'
+start, its one caller 0x1B236F) notes the scene view and frame the stage drew
+the vectors for, so the resolve uses them exactly when the stage's own test
+(table above, step 1) drew them, the motion blur's case included.
 
 The history alpha byte now holds the object flag in bit 7, edge evidence in
 bit 6 and a logarithmic depth code in bits 0–5. Depth is
@@ -1782,6 +1875,46 @@ and `render-scale@3` through several idle animations. The fixture
 predates the backpack. See `private/taa-history-check/render-detail/`
 and the paired AA-off measurements in [high-end-rendering.md](high-end-rendering.md).
 
+**Thin world detail in motion** (`temporal-aa@16`, 2026-12-14). The owner on
+revision 97, level_01/day_4 (map 117), a thin sparse tree against the sky:
+"with antialiasing on that tree starts to shimmer its branches", "when
+walking", only with TAA. Standing, its branches were pale and thin (the
+jitter's samples averaged); walking, dense and dark. The position target holds
+the sky at the far plane (1500 m in a capture, read with a debug build of the
+resolve), so branches against it are nearer surfaces with farther neighbours.
+Two rules of @12–@15 dropped their history in motion, neither in @10:
+
+- a change of the sampled surface at a world pixel (the jitter moving a
+  silhouette across it) and the thin-detail states took the history only
+  while the camera was still (under half a pixel a frame);
+- `fresh` (a neighbour across a depth step moved apart) counted the sky
+  moving apart from a branch against the branch too, and gave its pixels
+  this frame alone.
+
+So in motion each branch pixel was one jitter sample, all branch or none,
+and averaged again once the camera stopped. @16: for a world pixel those
+rules hold while no nearer surface has moved apart from it, standing or
+walking (an object's contour still needs a still camera), and only a nearer
+neighbour across a depth step makes a world pixel fresh: what a nearer
+surface uncovers is the farther surface's pixels, whose history is still
+dropped. A still camera takes the same paths as @15, so do objects.
+
+Headless bursts at his place (eye 27.83 20.32 14.76, his settings, 2560 ×
+1440, one step a frame at 75 frames a second), the tree's box: the share of
+it drawn at full branch darkness (luma under 40), standing → moving.
+
+| Motion | @10 (rev. 96) | @15 (rev. 97) | @16 |
+|---|---:|---:|---:|
+| Standing | 19.6 % | 19.6 % | 19.6 % |
+| Walking 3.5 m/s | 20.0 → 20.8 | 19.9 → 24.6 | 20.0 → 20.3 |
+| Turning 4°/s | 19.4 → 18.2 | 18.6 → 24.0 | 19.4 → 18.1 |
+| Walking and turning | 19.6 → 19.6 | 18.9 → 26.2 | 19.4 → 20.1 |
+| Strafing 2 m/s | 19.4 → 17.0 | 19.8 → 20.4 | 18.8 → 18.1 |
+
+@15 also swung with the jitter's eight-frame cycle (20 to 30 % walking and
+turning). Strafing, @10 smeared the branches over the sky; @16 does not.
+The pictures: `private/renders/taa-tree-shimmer/`.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
@@ -1791,6 +1924,10 @@ time at `r_post_process_quality` 2 and a third at 3, each over the one before (0
 0x1B31A7), then `motion_blur_apply.ps` over the frame, blended by the blur's alpha (0x1D6495). With
 it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
 temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
+
+On Vostok's 0.11e profile, patch 350 replaces the downsample and repeated draws with a
+single full-size gather. The engine's blur gate and scale still apply. The 0.11e gather
+has 13 taps for 12 intervals. See [the Vostok comparison](v011-weather.md).
 
 **The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
 to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the

@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Čas sběru
 st_artefact_activated_message	Artefakt aktivován
 st_artefact_booster_description	Druhá verze podomácku vyrobeného přístroje na získávání artefaktů. Vestavěný tlumič jejich anomální aktivity urychluje sběr.
 st_artefact_booster_name	Mistr artefaktů
+st_artefact_coil_description	Když ji neseš, artefakty ostatních hráčů v okruhu {data/passive/radius} m ztrácejí {data/passive/interference %}% síly za každou Cívku. Po aktivaci vypne všechny artefakty v okruhu {data/active/radius} m, i tvé, na {data/active/duration} s: žádné pasivní účinky, žádná aktivace.
+st_artefact_coil_name	Cívka
 st_artefact_hunt_draw	Remíza. Čas vypršel
 st_artefact_hunt_enemy_delivered	Nepřátelský tým doručil artefakt
 st_artefact_hunt_lost_collected	Porážka. Všechny artefakty sebrány
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Vítězství! Čas vypršel
 st_artefact_hunt_won_wiped	Vítězství! Nepřátelský tým vypadl
 st_artefact_hunt_you_picked	Sebral jsi artefakt
 st_artefact_no_free_slots	Na artefakt není volný slot!
-st_artefact_rattle_description	Snižuje hlasitost kroků o 50 %. Na 10 s zcela ztiší kroky a výstřely.
+st_artefact_rattle_description	Tvé kroky jsou slyšet na vzdálenost kratší o {data/passive/srp_quiet_steps_modifier %} %. Na 10 s zcela ztiší kroky a výstřely.
 st_artefact_rattle_name	Chrastítko
 st_artefact_search_failed	Artefakt nenalezen
 st_artefact_search_success	Získal jsi artefakt! 
-st_artefact_sponge_description	Udržuje hladinu toxinů na maximu. Při dopadu praskne a na 15 s vytvoří toxický oblak.
+st_artefact_sponge_description	Pomalu obnovuje hladinu toxinů. Při dopadu praskne a na 15 s vytvoří toxický oblak.
 st_artefact_sponge_name	Houba
 st_artefact_take_teammate	Vzít artefakt ({USE})
 st_ash12_description	Popis zatím není k dispozici.
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Opravdu chceš opustit tým?
 st_clan_window_label	Registrace klanu
 st_clear	Vymazat
 st_close	Zavřít
+st_coil_activation_hint	Cívka aktivována! Všechny artefakty v okruhu {data/active/radius} m, i tvé, jsou vypnuté.
+st_coil_disabled_message	Tvé artefakty jsou vypnuté na %s s.
+st_coil_pickup_hint	Artefakt Cívka. Artefakty ostatních hráčů v okruhu {data/passive/radius} m od tebe ztrácejí {data/passive/interference %}% síly za každou tvou Cívku.
 st_collect_statistics_option	Povolit sběr statistik
 st_colt_m1911_description	Americká pistole, náboj: .45 ACP. Sedm desetiletí služební pistole americké armády.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	Londýn (v0.32)
 st_level_10_name	Radarová stanice Vostok (v0.21)
 st_level_11_name	Mamajova mohyla (v0.21)
 st_level_12_name	Chemička (v0.11)
-st_level_13_name	Radarová stanice Vostok (v0.11)
+st_level_13_name	Radarová stanice Vostok (v0.11-skhid)
 st_level_14_name	Rudňa (v0.69)
 st_level_25_name	Škola (v0.21)
 st_level_26_name	Tarakanovská pevnost (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudňa (v0.21)
 st_level_30_name	Kolín nad Rýnem (v0.69)
 st_level_31_name	Chemička (v0.21)
 st_level_32_name	Londýn (v0.42)
+st_level_33_name	Radarová stanice Vostok (v0.11)
 st_lifebone_activation_hint	Ostrožka aktivována! Všechna těžká zranění vyléčena! Zdraví obnoveno!
 st_lifebone_pickup_hint	Artefakt Ostrožka. Zrychluje obnovu zdraví. 
 st_lightning_quality_option	Kvalita osvětlení
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Opravdu chceš předat tomuto hráči velení kl
 st_ranking	Žebříček
 st_ranking_diff	Rozdíl
 st_rattle_activation_hint	Na 10 s zcela ztiší kroky a výstřely.
-st_rattle_pickup_hint	Snižuje hlasitost kroků o 50 %.
+st_rattle_pickup_hint	Tvé kroky jsou slyšet na vzdálenost kratší o {data/passive/srp_quiet_steps_modifier %} %.
 st_rdgm_descr	Ruční kouřový granát. Vytvoří hustou clonu, která skryje pohyb.
 st_rdgm_name	Kouřový granát RDG-M
 st_reach_level	dosáhl <green>úrovně</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Speciální nabídka
 st_speed_booster_description	Energetický nápoj s kofeinem a taurinem. Povzbuzuje a stimuluje centrální nervový systém.
 st_speed_booster_name	Energetický nápoj Tornado
 st_sponge_activation_hint	Při dopadu praskne a na 15 s vytvoří toxický oblak.
-st_sponge_pickup_hint	Udržuje hladinu toxinů na maximu.
+st_sponge_pickup_hint	Pomalu obnovuje hladinu toxinů.
 st_spot_action	Označit nepřítele
 st_spring_activation_hint	Pružina aktivována! Rychleji se pohybuješ, míříš a obnovuješ energii. Zásahy tě méně zpomalují.
 st_spring_pickup_hint	Artefakt Pružina. Zvyšuje rychlost pohybu a míření o {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Aktivace Ostrožky obnoví všechnu výdrž.
 st_srp_artefact_533_name	Ostrožka II
 st_srp_artefact_534_description	Po smrti přejdou artefakty výbavy do výbavy, ve které se znovu objevíš, kolik se vejde do jejích kontejnerů.
 st_srp_artefact_534_name	Kurýr
+st_srp_artefact_535_description	Tvé Cívky oslabují jen artefakty nepřátel, ne spoluhráčů.
+st_srp_artefact_535_name	Cívka II
 st_srp_artefact_541_description	Pasivní účinky tvých artefaktů působí i na živé spoluhráče do 9 m.
 st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. "Oni září, ty zazáříš"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Hra zabere celou obrazovku.\n+ Často plynulejší snímk
 st_srp_graphics_preset_hint	Mění několik nastavení grafiky najednou.\n+ Vyšší kvalita zlepší osvětlení a detaily stínů.\n- Může snížit FPS. Jen minimum snižuje detaily v dálce.\nRozlišení, měřítko vykreslování a vyhlazování se nemění.
 st_srp_grenade_throw_time	Doba hodu granátem
 st_srp_grip_slot	Rukojeť
-st_srp_handling_021_option	Animace z verze 0.21
 st_srp_hide_quests_option	Skrýt úkoly
 st_srp_hide_scores_option	Skrýt skóre hráčů
 st_srp_hit_markers_all	Ukazatele zásahů
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Zamknout svislou citlivost
 st_srp_mouse_vertical_option	Svislá citlivost
 st_srp_muzzle_slot	Úsťové zařízení
 st_srp_no_muzzle_flash	Bez záblesku
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Hrát lze jen zápasy s boty a soukromé místnosti.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Osvětlení kouře a jisker.\n+ Při vyšší kvalitě osvětluje kouř více zdrojů světla.\n- Hustý kouř více zatěžuje grafickou kartu.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Přebíjení
 st_srp_weapon_reload_empty	Přebití (prázdná)
 st_srp_weapon_reload_tactical	Taktické přebití
 st_srp_weapon_shift_hint	Shift: více · Alt: v zápase
+st_srp_weapon_shot_clear	Výstřel zřetelně slyšet do
 st_srp_weapon_slot_closed	%1$s: žádná druhá zbraň
 st_srp_weapon_spread_growth	Rychlost růstu rozptylu
 st_srp_weapon_spread_max	Maximální přídavný rozptyl

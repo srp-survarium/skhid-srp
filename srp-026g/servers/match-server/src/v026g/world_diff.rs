@@ -218,6 +218,7 @@ fn guessed_context(mask: u32) -> Context<'static> {
         artefact_hunt: None,
         catch_the_battery: None,
         weapon_lab: srp_validate::world::WeaponLab::Off,
+        clips: None,
     }
 }
 
@@ -536,6 +537,7 @@ fn section_pieces(kind: Kind, section: Section<'_>, context: &Context<'_>) -> Op
             );
             pieces.push(piece("tail", &statistics.tail()));
             pieces.push(piece("weapons", &statistics.weapons()));
+            pieces.push(piece("deaths", &statistics.deaths()));
         }
         Kind::Objects => {
             let objects = GameObjects::read(&section, context.objects?).ok()?;

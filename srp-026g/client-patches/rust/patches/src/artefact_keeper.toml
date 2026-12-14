@@ -8,6 +8,16 @@ patch = 109
 site = "keeper.register"
 handler = "on_register"
 
+# the core world's artefact registry: room for 255 (an artefact's id is a byte, 0xFF none) where the
+# game keeps 128 inline, so the hidden pool's six kinds (120) fit beside a map's own (Radar's 28)
+[[hook]]
+site = "keeper.registry_room"
+handler = "on_registry_room"
+
+[[hook]]
+site = "keeper.registry_release"
+handler = "on_registry_release"
+
 # every player's simulation tick (after the battery carrier's, Resonance's and the glow's)
 [[hook]]
 site = "battery.carrier_tick"

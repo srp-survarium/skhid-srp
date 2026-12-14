@@ -22,12 +22,13 @@
 //! ([`UnreachableGoals::no_way_view`]): a play's goal there is left (`think`'s `goal_shut`), and a carrier's way home counts
 //! as failing (`collect`'s strand).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use mapdata::Vec3;
 
 use super::drive::REPLAN_MOVED_M;
-use super::search::NO_WAY_KEEP_MS;
+use super::search::{NO_WAY_KEEP_MS, NO_WAY_RETRY_MS, TEAM_NO_WAY_KEEP_MS};
 
 /// How long a goal an exhaustive search failed to reach is left by the bot, ms (the measure above).
 pub const COOL_DOWN_MS: u32 = 5_000;
@@ -131,6 +132,181 @@ impl UnreachableGoals {
     }
 }
 
+/// Why the drive holds off a goal ([`NoWayMemory::hold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldWhy {
+    /// The drive's search gave no route to it ([`NoWayMemory::hold_failed_search`]).
+    SearchFailed,
+    /// The route to it passes one of the team's own traps too near.
+    OwnTrap,
+    /// The route's jump failed all its tries, and the goal is on its landing.
+    JumpFailed,
+    /// The client refuses the route's sprint link now, and the goal is on its landing.
+    JumpRefused,
+    /// The client refuses the riser now, and the goal is on its top.
+    RiserRefused,
+    /// Its routes end at once, again and again, at one spot.
+    OffSpin,
+}
+
+/// The goal held off.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    goal: Vec3,
+    /// Until when it is not tried again.
+    until: u32,
+    why: HoldWhy,
+    /// The tick that held it.
+    since: u32,
+    /// How the failed search ended, for the bench's "no way by cause" row.
+    #[cfg(test)]
+    bench_end: Option<super::path::SearchEnd>,
+}
+
+/// A bot's no-way memory: the only owner of the goal it holds off, of the goals its own searches proved no way to, and of
+/// those on cool-down. The drive and the trap habit write, the commander and the plays read.
+#[derive(Clone, Debug, Default)]
+pub struct NoWayMemory {
+    /// A goal no way was found to, not tried again for a moment: one at most, the latest.
+    held: Option<Held>,
+    /// Goals a search from its own floor proved no way to (over the floors
+    /// it may walk on then), and until when the plays leave them
+    /// ([`NO_WAY_KEEP_MS`]): a battery ringed by fire is not fetched again
+    /// and again, standing.
+    proven: Vec<(Vec3, u32)>,
+    /// [bot traps] Goals its own exhaustive searches failed to reach from where it stands, on cool-down.
+    pub unreachable: UnreachableGoals,
+}
+
+impl NoWayMemory {
+    /// `goal` is not tried again for `hold_ms` from `now`, in place of the one held before.
+    pub fn hold(&mut self, goal: Vec3, now: u32, hold_ms: u32, why: HoldWhy) {
+        self.held = Some(Held {
+            goal,
+            until: now + hold_ms,
+            why,
+            since: now,
+            #[cfg(test)]
+            bench_end: None,
+        });
+    }
+
+    /// The drive's search gave no route to `goal` at `now`: held for [`NO_WAY_RETRY_MS`], and this tick's failure
+    /// ([`Self::search_failed_now`]).
+    pub fn hold_failed_search(&mut self, goal: Vec3, now: u32) {
+        self.hold(goal, now, NO_WAY_RETRY_MS, HoldWhy::SearchFailed);
+        // The bench's row reads the end and leaves it: [`after_drive`] takes it, for the goal's cool-down.
+        #[cfg(test)]
+        if let Some(held) = &mut self.held {
+            held.bench_end = super::path::peek_end_since_mark();
+        }
+    }
+
+    /// No goal is held off: a way was found, or the body steps to its goal.
+    pub fn release_hold(&mut self) {
+        self.held = None;
+    }
+
+    /// The goal held off last and until when, also once that time is past (`BotFacts::no_way`).
+    pub fn held(&self) -> Option<(Vec3, u32)> {
+        self.held.map(|held| (held.goal, held.until))
+    }
+
+    /// The goal the drive's search failed to reach in the tick `now`, if that is why it is held.
+    pub fn search_failed_now(&self, now: u32) -> Option<Vec3> {
+        self.held.filter(|held| held.why == HoldWhy::SearchFailed && held.since == now).map(|held| held.goal)
+    }
+
+    /// [goal check] What held the goal off, a word for the bench's "no way by cause" row.
+    #[cfg(test)]
+    pub fn bench_held_why(&self) -> &'static str {
+        self.held.map_or("", |held| match held.why {
+            HoldWhy::SearchFailed => held.bench_end.map_or("no route", |end| end.short()),
+            HoldWhy::OwnTrap => "own trap",
+            HoldWhy::JumpFailed => "jump failed",
+            HoldWhy::JumpRefused => "jump refused",
+            HoldWhy::RiserRefused => "riser refused",
+            HoldWhy::OffSpin => "off spin",
+        })
+    }
+
+    /// No way to `goal` is proven at `now`: kept [`NO_WAY_KEEP_MS`] in place of what ran out and of one near it
+    /// ([`REPLAN_MOVED_M`]).
+    pub fn prove_no_way(&mut self, goal: Vec3, now: u32) {
+        self.proven.retain(|&(old, until)| now < until && old.distance_xz(goal) > REPLAN_MOVED_M);
+        self.proven.push((goal, now + NO_WAY_KEEP_MS));
+    }
+
+    /// The goals proven, each with until when, the latest proof last; those on cool-down are not among them.
+    pub fn proven_no_ways(&self) -> &[(Vec3, u32)] {
+        &self.proven
+    }
+
+    /// The proven goals and those on cool-down, as the bot's own play reads them (`BotFacts::no_way_to`).
+    pub fn no_ways_for_play(&self, now: u32) -> Cow<'_, [(Vec3, u32)]> {
+        if self.unreachable.is_empty() {
+            Cow::Borrowed(&self.proven)
+        } else {
+            self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).collect()
+        }
+    }
+
+    /// The bot's own no-way goals (with those on its cool-down) and its team's, for the commander's choice.
+    pub fn no_ways_with_team(&self, team: &TeamNoWays, now: u32) -> Vec<(Vec3, u32)> {
+        self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).chain(team.0.iter().copied()).collect()
+    }
+
+    /// A new life stands elsewhere: its goals are tried again.
+    pub fn forget_no_ways(&mut self) {
+        self.held = None;
+        self.unreachable.clear();
+        self.proven.clear();
+    }
+
+    /// A test's own mark: no way to `goal` until `until`, beside those kept.
+    #[cfg(test)]
+    pub fn mark_no_way(&mut self, goal: Vec3, until: u32) {
+        self.proven.push((goal, until));
+    }
+}
+
+/// Goals a bot of a team proved no way to, and until when the team's plays leave them ([`TEAM_NO_WAY_KEEP_MS`]).
+#[derive(Clone, Debug, Default)]
+pub struct TeamNoWays(Vec<(Vec3, u32)>);
+
+impl TeamNoWays {
+    /// Drops what ran out at `now`.
+    pub fn drop_old_no_ways(&mut self, now: u32) {
+        self.0.retain(|&(_, until)| now < until);
+    }
+
+    /// A team learns its bot's goals with no way lately ([`NoWayMemory::proven_no_ways`],
+    /// kept [`NO_WAY_KEEP_MS`] from the proof): each is left by the team
+    /// [`TEAM_NO_WAY_KEEP_MS`] from its latest proof.
+    pub fn learn_no_ways(&mut self, own: &[(Vec3, u32)], now: u32) {
+        for &(goal, until) in own {
+            let until = until - NO_WAY_KEEP_MS.min(until) + TEAM_NO_WAY_KEEP_MS;
+            if now >= until {
+                continue;
+            }
+            match self
+                .0
+                .iter_mut()
+                .find(|(old, _)| old.distance_xz(goal) <= REPLAN_MOVED_M)
+            {
+                Some(old) => old.1 = old.1.max(until),
+                None => self.0.push((goal, until)),
+            }
+        }
+    }
+
+    /// The goals kept, each with until when.
+    #[cfg(test)]
+    pub fn kept_no_ways(&self) -> &[(Vec3, u32)] {
+        &self.0
+    }
+}
+
 /// The event line of a goal put on cool-down: its failed search started in region `region`.
 pub fn noted_line(goal: Vec3, region: u32, end: super::path::SearchEnd, now: u32) -> String {
     format!(
@@ -162,14 +338,14 @@ pub(super) fn note(
     end: super::path::SearchEnd,
     time: u32,
 ) {
-    bot.unreachable.note(goal, tactics.regions_reached(from), time);
+    bot.routing.no_ways.unreachable.note(goal, tactics.regions_reached(from), time);
     let line = noted_line(goal, tactics.regions().of(from), end, time);
     // [S3] No `nav: ` on this line: the decision digest hashes it.
-    bot.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);
+    bot.logs.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);
 }
 
-/// After the drive's tick: a goal it found no way to this tick (`Bot::no_way` made now) whose proof was exhaustive is noted from
-/// the floor under the feet (none: not noted). The proof (`end`, `path::end_since_mark`) is the plain search's end (a crossing's
+/// After the drive's tick: a goal its search failed to reach this tick ([`NoWayMemory::search_failed_now`]) whose proof was
+/// exhaustive is noted from the floor under the feet (none: not noted). The proof (`end`, `path::end_since_mark`) is the plain search's end (a crossing's
 /// search after it is put back, `path::EndsKept`), or the escape's [`super::path::SearchEnd::NoExit`].
 pub(super) fn after_drive(
     bot: &mut super::Bot,
@@ -178,15 +354,12 @@ pub(super) fn after_drive(
     end: Option<super::path::SearchEnd>,
     time: u32,
 ) {
-    let Some((goal, until)) = bot.no_way else {
+    let Some(goal) = bot.routing.no_ways.search_failed_now(time) else {
         return;
     };
     let Some(end) = end.filter(|end| end.exhaustive()) else {
         return;
     };
-    if until != time + super::search::NO_WAY_RETRY_MS {
-        return;
-    }
     if let Some(from) = tactics.world.grid.locate(me.feet, STAND_M) {
         note(bot, tactics, goal, from, end, time);
     }
@@ -241,5 +414,46 @@ mod tests {
         }
         assert_eq!(kept.len(), KEPT);
         assert!(!kept.holds(goal, 30_000));
+    }
+
+    /// The bench's word for a failed search leaves the search's end for [`after_drive`], as the server has it.
+    #[test]
+    fn a_failed_searchs_hold_leaves_its_end_for_the_cool_down() {
+        use super::super::path::{SearchEnd, end_since_mark, mark_ends, mark_no_exit};
+        mark_ends();
+        mark_no_exit();
+        let mut no_ways = NoWayMemory::default();
+        no_ways.hold_failed_search(Vec3::new(10.0, 0.0, 10.0), 1_000);
+        assert_eq!(no_ways.bench_held_why(), SearchEnd::NoExit.short());
+        assert_eq!(end_since_mark(), Some(SearchEnd::NoExit));
+    }
+
+    /// Only the drive's failed search is the tick's failure, and only in its tick: no other cause is, whatever its hold
+    /// time, nor an older hold that happens to end [`NO_WAY_RETRY_MS`] from now.
+    #[test]
+    fn a_held_goal_is_the_ticks_failure_only_when_its_search_failed_in_that_tick() {
+        let (goal, other) = (Vec3::new(10.0, 0.0, 10.0), Vec3::new(30.0, 0.0, 10.0));
+        let mut no_ways = NoWayMemory::default();
+        assert_eq!((no_ways.held(), no_ways.search_failed_now(0)), (None, None));
+
+        no_ways.hold_failed_search(goal, 1_000);
+        assert_eq!(no_ways.held(), Some((goal, 1_000 + NO_WAY_RETRY_MS)));
+        assert_eq!(no_ways.search_failed_now(1_000), Some(goal));
+        assert_eq!(no_ways.search_failed_now(1_050), None);
+
+        for why in [HoldWhy::OwnTrap, HoldWhy::JumpFailed, HoldWhy::JumpRefused, HoldWhy::RiserRefused, HoldWhy::OffSpin] {
+            no_ways.hold(other, 2_000, NO_WAY_RETRY_MS, why);
+            assert_eq!(no_ways.held(), Some((other, 2_000 + NO_WAY_RETRY_MS)), "one goal at a time, the latest");
+            assert_eq!(no_ways.search_failed_now(2_000), None, "{why:?}");
+        }
+
+        no_ways.hold(other, 3_000, 2_500, HoldWhy::OwnTrap);
+        assert_eq!(no_ways.search_failed_now(5_500 - NO_WAY_RETRY_MS), None);
+
+        no_ways.release_hold();
+        assert_eq!(no_ways.held(), None);
+        no_ways.hold_failed_search(goal, 6_000);
+        no_ways.forget_no_ways();
+        assert_eq!(no_ways.held(), None, "a new life");
     }
 }

@@ -25,7 +25,7 @@ use crate::{Account, Ban, IpBan, LockExt, Password};
 
 mod sqlite;
 pub use sqlite::SqliteRepository;
-pub(crate) use sqlite::connect;
+pub(crate) use sqlite::{Scratch, connect};
 
 /// Where srp keeps its database: `SRP_DATA_DIR`, by default `./data`.
 pub const DATA_DIR_VAR: &str = "SRP_DATA_DIR";
@@ -388,9 +388,19 @@ pub fn data_dir() -> PathBuf {
 /// `<dir>/srp.db`, the directory made if missing, after a backup of what
 /// was there.
 pub fn open_in(dir: &Path) -> Result<SqliteRepository, PersistError> {
+    open_in_keeping(dir, Scratch::Files)
+}
+
+/// [`open_in`] for `srp_offline`: nothing of SQLite's is written outside
+/// `dir` ([`Scratch::Memory`]).
+pub fn open_offline_in(dir: &Path) -> Result<SqliteRepository, PersistError> {
+    open_in_keeping(dir, Scratch::Memory)
+}
+
+fn open_in_keeping(dir: &Path, scratch: Scratch) -> Result<SqliteRepository, PersistError> {
     std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
     let path = dir.join(DB_FILE);
-    SqliteRepository::open_with_backup(&path, &dir.join("backups"))
+    SqliteRepository::open_with_backup(&path, &dir.join("backups"), scratch)
 }
 
 /// The newest of `srp-<unix>.db` in `dir` kept, `keep` of them.

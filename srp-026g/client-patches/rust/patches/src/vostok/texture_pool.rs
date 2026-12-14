@@ -478,16 +478,17 @@ impl<'a> Dispatch<'a> {
         }
     }
 
+    /// The batch's requests; None when the vector has no storage (no request yet).
     pub fn requests(&mut self) -> Option<Requests<'_>> {
         // SAFETY: the live vector is stable until this render thread resumes.
-        unsafe {
-            let first = self.list.accepted()?;
-            let count = self.list.accepted_end()?.index_from(first)?;
-            if count != raw::site::streaming_dispatch::count(self.site) as usize {
-                return None;
-            }
-            Some(Requests { first, count, _batch: self })
-        }
+        let first = unsafe { self.list.accepted() }?;
+        // SAFETY: as `first`.
+        let end = unsafe { self.list.accepted_end() };
+        let count = end.and_then(|end| end.index_from(first)).expect("the vector ends a whole number of requests on");
+        // SAFETY: the site is streaming.dispatch's (`at_site`).
+        let engine = unsafe { raw::site::streaming_dispatch::count(self.site) };
+        assert_eq!(count, engine as usize, "the vector holds the engine's count");
+        Some(Requests { first, count, _batch: self })
     }
 }
 

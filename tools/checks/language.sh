@@ -18,4 +18,8 @@ nix develop -c bash -c '
     python3 -u check_torrent_box_026g.py "$3"
     python3 -u check_relay_box_026g.py "$3"
     python3 -u check_perf_menu_026g.py "$3"
+    python3 -u check_offline_button_026g.py "$3"
+    python3 -u check_download_state_026g.py "$3"
+    python3 -u check_download_bar_026g.py "$3"
+    python3 -u check_download_line_026g.py "$3"
 ' language-runtime "$unicorn" "$exe" "$launcher"

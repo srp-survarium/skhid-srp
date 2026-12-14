@@ -9,6 +9,7 @@ use std::time::Duration;
 use session::{UserName, UserNameError};
 
 mod admission;
+pub mod offline_sync;
 pub mod sealed;
 mod timed;
 pub mod v026g;

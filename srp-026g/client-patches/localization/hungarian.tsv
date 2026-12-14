@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Begyűjtési idő
 st_artefact_activated_message	Artefaktum aktiválva
 st_artefact_booster_description	Az artefaktumok begyűjtésére barkácsolt eszköz második változata. A beépített anomáliaelnyomó felgyorsítja a kinyerést.
 st_artefact_booster_name	Artefaktummester
+st_artefact_coil_description	Viselve a többi játékos artefaktumai {data/passive/radius} méteren belül Tekercsenként {data/passive/interference %}%-kal gyengülnek. Aktiválva {data/active/duration} másodpercre kikapcsol minden artefaktumot {data/active/radius} méteren belül, a tieidet is: nincs passzív hatás, nincs aktiválás.
+st_artefact_coil_name	Tekercs
 st_artefact_hunt_draw	Döntetlen. Lejárt az idő
 st_artefact_hunt_enemy_delivered	Az ellenfél csapata leszállította az artefaktumot
 st_artefact_hunt_lost_collected	Vereség. Minden artefaktum összegyűjtve
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Győzelem! Lejárt az idő
 st_artefact_hunt_won_wiped	Győzelem! Az ellenfél csapata kiesett
 st_artefact_hunt_you_picked	Felvetted az artefaktumot
 st_artefact_no_free_slots	Nincs szabad rekesz az artefaktumnak!
-st_artefact_rattle_description	50%-kal halkabbá teszi a lépteket. 10 másodpercre elnémítja a lépteket és a lövéseket.
+st_artefact_rattle_description	Lépteid {data/passive/srp_quiet_steps_modifier %}%-kal kisebb távolságból hallatszanak. 10 másodpercre elnémítja a lépteket és a lövéseket.
 st_artefact_rattle_name	Csörgő
 st_artefact_search_failed	Nem találtál artefaktumot
 st_artefact_search_success	Szereztél egy artefaktumot! 
-st_artefact_sponge_description	A méreganyagszintet a maximumon tartja. Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
+st_artefact_sponge_description	Lassan helyreállítja a méreganyagszintet. Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
 st_artefact_sponge_name	Szivacs
 st_artefact_take_teammate	Artefaktum felvétele ({USE})
 st_ash12_description	A leírás még nem érhető el.
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Biztosan elhagyod a csapatot?
 st_clan_window_label	Klánregisztráció
 st_clear	Törlés
 st_close	Bezárás
+st_coil_activation_hint	Tekercs aktiválva! Minden artefaktum ki van kapcsolva {data/active/radius} méteren belül, a tieid is.
+st_coil_disabled_message	Az artefaktumaid %s másodpercre ki vannak kapcsolva.
+st_coil_pickup_hint	Tekercs artefaktum. A többi játékos artefaktumai {data/passive/radius} méteren belül minden nálad lévő Tekercs után {data/passive/interference %}%-kal gyengülnek.
 st_collect_statistics_option	Statisztikagyűjtés engedélyezése
 st_colt_m1911_description	Amerikai pisztoly, lőszer: .45 ACP. Hét évtizedig az amerikai hadsereg szolgálati pisztolya.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Vosztok radarállomás (v0.21)
 st_level_11_name	Mamajev-kurgán (v0.21)
 st_level_12_name	Vegyi üzem (v0.11)
-st_level_13_name	Vosztok radarállomás (v0.11)
+st_level_13_name	Vosztok radarállomás (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Iskola (v0.21)
 st_level_26_name	Tarakanovi erőd (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Vegyi üzem (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Vosztok radarállomás (v0.11)
 st_lifebone_activation_hint	Szarkaláb aktiválva! Minden súlyos seb begyógyult! Életerő helyreállítva!
 st_lifebone_pickup_hint	Szarkaláb artefaktum. Gyorsítja az életerő regenerálódását. 
 st_lightning_quality_option	Megvilágítás minősége
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Biztosan átadod ennek a játékosnak a klánpar
 st_ranking	Ranglista
 st_ranking_diff	Különbség
 st_rattle_activation_hint	10 másodpercre elnémítja a lépteket és a lövéseket.
-st_rattle_pickup_hint	50%-kal halkabbá teszi a lépteket.
+st_rattle_pickup_hint	Lépteid {data/passive/srp_quiet_steps_modifier %}%-kal kisebb távolságból hallatszanak.
 st_rdgm_descr	Kézi füstgránát. Sűrű füstfüggönyt von, amely elrejti a mozgást.
 st_rdgm_name	RDG-M füstgránát
 st_reach_level	elérte a következő <green>szintet</green>:
@@ -3879,7 +3885,7 @@ st_special_offer	Különleges ajánlat
 st_speed_booster_description	Koffeines, taurinos energiaital. Élénkít és serkenti a központi idegrendszert.
 st_speed_booster_name	Tornado energiaital
 st_sponge_activation_hint	Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
-st_sponge_pickup_hint	A méreganyagszintet a maximumon tartja.
+st_sponge_pickup_hint	Lassan helyreállítja a méreganyagszintet.
 st_spot_action	Ellenség megjelölése
 st_spring_activation_hint	Rugó aktiválva! Gyorsabban mozogsz, célzol és nyered vissza az energiádat. A találatok kevésbé lassítanak.
 st_spring_pickup_hint	Rugó artefaktum. {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%-kal növeli a mozgási és célzási sebességet.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	A Szarkaláb aktiválása visszaadja az összes 
 st_srp_artefact_533_name	Szarkaláb II
 st_srp_artefact_534_description	Halál után a felszerelés artefaktumai átkerülnek abba a felszerelésbe, amellyel újraéledsz, amennyi a tárolóiba fér.
 st_srp_artefact_534_name	Futár
+st_srp_artefact_535_description	A Tekercseid csak az ellenfelek artefaktumait gyengítik, a csapattársakét nem.
+st_srp_artefact_535_name	Tekercs II
 st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapattársakra is hat 9 m-en belül.
 st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran eg
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
-st_srp_handling_021_option	0.21-es animációk
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_vertical_option	Függőleges érzékenység
 st_srp_muzzle_slot	Csőszájeszköz
 st_srp_no_muzzle_flash	Nincs torkolattűz
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Csak botmeccsek és privát szobák érhetők el.
 st_srp_optics	Távcsövek
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	A füst és a szikrák megvilágítása.\n+ Magasabb szinten több fényforrás világítja meg a füstöt.\n- A sűrű füst jobban terheli a videokártyát.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Újratöltés
 st_srp_weapon_reload_empty	Újratöltés (üres)
 st_srp_weapon_reload_tactical	Taktikai újratöltés
 st_srp_weapon_shift_hint	Shift: több · Alt: meccsben
+st_srp_weapon_shot_clear	Lövés tisztán hallható
 st_srp_weapon_slot_closed	%1$s: nincs második fegyver
 st_srp_weapon_spread_growth	Szórás növekedési sebessége
 st_srp_weapon_spread_max	Maximális többletszórás

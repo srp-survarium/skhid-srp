@@ -259,7 +259,10 @@ def under_runner():
     pid = os.getppid()
     for _ in range(8):
         try:
-            if b'skhid-heavy/run' in Path(f'/proc/{pid}/cmdline').read_bytes():
+            # The runner is a Bash script. A shell command mentioning it
+            # elsewhere can launch several captures that each need a slot.
+            argv = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0', 2)
+            if os.fsencode(RUNNER) in argv[:2]:
                 return True
             pid = int(Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[1])
         except (OSError, ValueError, IndexError):
@@ -438,19 +441,17 @@ class Game:
         size = '{}x{}'.format(*self.plan.size)
         managed = {'account_name', 'account_password', 'account_digest', 'store_user_password', 'r_fullscreen',
                    'r_resolution', 's_general_volume', 'ui'} | set(user_cfg)
-        for user in prefix.glob('drive_c/users/*'):
-            if user.name in ('Public', 'All Users') or not user.is_dir():
-                continue
-            folder = user / 'Documents/Survarium'
-            folder.mkdir(parents=True, exist_ok=True)
-            path = folder / 'user.cfg'
-            # The template's user.cfg each run: nothing an earlier run's poses file set stays.
-            source = TEMPLATE / path.relative_to(prefix)
-            lines = [x for x in (source.read_text().splitlines() if source.exists() else [])
-                     if (x.split(maxsplit=1) or [''])[0] not in managed]
-            lines += ['r_fullscreen off', f'r_resolution {size}']
-            lines += [f'{k} {v}' for k, v in user_cfg.items() if k != 's_general_volume'] + ['s_general_volume 0']
-            path.write_text('\n'.join(lines) + '\n')
+        # The template's user.cfg each run, in the game folder's user folder (exe patch 390), made
+        # here so the game copies nothing of the prefix's Documents: nothing an earlier run's poses
+        # file set stays.
+        source = next(TEMPLATE.glob('drive_c/users/*/Documents/Survarium/user.cfg'), None)
+        lines = [x for x in (source.read_text().splitlines() if source else [])
+                 if (x.split(maxsplit=1) or [''])[0] not in managed]
+        lines += ['r_fullscreen off', f'r_resolution {size}']
+        lines += [f'{k} {v}' for k, v in user_cfg.items() if k != 's_general_volume'] + ['s_general_volume 0']
+        folder = self.game_dir / 'user'
+        folder.mkdir(exist_ok=True)
+        (folder / 'user.cfg').write_text('\n'.join(lines) + '\n')
         self.wineprefix = prefix
 
     def display(self):

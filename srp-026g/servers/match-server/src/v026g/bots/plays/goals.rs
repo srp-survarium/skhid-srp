@@ -238,7 +238,10 @@ pub fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
 /// HoldExit's offers, Crossfire's job pin's peek spots): their count and how many found one, and TEST ONLY with
 /// `SRP_BENCH_FINE_DUAL` each also answered by the whole list, the two compared.
 pub(crate) mod fine_any {
+    #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    use crate::v026g::bots::counters::{Count, here, parts};
 
     /// Whose check.
     #[derive(Clone, Copy)]
@@ -247,8 +250,12 @@ pub(crate) mod fine_any {
         HoldExit,
     }
 
-    static CHECKS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-    static FOUND: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    // Each by [`Play`].
+    parts! {
+        checks: [Count; 2],
+        found: [Count; 2],
+    }
+
     #[cfg(test)]
     static SAME: AtomicU64 = AtomicU64::new(0);
     #[cfg(test)]
@@ -257,8 +264,10 @@ pub(crate) mod fine_any {
     /// A check of `play` that answered `found`; TEST ONLY with `SRP_BENCH_FINE_DUAL`, `whole` (the whole list's answer) asked
     /// and compared. `found`.
     pub(crate) fn checked(play: Play, found: bool, whole: impl FnOnce() -> bool) -> bool {
-        CHECKS[play as usize].fetch_add(1, Relaxed);
-        FOUND[play as usize].fetch_add(u64::from(found), Relaxed);
+        here(|c| {
+            c.fine_any.checks[play as usize].add(1);
+            c.fine_any.found[play as usize].add(u64::from(found));
+        });
         #[cfg(test)]
         if crate::v026g::bots::tests::bench_settings().flag("SRP_BENCH_FINE_DUAL") {
             if whole() == found { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
@@ -270,11 +279,10 @@ pub(crate) mod fine_any {
 
     /// (checks, found) by play (Cut, HoldExit, and legacy 0 slot) since the last take, and zero again.
     pub(crate) fn take() -> [(u64, u64); 3] {
-        [
-            (CHECKS[0].swap(0, Relaxed), FOUND[0].swap(0, Relaxed)),
-            (CHECKS[1].swap(0, Relaxed), FOUND[1].swap(0, Relaxed)),
-            (0, 0),
-        ]
+        here(|c| {
+            let Parts { checks, found } = &c.fine_any;
+            [(checks[0].take(), found[0].take()), (checks[1].take(), found[1].take()), (0, 0)]
+        })
     }
 
     /// TEST ONLY: the dual run's (same, differ) since the last take, and zero again.
@@ -469,8 +477,8 @@ pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
 /// drawn by their visit rates (Efraimidis and Spirakis' weighted sampling
 /// without replacement: key `u^(1/rate)`), so the play's "one of the best n"
 /// takes a perch by its weight. A perch that proves no way is repicked
-/// by the play (`repick_if_shut`), which asks this again. No table, no perch in range, or the switch
-/// off: `fine` as it was and no draw from `rng` (a bot's stream is unchanged).
+/// by the play (`repick_if_shut`), which asks this again. No table or no perch in range: `fine` as it
+/// was and no draw from `rng` (a bot's stream is unchanged).
 pub fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
     #[cfg(test)]
     let ring = fine.clone();
@@ -492,7 +500,7 @@ pub fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Ve
 fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
     let tuning = &cx.tuning.perch;
     perch_count(0);
-    let Some(share) = cx.tactics.perch_share.filter(|_| tuning.on && !cx.tactics.perches.is_empty()) else {
+    let Some(share) = cx.tactics.perch_share.filter(|_| !cx.tactics.perches.is_empty()) else {
         return fine;
     };
     perch_count(1);
@@ -805,7 +813,7 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
 pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
     let near = cx.num(PlayKind::Crossfire, "partner_m");
     cx.team
-        .posts
+        .running.posts
         .iter()
         .filter(|&&(place, _)| place != cx.me.place)
         .filter_map(|&(place, _)| cx.team.claims_of_others(cx.me.place, cx.now).find(|c| c.who == place).map(|c| (place, c.at)))
@@ -976,7 +984,7 @@ mod tests {
         assert_eq!(apart_from_posts(&s.cx(0), PlayKind::HoldExit, centre, fine.clone()), fine, "no posts");
         s.team.claim(3, centre + Vec3::new(-15.0, 0.0, 0.0), now);
         assert_eq!(apart_from_posts(&s.cx(0), PlayKind::HoldExit, centre, fine.clone()), fine, "its claim, but on no position play");
-        s.team.posts = vec![(3, PlayKind::Cut)];
+        s.team.running.posts = vec![(3, PlayKind::Cut)];
         let cx = s.cx(0);
         assert_eq!(posts_round(&cx, centre), vec![(3, centre + Vec3::new(-15.0, 0.0, 0.0))]);
         assert_eq!(apart_from_posts(&cx, PlayKind::HoldExit, centre, fine.clone()), vec![east, north]);
@@ -1271,11 +1279,6 @@ mod tests {
             .filter(|&k| perch_first(&s.cx(0), anchor, &mut Rng::new(900 + k), ring.clone()).len() == 2)
             .count();
         assert!((150..250).contains(&taken), "{taken} of 400");
-        // The switch off: the list as it was.
-        s.tuning.perch.on = false;
-        let mut rng = Rng::new(5);
-        assert_eq!(perch_first(&s.cx(0), anchor, &mut rng, ring.clone()), ring);
-        assert_eq!(rng.next_u64(), untouched);
     }
 
     #[test]

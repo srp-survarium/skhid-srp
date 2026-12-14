@@ -219,11 +219,11 @@ impl Bots {
         let (Some(arms), Some(bot)) = (long_kit(tier), self.bots[place].as_mut()) else {
             return;
         };
-        bot.kits = vec![(arms, arms.reserve)];
-        bot.kit = 0;
-        bot.kit_chosen = 0;
-        bot.life_carried = arms.reserve.min(arms.primary.1);
-        bot.reflex = Reflex::armed_carrying(Some(arms), bot.life_carried);
+        bot.gear.kits = vec![(arms, arms.reserve)];
+        bot.gear.kit = 0;
+        bot.gear.kit_chosen = 0;
+        bot.gear.life_carried = arms.reserve.min(arms.primary.1);
+        bot.reflex = Reflex::armed_carrying(Some(arms), bot.gear.life_carried);
         // His weapon as the match knows it: live gives a human the weapon of his kit (`game/driven.rs` `weapon_of`), so
         // the long gun, not his place's role's (a flanker's SMG at place 0), or no one is ever outranged by him.
         if let Some(known) = self.features.weapons.get_mut(place) {
@@ -542,7 +542,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
                     held.0 += 1;
                     held.1 += u32::from(off <= 2.0);
                     let fight = bots.bots[place].as_ref().is_some_and(|bot| {
-                        bot.bench_legs || matches!(bot.bench_go, Some(crate::v026g::bots::plays::Go::To { at, .. }) if at.distance_xz(spot) <= 1.0)
+                        bot.bench.legs || matches!(bot.bench.go, Some(crate::v026g::bots::plays::Go::To { at, .. }) if at.distance_xz(spot) <= 1.0)
                     });
                     held.3 += u32::from(off > 2.0 && fight);
                 }
@@ -572,7 +572,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
             let bot = bots.bots[made.place].as_ref();
             let target = bot.and_then(|bot| bot.reflex.target());
             let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
-            if made.place == 0 && game.bodies[0].alive && game.bodies[0].feet.distance_xz(spot) <= 1.0 && bot.is_some_and(|bot| bot.intent.hold & key::AIM != 0) {
+            if made.place == 0 && game.bodies[0].alive && game.bodies[0].feet.distance_xz(spot) <= 1.0 && bot.is_some_and(|bot| bot.playing.intent.hold & key::AIM != 0) {
                 scoped += 1;
             }
             game.inputs[made.place].push_back((made.time, made.input.actions, turn, target, gun));

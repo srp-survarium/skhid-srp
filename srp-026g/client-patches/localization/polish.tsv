@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Czas zbierania artefaktów
 st_artefact_activated_message	Artefakt aktywowany
 st_artefact_booster_description	Druga wersja skonstruowanego przez wykwalifikowanych rzemieślników urządzenia do zbierania artefaktów. Wbudowany tłumik anormalnej aktywności artefaktów pozwala na skrócenie czasu ekstrakcji.
 st_artefact_booster_name	Władca artefaktów
+st_artefact_coil_description	Noszona: artefakty innych graczy w promieniu {data/passive/radius} m tracą {data/passive/interference %}% mocy za każdą Cewkę. Aktywowana: wyłącza wszystkie artefakty w promieniu {data/active/radius} m, także twoje, na {data/active/duration} s: bez efektów pasywnych i bez aktywacji.
+st_artefact_coil_name	Cewka
 st_artefact_hunt_draw	Remis. Czas minął
 st_artefact_hunt_enemy_delivered	Drużyna przeciwnika dostarczyła artefakt
 st_artefact_hunt_lost_collected	Porażka. Wszystkie artefakty zebrane
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Zwycięstwo! Czas minął
 st_artefact_hunt_won_wiped	Zwycięstwo! Drużyna przeciwnika odpadła
 st_artefact_hunt_you_picked	Podniosłeś artefakt
 st_artefact_no_free_slots	Brak wolnego miejsca na zabranie artefaktu!
-st_artefact_rattle_description	Wycisza odgłosy kroków o 50%. Całkowicie wycisza kroki i strzały na 10 s.
+st_artefact_rattle_description	Twoje kroki słychać z odległości mniejszej o {data/passive/srp_quiet_steps_modifier %}%. Całkowicie wycisza kroki i strzały na 10 s.
 st_artefact_rattle_name	Grzechotka
 st_artefact_search_failed	Nie znaleziono artefaktu
 st_artefact_search_success	Znaleziono artefakt!
-st_artefact_sponge_description	Utrzymuje maksymalny poziom toksyn. Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
+st_artefact_sponge_description	Powoli przywraca poziom toksyn. Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
 st_artefact_sponge_name	Myjka
 st_artefact_take_teammate	Weź artefakt ({USE})
 st_ash12_description	OPIS NIE JEST GOTOWY!!!
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Czy na pewno chcesz opuścić drużynę?
 st_clan_window_label	Rejestracja klanu
 st_clear	Wyczyść
 st_close	Zamknij
+st_coil_activation_hint	Cewka aktywowana! Wszystkie artefakty w promieniu {data/active/radius} m, także twoje, są wyłączone.
+st_coil_disabled_message	Twoje artefakty są wyłączone na %s s.
+st_coil_pickup_hint	Artefakt Cewka. Artefakty innych graczy w promieniu {data/passive/radius} m od ciebie tracą {data/passive/interference %}% mocy za każdą twoją Cewkę.
 st_collect_statistics_option	Zezwól na zbieranie statystyk
 st_colt_m1911_description	Amerykański pistolet, amunicja: .45 ACP. Przez siedem dekad pistolet służbowy armii USA.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	Londyn (v0.32)
 st_level_10_name	Stacja Radarowa "Vostok" (v0.21)
 st_level_11_name	Kurhan Mamaja (v0.21)
 st_level_12_name	Zakłady chemiczne (v0.11)
-st_level_13_name	Stacja Radarowa "Vostok" (v0.11)
+st_level_13_name	Stacja Radarowa "Vostok" (v0.11-skhid)
 st_level_14_name	Rudnia (v0.69)
 st_level_25_name	Szkoła (v0.21)
 st_level_26_name	Fort Tarakanów (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnia (v0.21)
 st_level_30_name	Most w Kolonii (v0.69)
 st_level_31_name	Zakłady chemiczne (v0.21)
 st_level_32_name	Londyn (v0.42)
+st_level_33_name	Stacja Radarowa "Vostok" (v0.11)
 st_lifebone_activation_hint	Żywokost aktywowany! Wszystkie rany krytyczne zostały wyleczone! Zdrowie przywrócone!
 st_lifebone_pickup_hint	Artefakt Żywokost. Przyspiesza regenerację zdrowia.
 st_lightning_quality_option	Jakość oświetlenia
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Czy na pewno chcesz, aby wybrany gracz został d
 st_ranking	Ranking
 st_ranking_diff	Różnica
 st_rattle_activation_hint	Całkowicie wycisza kroki i strzały na 10 s.
-st_rattle_pickup_hint	Wycisza odgłosy kroków o 50%.
+st_rattle_pickup_hint	Twoje kroki słychać z odległości mniejszej o {data/passive/srp_quiet_steps_modifier %}%.
 st_rdgm_descr	Ręczny granat dymny. Stawia gęstą zasłonę, która ukrywa ruch.
 st_rdgm_name	Granat dymny RDG-M
 st_reach_level	osiągnął <green>Poziom</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Oferta specjalna
 st_speed_booster_description	Napój energetyczny o dużej zawartości kofeiny i tauryny. Orzeźwia i stymuluje pracę ośrodkowego układu nerwowego.
 st_speed_booster_name	Napój energetyczny "Tornado"
 st_sponge_activation_hint	Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
-st_sponge_pickup_hint	Utrzymuje maksymalny poziom toksyn.
+st_sponge_pickup_hint	Powoli przywraca poziom toksyn.
 st_spot_action	Zauważono przeciwnika
 st_spring_activation_hint	Sprężyna aktywowana! Szybciej się poruszasz, celujesz i odzyskujesz energię. Pociski słabiej cię spowalniają.
 st_spring_pickup_hint	Artefakt Sprężyna. Zwiększa szybkość poruszania się i celowania o {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Aktywacja Żywokostu przywraca całą wytrzymał
 st_srp_artefact_533_name	Żywokost II
 st_srp_artefact_534_description	Po śmierci artefakty zestawu przechodzą do zestawu, w którym się odradzasz, ile zmieści się w jego pojemnikach.
 st_srp_artefact_534_name	Kurier
+st_srp_artefact_535_description	Twoje Cewki osłabiają tylko artefakty wrogów, nie sojuszników.
+st_srp_artefact_535_name	Cewka II
 st_srp_artefact_541_description	Pasywne efekty twoich artefaktów działają też na żywych sojuszników w promieniu 9 m.
 st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Gra zajmuje cały ekran.\n+ Często równiejsze klatki i 
 st_srp_graphics_preset_hint	Zmienia kilka ustawień grafiki naraz.\n+ Wyższa jakość poprawia oświetlenie i szczegółowość cieni.\n- Może obniżyć FPS. Tylko minimum zmniejsza szczegółowość w oddali.\nRozdzielczość, skala renderowania i wygładzanie pozostają bez zmian.
 st_srp_grenade_throw_time	Czas rzutu granatem
 st_srp_grip_slot	Chwyt
-st_srp_handling_021_option	Animacje z wersji 0.21
 st_srp_hide_quests_option	Ukryj misje
 st_srp_hide_scores_option	Ukryj wyniki graczy
 st_srp_hit_markers_all	Znaczniki trafień
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Zablokuj czułość pionową
 st_srp_mouse_vertical_option	Czułość pionowa
 st_srp_muzzle_slot	Nasadka lufy
 st_srp_no_muzzle_flash	Brak błysku
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Dostępne są tylko mecze z botami i pokoje prywatne.
 st_srp_optics	Optyka
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Oświetlenie dymu i iskier.\n+ Przy wyższej jakości więcej źródeł światła oświetla dym.\n- Gęsty dym bardziej obciąża kartę graficzną.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Przeładowanie
 st_srp_weapon_reload_empty	Przeładowanie (pusty)
 st_srp_weapon_reload_tactical	Przeładowanie taktyczne
 st_srp_weapon_shift_hint	Shift: więcej · Alt: w meczu
+st_srp_weapon_shot_clear	Strzał wyraźnie słychać do
 st_srp_weapon_slot_closed	%1$s: brak drugiej broni
 st_srp_weapon_spread_growth	Tempo wzrostu rozrzutu
 st_srp_weapon_spread_max	Limit wzrostu rozrzutu

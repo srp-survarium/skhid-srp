@@ -1,0 +1,11 @@
+# Patch 391: a weapon's sounds and effects still waiting when its holder dies end there
+# (weapon_death.rs; docs/notes/weapon-death.md). The site is sites_026g.tsv's.
+name = "weapon_death"
+patch = 391
+
+# weapon::on_player_death, after weapon_core::on_player_death: each weapon of a dying
+# player's inventory
+[[hook]]
+site = "weapon.holder_death"
+handler = "on_holder_death"
+order = 1

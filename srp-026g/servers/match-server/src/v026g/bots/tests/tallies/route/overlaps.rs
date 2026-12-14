@@ -76,7 +76,7 @@ impl RouteTopic for Overlaps {
             if !body.alive {
                 continue;
             }
-            let Some((route, _)) = bot.route.as_ref() else { continue };
+            let Some((route, _)) = bot.routing.route.as_ref() else { continue };
             let (from, _) = route.clone().progress(body.feet);
             let to = route.length().min(from + AHEAD_M);
             let mut floors = BTreeSet::new();
@@ -90,7 +90,7 @@ impl RouteTopic for Overlaps {
             if floors.len() < MIN_FLOORS {
                 continue;
             }
-            let play = bot.assignment.as_ref().map_or("none".to_owned(), |a| format!("{:?}", a.kind));
+            let play = bot.playing.assignment.as_ref().map_or("none".to_owned(), |a| format!("{:?}", a.kind));
             ahead.push(Ahead { team: body.team, play, floors, end: route.end(), feet: body.feet });
         }
         let mut shared = vec![false; ahead.len()];

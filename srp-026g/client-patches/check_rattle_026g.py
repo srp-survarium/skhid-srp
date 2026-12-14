@@ -3,7 +3,7 @@
 in the default build on made-up cooks, inventories, players, weapons, sound
 proxies and propagators, beside the original exe where they differ.
 
-    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-5 folder>]
+    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-7 folder>]
 
 Requires Python `unicorn`. The built exe's sections are loaded as they are
 and its code (the arena's block rattle.code, linked by link_026g.py) runs as
@@ -21,11 +21,20 @@ calculate_hdr_audio_frame's two stores (0x5CA37, 0x5C8BA). Intercepted
 (answered here): the allocator, the proxies' makers 0x64F80, 0x65670 and
 0x65100, a sound's and a scene's
 vtables, on_landing's step 0x23FBE0. With --pack (or SRP_RATTLE_PACK) the
-cook reads the content pack's own artefact_rattle.options. Each slot of
+cook reads the content pack's own artefact_rattle.options, and the active's
+glow is the pack's: artefact_base::action plays the Rattle's effect on its
+holder (0x313350: the resource's emit 0x329050, game_effect_player::add
+0x2DE090 answered here) with the artefact's own calculator 0x313640, which
+ends it when the active ends; the pack's effect_artefact_rattle is read by
+the particle effect cook (0x25A86F, `view`) as the other kinds' glows are:
+a third-person child and a first-person twin. Each slot of
 ours is reached through the game's own caller too (the cases `driven: ...`,
 which patch_026g.py's INSTALLED_VTABLES names): the hud's quick slot
 (0x23A25B), artefact_base::action and tick, decrement_amount, and
-generic_anomaly_core's serialize and deserialize loops. Last, what a
+generic_anomaly_core's serialize and deserialize loops; the Coil (type 13, the
+cook's size and construct through patch 59's Rust at the Sponge's sites) under
+its own vtable with the same slots, each reached through the same callers.
+Last, what a
 listener hears of a carrier (SoundWorld, a fresh Run of the build and of
 the original): his animation's foot event, his landing and his fire state's
 sound run through the game's own code to the point proxy it plays, and a
@@ -45,7 +54,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 from unicorn import UC_HOOK_CODE
 
 import patch_026g as base
-from check_sponge_026g import Run, Game, pe_sections, loaded, f32, bcw, CORE, CONFIG, STACK
+from check_sponge_026g import Run, Game, pe_sections, loaded, child, f32, bcw, config_resource, CORE, CONFIG, STACK
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The arena's link (link_026g.py): the Rattle's entries, C functions and
@@ -53,15 +62,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
 STATE = SYMBOLS["rt_g"]
-# the content pack (release/content.tsv rattle@5), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-5")
+# the content pack (release/content.tsv rattle@7), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-7")
 # struct rattle (rattle_026g.c's _Static_asserts)
-R_DURATION, R_LEFT, R_PASSIVE_STEPS, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
+R_DURATION, R_LEFT, R_PASSIVE_QUIET, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
+R_REACH, R_PASSIVE_REACH, R_INTERFERENCE = 0x368, 0x36C, 0x370   # a Coil's, in place of the Rattle's three factors
 STATE_AT, COOLDOWN, ACTIVATED = 0x280, 0x28C, 0x2A0
 QUIET = 0x3A                                       # a proxy's quiet (u16)
-# the pack's factors (rattle@5): 0.20e's own third-person step volumes, carried 0.5 a Rattle and
-# active 0; the active's shots 0 (the owner, 2026-10-25: an active Rattle dampens 100 %)
-PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS = 0.5, 0.0, 0.0
+# the pack's numbers: carried, its quiet steps (patch 259: heard 15 % less far; its step volume
+# the stock); active, 0.20e's own third-person step volume 0 and its shots 0 (the owner,
+# 2026-10-25: an active Rattle dampens 100 %)
+PASSIVE_QUIET, ACTIVE_STEPS, ACTIVE_SHOTS = 0.15, 0.0, 0.0
 HUD_KIND = 0x80                                    # a proxy's kind: 3 a hud proxy (0x5A840), 0 a point one (0x5A6B0)
 
 
@@ -79,8 +90,24 @@ def rattle_options():
         "data": {"activation_hint": "st_rattle_activation_hint", "pickup_hint": "st_rattle_pickup_hint",
                  "active": {"duration": 10, "shots_sound_volume_3rd_person": 0,
                             "steps_sound_volume_3rd_person": 0},
-                 "passive": {"steps_sound_volume_3rd_person": 0.5},
+                 "passive": {"srp_quiet_steps_modifier": f32(PASSIVE_QUIET)},
                  "amount": -1, "cooldown_sec": 40, "effect": "artefact_rattle", "spawn_sec": 1, "type": 8}}
+
+
+def coil_options():
+    """The pack's gameplay/items/artefacts/artefact_coil.options, value for value
+    (scripts/coil/make_pack.py: 0.26g's Spring's keys with the Coil's values)."""
+    return {
+        "parameters": {"weight": f32(0.2)},
+        "ui_desc": {"icon": [18, 1], "props_list": {},
+                    "text_descriptions": {"name": "st_artefact_coil_name",
+                                          "description": "st_artefact_coil_description"}},
+        "object": {"model": "item/artefacts/artefact_coil",
+                   "particle_on_spawn": "fx/artifacts/emergence_spring",
+                   "sound_on_spawn": [257, "artefacts/artefact_appear_default"]},
+        "data": {"activation_hint": "st_coil_activation_hint", "pickup_hint": "st_coil_pickup_hint",
+                 "active": {"duration": 10, "radius": 10}, "passive": {"radius": 10, "interference": f32(0.1)},
+                 "amount": -1, "cooldown_sec": 60, "effect": "artefact_coil", "spawn_sec": 1, "type": 13}}
 
 
 def quiet_of(gain):
@@ -121,7 +148,9 @@ class SoundWorld:
         # the world (+94h the sound scene, +9Ch the client; slot 13 the step manager, slot 7 the
         # materials), the client (+53ACh the camera, +5350h the sound world's holder), the scene's pool
         self.world = world = r.allocate(0x5000)
-        client, scene, pool = r.allocate(0x6000), r.allocate(0x200), r.allocate(0x40)
+        # the scene whole: its listener not set (+2FAh), so patch 259 leaves a carrier's steps where
+        # they are (heard() puts every propagator at DISTANCE)
+        client, scene, pool = r.allocate(0x6000), r.allocate(0x400), r.allocate(0x40)
         self.camera, holder, sound_world = r.allocate(0x10), r.allocate(0x10), r.allocate(0x200)
         steps = r.allocate(0x40)
         r.word(world, r.vtable({7: (lambda r: 0x7777, 0), 13: (lambda r: steps, 0)}))
@@ -141,7 +170,8 @@ class SoundWorld:
         r.word(middle + 0x130, collision)
         r.word(middle + 0x12C, 0x7777)  # material manager
         r.word(hit, r.vtable({4: (lambda r: 7, 8)}))
-        # Current step_ground calls the ray directly. Stock goes through the vtable.
+        # Current step_ground calls the ray directly. Stock goes through the vtable. The direct one
+        # replaces the Game's ray_test stub (the Sponge's cloud) at 0x75E20.
         def floor(r):
             result = r.arg(0)
             r.floats(result, [0.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0])
@@ -375,7 +405,6 @@ def real_path(check, built, original, options):
 
     steps = lambda own: (lambda world: world.step(first_person=own)[0:1])
     fires = lambda own: (lambda world: world.fire(first_person=own)[0:1])
-    p2 = PASSIVE_STEPS * PASSIVE_STEPS
     for own, kind, where in ((False, 0, "others hear (a point proxy: 0x64F80 at 0x65874, 0x65670 at 0x297F79)"),
                              (True, 3, "the carrier hears in his own game (in first person: a hud proxy, 0x65100 "
                                        "at 0x65803 and 0x297F5E)")):
@@ -384,20 +413,26 @@ def real_path(check, built, original, options):
               "on_step 0x248AD0, play_sound 0x657C0, the proxy's constructor, position and play) to the volume "
               "XAudio2 gets (the propagator 0x5CB00, calculate_hdr_audio_frame 0x5C7A0, the voice's volume "
               "0x5C710..0x633F0, the voice started 0x5DB30, SetVolume): audible gain 1 with no Rattle (0.2 at 8 m, "
-              f"the original's too with an active one), {PASSIVE_STEPS:g} carried, {ACTIVE_STEPS:g} active (no voice)",
-              whole and gains(none, passive, active, original) == [1.0, PASSIVE_STEPS, ACTIVE_STEPS, 1.0]
+              f"the original's too with an active one) and carried (no mark: its steps are patch 259's, how far), "
+              f"{ACTIVE_STEPS:g} active (no voice)",
+              whole and gains(none, passive, active, original) == [1.0, 1.0, ACTIVE_STEPS, 1.0]
               and near(none[4], full) and near(none[6], full) and active[4] is None
-              and [none[1], passive[1], active[1], original[1]] == [0, quiet_of(PASSIVE_STEPS), 0xFFFF, 0]
-              and abs(passive[3] - (none[3] + 20 * math.log10(PASSIVE_STEPS))) < 1e-3,
+              and [none[1], passive[1], active[1], original[1]] == [0, 0, 0xFFFF, 0]
+              and abs(passive[3] - none[3]) < 1e-3,
               f"audible {gains(none, passive, active, original)} (the last the original's)")
 
         hold(r, game, (3, 3))
         played, cleanup = w.landing(first_person=own)
         landing = one(w, played)
+        hold(r, game, (4, 3))
+        played, active_cleanup = w.landing(first_person=own)
+        active_landing = one(w, played)
         check(f"a landing {where}, from player::on_landing 0x1F3B30 (its step 0x23FBE0, on_step, 0x657C0): two "
-              f"carried Rattles, audible gain {p2:g}; ret 4, nothing pending after",
-              landing and landing[0] and landing[5] == kind and gains(landing) == [p2]
-              and landing[1] == quiet_of(p2) and cleanup == 4 and r.read(STATE) == 0, str(gains(landing)))
+              f"carried Rattles, audible gain 1 (not marked); one active and one carried, {ACTIVE_STEPS:g}; ret 4, "
+              "nothing pending after",
+              landing and landing[0] and landing[5] == kind and gains(landing) == [1.0] and landing[1] == 0
+              and active_landing and gains(active_landing) == [ACTIVE_STEPS] and active_landing[1] == 0xFFFF
+              and cleanup == active_cleanup == 4 and r.read(STATE) == 0, str(gains(landing, active_landing)))
 
         (bare, passive_shot, active_shot, two_active), original, whole = sounds(
             fires(own), kind, ((), (3,), (4,), (4, 4)), "shot")
@@ -428,7 +463,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
     parser.add_argument("--pack", default=os.environ.get("SRP_RATTLE_PACK", PACK),
-                        help="the content pack's folder (rattle@5: private/content-packs/rattle-5)")
+                        help="the content pack's folder (rattle@7: private/content-packs/rattle-7)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -483,9 +518,9 @@ def main():
           and r.read(rattle + 0x274) == 40000 and r.read(rattle + 0x278) == 1000,
           f"vtable {r.read(rattle):#x}, amount {r.read(rattle + 0x27C, 2):#x}, cooldown {r.read(rattle + 0x274)}, "
           f"spawn {r.read(rattle + 0x278)}")
-    check(f"the config's numbers: duration 10000 ms (data/active), passive steps {PASSIVE_STEPS:g}, active steps "
-          f"{ACTIVE_STEPS:g}, active shots {ACTIVE_SHOTS:g}, nothing left of an active",
-          r.read(rattle + R_DURATION) == 10000 and r.readf(rattle + R_PASSIVE_STEPS) == PASSIVE_STEPS
+    check(f"the config's numbers: duration 10000 ms (data/active), passive quiet steps {PASSIVE_QUIET:g} (for patch "
+          f"259), active steps {ACTIVE_STEPS:g}, active shots {ACTIVE_SHOTS:g}, nothing left of an active",
+          r.read(rattle + R_DURATION) == 10000 and r.readf(rattle + R_PASSIVE_QUIET) == f32(PASSIVE_QUIET)
           and r.readf(rattle + R_ACTIVE_STEPS) == ACTIVE_STEPS and r.readf(rattle + R_ACTIVE_SHOTS) == ACTIVE_SHOTS
           and r.read(rattle + R_LEFT) == 0)
     from check_sponge_026g import config_resource, sponge_options
@@ -630,16 +665,16 @@ def main():
         return r.read(proxy + QUIET, 2), cleanup
 
     cases = []
-    P, A, S = PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS
-    for states, steps, shots in (((), 1.0, 1.0), ((3,), P, 1.0), ((3, 3), P * P, 1.0), ((3, 3, 3), P ** 3, 1.0),
+    A, S = ACTIVE_STEPS, ACTIVE_SHOTS
+    for states, steps, shots in (((), 1.0, 1.0), ((3,), 1.0, 1.0), ((3, 3, 3), 1.0, 1.0),
                                  ((4,), A, S), ((4, 4), A * A, S * S), ((4, 4, 4, 4), A ** 4, S ** 4),
-                                 ((4, 3), A * P, S), ((5, 5), 1.0, 1.0)):
+                                 ((4, 3), A, S), ((5, 5), 1.0, 1.0)):
         holding(states)
         step_q, step_cleanup = steps_quiet(game.player)
         shot_q, shot_cleanup = shot_quiet(handler + 0x168)
         g_steps = 1.0
         for s in states:
-            g_steps *= {3: f32(P), 4: f32(A)}.get(s, 1.0)
+            g_steps *= {4: f32(A)}.get(s, 1.0)
         cases.append((states, step_q, quiet_of(g_steps), shot_q, quiet_of(shots), step_cleanup, shot_cleanup))
         check(f"Rattles in states {states or 'none'}: steps x{steps:g} (quiet {step_q}), shots x{shots:g} "
               f"(quiet {shot_q}); stdcall, 4 and 8",
@@ -651,14 +686,29 @@ def main():
           shot_quiet(pistol + 0x170)[0] == quiet_of(S) and shot_quiet(other + 0x168)[0] == 0
           and (r.word(weapon + 8, 0) or shot_quiet(handler + 0x168)[0] == 0))
     r.word(weapon + 8, game.player)
-    check(f"percent (gain, from the quiet): carried steps {P * 100:g} / {P * P * 100:g} / {P ** 3 * 100:g} % for one, "
-          f"two, three; active steps and shots {A * 100:g} and {S * 100:g} %",
-          [round(1 - c[1] / 65535, 4) for c in cases[1:4]] == [round(P, 4), round(P * P, 4), round(P ** 3, 4)]
-          and [round(1 - c[1] / 65535, 4) for c in cases[4:7]] == [A] * 3
-          and [round(1 - c[3] / 65535, 4) for c in cases[4:7]] == [S] * 3)
+    check(f"percent (gain, from the quiet): carried steps 100 % for one and three (not marked); active steps and "
+          f"shots {A * 100:g} and {S * 100:g} % for one, two, four",
+          [c[1] for c in cases[1:3]] == [0, 0]
+          and [round(1 - c[1] / 65535, 4) for c in cases[3:6]] == [A] * 3
+          and [round(1 - c[3] / 65535, 4) for c in cases[3:6]] == [S] * 3)
+
+    # Worn copies (patch 109 counts a copy's uses at +286h; each keeps 80 % of its power, the holder no
+    # Artifact-master): a factor f is 1 - (1 - f) x the power, the active's the power it fired with.
+    worn = []
+    for state, spent, steps, shots in ((3, 1, 1.0, 1.0), (3, 2, 1.0, 1.0), (4, 1, A, S),
+                                       (4, 2, 1 - (1 - A) * 0.8, 1 - (1 - S) * 0.8),
+                                       (4, 3, 1 - (1 - A) * 0.64, 1 - (1 - S) * 0.64)):
+        holding((state,))
+        r.emu.mem_write(r.read(game.inventory + 0x10C + 4 * 13) + 0x286, spent.to_bytes(2, "little"))
+        worn.append((steps_quiet(game.player)[0], shot_quiet(handler + 0x168)[0], quiet_of(steps), quiet_of(shots)))
+    check("a worn active Rattle takes off its share of full power's part (rt's gains ask patch 109, "
+          "artefact.rattle_power): a carried one after one or two uses not marked; its second "
+          f"activation (the first fired at full power) steps and shots x{1 - (1 - A) * 0.8:g}, its third "
+          f"x{1 - (1 - A) * 0.64:g}",
+          all((a, b) == (c, d) for a, b, c, d in worn), str(worn))
 
     # 5. The hooks in the game's code.
-    holding((3,))
+    holding((4,))
     # on_player_sound_event: the steps' quiet pending while it runs, none after
     seen = []
     r.emu.hook_add(UC_HOOK_CODE, lambda emu, address, size, user: seen.append(r.read(STATE)),
@@ -668,9 +718,9 @@ def main():
     r.word(game.player + 0x120, 0)
     r.word(event, someone)
     value, cleanup = r.thiscall(0x2A6470, sound_effect, event)
-    check(f"on_player_sound_event (0x2A6470): runs with the player's steps' quiet pending (quiet of {P * 100:g} %), its own "
-          "code after the entry's two instructions; nothing pending after it; eax 0, ret 4",
-          seen == [quiet_of(P)] and pending() == 0 and value == 0 and cleanup == 4, f"{seen}, {pending()}")
+    check(f"on_player_sound_event (0x2A6470): runs with the player's steps' quiet pending (an active Rattle: quiet of "
+          f"{A * 100:g} %), its own code after the entry's two instructions; nothing pending after it; eax 0, ret 4",
+          seen == [quiet_of(A)] and pending() == 0 and value == 0 and cleanup == 4, f"{seen}, {pending()}")
 
     # 0x657C0's point proxy, marked with what is pending
     made_proxies = []
@@ -764,13 +814,14 @@ def main():
                         emu.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF, [emu.arg(i) for i in range(4)], emu.read(STATE)))
         return 0
     r.stub(landing_step, 0x10, at=0x23FBE0, name="landing step")
-    holding((3, 3))
+    holding((4, 3))
     r.emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", 7.5))[0])
     _, cleanup = r.call(SYMBOLS["rattle_landing"], (11, 22, 33, 44),
                         {UC_X86_REG_ECX: 0x1, UC_X86_REG_EDX: 123456, UC_X86_REG_EDI: game.player})
     check("on_landing's step (0x1F3BB6): 0x23FBE0 gets cl, edx, xmm0 and its four arguments as they were, with "
-          f"the player's steps' quiet ({P * P * 100:g} %) pending; nothing pending after; ret 10h",
-          landing == [(1, 123456, struct.unpack("<I", struct.pack("<f", 7.5))[0], [11, 22, 33, 44], quiet_of(P * P))]
+          f"the player's steps' quiet (one active Rattle and one carried: {A * 100:g} %) pending; nothing pending after; "
+          "ret 10h",
+          landing == [(1, 123456, struct.unpack("<I", struct.pack("<f", 7.5))[0], [11, 22, 33, 44], quiet_of(A))]
           and pending() == 0 and cleanup == 0x10, str(landing))
 
     # 6. The sound thread: a propagator's amplitude and HDR loudness by its proxy's quiet.
@@ -846,6 +897,91 @@ def main():
           eip == 0x31B1BB and moved == 0 and r.read(reader + 4) - source == len(direct) and again == direct
           and r.read(fresh + STATE_AT) == 4 and r.read(fresh + R_LEFT) == 4321)
 
+    # 7b. The Coil (type 13, docs/notes/coil.md): Rattle's object with a vtable of its own and the
+    # Rattle's slots, which the game reaches through the same callers.
+    print("  the Coil: type 13, the Rattle's slots in its own vtable")
+    from types import SimpleNamespace
+    coil_pointer = config_resource(r, CONFIG + 0xE000, coil_options())
+    coil_game = SimpleNamespace(cook=game.cook, resource_ptr=coil_pointer, scene=game.scene, dict_item=game.dict_item,
+                                inventory=game.inventory)
+    coil_vt = ARENA.symbols["coil_vtable"] + 4
+    size, cleanup = r.thiscall(0x25E770, game.cook, coil_pointer)
+    coil, made, cleanup = make(r, coil_game)
+    check("type 13: the cook's size the Rattle's object's (378h), and construct Rattle's object (its drawable's "
+          "vtable 0xA061B8) under the Coil's vtable (not the Rattle's), its config's duration (10000 ms), reach "
+          "(10 m), Interference reach (10 m) and share (0.1), and cooldown (60000 ms); ret 4 and 10h",
+          size == R_SIZE and made == coil and cleanup == 0x10 and r.read(coil) == coil_vt
+          and coil_vt != SYMBOLS["rt_vtable"] + 4 and r.read(coil + 0x340) == 0xA061B8
+          and r.read(coil + R_DURATION) == 10000 and r.readf(coil + R_REACH) == 10.0
+          and r.readf(coil + R_PASSIVE_REACH) == 10.0 and r.readf(coil + R_INTERFERENCE) == f32(0.1)
+          and r.read(coil + 0x274) == 60000 and r.read(coil + R_LEFT) == 0,
+          f"size {size:#x}, vtable {r.read(coil):#x}, duration {r.read(coil + R_DURATION)}, "
+          f"reach {r.readf(coil + R_REACH)}")
+    for at in [game.inventory + 0x10C + 4 * s for s in range(13, 19)]:
+        r.word(at, 0)
+    coil, _, _ = make(r, coil_game, 13)
+    entered.clear()
+    _, cleanup = r.thiscall(vt(r, coil, 11), coil, 1, 600000)
+    check("driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300: active (state "
+          "4, +2A0h the time) for its duration (10000 ms, a fresh copy's whole power), a use spent; ret 8",
+          cleanup == 8 and len(called_from("rt_enable_active", 0x313300, 0x313344)) == 1
+          and r.read(coil + STATE_AT) == 4 and r.read(coil + ACTIVATED) == 600000 and r.read(coil + R_LEFT) == 10000
+          and r.read(coil + 0x286, 2) == 1, f"state {r.read(coil + STATE_AT)}, left {r.read(coil + R_LEFT)}")
+    r.word(coil + R_LEFT, 4321)
+    r.word(shown, coil)
+    entered.clear()
+    eip, moved = r.span(0x23A25B, 0x23A267, {UC_X86_REG_ECX: coil})
+    check("driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B: ceil(4321 / 1000) "
+          "= 5 seconds at +2",
+          eip == 0x23A267 and moved == 0 and r.read(info_at + 2, 2) == 5 and called_from("rt_ui_info", 0x23A267, 0x23A268),
+          r.bytes(info_at, 8).hex())
+    direct, _ = write(r, coil)
+    writer, buffer = r.allocate(0x20), r.allocate(0x10)
+    r.word(writer + 0x14, buffer)
+    r.word(buffer + 4, r.allocate(0x10))
+    r.word(buffer + 8, 0x10)
+    artefacts_of(coil)
+    eip, moved = r.span(0x31B074, 0x31B089, {UC_X86_REG_EBX: holder, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: writer,
+                                              UC_X86_REG_EBP: r.allocate(0x20)})
+    through = r.bytes(r.read(buffer + 4), r.read(buffer + 0xC))
+    check("driven: the Coil's slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's loop "
+          "0x31B074: the bytes written directly, its time left last (the Rattle's record)",
+          eip == 0x31B089 and moved == 0 and through == direct and through.endswith(struct.pack("<I", 4321)))
+    fresh, _, _ = make(r, coil_game)
+    reader, source = r.allocate(12), r.allocate(len(direct) + 16)
+    r.emu.mem_write(source, direct)
+    r.word(reader, source)
+    r.word(reader + 8, len(direct))
+    r.word(reader + 4, source)
+    artefacts_of(fresh)
+    eip, moved = r.span(0x31B1A0, 0x31B1BB, {UC_X86_REG_EDI: holder, UC_X86_REG_ESI: 0, UC_X86_REG_EBX: reader},
+                        [0] * 8)
+    check("driven: the Coil's slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's loop "
+          "0x31B1A0: every byte read, state 4 and 4321 ms left, still a Coil",
+          eip == 0x31B1BB and moved == 0 and r.read(reader + 4) - source == len(direct)
+          and r.read(fresh + STATE_AT) == 4 and r.read(fresh + R_LEFT) == 4321 and r.read(fresh) == coil_vt)
+    time, ticks = 600000, 0
+    entered.clear()
+    while r.read(coil + STATE_AT) == 4 and ticks < 1000:
+        time += 50
+        r.thiscall(vt(r, coil, 29), coil, 50, time)
+        ticks += 1
+    check("driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200: 87 ticks of 50 ms "
+          "take its 4321 ms", len(called_from("rt_tick_impl", 0x313200, 0x313300)) == 87 and ticks == 87)
+    check("driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200: true at the 87th, "
+          "its cooldown (60000 ms) started then",
+          len(called_from("rt_active_effect_ended", 0x313200, 0x313300)) == 87 and r.read(coil + COOLDOWN) == 60000
+          and r.read(coil + STATE_AT) == 3)
+    check("driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
+          "active's end (amount -1: never used up)",
+          len(called_from("rt_disable_active", 0x313530, 0x313600)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
+    coil_pack = os.path.join(args.pack, "..", "coil-2", "files", "gameplay", "items", "artefacts", "artefact_coil.options")
+    if os.path.isfile(coil_pack):
+        check("the coil pack's artefact_coil.options is the config these cases ran on, value for value",
+              bcw.loads(open(coil_pack, "rb").read()) == bcw.loads(bcw.dump(coil_options())))
+    else:
+        print(f"  --  the coil pack's config not read (no {coil_pack})")
+
     # 8. The content pack's own config.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_rattle.options")
     if os.path.isfile(pack_config):
@@ -855,7 +991,85 @@ def main():
     else:
         print(f"  --  the pack's config not read (no {pack_config})")
 
-    # 9. The real path: what a listener hears, from the game's own event to the voice.
+    # 9. The active's glow: played on the holder at the press, ended by the artefact's calculator
+    # when the active ends.
+    glowing, _, _ = make(r, game, 15)
+    emitted, played = [], []
+
+    def emit(r):                                       # the resource's emitter: a new effect, one reference
+        effect = r.allocate(0x60)
+        r.word(effect + 0x1C, 1)
+        r.word(r.arg(0), effect)
+        emitted.append(effect)
+
+    def add(r):                                        # game_effect_player::add: it keeps a reference
+        effect = r.read(r.arg(0))
+        r.word(effect + 0x1C, r.read(effect + 0x1C) + 1)
+        played.append((r.emu.reg_read(UC_X86_REG_EDI) - 0x358, effect, r.arg(1), r.arg(2), r.arg(3), r.arg(4)))
+    resource, emitter = r.allocate(0x120), r.allocate(4)
+    r.word(emitter, r.vtable({8: (emit, 0xC), 10: (lambda r: None, 4)}))
+    r.word(resource + 0x108, emitter)
+    r.float(resource + 0x114, 1.0)
+    r.word(glowing + 0x290, resource)                  # the effect its config's data/effect names, loaded
+    r.stub(add, 0x14, at=0x2DE090)
+    pressed = 500000
+    r.thiscall(vt(r, glowing, 11), glowing, 1, pressed)
+    calculator = glowing + 0x268
+
+    def glow_ended():
+        out = r.allocate(12)
+        r.thiscall(r.read(r.read(calculator)), calculator, out, 0, 0, 0)
+        return r.read(out + 8, 1)
+    check("the press plays the Rattle's own effect (+290h, emitted once by 0x329050) on its holder's effect "
+          "player at the press's time, with the artefact's calculator (+268h, 0x313640): started with the active",
+          r.read(glowing + STATE_AT) == 4 and len(emitted) == 1 and r.read(emitted[0] + 0x10) == resource
+          and played == [(game.player, emitted[0], pressed, 0, 2, calculator)] and r.read(calculator) == 0xA15A68
+          and glow_ended() == 0, f"{len(emitted)} emitted, played {played}")
+    check("and spends a use of the copy, as every combat artefact's activation does (patch 109 at 0x31331C, +286h): "
+          "1 after its first press, the two pressed once before 1 each",
+          [r.read(x + 0x286, 2) for x in (glowing, first, second)] == [1, 1, 1],
+          str([r.read(x + 0x286, 2) for x in (glowing, first, second)]))
+    ticks, ended_early = 0, 0
+    while r.read(glowing + STATE_AT) == 4 and ticks < 1000:
+        ended_early |= glow_ended()
+        ticks += 1
+        r.thiscall(vt(r, glowing, 29), glowing, 50, pressed + 50 * ticks)
+    check("the calculator goes on through the active's 200 ticks (10000 ms) and ends the effect when the active "
+          "ends (state 3): stopped with it, played once",
+          ticks == 200 and not ended_early and glow_ended() == 1 and len(played) == 1,
+          f"{ticks} ticks, ended early {ended_early}, ended {glow_ended()}")
+    pack_effects = os.path.join(args.pack, "files", "gameplay", "effects")
+    if os.path.isdir(pack_effects):
+        def composite(name):
+            """A glow of the pack as every kind's is made: the views the game's particle effect cook reads
+            for the children of a composite (110) of two particle effects (114) playing `name` and its twin."""
+            data = open(os.path.join(pack_effects, f"effect_{name}.options"), "rb").read()
+            effect = bcw.loads(data)["effect"]
+            system = "fx/artifacts/human_" + name[len("artefact_"):]
+            if effect.get("type") != 110 or [(kid["type"], kid["particle_system"]) for kid in effect["effects"]] != [
+                    (114, system), (114, system + "_fp")]:
+                return None
+            at = CONFIG + 0xC000
+            r.emu.mem_write(at, loaded(data, at))
+            kids = r.read(child(r, at, "effect", "effects"))
+            views = []
+            for k in range(2):
+                r.span(0x25A86F, 0x25A8A2, {UC_X86_REG_EBX: kids + 24 * k})
+                views.append(r.read(r.emu.reg_read(UC_X86_REG_ESP) + 0x1C))
+            return views
+        check("the pack's effect_artefact_rattle is the glow the other kinds have: a composite of the particle "
+              "effect everyone else sees (the cook 0x25A86F reads view 1, the third-person presenters') and its "
+              "first-person twin human_rattle_fp (view 0, the carrier's own presenter's)",
+              composite("artefact_rattle") == [1, 0], str(composite("artefact_rattle")))
+        tiers = sorted(int(name[len("effect_artefact_rattle_wear_"):-len(".options")])
+                       for name in os.listdir(pack_effects) if name.startswith("effect_artefact_rattle_wear_"))
+        check("and a worn copy's 23 tiers effect_artefact_rattle_wear_<1..21, 24, 28>, each made the same way",
+              tiers == [*range(1, 22), 24, 28]
+              and all(composite(f"artefact_rattle_wear_{tier}") == [1, 0] for tier in tiers), str(tiers))
+    else:
+        print(f"  --  the pack's glow not read (no {pack_effects})")
+
+    # 10. The real path: what a listener hears, from the game's own event to the voice.
     print("  from the carrier's event to the voice a listener hears")
     real_path(check, built, original, options)
 

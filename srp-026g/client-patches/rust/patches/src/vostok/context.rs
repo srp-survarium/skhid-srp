@@ -37,6 +37,19 @@ pub struct Frame {
     pub fxsave: *mut u8,
 }
 
+impl Frame {
+    /// The index an `only = { <held> = { in = .., indices = .. } }` entry
+    /// found: it keeps it in its dispatch slot, the dword above the saved
+    /// registers, until the handler returns.
+    ///
+    /// # Safety
+    /// Only that entry's shim, before its handler runs.
+    pub unsafe fn only_index(&self) -> u32 {
+        // SAFETY: the caller's contract: the slot follows the entry's Regs.
+        unsafe { self.regs.add(1).cast::<u32>().read() }
+    }
+}
+
 const XMM0: usize = 160;        // xmm0's offset in the fxsave area; 16 bytes each
 
 /// The machine at a `lohook`, borrowing the hook's [`Thread`].

@@ -27,6 +27,20 @@
 //! on bodies and statistics, the map once its grid is built; and the
 //! inputs the bots make.
 
+/// A line of the bench's inside production code: a call that only watches ([`bench_probe::Probe`], the tallies). A build without
+/// `cfg(test)` has nothing of it, its arguments included. A line that changes what a bot does is never one: it stands under a
+/// `#[cfg(test)]` of its own.
+#[cfg(test)]
+macro_rules! bench {
+    ($hook:expr) => {
+        $hook;
+    };
+}
+#[cfg(not(test))]
+macro_rules! bench {
+    ($hook:expr) => {};
+}
+
 pub mod accuracy;
 pub mod aim_settle;
 pub mod aimpoint;
@@ -77,6 +91,7 @@ pub mod lab;
 pub mod lane_ahead;
 pub mod lane_draw;
 pub mod legs;
+#[cfg(test)]
 pub mod link_time;
 pub mod live_grenades;
 pub mod live_zones;
@@ -118,6 +133,7 @@ pub mod tdm_strike;
 pub mod team;
 pub mod threat;
 pub mod trace;
+pub mod trap_clear;
 pub mod trap_know;
 pub mod trap_react;
 pub mod traps;
@@ -133,12 +149,17 @@ pub mod zone_search;
 #[cfg(test)]
 pub(crate) mod bench_cpu;
 #[cfg(test)]
+pub(crate) mod bench_probe;
+#[cfg(test)]
 pub mod bench_work;
+mod bot_state;
 mod commander;
+mod counters;
 mod drive;
 mod facts;
 pub mod fairness;
 mod features;
+mod fixed;
 mod geom;
 #[cfg(test)]
 pub mod hold_trace;
@@ -171,14 +192,14 @@ use crate::v026g::drive::key;
 use body::Fix;
 use cheats::CheatClock;
 use commander::TeamState;
-#[cfg(test)]
-use commander::learn_no_way;
 use control::Driver;
+pub use counters::MatchCounts;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
 use drive::Landed;
 use drive::REPLAN_ERROR_M;
+#[cfg(test)]
 use drive::REPLAN_MOVED_M;
 use drive::drive_tick;
 #[cfg(test)]
@@ -225,10 +246,10 @@ use rng::Rng;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
 use search::NO_WAY_KEEP_MS;
-use search::NO_WAY_RETRY_MS;
 use search::Pending;
 use search::SearchMemory;
 use search::Searching;
+#[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 use sense::RayBudget;
@@ -375,353 +396,69 @@ pub(super) struct Unstick {
 pub struct Bot {
     place: Place,
     team: u8,
-    /// The smoke clouds it knows of, and its watches of their edges (`smoke.rs`).
-    clouds: smoke::KnownClouds,
-    /// [own base] The smoke plans it refused for holding the team's own container or a battery of ours lying loose (the
-    /// match's, never reset; [`Bots::smoke_report`]).
-    own_base_smokes: smoke::OwnBaseRefusals,
     rng: Rng,
     encoder: Encoder,
     motor: Motor,
     reflex: Reflex,
     memory: Memory,
-    /// Its target sights that ended, for the match-end log line.
-    sight_counts: polls::SightCounts,
-    /// By place, when a ray test of that enemy last came to an answer
-    /// (seen or no part showing; one the rays ran out on did not): the
-    /// longest unchecked is looked at first (`sense::look_order`).
-    tested: Vec<u32>,
     stuck: Stuck,
-    /// Its stamina bar as the bot reckons it from the keys it sent ([`stamina`]), and those keys.
-    stamina: stamina::Reckoning,
-    /// The sprint gate (`pace.rs`): its walk from the ring, and its last answer for the counts.
-    pace: pace::PaceState,
-    sent_keys: u32,
-    /// [keys] Where its sent keys came from: this tick's stages and the ticks before (`key_sources`, a debug trace).
-    key_tick: key_sources::Tick,
-    key_trail: key_sources::Trail,
-    /// [keys] The lip guard's last swap, held its ticks (`drive::LipHold`).
-    lip_hold: drive::LipHold,
-    /// [fix-lip] A route jump's flight, which the lip guard leaves until the body is on the ground ([`drive::JumpAir`]).
-    jump_air: drive::JumpAir,
-    /// Its rest, kept off a lip ([`rest`]).
-    rest: rest::RestWatch,
-    /// Whether it presses against something as it walks ([`contact`]), counted only.
-    contact: contact::ContactWatch,
-    /// Its last resort when nothing is left to try (`stuck::SelfKill`), and
-    /// when it last used it (any life).
-    self_kill: stuck::SelfKill,
-    self_killed_at: Option<u32>,
-    /// The regions the team's held threat spots see ([`threat`]), told at
-    /// the commander's ticks; its routes keep out of them where they can.
-    threat: Arc<threat::Covered>,
-    /// The regions K1's sprint and the lane smoke read: [`Self::threat`]'s, or (a `SniperMemory` switch apart from the
-    /// routes') those of the other held spots.
-    sprint_threat: Arc<threat::Covered>,
-    smoke_threat: Arc<threat::Covered>,
-    /// [smoke] The team's held lanes, told at the commander's ticks while `smoke.cross_lane` is on.
-    lanes: Arc<[threat::HeldLane]>,
     personality: usize,
     /// The skill it took at its last spawn.
     skill: f32,
-    /// [fix-team 5] Its life's key for the advanced tactics split by lives (`signals::life_key`).
-    life_key: u64,
     /// Its map side (the spawns' team it first came out of).
     side: Option<i32>,
-    /// Where its first life began: the side is read from it when the map comes after that spawn (a map built
-    /// cold, after the countdown's spawns: without a side its first life had no Cut, HoldExit or Crossfire).
-    first_feet: Option<Vec3>,
-    running: Option<Running>,
-    assignment: Option<Assignment>,
-    last_ran: Vec<(PlayKind, u32)>,
-    /// What it means to do now, for its play (`Bot::set_intent`).
-    intent: Intent,
-    /// The plays the commander has given it, counted (a new assignment, `commander.rs`).
-    plays_given: u32,
-    /// The count of plays given when `intent` was made: the intent is for the play it has now when they agree
-    /// (`Bot::intent_is_current`).
-    intent_for: u32,
-    /// The route and the goal it was planned to.
-    route: Option<(Route, Vec3)>,
-    /// When the current route was installed (ms, always tracked for off-route spin backoff).
-    route_set_ms: u32,
-    /// Consecutive immediate `RouteEnd::Off` tracker at a single spot (`drive::OffSpin`).
-    off_spin: drive::OffSpin,
-    /// When the route was put in place, and how the last one ended with its
-    /// age in ms (the bench's counts and the jump test's log, `route_end.rs`).
-    #[cfg(any(test, feature = "jump-test"))]
-    route_born: u32,
-    #[cfg(any(test, feature = "jump-test"))]
-    route_end: Option<(RouteEnd, u32)>,
-    /// A goal no way was found to, and until when it is not tried again.
-    no_way: Option<(Vec3, u32)>,
-    /// Goals a search from its own floor proved no way to (over the floors
-    /// it may walk on then), and until when the plays leave them
-    /// ([`NO_WAY_KEEP_MS`]): a battery ringed by fire is not fetched again
-    /// and again, standing.
-    no_way_to: Vec<(Vec3, u32)>,
-    /// [bot traps] Goals its own exhaustive searches failed to reach from where it stands, on cool-down (`unreachable.rs`).
-    unreachable: unreachable::UnreachableGoals,
-    /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
-    /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
-    world_feet: Option<(Vec3, u32)>,
-    /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for the play's [`Intent::use_on_meet`]
-    /// (`drive::press_on_meet`); cleared once the play's intent asks for no such press (`think`).
-    use_pressed: Option<plays::collect::UsePresses>,
-    /// The enemy and the place its Crossfire began on, and when
-    /// (`commit.crossfire_point`): the choke after the memory forgot him.
-    held_choke: Option<(Place, Vec3, u32)>,
-    /// The lip guard's watch over its own hold on this bot's keys (`drive::LipWatch`).
-    lip_watch: drive::LipWatch,
-    /// [A388 step 2b] The lip guard's last forecast and what it was asked ([`drive::LipMemo`]).
-    lip_memo: drive::LipMemo,
-    /// The bench's stood line (`real_bot_cost`): whether the reflex had the
-    /// legs at its last motor tick (a fight, not a route missing), and the
-    /// poll clock of that tick (a play taken after it has had no motor
-    /// tick yet to plan its route).
-    #[cfg(test)]
-    pub(crate) bench_legs: bool,
-    /// Which reflex play had the legs at that tick (the falls probe; a client test's `Mind`).
-    #[cfg(any(test, feature = "client-test"))]
-    pub(crate) bench_legs_why: Option<reflex::LegsWhy>,
-    /// The goal the last motor tick walked to, after every override of the play's (the reflex's legs, the grenade
-    /// avoid, the rest point); `None` when the tick walked to none (the stood count reads this, not the play's goal).
-    #[cfg(test)]
-    pub(crate) bench_go: Option<plays::Go>,
-    /// TEST ONLY: the spot suite's goal (`tests/spot_suite.rs`): the bot plays nothing and walks there.
-    #[cfg(test)]
-    pub(crate) bench_pin: Option<Vec3>,
-    /// The side step of the last motor tick: 0 none, 1 standing and taken, 2 woven into a walk and taken, 3 refused.
-    #[cfg(test)]
-    pub(crate) bench_stepped: u8,
-    /// The step apart from a teammate of the last drive tick (`spacing.apart`): 0 no teammate inside, 1 taken, 2 refused (no clear ground that side), 3 held off (the reflex strafes or fires, a use is held, a side key is down).
-    #[cfg(test)]
-    pub(crate) bench_apart: u8,
-    /// What gave the last drive tick its side keys before the lip guard (A269c): 0 the walk, 1 the reflex's side step (its own
-    /// side or slid), 2 the step apart from a teammate.
-    #[cfg(test)]
-    pub(crate) bench_keys_from: u8,
-    /// The line the bot walks (`spacing.lane`, A175): the route's own, or one beside it.
-    pub(crate) lane: apart::Lane,
-    /// Hysteresis hold state for the teammate queue (`spacing.queue`, `apart::queue_step`).
-    pub(crate) queue_hold: apart::QueueHold,
-    /// What the lane did to the steering point in the last walk tick.
-    #[cfg(test)]
-    pub(crate) bench_lane: apart::LaneUse,
-    /// What the queue (`spacing.queue`, A212) did on the last drive tick.
-    #[cfg(test)]
-    pub(crate) bench_queue: apart::QueueUse,
-    /// The lip guard of the last motor tick: 0 not near a lip, 1 keys safe, 2 changed, 3 none safe (braked), 4 planned drop, 5 jumping.
-    #[cfg(test)]
-    pub(crate) bench_guard: u8,
-    /// Why that verdict said the keys fall (`drive::GUARD_WHY`): 0 not, 1 the walk, 2 only a side's, plus 2 seen only about the feet.
-    #[cfg(test)]
-    pub(crate) bench_guard_why: u8,
-    #[cfg(test)]
-    pub(crate) bench_guard_dbg: u8,
-    /// How the route was walked at the last motor tick: 0 not, 1 facing the way, 2 aiming (the eight keys).
-    #[cfg(test)]
-    pub(crate) bench_walk: u8,
-    /// The keys the motor gave at the last drive tick, before the side step, the step apart and the lip guard (A198).
-    #[cfg(test)]
-    pub(crate) bench_motor_keys: u32,
-    /// The velocity and feet the last guard check was made from.
-    #[cfg(test)]
-    pub(crate) bench_guard_at: ([f32; 2], Vec3),
-    /// The feet the bot reckoned for a tick (known_at ms), the last ten (the falls probe's reckoning error).
-    #[cfg(test)]
-    pub(crate) bench_est: std::collections::VecDeque<(u32, Vec3)>,
-    /// The reflex's mirror of the kick at each of its last ticks (`time`, [`Reflex::seen`]): what the stand-in's own kick is read against.
-    #[cfg(test)]
-    pub(crate) bench_mirror: std::collections::VecDeque<(u32, (f32, u8))>,
-    /// The time of its last route search, for the bench's counts of asks (`search::asks`).
-    #[cfg(test)]
-    pub(crate) bench_asked: search::asks::Asked,
-    /// Whether the last drive tick had it shut in its pocket (`search::asks::Ask::Episodes`).
-    #[cfg(test)]
-    pub(crate) bench_shut_in: bool,
-    /// Why the drive last asked for a new route while it had a goal (the smoke topic's throw classes).
-    #[cfg(test)]
-    pub(crate) bench_replan: &'static str,
-    /// The polls in a row it wanted a search and got none (`search::queue`).
-    #[cfg(test)]
-    pub(crate) bench_starved_polls: u32,
-    /// [A362] The bench's times of this life's start: the world that started it, its first think, its first route, its first move
-    /// key (`life_start`).
-    #[cfg(test)]
-    pub(crate) bench_life: Option<life_start::Life>,
-    /// Whether its route is a search's way so far (a partial route), and when it last walked one (`search::queue`).
-    #[cfg(test)]
-    pub(crate) bench_on_partial: bool,
-    #[cfg(test)]
-    pub(crate) bench_partial_at: Option<u32>,
-    #[cfg(test)]
-    pub(crate) bench_driven: u32,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
     pub(crate) control: Driver,
-    /// The bench's zone stretches: this tick's motives ([`why`]), what its
-    /// route is, and whether the search that went on over polls ended in a
-    /// ring's walk out.
-    #[cfg(test)]
-    pub(crate) bench_why: u16,
-    #[cfg(test)]
-    bench_route: u16,
-    #[cfg(test)]
-    bench_found_ring: bool,
-    /// [goal check] What set [`Self::no_way`] last (the bench's "no way by cause" row).
-    #[cfg(test)]
-    pub(crate) bench_no_way_why: &'static str,
-    /// Keys to press for one tick.
-    press: u32,
-    /// Keys held for a few ticks to get unstuck.
-    unstick: Option<Unstick>,
-    /// [A318] The body track's [`body::BodyTrack::held_short_since_fix`] this tick (set before the drive), for the hop.
-    held_short_m: f32,
-    /// [A386] The body's own walk cap this tick (set before the drive, from the reckoning's speed level), for the sprint jump's
-    /// speed test ([`motor::WalkCap`]).
-    walk_cap: motor::WalkCap,
-    /// [A386] Whether the reckoned body is on the ground or in a jump or a fall this tick (set before the drive), for the let-go
-    /// after a reckoned landing ([`motor::Footing`]).
-    footing: motor::Footing,
-    /// Since when it stands for want of a world (`UnstickTuning::blind_stop_ms`); none: it walks as it will.
-    blind_since: Option<u32>,
-    /// Ticks left of a jump held with the trigger let go ([`JUMP_HOLD_MS`]),
-    /// and the last tick the trigger was down.
-    jump_hold: u32,
-    /// [F3] The jump held is a press from a crouch: the crouch key stays up while it is held.
-    jump_crouch: bool,
-    /// [fix-move S284] The riser it sprints into at the face, and since when ([`drive::RiserFace`]); none away from one.
-    riser_face: Option<drive::RiserFace>,
-    /// [2d] The route jump carried through its clip ([`jump_carry`], `feel.carry_jumps`).
-    carry: jump_carry::JumpCarry,
-    fired_at: Option<u32>,
-    /// Its hurts as the last trusted world showed them ([`Bots::hurt`]).
-    hurt: Hurt,
-    /// [Gap 14] Whether its last hits were an enemy's ([`hit_kind::HitKind`]), and the last hit its fight decisions go by
-    /// ([`Bots::hit_kind`]): an enemy's with `combat.hit_kind`, else any.
-    hit_kind: hit_kind::HitKind,
-    fight_hit_ms: Option<u32>,
-    fight_hit_source: reflex::HitSource,
-    /// The last jump, until what followed it is traced.
-    jump_watch: Option<JumpWatch>,
-    /// [jump start] The bot's reckoned feet at its last ticks (time, feet), newest first: a route press's start speed for the log.
-    reckoned_recent: [Option<(u32, Vec3)>; 3],
-    /// [S7] The crouched climb under way, for its log line ([`drive::crouch_climb_watch`]): (take-off, top, crouched at).
-    crouch_climb: Option<(Vec3, Vec3, u32)>,
-    /// [held watch] Its reckoning's held ticks in a row up to the last decided one (`body::BodyTrack::held_run`), as think read
-    /// them for this tick.
-    held_run: body::HeldRun,
-    /// [held watch] A hold of its walk under way ([`drive::held_watch`]).
-    held: drive::Held,
-    /// [F42] A creep under way (both legs broken, the crouch key with move keys): where and when it began
-    /// ([`drive::creep_watch`]).
-    creep: Option<(Vec3, u32)>,
-    /// [A388 step 2b] Its own reckoned body's kept controller at its last decided tick ([`body::Estimate::kept`]), which the lip
-    /// guard's forecast starts from; set before each drive.
-    reckoned_kept: Option<body::KeptBody>,
-    /// [N1] Since when its reckoned body has been in the air on its own (the kept controller's verdict) while a search was due:
-    /// none is started then ([`drive::IN_FLIGHT_HOLD_MS`]).
-    in_flight_since: Option<u32>,
-    /// [pull unknown] When its route was cut back before a leg that failed its walk test ahead of the body
-    /// ([`path::LegCheck::FailsAhead`]): a plan from the body is due at once, the cut route walked meanwhile; none once a
-    /// route is set or ends.
-    leg_cut: Option<u32>,
-    /// Last in-place relayed route leg `(from, to, time)` in `drive.rs`: repeated relays on the same leg within
-    /// `5_000 ms` are refused so the route cuts/ends and replans around unwalkable geometry.
-    last_relaid: Option<(Vec3, Vec3, u32)>,
-    /// [press forecast] Its own reckoned body before this tick's decision and its speed level ([`body::BodyTrack::level`]): what
-    /// the motor's forecast presses fly from (`motor::PressFlyer`).
-    reckoned: Option<(body::Estimate, f32)>,
-    /// [F42] Its own reckoned body's crouch selector state at its last decided tick ([`body::Creep`]), for the steady creep
-    /// ([`drive::steady_creep`]); set before each drive.
-    reckoned_creep: body::Creep,
-    /// [fix-lip] The reckoning's error measured at its last worlds: the lip guard's margin ([`body::MeasuredError`]).
-    reckon_error: body::MeasuredError,
-    /// Its falls and route jumps for the log (A285, `nav_log.rs`): written, never read back.
-    nav_log: nav_log::NavLog,
-    /// [A416] Where its walking view is: on the course, in a glance, or free ([`view_schedule::View`]).
-    view: view_schedule::View,
-    /// [A391] Its last offer of each job role since it was given ([`threat::LastOffers`]): the class of a role let go.
-    offers: threat::LastOffers,
-    /// Its drift over the match for the match-end table (A294, `nav_drift.rs`): written, never read back.
-    drift: nav_drift::Tally,
-    /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
-    carrier_keep: carrier_strike::KeepCounts,
-    carrier_keeping: bool,
-    /// Whether the match traces, and the trace lines made while driving
-    /// (written at the bot's ticks).
-    tracing: bool,
-    traced: Vec<serde_json::Value>,
-    /// Standing still until, after giving a spot up.
-    pause_until: u32,
-    next_think: u32,
-    /// Sounds up to this time were heard already.
-    heard_until: u32,
-    /// [patch 179] Its enemies' gun shots it heard or saw, and the lives whose protection they ended.
-    shots_known: protection::ShotsKnown,
-    entered: Option<u32>,
-    last_trace: u32,
-    partner: Option<Place>,
-    /// Whether its partner has it for partner too (a pair); a team's odd
-    /// bot has a partner one way, for its trades only.
-    paired: bool,
-    /// Its route searches dropped since it last noted them.
-    dropped: path::Dropped,
-    /// Its walk over a zone's floors, because it stands on floors the zone refuses (`Tactics::zone_exit`); none off
-    /// them. The note of each change is `zone_note`, said once.
-    zone_walk: Option<ZoneWalk>,
-    zone_note: Option<String>,
-    /// Its kits by index (the profile's, `survarium::v026g::loadouts::
-    /// bot_kits` of its tier and role) and the rounds of weapon 1's ammo
-    /// each has left for the match (its storage, `guns::Arms::reserve`):
-    /// a spawn fills a life's rounds from it, and only the rounds fired
-    /// are gone. Empty for a bot of no role.
-    kits: Vec<(&'static guns::Arms, u32)>,
-    /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
-    /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
-    kit_rates: Vec<stamina::Rates>,
-    /// [S6] Its fall-damage scale, `max(0, 1 + modifier 30)` of its kit's modifier block (`bot_skills::bot_modifiers`: the
-    /// `fall_damage` modifier, `apply_modifier` 0x2D5AE0 at 0x2D82C8, PROVEN `docs/notes/fall_damage.md`); `None` for a bot of
-    /// no role (its block not known).
-    pub(super) fall_scale: Option<f32>,
-    /// [S6] What may stop a lethal fall's hit, as its latest world shows ([`FallSave`]).
-    pub(super) fall_save: FallSave,
-    /// The rounds this life started with (what its kit's storage gave).
-    life_carried: u32,
     /// Its role, read from its gear (`Bots::new`'s `roles`).
     role: Option<BotRole>,
-    /// Rolls for a grenade refused because its kit held no frag (`CombatTuning::grenade_kit_cap`), the lives before this one's
-    /// reflex (which counts its own).
-    frag_rolls_refused: u32,
-    /// [A277] [measure] Reloads at an emptying shot's clip end (`CombatTuning::empty_reload`), the lives before this one's
-    /// reflex (which counts its own).
-    empty_reloads: reflex::EmptyReloads,
-    /// [Gap 3] [measure] What the worlds did to its gun ledger, the lives before this one's ([`Self::gun_reads`]).
-    gun_reads: guns::GunReads,
-    /// [G624] [measure] Its grenade logic's counts, the lives before this one's ([`Self::grenade_stats`]).
-    grenade_stats: reflex::GrenadeStats,
-    /// [Gap 15] [measure] Lives put in the world's kit in use, not the one it counted on ([`Self::wear`]).
-    worn_kit_moves: u32,
-    /// [measure] [A241] Its trigger ticks with the aim sway taken back and the degrees taken back, the lives before this one's
-    /// reflex (which counts its own).
-    sway_taken: (u32, f32),
-    /// [measure] [range-fire] Its bursts begun, the lives before this one's ([`Self::burst_stats`]).
-    burst_stats: reflex::BurstStats,
-    /// [A241] Whether the client sways its aimed automatic shots ([`Bots::with_client_sway`]); told to the reflex each tick.
-    client_sway: recoil::ClientSway,
-    /// The frags its lives carried and threw (the lives over; the present life's throws are the reflex's).
-    frag_lives: live_grenades::FragLives,
-    /// The kit of this life, and the one it picked for its next (a kit
-    /// choice, 0xF3, takes effect at the spawn).
-    kit: usize,
-    kit_chosen: usize,
+    /// The smoke clouds it knows of, and the plans it refused.
+    smokes: bot_state::BotSmokes,
+    /// What it looked at, heard and was shot at by lately.
+    sensing: bot_state::BotSensing,
+    /// Its stamina bar as it reckons it, and the sprint gate.
+    effort: bot_state::BotEffort,
+    /// The keys it sent and where they came from, and the keys it is to press.
+    keying: bot_state::BotKeys,
+    /// The lip guard: its hold, its watch and its last forecast.
+    lips: bot_state::BotLips,
+    /// How it walks: its rest, what it presses against, its lane and queue, its view, a hold or a creep under way.
+    walking: bot_state::BotWalking,
+    /// What gets it unstuck: the replay under way, and its last resort.
+    freeing: bot_state::BotFreeing,
+    /// What the team told it of the held threat spots, and the jobs it was offered on them.
+    dangers: bot_state::BotDangers,
+    /// This life: its key, where the first one began, when it came in.
+    life: bot_state::BotLife,
+    /// Its hurts and hits as the worlds showed them, and what a fall does to it.
+    hits: bot_state::BotHits,
+    /// The play it runs, what it means to do for it, and whom it runs it with.
+    playing: bot_state::BotPlaying,
+    /// Its route and what ended the last one, the goals with no way, and the zone floors it walks over.
+    routing: bot_state::BotRouting,
+    /// Its own reckoned body, set before each drive.
+    reckoning: bot_state::BotReckoning,
+    /// The jump under way: the key held, the riser, the carry, the flight and its watch.
+    jumping: bot_state::BotJumping,
+    /// Its kits, the one in hand and the next, and what each has left.
+    gear: bot_state::BotGear,
     /// The equipment its kits are of ([`Self::arm`]); none: a bot of no role's.
     equipment: Option<BotEquipment>,
     /// The weapon lab version its weapons' values are of ([`Self::follow_lab`]): the game data's in every match but a
     /// lab's.
     lab: weapon_lab::Version,
-    /// The resupply holds it finished this match (`Intent::resupplied`).
-    resupplies: u32,
+    /// What it counts over the match, for the report.
+    measured: bot_state::BotMeasured,
+    /// Its log and trace lines.
+    logs: bot_state::BotLogs,
+    /// When it thinks next, and what it waits for.
+    clocks: bot_state::BotClocks,
+    /// The bench's probe of it.
+    #[cfg(test)]
+    pub(crate) bench: bench_probe::Probe,
+    /// Why the reflex wished for the legs at the last motor tick, a use in hand aside, for a client test's `Mind` and the falls
+    /// probe. The next tick writes it again.
+    #[cfg(any(test, feature = "client-test"))]
+    pub(crate) legs_seen: Option<reflex::LegsWhy>,
     /// What each feature keeps of it ([`features`]).
     features: BotFeatures,
 }
@@ -766,187 +503,41 @@ impl Bot {
         Self {
             place,
             team,
-            clouds: smoke::KnownClouds::default(),
-            own_base_smokes: smoke::OwnBaseRefusals::default(),
             rng,
             encoder: Encoder::default(),
             motor,
             reflex: Reflex::armed(arms),
             memory: Memory::default(),
-            sight_counts: Default::default(),
-            tested: Vec::new(),
             stuck: Stuck::default(),
-            stamina: stamina::Reckoning::default(),
-            pace: pace::PaceState::default(),
-            sent_keys: 0,
-            key_tick: key_sources::Tick::default(),
-            key_trail: key_sources::Trail::default(),
-            lip_hold: drive::LipHold::default(),
-            jump_air: drive::JumpAir::default(),
-            rest: rest::RestWatch::default(),
-            contact: contact::ContactWatch::default(),
-            self_kill: stuck::SelfKill::default(),
-            self_killed_at: None,
-            threat: Arc::default(),
-            sprint_threat: Arc::default(),
-            smoke_threat: Arc::default(),
-            lanes: Arc::from(Vec::new()),
             personality,
             skill: tuning.skill.of_tier(BotTier::default()).start,
-            life_key: 0,
             side: None,
-            first_feet: None,
-            running: None,
-            assignment: None,
-            last_ran: Vec::new(),
-            intent: Intent::stay(),
-            plays_given: 0,
-            intent_for: 0,
-            route: None,
-            route_set_ms: 0,
-            off_spin: drive::OffSpin::default(),
-            #[cfg(any(test, feature = "jump-test"))]
-            route_born: 0,
-            #[cfg(any(test, feature = "jump-test"))]
-            route_end: None,
-            no_way: None,
-            no_way_to: Vec::new(),
-            unreachable: Default::default(),
-            world_feet: None,
-            use_pressed: None,
-            held_choke: None,
-            lip_watch: drive::LipWatch::default(),
-            lip_memo: drive::LipMemo::default(),
-            #[cfg(test)]
-            bench_legs: false,
-            #[cfg(any(test, feature = "client-test"))]
-            bench_legs_why: None,
-            #[cfg(test)]
-            bench_go: None,
-            #[cfg(test)]
-            bench_pin: None,
-            #[cfg(test)]
-            bench_stepped: 0,
-            #[cfg(test)]
-            bench_apart: 0,
-            #[cfg(test)]
-            bench_keys_from: 0,
-            lane: apart::Lane::Centre,
-            queue_hold: apart::QueueHold::Free,
-            #[cfg(test)]
-            bench_lane: apart::LaneUse::Idle,
-            #[cfg(test)]
-            bench_queue: apart::QueueUse::Idle,
-            #[cfg(test)]
-            bench_guard: 0,
-            #[cfg(test)]
-            bench_guard_why: 0,
-            #[cfg(test)]
-            bench_guard_dbg: 0,
-            #[cfg(test)]
-            bench_walk: 0,
-            #[cfg(test)]
-            bench_motor_keys: 0,
-            #[cfg(test)]
-            bench_guard_at: ([0.0; 2], Vec3::ZERO),
-            #[cfg(test)]
-            bench_est: std::collections::VecDeque::new(),
-            #[cfg(test)]
-            bench_mirror: std::collections::VecDeque::new(),
-            #[cfg(test)]
-            bench_asked: Default::default(),
-            #[cfg(test)]
-            bench_shut_in: false,
-            #[cfg(test)]
-            bench_replan: "none",
-            #[cfg(test)]
-            bench_starved_polls: 0,
-            #[cfg(test)]
-            bench_life: None,
-            #[cfg(test)]
-            bench_on_partial: false,
-            #[cfg(test)]
-            bench_partial_at: None,
-            #[cfg(test)]
-            bench_driven: 0,
             control: Driver::Own,
-            #[cfg(test)]
-            bench_why: 0,
-            #[cfg(test)]
-            bench_route: 0,
-            #[cfg(test)]
-            bench_found_ring: false,
-            #[cfg(test)]
-            bench_no_way_why: "",
-            press: 0,
-            unstick: None,
-            held_short_m: 0.0,
-            walk_cap: motor::WalkCap::default(),
-            footing: motor::Footing::default(),
-            blind_since: None,
-            jump_hold: 0,
-            jump_crouch: false,
-            riser_face: None,
-            carry: jump_carry::JumpCarry::Free,
-            fired_at: None,
-            hurt: Hurt::default(),
-            hit_kind: hit_kind::HitKind::default(),
-            fight_hit_ms: None,
-            fight_hit_source: reflex::HitSource::HealthFallback,
-            jump_watch: None,
-            reckoned_recent: [None; 3],
-            crouch_climb: None,
-            held_run: body::HeldRun::default(),
-            held: drive::Held::Free,
-            creep: None,
-            reckoned_kept: None,
-            in_flight_since: None,
-            leg_cut: None,
-            last_relaid: None,
-            reckoned: None,
-            reckoned_creep: body::Creep::Unknown,
-            reckon_error: body::MeasuredError::default(),
-            nav_log: nav_log::NavLog::default(),
-            view: view_schedule::View::default(),
-            offers: threat::LastOffers::default(),
-            drift: nav_drift::Tally::default(),
-            carrier_keep: carrier_strike::KeepCounts::default(),
-            carrier_keeping: false,
-            tracing: false,
-            traced: Vec::new(),
-            pause_until: 0,
-            next_think: 0,
-            heard_until: 0,
-            shots_known: protection::ShotsKnown::default(),
-            entered: None,
-            last_trace: 0,
-            partner: None,
-            paired: false,
-            dropped: path::Dropped::default(),
-            zone_walk: None,
-            zone_note: None,
-            kits,
-            kit_rates: Vec::new(),
-            fall_scale: None,
-            fall_save: FallSave::Unread,
-            life_carried,
             role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
-            frag_rolls_refused: 0,
-            empty_reloads: reflex::EmptyReloads::default(),
-            gun_reads: guns::GunReads::default(),
-            grenade_stats: reflex::GrenadeStats::default(),
-            worn_kit_moves: 0,
-            sway_taken: (0, 0.0),
-            burst_stats: reflex::BurstStats::default(),
-            client_sway: recoil::ClientSway::Absent,
-            frag_lives: live_grenades::FragLives::default(),
-            kit: 0,
-
-
-            kit_chosen: 0,
+            smokes: bot_state::BotSmokes::new(),
+            sensing: bot_state::BotSensing::new(),
+            effort: bot_state::BotEffort::new(),
+            keying: bot_state::BotKeys::new(),
+            lips: bot_state::BotLips::new(),
+            walking: bot_state::BotWalking::new(),
+            freeing: bot_state::BotFreeing::new(),
+            dangers: bot_state::BotDangers::new(),
+            life: bot_state::BotLife::new(),
+            hits: bot_state::BotHits::new(),
+            playing: bot_state::BotPlaying::new(),
+            routing: bot_state::BotRouting::new(),
+            reckoning: bot_state::BotReckoning::new(),
+            jumping: bot_state::BotJumping::new(),
+            gear: bot_state::BotGear::new(kits, life_carried),
             equipment,
             lab: weapon_lab::Version::GAME_DATA,
-            resupplies: 0,
+            measured: bot_state::BotMeasured::new(),
+            logs: bot_state::BotLogs::new(),
+            clocks: bot_state::BotClocks::new(),
+            #[cfg(test)]
+            bench: bench_probe::Probe::new(),
+            #[cfg(any(test, feature = "client-test"))]
+            legs_seen: None,
             features: BotFeatures::default(),
         }
     }
@@ -967,21 +558,21 @@ impl Bot {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             let kept = (0..role.kit_roles().len()).filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some());
             // The starter kits already exist before arm() fills the rates.
-            self.kit_rates.clear();
-            for (kit, k) in self.kits.iter_mut().zip(kept) {
+            self.gear.kit_rates.clear();
+            for (kit, k) in self.gear.kits.iter_mut().zip(kept) {
                 let mut modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
                 let worn: Vec<_> = loadouts[k].items.iter().map(|item| item.dict_id).collect();
                 for set in survarium::v026g::armour_sets::ArmourSets::lab_sets() {
                     if set.worn(&worn) { set.apply(table, &mut modifiers); }
                 }
-                self.kit_rates.push(stamina::Rates::of_kit(loadouts[k], &modifiers));
+                self.gear.kit_rates.push(stamina::Rates::of_kit(loadouts[k], &modifiers));
                 if let Some(arms) = weapons.arms(loadouts[k], &modifiers) {
                     kit.0 = arms;
                 }
             }
         }
-        if let Some(&rates) = self.kit_rates.get(self.kit) { self.stamina.set_rates(rates); }
-        let arms = self.kits.get(self.kit).map(|kit| kit.0);
+        if let Some(&rates) = self.gear.kit_rates.get(self.gear.kit) { self.effort.stamina.set_rates(rates); }
+        let arms = self.gear.kits.get(self.gear.kit).map(|kit| kit.0);
         self.reflex.retune(time, arms, recoil::Kicks(weapons.kicks));
     }
 
@@ -1006,9 +597,9 @@ impl Bot {
         if kits.is_empty() {
             return;
         }
-        self.kits = kits;
+        self.gear.kits = kits;
         (self.equipment, self.lab) = (Some(equipment), weapon_lab::Version::GAME_DATA);
-        self.kit_rates = self.role.map_or_else(Vec::new, |role| {
+        self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             // The kits `kits_of` kept (those with arms), in its order.
             (0..role.kit_roles().len())
@@ -1019,30 +610,23 @@ impl Bot {
                 })
                 .collect()
         });
-        self.fall_scale = self.role.map(|role| {
+        self.hits.fall_scale = self.role.map(|role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
             let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
             (1.0 + modifiers[fall]).max(0.0)
         });
-        self.kit = 0;
-        self.kit_chosen = 0;
+        self.gear.kit = 0;
+        self.gear.kit_chosen = 0;
         // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
         self.features.traps.habit = traps::Habit::of_kit(self.role.and_then(|role| {
             survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role))
         }));
-        let (arms, reserve) = self.kits[0];
-        self.life_carried = reserve.min(arms.primary.1);
+        let (arms, reserve) = self.gear.kits[0];
+        self.gear.life_carried = reserve.min(arms.primary.1);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
-        self.frag_rolls_refused += self.reflex.refused_no_frag();
-        self.empty_reloads += self.reflex.empty_reloads();
-        self.gun_reads += self.reflex.gun_reads();
-        self.grenade_stats.add(&self.reflex.grenade_stats());
-        self.sway_taken.0 += self.reflex.sway_taken().0;
-        self.sway_taken.1 += self.reflex.sway_taken().1;
-        self.burst_stats.add(&self.reflex.burst_stats());
-        self.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
-        self.reflex = Reflex::armed_carrying(Some(arms), self.life_carried);
+        self.measured.new_life(&self.reflex);
+        self.reflex = Reflex::armed_carrying(Some(arms), self.gear.life_carried);
     }
 
     /// [Gap 15] This life is in kit `kit` (the world's kit in use), not the one it counts on: its arms and this life's
@@ -1050,34 +634,34 @@ impl Bot {
     /// counted on keeps its storage whole (this life fired none of it). Whether it moved: not for its present kit, nor
     /// for a kit it has no arms of.
     fn wear(&mut self, kit: usize) -> bool {
-        if kit == self.kit {
+        if kit == self.gear.kit {
             return false;
         }
-        let Some(&(arms, left)) = self.kits.get(kit) else {
+        let Some(&(arms, left)) = self.gear.kits.get(kit) else {
             return false;
         };
-        self.kit = kit;
-        self.life_carried = left.min(arms.primary.1);
-        self.reflex.rearm(arms, self.life_carried);
-        self.worn_kit_moves += 1;
+        self.gear.kit = kit;
+        self.gear.life_carried = left.min(arms.primary.1);
+        self.reflex.rearm(arms, self.gear.life_carried);
+        self.gear.worn_kit_moves += 1;
         true
     }
 
     /// [A277] [measure] Its reloads at an emptying shot's clip end in the match (`CombatTuning::empty_reload`).
     pub fn empty_reloads(&self) -> reflex::EmptyReloads {
-        let mut all = self.empty_reloads;
+        let mut all = self.measured.empty_reloads;
         all += self.reflex.empty_reloads();
         all
     }
 
     /// [Gap 15] [measure] Lives it was put in the world's kit in use, not the one it counted on.
     pub fn worn_kit_moves(&self) -> u32 {
-        self.worn_kit_moves
+        self.gear.worn_kit_moves
     }
 
     /// [G624] [measure] Its grenade logic's counts in the match, every life's ([`reflex::GrenadeStats`]).
     pub fn grenade_stats(&self) -> reflex::GrenadeStats {
-        let mut all = self.grenade_stats;
+        let mut all = self.measured.grenade_stats;
         all.add(&self.reflex.grenade_stats());
         all
     }
@@ -1085,13 +669,13 @@ impl Bot {
     /// [Gap 3] [measure] What the worlds did to its gun ledger in the match (`CombatTuning::gun_from_world`).
     /// [measure] [range-fire] Its bursts begun in the match: the lives before this one's and this one's.
     pub fn burst_stats(&self) -> reflex::BurstStats {
-        let mut all = self.burst_stats;
+        let mut all = self.measured.burst_stats;
         all.add(&self.reflex.burst_stats());
         all
     }
 
     pub fn gun_reads(&self) -> guns::GunReads {
-        let mut all = self.gun_reads;
+        let mut all = self.measured.gun_reads;
         all += self.reflex.gun_reads();
         all
     }
@@ -1099,14 +683,14 @@ impl Bot {
     /// Its weapon 1's ammo and what a resupply could bring it to; none for
     /// a bot of no role.
     pub fn ammo(&self) -> guns::Ammo {
-        let Some(&(arms, _)) = self.kits.get(self.kit) else {
+        let Some(&(arms, _)) = self.gear.kits.get(self.gear.kit) else {
             return guns::Ammo::default();
         };
         let have = self.reflex.left();
         guns::Ammo {
             have,
             whole: arms.primary.1,
-            storage: self.kit_left(self.kit).saturating_sub(have),
+            storage: self.kit_left(self.gear.kit).saturating_sub(have),
         }
     }
 
@@ -1117,7 +701,7 @@ impl Bot {
         let take = self.ammo().missing();
         if take > 0 {
             self.reflex.top_up(take);
-            self.life_carried += take;
+            self.gear.life_carried += take;
         }
         take
     }
@@ -1125,11 +709,11 @@ impl Bot {
     /// The rounds kit `i` has left for the match: the present kit's
     /// storage less what this life fired.
     fn kit_left(&self, i: usize) -> u32 {
-        let Some(&(_, left)) = self.kits.get(i) else {
+        let Some(&(_, left)) = self.gear.kits.get(i) else {
             return 0;
         };
-        if i == self.kit {
-            left.saturating_sub(self.life_carried.saturating_sub(self.reflex.left()))
+        if i == self.gear.kit {
+            left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
         } else {
             left
         }
@@ -1146,13 +730,13 @@ impl Bot {
     /// forth. Its index, and the rounds left in the present kit and in
     /// it.
     fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
-        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.kits[i].0.primary.0.magazine;
-        if self.kits.len() < 2 || !low(self, self.kit) {
+        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.gear.kits[i].0.primary.0.magazine;
+        if self.gear.kits.len() < 2 || !low(self, self.gear.kit) {
             return None;
         }
-        let present = self.kit_left(self.kit);
+        let present = self.kit_left(self.gear.kit);
         let mut best: Option<usize> = None;
-        for i in (0..self.kits.len()).filter(|&i| i != self.kit && self.kit_left(i) > 0) {
+        for i in (0..self.gear.kits.len()).filter(|&i| i != self.gear.kit && self.kit_left(i) > 0) {
             if best.is_none_or(|b| self.kit_left(i) > self.kit_left(b)) {
                 best = Some(i);
             }
@@ -1161,10 +745,10 @@ impl Bot {
         if low(self, best) && self.kit_left(best) <= present {
             return None;
         }
-        if best == self.kit_chosen {
+        if best == self.gear.kit_chosen {
             return None;
         }
-        self.kit_chosen = best;
+        self.gear.kit_chosen = best;
         Some((best, present, self.kit_left(best)))
     }
 
@@ -1215,35 +799,35 @@ impl Bot {
     /// to Crossfire 88-93 % of the time in the owner's matches 4-7 of
     /// 2026-10-24, Cut to Cut 70-89 %).
     fn give_way(&mut self, next: PlayKind, now: u32) {
-        if let Some(running) = self.running.take()
+        if let Some(running) = self.playing.running.take()
             && running.kind() != next
         {
             let kind = running.kind();
-            self.last_ran.retain(|(k, _)| *k != kind);
-            self.last_ran.push((kind, now));
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
         }
     }
 
     /// Its play ended: remembered, and the commander asked again.
     fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
         #[cfg(test)]
-        if let Some(a) = self.assignment.as_ref() {
-            let dist = match self.intent.go {
+        if let Some(a) = self.playing.assignment.as_ref() {
+            let dist = match self.playing.intent.go {
                 Go::To { at, .. } => Some(hold_trace::feet().distance_xz(at)),
                 _ => None,
             };
             hold_trace::ended(a.kind, a.target, now.saturating_sub(a.since), why, dist);
         }
-        if let Some(running) = self.running.take() {
+        if let Some(running) = self.playing.running.take() {
             let kind = running.kind();
-            self.last_ran.retain(|(k, _)| *k != kind);
-            self.last_ran.push((kind, now));
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
             self.note(notes, now, format!("ends {kind:?}: {why}"));
         }
-        self.assignment = None;
-        self.held_choke = None;
+        self.playing.assignment = None;
+        self.playing.held_choke = None;
         // [take.press_on_meet] The play's presses end with it.
-        self.use_pressed = None;
+        self.playing.use_pressed = None;
         self.end_route(RouteEnd::EndPlay, now);
         self.set_intent(Intent::stay());
     }
@@ -1260,17 +844,17 @@ impl Bot {
                 start.y,
                 start.z
             );
-            self.unstick = None;
+            self.freeing.unstick = None;
             return false;
         }
-        self.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
+        self.freeing.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
         true
     }
 
     /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
     /// `ticks`.
     pub(super) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
-        self.unstick = Some(Unstick {
+        self.freeing.unstick = Some(Unstick {
             keys: stuck::HOP_KEYS | key::JUMP,
             ticks,
             start,
@@ -1294,80 +878,42 @@ impl Bot {
     /// respawn by being carried (owner's word; being checked in the
     /// client's code).
     fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
-        self.held_choke = None;
-        self.running = None;
-        self.assignment = None;
-        self.route = None;
-        self.route_set_ms = 0;
-        self.off_spin.clear();
-        self.leg_cut = None;
-        self.last_relaid = None;
-        self.set_intent(Intent::stay());
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
         }
         self.stuck.reset();
-        // [bot traps] A new life stands elsewhere: its goals are tried again.
-        self.unreachable.clear();
-        self.no_way = None;
-        self.no_way_to.clear();
-        self.self_kill = stuck::SelfKill::default();
-        self.unstick = None;
-        self.lip_watch = drive::LipWatch::default();
-        self.lip_hold = drive::LipHold::default();
-        self.lip_memo = drive::LipMemo::default();
-        self.jump_air = drive::JumpAir::default();
-        self.held = drive::Held::Free;
-        self.held_run = body::HeldRun::default();
-        self.lane = apart::Lane::Centre;
-        self.queue_hold = apart::QueueHold::Free;
-        self.carry = jump_carry::JumpCarry::Free;
-        self.crouch_climb = None;
-        self.creep = None;
-        self.in_flight_since = None;
-        self.use_pressed = None;
-        self.press = 0;
-        self.blind_since = None;
-        self.pause_until = 0;
-        self.rest = rest::RestWatch::default();
-        self.view = view_schedule::View::default();
-        self.reckoned_recent = [None; 3];
-        // A death on zone floors ends the walk over them without a note of a way out.
-        self.zone_walk = None;
-        self.zone_note = None;
-        self.jump_hold = 0;
-        self.jump_crouch = false;
-        self.riser_face = None;
-        self.fired_at = None;
-        // The kit it spawned in keeps its storage less what it fired; the
-        // kit it picked fills this life from its own (0x2FCB70: the slot's
-        // rounds, at most what the storage has).
-        let left = self.kit_left(self.kit);
-        if let Some(kit) = self.kits.get_mut(self.kit) {
-            kit.1 = left;
-        }
-        self.kit = self.kit_chosen.min(self.kits.len().saturating_sub(1));
+        // What each sub-state has of a life goes, and what it keeps is named there (`bot_state.rs`): none reads another,
+        // logs or draws.
+        self.smokes.new_life();
+        self.sensing.new_life();
+        self.effort.new_life();
+        self.keying.new_life();
+        self.lips.new_life();
+        self.walking.new_life();
+        self.freeing.new_life();
+        self.dangers.new_life();
+        self.life.new_life(feet);
+        self.hits.new_life();
+        self.playing.new_life();
+        self.routing.new_life();
+        self.reckoning.new_life();
+        self.jumping.new_life();
+        self.logs.new_life();
+        self.clocks.new_life();
+        // From here the order counts: the last life's reflex says what that life used, and the next one is made of the kit
+        // the life starts in.
+        let left = self.kit_left(self.gear.kit);
+        self.gear.new_life(left);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
-        self.frag_rolls_refused += self.reflex.refused_no_frag();
-        self.empty_reloads += self.reflex.empty_reloads();
-        self.gun_reads += self.reflex.gun_reads();
-        self.grenade_stats.add(&self.reflex.grenade_stats());
-        self.sway_taken.0 += self.reflex.sway_taken().0;
-        self.sway_taken.1 += self.reflex.sway_taken().1;
-        self.burst_stats.add(&self.reflex.burst_stats());
-        self.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
-        self.reflex = match self.kits.get(self.kit) {
-            Some(&(arms, left)) => {
-                self.life_carried = left.min(arms.primary.1);
-                Reflex::armed_carrying(Some(arms), self.life_carried)
-            }
+        self.measured.new_life(&self.reflex);
+        self.reflex = match self.gear.kits.get(self.gear.kit) {
+            Some(&(arms, _)) => Reflex::armed_carrying(Some(arms), self.gear.life_carried),
             None => Reflex::armed(self.reflex.arms()),
         }
         .kicking_by(self.reflex.kicks());
         self.memory = Memory::default();
         self.skill = skill;
-        self.features.new_life(&Life { kit: self.kit });
-        self.first_feet.get_or_insert(feet);
+        self.features.new_life(&Life { kit: self.gear.kit });
         if self.side.is_none() {
             self.side = tactics.and_then(|tactics| tactics.side_at(feet));
         }
@@ -1378,7 +924,7 @@ impl Bot {
         if self.side.is_some() {
             return false;
         }
-        self.side = self.first_feet.and_then(|feet| tactics.side_at(feet));
+        self.side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
         self.side.is_some()
     }
 }
@@ -1484,6 +1030,8 @@ pub struct Bots {
     accuracy: accuracy::Accuracy,
     /// [Gap 14] The last world's received damage from enemies by place ([`Bots::received_damage`]).
     received: Option<Vec<f32>>,
+    /// What the report at the match's end counts ([`counters`]).
+    counts: MatchCounts,
     /// Last, so a search left under way is dropped before it.
     _search_memory: SearchMemory,
 }
@@ -1588,6 +1136,7 @@ impl Bots {
             hit_share: hit_share::HitShare::default(),
             accuracy: accuracy::Accuracy::default(),
             received: None,
+            counts: MatchCounts::new(),
             _search_memory: SearchMemory::hold(),
         }
     }
@@ -1604,7 +1153,7 @@ impl Bots {
     /// it none, and the bots' counter holds.
     pub fn with_client_sway(mut self, sway: recoil::ClientSway) -> Self {
         for bot in self.bots.iter_mut().flatten() {
-            bot.client_sway = sway;
+            bot.gear.client_sway = sway;
         }
         self
     }
@@ -2082,7 +1631,7 @@ impl Bots {
         self.tracker.entered(place, entered);
         if entered {
             if let Some(Some(bot)) = self.bots.get_mut(place) {
-                bot.entered = Some(time);
+                bot.life.entered = Some(time);
             }
             return;
         }
@@ -2095,8 +1644,8 @@ impl Bots {
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.memory.forget(place);
-            if bot.partner == Some(place) {
-                bot.partner = None;
+            if bot.playing.partner == Some(place) {
+                bot.playing.partner = None;
             }
         }
         for team in &mut self.teams {
@@ -2108,7 +1657,7 @@ impl Bots {
     /// dead).
     pub fn need_world(&self) -> bool {
         self.bots.iter().flatten().any(|bot| {
-            bot.entered.is_some()
+            bot.life.entered.is_some()
                 && self
                     .tracker
                     .body(bot.place)
@@ -2157,7 +1706,7 @@ impl Bots {
         self.tracker.set_legs(place, Some(hurt.legs_factor()));
         self.tracker.set_leg_damage(place, hurt.leg_damage);
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.hurt = hurt;
+            bot.hits.hurt = hurt;
             // [A217] A hit after a drug's press stops it (patch 84): the pantry keeps the first one.
             if let Some(hit) = hurt.last_hit_ms {
                 bot.features.stock.pantry.hit(hit);
@@ -2168,7 +1717,7 @@ impl Bots {
     /// [S6] A trusted world's word on what may stop a lethal fall's hit for one place ([`FallSave`]).
     pub fn fall_save(&mut self, place: Place, second_chance: Option<bool>) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.fall_save = match second_chance {
+            bot.hits.fall_save = match second_chance {
                 None => FallSave::Unread,
                 Some(true) => FallSave::SecondChance,
                 Some(false) => FallSave::Nothing,
@@ -2184,6 +1733,12 @@ impl Bots {
     /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
     pub fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
         self.tracker.set_spawn_protection_ms(by_team);
+    }
+
+    /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from
+    /// the match id: `mapdata::stations::draw`).
+    pub fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
+        self.tracker.set_stations_in_play(in_play);
     }
 
     /// [Gap 8] Each bot's enemies that cannot be hurt and until when, by its team's rule (`combat.spawn_protection`,
@@ -2227,7 +1782,7 @@ impl Bots {
             #[cfg(not(test))]
             let rule_off = false;
             if !rule_off {
-                self.shot_ends += bot.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
+                self.shot_ends += bot.sensing.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
             }
             #[cfg(test)]
             bot.reflex.set_shooters(list.iter().map(|&(who, _)| who).filter(|&who| self.tracker.fired_this_life(who)).collect());
@@ -2261,7 +1816,7 @@ impl Bots {
             .map(|team| {
                 let i = usize::from(team);
                 let refused = smoke::OwnBaseRefusals::sum(
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.own_base_smokes),
+                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.smokes.own_base_smokes),
                 );
                 let by_rule = smoke::SmokeRule::ALL
                     .iter()
@@ -2321,17 +1876,17 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return notes;
         };
-        let was = bot.kit;
+        let was = bot.gear.kit;
         if !bot.wear(usize::from(kit)) {
             return notes;
         }
         // Keep the bot's drug pantry in sync with the world's worn kit so subsequent
         // world course/stock updates apply to the active kit.
-        bot.features.stock.pantry.new_life(bot.kit);
+        bot.features.stock.pantry.new_life(bot.gear.kit);
         // The bar's rates of the kit this life is in, as at a spawn in it.
-        bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
-        log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.kit + 1, was + 1);
-        bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.kit + 1, was + 1));
+        bot.effort.stamina.set_rates(bot.gear.kit_rates.get(bot.gear.kit).copied().unwrap_or(stamina::Rates::LIGHT));
+        log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.gear.kit + 1, was + 1);
+        bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.gear.kit + 1, was + 1));
         notes
     }
 
@@ -2366,7 +1921,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        if usize::from(gun.kit) != bot.kit {
+        if usize::from(gun.kit) != bot.gear.kit {
             return;
         }
         bot.reflex.gun_world(gun);
@@ -2377,7 +1932,7 @@ impl Bots {
     /// flag is propagated to the tracker's body so its sprint gate stays accurate between worlds.
     pub fn stamina(&mut self, place: Place, saved: stamina::Saved) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.stamina.saved(saved);
+            bot.effort.stamina.saved(saved);
         } else {
             self.tracker.set_low_stamina(place, saved.low);
         }
@@ -2441,7 +1996,7 @@ impl Bots {
     pub(crate) fn turn_cap_of(&self, place: Place) -> Option<f32> {
         let motor = &self.bots.get(place)?.as_ref()?.motor;
         let feel = &motor.feel;
-        Some(feel.max_turn_speed + motor.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
+        Some(feel.max_turn_speed + motor.view.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
     }
 
     /// What the bot at `place` counts of its drugs, for the tests.
@@ -2487,11 +2042,11 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        let had_baseline = bot.hit_kind.has_reading();
-        (bot.fight_hit_ms, bot.fight_hit_source) = match received {
+        let had_baseline = bot.hits.hit_kind.has_reading();
+        (bot.hits.fight_hit_ms, bot.hits.fight_hit_source) = match received {
             Some(received) => {
-                bot.hit_kind.world(time, bot.hurt.last_hit_ms, received);
-                let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
+                bot.hits.hit_kind.world(time, bot.hits.hurt.last_hit_ms, received);
+                let enemy_hit_ms = bot.hits.hit_kind.enemy_hit_ms();
                 let source = if had_baseline {
                     reflex::HitSource::EnemyOnly { enemy_hit_ms }
                 } else {
@@ -2500,8 +2055,8 @@ impl Bots {
                 (enemy_hit_ms, source)
             }
             None => {
-                bot.hit_kind.unread += 1;
-                (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
+                bot.hits.hit_kind.unread += 1;
+                (bot.hits.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
             }
         };
     }
@@ -2510,7 +2065,7 @@ impl Bots {
     /// with no statistics (read by the old rule).
     pub fn hit_kinds(&self) -> (u32, u32, u32) {
         self.bots.iter().flatten().fold((0, 0, 0), |(enemy, other, unread), bot| {
-            (enemy + bot.hit_kind.enemy, other + bot.hit_kind.other, unread + bot.hit_kind.unread)
+            (enemy + bot.hits.hit_kind.enemy, other + bot.hits.hit_kind.other, unread + bot.hits.hit_kind.unread)
         })
     }
 
@@ -2606,7 +2161,7 @@ impl Bots {
         }
         for (team, shot) in self.teams.iter_mut().zip(best) {
             if let Some((_, by, share)) = shot {
-                team.knowledge.wounds.landed(victim, life, share, by, hit_ms);
+                team.knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }
@@ -2660,924 +2215,27 @@ impl Bots {
 
     /// A trusted world's word on one place's body.
     pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
-        let mut notes = Vec::new();
-        let (time, feet, keys) = (fix.time, fix.feet, fix.keys);
-        let world = self.tactics.as_ref().map(|t| t.world.clone());
-        // A285: the world before this one, if alive, and the reckoning's feet at this one's tick, for the fall line.
-        let (before, reckoned) = self.tracker.body(place).map_or((None, None), |body| {
-            let before = body.fix().filter(|last| last.alive && last.inserted == fix.inserted).and_then(|last| last.feet.map(|f| (last.time, f)));
-            (before, body.reckoned_at(time))
-        });
-        let speed = fix.speed;
-        // [Gap 5] The world's sprint and aim gates, when they change (decision-neutral): the keys beside them.
-        if let Some(gates) = fix.gates
-            && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.gates) != Some(Some(gates))
-        {
-            notes.push(Note::decision(place, time, gates_line(keys, gates)));
-        }
-        // [Gap 10] The world's jump, when it changes (decision-neutral): the JUMP key beside it.
-        if let Some(jump) = fix.jump
-            && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.jump) != Some(Some(jump))
-        {
-            let held = if keys & crate::v026g::drive::key::JUMP != 0 { "held" } else { "up" };
-            notes.push(Note::decision(place, time, format!("world jump: keys JUMP {held}, selector {jump:?}")));
-        }
-        let new_life = self
-            .tracker
-            .fixed(place, fix, health, &self.tunings.match_wide().kin, world.as_deref());
-        // A294: what the tracker knows of this world for the drift line (its gap, the way the keys meant and the span's ticks
-        // (A302), the nearest body).
-        let drift_view = feet.map(|feet| {
-            let body = self.tracker.body(place);
-            (
-                body.and_then(|b| b.gap_of(time)),
-                body.and_then(|b| b.last_meant()),
-                body.and_then(|b| b.last_interval()),
-                self.tracker.neighbour_of(place, feet).map(|beside| beside.distance_m),
-            )
-        });
-        let Some(Some(bot)) = self.bots.get_mut(place) else {
-            return notes;
-        };
-        let team = usize::from(bot.team & 1);
-        if let Some(feet) = feet {
-            bot.jump_seen(time, feet);
-            // [fix-lip] A standing body this world kept at its height over no floor of its column (`body::StillKept`): once a spot.
-            if let Some(kept) = self.tracker.body(place).and_then(|body| body.still_kept()) {
-                let spot = (kept.feet.x.round() as i32, kept.feet.y.round() as i32, kept.feet.z.round() as i32);
-                bot.nav_log.push_once(nav_log::Kind::Drift, nav_log::key(("still kept", spot)), time, nav_log::still_kept_line(kept));
-            }
-            // [fix-lip] Down the route jump watched, judged from this world on the landing's floors ([`motor::on_landing_floor`]): the
-            // log's word only.
-            if let Some(world) = world.as_deref()
-                && let Some(watch) = bot.jump_watch.as_mut()
-                && let Some(route) = watch.route
-                && watch.landed.is_none()
-                && time > watch.at
-                && route.landing.y - route.take_off.y < -motor::UP_M
-                && motor::on_landing_floor(&world.grid, feet, route.landing, (time - watch.at) as f32 / 1_000.0)
-            {
-                watch.landed = Some((time, Landed::Floor { off_m: feet.distance_xz(route.landing) }));
-            }
-            // [A387] Up the route jump watched, judged from this world on the top's floors ([`motor::on_top`]): the log's word,
-            // and the link's tries start again (the motor's tries per link for the match).
-            if let Some(world) = world.as_deref()
-                && let Some(watch) = bot.jump_watch.as_mut()
-                && let Some(route) = watch.route
-                && time > watch.at
-                && motor::on_top(&world.grid, feet, route.take_off, route.landing, (time - watch.at) as f32 / 1_000.0)
-            {
-                watch.up.get_or_insert(time);
-                bot.motor.link_up_seen(route.take_off, route.landing);
-                // [unstick.link_made] No failure on the model's word: a jump given up that this world shows made is taken back
-                // (its shut, its failure not told), and the match hears it made (`dead_links.rs`).
-                if bot.stuck.link_made(route.take_off, route.landing) {
-                    log::debug!(
-                        "link made: player {place} up ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) at {time} ms: its failure taken back",
-                        route.take_off.x,
-                        route.take_off.y,
-                        route.take_off.z,
-                        route.landing.x,
-                        route.landing.y,
-                        route.landing.z
-                    );
-                    bot.note(
-                        &mut notes,
-                        time,
-                        format!(
-                            "a world shows it up the jump to {:?}: the jump it gave up is taken back (its shut lifted, not told failed)",
-                            route.landing.to_array()
-                        ),
-                    );
-                }
-            }
-            // [held fail-fast] A walk step shut to it (its own or the match's dead walk) that the way since the world before
-            // crossed: a walk the client makes, opened (`Stuck::walk_passed`; the match hears it made, `DeadLinks::made`).
-            if !new_life
-                && let Some(world) = world.as_deref()
-                && let Some((from_time, from)) = before
-            {
-                let passed = bot.stuck.walk_passed(&world.grid, from_time, from, feet);
-                if passed > 0 {
-                    let text = format!(
-                        "{}walk passed: the way from {} to {} crossed {passed} walk step(s) shut to it: opened",
-                        nav_log::PREFIX,
-                        nav_log::at(from),
-                        nav_log::at(feet)
-                    );
-                    bot.nav_log.push(nav_log::Kind::Held, time, text);
-                }
-            }
-            if !new_life
-                && let Some(fall) = before.and_then(|before| nav_log::Fall::between(before, (time, feet), reckoned))
-                && fall.planned() != Some(true)
-            {
-                // [owner-5 R4] The route's word on it: planned by a drop at that edge or the model going down it, and
-                // the route's next link.
-                // [A388] And both bodies' word on the edge at the world before it (decision-neutral).
-                let fall = match world.as_deref() {
-                    Some(world) => {
-                        let edge = nav_log::EdgeWord::at(&world.grid, fall.from, None);
-                        nav_log::Fall { edge: Some(edge), ..fall.of_route(&world.grid, bot.route.as_ref().map(|(route, _)| route)) }
-                    }
-                    None => fall,
-                };
-                bot.nav_log.push(nav_log::Kind::Fall, time, fall.line());
-            }
-            if new_life {
-                bot.stuck.forget_heights();
-                bot.drift.new_life();
-                bot.reckon_error.new_life();
-            }
-            // A294: the drift of the reckoning against this world, with its likely cause.
-            if let (false, Some(reckoned), Some((gap_ms, meant_m, ticks, body_m))) = (new_life, reckoned, drift_view) {
-                let facts = nav_drift::Facts {
-                    world: feet,
-                    reckoned,
-                    gap_ms,
-                    dropped_m: before.map_or(0.0, |(_, from)| (from.y - feet.y).max(0.0)),
-                    in_jump: bot.jump_watch.is_some(),
-                    body_m,
-                    meant_m,
-                    moved_m: before.map(|(_, from)| from.distance_xz(feet)),
-                    ticks,
-                    crouch: keys & key::CROUCH != 0,
-                    sprint: keys & key::SPRINT != 0,
-                    speed,
-                    play: bot.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
-                };
-                // [S5] Its error along and across the world's own move, at a ground world (log only).
-                if !facts.in_jump
-                    && facts.dropped_m < nav_log::FALL_M
-                    && let Some((along, across)) = before.and_then(|(_, from)| nav_drift::cross_track::split(from, feet, reckoned))
-                {
-                    nav_drift::cross_track::count(along, across);
-                }
-                // [S5] The same error split by what the body did (its move) and by the world's age (log only).
-                if let (Some((_, from)), Some(gap_ms)) = (before, facts.gap_ms) {
-                    let step = nav_drift::cross_track::Step {
-                        from,
-                        world: feet,
-                        crouch: facts.crouch,
-                        sprint: facts.sprint,
-                        in_jump: facts.in_jump,
-                        dropped_m: facts.dropped_m,
-                    };
-                    let (kind, prior) = nav_drift::cross_track::classify(bot.drift.prior, &step);
-                    bot.drift.prior = Some(prior);
-                    nav_drift::cross_track::count_by(kind, &step, reckoned, gap_ms, keys & key::FIRE != 0);
-                }
-                // [fix-lip] The lip guard's margin from the measured error.
-                bot.reckon_error.world(facts.error().0);
-                if facts.drifts() {
-                    let cause = nav_drift::Cause::of(&facts);
-                    bot.drift.world(Some((&facts, cause)));
-                    bot.nav_log.push(nav_log::Kind::Drift, time, facts.line(cause));
-                } else {
-                    bot.drift.world(None);
-                }
-            }
-            bot.stuck.track_fall(time, feet, true);
-            // [NV2] The stuck spots the body is off; [NV1] a hop that got it off its spot.
-            if let Some(freed) = bot.stuck.seen(time, feet) {
-                bot.note(
-                    &mut notes,
-                    time,
-                    format!(
-                        "unstick: freed by its hop: {:.1} m off the spot {:.1} s after it",
-                        freed.moved_m,
-                        f64::from(freed.after_ms) / 1_000.0
-                    ),
-                );
+        let mut ctx = self.fix_read(place, fix, health);
+        for stage in fixed::STAGES {
+            if stage(self, &mut ctx).is_break() {
+                break;
             }
         }
-        // A world ends a blind stop (`UnstickTuning::blind_stop_ms`); its reckoning is put right by the world itself.
-        if bot.blind_since.is_some() && self.tracker.body(place).and_then(|body| body.fix()).is_some_and(|last| last.time == time) {
-            bot.blind_since = None;
-            #[cfg(test)]
-            {
-                stuck::blind::count(1);
-                if self.tracker.body(place).and_then(|body| body.last_error()).is_some_and(|error| error < stuck::BLIND_NEEDLESS_M) {
-                    stuck::blind::count(2);
-                }
-            }
-        }
-        if new_life && let Some(feet) = feet {
-            bot.jump_followed(time, None, "a new life");
-            bot.stamina.spawn(time);
-            bot.sent_keys = 0;
-            bot.end_route(RouteEnd::NewLife, time);
-            bot.new_life(self.teams[team].skill.skill, self.tactics.as_ref(), feet);
-            bot.life_key = signals::life_key(self.static_seed, place, time);
-            #[cfg(test)]
-            {
-                bot.bench_life = Some(life_start::Life::new(time));
-            }
-            // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
-            {
-                let state = &mut self.teams[team];
-                state.next_commander = state.next_commander.min(time);
-            }
-            // The bar's rates of the kit this life is in; the light kit's by default.
-            bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
-            // The sprint's gate and this life's bar reserve (`pace.rs`).
-            bot.pace.new_life();
-            // Drawn from a stream of its own (the spawn's time and the place), so the bot's own random numbers, which every decision shares, are the same with or without the reserve.
-            let mut draw = Rng::new(u64::from(time).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place as u64);
-            bot.motor.reserve_for_life(Some(&self.tunings.of(bot.team).pace.reserve), &mut draw);
-            // A life begins: the frags its kit in use holds (the tracker refilled it with the world that began the life).
-            bot.frag_lives.spawn(self.tracker.frags_left(place));
-            bot.note(
-                &mut notes,
-                time,
-                format!("is alive at {:?} (side {:?})", feet.to_array(), bot.side),
-            );
-            return notes;
-        }
-        let Some(feet) = feet else {
-            return notes;
-        };
-        let Some((_, goal)) = bot.route.as_ref() else {
-            return notes;
-        };
-        let goal = *goal;
-        let meant = self.tracker.body(place).and_then(|body| body.last_meant());
-        let meant_net = self.tracker.body(place).and_then(|body| body.last_meant_net());
-        // The time since the world before: a long one is noted with the notes that follow it and counted.
-        let gap = self.tracker.body(place).and_then(|body| body.gap_of(time));
-        #[cfg(test)]
-        let after_gap = gap.is_some_and(|gap| gap >= stuck::FIX_GAP_MS);
-        #[cfg(test)]
-        if after_gap {
-            stuck::fix_gaps::count(0);
-        }
-        // [pockets] A try at a pocket's exit runs up to its rim and jumps:
-        // not stuck, and the try has its own clock (`escape::TRY_MS`). No
-        // note, no spot for the team, no recovery fighting the try.
-        let trying = bot
-            .stuck
-            .escape
-            .as_ref()
-            .is_some_and(escape::Escape::trying);
-        // [A325f] Both legs holding `leg_damage`: the client stands it whatever its keys until the first ends (`legs`): not
-        // stuck, and no watch counts the stand (the walk watch, the progress watch).
-        let leg_held = bot.hurt.leg_damage.at(time) == legs::LegGate::Stand;
-        // [A1b] A body let go at a walk-off's release stands still on purpose until it is down: not stuck.
-        // [stuck watch] Nor one the motor lines up for a route jump (`Motor::lining_up`): it rests, turns and waits there on
-        // purpose, and every hold there has the try's own deadline (`Motor::jump_key`), whose failed link is shut and told to the
-        // match (`Stuck::failed_jump`). The watch's back-off dropped the route there and the planner handed back the same link
-        // (the spot suite on b7463d977: 96 spots' first error a stuck back-off, 117 starts stuck at press-wait places).
-        if trying || leg_held || bot.motor.letting_go() || bot.motor.lining_up() {
-            bot.stuck.reset();
-        } else if bot.control.reacts()
-            && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.tunings.of(bot.team).unstick)
-        {
-            bot.jump_followed(time, Some(feet), &format!("stuck: {recovery:?}"));
-            #[cfg(test)]
-            bot.stuck.watch_drop(time, feet, true);
-            #[cfg(test)]
-            if after_gap {
-                stuck::fix_gaps::count(1);
-            }
-            let meant_text = stuck::meant_note(by_keys, bot.stuck.meant_checked());
-            let beside = self.tracker.neighbour_of(place, feet);
-            let route_text = stuck::route_note(
-                bot.route.as_ref().map(|(route, _)| route),
-                feet,
-                self.tracker
-                    .body(place)
-                    .and_then(|body| body.estimate())
-                    .map(|at| at.yaw),
-                bot.stuck.avoided(time).count(),
-            );
-            #[cfg(test)]
-            if let Some(b) = beside.filter(|b| b.distance_m <= stuck::BESIDE_M) {
-                stuck::fix_gaps::count(if b.enemy { 4 } else { 5 });
-            }
-            // [A388] At a lip, both bodies' word on the edge there: the grid's hold, the walker's ground and the kept controller's last
-            // step (decision-neutral).
-            let edge_text = self
-                .tactics
-                .as_ref()
-                .map(|tactics| &tactics.world.grid)
-                .filter(|grid| grid.locate(feet, 1.0).is_some_and(|node| grid.near_lip(node) || grid.is_lip(node)))
-                .map_or(String::new(), |grid| {
-                    let kept = self.tracker.body(place).and_then(|body| body.estimate()).and_then(|at| at.kept);
-                    format!(" (at a lip, {})", nav_log::EdgeWord::at(grid, feet, kept.map(|kept| kept.airborne())))
-                });
-            bot.note(
-                &mut notes,
-                time,
-                format!(
-                    "is stuck at {:?}: {recovery:?}{}{}{}{}{}{edge_text}{}",
-                    feet.to_array(),
-                    if by_keys {
-                        " (walk keys held, the body still)"
-                    } else {
-                        ""
-                    },
-                    meant_text,
-                    stuck::gap_note(gap),
-                    stuck::beside_note(beside),
-                    route_text,
-                    bot.stuck.hopeless_note(time, feet)
-                ),
-            );
-            // [unstick] Held at the top of a drop its route goes down (A199): the drops off where it stands are shut to its
-            // searches, so the next one takes another way down, or none is left (`Stuck::hopeless`).
-            if let Some(shut) = self.tunings.of(bot.team).unstick.drop_shut
-                && let Some(tactics) = self.tactics.as_ref()
-                && bot.route.as_ref().is_some_and(|(route, _)| route.heads_down_from(feet))
-            {
-                let landings = stuck::drops_off(&tactics.world.grid, feet, shut.near_m.get());
-                if !landings.is_empty() {
-                    // The drop its route went down: its take-off and landing waypoints, for the match's dead links.
-                    let taken = bot.route.as_ref().and_then(|(route, _)| {
-                        let points = route.points();
-                        let k = route.segment();
-                        Some((points.get(k)?.at, points.get(k + 1)?.at))
-                    });
-                    bot.stuck.failed_drop(time, feet, &landings, shut.kept_ms, taken);
-                    bot.note(
-                        &mut notes,
-                        time,
-                        format!(
-                            "shuts {} drops off {:?} to its searches for {} s: held at their top",
-                            landings.len(),
-                            feet.to_array(),
-                            shut.kept_ms / 1_000
-                        ),
-                    );
-                }
-            }
-            let (side, other) = if bot.rng.unit() < 0.5 {
-                (key::LEFT, key::RIGHT)
-            } else {
-                (key::RIGHT, key::LEFT)
-            };
-            // Each time again at the spot it backs off another way; not
-            // into a zone that is on (none of the four: it only jumps).
-            let escapes = bot.stuck.escapes(side, other);
-            let yaw = self
-                .tracker
-                .body(place)
-                .and_then(|body| body.estimate())
-                .map(|at| at.yaw);
-            // Also a floor under the way the keys go for as long as they are held (0.5-1.3 s at a
-            // walk, the sidestep's jump: `stuck::ESCAPE_REACH`), not over an edge or into a wall (A271).
-            let floor = true;
-            // [ledge-drop escape] Given up at a lip (the third stop at the spot, a back-off and a sidestep gone first; [NV1] the hop's
-            // step too: the step off a ledge, where the exe shows one, goes before a hop), a way down
-            // off the edge within the harmless fall onto ground the routes go on from is tried before the floor-kept ways
-            // (`Tactics::drop_free_step`): the step off a human takes. The m6 ledge (48.93, 37.05, 157.10), v65 batt-m6-s5: a
-            // body held there 119 s, the floor-kept escapes all west into the wall; the exe's body at those feet stays walking
-            // along the route, back or west, and gets off east, down the ledge, on every gait (rig_real_v3, 2026-11-26).
-            let dropped = match (self.tactics.as_ref(), yaw) {
-                (Some(tactics), Some(yaw))
-                    if floor
-                        && matches!(recovery, Recovery::Hop | Recovery::GiveUp)
-                        && tactics.world.grid.locate(feet, 1.0).is_some_and(|node| tactics.world.grid.near_lip(node) || tactics.world.grid.is_lip(node)) =>
-                {
-                    escapes.into_iter().find_map(|keys| {
-                        let way = unstick_step(keys, yaw);
-                        let reach = feet + way * stuck::ESCAPE_REACH;
-                        if !tactics.zone_free_step(feet, reach, time) {
-                            return None;
-                        }
-                        tactics.drop_free_step(feet, reach).map(|fall| (keys, fall))
-                    })
-                }
-                _ => None,
-            };
-            if let Some((keys, fall)) = dropped {
-                bot.note(&mut notes, time, format!("unstick: escape keys {keys:#x} down off the ledge, a fall of {fall:.2} m"));
-                #[cfg(test)]
-                stuck::escape_floors::count(3);
-            }
-            let escape = match (self.tactics.as_ref(), yaw) {
-                _ if dropped.is_some() => dropped.map_or(0, |(keys, _)| keys),
-                (Some(tactics), Some(yaw)) => {
-                    let found = escapes.into_iter().find(|&keys| {
-                        let way = unstick_step(keys, yaw);
-                        let reach = feet + way * stuck::ESCAPE_REACH;
-                        tactics.zone_free_step(feet, reach, time) && {
-                            let floored = !floor || tactics.floor_free_step(feet, reach);
-                            #[cfg(test)]
-                            if !floored {
-                                stuck::escape_floors::count(1);
-                            }
-                            floored
-                        }
-                    });
-                    #[cfg(test)]
-                    if floor && found.is_none() {
-                        stuck::escape_floors::count(2);
-                    }
-                    found.unwrap_or(0)
-                }
-                _ => escapes[0],
-            };
-            #[cfg(test)]
-            if floor {
-                stuck::escape_floors::count(0);
-            }
-            let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
-            // [pockets] No jump the game would refuse (a leg's `leg_damage`), nor one the bots' own policy holds after a hit
-            // (`motor::HIT_JUMP_HOLD_MS`): the keys alone.
-            // [A390] Nor on a floor a standing capsule does not fit under (`WalkGrid::can_stand` false): the body there is
-            // crouched, and `on_ground` 0x7EF90 is false for a crouched capsule, so the game refuses the jump.
-            let room = self.tactics.as_ref().is_none_or(|tactics| {
-                tactics.world.grid.locate(feet, 1.5).is_none_or(|node| tactics.world.grid.can_stand(node))
-            });
-            let jump = if bot.hurt.may_jump(time) && room {
-                key::JUMP
-            } else {
-                0
-            };
-            // [unstick] A body pushing at a ledge it can jump up (more than
-            // the client's step, under the standing jump's top) jumps up it
-            // forward; the world must show it pushing forward, standing,
-            // able to jump, and the step ahead off the zones' floors. Any
-            // other stop backs off: a back-diagonal jump goes nowhere useful
-            // (`Tactics::ledge_ahead`; the first stop at a spot gets no jump,
-            // the second keeps the old one).
-            let ledge = match (self.tactics.as_ref(), yaw) {
-                (Some(tactics), Some(yaw))
-                    if matches!(recovery, Recovery::BackOff | Recovery::Sidestep)
-                        && keys & key::FORWARD != 0
-                        && keys & (key::BACK | key::CROUCH) == 0
-                        && jump != 0
-                        && tactics.zone_free_step(
-                            feet,
-                            feet + unstick_step(key::FORWARD, yaw),
-                            time,
-                        ) =>
-                {
-                    tactics.ledge_ahead(feet, yaw)
-                }
-                _ => None,
-            };
-            if let Some(rise) = ledge {
-                bot.note(
-                    &mut notes,
-                    time,
-                    format!("unstick_ledge: forward jump up a ledge of {rise:.2} m"),
-                );
-                // The bench's: an unstick jump, and whether its bot walked a search's way so far lately.
-                #[cfg(test)]
-                {
-                    search::queue::add(bot.team, search::queue::UNSTICKS, 1);
-                    if bot.bench_partial_at.is_some_and(|at| time.saturating_sub(at) <= search::queue::PARTIAL_RECENT_MS) {
-                        search::queue::add(bot.team, search::queue::UNSTICKS_PARTIAL, 1);
-                    }
-                }
-            }
-            // [NV1] A hop at the hop's step, or at any step whose escape keys found no floor under their way (the live wedges of
-            // 2026-12-04: FORWARD alone through every step, no key of the ladder sent, `Bot::arm_unstick`): a jump straight
-            // forward (`stuck::HOP_KEYS`) where it lands on floor the grid knows (`stuck::hop_lands`, no hop off a lip) and steps into no zone
-            // that is on. The jump only where the client takes it (`jump`); the hold's keys pass the lip guard after the jump's
-            // tick (`drive::unstick_replay_at`).
-            // [NV1, turned] The hop's way: the first of `stuck::hop_yaws` (straight on, then turned 45, 90 and 135 deg to each
-            // side, then about) whose forward flight from that yaw lands and steps into no zone; the body turns to it and jumps
-            // forward (`Bot::arm_hop`), as a human does.
-            let hop = match (self.tactics.as_ref(), yaw) {
-                (Some(tactics), Some(yaw))
-                    if jump != 0
-                        && ledge.is_none()
-                        && dropped.is_none()
-                        && (recovery == Recovery::Hop || escape == 0) =>
-                {
-                    stuck::hop_way(&tactics.world.grid, feet, yaw, |way| {
-                        tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                    })
-                }
-                _ => None,
-            };
-            let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop.is_some());
-            // The hop's turn's ticks: the bot's own turn for its angle (`Motor::turn_ticks`), with a margin, within a cap.
-            let hop_turn = hop.zip(yaw).map(|(along, yaw)| {
-                let turn = bot.motor.turn_ticks(kin::wrap(along - yaw), stuck::HOP_FACE_RAD, stuck::HOP_TURN_CAP_TICKS);
-                (along, stuck::hop_turn_budget(turn))
-            });
-            if let Some((along, yaw)) = hop.zip(yaw) {
-                // The hop's press is told (and `Stuck::hopped`) by the replay, once it goes out (`drive::unstick_replay_at`).
-                bot.note(
-                    &mut notes,
-                    time,
-                    format!(
-                        "unstick: hop forward (keys {keys:#x}) after a turn of {:+.0} deg: {}",
-                        kin::wrap(along - yaw).to_degrees(),
-                        if escape == 0 { "no escape had a floor under its way" } else { "the hop's step" }
-                    ),
-                );
-            } else {
-                // Which test refused the hop: the floor (no way lands) or the zones (every way that lands steps into one).
-                let lands = || match (self.tactics.as_ref(), yaw) {
-                    (Some(tactics), Some(yaw)) => stuck::hop_way(&tactics.world.grid, feet, yaw, |_| true).is_some(),
-                    _ => false,
-                };
-                let no_hop = if jump == 0 {
-                    ", and the body may not jump"
-                } else if lands() {
-                    ", and every way that lands steps into a zone"
-                } else {
-                    ", and no hop lands"
-                };
-                if keys == 0 {
-                    // [NV1] Nothing to press at this step: the trace says why (before, the arm was skipped with no word).
-                    #[cfg(test)]
-                    stuck::ladder::count(stuck::ladder::NO_KEYS);
-                    bot.note(&mut notes, time, format!("unstick: no key to press: no escape had a floor under its way{no_hop}"));
-                } else if recovery == Recovery::Hop && dropped.is_none() {
-                    bot.note(&mut notes, time, format!("unstick: no hop at the hop's step{no_hop}: the escape keys {keys:#x}"));
-                }
-            }
-            let kind = if dropped.is_some() {
-                UnstickKind::LedgeDrop
-            } else {
-                UnstickKind::Floor
-            };
-            let start = self
-                .tracker
-                .body(place)
-                .and_then(|body| body.estimate())
-                .map_or(feet, |at| at.feet);
-            match recovery {
-                Recovery::BackOff => {
-                    let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_step(keys, hop_turn, hold, start, kind);
-                    bot.end_route(RouteEnd::NoProgress, time);
-                }
-                Recovery::Sidestep => {
-                    let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_step(keys, hop_turn, hold, start, kind);
-                    bot.end_play(time, "stuck twice there", &mut notes);
-                    self.teams[team].next_commander = time;
-                }
-                // [NV1] The play was ended at the side step: the hop (or the escape) and the route planned again from where it
-                // lands, as a back-off's.
-                Recovery::Hop => {
-                    let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_step(keys, hop_turn, hold, start, kind);
-                    bot.end_route(RouteEnd::NoProgress, time);
-                }
-                Recovery::GiveUp => {
-                    if let Some(tactics) = self.tactics.as_ref()
-                        && let Some((from, next)) = bot.route.as_ref().and_then(|(route, _)| {
-                            let points = route.points();
-                            let k = route.segment();
-                            Some((*points.get(k)?, *points.get(k + 1)?))
-                        })
-                        && bot.stuck.shut_walk_on_give_up(
-                            time,
-                            &tactics.world.grid,
-                            feet,
-                            from,
-                            next,
-                            by_keys,
-                            beside,
-                            bot.hurt.last_hit_ms,
-                            self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
-                        )
-                    {
-                        bot.note(
-                            &mut notes,
-                            time,
-                            format!(
-                                "give-up shuts held walk leg {} -> {} for {} s",
-                                from.node,
-                                next.node,
-                                stuck::WALK_SHUT_MS / 1_000
-                            ),
-                        );
-                    }
-                    // [held link] Steps it gave up at twice, alone: shut to its searches for the match.
-                    let own = bot.stuck.take_own_failed();
-                    if !own.is_empty() {
-                        bot.note(&mut notes, time, format!("gave up twice at walk steps {own:?}: shut to its own searches for the match"));
-                    }
-                    let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_step(keys, hop_turn, hold, start, kind);
-                    bot.end_play(time, "stuck there again", &mut notes);
-                    bot.pause_until = time + 3_000;
-                }
-            }
-            return notes;
-        }
-        #[cfg(test)]
-        bot.stuck.watch_drop(time, feet, false);
-        // The progress watch (`UnstickTuning::progress_ms`): a body that walks without getting further along its route.
-        if bot.control.reacts()
-            && !leg_held
-            && !bot.motor.letting_go()
-            && let Some(window_ms) = self.tunings.of(bot.team).unstick.progress_ms
-            && let Some((route, goal)) = bot.route.as_ref()
-        {
-            let length = route.length();
-            let (s, off) = route.progress_readonly(feet);
-            if off < stuck::PROGRESS_OFF_M {
-                // On the floor the route walks: the spot kept clear of is compared with the floor heights of a route (`Stuck::clear`).
-                let leg = route.floor_point((s + stuck::PROGRESS_LEG_M).min(length));
-                if bot.stuck.no_progress(time, s, keys, *goal, length, window_ms, leg) {
-                    bot.note(
-                        &mut notes,
-                        time,
-                        format!("makes no progress: {s:.1} of {length:.1} m along its route in {window_ms} ms; keeps clear of {:?} and plans again", leg.to_array()),
-                    );
-                    bot.end_route(RouteEnd::NoProgress, time);
-                    return notes;
-                }
-            }
-        }
-        let error = self
-            .tracker
-            .body(place)
-            .and_then(|body| body.last_error())
-            .unwrap_or(0.0);
-        if error > REPLAN_ERROR_M {
-            #[cfg(test)]
-            if after_gap {
-                stuck::fix_gaps::count(2);
-            }
-            bot.note(
-                &mut notes,
-                time,
-                format!(
-                    "was {error:.1} m off its reckoning; plans again to {:?}{}",
-                    goal.to_array(),
-                    stuck::gap_note(gap)
-                ),
-            );
-            bot.end_route(RouteEnd::ReckoningError, time);
-        }
-        notes
+        ctx.notes
     }
 
-    /// A294: the match-end lines of the bots' drift (`nav_drift::report`).
+    /// The match's counts, to count for this match while its [`counters::Scope`] is open ([`MatchCounts::enter`]).
+    pub fn counts(&self) -> MatchCounts {
+        self.counts.clone()
+    }
+
+    /// The match-end lines: every counter's, in the order of [`counters::REGISTRY`].
     pub fn drift_report(&self) -> Vec<String> {
-        let tallies: Vec<(usize, &nav_drift::Tally)> = self.bots.iter().flatten().map(|bot| (bot.place, &bot.drift)).collect();
-        let mut lines = nav_drift::report(&tallies);
-        // [S5] The reckoning's error at ground worlds, along and across the world's own move.
-        let (along, across) = nav_drift::cross_track::take();
-        lines.push(format!("{}{}", nav_log::PREFIX, nav_drift::cross_track::line(&along, &across)));
-        lines.push(format!("{}{}", nav_log::PREFIX, precise::counts::line()));
-        // [patch 205] The worlds' empty-clip reload reads (`guns::reload_clip_s`): by the reload's own pick, and how many of
-        // them the magazine would have read otherwise (after the seat).
-        let [picked, differed, unpicked] = guns::reload_picks::take();
-        lines.push(format!(
-            "{}empty-clip reload reads since the last match end (every match on this server): by the world's pick {picked}, of them unlike the magazine's {differed}, no pick yet {unpicked}",
-            nav_log::PREFIX
-        ));
-        // [patch 143] The bots' keep-off from enemy carriers' strikes (`carrier_strike.rs`).
-        let mut keep = carrier_strike::KeepCounts::default();
-        for bot in self.bots.iter().flatten() {
-            keep.add(&bot.carrier_keep);
+        let _counting = self.counts.enter();
+        let mut lines = Vec::new();
+        for (_, read) in counters::REGISTRY {
+            read(self, &mut lines);
         }
-        lines.push(format!("{}{}", nav_log::PREFIX, keep.line()));
-        let split = nav_drift::cross_track::take_split();
-        lines.extend(nav_drift::cross_track::split_lines(&split).into_iter().map(|line| format!("{}{line}", nav_log::PREFIX)));
-        // [A388 step 2b] The lip guard's forecasts this match: asked anew, and the same ask's answer used again.
-        let (asked, reused) = self.bots.iter().flatten().fold((0u64, 0u64), |(a, r), bot| (a + u64::from(bot.lip_memo.asked), r + u64::from(bot.lip_memo.reused)));
-        lines.push(format!("{}lip guard forecasts this match: asked {asked}, the same ask's answer used again {reused}", nav_log::PREFIX));
-        // [M2] The replacement key sets the lip guard did not play again within one ask.
-        lines.push(format!(
-            "{}lip guard key sets not played again within an ask since the last match end (every match on this server): {}",
-            nav_log::PREFIX,
-            drive::lip_repeats::take()
-        ));
-        // [crossing prewarm] The routed crossings' entry searches asked in play, and of them searched then (not made at load).
-        // [core ways] The energy cores' ways in: made at load, asks in play and what answered them, the ways dropped as the live
-        // fields of their box changed, the searches in play, sliced and begun again, and the polls their askers waited.
-        let ways = self.memo.zone_way_counts();
-        lines.push(format!(
-            "{}core ways in this match: made at load {} in {:.1} ms; asked in play {}, kept answers {}, dropped as the live fields in their box changed {}, searched in play {}, over more than one poll {} in {} runs, begun again as the fields changed {}, polls the askers waited {} (the longest {})",
-            nav_log::PREFIX,
-            ways.prewarmed,
-            ways.prewarm_ms,
-            ways.asks,
-            ways.kept_answers,
-            ways.dropped,
-            ways.searches,
-            ways.sliced,
-            ways.runs,
-            ways.restarts,
-            ways.waited_polls,
-            ways.longest_wait
-        ));
-        let (entry_asks, entry_searches) = self.memo.entry_counts();
-        lines.push(format!(
-            "{}crossing entries this match: asked in play {entry_asks}, searched then {entry_searches} (the rest made at map load)",
-            nav_log::PREFIX
-        ));
-        // [entry slices] The asks another armour's way answered (searches the bound cut), the searches run over more than one poll
-        // and their runs, those dropped as the zones changed under them, and the polls their askers waited for an answer.
-        let slices = self.memo.slice_counts();
-        lines.push(format!(
-            "{}crossing entry slices this match: searches cut by the bound {}, searches over more than one poll {} in {} runs, dropped as the zones changed {}, polls the askers waited {} (the longest {})",
-            nav_log::PREFIX,
-            slices.bound,
-            slices.sliced,
-            slices.runs,
-            slices.restarts,
-            slices.waited_polls,
-            slices.longest_wait
-        ));
-        // [entry steps] The entry searches (at load and in play) walked on another armour's kept steps, and the steps made anew.
-        let (steps_reused, steps_made) = plays::memo::entry_steps_counts::take();
-        lines.push(format!(
-            "{}crossing entry searches since the last match end (every match on this server): on kept steps {steps_reused}, steps made {steps_made}",
-            nav_log::PREFIX
-        ));
-        // [bot CPU] The lip guard forecasts' sweeps remembered (`body::stays_up`; cleared when the thread's last match with bots ends).
-        let memo = mapdata::controller::sweep_memo::take_counts();
-        lines.push(format!(
-            "{}sweep memo since the last match end (every match on this server): asked {}, remembered {}, generations turned {}, most entries {} ({:.1} MB at {} bytes an entry)",
-            nav_log::PREFIX,
-            memo.asked,
-            memo.remembered,
-            memo.turned,
-            memo.most,
-            memo.most as f64 * mapdata::controller::sweep_memo::entry_bytes() as f64 * 8.0 / 7.0 / 1e6,
-            mapdata::controller::sweep_memo::entry_bytes()
-        ));
-        // [bot CPU] The sweeps' casts not run under a kept contact at fraction 0 their contact could not replace.
-        let (tri_skips, prim_skips) = mapdata::controller::take_zero_tie_skips();
-        lines.push(format!(
-            "{}sweep casts skipped under a kept contact at fraction 0 since the last match end (every sweep on this server, grid builds too): triangles {tri_skips}, primitives {prim_skips}",
-            nav_log::PREFIX
-        ));
-        // [fine any] The plays' fine-spot checks that stopped at their first spot.
-        let [cut, hold, peek] = plays::goals::fine_any::take();
-        lines.push(format!(
-            "{}fine-spot checks stopped at their first spot since the last match end (every match on this server): Cut {} ({} found one), HoldExit {} ({}), Crossfire peek spots {} ({})",
-            nav_log::PREFIX,
-            cut.0,
-            cut.1,
-            hold.0,
-            hold.1,
-            peek.0,
-            peek.1
-        ));
-        // [lip fixpoint] The lip guard's stop forecasts ended at their body's fixpoint, and the steps skipped.
-        let (fixpoints, skipped) = body::lip_fixpoint::take();
-        lines.push(format!(
-            "{}lip guard forecasts ended at their fixpoint since the last match end (every match on this server): {fixpoints}, {skipped} steps skipped",
-            nav_log::PREFIX
-        ));
-        // [A388 (e) gap 16] The reckoning's steps the client's legs crouched (both broken, the key up).
-        lines.push(format!(
-            "{}kept controller steps crouched by both legs broken with the crouch key up since the last match end (every match on this server): {}",
-            nav_log::PREFIX,
-            body::kept_clock::take_legs_crouched()
-        ));
-        // [A388 (e) gap 18] The worlds a carrier's computed level gave the body's speed level, and the battery's term read.
-        lines.push(format!(
-            "{}carrier levels applied since the last match end (every match on this server): {} worlds; the battery's term {}",
-            nav_log::PREFIX,
-            body::carrier_levels::take(),
-            survarium::v026g::bot_skills::carried_battery_term().map_or_else(|| "not in the data".to_string(), |term| format!("{term:+.3}"))
-        ));
-        // [A386] The flown riser presses held back as off their flown window.
-        let [height, side, turn, lead] = drive::riser_window::take();
-        lines.push(format!(
-            "{}flown riser presses held off their window since the last match end (every match on this server): height {height}, line {side}, heading {turn}, lead {lead}",
-            nav_log::PREFIX
-        ));
-        // [A388 step 2b] The lip guard's forecasts the margin point's walker-ground test alone called off, and the margin points it
-        // could not test (no client walker on the grid).
-        let (walk_offs, no_walker, refused) = body::margin_walk_offs::take();
-        lines.push(format!(
-            "{}lip guard forecasts called off by the margin point's walker-ground test alone since the last match end (every match on this server): {walk_offs}; margin points not tested for a grid with no client walker: {no_walker}; walk-offs the client's body at rest refused: {refused}",
-            nav_log::PREFIX
-        ));
-        let (rests, rest_us, rest_max_us) = body::margin_walk_offs::take_rests();
-        let rest_hits = body::margin_walk_offs::take_rest_hits();
-        let rest_held = body::margin_walk_offs::take_rest_held();
-        lines.push(format!(
-            "{}lip guard client rests at margin points since the last match end (every match on this server): {rests} made, {rest_us:.0} µs in all ({:.1} µs each, the longest {rest_max_us:.1} µs); {rest_hits} answered from the cache; {rest_held} ended early, held still off the ground",
-            nav_log::PREFIX,
-            rest_us / rests.max(1) as f64
-        ));
-        let (from_client, from_view) = drive::lip_client::take();
-        lines.push(format!(
-            "{}lip guard forecasts since the last match end (every match on this server): from the client's reckoned body {from_client}, from the view (no client body) {from_view}",
-            nav_log::PREFIX
-        ));
-        // [Gap 10] The reckoned jumps the worlds' selectors refused, and the worlds in a jump the reckoning had none of.
-        let (dropped, unseen, started, clips, changed) = jump_arc::world_jumps::take();
-        lines.push(format!(
-            "{}world jumps since the last match end (every match on this server): {dropped} reckoned jumps dropped (the selector out of the jump a tick after the press), {unseen} worlds before a jump's landing with none reckoned ({started} started from the press), {clips} reckoned jumps on the world's clip ({changed} differing from the keys')",
-            nav_log::PREFIX
-        ));
-        // [Gap 5] The hands' sprint refusals the worlds showed, held to the next world.
-        let ([busy, melee, aim], changed) = sprint_gates::world_refusals::take();
-        lines.push(format!(
-            "{}world sprint refusals since the last match end (every match on this server): gun busy {busy}, melee {melee}, aim not down {aim}; {changed} changed a reckoned body's gates",
-            nav_log::PREFIX
-        ));
-        // [register #24] The worlds that showed the aim refused (AIM held, the gun not aimed), held to the next world.
-        let (refused, changed) = sprint_gates::world_aim_refusals::take();
-        lines.push(format!(
-            "{}world aim refusals since the last match end (every match on this server): {refused} worlds with AIM held and the gun not aimed; {changed} changed a reckoned body's aimed class",
-            nav_log::PREFIX
-        ));
-        // [F42] The reckoned steps of bodies with both legs broken by their crouch selector state.
-        // [pull unknown] The legs routes kept straight with no walk test, and what their tests said (`path::unverified`).
-        let [kept, walked, ahead, on_leg, passed] = path::unverified::take();
-        lines.push(format!(
-            "{}unverified pulled legs since the last match end (every match on this server): kept {kept}, walked {walked}, failed ahead {ahead}, failed with the body on them {on_leg}, passed untested {passed}",
-            nav_log::PREFIX
-        ));
-        // [pull unknown] The legs carried into routes made from others, and those a splice replaced (`path::unverified::take_carried`).
-        let [gates, splice, jump_stand, cut] = path::unverified::take_carried();
-        lines.push(format!(
-            "{}unverified legs carried into routes made from others since the last match end (every match on this server): through door gates {gates}, through splices (threat detours, relays) {splice}, through a jump or a stand {jump_stand}; cut with a spliced stretch {cut}",
-            nav_log::PREFIX
-        ));
-        // [pull unknown] The failing ones laid again in place from their floors, and those that could not be (cut or ended).
-        let [relaid_ahead, relaid_under, relay_none] = path::unverified::take_relays();
-        lines.push(format!(
-            "{}failing unverified legs laid again in place since the last match end (every match on this server): ahead {relaid_ahead}, under the body {relaid_under}, none (cut or ended) {relay_none}",
-            nav_log::PREFIX
-        ));
-        // [keys] The walk keys' and the crouch key's changes by the stage that made them (`key_sources`).
-        lines.extend(key_sources::lines().into_iter().map(|line| format!("{}{line}", nav_log::PREFIX)));
-        let (steady, unparks) = drive::steady_creeps::take();
-        lines.push(format!(
-            "{}steady creep ticks since the last match end (every match on this server): {steady}, of them {unparks} letting the move go to leave on site",
-            nav_log::PREFIX
-        ));
-        let (on_site, run, unknown, worlds, stagger, said) = body::creep_steps::take();
-        lines.push(format!(
-            "{}both-legs-broken steps reckoned since the last match end (every match on this server): {on_site} on site, {run} crouch run, {unknown} state not known; {worlds} worlds said the state; {stagger} stagger events seen (any body)",
-            nav_log::PREFIX
-        ));
-        // [F42] How often an event the reckoning does not see flipped the state between two worlds.
-        let body::creep_steps::Said { agreed, missed_run, missed_on_site, not_reckoned } = said;
-        lines.push(format!(
-            "{}both-legs-broken worlds against the reckoned state at their tick since the last match end (every match on this server): {agreed} the same, {missed_run} run where it reckoned on site, {missed_on_site} on site where it reckoned the run (unseen events), {not_reckoned} with no reckoned state there",
-            nav_log::PREFIX
-        ));
-        // [A388 (e) gap 5] Every body's reloads from the worlds: the reckoned sights and sprint refused to the clip's end.
-        let (read, changed, not_read, tube) = sprint_gates::world_reloads::take();
-        lines.push(format!(
-            "{}world reloads since the last match end (every match on this server): {read} with the clip's end read, {changed} of them changed a reckoned body's gates, {not_read} with no end read, {tube} worlds in a tube's loop (held to the next world)",
-            nav_log::PREFIX
-        ));
-        // [A388] The kept controllers' CPU: their steps on this server since the last match's end (every match on it), and the
-        // time a step took.
-        let reckoning = body::kept_clock::take(body::kept_clock::Of::Reckoning);
-        let forecast = body::kept_clock::take(body::kept_clock::Of::Forecast);
-        // [press forecast] Its ground chains and flights (`body::press_forecast`), last on the line so the parts before keep their place.
-        let press = body::kept_clock::take(body::kept_clock::Of::Press);
-        let (steps, ns) = (reckoning.steps, reckoning.ns);
-        let (forecast_steps, forecast_ns) = (forecast.steps, forecast.ns);
-        let (press_steps, press_ns) = (press.steps, press.ns);
-        let (chains, flights) = motor::press_casts::take_match();
-        let (left, ground, held) = body::kept_edges::take();
-        lines.push(format!(
-            "{}kept controller steps since the last match end (every match on this server): the reckoning's {steps}, {} ns a step, {:.1} ms in all; the lip guard forecast's {forecast_steps}, {} ns a step, {:.1} ms in all; the reckoning's off the ground {}: left the floor {left}, the walker's ground under the feet {ground}, no floor under them {held}; the press forecast's {press_steps}, {} ns a step, {:.1} ms in all, in {chains} chains and {flights} flights; controllers made anew (no kept one at the feet): the reckoning's {}, the lip guard forecast's {}, the press forecast's {}",
-            nav_log::PREFIX,
-            ns.checked_div(steps).unwrap_or(0),
-            ns as f64 / 1e6,
-            forecast_ns.checked_div(forecast_steps).unwrap_or(0),
-            forecast_ns as f64 / 1e6,
-            left + ground + held,
-            press_ns.checked_div(press_steps).unwrap_or(0),
-            press_ns as f64 / 1e6,
-            reckoning.anew,
-            forecast.anew,
-            press.anew,
-        ));
-        // [take-off rest] The rests brought onto a jump link's take-off before their ask, and the presses from there.
-        lines.push(format!("{}{}", nav_log::PREFIX, motor::takeoff_rests::take_match_line()));
-        // [CPU] In the bench: the same steps on the thread's CPU (`cpu_time`: without the time the thread waited for a core, which
-        // the wall time above counts on a loaded machine).
-        #[cfg(test)]
-        lines.push(format!(
-            "{}kept controller steps on the thread's CPU since the last match end (every match on this server): the reckoning's {:.1} ms, {} ns a step; the lip guard forecast's {:.1} ms, {} ns a step; the press forecast's {:.1} ms, {} ns a step",
-            nav_log::PREFIX,
-            reckoning.cpu_ns as f64 / 1e6,
-            reckoning.cpu_ns.checked_div(reckoning.steps).unwrap_or(0),
-            forecast.cpu_ns as f64 / 1e6,
-            forecast.cpu_ns.checked_div(forecast.steps).unwrap_or(0),
-            press.cpu_ns as f64 / 1e6,
-            press.cpu_ns.checked_div(press.steps).unwrap_or(0),
-        ));
-        // [A388 step 3] The reckoning's jump presses by what flew them, and how the client's flights ended.
-        let [short, sprint, not_forward, landed, falling] = body::flown_jumps::take();
-        lines.push(format!(
-            "{}reckoned jumps since the last match end (every match on this server): flown by the client's jump {} (short {short}, sprint {sprint}), on the clip with a side or back key {not_forward}; flights ended on the ground {landed}, falling on {falling}",
-            nav_log::PREFIX,
-            short + sprint
-        ));
-        // [landing walk] The walk after the client's flights' landings: resumed from the jump's own travel, against the blend speed
-        // the keys held through the flight had reached.
-        let [(rn, rb, rt), (pn, pb, pt)] = body::flown_jumps::take_landing_walk();
-        lines.push(format!(
-            "{}walk after flown landings since the last match end (every match on this server): the reckoning's {rn} (from the jump's travel {rt:.2} m/s, not the blend's {rb:.2} m/s, means), the press forecast's {pn} ({pt:.2} m/s, not {pb:.2} m/s)",
-            nav_log::PREFIX,
-        ));
         lines
     }
 
@@ -3585,7 +2243,7 @@ impl Bots {
     /// bench's own poll.
     pub(crate) fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut() {
-            for (time, text, kind) in bot.nav_log.take() {
+            for (time, text, kind) in bot.logs.nav_log.take() {
                 notes.push(match kind {
                     NoteKind::Log => nav_log::note(bot.place, time, text),
                     // [S3] The few nav lines without `nav: ` (`NavLog::push_as`): hashed as before.
@@ -3598,7 +2256,7 @@ impl Bots {
     /// The note of `index`'s walk over a zone's floors, if its tick began or ended one (said once, at the change).
     pub(crate) fn zone_walk_note(&mut self, index: usize, now: u32, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut()
-            && let Some(text) = bot.zone_note.take()
+            && let Some(text) = bot.routing.zone_note.take()
         {
             bot.note(notes, now, text);
         }
@@ -3685,7 +2343,7 @@ impl Bots {
     pub(crate) fn bench_team_knows_trap(&mut self, team: u8, by: Place, at: Vec3, released: u32) {
         let (ring_m, keep_off) = (self.tuning_of(team).traps.ring_m, self.tuning_of(team).traps.keep_off);
         let state = &mut self.teams[usize::from(team)];
-        state.knowledge.traps.promise(by, at, released);
+        state.knowledge.trapping.traps.promise(by, at, released);
         if let Some(tactics) = self.tactics.as_ref() {
             state.refresh_traps(&tactics.world.grid, ring_m, Some(keep_off));
         }
@@ -3712,7 +2370,7 @@ impl Bots {
     /// that human's team. Returns the traps the world shows (0 while no bot or
     /// human trap tracking is active).
     pub fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
-        let own = self.teams.iter().any(|team| !team.knowledge.traps.all().is_empty());
+        let own = self.teams.iter().any(|team| !team.knowledge.trapping.traps.all().is_empty());
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
         let found = survarium::v026g::match_msgs::traps::find(objects, time);
@@ -3737,7 +2395,7 @@ impl Bots {
         ];
         for (team, state) in self.teams.iter_mut().enumerate() {
             if own {
-                let fired = state.knowledge.traps.sync(time, &found, match_m);
+                let fired = state.knowledge.trapping.traps.sync(time, &found, match_m);
                 went_off.extend(fired.into_iter().map(|at| (team as u8, at)));
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team & 1].0, rings[team & 1].1);
@@ -3777,7 +2435,7 @@ impl Bots {
                 }
                 let known_team = self.teams.iter().any(|team| {
                     team.knowledge
-                        .traps
+                        .trapping.traps
                         .all()
                         .iter()
                         .any(|k| k.placed_ms == trap.placed_ms && k.at.distance_xz(at) < SAME_TRAP_M)
@@ -3795,7 +2453,7 @@ impl Bots {
                 }
                 if let Some((placer, team)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M) {
                     let slot = usize::from(team & 1);
-                    self.teams[slot].knowledge.traps.promise(placer, at, trap.placed_ms);
+                    self.teams[slot].knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
                     attributed[slot] = true;
                     log::debug!(
                         "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} (team {team})",
@@ -3808,7 +2466,7 @@ impl Bots {
                     continue;
                 }
                 let state = &mut self.teams[team];
-                let _ = state.knowledge.traps.sync(time, &found, match_m);
+                let _ = state.knowledge.trapping.traps.sync(time, &found, match_m);
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team].0, rings[team].1);
                 }
@@ -3857,7 +2515,7 @@ impl Bots {
             let by = self.teams.iter().enumerate().find_map(|(team, state)| {
                 state
                     .knowledge
-                    .traps
+                    .trapping.traps
                     .all()
                     .iter()
                     .find(|known| known.at.distance_xz(spot) < trap_know::MATCH_M)
@@ -3913,7 +2571,7 @@ impl Bots {
             // its press.
             #[cfg(test)]
             {
-                let by = self.teams[usize::from(team)].knowledge.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.teams[usize::from(team)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let pressed = by
                     .and_then(|by| self.bots.iter().flatten().find(|b| b.place == by))
                     .and_then(|b| b.features.traps.pressed)
@@ -3940,11 +2598,11 @@ impl Bots {
             // [A292] The bench's line per own-team catch: who, how long after the press, and the catcher's heading against the
             // placer's at the press (0 deg: the same way on, 180: coming back).
             #[cfg(test)]
-            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hurt.leg_broken) {
+            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hits.hurt.leg_broken) {
                 let Some(me) = view.place(bot.place).filter(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M) else {
                     continue;
                 };
-                let by = self.teams[usize::from(team)].knowledge.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.teams[usize::from(team)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let press = by.and_then(|by| self.bots.iter().flatten().find(|b| b.place == by)).and_then(|b| b.features.traps.pressed).filter(|(landed, _, _)| landed.distance_xz(at) < 1.0);
                 let who = if by == Some(bot.place) { "placer" } else { "mate" };
                 let (after, heading) = match press {
@@ -3958,14 +2616,14 @@ impl Bots {
                     None => ("unknown".into(), "unknown".into()),
                 };
                 // [A309] What moved it: its last order to the legs, whether it had a route, and its own fresh-trap guard.
-                let go = match bot.intent.go {
+                let go = match bot.playing.intent.go {
                     plays::Go::Stay => "stay".to_string(),
                     plays::Go::To { at: to, .. } => format!("to {:.1} m off (target {:.1} m from the trap)", to.distance_xz(me.feet), to.distance_xz(at)),
                 };
                 // [#2081 FIX 1] The team's known traps within 3 m of the one that fired: promised or confirmed, and how far off.
                 let known_near: Vec<String> = self.teams[usize::from(team)]
                     .knowledge
-                    .traps
+                    .trapping.traps
                     .all()
                     .iter()
                     .filter(|k| k.at.distance_xz(at) < 3.0)
@@ -3975,15 +2633,15 @@ impl Bots {
                 eprintln!(
                     "  trap own catch: {who}, {after} after the press, heading {heading} off the placer's at the press, speed {:.1}, play {:?}, go {go}, route {}, fresh guard {} ({} floors shut); thinks near it [{}]",
                     me.speed(),
-                    bot.assignment.as_ref().map(|a| a.kind),
-                    bot.route.is_some(),
+                    bot.playing.assignment.as_ref().map(|a| a.kind),
+                    bot.routing.route.is_some(),
                     bot.features.traps.fresh.is_some(),
                     bot.features.traps.fresh_shut.len(),
                     traps::NearMove::line(&bot.features.traps.near_moves, time)
                 );
             }
             #[cfg(test)]
-            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hurt.leg_broken) {
+            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hits.hurt.leg_broken) {
                 if view
                     .place(bot.place)
                     .is_some_and(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M)
@@ -3991,7 +2649,7 @@ impl Bots {
                 {
                     let placer = self.teams[usize::from(team)]
                         .knowledge
-                        .traps
+                        .trapping.traps
                         .all()
                         .iter()
                         .any(|known| known.at.distance_xz(at) < 1.0 && known.by == bot.place);
@@ -4100,8 +2758,7 @@ impl Bots {
     /// [`Self::poll`] of a match with its weapon lab, if it is a lab match: each bot's weapons follow the table in
     /// force at each of its ticks ([`Bot::follow_lab`]).
     pub fn poll_lab(&mut self, clock: Clock, lab: Option<&crate::v026g::weapon_lab::Lab>) -> (Vec<Made>, Vec<Note>) {
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Shared);
+        bench!(bench_work::set(bench_work::Who::Shared));
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;
@@ -4122,11 +2779,9 @@ impl Bots {
         if self.tactics.is_some() {
             for team in 0..2u8 {
                 if self.commander_due(team, &clock, &view) {
-                    #[cfg(test)]
-                    bench_work::set(bench_work::Who::Team(team));
+                    bench!(bench_work::set(bench_work::Who::Team(team)));
                     self.commander(team, &view, &mut notes);
-                    #[cfg(test)]
-                    bench_work::set(bench_work::Who::Shared);
+                    bench!(bench_work::set(bench_work::Who::Shared));
                 }
             }
         }
@@ -4141,7 +2796,7 @@ impl Bots {
             bots.sync_route_claim(index, now, claims_on);
             bots.ticks(index, &clock, &view, lab, &mut made);
             if let Some(bot) = bots.bots[index].as_mut()
-                && let Some(text) = bot.dropped.take()
+                && let Some(text) = bot.routing.dropped.take()
             {
                 bot.note(&mut notes, now, text);
             }
@@ -4152,7 +2807,7 @@ impl Bots {
             // life: the bot picks once play has begun, for its next life.
             if clock.playing
                 && let Some(bot) = bots.bots[index].as_mut()
-                && bot.entered.is_some()
+                && bot.life.entered.is_some()
                 && let Some((kit, left, other)) = bot.pick_kit()
             {
                 bot.note(
@@ -4161,15 +2816,14 @@ impl Bots {
                     format!(
                         "picks kit {} for its next life: kit {} has {left} rounds left, kit {} {other}",
                         kit + 1,
-                        bot.kit + 1,
+                        bot.gear.kit + 1,
                         kit + 1
                     ),
                 );
                 bots.features.kit_choices.push((bot.place, kit as u8));
             }
         });
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Idle);
+        bench!(bench_work::set(bench_work::Who::Idle));
         self.polls.record(now, &rays);
         #[cfg(any(test, feature = "client-test"))]
         self.client_tests_tick(&clock, &view, &notes);
@@ -4199,8 +2853,7 @@ impl Bots {
             let Some(team) = self.bots[index].as_ref().map(|b| b.team) else {
                 continue;
             };
-            #[cfg(test)]
-            bench_work::set(bench_work::Who::Team(team));
+            bench!(bench_work::set(bench_work::Who::Team(team)));
             each(self, index);
             let left = &mut to_go[usize::from(team & 1)];
             *left = left.saturating_sub(1);
@@ -4208,8 +2861,7 @@ impl Bots {
                 self.features.searching.team_done(team);
             }
         }
-        #[cfg(test)]
-        bench_work::set(bench_work::Who::Shared);
+        bench!(bench_work::set(bench_work::Who::Shared));
         if self.features.searching.goes_on_at_poll_end() {
             #[cfg(test)]
             let queue_span = bench_cpu::Span::begin();
@@ -4217,8 +2869,7 @@ impl Bots {
             #[cfg(test)]
             queue_span.end(bench_cpu::Part::Queue);
         }
-        #[cfg(test)]
-        self.features.searching.count_idle();
+        bench!(self.features.searching.count_idle());
     }
 
     /// Whether `team`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
@@ -4262,7 +2913,7 @@ impl Bots {
                 .bots
                 .iter()
                 .flatten()
-                .any(|b| b.team == team && b.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
+                .any(|b| b.team == team && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
         self.opened[usize::from(team)] |= opening;
         opening
     }
@@ -4277,7 +2928,7 @@ impl Bots {
             return;
         }
         let knowledge = &mut self.teams[usize::from(bot.team)].knowledge;
-        match (bot.running.as_ref().and_then(Running::route_claim), bot.side) {
+        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.side) {
             (Some((route, drawn)), Some(side)) => knowledge.claim_route(bot.place, side, route, drawn, now),
             _ => knowledge.release_route(bot.place),
         }
@@ -4292,8 +2943,8 @@ impl Bots {
             return 0;
         }
         let due = self.bots.iter().flatten().filter(|bot| {
-            bot.entered.is_some()
-                && view.clock >= bot.next_think
+            bot.life.entered.is_some()
+                && view.clock >= bot.clocks.next_think
                 && view.place(bot.place).is_some_and(|p| p.alive)
         });
         due.count() as u32
@@ -4330,50 +2981,24 @@ impl Bots {
 
 }
 
-/// The bench's motives of a bot's tick (`Bot::bench_why`), a mask: what
-/// moved it into a zone or kept it there (tests.rs `ZoneSpell`).
-#[cfg(test)]
-pub(crate) mod why {
-    /// Its route: a plain one, a zone's way out (`Tactics::escape`), a
-    /// crossing, a ring's walk out (`crossing.rs`); none.
-    pub const PLAIN: u16 = 1;
-    pub const ESCAPE: u16 = 2;
-    pub const CROSS: u16 = 4;
-    pub const RING: u16 = 8;
-    pub const NONE: u16 = 16;
-    /// A crossing walked on with its goal moved.
-    pub const WALK_ON: u16 = 32;
-    /// The reflex's legs (a fight).
-    pub const LEGS: u16 = 64;
-    /// No goal, out of a zone (`zone_way_out`).
-    pub const ZONE_OUT: u16 = 128;
-    /// The play's own leave to be in zones (`Intent::zone_ok`).
-    pub const ZONE_OK: u16 = 256;
-    /// Keys in a line, no route (`Intent::straight`).
-    pub const STRAIGHT: u16 = 512;
-    /// A pocket's way out (`escape.rs`).
-    pub const POCKET: u16 = 1024;
-}
-
 /// The goal of the crossing (or a ring's walk out) a bot's motor walks now:
 /// `Bot::crossing` while it has a route. The plays' `BotFacts::crossing`:
 /// a carrier's line way out yields to it (`collect.rs`). A crossing left
 /// with no route (the unstick's back-off and the other places that drop the
 /// route, a search that found none) holds nothing back.
 fn walks_crossing(bot: &Bot) -> Option<Vec3> {
-    bot.features.crossing.goal.filter(|_| bot.route.is_some())
+    bot.features.crossing.goal.filter(|_| bot.routing.route.is_some())
 }
 
 impl Bot {
     /// Puts `intent` in place, made for the play it has now.
     pub(super) fn set_intent(&mut self, intent: Intent) {
-        self.intent = intent;
-        self.intent_for = self.plays_given;
+        self.playing.set_intent(intent);
     }
 
     /// Whether its intent was made for the play it has now: not when the commander has given it a play since.
     pub(super) fn intent_is_current(&self) -> bool {
-        self.intent_for == self.plays_given
+        self.playing.intent_for == self.playing.plays_given
     }
 }
 
@@ -4610,21 +3235,21 @@ mod live_vision_tests {
         // Newly appeared armed trap 1.2 m from the human on the same floor: attributed to team 0.
         let trap_pos = Vec3::new(11.2, 0.0, 10.0);
         bots.traps_from_world(&objects_with_trap(trap_pos, 1, 4_800), 5_200);
-        let team0 = bots.teams[0].knowledge.traps.all();
+        let team0 = bots.teams[0].knowledge.trapping.traps.all();
         assert_eq!(team0.len(), 1, "expected trap recorded on human's team: {team0:?}");
         assert_eq!((team0[0].by, team0[0].phase, team0[0].placed_ms), (1, trap_know::Phase::Armed, 4_800));
-        assert!(bots.teams[1].knowledge.traps.all().is_empty(), "enemy team must not claim human's trap");
+        assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty(), "enemy team must not claim human's trap");
 
         // An armed trap far away (> DEPLOY_M) or on a different floor is NOT attributed.
         let far_pos = Vec3::new(30.0, 0.0, 10.0);
         bots.traps_from_world(&objects_with_trap(far_pos, 1, 5_500), 6_000);
-        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "old trap gone, far trap not attributed");
-        assert!(bots.teams[1].knowledge.traps.all().is_empty());
+        assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty(), "old trap gone, far trap not attributed");
+        assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty());
 
         // An armed trap on another floor (|dy| >= 1.5 m) is NOT attributed.
         let upper_pos = Vec3::new(10.5, 2.0, 10.0);
         bots.traps_from_world(&objects_with_trap(upper_pos, 1, 6_500), 7_000);
-        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "different floor trap must not be attributed");
+        assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty(), "different floor trap must not be attributed");
     }
 
     #[test]

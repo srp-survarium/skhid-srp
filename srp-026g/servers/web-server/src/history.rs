@@ -10,6 +10,7 @@
 //! and Modes boards (`plays`): the period's matches added up by map and mode,
 //! kept by the history until a match is written ([`MatchHistory::plays`]).
 
+use sha2::Digest as _;
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -51,7 +52,7 @@ pub(crate) const SET_MARK_PATH: &str = "/stats/set-bonus.png";
 fn script_url() -> &'static str {
     static URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = sha2::Sha256::digest(SCRIPT)[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -1240,21 +1241,21 @@ fn kits(kits: &[KitLine], lang: Lang) -> Vec<Value> {
         .collect()
 }
 
-/// Matches added up. `kills_per_minute` is by the players' own time in
-/// them (`played_s`: each line's stays, not the matches' length);
-/// `experience` is what the matches paid for the play (no daily bonus), of
-/// those whose lines have it, and `experience_per_minute` is by those
-/// matches' time alone. Both rates are `null` without a minute to divide by.
+/// Matches added up: `matches` every one, `mixed_matches` those against bots
+/// among them, which count their fights among humans alone; `win_rate` and
+/// `score_avg` are of the counted public ones, `null` without one.
+/// `kills_per_minute` is by the players' own time in them (`played_s`: each
+/// line's stays, not the matches' length); `experience` is what the matches
+/// paid for the play (no daily bonus), of those whose lines have it, and
+/// `experience_per_minute` is by those matches' time alone. Both rates are
+/// `null` without a minute to divide by.
 fn totals(totals: &Totals) -> Value {
     let per_match = |value: u64, places| {
-        if totals.matches == 0 {
-            0.0
-        } else {
-            round(value as f64 / totals.matches as f64, places)
-        }
+        (totals.matches > 0).then(|| round(value as f64 / totals.matches as f64, places))
     };
     let mut value = json!({
-        "matches": totals.matches,
+        "matches": totals.all_matches(),
+        "mixed_matches": totals.mixed_matches,
         "wins": totals.wins,
         "losses": totals.losses,
         "kills": totals.kills,
@@ -1285,15 +1286,15 @@ fn winner(winner: Winner) -> Value {
 
 /// What a match was played on, in `lang`: the map's name, its key in the
 /// wiki's Maps page (its project's folder) and its picture as the rooms draw
-/// it (all `null` for a map the game data no longer has; the picture also
-/// for one the lobby has none of), the mode's name as the rooms name it, its
-/// section on the wiki's Modes page, and
-/// its rules' number (the Maps page's mode).
+/// it (all `null` for a map the game data no longer has; the key also for a
+/// retired one, [`plays::map_key`]; the picture also for one the lobby has
+/// none of), the mode's name as the rooms name it, its section on the wiki's
+/// Modes page, and its rules' number (the Maps page's mode).
 fn played(info: &MatchInfo, lang: Lang) -> Value {
     let map = maps::map_mode(info.map_id);
     json!({
         "map": map.map(|map| launcher::map_name(lang, map)),
-        "map_key": map.and_then(|map| map.project.split('/').next()),
+        "map_key": map.and_then(plays::map_key),
         "map_icon": map
             .and_then(|map| icons::url(IconSet::Map, &format!("{}_{}", map.level, map.weather))),
         "mode": launcher::lobby_mode_name(lang, info.mode),

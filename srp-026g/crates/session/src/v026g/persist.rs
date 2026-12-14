@@ -21,7 +21,7 @@ use survarium::v026g::faces::Faces;
 use super::clans::Clan;
 use super::moderation::AdminAction;
 use crate::LockExt;
-use crate::persist::{DB_FILE, DB_VAR, PersistError, connect};
+use crate::persist::{DB_FILE, DB_VAR, PersistError, Scratch, connect};
 
 mod admin_actions;
 mod balance;
@@ -35,6 +35,7 @@ mod items;
 mod level_stats;
 mod map_plays;
 mod mode_intro;
+pub mod offline;
 mod presets;
 mod faces;
 mod results;
@@ -200,6 +201,15 @@ const MIGRATIONS: &[&str] = &[
     history::PLAY_MIGRATION,
     // 34: the names an account gave its loadouts (`item_names`).
     item_names::LOADOUTS_MIGRATION,
+    // 35: offline mode: the real server's cutoffs, srp_offline's journal and
+    // logins (`offline`).
+    offline::MIGRATION,
+    // 36: what the humans of a match against the server's bots did to each
+    // other (`history`).
+    history::AGAINST_HUMANS_MIGRATION,
+    // 37: those matches counted in the totals' matches of the humans who
+    // fought each other in them (`history`).
+    history::MIXED_MATCHES_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -522,17 +532,31 @@ impl GameRepository for MemoryGameRepository {
 pub struct SqliteGameRepository {
     connection: Connection,
     path: PathBuf,
+    history: History,
+}
+
+/// Whether a repository keeps the match history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum History {
+    Kept,
+    /// `srp_offline`'s: offline matches never enter a history (`docs/notes/offline-mode.md`).
+    NotKept,
 }
 
 impl SqliteGameRepository {
     /// Open (or create) the database at `path` and bring the 0.26g tables
     /// to the newest schema. Refuses tables newer than this code.
     pub fn open(path: &Path) -> Result<Self, PersistError> {
-        let connection = connect(path)?;
+        Self::open_keeping(path, Scratch::Files, History::Kept)
+    }
+
+    fn open_keeping(path: &Path, scratch: Scratch, history: History) -> Result<Self, PersistError> {
+        let connection = connect(path, scratch)?;
         migrate(&connection)?;
         Ok(Self {
             connection,
             path: path.to_owned(),
+            history,
         })
     }
 
@@ -540,6 +564,13 @@ impl SqliteGameRepository {
     pub fn open_in(dir: &Path) -> Result<Self, PersistError> {
         std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
         Self::open(&dir.join(DB_FILE))
+    }
+
+    /// [`Self::open_in`] for `srp_offline`: no match history is kept, and
+    /// nothing of SQLite's is written outside `dir` ([`Scratch::Memory`]).
+    pub fn open_offline_in(dir: &Path) -> Result<Self, PersistError> {
+        std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
+        Self::open_keeping(&dir.join(DB_FILE), Scratch::Memory, History::NotKept)
     }
 
     /// The repository srp's environment asks for: `None` with `SRP_DB=off`
@@ -732,6 +763,7 @@ impl GameRepository for SqliteGameRepository {
                         face: Default::default(),
                         item_names: Default::default(),
                         loadout_names: Default::default(),
+                        offline_cutoff: None,
                     },
                 ))
             })?;
@@ -754,6 +786,7 @@ impl GameRepository for SqliteGameRepository {
             account.skill_builds = skill_builds::load(&transaction, account_id)?;
             account.item_names = item_names::load(&transaction, account_id)?;
             account.loadout_names = item_names::load_loadouts(&transaction, account_id)?;
+            account.offline_cutoff = offline::load(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -954,11 +987,17 @@ impl GameRepository for SqliteGameRepository {
     }
 
     fn record_match(&mut self, record: &history::MatchRecord) -> Result<(), PersistError> {
-        history::record(&mut self.connection, record)
+        match self.history {
+            History::Kept => history::record(&mut self.connection, record),
+            History::NotKept => Ok(()),
+        }
     }
 
     fn history(&self) -> Result<Option<history::MatchHistory>, PersistError> {
-        history::MatchHistory::open(&self.path).map(Some)
+        match self.history {
+            History::Kept => history::MatchHistory::open(&self.path).map(Some),
+            History::NotKept => Ok(None),
+        }
     }
 }
 
@@ -1033,6 +1072,7 @@ fn write_account(
     skill_builds::save(transaction, account_id, &account.skill_builds)?;
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
+    offline::save(transaction, account_id, account.offline_cutoff)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)
@@ -1346,6 +1386,29 @@ mod tests {
             .map(|(id, _)| id)
             .collect();
         assert_eq!(ids, [1, 2]);
+    }
+
+    /// `srp_offline`'s repository keeps in memory what SQLite would put in a
+    /// temporary file; the server's keeps SQLite's files.
+    #[test]
+    fn the_offline_repository_writes_no_temporary_file() {
+        let temp = TempDb::new("offline-scratch");
+        let temp_store = |repository: SqliteGameRepository| -> i64 {
+            repository
+                .connection
+                .pragma_query_value(None, "temp_store", |row| row.get(0))
+                .unwrap()
+        };
+        const DEFAULT: i64 = 0;
+        const MEMORY: i64 = 2;
+        assert_eq!(
+            temp_store(SqliteGameRepository::open_offline_in(&temp.0).unwrap()),
+            MEMORY
+        );
+        assert_eq!(
+            temp_store(SqliteGameRepository::open(&temp.path()).unwrap()),
+            DEFAULT
+        );
     }
 
     /// The starter grant is a new account's only: one signed up, played

@@ -30,6 +30,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lzma2;
@@ -39,6 +40,7 @@ use survarium::v026g::match_msgs::snapshot;
 use survarium::v026g::match_msgs::static_info;
 use survarium::v026g::match_msgs::upload::{Chunk, Pushed, Reassembler};
 use survarium::v026g::match_msgs::{mask_bytes, tick_time};
+use survarium::v026g::twist::Played;
 use udp_transport::table::{Direction, Table};
 use udp_transport::wire;
 
@@ -270,7 +272,7 @@ pub fn config(name: &str) -> Option<&'static [u8]> {
 pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
     let config = config(map.map().config)
         .ok_or_else(|| format!("the game data has no mode config {}", map.map().config))?;
-    let nobody = static_info::MatchProfile {
+    let mut nobody = static_info::MatchProfile {
         team: match map.mode().sides() {
             maps::Sides::Own => maps::free_for_all_team(0),
             maps::Sides::Teams => 0,
@@ -284,6 +286,13 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         face: survarium::v026g::faces::Face::DEFAULT,
         notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
     };
+    // Even an empty Arms Race replay needs a ladder and the corresponding
+    // profile. A fixed seed keeps repeated captures of this map identical.
+    let race = super::registry::race_of(Played::plain(map), 1, arms_race::Tier::Full)
+        .map_err(|error| error.to_string())?;
+    if let Some(race) = &race {
+        arms_race::arm(&mut nobody, race);
+    }
     let options = static_info::MatchOptions {
         players: vec![nobody],
         map,
@@ -292,7 +301,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
         weapon_lab: static_info::WeaponLab::Off,
-        ladder: None,
+        ladder: race.map(|race| *race.ladder()),
         start: static_info::Start::Countdown,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())

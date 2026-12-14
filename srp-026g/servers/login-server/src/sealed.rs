@@ -84,7 +84,7 @@ impl<S: Read + Write> Sealed<S> {
         let mut hello = [0; HELLO];
         stream.read_exact(&mut hello)?;
         let mut random = [0; 32];
-        openssl::rand::rand_bytes(&mut random).map_err(io::Error::other)?;
+        getrandom::getrandom(&mut random).expect("the system's random bytes");
         let (answer, channel) = sign_in_cipher::accept(key, Random::from_generator(random), &hello)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a hello no game sends"))?;
         stream.write_all(&answer)?;
@@ -143,7 +143,7 @@ impl<S: Write> Write for Sealed<S> {
 /// closes the connection.
 pub fn ask(mut stream: TcpStream, server: ServerPublicKey, message: &[u8]) -> io::Result<Vec<u8>> {
     let mut random = [0; 32];
-    openssl::rand::rand_bytes(&mut random).map_err(io::Error::other)?;
+    getrandom::getrandom(&mut random).expect("the system's random bytes");
     let hello = sign_in_cipher::ClientHello::new(Random::from_generator(random), server);
     stream.write_all(&hello.message())?;
     let mut answer = [0; HELLO];

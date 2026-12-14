@@ -59,6 +59,53 @@ pub enum StageSite {
     DropsApply,
     /// `atmosphere.god_rays`.
     GodRays,
+    /// `atmosphere.god_rays_rays`.
+    GodRaysRays,
+    /// `atmosphere.god_rays_apply`.
+    GodRaysApply,
+    /// `atmosphere.geometry_fog`.
+    GeometryFog,
+    /// `atmosphere.geometry_fog_applied`.
+    GeometryFogApplied,
+    /// `atmosphere.tables_due`.
+    TablesDue,
+    /// `atmosphere.tables_apply`.
+    TablesApply,
+    /// `atmosphere.sky_apply`.
+    SkyApply,
+    TemporalApply,
+    Jitter,
+    HistorySource,
+    AberrationApply,
+    /// `postprocess.blend_apply`.
+    PostBlendApply,
+    /// `postprocess.blend_constants`.
+    PostBlendConstants,
+    /// `ambient.skylight_gate`.
+    SkylightGate,
+    /// The head of the ambient stage's probe loop.
+    ProbeNext,
+    /// `ambient.skylight_apply`.
+    SkylightApply,
+    /// `ambient.skylight_constants`.
+    SkylightConstants,
+    /// `atmosphere.tables_constants`.
+    TablesConstants,
+    /// `atmosphere.clouds_apply`.
+    CloudsApply,
+    /// `postprocess.copy_apply`.
+    CopyApply,
+    SsaoTechnique,
+    SsaoClear,
+    BloomGather,
+    BloomCombine,
+    FlareTarget,
+    MotionApply,
+    MotionInput,
+    MotionTarget,
+    MotionDone,
+    /// `atmosphere.clouds_constants`.
+    CloudsConstants,
     /// `composition.technique`.
     CompositionTechnique,
     /// `composition.constants`.
@@ -68,7 +115,7 @@ pub enum StageSite {
 /// The renderer context of the stage at `site`.
 fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
     // SAFETY: the context is the site's own (the handler is that site's):
-    // ESI or EBP is the stage executing, on the render thread, alive for its
+    // ESI, EBP or (at ssao.clear_full) EDI is the stage executing, on the render thread, alive for its
     // execute; +4 its renderer context, the renderer's for its life.
     unsafe {
         match site {
@@ -77,6 +124,36 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::DropScales => raw::site::rain_drop_scales::stage(ctx)?.context(),
             StageSite::DropsApply => raw::site::rain_drops_apply::stage(ctx)?.context(),
             StageSite::GodRays => raw::site::atmosphere_god_rays::frame(ctx)?.stage()?.context(),
+            StageSite::GodRaysRays => raw::site::atmosphere_god_rays_rays::stage(ctx)?.context(),
+            StageSite::GodRaysApply => raw::site::atmosphere_god_rays_apply::stage(ctx)?.context(),
+            StageSite::GeometryFog => raw::site::atmosphere_geometry_fog::stage(ctx)?.context(),
+            StageSite::GeometryFogApplied => raw::site::atmosphere_geometry_fog_applied::stage(ctx)?.context(),
+            StageSite::TablesDue => raw::site::atmosphere_tables_due::stage(ctx)?.context(),
+            StageSite::TablesApply => raw::site::atmosphere_tables_apply::stage(ctx)?.context(),
+            StageSite::SkyApply => raw::site::atmosphere_sky_apply::stage(ctx)?.context(),
+            StageSite::TemporalApply => raw::site::postprocess_temporal_apply::stage(ctx)?.context(),
+            StageSite::Jitter => raw::site::taa_jitter_offsets::renderer(ctx),
+            StageSite::HistorySource => raw::site::postprocess_history_source::stage(ctx)?.context(),
+            StageSite::AberrationApply => raw::site::postprocess_aberration_apply::stage(ctx)?.context(),
+            StageSite::PostBlendApply => raw::site::postprocess_blend_apply::stage(ctx)?.context(),
+            StageSite::PostBlendConstants => raw::site::postprocess_blend_constants::stage(ctx)?.context(),
+            StageSite::ProbeNext => raw::site::env_probes_next::stage(ctx)?.stage()?.context(),
+            StageSite::SkylightGate => raw::site::ambient_skylight_gate::stage(ctx)?.context(),
+            StageSite::SkylightApply => raw::site::ambient_skylight_apply::stage(ctx)?.context(),
+            StageSite::SkylightConstants => raw::site::ambient_skylight_constants::stage(ctx)?.context(),
+            StageSite::TablesConstants => raw::site::atmosphere_tables_constants::stage(ctx)?.context(),
+            StageSite::CloudsApply => raw::site::atmosphere_clouds_apply::stage(ctx)?.context(),
+            StageSite::SsaoTechnique => raw::site::ssao_technique::stage(ctx)?.context(),
+            StageSite::SsaoClear => raw::site::ssao_clear_full::stage(ctx)?.context(),
+            StageSite::BloomGather => raw::site::postprocess_bloom_gather::stage(ctx)?.context(),
+            StageSite::BloomCombine => raw::site::postprocess_bloom_combine::stage(ctx)?.context(),
+            StageSite::FlareTarget => raw::site::postprocess_flare_target::stage(ctx)?.context(),
+            StageSite::MotionApply => raw::site::postprocess_motion_apply::stage(ctx)?.context(),
+            StageSite::MotionInput => raw::site::postprocess_motion_input::stage(ctx)?.context(),
+            StageSite::MotionTarget => raw::site::postprocess_motion_target::stage(ctx)?.context(),
+            StageSite::MotionDone => raw::site::postprocess_motion_done::stage(ctx)?.context(),
+            StageSite::CopyApply => raw::site::postprocess_copy_apply::stage(ctx)?.context(),
+            StageSite::CloudsConstants => raw::site::atmosphere_clouds_constants::stage(ctx)?.context(),
             StageSite::CompositionTechnique => raw::site::composition_technique::stage(ctx)?.context(),
             StageSite::CompositionConstants => raw::site::composition_constants::stage(ctx)?.context(),
         }
@@ -120,6 +197,10 @@ pub fn god_rays_stage(ctx: &Context<'_>) -> Option<AtmosphereStage> {
 pub struct SceneViewId(NonZeroU32);
 
 impl SceneViewId {
+    fn of(view: raw::SceneView) -> SceneViewId {
+        SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))
+    }
+
     #[cfg(test)]
     pub fn test(id: u32) -> SceneViewId {
         SceneViewId(NonZeroU32::new(id).expect("a test id is not 0"))
@@ -143,7 +224,7 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
         1 => AtmosphereStage::Geometry,
         _ => return None,
     };
-    Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
+    Some((stage, SceneViewId::of(view)))
 }
 
 /// The material name only in the two early first-person calls. The late
@@ -209,6 +290,13 @@ pub fn skip_forward_copy(ctx: &mut Context<'_>) {
 pub enum ApplySite {
     Wet,
     Drops,
+    /// `atmosphere.tables_apply` (the scattering tables, technique 0).
+    Tables,
+    Temporal,
+    Aberration,
+    /// `postprocess.blend_apply` (the post blend of the index in EAX, technique 0).
+    PostBlend,
+    Motion,
 }
 
 /// The machine for the site's exit to its res_effect::apply call with
@@ -223,6 +311,27 @@ pub fn apply_technique(ctx: &mut Context<'_>, site: ApplySite, technique: Techni
         match site {
             ApplySite::Wet => raw::site::pre_rain_wet_apply::stage(ctx).map(|stage| stage.wet_effect().read()),
             ApplySite::Drops => raw::site::rain_drops_apply::stage(ctx).map(|stage| stage.drops_effect().read()),
+            ApplySite::Tables => raw::site::atmosphere_tables_apply::stage(ctx)
+                .and_then(|stage| stage.scattering_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Motion => raw::site::postprocess_motion_apply::stage(ctx)
+                .and_then(|stage| stage.motion_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Temporal => raw::site::postprocess_temporal_apply::stage(ctx)
+                .and_then(|stage| stage.temporal_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Aberration => raw::site::postprocess_aberration_apply::stage(ctx)
+                .and_then(|stage| stage.aberration_effect())
+                .map(|effect| effect.address()),
+            ApplySite::PostBlend => raw::site::postprocess_blend_apply::stage(ctx)
+                .and_then(|stage| match ctx.reg(Reg::Eax) {
+                    0 => stage.blend_00(),
+                    1 => stage.blend_01(),
+                    2 => stage.blend_10(),
+                    3 => stage.blend_11(),
+                    index => panic!("a post blend index past 3: {index}"),
+                })
+                .map(|effect| effect.address()),
         }
     }
     .expect("the stage executing");
@@ -264,6 +373,368 @@ pub fn set_drop_parameters(ctx: &Context<'_>, z: f32, w: f32) {
         let frame = raw::site::rain_drop_scales::frame(ctx).expect("the site's ESP");
         frame.parameters1_z().write(z);
         frame.parameters1_w().write(w);
+    }
+}
+
+/// The geometry fog of 0.11e (patch v011w_render): 0.26g's stage_atmosphere
+/// draws one pass of its scattering effect, technique 5; 0.11e drew two,
+/// a multiplicative and an additive one, which 0.26g still compiles as
+/// techniques 3 and 4 (effect_atmospheric_scattering::compile 0x1D2585,
+/// 0x1D2722; their stencil and targets as 5's, their blends dst x src and
+/// one + one). The multiplicative pass takes 5's place at
+/// `atmosphere.geometry_fog`, the additive one is drawn after it, before the
+/// god rays (`atmosphere.god_rays`, the geometry stage).
+pub const FOG_MULTIPLY: Technique = Technique::new(3);
+pub const FOG_ADD: Technique = Technique::new(4);
+
+/// 0.11e's scattering tables and sky (patch v011w_render): techniques 6
+/// and 7, the twins effect_atmospheric_scattering compiles of its 0 and 1
+/// (the same passes with 0.11e's pixel shaders; `vostok::effect_compile`).
+pub const TABLES_V011W: Technique = Technique::new(6);
+pub const SKY_V011W: Technique = Technique::new(7);
+
+/// Makes the sky stage remake its scattering tables this frame
+/// (`atmosphere.tables_due`): the scene view's targets id made unequal to
+/// the context's (ECX), as a resize makes it; the tables' pass writes the
+/// context's again once it made them (0x1A44EB).
+pub fn remake_tables(ctx: &Context<'_>) {
+    let targets = ctx.reg(Reg::Ecx);
+    // SAFETY: the site's ESI is the frame's scene view (execute loaded it
+    // from the context's +4170h at 0x1A42EB), read and written only by this
+    // stage on the render thread; the replayed cmp reads the field next.
+    unsafe {
+        let view = raw::site::atmosphere_tables_due::view(ctx).expect("the frame's scene view");
+        view.atmosphere_targets().write(!targets);
+    }
+}
+
+/// Sets the technique the sky's pass applies (`atmosphere.sky_apply`; the
+/// caller takes its `applied` exit, past the game's write of 1).
+pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: as `set_fog_technique`, at this site.
+    unsafe {
+        let effect = raw::site::atmosphere_sky_apply::stage(ctx)
+            .and_then(|stage| stage.scattering_effect())
+            .expect("the stage's scattering effect");
+        effect.technique().write(technique.0);
+    }
+}
+
+/// 0.11e's post (patch v011w_render): technique 1 of each post blend, the
+/// twin effect_complex_post_process_blend compiles of its one technique with
+/// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
+pub const POST_V011W: Technique = Technique::new(1);
+
+/// The effect vector at +E8h starts with pass 000. The renderer selected
+/// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
+pub fn aberration_only(ctx: &Context<'_>) -> bool {
+    ctx.reg(Reg::Edx) == 0x3e
+}
+
+/// 0.11e grains the tone-mapped linear image before grading. Its phase
+/// comes from the same frame counter, its strength directly from the
+/// weather. Only this frame's copy loses the later 0.26g grain pass.
+pub fn prepare_alpha_post(ctx: &Context<'_>) {
+    let quality = post_process_quality().expect("render options");
+    // SAFETY: the live postprocess frame at blend_apply owns both the
+    // phase vector passed at 0x1B2B75 and the copy tested at 0x1B337D.
+    unsafe {
+        let frame = raw::site::postprocess_blend_apply::frame(ctx).expect("postprocess frame");
+        let enabled = frame.final_c().read() != 0 && quality > 0;
+        frame.grain_scale().write(if enabled { frame.grain_intensity().read() } else { 0.0 });
+        frame.final_c().write(0);
+        // All three donor post materials enable aberration. The native
+        // quality gate at 0x1B334A still determines whether it runs.
+        frame.final_a().write(1);
+    }
+}
+
+/// Sets 0.11e's two filmic constants for the bound post blend
+/// (`postprocess.blend_constants`): the hosts 0.26g registers at its
+/// constant block and never sets.
+pub fn set_filmic(ctx: &Context<'_>, packed_0: [f32; 4], packed_1: [f32; 4]) {
+    // SAFETY: the site's EBP is the post stage executing, on the render
+    // thread; its two hosts are its constructor's (0x1AF7C0); the blend's
+    // program is bound (0x1B2A3E), so set_ps_constant writes them for it.
+    unsafe {
+        let stage = raw::site::postprocess_blend_constants::stage(ctx).expect("the post stage executing");
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.filmic_0_constant(), Some(backend), packed_0.as_ptr());
+        raw::engine_set_ps_constant(stage.filmic_1_constant(), Some(backend), packed_1.as_ptr());
+    }
+}
+
+/// 0.11e's skylight (patch v011w_render): technique 3, the twin
+/// effect_skylight compiles of render_skylight's technique 1 with
+/// `skylight_v011w` (0.11e's program, which lights shade by height, a
+/// six-face sky colour, wrap light, the sun's colour and AO; 0.26g's writes
+/// skylight_parameters0 flat).
+pub const SKYLIGHT_V011W: Technique = Technique::new(3);
+
+/// The three appended bloom techniques, in effect compiler order.
+const HIGHLIGHTS: Technique = Technique::new(3);
+const FLARE: Technique = Technique::new(4);
+const SUM_LEVELS: Technique = Technique::new(5);
+
+/// Consume the reference from get_rt in the same draw as 0x1B265C..0x1B2661.
+fn draw_post_target(context: raw::RendererContext, index: u32) {
+    let mut target = core::ptr::null_mut();
+    // SAFETY: both call sites run in execute on the render thread with the
+    // stage's live context and one of its quarter-size bloom targets.
+    unsafe {
+        raw::engine_render_target(Some(context), index, &mut target);
+        raw::engine_fill_post_target(target);
+    }
+}
+
+/// Gather directly from generic0. The converter stores 0.11e's bloom_scale
+/// as bloom_ratio. Its linear halo colour is the native gather's colour.
+pub fn gather_highlights(ctx: &mut Context<'_>) {
+    // SAFETY: EBP is the post stage and ESP its frame before the pushes
+    // at 0x1B2521. The copied environment and stage effects live for execute.
+    let context = unsafe {
+        let stage = raw::site::postprocess_bloom_gather::stage(ctx).expect("post stage");
+        let frame = raw::site::postprocess_bloom_gather::frame(ctx).expect("post frame");
+        let effect = stage.bloom_effect().expect("bloom effect");
+        let scale = [frame.bloom_ratio().read(), 1.0, 0.0, 0.0];
+        let color = [frame.bloom_red().read(), frame.bloom_green().read(), frame.bloom_blue().read(), 1.0];
+        effect.technique().write(HIGHLIGHTS.0);
+        raw::engine_apply_effect_pass(Some(effect));
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.bloom_scale(), Some(backend), scale.as_ptr());
+        raw::engine_set_ps_constant(stage.bloom_color(), Some(backend), color.as_ptr());
+        stage.context().expect("post context")
+    };
+    draw_post_target(context, 0x28);
+    // BL selects the long blur chain at 0x1B283E. All three 0.11e
+    // projects use advanced bloom, independently of the lens mask.
+    ctx.set_reg(Reg::Ebx, 1);
+}
+
+/// After the 64x level, the 4x blur scratch is free. Put the sum there,
+/// then resume the native mask binding and lens constant upload.
+pub fn combine_highlights(ctx: &mut Context<'_>) {
+    // SAFETY: the same render thread and post frame after the 64x blur
+    // has returned. The stage owns the effect and context until the draw.
+    let (context, effect, mask) = unsafe {
+        let stage = raw::site::postprocess_bloom_combine::stage(ctx).expect("post stage");
+        let frame = raw::site::postprocess_bloom_combine::frame(ctx).expect("post frame");
+        let effect = stage.bloom_effect().expect("bloom effect");
+        effect.technique().write(SUM_LEVELS.0);
+        raw::engine_apply_effect_pass(Some(effect));
+        (stage.context().expect("post context"), effect, frame.has_lens_mask().read())
+    };
+    draw_post_target(context, 0x2e);
+    ctx.set_reg(Reg::Eax, effect.address());
+    ctx.set_reg(Reg::Ecx, FLARE.0);
+    ctx.set_reg(Reg::Ebx, u32::from(mask));
+}
+
+/// One full-resolution gather after the four stock techniques.
+pub const MOTION_V011W: Technique = Technique::new(4);
+
+/// Reuse the full-resolution albedo target after the optional TAA resolve
+/// and its history copy. The motion shader reads it while writing present.
+pub fn copy_motion_input(ctx: &Context<'_>) {
+    // SAFETY: this is the render thread inside stage_postprocess::execute.
+    // The stage holds both RGBA8 targets through this draw. The same pair
+    // is copied at 0x1B2EAE for TAA. No references outlive the stage.
+    let (device, albedo, present) = unsafe {
+        let context = raw::site::postprocess_motion_input::stage(ctx)
+            .and_then(|stage| stage.context())
+            .expect("postprocess context");
+        let targets = context.targets().expect("postprocess targets");
+        let resource = |texture: Option<raw::ResTexture>| texture.and_then(|t| t.hw_resource()).expect("postprocess texture");
+        let device = raw::image::device_global().device().and_then(|d| d.context()).expect("immediate context");
+        (device, resource(targets.albedo()), resource(targets.present()))
+    };
+    // SAFETY: distinct resources of the same dimensions and format on the
+    // immediate context above. The renderer owns both for the whole frame.
+    unsafe { raw::engine_context_copy_resource(Some(device), Some(albedo), Some(present)) }
+}
+
+/// ECX, the target argument of renderer_context::get_rt at 0x1B306F.
+pub fn motion_into_present(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x34);
+}
+
+/// effect_copy_image's twin of its technique 0 (the gamma copy): 0 copy,
+/// 1 copy_image_simple, then the two again, 2 with 0.11e's program.
+pub const COPY_V011W: Technique = Technique::new(2);
+
+/// 0.11e's god rays (patch v011w_render): technique 4 of effect_god_rays, the
+/// twin of its technique 1 (the rays) with `god_rays_v011w`.
+pub const GOD_RAYS_V011W: Technique = Technique::new(4);
+
+/// Sets the technique the god-rays pass draws its rays with
+/// (`atmosphere.god_rays_rays`; the caller takes its `applied` exit).
+pub fn set_god_rays_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EBX is the atmosphere stage executing its god-rays
+    // pass, on the render thread; +54h its effect_god_rays, the
+    // constructor's; +5620h the technique apply_pass reads next.
+    unsafe {
+        let effect = raw::site::atmosphere_god_rays_rays::stage(ctx)
+            .and_then(|stage| stage.god_rays_effect())
+            .expect("the stage's god-rays effect");
+        effect.technique().write(technique.0);
+    }
+}
+
+/// Sets the technique the post stage's gamma copy applies
+/// (`postprocess.copy_apply`; the caller takes its `applied` exit).
+pub fn set_copy_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EBP is the post stage executing, on the render
+    // thread; +B4h its effect_copy_image, the constructor's; +5620h the
+    // technique apply_pass reads next.
+    unsafe {
+        let effect = raw::site::postprocess_copy_apply::stage(ctx)
+            .and_then(|stage| stage.copy_effect())
+            .expect("the post stage's copy effect");
+        effect.technique().write(technique.0);
+    }
+}
+
+/// Sets the technique the skylight's pass applies (`ambient.skylight_apply`;
+/// the caller takes its `applied` exit).
+pub fn set_skylight_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's ESI is the ambient stage (render_skylight's EAX), on
+    // the render thread; +58h its skylight effect, the constructor's; +5620h
+    // the technique apply_pass reads next.
+    unsafe {
+        let effect = raw::site::ambient_skylight_apply::stage(ctx)
+            .and_then(|stage| stage.skylight_effect())
+            .expect("the ambient stage's skylight effect");
+        effect.technique().write(technique.0);
+    }
+}
+
+/// The frame's sun: its direction (toward the ground) and intensity, as the
+/// view's environment holds them (`ambient.skylight_constants`).
+pub fn skylight_sun(ctx: &Context<'_>) -> ([f32; 3], f32) {
+    // SAFETY: the frame's scene view (see `context`) and its environment,
+    // read on the render thread that draws it; environment_sun_direction
+    // writes the three floats it is given.
+    unsafe {
+        let view = context(ctx, StageSite::SkylightConstants)
+            .and_then(|context| context.scene_view())
+            .expect("the frame's scene view");
+        let environment = view.environment();
+        let mut direction = [0.0f32; 3];
+        raw::engine_sun_direction(Some(environment), direction.as_mut_ptr());
+        (direction, environment.sun_intensity().read())
+    }
+}
+
+/// Uploads 0.11e's skylight constants for the bound skylight program
+/// (`ambient.skylight_constants`): skylight_parameters0..7 as 0.11e's
+/// stage_ambient_lighting::execute packs them, 6 to the vertex shader too,
+/// and s_eye_ray_corner the context's; and its fill without the default
+/// depth-stencil, as 0.11e draws it (reset_depth_stencil_target): bound, its
+/// stencil test (NOT_EQUAL 0) fails on every pixel of 0.26g's frame.
+pub fn set_skylight(ctx: &Context<'_>, parameters: &[[f32; 4]; 8]) {
+    // SAFETY: the site's ESI is the ambient stage; its hosts are its
+    // constructor's; the skylight's program is bound (0x182469), so
+    // set_ps_constant writes them for it; the context's eye rays are the
+    // frame's.
+    unsafe {
+        let stage = raw::site::ambient_skylight_constants::stage(ctx).expect("the ambient stage executing");
+        let context = stage.context().expect("the stage's renderer context");
+        let backend = backend();
+        let hosts = [
+            stage.skylight_constant_0(),
+            stage.skylight_constant_1(),
+            stage.skylight_constant_2(),
+            stage.skylight_constant_3(),
+            stage.skylight_constant_4(),
+            stage.skylight_constant_5(),
+            stage.skylight_constant_6(),
+            stage.skylight_constant_7(),
+        ];
+        for (host, values) in hosts.into_iter().zip(parameters) {
+            raw::engine_set_ps_constant(host, Some(backend), values.as_ptr());
+        }
+        raw::engine_set_vs_constant(Some(backend), stage.skylight_constant_6(), parameters[6].as_ptr());
+        let eye_ray = [context.eye_ray_x().read(), context.eye_ray_y().read(), context.eye_ray_z().read(), 0.0];
+        raw::engine_set_ps_constant(stage.eye_ray_constant(), Some(backend), eye_ray.as_ptr());
+        let fill = raw::site::ambient_skylight_constants::frame(ctx).expect("the site's ESP");
+        fill.default_depth().write(0);
+    }
+}
+
+/// The render target the geometry fog draws into (renderer_context::get_rt
+/// 0x11C1D0 with 37h, as execute takes it at 0x1A5123).
+const FOG_TARGET: u32 = 0x37;
+
+/// `atmosphere.geometry_fog`: the stage's effect applies `technique`
+/// instead of 5 (the site's `applied` exit skips execute's own write).
+pub fn set_fog_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EBP is the stage executing (its execute's frame
+    // pointer), on the render thread; +50h its scattering effect, which the
+    // constructor made; +5620h the technique apply_pass reads next.
+    unsafe {
+        let effect = raw::site::atmosphere_geometry_fog::stage(ctx)
+            .and_then(|stage| stage.scattering_effect())
+            .expect("the stage's scattering effect");
+        effect.technique().write(technique.0);
+    }
+}
+
+/// The constant 0.11e's fog passes read as inscatter_parameters: .x the
+/// weather's inscatter distance (both passes read .x alone).
+fn inscatter(distance: f32) -> [f32; 4] {
+    [distance, 1.0, 0.0, 0.0]
+}
+
+fn backend() -> raw::Backend {
+    // SAFETY: the render backend's global, set once at the render system's
+    // start, before any stage executes.
+    unsafe { raw::image::backend_global().backend() }.expect("the render backend")
+}
+
+/// `atmosphere.geometry_fog_applied`: the multiplicative pass's program is
+/// bound; its inscatter_parameters.
+pub fn set_multiply_constants(ctx: &Context<'_>, distance: f32) {
+    let value = inscatter(distance);
+    // SAFETY: the site's stage (above); its inscatter host the constructor
+    // made; set_ps_constant writes the bound pixel shader's constant and
+    // reads `value` during the call only.
+    unsafe {
+        let stage = raw::site::atmosphere_geometry_fog_applied::stage(ctx).expect("the stage executing");
+        raw::engine_set_ps_constant(stage.inscatter_constant(), Some(backend()), value.as_ptr());
+    }
+}
+
+/// At the god rays' entry in the geometry stage, after the multiplicative
+/// pass: the additive pass, as execute draws a fog pass (0x1A50FA..0x1A512E:
+/// apply_pass, the pass's constants, target 37h, fill_surfaces), with
+/// 0.11e stage_atmosphere::execute starts each invocation with (0, 1, 0).
+/// Only atmosphere_on_sky changes it to the sun direction. The geometry
+/// invocation keeps the zenith for both passes (0.11e fog-add draw c5).
+pub fn draw_fog_add(ctx: &Context<'_>, distance: f32) {
+    // SAFETY: the site's ESP is the god-rays pass's entry, its argument the
+    // stage executing (execute pushes it at 0x1A5133, alive for the call);
+    // the stage's effect, hosts and context are its constructor's; every
+    // engine call runs on this, the render thread, as execute's own do, and
+    // the target fill_surfaces takes is the reference get_rt made (it
+    // releases it, as execute's).
+    unsafe {
+        let stage = raw::site::atmosphere_god_rays::frame(ctx)
+            .and_then(|frame| frame.stage())
+            .expect("the stage the god rays draw for");
+        let effect = stage.scattering_effect().expect("the stage's scattering effect");
+        let context = stage.context().expect("the stage's renderer context");
+        effect.technique().write(FOG_ADD.0);
+        raw::engine_apply_effect_pass(Some(effect));
+        let to_sun = [0.0f32, 1.0, 0.0, 1.0];
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.to_sun_constant(), Some(backend), to_sun.as_ptr());
+        let scattering = inscatter(distance);
+        raw::engine_set_ps_constant(stage.inscatter_constant(), Some(backend), scattering.as_ptr());
+        let eye_ray = [context.eye_ray_x().read(), context.eye_ray_y().read(), context.eye_ray_z().read(), 0.0];
+        raw::engine_set_ps_constant(stage.eye_ray_constant(), Some(backend), eye_ray.as_ptr());
+        let mut target: *mut core::ffi::c_void = core::ptr::null_mut();
+        raw::engine_render_target(Some(context), FOG_TARGET, &mut target);
+        raw::engine_fill_atmosphere(Some(stage), target, core::ptr::null_mut(), 1);
     }
 }
 
@@ -338,6 +809,74 @@ impl RenderSceneId {
         RenderSceneId(NonZeroU32::new(address).expect("a test id is not 0"))
     }
 }
+
+/// 0.11e's clouds (patch v011w_render): technique 3 or 4, the twins each
+/// effect_atmosphere_clouds compiles of its technique 0 (alpha blended) and 1
+/// (modulating) with 0.11e's programs (`atmosphere_clouds_alpha_blend_v011w`,
+/// `atmosphere_clouds_modulate_v011w`). Its third technique lights clouds.
+const CLOUDS_TWINS: u32 = 3;
+
+/// `atmosphere.clouds_apply`: the cloud effect 0.26g picks (the stage's
+/// +40h + 4*(EDI + 2*EDX)) in EAX and the technique it picks by the
+/// environment's blend mode (1 for 0, modulate; 0 else, alpha blend) as its
+/// twin in ECX (the caller takes the `apply` exit, past 0.26g's own).
+pub fn set_clouds_technique(ctx: &mut Context<'_>) {
+    let index = ctx.reg(Reg::Edi) + 2 * ctx.reg(Reg::Edx);
+    // SAFETY: the site's EBP is the stage executing and EBX the frame's scene
+    // view's environment (its +118h, 0x1A4267), read on the render thread
+    // that draws it; the effects are the constructor's.
+    let (effect, mode) = unsafe {
+        let stage = raw::site::atmosphere_clouds_apply::stage(ctx).expect("the atmosphere stage executing");
+        let effect = match index {
+            0 => stage.cloud_effect_0(),
+            1 => stage.cloud_effect_1(),
+            2 => stage.cloud_effect_2(),
+            3 => stage.cloud_effect_3(),
+            index => panic!("a cloud effect index past 3: {index}"),
+        };
+        let mode = raw::site::atmosphere_clouds_apply::environment(ctx).expect("the frame's environment").clouds_blend_mode().read();
+        (effect.expect("the stage's cloud effect").address(), mode)
+    };
+    ctx.set_reg(Reg::Eax, effect);
+    ctx.set_reg(Reg::Ecx, CLOUDS_TWINS + u32::from(mode == 0));
+}
+
+/// `atmosphere.clouds_constants`: 0.11e's sky_clouds_parameters0 (the
+/// clouds' linear colour, the u tiling) and 1 (the horizon fade's power and
+/// band) for the bound cloud program, over 0.26g's.
+pub fn set_clouds(ctx: &Context<'_>, parameters_0: [f32; 4], parameters_1: [f32; 4]) {
+    // SAFETY: the site's EBP is the stage executing, on the render thread;
+    // its hosts are its constructor's (0x1A3D30, 0x1A3D7E); the cloud program
+    // is bound (0x1A4E98), so set_ps_constant writes them for it.
+    unsafe {
+        let stage = raw::site::atmosphere_clouds_constants::stage(ctx).expect("the atmosphere stage executing");
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.clouds_constant_0(), Some(backend), parameters_0.as_ptr());
+        raw::engine_set_ps_constant(stage.clouds_constant_1(), Some(backend), parameters_1.as_ptr());
+    }
+}
+
+/// `atmosphere.tables_constants`: 0.11e's atmosphere_parameters for the
+/// bound tables program, the environment's four scattering multipliers
+/// (rayleighSun, mieSun, rayleighPi, miePi), over 0.26g's (which sends the
+/// sun's intensity in the first's place).
+pub fn set_scattering_multipliers(ctx: &Context<'_>) {
+    // SAFETY: the site's EBP is the stage executing and EBX the frame's scene
+    // view's environment (its +118h, 0x1A4267), on the render thread; the
+    // host is the constructor's; the tables program is bound (0x1A4422).
+    unsafe {
+        let stage = raw::site::atmosphere_tables_constants::stage(ctx).expect("the atmosphere stage executing");
+        let environment = raw::site::atmosphere_tables_constants::environment(ctx).expect("the frame's environment");
+        let values = [
+            environment.rayleigh_sun().read(),
+            environment.mie_sun().read(),
+            environment.rayleigh_pi().read(),
+            environment.mie_pi().read(),
+        ];
+        raw::engine_set_ps_constant(stage.scattering_constant(), Some(backend()), values.as_ptr());
+    }
+}
+
 
 /// The four constants 0.44a5's composition programs read that 0.26g's
 /// stage_composition registers no host for (patch 178): 0.44a5's own
@@ -439,7 +978,8 @@ pub fn set_bake_coordinates(ctx: &Context<'_>) {
     // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
     // value is the 16 bytes a host's binding reads.
     unsafe {
-        let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
+        let surface = site::surface(ctx).expect("render_models' surface");
+        let backend = site::backend(ctx).expect("render_models' backend");
         let mut channels: [f32; 4] =
             core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
         // A baked channel always takes precedence over the pose sheet.
@@ -456,6 +996,26 @@ pub fn register_composition_lighting(ctx: &Context<'_>) {
     let [a, b, c, d] = COMPOSITION_HOST_NAMES.map(register_host);
     if let (Some(a), Some(b), Some(c), Some(d)) = (a, b, c, d) {
         COMPOSITION_HOSTS.with(ctx.thread(), |slot| *slot = Some(CompositionHosts([a, b, c, d])));
+    }
+}
+
+/// 0.11e uses sun RGB cubed for transmitted light, while direct light
+/// uses RGB raised to 2.2. Give the shader the unscaled linear RGB and
+/// intensity separately so a black sun needs no special handling.
+pub fn set_alpha_translucency(ctx: &Context<'_>) {
+    let host = COMPOSITION_HOSTS.with(ctx.thread(), |slot| slot.as_ref().expect("composition hosts").0[0]);
+    // SAFETY: EBP is the live stage at composition.constants. The frame
+    // owns its scene view and the inline environment until the draw ends.
+    let sun = unsafe {
+        let view = context(ctx, StageSite::CompositionConstants).and_then(|c| c.scene_view()).expect("scene view");
+        let env = view.environment();
+        [env.sun_red().read(), env.sun_green().read(), env.sun_blue().read(), env.sun_intensity().read()]
+    };
+    // SAFETY: EDI is the renderer backend after apply_pass. The same
+    // render thread registered this float4 host in the stage constructor.
+    unsafe {
+        let backend = raw::site::composition_constants::backend(ctx).expect("composition backend");
+        raw::engine_set_ps_constant(Some(host), Some(backend), sun.as_ptr());
     }
 }
 
@@ -621,6 +1181,37 @@ pub enum MotionSource {
     CameraAndObjects,
 }
 
+/// A scene view's frame: the view and its counter (+1DE08h, which
+/// renderer::render advances at 0x13D2E4 before the stages run).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ViewFrame {
+    view: SceneViewId,
+    number: u32,
+}
+
+/// The stage's renderer context, its scene view and the frame it draws.
+///
+/// # Safety
+/// `stage` is the stage_postprocess executing on this thread, whose context
+/// and scene view stay alive through its execute.
+unsafe fn view_frame(stage: raw::StagePostprocess) -> (raw::RendererContext, raw::SceneView, ViewFrame) {
+    // SAFETY: as the caller says.
+    unsafe {
+        let context = stage.context().expect("the post-process stage's renderer context");
+        let view = context.scene_view().expect("the renderer context's scene view");
+        (context, view, ViewFrame { view: SceneViewId::of(view), number: view.render_frame().read() })
+    }
+}
+
+/// `motion_vectors.accumulate`: the frame whose objects' motion
+/// accumulate_motion_vectors draws, as stage_postprocess::execute decided
+/// (0x1B2334..0x1B236F).
+pub fn object_motion_frame(ctx: &Context<'_>) -> ViewFrame {
+    // SAFETY: EBP is still the caller's, stage_postprocess::execute's stage
+    // (push ebp / call at 0x1B236E), on the render thread.
+    unsafe { view_frame(raw::site::motion_vectors_accumulate::stage(ctx).expect("accumulate_motion_vectors' stage")).2 }
+}
+
 #[derive(Clone, Copy)]
 pub struct TaaFrame {
     pub scene: RenderSceneId,
@@ -635,40 +1226,42 @@ pub struct TaaFrame {
 }
 
 /// Read what identifies the frame at the resolve, before the history copy.
-pub fn taa_frame(ctx: &Context<'_>) -> Option<TaaFrame> {
+/// The objects' motion is in it when the stage drew it for this very frame
+/// (`objects`, the last [`object_motion_frame`]).
+pub fn taa_frame(ctx: &Context<'_>, objects: Option<ViewFrame>) -> TaaFrame {
     use super::world::floats;
 
     // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
     // scene view and target table through the draw and CopyResource below
-    // (0x1B2EFC..0x1B2F85). Only copy identities out of their owning handles.
-    let (context, scene, view, resource) = unsafe {
-        let context = raw::site::postprocess_taa_frame_index::stage(ctx)?.context()?;
-        (context, context.scene()?, context.scene_view()?, context.targets()?.taa_history()?.hw_resource()?)
+    // (0x1B2EFC..0x1B2F85), CopyResource the history's texture as it is.
+    // Only copy identities out of their owning handles.
+    let (context, view, frame, scene, resource) = unsafe {
+        let stage = raw::site::postprocess_taa_frame_index::stage(ctx).expect("the post-process stage");
+        let (context, view, frame) = view_frame(stage);
+        let resource = context.targets().expect("the renderer context's targets")
+            .taa_history().expect("the TAA's history target")
+            .hw_resource().expect("the TAA history's texture");
+        (context, view, frame, context.scene().expect("the renderer context's scene"), resource)
     };
     // SAFETY: the render thread has set the eye, view and projection (3,
-    // 16 and 16 floats) and advanced the scene view's counter for this draw.
-    let (eye, matrix, projection, number): (_, [f32; 16], [f32; 16], _) = unsafe {
-        (floats(context.eye()), floats(context.view()), floats(context.projection()), view.render_frame().read())
-    };
+    // 16 and 16 floats) for this draw.
+    let (eye, matrix, projection): (_, [f32; 16], [f32; 16]) =
+        unsafe { (floats(context.eye()), floats(context.view()), floats(context.projection())) };
     // SAFETY: the engine owns these options for the renderer's lifetime.
-    // The test for drawing object motion is the stage's at 0x1B2353..0x1B236F.
-    let (resolution, motion) = unsafe {
-        let options = raw::image::render_options_global().options()?;
-        let motion = if options.motion_vectors_in_taa().read() != 0 && options.post_process_quality().read() != 0 {
-            MotionSource::CameraAndObjects
-        } else {
-            MotionSource::Camera
-        };
-        ([options.resolution_x().read(), options.resolution_y().read()], motion)
+    let resolution = unsafe {
+        let options = raw::image::render_options_global().options().expect("the render options");
+        [options.resolution_x().read(), options.resolution_y().read()]
     };
-    Some(TaaFrame {
+    TaaFrame {
         scene: RenderSceneId::of(scene),
-        view: SceneViewId(NonZeroU32::new(view.address())?),
-        texture: HistoryTexture(NonZeroU32::new(resource.address())?),
-        resolution, number, eye, motion,
+        view: SceneViewId::of(view),
+        texture: HistoryTexture(NonZeroU32::new(resource.address()).expect("a handle is never 0")),
+        resolution, eye,
+        number: frame.number,
+        motion: if objects == Some(frame) { MotionSource::CameraAndObjects } else { MotionSource::Camera },
         focal: [projection[0], projection[5]],
         forward: [matrix[2], matrix[6], matrix[10]],
-    })
+    }
 }
 
 /// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:

@@ -20,7 +20,7 @@ fn gear(world: &mut World, index: usize) -> Vec<(String, usize)> {
 }
 
 /// `count` accounts that never signed in since the start (as srp.db gives
-/// them: offline), the most matches with a favourite weapon first: `Ranked0`
+/// them: offline), the most kills with a favourite weapon first: `Ranked0`
 /// above all.
 fn ranked_accounts(world: &World, count: u32) -> Vec<String> {
     (0..count)
@@ -28,7 +28,7 @@ fn ranked_accounts(world: &World, count: u32) -> Vec<String> {
             let name = format!("Ranked{i}");
             world.accounts.sign_up(900_000 + i, &name);
             for _ in i..count {
-                world.accounts.favourite_played(900_000 + i, session::v026g::quests::now(), 155);
+                world.accounts.favourite_killed(900_000 + i, session::v026g::quests::now(), 155, 1);
             }
             name
         })
@@ -86,7 +86,7 @@ fn a_row_is_the_player_the_page_showed_with_its_kits_now() {
         let account = world.accounts.get(900_002).unwrap();
         account.locked().kits.pop();
         for _ in 0..10 {
-            world.accounts.favourite_played(900_002, session::v026g::quests::now(), 155);
+            world.accounts.favourite_killed(900_002, session::v026g::quests::now(), 155, 1);
         }
     }
     let kits = world.accounts.get(900_002).unwrap().locked().kits.len();
@@ -145,7 +145,7 @@ fn only_the_last_pages_are_kept() {
     }
     // Ranked1 goes to the top: place 1 is Ranked1 now.
     for _ in 0..400 {
-        world.accounts.favourite_played(900_001, session::v026g::quests::now(), 155);
+        world.accounts.favourite_killed(900_001, session::v026g::quests::now(), 155, 1);
     }
     let kits = world.accounts.get(900_001).unwrap().locked().kits.len();
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));

@@ -8,15 +8,32 @@
  * is Rattle's (0xA06124, RTTI locator 0xA4C044) with the active's slots of
  * its own, as Spring's (0xA05F44) has them: the duration from the config,
  * taken off at each tick, ended at 0, serialized in state 4, its seconds on
- * the hud.
+ * the hud. Every Rattle has this vtable (no object keeps 0xA06124), so it is
+ * the Rattle's identity: the Rust patches ask for it (rattle_vtable_address)
+ * to tell an artefact's kind (vostok::artefact::kind).
  *
- * Its effect is on sound, presentation only: every game computes from the
- * carrier's artefacts (lockstep state) how loud the sounds he makes are, and
- * marks the sound's proxy (rattle_026g.asm): the point proxy others hear,
- * and the hud proxy his own game plays in first person, with the same quiet.
+ * Its effect is on sound, presentation only. Carried, its carrier's steps
+ * are heard less far: each copy's data/passive/srp_quiet_steps_modifier,
+ * kept here (passive_quiet), is added to his kit's quiet steps by exe patch
+ * 259 (quiet_steps.rs). Active, every game computes from the carrier's
+ * artefacts (lockstep state) how loud the sounds he makes are, and marks the
+ * sound's proxy (rattle_026g.asm): the point proxy others hear, and the hud
+ * proxy his own game plays in first person, with the same quiet.
  * The marks are the quiet q, u16 at proxy+3Ah (the second of the proxy's ext
  * parameters, which the constructors 0x5A6B0 and 0x5A840 zero and no code
  * reads): gain 1 - q/65535.
+ *
+ * A Rattle wears as every combat artefact does (artefacts.md, "Wear from
+ * activation"; patch 109 counts its uses at artefact_base::action): what a
+ * worn copy takes off a sound is its factor's share times the copy's share
+ * of full power, which patch 109 answers (artefact_skills_on_rattle_power).
+ *
+ * The Coil (artefact_coil, data type 13; docs/notes/coil.md) is the same
+ * object with a vtable of its own and the same slots (coil_vtable): its
+ * active's time from the config, taken off at each tick, ended at 0,
+ * serialized in state 4, its seconds on the hud. What its press does (the
+ * artefacts it disables) is patch 109's (vostok::coil); the cook makes one for
+ * type 13 through patch 59's Rust (coil_construct).
  *
  * Every address is a VA of the original exe (image base 0x10000; never
  * rebased). The game's functions are called through the engine-function
@@ -62,7 +79,7 @@ typedef int i32;
 #define RATTLE_SIZE 0x360          /* 0x25E7C9 */
 
 enum {
-    ST_PASSIVE = 3, ST_ACTIVE = 4,
+    ST_ACTIVE = 4,
     QUIET_MAX = 0xFFFF,
 };
 
@@ -81,15 +98,26 @@ static const struct {
 struct rattle {
     u8 base[0x340];                /* artefact_base */
     u8 drawable[0x20];             /* +340h the wrapper's: Rattle's draw reads the artefact by these offsets */
-    u32 duration_ms;               /* +360h data/active/duration x 1000 (10 s) */
+    u32 duration_ms;               /* +360h data/active/duration x 1000 */
     u32 left_ms;                   /* +364h the active's time left (Spring's m_time_left_to_deactivate) */
-    float passive_steps;           /* +368h data/passive/steps_sound_volume_3rd_person (0.7) */
-    float active_steps;            /* +36Ch data/active/steps_sound_volume_3rd_person (0) */
-    float active_shots;            /* +370h data/active/shots_sound_volume_3rd_person (0.5) */
+    union {
+        struct {                   /* a Rattle's (rt_vtable) */
+            float passive_quiet;   /* +368h data/passive/srp_quiet_steps_modifier (patch 259 reads it) */
+            float active_steps;    /* +36Ch data/active/steps_sound_volume_3rd_person */
+            float active_shots;    /* +370h data/active/shots_sound_volume_3rd_person */
+        };
+        struct {                   /* a Coil's (coil_vtable) */
+            float reach;           /* +368h data/active/radius: metres its press disables within */
+            float passive_reach;   /* +36Ch data/passive/radius: metres its Interference weakens within */
+            float interference;    /* +370h data/passive/interference: the share of power a copy at full power takes */
+        };
+    };
     u32 pad;
 };
 _Static_assert(__builtin_offsetof(struct rattle, duration_ms) == RATTLE_SIZE, "after Rattle's object");
 _Static_assert(sizeof(struct rattle) == 0x378, "rattle");
+_Static_assert(__builtin_offsetof(struct rattle, reach) == 0x368 && __builtin_offsetof(struct rattle, passive_reach) == 0x36C
+               && __builtin_offsetof(struct rattle, interference) == 0x370, "fields_026g.tsv's skhid::rattle Coil fields");
 
 /* the steps' quiet while on_player_sound_event or on_landing runs (the
  * point proxy's hook in 0x657C0 reads it; rattle_026g.asm) */
@@ -118,19 +146,10 @@ static const cfg *child(const cfg *table, const char *key) {
     return (const cfg *)engine_cfg_child((const struct engine_cfg *)table, key);
 }
 
-static int has(const cfg *table, const char *key) {
-    return (u8)engine_cfg_has((const struct engine_cfg *)table, key);
-}
-
 /* A number as the loaders read one: a float, or an int converted (0x309B9D). */
 static float number(const cfg *value) {
     union { u32 bits; float value; } as = {value->data};
     return value->type == CFG_FLOAT ? as.value : (float)(i32)value->data;
-}
-
-/* `key` of `table`, `otherwise` where the table or the key is not there. */
-static float number_or(const cfg *table, const char *key, float otherwise) {
-    return table && has(table, key) ? number(child(table, key)) : otherwise;
 }
 
 static u32 vt(const void *object, u32 offset) { return AT(*(const u8 *const *)object, offset, u32); }
@@ -204,42 +223,64 @@ THISCALL void rt_deserialize(struct rattle *r, struct buffer_reader *reader, u32
 }
 
 /* artefact<artefact_rattle_core>'s (0xA06124, its RTTI locator 0xA4C044
- * before it) with the Rattle's slots. */
-__attribute__((used)) const u32 rt_vtable[1 + 36] = {
-    0xA4C044,
-    0x260860, 0xF1900, 0xF1F00, 0xF1F40, 0xFDA90, 0xFDA90, 0xFDA90, 0x1AF330, 0x2FFC40, 0x2FFC80, 0x243590,
-    0x313300, 0x313470, 0x313490, 0x313470, 0x1AF330, 0x2FFCE0, 0x2FFD50,
-    (u32)rt_ui_info,                               /* +48h (0x313880) */
-    0x300040, 0x300040, 0x246380, 0x246380, 0x300040, 0x300040, 0x300040,
-    (u32)rt_serialize,                             /* +68h (0x313670) */
-    (u32)rt_deserialize,                           /* +6Ch (0x313760) */
-    0x25FB30, 0x313200,
-    (u32)rt_tick_impl,                             /* +78h (0x15A4B0 `ret 8`) */
-    0x1AF330,                                      /* +7Ch passive on: nothing to link */
-    (u32)rt_enable_active,                         /* +80h (0x75AF0 `ret 4`) */
-    0x1AF330,                                      /* +84h passive off */
-    (u32)rt_disable_active,                        /* +88h (0x1AF330 `ret`) */
-    (u32)rt_active_effect_ended,                   /* +8Ch (0x372420 `mov al,1 / ret`) */
-};
-_Static_assert(sizeof rt_vtable == 37 * 4, "36 slots");
+ * before it) with the Rattle's slots: the Rattle's and the Coil's. */
+#define RATTLE_SLOTS \
+    0x260860, 0xF1900, 0xF1F00, 0xF1F40, 0xFDA90, 0xFDA90, 0xFDA90, 0x1AF330, 0x2FFC40, 0x2FFC80, 0x243590, \
+    0x313300, 0x313470, 0x313490, 0x313470, 0x1AF330, 0x2FFCE0, 0x2FFD50, \
+    (u32)rt_ui_info,                               /* +48h (0x313880) */ \
+    0x300040, 0x300040, 0x246380, 0x246380, 0x300040, 0x300040, 0x300040, \
+    (u32)rt_serialize,                             /* +68h (0x313670) */ \
+    (u32)rt_deserialize,                           /* +6Ch (0x313760) */ \
+    0x25FB30, 0x313200, \
+    (u32)rt_tick_impl,                             /* +78h (0x15A4B0 `ret 8`) */ \
+    0x1AF330,                                      /* +7Ch passive on: nothing to link */ \
+    (u32)rt_enable_active,                         /* +80h (0x75AF0 `ret 4`) */ \
+    0x1AF330,                                      /* +84h passive off */ \
+    (u32)rt_disable_active,                        /* +88h (0x1AF330 `ret`) */ \
+    (u32)rt_active_effect_ended                    /* +8Ch (0x372420 `mov al,1 / ret`) */
+__attribute__((used)) const u32 rt_vtable[1 + 36] = {0xA4C044, RATTLE_SLOTS};
+__attribute__((used)) const u32 coil_vtable[1 + 36] = {0xA4C044, RATTLE_SLOTS};
+_Static_assert(sizeof rt_vtable == 37 * 4 && sizeof coil_vtable == 37 * 4, "36 slots");
+
+/* The vtable every Rattle has (rt_construct writes it): the Rattle's identity
+ * (engine_026g.tsv's arena row, for vostok::artefact::kind). */
+unsigned int rattle_vtable_address(void) { return (u32)(rt_vtable + 1); }
+
+/* The vtable every Coil has (coil_construct writes it): the Coil's identity. */
+unsigned int coil_vtable_address(void) { return (u32)(coil_vtable + 1); }
 
 /* ---- the cook ---------------------------------------------------------- */
 
-/* After Rattle's constructor (0x25E72C, the cook's case for type 8): the
- * vtable and the config's numbers. 0.26g's artefacts keep the duration in
- * data/active (0.20e's Rattle in data). */
+/* After Rattle's constructor (0x25E72C, the cook's case for type 8, which
+ * only calls it with memory: 0x25E716): the vtable and the config's numbers,
+ * every one in the Rattle's config (pack rattle). 0.26g's artefacts keep the
+ * duration in data/active (0.20e's Rattle in data). */
 STDCALL struct rattle *rt_construct(struct rattle *r, const cfg *root) {
-    if (!r) return 0;
     memset((u8 *)r + RATTLE_SIZE, 0, sizeof *r - RATTLE_SIZE);
     AT(r, 0, const u32 *) = rt_vtable + 1;
-    const cfg *data = has(root, "data") ? child(root, "data") : 0;
-    const cfg *passive = data && has(data, "passive") ? child(data, "passive") : 0;
-    const cfg *active = data && has(data, "active") ? child(data, "active") : 0;
-    float duration = number_or(active, "duration", 0);
-    r->duration_ms = duration > 0 ? (u32)(duration * 1000.0f + 0.5f) : 0;
-    r->passive_steps = number_or(passive, "steps_sound_volume_3rd_person", 1);
-    r->active_steps = number_or(active, "steps_sound_volume_3rd_person", 1);
-    r->active_shots = number_or(active, "shots_sound_volume_3rd_person", 1);
+    const cfg *data = child(root, "data");
+    const cfg *passive = child(data, "passive"), *active = child(data, "active");
+    r->duration_ms = (u32)(number(child(active, "duration")) * 1000.0f + 0.5f);
+    r->passive_quiet = number(child(passive, "srp_quiet_steps_modifier"));
+    r->active_steps = number(child(active, "steps_sound_volume_3rd_person"));
+    r->active_shots = number(child(active, "shots_sound_volume_3rd_person"));
+    return r;
+}
+
+/* The cook's construct for type 13 (patch 59's Rust, vostok::coil): Rattle's
+ * constructor, then the Coil's vtable and numbers, every one in its config
+ * (pack coil): the active's duration and its reach, data/active/radius; its
+ * Interference's reach and share, data/passive/radius and interference. */
+void *coil_construct(void *effect, const struct engine_cfg *root, void *memory, void *scene) {
+    struct rattle *r = engine_rattle_construct(effect, root, memory, scene);
+    memset((u8 *)r + RATTLE_SIZE, 0, sizeof *r - RATTLE_SIZE);
+    AT(r, 0, const u32 *) = coil_vtable + 1;
+    const cfg *data = child((const cfg *)root, "data");
+    const cfg *passive = child(data, "passive"), *active = child(data, "active");
+    r->duration_ms = (u32)(number(child(active, "duration")) * 1000.0f + 0.5f);
+    r->reach = number(child(active, "radius"));
+    r->passive_reach = number(child(passive, "radius"));
+    r->interference = number(child(passive, "interference"));
     return r;
 }
 
@@ -247,23 +288,32 @@ STDCALL struct rattle *rt_construct(struct rattle *r, const cfg *root) {
 
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
+/* Patch 109's entry (artefact_skills.toml, `artefact.rattle_power`; cdecl,
+ * every register kept): the share of full power a carried Rattle in its
+ * passive or active has by its wear, 1 a fresh one. */
+void artefact_skills_on_rattle_power(const struct rattle *r, float *power);
+
+/* A factor as a copy at `power` gives it: what a fresh one takes off, times
+ * the power (as a worn Onyx's protect, OnyxProtection::at_power). */
+static float worn(float factor, float power) {
+    factor = clamp01(factor);
+    return power == 1.0f ? factor : 1.0f - (1.0f - factor) * power;
+}
+
 /* The gains of what `player` makes, for others and himself alike: his steps
- * and movement noise (each Rattle he owns, x its passive's factor or,
- * active, its active's), his shots (x each active Rattle's). */
+ * and movement noise, his shots, each x every active Rattle's factor as the
+ * copy's wear leaves it (a carried one's steps are patch 259's: how far). */
 static void gains(const u8 *player, float *steps, float *shots) {
     *steps = 1, *shots = 1;
     u8 *inventory = player ? AT(player, P_INVENTORY, u8 *) : 0;
     if (!inventory) return;
     for (u32 slot = FIRST_ARTEFACT_SLOT; slot <= LAST_ARTEFACT_SLOT; ++slot) {
         const struct rattle *r = AT(inventory, INV_SLOTS + 4 * slot, const struct rattle *);
-        if (!r || AT(r, 0, const u32 *) != rt_vtable + 1) continue;
-        u32 state = AT(r, A_STATE, u32);
-        if (state == ST_PASSIVE) {
-            *steps *= clamp01(r->passive_steps);
-        } else if (state == ST_ACTIVE) {
-            *steps *= clamp01(r->active_steps);
-            *shots *= clamp01(r->active_shots);
-        }
+        if (!r || AT(r, 0, const u32 *) != rt_vtable + 1 || AT(r, A_STATE, u32) != ST_ACTIVE) continue;
+        float power;
+        artefact_skills_on_rattle_power(r, &power);
+        *steps *= worn(r->active_steps, power);
+        *shots *= worn(r->active_shots, power);
     }
 }
 

@@ -202,6 +202,18 @@ package {
      slots.setActivity(1,5,21,8,9223); break;
     case 355:
      if(slots.slots_list.getRendererAt(0).count.text != "<1%") failures.push("low artifact power");
+     var resting:Object = item(1,true,true); resting.timer = 0; slots.fillSlot(resting);
+     slots.setActivity(1,7,0,0); break;
+    // Patch 109: phase 7, an artefact a Coil disables, shows its grey icon for as long as the hook
+    // says so; its colored icon and power again after.
+    case 356:
+     var disabled:Object = slots.slots_list.getRendererAt(0);
+     if(disabled.content != disabled.data.grayIcon || disabled.data.grayIcon == null) failures.push("a disabled artifact not grey");
+     slots.setActivity(1,5,21,8,9223); break;
+    case 357:
+     var again:Object = slots.slots_list.getRendererAt(0);
+     if(again.content != again.data.icon) failures.push("not the colored icon after its disabling");
+     if(again.count.text != "<1%") failures.push("artifact power after its disabling");
      slots.setActivity(1,0,0,0); slots.fillSlot(item(2,true)); break;
     case 360:
      if(slots.slots_list.getRendererAt(0).count.text != "x2") failures.push("stale artifact power");

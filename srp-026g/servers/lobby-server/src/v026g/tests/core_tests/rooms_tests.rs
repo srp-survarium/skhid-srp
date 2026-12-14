@@ -3,7 +3,7 @@
 //! again after the match; Play into a room; a PIN, a max level and a kick;
 //! a late joiner; and no room for an older game.
 
-use session::v026g::rooms::{PUBLIC_CARDS, Stage};
+use session::v026g::rooms::{LONE_COUNTDOWN, PUBLIC_CARDS, Stage};
 use survarium::v026g::maps::MapId;
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
@@ -28,6 +28,7 @@ mod standing_bots;
 const KEY: usize = 2;
 const LEVEL: usize = 3;
 const PHASE: usize = 7;
+const SECS: usize = 8;
 const OWNER: usize = 9;
 const MEMBERS: usize = 11;
 const SERIAL: usize = 12;
@@ -169,8 +170,8 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
 
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert_eq!(list[0], "S1;L;1;0");
-    // No vote yet: no map (the start would draw one).
-    assert_eq!(list[1], format!("{key};0;0;6;1;0;0;0;0;Alice"));
+    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free.
+    assert_eq!(list[1], format!("{key};0;0;6;1;0;0;0;0;Alice;0;11"));
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
     assert_eq!(header(&joined)[MEMBERS], "2");
     assert_eq!(header(&joined)[OWNER], "0", "Bob does not own it");
@@ -671,7 +672,7 @@ fn a_pin_closes_a_room_and_a_kick_keeps_its_member_out() {
     let key = create(&mut world, alice, spec(8), Some(1234));
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert!(
-        list[1].ends_with(";1;Alice"),
+        list[1].contains(";1;Alice;"),
         "listed with its PIN: {list:?}"
     );
     assert_eq!(
@@ -1103,6 +1104,8 @@ const NEXT_MATCH: Duration = Duration::from_secs(42);
 /// From two players to the match in a room Play made: the vote's 15 s, its
 /// wait of 30 s, and a little.
 const QUICK_START: Duration = Duration::from_secs(47);
+/// From a lone party's bot vote to its match: [`LONE_COUNTDOWN`] and a little.
+const LONE_START: Duration = Duration::from_secs(7);
 
 /// The movie's Play (no search): the key of the room it put the player in.
 fn play_into_room(world: &mut World, index: usize) -> String {

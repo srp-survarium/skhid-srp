@@ -281,6 +281,7 @@ impl Sim {
                 .as_ref()
                 .filter(|(from, _)| since(*from))
                 .map(|(_, weapons)| weapons.clone()),
+            deaths: None,
         }
         .encode();
         // Modes 2 and 3: each team's points are batteries in its container

@@ -157,6 +157,9 @@ pub enum Event {
     Tick { time: GameTime },
     /// No throw state holds it now.
     LetGo,
+    /// A round's start, in a mode played in rounds: the step that respawns
+    /// everyone, before its spawns. Its cloud ends then, as at its time's end.
+    RoundStart,
 }
 
 /// When an exploded sponge leaves its slot.
@@ -192,6 +195,16 @@ impl Step {
     const fn same(state: State) -> Step {
         Step { state, effect: Effect::None }
     }
+
+    /// Its cloud over: spent until a throw state still holding it lets it
+    /// go, else an artefact again.
+    const fn cloud_off(cloud: Cloud) -> Step {
+        let state = match cloud.hold {
+            Hold::Free => State::Held,
+            Hold::ThrowState => State::Spent,
+        };
+        Step { state, effect: Effect::CloudOff }
+    }
 }
 
 /// The one transition: (state, event) to the new state and its effect.
@@ -202,11 +215,13 @@ pub fn transition(rules: &Rules, state: State, event: Event) -> Step {
             let armed = Armed { thrower, contact, hold: Hold::ThrowState };
             Step { state: State::InHand(armed), effect: Effect::Arm }
         }
-        (State::Held, Event::Launch { .. } | Event::Contact | Event::Tick { .. } | Event::LetGo) => Step::same(state),
+        (State::Held, Event::Launch { .. } | Event::Contact | Event::Tick { .. } | Event::LetGo | Event::RoundStart) => {
+            Step::same(state)
+        }
 
         (State::InHand(armed), Event::Launch { physics }) => Step::same(State::InAir(Air { armed, physics })),
         (State::InHand(_), Event::LetGo) => Step::same(State::Held),
-        (State::InHand(_), Event::Tick { .. }) => Step::same(state),
+        (State::InHand(_), Event::Tick { .. } | Event::RoundStart) => Step::same(state),
         // armed once; in the hand its body is in no physics world
         (State::InHand(_), Event::Pull { .. } | Event::Contact) => Step::same(state),
 
@@ -231,21 +246,19 @@ pub fn transition(rules: &Rules, state: State, event: Event) -> Step {
         (State::InAir(air), Event::LetGo) => {
             Step::same(State::InAir(Air { armed: Armed { hold: Hold::Free, ..air.armed }, ..air }))
         }
-        (State::InAir(_), Event::Pull { .. } | Event::Launch { .. }) => Step::same(state),
+        (State::InAir(_), Event::Pull { .. } | Event::Launch { .. } | Event::RoundStart) => Step::same(state),
 
-        // duration_ms after the explosion the cloud ends: spent until a throw
-        // state still holding it lets it go, else an artefact again
+        // the cloud ends at the first tick duration_ms or more after the
+        // explosion (a step a precise input cut ends off the 50 ms grid, and
+        // so can the burst), or at a round's start
         (State::Cloud(cloud), Event::Tick { time }) => {
-            if time == cloud.exploded_at.after(rules.duration_ms) {
-                let state = match cloud.hold {
-                    Hold::Free => State::Held,
-                    Hold::ThrowState => State::Spent,
-                };
-                Step { state, effect: Effect::CloudOff }
+            if time.since(cloud.exploded_at) >= rules.duration_ms {
+                Step::cloud_off(cloud)
             } else {
                 Step::same(state)
             }
         }
+        (State::Cloud(cloud), Event::RoundStart) => Step::cloud_off(cloud),
         (State::Cloud(cloud), Event::LetGo) => match cloud.hold {
             Hold::Free => Step::same(state),
             Hold::ThrowState => Step { state: State::Cloud(Cloud { hold: Hold::Free, ..cloud }), effect: Effect::Consume },
@@ -253,9 +266,10 @@ pub fn transition(rules: &Rules, state: State, event: Event) -> Step {
         (State::Cloud(_), Event::Pull { .. } | Event::Launch { .. } | Event::Contact) => Step::same(state),
 
         (State::Spent, Event::LetGo) => Step { state: State::Held, effect: Effect::Consume },
-        (State::Spent, Event::Pull { .. } | Event::Launch { .. } | Event::Contact | Event::Tick { .. }) => {
-            Step::same(state)
-        }
+        (
+            State::Spent,
+            Event::Pull { .. } | Event::Launch { .. } | Event::Contact | Event::Tick { .. } | Event::RoundStart,
+        ) => Step::same(state),
     }
 }
 
@@ -330,5 +344,50 @@ mod tests {
         let consumed = transition(&RULES, held.state, Event::LetGo);
         assert_eq!(consumed.effect, Effect::Consume);
         assert_eq!(consumed.state.hold(), Hold::Free);
+    }
+
+    #[test]
+    fn a_cloud_that_burst_off_the_grid_ends_at_the_first_tick_past_its_time() {
+        // a precise input cuts a 50 ms step in two: the burst can fall at its time
+        let air = transition(&RULES, pulled(), Event::Launch { physics: physics() }).state;
+        let seen = transition(&RULES, air, Event::Contact).state;
+        let mut state = transition(&RULES, seen, Event::Tick { time: GameTime(103_037) }).state;
+        for time in (103_050..118_050).step_by(50) {
+            let step = transition(&RULES, state, Event::Tick { time: GameTime(time) });
+            assert_eq!(step.effect, Effect::None, "{time}");
+            state = step.state;
+        }
+        let off = transition(&RULES, state, Event::Tick { time: GameTime(118_050) });
+        assert_eq!(off, Step { state: State::Spent, effect: Effect::CloudOff });
+    }
+
+    #[test]
+    fn a_round_start_ends_the_cloud_and_the_next_one_lasts_its_time() {
+        let air = transition(&RULES, pulled(), Event::Launch { physics: physics() }).state;
+        let seen = transition(&RULES, air, Event::Contact).state;
+        let free = transition(&RULES, seen, Event::LetGo).state;
+        let cloud = transition(&RULES, free, Event::Tick { time: GameTime(103_000) }).state;
+        let held = transition(&RULES, seen, Event::Tick { time: GameTime(103_000) }).state;
+        // 5 s into its 15 s: as at its time's end
+        assert_eq!(transition(&RULES, cloud, Event::RoundStart), Step { state: State::Held, effect: Effect::CloudOff });
+        assert_eq!(transition(&RULES, held, Event::RoundStart), Step { state: State::Spent, effect: Effect::CloudOff });
+        for state in [State::Held, pulled(), air, State::Spent] {
+            assert_eq!(transition(&RULES, state, Event::RoundStart), Step::same(state));
+        }
+
+        // thrown in the new round: its own 15 s
+        let pulled = transition(&RULES, State::Held, Event::Pull { thrower: Thrower::Nobody }).state;
+        let air = transition(&RULES, pulled, Event::Launch { physics: physics() }).state;
+        let seen = transition(&RULES, transition(&RULES, air, Event::Contact).state, Event::LetGo).state;
+        let burst = transition(&RULES, seen, Event::Tick { time: GameTime(110_000) });
+        assert_eq!(burst.effect, Effect::Explode(Consumed::Now));
+        let mut state = burst.state;
+        for time in (110_050..125_000).step_by(50) {
+            let step = transition(&RULES, state, Event::Tick { time: GameTime(time) });
+            assert_eq!(step.effect, Effect::None, "{time}");
+            state = step.state;
+        }
+        let off = transition(&RULES, state, Event::Tick { time: GameTime(125_000) });
+        assert_eq!(off, Step { state: State::Held, effect: Effect::CloudOff });
     }
 }

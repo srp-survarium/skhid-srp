@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Zeit zum Sammeln der Artefakte
 st_artefact_activated_message	Artefakt ist aktiviert
 st_artefact_booster_description	Die zweite Version des Gerätes, das von Enthusiasten für die Extraktion der Artefakte erfunden wurde. Dank  dem eingebauten Löscher der  anomalen Aktivität des Artefaktes lässt sie, den Prozess der Extraktion beschleunigen.
 st_artefact_booster_name	Artefakten-Master
+st_artefact_coil_description	Getragen: Die Artefakte anderer Spieler im Umkreis von {data/passive/radius} m verlieren je Spule {data/passive/interference %}% ihrer Stärke. Aktiviert: schaltet alle Artefakte im Umkreis von {data/active/radius} m, auch deine, für {data/active/duration} s ab: keine passiven Effekte, keine Aktivierung.
+st_artefact_coil_name	Spule
 st_artefact_hunt_draw	Unentschieden. Die Zeit ist um
 st_artefact_hunt_enemy_delivered	Das gegnerische Team hat das Artefakt abgeliefert
 st_artefact_hunt_lost_collected	Niederlage. Alle Artefakte gesammelt
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Sieg! Die Zeit ist um
 st_artefact_hunt_won_wiped	Sieg! Das gegnerische Team ist raus
 st_artefact_hunt_you_picked	Du hast das Artefakt aufgehoben
 st_artefact_no_free_slots	Es gibt kein Platz für Artefakten!
-st_artefact_rattle_description	Verringert die Lautstärke der Schritte um 50 %. Macht Schritte und Schüsse für 10 s lautlos.
+st_artefact_rattle_description	Deine Schritte sind {data/passive/srp_quiet_steps_modifier %} % weniger weit zu hören. Macht Schritte und Schüsse für 10 s lautlos.
 st_artefact_rattle_name	Klapper
 st_artefact_search_failed	Artefakt ist nicht gefunden
 st_artefact_search_success	Sie haben das Artefakt erreicht!
-st_artefact_sponge_description	Hält den Toxinspiegel beim Tragen auf dem Höchstwert. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_artefact_sponge_description	Stellt beim Tragen langsam den Toxinspiegel wieder her. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
 st_artefact_sponge_name	Schwamm
 st_artefact_take_teammate	Artefakt nehmen ({USE})
 st_ash12_description	Description is not ready!!!
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Sind Sie sicher, dass Sie die Mannschaft 
 st_clan_window_label	Klan Registrierung
 st_clear	Clear
 st_close	Schließen
+st_coil_activation_hint	Spule aktiviert! Alle Artefakte im Umkreis von {data/active/radius} m, auch deine, sind abgeschaltet.
+st_coil_disabled_message	Deine Artefakte sind für %s s abgeschaltet.
+st_coil_pickup_hint	Artefakt Spule. Die Artefakte anderer Spieler im Umkreis von {data/passive/radius} m verlieren für jede deiner Spulen {data/passive/interference %}% ihrer Stärke.
 st_collect_statistics_option	Die Gebühr der Statistik zu erlauben
 st_colt_m1911_description	Amerikanische Pistole, Munition: .45 ACP. Sieben Jahrzehnte lang die Dienstpistole der US-Armee.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	RS Vostok (v0.21)
 st_level_11_name	Mamaew kurgan (v0.21)
 st_level_12_name	Chemiebetrieb (v0.11)
-st_level_13_name	RS Vostok (v0.11)
+st_level_13_name	RS Vostok (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Schule (v0.21)
 st_level_26_name	Tarakanowski Fort (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Chemiebetrieb (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	RS Vostok (v0.11)
 st_lifebone_activation_hint	Lebensknochen ist aktiviert! Alle kritische Verlätzungen sind geheilt! Gesundheit wiederhergestellt!
 st_lifebone_pickup_hint	Artefakt Lebknochen. Erhöht die Regeneration.
 st_lightning_quality_option	Beleuchtung Qualität
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Sind Sie sicher, dass dieser Spieler statt ihnen
 st_ranking	Rating
 st_ranking_diff	Unterschied
 st_rattle_activation_hint	Macht Schritte und Schüsse für 10 s lautlos.
-st_rattle_pickup_hint	Verringert die Lautstärke der Schritte um 50 %.
+st_rattle_pickup_hint	Deine Schritte sind {data/passive/srp_quiet_steps_modifier %} % weniger weit zu hören.
 st_rdgm_descr	Rauchhandgranate. Legt einen dichten Sichtschutz, der Bewegungen verbirgt.
 st_rdgm_name	Rauchgranate RDG-M
 st_reach_level	<green>Stufe </green> erreicht
@@ -3879,7 +3885,7 @@ st_special_offer	Sonderangebot
 st_speed_booster_description	Energie Getränke mit höche Koffein -  und Taurinhaltiges Getränk.  Erfrischt!
 st_speed_booster_name	Tornado
 st_sponge_activation_hint	Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
-st_sponge_pickup_hint	Hält den Toxinspiegel beim Tragen auf dem Höchstwert.
+st_sponge_pickup_hint	Stellt beim Tragen langsam den Toxinspiegel wieder her.
 st_spot_action	Feind markieren
 st_spring_activation_hint	Feder aktiviert! Bewegung, Zielen und Ausdauerregeneration sind schneller. Kugeltreffer bremsen dich weniger.
 st_spring_pickup_hint	Artefakt Feder. Erhöht die Geschwindigkeit der Fortbewegung und des Zielens um {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Das Aktivieren eines Lebknochens stellt die ganz
 st_srp_artefact_533_name	Lebknochen II
 st_srp_artefact_534_description	Nach dem Tod wandern die Artefakte deiner Ausrüstung in die Ausrüstung, mit der du wieder erscheinst, so viele ihre Behälter fassen.
 st_srp_artefact_534_name	Kurier
+st_srp_artefact_535_description	Deine Spulen schwächen nur die Artefakte deiner Gegner, nicht die deiner Teamkameraden.
+st_srp_artefact_535_name	Spule II
 st_srp_artefact_541_description	Die passiven Wirkungen deiner Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 9 m.
 st_srp_artefact_541_name	Resonanz
 st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. "Sie leuchten, du strahlst"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Das Spiel übernimmt den ganzen Bildschirm.\n+ Oft gleich
 st_srp_graphics_preset_hint	Ändert mehrere Grafikeinstellungen auf einmal.\n+ Höhere Stufen verbessern Licht und Schattendetails.\n- Die Bildrate kann sinken. Nur Minimal senkt die Sichtdetails.\nAuflösung, Renderskalierung und Kantenglättung bleiben gleich.
 st_srp_grenade_throw_time	Granatenwurfzeit
 st_srp_grip_slot	Griff
-st_srp_handling_021_option	Animationen aus 0.21
 st_srp_hide_quests_option	Aufgaben ausblenden
 st_srp_hide_scores_option	Spielerpunkte ausblenden
 st_srp_hit_markers_all	Alle Trefferanzeigen
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz
 st_srp_no_muzzle_flash	Kein Mündungsfeuer
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Spielbar sind nur Bot-Matches und private Räume.
 st_srp_optics	Optik
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Beleuchtung von Rauch und Funken.\n+ Auf höheren Stufen beleuchten mehr Lichtquellen den Rauch.\n- Dichter Rauch belastet die Grafikkarte stärker.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Nachladen
 st_srp_weapon_reload_empty	Nachladen (leer)
 st_srp_weapon_reload_tactical	Taktisches Nachladen
 st_srp_weapon_shift_hint	Shift: Details · Alt: im Match
+st_srp_weapon_shot_clear	Schuss deutlich hörbar bis
 st_srp_weapon_slot_closed	%1$s: keine zweite Waffe
 st_srp_weapon_spread_growth	Zunahme der Streuung
 st_srp_weapon_spread_max	Maximale Zusatzstreuung

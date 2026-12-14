@@ -446,7 +446,7 @@ pub(crate) struct Body {
     pub(crate) zone_prev_off: bool,
     /// Its feet height at each tick of the last second, by the tick mod 20 (how far it came down into a zone).
     pub(crate) zone_ys: [f32; 20],
-    /// Its bot's motives at its last tick (`Bot::bench_why`).
+    /// Its bot's motives at its last tick (`Probe::why`).
     pub(crate) why_now: u16,
     /// Its drugs, and the pools the fields above lack ([`standin_heal`]).
     pub(crate) heal: standin_heal::Heal,
@@ -3455,7 +3455,7 @@ impl Game {
             stats: self.stats.clone(),
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
-            next_battery: self.timed.as_ref().and_then(|timed| timed.due(self.batteries.len())),
+            battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             batteries: self
                 .batteries
                 .iter()

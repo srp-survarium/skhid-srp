@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Tempo de coleta
 st_artefact_activated_message	Artefato ativado
 st_artefact_booster_description	A segunda versão do dispositivo inventado por artesões para recuperar artefatos. O supressor de atividade paranormal integrado no artefato permite acelerar o processo de extração.
 st_artefact_booster_name	Artefato-Mestre
+st_artefact_coil_description	Carregada, faz os artefatos de outros jogadores em um raio de {data/passive/radius} m perderem {data/passive/interference %}% do poder para cada Bobina. Ativada, desativa todos os artefatos em um raio de {data/active/radius} m, inclusive os seus, por {data/active/duration} s: sem efeitos passivos e sem ativação.
+st_artefact_coil_name	Bobina
 st_artefact_hunt_draw	Empate. O tempo acabou
 st_artefact_hunt_enemy_delivered	O time inimigo entregou o artefato
 st_artefact_hunt_lost_collected	Derrota. Todos os artefatos foram coletados
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Vitória! O tempo acabou
 st_artefact_hunt_won_wiped	Vitória! O time inimigo foi eliminado
 st_artefact_hunt_you_picked	Você pegou o artefato
 st_artefact_no_free_slots	Sem espaço para pegar o artefato!
-st_artefact_rattle_description	Reduz o som dos passos em 50%. Silencia os passos e os disparos por 10 s.
+st_artefact_rattle_description	Seus passos são ouvidos de uma distância {data/passive/srp_quiet_steps_modifier %}% menor. Silencia os passos e os disparos por 10 s.
 st_artefact_rattle_name	Chocalho
 st_artefact_search_failed	Artefato não encontrado
 st_artefact_search_success	Você está com o artefato!
-st_artefact_sponge_description	Mantém o nível de toxinas no máximo. Estoura no impacto e libera uma nuvem tóxica por 15 s.
+st_artefact_sponge_description	Restaura lentamente o nível de toxinas. Estoura no impacto e libera uma nuvem tóxica por 15 s.
 st_artefact_sponge_name	Esponja
 st_artefact_take_teammate	Pegar artefato ({USE})
 st_ash12_description	Descrição ainda não disponível.
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Tem certeza de que quer sair do time?
 st_clan_window_label	Registro de Clã
 st_clear	Limpar
 st_close	Fechar
+st_coil_activation_hint	Bobina ativada! Todos os artefatos em um raio de {data/active/radius} m, inclusive os seus, estão desativados.
+st_coil_disabled_message	Seus artefatos estão desativados por %s s.
+st_coil_pickup_hint	Artefato Bobina. Os artefatos de outros jogadores em um raio de {data/passive/radius} m de você perdem {data/passive/interference %}% do poder para cada Bobina que você carrega.
 st_collect_statistics_option	Ativar coleta de estatísticas
 st_colt_m1911_description	Pistola americana, munição: .45 ACP. Pistola padrão do Exército dos EUA por sete décadas.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	Londres (v0.32)
 st_level_10_name	Estação de Radar Vostok (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
 st_level_12_name	Planta Química (v0.11)
-st_level_13_name	Estação de Radar Vostok (v0.11)
+st_level_13_name	Estação de Radar Vostok (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Escola (v0.21)
 st_level_26_name	Forte Tarakanovsky (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
+st_level_33_name	Estação de Radar Vostok (v0.11)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
 st_lifebone_pickup_hint	Artefato Espora. Aumenta a regeneração de vida. 
 st_lightning_quality_option	Qualidade da iluminação
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Tem certeza que quer que o jogador se torne o co
 st_ranking	Rank
 st_ranking_diff	Diferença
 st_rattle_activation_hint	Silencia os passos e os disparos por 10 s.
-st_rattle_pickup_hint	Reduz o som dos passos em 50%.
+st_rattle_pickup_hint	Seus passos são ouvidos de uma distância {data/passive/srp_quiet_steps_modifier %}% menor.
 st_rdgm_descr	Granada de fumaça de mão. Cria uma cortina densa que esconde a movimentação.
 st_rdgm_name	Granada de fumaça RDG-M
 st_reach_level	alcançou o <green>Nível</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Oferta especial
 st_speed_booster_description	Bebida energética com cafeína e taurina. Revigora e estimula o sistema nervoso central.
 st_speed_booster_name	Energético Tornado
 st_sponge_activation_hint	Estoura no impacto e libera uma nuvem tóxica por 15 s.
-st_sponge_pickup_hint	Mantém o nível de toxinas no máximo.
+st_sponge_pickup_hint	Restaura lentamente o nível de toxinas.
 st_spot_action	Marcar inimigos
 st_spring_activation_hint	Mola ativada! Você se move, mira e recupera energia mais rápido. Os tiros reduzem menos sua velocidade.
 st_spring_pickup_hint	Artefato Fonte. Aumenta a velocidade de movimento e de mira em {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Ativar uma Espora restaura toda a energia.
 st_srp_artefact_533_name	Espora II
 st_srp_artefact_534_description	Após morrer, os artefatos do seu kit passam para o kit em que você renascer, até onde couberem nos recipientes livres dele.
 st_srp_artefact_534_name	Mensageiro
+st_srp_artefact_535_description	Suas Bobinas enfraquecem só os artefatos dos inimigos, não os dos aliados.
+st_srp_artefact_535_name	Bobina II
 st_srp_artefact_541_description	Os efeitos passivos dos seus artefatos também funcionam em aliados vivos a até 9 m.
 st_srp_artefact_541_name	Ressonância
 st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e 
 st_srp_graphics_preset_hint	Altera várias opções gráficas de uma vez.\n+ Níveis mais altos melhoram a iluminação e os detalhes das sombras.\n- O FPS pode cair. Só o mínimo reduz os detalhes à distância.\nResolução, escala de renderização e suavização de bordas são mantidas.
 st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
-st_srp_handling_021_option	Animações da versão 0.21
 st_srp_hide_quests_option	Ocultar missões
 st_srp_hide_scores_option	Ocultar pontuações
 st_srp_hit_markers_all	Todos os indicadores
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
 st_srp_no_muzzle_flash	Sem clarão
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Só dá para jogar partidas contra bots e salas privadas.
 st_srp_optics	Óptica
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Iluminação de fumaça e faíscas.\n+ Em níveis mais altos, mais fontes de luz iluminam a fumaça.\n- Fumaça densa exige mais da placa de vídeo.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Recarga
 st_srp_weapon_reload_empty	Recarga (vazia)
 st_srp_weapon_reload_tactical	Recarga tática
 st_srp_weapon_shift_hint	Shift: detalhes · Alt: na partida
+st_srp_weapon_shot_clear	Tiro ouvido claramente até
 st_srp_weapon_slot_closed	%1$s: sem segunda arma
 st_srp_weapon_spread_growth	Taxa de aumento da dispersão
 st_srp_weapon_spread_max	Dispersão extra máxima

@@ -37,8 +37,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   (`skill-loadouts.md`), so a change shows after the server's next save of the account.
 - A player's (and a clan's) "In matches" panel has Kills/min and Experience/min after K/D (the
   owner, 2026-11-26: "important stuff: kills/minute and experience/minute"). A minute there is
-  the player's own time in its counted public matches (`played_ms`, the sum of its stays in each:
-  from coming in to leaving or the end), not the matches' length and not the time between them;
+  the player's own time in its counted public matches and in the matches against bots its totals
+  count (below) (`played_ms`, the sum of its stays in each: from coming in to leaving or the end),
+  not the matches' length and not the time between them;
   a clan's is its members' time added up. Kills/min is the totals' kills by it (two decimals,
   as the Weapons list's, whose minute is a weapon's time in the hands). Experience/min is the
   experience those matches paid for the play (`experience` below: no daily bonus) by the time of
@@ -67,11 +68,15 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   - Maps: one table, its columns fixed (what opens moves none), a row a map, the maps in the order
     of the rooms' create window (the owner, 2026-11-26: "sorted in the same order they are sorted
     in room creation"; `maps::in_room_order` over the lobby's pool and experimental maps, the one
-    rule the lobby's room list uses), the maps it does not list after it by build and level. A map the game data no
-    longer has (taken out of the game: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at
-    revision 76) is on neither board by map, nor in the Maps board's total (the owner, 2026-12-05:
-    "i'd rather it didn't display them at all"; `plays::Atlas::on_maps`); a mode's matches, share
-    and trend on the Modes board are still all of its matches. A map is its level (`match_making_params.map_id`, as the
+    rule the lobby's room list uses), the maps it does not list after it by build and level. The boards
+    show what the server offers (`MapMode::is_playable`). A map it does not offer (taken out of the
+    game data: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at revision 76; or retired, its
+    config kept and its project gone: the 0.69 maps at revision 96) is on neither board by map, nor
+    in the Maps board's total (the owner, 2026-12-05: "i'd rather it didn't display them at all";
+    2026-12-13, of the retired ones: "sure"; `plays::Atlas::on_maps`); a mode's matches, share and
+    trend on the Modes board are still all of its matches. A mode it offers no map of (one srp no
+    longer knows too) has no row on either board, and its matches are in neither's total nor in the
+    shares (`plays::Atlas::of_modes`). A map is its level (`match_making_params.map_id`, as the
     create window has it): every ported version its own map, "Rudnya (v0.69)" apart from Rudnya
     (the owner: "those are separate maps with separate balancing"; the rooms' vote still takes a
     map's versions as one, `maps::Place`). A map's row is its team matches, the free-for-alls
@@ -118,9 +123,26 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   page (the owner, 2026-12-07: a speedrun leaderboard of the matches played with bots): its runs
   of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
+- Bots are not in the players' stats (the owner, 2026-12-14: "bots should almost not exist in
+  stats"): every number of a player, clan, top list or board is of counted public matches, and a
+  match against bots is never public nor a public one with a bot counted. Not of them: a card's
+  `level` and `experience` (the account's own) and the Speedruns page (the bot runs).
+- But people playing each other in a match with bots are represented (the owner, 2026-12-14): of
+  a public match against the server's bots, the totals count what its humans did to each other
+  alone, a human's kills of humans (with their headshots, melee and grenade kills) and deaths at a
+  human's hand, with its time in the match (`g26_match_humans`, below; who killed whom is the
+  games' own record, `kd-balance.md`, "What a match counts"), and the match itself for a human who
+  fought one there (a "mixed match", `mixed_matches`; the owner, 2026-12-14: those matches did not
+  count "even though people there play against people too"). Never its wins, losses, score,
+  assists or experience, which its bots shaped (none is kept of humans alone), nor any of its bots'
+  kills and deaths. So the Matches, K/D, HS %, Kills/min, the matches and kills top lists, the days
+  and the day's leaders (kills, hours) have them; the win rate and the average score are of the
+  counted public matches, and their boards need 5 of them, the K/D's and HS %'s 5 matches of
+  either. A match against bots of before this, and a room with a PIN's, count nothing.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). There is no visible rating since 2026-12-08 (below, "The rating").
-- Only players with at least one public match are ever named: most in-game names are still the
+- Only players with at least one public match, or a match against bots that their totals count,
+  are ever named: most in-game names are still the
   login (`v026g/names.rs`), so an account that never played one is answered as no account (`404`
   for its card by id or name, left out of its clan's members), and counting ids lists no logins.
 - Banned accounts are left out of the top lists and the best scores.
@@ -176,8 +198,13 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   kills), `lost` for everyone else of a match that had a winner (one who left lost whatever its
   team did), `neither` for a draw or a match without a known winner. Totals keep wins and losses;
   the rest of the matches were neither.
-- `g26_player_totals`, `g26_clan_totals`: the counted public matches added up, at record time. A public
-  match counts once for a clan if at least one member played in it (its clan at the time): a win
+- `g26_match_humans`: of a match against bots, one row a player who killed a human in it or died
+  at a human's hand: those kills (headshots, melee and grenade kills of them) and deaths alone
+  (`level_stats::AgainstHumans`). Matches of before it have none.
+- `g26_player_totals`, `g26_clan_totals`: the counted public matches added up, at record time, and
+  the rows of `g26_match_humans` with their lines' `played_ms`, each a mixed match (`mixed_matches`,
+  no win or score). A match counts once for a clan if at least one member played in it, a mixed
+  one if one fought a human in it (its clan at the time): a win
   if members won it and none lost it, a loss if members lost it and none won it (members on both
   sides: neither). Score,
   kills, deaths and the counters are its members' rows added up, so a clan's `score_avg` is its
@@ -243,22 +270,22 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 ## Favourite weapon (the lobby's Players page)
 
 The owner, 2026-12-08: "rethink the rating; remove it", and in its place on the Players page "just
-number of games with most favourite weapon, sorted by this".
+number of games with most favourite weapon, sorted by this". Then, 2026-12-14: "let's change from
+top weapon in matches in leaderboards to highest weapon kills".
 
-- A player's weapon of a match is the one it held longest in it, alive (`g26_match_weapons.held_ms`,
-  exe patch 165); more kills, then the lower id, break a tie (`favourite::match_weapon`). The time
-  in the hands, not the kills: every match has one, many have no kill. A match with no weapon
-  counted (no trusted snapshot, a game of before patch 165) has none.
-- Only counted public matches count, as for the site's favourites and totals.
-- The favourite is the weapon of the most of those matches that ended in the last 30 days; a tie
-  is the weapon of the latest of them. Its number is those matches. A player with none has no
-  favourite: an empty cell, and the end of the list.
+- The favourite is the weapon a player killed the most with in its matches that ended in the last
+  30 days (`g26_match_weapons.kills`, exe patch 165), its kills of the weapons of every match added
+  up; a tie is the weapon of the latest of them. Its number is those kills. A player with no kill
+  there has no favourite: an empty cell, and the end of the list.
+- Only counted public matches count, as for the site's favourites. No bot is in one, so every kill
+  counted is of a human. A match with bots is not: its weapons' kills are of bots and humans
+  together, and nothing keeps by weapon which were of humans.
 - Kept by srp in memory (`favourite::FavouriteWeapons`, in `GameAccounts`): read from the history
   once at its start (`MatchHistory::held_since`: one query over the window's counted matches), and
   added to as each match is settled (`Results::settle`, before the history is written). A
   player's favourite is worked out when its matches change, and again only when one of them has
   left the window at a read; a request reads what is kept.
-- The Players page (`GameAccounts::ranking`): every account but the test bots, the most matches
+- The Players page (`GameAccounts::ranking`): every account but the test bots, the most kills
   first, those with none last, ties by account id; a row's place is its place in that order. Its
   wire is `lobby.md` §2.16; the movie shows the weapon's icon and the number (`PlayerRanking.as`).
 - The launcher's page lists its first ten with a favourite: name, clan, level, the weapon's name
@@ -400,13 +427,16 @@ Common objects:
 
 - A player: `{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}}` (`clan` is `null` without
   one; the current clan, registered ones only).
-- Totals: `{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,
+- Totals: `{"matches":120,"mixed_matches":8,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,
   "score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,"batteries":40,"captures":5.5,
   "artefacts":25,"shots":52000,"hits":15600,"accuracy":0.3,"kd":1.29,"win_rate":0.533,
   "score_avg":254.2,"played_s":93600,"kills_per_minute":0.58,"experience":180000,
-  "experience_per_minute":115.4}`. `kd` = kills / deaths (deaths 0 counts as 1), two decimals; `win_rate`
-  0..1, three decimals; `score_avg` one decimal; `accuracy` = hits / shots (0 with no shot), 0..1,
-  three decimals. `matches` - `wins` - `losses` were draws or had no known winner. `played_s`:
+  "experience_per_minute":115.4}`. `matches`: every match, `mixed_matches` of them against bots
+  (mixed: their fights among humans alone, no win, loss or score). `kd` = kills / deaths (deaths 0
+  counts as 1), two decimals; `win_rate` 0..1, three decimals, and `score_avg`, one decimal, of the
+  counted public matches (`matches` - `mixed_matches`), `null` without one; `accuracy` = hits /
+  shots (0 with no shot), 0..1, three decimals. The counted public matches less `wins` and
+  `losses` were draws or had no known winner. `played_s`:
   seconds in those matches, the players' own (each line's stays). `kills_per_minute`: kills by
   them, two decimals. `experience`: what those matches paid for the play (a line's
   `experience`), of the lines that have it; `experience_per_minute`: that by those lines' time
@@ -546,7 +576,8 @@ unknown one.
 
 ### `GET /api/history/player/days?id=<id>&days=<n>`
 
-A player's counted public matches added up by day (UTC), oldest first, days without a match left out.
+A player's counted public and mixed matches added up by day (UTC), oldest first, days without a match
+left out.
 `days` is 1..90 (default 30).
 
 ```json
@@ -612,9 +643,10 @@ The top players by their totals. `by`: `matches`, `wins`, `win_rate`, `kills`, `
 the default) or `asc`, here and in `clans`; `limit` 1..50 (default 50); `after`: how many
 players of the list come before the page (0..10000, default 0), and `more` says whether one
 follows it (the page's "More players", the owner, 2026-11-20). The
-ratios `score_avg`, `win_rate`, `kd`, `headshot_rate` and `wall_kill_rate` list only the players
-with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20). Players with
-a counted public match only. `accuracy` lists only the players with at least 1000 shots in their counted public
+ratios `score_avg`, `win_rate` and `wall_kill_rate` list only the players with at least 5 counted
+public matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20), `kd` and
+`headshot_rate` those with 5 counted or mixed. Players with a counted public or mixed match only;
+`matches` sorts by every match. `accuracy` lists only the players with at least 1000 shots in their counted public
 matches (`ACCURACY_MIN_SHOTS`; a few lucky shots do not top it), best first; ties by account.
 A player's `wall_kill_rate` divides through-wall kills by all kills counted in the weapon records.
 It is null when those records contain no kills and sorts last in either direction.
@@ -641,10 +673,11 @@ accounts left out.
 
 ### `GET /api/history/today?limit=<n>`
 
-The day's leaders: the players' counted public matches that ended since midnight (UTC, `since`)
-added up, the `limit` (1..50, default 5) with the most of each (ties: the older account; nobody
-with none), banned
-accounts left out. A day's lines are read (its matches by their end, each one's players).
+The day's leaders: the players' counted public and mixed matches that ended since midnight (UTC,
+`since`) added up as their totals add them (a mixed match its kills of humans and its time), the
+`limit` (1..50, default 5) with the most of each (ties: the older account; nobody with none),
+banned accounts left out. A day's lines are read (its matches by their end, each one's players and
+fights).
 
 ```json
 {"since":1793491200,
@@ -654,8 +687,8 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 
 ### `GET /api/history/totals`
 
-Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together.
+Everything counted, added up: the players with a counted public or mixed match, those matches, and
+those players' totals together.
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
@@ -666,7 +699,8 @@ players' totals together.
 
 Registered clans by their totals. `by`: `matches` (default), `level` (by experience), `members`
 (accepted), `wins`, `kills`, or the ratios `win_rate`, `kd`, `score_avg`, `headshot_rate`, which
-list only the clans with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`, as the players');
+list only the clans with at least 5 matches, counted public ones for `win_rate` and `score_avg`
+(`SCORE_AVG_MIN_MATCHES`, as the players');
 ties by clan id; `limit` 1..50 (default 50).
 
 ```json
@@ -689,9 +723,9 @@ on it, every free-for-all one, in the window's mode order, each with its own and
 its weathers. `duration_s`: the matches' average length. `sides`: how the team matches ended, `wins`
 team 1's and team 2's, as `team_points` (`win_rates`, `draw_rate`: shares of them, three
 decimals; `unknown`: a match no trusted snapshot told the end of); `null` for a free-for-all.
-`map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A mode
-srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`. A map the game data no longer
-has: left out, its matches in no row and not in `matches`.
+`map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A map
+the server does not offer (retired, or out of the game data) and a mode it offers no map of:
+left out, their matches in no row and not in `matches`.
 
 ```json
 {"period":"all","matches":120,
@@ -711,8 +745,10 @@ The counted public matches of the period by mode (every free-for-all one, its va
 window's order, each with its popularity's `rank` (1: the most played; ties: that order), its
 `share` of them all (three decimals), average length and `trend`: its matches in
 each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day, `day` for 7 or
-30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs, of maps the game data has (a mode's `matches`,
-`share` and `trend` count its matches on a map it no longer has too).
+30 days, `week` for all time, the last 26). Only the modes the server offers a map of: `matches`
+is the matches of the modes listed, and the shares are of them. `pairs`: the ten most played
+map + mode pairs, of the maps the server offers (a mode's `matches`, `share` and `trend` count
+its matches on a map it no longer offers too).
 
 ```json
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],
@@ -729,7 +765,7 @@ Play vs Bots, or a room made with bots) with its play kept, that came to its own
 (`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
 humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
 time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
-bots play (`pvb::MAPS`, their order) and any other a run was on; side, team size, party,
+bots play (`pvb::MAPS`, their order) and any other the server offers that a run was on (a retired map has no board); side, team size, party,
 revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
 the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
 shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best

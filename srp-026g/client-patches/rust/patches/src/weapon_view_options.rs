@@ -3,15 +3,14 @@
 //! them; "it shouldn't be old/new, it should be more customizable". The hooks
 //! are `weapon_view_options.toml`'s:
 //!
-//! - on_configs_loaded before user.cfg (`configs.start`): six console
+//! - on_configs_loaded before user.cfg (`configs.start`): five console
 //!   variables saved in user.cfg ([`Variables`]): `srp_weapon_fov` (the held
 //!   gun's angle at the hip, a rifle's degrees, 40 to 100, 65 by default),
 //!   `srp_weapon_fov_aimed` (fully aimed over iron sights and sights in the
 //!   gun's eye plane, 20 to 65, 32.5), `srp_weapon_fov_scope` (fully aimed
 //!   through a magnified scope, 16.25 to 32.5, 32.5), `srp_weapon_fov_world`
 //!   (on: everything held at the world's projection, as before revision 74;
-//!   off by default), `srp_handling_021` (0.21 movement animations, off)
-//!   and `srp_sight_distance` (centimetres the eye stands
+//!   off by default) and `srp_sight_distance` (centimetres the eye stands
 //!   farther from the sight than 0.69d0's, negative nearer, -20 to 50, aimed
 //!   over iron sights and sights in the gun's eye plane; 0 by default);
 //! - the Settings' call (`options.callback`, after patches 79, 83, 112 and 66):
@@ -37,11 +36,10 @@
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::vostok::log::{Piece, line};
 use crate::vostok::settings::{ConsoleBool, ConsoleFloat, OptionsCall, SliderSteps, save_user_config};
-use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnOptionsCallExit, animation_id};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnOptionsCallExit};
 
 /// 0.69d0's first-person angles (`update_camera` 0x2002C2D70 of its exe):
 /// 65 degrees at the hip, times a rifle's aimed factor 0.5 fully aimed
@@ -69,9 +67,6 @@ static SIGHTS: ConsoleFloat = ConsoleFloat::new(AIMED_069, 20.0, 65.0);
 /// housing (`weapon-view-settings.md`, "The scopes' surround").
 static SCOPES: ConsoleFloat = ConsoleFloat::new(AIMED_069, 16.25, AIMED_069);
 static WORLD: ConsoleBool = ConsoleBool::new();
-static HANDLING: ConsoleBool = ConsoleBool::new();
-// Only the world thread reads user.cfg storage. Draw workers see its frame snapshot.
-static SHOW_021: AtomicBool = AtomicBool::new(false);
 /// The values the log said last.
 static SAID: Lock<Option<ViewOptions>> = Lock::new(None);
 /// The sight distance's range in centimetres: 20 nearer (the clamps stop a
@@ -86,8 +81,6 @@ pub const SIGHTS_NAME: &CStr = c"srp_weapon_fov_aimed";
 pub const SCOPES_NAME: &CStr = c"srp_weapon_fov_scope";
 pub const WORLD_NAME: &CStr = c"srp_weapon_fov_world";
 pub const DISTANCE_NAME: &CStr = c"srp_sight_distance";
-const HANDLING_NAME: &CStr = c"srp_handling_021";
-const HANDLING_LABEL: &CStr = c"st_srp_handling_021_option";
 const WORLD_LABEL: &CStr = c"st_srp_weapon_fov_world_option";
 const HEADING: &CStr = c"st_srp_weapon_view_heading";
 const DISTANCE_NOTE: &CStr = c"st_srp_sight_distance_note";
@@ -240,7 +233,6 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     for slider in &SLIDERS {
         slider.value.register(thread, slider.name);
     }
-    HANDLING.register(thread, HANDLING_NAME);
     WORLD.register(thread, WORLD_NAME);
     Flow::Continue
 }
@@ -327,15 +319,14 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<WeaponViewOptionsOnOptions
                      call.translate(PREVIEW[3], scope), call.translate(PREVIEW[4], default), call.translate(PREVIEW[5], close)];
         call.answer(c"root.srp_weapon_view_texts",
                     &[heading, note, unit, texts[0], texts[1], texts[2], texts[3], texts[4], texts[5]]);
-    } else if method == WORLD_NAME || method == HANDLING_NAME {
-        let (option, key) = if method == WORLD_NAME { (&WORLD, WORLD_LABEL) } else { (&HANDLING, HANDLING_LABEL) };
+    } else if method == WORLD_NAME {
         if let Some(on) = call.string_argument(0).and_then(choice) {
-            option.set(thread, on);
+            WORLD.set(thread, on);
             save_user_config(thread);
         }
-        let label = call.translate(key, &mut label);
-        let saved = if option.get(thread) { c"1" } else { c"0" };
-        call.answer(c"root.srp_check_option", &[method, label, saved]);
+        let label = call.translate(WORLD_LABEL, &mut label);
+        let saved = if WORLD.get(thread) { c"1" } else { c"0" };
+        call.answer(c"root.srp_check_option", &[WORLD_NAME, label, saved]);
     } else if let Some(slider) = SLIDERS.iter().find(|slider| slider.name == method) {
         if let Some(value) = call.string_argument(0).and_then(|text| slider.parse(text)) {
             slider.value.set(thread, value);
@@ -366,44 +357,6 @@ pub fn on_eye_shift(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `hands_ik.aim_aligned`: the alignment the call made, the eye moved.
 pub fn on_eye_aligned(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::attachments::view::eye_aligned(ctx);
-    Flow::Continue
-}
-
-/// Snapshot after user.cfg and before mt_draw. A skipped tick reuses its scene.
-pub fn on_world_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    SHOW_021.store(HANDLING.get(ctx.thread()), Ordering::Relaxed);
-    Flow::Continue
-}
-
-/// The converter caches the clip directly when it first builds a tree.
-pub fn on_new_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    animation_id::new_interval(ctx);
-    Flow::Continue
-}
-
-/// The end event names the sprint evaluated by the tree in either view.
-pub fn on_sprint_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    animation_id::sprint_end(ctx);
-    Flow::Continue
-}
-
-/// Restoring a tree by id must give the same clip as creating it.
-pub fn on_clip(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    animation_id::use_original(ctx);
-    Flow::Continue
-}
-
-/// Only the looked-through player's draw can take a different clip.
-pub fn on_own_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if SHOW_021.load(Ordering::Relaxed) {
-        animation_id::select_view(ctx);
-    }
-    Flow::Continue
-}
-
-/// Keep the choice local to this draw, including across a world change.
-pub fn on_draw_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    animation_id::draw_interval(ctx);
     Flow::Continue
 }
 

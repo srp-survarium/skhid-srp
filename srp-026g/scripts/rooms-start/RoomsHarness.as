@@ -76,8 +76,25 @@ package
          loader.load(new URLRequest(movie),new LoaderContext(false,new ApplicationDomain()));
       }
 
+      // The maps the rooms name and draw (Maps, movie.json `derived`, which a check's build is given
+      // empty): the rows of the levels the pools here name, as srp-lobby-tables makes them of the
+      // game data ("level;weather;its configs' ui.map_name;its loading screen").
+      private static const MAPS:Array = ["1;1;st_level_01_name;0", "1;2;st_level_01_name;6", "1;3;st_level_01_name;7",
+         "2;1;st_level_02_name;1", "2;2;st_level_02_name;8", "2;3;st_level_02_name;9",
+         "5;1;st_level_05_name;12", "5;2;st_level_05_name;13", "5;3;st_level_05_name;14",
+         "7;1;st_level_07_name;18", "7;2;st_level_07_name;19", "7;3;st_level_07_name;20",
+         "8;1;st_level_08_name;21", "8;3;st_level_08_name;23", "8;5;st_level_08_name;25",
+         "10;1;st_level_10_name;2", "10;2;st_level_10_name;4", "10;3;st_level_10_name;3",
+         "12;1;st_level_12_name;40", "13;1;st_level_13_name;29", "16;1;st_cs_mp_military_1_name;32"];
+
       private function loaded(e:Event) : void
       {
+         var maps:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.Maps").maps;
+         for each(var row:String in MAPS)
+         {
+            var cells:Array = row.split(";");
+            maps.push({"level": int(cells[0]), "weather": int(cells[1]), "name": cells[2], "loading": int(cells[3])});
+         }
          // The native placement adapter also initializes more of the lobby's
          // root. Keep that fixture separate from the lightweight rooms tests.
          if(loaderInfo.parameters.players == "1")
@@ -149,21 +166,21 @@ package
          // open room of max level 5; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
          tell(["S1;N;0;0;0"]);
-         checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice","1002;2;5;6;1;0;0;0;0;Bob"],
+         checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "PIN · Alice", false, "Bob", true, false);
-         checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob"], null, false, "Bob", true, true);
+         checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob;0;11"], null, false, "Bob", true, true);
          // A private room with bots and no PIN (`pin` 2, the owner's of 2026-12-07: "BOT * PIN or
          // just BOT"): BOT, no PIN field to join it; with a PIN (`pin` 3): BOT · PIN and its field.
-         checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;2;Carol","1002;2;5;6;1;0;0;0;0;Bob"],
+         checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;2;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "BOT · Carol", false, "Bob", true, false);
          if(pinField() != null)
             failures.push("list, bots room without a PIN: a PIN field");
-         checkList("list, bots room with a PIN chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;3;Carol","1002;2;5;6;1;0;0;0;0;Bob"],
+         checkList("list, bots room with a PIN chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;3;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "BOT · PIN · Carol", false, "Bob", true, false);
          if(pinField() == null)
             failures.push("list, bots room with a PIN: no PIN field");
          // A `pin` field of no kind known: a PIN room's, never joined without its PIN.
-         checkList("list, unknown kind chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;7;Dave","1002;2;5;6;1;0;0;0;0;Bob"],
+         checkList("list, unknown kind chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;7;Dave;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "PIN · Dave", false, "Bob", true, false);
          checkSideStable();
          checkRoomView();
@@ -459,12 +476,14 @@ package
                tellRoom(s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
                misses = misses.concat(overlaps(language + ", " + s[0]));
             }
-            // Out of the room: the list (a room in its match, any max level; one voting; a private one).
+            // Out of the room: the list (a room in its match, any max level; one voting; a private one;
+            // two mixed rooms, the longest players and free places a row shows: "11 (+5) / 16", 13 open).
             tell(["S1;N;0;0;0"]);
-            tell(["S1;L;3;0","1001;15;0;10;20;2;754;61;0;Bob","1002;15;15;10;3;3;12;62;0;Carol","1003;10;0;10;5;0;0;63;1;Erin"]);
+            tell(["S1;L;5;0","1001;15;0;10;20;2;754;61;0;Bob;0;0","1002;15;15;10;3;3;12;62;0;Carol;0;17","1003;10;0;10;5;0;0;63;1;Erin;0;15",
+               "1004;14;15;8;11;2;905;61;0;Level 15;5;0","1005;9;10;8;3;3;11;62;0;Level 10;7;13"]);
             misses = misses.concat(overlaps(language + ", list"));
             // A full room's queue, ours: its Join is Leave queue.
-            tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob"]);
+            tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob;0;0"]);
             selectRow("1001");
             tell(["S1;N;0;1001;1"]);
             misses = misses.concat(overlaps(language + ", list, queued"));
@@ -476,7 +495,7 @@ package
                ["st_srp_rooms_enter_empty", "S1;O;1002;2;2;10;15;10;2;7", null],
                ["st_srp_rooms_enter_empty", "S1;O;1003;1;2;14;5;15;3;16", null],
                ["st_srp_rooms_enter_empty", "S1;O;1002;4;0;0;15;5;3;16", null],
-               ["st_srp_rooms_exit", "S1;O;1001;2;2;10;15;10;0", "1001;2;10;8;16;0;0;0;0;Bob"]];
+               ["st_srp_rooms_exit", "S1;O;1001;2;2;10;15;10;0", "1001;2;10;8;16;0;0;0;0;Bob;0;0"]];
             for each(var offer:Array in offers)
             {
                tell(["S1;N;0;0;0"]);
@@ -493,7 +512,7 @@ package
                pressLabel(say[offer[0]]);
             }
             tell(["S1;N;0;0;0"]);
-            tell(["S1;L;3;0","1001;15;0;10;20;2;754;61;0;Bob","1002;15;15;10;3;3;12;62;0;Carol","1003;10;0;10;5;0;0;63;1;Erin"]);
+            tell(["S1;L;3;0","1001;15;0;10;20;2;754;61;0;Bob;0;0","1002;15;15;10;3;3;12;62;0;Carol;0;17","1003;10;0;10;5;0;0;63;1;Erin;0;15"]);
             var buttons:Array = [];
             walk(win,[],[],0,0,buttons);
             for each(var b:* in buttons)
@@ -683,7 +702,7 @@ package
             {"Alice":["1",true], "Bob":["1",true], "Carol":["2",false], "Dave":["2",false], "Erin":["",false]});
          // The list's side panel, its room chosen: the members' list (`S1;G`) with the marks.
          tell(["S1;N;0;0;0"]);
-         tell(["S1;L;1;0","1003;2;15;8;5;0;0;0;0;Alice"]);
+         tell(["S1;L;1;0","1003;2;15;8;5;0;0;0;0;Alice;0;11"]);
          var rows:Array = [];
          walk(win,[],[],0,0,[]);
          findRows(win, rows);
@@ -717,7 +736,7 @@ package
             Info.isInSquad = true;
             Info.commander = !soldier;
             tell(["S1;N;0;0;0"]);
-            tell(["S1;L;1;0","1003;2;15;8;5;0;0;0;0;Alice"]);
+            tell(["S1;L;1;0","1003;2;15;8;5;0;0;0;0;Alice;0;11"]);
             var buttons:Array = [];
             walk(win,[],[],0,0,buttons);
             var join:* = null;
@@ -913,8 +932,8 @@ package
                if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
                   failures.push("mixed vote card " + tile.name + " missing " + expected);
             }
-            if(cards.length == 8 && cards[0].y >= cards[4].y)
-               failures.push("mixed vote must put bot maps above PvP");
+            if(cards.length == 8 && cards[4].y >= cards[0].y)
+               failures.push("mixed vote must put PvP maps above bot maps");
             var waiting:Array = names.concat();
             waiting[0] = "S1;R;1008;2;15;8;30;0;0;0;8;1;1009;0;0;1;0;0;4";
             tell(waiting);
@@ -940,20 +959,20 @@ package
       private function checkQueueButton():void
       {
          tell(["S1;N;0;0;0"]);
-         tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01"]);
+         tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01;0;0"]);
          queueButton("before queue", "Queue", false);
          tell(["S1;N;0;1001;1"]);
          queueButton("queued", "Leave queue", true);
          // The selected room may show a free seat before admission runs.
-         tell(["S1;L;1;0", "1001;2;15;8;15;0;0;0;0;QueueDemo01"]);
+         tell(["S1;L;1;0", "1001;2;15;8;15;0;0;0;0;QueueDemo01;0;1"]);
          queueButton("queued while a place frees", "Leave queue", true);
-         tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01"]);
+         tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01;0;0"]);
          tell(["S1;N;0;0;0"]);
          queueButton("queue cancelled", "Queue", false);
          // Same 8 v 8. Four more roster indices are available in the first case.
-         tell(["S1;L;1;0", "1001;2;15;8;7;2;124;61;0;BOT;9;0"]);
+         tell(["S1;L;1;0", "1001;2;15;8;7;2;124;61;0;BOT;9;4"]);
          queueButton("standing BOT with replacements", "Join", false);
-         tell(["S1;L;1;0", "1001;2;15;8;11;2;124;61;0;BOT;5;1"]);
+         tell(["S1;L;1;0", "1001;2;15;8;11;2;124;61;0;BOT;5;0"]);
          queueButton("standing BOT at roster limit", "Queue", false);
       }
 
@@ -978,9 +997,9 @@ package
          // A full room's Queue (the owner's of 2026-11-01): Join's offer, its first button "Queue"
          // (the queue as it is) for a higher loadout, "Exit" for gear over the max.
          playOffer("Queue of a full room, a higher loadout", "S1;O;1001;1;2;15;10;15;0", "Queue",
-            "Room max level 15, your gear 10. Loadout 2 is level 15.", "1001;2;15;8;16;0;0;0;0;QueueDemo01");
+            "Room max level 15, your gear 10. Loadout 2 is level 15.", "1001;2;15;8;16;0;0;0;0;QueueDemo01;0;0");
          playOffer("Queue of a full room, gear over its max", "S1;O;1001;2;2;10;15;10;0", "Exit",
-            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.", "1001;2;10;8;16;0;0;0;0;QueueDemo01");
+            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.", "1001;2;10;8;16;0;0;0;0;QueueDemo01;0;0");
       }
 
       // Play pressed, or (`full`, a full room's list row) that room's Queue in the list; then the
@@ -1404,7 +1423,7 @@ package
          tell(["S1;M;1;0","0;61;5;5;2;0"]);
          var heights:Function = function(map:int):Object
          {
-            tell(["S1;L;1;0","1001;8;10;8;9;3;32;" + map + ";0;Kosztinpeter"]);
+            tell(["S1;L;1;0","1001;8;10;8;9;3;32;" + map + ";0;Kosztinpeter;0;7"]);
             var texts:Array = [];
             walk(win,[],texts,0,0,[]);
             var at:Object = {};

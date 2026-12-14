@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Час пошуку
 st_artefact_activated_message	Артефакт активовано
 st_artefact_booster_description	Друга версія приладу, винайденого умільцями, для вилучення артефактів. Завдяки вбудованому гаснику аномальної активності артефакту дозволяє прискорити процес екстракції.
 st_artefact_booster_name	Артефакт-майстер
+st_artefact_coil_description	Коли її носять, артефакти інших гравців у радіусі {data/passive/radius} м втрачають {data/passive/interference %}% сили за кожну Котушку. Під час активації вимикає всі артефакти в радіусі {data/active/radius} м, зокрема ваші, на {data/active/duration} с: ні пасивних ефектів, ні активації.
+st_artefact_coil_name	Котушка
 st_artefact_hunt_draw	Нічия. Час вийшов
 st_artefact_hunt_enemy_delivered	Команда суперника доставила артефакт
 st_artefact_hunt_lost_collected	Поразка. Усі артефакти зібрано
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Перемога! Час вийшов
 st_artefact_hunt_won_wiped	Перемога! Команда супротивника вибула
 st_artefact_hunt_you_picked	Ви підібрали артефакт
 st_artefact_no_free_slots	Немає вільних слотів для артефакта!
-st_artefact_rattle_description	Зменшує гучність кроків на 50%. Заглушає кроки й постріли на 10 с.
+st_artefact_rattle_description	Ваші кроки чути з відстані, меншої на {data/passive/srp_quiet_steps_modifier %}%. Заглушає кроки й постріли на 10 с.
 st_artefact_rattle_name	Брязкальце
 st_artefact_search_failed	Артефакт не знайдено
 st_artefact_search_success	Ви дістали артефакт!
-st_artefact_sponge_description	Підтримує рівень токсинів на максимумі. При ударі лопається й утворює токсичну хмару на 15 с.
+st_artefact_sponge_description	Повільно відновлює рівень токсинів. При ударі лопається й утворює токсичну хмару на 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Взяти артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Ви впевнені, що хочете 
 st_clan_window_label	Реєстрація клану
 st_clear	Очистити
 st_close	Закрити
+st_coil_activation_hint	Котушку активовано! Усі артефакти в радіусі {data/active/radius} м, зокрема ваші, вимкнено.
+st_coil_disabled_message	Ваші артефакти вимкнено на %s с.
+st_coil_pickup_hint	Артефакт Котушка. Артефакти інших гравців у радіусі {data/passive/radius} м від вас втрачають {data/passive/interference %}% сили за кожну вашу Котушку.
 st_collect_statistics_option	Дозволити збирати статистику
 st_colt_m1911_description	Американський пістолет, набій: .45 ACP. Табельна зброя армії США протягом семи десятиліть.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	Лондон (v0.32)
 st_level_10_name	РЛС "Восток" (v0.21)
 st_level_11_name	Мамаїв курган (v0.21)
 st_level_12_name	Хімзавод (v0.11)
-st_level_13_name	РЛС "Восток" (v0.11)
+st_level_13_name	РЛС "Восток" (v0.11-skhid)
 st_level_14_name	Рудня (v0.69)
 st_level_25_name	Школа (v0.21)
 st_level_26_name	Тараканівський форт (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Рудня (v0.21)
 st_level_30_name	Кельн (v0.69)
 st_level_31_name	Хімзавод (v0.21)
 st_level_32_name	Лондон (v0.42)
+st_level_33_name	РЛС "Восток" (v0.11)
 st_lifebone_activation_hint	Живокіст активовано! Всі критичні ушкодження вилікувано! Здоров'я відновлено!
 st_lifebone_pickup_hint	Артефакт Живокіст. Прискорює регенерацію здоров'я.
 st_lightning_quality_option	Якість освітлення
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Ви впевнені, що хочете, щоб
 st_ranking	Рейтинг
 st_ranking_diff	Різниця
 st_rattle_activation_hint	Заглушає кроки й постріли на 10 с.
-st_rattle_pickup_hint	Зменшує гучність кроків на 50%.
+st_rattle_pickup_hint	Ваші кроки чути з відстані, меншої на {data/passive/srp_quiet_steps_modifier %}%.
 st_rdgm_descr	Ручна димова граната. Ставить щільну завісу, що приховує пересування.
 st_rdgm_name	Димова граната РДГ-М
 st_reach_level	досяг <green>Рівня</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Спеціальна пропозиція
 st_speed_booster_description	Енергетичний напій з високим вмістом кофеїну і таурину. Стимулює центральну нервову систему і надає заряд бадьорості.
 st_speed_booster_name	Енергетик "Торнадо"
 st_sponge_activation_hint	При ударі лопається й утворює токсичну хмару на 15 с.
-st_sponge_pickup_hint	Підтримує рівень токсинів на максимумі.
+st_sponge_pickup_hint	Повільно відновлює рівень токсинів.
 st_spot_action	Позначення ворога
 st_spring_activation_hint	Пружину активовано! Ви швидше рухаєтесь, цілитесь і відновлюєте енергію. Кулі менше сповільнюють вас.
 st_spring_pickup_hint	Артефакт Пружина. Підвищує швидкість пересування і прицілювання на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Активація Живокосту повні
 st_srp_artefact_533_name	Живокіст II
 st_srp_artefact_534_description	Після смерті артефакти комплекту переходять у комплект, у якому ви відроджуєтеся, скільки вміститься в його контейнери.
 st_srp_artefact_534_name	Кур’єр
+st_srp_artefact_535_description	Ваші Котушки послаблюють лише артефакти ворогів, але не союзників.
+st_srp_artefact_535_name	Котушка II
 st_srp_artefact_541_description	Пасивні ефекти ваших артефактів діють і на живих союзників у радіусі 9 м.
 st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Гра займає весь екран.\n+ Часто р
 st_srp_graphics_preset_hint	Змінює кілька параметрів графіки одночасно.\n+ Що вища якість, то точніше освітлення й тіні.\n- Частота кадрів може знизитися. Лише мінімум знижує деталізацію.\nРоздільна здатність, масштаб рендерингу й згладжування зберігаються.
 st_srp_grenade_throw_time	Час кидка гранати
 st_srp_grip_slot	Рукоятка
-st_srp_handling_021_option	Анімації з 0.21
 st_srp_hide_quests_option	Приховати завдання
 st_srp_hide_scores_option	Приховати очки гравців
 st_srp_hit_markers_all	Усі хітмаркери
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Зафіксувати вертикальну чутл�
 st_srp_mouse_vertical_option	Вертикальна чутливість
 st_srp_muzzle_slot	Дульний пристрій
 st_srp_no_muzzle_flash	Без спалаху
+st_srp_offline_badge	ОФЛАЙН
+st_srp_offline_note	Доступні лише матчі з ботами та приватні кімнати.
 st_srp_optics	Оптика
 st_srp_options_hud	Інтерфейс бою:
 st_srp_particles_quality_hint	Як світло падає на дим та іскри.\n+ Що вища якість, то більше джерел світла освітлюють дим.\n- Густий дим потребує більше ресурсів відеокарти.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Перезарядка
 st_srp_weapon_reload_empty	Перезарядка (порожній)
 st_srp_weapon_reload_tactical	Тактична перезарядка
 st_srp_weapon_shift_hint	Shift: деталі · Alt: у бою
+st_srp_weapon_shot_clear	Постріл чітко чути до
 st_srp_weapon_slot_closed	%1$s: немає другої зброї
 st_srp_weapon_spread_growth	Темп зростання розкиду
 st_srp_weapon_spread_max	Межа зростання розкиду

@@ -28,3 +28,6 @@ va	name	source	ret_cleanup	result
 0x200401f20	survarium::recoil::recovered_index	manual	0	AL
 0x200401a60	survarium::recoil::transfer	manual	0	void
 0x200402f00	survarium::recoil::reset	manual	0	void
+0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	manual	0	void
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	manual	0	XMM0 the curve's value at x
+0x20062da40	vostok::sound::sound_scene::create_sound_propagator	manual	0	RAX the propagator, 0 when the pool is full

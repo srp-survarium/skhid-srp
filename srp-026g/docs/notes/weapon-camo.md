@@ -58,7 +58,7 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   9 each, and a surface past the eighth stayed plain whatever its mask said (the HK416's
   magazine).
 - **Cost.** A bake per weapon surface the first time a camouflage is seen on that weapon (cached in
-  `Documents/Survarium/streamed_textures/srpw1_*`, the 1 GiB baked-texture cache armour uses):
+  `game/user/streamed_textures/srpw1_*`, the 1 GiB baked-texture cache armour uses):
   two 2048² textures (diffuse and smoothness), about 5.5 MB on disk and in video memory; the
   weapon's own normal texture is used as it is (until 2026-11-11 a third, the normal with the
   camouflage's weave, 11 MB together).
@@ -317,8 +317,8 @@ would have been there", "that would allow you to rotate it", "with weapon in the
   scope, camouflage or decal dropped on the window's weapon, or taken off it, is shown without
   waiting for the server: the lobby builds the weapon from its own copy with the change. The
   request is sent as before; the server's answer is the truth: confirmed, nothing changes on
-  screen; refused, the weapon goes back to what the account says. A scope shows the variant made
-  for that weapon (`srp_scope_fit`); one with none waits for the server. Weapons only.
+  screen; refused, the weapon goes back to what the account says. A scope shows as any upgrade,
+  by its own dict id. Weapons only.
 - **Buttons.** The right (and other) buttons as the lobby's; the left button too at the bench,
   when its press is on the 3D view: not when it is on the window's controls or moves an item
   (a camouflage, a scope dragged from the inventory) — until it is let go.
@@ -932,7 +932,8 @@ the value, even when both masks are zero.
 The filter follows `set_ps_constant` at 0x132A90. It compares the host
 stamp with the global backend stamp and checks for a missing slot. For an
 unbound world draw the only effect is the backend's call counter. The
-first-person case still enters Rust because the pose clock can settle
+first-person case (`first_person_026g.inc`, the test patch 213's hi-Z
+answer and `Drawn::of_surface` use too) still enters Rust because the pose clock can settle
 during that draw. The generated hook saves flags across the filter and
 replays the original instructions on both paths.
 

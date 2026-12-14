@@ -221,11 +221,23 @@ impl<'t> Inventory<'t> {
         container.or_else(|| (slot < u32::from(SLOTS)).then(|| QuickPlace::Slot(unsafe { self.this.slots().at(slot as usize) })))
     }
 
-    /// The artefact quick slot `slot` holds: its id, wear, rate and shown share of full power.
+    /// Whether quick slot `slot` is an artefact container holding an artefact a Coil disables (its
+    /// holder's, `artefact_skills::disabled`: it gives nothing, its key does nothing): the hud shows
+    /// it grey.
+    pub(super) fn slot_disabled(&self, slot: u32) -> bool {
+        let held = match self.place_of_slot(slot) {
+            Some(QuickPlace::Container(index)) => self.item_in(index).is_some(),
+            _ => false,
+        };
+        held && super::artefact_skills::disabled(self.thread, self.player)
+    }
+
+    /// The artefact quick slot `slot` holds, of a kind that wears: its id, wear, rate and shown
+    /// share of full power.
     pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear, srp_validate::world::WearRate, f32)> {
         let QuickPlace::Container(index) = self.place_of_slot(slot)? else { return None };
         let item = self.item_in(index)?;
-        super::artefact_skills::kind_of(item)?;
+        super::artefact_skills::worn_kind(item).then_some(())?;
         // SAFETY: the live container holds this registered artefact.
         Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item),
             super::artefact_skills::shown_power(self.thread, item)))
@@ -251,7 +263,7 @@ impl<'t> Inventory<'t> {
             let class = if let QuickPlace::Container(_) = place {
                 let artefact = item.artefact();
                 ItemClass::Artefact(ready(read(artefact.state()) == 3 && read(artefact.cooldown_left()) == 0
-                    && !super::artefact_skills::uncounted(artefact)))
+                    && !super::artefact_skills::uncounted(self.thread, artefact)))
             } else {
                 match read(item.vtable()) {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
@@ -274,8 +286,7 @@ impl<'t> Inventory<'t> {
         // SAFETY: the item came from a native artefact slot, not a drug slot.
         let id = ArtefactId::parse(unsafe { read(item.id()) })?;
         let artefact = Artefact { id, slot };
-        // Only the kinds the carry can present (the Sponge, patch 59, has no
-        // carried model: its key throws it).
+        // Only the kinds the carry can present (ArtefactDraw::of_item).
         self.passive_item(artefact).and_then(super::carry_runtime::ArtefactDraw::of_item).map(|_| artefact)
     }
 

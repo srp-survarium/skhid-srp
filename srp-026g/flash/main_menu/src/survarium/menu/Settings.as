@@ -224,7 +224,7 @@ package survarium.menu
          }
          if(this.tabs.selectedIndex == tabIndex)
          {
-            this.update_values(tabIndex);
+            this.update_values(tabIndex,isBaseline);
          }
       }
       
@@ -305,9 +305,9 @@ package survarium.menu
       // its name, label and saved state (shown, so no change is pending).
       public function setCheckOption(values:Array) : void
       {
-         if(values.length > 0 && (values[0] == SrpWeaponView.WORLD || values[0] == SrpWeaponView.HANDLING))
+         if(values.length > 0 && values[0] == SrpWeaponView.WORLD)
          {
-            this._weaponView.answerCheck(values[0],values.slice(1));
+            this._weaponView.answerCheck(values.slice(1));
             this.weaponViewChanged(null);
             return;
          }
@@ -814,7 +814,7 @@ package survarium.menu
          for each(var weaponControl:Object in this._weaponView.controls)
          {
             this._changed[weaponControl] = 0;
-            weaponControl.addEventListener(weaponControl is CheckBoxSkinned ? Event.SELECT : IndexEvent.INDEX_CHANGE,
+            weaponControl.addEventListener(weaponControl == this._weaponView.box ? Event.SELECT : IndexEvent.INDEX_CHANGE,
                this.weaponViewChanged);
          }
          this._micTest = new SrpMicTest(this.settings_content);
@@ -1051,14 +1051,6 @@ package survarium.menu
       protected function someOneChangedIndex(event:Event) : void
       {
          var elementIndex:int;
-         // A stepper can report its initial index after endRender. Sending that
-         // back as a preset click overwrites saved rows on opening Graphics.
-         // Returning to the original value after an edit still needs its setter.
-         if(this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME && event.target is OptionStepper
-               && this._changed[event.target] == 0 && event.target.selectedIndex == this._elements[event.target])
-         {
-            return;
-         }
          if(this._setters[event.target] && !this._ignoreChange)
          {
             event.target.selectedIndex = this._setters[event.target](event.target.selectedIndex);
@@ -1493,6 +1485,7 @@ package survarium.menu
       {
          var control:* = this.settings_content[this._element_map[tabIndex][elementId]];
          var value:Object;
+         var ignoring:Boolean;
          if(control && this._content_values[tabIndex][elementId] != undefined)
          {
             value = this._content_values[tabIndex][elementId];
@@ -1511,6 +1504,16 @@ package survarium.menu
                   control.defaultValue = value;
                }
                control.selectedIndex = value;
+               if(isBaseline && control is OptionStepper)
+               {
+                  // A stepper reports a set index from its next draw, which can come after
+                  // endRender: draw it now, while the change is ignored, so the game's own
+                  // value is never sent back (a preset click overwriting the saved rows).
+                  ignoring = _ignoreChange;
+                  _ignoreChange = true;
+                  control.validateNow();
+                  _ignoreChange = ignoring;
+               }
             }
             else if(control is CheckBoxMultiline)
             {

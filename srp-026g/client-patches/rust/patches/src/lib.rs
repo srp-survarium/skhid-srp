@@ -50,6 +50,7 @@ pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
 pub mod sponge;
+pub mod coil;
 pub mod suicide_key;
 pub mod camera_walls;
 pub mod item_hotkeys;
@@ -137,9 +138,14 @@ pub mod artefact_keeper;
 pub mod artefact_courier;
 pub mod technical_skills;
 pub mod technical_sharp_ears;
+pub mod weapon_death;
+// patch 393: the shot sound log (SKHID_SHOT_SOUND_LOG)
+pub mod shot_sound_log;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
 pub mod weapon_lab;
+// patch 394: an off-screen player's gun plays its waiting sounds on time
+pub mod offscreen_sounds;
 pub mod technical_smoke;
 
 pub mod hand_kill;
@@ -182,6 +188,10 @@ pub mod hud_cursor;
 pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;
+// patch 389: offline mode: -skhid_offline signs in to the offline server, the lobby says so
+pub mod offline;
+// patch 390: the user folder is <game>\user, not <Documents>\survarium
+pub mod user_folder;
 pub mod controller_position;
 pub mod tick_parts;
 pub mod player_kit;
@@ -195,6 +205,8 @@ pub mod texture_streaming;
 pub mod texture_pool;
 // patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
 pub mod light_occlusion;
+// patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view
+pub mod model_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
@@ -332,6 +344,8 @@ pub mod input_timeline;
 pub mod task_join;
 // patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;
+// patch 350: the 0.11 weathers fog their geometry the 0.11 way
+pub mod v011w_render;
 // patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
 pub mod own_input;
 // patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)

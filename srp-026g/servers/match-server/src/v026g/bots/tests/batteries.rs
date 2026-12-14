@@ -464,7 +464,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
     bots.entered(1, true, 0);
     // A sneak (play 4) would take the same window: just ran.
     if let Some(bot) = bots.bots[0].as_mut() {
-        bot.last_ran.push((super::plays::PlayKind::Sneak, 0));
+        bot.playing.last_ran.push((super::plays::PlayKind::Sneak, 0));
     }
     let (mut clock, mut next_world) = (0, 1_000);
     let mut stole: Option<(u32, Option<super::plays::PlayKind>)> = None;
@@ -501,7 +501,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
         if game.thieves.contains(&0) {
             let play = bots.bots[0]
                 .as_ref()
-                .and_then(|bot| bot.assignment.as_ref())
+                .and_then(|bot| bot.playing.assignment.as_ref())
                 .map(|a| a.kind);
             stole = Some((clock, play));
         }
@@ -637,7 +637,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && !bots.teams[0].knowledge.looks.is_empty() {
+        if out.look.is_none() && !bots.teams[0].knowledge.loose.looks.is_empty() {
             out.look = Some(clock);
         }
         let (made, _) = bots.poll(Clock {
@@ -648,7 +648,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
         });
         if out.look.is_some() && out.sent.is_none() {
             let on_other = bots.bots[0].as_ref().is_some_and(|b| {
-                b.assignment.as_ref().is_some_and(|a| {
+                b.playing.assignment.as_ref().is_some_and(|a| {
                     a.kind == super::plays::PlayKind::Collect && matches!(a.target, super::plays::TargetRef::Battery(n) if n != 0)
                 })
             }) || game.bodies[0].carrying.is_some_and(|n| n != 0);
@@ -661,7 +661,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
         }
         if out.sent.is_none()
             && bots.bots[0].as_ref().is_some_and(|b| {
-                b.assignment.as_ref().is_some_and(|a| {
+                b.playing.assignment.as_ref().is_some_and(|a| {
                     a.kind == super::plays::PlayKind::Collect
                         && matches!(a.target, super::plays::TargetRef::Point(_))
                 })
@@ -834,7 +834,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && bots.teams[0].knowledge.looks.iter().any(|l| l.theft) {
+        if out.look.is_none() && bots.teams[0].knowledge.loose.looks.iter().any(|l| l.theft) {
             out.look = Some(clock);
         }
         if out.seen.is_none()
@@ -851,7 +851,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
         });
         if out.sent.is_none()
             && bots.bots[0].as_ref().is_some_and(|b| {
-                b.assignment.as_ref().is_some_and(|a| {
+                b.playing.assignment.as_ref().is_some_and(|a| {
                     a.kind == super::plays::PlayKind::Collect
                         && matches!(a.target, super::plays::TargetRef::Point(_))
                 })
@@ -859,7 +859,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
         {
             out.sent = Some(clock);
         }
-        let play = bots.bots[0].as_ref().and_then(|b| b.assignment.as_ref()).map(|a| format!("{:?} {:?}", a.kind, a.target));
+        let play = bots.bots[0].as_ref().and_then(|b| b.playing.assignment.as_ref()).map(|a| format!("{:?} {:?}", a.kind, a.target));
         if let Some(play) = play
             && out.plays.last().is_none_or(|(_, last)| *last != play)
         {

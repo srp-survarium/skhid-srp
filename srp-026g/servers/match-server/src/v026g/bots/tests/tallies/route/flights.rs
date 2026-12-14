@@ -195,14 +195,14 @@ impl RouteTopic for Flights {
         if self.stands[at.place].is_none() {
             let what = if at.body.target.is_some() {
                 "fighting"
-            } else if bot.route.is_none() {
+            } else if bot.routing.route.is_none() {
                 "no_route"
             } else if at.body.keys & crate::v026g::bots::stuck::HELD_KEYS != 0 {
                 "held"
             } else {
                 "route_still"
             };
-            let play = bot.assignment.as_ref().map_or("none".into(), |a| format!("{:?}", a.kind));
+            let play = bot.playing.assignment.as_ref().map_or("none".into(), |a| format!("{:?}", a.kind));
             self.stands[at.place] = Some(Stand { since: at.time, at: at.body.feet, what, play });
         }
     }

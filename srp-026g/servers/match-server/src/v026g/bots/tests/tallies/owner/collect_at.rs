@@ -62,7 +62,7 @@ impl Topic for CollectAtCounts {
             self.collecting.resize(place + 1, None);
         }
         // Another play replaces the Collect; no play (a death, a respawn) keeps the last one for the death's tick.
-        match bot.and_then(|b| b.assignment.as_ref()).map(|a| (a.kind, a.target)) {
+        match bot.and_then(|b| b.playing.assignment.as_ref()).map(|a| (a.kind, a.target)) {
             Some((PlayKind::Collect, TargetRef::Battery(n))) => self.collecting[place] = Some((n, tick)),
             Some(_) => self.collecting[place] = None,
             None => {}
@@ -71,7 +71,7 @@ impl Topic for CollectAtCounts {
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
         for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.teams.get(team).map(|state| state.knowledge.threat.held.clone()).unwrap_or_default();
+            *held = bots.teams.get(team).map(|state| state.knowledge.orders.threat.held.clone()).unwrap_or_default();
         }
     }
 

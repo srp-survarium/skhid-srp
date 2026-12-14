@@ -520,7 +520,7 @@ pub struct BotFacts<'a> {
     pub zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub no_way_to: &'a [(Vec3, u32)],
-    /// Goal the motor is currently backing off after a failed or own-trap-refused search (`Bot::no_way`).
+    /// Goal the motor is currently backing off after a failed or own-trap-refused search (`NoWayMemory::held`).
     pub no_way: Option<(Vec3, u32)>,
     /// Plays that failed at once at a target, and until when they are
     /// not taken there again ([`SET_ASIDE_MS`]).
@@ -731,7 +731,7 @@ impl Ctx<'_> {
                 .side
                 .and_then(|side| self.enemy_side(side))
                 .and_then(|enemy| self.tactics.exits(enemy).get(index).copied()),
-            TargetRef::ThreatSpot(id) => self.team.threat.line(id).map(|l| l.at),
+            TargetRef::ThreatSpot(id) => self.team.orders.threat.line(id).map(|l| l.at),
             TargetRef::Spawner(index) => self
                 .tactics
                 .world
@@ -1017,7 +1017,7 @@ impl Ctx<'_> {
     /// The held spots cued for the team's jobs: `job_kills` kills or more (the owner's 2-kill cue).
     fn cued(&self) -> impl Iterator<Item = &super::threat::HeldLine> {
         let min = self.tuning.threat.job_kills as usize;
-        let held = &self.team.threat.held;
+        let held = &self.team.orders.threat.held;
         // [A342d] Counted over the shooter's held spots within `cue_merge_m`, as the jobs count them.
         let merge = self.tuning.threat.cue_merge_m;
         held.iter().filter(move |l| {
@@ -1108,7 +1108,7 @@ impl Ctx<'_> {
         goals::no_way_failing(self.bot.no_way_to, at, self.now)
     }
 
-    /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`Bot::no_way`).
+    /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`BotFacts::no_way`).
     pub fn no_way_backing_off(&self, at: Vec3) -> bool {
         self.bot.no_way.is_some_and(|(goal, until)| {
             self.now < until
@@ -1278,7 +1278,7 @@ impl Ctx<'_> {
     /// other bot or target.
     pub fn push_mates(&self, target: TargetRef) -> Option<usize> {
         let rule = self.tuning.mods.push?;
-        let push = &self.team.push;
+        let push = &self.team.orders.push;
         push.role(self.me.place)?;
         // [second taker] Either taker's target: the first's, a second taker's.
         push.takers().iter().find(|(_, t)| t.play().1 == target)?;
@@ -1299,7 +1299,7 @@ impl Ctx<'_> {
         if self.tuning.mods.push.is_none() {
             return 0;
         }
-        let takers = self.team.push.takers();
+        let takers = self.team.orders.push.takers();
         if !takers.iter().any(|&(place, t)| place == self.me.place && t.play().1 == target) {
             return 0;
         }
@@ -1491,7 +1491,7 @@ impl Ctx<'_> {
         };
         if !matches!(kind, PlayKind::Collect | PlayKind::Escort | PlayKind::Intercept)
             || self.me.carrying.is_some()
-            || self.team.threat.sniper_regions.is_empty()
+            || self.team.orders.threat.sniper_regions.is_empty()
         {
             return 1.0;
         }
@@ -1520,9 +1520,9 @@ impl Ctx<'_> {
         if !matches!(rank, Rank::Objective | Rank::Alarm) {
             return 1.0;
         }
-        let offers = &self.team.threat.concede;
+        let offers = &self.team.orders.threat.concede;
         if (offers.conceded.is_empty() && offers.tried.is_empty())
-            || self.team.threat.held.is_empty()
+            || self.team.orders.threat.held.is_empty()
             || matches!(kind, PlayKind::Retreat | PlayKind::Heal | PlayKind::Resupply)
         {
             return 1.0;
@@ -1531,10 +1531,10 @@ impl Ctx<'_> {
             return 1.0;
         };
         let rules = concede.rules();
-        let weighed = if self.team.threat.conceded_at(to).is_some() {
+        let weighed = if self.team.orders.threat.conceded_at(to).is_some() {
             Tally::ObjectiveWeighed
         } else if !matches!(target, TargetRef::ThreatSpot(_))
-            && like_last(&self.team.threat, to, self.me.feet, TryKind::Peek, self.now, &rules)
+            && like_last(&self.team.orders.threat, to, self.me.feet, TryKind::Peek, self.now, &rules)
         {
             Tally::ObjectiveWeighedLike
         } else {
@@ -1548,7 +1548,7 @@ impl Ctx<'_> {
     /// lanes (`Picture::sniper_regions`, the regions their casts see), sampled every `threat::STEP_M` (as `way_home`
     /// weighs its ways: straight, the floors under them).
     pub fn sniper_way_m(&self, to: Vec3) -> f32 {
-        let regions = &self.team.threat.sniper_regions;
+        let regions = &self.team.orders.threat.sniper_regions;
         if regions.is_empty() {
             return 0.0;
         }
@@ -1598,12 +1598,12 @@ impl Ctx<'_> {
         // The holding the offer belongs to: a role given again is a new decision (Flank/Crossfire jobs and Breaches).
         let since = self
             .team
-            .threat
+            .orders.threat
             .job_of(self.me.place)
             .and_then(|(job, r, _)| (r == role).then(|| job.holder(role)).flatten())
             .map(|h| h.since)
             .or_else(|| {
-                super::breach::role_in(&self.team.breaches, self.me.place).and_then(|(b, br)| match (role, br) {
+                super::breach::role_in(&self.team.orders.breaches, self.me.place).and_then(|(b, br)| match (role, br) {
                     (threat::Role::Crosser, super::breach::BreachRole::Crosser(k)) => Some(b.crossers[k].holder.since),
                     (threat::Role::Pinner, super::breach::BreachRole::Pinner) => b.pinner.map(|p| p.since),
                     _ => None,
@@ -1632,7 +1632,7 @@ impl Ctx<'_> {
         self.team.zone_flushed(at, self.now, 15.0)
             || self
                 .team
-                .threat
+                .orders.threat
                 .held
                 .iter()
                 .any(|l| l.at.distance_xz(at) <= 15.0 && l.is_flushed(self.now))
@@ -1643,7 +1643,7 @@ impl Ctx<'_> {
     pub fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
         self.bot.set_aside.iter().any(|&(k, t, until)| k == kind && t == target && self.now < until)
             || (kind == PlayKind::Collect
-                && matches!(target, TargetRef::Battery(b) if self.team.battery(b).is_some_and(|known| self.team.takes.aside(b, known.at, self.now))))
+                && matches!(target, TargetRef::Battery(b) if self.team.battery(b).is_some_and(|known| self.team.taking.takes.aside(b, known.at, self.now))))
     }
 
     /// [`Self::candidate_given`] scored by `considerations` instead of the play's own (the Heal play's
@@ -1753,7 +1753,7 @@ pub fn spawner_worth_checking(
     };
     fresh
         && !known
-            .batteries
+            .loose.batteries
             .iter()
             .flatten()
             .any(|k| k.at.distance_xz(spawner.item) <= 2.0)

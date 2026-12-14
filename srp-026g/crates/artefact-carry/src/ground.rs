@@ -2,6 +2,12 @@
 //! The immutable release state is enough to reproduce its motion after rollback.
 use crate::carry::Time;
 
+/// An artefact's `m_state` (artefact_base +280h) on the ground: the first past the game's own
+/// 0..5. The anomaly only respawns state 0; an unowned one in this state keeps ticking its
+/// cooldown and serializes it, then its release (`Drop::snapshot`). A Sponge's own two states
+/// follow it (`sponge::record`), as retail 0.69d0's follow its base game's.
+pub const STATE: u8 = 6;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drop { origin: [f32; 3], floor: f32, released: Time }
 // All coordinates are finite by construction. Float equality is reflexive on this domain.

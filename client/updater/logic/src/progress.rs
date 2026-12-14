@@ -3,21 +3,20 @@
 //! per request ([`Meter`]), and for a step of several files the bar over
 //! them all ([`Step`]).
 //!
-//! The launcher computes the time left of a download itself, from the
-//! progress message's bytes: `(total - done) / speed` (and "... left" is
-//! `total - done`; `srp-026g/docs/notes/launcher.md` 5.4, updater state 9);
-//! the message's own "seconds left" is shown only while it installs. So the
-//! time left of every patch still to come is said by a bar over every
-//! patch: its done the bytes of the files before, of this one and those
-//! the later ones' parts already hold; its total all their sizes.
+//! The launcher's downloading line is "... left", `total - done` of the
+//! progress message, and the message's speed while it has one (launcher
+//! patch 22; `srp-026g/docs/notes/launcher.md` 5.4, updater state 9); the
+//! message's own "seconds left" is shown only while it installs. So what
+//! is left of every patch still to come is said by a bar over every patch:
+//! its done the bytes of the files before, of this one and those the later
+//! ones' parts already hold; its total all their sizes.
 
 /// How long a new request's speed is measured before it is shown: until
 /// then the speed measured last is (a new file, a new address, a new try),
-/// so the time left does not vanish, or jump, at each one's start.
+/// so the speed does not vanish, or jump, at each one's start.
 pub const MEASURE_MS: u64 = 2000;
 
-/// The speed of the bytes a request brings, for the launcher's "Speed" and
-/// so its time left.
+/// The speed of the bytes a request brings, for the launcher's "Speed".
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Meter {
     /// The request measured now: since its first report.
@@ -192,7 +191,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_time_left_is_of_every_file_still_to_come() {
+    fn what_is_left_is_of_every_file_still_to_come() {
         // 100 MB in place by now, 40 of 60 MB of this one, then 300 MB of
         // which a part holds 50.
         let step = Step::new([(Some(100), 0), (Some(60), 10), (Some(300), 50)]).unwrap();
@@ -209,8 +208,8 @@ mod tests {
         );
         let (done, total) = bar.shown(40, Some(60));
         assert_eq!((done, total), (190, 460));
-        // Left: 20 of this one and 250 of the next, at 10 a second.
-        assert_eq!(seconds_left(done, total, 10), 27);
+        // Left: 20 of this one and 250 of the next.
+        assert_eq!(total - done, 270);
         // Without a Content-Length, the list's size.
         assert_eq!(bar.shown(40, None), (190, 460));
         // The first file, gone on from nothing; the last, at its end.

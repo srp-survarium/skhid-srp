@@ -496,7 +496,6 @@ const ALL_OFF: &[(&str, &str)] = &[
     ("pace", include_str!("all_off/pace.json")),
     ("skill", include_str!("all_off/skill.json")),
     ("spacing", include_str!("all_off/spacing.json")),
-    ("take", include_str!("all_off/take.json")),
     ("tdm", include_str!("all_off/tdm.json")),
     ("threat", include_str!("all_off/threat.json")),
     ("traps", include_str!("all_off/traps.json")),
@@ -820,7 +819,7 @@ mod tests {
             assert!(on.as_ref().is_some_and(|on| on != off), "{pointer} is {on:?} by default, the patch says {off}");
         }
         let off = Tuning::patched(patch).unwrap();
-        assert!(!off.take.clear_first && !off.grid.press_rest_centre && !off.feel.press_forecast);
+        assert_eq!(off.grid.jump_cap_m.get(), 1.05);
         assert_eq!(off.unstick.progress_ms, None);
         let off = serde_json::to_value(off).unwrap();
         for pointer in KEPT_RIGHT.iter().chain(NO_CHEATS) {
@@ -831,15 +830,13 @@ mod tests {
     /// Every boolean the defaults have on is named by the all-off patch (`all_off/`), or kept by it on purpose: wrong
     /// by the game (`KEPT_RIGHT`), a cheat (`NO_CHEATS`), or one of `KEPT_ON` below with its reason. A switch added on by
     /// default and left out of the patch fails here, so the all-off arm cannot keep a new option on unnoticed (as it
-    /// kept `grid.jump_window_taught` and `grid.press_rest_centre` until they were named).
+    /// kept two grid switches until they were named, before S10c step 4 removed them).
     #[test]
     fn the_all_off_patch_names_every_switch_the_defaults_have_on() {
         const KEPT_ON: &[(&str, &str)] = &[
-            ("/cheats/sight_hold_to_next_think", "off through cheats.sight_hold_ms = 0 in the patch: no hold to carry"),
             ("/mods/aggression_gap/invert", "a curve's shape, not a switch"),
             ("/mods/aggression_time/invert", "a curve's shape, not a switch"),
             ("/mods/urgency_time/invert", "a curve's shape, not a switch"),
-            ("/perch/on", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
         ];
         let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
         let defaults = serde_json::to_value(Tuning::default()).unwrap();
@@ -856,8 +853,9 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        // S10c step 3 left 9 on by default: a switch added or removed changes this number with the all-off patch.
-        assert_eq!(on.len(), 9, "the switches on by default: {on:?}");
+        // S10c step 4 left 3 on by default (the mods' curve shapes): a switch added or removed changes this number with the
+        // all-off patch.
+        assert_eq!(on.len(), 3, "the switches on by default: {on:?}");
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()

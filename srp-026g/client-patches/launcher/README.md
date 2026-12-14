@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on and its bar (20), the downloading line (22) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -110,7 +110,9 @@ installs whenever the ZIP's checksum changes.
    -minimum_resources_memory_size=768` from `game\binaries\x86`, and the
    launcher closes. Since game patch 79 (`../../docs/notes/language-option.md`)
    it passes no `-localization=`: the game's language is the one chosen in
-   its Settings (user.cfg).
+   its Settings (user.cfg). OFFLINE, left of PLAY and always enabled,
+   starts `updater_skhid.exe offline` instead, which plays against bots on
+   a server on this computer (patch 19), and the launcher closes.
 7. The language button (EN, UA, RU, DE, PL, SR, CS, HU, FI, BE, HR, PT) opens a
    menu of every language of the game, each by its own name, the current
    one checked. A pick is the game's language: it is written to the game's
@@ -177,7 +179,8 @@ markup is shared in `launcher-skin/discord-link.html`; no Discord content is
 loaded into the launcher.
 The removed obsolete controls described above remain removed. The native
 window, progress bar, and button artwork remain the game's own; the binary
-self-test checks the entire 4,468,736-byte resource section unchanged.
+self-test checks the entire 4,468,736-byte resource section unchanged, but
+string 0xC3 of its five string tables (OFFLINE's caption, patch 19).
 
 The fixed-layout players table (the lobby's Players page's first ten) truncates
 long player/clan names and weapon names with an ellipsis, keeping the level and
@@ -412,7 +415,7 @@ ZIP's files go in all or none, and a patch file is a checked file or none.
 | The download breaks off, or its checksum is wrong | Tried again, four times; then "The files downloaded from <host> are damaged (the checksum is wrong). Nothing was installed." |
 | The ZIP is not usable (not a ZIP, a bad name, a damaged entry) | "The downloaded archive cannot be used (<why>). Nothing was installed. Tell the server's operator." |
 | Not enough disk space | "Not enough free disk space for the update in <folder>: N MB needed, M MB free." |
-| Less than 5 GB free on the Documents drive (at every start, before PLAY) | Status "Error", PLAY stays off, a box in the game's language: "The game requires at least 5 GB of free disk space on drive C: to run smoothly. PLAY stays off until then." Retry asks again |
+| Less than 5 GB free on the game's drive (at every start, before PLAY) | Status "Error", PLAY stays off, a box in the game's language: "The game requires at least 5 GB of free disk space on its drive C: to run smoothly. PLAY stays off until then." Retry asks again |
 | The game folder cannot be written (Program Files, read-only) | "Cannot write <file>: Access is denied (error 5). Move the game out of Program Files or start the launcher as administrator; an antivirus can block it too." |
 | A file is held by another program (the game is running) | "Cannot replace <file>: ... (error 32). Nothing was changed. Another program holds the file: close the game and try again." |
 | Windows Security blocks a Skhid program file (error 225 or 226 at its read, write or rename), or a program holds it from every reader (a start script or text file is left alone) | Status "Error", PLAY stays off, nothing downloaded; the updater's own box, in the launcher's language, with Retry and Cancel: "Game files removed by antivirus: survarium_skhid.exe", then `Skhid-defender-setup.cmd` to run (with another antivirus, `game\binaries\x86` as an exclusion, or the game folder for a patch file), and the log's path (or "... is in use by another program. Close the game, then try again."). A file gone or denied right after the updater wrote it is the same box; a program file gone at the start is put back, then the same box with OK. Retry runs the update again ([updater README](../../../client/updater/README.md#a-file-that-cannot-be-read)) |
@@ -542,11 +545,12 @@ found: `../../docs/notes/launcher.md`.
 
 ### 8. The buttons that are gone
 
-- **Where:** the click handlers of SHOP, CREATE ACCOUNT, Facebook and VK
-  return at once (first byte → `C3` at 0x1BBEF, 0x1BC45, 0x1BD16, 0x1BD3C;
-  YouTube's control is the "Allow torrent" box and Twitter's lies over its
-  text since patch 15); their rectangles get a left edge of 30000 (0x45844,
-  0x45854, 0x458B4, 0x458D4), which is outside the window, and so does the
+- **Where:** the click handlers of SHOP and CREATE ACCOUNT return at once
+  (first byte → `C3` at 0x1BBEF, 0x1BC45; YouTube's control is the "Allow
+  torrent" box and Twitter's lies over its text since patch 15, VK's is the
+  relay button since 16, Facebook's is OFFLINE since 19); their rectangles
+  get a left edge of 30000 (0x45844, 0x45854), which is outside the window,
+  and so did the
   settings gear's (0x45814: its one setting that applies, "Allow torrent",
   is on the main window, patch 15; its port is the updater's); PROJECT
   WEBSITE moves from 478 to 750, SHOP's place (0x45864). Their addresses
@@ -641,15 +645,26 @@ language the game has. `docs/notes/language-option.md` has the rule.
   there): another language shows them in English.
 - **The store.** `settings.language` is the index in that list. The start
   (`settings::reload_language` 0x1D852) reads the `localization` line of
-  `<Documents>\survarium\user.cfg` (SHGetFolderPathW(CSIDL_PERSONAL), the
-  game's folder, client_patch.md; UTF-16 paths and the W file functions, so a
-  Documents folder outside the ANSI code page works); without a registered one, the
+  `<game>\user\user.cfg` (the game's user folder, exe patch 390: `user` in the
+  game folder two above the launcher's `binaries\x86`; UTF-16 paths and the W
+  file functions, so a folder outside the ANSI code page works); without a registered one, the
   Windows user locale's language (patch 79's rule), else English; it writes
   nothing. `settings::save_language` (0x1D8DA) writes that line: replaced
   where it is, added at the end when missing, the file (and its folder) made
   when missing; written to `user.cfg.new`, then renamed over (MoveFileExW), so
   the game never finds it half written. A user.cfg it cannot read whole
   (64 KiB or more, or locked) is left alone.
+- **The settings an earlier game kept** (`config_path`, `copy_settings`). The
+  launcher reads user.cfg at its start, before the updater and the game, so the
+  look that makes `<game>\user` (SHCreateDirectoryExW made it) also copies
+  `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`,
+  `launcher_skhid.route_played` and `launcher_skhid.torrent_reset` into it
+  (CopyFileW, never over a file that is there); the game does the same when it
+  is first (exe patch 390). A copy, never a move, and nothing of Documents is
+  deleted (`client_patch.md` 3.149): under Wine user.cfg there is a link to
+  the player's own file, which a move would take away, and an earlier build or
+  another Survarium build still reads that folder. Once the folder is there
+  nothing asks Documents anything.
 - **The menu.** The button's click (`language_menu::expand_button_click`
   0x19A08), which opened the five-row drop-down, opens a Windows menu
   (CreatePopupMenu, TrackPopupMenu, by GetProcAddress) under the button;
@@ -671,9 +686,10 @@ language the game has. `docs/notes/language-option.md` has the rule.
   the locale, English; nothing written), the save (replaced, added, made,
   through a new file; a file it cannot read whole left alone), the menu
   (every language by its own name, the current one checked, the pick handed
-  on), and every language's label, LANGID and page; each with a Documents
-  folder of ASCII and one of Cyrillic and Chinese. Not yet run in a real
-  launcher window.
+  on), the folder made once with the settings of Documents copied into it and
+  Documents left as it was, and every language's label, LANGID and page; each
+  with a game folder and a Documents folder of ASCII and ones of Cyrillic and
+  Chinese. Not yet run in a real launcher window.
 
 ### 15. "Allow torrent" on the main window, kept in user.cfg
 
@@ -727,7 +743,7 @@ for settings"), and it stays as they left it, kept as the language is.
     connected, 0x172FA), the pictures as
     `settings_window::show_torrent_checkbox` (0x1CE0E) shows them. A click
     on the text comes here the same way.
-- **The store:** user.cfg (`<Documents>\survarium\user.cfg`, patch 14),
+- **The store:** user.cfg (`<game>\user\user.cfg`, patch 14),
   the game's own saved command `enable_torrent_seeding on` / `off` (exe
   0x1EE580; the game keeps it when it rewrites the file), written as the
   language is (one `save_setting` for both: the line replaced or added,
@@ -905,6 +921,167 @@ patch 286, `../../docs/notes/perf-readout.md`, "Collected").
   `check_relay_box_026g.py`, `check_torrent_box_026g.py` and `check_language_026g.py` still pass. Not run in
   a real launcher, not run on Windows.
 
+### 19. OFFLINE, left of PLAY
+
+The owner (2026-12-13): play against bots on a server on the player's own computer
+(`../../docs/notes/offline-mode.md`). The launcher has an OFFLINE button, smaller than PLAY and to its
+left, always enabled; PLAY stays online only.
+
+- **What it looks like:** PLAY's own pictures (PNG 315, under the pointer 316, pressed 317), 136 by 65
+  pixels at 552, 9: 6 pixels left of PLAY, as high. Each is PLAY's left part with PLAY's right frame (its
+  last 6 columns) copied to where the button ends: PLAY's pictures are the same in every column between
+  their frames. "OFFLINE" ("ОФЛАЙН" in Russian and Ukrainian) is painted into them, centred, in PLAY's
+  colour (0xD1D1D3), Calibri bold 28 (the size of PLAY's "UPDATING..."). The status line ends 16 pixels
+  before it: its width is 336 (0x3A781), not 478; its texts are laid out in its rect.
+- **The caption is one of the launcher's texts:** its string 0xC3, which was CREATE ACCOUNT's caption
+  (that button is gone since 8), rewritten in each of its five string tables (`CAPTIONS` in
+  `patch_launcher_026g.py`; the block's later strings move up). draw_button_texts loads it as it loads
+  PLAY's (load_string 0x137A8, `LoadStringW(NULL, ..)`: Windows picks the table) and `offline_caption`
+  paints the text it loaded. So it is in the language of "PLAY" and "Allow torrent" whatever picked
+  that. Until 2026-12-13 it came from a table of its own by the launcher's language (0x4819C), and
+  under Wine it was Russian in an English launcher: Wine's `SetThreadUILanguage` is a stub (it returns
+  the LANGID and sets nothing), so there `LoadStringW` reads the table of the user's locale, whatever
+  user.cfg's `localization` says (seen with `+relay`: `SetThreadUILanguage(0419)`, then string 0xD3
+  read as "Allow torrent"). The page, the relay row, its menu and tooltip, the restart count and the
+  perf menu still go by the launcher's language (`relay_language`, `get_language_code`): under Wine
+  they are user.cfg's language beside texts in the locale's.
+- **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
+  of the updater: an error, "Server maintenance...", a download.
+- **A click** starts `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game arguments>`
+  in the launcher's folder (CreateProcessW) and closes the launcher (`PostQuitMessage(0)`, as PLAY).
+  PLAY's game arguments are the launcher's `arguments` (a relay build's without their `play`), written
+  by `patch_launcher_026g.py` into the last 192 bytes of the new code (`offline_tail`). When the updater
+  cannot be started the launcher's box of patch 10 says "Cannot start updater_skhid.exe. Copy the files
+  again." and the launcher stays. What the updater does then: `../../../client/updater/README.md`,
+  "Offline".
+- **Where:** Facebook's control (form+670h, out of sight since 8) is the button; its rect (0x458B4) is
+  static (its initializer 0x3A72B returns at once; right and bottom at 0x458BC). launcher_form loads
+  PLAY's PNGs into CREATE ACCOUNT's slots (form+A4h, B0h, BCh: `push 2` and the "PNG" string at
+  0x1A9C8.., ids 0x13B..0x13D), and CREATE ACCOUNT (out of sight) shows Facebook's unused two slots
+  (0x1ACE0..). The call that makes Facebook's control (0x1AE61) goes through `offline_made`, which
+  cuts the three pictures (CROP_PICTURE, then BitBlt of the frame) and hands them on;
+  draw_button_texts' CREATE ACCOUNT caption (0x1BA64) is `offline_caption`; Facebook's click
+  (0x1BD16) jumps to `offline_click` (`OFFLINE_HOOKS`, their entries after the perf menu's).
+- Checked: `check_offline_button_026g.py` runs all three under Unicorn at two bases: the rect and the
+  status line's end; the cut pictures (crop, frame, slots, PLAY's copies deleted) handed to
+  transparent_control; the caption from the launcher's start (reload_language by user.cfg's line of
+  every language or by the locale, on_language_changed, launcher_form, then draw_button_texts from its
+  load of string 0xC3 to the call that paints it) and after a pick in the menu (set_language, the form
+  built anew): the text the string tables give, on Windows the thread's UI language's and under Wine
+  the locale's with another language in user.cfg, into the three pictures, the font deleted, the
+  registers and stack kept; the click's command line and folder (plain, relay, a folder outside every
+  ANSI code page), both handles closed and the launcher quitting, the box when the start fails or the
+  path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the relocated type operands; 7:
+  the resources unchanged but string 0xC3 of the five tables) and the other checks still pass. Run in
+  the real launcher under Wine (2026-12-13, headless, no updater beside it): OFFLINE with an en-US
+  locale and `localization russian`, ОФЛАЙН with a ru-RU locale. Not run on Windows.
+
+### 20. A download with PLAY on: the bots' data
+
+The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 1.45 GB) is
+downloaded by the updater after it said "The latest version of the game is installed", while the
+launcher stays open (`../../../client/updater/README.md`, "Offline"). Its bar is shown as a patch's,
+and PLAY stays on: a click starts the game and closes the launcher, which stops the download; the next
+start goes on from there.
+
+- **Why a patch:** the launcher draws the updater's states 8 and 9 (and their progress) only in its
+  own state 4. The updater's 14 put it in state 6, which shows the one line, and nothing in the
+  original leads from 6 back to 4 but a new updater.
+- **Where:** on_updater_state_changed (0x1612B) handles 13, 14, 17 and 22 and nothing else; its
+  branch to the others (`sub eax,5 / jnz 0x16197` at 0x16143) jumps to `download_state`
+  (`DOWNLOAD_HOOKS`, its entry after OFFLINE's): 22 as before, and 8 or 9 in launcher state 6 or 7
+  is launcher state 4. refresh_status draws state 4 by the updater's state, the bar and its lines as
+  for any download. PLAY is not touched: only 14 and 22 set it. The updater's 14 at the end is state
+  6 again; its 22 ("Server maintenance...") turns PLAY off as ever.
+- **A download in maintenance:** a launcher opened while the server restarts is in state 7 ("Server
+  maintenance...", PLAY off); once the server answers, the updater runs the update again
+  (`../../../client/updater/exe/src/main.rs`: 22, the wait with its count, the update), at a
+  release the new ZIP's download. Its 8 and 9 in state 7 are state 4 too: the download is drawn
+  with its bar, PLAY stays off. The 14 at its end turns PLAY on; the server gone again is the
+  updater's 22 again (it says it before each wait), "Server maintenance..." and PLAY off.
+- **The bar's window:** the status bar (form+4E8h) is made visible, and the original's only
+  ShowWindow of it is set_status_texts' `SW_HIDE` for state 6's one line (0x1B4E6): from the first
+  "latest version" on, a download drew its texts with no bar (the owner's screenshot of 2026-12-14,
+  "1.0 GB left (4/67)" and no bar). Now refresh_status' call of set_status_texts (0x16F67, once per
+  form: the window's, and the one being made after a language is picked) goes through
+  `status_texts` (`DOWNLOAD_HOOKS`' second entry), which shows the bar (`SW_SHOWNA`) while the
+  updater downloads or installs: launcher state 4 with the updater's state 8 (checking downloaded
+  files), 9 (downloading) or 16 (installing), the states with a progress. It hides it otherwise,
+  then goes on to set_status_texts: while the updater checks ("Checking game version...", 4; its
+  retry, 5), says its own errors in state 4 (`02 01`, "Error": the updater keeps the pipe, and
+  on_updater_state_changed leaves the launcher in 4), retries a download (10), says "Download
+  complete" (12), before it answers (launcher states 2 and 3), and in launcher states 6 (up to
+  date), 7 ("Server maintenance...") and 8 (the updater lost). set_status_texts' own hide is jumped
+  over (`jmp 0x1B4F3`), so the bar has one owner. The original showed it, empty or full, in all of
+  these until its first 6.
+- **A language picked:** the form is made anew (launcher::on_message_processed, while +2DE0h is
+  set: a language picked, or restart_launcher's rebuild), and the original gave the new form's PLAY
+  "launcher state 6" (0x14FED). During the bots' data the launcher is in state 4 with PLAY on: a
+  language picked turned PLAY off until the download ended. Now `play_kept` (`DOWNLOAD_HOOKS`' third
+  entry, in place of `cmp [ebx+2DD4h],6 / mov edi,[ebx+2DC8h] / sete al / movzx eax,al`) gives the
+  new form PLAY as the form shown has it (on while its click callback, form+638h, is there): what
+  the updater's 14 and 22 made of it stays, whatever downloads. (After 13 or 17, state 6 without a
+  14, the original turned PLAY on at a rebuild; it no longer does. After 14 and a lost updater,
+  "Error" with PLAY left on, it stays on.)
+- Checked: `check_download_state_026g.py` runs on_updater_state_changed under Unicorn at two bases
+  for launcher states 4, 6 and 7 and every updater state but 13 and 17 (they start programs): 8 and 9
+  in states 6 and 7 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change
+  nothing; the registers and stack kept. `check_download_bar_026g.py` sends the updater's messages through
+  on_updater_message's dispatch (on_updater_state_changed, set_state, refresh_status,
+  set_status_texts and set_play_button_active as they are) at two bases, with one form and with two:
+  "Checking game version..." (02 04), an update, "latest" (02 0E), the bots' data after it (02 09,
+  0B, 01), its end, the bots' data again, "Server maintenance..." (02 16), the update after the wait
+  (02 04, then a download), the server gone again (02 16), a download again and 02 0E: the bar shown
+  while a download runs at its progress (in maintenance too, PLAY off), hidden otherwise, PLAY told
+  on by each 0E and off by each 16 only, the texts drawn; with one form, a language picked during the
+  update, the bots' data, maintenance and the download in it (0x14FED to set_play_button_active,
+  then the new form shown): its PLAY off, on, off, off, as the form shown had it; each state the
+  updater says after a download in state 4: the bar shown in 8, 9 and 16 only; refresh_status alone
+  with the updater downloading: shown in launcher state 4 only; ShowWindow once per bar and refresh.
+  It fails on the launcher without these parts (main before them: the bar shown while the version is
+  checked, hidden for a download in maintenance). Not run in a real launcher, not run on Windows.
+
+### 21. The launcher's own log in game\logs
+
+- **Where:** `get_user_data_folder` (0x11000) starts with a jump to `log_folder`
+  (`LOG_HOOKS`). It was the launcher's one source of `<Documents>\<product>`
+  (SHGetFolderPathA CSIDL_PERSONAL, lower-cased, the product's name appended,
+  kept in its static 0x488E0 once its flag 0x47044 is set), and its only
+  callers are the launcher's own log: `logging::initialize`'s name (0x1DE16:
+  `survarium_launcher_<user>...log`) and the log's writer (0x11443, which took
+  the temporary folder when the folder was none).
+- **Now:** the folder is `<game>\logs` (GetModuleFileNameA, three names off,
+  `\logs`), in the same static, worked out at the first call: nothing of the
+  launcher is written in Documents (exe patch 390; the user folder, section 14).
+- Checked: `check_language_026g.py` runs it in the patched launcher under
+  Unicorn at two bases, two game folders (one outside the ANSI code page,
+  whose letters Windows gives as `?`). Not run in a launcher window.
+
+### 22. The downloading line: what is left, and the speed while bytes come
+
+The owner (2026-12-14, revision 97): under the bar "Estimated time < 13 seconds" was drawn over
+"960 MB left (1/1)", the line being 336 pixels since OFFLINE (19); the time can go; once the
+download has finished the speed is still shown.
+
+- **What it looks like:** in the updater's state 9 the line is two texts: "960 MB left (1/1)" at its
+  left, where the time was, and "Speed 24.5 MB/s" at its right; nothing in its middle, no time. The
+  widest pair, Ukrainian "залишилось 1023 МБ (67/67)" and "Швидкість 1023 кБ/с", is about 300
+  pixels in the owner's Wine font, 336 fit.
+- **The speed** is shown while the progress message has one (either dword not 0). The updater sends
+  none once a download's bytes are all in (`../../../client/updater`, `Session::progress`), and none
+  in a request's very first report, before any speed is carried; the original showed "Speed 0
+  bytes/s" then and the last speed while the file was checked after its download.
+- **Where:** three sites of refresh_status. "... left" is formatted into the line's left text
+  (0x16AF7: `[esp+38h]`, drawn left-aligned, in place of `[esp+538h]`, drawn centred). After it the
+  time's code is jumped over (0x16B04: its `add esp,0Ch`, then a test of the speed at 0x16B07: none
+  goes to 0x16F2C, the texts drawn, else to "Speed ..." at 0x16B8A), and a message with no total goes
+  to the same test (0x16AA9). In place, no new code; the time's string (0xD6) is no longer loaded.
+- Checked: `check_download_line_026g.py` runs refresh_status from the updater's states 8 and 9
+  (0x16926) to the texts drawn (0x16F2C) under Unicorn at two bases, with and without a total, a
+  speed (its low dword, its high dword) and a file count: the three texts and the stack. It fails on
+  the launcher without this patch. `selftest_launcher_026g.py`, `check_file_count_026g.py` and
+  `check_install_status_026g.py` still pass. Not run in a launcher window, not run on Windows.
+
 ## The pipe, in short
 
 The launcher makes `\\.\pipe\vostok_updater_pipe-Survarium`, then starts the
@@ -915,7 +1092,7 @@ and that many bytes, the first being its type.
 |---|---|
 | `02 04` | "Checking game version..." |
 | `02 05` | "An error has occurred during checking current version, retrying..." |
-| `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left", "Speed ..." |
+| `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left" at the left, "Speed ..." at the right while the speed is not 0 (patch 22) |
 | `02 0A` | "An error has occurred during downloading, retrying..." |
 | `02 0C` | "Download complete" |
 | `02 10`, then `07 <name>` and `01 ...` | "Extracting file <name>", the bar |

@@ -4,12 +4,18 @@ Keeper is the only source of Rattle (item 759, type 8). Its 20 dormant
 copies share the hidden pool with the other four kinds. The server rejects
 Rattle in any map anomaly with a container.
 
-Carrying Rattle halves footstep volume. Activating it silences footsteps
-and shots for ten seconds before duration modifiers. The cooldown is
-40 seconds. Its active glow is grey. The active state saves the remaining
+Carrying Rattle makes its carrier's footsteps heard 15 % less far: the
+boots' quiet steps, to which each carried copy adds (below). Activating it
+silences footsteps and shots for ten seconds before duration modifiers. The cooldown is
+40 seconds. Its active glow is a greyish yellow mist, which its carrier
+sees too, as Onyx's, Spring's and Larkspur's (below). It wears as they do:
+each activation spends a use (below). The active state saves the remaining
 duration in milliseconds after the common artefact record.
 
-The manifest uses rattle@5 from `scripts/rattle/make_pack.py`. The client
+The [Coil](coil.md) is the same object with a vtable of its own and the same slots
+(`rattle_026g.c` `coil_vtable`, `coil_construct`); its glow is made by this pack's `glow`.
+
+The manifest uses rattle@7 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
 test is `tools/check rattle`. Keeper's registration and delivery test
 is `tools/check artefact-keeper`.
@@ -214,3 +220,101 @@ Patch number
   `material_instances/fx/artifacts/{up,stroke_scroll,rays}_grey.material` (the green ones with
   `constant_emissive` 0.5 grey: about the green's brightness, light-to-mid, not white).
 - Not seen in a game yet.
+
+
+## The mist: greyish yellow, and the carrier's own (the owner, 2026-12-13)
+
+- The report (the revision 97 test build): "rattle artifact doesn't have color mist when
+  activated around player like onyx, spring, larkspur"; then "it should be there of greish-yellow
+  color".
+- How a kind gets its mist (PROVEN in the code; artefacts.md, "The stock glow" and "Your own
+  glow"): `artefact_base::action` 0x313300 calls 0x313350 after the kind's enable_active (+80h):
+  the effect resource the artefact's constructor took from its config's `data/effect` (+290h,
+  written at 0x313027 / 0x313033) is emitted (0x329050) and given to the holder's effect player
+  (`game_effect_player::add` 0x2DE090, the player's +358h) with the artefact's own calculator
+  (+268h, vtable 0xA15A68: 0x313640 answers "ended" once the state is not 4). No kind is asked
+  on that path but by patch 109's resource choice for a worn copy (0x313359). Who sees it is the
+  effect's `view` (the particle effect cook 0x25A86F, 1 when absent): 1 the third-person
+  presenters, 0 the first-person one. Since artefact-glow@4 `effect_artefact_onyx`, `_spring`
+  and `_lifebone` are composites (type 110) of the stock particle effect and a first-person twin
+  (`view` 0, `human_<kind>_fp`): the carrier sees his own.
+- Why the Rattle had none (PROVEN, data): rattle@5's `effect_artefact_rattle` was one particle
+  effect (type 114, `human_rattle`, no `view`), made by this pack before the other three got
+  their twins and never given one (artefacts.md said so: "needs its own composite"). Its slots
+  and the exe were not at fault: `check_rattle_026g.py` runs the press through the game's own
+  action with rattle@5 and the effect is played on the holder and ended with the active. So the
+  others saw a grey glow and the carrier, who is the one testing it, nothing.
+- No donor has it: 0.20e's `effect_artefact_rattle` played Lifebone's green `human_zhivokost`,
+  and 0.27d to 0.69d0 have effects for the three kinds only (artefacts.md).
+- Fixed (pack rattle@6, no exe change for the mist): `scripts/artefact-glow/make_pack.py`'s
+  `kind_glow`, which makes each kind's glow of its stock particle effect, makes the Rattle's of
+  0.26g's Lifebone effect playing `human_rattle`: the composite with the twin `human_rattle_fp`
+  (Head, Face and Neck off), and the worn tiers `effect_artefact_rattle_wear_<tier>` (below).
+  The shape, density and timing are Lifebone's (the stock glow, value for value); only the
+  colour differs.
+- The colour: (0.62, 0.57, 0.35), the materials' `constant_emissive` (`up_rattle`,
+  `stroke_scroll_rattle`, `rays_rattle`) and the point light: a muted yellow leaning to grey, of
+  about the green's brightness (luminance 0.57). It was a 0.5 grey from @3 (2026-10-25).
+- Draw side only: nothing a match computes reads an effect (drugs_zones_artefacts.md).
+- Not seen in a game yet (2026-12-14). Checked: `check_rattle_026g.py` (the press plays and ends
+  the effect through the game's own code; the pack's effect read by the game's cook is the two
+  views); a headless replay of the owner's Rattle match with this build loads the pack and its 105
+  glow effects arrive, but the replay stayed in its free camera, so no picture of an activation.
+
+## Wear (the owner, 2026-12-13: "also rattle doesn't decay"; it should, "like other artis")
+
+- The rule is the other kinds' (artefacts.md, "Wear from activation", "Artifact-master",
+  "Restoration"): each activation spends a use of that copy, each use keeps 80 % of its power
+  (90 % with the Artifact-master), the quick slot shows the power, an anomaly's spawn makes a
+  copy fresh, the Pilgrim container gives uses back to a resting copy, and a worn copy's
+  activation glow is the tier of its power.
+- What the power scales: what the Rattle takes off a sound. A factor f (0.5 carried steps, 0
+  active steps and shots) becomes 1 - (1 - f) x power: a carried copy after one use lets 60 % of
+  a step through, and its second activation (80 %) leaves steps and shots at 20 %. While active
+  a copy keeps the power it fired with; its passive is the next tier's at once.
+- Why it did not wear (PROVEN in the code): patch 109 told a copy's kind by its vtable's
+  enable_active (`artefact_skills::kind_of`: Spring's 0x3118D0, Lifebone's 0x312250, Onyx's
+  0x3128C0), a second kind test beside `vostok::artefact::kind` with no arm for the Rattle, whose
+  enable_active is the arena's. So `wear_use` (0x31331C) spent nothing, the quick slot showed no
+  power, the restoration skipped it and no worn glow was chosen.
+- Fixed: the kind is `vostok::artefact::kind`'s alone (the tree's three kinds are read from it,
+  `Kind::of`); `artefact_skills::wears` says which kinds wear (all but the Sponge, whose key is
+  its own: thrown once), for the use, the quick slot and the restoration; `forest_glow` keeps the
+  Rattle's 23 tiers beside the others'; `rattle_026g.c` asks each carried Rattle's power
+  (`artefact.rattle_power`, an entry of patch 109) where it computes the gains.
+- The world: nothing new. A use count is in artefact_base's record for every kind (the state
+  byte's bits 3..7, or FF and a u16), which srp-validate's parser already reads for a Rattle; a
+  Rattle's was always 0 until now. Older games never count a Rattle's uses, so a match of mixed
+  builds would differ: the `next` row of `simulation_changes.tsv`.
+
+## Carried: heard less far, not quieter (the owner, 2026-12-14)
+
+- The ask: "Step volume -50% as passive is a bit too big, it should be 25", then "even then maybe
+  it should give -15% not sound but length", "it will be good when stacked and will be obvious from
+  formulas". So a carried Rattle no longer lowers its carrier's step volume (0.5 from @4 to @6): his
+  steps are heard 15 % less far, as the boots' quiet steps make them (footsteps.md, "Quiet steps").
+- The value is the boots' key: pack rattle@7's `data/passive/srp_quiet_steps_modifier` 0.15 in
+  `artefact_rattle.options` (no `steps_sound_volume_3rd_person` in its passive any more). The
+  server's game data has it as `survarium::v026g::artefacts::Effects::Rattle { quiet_steps, .. }`,
+  which the wiki's artefact card shows as "Step distance -15%" and its formulas page adds to the
+  boots' quiet steps. The game's texts write it from the data (`{data/passive/srp_quiet_steps_modifier
+  %}`).
+- One mechanism, exe patch 259's: its step hook plays a walker's step 1 / (1 - q) times as far from
+  each listener, and q is now his kit's quiet steps plus his Rattles'
+  (`Player::rattle_quiet_steps`, vostok/artefact_skills.rs). Patch 59's constructor keeps each
+  copy's value in the Rattle's object (+368h, where the carried volume factor was; fields_026g.tsv
+  `skhid::rattle passive_quiet`); its `gains` now marks a sound for active copies alone.
+- Per copy: each of the carrier's first 4 Rattles in container order (passive or active, the
+  artefacts' count, artefacts.md "At most 4 copies of a kind count") that is in its passive adds
+  its 0.15 times its power (a worn copy's share, artefacts.md "Wear from activation"): one fresh
+  copy 15 %, four 60 %; a fifth or sixth adds nothing. An active copy adds none: its active silences
+  the steps (patch 59, every active copy as before).
+- The sum: patch 259's `Reach::of` plays the step farther only for 0 < q < 1, and as the stock at a
+  sum of 1 or more. Four fresh Rattles (0.6) and the top boots' roll (0.15) are 0.75; a sum of 1
+  needs a whole armour set's quiet steps line of 0.25 or more on top, which no set has.
+- Unchanged: the active (steps and shots silent 10 s, cooldown 40 s, every active copy's factor
+  multiplied), the carrier's own steps in first person (hud sounds: patch 259 leaves them, so he no
+  longer hears his own steps quieter while carrying one), the rustles (not on_step), what a match
+  computes (a sound; no `simulation_changes.tsv` row). The match server's bots hear a carrier's
+  steps by his kit's quiet steps alone: the server does not know who carries a Rattle (above, "The
+  server's bots").

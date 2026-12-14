@@ -13,7 +13,7 @@ package {
    333:"MedicalSkill069333",341:"MedicalSkill069341",342:"MedicalSkill069342",
    501:"ArtefactSkill069501",502:"ArtefactSkill069502",512:"ArtefactSkill069512",513:"ArtefactSkill069513",
    521:"ArtefactSkill069521",522:"ArtefactSkill069522",523:"ArtefactSkill069523",531:"ArtefactSkill069531",532:"ArtefactSkill069532",
-   533:"ArtefactSkill069533",534:"ArtefactSkill069534",541:"ArtefactSkill069541",542:"ArtefactSkill069542",
+   533:"ArtefactSkill069533",534:"ArtefactSkill069534",535:"ArtefactSkill069535",541:"ArtefactSkill069541",542:"ArtefactSkill069542",
    401:"TechnicalSkill069401",402:"TechnicalSkill069402",403:"TechnicalSkill069403",404:"TechnicalSkill069404",
    411:"TechnicalSkill069411",412:"TechnicalSkill069412",413:"TechnicalSkill069413",414:"TechnicalSkill069414",
    422:"TechnicalSkill069422",423:"TechnicalSkill069423",431:"TechnicalSkill069431",432:"TechnicalSkill069432",

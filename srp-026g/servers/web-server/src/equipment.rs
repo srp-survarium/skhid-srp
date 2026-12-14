@@ -19,6 +19,7 @@
 //! `docs/notes/set-bonuses.md`): each its name, its pieces and, for the sets
 //! with one, its bonus lines, from the game data's table.
 
+use sha2::Digest as _;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
@@ -45,7 +46,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 fn script_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = sha2::Sha256::digest(SCRIPT)[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -755,8 +756,9 @@ mod tests {
         let table = &page[page.find("<section id=armour-sets>").unwrap()..];
         let table = &table[..table.find("</section>").unwrap()];
         let set = &ArmourSets::shared().sets()[0];
-        let row = &table[table.find("<tbody>").unwrap()..];
-        assert_eq!(row.matches("<tr>").count(), ArmourSets::shared().sets().len());
+        let rows = &table[table.find("<tbody>").unwrap()..];
+        assert_eq!(rows.matches("<tr>").count(), ArmourSets::shared().sets().len());
+        let row = &rows[..rows.find("</tr>").unwrap()];
         assert!(row.starts_with(&format!("<tbody><tr><th>{}</th>", escape(&modifiers::text(Lang::En, set.name_key())))));
         assert_eq!(set.pieces().len(), 5);
         for piece in set.pieces() {

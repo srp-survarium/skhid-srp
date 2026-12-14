@@ -1,5 +1,6 @@
 //! Patch 165: what each place did with each weapon in the match (the owner,
-//! 2026-11-20; docs/notes/kill_weapon.md).
+//! 2026-11-20; docs/notes/kill_weapon.md), and who killed whom (the owner,
+//! 2026-12-14: "passing who killed whom").
 //!
 //! The game counts a kill, a shot and a hit per place and kit and drops the
 //! weapon it is told at each. This keeps a table beside the statistics: per
@@ -10,17 +11,23 @@
 //! they make theirs and under their tests, so a place's weapons add up to
 //! its record.
 //!
-//! The table is the statistics' in every way: it begins where their records
-//! are zeroed, is saved after their tail and loaded with them, so a rollback,
-//! a resync and a late joiner have it as every game does, and the match
-//! server reads it from a trusted world. A world without it (an older
-//! game's, a replay's) leaves the statistics uncounted: this game then
-//! writes none either, and its worlds are that game's byte for byte.
+//! A second table keeps every death by its victim and the place the game
+//! credits with it (nobody: the world, or its own hand), with how it was
+//! dealt: by a headshot, by a gun's stock, by a grenade. It is counted at
+//! the same call as the record's death, so a victim's deaths and a place's
+//! kills add up to their records too.
+//!
+//! The tables are the statistics' in every way: they begin where their
+//! records are zeroed, are saved after their tail and loaded with them, so a
+//! rollback, a resync and a late joiner have them as every game does, and the
+//! match server reads them from a trusted world. A world without them (an
+//! older game's) leaves the statistics uncounted: this game then writes none
+//! either.
 
 #![forbid(unsafe_code)]
 
 use srp_validate::world::weapon_block::{encode, MAX_BLOCK};
-use srp_validate::world::{PlaceWeapons, Weapons};
+use srp_validate::world::{death_block, Counted, Deaths, PlaceWeapons, Weapons};
 
 use crate::vostok::weapon_stats::{self as game, Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
 use crate::vostok::{Context, Flow, Lock, NoExit};
@@ -30,16 +37,16 @@ enum Counting {
     /// Not since they were last zero: they came from a world without the
     /// table (or no statistics were made yet).
     Uncounted,
-    /// Since `of`'s records were zero, or from a world that had the table.
-    Counted { of: Statistics, places: [PlaceWeapons; PLACES] },
+    /// Since `of`'s records were zero, or from a world that had the tables.
+    Counted { of: Statistics, places: [PlaceWeapons; PLACES], deaths: death_block::Table },
 }
 
 /// What happens to the statistics.
 enum Event<'a> {
     /// Their records are all zero: made, or reset between matches.
     Zeroed(Statistics),
-    /// They were loaded from a world; its table, if it had one.
-    Loaded(Statistics, Option<Weapons<'a>>),
+    /// They were loaded from a world; its tables, if it had them.
+    Loaded(Statistics, Option<(Weapons<'a>, Deaths<'a>)>),
     Killed(Killed),
     Hit(Hit),
     Fired(Fired),
@@ -49,24 +56,29 @@ enum Event<'a> {
 impl Counting {
     fn apply(&mut self, event: Event<'_>) {
         match event {
-            Event::Zeroed(of) => *self = Counting::Counted { of, places: [PlaceWeapons::NONE; PLACES] },
+            Event::Zeroed(of) => {
+                *self = Counting::Counted { of, places: [PlaceWeapons::NONE; PLACES], deaths: death_block::Table::NONE }
+            }
             Event::Loaded(of, None) => {
                 // Another statistics' load says nothing of the ones counted.
                 if self.places(of).is_some() {
                     *self = Counting::Uncounted;
                 }
             }
-            Event::Loaded(of, Some(loaded)) => {
+            Event::Loaded(of, Some((weapons, deaths))) => {
                 let mut places = [PlaceWeapons::NONE; PLACES];
-                for (place, weapons) in places.iter_mut().zip(loaded.places()) {
+                for (place, weapons) in places.iter_mut().zip(weapons.places()) {
                     *place = weapons;
                 }
-                *self = Counting::Counted { of, places };
+                *self = Counting::Counted { of, places, deaths: death_block::Table::of(&deaths) };
             }
             Event::Killed(Killed { of, death, kill }) => {
-                let Some(places) = self.places(of) else { return };
-                if let Some((death, place)) = death.and_then(|death| Some((death, places.get_mut(death.place)?))) {
-                    place.count(death.weapon, |counts| counts.death());
+                let Some((places, deaths)) = self.tables(of) else { return };
+                if let Some(death) = death {
+                    if let Some(place) = places.get_mut(death.place.index()) {
+                        place.count(death.weapon, |counts| counts.death());
+                    }
+                    deaths.count(death.place, death.dealt);
                 }
                 if let Some((kill, place)) = kill.and_then(|kill| Some((kill, places.get_mut(kill.place)?))) {
                     place.count(kill.weapon, |counts| counts.kill(kill.killing));
@@ -92,18 +104,40 @@ impl Counting {
         }
     }
 
-    /// What follows `of`'s tail in a world: the table, while they are
-    /// counted.
-    fn block<'b>(&mut self, of: Statistics, out: &'b mut [u8; MAX_BLOCK]) -> Option<&'b [u8]> {
-        Some(encode(self.places(of)?, out))
-    }
-
-    /// The table of `of`, while it is the statistics counted.
-    fn places(&mut self, of: Statistics) -> Option<&mut [PlaceWeapons; PLACES]> {
+    /// What follows `of`'s tail in a world, while they are counted: the
+    /// weapons' block, then the deaths'.
+    fn blocks<'b>(&self, of: Statistics, out: &'b mut Blocks) -> Option<[&'b [u8]; 2]> {
         match self {
-            Counting::Counted { of: counted, places } if *counted == of => Some(places),
+            Counting::Counted { of: counted, places, deaths } if *counted == of => {
+                Some([encode(places, &mut out.weapons), death_block::encode(deaths.places(), &mut out.deaths)])
+            }
             _ => None,
         }
+    }
+
+    /// The tables of `of`, while it is the statistics counted.
+    fn tables(&mut self, of: Statistics) -> Option<(&mut [PlaceWeapons; PLACES], &mut death_block::Table)> {
+        match self {
+            Counting::Counted { of: counted, places, deaths } if *counted == of => Some((places, deaths)),
+            _ => None,
+        }
+    }
+
+    /// The weapons' table of `of`, while it is the statistics counted.
+    fn places(&mut self, of: Statistics) -> Option<&mut [PlaceWeapons; PLACES]> {
+        Some(self.tables(of)?.0)
+    }
+}
+
+/// Room for the two blocks a save writes.
+struct Blocks {
+    weapons: [u8; MAX_BLOCK],
+    deaths: [u8; death_block::MAX_BLOCK],
+}
+
+impl Blocks {
+    const fn new() -> Self {
+        Self { weapons: [0; MAX_BLOCK], deaths: [0; death_block::MAX_BLOCK] }
     }
 }
 
@@ -146,39 +180,51 @@ pub fn on_reset(ctx: &mut Context<'_>) -> Flow<NoExit> {
     apply(ctx, game::reset(ctx).map(Event::Zeroed))
 }
 
-/// The statistics serialized: the table after their tail, while they are
+/// The statistics serialized: the tables after their tail, while they are
 /// counted.
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(saving) = Saving::at(ctx) {
-        let mut out = [0; MAX_BLOCK];
+        let mut out = Blocks::new();
         let of = saving.of();
         // The engine's append runs outside the lock.
-        let len = COUNTING.with(ctx.thread(), |counting| counting.block(of, &mut out).map(<[u8]>::len));
-        if let Some(block) = len.and_then(|len| out.get(..len)) {
-            saving.write(block);
+        let lens = COUNTING.with(ctx.thread(), |counting| Some(counting.blocks(of, &mut out)?.map(<[u8]>::len)));
+        if let Some([weapons, deaths]) = lens {
+            for block in [out.weapons.get(..weapons), out.deaths.get(..deaths)].into_iter().flatten() {
+                saving.write(block);
+            }
         }
     }
     Flow::Continue
 }
 
-/// The statistics deserialized: the table that followed their tail; a block
-/// that does not read is none.
+/// The tables in what followed a world's tail; none for a world without the
+/// two, and for blocks that do not read.
+fn loaded(rest: &[u8]) -> Option<(Weapons<'_>, Deaths<'_>)> {
+    let counted = Counted::read(rest, PLACES).ok()??;
+    Some((counted.weapons(), counted.deaths()?))
+}
+
+/// The statistics deserialized: the tables that followed their tail.
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Loading::at(ctx).map(|loading| {
-        Event::Loaded(loading.of(), Weapons::read(loading.rest(), PLACES).ok().flatten())
-    }))
+    apply(ctx, Loading::at(ctx).map(|loading| Event::Loaded(loading.of(), loaded(loading.rest()))))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::vostok::weapon_stats::{Death, Kill};
+    use srp_validate::Place;
     use srp_validate::world::{Decimetres, DictId, Killing, WeaponCounts};
 
     const MATCH: Statistics = Statistics::numbered(1);
     const OTHER: Statistics = Statistics::numbered(2);
-    /// A table of no entries: the version, the length, twenty counts of 0.
-    const EMPTY: [u8; 23] = [1, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    /// Two tables of no entries, each the version, the length, twenty
+    /// counts of 0.
+    const EMPTY: [u8; 46] = {
+        let mut blocks = [0; 46];
+        (blocks[0], blocks[1], blocks[23], blocks[24]) = (1, 20, 1, 20);
+        blocks
+    };
 
     fn fired(of: Statistics, place: usize, weapon: u16, count: u16) -> Event<'static> {
         Event::Fired(Fired { of, place, weapon: DictId::new(weapon), count })
@@ -188,10 +234,18 @@ mod tests {
         Event::Hit(Hit { of: MATCH, place, weapon: DictId::new(weapon), counted, pain })
     }
 
-    fn killed(victim: usize, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Event<'static> {
+    fn killed(victim: u8, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Event<'static> {
         Event::Killed(Killed {
             of: MATCH,
-            death: Some(Death { place: victim, weapon: DictId::new(in_hands) }),
+            death: Some(Death {
+                place: Place::new(victim).unwrap(),
+                weapon: DictId::new(in_hands),
+                dealt: srp_validate::world::Death {
+                    killer: killer.and_then(|(place, ..)| Place::new(place as u8)),
+                    headshot: killer.is_some_and(|(_, _, headshot, _)| headshot),
+                    ..Default::default()
+                },
+            }),
             kill: killer.map(|(place, weapon, headshot, metres)| Kill {
                 place,
                 weapon: DictId::new(weapon),
@@ -200,14 +254,14 @@ mod tests {
         })
     }
 
-    /// The block as the save writes it.
+    /// The blocks as the save writes them.
     fn block(counting: &mut Counting, of: Statistics) -> Option<Vec<u8>> {
-        counting.block(of, &mut [0; MAX_BLOCK]).map(<[u8]>::to_vec)
+        counting.blocks(of, &mut Blocks::new()).map(|blocks| blocks.concat())
     }
 
-    /// Place `place`'s entries of a block.
-    fn counts(block: &[u8], place: usize) -> Vec<WeaponCounts> {
-        Weapons::read(block, PLACES).unwrap().unwrap().places().nth(place).unwrap().counts().to_vec()
+    /// Place `place`'s weapons in a save's blocks.
+    fn counts(blocks: &[u8], place: usize) -> Vec<WeaponCounts> {
+        loaded(blocks).unwrap().0.places().nth(place).unwrap().counts().to_vec()
     }
 
     #[test]
@@ -250,6 +304,12 @@ mod tests {
         assert_eq!((shooter[0].hits(), shooter[0].damage()), (1, 1250));
         assert_eq!((shooter[2].shots(), shooter[3].kills(), shooter[3].longest_kill()), (8, 1, 20));
         assert!(counts(&saved, 19).is_empty());
+        // Who killed whom: place 0 twice at place 1's hand, once by a
+        // headshot; place 1 once at nobody's.
+        let deaths: Vec<_> = loaded(&saved).unwrap().1.places().collect();
+        let by_shooter = deaths[0].by(Place::new(1));
+        assert_eq!((by_shooter.deaths(), by_shooter.headshots()), (2, 1));
+        assert_eq!(deaths[1].hands().map(|(by, counts)| (by, counts.deaths())).collect::<Vec<_>>(), [(None, 1)]);
     }
 
     #[test]
@@ -261,11 +321,12 @@ mod tests {
         // A rollback: what was counted since the world is gone.
         source.apply(fired(MATCH, 0, 300, 9));
         source.apply(fired(MATCH, 1, 300, 9));
-        source.apply(Event::Loaded(MATCH, Weapons::read(&world, PLACES).unwrap()));
+        source.apply(killed(0, 21, Some((1, 300, true, 5.0))));
+        source.apply(Event::Loaded(MATCH, loaded(&world)));
         assert_eq!(block(&mut source, MATCH).unwrap(), world);
         // A game that counted nothing has the world's table from its load on.
         let mut joiner = Counting::Uncounted;
-        joiner.apply(Event::Loaded(OTHER, Weapons::read(&world, PLACES).unwrap()));
+        joiner.apply(Event::Loaded(OTHER, loaded(&world)));
         joiner.apply(fired(OTHER, 0, 21, 1));
         assert_eq!(counts(&block(&mut joiner, OTHER).unwrap(), 0)[0].shots(), 6);
     }
@@ -284,5 +345,8 @@ mod tests {
         // Until they are zero again.
         counting.apply(Event::Zeroed(MATCH));
         assert_eq!(block(&mut counting, MATCH).as_deref(), Some(&EMPTY[..]));
+        // A world with the weapons' block alone (an older game's) is one
+        // without.
+        assert!(loaded(&EMPTY).is_some() && loaded(&EMPTY[..23]).is_none());
     }
 }

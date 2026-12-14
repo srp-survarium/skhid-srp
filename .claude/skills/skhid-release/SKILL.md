@@ -661,7 +661,8 @@ The order, as it runs:
    srp-game-data reads it over the stock db, it is neither published nor
    listed yet. Live: the website's pages made from the game data (the
    Maps tab, the calculator): when main's `built-from.tsv` names other
-   patches than the list (and the `--resources` file), it rebuilds both
+   patches than the list (and the `--resources` file) or other `leave-out`
+   rules than the base (a retired map), it rebuilds both
    with `release/build-site` in a worktree of the commit, **in the
    background from the start of the preflight** (right after the fetch,
    beside every other check and step 2's uploads and builds; log `site.log`

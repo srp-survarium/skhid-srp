@@ -37,8 +37,9 @@ Every input is checked against inputs.sha256. What the pack holds:
   0.26g's effect has not (LATER_PARAMETERS), scroll directions as floats (0.26g's type), and
   checked to select a shader 0.26g ships: their shader switches are those of the 0.26g material
   named beside them;
-- the textures of those materials 0.26g has not (TEXTURES), as 0.28d0 has them (DXT1, 0.26g's
-  .options format);
+- the textures of those materials 0.26g has not (TEXTURES): 0.28d0's (DXT1, 0.26g's .options
+  format), the three a material takes its transparency from as DXT5 with their colour as the alpha
+  (impact.py's alpha_from_colour);
 - a mono impact sound made by impact.py with ffmpeg 8.1.2 and libvorbis.
 The client localization tables provide the names and hints.
 The lobby icon is atlas cell [22, 1], which 0.26g's lobby movie already holds. The combat-log
@@ -64,7 +65,7 @@ CONFIG = impact.CONFIG
 # 0x312590): speed (s + regen_add) x regen_mul, timeout (t + timeout_add s) x timeout_mul,
 # threshold (th + threshold_add) x threshold_mul. 0.28d0 has {0, 1, 0, 1, 1.5, 1}: regen_add
 # 1000 refills the pool at the next regeneration tick, timeout_mul 0 takes the delay after a hit
-# away; the threshold stays 0.28d0's (+1.5: past full).
+# away; the threshold stays 0.28d0's (+1.5: past full). sponge@9 heals 1/60 a second (passive.py).
 PASSIVE = {'regen_add': (0, 1000), 'timeout_mul': (1, 0)}
 # Retail's Sponge (0.69d0's game.options, ammo_grenades_etc/artefact_sponge; the owner chose its
 # numbers, 2026-10-24) over 0.28d0's file: {path: (0.28d0's value, ours)}, None for a key one of
@@ -120,7 +121,9 @@ MATERIALS = {
 # one-sided in 0.28d0; 0.26g's materials of its other switches are all two-sided.
 SWITCHES_FROM_TEMPLATE = {('fx/artifacts/glow_spher_half', 'two_sided')}
 # Parameters of 0.28d0's forward_default that no 0.26g material has (0.26g's effect does not
-# tile the maps: the tiling factors are dropped, the maps are drawn once over the particle).
+# tile the maps: the tiling factors are dropped, the maps are drawn once over the particle; a
+# transparency in a DXT1 texture's colour, use_ttransparency_dxt1, goes into the texture's alpha:
+# impact.py's alpha_from_colour).
 LATER_PARAMETERS = ('apply_distortion_to_emissive_only', 'emissive_map_tiling_u_factor',
                     'emissive_map_tiling_v_factor', 'transparency_map_tiling_u_factor',
                     'transparency_map_tiling_v_factor', 'use_ttransparency_dxt1', 'use_uv_tiling')

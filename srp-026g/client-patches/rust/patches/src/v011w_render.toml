@@ -1,0 +1,279 @@
+# Patch 350: the ported 0.11 weathers render their atmosphere the 0.11 way (README "The 0.11
+# weathers' fog", srp-026g/docs/notes/v011-weather.md). Only the decisions; the logic is
+# v011w_render.rs, the stage's side vostok/render_stage.rs.
+name = "v011w_render"
+patch = 350
+
+# The map: a project whose config root names its inscatter distance (after patch 130's).
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 5
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 5
+[[hook]]
+site = "project.destroy"
+handler = "on_project_destroy"
+order = 5
+
+# The geometry's fog: 0.11e's multiplicative pass in technique 5's place, its constant once its
+# program is bound, and the additive pass before the god rays.
+[[hook]]
+site = "atmosphere.geometry_fog"
+handler = "on_geometry_fog"
+[[hook]]
+site = "atmosphere.geometry_fog_applied"
+handler = "on_geometry_fog_applied"
+[[hook]]
+site = "atmosphere.god_rays"
+handler = "on_god_rays"
+order = 2
+
+# The god rays: once a frame (the sky stage draws none, the geometry stage no apply over the frame; the post
+# blend adds them, as 0.11e's), with 0.11e's falloff: effect_god_rays compiles twins of its three techniques
+# (4: the rays with god_rays_v011w), the rays' pass applies 4 on the marked scene whose profile names 0.11e's post.
+[[hook]]
+site = "atmosphere.god_rays_rays"
+handler = "on_god_rays_rays"
+[[hook]]
+site = "atmosphere.god_rays_apply"
+handler = "on_god_rays_apply"
+[[hook]]
+site = "god_rays.compiled"
+handler = "on_god_rays_compiled"
+[[hook]]
+site = "god_rays.pass_1"
+handler = "on_god_rays_pass_1"
+
+# The scattering tables and the sky: effect_atmospheric_scattering's twins of techniques 0 and 1
+# (0.11e's pixel shaders), applied on the marked scene; the tables remade when the look changes.
+[[hook]]
+site = "scattering.compiled"
+handler = "on_scattering_compiled"
+[[hook]]
+site = "scattering.tables_pass"
+handler = "on_scattering_tables_pass"
+[[hook]]
+site = "scattering.sky_pass"
+handler = "on_scattering_sky_pass"
+[[hook]]
+site = "atmosphere.tables_due"
+handler = "on_tables_due"
+[[hook]]
+site = "atmosphere.tables_apply"
+handler = "on_tables_apply"
+[[hook]]
+site = "atmosphere.sky_apply"
+handler = "on_sky_apply"
+
+# The post: each effect_complex_post_process_blend compiles a twin of its one technique (1: 0.11e's
+# equations on 0.26g's inputs), applied on the marked scene with the weather's filmic curve.
+[[hook]]
+site = "post_blend_00.compiled"
+handler = "on_post_blend_00_compiled"
+[[hook]]
+site = "post_blend_10.compiled"
+handler = "on_post_blend_10_compiled"
+[[hook]]
+site = "post_blend_11.compiled"
+handler = "on_post_blend_11_compiled"
+[[hook]]
+site = "post_blend_00.pass"
+handler = "on_post_blend_00_pass"
+[[hook]]
+site = "post_blend_10.pass"
+handler = "on_post_blend_10_pass"
+[[hook]]
+site = "post_blend_11.pass"
+handler = "on_post_blend_11_pass"
+[[hook]]
+site = "post_blend_00.grain"
+handler = "on_post_blend_00_grain"
+[[hook]]
+site = "post_blend_10.grain"
+handler = "on_post_blend_10_grain"
+[[hook]]
+site = "post_blend_11.grain"
+handler = "on_post_blend_11_grain"
+[[hook]]
+site = "temporal.pass"
+handler = "on_temporal_pass"
+[[hook]]
+site = "temporal.compiled"
+handler = "on_temporal_compiled"
+[[hook]]
+site = "postprocess.temporal_apply"
+handler = "on_temporal_apply"
+[[hook]]
+site = "aberration.pass"
+handler = "on_aberration_pass"
+[[hook]]
+site = "aberration.compiled"
+handler = "on_aberration_compiled"
+[[hook]]
+site = "postprocess.aberration_apply"
+handler = "on_aberration_apply"
+[[hook]]
+site = "postprocess.blend_apply"
+handler = "on_post_blend_apply"
+[[hook]]
+site = "postprocess.blend_constants"
+handler = "on_post_blend_constants"
+
+# The skylight (the shade's light): effect_skylight's twins of its two techniques (2, 3: 0.11e's
+# skylight.ps), render_skylight's technique 3 on the marked scene with 0.11e's eight constants.
+[[hook]]
+site = "skylight.compiled"
+handler = "on_skylight_compiled"
+[[hook]]
+site = "skylight.pass_0"
+handler = "on_skylight_pass_0"
+[[hook]]
+site = "skylight.pass_1"
+handler = "on_skylight_pass_1"
+[[hook]]
+site = "ambient.skylight_gate"
+handler = "on_skylight_gate"
+[[hook]]
+site = "ambient.skylight_apply"
+handler = "on_skylight_apply"
+[[hook]]
+site = "ambient.skylight_constants"
+handler = "on_skylight_constants"
+
+# The clouds: effect_atmosphere_clouds's four compiles make twins of their techniques 0 and 1 with 0.11e's
+# cloud programs (atmosphere_clouds_alpha_blend_v011w, atmosphere_clouds_modulate_v011w); on the marked scene
+# whose profile names the clouds the stage applies technique 3 or 4 and sets 0.11e's parameters 0 and 1.
+[[hook]]
+site = "clouds_00.compiled"
+handler = "on_clouds_00_compiled"
+[[hook]]
+site = "clouds_10.compiled"
+handler = "on_clouds_10_compiled"
+[[hook]]
+site = "clouds_01.compiled"
+handler = "on_clouds_01_compiled"
+[[hook]]
+site = "clouds_11.compiled"
+handler = "on_clouds_11_compiled"
+[[hook]]
+site = "clouds_00.pass_0"
+handler = "on_clouds_00_pass_0"
+[[hook]]
+site = "clouds_00.pass_1"
+handler = "on_clouds_00_pass_1"
+[[hook]]
+site = "clouds_10.pass_0"
+handler = "on_clouds_10_pass_0"
+[[hook]]
+site = "clouds_10.pass_1"
+handler = "on_clouds_10_pass_1"
+[[hook]]
+site = "clouds_01.pass_0"
+handler = "on_clouds_01_pass_0"
+[[hook]]
+site = "clouds_01.pass_1"
+handler = "on_clouds_01_pass_1"
+[[hook]]
+site = "clouds_11.pass_0"
+handler = "on_clouds_11_pass_0"
+[[hook]]
+site = "clouds_11.pass_1"
+handler = "on_clouds_11_pass_1"
+[[hook]]
+site = "atmosphere.clouds_apply"
+handler = "on_clouds_apply"
+[[hook]]
+site = "atmosphere.clouds_constants"
+handler = "on_clouds_constants"
+
+# The scattering tables' constant: 0.11e's four multipliers (0.26g sends the sun's intensity as the first).
+[[hook]]
+site = "atmosphere.tables_constants"
+handler = "on_tables_constants"
+
+# The cones under Vostok v0.11's lamps: a marked material's passes take 0.11e's cone program.
+[[hook]]
+site = "material.begin_pass"
+handler = "on_material_pass"
+order = 3
+
+# The gamma copy: effect_copy_image's twins (2, 3: technique 0's with 0.11e's copy_image), the post stage's
+# technique 2 on frames of the marked scene whose profile names 0.11e's post.
+[[hook]]
+site = "copy.compiled"
+handler = "on_copy_compiled"
+[[hook]]
+site = "copy.pass_0"
+handler = "on_copy_pass_0"
+[[hook]]
+site = "postprocess.copy_apply"
+handler = "on_copy_apply"
+
+# Sphere probes with diffuse lighting. The box effect shares patch 203's compiler.
+[[hook]]
+site = "probe_lighting_0001.begin_pass0"
+handler = "on_sphere_front"
+[[hook]]
+site = "probe_lighting_0001.begin_pass1"
+handler = "on_sphere_back"
+[[hook]]
+site = "probe_lighting_0001.compiled"
+handler = "on_sphere_compiled"
+
+# One motion blur draw, at the engine's normal motion blur gate.
+[[hook]]
+site = "motion_blur.pass_0"
+handler = "on_motion_pass"
+[[hook]]
+site = "motion_blur.after_first"
+handler = "on_motion_after_first"
+[[hook]]
+site = "motion_blur.compiled"
+handler = "on_motion_compiled"
+[[hook]]
+site = "postprocess.motion_apply"
+handler = "on_motion_apply"
+[[hook]]
+site = "motion_blur.frame"
+handler = "on_motion_frame"
+[[hook]]
+site = "postprocess.motion_input"
+handler = "on_motion_input"
+[[hook]]
+site = "postprocess.motion_target"
+handler = "on_motion_target"
+[[hook]]
+site = "postprocess.motion_done"
+handler = "on_motion_done"
+
+# 0.11e gathers highlights, adds five blurred levels, then applies the lens mask.
+[[hook]]
+site = "bloom.gather"
+handler = "on_bloom_gather"
+[[hook]]
+site = "bloom.gather_inputs"
+handler = "on_bloom_gather_inputs"
+[[hook]]
+site = "bloom.flare"
+handler = "on_bloom_flare"
+[[hook]]
+site = "bloom.flare_inputs"
+handler = "on_bloom_flare_inputs"
+[[hook]]
+site = "bloom.combine"
+handler = "on_bloom_combine"
+[[hook]]
+site = "bloom.compiled"
+handler = "on_bloom_compiled"
+[[hook]]
+site = "postprocess.bloom_gather"
+handler = "on_postprocess_bloom_gather"
+[[hook]]
+site = "postprocess.bloom_combine"
+handler = "on_postprocess_bloom_combine"
+[[hook]]
+site = "postprocess.flare_target"
+handler = "on_postprocess_flare_target"

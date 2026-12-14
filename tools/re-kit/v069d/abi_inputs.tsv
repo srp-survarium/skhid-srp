@@ -66,3 +66,17 @@ va	name	location	role	basis
 0x200401a60	survarium::recoil::transfer	RCX	destination	observed
 0x200401a60	survarium::recoil::transfer	RDX	source	observed
 0x200402f00	survarium::recoil::reset	RCX	calculator	observed
+0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	RCX	the scene (+0x3C4 its HDR window)	observed
+0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	RDX	the propagators (+8 first, +0x10 end: pointers; each +0x10 the proxy, +0x18 the emitter, +0x60 the distance, +0x74 the gain, +0x78 the proxy volume, +0x7C the fade)	observed
+0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	R8D	the frame's milliseconds: the window falls 100 dB a second (0x2009E6070 / 0x2009E60E4), to 30 dB at least (0x2009E6044)	observed
+0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x20062C09E	a propagator plays a voice only while proxy volume x gain x fade (+0x78 x +0x74 x +0x7C; its master's amplitude when +0x28 is set) is above 0.01 (0x2009E5BE4, -40 dB); the proxy volume is the proxy's +0xC8 when the propagator is made (0x20062DA40): 1.0 from its constructor (0x20062A263), a step's 1 + step_volume_modifier set by the event player before play (0x200232F9C, proxy slot 6 0x20062AF70)	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	RCX	the curve (+0x10 the keys, +0x18 their count)	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	XMM1	x	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	XMM2	the value when no segment holds x	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	R9D	stored to its home slot, not read	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	entry RSP+0x28	the first key's factor f of a segment (and before the first key)	observed
+0x200108970	vostok::math::curve_line_points<float,0>::value_at	entry RSP+0x30	the second key's factor f of a segment (and after the last key)	observed
+0x20062da40	vostok::sound::sound_scene::create_sound_propagator	RCX	the scene (+0x308 its propagator pool)	observed
+0x20062da40	vostok::sound::sound_scene::create_sound_propagator	RDX	the emitter, kept at +0x18 (vtable +0x10 its options)	observed
+0x20062da40	vostok::sound::sound_scene::create_sound_propagator	R8	the sound_instance_proxy, kept at +0x10 (+0xC8 its volume)	observed
+0x20062da40	vostok::sound::sound_scene::create_sound_propagator	R9D	kept at +0x30	observed

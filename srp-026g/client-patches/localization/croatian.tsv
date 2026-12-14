@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Vrijeme prikupljanja
 st_artefact_activated_message	Artefakt je aktiviran
 st_artefact_booster_description	Druga inačica naprave koju su obrtnici izradili za vađenje artefakata. Ugrađeni prigušivač anomalne aktivnosti artefakta ubrzava postupak vađenja.
 st_artefact_booster_name	Majstor artefakata
+st_artefact_coil_description	Dok je nosiš, artefakti drugih igrača u krugu od {data/passive/radius} m gube {data/passive/interference %}% snage za svaku Zavojnicu. Kad se aktivira, isključuje sve artefakte u krugu od {data/active/radius} m, i tvoje, na {data/active/duration} s: bez pasivnih učinaka i bez aktivacije.
+st_artefact_coil_name	Zavojnica
 st_artefact_hunt_draw	Neriješeno. Vrijeme je isteklo
 st_artefact_hunt_enemy_delivered	Protivnički tim je dostavio artefakt
 st_artefact_hunt_lost_collected	Poraz. Svi artefakti su sakupljeni
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Pobjeda! Vrijeme je isteklo
 st_artefact_hunt_won_wiped	Pobjeda! Protivnički tim je ispao
 st_artefact_hunt_you_picked	Podigao si artefakt
 st_artefact_no_free_slots	Nema slobodnih mjesta za preuzimanje artefakta!
-st_artefact_rattle_description	Smanjuje glasnoću koraka za 50 %. Potpuno utišava korake i pucnjeve na 10 s.
+st_artefact_rattle_description	Tvoji se koraci čuju s udaljenosti manje za {data/passive/srp_quiet_steps_modifier %} %. Potpuno utišava korake i pucnjeve na 10 s.
 st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Dobili ste artefakt! 
-st_artefact_sponge_description	Održava razinu toksina na maksimumu. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_description	Polako obnavlja razinu toksina. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
 st_artefact_sponge_name	Spužva
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Jeste li sigurni da želite napustiti eki
 st_clan_window_label	Registracija klana
 st_clear	Očisti
 st_close	Zatvori
+st_coil_activation_hint	Zavojnica aktivirana! Svi artefakti u krugu od {data/active/radius} m, i tvoji, su isključeni.
+st_coil_disabled_message	Tvoji artefakti su isključeni na %s s.
+st_coil_pickup_hint	Artefakt Zavojnica. Artefakti drugih igrača u krugu od {data/passive/radius} m od tebe gube {data/passive/interference %}% snage za svaku tvoju Zavojnicu.
 st_collect_statistics_option	Omogući prikupljanje statistike
 st_colt_m1911_description	Američki pištolj, streljivo: .45 ACP. Službeni pištolj američke vojske tijekom sedam desetljeća.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Radarska postaja Vostok (v0.21)
 st_level_11_name	Mamajev kurgan (v0.21)
 st_level_12_name	Kemijska tvornica (v0.11)
-st_level_13_name	Radarska postaja Vostok (v0.11)
+st_level_13_name	Radarska postaja Vostok (v0.11-skhid)
 st_level_14_name	Rudnja (v0.69)
 st_level_25_name	Škola (v0.21)
 st_level_26_name	Tarakanovska utvrda (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Kemijska tvornica (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Radarska postaja Vostok (v0.11)
 st_lifebone_activation_hint	Kokotić je aktiviran! Sve su kritične rane izliječene! Zdravlje je obnovljeno!
 st_lifebone_pickup_hint	Artefakt Kokotić. Povećava obnovu zdravlja. 
 st_lightning_quality_option	Kvaliteta osvjetljenja
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Jeste li sigurni da želite da ovaj igrač posta
 st_ranking	Poredak
 st_ranking_diff	Razlika
 st_rattle_activation_hint	Potpuno utišava korake i pucnjeve na 10 s.
-st_rattle_pickup_hint	Smanjuje glasnoću koraka za 50 %.
+st_rattle_pickup_hint	Tvoji se koraci čuju s udaljenosti manje za {data/passive/srp_quiet_steps_modifier %} %.
 st_rdgm_descr	Ručna dimna granata. Stvara gustu zavjesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	dosegnuo je <green>razinu</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće s kofeinom i taurinom. Okrepljuje i stimulira središnji živčani sustav.
 st_speed_booster_name	Energetsko piće Tornado
 st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
-st_sponge_pickup_hint	Održava razinu toksina na maksimumu.
+st_sponge_pickup_hint	Polako obnavlja razinu toksina.
 st_spot_action	Neprijatelj je uočen
 st_spring_activation_hint	Opruga aktivirana! Brže se krećeš, ciljaš i obnavljaš energiju. Meci te manje usporavaju.
 st_spring_pickup_hint	Artefakt Opruga. Povećava brzinu kretanja i ciljanja za {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Aktivacija Kokotića obnavlja svu energiju.
 st_srp_artefact_533_name	Kokotić II
 st_srp_artefact_534_description	Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.
 st_srp_artefact_534_name	Kurir
+st_srp_artefact_535_description	Tvoje Zavojnice slabe samo artefakte neprijatelja, ne suigrača.
+st_srp_artefact_535_name	Zavojnica II
 st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar 9 m.
 st_srp_artefact_541_name	Rezonancija
 st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
 st_srp_grenade_throw_time	Vrijeme bacanja granate
 st_srp_grip_slot	Rukohvat
-st_srp_handling_021_option	Animacije iz 0.21
 st_srp_hide_quests_option	Sakrij zadatke
 st_srp_hide_scores_option	Sakrij bodove igrača
 st_srp_hit_markers_all	Svi pokazatelji pogodaka
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Zaključaj okomitu osjetljivost
 st_srp_mouse_vertical_option	Okomita osjetljivost
 st_srp_muzzle_slot	Nastavak cijevi
 st_srp_no_muzzle_flash	Bez bljeska
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Dostupni su samo mečevi protiv botova i privatne sobe.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Osvjetljenje dima i iskri.\n+ Na višim razinama više izvora svjetla osvjetljava dim.\n- Gusti dim više opterećuje grafičku karticu.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Napuni oružje
 st_srp_weapon_reload_empty	Punjenje praznog oružja
 st_srp_weapon_reload_tactical	Taktičko punjenje
 st_srp_weapon_shift_hint	Shift: detalji · Alt: u borbi
+st_srp_weapon_shot_clear	Pucanj se jasno čuje do
 st_srp_weapon_slot_closed	%1$s: nema drugog oružja
 st_srp_weapon_spread_growth	Brzina rasta rasipanja
 st_srp_weapon_spread_max	Najveće dodatno rasipanje

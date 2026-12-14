@@ -156,7 +156,17 @@ pub fn run_on(
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let relays = udp_transport::relay::Relays::from_env()?;
-    run_on_with_replays(socket, registry, store, results, relays, stop, None, bot_tuning_from_env()?)
+    run_on_with_replays(
+        socket,
+        registry,
+        store,
+        results,
+        relays,
+        stop,
+        None,
+        bot_tuning_from_env()?,
+        super::Folders::from_env(),
+    )
 }
 
 /// `SRP_BOT_TUNING`, parsed, with the admin page's changes (`SRP_BOT_ADMIN_TUNING`, [`LiveTuning`]): a file the server
@@ -200,8 +210,9 @@ pub fn run_on_with_replays(
     stop: &AtomicBool,
     replays: Option<Arc<Replays>>,
     bot_tuning: Arc<LiveTuning>,
+    folders: super::Folders,
 ) -> io::Result<()> {
-    let mut settings = Settings::from_env(bot_tuning);
+    let mut settings = Settings::with_folders(bot_tuning, folders);
     if let Some(record) = settings.record.as_mut() {
         record.replays = replays.map(Desk);
     }
@@ -644,7 +655,28 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             next_live = now + LIVE_EVERY;
         }
 
+        // What the datagrams just taken made, a human's input relayed to the
+        // other humans above all, leaves now and not after the polls: a poll's
+        // bots can take a few hundred ms, and an input that waited for the
+        // poll under way and then the next reached the other games past their
+        // event horizon (local, 2026-12-14: 465 ms after its tick, a resync).
         let mut panicked = Vec::new();
+        for game in games.values_mut() {
+            let mut sent = Vec::new();
+            if !run_bot_cmd_guarded(game.id, "transmit", || sent = game.transmit(now)) {
+                panicked.push(game.id);
+            } else if !sent.is_empty() && ctx.out_tx.send(BotOut::Datagrams(sent)).is_err() {
+                shutdown = true;
+                break;
+            }
+        }
+        for match_id in panicked.drain(..) {
+            close_panicked_bot_game(&ctx, &mut games, match_id);
+        }
+        if shutdown {
+            break;
+        }
+
         for game in games.values_mut() {
             if let Some(formed) = ctx.registry.formed(game.id) {
                 game.sync_roster(formed, now);
@@ -1455,6 +1487,7 @@ impl Server {
                             weapons: Vec::new(),
                             held: None,
                             climb: None,
+                            against_humans: None,
                         })
                         .collect(),
                 });

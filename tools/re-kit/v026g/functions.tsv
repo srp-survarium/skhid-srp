@@ -2655,6 +2655,12 @@ va	status	ref_021d	name
 0x0015fe20	verified		vostok::render::grass_world::set_wind_parameters
 0x001cbb70	verified	0x0013afad	vostok::render::pack_direction
 0x00070e30	verified		vostok::math::random32::random_f
+0x002911c0	verified	0x001a7726	survarium::object_volume_fog::load
+0x001af7c0	verified	0x001258b4	vostok::render::scene_shader_constants::scene_shader_constants
+0x001afb10	verified	0x00125b1f	vostok::render::scene_shader_constants::set
+0x00132a90	verified	0x000da127	vostok::render::backend::set_ps_constant
+0x001af590	verified	0x001256f9	vostok::render::dof_shader_constants::dof_shader_constants
+0x001af6d0	verified	0x001257e3	vostok::render::dof_shader_constants::set
 0x00070f40	observed		vostok::physics::new_bt_element_joint
 0x00071080	observed		vostok::physics::new_compound_shape_from_hit_targets_config
 0x000714f0	observed		vostok::physics::new_animated_rigid_body
@@ -2817,6 +2823,15 @@ va	status	ref_021d	name
 0x00336a90	reviewed		survarium::player_logic_stand_sprint_state::is_ready_for_transition
 0x00337040	reviewed		survarium::player_logic_stand_jump_state::initialize
 0x002defa0	observed		survarium::user_animations::sprint_clip_pair
+0x00336ac0	observed		survarium::user_animations::jump_clip_pair [descriptive]
+0x00337660	observed		survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]
+0x00341440	observed		survarium::animations_pair::assign [descriptive]
+0x003422a0	observed		survarium::short_jump_landing_state::on_jump_event [descriptive]
+0x00337750	observed		survarium::player_logic_crouch_state::movement_clip_pair [descriptive]
+0x003388a0	observed		survarium::user_animations::register_animations [descriptive]
+0x003375a0	observed		survarium::player_logic_stand_jump_state::prepare_time_scale [descriptive]
+0x00344440	observed		survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator
+0x00344640	observed		survarium::fwd_animation_interval_end_time_calculator::dump_state
 0x00072e90	verified		btCollisionObject::setCollisionShape
 0x00072eb0	reviewed		btTransformUtil::calculateVelocity
 0x00072fb0	reviewed		btTransformUtil::calculateDiffAxisAngle
@@ -3108,3 +3123,29 @@ va	status	ref_021d	name
 0x001562a0	reviewed		vostok::buffer_vector<vostok::render::potential_request>::erase
 0x00156320	reviewed		stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]
 0x00157140	reviewed		stlp_std::find_if<potential_request, unchanged_mips> [descriptive]
+0x000de300	reviewed		vostok::command_line::initialize [descriptive]
+0x001af500	verified	0x00125682	vostok::render::bloom_shader_constants::set
+0x001b10e0	verified	0x00126d22	vostok::render::stage_postprocess::fill_surface2
+0x0011b510	verified	0x000d7841	vostok::math::color_rgba
+0x001997d0	observed		vostok::render::point_light_effect<0,0>::compile
+0x0019a650	observed		vostok::render::point_light_effect<0,1>::compile
+0x0019b4d0	observed		vostok::render::point_light_effect<1,0>::compile
+0x0019c350	observed		vostok::render::point_light_effect<1,1>::compile
+0x0019d1d0	observed		vostok::render::spot_light_effect<0,0>::compile
+0x0019d610	observed		vostok::render::spot_light_effect<0,1>::compile
+0x0019da50	observed		vostok::render::spot_light_effect<1,0>::compile
+0x0019de90	observed		vostok::render::spot_light_effect<1,1>::compile
+0x00018bd0	reviewed		vostok::engine::engine_world::get_user_data_directory
+0x002ef130	observed		survarium::animations_registry::register_animation
+0x002eefe0	observed		survarium::animations_registry::entry::entry [descriptive]
+0x002ef8d0	observed		survarium::animations_registry::take_entry [descriptive]
+0x001f6430	observed		survarium::animations_registry::animations_registry [descriptive]
+0x002453e0	observed		survarium::weapon::on_player_death
+0x00245430	observed		survarium::weapon::already_played [descriptive]
+0x00245860	observed		survarium::delayed_callbacks_queue<64>::process
+0x00245c50	observed		survarium::delayed_callbacks_queue::destroy_range
+0x002981a0	observed		survarium::weapon_sound_effect::play_from_event
+0x00297e20	observed		survarium::weapon_sound_effect::play_sound_callback
+0x0031c360	observed		vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back
+0x00297bc0	observed		survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]
+0x00245d80	observed		survarium::weapon::fx_history_find [descriptive]

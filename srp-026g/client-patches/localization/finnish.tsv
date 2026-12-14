@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Keräysaika
 st_artefact_activated_message	Artefakti aktivoitu
 st_artefact_booster_description	Artefaktien keräämiseen nikkaroidun laitteen toinen versio. Sisäinen vaimennin hillitsee artefaktin anomaliaa ja nopeuttaa keräystä.
 st_artefact_booster_name	Artefaktimestari
+st_artefact_coil_description	Kannettuna muiden pelaajien artefaktit {data/passive/radius} metrin säteellä menettävät {data/passive/interference %}% voimastaan jokaista Kelaa kohden. Aktivoituna kytkee pois kaikki artefaktit {data/active/radius} metrin säteellä, myös omasi, {data/active/duration} sekunniksi: ei passiivisia vaikutuksia, ei aktivointia.
+st_artefact_coil_name	Kela
 st_artefact_hunt_draw	Tasapeli. Aika loppui
 st_artefact_hunt_enemy_delivered	Vastustajan joukkue toimitti artefaktin
 st_artefact_hunt_lost_collected	Tappio. Kaikki artefaktit kerätty
@@ -289,11 +291,11 @@ st_artefact_hunt_won_time_out	Voitto! Aika loppui
 st_artefact_hunt_won_wiped	Voitto! Vastustajan joukkue putosi
 st_artefact_hunt_you_picked	Poimit artefaktin
 st_artefact_no_free_slots	Artefaktille ei ole vapaata paikkaa!
-st_artefact_rattle_description	Vaimentaa askelten ääntä 50 %. Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
+st_artefact_rattle_description	Askeleesi kuuluvat {data/passive/srp_quiet_steps_modifier %} % lyhyemmän matkan päähän. Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
 st_artefact_rattle_name	Helistin
 st_artefact_search_failed	Artefaktia ei löytynyt
 st_artefact_search_success	Sait artefaktin! 
-st_artefact_sponge_description	Pitää toksiinitason korkeimmillaan. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_artefact_sponge_description	Palauttaa toksiinitasoa hitaasti. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
 st_artefact_sponge_name	Sieni
 st_artefact_take_teammate	Ota artefakti ({USE})
 st_ash12_description	Kuvausta ei vielä ole.
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Haluatko varmasti poistua joukkueesta?
 st_clan_window_label	Klaanin rekisteröinti
 st_clear	Tyhjennä
 st_close	Sulje
+st_coil_activation_hint	Kela aktivoitu! Kaikki artefaktit {data/active/radius} metrin säteellä, myös omasi, on kytketty pois.
+st_coil_disabled_message	Artefaktisi on kytketty pois %s sekunniksi.
+st_coil_pickup_hint	Kela-artefakti. Muiden pelaajien artefaktit {data/passive/radius} metrin säteellä sinusta menettävät {data/passive/interference %}% voimastaan jokaista kantamaasi Kelaa kohden.
 st_collect_statistics_option	Salli tilastojen kerääminen
 st_colt_m1911_description	Amerikkalainen pistooli, ammus: .45 ACP. Yhdysvaltain armeijan virka-ase seitsemän vuosikymmenen ajan.
 st_colt_m1911_name	Colt M1911
@@ -2950,7 +2955,7 @@ st_level_09_name	Lontoo (v0.32)
 st_level_10_name	Vostokin tutka-asema (v0.21)
 st_level_11_name	Mamajevin kurgaani (v0.21)
 st_level_12_name	Kemiantehdas (v0.11)
-st_level_13_name	Vostokin tutka-asema (v0.11)
+st_level_13_name	Vostokin tutka-asema (v0.11-skhid)
 st_level_14_name	Rudnja (v0.69)
 st_level_25_name	Koulu (v0.21)
 st_level_26_name	Tarakanovin linnoitus (v0.21)
@@ -2960,6 +2965,7 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Kemiantehdas (v0.21)
 st_level_32_name	Lontoo (v0.42)
+st_level_33_name	Vostokin tutka-asema (v0.11)
 st_lifebone_activation_hint	Ritarinkannus aktivoitu! Kaikki vakavat vammat parannettu! Terveys palautettu!
 st_lifebone_pickup_hint	Ritarinkannus-artefakti. Nopeuttaa terveyden palautumista. 
 st_lightning_quality_option	Valaistuksen laatu
@@ -3467,7 +3473,7 @@ st_rank_up_to_commander_message	Haluatko varmasti siirtää klaanin komennon tä
 st_ranking	Sijoitus
 st_ranking_diff	Ero
 st_rattle_activation_hint	Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
-st_rattle_pickup_hint	Vaimentaa askelten ääntä 50 %.
+st_rattle_pickup_hint	Askeleesi kuuluvat {data/passive/srp_quiet_steps_modifier %} % lyhyemmän matkan päähän.
 st_rdgm_descr	Savukäsikranaatti. Levittää sakean savuverhon, joka kätkee liikkeen.
 st_rdgm_name	RDG-M-savukranaatti
 st_reach_level	saavutti <green>tason</green>
@@ -3879,7 +3885,7 @@ st_special_offer	Erikoistarjous
 st_speed_booster_description	Energiajuoma, jossa on kofeiinia ja tauriinia. Virkistää ja stimuloi keskushermostoa.
 st_speed_booster_name	Tornado-energiajuoma
 st_sponge_activation_hint	Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
-st_sponge_pickup_hint	Pitää toksiinitason korkeimmillaan.
+st_sponge_pickup_hint	Palauttaa toksiinitasoa hitaasti.
 st_spot_action	Vihollinen havaittu
 st_spring_activation_hint	Jousi aktivoitu! Liikut ja tähtäät nopeammin, energia palautuu nopeammin ja luodit hidastavat sinua vähemmän.
 st_spring_pickup_hint	Jousi-artefakti. Lisää liike- ja tähtäysnopeutta {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3938,6 +3944,8 @@ st_srp_artefact_533_description	Ritarinkannuksen aktivointi palauttaa kaiken kes
 st_srp_artefact_533_name	Ritarinkannus II
 st_srp_artefact_534_description	Kuoleman jälkeen varustesarjan artefaktit siirtyvät varustesarjaan, jolla synnyt uudelleen, niin monta kuin sen säiliöihin mahtuu.
 st_srp_artefact_534_name	Kuriiri
+st_srp_artefact_535_description	Kelasi heikentävät vain vihollisten artefakteja, eivät joukkuetoveriesi.
+st_srp_artefact_535_name	Kela II
 st_srp_artefact_541_description	Artefaktiesi passiiviset vaikutukset koskevat myös eläviä joukkuetovereita 9 m:n säteellä.
 st_srp_artefact_541_name	Resonanssi
 st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"
@@ -4291,7 +4299,6 @@ st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuv
 st_srp_graphics_preset_hint	Muuttaa useita grafiikka-asetuksia kerralla.\n+ Korkeampi laatu parantaa valaistusta ja varjojen tarkkuutta.\n- Kuvataajuus voi laskea. Vain pienin taso vähentää kaukaisia yksityiskohtia.\nTarkkuus, renderöinnin skaala ja reunojen pehmennys säilyvät.
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
-st_srp_handling_021_option	Version 0.21 animaatiot
 st_srp_hide_quests_option	Piilota tehtävät
 st_srp_hide_scores_option	Piilota pelaajien pisteet
 st_srp_hit_markers_all	Kaikki osumamerkit
@@ -4511,6 +4518,8 @@ st_srp_mouse_lock_option	Lukitse pystyherkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
 st_srp_no_muzzle_flash	Ei suuliekkiä
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Pelattavissa ovat vain bottiottelut ja yksityiset huoneet.
 st_srp_optics	Optiikka
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Savun ja kipinöiden valaistus.\n+ Korkeammalla laadulla useampi valonlähde valaisee savua.\n- Tiheä savu kuormittaa näytönohjainta enemmän.
@@ -4876,6 +4885,7 @@ st_srp_weapon_reload	Lataaminen
 st_srp_weapon_reload_empty	Lataus (tyhjä)
 st_srp_weapon_reload_tactical	Taktinen lataus
 st_srp_weapon_shift_hint	Shift: lisää · Alt: ottelussa
+st_srp_weapon_shot_clear	Laukaus kuuluu selvästi
 st_srp_weapon_slot_closed	%1$s: ei toista asetta
 st_srp_weapon_spread_growth	Hajonnan kasvunopeus
 st_srp_weapon_spread_max	Suurin lisähajonta

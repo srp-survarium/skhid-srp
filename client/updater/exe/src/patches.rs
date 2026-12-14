@@ -996,8 +996,8 @@ impl Run<'_> {
     }
 
     /// The bar over every patch of `files` (`fetch_all`), when two or more
-    /// are to be downloaded and each one's size is known: the launcher's
-    /// time left is then theirs, not the file's. The sizes are the server's
+    /// are to be downloaded and each one's size is known: what the launcher
+    /// says is left is then theirs, not the file's. The sizes are the server's
     /// (`GET /patch-sizes`, asked briefly; any failure leaves them to the
     /// ones built in), else those built into this updater, each taken only
     /// for the file of its SHA-256. `None`: the bar is each file's, as

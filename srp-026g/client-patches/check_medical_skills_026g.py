@@ -25,6 +25,7 @@ def close(a,b): assert abs(a-b)<0.0001,(a,b)
 LOG_OPEN_SLOT = 0x870048                  # CreateFileA's import slot (the patches' log)
 THREAD_ID_SLOT = 0x870118                 # GetCurrentThreadId's import slot (the log's one writer)
 
+LIFEBONE_VT = 0xA05FE4  # the image's Lifebone vtable: an artefact's kind (vostok::artefact::kind)
 class MedicalGame(Game):
     def __init__(self,data,padding=0):
         super().__init__(data)
@@ -263,17 +264,18 @@ def run(data,padding=0,kit=0):
     # Medic is Cascade's Larkspur share: Cascade's 6 m (was 5 m), the edge included.
     ally=g.player(1,0,(0,6,0));far=g.player(2,0,(6.01,0,0));enemy=g.player(3,1,(1,0,0));dead=g.player(4,0,(1,0,0))
     g.emu.mem_write(dead+0x33c,b'\0')
-    hit=g.block(0x50);owner=g.block(0x20);g.word(hit+0x20,owner)
+    hit=g.block(0x50)
     # Brothers in Arms, one rank (its three bits at 21): a teammate's hit does half its damage;
-    # 2..7 are refused (no skill at all) and the hit stays whole.
+    # 2..7 are refused (no skill at all) and the hit stays whole. The attacker is the hit's place
+    # byte (+44h); check_brothers_in_arms_026g.py deals the hits through the game's own path.
     for rank in range(8):
         g.ranks(rank<<21)
-        for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8)]:
-            g.word(owner+4,place)
+        for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8),(0xff,.8)]:
+            g.emu.mem_write(hit+0x44,bytes([place]))
             g.step(0x2e50c7,5,stack=(0,0,bits(.8)),edi=g.read(PLAYER+0x2e0),esi=hit)
             close(g.float(STACK-0x100+8),halved if rank==1 else .8)
     assert all(g.read(p+0xd0)==10 for p in [PLAYER,ally,far,enemy,dead])
-    item=g.block(0x500);vt=g.block(0x100);g.word(item,vt);g.word(vt+0x80,0x312250)
+    item=g.block(0x500);g.word(item,LIFEBONE_VT)
     for at in [PLAYER,ally,far,enemy,dead]:
         for name in g.pools[at]:g.word(g.pools[at][name]+0xa0,bits(.1))
     resource=g.effect_resource();g.word(item+0x290,resource);g.word(item+0x494,3000)
@@ -413,7 +415,7 @@ def check_pressed_entry(data):
     g.word(PLAYER+0x108,HOLDER_VT)
     g.word(DM,g.read(PLAYER+0x2e0))
     inventory=g.block(0x200);g.word(inventory+0x174,PLAYER+0x108)
-    vt=g.block(0x100);g.word(vt+0x80,0x312250)
+    vt=LIFEBONE_VT
     items=[]
     for slot in [13,14]:
         item=g.block(0x500);items.append(item)
@@ -432,7 +434,8 @@ def check_pressed_entry(data):
     # Pressing the active item still fires another ready artefact of its kind.
     g.word(items[1]+0x280,3)
     g.call(0x313300,(1,3234),ecx=items[0])
-    close(g.float(pool+0xa0),g.float(pool+0x9c))
+    # its second use: 80 % of the missing health (artefacts.md, "Wear from activation")
+    close(g.float(pool+0xa0),.1+(g.float(pool+0x9c)-.1)*.8)
     assert g.read(items[0]+0x2a0)==1234 and g.read(items[1]+0x2a0)==3234
     assert g.read(ally+0xd0)==10
     print('Medic: real detoured action entry, multiple Larkspurs, key-up, active/ready mix and references: PASS')

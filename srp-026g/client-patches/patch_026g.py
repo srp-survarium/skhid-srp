@@ -194,8 +194,9 @@ Patches:
   the containers stay usable, so the replay ends as the first run did.
   The match's end is the server's (it reads the points);
 - a start with a Documents folder the game may not write to (two sites,
-  eight bytes, client_patch.md section 3.10). The user folder is the
-  folder Survarium in Documents, mounted as `user_data`. When it does not exist
+  eight bytes, client_patch.md section 3.10). The user folder (Survarium
+  in Documents; `user` in the game folder since patch 390) is mounted as
+  `user_data`. When it does not exist
   and cannot be made, the mount fails and has no root; mounter::finish
   0x469F0 still called the "mounted" callback, resources_manager::on_mounted
   0xF9A80, with a null node (access violation at 0xF9A8F). `xor ecx,ecx` /
@@ -949,7 +950,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 96
+REVISION = 97
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -1205,8 +1206,8 @@ SOUND_QUEUE_HOOK = (SOUND_QUEUE_HOOK_VA, bytes.fromhex("8b068b4e04"),
 # for a mount without a root `xor ecx,ecx` / `jmp short 46B12h`, which goes
 # on to call file_system.on_mounted(NULL) -> `jmp short 46B36h` (the
 # function's end) / two nops. A mount has no root when it failed, as the
-# user folder's does when <Documents>\Survarium is not there and cannot be
-# made; resources_manager::on_mounted 0xF9A80 reads the node's flags at
+# user folder's does when it is not there and cannot be made;
+# resources_manager::on_mounted 0xF9A80 reads the node's flags at
 # +30h without looking (client_patch.md section 3.10).
 MOUNT_NO_ROOT = (0x46B0B, bytes.fromhex("33c9eb03"), bytes.fromhex("eb299090"))
 MOUNT_NO_ROOT_END = 0x46B36
@@ -3603,6 +3604,9 @@ INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further 
                       "filtering's counted from 3", None, None)
 INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Texture filtering's index + 3; "
                       "the original's flags made again", None, None)
+# patch 395 (delayed_catch_up_026g.asm)
+INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
+                      "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
 
 # The bodies a patch replaces in place, at a function's entry: {VA: size}.
 BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
@@ -3643,6 +3647,19 @@ INSTALLED_VTABLES = (
         32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
         34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
         35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
+    }),
+    # The Coil (patch 59, docs/notes/coil.md): the Rattle's slots in a vtable of its own, its identity.
+    ("the Coil's artefact", "rattle.code", "coil_vtable", 0xA06124, 36, 7, {
+        18: (RATTLE_CHECK, "driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
+        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), through "
+                           "generic_anomaly_core::serialize's loop 0x31B074"),
+        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), through "
+                           "generic_anomaly_core::deserialize's loop 0x31B1A0"),
+        30: (RATTLE_CHECK, "driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
+        32: (RATTLE_CHECK, "driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300"),
+        34: (RATTLE_CHECK, "driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount "
+                           "0x313530"),
+        35: (RATTLE_CHECK, "driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
     }),
     ("Distance detail's command", "detail.code", "detail_command_vtable", 0xA28658, 7, 1, {
         1: ("check_detail_026g.py", "driven: command execute through native integer Apply at 0x2612ef"),
@@ -3828,8 +3845,12 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-# The balance build also embeds the text, shot bank and joint curves.
-ARENA_LIMIT = 0x540000 if os.environ.get("SRP_LAB_TEMPLATE") else 0x400000
+# Earlier limits were 0x100000 through patch 120, 0x180000 through 160,
+# 0x310000 through 269, then 0x320000, 0x340000 and 0x360000. The lobby
+# stack in revision 88 took the limit to 0x370000, the December 10 merges
+# to 0x380000, Sponge and Rattle to 0x390000, Vostok to 0x3a0000 and the Coil to 0x3b0000.
+# The lab took it to 0x420000; the balance build also embeds the text, shot bank and joint curves.
+ARENA_LIMIT = 0x560000 if os.environ.get("SRP_LAB_TEMPLATE") else 0x420000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

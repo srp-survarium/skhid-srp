@@ -93,7 +93,7 @@ impl HoldTime {
     }
 
     const fn of_ms(ms: u32) -> Option<HoldTime> {
-        if ms >= HoldTime::LEAST_MS && ms <= HoldTime::MOST_MS && ms % HoldTime::STEP_MS == 0 {
+        if ms >= HoldTime::LEAST_MS && ms <= HoldTime::MOST_MS && ms.is_multiple_of(HoldTime::STEP_MS) {
             Some(HoldTime(ms as u16))
         } else {
             None

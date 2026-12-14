@@ -2,10 +2,15 @@
 //! The existing framing parser and weapon-pickup preparation keep one owner.
 //! Every refusal is logged (`log::refusal`: at most a line a second,
 //! counting the ones between).
+//!
+//! A world's clip ids are bounded by this game's own animations registry
+//! ([`world::Frame::clips_within`]), after patch 85 and patch 279 made and
+//! registered the guns the world names (`weapon_pickup::before_world_load`:
+//! an Arms Race world may name a ladder gun this game registers then).
 #![forbid(unsafe_code)]
 
 use srp_validate::carried::{Carried, Receiver};
-use srp_validate::{world, Part, Refusal, MAX_PLAYERS};
+use srp_validate::{world, Part, Reason, Refusal, MAX_PLAYERS};
 
 use crate::vostok::breadcrumbs::{self, Crumb, Reading};
 use crate::vostok::log::{refusal as log_refusal, Piece};
@@ -66,12 +71,15 @@ impl Match {
             // Do not guess profile, swapped inventory or authored map objects.
             profiles: None, artefacts: None, objects: None, inventory: None, dict_ids: None,
             artefact_hunt, catch_the_battery, weapon_lab,
+            // The game's own registry bounds the clip ids, once the world's
+            // guns are registered (`check`).
+            clips: None,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failure { NoTime, NoMatch, Invalid(Refusal) }
+pub enum Failure { NoTime, NoMatch, Invalid(Refusal), NoRegistry }
 
 /// The world, and the replay it carries (patch 278) if it carries one.
 type Sent<'s> = (world::Frame<'s>, Option<Carried<'s>>);
@@ -135,6 +143,19 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
             if !crate::weapon_pickup::before_world_load(&load, frame.native()) {
                 return false;
             }
+            // The clips it names index this game's registry, with the guns it
+            // names registered now.
+            let within = match frame.native().highest_clip() {
+                None => Ok(()),
+                Some(_) => load.registered_clips().ok_or(Failure::NoRegistry)
+                    .and_then(|clips| frame.clips_within(clips).map_err(Failure::Invalid)),
+            };
+            if let Err(error) = within {
+                let len = load.state().len();
+                load.discard();
+                log(thread, error, len);
+                return false;
+            }
             // Patch 278: the replay the world carries, before its load.
             if let Some(replay) = replay {
                 crate::world_replay::feed(&load, 4 + frame.body().len(), replay);
@@ -154,14 +175,24 @@ fn log(thread: &Thread, error: Failure, len: usize) {
     let (part, offset, slot) = match error {
         Failure::NoTime => ("missing time", 0, None),
         Failure::NoMatch => ("unknown match rules", 0, None),
+        Failure::NoRegistry => ("no numbered animation registry", 0, None),
         Failure::Invalid(refusal) => (
             refusal.part.name().trim_end_matches('\0'), refusal.offset,
             if let Part::Player(place) = refusal.part { Some(place) } else { None }),
+    };
+    // A clip past the registry: its id and the pairs this game has.
+    let none = Piece::Text("");
+    let clip = match error {
+        Failure::Invalid(Refusal { reason: Reason::ClipPastRegistry { id, clips }, .. }) => [
+            Piece::Text(": clip id "), Piece::Dec(u32::from(id)),
+            Piece::Text(", past this game's "), Piece::Dec(clips as u32), Piece::Text(" registered pairs")],
+        _ => [none, none, none, none, none],
     };
     log_refusal(thread, &[Piece::Text("world_check: a world refused, "), Piece::Text(part),
            Piece::Text(if slot.is_some() { " " } else { "" }),
            slot.map_or(Piece::Text(""), |slot| Piece::Dec(u32::from(slot))),
            Piece::Text(" at "), Piece::Hex(offset as u32),
+           clip[0], clip[1], clip[2], clip[3], clip[4],
            Piece::Text(" ("), Piece::Dec(len as u32), Piece::Text(" bytes); not loaded, a new one requested")]);
 }
 

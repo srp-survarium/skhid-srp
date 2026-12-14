@@ -40,7 +40,7 @@ pub(crate) fn a_cruise_walks_for_a_danger_along_its_route_and_runs_when_the_way_
     let intent = Intent::to(Vec3::new(50.0, 0.0, 0.0), Pace::Cruise);
     // The gate on the ring these cases were written for (A300 moved the defaults).
     let tuning = Tuning { pace: crate::v026g::bots::tuning::PaceTuning::ring_30(), ..Tuning::default() };
-    bot.route = Some(leg(&[(0.0, 0.0), (50.0, 0.0)]));
+    bot.routing.route = Some(leg(&[(0.0, 0.0), (50.0, 0.0)]));
     bot.memory = Memory::default();
     assert_eq!(pace_gate(bot, feet, &intent, &tuning, 1_000), Gate::Run, "no one known");
     // An enemy 65 m off to the east: farther than the ring and the look-ahead (30 + 12) from the feet: the path is calm.
@@ -50,17 +50,17 @@ pub(crate) fn a_cruise_walks_for_a_danger_along_its_route_and_runs_when_the_way_
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Seen)]);
     assert!(matches!(pace_gate(bot, feet, &intent, &tuning, 1_200), Gate::Walk(Walk::Ring { at: Found::Path, .. })));
     // The radar cheat's track does not walk the bot.
-    bot.pace.new_life();
+    bot.effort.pace.new_life();
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Cheat(CheatKind::Radar))]);
     assert_eq!(pace_gate(bot, feet, &intent, &tuning, 1_300), Gate::Run);
     // No route: the line to the goal (50 m east) is looked along, the same.
-    bot.pace.new_life();
-    bot.route = None;
+    bot.effort.pace.new_life();
+    bot.routing.route = None;
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Seen)]);
     assert!(matches!(pace_gate(bot, feet, &intent, &tuning, 1_500), Gate::Walk(Walk::Ring { at: Found::Path, .. })));
     // A new life: no walk in progress.
     bot.memory = Memory::default();
-    bot.pace.new_life();
+    bot.effort.pace.new_life();
     assert_eq!(pace_gate(bot, feet, &intent, &tuning, 1_600), Gate::Run);
 }
 
@@ -73,12 +73,12 @@ pub(crate) fn a_danger_the_line_passes_but_the_route_leaves_does_not_walk_the_bo
     // The gate on the ring these cases were written for (A300 moved the defaults).
     let tuning = Tuning { pace: crate::v026g::bots::tuning::PaceTuning::ring_30(), ..Tuning::default() };
     // The route goes 60 m north then 60 m east; the goal is 60 m east, 60 m north. An enemy at (40, 0) is 40 m from the feet.
-    bot.route = Some(leg(&[(0.0, 0.0), (0.0, 60.0), (60.0, 60.0)]));
+    bot.routing.route = Some(leg(&[(0.0, 0.0), (0.0, 60.0), (60.0, 60.0)]));
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Seen)]);
     let intent = Intent::to(Vec3::new(60.0, 0.0, 60.0), Pace::Cruise);
     assert_eq!(pace_gate(bot, feet, &intent, &tuning, 1_000), Gate::Run, "the route goes north, away from it");
-    bot.route = None;
-    bot.pace.new_life();
+    bot.routing.route = None;
+    bot.effort.pace.new_life();
     let line = Intent::to(Vec3::new(90.0, 0.0, 0.0), Pace::Cruise);
     assert!(matches!(pace_gate(bot, feet, &line, &tuning, 1_100), Gate::Walk(_)), "the line east does go to it");
 }

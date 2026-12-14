@@ -85,8 +85,8 @@ How names were found:
 | `max_unacknowledged_packets_count` | default 256 (0xAEFA44), hint "32 - 1024" | PROVEN | transport.md §2.5 |
 | `qos`, `match_bandwidth_in_kbits` | Windows qWAVE on the client's own socket; nothing on the wire | LIKELY client-only | transport.md §8 |
 
-The window: 0.26g shares `Documents\survarium\user.cfg` with 0.21d and needs
-the `HIGHDPIAWARE` compatibility flag.
+The window: the stock 0.26g shares `Documents\survarium\user.cfg` with 0.21d
+(Skhid's keeps it in `game\user`) and needs the `HIGHDPIAWARE` compatibility flag.
 
 ## Login (`login_chat.md` §3, §4)
 

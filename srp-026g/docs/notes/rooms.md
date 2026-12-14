@@ -11,7 +11,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   Matches tab and its JOIN, the skewed map draw and PvP server bots are gone. Play vs Bots
   and clan-team matches stay (clan matches: a uniform random map, no bots).
 - **Public rooms** (2026-12-13). With PvB enabled, ready maps and capacity
-  for eight per side, the lobby keeps Level 5, Level 10 and Level 15 open
+  for eight per side, the lobby keeps Level 6, Level 10 and Level 15 open
   alongside FFA-only. The level is the maximum equipment level for entry.
   These four rooms survive an empty roster. Servers without bot support keep
   the on-demand PvP rooms at caps 10 and 15.
@@ -62,16 +62,33 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
   - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
-    followed by up to four other maps for humans. The top row has gold
+    followed by up to four maps for humans from the whole pool. A card's row
+    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
+    a day map may be on either row, or on both of one ballot (the owner's of
+    2026-12-13: "Let the day maps be both"), never twice in one row. On a
+    PvP card it is played humans-only, on a BOTS card with bots; a day map
+    whose bots' files are not ready is still a PvP card. The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
-    or a tie across both rows waits for opponents. Choosing bots starts the
-    full countdown. Losing the required opposition stops the countdown
-    without clearing any votes. With opponents, all cards can win.
+    or a tie across both rows waits for opponents. Choosing bots starts a
+    5 s countdown, however the player came in (the owner's of 2026-12-14:
+    "if you are alone in a room and vote for a bot map countdown should be
+    5 seconds, not 60"; `LONE_COUNTDOWN`). Another player coming during it
+    starts the room's full countdown from then; the room down to one
+    player or squad again has 5 s left at the most. Losing the required
+    opposition stops the countdown without clearing any votes. With
+    opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
     win uses the PvB limits, cooldown and rewards even if humans fill all
-    the starting places.
+    the starting places. The cooldown is checked once at the start, by the
+    card that starts (a BOTS card, or any card of a room with bots): a
+    member on it sits that round out and is told why. A late join into a
+    round with bots is refused while it lasts.
+  - Play fills the level rooms where the server's bots may play a public
+    round (online, Player vs Bots on, a match at once, eight a side, a map of
+    the pool whose bots' files are ready), else the brackets: never by which
+    rooms are there. The room tick alone makes the permanent rooms.
   - At match start bots fill each side up to five. With one human, the first
     six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
     bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.
@@ -189,15 +206,20 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   The lobby shows five to eight options in two rows of up to four. Each picture
   shows the mode and vote count at the top and the map name and weather at the
   bottom. A gold frame and check mark identify the player's vote. Shorter ballots
-  use one row unless they have separate bot and PvP choices.
+  use one row unless they have separate bot and PvP choices. A mixed room's PvP
+  row is the first, its BOTS row the second (the owner's of 2026-12-14: "pvp is
+  more dominant"); the server still sends the bot cards first, the header's
+  bot-card count telling the movie where they end (`RoomsRoom.ballot`).
 - **Public match countdown.** Once enough eligible players have joined, the
-  countdown runs for 15 s plus the room's wait. After a match, players get an
+  countdown runs for 15 s plus the room's wait (5 s for a player or squad alone
+  on a bot card, above). After a match, players get an
   extra 10 s to return from the results screen. Even a full room waits the entire
   time. Players can change their vote until the match starts. The card with the
   most votes wins. Ties and empty votes are resolved at random. Dropping below
   the minimum stops the countdown. Mixed rooms recheck readiness when
   equipment changes. If the
-  match cannot start, the countdown restarts and the room keeps its votes.
+  match cannot start, the countdown restarts, full (a lone player's too), and the
+  room keeps its votes.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new

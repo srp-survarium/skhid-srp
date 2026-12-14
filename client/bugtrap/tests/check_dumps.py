@@ -59,12 +59,12 @@ def exception_stream(path, snapshot=False):
     return exception
 
 
-def zip_blocked(exe, cwd, fallback, env):
+def zip_blocked(exe, cwd, temp, env):
     """A ZIP that cannot be written keeps the dump. The test DbgHelp holds the
     writer (concurrent mode) while the empty dump file already exists, so its
     name is known: a folder in the place of the temporary ZIP blocks it."""
     before, zips = set(exe.glob("*.dmp")), set(exe.glob("*.zip"))
-    process = subprocess.Popen(["wine", str(exe / "crash_probe.exe"), "concurrent", "Z:" + str(fallback)],
+    process = subprocess.Popen(["wine", str(exe / "crash_probe.exe"), "concurrent", "Z:" + str(temp)],
                                cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     blocker = None
     deadline = time.monotonic() + 30
@@ -93,8 +93,8 @@ def main():
         exe.mkdir()
         cwd = root / "different-working-directory"
         cwd.mkdir()
-        fallback = root / "fallback"
-        fallback.mkdir()
+        temp = root / "temp"
+        temp.mkdir()
         for name in ("crash_probe.exe", "BugTrap.dll"):
             shutil.copy2(build / name, exe / name)
         env = os.environ.copy()
@@ -102,43 +102,39 @@ def main():
         modes = sys.argv[2:] or ("silent", "cpp", "thread", "pre-handler", "stack", "cancel", "discord", "silent",
                      "continue-cpp", "continue-seh", "continue-net",
                      "execute-cpp", "execute-seh", "execute-net", "recursive", "concurrent", "snapshot-overlap",
-                     "zip-blocked", "fallback", "failure")
+                     "zip-blocked", "failure")
         for mode in modes:
             if mode == "zip-blocked":
                 shutil.copy2(build / "delayed_dbghelp.dll", exe / "dbghelp.dll")
                 run_env = dict(env, WINEDLLOVERRIDES=env.get("WINEDLLOVERRIDES", "") + ";dbghelp=n,b")
                 try:
-                    zip_blocked(exe, cwd, fallback, run_env)
+                    zip_blocked(exe, cwd, temp, run_env)
                 finally:
                     (exe / "dbghelp.dll").unlink(missing_ok=True)
                 continue
-            folder = fallback if mode == "fallback" else exe
-            before = set(folder.glob("*.zip"))
+            before = set(exe.glob("*.zip"))
             run_env = env.copy()
             if mode in ("concurrent", "snapshot-overlap"):
                 shutil.copy2(build / "delayed_dbghelp.dll", exe / "dbghelp.dll")
                 run_env["WINEDLLOVERRIDES"] = env.get("WINEDLLOVERRIDES", "") + ";dbghelp=n,b"
-            if mode in ("fallback", "failure"):
-                exe.chmod(0o555)
             if mode == "failure":
-                fallback.chmod(0o555)
+                exe.chmod(0o555)
             try:
                 result = subprocess.run(
-                    ["wine", str(exe / "crash_probe.exe"),
-                     "silent" if mode == "fallback" else mode, "Z:" + str(fallback)],
+                    ["wine", str(exe / "crash_probe.exe"), mode, "Z:" + str(temp)],
                     cwd=cwd, env=run_env, capture_output=True, timeout=45,
                 )
             finally:
                 exe.chmod(0o755)
-                fallback.chmod(0o755)
                 (exe / "dbghelp.dll").unlink(missing_ok=True)
             output = result.stdout.decode(errors="replace")
-            new = set(folder.glob("*.zip")) - before
+            new = set(exe.glob("*.zip")) - before
             # A zipped dump leaves neither the dump nor the temporary ZIP.
-            assert not list(folder.glob("*.dmp")) and not list(folder.glob("*.part")), list(folder.iterdir())
+            assert not list(exe.glob("*.dmp")) and not list(exe.glob("*.part")), list(exe.iterdir())
             if mode == "failure":
                 assert not new and "failed_dump_dialog" in output, (mode, output, result.returncode)
-                print("PASS failure: explicit failure dialog when neither folder is writable", flush=True)
+                assert not list(temp.iterdir()), "the dump fell back to the temporary folder"
+                print("PASS failure: explicit failure dialog when the exe's folder is not writable", flush=True)
                 continue
             if mode == "snapshot-overlap":
                 assert len(new) == 2, (mode, output, result.returncode, new)

@@ -4,6 +4,7 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 use artefact_carry::{Artefact, Place};
 use artefact_carry::carry::{Carry, Time};
+use artefact_carry::keeper::Kind;
 use super::Context;
 use super::world::{Player, floats, read};
 use crate::raw;
@@ -430,14 +431,16 @@ pub enum DrawCommand { Present([f32; 16]), Keep, Native }
 
 pub struct ArtefactDraw { callback: raw::ArtefactClient, item: raw::Artefact }
 impl ArtefactDraw {
+    /// An artefact's draw, by its kind; none for any other item. The Sponge and the Coil are
+    /// Rattle's object (patch 59), their model in Rattle's callback (`Sponge::client`), drawn by
+    /// Rattle's draw (a Sponge while it is not armed).
     pub(super) fn of_item(item: raw::Artefact) -> Option<Self> {
-        // SAFETY: a live inventory artefact. Exact vtables select its callback.
-        let callback = unsafe { match read(item.item().vtable()) {
-            raw::image::SPRING_VTABLE => item.spring_callback(),
-            raw::image::LIFEBONE_VTABLE => item.lifebone_callback(),
-            raw::image::ONYX_VTABLE => item.onyx_callback(),
-            raw::image::RATTLE_VTABLE => item.rattle_callback(),
-            _ => return None,
+        // SAFETY: a live inventory artefact; its kind (its vtable) says where its callback is.
+        let callback = unsafe { match super::artefact::kind(item.item())? {
+            Kind::Spring => item.spring_callback(),
+            Kind::Larkspur => item.lifebone_callback(),
+            Kind::Onyx => item.onyx_callback(),
+            Kind::Rattle | Kind::Sponge | Kind::Coil => item.rattle_callback(),
         }};
         Some(Self { item, callback })
     }

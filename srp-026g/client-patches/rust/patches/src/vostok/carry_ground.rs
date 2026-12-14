@@ -7,9 +7,8 @@ use super::world::{Player, read};
 use super::inventory::{ContainerSpace, Inventory};
 use crate::raw;
 
-// State 6 is outside native 0..5. The anomaly only respawns state 0;
-// unowned state 6 keeps ticking its cooldown and serializes it normally.
-pub(super) const DROPPED: u32 = 6;
+/// The ground's artefact state (`artefact_carry::ground::STATE`).
+pub(super) const DROPPED: u32 = artefact_carry::ground::STATE as u32;
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key { world: u32, item: u32, id: ArtefactId }
 #[derive(Clone, Copy)]

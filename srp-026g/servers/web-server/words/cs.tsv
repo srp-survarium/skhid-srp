@@ -572,7 +572,6 @@ Machine gun	Kulomet
 Stat	Parametr
 Better	Lepší
 Worse	Horší
-weapons	zbraní	count
 Find a weapon	Najít zbraň
 Values with the chosen round, without upgrades or character bonuses.	Hodnoty se zvoleným nábojem, bez vylepšení a bonusů postavy.
 Weapon class	Třída zbraně
@@ -914,8 +913,29 @@ Regenerates up to	Obnovuje se do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	V kontejneru: pasiv. Po smrti zůstanou v té sadě.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klávesa aktivuje každou připravenou kopii svého druhu a znovu spustí dobu obnovy těch, které se ještě obnovují.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu se násobí); počítají se nejvýše 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktivace Pružiny a Ostrožky se přičítá k pasivu; aktivace Onyxu ho nahrazuje.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu a aktivace Chrastítka se násobí); počítají se nejvýše 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktivace Pružiny a Ostrožky se přičítá k pasivu; aktivace Onyxu a Chrastítka ho nahrazuje.
+Full in	Plné za
+{item} speed	Rychlost: {item}
+Burst	Výbuch
+Cloud	Mrak
+Kills in	Zabije za
+Cloud radius	Poloměr mraku
+Cloud height	Výška mraku
+Uses	Použití
+Step distance	Dosah kroků
+Step volume	Hlasitost kroků
+Shot volume	Hlasitost výstřelů
+Others' artefact power	Síla cizích artefaktů
+Interference reach	Dosah rušení
+Disabling reach	Dosah vypnutí
+Disabling time	Doba vypnutí
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Cívka: když ji někdo nese, artefakty ostatních hráčů poblíž jsou slabší; její aktivace vypne všechny artefakty v dosahu, i nositelovy, až do konce jejího účinku.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} plné síly za sekundu, z nuly na plnou za {time}.
+Back to full ({item})	Na plnou ({item})
+every {time}	každých {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Houba: hozená vybuchne na prvním hráči, kterého se dotkne; nové kolo smaže její mrak.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Onyxy aktivované společně: jedno snížení, o 1 s déle za každou další kopii.
 Power per activation	Síla po aktivacích
 Activations	Aktivace
@@ -1204,10 +1224,7 @@ No slow	Bez zpomalení
 Slow, %	Zpomalení, %
 Forward, cm	Vpřed, cm
 Strafe, cm	Stranou, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez bonusu → {roll}; cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Jeden zásah dosáhne maxima: bonus této zbrani nic nepřidá
 Never at the cap at its rate of fire	Při její kadenci nikdy na maximu
-Hits to the cap: {without}, with {roll}: {with}	Zásahů do maxima: {without}, s {roll}: {with}
 One hit reaches the cap	Jeden zásah dosáhne maxima
 Hits to the cap: {n}	Zásahů do maxima: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Kyselina
 Armour on {part}	Ochrana: {part}
 Blunt	Úder
 Burner	Hořák
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny)), na každou část, kterou zasahuje
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny) v mezích 0..1), na každou část, kterou zasahuje
 Dead in {time}	Smrt za {time}
 Electra	Elektra
 Empty in	Prázdná za
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Regeneruje se do {limit}
 {name} (skill): up to {limit}	{name} (dovednost): do {limit}
 no sprint, no jump for {time}	bez sprintu a skoku na {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Tiché kroky a {rattle} u sebe ({quiet} za každý kus) se sčítají: vaše kroky je slyšet na (1 − součet) běžné vzdálenosti; aktivace {rattle} ztlumí vaše kroky i výstřely
+Quiet steps: your steps are heard (1 − their sum) as far	Tiché kroky: vaše kroky je slyšet na (1 − jejich součet) běžné vzdálenosti
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: hra přestane přehrávat zvuk slabší než {share} plné síly; kde křivka protne tuto čáru, tak daleko je ho slyšet
+Quiet steps {parts} = {sum}	Tiché kroky {parts} = {sum}
+Heard up to {reach} (normal {normal})	Slyšet do {reach} (běžně {normal})
+Not heard	Neslyšet
+Shot	Výstřel
+Sound	Zvuk
+Shot clearly heard up to ({level})	Výstřel zřetelně slyšet do ({level})
+Shot heard at all up to ({level})	Výstřel vůbec slyšet do ({level})
+dB	dB	unit
+{own}, with a muzzle device {bare}	{own}, s úsťovým zařízením {bare}
+{name} (artefact)	{name} (artefakt)

@@ -217,6 +217,7 @@ impl Reckoning {
     /// played again on it, at the record's weight node ([F2]: the client's, whatever `think.stamina_rates`). A record older than every kept tick, or of a time before the life, sets the bar as it is now.
     pub fn saved(&mut self, saved: Saved) {
         let reckoned = self.steps.iter().rev().find(|step| step.now <= saved.at).map(|step| step.value);
+        #[cfg(test)]
         if let Some(reckoned) = reckoned {
             counts::saved_world((reckoned - saved.value).abs());
         }
@@ -275,7 +276,6 @@ impl Reckoning {
     /// its cost if it went. The bar is spent only in the sprint state ([`Reckoning::sprinting`]).
     pub fn tick(&mut self, now: u32, keys: u32, carrying: bool, refused: bool) {
         let dt = now.saturating_sub(self.last_tick) as f32 / 1_000.0;
-        let held = Kinematics::sprints(keys);
         if self.sprinting(keys, carrying, refused) {
             self.value = (self.value - self.rates.spend() * dt).max(0.0);
             self.last_spend = Some(self.last_tick);
@@ -287,7 +287,7 @@ impl Reckoning {
                 self.value -= self.rates.jump();
                 self.last_spend = Some(self.last_tick);
             } else {
-                counts::jump_refused();
+                bench!(counts::jump_refused());
             }
         }
         self.keys = keys;
@@ -299,13 +299,14 @@ impl Reckoning {
         match self.flag {
             Flag::Fine if self.value <= 0.0 => {
                 self.flag = Flag::Low;
-                counts::lockout();
+                bench!(counts::lockout());
             }
             Flag::Low if self.value > CLEAR_ABOVE => self.flag = Flag::Fine,
             _ => {}
         }
+        #[cfg(test)]
         if self.flag == Flag::Low {
-            counts::low_tick(held);
+            counts::low_tick(Kinematics::sprints(keys));
         }
     }
 
@@ -322,6 +323,7 @@ impl Reckoning {
 /// held (the client walks them: A364 P10), jump presses the bar refused, sprints let go at the empty
 /// bar, sprint segments that were short of the bar when first seen, the ticks a tired body was kept walking into a
 /// sprint jump, the sprint gap segments short only by the gap's run, and the ms of sprint saved for them.
+#[cfg(test)]
 pub mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 

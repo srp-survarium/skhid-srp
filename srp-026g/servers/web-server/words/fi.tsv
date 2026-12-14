@@ -572,7 +572,6 @@ Machine gun	Konekivääri
 Stat	Arvo
 Better	Parempi
 Worse	Huonompi
-weapons	asetta	count
 Find a weapon	Etsi ase
 Values with the chosen round, without upgrades or character bonuses.	Arvot valitulla patruunalla, ilman parannuksia ja hahmon bonuksia.
 Weapon class	Aseluokka
@@ -914,8 +913,29 @@ Regenerates up to	Palautuu enintään
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Säiliössä: passiivi. Kuoleman jälkeen ne jäävät siihen varustukseen.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Näppäin aktivoi jokaisen valmiin saman lajin kappaleen ja käynnistää uudelleen vielä latautuvien latausajan.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin passiivi kertautuu); enintään 4 lasketaan.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin korvaa sen.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin passiivi ja Helistimen aktivointi kertautuvat); enintään 4 lasketaan.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin ja Helistimen korvaa sen.
+Full in	Täyteen
+{item} speed	Nopeus: {item}
+Burst	Räjähdys
+Cloud	Pilvi
+Kills in	Tappaa ajassa
+Cloud radius	Pilven säde
+Cloud height	Pilven korkeus
+Uses	Käyttökerrat
+Step distance	Askelten kuuluvuus
+Step volume	Askelten äänenvoimakkuus
+Shot volume	Laukausten äänenvoimakkuus
+Others' artefact power	Muiden artefaktien voima
+Interference reach	Häirinnän säde
+Disabling reach	Poiskytkennän säde
+Disabling time	Poiskytkennän kesto
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Kela: kannettuna muiden pelaajien artefaktit lähellä ovat heikompia; sen aktivointi kytkee pois kaikki artefaktit kantaman sisällä, myös kantajan omat, kunnes sen vaikutus päättyy.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} täydestä voimasta sekunnissa, nollasta täyteen {time}.
+Back to full ({item})	Täyteen ({item})
+every {time}	{time} välein
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Sieni: heitettynä se puhkeaa ensimmäiseen pelaajaan, johon osuu; uusi kierros poistaa sen pilven.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Yhdessä aktivoidut Onyksit: yksi vähennys, 1 s pidempään jokaista lisäkappaletta kohden.
 Power per activation	Voima aktivointien jälkeen
 Activations	Aktivoinnit
@@ -1204,10 +1224,7 @@ No slow	Ei hidastusta
 Slow, %	Hidastus, %
 Forward, cm	Eteenpäin, cm
 Strafe, cm	Sivuttain, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ilman lisäominaisuutta → {roll}; kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Yksi osuma riittää enimmäismäärään: lisäominaisuus ei auta tätä asetta
 Never at the cap at its rate of fire	Sen tulinopeudella ei koskaan enimmäismäärässä
-Hits to the cap: {without}, with {roll}: {with}	Osumia enimmäismäärään: {without}; kun {roll}: {with}
 One hit reaches the cap	Yksi osuma riittää enimmäismäärään
 Hits to the cap: {n}	Osumia enimmäismäärään: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Happo
 Armour on {part}	Panssari: {part}
 Blunt	Isku
 Burner	Polttaja
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy)), jokaiseen osaan, johon se osuu
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy) rajattuna välille 0..1), jokaiseen osaan, johon se osuu
 Dead in {time}	Kuolema {time} kuluttua
 Electra	Elektra
 Empty in	Tyhjä
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Palautuu {limit} asti
 {name} (skill): up to {limit}	{name} (taito): {limit} asti
 no sprint, no jump for {time}	ei sprinttiä eikä hyppyä {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Hiljaiset askeleet ja kannetut {rattle} ({quiet} kappaleelta) lasketaan yhteen: askeleesi kuuluvat (1 − summa) tavallisesta etäisyydestä; aktivoitu {rattle} vaimentaa askeleesi ja laukauksesi
+Quiet steps: your steps are heard (1 − their sum) as far	Hiljaiset askeleet: askeleesi kuuluvat (1 − niiden summa) tavallisesta etäisyydestä
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: peli lakkaa soittamasta ääntä, joka on heikompi kuin {share} täydestä voimakkuudesta; missä käyrä leikkaa tämän viivan, niin kauas se kuuluu
+Quiet steps {parts} = {sum}	Hiljaiset askeleet {parts} = {sum}
+Heard up to {reach} (normal {normal})	Kuuluu {reach} asti (tavallisesti {normal})
+Not heard	Ei kuulu
+Shot	Laukaus
+Sound	Ääni
+Shot clearly heard up to ({level})	Laukaus kuuluu selvästi ({level})
+Shot heard at all up to ({level})	Laukauksen kuuluvuus ({level})
+dB	dB	unit
+{own}, with a muzzle device {bare}	{own}, suulaitteen kanssa {bare}
+{name} (artefact)	{name} (artefakti)

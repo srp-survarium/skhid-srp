@@ -233,6 +233,7 @@ impl ItemClass {
             7 => Self::Artefact(Artefact::Onyx),
             8 => Self::Artefact(Artefact::Rattle),
             12 => Self::Artefact(Artefact::Sponge),
+            13 => Self::Artefact(Artefact::Coil),
             4 => Self::Armor,
             5 => Self::Scope,
             9 => Self::GrenadeSet,

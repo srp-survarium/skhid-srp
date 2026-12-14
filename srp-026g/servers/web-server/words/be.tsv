@@ -572,7 +572,6 @@ Machine gun	Кулямёт
 Stat	Характарыстыка
 Better	Лепш
 Worse	Горш
-weapons	адз. зброі	count
 Find a weapon	Знайсці зброю
 Values with the chosen round, without upgrades or character bonuses.	Значэнні з выбраным патронам, без мадыфікацый і бонусаў персанажа.
 Weapon class	Клас зброі
@@ -914,8 +913,29 @@ Regenerates up to	Аднаўляецца да
 HP	АЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У кантэйнеры: пасіў. Пасля смерці яны застаюцца ў тым камплекце.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша актывуе ўсе гатовыя копіі свайго віду і наноў запускае перазарадку тых, што яшчэ перазараджаюцца.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса памнажаецца); дзейнічаюць не больш за 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Актывацыя Спружыны і Жывакосту дадаецца да пасіву; Онікса — замяняе яго.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса і актывацыя Бразготкі памнажаюцца); дзейнічаюць не больш за 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Актывацыя Спружыны і Жывакосту дадаецца да пасіву; Онікса і Бразготкі — замяняе яго.
+Full in	Цалкам за
+{item} speed	Хуткасць: {item}
+Burst	Выбух
+Cloud	Воблака
+Kills in	Забівае за
+Cloud radius	Радыус воблака
+Cloud height	Вышыня воблака
+Uses	Выкарыстанняў
+Step distance	Далёкасць крокаў
+Step volume	Гучнасць крокаў
+Shot volume	Гучнасць стрэлаў
+Others' artefact power	Сіла артэфактаў іншых
+Interference reach	Радыус перашкод
+Disabling reach	Радыус адключэння
+Disabling time	Час адключэння
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Катушка: калі яе носяць, артэфакты іншых гульцоў побач слабейшыя; яе актывацыя адключае ўсе артэфакты ў радыусе, у тым ліку яе носьбіта, да канца яе дзеяння.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} поўнай сілы за секунду, ад нуля да поўнай за {time}.
+Back to full ({item})	Да поўнай ({item})
+every {time}	кожныя {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Губка: кінутая, выбухае на першым гульцы, якога кранецца; новы раўнд прыбірае яе воблака.
+min	хв	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Оніксы, актываваныя разам: адно памяншэнне, на 1 с даўжэй за кожную дадатковую копію.
 Power per activation	Сіла пасля актывацый
 Activations	Актывацыі
@@ -1204,10 +1224,7 @@ No slow	Без запаволення
 Slow, %	Запаволенне, %
 Forward, cm	Наперад, см
 Strafe, cm	Стрэйф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без мадыфікатара → {roll}; мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Адно пападанне дае максімум: мадыфікатар гэтай зброі нічога не дае
 Never at the cap at its rate of fire	З такім тэмпам стральбы максімум не дасягаецца
-Hits to the cap: {without}, with {roll}: {with}	Пападанняў да максімуму: {without}, з {roll}: {with}
 One hit reaches the cap	Адно пападанне дае максімум
 Hits to the cap: {n}	Пападанняў да максімуму: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Кіслата
 Armour on {part}	Браня: {part}
 Blunt	Удар
 Burner	Жарка
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Шкода за секунду × (1 − (ізаляцыя − прабіўная сіла зоны)), па кожнай частцы, якую яна б'е
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Шкода за секунду × (1 − (ізаляцыя − прабіўная сіла зоны) у межах 0..1), па кожнай частцы, якую яна б'е
 Dead in {time}	Смерць праз {time}
 Electra	Электра
 Empty in	Пусты праз
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Рэгенеруе да {limit}
 {name} (skill): up to {limit}	{name} (навык): да {limit}
 no sprint, no jump for {time}	без спрынту і скачкоў {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	шырэйшы роскід; абедзве: без прыцэльвання, гранат і двухручнай зброі
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Ціхія крокі і {rattle} пры сабе ({quiet} за кожны асобнік) складваюцца: вашы крокі чуваць на (1 − сума) ад звычайнай адлегласці; актывацыя {rattle} глушыць вашы крокі і стрэлы
+Quiet steps: your steps are heard (1 − their sum) as far	Ціхія крокі: вашы крокі чуваць на (1 − іх сума) ад звычайнай адлегласці
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: гульня перастае прайграваць гук, слабейшы за {share} поўнай сілы; дзе крывая перасякае гэтую лінію — так далёка яго чуваць
+Quiet steps {parts} = {sum}	Ціхія крокі {parts} = {sum}
+Heard up to {reach} (normal {normal})	Чуваць да {reach} (звычайна {normal})
+Not heard	Не чуваць
+Shot	Стрэл
+Sound	Гук
+Shot clearly heard up to ({level})	Стрэл выразна чуваць да ({level})
+Shot heard at all up to ({level})	Стрэл чуваць наогул да ({level})
+dB	дБ	unit
+{own}, with a muzzle device {bare}	{own}, з дульнай прыладай {bare}
+{name} (artefact)	{name} (артэфакт)

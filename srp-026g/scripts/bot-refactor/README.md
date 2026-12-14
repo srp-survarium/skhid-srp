@@ -22,8 +22,13 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   dev shell's toolchain may not be the one the base was kept clean with); a clippy failure its findings do not explain
   (a crate that did not build, a killed compiler) always fails. `SRP_COMPILE_LOCK` and `SRP_MIN_AVAIL_MB` make every
   cargo call wait for a shared compile lock and free memory.
+- `ratchet.py`: refuses a branch that grows a file of `bots/` over 3,000 production lines, a production function over 300
+  lines of code, or a function that is a list of stages now past its own limit (`tools/check bot-ratchet`; on a PR into
+  another branch than main `tools/check --base origin/<branch> bot-ratchet`). A growth that belongs there is said in a commit
+  message of the branch, `Ratchet-exception: <file> <function> +<lines>: <why>`; a squash that drops the message drops the
+  exception. `bots/ARCHITECTURE.md`, "The ratchet", says what to do when it refuses.
 - `cfg_boundary.py`: refuses a diff that adds, removes or moves a line across a `#[cfg(test)]` /
-  `#[cfg(not(test))]` boundary (its header says how a line's context is found). `--allow-gated` reports without
+  `#[cfg(not(test))]` boundary, a `bench!(..)` hook's included (its header says how a line's context is found). `--allow-gated` reports without
   failing, for the step whose job is to move the bench hooks.
 - `clippy_diff.py`: clippy's findings by message and file, and the ones beyond the base run's (`BASE_RUN`): the gate's
   dev shell may run another clippy than the one a tree was kept clean with, and a refactor must add none.
@@ -38,6 +43,7 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   one `use <child>::<name>;` line per name used anywhere under it, the names only test code uses under `#[cfg(test)]`.
 - `move_items.py`: moves named column-0 items (a type with its `impl` blocks, or a `fn`) with their doc comments and
   attributes, verbatim, from one bot file to the end of another; imports and paths are the next commit's.
+- `split_fields.py` with `field-maps/*.tsv`: renames the accesses of fields that moved into a sub-state (below).
 - `test_*.py`: unit tests (`tools/check bot-refactor`).
 
 ## Moves
@@ -49,3 +55,31 @@ makes the same move (`git mv`, and for a split the line ranges by their first an
 line numbers). A branch still open when the move lands runs the script on its own tip, commits that, and then
 merges: git follows whole-file renames, but not a file split into several. The gate's `SAME_TESTS=1` check shows
 the test names did not change.
+
+## A branch from before the sub-states
+
+The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.
+`field-maps/<bot|motor|reflex|know>.tsv` say which field is where. A branch written before that takes main and lets the script
+rename its own lines:
+
+1. Merge main (or rebase). In a conflict where main only renamed, keep the branch's lines with their old names.
+2. Give a new field of the branch its place by hand: in a sub-state, not in the struct (`bots/ARCHITECTURE.md`, "Add a `Bot`
+   field"). Add it to a copy of the map if the branch's code reads it by its old place.
+3. Check and rename, from the repository root in the dev shell, until the script ends with exit 0:
+
+   ```bash
+   (cd srp-026g && cargo check -p match-server --tests --message-format=json) > plain.json
+   (cd srp-026g && cargo check -p match-server --tests --features client-test,jump-test --message-format=json) > features.json
+   cd srp-026g/scripts/bot-refactor
+   for s in Bot:bot Motor:motor Reflex:reflex TeamKnowledge:know; do
+     python3 split_fields.py --struct "${s%:*}" --map "field-maps/${s#*:}.tsv" --root ../.. --apply ../../../plain.json ../../../features.json
+   done
+   ```
+
+   One check is good for all four: each struct's edits are at other places, but they move the bytes of a file, so a file with
+   two structs' fields is left alone (exit 2, `PLACE`) until the next check.
+4. Edit what it prints as `HAND` (a struct literal, a pattern), and the fields that the head of `field-maps/bot.tsv`
+   names as gone. Commit the script's output by itself.
+
+A commit of nothing but such renames goes into `.git-blame-ignore-revs` at the repository root, so that `git blame` looks through it
+(`git config blame.ignoreRevsFile .git-blame-ignore-revs`; GitHub does so by itself).

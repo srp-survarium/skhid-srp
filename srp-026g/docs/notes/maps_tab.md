@@ -46,8 +46,13 @@ served by `servers/web-server/src/maps.rs`.
 - A mode shows only what its rules use. Chargers appear in the timed battery mode only, with "N active"
   from the mode's `spawn_points_count`; that mode shows no battery spawns (its batteries come out of the chargers).
 - No zoom or drag: the map shows its whole play area. The chosen map and mode are in the address (`#level_01/3`).
-- Maps in one frame (a port and its original, such as the three Vostoks) show the same view: switching between
-  them, nothing jumps.
+- The versions of a map, and maps in one frame (Vostok's weathers), show the same view: switching between them,
+  nothing moves (the owner, 2026-12-14: "align them on website so switching between versions is not as jarring").
+  Until then the view was the minimap frame's, so Chemical Plant 0.11 and the Fort 0.21, each in its own HUD frame,
+  were zoomed and moved against 0.26g's. Every version stands in 0.26g's world: on 27 structures of Chemical Plant
+  0.11, the Fort 0.21 and Vostok 0.11, the levels' geometry (the top-down renders) lies within 0.1 m of 0.26g's
+  (save Vostok 0.11's eastern tanks, 1 m longer), the minimaps as placed within 1.3 m rms (a pixel or two; their
+  drawings differ), and a fitted scale and shift takes off 0.2 m at most: no version is moved or scaled.
 - The view and toggles are remembered in the browser.
 
 ## Anomalies

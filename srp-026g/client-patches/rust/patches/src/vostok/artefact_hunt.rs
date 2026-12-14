@@ -757,6 +757,12 @@ impl<'t> RespawnTick<'t> {
             unsafe { self.rule.times().add(usize::from(place)).write_volatile(NO_RESPAWN) };
         }
     }
+    /// Every Sponge's cloud ends (`sponge::round_start`), before this tick's spawns.
+    pub fn end_sponge_clouds(&self) {
+        if let Some(world) = self.world() {
+            super::sponge::round_start(world.core, self.thread);
+        }
+    }
     /// Every place of the match is due now: this tick takes out and spawns
     /// each, alive or dead (0x31697F..0x3169BE).
     pub fn everyone_now(&self) {

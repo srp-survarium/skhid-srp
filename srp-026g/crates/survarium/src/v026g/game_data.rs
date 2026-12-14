@@ -42,7 +42,8 @@ use resources_db::Archive;
 use resources_db::overlay::Overlay;
 pub use resources_db::server::Provenance;
 use resources_db::server::{
-    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS,
+    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS, SOUND_OPTIONS,
+    is_read,
 };
 
 /// The server's game data (`srp-game-data build`).
@@ -83,8 +84,9 @@ pub struct GameData {
     /// The archives they were made of: `resources.db` and the patches the
     /// players' updater is told to fetch ([`Provenance::offered`]).
     pub provenance: Provenance,
-    /// Every file under `gameplay/` and the localizations
-    /// ([`LOCALIZATIONS`]), by its path in the archive.
+    /// Every file under `gameplay/`, the localizations ([`LOCALIZATIONS`])
+    /// and the sounds' options ([`resources_db::server::SOUND_OPTIONS`]), by
+    /// its path in the archive.
     files: BTreeMap<String, Vec<u8>>,
     /// The projects the archive has (`projects/<project>/client_project`),
     /// each its `client_project` cut to its `server_objects` and the client
@@ -112,7 +114,7 @@ impl GameData {
         let paths: Vec<String> = archive
             .files_under("")
             .map(|(path, _)| path)
-            .filter(|path| path.starts_with(GAMEPLAY) || LOCALIZATIONS.contains(path))
+            .filter(|path| is_read(path) && !path.starts_with(PROJECTS))
             .map(str::to_owned)
             .collect();
         let mut files = BTreeMap::new();
@@ -1188,8 +1190,11 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::roulette::check(data)?;
     super::pistols::check(data)?;
     super::arms_race::check(data)?;
+    super::weapons::check(data)?;
+    super::sounds::check(data)?;
+    super::animation_registry::check(data)?;
     log::info!(
-        "game data: {} ({} gameplay and text files, {} projects; made of {}; {} patch(es) offered at \
+        "game data: {} ({} game files, {} projects; made of {}; {} patch(es) offered at \
          /patches)",
         data.origin,
         data.len(),
@@ -1222,10 +1227,10 @@ impl GameFiles for GameData {
     }
 }
 
-/// The `gameplay/` files, the localizations and the walls' materials as the players' game sees them
+/// The `gameplay/` files, the localizations, the walls' materials and the sounds' options as the players' game sees them
 /// through archives laid over one another (`resources.db`, then its patches in
 /// ascending n), and last the files of a folder (`<folder>/gameplay/...`,
-/// `<folder>/localization/...`, `<folder>/game_materials/...`: what a content build makes before it packs them), and
+/// `<folder>/localization/...`, `<folder>/game_materials/...`, `<folder>/sounds/...`: what a content build makes before it packs them), and
 /// the names of the projects (`<folder>/projects/<project>/client_project`, empty there: the build's own). What the
 /// lobby's tables are derived from when the lobby is built ([`super::modifications::lobby_rolls`]); no
 /// server data, so no provenance.
@@ -1249,8 +1254,13 @@ impl LaidFiles {
         }
         let mut overlay =
             Overlay::new(opened, &names).map_err(|cause| error(cause.to_string()))?;
+        // the sounds' options: how far a weapon's shot is heard (`super::sounds::lobby_shot_reach`)
+        let sounds = SOUND_OPTIONS.iter().flat_map(|&(folder, kind)| {
+            overlay.files_under(folder).filter(move |(path, _, _)| path.ends_with(kind))
+        });
         let paths: Vec<String> = overlay
             .files_under(GAMEPLAY)
+            .chain(sounds)
             .map(|(path, _, _)| path.to_owned())
             .collect();
         let mut files = BTreeMap::new();
@@ -1275,6 +1285,7 @@ impl LaidFiles {
             add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
             add_folder(&mut files, folder, &folder.join("localization"))?;
             add_folder(&mut files, folder, &folder.join("game_materials"))?;
+            add_folder(&mut files, folder, &folder.join("sounds"))?;
             add_folder(&mut files, folder, &folder.join(PROJECTS.trim_end_matches('/')))?;
         }
         let project_of = |path: &str| path.strip_prefix(PROJECTS)?.strip_suffix(PROJECT_MARKER).map(str::to_owned);

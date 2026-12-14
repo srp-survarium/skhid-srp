@@ -264,6 +264,7 @@ impl Timed {
             artefact_hunt: None,
             catch_the_battery: None,
             weapon_lab: srp_validate::world::WeaponLab::Off,
+            clips: None,
         };
         let game = world::validate(body, &context).map_err(|refusal| refusal.to_string());
         let game_ns = batches(calls, || world::validate(black_box(body), &context).is_ok());

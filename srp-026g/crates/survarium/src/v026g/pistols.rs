@@ -22,10 +22,10 @@ pub const KITS: usize = 2;
 /// 1-5 equipment like Arms Race does"): drawn as Arms Race's kit is (`roulette::Pool::with_armour`).
 pub const ARMOUR: std::ops::RangeInclusive<u8> = 1..=5;
 
-/// A Pistols level band: Roulette's 0-5 and 6-10 ([`roulette::Band`]), not its 11-15, which has no
-/// pistol of its own (none is above level 10): the pair's pistols and pockets are of one of these
-/// (the owner, 2026-11-27: "as always 11-15 rooms just get 0-5 or 6-10 equips"), its armour of
-/// [`ARMOUR`]'s levels.
+/// A Pistols level band: Roulette's 0-5 and 6-10 ([`roulette::Band`]), never its 11-15 (the level-14
+/// Glock 17 and Mauser M.712): the pair's pistols and pockets are of one of these (the owner,
+/// 2026-11-27: "as always 11-15 rooms just get 0-5 or 6-10 equips"), its armour of [`ARMOUR`]'s
+/// levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
     /// 0 to 5.

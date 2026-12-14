@@ -272,7 +272,7 @@ impl<'a> Kind<'a> {
     const LOGS: &'static [u8] = b"..\\..\\logs\\";
 
     /// The same kind in the game's `logs` folder (the engine's log, which
-    /// the engine names in Documents\Survarium).
+    /// the engine names in its user folder, `game\user`).
     pub fn in_logs(&self) -> Kind<'a> {
         Kind { folder: Kind::LOGS, stem: self.stem }
     }
@@ -377,22 +377,28 @@ impl<'a> Kind<'a> {
 
     /// A new file of the kind for `stamp`, made: its folder made, the kind's
     /// oldest deleted past its limits ([`Kind::prune`]), the next name of the
-    /// stamp taken; None when no name is free or Windows makes no file.
-    pub fn create_next(&self, stamp: Stamp) -> Option<files::File> {
+    /// stamp claimed ([`Kind::claim_next`]); None when no name is free or
+    /// Windows makes no file.
+    pub fn create_next(&self, stamp: Stamp) -> Option<File> {
         self.make_folder();
         self.prune(stamp);
-        let name = self.next_name(stamp)?;
-        files::File::create_always(name.path()?)
+        self.claim_next(stamp).map(|(_, file)| file)
     }
 
-    /// Reserve an empty log for the engine to reopen. If a second client took
-    /// the name during the directory walk, try the next one. Stop on a failure
-    /// that left the name free, such as a read-only directory.
+    /// Reserve an empty log for the engine to reopen ([`Kind::claim_next`]).
     pub fn claim_next_name(&self, stamp: Stamp) -> Option<Name> {
+        self.claim_next(stamp).map(|(name, _)| name)
+    }
+
+    /// The next name of `stamp` made as a new, empty file, open for writing.
+    /// If a second client took the name during the directory walk, try the
+    /// next one. Stop on a failure that left the name free, such as a
+    /// read-only directory.
+    fn claim_next(&self, stamp: Stamp) -> Option<(Name, File)> {
         for _ in Seq::FIRST.0..=Seq::LAST.0 {
             let name = self.next_name(stamp)?;
-            if File::create_new(name.path()?).is_some() {
-                return Some(name);
+            if let Some(file) = File::create_new(name.path()?) {
+                return Some((name, file));
             }
             if !exists(&name) {
                 return None;
@@ -509,7 +515,7 @@ impl Walk {
 /// `logging.log_named`, logging_initialize once generate_log_file_name
 /// (0xE29C0) made the engine's log's name and before new_log_file (0x1128D0)
 /// opens it, made anew (create_always): EDI the name, a buffer_string over
-/// its frame's 104h bytes (`<Documents>\survarium\Survarium_<user>.log`).
+/// its frame's 104h bytes (`<user folder>\Survarium_<user>.log`).
 pub struct EngineLogName<'t> {
     string: raw::BufferString,
     _hook: PhantomData<&'t Context<'t>>,

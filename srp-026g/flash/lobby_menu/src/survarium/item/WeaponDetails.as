@@ -1,6 +1,8 @@
 package survarium.item
 {
+   import survarium.constants.CosmeticSlot;
    import survarium.data.ItemDescriptor;
+   import survarium.data.ShotReach;
    import survarium.Util;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
@@ -34,6 +36,14 @@ package survarium.item
       private static const WALL:int = 192;
       // Its own card lines 1 (damage x100) and 3 (armour piercing x100), NaN without them.
       private var damage:Number = NaN, arp:Number = NaN;
+      // How far the others clearly hear its shot outdoors, whole metres (ShotReach: srp-lobby-tables'
+      // of the game data the movie ships with, survarium::v026g::sounds at its CLEAR level, the site's
+      // weapon pages' too): `heard` as it fires, `ownHeard` with nothing in its muzzle slot; NaN for a
+      // weapon the table lacks. In
+      // a match's view, a muzzle device fitted in place of its factory silencer makes `heard` the
+      // bare shot's (the table's muzzle; exe: data/srp_muzzle_shot).
+      private var heard:Number = NaN, ownHeard:Number = NaN;
+      private static const SHOT:String = "shot";
       public function WeaponDetails(data:Object) { values = data; }
       // The weapon's stats with its modifications; with effects (held Alt), as a match has them
       // with the kit and the skills too.
@@ -52,6 +62,9 @@ package survarium.item
             details.ownRounds = details.rounds;
             details.rounds = [roundOf(loaded.properties,item.dictId,loaded.id,wall)];
          }
+         details.heard = details.ownHeard = Number(ShotReach.clear[String(item.dictId)]);
+         var bare:String = ShotReach.muzzle[String(item.dictId)];
+         if(effects != null && bare && UpgradeWindow.attachedIn(item,CosmeticSlot.MUZZLE)) details.heard = Number(bare);
          details.damage = line(item.properties,DAMAGE);
          details.arp = line(item.properties,ARP);
          if(effects != null) details.base = copy(details.values);
@@ -321,6 +334,19 @@ package survarium.item
          var slug:Array = rounds.filter(function(round:Object, ... rest):Boolean { return !(round.pellets > 1); });
          return buckshot.length && slug.length ? {buckshot:buckshot,slug:slug} : null;
       }
+      // How far its shot is clearly heard (heard), in a match's view "silenced -> bare" where a muzzle device
+      // took the silencer's place; quieter is better. A dash beside a compared weapon that has it.
+      private function shot(result:Array, other:WeaponDetails) : void
+      {
+         var label:String = LocalizationData.getName("st_srp_weapon_shot_clear");
+         if(isNaN(heard))
+         {
+            if(other != null && !isNaN(other.heard)) result.push({kind:"stat",id:SHOT,label:label,value:"\u2013",comparison:{kind:"neutral"}});
+            return;
+         }
+         result.push({kind:"stat",id:SHOT,label:label,value:LocalizationData.format("st_srp_unit_meters",shown(ownHeard,heard,0)),
+            verdict:verdictOf(ownHeard,heard,"lower"),comparison:{kind:"lower",value:heard}});
+      }
       private function tactical(result:Array, other:WeaponDetails) : void
       {
          if(has(TACTICAL)) scalar(result,TACTICAL,"st_srp_weapon_reload_tactical","lower","st_srp_unit_seconds");
@@ -397,6 +423,7 @@ package survarium.item
          var stats:Array = roundStats();
          var split:Boolean = kinds() != null && (other == null || other.kinds() != null);
          for(var at:int = split ? 0 : 2; at < stats.length; at++) roundStat(result,other,stats[at],split);
+         shot(result,other);
          if(!expanded) { result.push({kind:"hint",text:LocalizationData.getName("st_srp_weapon_shift_hint")}); return result; }
          scalar(result,142,"st_srp_weapon_draw_time","lower","st_srp_unit_seconds");
          scalar(result,143,"st_srp_weapon_holster_time","lower","st_srp_unit_seconds");

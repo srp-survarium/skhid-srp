@@ -51,6 +51,14 @@ Validation: validator tests and affected-crate Clippy pass. Production-encoder
 fixtures cover TDM rules, statistics in all four modes, one and twenty players,
 truncation, malformed held steps and body-relative player offsets.
 
+After the statistics' tail come exe patch 165's two blocks (`world::Counted`): the
+per-weapon counts (`world::Weapons`, 2026-11-20) and who killed whom
+(`world::Deaths`, 2026-12-14: each death by its victim and its killer, an
+`Option<Place>` of the match's places and never the victim, with how it was
+dealt). Each is read to its own length, the second to the section's exact end,
+and each is held to the place records' events (`snapshot_rules.md` 3.5, 3.6). A
+world with the first block alone is a game's of before the second.
+
 ## Player-state and inventory checks
 
 The third part extracts the player-tail parser and its fifteen regressions:
@@ -291,6 +299,30 @@ its length: those streams reach another game with no second source to vouch for
 them, and `animation_validate` runs in the walk on every upload the server
 checks and every world patch 87 loads. All 177,672 animated player blocks of
 the 20,668 kept worlds in `private/live-worlds-*` pass it.
+
+## Clip ids within the match's registry (2026-12-14)
+
+A player's tree names each clip by its id: the rank of its pair among the pairs
+the match's animations registry numbered (`animation-ids.md`, "The registry's
+count"). The frame walk keeps the highest id a world names
+(`Frame::highest_clip`), and the check holds it below the match's numbered pairs,
+as any index is held by its table (`Frame::clips_within`; refused as
+`ClipPastRegistry`: `player <n> at <offset>: clip id <id>, past the <count> pairs
+the match registered`).
+
+- **The server** (`Context::clips`) counts the pairs from its game data and the
+  match's kits (`survarium::v026g::animation_registry`): one count for each
+  number of late joiners a game may have installed (`with_contexts`), each Arms
+  Race ladder gun included. Data whose guns' or battery's clips cannot be read
+  as their registrators read them stops at start.
+- **The game** (patch 87) leaves `Context::clips` `None` and bounds the world by
+  its own registry once `weapon_pickup::before_world_load` has registered the
+  guns the world names; its log line names the clip and its registry's count.
+
+The model was read against the uploads of 43 live matches of revisions 92 to 94
+(19,398 worlds; the node records decoded by the model's numbering, every id's pair
+an item's clip exactly where its node animates the item) and the local matches of
+`local-clients-rel97` (`animation-ids.md`).
 
 ## Player states to their exact end on the server
 
@@ -864,9 +896,9 @@ what bounds it:
   hits > 64, recent hits that do not fit (0x2E5480 reader). The inventory's
   carried-item and active/target-object ids index 255-entry tables with a null
   check (a u8 is always an entry or guarded none, safe by construction); the
-  artefact ids index a 128-entry table with NO null check, so `artefact_index`
-  bounds them (< `context.artefacts`), and `slots_begin + A <= 23` bounds the
-  write base.
+  artefact ids index a 255-entry table (exe patch 109's room; the stock exe's
+  128 inline) with NO null check, so `artefact_index` bounds them
+  (< `context.artefacts`), and `slots_begin + A <= 23` bounds the write base.
 - player-controlled strings (chat, name, clan tag, URL, daily message): the
   engine's `packet_reader::r_string` (0.10b `packet_reader_inline.h`) reads a u8
   length `L`, does a buffer-clamped copy, then `string[L] = 0` -- the NUL write
@@ -925,8 +957,8 @@ bytes). The 65 readers' loop bounds fall into:
   (0x27B880, `messages::options`), kd-stats `< roster` (0x323952, `rules`),
   the ammo id / FSM state / affect & hit counts above;
 - a byte that indexes a global object table, read then used only after a null
-  check -- the 255-entry tables are safe for any u8, the 128-entry artefact
-  table is bounded by the validator: 0x301660 (battery portable object,
+  check -- the 255-entry tables are safe for any u8, the artefact table (255
+  entries, exe patch 109's room) is bounded by the validator: 0x301660 (battery portable object,
   `[+0x130][id]`), 0x31C5B0 and the inventory 0x2FE550 (artefact `[+0x18940]
   [id]` < `context.artefacts`), 0x2E3490 (weapon ammo id < list);
 - fixed-size records memcpy'd with a constant length (no packet length):
@@ -942,7 +974,7 @@ The covering invariant: the validator reads every player state and section to
 its EXACT END against the match config (proven on 50,205 live uploads and
 3,919/3,920 local worlds), so it consumes the same bytes as the native reader,
 and it caps every packet count to the native fixed-array size (affects 8, hits
-64, slots 23, ammo 8, artefacts 128, players 20, FSM state < the list). The
+64, slots 23, ammo 8, artefacts 255, players 20, FSM state < the list). The
 affects cap is load-bearing and shown at the site: `body_part_parameters::
 deserialize` 0x32AFE0, read in full, reads a byte `affects_count` and its
 "affects_count buffer overflow" assert FALLS THROUGH in release (`DAT_02260BB7`
@@ -953,7 +985,7 @@ angle/position/state fields then the byte-indexed weapon table and the place-
 indexed tables (`[+0x115]*0x704`, place < 20) and calls the sub-readers above;
 no unbounded packet count or index. The inventory reader 0x2FE550, also read in full, indexes the weapon
 table `[+0x18B4C]` and the artefact table `[+0x18940]` by a byte, null-checked
-and validator-bounded (artefact id < `context.artefacts` 128). A count
+and validator-bounded (artefact id < `context.artefacts` <= 255). A count
 it does not cap is one the native code takes from its own config, not the
 packet. The client string readers are the one exception to "read to exact end":
 `read_squad_info` 0x274720 reads a member name as `len = r<u8>; memcpy(dst+0x10,

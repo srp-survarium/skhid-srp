@@ -106,15 +106,15 @@ impl Probe {
         let Some(bot) = bots.bots[place].as_ref() else {
             return;
         };
-        let (play, step) = bot.running.as_ref().map_or(("none".to_owned(), String::new()), |r| (format!("{:?}", r.kind()), r.step_name()));
-        let go = match bot.intent.go {
+        let (play, step) = bot.playing.running.as_ref().map_or(("none".to_owned(), String::new()), |r| (format!("{:?}", r.kind()), r.step_name()));
+        let go = match bot.playing.intent.go {
             crate::v026g::bots::plays::Go::To { at, within_m } => format!("To d={:.1} within={:.1}", at.distance_xz(from), within_m),
             crate::v026g::bots::plays::Go::Stay => "Stay".to_owned(),
         };
         let history = self.history(place, 20);
         let side = body.keys & (key::LEFT | key::RIGHT) != 0;
         let along = body.keys & (key::FORWARD | key::BACK) != 0;
-        let stepped = bot.bench_stepped;
+        let stepped = bot.bench.stepped;
         let strafe = match (side, along) {
             (false, _) => "none",
             (true, false) => "pure",
@@ -141,8 +141,8 @@ impl Probe {
         // The last five feet of the body and of the bot's reckoning, (x, y, z) each: where the model and the body part.
         let trail = |points: &mut dyn Iterator<Item = Vec3>| points.map(|p| format!("{:.2},{:.2},{:.2}", p.x, p.y, p.z)).collect::<Vec<_>>().join(" ");
         let real_trail = trail(&mut self.ring[place].iter().rev().take(5).rev().map(|r| r.1));
-        let est_trail = trail(&mut bot.bench_est.iter().rev().take(5).rev().map(|r| r.1));
-        let (est_v, est_at) = bot.bench_guard_at;
+        let est_trail = trail(&mut bot.bench.est.iter().rev().take(5).rev().map(|r| r.1));
+        let (est_v, est_at) = bot.bench.guard_at;
         // The next step of the body's last velocity played over the grid from the floor under `from`, with the bots' slide
         // and the stand-in's capped one: whether each goes down a ledge (the guard plays the first, the body the second).
         let models = bots.tactics.as_ref().map_or(String::new(), |tactics| {
@@ -175,7 +175,7 @@ impl Probe {
             }
             (flags, if best.is_finite() { best } else { -1.0 })
         });
-        let route = bot.route.as_ref().map_or(String::from("none"), |(route, goal)| {
+        let route = bot.routing.route.as_ref().map_or(String::from("none"), |(route, goal)| {
             let mut r = route.clone();
             let (walked, off) = r.progress(from);
             let ahead = route
@@ -200,9 +200,9 @@ impl Probe {
             play,
             step,
             go,
-            bot.bench_legs_why.map_or("-".to_owned(), |w| format!("{w:?}")),
-            bot.bench_why,
-            u8::from(bot.unstick.is_some()),
+            bot.legs_seen.map_or("-".to_owned(), |w| format!("{w:?}")),
+            bot.bench.why,
+            u8::from(bot.freeing.unstick.is_some()),
             u8::from(body.carrying.is_some()),
             strafe,
             stepped,
@@ -218,8 +218,8 @@ impl Probe {
             from.x,
             from.y,
             from.z,
-            bot.bench_guard,
-            bot.lip_watch,
+            bot.bench.guard,
+            bot.lips.lip_watch,
             models,
             real_trail,
             est_trail
@@ -245,7 +245,7 @@ impl RouteTopic for Probe {
                         ring.pop_front();
                     }
                     if let Some(bot) = bots.bots[place].as_ref()
-                        && let Some(&(_, est)) = bot.bench_est.iter().find(|(at, _)| *at == time)
+                        && let Some(&(_, est)) = bot.bench.est.iter().find(|(at, _)| *at == time)
                     {
                         let err = est.distance_xz(body.feet);
                         self.est_err.push(err);
@@ -257,23 +257,23 @@ impl RouteTopic for Probe {
                         }
                     }
                     if let Some(bot) = bots.bots[place].as_ref()
-                        && bot.bench_walk != 0
-                        && let Some((route, _)) = bot.route.as_ref()
+                        && bot.bench.walk != 0
+                        && let Some((route, _)) = bot.routing.route.as_ref()
                     {
                         let mut r = route.clone();
                         let (_, off) = r.progress(body.feet);
                         if off.is_finite() {
                             let on_lip = bots.tactics.as_ref().is_some_and(|t| t.world.grid.locate(body.feet, 1.0).is_some_and(|n| t.world.grid.near_lip(n) || t.world.grid.is_lip(n)));
-                            self.off[usize::from(bot.bench_walk) - 1 + if on_lip { 2 } else { 0 }].push(off);
+                            self.off[usize::from(bot.bench.walk) - 1 + if on_lip { 2 } else { 0 }].push(off);
                         }
                     }
                     if let Some(bot) = bots.bots[place].as_ref()
-                        && matches!(bot.bench_guard, 2 | 3)
+                        && matches!(bot.bench.guard, 2 | 3)
                     {
                         let cell = ((body.feet.x / 2.0).floor() as i32, (body.feet.y / 2.0).floor() as i32, (body.feet.z / 2.0).floor() as i32);
-                        self.guard_spots.entry(cell).or_default()[usize::from(bot.bench_guard == 3)] += 1;
+                        self.guard_spots.entry(cell).or_default()[usize::from(bot.bench.guard == 3)] += 1;
                     }
-                    let (step, guard) = bots.bots[place].as_ref().map_or((0, 0), |bot| (u32::from(bot.bench_stepped), u32::from(bot.bench_guard)));
+                    let (step, guard) = bots.bots[place].as_ref().map_or((0, 0), |bot| (u32::from(bot.bench.stepped), u32::from(bot.bench.guard)));
                     ring.push_back((body.keys | step << 29 | guard << 26, body.feet));
                 }
             }

@@ -33,11 +33,11 @@
 
 use std::sync::Arc;
 
-use mapdata::regions::ShutWalks;
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
-use super::traps::{FIELD_M, leg_passes_disc, off_route_m};
+use super::trap_clear::{TrapLinks, off_route_m};
+use super::traps::FIELD_M;
 use super::view::Place;
 
 /// A world's trap is the bot's promise if it lies this near, metres.
@@ -441,97 +441,6 @@ impl TrapField {
     /// (`RouteFilter::shutting_trap_links`).
     pub fn links(&self) -> &Arc<TrapLinks> {
         &self.links
-    }
-}
-
-/// [shut links] The off-mesh links a trap field shuts to the route searches, one way, by disc. The route check refuses a leg that
-/// passes a disc nearer than [`TrapField::reach`] less the check's slack with an end on its floor
-/// ([`super::traps::route_keeps_clear`]), while the field shuts floors only: on level_07 a drop from a ledge into a pit, both
-/// ends 1.48 m or more from the trap at its foot and its leg 0.40 m off it, was the search's way again and again, refused each
-/// time (a bot of each play stood there 10-25 s). Walk, drop and jump links join neighbouring floors (0.71 m at most), which pass
-/// no disc nearer than the slack where both ends are open, so only the off-mesh links are looked at.
-///
-/// That clearance is the check's for ends outside the disc. With the body's feet or the goal within a disc's reach (in xz, at
-/// any height) the check holds the way to less (`clearance_leaving`, `clearance_for`: a body on a ledge above its own trap, a
-/// guard's spot 1.2-1.4 m from its trap), so [`Self::for_ends`] shuts a disc's link only where it passes nearer than the check's
-/// own need for those ends (`traps::clearance_need`): the search keeps off exactly the links the check would refuse.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TrapLinks {
-    /// The discs that shut any link (ends outside them).
-    discs: Vec<DiscLinks>,
-    /// Every disc's links: what a search whose ends lie outside every disc keeps off. None: no link shut.
-    all: Option<Arc<ShutWalks>>,
-}
-
-/// [shut links] A disc of a [`TrapLinks`] and the links it shuts for ends outside it.
-#[derive(Clone, Debug, PartialEq)]
-struct DiscLinks {
-    at: Vec3,
-    /// Its field's reach, metres.
-    reach: f32,
-    /// The links with an end on its floor whose leg passes it nearer than its reach less the slack, each with how near (xz),
-    /// metres; sorted, each once.
-    links: Vec<((NodeId, NodeId), f32)>,
-}
-
-impl TrapLinks {
-    /// The links of the discs `discs` at `reach`, between floors outside `shut` (sorted, shut already).
-    fn crossing(discs: &[Vec3], grid: &WalkGrid, reach: f32, shut: &[NodeId]) -> Self {
-        let need = reach - super::traps::CLEAR_SLACK_M;
-        let open = |n: NodeId| shut.binary_search(&n).is_err();
-        let mut by_disc: Vec<DiscLinks> = discs.iter().map(|&at| DiscLinks { at, reach, links: Vec::new() }).collect();
-        if !discs.is_empty() {
-            for l in grid.off_links().iter().filter(|l| open(l.from) && open(l.to)) {
-                let (a, b) = (grid.position(l.from), grid.position(l.to));
-                for disc in by_disc.iter_mut().filter(|disc| leg_passes_disc(disc.at, a, b, need)) {
-                    disc.links.push(((l.from, l.to), off_route_m(&[a, b], disc.at)));
-                }
-            }
-        }
-        by_disc.retain(|disc| !disc.links.is_empty());
-        for disc in by_disc.iter_mut() {
-            disc.links.sort_unstable_by_key(|x| x.0);
-            disc.links.dedup_by(|x, y| x.0 == y.0);
-        }
-        Self::of(by_disc)
-    }
-
-    fn of(discs: Vec<DiscLinks>) -> Self {
-        let all = Self::merged(discs.iter().map(|disc| (disc, f32::INFINITY)));
-        Self { discs, all }
-    }
-
-    /// The links of each disc passing it nearer than its need.
-    fn merged<'a>(discs: impl Iterator<Item = (&'a DiscLinks, f32)>) -> Option<Arc<ShutWalks>> {
-        let pairs: Vec<(NodeId, NodeId)> =
-            discs.flat_map(|(disc, need)| disc.links.iter().filter(move |(_, pass)| *pass < need).map(|(link, _)| *link)).collect();
-        (!pairs.is_empty()).then(|| Arc::new(ShutWalks::shut_walks_of(pairs)))
-    }
-
-    /// Whether no link is shut.
-    pub fn is_empty(&self) -> bool {
-        self.all.is_none()
-    }
-
-    /// Every disc's links, for ends outside every disc (none: no link shut).
-    pub fn all(&self) -> Option<&ShutWalks> {
-        self.all.as_deref()
-    }
-
-    /// The links a search keeps off for a body with its feet at `feet` going to `goal` (none: not known, as outside every disc):
-    /// each disc's links that pass it nearer than the route check's need for those ends (`traps::clearance_need`). None: none.
-    pub fn for_ends(&self, feet: Option<Vec3>, goal: Option<Vec3>) -> Option<Arc<ShutWalks>> {
-        let full = |disc: &DiscLinks| disc.reach - super::traps::CLEAR_SLACK_M;
-        let need = |disc: &DiscLinks| super::traps::clearance_need(disc.at, feet, goal, disc.reach);
-        if self.discs.iter().all(|disc| need(disc) >= full(disc)) {
-            return self.all.clone();
-        }
-        Self::merged(self.discs.iter().map(|disc| (disc, need(disc))))
-    }
-
-    /// Both sets: a link shut by either.
-    pub fn and(&self, other: &Self) -> Self {
-        Self::of(self.discs.iter().chain(&other.discs).cloned().collect())
     }
 }
 

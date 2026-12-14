@@ -58,7 +58,7 @@ function AllowGame([string]$root, [string]$bin) {
     $failed = 0
     try {
         foreach ($rule in 'launcher_skhid.exe TCP out', 'launcher_skhid.exe UDP out', 'survarium_skhid.exe TCP out',
-                'survarium_skhid.exe UDP out', 'updater_skhid.exe TCP out', 'updater_skhid.exe UDP out', 'updater_skhid.exe TCP in') {
+                'survarium_skhid.exe UDP out', 'updater_skhid.exe TCP out', 'updater_skhid.exe UDP out', 'updater_skhid.exe TCP in', 'srp_offline.exe TCP out') {
             $program, $protocol, $direction = $rule.Split(' ')
             $null = netsh advfirewall firewall delete rule name="Skhid $rule"
             $null = netsh advfirewall firewall add rule name="Skhid $rule" dir=$direction action=allow program="$(Join-Path $bin $program)" protocol=$protocol enable=yes profile=any

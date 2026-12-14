@@ -50,14 +50,16 @@ A twist of the free-for-all cards (`ffa.md`, "Twists"), beside Racket, Saloon an
 ## The pistols by band
 
 A pistol is a gun of the pistols' dictionary category (17) held in one hand (no `double_handed`),
-no golden or premium copy of another (`like`), with an ammunition the shop offers. No pistol is
-above level 10: Pistols has no 11-15 band (Roulette's pistol hands of 11-15 deal the 6-10 pistols
-with 11-15 armour; Pistols never does).
+no golden or premium copy of another (`like`), with an ammunition the shop offers. Pistols has no
+11-15 band (the owner's, above): the Glock 17 and the Mauser M.712, level 14 since 2026-12-14 (the
+owner: "let's also buff glock to be lvl14", "mauser too"), are the 11-15 pistols that Roulette's
+pistol hands of 11-15 deal; Pistols never does.
 
-| band | pistols (live data, revision 74) |
+| band | pistols (live data, revision 97, with the level-14 Glock and Mauser) |
 | --- | --- |
 | 0-5 | TT-33 (0), PM (2), Colt M1911 (3) |
-| 6-10 | Fort 17, APS, CZ 75, MP-443 Grach, Beretta 93R, Mauser M.712 (6), Glock 17 (7), Colt Python (10) |
+| 6-10 | Fort 17, APS, CZ 75, MP-443 Grach, Beretta 93R (6), Colt Python (10) |
+| 11-15 (Roulette only) | Mauser M.712, Glock 17 (14) |
 
 ## The Kashtan
 

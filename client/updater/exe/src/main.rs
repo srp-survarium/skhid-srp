@@ -20,14 +20,13 @@
 //! the launcher allows torrent, the release's signed newest revision is asked
 //! of the DHT beside the site ([`check`]); a run the site does not answer
 //! updates from the release's torrent, which is shared while the launcher is
-//! open (`torrent.rs`). No crash upload, no administrator
-//! rights. Successful launcher updates
-//! register Skhid Replay for .sur files in this user's Open With choices.
+//! open (`torrent.rs`). No crash upload, no administrator rights.
 #![windows_subsystem = "windows"]
 
 extern crate alloc;
 
 mod base;
+mod bot_data;
 mod game;
 mod play;
 mod gate;
@@ -36,11 +35,11 @@ mod install;
 mod leftover;
 mod libtorrent;
 mod log;
+mod offline;
 mod old_restore;
 mod patches;
 mod pipe;
 mod replay;
-mod replay_association;
 mod route;
 mod seed;
 mod signed;
@@ -51,6 +50,7 @@ mod win;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 use std::sync::mpsc;
 
 use updater_logic::disk;
@@ -402,7 +402,7 @@ impl Session {
         self.send(ToLauncher::Progress {
             done: 0,
             total: 0,
-            speed: 0,
+            speed: None,
             eta: 0,
         });
     }
@@ -416,10 +416,11 @@ impl Session {
     }
 
     /// Reports bytes done of a total, four times a second at most (always
-    /// at the end). `false` when told to stop. The launcher shows the time
-    /// left of a download as `(total - done) / speed` (and the message's
-    /// own while it installs): a download of several patches reports over
-    /// them all for it to be their time (`patches.rs`, `progress::Step`).
+    /// at the end). `false` when told to stop. The launcher's downloading
+    /// line says what is left, `total - done`, and the speed while bytes
+    /// still come: the report at the end has none. A download of several
+    /// patches reports over them all (`patches.rs`, `progress::Step`); an
+    /// install's time left is the message's own.
     fn progress(&mut self, done: u64, total: u64) -> bool {
         let now = win::ticks();
         // Every report counts: the first one starts the measure (a file
@@ -433,7 +434,7 @@ impl Session {
         self.send(ToLauncher::Progress {
             done,
             total,
-            speed,
+            speed: NonZeroU64::new(speed).filter(|_| done != total),
             eta,
         });
         self.pump()
@@ -1549,7 +1550,8 @@ fn options_of(arguments: &[String]) -> Result<Options, String> {
                         .into_iter()
                         .find(|word| argument.eq_ignore_ascii_case(word))
                 });
-                let saved = if win::launcher_torrent_allowed() { "torrent" } else { "direct" };
+                let allowed = Layout::find().is_ok_and(|layout| win::launcher_torrent_allowed(&layout.user_dir));
+                let saved = if allowed { "torrent" } else { "direct" };
                 Torrenting::of_arguments(said.unwrap_or(saved), "")
             } else {
                 Torrenting::Off { port: None }
@@ -1592,11 +1594,12 @@ fn run() -> u32 {
     if let Some((replay_arguments, quiet)) = updater_logic::replay::command(&arguments) {
         return replay::run(replay_arguments, quiet);
     }
-    if arguments.get(1).is_some_and(|a| a == "register-replays") {
-        return register_replays(&arguments[2..]);
-    }
     if arguments.get(1).is_some_and(|a| a == "play") {
         return play::run(&arguments[2..]);
+    }
+    // The launcher's OFFLINE (its patch 19): the local server and the game.
+    if let Some(play_arguments) = updater_logic::offline::command(&arguments) {
+        return offline::run(play_arguments);
     }
     let options = options();
     let layout = match Layout::find() {
@@ -1708,8 +1711,7 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
     // Said in a box of the updater's own, in the launcher's language: the
     // launcher is not told it again.
     let mut said = false;
-    let documents = win::documents();
-    let language = documents.as_deref().and_then(win::game_language);
+    let language = win::game_language(&layout.user_dir);
     let log_path = log::path().unwrap_or_else(|| layout.logs_dir.clone());
     let antivirus = |name: &str, removal| {
         let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
@@ -1837,13 +1839,13 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
             warning_box(&problem.caption(), &problem.message(language, &log_path));
         }
     }
-    // The game keeps up to 3 GB of baked textures in Documents: with less
+    // The game keeps up to 3 GB of baked textures in its folder: with less
     // than disk::NEEDED free on its drive PLAY stays off; Retry asks again.
     if matches!(done, Done::UpToDate | Done::Installed { restart: false, .. } | Done::Offline(_)) {
-        match documents.as_deref().map(|folder| (folder, win::free_space(folder))) {
-            None => log!("the Documents folder is not known: its free space not checked"),
-            Some((folder, None)) => log!("the free space of {folder} is not known: not checked"),
-            Some((folder, Some(free))) if free < disk::NEEDED => {
+        let folder = layout.game_dir.as_str();
+        match win::free_space(folder) {
+            None => log!("the free space of {folder} is not known: not checked"),
+            Some(free) if free < disk::NEEDED => {
                 log!("{} MB free in {folder}, {} MB needed: PLAY stays off", free >> 20, disk::NEEDED >> 20);
                 session.state(state::ERROR);
                 let mut free = free;
@@ -1935,10 +1937,6 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
             (exit::FAILED, false)
         }
     };
-    if code == exit::OK && watch && session.pipe.is_some()
-        && let Err(code) = replay_association::register(layout) {
-        log!("replay: file registration failed: {} (error {code})", win::error_text(code));
-    }
     match (product, session.seen.take()) {
         (Some(product), Some(seen)) if watch && session.pipe.is_some() => match session.site_route() {
             Some(site) => gate::watch(session, layout, product, &seen, &site),
@@ -1947,25 +1945,6 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         _ => session.linger(),
     }
     code
-}
-
-/// Optional repair for a portable installation; normal launcher updates do this.
-fn register_replays(arguments: &[String]) -> u32 {
-    let quiet = arguments == ["quiet"];
-    let result = (|| {
-        if !arguments.is_empty() && !quiet { return Err(text::usage()); }
-        let layout = Layout::find().map_err(|path| text::wrong_folder(&path))?;
-        log::start(&layout);
-        replay_association::register(&layout).map_err(win::error_text)
-    })();
-    match result {
-        Ok(()) => exit::OK,
-        Err(message) => {
-            log!("replay: registration failed: {message}");
-            if !quiet { message_box(&message); }
-            exit::FAILED
-        }
-    }
 }
 
 /// `check` by hand (no launcher) replaced this updater: the new one is run,

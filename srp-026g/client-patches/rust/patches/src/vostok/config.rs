@@ -20,6 +20,8 @@ pub enum ConfigValue<'t> {
     Pair([f32; 2]),
     /// A float3 (type 7): its three floats.
     Vector([f32; 3]),
+    /// A float4 (type 8): its four floats.
+    Quad([f32; 4]),
     Unsupported,
 }
 
@@ -55,6 +57,10 @@ impl<'t> ConfigValue<'t> {
                 7 => match node.vector() {
                     at if at.is_null() => Self::Unsupported,
                     at => Self::Vector(super::world::floats(at)),
+                },
+                8 if node.count().read() == 16 => match node.vector() {
+                    at if at.is_null() => Self::Unsupported,
+                    at => Self::Quad(super::world::floats(at)),
                 },
                 _ => Self::Unsupported,
             })

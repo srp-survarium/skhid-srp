@@ -572,7 +572,6 @@ Machine gun	Metralhadora
 Stat	Atributo
 Better	Melhor
 Worse	Pior
-weapons	armas	count
 Find a weapon	Encontrar arma
 Values with the chosen round, without upgrades or character bonuses.	Valores com a munição escolhida, sem modificações nem bônus do personagem.
 Weapon class	Classe da arma
@@ -914,8 +913,29 @@ Regenerates up to	Regenera até
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Num contêiner: passivo. Após a morte ficam nesse kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Uma tecla ativa todas as cópias prontas do seu tipo e reinicia a recarga das que ainda estão recarregando.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix se multiplica); contam no máximo 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix o substitui.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix e a ativação do Chocalho se multiplicam); contam no máximo 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix e do Chocalho o substitui.
+Full in	Cheio em
+{item} speed	Velocidade: {item}
+Burst	Explosão
+Cloud	Nuvem
+Kills in	Mata em
+Cloud radius	Raio da nuvem
+Cloud height	Altura da nuvem
+Uses	Usos
+Step distance	Alcance dos passos
+Step volume	Volume dos passos
+Shot volume	Volume dos tiros
+Others' artefact power	Poder dos artefatos alheios
+Interference reach	Alcance da interferência
+Disabling reach	Alcance da desativação
+Disabling time	Tempo de desativação
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Bobina: carregada, os artefatos de outros jogadores por perto ficam mais fracos; sua ativação desativa todos os artefatos ao alcance, inclusive os de quem a carrega, até o fim do seu efeito.
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} da força total por segundo, de zero ao total em {time}.
+Back to full ({item})	Até o total ({item})
+every {time}	a cada {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Esponja: arremessada, estoura no primeiro jogador que toca; uma nova rodada remove sua nuvem.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Ônix ativados juntos: uma redução, 1 s a mais por cópia extra.
 Power per activation	Força por ativação
 Activations	Ativações
@@ -1204,10 +1224,7 @@ No slow	Sem lentidão
 Slow, %	Lentidão, %
 Forward, cm	Para frente, cm
 Strafe, cm	De lado, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Sem modificação → {roll}; o alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Um acerto já chega ao máximo: a modificação não muda nada nesta arma
 Never at the cap at its rate of fire	Nunca chega ao máximo com a cadência dela
-Hits to the cap: {without}, with {roll}: {with}	Acertos até o máximo: {without}, com {roll}: {with}
 One hit reaches the cap	Um acerto já chega ao máximo
 Hits to the cap: {n}	Acertos até o máximo: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	O alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
@@ -1249,7 +1266,7 @@ Acid	Ácido
 Armour on {part}	Armadura: {part}
 Blunt	Impacto
 Burner	Queimador
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona)), em cada parte que atinge
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona) limitado a 0..1), em cada parte que atinge
 Dead in {time}	Morto em {time}
 Electra	Electra
 Empty in	Vazio em
@@ -1295,3 +1312,16 @@ Regenerates up to {limit}	Regenera até {limit}
 {name} (skill): up to {limit}	{name} (habilidade): até {limit}
 no sprint, no jump for {time}	sem corrida e sem pulo por {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Passos silenciosos e cada {rattle} carregado ({quiet}) se somam: seus passos são ouvidos a (1 − a soma) da distância normal; {rattle} ativo silencia seus passos e tiros
+Quiet steps: your steps are heard (1 − their sum) as far	Passos silenciosos: seus passos são ouvidos a (1 − a soma deles) da distância normal
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: o jogo para de tocar um som mais fraco que {share} da força total; onde uma curva cruza esta linha é até onde ele é ouvido
+Quiet steps {parts} = {sum}	Passos silenciosos {parts} = {sum}
+Heard up to {reach} (normal {normal})	Ouvido até {reach} (normal {normal})
+Not heard	Inaudível
+Shot	Tiro
+Sound	Som
+Shot clearly heard up to ({level})	Tiro ouvido claramente até ({level})
+Shot heard at all up to ({level})	Tiro ouvido até ({level})
+dB	dB	unit
+{own}, with a muzzle device {bare}	{own}, com dispositivo de boca {bare}
+{name} (artefact)	{name} (artefato)
