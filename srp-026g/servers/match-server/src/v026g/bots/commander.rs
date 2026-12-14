@@ -235,7 +235,7 @@ fn bot_facts<'a>(
         no_way: bot.routing.no_ways.held(),
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,
-        world_feet: bot.playing.world_feet,
+        world_feet: bot.reckoning.world_feet,
         use_pressed: bot.playing.use_pressed,
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),

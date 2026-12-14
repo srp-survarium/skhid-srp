@@ -238,7 +238,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
         let bot = bots.bots[0].as_mut().expect("bot 0");
         match (noted, &bot.playing.intent.go) {
             (None, &Go::To { at, .. }) if bot.routing.route.is_some() => {
-                let (Some(a), Some((feet, _))) = (bot.playing.assignment.as_ref(), bot.playing.world_feet) else { continue };
+                let (Some(a), Some((feet, _))) = (bot.playing.assignment.as_ref(), bot.reckoning.world_feet) else { continue };
                 let Some(from) = tactics.world.grid.locate(feet, 1.5) else { continue };
                 bot.routing.no_ways.unreachable.note(at, tactics.regions_reached(from), clock);
                 noted = Some((clock, a.kind, a.target, at));

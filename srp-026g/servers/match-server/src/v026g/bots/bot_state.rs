@@ -1,5 +1,9 @@
 //! A [`Bot`]'s state, by what it is about: each struct is one field of `Bot`. A new feature's own state goes to
-//! [`super::features`]; here stands what several parts of the bot read together. Initial values are in `Bot::new`.
+//! [`super::features`]; here stands what several parts of the bot read together.
+//!
+//! Each struct has its start (`new`, which `Bot::new` lists) and its word on a new life (`new_life`, which `Bot::new_life`
+//! calls) beside it. `new_life` takes the struct apart by name, without `..`: a new field does not compile until it is named
+//! there, to be reset or as one kept over the life (`field: _`, with the reason where it is not plain).
 
 use std::sync::Arc;
 
@@ -14,8 +18,8 @@ use super::search;
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
     nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, smoke, stamina, stuck,
-    threat, unreachable, view_schedule, Assignment, FallSave, Hurt, Intent, JumpWatch, Place, PlayKind, Route,
-    Running, Unstick, ZoneWalk,
+    threat, unreachable, view_schedule, Assignment, FallSave, Hurt, Intent, JumpWatch, Place, PlayKind, Reflex,
+    Route, Running, Unstick, ZoneWalk,
 };
 
 /// The smoke clouds it knows of, and the plans it refused.
@@ -25,6 +29,20 @@ pub(crate) struct BotSmokes {
     /// [own base] The smoke plans it refused for holding the team's own container or a battery of ours lying loose (the
     /// match's, never reset; [`Bots::smoke_report`]).
     pub(super) own_base_smokes: smoke::OwnBaseRefusals,
+}
+
+impl BotSmokes {
+    pub(super) fn new() -> Self {
+        Self {
+            clouds: smoke::KnownClouds::default(),
+            own_base_smokes: smoke::OwnBaseRefusals::default(),
+        }
+    }
+
+    /// A new life. Its clouds are told by the clock, not by its life.
+    pub(super) fn new_life(&mut self) {
+        let Self { clouds: _, own_base_smokes: _ } = self;
+    }
 }
 
 /// What it looked at, heard and was shot at by lately.
@@ -39,12 +57,41 @@ pub(crate) struct BotSensing {
     pub(super) shots_known: protection::ShotsKnown,
 }
 
+impl BotSensing {
+    pub(super) fn new() -> Self {
+        Self {
+            tested: Vec::new(),
+            heard_until: 0,
+            shots_known: protection::ShotsKnown::default(),
+        }
+    }
+
+    /// A new life. What it heard and looked at goes by the match's clock, and the shots by their shooters' lives.
+    pub(super) fn new_life(&mut self) {
+        let Self { tested: _, heard_until: _, shots_known: _ } = self;
+    }
+}
+
 /// Its stamina bar as it reckons it, and the sprint gate.
 pub(crate) struct BotEffort {
     /// Its stamina bar as the bot reckons it from the keys it sent ([`stamina`]), and those keys.
     pub(super) stamina: stamina::Reckoning,
     /// The sprint gate (`pace.rs`): its walk from the ring, and its last answer for the counts.
     pub(super) pace: pace::PaceState,
+}
+
+impl BotEffort {
+    pub(super) fn new() -> Self {
+        Self {
+            stamina: stamina::Reckoning::default(),
+            pace: pace::PaceState::default(),
+        }
+    }
+
+    /// A new life. Nothing here: `Bots::fix_life_began` starts both, the bar with the life's time and its kit's rates.
+    pub(super) fn new_life(&mut self) {
+        let Self { stamina: _, pace: _ } = self;
+    }
 }
 
 /// The keys it sent and where they came from, and the keys it is to press.
@@ -58,6 +105,33 @@ pub(crate) struct BotKeys {
     pub(super) fired_at: Option<u32>,
 }
 
+impl BotKeys {
+    pub(super) fn new() -> Self {
+        Self {
+            sent_keys: 0,
+            key_tick: key_sources::Tick::default(),
+            key_trail: key_sources::Trail::default(),
+            press: 0,
+            fired_at: None,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            // `Bots::fix_life_began` clears it.
+            sent_keys: _,
+            // The debug trace runs on over lives.
+            key_tick: _,
+            key_trail: _,
+            press,
+            fired_at,
+        } = self;
+        *press = 0;
+        *fired_at = None;
+    }
+}
+
 /// The lip guard: its hold, its watch and its last forecast.
 pub(crate) struct BotLips {
     /// [keys] The lip guard's last swap, held its ticks (`drive::LipHold`).
@@ -66,6 +140,24 @@ pub(crate) struct BotLips {
     pub(super) lip_watch: drive::LipWatch,
     /// [A388 step 2b] The lip guard's last forecast and what it was asked ([`drive::LipMemo`]).
     pub(super) lip_memo: drive::LipMemo,
+}
+
+impl BotLips {
+    pub(super) fn new() -> Self {
+        Self {
+            lip_hold: drive::LipHold::default(),
+            lip_watch: drive::LipWatch::default(),
+            lip_memo: drive::LipMemo::default(),
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self { lip_hold, lip_watch, lip_memo } = self;
+        *lip_hold = drive::LipHold::default();
+        *lip_watch = drive::LipWatch::default();
+        *lip_memo = drive::LipMemo::default();
+    }
 }
 
 /// How it walks: its rest, what it presses against, its lane and queue, its view, a hold or a creep under way.
@@ -88,6 +180,43 @@ pub(crate) struct BotWalking {
     pub(super) carrier_keeping: bool,
 }
 
+impl BotWalking {
+    pub(super) fn new() -> Self {
+        Self {
+            rest: rest::RestWatch::default(),
+            contact: contact::ContactWatch::default(),
+            lane: apart::Lane::Centre,
+            queue_hold: apart::QueueHold::Free,
+            view: view_schedule::View::default(),
+            held: drive::Held::Free,
+            creep: None,
+            carrier_keeping: false,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            rest,
+            // Counted only.
+            contact: _,
+            lane,
+            queue_hold,
+            view,
+            held,
+            creep,
+            // Whether the last drive tick kept off a carrier: the next one sets it.
+            carrier_keeping: _,
+        } = self;
+        *rest = rest::RestWatch::default();
+        *lane = apart::Lane::Centre;
+        *queue_hold = apart::QueueHold::Free;
+        *view = view_schedule::View::default();
+        *held = drive::Held::Free;
+        *creep = None;
+    }
+}
+
 /// What gets it unstuck: the replay under way, and its last resort.
 pub(crate) struct BotFreeing {
     /// Keys held for a few ticks to get unstuck.
@@ -96,6 +225,28 @@ pub(crate) struct BotFreeing {
     /// when it last used it (any life).
     pub(super) self_kill: stuck::SelfKill,
     pub(super) self_killed_at: Option<u32>,
+}
+
+impl BotFreeing {
+    pub(super) fn new() -> Self {
+        Self {
+            unstick: None,
+            self_kill: stuck::SelfKill::default(),
+            self_killed_at: None,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            unstick,
+            self_kill,
+            // Of any life.
+            self_killed_at: _,
+        } = self;
+        *unstick = None;
+        *self_kill = stuck::SelfKill::default();
+    }
 }
 
 /// What the team told it of the held threat spots, and the jobs it was offered on them.
@@ -113,6 +264,23 @@ pub(crate) struct BotDangers {
     pub(super) offers: threat::LastOffers,
 }
 
+impl BotDangers {
+    pub(super) fn new() -> Self {
+        Self {
+            threat: Arc::default(),
+            sprint_threat: Arc::default(),
+            smoke_threat: Arc::default(),
+            lanes: Arc::from(Vec::new()),
+            offers: threat::LastOffers::default(),
+        }
+    }
+
+    /// A new life. The team tells them at the commander's ticks, whoever lives.
+    pub(super) fn new_life(&mut self) {
+        let Self { threat: _, sprint_threat: _, smoke_threat: _, lanes: _, offers: _ } = self;
+    }
+}
+
 /// This life: its key, where the first one began, when it came in.
 pub(crate) struct BotLife {
     /// [fix-team 5] Its life's key for the advanced tactics split by lives (`signals::life_key`).
@@ -121,6 +289,28 @@ pub(crate) struct BotLife {
     /// cold, after the countdown's spawns: without a side its first life had no Cut, HoldExit or Crossfire).
     pub(super) first_feet: Option<Vec3>,
     pub(super) entered: Option<u32>,
+}
+
+impl BotLife {
+    pub(super) fn new() -> Self {
+        Self {
+            life_key: 0,
+            first_feet: None,
+            entered: None,
+        }
+    }
+
+    /// A new life, begun at `feet`.
+    pub(super) fn new_life(&mut self, feet: Vec3) {
+        let Self {
+            // `Bots::fix_life_began` sets it.
+            life_key: _,
+            first_feet,
+            // When it came into the match, not into this life.
+            entered: _,
+        } = self;
+        first_feet.get_or_insert(feet);
+    }
 }
 
 /// Its hurts and hits as the worlds showed them, and what a fall does to it.
@@ -140,6 +330,24 @@ pub(crate) struct BotHits {
     pub(super) fall_save: FallSave,
 }
 
+impl BotHits {
+    pub(super) fn new() -> Self {
+        Self {
+            hurt: Hurt::default(),
+            hit_kind: hit_kind::HitKind::default(),
+            fight_hit_ms: None,
+            fight_hit_source: reflex::HitSource::HealthFallback,
+            fall_scale: None,
+            fall_save: FallSave::Unread,
+        }
+    }
+
+    /// A new life. The hits are the worlds' word, told by their times; the fall's scale is its gear's.
+    pub(super) fn new_life(&mut self) {
+        let Self { hurt: _, hit_kind: _, fight_hit_ms: _, fight_hit_source: _, fall_scale: _, fall_save: _ } = self;
+    }
+}
+
 /// The play it runs, what it means to do for it, and whom it runs it with.
 pub(crate) struct BotPlaying {
     pub(super) running: Option<Running>,
@@ -152,9 +360,6 @@ pub(crate) struct BotPlaying {
     /// The count of plays given when `intent` was made: the intent is for the play it has now when they agree
     /// (`Bot::intent_is_current`).
     pub(super) intent_for: u32,
-    /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
-    /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
-    pub(super) world_feet: Option<(Vec3, u32)>,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for the play's [`Intent::use_on_meet`]
     /// (`drive::press_on_meet`); cleared once the play's intent asks for no such press (`think`).
     pub(super) use_pressed: Option<plays::collect::UsePresses>,
@@ -165,6 +370,53 @@ pub(crate) struct BotPlaying {
     /// Whether its partner has it for partner too (a pair); a team's odd
     /// bot has a partner one way, for its trades only.
     pub(super) paired: bool,
+}
+
+impl BotPlaying {
+    pub(super) fn new() -> Self {
+        Self {
+            running: None,
+            assignment: None,
+            last_ran: Vec::new(),
+            intent: Intent::stay(),
+            plays_given: 0,
+            intent_for: 0,
+            use_pressed: None,
+            held_choke: None,
+            partner: None,
+            paired: false,
+        }
+    }
+
+    /// Puts an intent in place, for the play it has now.
+    pub(super) fn set_intent(&mut self, intent: Intent) {
+        self.intent = intent;
+        self.intent_for = self.plays_given;
+    }
+
+    /// A new life: no play, and no intent but to stay.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            running,
+            assignment,
+            // The plays it ran, by the match's clock.
+            last_ran: _,
+            // The intent is put in place below, with the count it is for.
+            intent: _,
+            plays_given: _,
+            intent_for: _,
+            use_pressed,
+            held_choke,
+            // Its partner is the commander's to change.
+            partner: _,
+            paired: _,
+        } = self;
+        *running = None;
+        *assignment = None;
+        *use_pressed = None;
+        *held_choke = None;
+        self.set_intent(Intent::stay());
+    }
 }
 
 /// Its route and what ended the last one, the goals with no way, and the zone floors it walks over.
@@ -202,8 +454,65 @@ pub(crate) struct BotRouting {
     pub(super) zone_note: Option<String>,
 }
 
+impl BotRouting {
+    pub(super) fn new() -> Self {
+        Self {
+            route: None,
+            route_set_ms: 0,
+            off_spin: drive::OffSpin::default(),
+            #[cfg(any(test, feature = "jump-test"))]
+            route_born: 0,
+            #[cfg(any(test, feature = "jump-test"))]
+            route_end: None,
+            no_ways: Default::default(),
+            in_flight_since: None,
+            leg_cut: None,
+            last_relaid: None,
+            dropped: path::Dropped::default(),
+            zone_walk: None,
+            zone_note: None,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            route,
+            route_set_ms,
+            off_spin,
+            // The last route's birth and end, for the bench and the jump test: `Bot::end_route` has ended it.
+            #[cfg(any(test, feature = "jump-test"))]
+            route_born: _,
+            #[cfg(any(test, feature = "jump-test"))]
+            route_end: _,
+            no_ways,
+            in_flight_since,
+            leg_cut,
+            last_relaid,
+            // Counted until they are noted.
+            dropped: _,
+            zone_walk,
+            zone_note,
+        } = self;
+        *route = None;
+        *route_set_ms = 0;
+        off_spin.clear();
+        // [bot traps] A new life stands elsewhere: its goals are tried again.
+        no_ways.forget_no_ways();
+        *in_flight_since = None;
+        *leg_cut = None;
+        *last_relaid = None;
+        // A death on zone floors ends the walk over them without a note of a way out.
+        *zone_walk = None;
+        *zone_note = None;
+    }
+}
+
 /// Its own reckoned body, set before each drive.
 pub(crate) struct BotReckoning {
+    /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
+    /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
+    pub(super) world_feet: Option<(Vec3, u32)>,
     /// [A318] The body track's [`body::BodyTrack::held_short_since_fix`] this tick (set before the drive), for the hop.
     pub(super) held_short_m: f32,
     /// [A386] The body's own walk cap this tick (set before the drive, from the reckoning's speed level), for the sprint jump's
@@ -230,6 +539,45 @@ pub(crate) struct BotReckoning {
     pub(super) reckon_error: body::MeasuredError,
 }
 
+impl BotReckoning {
+    pub(super) fn new() -> Self {
+        Self {
+            world_feet: None,
+            held_short_m: 0.0,
+            walk_cap: motor::WalkCap::default(),
+            footing: motor::Footing::default(),
+            reckoned_recent: [None; 3],
+            held_run: body::HeldRun::default(),
+            reckoned_kept: None,
+            reckoned: None,
+            reckoned_creep: body::Creep::Unknown,
+            reckon_error: body::MeasuredError::default(),
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            // Set before each think.
+            world_feet: _,
+            // Set before each drive.
+            held_short_m: _,
+            walk_cap: _,
+            footing: _,
+            reckoned_recent,
+            held_run,
+            // Set before each drive.
+            reckoned_kept: _,
+            reckoned: _,
+            reckoned_creep: _,
+            // `Bots::fix_drift_seen` starts it again.
+            reckon_error: _,
+        } = self;
+        *reckoned_recent = [None; 3];
+        *held_run = body::HeldRun::default();
+    }
+}
+
 /// The jump under way: the key held, the riser, the carry, the flight and its watch.
 pub(crate) struct BotJumping {
     /// [fix-lip] A route jump's flight, which the lip guard leaves until the body is on the ground ([`drive::JumpAir`]).
@@ -247,6 +595,40 @@ pub(crate) struct BotJumping {
     pub(super) jump_watch: Option<JumpWatch>,
     /// [S7] The crouched climb under way, for its log line ([`drive::crouch_climb_watch`]): (take-off, top, crouched at).
     pub(super) crouch_climb: Option<(Vec3, Vec3, u32)>,
+}
+
+impl BotJumping {
+    pub(super) fn new() -> Self {
+        Self {
+            jump_air: drive::JumpAir::default(),
+            jump_hold: 0,
+            jump_crouch: false,
+            riser_face: None,
+            carry: jump_carry::JumpCarry::Free,
+            jump_watch: None,
+            crouch_climb: None,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            jump_air,
+            jump_hold,
+            jump_crouch,
+            riser_face,
+            carry,
+            // `Bot::jump_followed` has traced it and taken it.
+            jump_watch: _,
+            crouch_climb,
+        } = self;
+        *jump_air = drive::JumpAir::default();
+        *jump_hold = 0;
+        *jump_crouch = false;
+        *riser_face = None;
+        *carry = jump_carry::JumpCarry::Free;
+        *crouch_climb = None;
+    }
 }
 
 /// Its kits, the one in hand and the next, and what each has left.
@@ -272,6 +654,49 @@ pub(crate) struct BotGear {
     pub(super) kit_chosen: usize,
     /// The resupply holds it finished this match (`Intent::resupplied`).
     pub(super) resupplies: u32,
+}
+
+impl BotGear {
+    pub(super) fn new(kits: Vec<(&'static guns::Arms, u32)>, life_carried: u32) -> Self {
+        Self {
+            kits,
+            kit_rates: Vec::new(),
+            life_carried,
+            worn_kit_moves: 0,
+            client_sway: recoil::ClientSway::Absent,
+            kit: 0,
+            kit_chosen: 0,
+            resupplies: 0,
+        }
+    }
+
+    /// A new life, after one that left `left` rounds of the kit in hand for the match ([`Bot::kit_left`]).
+    ///
+    /// The kit it spawned in keeps its storage less what it fired; the kit it picked fills this life from its own (0x2FCB70:
+    /// the slot's rounds, at most what the storage has).
+    pub(super) fn new_life(&mut self, left: u32) {
+        let Self {
+            kits,
+            // Its kits' rates, by the kit.
+            kit_rates: _,
+            life_carried,
+            worn_kit_moves: _,
+            // The match's setting.
+            client_sway: _,
+            kit,
+            // The kit it picked stays picked until it picks another.
+            kit_chosen,
+            resupplies: _,
+        } = self;
+        if let Some(over) = kits.get_mut(*kit) {
+            over.1 = left;
+        }
+        *kit = (*kit_chosen).min(kits.len().saturating_sub(1));
+        // A bot of no role keeps the rounds it was made with.
+        if let Some(&(arms, left)) = kits.get(*kit) {
+            *life_carried = left.min(arms.primary.1);
+        }
+    }
 }
 
 /// What it counts over the match, for the report.
@@ -301,6 +726,50 @@ pub(crate) struct BotMeasured {
     pub(super) frag_lives: live_grenades::FragLives,
 }
 
+impl BotMeasured {
+    pub(super) fn new() -> Self {
+        Self {
+            sight_counts: Default::default(),
+            drift: nav_drift::Tally::default(),
+            carrier_keep: carrier_strike::KeepCounts::default(),
+            frag_rolls_refused: 0,
+            empty_reloads: reflex::EmptyReloads::default(),
+            gun_reads: guns::GunReads::default(),
+            grenade_stats: reflex::GrenadeStats::default(),
+            sway_taken: (0, 0.0),
+            burst_stats: reflex::BurstStats::default(),
+            frag_lives: live_grenades::FragLives::default(),
+        }
+    }
+
+    /// The counts of a life's reflex go to the match's, before another reflex takes its place (a new life's, or its first
+    /// gear's: `Bot::arm`).
+    pub(super) fn new_life(&mut self, over: &Reflex) {
+        let Self {
+            sight_counts: _,
+            // `Bots::fix_drift_seen` tells it of the new life.
+            drift: _,
+            carrier_keep: _,
+            frag_rolls_refused,
+            empty_reloads,
+            gun_reads,
+            grenade_stats,
+            sway_taken,
+            burst_stats,
+            // The frags the new life carries: `Bots::fix_life_began`.
+            frag_lives,
+        } = self;
+        *frag_rolls_refused += over.refused_no_frag();
+        *empty_reloads += over.empty_reloads();
+        *gun_reads += over.gun_reads();
+        grenade_stats.add(&over.grenade_stats());
+        sway_taken.0 += over.sway_taken().0;
+        sway_taken.1 += over.sway_taken().1;
+        burst_stats.add(&over.burst_stats());
+        frag_lives.thrown += u32::from(over.grenades_thrown());
+    }
+}
+
 /// Its log and trace lines.
 pub(crate) struct BotLogs {
     /// Its falls and route jumps for the log (A285, `nav_log.rs`): written, never read back.
@@ -312,6 +781,22 @@ pub(crate) struct BotLogs {
     pub(super) last_trace: u32,
 }
 
+impl BotLogs {
+    pub(super) fn new() -> Self {
+        Self {
+            nav_log: nav_log::NavLog::default(),
+            tracing: false,
+            traced: Vec::new(),
+            last_trace: 0,
+        }
+    }
+
+    /// A new life. The log is the match's.
+    pub(super) fn new_life(&mut self) {
+        let Self { nav_log: _, tracing: _, traced: _, last_trace: _ } = self;
+    }
+}
+
 /// When it thinks next, and what it waits for.
 pub(crate) struct BotClocks {
     /// Since when it stands for want of a world (`UnstickTuning::blind_stop_ms`); none: it walks as it will.
@@ -319,6 +804,28 @@ pub(crate) struct BotClocks {
     /// Standing still until, after giving a spot up.
     pub(super) pause_until: u32,
     pub(super) next_think: u32,
+}
+
+impl BotClocks {
+    pub(super) fn new() -> Self {
+        Self {
+            blind_since: None,
+            pause_until: 0,
+            next_think: 0,
+        }
+    }
+
+    /// A new life.
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            blind_since,
+            pause_until,
+            // It thinks at its turn, whatever its lives.
+            next_think: _,
+        } = self;
+        *blind_since = None;
+        *pause_until = 0;
+    }
 }
 
 /// The bench's and the tests' hooks.
@@ -411,4 +918,105 @@ pub(crate) struct BotBench {
     pub(super) bench_route: u16,
     #[cfg(test)]
     pub(super) bench_found_ring: bool,
+}
+
+#[cfg(any(test, feature = "client-test"))]
+impl BotBench {
+    pub(super) fn new() -> Self {
+        Self {
+            #[cfg(test)]
+            bench_legs: false,
+            #[cfg(any(test, feature = "client-test"))]
+            bench_legs_why: None,
+            #[cfg(test)]
+            bench_go: None,
+            #[cfg(test)]
+            bench_pin: None,
+            #[cfg(test)]
+            bench_stepped: 0,
+            #[cfg(test)]
+            bench_apart: 0,
+            #[cfg(test)]
+            bench_keys_from: 0,
+            #[cfg(test)]
+            bench_lane: apart::LaneUse::Idle,
+            #[cfg(test)]
+            bench_queue: apart::QueueUse::Idle,
+            #[cfg(test)]
+            bench_guard: 0,
+            #[cfg(test)]
+            bench_guard_why: 0,
+            #[cfg(test)]
+            bench_guard_dbg: 0,
+            #[cfg(test)]
+            bench_walk: 0,
+            #[cfg(test)]
+            bench_motor_keys: 0,
+            #[cfg(test)]
+            bench_guard_at: ([0.0; 2], Vec3::ZERO),
+            #[cfg(test)]
+            bench_est: std::collections::VecDeque::new(),
+            #[cfg(test)]
+            bench_mirror: std::collections::VecDeque::new(),
+            #[cfg(test)]
+            bench_asked: Default::default(),
+            #[cfg(test)]
+            bench_shut_in: false,
+            #[cfg(test)]
+            bench_replan: "none",
+            #[cfg(test)]
+            bench_starved_polls: 0,
+            #[cfg(test)]
+            bench_life: None,
+            #[cfg(test)]
+            bench_on_partial: false,
+            #[cfg(test)]
+            bench_partial_at: None,
+            #[cfg(test)]
+            bench_driven: 0,
+            #[cfg(test)]
+            bench_why: 0,
+            #[cfg(test)]
+            bench_route: 0,
+            #[cfg(test)]
+            bench_found_ring: false,
+        }
+    }
+
+    /// A new life. Nothing is reset: each is the last tick's, or a count over ticks.
+    #[cfg(test)]
+    pub(super) fn new_life(&mut self) {
+        let Self {
+            bench_legs: _,
+            bench_legs_why: _,
+            bench_go: _,
+            // The suite's goal, for all the test.
+            bench_pin: _,
+            bench_stepped: _,
+            bench_apart: _,
+            bench_keys_from: _,
+            bench_lane: _,
+            bench_queue: _,
+            bench_guard: _,
+            bench_guard_why: _,
+            bench_guard_dbg: _,
+            bench_walk: _,
+            bench_motor_keys: _,
+            bench_guard_at: _,
+            bench_est: _,
+            bench_mirror: _,
+            bench_asked: _,
+            bench_shut_in: _,
+            bench_replan: _,
+            bench_starved_polls: _,
+            // `Bots::fix_life_began` begins it.
+            bench_life: _,
+            bench_on_partial: _,
+            bench_partial_at: _,
+            bench_driven: _,
+            bench_why: _,
+            bench_route: _,
+            bench_found_ring: _,
+        } = self;
+    }
 }
