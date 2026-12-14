@@ -76,8 +76,25 @@ package
          loader.load(new URLRequest(movie),new LoaderContext(false,new ApplicationDomain()));
       }
 
+      // The maps the rooms name and draw (Maps, movie.json `derived`, which a check's build is given
+      // empty): the rows of the levels the pools here name, as srp-lobby-tables makes them of the
+      // game data ("level;weather;its configs' ui.map_name;its loading screen").
+      private static const MAPS:Array = ["1;1;st_level_01_name;0", "1;2;st_level_01_name;6", "1;3;st_level_01_name;7",
+         "2;1;st_level_02_name;1", "2;2;st_level_02_name;8", "2;3;st_level_02_name;9",
+         "5;1;st_level_05_name;12", "5;2;st_level_05_name;13", "5;3;st_level_05_name;14",
+         "7;1;st_level_07_name;18", "7;2;st_level_07_name;19", "7;3;st_level_07_name;20",
+         "8;1;st_level_08_name;21", "8;3;st_level_08_name;23", "8;5;st_level_08_name;25",
+         "10;1;st_level_10_name;2", "10;2;st_level_10_name;4", "10;3;st_level_10_name;3",
+         "12;1;st_level_12_name;40", "13;1;st_level_13_name;29", "16;1;st_cs_mp_military_1_name;32"];
+
       private function loaded(e:Event) : void
       {
+         var maps:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.Maps").maps;
+         for each(var row:String in MAPS)
+         {
+            var cells:Array = row.split(";");
+            maps.push({"level": int(cells[0]), "weather": int(cells[1]), "name": cells[2], "loading": int(cells[3])});
+         }
          // The native placement adapter also initializes more of the lobby's
          // root. Keep that fixture separate from the lightweight rooms tests.
          if(loaderInfo.parameters.players == "1")
