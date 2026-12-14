@@ -1202,45 +1202,117 @@ pub struct Announced {
     pub at: u32,
 }
 
-/// What a team's bots share: callouts (one bot's sense, the others' a
-/// moment later), danger spots, thefts, and with the battery cheat off
-/// what they know of the batteries and the spawners they have looked at.
+/// What the team's bots call out to each other: sights and sounds, shots from out of sight, an enemy's weak moment.
 #[derive(Clone, Debug, Default)]
-pub struct TeamKnowledge {
+pub struct TeamCalls {
     /// Callouts: (when the others know it, the percept, the places that
     /// took it already as a bit mask).
     callouts: Vec<(u32, Percept, u64)>,
-    pub danger: Vec<DangerSpot>,
     /// "Shot from there" callouts of the last 20 s.
     pub shots_from: Vec<ShotFrom>,
-    pub thefts: Vec<Theft>,
+    /// Fair audio/visual enemy vulnerability cues shared at `ready_at = time + callout_ms`.
+    pub vulnerable: Vec<VulnerableCue>,
+}
+
+/// What the team knows of each enemy: his wounds, his weapon, a human's ways.
+#[derive(Clone, Debug, Default)]
+pub struct EnemyRecord {
     /// What the team saw land on its enemies, and who goes after a hurt one ([`super::worth`]).
     pub wounds: super::worth::Wounds,
     /// [#1861] The weapon kind the team knows of each enemy ([`KnownWeapons`]).
     pub weapons: KnownWeapons,
+    /// Each enemy human's lanes, thefts and kills, for the match (CG-12).
+    pub humans: HumanLanes,
+}
+
+/// The batteries taken from our container.
+#[derive(Clone, Debug, Default)]
+pub struct HomeThefts {
+    pub thefts: Vec<Theft>,
     /// Batteries of ours taken from home this match, by anyone (the
     /// container holder's need, `guard_lead`; [`Self::thefts`] keeps 60 s).
     pub thefts_match: u32,
     /// Match time (ms) of the most recent theft from our container, for
     /// decaying `guard_lead` holder need after a quiet window.
     pub last_theft_ms: Option<u32>,
-    /// Each enemy human's lanes, thefts and kills, for the match (CG-12).
-    pub humans: HumanLanes,
+}
+
+/// Where the fighting was: deaths, losses, the danger of each region, the zones a frag just cleared.
+#[derive(Clone, Debug, Default)]
+pub struct CombatGround {
+    pub danger: Vec<DangerSpot>,
+    /// The team's deaths of the last [`LOSS_KEEP_MS`].
+    pub losses: Vec<Loss>,
+    /// Compact per-region decayed combat danger & live presence field.
+    pub region_field: RegionField,
+    /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` (zero heap allocations).
+    pub flushed_zones: [(Vec3, u32, u32); 4],
+}
+
+/// The team's bear traps, and the points it wants a trap on.
+#[derive(Clone, Debug, Default)]
+pub struct TrapSites {
     /// The bear traps the team's bots put down (`trap_know.rs`).
     pub traps: super::trap_know::TrapList,
+    /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
+    pub camper_traps: Vec<CamperTrap>,
+    /// [A324] Held places (their line's id) not searched again while held: no way in out of his sight was found, or [bot traps
+    /// T1] the way in found is another place's kept point (within `near_own_m`).
+    pub camper_no_way: Vec<u32>,
+}
+
+/// Where the team believes the batteries lie, and where it looks for them.
+#[derive(Clone, Debug, Default)]
+pub struct BatteryWhereabouts {
     /// By battery number.
     pub batteries: Vec<Option<KnownBattery>>,
     /// By battery spawner: when a bot of the team last saw its spot.
     pub spawners_seen: Vec<Option<u32>>,
+    /// Timed batteries: the batteries announced so far and when the team first saw that count (the commander's, from the
+    /// HUD's clock, [`super::view::BatteryClock::placed`]).
+    pub announced: Option<Announced>,
+    /// Where enemy carriers died with a battery the team cannot see.
+    pub looks: Vec<LookSpot>,
+    /// [take.drop_impossible] What the HUD last showed of each battery against the floors (by battery).
+    pub floor_beliefs: Vec<FloorBelief>,
+    /// What changed in [`Self::batteries`] and why, for the log (taken by
+    /// the bots' notes; [`TeamKnowledge::change_battery`]).
+    pub battery_notes: Vec<String>,
+}
+
+/// How the team's takes of lying batteries go: failed, kept off, fallen at, held by an enemy.
+#[derive(Clone, Debug, Default)]
+pub struct BatteryTakes {
+    /// The team's falls by batteries of the last [`FALLS_KEEP_MS`].
+    pub falls: Vec<Fall>,
+    /// [take.team_memory] The team's failed takes: stands given up and batteries set aside (`collect::TeamTakes`).
+    pub takes: super::plays::collect::TeamTakes,
+    /// The known lying batteries of each bot of the team: why it may not
+    /// take one now (`None`: it may), and since when (match ms), for the
+    /// notes (`collect::take_blocks`): a note goes out when it changes.
+    pub take_blocked: Vec<(Place, usize, Option<&'static str>, u32)>,
+    /// [take.clear_first] The men the team's bots hold off from at a loose battery ([`BatteryHold`]), one a man, the latest.
+    pub battery_holds: Vec<BatteryHold>,
+}
+
+/// The enemies who carry a battery, as the team sensed them.
+#[derive(Clone, Debug, Default)]
+pub struct EnemyCarriers {
+    /// Enemies seen carrying lately.
+    pub carriers_seen: Vec<CarrierSeen>,
+    /// Enemy carriers' places of the last [`CARRIER_PLACES_KEEP_MS`].
+    pub carrier_places: Vec<CarrierPlace>,
+}
+
+/// The team's bots by the play they run now (the commander's, from the plays it handed out).
+#[derive(Clone, Debug, Default)]
+pub struct PlaysRunning {
     /// The team's bots checking spawners now and the spawner each looks
     /// at (the commander's, from the plays it handed out).
     pub searching: Vec<(Place, usize)>,
     /// The team's bots in a Station play now (the commander's, from the plays it handed out): in timed batteries they look
     /// for a battery just announced first (`plays::collect`'s spawner search waits for them a moment).
     pub stationed: Vec<Place>,
-    /// Timed batteries: the batteries announced so far and when the team first saw that count (the commander's, from the
-    /// HUD's clock, [`super::view::BatteryClock::placed`]).
-    pub announced: Option<Announced>,
     /// [A192] The team's bots running Crossfire now and the choke each
     /// covers (the commander's, from the plays it handed out).
     pub crossfiring: Vec<(Place, super::plays::TargetRef)>,
@@ -1248,66 +1320,66 @@ pub struct TeamKnowledge {
     /// point; the commander's, from the plays it handed out): their claimed spots are the bearings a new spot keeps apart from
     /// (`plays::goals::apart_from_posts`).
     pub posts: Vec<(Place, super::plays::PlayKind)>,
+    /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
+    pub raiders: Vec<(Place, Vec3)>,
+}
+
+/// The team's fights now and who answers them (the commander's).
+#[derive(Clone, Debug, Default)]
+pub struct TeamFights {
     /// [fix-team 3 `threat.support`] The team's bots in a fight now (the commander's, from each one's reflex target): the team hears
     /// their shots and their callouts.
     pub fighting: Vec<Fighting>,
     /// [fix-team 3 `threat.support`] Who answers which fight now: the commander's (`group::answerers`, [fix-team `threat.support_attackers`]
     /// `group::answer_each`).
     pub answers: Vec<Answer>,
-    /// The team's deaths of the last [`LOSS_KEEP_MS`].
-    pub losses: Vec<Loss>,
-    /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
-    pub camper_traps: Vec<CamperTrap>,
-    /// [A324] Held places (their line's id) not searched again while held: no way in out of his sight was found, or [bot traps
-    /// T1] the way in found is another place's kept point (within `near_own_m`).
-    pub camper_no_way: Vec<u32>,
-    /// Enemies seen carrying lately.
-    pub carriers_seen: Vec<CarrierSeen>,
-    /// Where enemy carriers died with a battery the team cannot see.
-    pub looks: Vec<LookSpot>,
-    /// [take.drop_impossible] What the HUD last showed of each battery against the floors (by battery).
-    pub floor_beliefs: Vec<FloorBelief>,
-    /// Enemy carriers' places of the last [`CARRIER_PLACES_KEEP_MS`].
-    pub carrier_places: Vec<CarrierPlace>,
-    /// The team's falls by batteries of the last [`FALLS_KEEP_MS`].
-    pub falls: Vec<Fall>,
-    /// What changed in [`Self::batteries`] and why, for the log (taken by
-    /// the bots' notes; [`Self::change_battery`]).
-    pub battery_notes: Vec<String>,
-    /// [take.team_memory] The team's failed takes: stands given up and batteries set aside (`collect::TeamTakes`).
-    pub takes: super::plays::collect::TeamTakes,
-    /// The known lying batteries of each bot of the team: why it may not
-    /// take one now (`None`: it may), and since when (match ms), for the
-    /// notes (`collect::take_blocks`): a note goes out when it changes.
-    pub take_blocked: Vec<(Place, usize, Option<&'static str>, u32)>,
+}
+
+/// The team's joint moves as the plays read them (the commander's): held spots, Breaches, the push, the strike.
+#[derive(Clone, Debug, Default)]
+pub struct TeamOrders {
     /// The team's held threat spots and the jobs on them, as the plays read
     /// them (the commander's, `threat::Picture`).
     pub threat: std::sync::Arc<super::threat::Picture>,
     /// [threat.breach] The team's Breaches on held spots, as the plays read them (the commander's, `breach.rs`).
     pub breaches: std::sync::Arc<Vec<super::breach::Breach>>,
-    /// The team's bots' claims on spots, one a bot ([`Self::claim`]).
-    claims: Vec<Claim>,
-    /// [take.clear_first] The men the team's bots hold off from at a loose battery ([`BatteryHold`]), one a man, the latest.
-    pub battery_holds: Vec<BatteryHold>,
     /// [fix-team push `mods.push`] The team's push (`push::Push`), set by the commander at its tick.
     pub push: super::push::Push,
     /// Coordinated TDM strike state (`tdm.strike`), set by the commander at its tick.
     pub tdm_strike: super::tdm_strike::TdmStrike,
-    /// The routes the team's Roam runs were drawn on, one a bot ([`Self::claim_route`]).
+}
+
+/// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.
+#[derive(Clone, Debug, Default)]
+pub struct TeamClaims {
+    /// The team's bots' claims on spots, one a bot ([`TeamKnowledge::claim`]).
+    claims: Vec<Claim>,
+    /// The routes the team's Roam runs were drawn on, one a bot ([`TeamKnowledge::claim_route`]).
     route_claims: Vec<RouteClaim>,
     /// The places the team's bots decided to throw at, each throw a claim
-    /// ([`Self::claim_throw`]).
+    /// ([`TeamKnowledge::claim_throw`]).
     throws: Vec<ThrowClaim>,
     /// [smoke.spot_rules] The smokes the team's bots planned ([`SmokeClaim`]).
     smoke_claims: Vec<SmokeClaim>,
-    /// Compact per-region decayed combat danger & live presence field.
-    pub region_field: RegionField,
-    /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
-    pub raiders: Vec<(Place, Vec3)>,
-    /// Fair audio/visual enemy vulnerability cues shared at `ready_at = time + callout_ms`.
-    pub vulnerable: Vec<VulnerableCue>,
-    /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` (zero heap allocations).
-    pub flushed_zones: [(Vec3, u32, u32); 4],
+}
+
+/// What a team's bots share: callouts (one bot's sense, the others' a
+/// moment later), danger spots, thefts, and with the battery cheat off
+/// what they know of the batteries and the spawners they have looked at.
+#[derive(Clone, Debug, Default)]
+pub struct TeamKnowledge {
+    pub calls: TeamCalls,
+    pub enemies: EnemyRecord,
+    pub stolen: HomeThefts,
+    pub combat: CombatGround,
+    pub trapping: TrapSites,
+    pub loose: BatteryWhereabouts,
+    pub taking: BatteryTakes,
+    pub carriers: EnemyCarriers,
+    pub running: PlaysRunning,
+    pub fights: TeamFights,
+    pub orders: TeamOrders,
+    pub claimed: TeamClaims,
 }
 
 /// Half-life of per-region combat danger decay, seconds.
@@ -1798,7 +1870,7 @@ impl TeamKnowledge {
     /// the HUD from the states: our carrier's drop is ours, and a battery
     /// that moved more than 1 m between two worlds left the HUD.
     /// The commander's poll: what team `team`'s bots know of each enemy
-    /// human goes into [`Self::humans`] (CG-12). His places from their
+    /// human goes into [`EnemyRecord::humans`] (CG-12). His places from their
     /// own senses and callouts (`tracks`: the bots' memories; the latest of
     /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD
     /// told, and his kills on the scoreboard placed at our latest death of
@@ -2150,11 +2222,11 @@ impl TeamKnowledge {
         tracks: &[(Place, Vec3, u32)],
         heavy_hits: &[(Vec3, u32)],
     ) {
-        let Self {
+        let CombatGround {
             losses,
             region_field,
             ..
-        } = self;
+        } = &mut self.combat;
         region_field.update(tactics, now, friendlies, tracks, losses, heavy_hits);
     }
 
