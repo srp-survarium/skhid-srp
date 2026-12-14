@@ -109,24 +109,25 @@ package {
    for(var id:String in WEAPON_PIERCE){items.item[id]="weapon";items.pierce[id]=WEAPON_PIERCE[id];items.wall[id]="0";}
    for each(var r:Array in ROUNDS){items.item[String(r[0])]="round";items.pierce[String(r[0])]=r[6];items.wall[String(r[0])]=r[7];}
   }
-  // How far each weapon's shot is heard (ShotReach: metres, and with a muzzle device in place of a
-  // factory silencer): the guns 215 m as the live ones, 2900 an MP7 (its factory silencer 200 m, bare 215
-  // m), 2901 a VSS (silenced for good, 200 m); 2999 a weapon the table lacks.
-  private static const SHOT_REACH:Object={3:["215",""],2229:["215",""],2300:["215",""],2400:["215",""],2500:["215",""],
-   2600:["215",""],2700:["215",""],2800:["215",""],2900:["200","215"],2901:["200",""]};
+  // How far each weapon's shot is clearly heard (ShotReach: clear, and with a muzzle device in place
+  // of a factory silencer), as the live ones: the rifles and machine guns 128 m, the shotguns 115 m,
+  // 2900 an MP7 (its factory silencer 20 m, bare 128 m), 2901 a VSS (silenced for good, 20 m); 2999 a
+  // weapon the table lacks.
+  private static const SHOT_REACH:Object={3:["128",""],2229:["128",""],2300:["128",""],2400:["128",""],2500:["128",""],
+   2600:["115",""],2700:["115",""],2800:["115",""],2900:["20","128"],2901:["20",""]};
   private function shotTables():void {
    var shots:Object=domain.getDefinition("survarium.data.ShotReach");
-   for(var id:String in SHOT_REACH){shots.metres[id]=SHOT_REACH[id][0];shots.muzzle[id]=SHOT_REACH[id][1];}
+   for(var id:String in SHOT_REACH){shots.clear[id]=SHOT_REACH[id][0];shots.muzzle[id]=SHOT_REACH[id][1];}
   }
   // The shot's row (WeaponDetails.shot): on the compact card, quieter better, a dash beside a weapon the
   // table lacks. A muzzle device in a silenced gun's slot (held Alt) needs the inventory, which no check has.
   private function shotChecks():void {
-   var L:String=HarnessText.DATA.english.st_srp_weapon_shot_heard;
+   var L:String=HarnessText.DATA.english.st_srp_weapon_shot_clear;
    Scene.isShift=false;shows(item(false),weapon(2901,"VSS"));
-   require(line(cards[0],L)==L+": 215m" && line(cards[1],L)==L+": 200m","the shot's reach: "+line(cards[0],L)+" / "+line(cards[1],L));
+   require(line(cards[0],L)==L+": 128m" && line(cards[1],L)==L+": 20m","the shot's reach: "+line(cards[0],L)+" / "+line(cards[1],L));
    require(both(L)==[RED,GREEN].join(),"a quieter shot is better: "+both(L));
    shows(weapon(2900,"MP7"),item(false));
-   require(line(cards[0],L)==L+": 200m","a factory silencer, nothing in the muzzle slot: "+line(cards[0],L));
+   require(line(cards[0],L)==L+": 20m","a factory silencer, nothing in the muzzle slot: "+line(cards[0],L));
    shows(item(false),weapon(2999,"Old"));
    require(line(cards[1],L)==L+": \u2013" && color(cards[1],L)==NEUTRAL,"a weapon the table lacks: a dash");aligned();
    shows(items[0],items[1]);

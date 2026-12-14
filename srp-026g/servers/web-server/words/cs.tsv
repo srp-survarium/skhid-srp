@@ -1320,6 +1320,8 @@ Heard up to {reach} (normal {normal})	Slyšet do {reach} (běžně {normal})
 Not heard	Neslyšet
 Shot	Výstřel
 Sound	Zvuk
-Shot heard up to	Výstřel slyšet do
+Shot clearly heard up to ({level})	Výstřel zřetelně slyšet do ({level})
+Shot heard at all up to ({level})	Výstřel vůbec slyšet do ({level})
+dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, s úsťovým zařízením {bare}
 {name} (artefact)	{name} (artefakt)

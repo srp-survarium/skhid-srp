@@ -1320,6 +1320,8 @@ Heard up to {reach} (normal {normal})	Ouvido até {reach} (normal {normal})
 Not heard	Inaudível
 Shot	Tiro
 Sound	Som
-Shot heard up to	Tiro ouvido até
+Shot clearly heard up to ({level})	Tiro ouvido claramente até ({level})
+Shot heard at all up to ({level})	Tiro ouvido até ({level})
+dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, com dispositivo de boca {bare}
 {name} (artefact)	{name} (artefato)

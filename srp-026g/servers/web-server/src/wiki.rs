@@ -15,7 +15,7 @@
 
 use session::v026g::Wearers;
 use survarium::v026g::dictionary::{Dictionary, Item};
-use survarium::v026g::sounds::{self, ShotReach};
+use survarium::v026g::sounds::{self, Reach, ShotReach};
 
 use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
@@ -353,26 +353,45 @@ pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
     out
 }
 
-/// A weapon's stats section of how far the others hear its shot outdoors, the figure of the lobby's
-/// card (`WeaponDetails`, both of [`sounds::shot_reach`]); a gun whose factory silencer a muzzle
-/// device replaces says both. Quieter is better, by the silenced figure where there are two. A
-/// weapon the game data lacks has a dash, as the page's other missing values.
+/// A weapon's stats section of how far the others hear its shot outdoors ([`sounds::shot_reach`]):
+/// clearly (the lobby card's figure, above [`sounds::CLEAR`]) and at all (above the game's
+/// [`sounds::CUT`]), each label with its level; a gun whose factory silencer a muzzle device
+/// replaces says both figures in each row. Quieter is better, by the silenced figure where there
+/// are two. A weapon the game data lacks has dashes, as the page's other missing values.
 fn shot_section(lang: Lang, reach: Option<ShotReach>) -> String {
     let metres = |m: u16| modifiers::with_unit(&m.to_string(), &lang.tc("unit", "m"));
-    let (values, text) = match reach {
-        None => (String::new(), "\u{2014}".to_owned()),
-        Some(ShotReach { own_m, muzzle_m: None }) => (own_m.to_string(), metres(own_m)),
-        Some(ShotReach { own_m, muzzle_m: Some(bare) }) => (
-            own_m.to_string(),
-            lang.tf("{own}, with a muzzle device {bare}", &[("own", &metres(own_m)), ("bare", &metres(bare))]),
-        ),
+    let level = |gain: f32| format!("\u{2212}{}\u{a0}{}", (-20.0 * gain.log10()).round(), lang.tc("unit", "dB"));
+    let row = |stat: &str, label: String, figure: fn(Reach) -> u16| {
+        let (values, text) = match reach {
+            None => (String::new(), "\u{2014}".to_owned()),
+            Some(ShotReach { own, muzzle: None }) => (figure(own).to_string(), metres(figure(own))),
+            Some(ShotReach { own, muzzle: Some(bare) }) => (
+                figure(own).to_string(),
+                lang.tf(
+                    "{own}, with a muzzle device {bare}",
+                    &[("own", &metres(figure(own))), ("bare", &metres(figure(bare)))],
+                ),
+            ),
+        };
+        format!(
+            "<div data-stat=\"{stat}\" data-values=\"[{values}]\" data-direction=\"lower\"><dt>{}</dt><dd>{}</dd></div>\n",
+            escape(&label),
+            escape(&text)
+        )
     };
     format!(
-        "<section data-section=\"sound\"><h2>{}</h2>\n<dl>\n<div data-stat=\"shot_reach\" data-values=\"[{values}]\" \
-         data-direction=\"lower\"><dt>{}</dt><dd>{}</dd></div>\n</dl></section>\n",
+        "<section data-section=\"sound\"><h2>{}</h2>\n<dl>\n{}{}</dl></section>\n",
         escape(&lang.t("Sound")),
-        escape(&lang.t("Shot heard up to")),
-        escape(&text)
+        row(
+            "shot_clear",
+            lang.tf("Shot clearly heard up to ({level})", &[("level", &level(sounds::CLEAR))]),
+            |r| r.clear_m
+        ),
+        row(
+            "shot_reach",
+            lang.tf("Shot heard at all up to ({level})", &[("level", &level(sounds::CUT))]),
+            |r| r.heard_m
+        ),
     )
 }
 

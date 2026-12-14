@@ -1949,7 +1949,7 @@ struct Heard {
 
 impl Heard {
     fn of(sound: &Sound) -> Self {
-        let reach_m = sound.reach_m(sounds::OUTDOORS);
+        let reach_m = sound.reach_m(sounds::OUTDOORS, sounds::CUT);
         assert!(reach_m.is_finite(), "a sound heard at any distance, which no graph ends");
         let tenth = |x: f64| (x * 10.0).round() / 10.0 + 0.0;
         let reach_m = tenth(f64::from(reach_m));
