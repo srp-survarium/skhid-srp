@@ -157,7 +157,7 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 - Exe: patch 59 (the Coil's cook and object), patch 109 (the Interference in `power`, the
   disabling, the registry's room).
-- Content: pack coil@2 (item 760, its config, its glow), artefacts.tsv and items.tsv rows,
-  artefact-keeper-1.json with the Coil's 20; the hud movie (the grey slot).
+- Content: pack coil@4 (item 760, its config, its crystal's material, its glow), artefacts.tsv
+  and items.tsv rows, artefact-keeper-1.json with the Coil's 20; the hud movie (the grey slot).
 - Changes what a match computes: the `next` row of `simulation_changes.tsv`.
 - The site: its wiki entry from its config.
