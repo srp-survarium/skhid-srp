@@ -1,0 +1,11 @@
+# Patch 395: a weapon's waiting sounds and effects keep their own times when one plays late
+# (delayed_catch_up_026g.asm; docs/notes/weapon-death.md, "Shots that trail or drop").
+name = "delayed_catch_up"
+patch = 395
+
+# process, after it played a chain's head: the chain's shift is 0 for a late head
+[[hook]]
+site = "delayed.chain_shift"
+source = "delayed_catch_up_026g.asm"
+symbol = "delayed_chain_shift"
+limit = 32

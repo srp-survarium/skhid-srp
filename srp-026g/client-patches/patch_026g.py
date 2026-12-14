@@ -3593,6 +3593,9 @@ INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further 
                       "filtering's counted from 3", None, None)
 INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Texture filtering's index + 3; "
                       "the original's flags made again", None, None)
+# patch 395 (delayed_catch_up_026g.asm)
+INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
+                      "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
 
 # The bodies a patch replaces in place, at a function's entry: {VA: size}.
 BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
