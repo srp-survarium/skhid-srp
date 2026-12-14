@@ -1,4 +1,5 @@
 use super::*;
+use super::aim::{dir, item_ahead_m, item_eye};
 
 /// [fix-team trap pose] The ray starts ahead of the feet as the posed clip has it: 0.159 m at the stop standing (the worlds
 /// measure 0.135-0.17 m), less as the view rises, about none level; straight up by `view::eye_height`.

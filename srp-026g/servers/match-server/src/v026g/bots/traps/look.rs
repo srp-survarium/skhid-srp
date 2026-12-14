@@ -1,3 +1,23 @@
+//! A tick of the habit ([`drive`]): the view, the key and the legs of the look and its press, and the calm it needs ([`trap_calm`]).
+
+use mapdata::Vec3;
+
+use super::super::Bot;
+use super::super::tuning::TrapTuning;
+use super::super::view::PlaceView;
+use super::tally;
+use super::aim::{STEEPEST, aim_of, client_landing, item_eye, landing, look_point};
+use super::habit::{Aim, Ended, State, Tick};
+use super::plan::{PASS_ENEMY_M, is_staying};
+#[cfg(test)]
+use super::aim::{Down, PRESS_SLACK, swept_m};
+#[cfg(test)]
+use super::counts::{called, placing};
+#[cfg(test)]
+use super::habit::{Press, Why, turn};
+#[cfg(test)]
+use super::super::plays::PlayKind;
+
 /// [`trap_calm`]'s one exception: the reflex's look the trap look took the view over.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OverHeard {
@@ -10,7 +30,7 @@ pub enum OverHeard {
 /// The facts of a tick the trap look's calm is judged on (`drive.rs`).
 #[derive(Clone, Copy, Debug)]
 pub struct CalmFacts<'a> {
-    pub over: &'a super::reflex::Override,
+    pub over: &'a super::super::reflex::Override,
     /// The reflex's target (a seen enemy it aims at or keeps).
     pub target: bool,
     /// A threat look this tick (`reflex::gate::THREAT`: a hit's shooter, a near shot).
@@ -56,7 +76,7 @@ pub fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
 /// is doing anything. `calm` is false when an enemy is seen or the reflex
 /// aims at one; `crouch` is the crouch the play asks of this tick's input.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn drive(
+pub(in crate::v026g::bots) fn drive(
     bot: &mut Bot,
     me: &PlaceView,
     now: u32,
@@ -81,7 +101,7 @@ pub(super) fn drive(
     );
     #[cfg(test)]
     if halt && let Some(c) = bot.features.traps.look_ctx.as_mut() {
-        c.halted_ms += (super::kin::TICK_S * 1000.0) as u32;
+        c.halted_ms += (super::super::kin::TICK_S * 1000.0) as u32;
     }
     let kit = bot.features.traps.habit.kit()?;
     // [traps.look_over_heard] The look took the view over a heard aim or a glance: one note a look.
@@ -282,7 +302,7 @@ pub(super) fn drive(
 
 /// What the habit asks of a drive tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct TrapDrive {
+pub(in crate::v026g::bots) struct TrapDrive {
     pub look: Option<LookAt>,
     pub key: u32,
     /// The crouch key as it was at the press, held to the release (with the landing rule).
@@ -293,7 +313,7 @@ pub(super) struct TrapDrive {
 
 /// What a trap's look and press ask of the legs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum TrapLegs {
+pub(in crate::v026g::bots) enum TrapLegs {
     /// The play's walk.
     Walk,
     /// [halt look] They stay for the look and its press, the route kept (`TrapTuning::halt_look`).
@@ -309,13 +329,13 @@ impl TrapLegs {
 
 /// [halt look] Whether a placer halts this tick (`TrapTuning::halt_look`): while it looks and presses, calm, not a bot that stays
 /// (its legs are its play's), and no enemy known within [`PASS_ENEMY_M`] (the trap in passing's own rule).
-fn halts_for_look(_t: &TrapTuning, state: State, calm: bool, staying: bool, enemy_near: bool) -> bool {
+pub(super) fn halts_for_look(_t: &TrapTuning, state: State, calm: bool, staying: bool, enemy_near: bool) -> bool {
     matches!(state, State::Looking { .. } | State::Down { .. }) && calm && !staying && !enemy_near
 }
 
 /// Where the view is turned.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum LookAt {
+pub(in crate::v026g::bots) enum LookAt {
     /// At a point (the habit as it was): the caller turns to it from its own eye.
     Point(Vec3),
     /// To these angles (the view's yaw and pitch): the aim itself.

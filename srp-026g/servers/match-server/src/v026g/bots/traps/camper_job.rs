@@ -1,3 +1,14 @@
+//! The team's camper trap jobs: a trap on the way in of a place an enemy holds ([`camper_tick`]).
+
+use mapdata::Vec3;
+
+use super::super::Bot;
+use super::super::plays::PlayKind;
+use super::super::tuning::TrapTuning;
+use super::habit::urgent;
+#[cfg(test)]
+use super::counts::camper;
+
 /// [bot traps] Why a held place gets no way-in point ([`way_in_ask`]): the camper job's note says it, the bench counts it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoWayIn {
@@ -18,7 +29,7 @@ pub enum NoWayIn {
 
 impl NoWayIn {
     /// The camper job's note's words.
-    fn words(&self) -> String {
+    pub(super) fn words(&self) -> String {
         match *self {
             Self::NoFloor => "held place on no floor".to_string(),
             Self::Never => "no planned way to his place from his spawn (a pocket, or a floor no link enters)".to_string(),
@@ -53,10 +64,10 @@ impl NoWayIn {
 /// Asked only where a way may be ([`super::tactics::Tactics::reach`] from home, side none as anyone walks it): a place no way
 /// leads to is told at once, with no search. One whole search ([`approach_way_ask`] with no bound on its floors).
 pub fn approach_way(
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     home: Vec3,
     spot: Vec3,
-) -> Result<super::path::Route, NoWayIn> {
+) -> Result<super::super::path::Route, NoWayIn> {
     let mut iters = usize::MAX;
     // An ask with no bound on its floors ends its search.
     approach_way_ask(tactics, home, spot, 0, &mut iters).map_or(Err(NoWayIn::NoRoute), |(way, _)| way)
@@ -70,15 +81,15 @@ type Answered<T> = (Result<T, NoWayIn>, Option<(u32, usize)>);
 /// ([`super::tactics::Tactics::route_all_match_ask`], kept for team `owner`): none while the search goes on (it is kept for the
 /// next ask) or waits for a free slot; else the answer.
 fn approach_way_ask(
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     home: Vec3,
     spot: Vec3,
     owner: u8,
     iters: &mut usize,
-) -> Option<Answered<super::path::Route>> {
-    use super::tactics::{AllMatchAsk, WayTo};
+) -> Option<Answered<super::super::path::Route>> {
+    use super::super::tactics::{AllMatchAsk, WayTo};
     let grid = &tactics.world.grid;
-    let (Some(from), Some(to)) = (super::path::goal_floor(grid, home), super::path::goal_floor(grid, spot)) else {
+    let (Some(from), Some(to)) = (super::super::path::goal_floor(grid, home), super::super::path::goal_floor(grid, spot)) else {
         return Some((Err(NoWayIn::NoFloor), None));
     };
     match tactics.reach(from, None, false).way(to) {
@@ -103,13 +114,13 @@ fn approach_way_ask(
 
 /// [sliced way-in] The floors a way-in search from `home` to `spot` runs between ([`approach_way_ask`]'s ends), to say which
 /// searches under way a pass still wants ([`super::tactics::Tactics::route_all_match_keep`]).
-fn way_in_ends(tactics: &super::tactics::Tactics, home: Vec3, spot: Vec3) -> Option<(mapdata::NodeId, mapdata::NodeId)> {
+fn way_in_ends(tactics: &super::super::tactics::Tactics, home: Vec3, spot: Vec3) -> Option<(mapdata::NodeId, mapdata::NodeId)> {
     let grid = &tactics.world.grid;
-    Some((super::path::goal_floor(grid, home)?, super::path::goal_floor(grid, spot)?))
+    Some((super::super::path::goal_floor(grid, home)?, super::super::path::goal_floor(grid, spot)?))
 }
 
 /// On `route`, one point every `step_m` from `near_m` to `far_m` before its end, nearest first.
-fn points_before_end(route: &super::path::Route, j: &super::tuning::CamperJob) -> Vec<Vec3> {
+fn points_before_end(route: &super::super::path::Route, j: &super::super::tuning::CamperJob) -> Vec<Vec3> {
     let length = route.length();
     let mut points = Vec::new();
     let mut back = j.near_m;
@@ -122,7 +133,7 @@ fn points_before_end(route: &super::path::Route, j: &super::tuning::CamperJob) -
 
 /// [A318, fx-gear-2; A324] The way back to a held `spot` from `home` ([`approach_way`]), and on it one point every `step_m` from
 /// `near_m` to `far_m` before the spot, nearest first. None when either end has no floor or no way joins them.
-pub fn approach_points(tactics: &super::tactics::Tactics, home: Vec3, spot: Vec3, j: &super::tuning::CamperJob) -> Vec<Vec3> {
+pub fn approach_points(tactics: &super::super::tactics::Tactics, home: Vec3, spot: Vec3, j: &super::super::tuning::CamperJob) -> Vec<Vec3> {
     approach_way(tactics, home, spot).map_or(Vec::new(), |route| points_before_end(&route, j))
 }
 
@@ -132,10 +143,10 @@ pub fn approach_points(tactics: &super::tactics::Tactics, home: Vec3, spot: Vec3
 /// [sliced way-in] At most `iters` floors of its search popped ([`approach_way_ask`], kept for team `owner`): none while the
 /// search goes on; else the answer.
 fn way_in_ask(
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     home: Vec3,
     held: Vec3,
-    j: &super::tuning::CamperJob,
+    j: &super::super::tuning::CamperJob,
     owner: u8,
     iters: &mut usize,
 ) -> Option<Answered<Vec3>> {
@@ -148,10 +159,10 @@ fn way_in_ask(
 
 /// [`way_in_ask`]'s point on `route`, the way to the place `held`.
 fn way_in_on(
-    tactics: &super::tactics::Tactics,
-    route: &super::path::Route,
+    tactics: &super::super::tactics::Tactics,
+    route: &super::super::path::Route,
     held: Vec3,
-    j: &super::tuning::CamperJob,
+    j: &super::super::tuning::CamperJob,
 ) -> Result<Vec3, NoWayIn> {
     let way_m = route.length();
     let points = points_before_end(route, j);
@@ -171,7 +182,7 @@ fn way_in_on(
 
 /// The eye over the feet of a body moving crouched (`view::eye_height`: any speed over the still class's).
 fn crouched_moving_eye(feet: Vec3) -> Vec3 {
-    feet + Vec3::new(0.0, super::view::eye_height(true, f32::MAX, 0.0), 0.0)
+    feet + Vec3::new(0.0, super::super::view::eye_height(true, f32::MAX, 0.0), 0.0)
 }
 
 /// [A324] Whether a bot crouched at `feet` and a man standing on `held` cannot see each other, as a bot's sight looks (any of
@@ -179,19 +190,19 @@ fn crouched_moving_eye(feet: Vec3) -> Vec3 {
 /// (`lane_ahead::camper_eye`, a held spot's), and no part of him shows from the bot's crouched moving eye (`view::eye_height`:
 /// 1.14 m, the higher of the crouched eyes; the still one 1.04 m). On the bullet mesh, without smoke.
 pub fn out_of_his_sight(sight: &mapdata::RayTree, held: Vec3, feet: Vec3) -> bool {
-    let his_eye = super::lane_ahead::camper_eye(held);
-    !super::aimpoint::body_shows(sight, his_eye, feet, true) && !super::aimpoint::body_shows(sight, crouched_moving_eye(feet), held, false)
+    let his_eye = super::super::lane_ahead::camper_eye(held);
+    !super::super::aimpoint::body_shows(sight, his_eye, feet, true) && !super::super::aimpoint::body_shows(sight, crouched_moving_eye(feet), held, false)
 }
 
 /// [A324] Whether crouching hides a bot at `feet` from a man on `held`: standing, some part of it shows from his eye; crouched,
 /// they cannot see each other ([`out_of_his_sight`]).
 pub fn hidden_by_crouching(sight: &mapdata::RayTree, held: Vec3, feet: Vec3) -> bool {
-    super::aimpoint::body_shows(sight, super::lane_ahead::camper_eye(held), feet, false) && out_of_his_sight(sight, held, feet)
+    super::super::aimpoint::body_shows(sight, super::super::lane_ahead::camper_eye(held), feet, false) && out_of_his_sight(sight, held, feet)
 }
 
 /// [#2081] A sent bot runs the job's play from its first thinks: two at `ThinkTuning::think_ms`'s upper 400 ms and one commander
 /// tick (`ThinkTuning::commander_ms`, 500 ms), ms.
-const LEFT_PLAY_GRACE_MS: u32 = 1_300;
+pub(super) const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 
 /// [A324] The team's camper trap jobs at a commander tick (`TrapTuning::camper_job`): a trap on the way in of a place an enemy
 /// holds: of 91 human traps at an enemy's killing hold in the live traps record, the 8 on his way in caught him 3 times, the 83
@@ -203,19 +214,19 @@ const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 /// not see ([`way_in_ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
 /// `give_up_s` is let go. Every decision is a note.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn camper_tick(
+pub(in crate::v026g::bots) fn camper_tick(
     bots: &[Option<Bot>],
-    knowledge: &mut super::know::TeamKnowledge,
-    view: &super::view::MatchView,
-    tactics: &super::tactics::Tactics,
+    knowledge: &mut super::super::know::TeamKnowledge,
+    view: &super::super::view::MatchView,
+    tactics: &super::super::tactics::Tactics,
     t: &TrapTuning,
     team: u8,
-    sources: &[super::threat::HeldLine],
+    sources: &[super::super::threat::HeldLine],
     now: u32,
     commander_ms: u32,
-    notes: &mut Vec<super::Note>,
+    notes: &mut Vec<super::super::Note>,
 ) {
-    use super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
+    use super::super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
     let Some(j) = t.camper_job else {
         knowledge.trapping.camper_traps.clear();
         knowledge.trapping.camper_no_way.clear();
@@ -223,8 +234,8 @@ pub(super) fn camper_tick(
     };
     let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
     let mut said = Vec::new();
-    let bot_of = |p: super::view::Place| bots.iter().flatten().find(|b| b.place == p);
-    let alive = |p: super::view::Place| view.place(p).is_some_and(|b| b.alive);
+    let bot_of = |p: super::super::view::Place| bots.iter().flatten().find(|b| b.place == p);
+    let alive = |p: super::super::view::Place| view.place(p).is_some_and(|b| b.alive);
     let xyz = |v: Vec3| format!("({:.1}, {:.1}, {:.1})", v.x, v.y, v.z);
     // The sent bots: who is done, who is let go.
     let give_up_ms = (j.give_up_s * 1000.0) as u32;
@@ -285,7 +296,7 @@ pub(super) fn camper_tick(
                 if why == "dead" {
                     let at = view.deaths.iter().rev().find(|d| d.place == placer).map(|d| d.at);
                     camper::died(team, placer, now, c.kind, at.map(|at| {
-                        let seen = super::aimpoint::body_shows(&tactics.world.sight, super::lane_ahead::camper_eye(c.held), at, false);
+                        let seen = super::super::aimpoint::body_shows(&tactics.world.sight, super::super::lane_ahead::camper_eye(c.held), at, false);
                         (at.distance_xz(c.at), at.distance_xz(c.held), seen)
                     }), c.shooter);
                 }
@@ -336,12 +347,12 @@ pub(super) fn camper_tick(
                     "team {team}: {}'s way in at {}: the place is no longer held; the point is kept {:.0} s for a mate's walk past it",
                     c.spot,
                     xyz(c.at),
-                    super::threat::CAMP_KILLS_KEPT_MS as f32 / 1000.0
+                    super::super::threat::CAMP_KILLS_KEPT_MS as f32 / 1000.0
                 ));
             }
             _ => {}
         }
-        let over = matches!(c.hold, CamperHold::Over { since } if now.saturating_sub(since) > super::threat::CAMP_KILLS_KEPT_MS)
+        let over = matches!(c.hold, CamperHold::Over { since } if now.saturating_sub(since) > super::super::threat::CAMP_KILLS_KEPT_MS)
             .then_some("its place is not held again since it was kept");
         let trap_on = standing.iter().any(|s| s.distance_xz(c.at) <= j.within_m);
         match c.state {
@@ -385,11 +396,11 @@ pub(super) fn camper_tick(
     // asked again next pass.
     let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
-    let asks = |line: &super::threat::HeldLine| {
+    let asks = |line: &super::super::threat::HeldLine| {
         !knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.trapping.camper_no_way.contains(&line.id)
     };
     let asking = sources.iter().filter(|line| asks(line)).count();
-    let (share, turns) = super::tactics::way_in_share(asking);
+    let (share, turns) = super::super::tactics::way_in_share(asking);
     // Whose turn: the asking places in order from one that moves on a place each pass.
     let first = usize::try_from(now / commander_ms.max(1)).unwrap_or(0) % asking.max(1);
     let mut rank = 0;
@@ -408,12 +419,12 @@ pub(super) fn camper_tick(
                 let given = if in_turn { share } else { 0 };
                 let mut slice = given;
                 #[cfg(test)]
-                let cpu = super::cpu_time::thread();
+                let cpu = super::super::cpu_time::thread();
                 let asked = way_in_ask(tactics, home, line.at, &j, team, &mut slice);
                 // A pass of a search (floors popped): its cost, for the bench's camper line.
                 #[cfg(test)]
                 if slice < given {
-                    let us = u64::try_from(super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
+                    let us = u64::try_from(super::super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
                     camper::count(team, camper::WAY_IN_ASKS);
                     camper::add(team, camper::WAY_IN_ASK_US, us);
                     camper::max(team, camper::WAY_IN_ASK_MAX_US, us);
@@ -509,7 +520,7 @@ pub(super) fn camper_tick(
     #[cfg(not(test))]
     let _ = freed;
     // Who goes: [bot traps T1] to an open point of a place still held only (a kept point is laid in passing, `think`).
-    let mut taken: Vec<super::view::Place> = knowledge
+    let mut taken: Vec<super::super::view::Place> = knowledge
         .trapping.camper_traps
         .iter()
         .filter_map(|c| match c.state {
@@ -554,11 +565,11 @@ pub(super) fn camper_tick(
         said.push(format!("team {team}: bot {} sent to trap {}'s way in at {} ({:?} of player {}), {d:.1} m off", b.place, c.spot, xyz(c.at), c.kind, c.shooter));
     }
     for text in said {
-        notes.push(super::Note::decision(usize::MAX, now, text));
+        notes.push(super::super::Note::decision(usize::MAX, now, text));
     }
 }
 
 /// [A324] The camper trap point `place` is sent to, if any (`TrapTuning::camper_job`).
-pub fn camper_point(knowledge: &super::know::TeamKnowledge, place: super::view::Place) -> Option<&super::know::CamperTrap> {
-    knowledge.trapping.camper_traps.iter().find(|c| matches!(c.state, super::know::CamperTrapState::Sent { placer, .. } if placer == place))
+pub fn camper_point(knowledge: &super::super::know::TeamKnowledge, place: super::super::view::Place) -> Option<&super::super::know::CamperTrap> {
+    knowledge.trapping.camper_traps.iter().find(|c| matches!(c.state, super::super::know::CamperTrapState::Sent { placer, .. } if placer == place))
 }

@@ -1,3 +1,22 @@
+//! Where a trap goes: the candidates round the bot, their score, and the floors no trap goes on ([`choose`]).
+
+use std::sync::Arc;
+
+use mapdata::{Vec3, WalkGrid};
+
+use super::super::TeamState;
+use super::super::know::{HumanLanes, Track, LANE_CELL_M};
+use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
+use super::super::tuning::{LaneSource, TrapTuning};
+use super::tally;
+use super::aim::{dir, press_look};
+use super::guard::PROMISE_MARGIN_M;
+use super::habit::turn;
+use super::keep_off::FIELD_M;
+use super::own_route::OWN_TRAP_CLEAR_M;
+#[cfg(test)]
+use super::counts::{defeated, gates};
+
 /// The metres round a trap's centre kept clear of the bot's own steps and of
 /// a mate's: the sensor reaches 0.6 m from a foot point (PROVEN) and a body
 /// has a margin.
@@ -99,7 +118,7 @@ const WISH_RANK: f32 = 2.0;
 
 /// Enemy presence at `at`: the lane counts of the enemy humans within
 /// [`PRESENCE_M`], decayed, falling off linearly with the distance.
-fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
+pub(super) fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
     lanes
         .humans
         .iter()
@@ -114,9 +133,9 @@ fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
 /// [A292 S1] The team's own senses of every enemy into the trap habit's lane map (`TrapLanes::Enemies`), by the rule
 /// `TeamKnowledge::learn_humans_as` takes for the humans: its bots' own senses only (no callout), within a lane cell of error, the
 /// latest place of each enemy at each poll, at most one a second into his lane (`HumanLanes::knew`).
-pub(super) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
-    let enemy = |who: super::view::Place| view.place(who).is_some_and(|p| p.team & 1 != team & 1);
-    let mut latest: Vec<(super::view::Place, Vec3, u32, f32)> = Vec::new();
+pub(in crate::v026g::bots) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
+    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.team & 1 != team & 1);
+    let mut latest: Vec<(super::super::view::Place, Vec3, u32, f32)> = Vec::new();
     for t in tracks {
         if !t.source.own() || t.error_m > LANE_CELL_M || !enemy(t.who) {
             continue;
@@ -135,7 +154,7 @@ pub(super) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &sup
 
 /// The lanes the spot score reads (`TrapTuning::lanes`; [fix-team PvB traps] `facing` by whether the team faces an enemy human, the
 /// humans' lanes before the commander's first tick).
-fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
+pub(super) fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
     match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
         LaneSource::Humans => &state.knowledge.enemies.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
@@ -143,7 +162,7 @@ fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
 }
 
 /// [A292] The enemy human whose lane cell lies nearest `at`, and how far (for the log only).
-fn nearest_lane(lanes: &HumanLanes, at: Vec3) -> Option<(super::view::Place, f32)> {
+pub(super) fn nearest_lane(lanes: &HumanLanes, at: Vec3) -> Option<(super::super::view::Place, f32)> {
     lanes
         .humans
         .iter()
@@ -180,7 +199,7 @@ pub fn score(presence: f32, friends: usize, t: &TrapTuning) -> f32 {
 /// 0.5 of rise per metre), a standing body fits, it is no lip, and floor
 /// all round it is open (`open_floors` outside the trap's disc within 2 m,
 /// as high as the spot to 0.4 m).
-fn good_floor(grid: &WalkGrid, spot: Vec3, t: &TrapTuning) -> Option<Vec3> {
+pub(super) fn good_floor(grid: &WalkGrid, spot: Vec3, t: &TrapTuning) -> Option<Vec3> {
     let node = grid.locate(spot + Vec3::new(0.0, 0.5, 0.0), 0.6)?;
     if !grid.can_stand(node) || grid.is_lip(node) || grid.near_fall(node) {
         return None;
@@ -235,7 +254,7 @@ pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
 /// held to [`WAY_OUT_M`] of the feet. Timed level_07 s12: a placer 1.14 m from its trap, in a pocket whose one way out passed
 /// 0.86 m from it (inside even the fallback's [`FALLBACK_REACH_M`]), stood 154 s, every search "no way over the allowed floors".
 /// A player does not put a trap between himself and the only way out of where he stands. Feet on no floor: not refused.
-fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32, own: &[Vec3], promised: &[Vec3]) -> bool {
+pub(super) fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32, own: &[Vec3], promised: &[Vec3]) -> bool {
     let Some(start) = grid.locate(feet, 1.0) else {
         return false;
     };
@@ -305,8 +324,8 @@ impl<'a> CarrierWays<'a> {
 /// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
 /// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
 pub(super) fn carrier_ways_of(
-    tactics: &super::tactics::Tactics,
-    view: &super::view::MatchView,
+    tactics: &super::super::tactics::Tactics,
+    view: &super::super::view::MatchView,
     team: u8,
     side: Option<i32>,
     spawners: &[Vec3],
@@ -315,7 +334,7 @@ pub(super) fn carrier_ways_of(
         return Vec::new();
     };
     let lying = view.batteries.iter().filter_map(|b| match b {
-        super::view::BatteryState::Free(at) => Some(*at),
+        super::super::view::BatteryState::Free(at) => Some(*at),
         _ => None,
     });
     let mut ways: Vec<Arc<Vec<Vec3>>> = Vec::new();

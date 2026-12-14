@@ -1,6 +1,20 @@
+//! The motor's guard of the team's own traps ([`guard_own_traps_at`]): keys that would carry the body onto one are swapped or let go;
+//! and the steps and the pace near one.
+
+use mapdata::{NodeId, Vec3, WalkGrid};
+
+use super::super::Bot;
+use super::super::trap_clear::{OTHER_FLOOR_M, OWN_TRAP_CONTACT_M, off_route_m};
+use super::super::trap_know::TrapField;
+use super::super::view::PlaceView;
+use super::keep_off::{FIELD_M, on_fallback};
+use super::own_route::{keeps_clear, own_trap_note};
+#[cfg(test)]
+use super::counts::own_trap_counts;
+
 /// [#2081] Whether the step from `from` to `to` keeps the clearance from the team's own traps of `field` ([`keeps_clear`]): the
 /// fight's side step and the step apart from a mate take no step onto one.
-pub(super) fn step_keeps_clear(field: &TrapField, from: Vec3, to: Vec3) -> bool {
+pub(in crate::v026g::bots) fn step_keeps_clear(field: &TrapField, from: Vec3, to: Vec3) -> bool {
     field.is_empty() || keeps_clear(&[from, to], field.discs(), from, field.reach().max(FIELD_M))
 }
 
@@ -12,7 +26,7 @@ pub const TIGHT_ZONE_M: f32 = 3.0;
 /// clearance, held only to the guard's contact) within [`TIGHT_ZONE_M`] of a team trap on its floor. Then no sprint, side step,
 /// weave or step apart (`drive.rs`): the walk's tolerance there is the tight walk's (`trap_clear::TIGHT_WALK_P90_M` 0.47 m), not every
 /// walk's 0.80 m the clearance is made of.
-pub(super) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
+pub(in crate::v026g::bots) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
     on_fallback(bot)
         && bot
             .features
@@ -41,8 +55,8 @@ pub const GUARD_HOLD_TICKS: u32 = 2;
 /// `velocity` to the keys' target (`Kinematics::target_velocity` at speed level 1, the fastest a kit moves) over
 /// `Kinematics::blend_ticks`, a new target starting a new blend from the velocity then, as the frozen blend does; `turn` once.
 /// The ground plane only: no walls, no falls (the lip guard's), so a path may run through a wall: the safe side.
-pub fn forecast(kin: &super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], yaw: f32, turn: f32, keys: u32, hold: u32) -> Vec<Vec3> {
-    const MOVE: u32 = super::key::FORWARD | super::key::BACK | super::key::LEFT | super::key::RIGHT | super::key::SPRINT;
+pub fn forecast(kin: &super::super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], yaw: f32, turn: f32, keys: u32, hold: u32) -> Vec<Vec3> {
+    const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;
     let blend = kin.blend_ticks.max(1);
     let mut at = feet;
     let mut points = vec![at];
@@ -55,7 +69,7 @@ pub fn forecast(kin: &super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], ya
         step += 1;
         let t = (step as f32 / blend as f32).min(1.0);
         let v = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
-        at = Vec3::new(at.x + v[0] * super::kin::TICK_S, at.y, at.z + v[1] * super::kin::TICK_S);
+        at = Vec3::new(at.x + v[0] * super::super::kin::TICK_S, at.y, at.z + v[1] * super::super::kin::TICK_S);
         points.push(at);
     }
     points
@@ -137,9 +151,9 @@ fn guard_discs(bot: &Bot, match_m: f32, age_ms: u32, skip: &[Vec3]) -> Vec<Guard
 /// Conservative horizontal distance upper bound (m) that [`super::body::stop_path`] (or [`forecast`])
 /// can travel from `feet` over `kin.blend_ticks + GUARD_HOLD_TICKS + 2` ticks, accounting for the
 /// client's one-tick input lag (`prev_keys` on `k = 0`) and capsule placement/step-out slack.
-pub(super) fn guard_max_stop_m(kin: &super::kin::Kinematics, velocity: [f32; 2], prev_keys: u32, keys: u32) -> f32 {
+pub(super) fn guard_max_stop_m(kin: &super::super::kin::Kinematics, velocity: [f32; 2], prev_keys: u32, keys: u32) -> f32 {
     use mapdata::controller::speed::{Gait, Heading, Stance};
-    const MOVE: u32 = super::key::FORWARD | super::key::BACK | super::key::LEFT | super::key::RIGHT | super::key::SPRINT;
+    const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;
     const SLACK_M: f32 = 0.5;
     let speed = velocity[0].hypot(velocity[1]);
     let steps = kin.blend_ticks + GUARD_HOLD_TICKS + 2;
@@ -147,7 +161,7 @@ pub(super) fn guard_max_stop_m(kin: &super::kin::Kinematics, velocity: [f32; 2],
     let top = if !any_move {
         speed
     } else {
-        let any_sprint = super::kin::Kinematics::sprint_state(keys) || super::kin::Kinematics::sprint_state(prev_keys);
+        let any_sprint = super::super::kin::Kinematics::sprint_state(keys) || super::super::kin::Kinematics::sprint_state(prev_keys);
         let gait = if any_sprint {
             Gait::Sprint
         } else {
@@ -160,7 +174,7 @@ pub(super) fn guard_max_stop_m(kin: &super::kin::Kinematics, velocity: [f32; 2],
             .max(la.hypot(ll))
             .max(pa.hypot(pl))
     };
-    top * super::kin::TICK_S * steps as f32 + SLACK_M
+    top * super::super::kin::TICK_S * steps as f32 + SLACK_M
 }
 
 /// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive.rs`): the tick's keys `keys` (the view turns
@@ -184,7 +198,7 @@ pub fn own_trap_guard(
     discs: &[GuardDisc],
     jumping: bool,
 ) -> OwnTrapGuard {
-    let max_stop_m = guard_max_stop_m(&super::kin::Kinematics::default(), velocity, keys, keys);
+    let max_stop_m = guard_max_stop_m(&super::super::kin::Kinematics::default(), velocity, keys, keys);
     own_trap_guard_within(path_of, allowed, feet, velocity, yaw, turn, keys, discs, jumping, max_stop_m)
 }
 
@@ -201,7 +215,7 @@ fn own_trap_guard_within(
     jumping: bool,
     max_stop_m: f32,
 ) -> OwnTrapGuard {
-    use super::key;
+    use super::super::key;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
     if jumping || discs.iter().all(|d| d.at.distance_xz(feet) > max_stop_m + d.contact) {
         return OwnTrapGuard::Clear;
@@ -216,9 +230,9 @@ fn own_trap_guard_within(
         return OwnTrapGuard::Swapped(k);
     }
     let speed = velocity[0].hypot(velocity[1]);
-    let brake = if speed > super::drive::LIP_GLIDE_MPS {
-        let relative = super::kin::wrap(super::kin::yaw_of([-velocity[0], -velocity[1]]) - (yaw + turn));
-        (keys & !MOVE) | super::motor::keys_toward(relative)
+    let brake = if speed > super::super::drive::LIP_GLIDE_MPS {
+        let relative = super::super::kin::wrap(super::super::kin::yaw_of([-velocity[0], -velocity[1]]) - (yaw + turn));
+        (keys & !MOVE) | super::super::motor::keys_toward(relative)
     } else {
         keys & !MOVE
     };
@@ -229,12 +243,12 @@ fn own_trap_guard_within(
 /// others it noticed (`trap_react`, a human mate's among them); a note and a count when it changes the keys.
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-pub(super) fn guard_own_traps(
+pub(in crate::v026g::bots) fn guard_own_traps(
     bot: &mut Bot,
     keys: u32,
     turn: f32,
     me: &PlaceView,
-    tuning: &super::tuning::Tuning,
+    tuning: &super::super::tuning::Tuning,
     grid: &WalkGrid,
     mut allowed: impl FnMut(u32) -> bool,
     now: u32,
@@ -244,13 +258,13 @@ pub(super) fn guard_own_traps(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn guard_own_traps_at(
+pub(in crate::v026g::bots) fn guard_own_traps_at(
     bot: &mut Bot,
     keys: u32,
     turn: f32,
     me: &PlaceView,
     here: Option<NodeId>,
-    tuning: &super::tuning::Tuning,
+    tuning: &super::super::tuning::Tuning,
     grid: &WalkGrid,
     mut allowed: impl FnMut(&mut Bot, u32) -> bool,
     now: u32,
@@ -262,30 +276,30 @@ pub(super) fn guard_own_traps_at(
     let kin = &tuning.kin;
     // A noticed trap its route jumps is left to the jump's run-up (`trap_react::jump_due` presses it 0.3-1.1 m before the trap,
     // where a run's stop forecast already touches it).
-    let run_up = super::trap_react::run_up(bot, me, now, &tuning.traps.react);
-    let discs = guard_discs(bot, 2.0 * super::trap_know::DEPLOY_M, me.known_at.saturating_sub(me.seen_at), &run_up);
+    let run_up = super::super::trap_react::run_up(bot, me, now, &tuning.traps.react);
+    let discs = guard_discs(bot, 2.0 * super::super::trap_know::DEPLOY_M, me.known_at.saturating_sub(me.seen_at), &run_up);
     if discs.is_empty() {
         bot.features.traps.guard_stall = None;
         return None;
     }
     // The press's own tick, or a body in the jump's air time (`body::JUMP_AIR_MS`, the press gate's); a line-up and a press held
     // for its gate walk on the ground and are guarded (the bench's batt s2: a line-up walked a placer onto its trap).
-    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| now < watch.at + super::body::JUMP_AIR_MS);
-    let jumping = keys & super::key::JUMP != 0 || airborne;
+    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| now < watch.at + super::super::body::JUMP_AIR_MS);
+    let jumping = keys & super::super::key::JUMP != 0 || airborne;
     let max_stop_m = guard_max_stop_m(kin, me.velocity, me.keys, keys);
     if jumping || discs.iter().all(|d| d.at.distance_xz(me.feet) > max_stop_m + d.contact) {
         bot.features.traps.guard_stall = None;
         return None;
     }
     // The body's own stop forecast, as the lip guard's (its kept controller, at speed level 1: the fastest a kit moves).
-    let at = super::body::Estimate { kept: bot.reckoning.reckoned_kept, ..super::body::Estimate::of_view(me, here) };
-    let stop = super::body::Stop { kin, level: 1.0, grid, planned: &[], hold: GUARD_HOLD_TICKS, margin: super::body::RECKONING_M };
-    let path_of = |k: u32| super::body::stop_path(&at, k, turn, &stop);
+    let at = super::super::body::Estimate { kept: bot.reckoning.reckoned_kept, ..super::super::body::Estimate::of_view(me, here) };
+    let stop = super::super::body::Stop { kin, level: 1.0, grid, planned: &[], hold: GUARD_HOLD_TICKS, margin: super::super::body::RECKONING_M };
+    let path_of = |k: u32| super::super::body::stop_path(&at, k, turn, &stop);
     let guard = own_trap_guard_within(path_of, |k| allowed(bot, k), me.feet, me.velocity, me.yaw, turn, keys, &discs, jumping, max_stop_m);
     // A route the guard holds at rest (no move key, the body slower than the lip guard's glide) past the longest think gap is one
     // the body cannot walk: it ends, and the noticed traps it ran into are shut for the bot's searches (the team's are already).
-    const MOVE: u32 = super::key::FORWARD | super::key::BACK | super::key::LEFT | super::key::RIGHT | super::key::SPRINT;
-    let at_rest = matches!(guard, OwnTrapGuard::Swapped(k) | OwnTrapGuard::Braked(k) if k & MOVE == 0) && me.speed() < super::drive::LIP_GLIDE_MPS;
+    const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;
+    let at_rest = matches!(guard, OwnTrapGuard::Swapped(k) | OwnTrapGuard::Braked(k) if k & MOVE == 0) && me.speed() < super::super::drive::LIP_GLIDE_MPS;
     let fallback = on_fallback(bot);
     #[cfg(test)]
     {
@@ -318,7 +332,7 @@ pub(super) fn guard_own_traps_at(
         }
         let shut = bot.features.traps.react.block(&touched, grid);
         bot.features.traps.guard_stall = None;
-        bot.end_route(super::route_end::RouteEnd::TrapAhead, now);
+        bot.end_route(super::super::route_end::RouteEnd::TrapAhead, now);
         own_trap_note(bot, now, format!("the guard held the route at rest {} ms: ended, {shut} noticed trap(s) shut", now - since));
     }
     match guard {

@@ -35,26 +35,55 @@
 //!   `survarium::v026g::loadouts::bot_trap`); the old pockets hold none, so
 //!   with `SRP_BOT_KIT` off the habit is idle as ever.
 
+mod aim;
+mod camper_job;
+#[cfg(test)]
+mod counts;
+mod guard;
+mod habit;
+#[cfg(test)]
+mod item_eye_tests;
+mod keep_off;
+mod look;
+mod own_route;
+mod plan;
+mod spot;
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 
-use mapdata::{NodeId, Vec3, WalkGrid};
+use mapdata::{NodeId, Vec3};
 
-use super::kin;
-use super::know::{HumanLanes, Track, LANE_CELL_M};
-use super::plays::PlayKind;
-use super::route_end::RouteEnd;
-use super::route_filter::RouteFilter;
-use super::think::Due;
+use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
 pub use super::trap_clear::OWN_TRAP_CONTACT_M;
-use super::trap_clear::{
-    CLEAR_SLACK_M, INSIDE_FLOOR_M, OTHER_FLOOR_M, clearance_for, clearance_leaving, clearance_need, off_route_m,
-};
-use super::trap_know::TrapField;
-use super::tuning::{LaneSource, PressClear, TrapTuning};
-use super::view::PlaceView;
-use super::{Bot, TeamState};
+pub use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look, press_reachable};
+pub use camper_job::{NoWayIn, approach_points, approach_way, camper_point, hidden_by_crouching};
+#[cfg(test)]
+pub use counts::{called, camper, defeated, gates, keep_off_counts, onpass, own_trap_counts, passes, placing, tight};
+pub use guard::{OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
+pub use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
+pub use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
+pub use look::{CalmFacts, trap_calm};
+pub use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap, route_keeps_clear};
+pub use spot::{CarrierWays, choose, homes_of};
+#[cfg(test)]
+pub(super) use aim::wanted_m;
+pub(super) use camper_job::camper_tick;
+pub(super) use guard::{guard_own_traps_at, step_keeps_clear, walks_tight};
+#[cfg(test)]
+pub(super) use guard::guard_own_traps;
+pub(super) use keep_off::{fallback_field, filter, filter_state, filter_within, mark_fallback, route_hits, soften, take_fields};
+#[cfg(test)]
+pub(super) use keep_off::on_fallback;
+pub(super) use look::{LookAt, TrapDrive, TrapLegs, drive};
+pub(super) use own_route::{OwnTrapRoute, own_trap_note, own_trap_route, own_trap_route_checked, own_trap_route_within};
+pub(super) use plan::{enemy_near_at, think};
+pub(super) use spot::learn_enemy_lanes;
+use keep_off::{FallbackRoute, MineFields};
+use own_route::RefusedWay;
 
 impl super::Bots {
     /// How the trap looks of each team's bots ended: `[team 0, team 1]`.
@@ -66,7 +95,6 @@ impl super::Bots {
         sums
     }
 }
-
 
 /// A bot's trap state, by feature ([`super::features`]): the habit, the point of the trap it let go of since the
 /// last think, its notice of the traps of others (`trap_react.rs`) and the floors of its team's traps it keeps off
@@ -235,10 +263,3 @@ impl super::Bots {
         format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
     }
 }
-
-#[cfg(test)]
-mod item_eye_tests;
-
-#[cfg(test)]
-mod tests;
-
