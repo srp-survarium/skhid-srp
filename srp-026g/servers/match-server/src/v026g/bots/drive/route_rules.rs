@@ -1,3 +1,13 @@
+//! What a route is asked with and what is done with the answer: the floor it starts from ([`route_start`]), the links the body takes
+//! ([`body_reach`]), when a moved goal is planned to again, a failed leg laid again ([`apply_leg_relay`]), an own-trap check's verdict, and the
+//! log's line of a goal with no way ([`no_way_line`]).
+
+use super::REPLAN_MOVED_M;
+use super::super::{
+    Bot, NodeId, PlaceView, Route, RouteFilter, Tactics, Tuning, Vec3, path, plays, stuck, threat, traps,
+};
+use super::super::unreachable::HoldWhy;
+
 /// Distance a goal must move before replanning an active route, metres: [`REPLAN_MOVED_M`] within 16 m,
 /// scaling at 12% of horizontal distance up to 5.0 m for distant moving targets so far chases avoid
 /// redundant full-grid searches while tightening back to 2.0 m well before arrival.
@@ -22,8 +32,8 @@ pub(super) const IN_FLIGHT_HOLD_MS: u32 = 1_500;
 /// the client gives it no sprint now, so the route planned again from the refused take-off keeps off every link that needs
 /// one, not the refused landing alone. School's up gap (19.70, 16.08, 64.47): with the sprint reach the plan went on to the
 /// plain 1.25 m jump 2 m aside, which needs the sprint as well, and the body stood at it 6-8 s before it walked round.
-fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
-    let refused = bot.stuck.shut_landings(time).any(|shut| shut.kind == super::stuck::ShutKind::Refused);
+pub(super) fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
+    let refused = bot.stuck.shut_landings(time).any(|shut| shut.kind == super::super::stuck::ShutKind::Refused);
     let sprint = if me.carrying.is_some() || refused {
         mapdata::SprintReach::Cannot { max_rise: Some(f32::from(bot.motor.feel.carrier_jump_m)) }
     } else {
@@ -34,15 +44,15 @@ fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
         (Some(pools), Some(fall_scale)) => {
             // [S6] A walk-off's second hurting landing adds its pain unless a drug may give pain back meanwhile
             // (`mapdata::SecondLanding`).
-            let second = if super::plays::heal::pain_course_may_run(&bot.features.stock.pantry, time) {
+            let second = if super::super::plays::heal::pain_course_may_run(&bot.features.stock.pantry, time) {
                 mapdata::SecondLanding::HardestOnly
             } else {
                 mapdata::SecondLanding::Adds
             };
-            let body = mapdata::FallBody { pain: pools.pain, fall_scale, jumps: super::jump_arc::jump_ends(), second };
+            let body = mapdata::FallBody { pain: pools.pain, fall_scale, jumps: super::super::jump_arc::jump_ends(), second };
             match bot.hits.fall_save {
-                super::FallSave::Nothing => mapdata::FallRoom::Survives(body),
-                super::FallSave::Unread | super::FallSave::SecondChance => mapdata::FallRoom::Any,
+                super::super::FallSave::Nothing => mapdata::FallRoom::Survives(body),
+                super::super::FallSave::Unread | super::super::FallSave::SecondChance => mapdata::FallRoom::Any,
             }
         }
         _ => mapdata::FallRoom::Any,
@@ -52,13 +62,13 @@ fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
 
 /// [dead drops kept] The log's line for each of the match's dead drops a search from `feet` keeps shut that A251's lift took
 /// out before (`Stuck::dead_drops_kept_from`): once per drop and bot.
-fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
+pub(super) fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
     let kept: Vec<stuck::Shut> = bot.stuck.dead_drops_kept_from(time, feet, from_top).collect();
     for shut in kept {
         let at = shut.landing;
         let line = format!(
             "{}dead drop kept shut: the match's dead Drop landing ({:.1}, {:.1}, {:.1}), feet ({:.1}, {:.1}, {:.1}) {:.2} m over it: the from-top lift is for the body's own drops",
-            super::nav_log::PREFIX,
+            super::super::nav_log::PREFIX,
             at.x,
             at.y,
             at.z,
@@ -67,24 +77,24 @@ fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
             feet.z,
             feet.y - at.y
         );
-        let key = super::nav_log::key(("dead drop kept", at.x.to_bits(), at.y.to_bits(), at.z.to_bits()));
-        bot.logs.nav_log.push_once(super::nav_log::Kind::Route, key, time, line);
+        let key = super::super::nav_log::key(("dead drop kept", at.x.to_bits(), at.y.to_bits(), at.z.to_bits()));
+        bot.logs.nav_log.push_once(super::super::nav_log::Kind::Route, key, time, line);
     }
 }
 
 /// [S6] The log's line for each drop this bot's searches closed as lethal since the last take ([`mapdata::take_falls_closed`]):
 /// once per drop and pool.
-fn log_falls_closed(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
+pub(super) fn log_falls_closed(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     for closed in mapdata::take_falls_closed() {
-        let line = super::nav_log::fall_closed_line(grid, &closed);
-        bot.logs.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
+        let line = super::super::nav_log::fall_closed_line(grid, &closed);
+        bot.logs.nav_log.push_once(super::super::nav_log::Kind::Route, super::super::nav_log::fall_closed_key(&closed), time, line);
     }
 }
 
 /// Applies the result of [`traps::own_trap_route_checked`] to the bot's held goal (`NoWayMemory::held`; and per-bot
 /// `bot.no_ways.unreachable` on non-objective plays when fallback contact clearance fails), returning
 /// `(route, own_trap_refused)`.
-fn apply_own_trap_checked(
+pub(super) fn apply_own_trap_checked(
     bot: &mut Bot,
     me: &PlaceView,
     tactics: &Tactics,
@@ -115,7 +125,7 @@ fn apply_own_trap_checked(
                 });
             if !keeps_contact
                 && !is_objective
-                && let Some(from) = tactics.world.grid.locate(me.feet, super::unreachable::STAND_M)
+                && let Some(from) = tactics.world.grid.locate(me.feet, super::super::unreachable::STAND_M)
             {
                 bot.routing.no_ways.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
             }
@@ -132,19 +142,19 @@ fn apply_own_trap_checked(
 }
 
 /// A planned route with its corners kept where the capsule fits ([`Route::wall_cleared`]).
-fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> Route {
+pub(super) fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> Route {
     route.wall_cleared(grid)
 }
 
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
-fn stranded_leg(route: Route, feet: Vec3) -> Route {
+pub(super) fn stranded_leg(route: Route, feet: Vec3) -> Route {
     bench!(path::stranded::count());
     route.from_stand(feet)
 }
 
 /// Where a body's route search starts ([`route_start`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum RouteStart {
+pub(super) enum RouteStart {
     /// The body is on this floor, or near enough over or under it that the route's first leg counts it on the route.
     Floor(NodeId),
     /// The route starts on this floor (none: no floor to start from), and the body's own place goes first
@@ -154,7 +164,7 @@ enum RouteStart {
 
 impl RouteStart {
     /// The floor the search starts from.
-    fn floor(self) -> Option<NodeId> {
+    pub(super) fn floor(self) -> Option<NodeId> {
         match self {
             Self::Floor(node) => Some(node),
             Self::Stand(node) => node,
@@ -162,7 +172,7 @@ impl RouteStart {
     }
 
     /// Whether the body's own place goes first ([`stranded_leg`]).
-    fn stands(self) -> bool {
+    pub(super) fn stands(self) -> bool {
         matches!(self, Self::Stand(_))
     }
 }
@@ -179,7 +189,7 @@ impl RouteStart {
 ///   3.3 m over the floor of its own column; each route from the floor over it ended off at its first tick, a replan
 ///   every 0.45 s for 126 s;
 /// - else from `here`.
-fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3, below_walk_m: f32) -> RouteStart {
+pub(super) fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3, below_walk_m: f32) -> RouteStart {
     let Some(here) = here else {
         return RouteStart::Stand(path::stranded_floor(grid, feet));
     };
@@ -198,19 +208,19 @@ fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3,
 /// Immediate `RouteEnd::Off` spin detector: if a route ends `Off` within this age at the same
 /// XZ spot (`OFF_SPIN_MOVED_M`) at least `OFF_SPIN_LIMIT` consecutive times, back off planning
 /// for one think interval so an unforeseen off-floor stand cannot spin A* at 20 Hz.
-const OFF_SPIN_AGE_MS: u32 = 150;
+pub(super) const OFF_SPIN_AGE_MS: u32 = 150;
 const OFF_SPIN_MOVED_M: f32 = 0.25;
 const OFF_SPIN_LIMIT: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct OffSpin(Option<(Vec3, u8)>);
+pub(in crate::v026g::bots) struct OffSpin(Option<(Vec3, u8)>);
 
 impl OffSpin {
-    pub(super) fn clear(&mut self) {
+    pub(in crate::v026g::bots) fn clear(&mut self) {
         self.0 = None;
     }
 
-    fn note_walk(&mut self, feet: Vec3, route_age_ms: u32) {
+    pub(super) fn note_walk(&mut self, feet: Vec3, route_age_ms: u32) {
         if let Some((origin, _)) = self.0
             && (route_age_ms > OFF_SPIN_AGE_MS || origin.distance_xz(feet) > OFF_SPIN_MOVED_M)
         {
@@ -218,7 +228,7 @@ impl OffSpin {
         }
     }
 
-    fn record_off(&mut self, feet: Vec3, route_age_ms: u32) -> bool {
+    pub(super) fn record_off(&mut self, feet: Vec3, route_age_ms: u32) -> bool {
         if route_age_ms > OFF_SPIN_AGE_MS {
             self.0 = None;
             return false;
@@ -236,13 +246,13 @@ impl OffSpin {
 
 /// [shut links] `filter` with the ends the route check judges its trap links by (`RouteFilter::with_trap_ends`): the feet (a
 /// stranded body's too) and the goal's floor's point (`traps::own_trap_route_checked` checks the route to its end).
-fn route_trap_ends(filter: RouteFilter, feet: Vec3, goal: Option<NodeId>, grid: &mapdata::WalkGrid) -> RouteFilter {
+pub(super) fn route_trap_ends(filter: RouteFilter, feet: Vec3, goal: Option<NodeId>, grid: &mapdata::WalkGrid) -> RouteFilter {
     filter.with_trap_ends(feet, goal.map(|goal| grid.position(goal)))
 }
 
 /// The hard part of a drive search's filter: the team's traps' (`traps::filter`, but for the body's floor `here`), with the feet and
 /// the goal's floor its trap links are judged by ([`route_trap_ends`]).
-fn drive_hard_filter(
+pub(super) fn drive_hard_filter(
     bot: &Bot,
     landings: Vec<stuck::Shut>,
     here: Option<NodeId>,
@@ -255,7 +265,7 @@ fn drive_hard_filter(
 
 /// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`) and
 /// soft `HeldFast` / `dead_walks` shuts while keeping `GiveUp`-shut walk legs closed for their TTL.
-fn unshut_route_filter(
+pub(super) fn unshut_route_filter(
     bot: &Bot,
     time: u32,
     hard: &RouteFilter,
@@ -276,10 +286,10 @@ fn unshut_route_filter(
 /// `(points_ptr, points_len, length_bits, segment)` and populated whenever `progress` leaves `segment`
 /// unchanged (or reaches the last segment), so repeated reads within one drive tick skip rescanning segments.
 #[derive(Clone, Copy, Default)]
-struct RouteProgressCache(Option<(usize, usize, u32, usize, f32, f32)>);
+pub(super) struct RouteProgressCache(Option<(usize, usize, u32, usize, f32, f32)>);
 
 impl RouteProgressCache {
-    fn of(&mut self, route: &mut path::Route, feet: Vec3) -> (f32, f32) {
+    pub(super) fn of(&mut self, route: &mut path::Route, feet: Vec3) -> (f32, f32) {
         let pts_ptr = route.points().as_ptr() as usize;
         let n_pts = route.points().len();
         let len_bits = route.length().to_bits();
@@ -332,7 +342,7 @@ const RELAY_REPEAT_M: f32 = 2.0;
 /// Apply an in-place [`path::Route::relaid_leg`] result, refusing repeated relays on the same leg within
 /// [`RELAY_REPEAT_MS`] (both ends within [`RELAY_REPEAT_M`] flat) so `FailsAhead`/`FailsUnderBody` cuts or ends
 /// the route and replans cleanly without locking out Walk links in `walk_shuts`.
-fn apply_leg_relay(
+pub(super) fn apply_leg_relay(
     bot: &mut Bot,
     feet: Vec3,
     from: Vec3,
@@ -352,12 +362,12 @@ fn apply_leg_relay(
             path::unverified::relay_none();
             let line = format!(
                 "nav: route leg {} -> {} repeat relay refused ({}) at {}",
-                super::nav_log::at(from),
-                super::nav_log::at(to),
+                super::super::nav_log::at(from),
+                super::super::nav_log::at(to),
                 if under_body { "the body on it" } else { "ahead" },
-                super::nav_log::at(feet)
+                super::super::nav_log::at(feet)
             );
-            bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
             false
         }
         Some(new) => {
@@ -365,13 +375,13 @@ fn apply_leg_relay(
             path::unverified::relaid(under_body);
             let line = format!(
                 "nav: route leg {} -> {} unwalked by the client's walk ({}): laid again from its floors in place ({} points), walked on from {}",
-                super::nav_log::at(from),
-                super::nav_log::at(to),
+                super::super::nav_log::at(from),
+                super::super::nav_log::at(to),
                 if under_body { "the body on it" } else { "ahead" },
                 new.points().len(),
-                super::nav_log::at(feet)
+                super::super::nav_log::at(feet)
             );
-            bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
             if let Some((route, _)) = bot.routing.route.as_mut() {
                 *route = new;
             }
@@ -388,7 +398,7 @@ fn apply_leg_relay(
 /// (and covers every waypoint and exposed-span region of `plain`): when true, the coarse region search
 /// found no way round the lane, so running the fine-grid whole-route search is futile.
 #[allow(clippy::too_many_arguments)]
-fn corridor_keeps_plain_exposure(
+pub(super) fn corridor_keeps_plain_exposure(
     grid: &mapdata::WalkGrid,
     regions: &mapdata::regions::Regions,
     plain: &path::Route,
@@ -433,21 +443,21 @@ fn corridor_keeps_plain_exposure(
 
 /// [owner-5] What a drive's search for a route tried again before it found no way (`drive_tick`).
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct NoWayRetries {
+pub(in crate::v026g::bots) struct NoWayRetries {
     /// Searched again through its stuck spots (the filter's soft part).
-    pub(super) stuck_spots: bool,
+    pub(in crate::v026g::bots) stuck_spots: bool,
     /// Searched again with the drops it shut opened (`unstick.drop_shut_last_resort`).
-    pub(super) drop_shuts: bool,
+    pub(in crate::v026g::bots) drop_shuts: bool,
     /// That last search found no way either.
-    pub(super) unshut_proof: bool,
+    pub(in crate::v026g::bots) unshut_proof: bool,
     /// [S6] What the body took of the grid's links in its searches.
-    pub(super) reach: mapdata::Reach,
+    pub(in crate::v026g::bots) reach: mapdata::Reach,
 }
 
 /// [owner-5] The log's line for a search that found no way from the floor `ends.0` to the goal `at` (its floor `ends.1`):
 /// an end on no floor, else how the last search ended (`path::last_end`), the retries made, and whether the filter refuses
 /// either end's floor now (a zone's, or a spawn's side). Made from what the drive already holds: no search, no decision.
-pub(super) fn no_way_line(
+pub(in crate::v026g::bots) fn no_way_line(
     bot: &mut Bot,
     tactics: &Tactics,
     ends: (Option<NodeId>, Option<NodeId>),
@@ -493,9 +503,9 @@ pub(super) fn no_way_line(
     let mut verdict = verdict;
     for (what, p) in [("goal", Some(at)), ("start", from)] {
         if let Some(q) = p.and_then(|p| grid.held_taken_near(p, 1.0, 1.5)) {
-            verdict.push_str(&format!("; its {what} near a floor held_floors took at {}", super::nav_log::at(q)));
+            verdict.push_str(&format!("; its {what} near a floor held_floors took at {}", super::super::nav_log::at(q)));
         }
     }
-    let key = super::nav_log::key(("route", (at.x * 2.0) as i32, (at.z * 2.0) as i32, (at.y * 2.0) as i32, verdict.clone()));
-    bot.logs.nav_log.push_once(super::nav_log::Kind::Route, key, time, super::nav_log::route_line(from, at, &verdict));
+    let key = super::super::nav_log::key(("route", (at.x * 2.0) as i32, (at.z * 2.0) as i32, (at.y * 2.0) as i32, verdict.clone()));
+    bot.logs.nav_log.push_once(super::super::nav_log::Kind::Route, key, time, super::super::nav_log::route_line(from, at, &verdict));
 }

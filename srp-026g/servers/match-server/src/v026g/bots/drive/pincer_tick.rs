@@ -1,10 +1,15 @@
+//! A pincer's tick: its partner waited for, and the pincer ended.
+
+use super::route_rules::RouteProgressCache;
+use super::super::{Bot, MatchView, PlaceView, Tactics, Tuning, Vec3, lane_draw};
+
 /// [pincer] Its pincer over: it goes in (alone if its teammate is not), its teammate told, a hold let go, and why on the log.
-fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: u32, line: &str) {
-    bot.features.lane.pincer_phase(super::pincer::Phase::In);
-    lanes.share(bot.place, super::pincer::Shared::Gone);
+pub(super) fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: u32, line: &str) {
+    bot.features.lane.pincer_phase(super::super::pincer::Phase::In);
+    lanes.share(bot.place, super::super::pincer::Shared::Gone);
     bot.reflex.release_pincer(time);
     let _ = bot.reflex.take_pincer_end();
-    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, line.to_owned());
+    bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, line.to_owned());
 }
 
 /// [pincer] After the tick: its walk's facts for a teammate's pincer (its route's metres left, whether it has a target); a
@@ -14,7 +19,7 @@ fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: u32, line: 
 /// teammate lets both go or is gone or the round is nearly over, or the hold ends itself (a hit, a fight, an enemy seen, the cap).
 /// Every step on the log, and a walk that ended under way with its reason.
 #[allow(clippy::too_many_arguments)]
-fn pincer_tick(
+pub(super) fn pincer_tick(
     bot: &mut Bot,
     me: &PlaceView,
     view: &MatchView,
@@ -24,7 +29,7 @@ fn pincer_tick(
     time: u32,
     route_prog: &mut RouteProgressCache,
 ) {
-    use super::pincer::{self, Phase, Pincer, Shared};
+    use super::super::pincer::{self, Phase, Pincer, Shared};
     let grid = &tactics.world.grid;
     let fighting = bot.reflex.target().is_some();
     if lanes.claimed(bot.place) {
@@ -38,7 +43,7 @@ fn pincer_tick(
     if let Some((p, why)) = bot.features.lane.take_ended() {
         let play = bot.playing.assignment.as_ref().map(|a| (a.kind, a.reason));
         let line = format!("{} [{why:?}]", pincer::lines::walk_ended(p.mate, play));
-        bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, line);
+        bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, line);
     }
     // A teammate's flank paired with its walk: its own lane is its way in.
     if bot.features.lane.pincer().is_none()
@@ -47,7 +52,7 @@ fn pincer_tick(
     {
         let joined = Pincer { mate: q.mate, goal, phase: Phase::ToStage { found: None }, flank: false, since: time };
         bot.features.lane.start_pincer(joined);
-        bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::joined(q.mate, goal));
+        bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, pincer::lines::joined(q.mate, goal));
     }
     let Some(p) = bot.features.lane.pincer() else {
         return;
@@ -91,7 +96,7 @@ fn pincer_tick(
                 // Off a held shooter's cover too (the lane draw's exposure, `threat::Covered`).
                 let covered = |p: Vec3| bot.dangers.threat.exposed_at(grid, p);
                 let on = pincer::stage_on(&points, |a, b| tactics.sees(a, b), covered);
-                bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::stage(p.mate, on, len));
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, pincer::lines::stage(p.mate, on, len));
                 if on.is_none() {
                     end_pincer(bot, lanes, time, &pincer::lines::alone(p.mate, "no stage: its route in the goal's sight or a held shooter's cover"));
                     return;
@@ -106,13 +111,13 @@ fn pincer_tick(
                     // The second there: both go in now.
                     bot.features.lane.pincer_phase(Phase::In);
                     lanes.share(bot.place, Shared::Go);
-                    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::both(p.mate, stage));
+                    bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, pincer::lines::both(p.mate, stage));
                 } else {
                     bot.features.lane.pincer_phase(Phase::Staged { since: time });
                     lanes.share(bot.place, Shared::Staged);
                     let look = p.goal + Vec3::new(0.0, pincer::EYE_M, 0.0);
                     bot.reflex.hold_for_pincer(stage, look, time, cap_ms);
-                    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::staged(stage));
+                    bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, pincer::lines::staged(stage));
                 }
             }
         }
@@ -126,7 +131,7 @@ fn pincer_tick(
                 end_pincer(bot, lanes, time, &pincer::lines::ended(p.mate, why, held));
             } else if matches!(mate, Shared::Go | Shared::Gone) || view.time_left_s * 1000.0 <= cap_ms as f32 {
                 bot.reflex.release_pincer(time);
-                let (why, held) = bot.reflex.take_pincer_end().unwrap_or((super::reflex::PincerEnd::Released, 0));
+                let (why, held) = bot.reflex.take_pincer_end().unwrap_or((super::super::reflex::PincerEnd::Released, 0));
                 let line = format!("{} (b{} {:?})", pincer::lines::ended(p.mate, why, held), p.mate, mate);
                 end_pincer(bot, lanes, time, &line);
             }

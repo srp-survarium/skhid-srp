@@ -1,3 +1,8 @@
+//! A route jump's tick: when it is pressed ([`jumping`]), the flyer its press is tried on ([`PressFlyer`]), how it came out once the body
+//! lands ([`JumpWatch`]), and the take-off near the feet.
+
+use super::super::{Bot, RoutePress, Vec3, body, key, kin, motor};
+
 /// [T2b] The bench's counts of the failed route jumps whose route ended on the landing: the goal on it too (given up as no way), and
 /// the goal elsewhere (a route ending short of its goal; T2 gave those goals up before T2b).
 #[cfg(test)]
@@ -49,17 +54,17 @@ pub mod in_flight_counts {
 /// 6; `jump_predicate` 0x2FBDC0 asks it before the jump key), never while
 /// it fires (5), shows or hides (1, 2). Aiming is no state: it does not
 /// stop a jump. PROVEN in the code; `docs/notes/player_bots_stuck.md` §6.
-pub(super) const JUMP_HOLD_MS: u32 = 300;
+pub(in crate::v026g::bots) const JUMP_HOLD_MS: u32 = 300;
 
 /// What followed a jump is traced this long after it at most, ms.
 pub(super) const JUMP_WATCH_MS: u32 = 3_000;
 
 /// [press forecast] The motor's body model for a route jump's press (`motor::PressFlyer`): the bot's reckoned body, the grid with
 /// the client's walker, and the match's (`body::PressMatch`): the poll's one forecast and the links learned.
-struct PressFlyer<'a> {
-    body: Option<body::Estimate>,
-    world: Option<body::PressWorld<'a>>,
-    press: &'a mut body::PressMatch,
+pub(super) struct PressFlyer<'a> {
+    pub(super) body: Option<body::Estimate>,
+    pub(super) world: Option<body::PressWorld<'a>>,
+    pub(super) press: &'a mut body::PressMatch,
 }
 
 impl motor::PressFlyer for PressFlyer<'_> {
@@ -104,23 +109,23 @@ impl motor::PressFlyer for PressFlyer<'_> {
 /// world's tick that showed the body up it, and the first that showed its
 /// feet on the landing (A293: the log's word for a jump down).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct JumpWatch {
-    pub(super) by: &'static str,
-    pub(super) at: u32,
-    pub(super) from: Vec3,
-    pub(super) route: Option<RoutePress>,
-    pub(super) up: Option<u32>,
+pub(in crate::v026g::bots) struct JumpWatch {
+    pub(in crate::v026g::bots) by: &'static str,
+    pub(in crate::v026g::bots) at: u32,
+    pub(in crate::v026g::bots) from: Vec3,
+    pub(in crate::v026g::bots) route: Option<RoutePress>,
+    pub(in crate::v026g::bots) up: Option<u32>,
     /// [body physics] The first tick the bot's own reckoned body stood up the route jump on the ground ([`Bot::jump_reckoned`]).
-    pub(super) up_reckoned: Option<u32>,
-    pub(super) landed: Option<(u32, Landed)>,
+    pub(in crate::v026g::bots) up_reckoned: Option<u32>,
+    pub(in crate::v026g::bots) landed: Option<(u32, Landed)>,
     /// [jump start] The reckoned move of the step ending a tick before the press (m/s; player+334h when the jump state starts), once
     /// the bot's reckoned feet at the two ticks before the press are known ([`Bot::jump_reckoned`]): the log's line says it.
-    pub(super) start: Option<f32>,
+    pub(in crate::v026g::bots) start: Option<f32>,
 }
 
 /// [fix-lip] How a world showed a route jump down's feet on its landing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Landed {
+pub(in crate::v026g::bots) enum Landed {
     /// Within `motor::UP_NEAR_M` of the landing ([`motor::on_landing`]).
     Near,
     /// On the landing's floor this far (m, flat) from it ([`motor::on_landing_floor`]).
@@ -128,9 +133,11 @@ pub(super) enum Landed {
     /// Seen on the landing by the reckoned body only (O(1) [`motor::on_landing`]).
     Reckoned,
 }
+
+impl Bot {
     /// The trace line of what followed the jump watched, if any (`then`, at
     /// `time`, the feet then if known); the watch ends.
-    pub(super) fn jump_followed(&mut self, time: u32, feet: Option<Vec3>, then: &str) {
+    pub(in crate::v026g::bots) fn jump_followed(&mut self, time: u32, feet: Option<Vec3>, then: &str) {
         let Some(watch) = self.jumping.jump_watch.take() else {
             return;
         };
@@ -138,8 +145,8 @@ pub(super) enum Landed {
             // [body physics] Up by a world, or by the bot's own reckoned body on the ground: the worlds come seconds apart, and a body
             // that landed up and walked on before the next one was never seen up by a world.
             let up = watch.up.is_some() || watch.up_reckoned.is_some();
-            let outcome = super::nav_log::JumpOutcome::of(route.landing.y - route.take_off.y, up, watch.landed.is_some(), then);
-            let line = super::nav_log::jump_line(outcome, route.take_off, route.landing, route.tries, time.saturating_sub(watch.at), then);
+            let outcome = super::super::nav_log::JumpOutcome::of(route.landing.y - route.take_off.y, up, watch.landed.is_some(), then);
+            let line = super::super::nav_log::jump_line(outcome, route.take_off, route.landing, route.tries, time.saturating_sub(watch.at), then);
             // [A386 R83/R94] An aimed press says its aim, so each is seen made or not.
             let line = if route.aim.is_straight() {
                 line
@@ -150,7 +157,7 @@ pub(super) enum Landed {
             let line = if outcome.missed() { format!("{line}; {}", route.state.text()) } else { line };
             // [body physics] A jump seen up by the reckoning and by no world says so.
             let line = match (outcome, watch.up, watch.up_reckoned) {
-                (super::nav_log::JumpOutcome::Up, None, Some(at)) => {
+                (super::super::nav_log::JumpOutcome::Up, None, Some(at)) => {
                     format!("{line}; up by the reckoning only, {} ms after the press", at.saturating_sub(watch.at))
                 }
                 _ => line,
@@ -168,7 +175,7 @@ pub(super) enum Landed {
                 }
                 _ => line,
             };
-            self.logs.nav_log.push(super::nav_log::Kind::Jump, time, line);
+            self.logs.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
         }
         if self.logs.tracing {
             let mut line = serde_json::json!({
@@ -188,7 +195,7 @@ pub(super) enum Landed {
 
     /// [body physics] The bot's own reckoned body at `feet` at `time`, on the ground or not: up the route jump watched, if it stands
     /// up it on the ground ([`body::is_up`]). The log's word only.
-    pub(super) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
+    pub(in crate::v026g::bots) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
         self.reckoning.reckoned_recent.rotate_right(1);
         self.reckoning.reckoned_recent[0] = Some((time, feet));
@@ -199,7 +206,7 @@ pub(super) enum Landed {
             let at = |t: u32| self.reckoning.reckoned_recent.iter().flatten().find(|r| r.0 == t).map(|r| r.1);
             let (one, two) = (watch.at.saturating_sub(survarium::v026g::match_msgs::TICK_MS), watch.at.saturating_sub(2 * survarium::v026g::match_msgs::TICK_MS));
             if let (Some(a), Some(b)) = (at(one), at(two)) {
-                watch.start = Some(a.distance_xz(b) / super::kin::TICK_S);
+                watch.start = Some(a.distance_xz(b) / super::super::kin::TICK_S);
             }
         }
         if let Some(watch) = self.jumping.jump_watch.as_mut()
@@ -222,7 +229,7 @@ pub(super) enum Landed {
     /// A world of `time` showed the body at `feet`: up the route jump
     /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
-    pub(super) fn jump_seen(&mut self, time: u32, feet: Vec3) {
+    pub(in crate::v026g::bots) fn jump_seen(&mut self, time: u32, feet: Vec3) {
         if let Some(watch) = self.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
@@ -237,6 +244,7 @@ pub(super) enum Landed {
             }
         }
     }
+}
 
 /// [F3] A jump press is held this many ticks from a crouch: the crouch key let go on the press's tick, the capsule stands a
 /// step after (crouch_logic: the target is still 1.1 m at the key's tick), and the jump key is still down then: no crouch
@@ -262,14 +270,14 @@ pub mod press_gate {
     }
 }
 
-pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: Vec3, time: u32) -> u32 {
+pub(in crate::v026g::bots) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: Vec3, time: u32) -> u32 {
     let firing = keys & key::FIRE != 0;
     // [F3] No press in the air or the landing of the bot's last jump (the client's gate wants the body on the ground,
     // `on_ground` 0x7EF90, and the jump state's landing done, 0x337330): the press would do nothing and the motor would count
     // a try that never was. The window is a short jump's state: its clip's 24 frames at 30 a second, 800 ms
     // (`jump_arc::END_FRAME`, `FPS`; `body::JUMP_AIR_MS`). A sprint jump's state is longer (its prepare and its clip's time
     // scale): a press in that tail is not dropped here, and the client refuses it.
-    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::body::JUMP_AIR_MS);
+    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::super::body::JUMP_AIR_MS);
     let by = match by.filter(|_| bot.jumping.jump_hold == 0) {
         Some(_) if airborne => {
             bench!(press_gate::note(1));
@@ -302,8 +310,8 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
         if let Some(press) = route
             && let Some(gate) = press.sprint_gate
         {
-            let line = super::nav_log::sprint_line(press.take_off, press.landing, press.before, &gate.text());
-            bot.logs.nav_log.push(super::nav_log::Kind::Sprint, time, line);
+            let line = super::super::nav_log::sprint_line(press.take_off, press.landing, press.before, &gate.text());
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Sprint, time, line);
         }
         if bot.logs.tracing {
             let mut line = serde_json::json!({
@@ -352,8 +360,8 @@ const TAKE_OFF_NOTE_M: f32 = 2.0;
 
 /// [fix-lip] The take-off of a jump or drop link of the route's leg the body is on or the next, within [`TAKE_OFF_NOTE_M`] across
 /// of `feet`: the link's word and its take-off (the nearest).
-fn take_off_near(route: &super::path::Route, feet: Vec3) -> Option<(&'static str, Vec3)> {
-    use super::path::Leap;
+pub(super) fn take_off_near(route: &super::super::path::Route, feet: Vec3) -> Option<(&'static str, Vec3)> {
+    use super::super::path::Leap;
     let points = route.points();
     let drops = route.drop_landings(route.walked(), route.length());
     (route.segment() + 1..points.len())
