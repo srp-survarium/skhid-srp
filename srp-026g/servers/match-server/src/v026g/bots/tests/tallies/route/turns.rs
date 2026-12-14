@@ -236,7 +236,7 @@ impl RouteTopic for Turns {
         for pass in done {
             self.close(pass);
         }
-        let route = at.bots.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.route.as_ref());
+        let route = at.bots.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.routing.route.as_ref());
         let (Some((route, _)), true) = (route, alive) else {
             self.following[place] = None;
             return;

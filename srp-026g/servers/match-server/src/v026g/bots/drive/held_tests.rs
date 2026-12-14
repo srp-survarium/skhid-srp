@@ -143,8 +143,8 @@ fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff
     ]);
     let make_bot = || {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.route = Some((route.clone(), route.end()));
-        bot.held = Held::Holding(Hold {
+        bot.routing.route = Some((route.clone(), route.end()));
+        bot.walking.held = Held::Holding(Hold {
             since: 1_000,
             last: 1_400,
             ticks: HELD_FAIL_TICKS,
@@ -162,8 +162,8 @@ fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff
     bot.motor.test_line_up();
     assert!(bot.motor.lining_up() && !bot.motor.on_jump_line() && !bot.motor.at_takeoff_rest());
     held_fail_fast(&mut bot, &grid, 1_400);
-    assert!(bot.route.is_none(), "held_fail_fast must drop the route when only lining_up() is set");
-    assert!(matches!(bot.held, Held::Holding(Hold { failed: Some(_), .. })));
+    assert!(bot.routing.route.is_none(), "held_fail_fast must drop the route when only lining_up() is set");
+    assert!(matches!(bot.walking.held, Held::Holding(Hold { failed: Some(_), .. })));
     assert!(bot.stuck.shut_walks(1_400).is_some(), "crossing walk steps must be shut");
 
     // On the jump's straight line (`on_jump_line()`): MUST skip.
@@ -172,8 +172,8 @@ fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff
     bot.motor.test_on_jump_line();
     assert!(bot.motor.on_jump_line());
     held_fail_fast(&mut bot, &grid, 1_400);
-    assert!(bot.route.is_some(), "held_fail_fast must skip when on_jump_line()");
-    assert!(matches!(bot.held, Held::Holding(Hold { failed: None, .. })));
+    assert!(bot.routing.route.is_some(), "held_fail_fast must skip when on_jump_line()");
+    assert!(matches!(bot.walking.held, Held::Holding(Hold { failed: None, .. })));
 
     // Holding at a take-off rest (`at_takeoff_rest()`): MUST skip.
     let mut bot = make_bot();
@@ -181,6 +181,6 @@ fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff
     bot.motor.test_at_takeoff_rest();
     assert!(bot.motor.at_takeoff_rest());
     held_fail_fast(&mut bot, &grid, 1_400);
-    assert!(bot.route.is_some(), "held_fail_fast must skip when at_takeoff_rest()");
-    assert!(matches!(bot.held, Held::Holding(Hold { failed: None, .. })));
+    assert!(bot.routing.route.is_some(), "held_fail_fast must skip when at_takeoff_rest()");
+    assert!(matches!(bot.walking.held, Held::Holding(Hold { failed: None, .. })));
 }

@@ -446,7 +446,7 @@ impl OutcomeCounts {
         }
         let mut count: BTreeMap<Place, u32> = BTreeMap::new();
         for bot in bots.bots.iter().flatten() {
-            let Some(a) = bot.assignment.as_ref().filter(|a| a.kind == PlayKind::Escort) else {
+            let Some(a) = bot.playing.assignment.as_ref().filter(|a| a.kind == PlayKind::Escort) else {
                 continue;
             };
             let carrier = match a.target {

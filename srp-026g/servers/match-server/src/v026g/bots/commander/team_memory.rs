@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
         // leaves for longer, from the proof on.
         state.features.stuck.no_ways.drop_old_no_ways(now);
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
-            state.features.stuck.no_ways.learn_no_ways(bot.no_ways.proven_no_ways(), now);
+            state.features.stuck.no_ways.learn_no_ways(bot.routing.no_ways.proven_no_ways(), now);
             state.features.stuck.spots.learn(now, &bot.stuck.tell());
         }
         // Where its bots got stuck or fell, every bot keeps clear of.

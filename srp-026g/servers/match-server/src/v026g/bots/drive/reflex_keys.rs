@@ -21,9 +21,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if over.keys & (key::GRENADE | key::RELOAD | key::AIM | key::CROUCH) != 0 {
         decision.keys &= !key::SPRINT;
     }
-    decision.keys |= intent.hold | std::mem::take(&mut bot.press);
+    decision.keys |= intent.hold | std::mem::take(&mut bot.keying.press);
     keep_use_press(bot, me, me.eye(), pressed_on_meet, decision.keys, time);
-    bot.key_tick.after(super::super::key_sources::Stage::Reflex, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Reflex, decision.keys);
     let lift_overridden = decision.keys & LIFT_WANTS == LIFT_WANTS;
     ctx.lift.fired = lift_fired;
     ctx.lift.overridden = lift_overridden;

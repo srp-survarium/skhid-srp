@@ -289,7 +289,7 @@ impl BenchEvents {
             .flatten()
             .map(|bot| {
                 let body = &game.bodies[bot.place];
-                let goal = matches!(bot.intent.go, Go::To { at, within_m } if body.feet.distance_xz(at) > within_m);
+                let goal = matches!(bot.playing.intent.go, Go::To { at, within_m } if body.feet.distance_xz(at) > within_m);
                 serde_json::json!([
                     bot.place,
                     bot.team,
@@ -297,7 +297,7 @@ impl BenchEvents {
                     (body.feet.x * 10.0).round() / 10.0,
                     (body.feet.z * 10.0).round() / 10.0,
                     (body.yaw * 100.0).round() / 100.0,
-                    bot.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
+                    bot.playing.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
                     bot.reflex.target().is_some(),
                     goal,
                     body.carrying.is_some(),
@@ -830,7 +830,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
             by_bot.push(BotTime {
                 index,
                 team: bot.map_or(0, |b| b.team),
-                play: bot.and_then(|b| b.assignment.as_ref().map(|a| a.kind)),
+                play: bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)),
                 think_us: thought.as_secs_f32() * 1e6,
                 think_work: std::array::from_fn(|k| (0..3).map(|r| between[r][k] - before[r][k]).sum()),
                 ticks_us: b.elapsed().as_secs_f32() * 1e6,
@@ -878,7 +878,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         let stage = |k: usize| searches_end.stage_cpu_us[k] - searches_start.stage_cpu_us[k];
         let top = top_bot.map(|(index, us)| {
             let bot = bots.bots[index].as_ref();
-            (index, bot.map_or(0, |b| b.team), bot.and_then(|b| b.assignment.as_ref().map(|a| a.kind)), us)
+            (index, bot.map_or(0, |b| b.team), bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)), us)
         });
         WorstPoll::keep(
             &mut times.worst_polls,
@@ -1272,8 +1272,8 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
                 }
                 let want = Arms::kits_of(read, role);
                 let bot = bots.bots[place].as_mut().expect("a bot");
-                assert_eq!(bot.kits.len(), want.len(), "{tier} {role}");
-                for ((arms, _), want) in bot.kits.iter().zip(&want) {
+                assert_eq!(bot.gear.kits.len(), want.len(), "{tier} {role}");
+                for ((arms, _), want) in bot.gear.kits.iter().zip(&want) {
                     assert!(std::ptr::eq(*arms, *want), "{tier} {role}");
                 }
                 // Its first kit's weapon is the lobby profile's weapon in slot 7.

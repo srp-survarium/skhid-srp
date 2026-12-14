@@ -152,16 +152,16 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
             }
         }
         let bot = bots.bots[0].as_mut().expect("bot 0");
-        match (proved, bot.assignment.as_ref()) {
+        match (proved, bot.playing.assignment.as_ref()) {
             // Walking to its first play's goal: proved no way to.
-            (None, Some(a)) if bot.route.is_some() => {
-                if let Go::To { at, .. } = bot.intent.go {
+            (None, Some(a)) if bot.routing.route.is_some() => {
+                if let Go::To { at, .. } = bot.playing.intent.go {
                     // Points 2 m apart: every floor within 40 m is within
                     // `REPLAN_MOVED_M` of one.
                     for i in -20..=20 {
                         for j in -20..=20 {
                             let p = Vec3::new(at.x + 2.0 * i as f32, at.y, at.z + 2.0 * j as f32);
-                            bot.no_ways.mark_no_way(p, clock + NO_WAY_KEEP_MS);
+                            bot.routing.no_ways.mark_no_way(p, clock + NO_WAY_KEEP_MS);
                         }
                     }
                     proved = Some((clock, a.kind, a.target, at));
@@ -236,11 +236,11 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
         }
         let tactics = bots.tactics.as_ref().expect("tactics");
         let bot = bots.bots[0].as_mut().expect("bot 0");
-        match (noted, &bot.intent.go) {
-            (None, &Go::To { at, .. }) if bot.route.is_some() => {
-                let (Some(a), Some((feet, _))) = (bot.assignment.as_ref(), bot.world_feet) else { continue };
+        match (noted, &bot.playing.intent.go) {
+            (None, &Go::To { at, .. }) if bot.routing.route.is_some() => {
+                let (Some(a), Some((feet, _))) = (bot.playing.assignment.as_ref(), bot.playing.world_feet) else { continue };
                 let Some(from) = tactics.world.grid.locate(feet, 1.5) else { continue };
-                bot.no_ways.unreachable.note(at, tactics.regions_reached(from), clock);
+                bot.routing.no_ways.unreachable.note(at, tactics.regions_reached(from), clock);
                 noted = Some((clock, a.kind, a.target, at));
             }
             (Some((_, _, _, goal)), go) if !matches!(*go, Go::To { at, .. } if at.distance_xz(goal) <= REPLAN_MOVED_M) => {

@@ -27,7 +27,7 @@ fn notes_of(times: &[u32], beside_m: Option<f32>) -> Vec<(u32, String)> {
     let goal = world.grid.locate(Vec3::new(24.0, 0.0, 30.0), 3.0).expect("a floor");
     let route = tactics.route_nodes(from, goal, 0, Some(0), false, &RouteFilter::open()).expect("a route");
     if let Some(Some(bot)) = bots.bots.get_mut(0) {
-        bot.route = Some((route, world.grid.position(goal)));
+        bot.routing.route = Some((route, world.grid.position(goal)));
     }
     let mut out = Vec::new();
     for &time in times {

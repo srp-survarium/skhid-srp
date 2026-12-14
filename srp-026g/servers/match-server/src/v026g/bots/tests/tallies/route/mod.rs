@@ -227,7 +227,7 @@ impl RouteTally {
             // corner before it too), or a drop the planner recorded (a drop link under a metre, onto a shelf above the
             // floor the body lands on: Mamayev Kurgan's spawn deck).
             let drops_at = |at: Vec3, top: bool| {
-                bot.and_then(|bot| bot.route.as_ref()).is_some_and(|(route, _)| {
+                bot.and_then(|bot| bot.routing.route.as_ref()).is_some_and(|(route, _)| {
                     route.points().windows(2).any(|w| {
                         w[0].at.y - w[1].at.y >= 1.0
                             && (w[1].at.distance_xz(at) <= 1.0 || top && w[0].at.distance_xz(at) <= 1.0)

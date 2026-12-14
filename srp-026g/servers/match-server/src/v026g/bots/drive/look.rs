@@ -53,14 +53,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the
     // aim key held), a pinned/active frag or smoke throw, or a use takes it at once, and a body not walking anywhere keeps any look.
     let look_urgent = is_look_urgent(using, &over, bot.reflex.target().is_some(), bot.reflex.view_held(), intent.look);
-    let before = bot.view;
+    let before = bot.walking.view;
     let ask = view_schedule::Ask {
         look: aim.is_some(),
         urgent: look_urgent,
         walking: walks,
     };
     let (looked, take) = before.step(ask, time);
-    bot.view = looked;
+    bot.walking.view = looked;
     match (before, looked, take) {
         (_, view_schedule::View::Glance { .. }, view_schedule::Take::Look) if !matches!(before, view_schedule::View::Glance { .. }) => {
             view_schedule::counts::add(view_schedule::counts::BEGUN);

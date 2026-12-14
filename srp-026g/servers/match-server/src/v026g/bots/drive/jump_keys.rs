@@ -16,7 +16,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // `player_bots_stuck.md` §8.9), and no sprint.
     // A sprint jump is run up to at a sprint (`Feel::band_jump_gate`), and a forecast press's sprint walk-in too (`Motor::lined_keys`).
     decision.keys = bot.motor.lined_keys(decision.keys);
-    bot.key_tick.after(super::super::key_sources::Stage::LiningUp, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::LiningUp, decision.keys);
     if decision.keys & key::QUICK[0] != 0 {
         bot.features.stock.medkits_used = bot.features.stock.medkits_used.saturating_add(1);
     }
@@ -40,7 +40,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let by = match riser_gait(bot, me, &mut decision.keys, time, Some(&tactics.world.grid), tuning) {
         Some(RiserStep::Press(line)) if by.is_none() && !bot.motor.route_jump.carrying => {
             // [S6] The riser's press and why it is pressed, not sprinted into, for the log.
-            bot.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
             Some("riser")
         }
         // [fix-move, owner-16 row 2] Neither the sprint nor a press it can make: its top is shut to this body's searches until its
@@ -48,16 +48,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // as a sprint link the client refuses now is ([A386] `Walked::JumpRefused`); the refusal goes to the log.
         Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.route_jump.carrying && bot.control.reacts() => {
             let hold_ms = tuning.think.think_ms.1;
-            let route_goal = bot.route.as_ref().map(|&(_, at)| at);
-            bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
+            let route_goal = bot.routing.route.as_ref().map(|&(_, at)| at);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
             bot.stuck.refused_jump(time, top, hold_ms);
             if let Some(at) = route_goal
                 && goal_is_on_landing(top, at)
             {
-                bot.no_way = Some((at, time + hold_ms));
+                bot.routing.no_way = Some((at, time + hold_ms));
                 #[cfg(test)]
                 {
-                    bot.bench_no_way_why = "riser refused";
+                    bot.bench.bench_no_way_why = "riser refused";
                 }
                 log::debug!(
                     "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
@@ -74,7 +74,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         }
         _ => by,
     };
-    bot.key_tick.after(super::super::key_sources::Stage::Riser, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Riser, decision.keys);
     if lift_face {
         let stage = if walking_aimed {
             motor::lifts::Keys::AimedWalk
@@ -98,6 +98,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         motor::lifts::keys(stage);
     }
     decision.keys = jumping(bot, decision.keys, by, me.feet, time);
-    bot.key_tick.after(super::super::key_sources::Stage::Jump, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Jump, decision.keys);
     ControlFlow::Continue(())
 }

@@ -64,10 +64,10 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     assert_eq!(bots.teams[1].next_commander, now + 9_000);
     // The think (`think::schedule`): when each bot's next think is.
     for place in [0, 1] {
-        assert_eq!(bots.bots[place].as_ref().unwrap().next_think, now + 100, "team 0 bot {place}");
+        assert_eq!(bots.bots[place].as_ref().unwrap().clocks.next_think, now + 100, "team 0 bot {place}");
     }
     for place in [2, 3] {
-        assert_eq!(bots.bots[place].as_ref().unwrap().next_think, now + 700, "team 1 bot {place}");
+        assert_eq!(bots.bots[place].as_ref().unwrap().clocks.next_think, now + 700, "team 1 bot {place}");
     }
     // The drive (`drive_tick`, from `START_AFTER_MS` past the bot's entry on): every bot has its stamina gauge.
     let mut bots = bots;
@@ -681,7 +681,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
             bots.hit_kind(place, time);
         }
     };
-    let fight_hit = |bots: &Bots, place: usize| bots.bots[place].as_ref().unwrap().fight_hit_ms;
+    let fight_hit = |bots: &Bots, place: usize| bots.bots[place].as_ref().unwrap().hits.fight_hit_ms;
     world(&mut bots, 2_000, 0, [0.0, 0.0]);
     // A bullet at 3.1 s: the received damage grew.
     world(&mut bots, 4_000, 3_100, [20.0, 20.0]);

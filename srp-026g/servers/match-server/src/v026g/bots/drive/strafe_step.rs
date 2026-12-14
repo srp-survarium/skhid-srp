@@ -10,8 +10,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // standing, or weaving a walk to or from the target.
     #[cfg(test)]
     {
-        bot.bench_stepped = 0;
-        bot.bench_keys_from = 0;
+        bot.bench.bench_stepped = 0;
+        bot.bench.bench_keys_from = 0;
     }
     // [#2081] On a fallback route by a team trap the body walks tight: no side step, no weave (`traps::walks_tight`).
     let tight = traps::walks_tight(bot, me.feet);
@@ -66,7 +66,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         {
             let clear = matches!(step, Step::Own(_));
             motor::counts::side_step(clear);
-            bot.bench_stepped = match (clear, aiming_still) {
+            bot.bench.bench_stepped = match (clear, aiming_still) {
                 (true, true) => 1,
                 (true, false) => 2,
                 (false, _) => 3,
@@ -91,11 +91,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             decision.keys = keys;
             #[cfg(test)]
             {
-                bot.bench_keys_from = 1;
+                bot.bench.bench_keys_from = 1;
             }
         }
     }
-    bot.key_tick.after(super::super::key_sources::Stage::SideStep, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::SideStep, decision.keys);
     ctx.tight = tight;
     ctx.jump_line = jump_line;
     ControlFlow::Continue(())

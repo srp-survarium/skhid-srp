@@ -18,14 +18,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     guard_keys_at(bot, decision, me, here, tactics, tuning, time, route_prog);
     #[cfg(test)]
     lip_span.end(super::super::bench_cpu::Part::LipGuard);
-    bot.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);
     // [#2081] The own-trap guard, the last say on the move keys: no step ends within contact of a known own trap (or one it noticed)
     // unless it moves away from it (`traps::own_trap_guard`); its replacement keys pass the lip guard's test too.
     let lip_ok = lip_ok_of(me, here, tactics, tuning, decision.turn.0, route_prog);
     if let Some(keys) = traps::guard_own_traps_at(bot, decision.keys, decision.turn.0, me, here, tuning, &tactics.world.grid, lip_ok, time) {
         decision.keys = keys;
     }
-    bot.key_tick.after(super::super::key_sources::Stage::OwnTrap, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::OwnTrap, decision.keys);
     let lift_guarded = decision.keys & LIFT_WANTS == LIFT_WANTS;
     ctx.lift.stepped = lift_stepped;
     ctx.lift.guarded = lift_guarded;

@@ -7,9 +7,9 @@ use super::{Decision, JUMP_WATCH_MS, motor, unstick_replay_at};
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, tactics, tuning, time, ref mut route_prog, here, .. } = *ctx;
     // [body physics] The reckoned body up the route jump watched (the log's word only).
-    bot.jump_reckoned(me.known_at, me.feet, bot.footing == motor::Footing::Ground);
+    bot.jump_reckoned(me.known_at, me.feet, bot.reckoning.footing == motor::Footing::Ground);
     if bot
-        .jump_watch
+        .jumping.jump_watch
         .as_ref()
         .is_some_and(|watch| time >= watch.at + JUMP_WATCH_MS)
     {

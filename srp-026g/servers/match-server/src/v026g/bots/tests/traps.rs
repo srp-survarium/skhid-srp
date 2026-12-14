@@ -375,7 +375,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let feet = view.place(0).unwrap().feet;
     let team = view.place(0).unwrap().team;
     // A metre off its feet, a broken leg or not: not on the sensor, not caught (the old 8 m proxy counted it).
-    bots.bots[0].as_mut().unwrap().hurt.leg_broken = true;
+    bots.bots[0].as_mut().unwrap().hits.hurt.leg_broken = true;
     bots.count_own_traps(5_000, &[(team, feet + Vec3::new(1.0, 0.0, 0.0))]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (1, 0));
     // On its sensor: caught. The other team's trap there is not ours.

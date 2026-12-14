@@ -674,7 +674,7 @@ impl Game {
 pub(crate) fn tell(game: &mut Game, bots: &mut Bots, tick: u32) {
     for (place, body) in game.bodies.iter_mut().enumerate() {
         if let Some(Some(bot)) = bots.bots.get(place) {
-            body.grenades.choose(bot.kit_chosen);
+            body.grenades.choose(bot.gear.kit_chosen);
         }
     }
     if !model_on() {
@@ -682,7 +682,7 @@ pub(crate) fn tell(game: &mut Game, bots: &mut Bots, tick: u32) {
     }
     for (place, body) in game.bodies.iter_mut().enumerate() {
         if let Some(Some(bot)) = bots.bots.get(place) {
-            body.heal.kit_next = bot.kit_chosen;
+            body.heal.kit_next = bot.gear.kit_chosen;
         }
     }
     let Some(seen) = game.seen_at(tick) else {
@@ -1194,15 +1194,15 @@ mod tests {
                         .bots
                         .iter()
                         .map(|b| {
-                            b.as_ref().map(|b| (b.assignment.clone(), b.last_ran.clone(), b.route.is_some()))
+                            b.as_ref().map(|b| (b.playing.assignment.clone(), b.playing.last_ran.clone(), b.routing.route.is_some()))
                         })
                         .collect();
                 }
                 Some(made) => {
                     for m in made {
                         let bot = bots.bots[m.place].as_ref().expect("a bot");
-                        assert!(bot.assignment.as_ref().is_none_or(|a| a.kind != PlayKind::Heal), "a Heal play assigned");
-                        assert!(bot.last_ran.iter().all(|(k, _)| *k != PlayKind::Heal), "a Heal play remembered");
+                        assert!(bot.playing.assignment.as_ref().is_none_or(|a| a.kind != PlayKind::Heal), "a Heal play assigned");
+                        assert!(bot.playing.last_ran.iter().all(|(k, _)| *k != PlayKind::Heal), "a Heal play remembered");
                         if m.input.actions & key::QUICK[0] == 0 {
                             continue;
                         }
@@ -1212,8 +1212,8 @@ mod tests {
                         };
                         // The poll may have been the commander's or the play's own end: only a poll that kept its
                         // assignment is compared, and then nothing else of the bot's play may have moved.
-                        if bot.assignment.as_ref() == assignment.as_ref() {
-                            assert_eq!(&bot.last_ran, last_ran, "last_ran stamped by a heal");
+                        if bot.playing.assignment.as_ref() == assignment.as_ref() {
+                            assert_eq!(&bot.playing.last_ran, last_ran, "last_ran stamped by a heal");
                             // A route the play plans in the same poll is its own (A217: place 4 at 26 s began one as it
                             // pressed); a route the press ends would be the heal's.
                             // A route the play itself ends in that poll (got there, no goal left, off it, replanned)
@@ -1221,7 +1221,7 @@ mod tests {
                             // NoGoal, onto a press tick).
                             use crate::v026g::bots::route_end::RouteEnd;
                             let own_end = matches!(
-                                bot.route_end,
+                                bot.routing.route_end,
                                 Some((
                                     RouteEnd::Arrived
                                         | RouteEnd::NoGoal
@@ -1233,11 +1233,11 @@ mod tests {
                                 ))
                             );
                             assert!(
-                                bot.route.is_some() || !*routed || own_end,
+                                bot.routing.route.is_some() || !*routed || own_end,
                                 "route ended by a heal: tick {}, place {}, how the route ended {:?}",
                                 game.tick,
                                 m.place,
-                                bot.route_end
+                                bot.routing.route_end
                             );
                             unchanged += 1;
                         }

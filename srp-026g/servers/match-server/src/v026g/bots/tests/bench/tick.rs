@@ -57,13 +57,13 @@ pub(super) fn give_late_map(m: &mut MatchBench) {
 fn step(m: &mut MatchBench, _: &mut Tick) {
     let MatchBench { ref bots, ref mut game, ref mut events, .. } = *m;
     for bot in bots.bots.iter().flatten() {
-        game.bodies[bot.place].why_now = bot.bench_why;
+        game.bodies[bot.place].why_now = bot.bench.bench_why;
         // [A277] The bot's kit now: its body's weapon is filled from it, as the client fills the bot's profile
         // (`Game::kits`).
         game.kits[bot.place] = bot.reflex.arms();
         // [counts only] The mirror of the kick the bot made for the tick about to be played (`kick_gap`).
         let next = game.tick + TICK_MS;
-        game.bodies[bot.place].mirror = bot.bench_mirror.iter().find(|m| m.0 == next).map(|m| m.1);
+        game.bodies[bot.place].mirror = bot.bench.bench_mirror.iter().find(|m| m.0 == next).map(|m| m.1);
     }
     game.step();
     events.team_hits(game, bots);
@@ -235,7 +235,7 @@ fn humans(m: &mut MatchBench, t: &mut Tick) {
 pub(super) fn play_of(bots: &Bots, place: Place) -> String {
     bots.bots[place]
         .as_ref()
-        .and_then(|b| b.assignment.as_ref())
+        .and_then(|b| b.playing.assignment.as_ref())
         .map_or("none".to_owned(), |a| format!("{:?}", a.kind))
 }
 
@@ -243,7 +243,7 @@ pub(super) fn play_of(bots: &Bots, place: Place) -> String {
 pub(super) fn attacking(bots: &Bots, place: Place) -> bool {
     bots.bots[place]
         .as_ref()
-        .and_then(|b| b.assignment.as_ref())
+        .and_then(|b| b.playing.assignment.as_ref())
         .is_some_and(|a| super::super::team::attack(a.kind))
 }
 
@@ -251,7 +251,7 @@ pub(super) fn attacking(bots: &Bots, place: Place) -> bool {
 pub(super) fn holder(bots: &Bots, place: Place) -> bool {
     bots.bots[place]
         .as_ref()
-        .and_then(|b| b.assignment.as_ref())
+        .and_then(|b| b.playing.assignment.as_ref())
         .and_then(|a| a.slot)
         .is_some_and(super::super::plays::guard_lead::is_holder_slot)
 }

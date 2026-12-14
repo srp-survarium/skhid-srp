@@ -32,7 +32,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let resolved = resolve_escape_and_traps(
         intent.pace,
         over,
-        &mut bot.press,
+        &mut bot.keying.press,
         &mut intent.crouch,
         aim,
         view_held,

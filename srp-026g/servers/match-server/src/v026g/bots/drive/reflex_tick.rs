@@ -34,7 +34,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // itself uses and Bring holds fire meanwhile. A play that let go of it
     // (`Intent::let_go`) may fire while the view still shows it carried.
     let may_fire = Gates::may_fire(&intent, me.carrying.is_some());
-    bot.reflex.outer_gates(time, !may_fire, bot.jump_hold > 0);
+    bot.reflex.outer_gates(time, !may_fire, bot.jumping.jump_hold > 0);
     // [heal] The consumable is a habit of the reflex, as the reload is: the
     // key goes out at once whatever the play, which is neither taken nor
     // displaced (`plays::heal::wish`, `HealTuning::interrupt`).
@@ -42,7 +42,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bot.features.stock.pools,
         me.health,
         view.world_time,
-        bot.hurt.last_hit_ms,
+        bot.hits.hurt.last_hit_ms,
         me.carrying.is_some(),
         &bot.features.stock.pantry,
         &tuning.heal,
@@ -50,7 +50,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     ));
     #[cfg(test)]
     super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize));
-    bot.reflex.set_client_sway(bot.client_sway);
+    bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
     let over = bot.reflex.tick(
         aiming_me,
@@ -58,7 +58,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         &bot.memory,
         time,
         // No shot while a jump is held (`JUMP_HOLD_MS`).
-        may_fire && bot.jump_hold == 0,
+        may_fire && bot.jumping.jump_hold == 0,
         &tuning.aim,
         bot.skill,
         &mut bot.rng,
@@ -69,7 +69,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let wished_legs = over.legs;
     let over = bot.control.filter(over);
     if let Some(lapse) = bot.reflex.take_lapse() {
-        bot.sight_counts.add(lapse);
+        bot.measured.sight_counts.add(lapse);
     }
     bot.motor.view.turn_time = over.turn_time_s;
     bot.motor.view.skill = bot.skill;

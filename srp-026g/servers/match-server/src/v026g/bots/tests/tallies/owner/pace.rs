@@ -208,7 +208,7 @@ impl Topic for PaceCounts {
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
         if let (Some(bot), Some(body)) = (bot, self.bodies.get_mut(place)) {
             body.cause_before = body.now.cause;
-            body.now = PaceNow { gate: bot.pace.last(), cause: bot.pace.cause(), bar: bot.stamina.value(), pace: bot.pace.pace() };
+            body.now = PaceNow { gate: bot.effort.pace.last(), cause: bot.effort.pace.cause(), bar: bot.effort.stamina.value(), pace: bot.effort.pace.pace() };
             body.known = bot.memory.tracks().iter().map(|t| t.who).collect();
         }
     }

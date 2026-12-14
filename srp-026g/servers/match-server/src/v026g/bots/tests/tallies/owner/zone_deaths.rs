@@ -163,12 +163,12 @@ impl Topic for ZoneDeaths {
         let Some(bot) = bot else {
             return;
         };
-        let landings: Vec<Vec3> = bot.route.as_ref().map_or_else(Vec::new, |(route, _)| {
+        let landings: Vec<Vec3> = bot.routing.route.as_ref().map_or_else(Vec::new, |(route, _)| {
             route.points().windows(2).filter(|w| w[0].at.y - w[1].at.y >= ROUTE_DROP_M).map(|w| w[1].at).collect()
         });
         let guards = &mut self.guards[place];
-        if guards.last().is_none_or(|&(_, state)| state != bot.bench_guard) {
-            guards.push((tick, bot.bench_guard));
+        if guards.last().is_none_or(|&(_, state)| state != bot.bench.bench_guard) {
+            guards.push((tick, bot.bench.bench_guard));
         }
         let history = &mut self.drops[place];
         if history.last().is_none_or(|(_, last)| *last != landings) {

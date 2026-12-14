@@ -15,8 +15,8 @@ impl Bots {
         };
         if new_life {
             bot.stuck.forget_heights();
-            bot.drift.new_life();
-            bot.reckon_error.new_life();
+            bot.measured.drift.new_life();
+            bot.reckoning.reckon_error.new_life();
         }
         // A294: the drift of the reckoning against this world, with its likely cause.
         if let (false, Some(reckoned), Some((gap_ms, meant_m, ticks, body_m))) = (new_life, reckoned, drift_view) {
@@ -25,7 +25,7 @@ impl Bots {
                 reckoned,
                 gap_ms,
                 dropped_m: before.map_or(0.0, |(_, from)| (from.y - feet.y).max(0.0)),
-                in_jump: bot.jump_watch.is_some(),
+                in_jump: bot.jumping.jump_watch.is_some(),
                 body_m,
                 meant_m,
                 moved_m: before.map(|(_, from)| from.distance_xz(feet)),
@@ -33,7 +33,7 @@ impl Bots {
                 crouch: keys & key::CROUCH != 0,
                 sprint: keys & key::SPRINT != 0,
                 speed,
-                play: bot.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
+                play: bot.playing.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
             };
             // [S5] Its error along and across the world's own move, at a ground world (log only).
             if !facts.in_jump
@@ -52,18 +52,18 @@ impl Bots {
                     in_jump: facts.in_jump,
                     dropped_m: facts.dropped_m,
                 };
-                let (kind, prior) = nav_drift::cross_track::classify(bot.drift.prior, &step);
-                bot.drift.prior = Some(prior);
+                let (kind, prior) = nav_drift::cross_track::classify(bot.measured.drift.prior, &step);
+                bot.measured.drift.prior = Some(prior);
                 nav_drift::cross_track::count_by(kind, &step, reckoned, gap_ms, keys & key::FIRE != 0);
             }
             // [fix-lip] The lip guard's margin from the measured error.
-            bot.reckon_error.world(facts.error().0);
+            bot.reckoning.reckon_error.world(facts.error().0);
             if facts.drifts() {
                 let cause = nav_drift::Cause::of(&facts);
-                bot.drift.world(Some((&facts, cause)));
-                bot.nav_log.push(nav_log::Kind::Drift, time, facts.line(cause));
+                bot.measured.drift.world(Some((&facts, cause)));
+                bot.logs.nav_log.push(nav_log::Kind::Drift, time, facts.line(cause));
             } else {
-                bot.drift.world(None);
+                bot.measured.drift.world(None);
             }
         }
         ControlFlow::Continue(())

@@ -17,19 +17,19 @@ impl CommanderPass<'_> {
                 .bots
                 .iter()
                 .flatten()
-                .filter(|b| b.team == team && b.entered.is_some())
+                .filter(|b| b.team == team && b.life.entered.is_some())
                 .filter_map(|b| {
                     let p = view.place(b.place).filter(|p| p.alive)?;
                     let in_fight = b.reflex.target().is_some()
-                        || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
-                    let zone_walk = b.zone_walk.is_some()
-                        || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
-                    let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
+                        || b.hits.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+                    let zone_walk = b.routing.zone_walk.is_some()
+                        || b.playing.running.as_ref().is_some_and(plays::Running::in_zone_take);
+                    let in_breach = b.playing.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                         || breach::role_in(&team_state.knowledge.orders.breaches, b.place).is_some();
-                    let finishing = b.assignment.as_ref().is_some_and(|a| {
+                    let finishing = b.playing.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
-                                && b.running.as_ref().is_some_and(|r| {
-                                    let no_way = b.no_ways.no_ways_with_team(&team_state.features.stuck.no_ways, now);
+                                && b.playing.running.as_ref().is_some_and(|r| {
+                                    let no_way = b.routing.no_ways.no_ways_with_team(&team_state.features.stuck.no_ways, now);
                                     let shut_landings: Vec<super::super::stuck::Shut> = b.stuck.shut_landings(now).collect();
                                     let cx = Ctx {
                                         now,
@@ -118,7 +118,7 @@ impl CommanderPass<'_> {
                 .bots
                 .iter()
                 .flatten()
-                .filter(|b| b.team == team && b.entered.is_some())
+                .filter(|b| b.team == team && b.life.entered.is_some())
                 .count();
             let target_flushed = state
                 .knowledge

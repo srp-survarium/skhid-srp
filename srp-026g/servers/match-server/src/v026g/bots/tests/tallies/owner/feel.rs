@@ -422,7 +422,7 @@ impl Mind {
             *self = Mind::default();
             return;
         };
-        self.aim = bot.assignment.as_ref().map(|a| (a.kind, a.target));
+        self.aim = bot.playing.assignment.as_ref().map(|a| (a.kind, a.target));
         self.tracks.clear();
         self.tracks.extend(bot.memory.tracks().iter().map(|track| (track.who, track.source, track.time)));
         for i in 0..self.tracks.len() {

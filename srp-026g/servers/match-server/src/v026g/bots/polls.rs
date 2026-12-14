@@ -150,8 +150,8 @@ impl Bots {
         let mut sum = SightCounts::default();
         for bot in self.bots.iter().flatten() {
             for band in 0..PING_BANDS {
-                sum.lapses[band] += bot.sight_counts.lapses[band];
-                sum.cuts[band] += bot.sight_counts.cuts[band];
+                sum.lapses[band] += bot.measured.sight_counts.lapses[band];
+                sum.cuts[band] += bot.measured.sight_counts.cuts[band];
             }
         }
         sum

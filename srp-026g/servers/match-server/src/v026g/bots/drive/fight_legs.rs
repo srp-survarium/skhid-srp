@@ -10,11 +10,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, over, using, trap_legs, ref mut intent, .. } = *ctx;
     #[cfg(test)]
     {
-        bot.bench_legs = over.legs.is_some() && !using;
+        bot.bench.bench_legs = over.legs.is_some() && !using;
     }
     #[cfg(any(test, feature = "client-test"))]
     {
-        bot.bench_legs_why = wished_legs.filter(|_| !using).map(|legs| legs.why);
+        bot.bench.bench_legs_why = wished_legs.filter(|_| !using).map(|legs| legs.why);
     }
     // The bench's stand-in camper and a script keep to their spots; [A292 S4a] so does a placer just after its trap's press (the
     // reflex's own legs, a side step or a peek, would walk it onto the trap: they took 11 of 158 traps' placers in a bench).
@@ -22,7 +22,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // [smoke] Standing to throw a smoke keeps the route it was planned for (`smoke.throw_keeps_route`); [halt look] so does a
     // placer halted for its look: it walks on along it after the press.
     // [#24] The fight's stand gives way to the play's walk for the objective (a take's walk and use, a press, the way into their base).
-    let play = bot.assignment.as_ref().map(|a| a.kind);
+    let play = bot.playing.assignment.as_ref().map(|a| a.kind);
     let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, &intent, play));
     let keeps_route = Gates::keeps_route(legs) || trap_legs == traps::TrapLegs::Halt;
     // [sprint link] The legs are the reflex's, not the play's (`sprint_link_pace`).

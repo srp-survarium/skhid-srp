@@ -26,7 +26,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let resting = over.legs.is_none()
             && over.look_at.is_none()
             && *cached_arrival == Arrival::Rests;
-        if let Some(to) = bot.rest.tick(time, resting, me.speed(), me.feet, &tactics.world.grid, true)
+        if let Some(to) = bot.walking.rest.tick(time, resting, me.speed(), me.feet, &tactics.world.grid, true)
             && reacts
         {
             intent.go = Go::To { at: to, within_m: super::super::rest::STEP_ARRIVE_M };
@@ -35,7 +35,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     }
     #[cfg(test)]
     {
-        bot.bench_go = Some(intent.go);
+        bot.bench.bench_go = Some(intent.go);
     }
     if intent.go != *cached_go {
         *cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
@@ -43,11 +43,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let arrival = *cached_arrival;
     if let Arrival::UpTo { at, rise } = arrival {
         let line = super::super::nav_log::arrival_up_line(at, rise, me.feet);
-        bot.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("arrival up", at.x.to_bits(), at.y.to_bits(), at.z.to_bits())), time, line);
+        bot.logs.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("arrival up", at.x.to_bits(), at.y.to_bits(), at.z.to_bits())), time, line);
     }
     if let Arrival::DownTo { at, drop } = arrival {
         let line = super::super::nav_log::arrival_down_line(at, drop, me.feet);
-        bot.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("arrival down", at.x.to_bits(), at.y.to_bits(), at.z.to_bits())), time, line);
+        bot.logs.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("arrival down", at.x.to_bits(), at.y.to_bits(), at.z.to_bits())), time, line);
     }
     let goal = arrival.goal();
     // [K1] In a held shooter's lane on its way somewhere, a bot that was to
@@ -59,8 +59,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         && over.legs.is_none()
         && intent.pace == Pace::Walk
         && !intent.crouch
-        && !bot.sprint_threat.is_empty()
-        && bot.sprint_threat.exposed_at(&tactics.world.grid, me.feet)
+        && !bot.dangers.sprint_threat.is_empty()
+        && bot.dangers.sprint_threat.exposed_at(&tactics.world.grid, me.feet)
     {
         intent.pace = Pace::Run;
     }

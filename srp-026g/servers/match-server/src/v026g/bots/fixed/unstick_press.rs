@@ -114,7 +114,7 @@ impl Bots {
             }
             Recovery::GiveUp => {
                 if let Some(tactics) = self.tactics.as_ref()
-                    && let Some((from, next)) = bot.route.as_ref().and_then(|(route, _)| {
+                    && let Some((from, next)) = bot.routing.route.as_ref().and_then(|(route, _)| {
                         let points = route.points();
                         let k = route.segment();
                         Some((*points.get(k)?, *points.get(k + 1)?))
@@ -127,7 +127,7 @@ impl Bots {
                         next,
                         by_keys,
                         beside,
-                        bot.hurt.last_hit_ms,
+                        bot.hits.hurt.last_hit_ms,
                         self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
                     )
                 {
@@ -150,7 +150,7 @@ impl Bots {
                 let hold = ticks(&mut bot.rng, (0.8, 1.3));
                 bot.arm_step(keys, hop_turn, hold, start, kind);
                 bot.end_play(time, "stuck there again", &mut ctx.notes);
-                bot.pause_until = time + 3_000;
+                bot.clocks.pause_until = time + 3_000;
             }
         }
         Some(())

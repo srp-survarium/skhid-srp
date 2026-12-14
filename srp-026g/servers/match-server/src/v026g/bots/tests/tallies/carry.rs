@@ -212,7 +212,7 @@ impl CarryTally {
         for (place, (now, was)) in game.stats.iter().zip(before).enumerate() {
             let play = bots.bots[place]
                 .as_ref()
-                .and_then(|b| b.assignment.as_ref())
+                .and_then(|b| b.playing.assignment.as_ref())
                 .map(|a| a.kind);
             // [A192] A kill, by the play the killer ran (the Crossfire gates).
             if now.0 > was.0 {

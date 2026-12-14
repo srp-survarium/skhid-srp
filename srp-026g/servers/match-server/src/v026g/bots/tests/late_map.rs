@@ -34,7 +34,7 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
         .map(|place| {
             let bot = bots.bots[place].as_ref().expect("a bot");
             assert_eq!(bot.side, None, "place {place}: no map, no side");
-            bot.first_feet.expect("spawned")
+            bot.life.first_feet.expect("spawned")
         })
         .collect();
     let summary = bots.map_ready(world.clone());

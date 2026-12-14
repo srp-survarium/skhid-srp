@@ -203,7 +203,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
             if let Some(places) = std::env::var("SRP_DRY_NOTES").ok().map(|v| v.split(',').filter_map(|p| p.parse::<usize>().ok()).collect::<Vec<_>>()) {
                 for p in places {
                     if let Some(bot) = bots.bots[p].as_ref() {
-                        report.roll.push(format!("      bot {p}: intent {:?} pace {:?} no_way {:?}", bot.intent.go, bot.intent.pace, bot.no_way));
+                        report.roll.push(format!("      bot {p}: intent {:?} pace {:?} no_way {:?}", bot.playing.intent.go, bot.playing.intent.pace, bot.routing.no_way));
                     }
                 }
             }

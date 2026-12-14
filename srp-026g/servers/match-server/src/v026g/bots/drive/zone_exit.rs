@@ -38,10 +38,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         }
         // Clear any trap/react press or look injected earlier when standing in a zone about to turn on.
         if let Some(trap) = trap {
-            bot.press &= !trap.key;
+            bot.keying.press &= !trap.key;
         }
         if let Some(react) = react {
-            bot.press &= !react.keys;
+            bot.keying.press &= !react.keys;
         }
         #[cfg(test)]
         super::super::hazards::damage_zone_fixes::asked_by(bot.team, || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut));
@@ -50,15 +50,15 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let goal = goal.or(zone_out);
     #[cfg(test)]
     {
-        bot.bench_why = 0;
+        bot.bench.bench_why = 0;
         for (on, bit) in [
-            (bot.bench_legs, why::LEGS),
+            (bot.bench.bench_legs, why::LEGS),
             (zone_out.is_some(), why::ZONE_OUT),
             (intent.zone_ok, why::ZONE_OK),
             (intent.straight, why::STRAIGHT),
         ] {
             if on {
-                bot.bench_why |= bit;
+                bot.bench.bench_why |= bit;
             }
         }
     }

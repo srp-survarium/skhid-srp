@@ -253,10 +253,10 @@ pub(super) fn note(
     end: super::path::SearchEnd,
     time: u32,
 ) {
-    bot.no_ways.unreachable.note(goal, tactics.regions_reached(from), time);
+    bot.routing.no_ways.unreachable.note(goal, tactics.regions_reached(from), time);
     let line = noted_line(goal, tactics.regions().of(from), end, time);
     // [S3] No `nav: ` on this line: the decision digest hashes it.
-    bot.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);
+    bot.logs.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);
 }
 
 /// After the drive's tick: a goal it found no way to this tick (`Bot::no_way` made now) whose proof was exhaustive is noted from
@@ -269,7 +269,7 @@ pub(super) fn after_drive(
     end: Option<super::path::SearchEnd>,
     time: u32,
 ) {
-    let Some((goal, until)) = bot.no_way else {
+    let Some((goal, until)) = bot.routing.no_way else {
         return;
     };
     let Some(end) = end.filter(|end| end.exhaustive()) else {

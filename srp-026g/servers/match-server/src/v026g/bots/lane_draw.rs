@@ -966,7 +966,7 @@ pub(super) fn draw(
     }
     // Metres of a way's links into the regions the team's held shooters see (none known: 0).
     let exposed = |way: &RegionWay| {
-        if !bot.threat.is_empty() { way.into_covered(|r| bot.threat.region(r)) } else { 0.0 }
+        if !bot.dangers.threat.is_empty() { way.into_covered(|r| bot.dangers.threat.region(r)) } else { 0.0 }
     };
     let leaps1 = first.leaps(tactics);
     let second = second.and_then(|(way, c2, shut)| {
@@ -978,7 +978,7 @@ pub(super) fn draw(
             Ok((way, c2, shut))
         }
     });
-    let play = bot.assignment.as_ref().map(|a| a.kind);
+    let play = bot.playing.assignment.as_ref().map(|a| a.kind);
     let (verdict, lane, lanes_walked) = match second {
         Err(why) => (Verdict::One(why), None, Arc::new([points1, Vec::new()])),
         Ok((way, c2, shut)) => {
@@ -986,7 +986,7 @@ pub(super) fn draw(
             let stretches = [own_stretch(&points1, &points2, away), own_stretch(&points2, &points1, away)];
             let bodies: Vec<Place> = view.team(me.team).map(|p| p.place).collect();
             let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
-            let (number, covered) = (number(bot.life_key, walk.goal), cover(mates));
+            let (number, covered) = (number(bot.life.life_key, walk.goal), cover(mates));
             let split_boost = !keeps_with_group(play);
             let (odds, second) = match covered {
                 Some(second) => (if second { 1.0 } else { 0.0 }, second),
@@ -999,7 +999,7 @@ pub(super) fn draw(
             (verdict, second.then_some((way, shut)), Arc::new([points1, points2]))
         }
     };
-    bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, format!("{}{}", line(play, walk.goal, c1, &verdict), plateau_note(plateaus)));
+    bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, format!("{}{}", line(play, walk.goal, c1, &verdict), plateau_note(plateaus)));
     let cap = Cap { metres: band * c1, leaps: leaps1 };
     match lane {
         Some((way, shut)) => {
@@ -1067,7 +1067,7 @@ fn flank(
             let gap_s = (c1 - ahead.to_end_m).abs() / pincer::SPEED_MPS;
             if gap_s * 1000.0 > cap_ms as f32 {
                 let why = format!("arrivals {gap_s:.1} s apart: {c1:.1} m against b{mate}'s {:.1} m", ahead.to_end_m);
-                bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
+                bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
                 return None;
             }
             bot.features.lane.drawn(walk.goal, None);
@@ -1081,7 +1081,7 @@ fn flank(
                 since: walk.time,
             });
             let line = pincer::lines::paired(kind, mate, walk.goal, (c1, leaps1), (c1, leaps1), ahead.to_end_m, gap_s);
-            bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
+            bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
             return Some(None);
         }
     }
@@ -1096,13 +1096,13 @@ fn flank(
     let Some((way, cf, leaps)) = way else {
         bot.features.lane.pincer_refused(walk.goal);
         let why = format!("no flank lane within the caps: {:.1} m, {leaps1} leaps", band * c1);
-        bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
+        bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
         return None;
     };
     let gap_s = (cf - ahead.to_end_m).abs() / pincer::SPEED_MPS;
     if gap_s * 1000.0 > cap_ms as f32 {
         let why = format!("arrivals {gap_s:.1} s apart: {cf:.1} m against b{mate}'s {:.1} m", ahead.to_end_m);
-        bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
+        bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
         return None;
     }
     let cap = Cap { metres: band * c1, leaps: leaps1 };
@@ -1112,7 +1112,7 @@ fn flank(
     lanes.pair(mate, bot.place);
     bot.features.lane.start_pincer(Pincer { mate, goal: walk.goal, phase: Phase::ToStage { found: None }, flank: true, since: walk.time });
     let line = pincer::lines::paired(kind, mate, walk.goal, (cf, leaps), (c1, leaps1), ahead.to_end_m, gap_s);
-    bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
+    bot.logs.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
     Some(Some(room))
 }
 

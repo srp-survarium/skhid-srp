@@ -20,7 +20,7 @@ impl TickCtx<'_> {
         let scripted: Option<Decision> = None;
         #[cfg(test)]
         {
-            bot.bench_go = None;
+            bot.bench.bench_go = None;
         }
         let tactics = self.tactics.as_ref();
         match (scripted, estimate, me, tactics) {
@@ -41,10 +41,10 @@ impl TickCtx<'_> {
                 {
                     #[cfg(test)]
                     path::take_last_no_route();
-                    bot.reckoned_creep = at.creep;
-                    bot.reckoned_kept = at.kept;
-                    bot.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));
-                    bot.held_run = self.tracker.body(bot.place).map(|body| body.held_run()).unwrap_or_default();
+                    bot.reckoning.reckoned_creep = at.creep;
+                    bot.reckoning.reckoned_kept = at.kept;
+                    bot.reckoning.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));
+                    bot.reckoning.held_run = self.tracker.body(bot.place).map(|body| body.held_run()).unwrap_or_default();
                     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
                     #[cfg(test)]
                     let drive_span = super::super::bench_cpu::Span::begin();
@@ -68,7 +68,7 @@ impl TickCtx<'_> {
                     #[cfg(test)]
                     drive_span.end(super::super::bench_cpu::Part::Drive);
                     #[cfg(test)]
-                    if let Some(life) = bot.bench_life.as_mut() {
+                    if let Some(life) = bot.bench.bench_life.as_mut() {
                         life.drove(time, path::take_last_no_route());
                     }
                     decision

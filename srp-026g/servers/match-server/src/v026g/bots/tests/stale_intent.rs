@@ -42,12 +42,12 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
         // Every 5 s its play is ended and the commander is due: it gives another (a lone bot keeps its play for long).
         if clock % 5_000 == 0
             && let Some(bot) = bots.bots[0].as_mut()
-            && bot.assignment.is_some()
+            && bot.playing.assignment.is_some()
         {
             bot.end_play(clock, "the test asks for another play", &mut Vec::new());
             bots.teams[0].next_commander = clock;
         }
-        let before = bots.bots[0].as_ref().map(|bot| (bot.plays_given, bot.next_think));
+        let before = bots.bots[0].as_ref().map(|bot| (bot.playing.plays_given, bot.clocks.next_think));
         let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
         for made in made {
             let r = made.input.rotation;
@@ -58,7 +58,7 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
         let bot = bots.bots[0].as_ref().expect("bot 0");
         let alive = bots.tracker.body(0).and_then(|body| body.fix()).is_some_and(|fix| fix.alive);
         if let Some((plays_before, next_think_before)) = before
-            && bot.plays_given != plays_before
+            && bot.playing.plays_given != plays_before
         {
             given += 1;
             // Its think was not due by its own draw: the play's own made it.
@@ -70,8 +70,8 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
             assert!(
                 bot.intent_is_current(),
                 "at {clock} ms the intent {:?} is for a play before its {:?}",
-                bot.intent.go,
-                bot.assignment.as_ref().map(|a| a.kind)
+                bot.playing.intent.go,
+                bot.playing.assignment.as_ref().map(|a| a.kind)
             );
         }
     }

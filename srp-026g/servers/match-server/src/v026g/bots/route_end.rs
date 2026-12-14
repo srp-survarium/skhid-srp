@@ -104,13 +104,13 @@ impl Bot {
     /// Drops its route, if it has one, because of `why`.
     pub(super) fn end_route(&mut self, why: RouteEnd, now: u32) {
         if why != RouteEnd::Off {
-            self.off_spin.clear();
+            self.routing.off_spin.clear();
         }
         // [pull unknown] A cut route's plan is no longer due once the route ends.
-        self.leg_cut = None;
+        self.routing.leg_cut = None;
         // [lane draw] The walk's lane ends with the walk (`lane_draw::ends_walk`), with a route or before one was found.
         self.features.lane.route_ended(why);
-        if self.route.take().is_some() {
+        if self.routing.route.take().is_some() {
             self.motor.link_route_ended(why as usize);
             self.route_ended(why, now);
         }
@@ -120,52 +120,52 @@ impl Bot {
     /// [`RouteEnd::Replanned`]).
     pub(super) fn set_route(&mut self, route: Option<(Route, Vec3)>, now: u32) {
         // [pull unknown] The plan a cut route was waiting for came (or none did): no longer due.
-        self.leg_cut = None;
+        self.routing.leg_cut = None;
         #[cfg(test)]
         if route.is_some() && super::intent_counts::stale() {
             super::intent_counts::count(super::intent_counts::ROUTES);
         }
-        if self.route.is_some() {
-            self.off_spin.clear();
+        if self.routing.route.is_some() {
+            self.routing.off_spin.clear();
             self.motor.link_route_ended(RouteEnd::Replanned as usize);
             self.route_ended(RouteEnd::Replanned, now);
         }
         // The bench's: a new route is no search's way so far (the drive marks one that is).
         #[cfg(test)]
         {
-            self.bench_on_partial = false;
+            self.bench.bench_on_partial = false;
         }
         if route.is_some() {
-            self.route_set_ms = now;
+            self.routing.route_set_ms = now;
         }
         #[cfg(any(test, feature = "jump-test"))]
         if route.is_some() {
-            self.route_born = now;
+            self.routing.route_born = now;
         }
         #[cfg(test)]
         if route.is_some()
-            && let Some(life) = self.bench_life.as_mut()
+            && let Some(life) = self.bench.bench_life.as_mut()
         {
             life.route.get_or_insert(now);
         }
         // [A395a] A route planned on a walk out of a zone's floors is its search's way out (`Tactics::route_shut_ahead`).
         if route.is_some()
-            && let Some(walk) = self.zone_walk.as_mut()
+            && let Some(walk) = self.routing.zone_walk.as_mut()
         {
             walk.route = super::tactics::WalkRoute::Planned;
         }
-        self.route = route;
+        self.routing.route = route;
         // [bot traps] A route the own-trap check took at the guard's contact is held there, as the fallback search's
         // (`traps::own_trap_route_within`).
-        if self.features.traps.taken_at_contact.take().is_some() && self.route.is_some() {
+        if self.features.traps.taken_at_contact.take().is_some() && self.routing.route.is_some() {
             super::traps::mark_fallback(self, now);
         }
     }
 
     #[cfg(any(test, feature = "jump-test"))]
     pub(super) fn route_ended(&mut self, why: RouteEnd, now: u32) {
-        let age = now.saturating_sub(self.route_born);
-        self.route_end = Some((why, age));
+        let age = now.saturating_sub(self.routing.route_born);
+        self.routing.route_end = Some((why, age));
         #[cfg(test)]
         counts::ended(why, age);
     }
@@ -176,7 +176,7 @@ impl Bot {
     /// How its last route ended, and its age in ms then.
     #[cfg(any(test, feature = "jump-test"))]
     pub fn last_route_end(&self) -> Option<(RouteEnd, u32)> {
-        self.route_end
+        self.routing.route_end
     }
 }
 

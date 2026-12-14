@@ -16,7 +16,7 @@ impl TickCtx<'_> {
             bot.place,
             bot.reflex.reload_note().map(|reload| (reload.at, reload.until)),
             bot.reflex.held_gun().aim_ms,
-            bot.stamina.low(),
+            bot.effort.stamina.low(),
         );
         #[cfg(test)]
         let input_span = super::super::bench_cpu::Span::begin();
@@ -33,7 +33,7 @@ impl TickCtx<'_> {
         input_span.end(super::super::bench_cpu::Part::Input);
         #[cfg(test)]
         if keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0
-            && let Some(life) = bot.bench_life.take()
+            && let Some(life) = bot.bench.bench_life.take()
         {
             super::super::life_start::moved(life, time);
         }

@@ -17,8 +17,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let reach = carrier_strike::reach_m(carrier_strike::melee_distance_m(), tactics.world.grid.body().radius);
         let keep = carrier_strike::keep_off(me.feet, carriers, reach);
         if let Some((_, to)) = keep {
-            bot.carrier_keep.ticks += 1;
-            bot.carrier_keep.began += u32::from(!bot.carrier_keeping);
+            bot.measured.carrier_keep.ticks += 1;
+            bot.measured.carrier_keep.began += u32::from(!bot.walking.carrier_keeping);
             if tactics.fine_goal(to, time, bot.side) {
                 if bot.reflex.cancel_unpressed_throw("carrier_strike") {
                     *aim = None;
@@ -35,12 +35,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 intent.objective = false;
                 intent.straight = false;
             } else {
-                bot.carrier_keep.no_way += 1;
+                bot.measured.carrier_keep.no_way += 1;
             }
         }
-        bot.carrier_keeping = keep.is_some();
+        bot.walking.carrier_keeping = keep.is_some();
     } else {
-        bot.carrier_keeping = false;
+        bot.walking.carrier_keeping = false;
     }
     ControlFlow::Continue(())
 }

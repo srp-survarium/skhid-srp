@@ -25,7 +25,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if crossing
         && !replan
         && time >= bot.stuck.zone_checked + stuck::ZONE_CHECK_MS
-        && let Some((route, _)) = bot.route.as_mut()
+        && let Some((route, _)) = bot.routing.route.as_mut()
     {
         let (walked, _) = route_prog.of(route, me.feet);
         let mut body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
@@ -36,7 +36,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // The log's line: the rest's price against the body (decision-neutral).
             let rest = crossing::hurt_for(tactics, route, walked, route.length(), &body);
             let line = crossing::priced_line("crossing given up", "its rest leaves too little", rest, &body, route.length() - walked);
-            bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
             crossing::count(crossing::Count::Aborted);
             bot.features.crossing.goal = None;
             bot.end_route(RouteEnd::CrossingAborted, time);
@@ -47,17 +47,17 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let replan = replan || aborted;
     let shut = !replan && time >= bot.stuck.zone_checked + stuck::ZONE_CHECK_MS && {
         bot.stuck.zone_checked = time;
-        bot.route.as_mut().is_some_and(|(route, _)| {
-            tactics.route_shut_ahead(route, me.feet, time, crossing, bot.zone_walk.map(|walk| walk.route))
+        bot.routing.route.as_mut().is_some_and(|(route, _)| {
+            tactics.route_shut_ahead(route, me.feet, time, crossing, bot.routing.zone_walk.map(|walk| walk.route))
         })
     };
     if shut {
         // [A395a] The log's line for a walk out whose held route went on across the zone (`route_shut_ahead`).
-        if bot.zone_walk.is_some_and(|walk| walk.route == super::super::tactics::WalkRoute::Held)
+        if bot.routing.zone_walk.is_some_and(|walk| walk.route == super::super::tactics::WalkRoute::Held)
             && let Some(exit) = tactics.zone_exit(me.feet, time)
         {
             let line = super::super::nav_log::walk_route_shut_line(me.feet, exit.reach());
-            bot.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
         }
         bot.end_route(RouteEnd::ZoneShut, time);
     }
@@ -70,16 +70,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // below), so a replan starved by the poll's budget is asked again
     // the next tick; a way found clear is not looked at again until
     // the cover changes.
-    let changed = |was: &Option<Arc<threat::Covered>>| was.as_ref().is_none_or(|was| !Arc::ptr_eq(was, &bot.threat));
+    let changed = |was: &Option<Arc<threat::Covered>>| was.as_ref().is_none_or(|was| !Arc::ptr_eq(was, &bot.dangers.threat));
     // The bench's judgment of an A3 replan: its next route against the
     // way ahead it replaced (a new way or the same, less exposed, out
     // of the lanes), once the new route is in place.
     #[cfg(test)]
     if let Some(asked) = bot.features.threat.asked {
         let grid = &tactics.world.grid;
-        let (covered, heights) = (&bot.threat, bot.motor.heights());
-        if bot.route_born != asked.born
-            && let Some((route, _)) = bot.route.as_mut()
+        let (covered, heights) = (&bot.dangers.threat, bot.motor.heights());
+        if bot.routing.route_born != asked.born
+            && let Some((route, _)) = bot.routing.route.as_mut()
         {
             let (walked, _) = route_prog.of(route, me.feet);
             let now_m = threat::exposure_from(route, walked, heights, |p| covered.exposed_at(grid, p), &[me.feet, at]).metres;
@@ -97,13 +97,13 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let cue_due = std::mem::take(&mut bot.features.threat.cue_due) && tuning.threat.replan_on_cue;
     let threat_ahead = !replan
         && cue_due
-        && !bot.threat.is_empty()
+        && !bot.dangers.threat.is_empty()
         && changed(&bot.features.threat.planned_with)
         && changed(&bot.features.threat.clear_with)
         && {
             let grid = &tactics.world.grid;
-            let (covered, heights) = (&bot.threat, bot.motor.heights());
-            let exposed = bot.route.as_mut().is_some_and(|(route, _)| {
+            let (covered, heights) = (&bot.dangers.threat, bot.motor.heights());
+            let exposed = bot.routing.route.as_mut().is_some_and(|(route, _)| {
                 let (walked, _) = route_prog.of(route, me.feet);
                 let m = threat::exposure_from(route, walked, heights, |p| covered.exposed_at(grid, p), &[me.feet, at]).metres;
                 #[cfg(test)]
@@ -114,19 +114,19 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             });
             if !exposed {
                 threat::count(threat::Count::ReplanClear);
-                bot.features.threat.clear_with = Some(bot.threat.clone());
+                bot.features.threat.clear_with = Some(bot.dangers.threat.clone());
             }
             exposed
         };
     #[cfg(test)]
     if replan || threat_ahead {
-        bot.bench_replan = if threat_ahead {
+        bot.bench.bench_replan = if threat_ahead {
             "threat_ahead"
         } else if shut {
             "zone_shut"
         } else if aborted {
             "crossing_aborted"
-        } else if bot.route.is_none() {
+        } else if bot.routing.route.is_none() {
             "no_route"
         } else {
             "goal_moved"
@@ -141,26 +141,26 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // controller's "left the ground" alone: in the spot suite on d0a561773, 215 of N1's 312 holds had the stand-in body
     // on the ground (no flight, the feet's height unchanged), 69.7 of the 94.8 s held, and the bench counted every held
     // tick of a bot with no route as stood. A search due with only the kept controller airborne goes ahead, with a line.
-    let flying = bot.footing == motor::Footing::Air;
+    let flying = bot.reckoning.footing == motor::Footing::Air;
     if !flying {
-        bot.in_flight_since = None;
+        bot.routing.in_flight_since = None;
     }
     let in_flight = replan
         && flying
-        && match bot.in_flight_since {
+        && match bot.routing.in_flight_since {
             Some(since) => time.wrapping_sub(since) < IN_FLIGHT_HOLD_MS,
             None => {
-                bot.in_flight_since = Some(time);
+                bot.routing.in_flight_since = Some(time);
                 #[cfg(test)]
                 in_flight_counts::hold();
-                bot.nav_log.push(super::super::nav_log::Kind::Fall, time, super::super::nav_log::in_flight_line(me.feet, at, IN_FLIGHT_HOLD_MS));
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Fall, time, super::super::nav_log::in_flight_line(me.feet, at, IN_FLIGHT_HOLD_MS));
                 true
             }
         };
-    if replan && !flying && bot.reckoned_kept.as_ref().is_some_and(body::KeptBody::airborne) {
+    if replan && !flying && bot.reckoning.reckoned_kept.as_ref().is_some_and(body::KeptBody::airborne) {
         #[cfg(test)]
         in_flight_counts::kept_only();
-        bot.nav_log.push_once(
+        bot.logs.nav_log.push_once(
             super::super::nav_log::Kind::InAir,
             u64::from(time / IN_FLIGHT_HOLD_MS),
             time,
@@ -168,7 +168,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         );
     }
     // A goal with no way lately: not searched again every tick.
-    let no_way = bot.no_way.is_some_and(|(goal, until)| {
+    let no_way = bot.routing.no_way.is_some_and(|(goal, until)| {
         time < until
             && goal.distance_xz(at) <= REPLAN_MOVED_M
             && (goal.y - at.y).abs() <= super::super::plays::goals::NO_WAY_UP_M

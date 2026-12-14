@@ -18,12 +18,12 @@ impl Bots {
         // [fix-lip] A standing body this world kept at its height over no floor of its column (`body::StillKept`): once a spot.
         if let Some(kept) = self.tracker.body(place).and_then(|body| body.still_kept()) {
             let spot = (kept.feet.x.round() as i32, kept.feet.y.round() as i32, kept.feet.z.round() as i32);
-            bot.nav_log.push_once(nav_log::Kind::Drift, nav_log::key(("still kept", spot)), time, nav_log::still_kept_line(kept));
+            bot.logs.nav_log.push_once(nav_log::Kind::Drift, nav_log::key(("still kept", spot)), time, nav_log::still_kept_line(kept));
         }
         // [fix-lip] Down the route jump watched, judged from this world on the landing's floors ([`motor::on_landing_floor`]): the
         // log's word only.
         if let Some(world) = world.as_deref()
-            && let Some(watch) = bot.jump_watch.as_mut()
+            && let Some(watch) = bot.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && watch.landed.is_none()
             && time > watch.at
@@ -35,7 +35,7 @@ impl Bots {
         // [A387] Up the route jump watched, judged from this world on the top's floors ([`motor::on_top`]): the log's word,
         // and the link's tries start again (the motor's tries per link for the match).
         if let Some(world) = world.as_deref()
-            && let Some(watch) = bot.jump_watch.as_mut()
+            && let Some(watch) = bot.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
             && motor::on_top(&world.grid, feet, route.take_off, route.landing, (time - watch.at) as f32 / 1_000.0)

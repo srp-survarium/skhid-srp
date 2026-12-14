@@ -75,7 +75,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, ..Intent::stay() };
+            bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, ..Intent::stay() };
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, &mut made);
@@ -85,7 +85,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
                 "blind {blind_stop_ms:?} t {clock}: ({:.1}, {:.1}) route {} estimate {:?} made {}",
                 b.feet.x,
                 b.feet.z,
-                bots.bots[0].as_ref().is_some_and(|bot| bot.route.is_some()),
+                bots.bots[0].as_ref().is_some_and(|bot| bot.routing.route.is_some()),
                 bots.tracker.body(0).and_then(|t| t.estimate()).map(|e| (e.feet.x, e.feet.z)),
                 made.len()
             );

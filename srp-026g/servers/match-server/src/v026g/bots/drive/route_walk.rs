@@ -18,7 +18,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let Some(RoutePlan { at, no_route, .. }) = plan else {
         return ControlFlow::Continue(());
     };
-    let decision = match bot.route.as_mut() {
+    let decision = match bot.routing.route.as_mut() {
         Some((route, route_at)) => {
             // `route_at` is the goal's `at`, copied unchanged where
             // the route was planned, so the two compare exactly (a
@@ -35,9 +35,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // capsule's marking (A395a) the walk out of a zone starts only on the floors the client's zone lists a
             // standing body on; on the margin's band the body leaves the band, its lines over no hurt floor.
             let leaving = tactics.zone_exit(me.feet, time);
-            match (bot.zone_walk, leaving) {
+            match (bot.routing.zone_walk, leaving) {
                 (None, Some(exit)) => {
-                    bot.zone_walk = Some(super::super::ZoneWalk { since: time, route: super::super::tactics::WalkRoute::Held, hurt_ticks: 0 });
+                    bot.routing.zone_walk = Some(super::super::ZoneWalk { since: time, route: super::super::tactics::WalkRoute::Held, hurt_ticks: 0 });
                     let next = route.points().get(route.segment() + 1).map(|w| w.at);
                     let reach = exit.reach();
                     match exit {
@@ -50,21 +50,21 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                                 // (half a cell off its centre): the walk out is the feet's.
                                 if feet && tactics.hazards.band_exit(node, time) {
                                     let line = super::super::nav_log::feet_touch_line(me.feet);
-                                    bot.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
+                                    bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
                                 }
                                 feet
                             });
                             let line = super::super::nav_log::walkout_line(me.feet, hit, *route_at, next, reach);
-                            bot.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
-                            bot.zone_note = Some(format!(
+                            bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
+                            bot.routing.zone_note = Some(format!(
                                 "walks out over the floors of a zone from {:?}: lines tested over them up to {reach:.1} m",
                                 me.feet.to_array()
                             ));
                         }
                         super::super::tactics::ZoneExit::Band { .. } => {
                             let line = super::super::nav_log::band_exit_line(me.feet, *route_at, next, reach);
-                            bot.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
-                            bot.zone_note = Some(format!(
+                            bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
+                            bot.routing.zone_note = Some(format!(
                                 "leaves the band of a zone from {:?}: lines tested over its floors up to {reach:.1} m",
                                 me.feet.to_array()
                             ));
@@ -72,8 +72,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     }
                 }
                 (Some(super::super::ZoneWalk { since, hurt_ticks, .. }), None) => {
-                    bot.zone_walk = None;
-                    bot.zone_note = Some(format!(
+                    bot.routing.zone_walk = None;
+                    bot.routing.zone_note = Some(format!(
                         "is off the zone floors at {:?} after {} ms, {hurt_ticks} ticks on floors a zone hurts",
                         me.feet.to_array(),
                         time.wrapping_sub(since)
@@ -82,7 +82,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 _ => {}
             }
             // [A395a] The walk's ticks on floors a zone on hurts (the client's contact test); the first one logged.
-            if let Some(walk) = bot.zone_walk.as_mut()
+            if let Some(walk) = bot.routing.zone_walk.as_mut()
                 && here.is_some_and(|node| {
                     tactics.hazards.hits_feet(&tactics.world.grid, node, me.feet, time)
                 })
@@ -90,7 +90,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 walk.hurt_ticks += 1;
                 if walk.hurt_ticks == 1 {
                     let line = super::super::nav_log::walk_hurt_line(me.feet, time.wrapping_sub(walk.since), walk.route);
-                    bot.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
+                    bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOut, time, line);
                 }
             }
             let clear = |p: Vec3| match leaving {
@@ -127,7 +127,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             }
             #[cfg(test)]
             {
-                bot.bench_walk = if aim.is_some() { 2 } else { 1 };
+                bot.bench.bench_walk = if aim.is_some() { 2 } else { 1 };
             }
             let walks_the_route = aim.is_none();
             // [press forecast] The body model the motor asks when to press a route jump (`motor::PressFlyer`).
@@ -138,9 +138,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 .as_ref()
                 .is_some_and(super::super::escape::Escape::last_resort);
             let mut flyer = PressFlyer {
-                body: bot.reckoned.map(|(at, _)| at),
+                body: bot.reckoning.reckoned.map(|(at, _)| at),
                 world: bot
-                    .reckoned
+                    .reckoning.reckoned
                     .filter(|_| !pocket_last_resort && tactics.world.grid.has_client_walker())
                     .map(|(_, level)| body::PressWorld {
                         kin: &tuning.kin,
@@ -158,43 +158,43 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             };
             #[cfg(test)]
             {
-                bot.bench_lane = bot.motor.steering.lane_use;
+                bot.bench.bench_lane = bot.motor.steering.lane_use;
             }
             // [T1] A try its line-up hold spent (one line a try).
             if let Some(line) = bot.motor.take_line_hold_line() {
-                bot.nav_log.push(super::super::nav_log::Kind::Press, time, line);
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Press, time, line);
             }
             // [item 10] A held sprint's walk that ended: where the held steps left the body (decision-neutral).
             if let Some(line) = bot.motor.take_held_line() {
-                bot.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
             }
             // [fix-lip] A hop kept off the route's drop.
             if let Some(line) = bot.motor.take_hop_line() {
-                bot.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
             }
             // [press forecast] A forecast press made, or a try it spent, with its reason (decision-neutral).
             if let Some(line) = bot.motor.take_cast_line() {
-                bot.nav_log.push(super::super::nav_log::Kind::Press, time, line);
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Press, time, line);
             }
             // [due hold] A flown gap press due by its lead that another term held, and where it was pressed (logging only).
             if let Some(line) = bot.motor.take_due_line() {
-                bot.nav_log.push(super::super::nav_log::Kind::Press, time, line);
+                bot.logs.nav_log.push(super::super::nav_log::Kind::Press, time, line);
             }
             // [T3] A route end under the feet, not arrived at: walked on (once a route end).
             if let Some((end, over)) = bot.motor.take_over_end() {
                 let line = super::super::nav_log::over_end_line(end, over, me.feet);
-                bot.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("over end", end.x.to_bits(), end.y.to_bits(), end.z.to_bits())), time, line);
+                bot.logs.nav_log.push_once(super::super::nav_log::Kind::Arrival, super::super::nav_log::key(("over end", end.x.to_bits(), end.y.to_bits(), end.z.to_bits())), time, line);
             }
             // [walk lane] On a Walk link walked on its side line (once a link).
             if let Some((from, to, lane)) = route.lane_walk_on() {
                 let line = super::super::nav_log::lane_walk_line(from, to, lane, me.feet);
-                bot.nav_log.push_once(super::super::nav_log::Kind::Route, super::super::nav_log::key(("lane walk", from.x.to_bits(), from.z.to_bits(), to.x.to_bits(), to.z.to_bits())), time, line);
+                bot.logs.nav_log.push_once(super::super::nav_log::Kind::Route, super::super::nav_log::key(("lane walk", from.x.to_bits(), from.z.to_bits(), to.x.to_bits(), to.z.to_bits())), time, line);
             }
             // Pressing against something while walking the route: counted, nothing is decided from it.
-            let counted = bot.contact.tick(time, walks_the_route && walked == Walked::OnTheWay, decision.keys, me.speed());
+            let counted = bot.walking.contact.tick(time, walks_the_route && walked == Walked::OnTheWay, decision.keys, me.speed());
             contact::contacts::count(counted, me.feet);
             if walked == Walked::OnTheWay {
-                bot.off_spin.note_walk(me.feet, time.saturating_sub(bot.route_set_ms));
+                bot.routing.off_spin.note_walk(me.feet, time.saturating_sub(bot.routing.route_set_ms));
             } else {
                 // Fallen off it: the spot it fell from (`Stuck::fell`).
                 if let Walked::Off(off) = walked
@@ -239,7 +239,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     if super::super::stuck::take_off_unreached(&tactics.world.grid, me.feet, take_off) {
                         bot.stuck.unreached_take_off(time, take_off);
                         let line = super::super::nav_log::unreached_take_off_line(take_off, me.feet, super::super::stuck::JUMP_SHUT_MS);
-                        bot.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
+                        bot.logs.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
                     }
                     // [T2] The route's goal on the failed jump's landing: the search never shuts a goal's own floor (only
                     // the floors it enters from), so it planned the same route over the same gap every tick and the kept
@@ -261,14 +261,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, super::super::stuck::JUMP_SHUT_MS, goal_on_landing);
                     let link = landing.unwrap_or(take_off);
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));
-                    bot.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);
+                    bot.logs.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);
                     if goal_on_landing {
-                        bot.no_way = Some((at, time + super::super::stuck::JUMP_SHUT_MS));
+                        bot.routing.no_way = Some((at, time + super::super::stuck::JUMP_SHUT_MS));
                         #[cfg(test)]
                         {
-                            bot.bench_no_way_why = "jump failed";
+                            bot.bench.bench_no_way_why = "jump failed";
                         }
-                        bot.no_ways.prove_no_way(at, time);
+                        bot.routing.no_ways.prove_no_way(at, time);
                         let verdict = format!(
                             "its route's jump from {} failed {} tries with the goal on its landing (a goal's floor is never shut): given up for {:.0} s",
                             super::super::nav_log::at(take_off),
@@ -276,7 +276,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                             super::super::stuck::JUMP_SHUT_MS as f32 / 1000.0
                         );
                         let line = super::super::nav_log::route_line(Some(me.feet), at, &verdict);
-                        bot.nav_log.push_once(super::super::nav_log::Kind::Route, super::super::nav_log::key(("goal on failed landing", key)), time, line);
+                        bot.logs.nav_log.push_once(super::super::nav_log::Kind::Route, super::super::nav_log::key(("goal on failed landing", key)), time, line);
                     }
                 }
                 // [A386] A sprint link the client refuses now, with no walking press: its landing is shut to this body's
@@ -293,10 +293,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let hold_ms = tuning.think.think_ms.1;
                     bot.stuck.refused_jump(time, landing, hold_ms);
                     if goal_is_on_landing(landing, at) {
-                        bot.no_way = Some((at, time + hold_ms));
+                        bot.routing.no_way = Some((at, time + hold_ms));
                         #[cfg(test)]
                         {
-                            bot.bench_no_way_why = "jump refused";
+                            bot.bench.bench_no_way_why = "jump refused";
                         }
                         log::debug!(
                             "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
@@ -309,13 +309,13 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     }
                 }
                 if matches!(walked, Walked::Off(_))
-                    && bot.off_spin.record_off(me.feet, time.saturating_sub(bot.route_set_ms))
+                    && bot.routing.off_spin.record_off(me.feet, time.saturating_sub(bot.routing.route_set_ms))
                 {
                     let hold_ms = tuning.think.think_ms.1;
-                    bot.no_way = Some((at, time + hold_ms));
+                    bot.routing.no_way = Some((at, time + hold_ms));
                     #[cfg(test)]
                     {
-                        bot.bench_no_way_why = "off spin";
+                        bot.bench.bench_no_way_why = "off spin";
                     }
                     log::debug!(
                         "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
@@ -343,7 +343,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 && walked == Walked::OnTheWay
             {
                 // [S3] No `nav: ` on this line: the decision digest hashes it.
-                bot.nav_log.push_as(
+                bot.logs.nav_log.push_as(
                     super::super::nav_log::Kind::Press,
                     time,
                     format!("press forecast: a world showed the held body up on the landing at ({:.2}, {:.2}, {:.2}): plans again", up.x, up.y, up.z),

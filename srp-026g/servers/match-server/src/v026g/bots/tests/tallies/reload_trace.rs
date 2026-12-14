@@ -265,7 +265,7 @@ impl ReloadTrace {
                 hiding: 0,
                 known: known.iter().map(|k| k.0).collect(),
                 known_m: known.iter().map(|k| k.1).min_by(f32::total_cmp),
-                play: bot.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
+                play: bot.playing.assignment.as_ref().map(|a| format!("{:?}", a.kind)),
             });
         }
     }

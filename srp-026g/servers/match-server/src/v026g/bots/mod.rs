@@ -714,8 +714,8 @@ impl Bot {
         if kits.is_empty() {
             return;
         }
-        self.kits = kits;
-        self.kit_rates = self.role.map_or_else(Vec::new, |role| {
+        self.gear.kits = kits;
+        self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             // The kits `kits_of` kept (those with arms), in its order.
             (0..role.kit_roles().len())
@@ -726,30 +726,30 @@ impl Bot {
                 })
                 .collect()
         });
-        self.fall_scale = self.role.map(|role| {
+        self.hits.fall_scale = self.role.map(|role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
             let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
             (1.0 + modifiers[fall]).max(0.0)
         });
-        self.kit = 0;
-        self.kit_chosen = 0;
+        self.gear.kit = 0;
+        self.gear.kit_chosen = 0;
         // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
         self.features.traps.habit = traps::Habit::of_kit(self.role.and_then(|role| {
             survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role))
         }));
-        let (arms, reserve) = self.kits[0];
-        self.life_carried = reserve.min(arms.primary.1);
+        let (arms, reserve) = self.gear.kits[0];
+        self.gear.life_carried = reserve.min(arms.primary.1);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
-        self.frag_rolls_refused += self.reflex.refused_no_frag();
-        self.empty_reloads += self.reflex.empty_reloads();
-        self.gun_reads += self.reflex.gun_reads();
-        self.grenade_stats.add(&self.reflex.grenade_stats());
-        self.sway_taken.0 += self.reflex.sway_taken().0;
-        self.sway_taken.1 += self.reflex.sway_taken().1;
-        self.burst_stats.add(&self.reflex.burst_stats());
-        self.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
-        self.reflex = Reflex::armed_carrying(Some(arms), self.life_carried);
+        self.measured.frag_rolls_refused += self.reflex.refused_no_frag();
+        self.measured.empty_reloads += self.reflex.empty_reloads();
+        self.measured.gun_reads += self.reflex.gun_reads();
+        self.measured.grenade_stats.add(&self.reflex.grenade_stats());
+        self.measured.sway_taken.0 += self.reflex.sway_taken().0;
+        self.measured.sway_taken.1 += self.reflex.sway_taken().1;
+        self.measured.burst_stats.add(&self.reflex.burst_stats());
+        self.measured.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
+        self.reflex = Reflex::armed_carrying(Some(arms), self.gear.life_carried);
     }
 
     /// [Gap 15] This life is in kit `kit` (the world's kit in use), not the one it counts on: its arms and this life's
@@ -757,34 +757,34 @@ impl Bot {
     /// counted on keeps its storage whole (this life fired none of it). Whether it moved: not for its present kit, nor
     /// for a kit it has no arms of.
     fn wear(&mut self, kit: usize) -> bool {
-        if kit == self.kit {
+        if kit == self.gear.kit {
             return false;
         }
-        let Some(&(arms, left)) = self.kits.get(kit) else {
+        let Some(&(arms, left)) = self.gear.kits.get(kit) else {
             return false;
         };
-        self.kit = kit;
-        self.life_carried = left.min(arms.primary.1);
-        self.reflex.rearm(arms, self.life_carried);
-        self.worn_kit_moves += 1;
+        self.gear.kit = kit;
+        self.gear.life_carried = left.min(arms.primary.1);
+        self.reflex.rearm(arms, self.gear.life_carried);
+        self.gear.worn_kit_moves += 1;
         true
     }
 
     /// [A277] [measure] Its reloads at an emptying shot's clip end in the match (`CombatTuning::empty_reload`).
     pub fn empty_reloads(&self) -> reflex::EmptyReloads {
-        let mut all = self.empty_reloads;
+        let mut all = self.measured.empty_reloads;
         all += self.reflex.empty_reloads();
         all
     }
 
     /// [Gap 15] [measure] Lives it was put in the world's kit in use, not the one it counted on.
     pub fn worn_kit_moves(&self) -> u32 {
-        self.worn_kit_moves
+        self.gear.worn_kit_moves
     }
 
     /// [G624] [measure] Its grenade logic's counts in the match, every life's ([`reflex::GrenadeStats`]).
     pub fn grenade_stats(&self) -> reflex::GrenadeStats {
-        let mut all = self.grenade_stats;
+        let mut all = self.measured.grenade_stats;
         all.add(&self.reflex.grenade_stats());
         all
     }
@@ -792,13 +792,13 @@ impl Bot {
     /// [Gap 3] [measure] What the worlds did to its gun ledger in the match (`CombatTuning::gun_from_world`).
     /// [measure] [range-fire] Its bursts begun in the match: the lives before this one's and this one's.
     pub fn burst_stats(&self) -> reflex::BurstStats {
-        let mut all = self.burst_stats;
+        let mut all = self.measured.burst_stats;
         all.add(&self.reflex.burst_stats());
         all
     }
 
     pub fn gun_reads(&self) -> guns::GunReads {
-        let mut all = self.gun_reads;
+        let mut all = self.measured.gun_reads;
         all += self.reflex.gun_reads();
         all
     }
@@ -806,14 +806,14 @@ impl Bot {
     /// Its weapon 1's ammo and what a resupply could bring it to; none for
     /// a bot of no role.
     pub fn ammo(&self) -> guns::Ammo {
-        let Some(&(arms, _)) = self.kits.get(self.kit) else {
+        let Some(&(arms, _)) = self.gear.kits.get(self.gear.kit) else {
             return guns::Ammo::default();
         };
         let have = self.reflex.left();
         guns::Ammo {
             have,
             whole: arms.primary.1,
-            storage: self.kit_left(self.kit).saturating_sub(have),
+            storage: self.kit_left(self.gear.kit).saturating_sub(have),
         }
     }
 
@@ -824,7 +824,7 @@ impl Bot {
         let take = self.ammo().missing();
         if take > 0 {
             self.reflex.top_up(take);
-            self.life_carried += take;
+            self.gear.life_carried += take;
         }
         take
     }
@@ -832,11 +832,11 @@ impl Bot {
     /// The rounds kit `i` has left for the match: the present kit's
     /// storage less what this life fired.
     fn kit_left(&self, i: usize) -> u32 {
-        let Some(&(_, left)) = self.kits.get(i) else {
+        let Some(&(_, left)) = self.gear.kits.get(i) else {
             return 0;
         };
-        if i == self.kit {
-            left.saturating_sub(self.life_carried.saturating_sub(self.reflex.left()))
+        if i == self.gear.kit {
+            left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
         } else {
             left
         }
@@ -853,13 +853,13 @@ impl Bot {
     /// forth. Its index, and the rounds left in the present kit and in
     /// it.
     fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
-        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.kits[i].0.primary.0.magazine;
-        if self.kits.len() < 2 || !low(self, self.kit) {
+        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.gear.kits[i].0.primary.0.magazine;
+        if self.gear.kits.len() < 2 || !low(self, self.gear.kit) {
             return None;
         }
-        let present = self.kit_left(self.kit);
+        let present = self.kit_left(self.gear.kit);
         let mut best: Option<usize> = None;
-        for i in (0..self.kits.len()).filter(|&i| i != self.kit && self.kit_left(i) > 0) {
+        for i in (0..self.gear.kits.len()).filter(|&i| i != self.gear.kit && self.kit_left(i) > 0) {
             if best.is_none_or(|b| self.kit_left(i) > self.kit_left(b)) {
                 best = Some(i);
             }
@@ -868,10 +868,10 @@ impl Bot {
         if low(self, best) && self.kit_left(best) <= present {
             return None;
         }
-        if best == self.kit_chosen {
+        if best == self.gear.kit_chosen {
             return None;
         }
-        self.kit_chosen = best;
+        self.gear.kit_chosen = best;
         Some((best, present, self.kit_left(best)))
     }
 
@@ -922,35 +922,35 @@ impl Bot {
     /// to Crossfire 88-93 % of the time in the owner's matches 4-7 of
     /// 2026-10-24, Cut to Cut 70-89 %).
     fn give_way(&mut self, next: PlayKind, now: u32) {
-        if let Some(running) = self.running.take()
+        if let Some(running) = self.playing.running.take()
             && running.kind() != next
         {
             let kind = running.kind();
-            self.last_ran.retain(|(k, _)| *k != kind);
-            self.last_ran.push((kind, now));
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
         }
     }
 
     /// Its play ended: remembered, and the commander asked again.
     fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
         #[cfg(test)]
-        if let Some(a) = self.assignment.as_ref() {
-            let dist = match self.intent.go {
+        if let Some(a) = self.playing.assignment.as_ref() {
+            let dist = match self.playing.intent.go {
                 Go::To { at, .. } => Some(hold_trace::feet().distance_xz(at)),
                 _ => None,
             };
             hold_trace::ended(a.kind, a.target, now.saturating_sub(a.since), why, dist);
         }
-        if let Some(running) = self.running.take() {
+        if let Some(running) = self.playing.running.take() {
             let kind = running.kind();
-            self.last_ran.retain(|(k, _)| *k != kind);
-            self.last_ran.push((kind, now));
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
             self.note(notes, now, format!("ends {kind:?}: {why}"));
         }
-        self.assignment = None;
-        self.held_choke = None;
+        self.playing.assignment = None;
+        self.playing.held_choke = None;
         // [take.press_on_meet] The play's presses end with it.
-        self.use_pressed = None;
+        self.playing.use_pressed = None;
         self.end_route(RouteEnd::EndPlay, now);
         self.set_intent(Intent::stay());
     }
@@ -967,17 +967,17 @@ impl Bot {
                 start.y,
                 start.z
             );
-            self.unstick = None;
+            self.freeing.unstick = None;
             return false;
         }
-        self.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
+        self.freeing.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
         true
     }
 
     /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
     /// `ticks`.
     pub(super) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
-        self.unstick = Some(Unstick {
+        self.freeing.unstick = Some(Unstick {
             keys: stuck::HOP_KEYS | key::JUMP,
             ticks,
             start,
@@ -1001,78 +1001,78 @@ impl Bot {
     /// respawn by being carried (owner's word; being checked in the
     /// client's code).
     fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
-        self.held_choke = None;
-        self.running = None;
-        self.assignment = None;
-        self.route = None;
-        self.route_set_ms = 0;
-        self.off_spin.clear();
-        self.leg_cut = None;
-        self.last_relaid = None;
+        self.playing.held_choke = None;
+        self.playing.running = None;
+        self.playing.assignment = None;
+        self.routing.route = None;
+        self.routing.route_set_ms = 0;
+        self.routing.off_spin.clear();
+        self.routing.leg_cut = None;
+        self.routing.last_relaid = None;
         self.set_intent(Intent::stay());
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
         }
         self.stuck.reset();
         // [bot traps] A new life stands elsewhere: its goals are tried again.
-        self.no_ways.forget_no_ways();
-        self.no_way = None;
-        self.self_kill = stuck::SelfKill::default();
-        self.unstick = None;
-        self.lip_watch = drive::LipWatch::default();
-        self.lip_hold = drive::LipHold::default();
-        self.lip_memo = drive::LipMemo::default();
-        self.jump_air = drive::JumpAir::default();
-        self.held = drive::Held::Free;
-        self.held_run = body::HeldRun::default();
-        self.lane = apart::Lane::Centre;
-        self.queue_hold = apart::QueueHold::Free;
-        self.carry = jump_carry::JumpCarry::Free;
-        self.crouch_climb = None;
-        self.creep = None;
-        self.in_flight_since = None;
-        self.use_pressed = None;
-        self.press = 0;
-        self.blind_since = None;
-        self.pause_until = 0;
-        self.rest = rest::RestWatch::default();
-        self.view = view_schedule::View::default();
-        self.reckoned_recent = [None; 3];
+        self.routing.no_ways.forget_no_ways();
+        self.routing.no_way = None;
+        self.freeing.self_kill = stuck::SelfKill::default();
+        self.freeing.unstick = None;
+        self.lips.lip_watch = drive::LipWatch::default();
+        self.lips.lip_hold = drive::LipHold::default();
+        self.lips.lip_memo = drive::LipMemo::default();
+        self.jumping.jump_air = drive::JumpAir::default();
+        self.walking.held = drive::Held::Free;
+        self.reckoning.held_run = body::HeldRun::default();
+        self.walking.lane = apart::Lane::Centre;
+        self.walking.queue_hold = apart::QueueHold::Free;
+        self.jumping.carry = jump_carry::JumpCarry::Free;
+        self.jumping.crouch_climb = None;
+        self.walking.creep = None;
+        self.routing.in_flight_since = None;
+        self.playing.use_pressed = None;
+        self.keying.press = 0;
+        self.clocks.blind_since = None;
+        self.clocks.pause_until = 0;
+        self.walking.rest = rest::RestWatch::default();
+        self.walking.view = view_schedule::View::default();
+        self.reckoning.reckoned_recent = [None; 3];
         // A death on zone floors ends the walk over them without a note of a way out.
-        self.zone_walk = None;
-        self.zone_note = None;
-        self.jump_hold = 0;
-        self.jump_crouch = false;
-        self.riser_face = None;
-        self.fired_at = None;
+        self.routing.zone_walk = None;
+        self.routing.zone_note = None;
+        self.jumping.jump_hold = 0;
+        self.jumping.jump_crouch = false;
+        self.jumping.riser_face = None;
+        self.keying.fired_at = None;
         // The kit it spawned in keeps its storage less what it fired; the
         // kit it picked fills this life from its own (0x2FCB70: the slot's
         // rounds, at most what the storage has).
-        let left = self.kit_left(self.kit);
-        if let Some(kit) = self.kits.get_mut(self.kit) {
+        let left = self.kit_left(self.gear.kit);
+        if let Some(kit) = self.gear.kits.get_mut(self.gear.kit) {
             kit.1 = left;
         }
-        self.kit = self.kit_chosen.min(self.kits.len().saturating_sub(1));
+        self.gear.kit = self.gear.kit_chosen.min(self.gear.kits.len().saturating_sub(1));
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
-        self.frag_rolls_refused += self.reflex.refused_no_frag();
-        self.empty_reloads += self.reflex.empty_reloads();
-        self.gun_reads += self.reflex.gun_reads();
-        self.grenade_stats.add(&self.reflex.grenade_stats());
-        self.sway_taken.0 += self.reflex.sway_taken().0;
-        self.sway_taken.1 += self.reflex.sway_taken().1;
-        self.burst_stats.add(&self.reflex.burst_stats());
-        self.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
-        self.reflex = match self.kits.get(self.kit) {
+        self.measured.frag_rolls_refused += self.reflex.refused_no_frag();
+        self.measured.empty_reloads += self.reflex.empty_reloads();
+        self.measured.gun_reads += self.reflex.gun_reads();
+        self.measured.grenade_stats.add(&self.reflex.grenade_stats());
+        self.measured.sway_taken.0 += self.reflex.sway_taken().0;
+        self.measured.sway_taken.1 += self.reflex.sway_taken().1;
+        self.measured.burst_stats.add(&self.reflex.burst_stats());
+        self.measured.frag_lives.thrown += u32::from(self.reflex.grenades_thrown());
+        self.reflex = match self.gear.kits.get(self.gear.kit) {
             Some(&(arms, left)) => {
-                self.life_carried = left.min(arms.primary.1);
-                Reflex::armed_carrying(Some(arms), self.life_carried)
+                self.gear.life_carried = left.min(arms.primary.1);
+                Reflex::armed_carrying(Some(arms), self.gear.life_carried)
             }
             None => Reflex::armed(self.reflex.arms()),
         };
         self.memory = Memory::default();
         self.skill = skill;
-        self.features.new_life(&Life { kit: self.kit });
-        self.first_feet.get_or_insert(feet);
+        self.features.new_life(&Life { kit: self.gear.kit });
+        self.life.first_feet.get_or_insert(feet);
         if self.side.is_none() {
             self.side = tactics.and_then(|tactics| tactics.side_at(feet));
         }
@@ -1083,7 +1083,7 @@ impl Bot {
         if self.side.is_some() {
             return false;
         }
-        self.side = self.first_feet.and_then(|feet| tactics.side_at(feet));
+        self.side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
         self.side.is_some()
     }
 }
@@ -1309,7 +1309,7 @@ impl Bots {
     /// it none, and the bots' counter holds.
     pub fn with_client_sway(mut self, sway: recoil::ClientSway) -> Self {
         for bot in self.bots.iter_mut().flatten() {
-            bot.client_sway = sway;
+            bot.gear.client_sway = sway;
         }
         self
     }
@@ -1787,7 +1787,7 @@ impl Bots {
         self.tracker.entered(place, entered);
         if entered {
             if let Some(Some(bot)) = self.bots.get_mut(place) {
-                bot.entered = Some(time);
+                bot.life.entered = Some(time);
             }
             return;
         }
@@ -1800,8 +1800,8 @@ impl Bots {
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.memory.forget(place);
-            if bot.partner == Some(place) {
-                bot.partner = None;
+            if bot.playing.partner == Some(place) {
+                bot.playing.partner = None;
             }
         }
         for team in &mut self.teams {
@@ -1813,7 +1813,7 @@ impl Bots {
     /// dead).
     pub fn need_world(&self) -> bool {
         self.bots.iter().flatten().any(|bot| {
-            bot.entered.is_some()
+            bot.life.entered.is_some()
                 && self
                     .tracker
                     .body(bot.place)
@@ -1862,7 +1862,7 @@ impl Bots {
         self.tracker.set_legs(place, Some(hurt.legs_factor()));
         self.tracker.set_leg_damage(place, hurt.leg_damage);
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.hurt = hurt;
+            bot.hits.hurt = hurt;
             // [A217] A hit after a drug's press stops it (patch 84): the pantry keeps the first one.
             if let Some(hit) = hurt.last_hit_ms {
                 bot.features.stock.pantry.hit(hit);
@@ -1873,7 +1873,7 @@ impl Bots {
     /// [S6] A trusted world's word on what may stop a lethal fall's hit for one place ([`FallSave`]).
     pub fn fall_save(&mut self, place: Place, second_chance: Option<bool>) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.fall_save = match second_chance {
+            bot.hits.fall_save = match second_chance {
                 None => FallSave::Unread,
                 Some(true) => FallSave::SecondChance,
                 Some(false) => FallSave::Nothing,
@@ -1938,7 +1938,7 @@ impl Bots {
             #[cfg(not(test))]
             let rule_off = false;
             if !rule_off {
-                self.shot_ends += bot.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
+                self.shot_ends += bot.sensing.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
             }
             #[cfg(test)]
             bot.reflex.set_shooters(list.iter().map(|&(who, _)| who).filter(|&who| self.tracker.fired_this_life(who)).collect());
@@ -1972,7 +1972,7 @@ impl Bots {
             .map(|team| {
                 let i = usize::from(team);
                 let refused = smoke::OwnBaseRefusals::sum(
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.own_base_smokes),
+                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.smokes.own_base_smokes),
                 );
                 let by_rule = smoke::SmokeRule::ALL
                     .iter()
@@ -2032,17 +2032,17 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return notes;
         };
-        let was = bot.kit;
+        let was = bot.gear.kit;
         if !bot.wear(usize::from(kit)) {
             return notes;
         }
         // Keep the bot's drug pantry in sync with the world's worn kit so subsequent
         // world course/stock updates apply to the active kit.
-        bot.features.stock.pantry.new_life(bot.kit);
+        bot.features.stock.pantry.new_life(bot.gear.kit);
         // The bar's rates of the kit this life is in, as at a spawn in it.
-        bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
-        log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.kit + 1, was + 1);
-        bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.kit + 1, was + 1));
+        bot.effort.stamina.set_rates(bot.gear.kit_rates.get(bot.gear.kit).copied().unwrap_or(stamina::Rates::LIGHT));
+        log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.gear.kit + 1, was + 1);
+        bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.gear.kit + 1, was + 1));
         notes
     }
 
@@ -2077,7 +2077,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        if usize::from(gun.kit) != bot.kit {
+        if usize::from(gun.kit) != bot.gear.kit {
             return;
         }
         bot.reflex.gun_world(gun);
@@ -2088,7 +2088,7 @@ impl Bots {
     /// flag is propagated to the tracker's body so its sprint gate stays accurate between worlds.
     pub fn stamina(&mut self, place: Place, saved: stamina::Saved) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
-            bot.stamina.saved(saved);
+            bot.effort.stamina.saved(saved);
         } else {
             self.tracker.set_low_stamina(place, saved.low);
         }
@@ -2198,11 +2198,11 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        let had_baseline = bot.hit_kind.has_reading();
-        (bot.fight_hit_ms, bot.fight_hit_source) = match received {
+        let had_baseline = bot.hits.hit_kind.has_reading();
+        (bot.hits.fight_hit_ms, bot.hits.fight_hit_source) = match received {
             Some(received) => {
-                bot.hit_kind.world(time, bot.hurt.last_hit_ms, received);
-                let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
+                bot.hits.hit_kind.world(time, bot.hits.hurt.last_hit_ms, received);
+                let enemy_hit_ms = bot.hits.hit_kind.enemy_hit_ms();
                 let source = if had_baseline {
                     reflex::HitSource::EnemyOnly { enemy_hit_ms }
                 } else {
@@ -2211,8 +2211,8 @@ impl Bots {
                 (enemy_hit_ms, source)
             }
             None => {
-                bot.hit_kind.unread += 1;
-                (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
+                bot.hits.hit_kind.unread += 1;
+                (bot.hits.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
             }
         };
     }
@@ -2221,7 +2221,7 @@ impl Bots {
     /// with no statistics (read by the old rule).
     pub fn hit_kinds(&self) -> (u32, u32, u32) {
         self.bots.iter().flatten().fold((0, 0, 0), |(enemy, other, unread), bot| {
-            (enemy + bot.hit_kind.enemy, other + bot.hit_kind.other, unread + bot.hit_kind.unread)
+            (enemy + bot.hits.hit_kind.enemy, other + bot.hits.hit_kind.other, unread + bot.hits.hit_kind.unread)
         })
     }
 
@@ -2393,7 +2393,7 @@ impl Bots {
     /// bench's own poll.
     pub(crate) fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut() {
-            for (time, text, kind) in bot.nav_log.take() {
+            for (time, text, kind) in bot.logs.nav_log.take() {
                 notes.push(match kind {
                     NoteKind::Log => nav_log::note(bot.place, time, text),
                     // [S3] The few nav lines without `nav: ` (`NavLog::push_as`): hashed as before.
@@ -2406,7 +2406,7 @@ impl Bots {
     /// The note of `index`'s walk over a zone's floors, if its tick began or ended one (said once, at the change).
     pub(crate) fn zone_walk_note(&mut self, index: usize, now: u32, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut()
-            && let Some(text) = bot.zone_note.take()
+            && let Some(text) = bot.routing.zone_note.take()
         {
             bot.note(notes, now, text);
         }
@@ -2748,7 +2748,7 @@ impl Bots {
             // [A292] The bench's line per own-team catch: who, how long after the press, and the catcher's heading against the
             // placer's at the press (0 deg: the same way on, 180: coming back).
             #[cfg(test)]
-            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hurt.leg_broken) {
+            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hits.hurt.leg_broken) {
                 let Some(me) = view.place(bot.place).filter(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M) else {
                     continue;
                 };
@@ -2766,7 +2766,7 @@ impl Bots {
                     None => ("unknown".into(), "unknown".into()),
                 };
                 // [A309] What moved it: its last order to the legs, whether it had a route, and its own fresh-trap guard.
-                let go = match bot.intent.go {
+                let go = match bot.playing.intent.go {
                     plays::Go::Stay => "stay".to_string(),
                     plays::Go::To { at: to, .. } => format!("to {:.1} m off (target {:.1} m from the trap)", to.distance_xz(me.feet), to.distance_xz(at)),
                 };
@@ -2783,15 +2783,15 @@ impl Bots {
                 eprintln!(
                     "  trap own catch: {who}, {after} after the press, heading {heading} off the placer's at the press, speed {:.1}, play {:?}, go {go}, route {}, fresh guard {} ({} floors shut); thinks near it [{}]",
                     me.speed(),
-                    bot.assignment.as_ref().map(|a| a.kind),
-                    bot.route.is_some(),
+                    bot.playing.assignment.as_ref().map(|a| a.kind),
+                    bot.routing.route.is_some(),
                     bot.features.traps.fresh.is_some(),
                     bot.features.traps.fresh_shut.len(),
                     traps::NearMove::line(&bot.features.traps.near_moves, time)
                 );
             }
             #[cfg(test)]
-            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hurt.leg_broken) {
+            for bot in self.bots.iter().flatten().filter(|bot| bot.team == team && bot.hits.hurt.leg_broken) {
                 if view
                     .place(bot.place)
                     .is_some_and(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M)
@@ -2943,7 +2943,7 @@ impl Bots {
             bots.sync_route_claim(index, now, claims_on);
             bots.ticks(index, &clock, &view, &mut made);
             if let Some(bot) = bots.bots[index].as_mut()
-                && let Some(text) = bot.dropped.take()
+                && let Some(text) = bot.routing.dropped.take()
             {
                 bot.note(&mut notes, now, text);
             }
@@ -2954,7 +2954,7 @@ impl Bots {
             // life: the bot picks once play has begun, for its next life.
             if clock.playing
                 && let Some(bot) = bots.bots[index].as_mut()
-                && bot.entered.is_some()
+                && bot.life.entered.is_some()
                 && let Some((kit, left, other)) = bot.pick_kit()
             {
                 bot.note(
@@ -2963,7 +2963,7 @@ impl Bots {
                     format!(
                         "picks kit {} for its next life: kit {} has {left} rounds left, kit {} {other}",
                         kit + 1,
-                        bot.kit + 1,
+                        bot.gear.kit + 1,
                         kit + 1
                     ),
                 );
@@ -3064,7 +3064,7 @@ impl Bots {
                 .bots
                 .iter()
                 .flatten()
-                .any(|b| b.team == team && b.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
+                .any(|b| b.team == team && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
         self.opened[usize::from(team)] |= opening;
         opening
     }
@@ -3079,7 +3079,7 @@ impl Bots {
             return;
         }
         let knowledge = &mut self.teams[usize::from(bot.team)].knowledge;
-        match (bot.running.as_ref().and_then(Running::route_claim), bot.side) {
+        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.side) {
             (Some((route, drawn)), Some(side)) => knowledge.claim_route(bot.place, side, route, drawn, now),
             _ => knowledge.release_route(bot.place),
         }
@@ -3094,8 +3094,8 @@ impl Bots {
             return 0;
         }
         let due = self.bots.iter().flatten().filter(|bot| {
-            bot.entered.is_some()
-                && view.clock >= bot.next_think
+            bot.life.entered.is_some()
+                && view.clock >= bot.clocks.next_think
                 && view.place(bot.place).is_some_and(|p| p.alive)
         });
         due.count() as u32
@@ -3163,19 +3163,19 @@ pub(crate) mod why {
 /// with no route (the unstick's back-off and the other places that drop the
 /// route, a search that found none) holds nothing back.
 fn walks_crossing(bot: &Bot) -> Option<Vec3> {
-    bot.features.crossing.goal.filter(|_| bot.route.is_some())
+    bot.features.crossing.goal.filter(|_| bot.routing.route.is_some())
 }
 
 impl Bot {
     /// Puts `intent` in place, made for the play it has now.
     pub(super) fn set_intent(&mut self, intent: Intent) {
-        self.intent = intent;
-        self.intent_for = self.plays_given;
+        self.playing.intent = intent;
+        self.playing.intent_for = self.playing.plays_given;
     }
 
     /// Whether its intent was made for the play it has now: not when the commander has given it a play since.
     pub(super) fn intent_is_current(&self) -> bool {
-        self.intent_for == self.plays_given
+        self.playing.intent_for == self.playing.plays_given
     }
 }
 

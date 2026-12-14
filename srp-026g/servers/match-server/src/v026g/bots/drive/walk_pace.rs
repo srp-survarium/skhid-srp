@@ -15,14 +15,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     }
     // The bench's: a drive tick walked on a search's way so far.
     #[cfg(test)]
-    if bot.bench_on_partial && bot.route.is_some() {
+    if bot.bench.bench_on_partial && bot.routing.route.is_some() {
         search::queue::add(bot.team, search::queue::PARTIAL_TICKS, 1);
-        bot.bench_partial_at = Some(time);
+        bot.bench.bench_partial_at = Some(time);
     }
     #[cfg(test)]
     {
-        bot.bench_why |= if bot.route.is_some() {
-            bot.bench_route
+        bot.bench.bench_why |= if bot.routing.route.is_some() {
+            bot.bench.bench_route
         } else {
             why::NONE
         };
@@ -37,12 +37,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         && !over.fire
         && !using
         && over.keys & key::AIM == 0
-        && let Some((route, goal)) = bot.route.as_ref()
+        && let Some((route, goal)) = bot.routing.route.as_ref()
     {
         let (s, _) = route.progress_peek(me.feet);
         let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
         #[cfg(test)]
-        sprint_link_counts::count(&intent, ahead, bot.assignment.as_ref().map(|a| a.kind));
+        sprint_link_counts::count(&intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind));
         *intent = sprint_link_pace(*intent, ahead);
     }
     // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),

@@ -94,8 +94,8 @@ pub(crate) fn the_thinks_due_are_counted_from_the_bots_that_have_entered_and_are
     assert_eq!(bots.thinks_due(&view), 4);
     view.places[1].alive = false;
     assert_eq!(bots.thinks_due(&view), 3, "a dead bot does not think");
-    bots.bots[2].as_mut().unwrap().next_think = 5_001;
+    bots.bots[2].as_mut().unwrap().clocks.next_think = 5_001;
     assert_eq!(bots.thinks_due(&view), 2, "its time has not come");
-    bots.bots[3].as_mut().unwrap().entered = None;
+    bots.bots[3].as_mut().unwrap().life.entered = None;
     assert_eq!(bots.thinks_due(&view), 1, "it has not entered");
 }

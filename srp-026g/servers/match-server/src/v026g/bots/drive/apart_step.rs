@@ -10,7 +10,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // strafes or fires, nor while a use is held, nor with a side key already down.
     #[cfg(test)]
     {
-        bot.bench_apart = 0;
+        bot.bench.bench_apart = 0;
     }
     // Whether the side step was taken this tick (the queue's abreast order waits only where the two do not part sideways).
     let mut stepped = false;
@@ -58,16 +58,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             stepped = clear;
             #[cfg(test)]
             if stepped {
-                bot.bench_keys_from = 2;
+                bot.bench.bench_keys_from = 2;
             }
             #[cfg(test)]
             {
                 // A refused step (2) whose other side is clear is 5: the bot is against a wall on the side away from him, not in a corridor.
-                bot.bench_apart = if held_off { 3 } else if clear { 1 } else if other_clear { 5 } else { 2 };
+                bot.bench.bench_apart = if held_off { 3 } else if clear { 1 } else if other_clear { 5 } else { 2 };
             }
         }
     }
-    bot.key_tick.after(super::super::key_sources::Stage::Apart, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Apart, decision.keys);
     ctx.stepped = stepped;
     ControlFlow::Continue(())
 }

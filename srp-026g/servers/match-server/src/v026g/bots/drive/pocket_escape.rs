@@ -19,12 +19,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     } else {
         let grid = &tactics.world.grid;
         #[cfg(any(test, feature = "jump-test"))]
-        let had_route = bot.route.is_some();
+        let had_route = bot.routing.route.is_some();
         let escaping_before = bot.stuck.escape.is_some();
         let reach = body_reach(bot, me, time);
         let out = escape::tick(
             &mut bot.stuck.escape,
-            &mut bot.route,
+            &mut bot.routing.route,
             grid,
             &tactics.escapes,
             bot.place,
@@ -32,27 +32,27 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             me.feet,
             goal.unwrap_or(me.feet),
             time,
-            bot.hurt.may_jump(time),
-            bot.footing == super::super::motor::Footing::Ground,
+            bot.hits.hurt.may_jump(time),
+            bot.reckoning.footing == super::super::motor::Footing::Ground,
             reach,
         );
         // [S6] A carrier's escape begun: the exits its walk reaches, for the log.
         if let (false, false, Some(state)) = (escaping_before, reach.sprints(), bot.stuck.escape.as_ref()) {
             let line = super::super::nav_log::carrier_escape_line(me.feet, state.exits_count());
-            bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
         }
         #[cfg(any(test, feature = "jump-test"))]
-        if had_route && bot.route.is_none() {
+        if had_route && bot.routing.route.is_none() {
             bot.route_ended(RouteEnd::EscapeStep, time);
         }
-        if bot.tracing {
+        if bot.logs.tracing {
             for event in &out.events {
-                bot.traced.push(escape::trace(time, bot.place, grid, event));
+                bot.logs.traced.push(escape::trace(time, bot.place, grid, event));
             }
         }
         #[cfg(test)]
         if out.goal.is_some() {
-            bot.bench_why |= why::POCKET;
+            bot.bench.bench_why |= why::POCKET;
         }
         out.goal.or(goal)
     };

@@ -13,8 +13,8 @@ impl Bots {
             return ControlFlow::Break(());
         };
         // A world ends a blind stop (`UnstickTuning::blind_stop_ms`); its reckoning is put right by the world itself.
-        if bot.blind_since.is_some() && self.tracker.body(place).and_then(|body| body.fix()).is_some_and(|last| last.time == time) {
-            bot.blind_since = None;
+        if bot.clocks.blind_since.is_some() && self.tracker.body(place).and_then(|body| body.fix()).is_some_and(|last| last.time == time) {
+            bot.clocks.blind_since = None;
             #[cfg(test)]
             {
                 stuck::blind::count(1);

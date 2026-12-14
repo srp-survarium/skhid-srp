@@ -159,7 +159,7 @@ impl BlockTally {
         let [fx, fz] = forward(me.yaw);
         let pitch = me.recoil.view(me.pitch);
         let view_dir = Vec3::new(fx * pitch.cos(), pitch.sin(), fz * pitch.cos());
-        let free = me.alive && me.carrying.is_none() && bot.intent.fire;
+        let free = me.alive && me.carrying.is_none() && bot.playing.intent.fire;
         let seen = if free {
             game.bodies
                 .iter()
@@ -370,7 +370,7 @@ impl BlockTally {
                 _ => None,
             };
             // Headway to the goal.
-            let goal = match bot.intent.go {
+            let goal = match bot.playing.intent.go {
                 Go::To { at, within_m } if body.alive && body.feet.distance_xz(at) > within_m => {
                     Some(body.feet.distance_xz(at))
                 }
@@ -532,7 +532,7 @@ impl BlockTally {
                 let play = |p: Place| {
                     bots.bots[p]
                         .as_ref()
-                        .and_then(|b| b.assignment.as_ref())
+                        .and_then(|b| b.playing.assignment.as_ref())
                         .map_or("none".to_owned(), |a| format!("{:?}", a.kind))
                 };
                 let aiming = bots.bots[held.who]

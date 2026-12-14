@@ -32,12 +32,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let action = bot.features.avoid.tick(tick, &tuning.avoid, &mut bot.rng, &around);
         // One trace line for each decision of the avoidance (noticed, set out, no way out, refused).
         if let Some(decision) = bot.features.avoid.decided.take()
-            && bot.tracing
+            && bot.logs.tracing
         {
             let mut line = decision.trace();
             line["t"] = time.into();
             line["bot"] = bot.place.into();
-            bot.traced.push(line);
+            bot.logs.traced.push(line);
         }
         if let grenade_threat::Action::Go(to) = action {
             if bot.reflex.cancel_unpressed_throw("grenade_threat") {
