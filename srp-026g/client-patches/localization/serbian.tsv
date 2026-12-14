@@ -4294,7 +4294,6 @@ st_srp_fullscreen_hint	Igra zauzima ceo ekran.\n+ Često ravnomernije slike i ma
 st_srp_graphics_preset_hint	Menja nekoliko grafičkih podešavanja odjednom.\n+ Viši kvalitet donosi bolje osvetljenje i detaljnije senke.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRezolucija, skala renderovanja i izglađivanje ostaju isti.
 st_srp_grenade_throw_time	Vreme bacanja granate
 st_srp_grip_slot	Rukohvat
-st_srp_handling_021_option	Animacije iz 0.21
 st_srp_hide_quests_option	Sakrij zadatke
 st_srp_hide_scores_option	Sakrij poene igrača
 st_srp_hit_markers_all	Sve oznake pogodaka

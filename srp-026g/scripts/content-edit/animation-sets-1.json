@@ -1,0 +1,38 @@
+{
+ "_about": "Each live 0.26 animation set names its 0.21 sibling (exe patch 391, docs/notes/weapon-handling-021.md \"The live sets\"; #3874): the rifles' set rifles_021, pistols_new's pistols_021, both of pack animation-set-021. The PKP plays a 0.26 set of its own, rifles_pkp, a copy of the rifles' set as the rows above leave it (revision 96's), which names rifles_021_pkp (the pack's set with the PKP's sprints). The battery carrier's set (gameplay/victory_items/default.user_animations) names none: a 0.21 player carries the battery on 0.26g's clips.",
+ "copy": [
+  {
+   "files": "gameplay/items/weapons/common/rifles.user_animations",
+   "from": "gameplay/items/weapons/common/rifles.user_animations",
+   "to": "gameplay/items/weapons/common/rifles_pkp.user_animations"
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_pkp_pecheneg.options",
+   "path": "user_animations",
+   "from": "gameplay/items/weapons/common/rifles.user_animations",
+   "to": "gameplay/items/weapons/common/rifles_pkp.user_animations"
+  }
+ ],
+ "add_value": [
+  {
+   "files": ["gameplay/items/weapons/common/rifles.user_animations"],
+   "table": "",
+   "key": "srp_animation_set_021",
+   "value": "gameplay/items/weapons/common/rifles_021.user_animations"
+  },
+  {
+   "files": ["gameplay/items/weapons/common/pistols_new.user_animations"],
+   "table": "",
+   "key": "srp_animation_set_021",
+   "value": "gameplay/items/weapons/common/pistols_021.user_animations"
+  },
+  {
+   "files": ["gameplay/items/weapons/common/rifles_pkp.user_animations"],
+   "table": "",
+   "key": "srp_animation_set_021",
+   "value": "gameplay/items/weapons/common/rifles_021_pkp.user_animations"
+  }
+ ]
+}

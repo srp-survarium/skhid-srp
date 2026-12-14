@@ -2852,13 +2852,8 @@ survarium::rattle_object	size	0x360	size	artefact<artefact_rattle_core>'s object
 survarium::scene_drawable	vtable	0x0	u32	its vtable (Rattle's drawable's 0xA061B8)
 survarium::physics_allocator_slot	allocator	0x0	ptr<vostok::memory::pthreads3_allocator>	the physics allocator: always the static pthreads3_allocator 0xA8001C (the only write of 0x1F1D384, 0x7A895)
 skhid::sponge	loading_handle	0x364	obj<survarium::config_handle>	the same field as a cook's &config (the cook's finish 0x2EE8D0 takes its address, as the stock callback 0x25E960 passes its own)
-survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registry>	the match registry bound by first_third_person_animations_resolver at 0x1F2680
-vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
-vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
-vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
 survarium::locomotion_clip	clip	0x0	ptr<vostok::resources::managed_resource>	one clip handle of a locomotion set's blocks, and what animations_pair's two arguments point to (0x296F7A, 0x296FA5)
 survarium::locomotion_clip	size	0x4	size	one pointer (register_animations steps by 4, 0x3388E1)
-survarium::animations_pair_frame	second	0x4	ptr<survarium::locomotion_clip>	animations_pair's stack argument at its entry: the handle its second clip is read from (mov ebx,[esp+8] after one push)
 survarium::user_animations	clips	0x48	ptr<survarium::locomotion_clips>	a gun's locomotion clip set ([weapon+278h]+48h: on_sprint_animation_ended passes it to sprint_clip_pair, 0x2E25D3)
 survarium::locomotion_clips	first_view	0x108	obj<survarium::locomotion_clip>	the `_hud` block, 290 handles: stand, aimed_stand, crouch, aimed_crouch 54 each, sprint 6, jump 60, stand_hit 8 (register_animations 0x3388AB walks it to +590h)
 survarium::locomotion_clips	body	0x598	obj<survarium::locomotion_clip>	the body block, the same 290 slots (register_animations 0x3388B7 pairs slot for slot)

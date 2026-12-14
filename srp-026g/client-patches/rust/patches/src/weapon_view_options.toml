@@ -29,23 +29,3 @@ order = 2
 [[hook]]
 site = "hands_ik.aim_aligned"
 handler = "on_eye_aligned"
-
-# The snapshot is for draw workers only. The shared resolver never reads it.
-[[hook]]
-site = "weapon_view.world_tick"
-handler = "on_world_tick"
-order = 1
-
-# The pack's first-person clips never enter a pair: the simulation's pairs,
-# ids and trees are those of the body clips.
-[[hook]]
-site = "animations.pair"
-handler = "on_pair"
-
-[[hook]]
-site = "animations.own_view"
-handler = "on_own_view"
-
-[[hook]]
-site = "animations.draw_interval"
-handler = "on_draw_interval"

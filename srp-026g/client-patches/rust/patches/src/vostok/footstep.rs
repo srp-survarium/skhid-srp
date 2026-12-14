@@ -309,8 +309,8 @@ pub enum MovementCue {
 unsafe fn rifle_contacts(state: raw::PlayerLogicState) -> bool {
     // SAFETY: 0x336901..0x336912 follows this selector and clip set. Its six
     // managed handles live with the set; a registered name lives with its
-    // handle. Use the body block for the family. The HUD block may now
-    // contain the optional 0.21 movement set.
+    // handle. The body block's names the family (the first-person block
+    // may hold another clip).
     let path = unsafe {
         state.animation_selector().and_then(|s| s.clips()).and_then(|clips| clips.body_sprint_forward())
             .and_then(|clip| clip.name_entry()).and_then(|entry| super::ui::c_string(entry.name(), 160))

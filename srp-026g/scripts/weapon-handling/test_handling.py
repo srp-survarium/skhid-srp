@@ -1,8 +1,6 @@
-"""Contract between the 0.21 movement source, the final edit and the offline viewer."""
-import json
+"""Contract between the 0.21 movement source, its packs and the offline viewer."""
 import struct
 import unittest
-from pathlib import Path
 
 import numpy as np
 
@@ -14,16 +12,12 @@ import preview
 class Handling(unittest.TestCase):
     def test_only_movement_is_replaced(self):
         spec = make_pack.V021
-        edit = Path(__file__).resolve().parent.parent / 'content-edit' / 'weapon-handling-1.json'
-        check, = json.loads(edit.read_text())['clips_follow']
-        self.assertEqual(check['bones'], handling.handling_bones())
-        self.assertEqual(check['placed'], handling.GUN)
-        self.assertNotIn(handling.EYE, check['bones'])
+        self.assertNotIn(handling.EYE, handling.handling_bones())
         total = 0
         specific = {}
         for path, (folder, groups, slots) in spec.sets.items():
             dest = spec.dest(folder, make_pack.AK + 'stand/1st_view/run/forward')
-            self.assertTrue(dest.startswith(check['at'] + folder + '/'))
+            self.assertTrue(dest.startswith('animations/single/weapons/srp_handling_021/' + folder + '/'))
             keys = {(s.group, s.index) for s in slots}
             self.assertEqual(len(keys), len(slots))
             self.assertEqual(len(keys), 85 if path == make_pack.RIFLES else 64)
@@ -46,23 +40,7 @@ class Handling(unittest.TestCase):
                     self.assertIn(role, (0, 1))
                     self.assertEqual(s.donor_index, 3 * direction + role)
         self.assertEqual(set(specific), {0, 2, 4})
-        self.assertEqual(total + len(specific), check['count'])
-
-    def test_only_the_pkp_sprint_views_change_in_the_copy_of_the_final_set(self):
-        edits = Path(__file__).resolve().parent.parent / 'content-edit' / 'weapon-handling-pkp-1.json'
-        data = json.loads(edits.read_text())
-        copy, = data['copy']
-        self.assertEqual(copy['files'], make_pack.RIFLES)
-        self.assertEqual(copy['from'], make_pack.RIFLES)
-        item, *views = data['set_string']
-        self.assertEqual(item, {'file': 'gameplay/items/weapons/wpn_pkp_pecheneg.options',
-                                'path': 'user_animations', 'from': make_pack.RIFLES, 'to': copy['to']})
-        self.assertEqual(len(views), 3)
-        for view, (index, suffix) in zip(views, [(0, ''), (2, '_right'), (4, '_left')]):
-            name = make_pack.AK + 'stand/1st_view/sprint/sprint' + suffix
-            self.assertEqual(view, {'file': copy['to'], 'path': f'sprint_hud[{index}]',
-                                    'from': 'resources/' + make_pack.V021.dest('rifles', name),
-                                    'to': 'resources/' + make_pack.V021.dest('pkp', name)})
+        self.assertEqual(total + len(specific), 152)
 
     def test_jump_and_landing_end_on_the_donor_final_pose(self):
         for slot in make_pack.V021.sets[make_pack.RIFLES][2]:

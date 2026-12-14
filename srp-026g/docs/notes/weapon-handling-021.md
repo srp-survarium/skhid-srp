@@ -1,8 +1,12 @@
-# 0.21d's first-person weapon handling (pack weapon-handling-021)
+# 0.21d's animations: the first-person pack, the lobby's choice, the second set
 
-Weapon View offers **0.21 animations**. It starts off. The content source is
-`$SKHID_PACKS_DIR/weapon-handling-021-4` from `scripts/weapon-handling/make_pack.py 021`.
-`weapon-handling-1.json` checks the 152 distinct alternate clips against the final body clips.
+A player plays 0.21d's set when he chooses it in the lobby ("The choice"); its clips are the pack
+`animation-set-021` ("The second set"), and each live 0.26 set names its 0.21 sibling
+(`animation-sets-1.json`, "The live sets"). The first-person pack before them,
+`$SKHID_PACKS_DIR/weapon-handling-021-4` from `scripts/weapon-handling/make_pack.py 021`, was a
+picture only (the Weapon view option, "The Weapon view option, removed"); it was never released and
+is in no row of `release/content.tsv`. The sections up to "Not done" are that pack's record; its
+generator's hands, spine and phase work carries over into the second set.
 
 ## What 0.21d has (measured on its resources.db)
 
@@ -110,10 +114,9 @@ that rotated the left wrist back toward the shoulder. The existing additive turn
 that clip present and subtracts it from the result so the game adds it only once. The
 original 149 clips are byte-for-byte identical to pack 2.
 
-`weapon-handling-pkp-1.json` copies the finished rifle set, redirects the PKP's
-`user_animations` to the copy and replaces only `sprint_hud[0,2,4]` with the clips under
-`srp_handling_021/pkp/`. All body entries, the rest of the HUD entries and the other
-items' sets stay unchanged. The final check counts distinct clip pairs across the sets.
+An edit list (`weapon-handling-pkp-1.json`, gone with the option) copied the finished rifle set,
+redirected the PKP's `user_animations` to the copy and replaced only `sprint_hud[0,2,4]` with the
+clips under `srp_handling_021/pkp/`.
 
 In the offline pose, sample every quarter frame of the packed curves with the game's
 PKP hands added. Measure the left wrist relative to the model against the same wrist
@@ -214,35 +217,22 @@ middle of the screen).
   0x1F18B0), and `recompute_damage_collision_bones` (0x2DA5B0, at 0x2DA6D4) always sets the hit
   model's bones from the second: other players are drawn and hit by the body clips.
 
-## Selecting a view
+## The Weapon view option, removed
 
-In **Settings → Gameplay → Weapon view**, check **0.21 animations** and press **Apply**.
-The console variable `srp_handling_021` is saved in `user.cfg`. Default settings clears it.
-The static sight preview has no movement. Run in a match to see the change.
+Until the exe stage of #3874 the pack was a picture only: Settings, Gameplay, Weapon view, **0.21
+animations** (`srp_handling_021`, kept in `user.cfg`) drew its first-person clips in the player's own
+view, chosen at the draw (`mt_draw` at 0x247684, the bone computer at 0x3B1985), while
+`animations_pair` (0x296F60, the hook `animations.pair`) made a pair whose first clip was one of the
+pack's of the body clip twice, so the simulation stayed revision 96's (#3865). The lobby's choice
+replaced it: one set a player, his simulation and his picture one set again. The option, its three
+hooks, its text in the twelve dictionaries, the main menu's checkbox and the pack's rows in
+`release/content.tsv` went together (step 3 of the exe stage), so the 0.26 sets' `_hud` entries are
+revision 96's again.
 
-The two slots of every converted entry held one clip, and the body slot still does: the
-pack changes only the first-person (`_hud`) slot. The pack is shared by all clients. No
-selection is sent over the network.
-
-**The simulation never sees a clip of the pack.** Every pair of a set is made by
-`animations_pair` (0x296F60): the five getters of the states (0x2DEFA0, 0x336AC0, 0x335A2D,
-0x3377ED, 0x330166) and `register_animation` (0x2EF1A6) for the registry. At its start
-(`animations.pair`) a first clip under `animations/single/weapons/srp_handling_021/` is
-replaced by the pair's body clip. So a converted slot's pair is the body clip twice, as on
-revision 96: the states' pairs, the registry's entries and their ids (numbered by the two
-clips' names, the comparator 0x2EF060), the trees' intervals, the clips' events and every
-wait on them are the game's own, with the option off or on. The first-person block has no
-other reader found: the indexed reads of its tables are in those five getters, and the
-registration walks it at 0x3388AB.
-
-Two earlier ways changed a match and are gone. Pairs of (0.21 clip, body clip) with the
-tree, the restored tree and the sprint wait each turned to the body clip (0x3997F3,
-0x2D7C68, 0x2E25ED): a jump's steps still waited for the 0.21 clip, which the tree never
-plays, so in the local match of 2026-12-13 a jump off the ground stayed in its start step
-(the player hung in the air 20 s, `m_jump_animation_ended` clear, until he died) and a
-sprint jump stayed in its run-up with the sprint wait set (40 s and 84 s, no shot). And
-with those waits turned too (0x34178A, 0x3422AE, 0x342A5A), a sprint jump's run-up was
-still mistimed, because the game also reads a pair's first clip where no wait is:
+Two earlier ways of that option turned a pair's clip to the body clip where the tree, a restored
+tree and the waits read it (0x3997F3, 0x2D7C68, 0x2E25ED; then the jump steps' 0x34178A, 0x3422AE,
+0x342A5A). In the local match of 2026-12-13 a jump off the ground stayed in its start step and a
+sprint jump in its run-up, because the game also reads a pair's first clip where no wait is:
 
 - The run-up's time scale is made when the step starts (`jump_logic_state_prepare::initialize`
   0x3425C7 calls 0x3375A0, the result kept at +28h and saved in the world). 0x3375A0 builds a
@@ -256,62 +246,30 @@ still mistimed, because the game also reads a pair's first clip where no wait is
   time scale is (A / C + B) / 2, C `jump_prepare_interval_length` (0.040 in `startup.cfg`), so the
   run-up lasts 2AC / (A + BC), under 80 ms.
 - With the pack's clips first in those pairs the tree's body clip was never among them: A stayed 0
-  and B 1, the time scale a constant 0.5 (the 0.5 of every saved run-up of that match), and the
-  run-up played what was left of the sprint's interval at half speed, up to 0.6 s (an interval is 9
-  frames).
-
-The pairs also were not revision 96's in what a world holds: the aimed and the crouched runs
-name one body clip for moving and for firing, one pair and one id there, two with the pack (24
-such in each set), and a rifle's and a pistol's run were one pair, two with the pack. 141 pairs
-of the three sets (rifles, pistols, the PKP's copy) became 250, and the ids of all of them moved.
-
-The picture is chosen at the draw alone:
-
-- At the start of a world tick the game thread snapshots the preference for draw workers.
-  With the setting enabled, `mt_draw` at 0x247684 passes a distinct empty resolver by
-  reference for a living player whose view already used the empty resolver and who holds
-  a gun, and keeps that gun's clip set (`[[weapon+278h]+48h]`) for this draw. The normal
-  body resolver and the collision model are unchanged.
-- At 0x3B1985 the bone computer has both the resolver and the animation interval. Only
-  that distinct resolver can select a clip of the pack: the first-person clip of the
-  first slot of the kept set whose body clip is the interval's. The engine retains the
-  selected clip at 0x3B19AA. Every other interval keeps its own clip, the lobby's idle
-  too (it is no slot's body clip; the registry is not read).
-- A body clip two slots name (a run and its fire slot) is drawn as the first slot's: the
-  pack's 48 fire clips of the aimed and crouched runs (hands within 1.6 cm of the run's)
-  are not drawn.
+  and B 1, the time scale a constant 0.5, and the run-up played what was left of the sprint's
+  interval at half speed, up to 0.6 s (an interval is 9 frames). With a set of its own a 0.21
+  player's tree plays his pairs' first clips, so these reads are his set's.
 
 ## Checks
 
-- `tools/check weapon-view-menu localization` exercises the translated controls, layout and
-  pending settings in Ruffle, and checks the dictionaries.
-- `tools/check hud-options footsteps` runs the client code in Unicorn with a gun's clip set
-  whose slots hold independent resources. It checks the pair `animations_pair` makes (the
-  body clip twice for a clip of the pack, by its name with and without `resources/`, any
-  other pair as the game's, the reference counts), a jump's pair from `jump_clip_pair` on that
-  set and the jump's step ending on the body clip's event (on the original exe with the same
-  set it does not), the view selection (a dead player, no
-  gun), the drawn clip by the set, the lobby idle during a second map load and footstep timing.
-- The final content edit compares the duration, events, bone names and unchanged tracks of
-  all 152 alternate clips against their movement slots after earlier edits.
-- **The acceptance test in a game**, with a rifle, the option off and then on. Sprint and jump: the
-  saved worlds' `Prepare.time_scale` (srp-validate's `JumpStep::Prepare`) is (1 + A / 0.04) / 2 of
-  the sprint's interval left at the press (A up to 0.3 s), another value each jump, never a
-  constant 0.5. Jump on the spot and from a run: the landing step comes 16 steps (800 ms) after
-  the jump's clip starts, the take-off at its frame 6 and twelve steps in the air (`jump_arc.rs`,
-  `AIR_STEPS`). A shot follows each landing.
-- In a local match, compare forward and sideways movement, crouched movement, sprint and
-  landing with the setting off and on. Jump on the spot, while running each way and out
-  of a sprint, and shoot after each landing. Check the PKP arm through each sprint and the
-  transition to idle. Confirm both mouse actions work after the normal fade. Check
-  third person, return to the lobby, then load a second map without restarting the
-  client. The offline measurements above do not establish how the live blend looks.
+- `tools/check handling-021` runs the generators' tests (`scripts/weapon-handling/test_handling.py`).
+- **The acceptance test in a game**, with a rifle, a 0.26 player and a 0.21 player. Sprint and
+  jump: the saved worlds' `Prepare.time_scale` (srp-validate's `JumpStep::Prepare`) is
+  (1 + A / 0.04) / 2 of the sprint's interval left at the press (A up to 0.3 s), another value each
+  jump, never a constant 0.5. Jump on the spot and from a run: the landing step comes 16 steps
+  (800 ms) after the jump's clip starts, the take-off at its frame 6 (a 0.21 player's 7, its sprint
+  jump's 3) and twelve steps in the air (`jump_arc.rs`, `AIR_STEPS`). A shot follows each landing.
+- In a local match, compare forward and sideways movement, crouched movement, sprint and landing of
+  the two players, each seen by the other. Jump on the spot, while running each way and out of a
+  sprint, and shoot after each landing. Check the PKP arm through each sprint and the transition
+  to idle. Confirm both mouse actions work after the normal fade. Check third person, return to the
+  lobby, then load a second map without restarting the client.
 
 ## The choice: one animation set a player, chosen in the lobby
 
 The owner, 2026-12-13/14: the animations for 0.21 "selected in lobby before the match", affecting
 the hitboxes, per player (issue #3874). This part is the value alone: who plays which set, and how
-every game learns it. No game reads it yet, so nothing a match computes changes.
+every game learns it. Patch 391 reads it at a gun's `set_user` ("The live sets").
 
 - **The account's.** `AnimationSet { V026, V021 }` (`crates/srp-modifier-kinds`, one definition for
   srp's servers, srp-validate and the exe's arena), `Account::animations`, 0.26g's until the
@@ -349,11 +307,10 @@ the patches crate's tests, `animation-set` (Ruffle: the box).
 
 For a player who plays 0.21d's set (#3874; the owner, 2026-12-14: 0.21d's eye and camera, its
 22-frame sprint, in the final release). `make_pack.py set021` makes the pack
-`animation-set-021@1`: both clips of every pair 0.21d has a clip for, and three new sets that no
-config names yet, `gameplay/items/weapons/common/rifles_021`, `pistols_021` and `rifles_021_pkp`
-`.user_animations`. Each is revision 96's set file with those slots' two entries replaced: the same
-layout and counts. Nothing live reads the pack; which set a live set's player gets is the exe's
-stage.
+`animation-set-021@1`: both clips of every pair 0.21d has a clip for, and three new sets,
+`gameplay/items/weapons/common/rifles_021`, `pistols_021` and `rifles_021_pkp` `.user_animations`,
+the live sets' siblings ("The live sets"). Each is revision 96's set file with those slots' two
+entries replaced: the same layout and counts.
 
 ### Coverage, slot by slot
 
@@ -457,3 +414,34 @@ refuses anything else); the tracks follow the motion between two samples within 
   `srp_body_contacts` and `srp_movement_audio` (the aimed and crouched aimed runs, the left runs);
   the pistols' sprints `anim_intervals` [0, 11] in the first view, [0, 12] in the body. The other
   directional on-site jumps have no events in either build.
+
+## The live sets (animation-sets-1.json)
+
+Every live gun plays one of two sets (revision 96's data: 91 configs `rifles.user_animations`, 12
+`pistols_new.user_animations`; no other gun family), and the battery carrier
+(`gameplay/victory_items/default.user_animations`) a third. `animation-sets-1.json` gives patch 391
+its siblings:
+
+| 0.26 set | guns | `srp_animation_set_021` |
+|---|---|---|
+| `rifles` | the 90 rifle-set guns but the PKP | `rifles_021` |
+| `rifles_pkp` (new: a copy of `rifles` as revision 96 has it) | the PKP (`wpn_pkp_pecheneg`'s `user_animations`) | `rifles_021_pkp` (the PKP's own 0.21 sprints) |
+| `pistols_new` | 12 pistols | `pistols_021` |
+| `victory_items/default` | the battery carrier | none: a 0.21 player carries it on 0.26g's clips |
+
+A set names one sibling, so the PKP needs a 0.26 set of its own to name its 0.21 one; its slots are
+the rifles' (one pair, one id each with theirs). The 0.26 sets' slots and death lists stay revision
+96's, byte for byte, with the one key more.
+
+Read offline from the edited sets and the pack's (the rules of `animation_sets.rs`'s `asked`, not
+the exe): every 0.26 set names a path, no sibling twice; every 0.21 set names both hits as [first
+view, body] and no sibling; each sibling has its 0.26 set's 290 slots and death lists; every clip
+they name is in revision 96's archive or the pack. A kit's batch registers 233 or 234 distinct pairs
+(the 0.21 set's, its hit, the 0.26 set's); the three families together 358 locomotion pairs, where
+revision 96 has 144. The guns' own state pairs come on top, under the registry's 1024: not counted.
+
+Not yet followed for a 0.21 player: the footsteps' family test (`footstep.rs` `rifle_contacts`)
+names a rifle by its body sprint's path, `.../ak/player/stand/3rd_view/sprint/sprint`, which a 0.21
+set's (`srp_set_021/rifles/...`) is not, and 0.21d's clips carry `player_sound_events` where
+revision 96's carry `srp_body_contacts` and `srp_movement_audio` ("What the simulation of a 0.21
+player gets").

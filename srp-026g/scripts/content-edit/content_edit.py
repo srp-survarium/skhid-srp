@@ -169,13 +169,6 @@ Edits (edits.json):
                                                        byte for byte; a clip that is not in the live
                                                        folder or has no such bone stops it with its
                                                        name. Declare the clips in _inputs
-  "clips_follow": [{"files", "at", "count", "bones", "placed"}]   a check, nothing is written: in every `user_animations`
-                                                       config of the glob `files`, a first-person entry
-                                                       (`<group>_hud[i]`) under `at` must be the body clip
-                                                       of its slot (`<group>[i]`) but for the turns of
-                                                       `bones` and the place of the bone `placed`
-                                                       (clip_follows). Expect `count` pairs. Declare the
-                                                       sets and both clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -3481,37 +3474,6 @@ def main():
             print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
                                                  ', '.join(os.path.basename(c) for c in configs)))
         print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
-
-    for entry in edits.get('clips_follow', []):
-        pairs = set()
-        for p in sorted(fnmatch.filter(files, entry['files'])):
-            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
-            for path, kind, value in walk(config):
-                group, _, index = path.strip('/').partition('[')
-                if kind == T_STR and group.endswith('_hud') and value.decode().startswith('resources/' + entry['at']):
-                    body = value_of(config, find(config, group.removesuffix('_hud') + '[' + index))
-                    pairs.add((value.decode().removeprefix('resources/'), body.removeprefix('resources/')))
-        if not pairs:
-            sys.exit('clips_follow: no first-person entry of %s is under %s' % (entry['files'], entry['at']))
-        if len(pairs) != entry['count']:
-            sys.exit('clips_follow: expected %d clip pairs, found %d' % (entry['count'], len(pairs)))
-        for made, body in sorted(pairs):
-            read = {}
-            for stem in (made, body):
-                for ext in ('.b-spline', '.bones_names'):
-                    if stem + ext not in files and stem + ext not in clips:
-                        sys.exit('clips_follow: %s is not in the live folder: declare it in _inputs' % (stem + ext))
-                    read[stem + ext] = bytes(clips[stem + ext]) if stem + ext in clips else Path(files[stem + ext]).read_bytes()
-            names = read[body + '.bones_names']
-            if read[made + '.bones_names'] != names:
-                sys.exit('clips_follow: %s and %s name other bones' % (made, body))
-            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
-            try:
-                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], [entry['placed']])
-            except ValueError as why:
-                sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
-                         'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))
-        print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

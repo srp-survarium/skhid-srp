@@ -1,5 +1,5 @@
 """clip_follows: a made first-person clip is its body clip but for the handling bones
-(weapon-handling-1.json)."""
+(scripts/weapon-handling's generator refuses any other)."""
 import struct
 import unittest
 

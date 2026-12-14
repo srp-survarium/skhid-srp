@@ -198,13 +198,12 @@ def movement_audio(built):
     selector, clips, handle, entry, name = (DATA + 0x22000 + 0xA00*i for i in range(5))
     run.word(state + 0x18, selector)
     run.word(selector + 0x40, clips)
-    # The HUD slot has a different name under the optional 0.21 pack.
-    # Footstep timing must still follow the body set.
+    # The first-person slot may hold another clip: the body block's names the family.
     hud = name + 0x200
     run.word(clips + 0x468, hud)
     run.word(hud + 0xB0, hud + 0x100)
     run.word(hud + 0x108, hud + 0x200)
-    emu.mem_write(hud + 0x200, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/sprint/sprint\0")
+    emu.mem_write(hud + 0x200, b"resources/animations/single/weapons/ak/player/stand/1st_view/sprint/sprint\0")
     run.word(clips + 0x8F8, handle)
     run.word(handle + 0xB0, entry)
     run.word(entry + 8, name)
