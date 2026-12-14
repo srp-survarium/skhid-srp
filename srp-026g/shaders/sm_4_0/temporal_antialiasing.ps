@@ -49,6 +49,7 @@ static const float MOVING_SHARPEN = 1.25;
 // camera motion at arm's length too. Vectors from the previous bone pose
 // locate a point but cannot tell us whether that point was visible.
 static const float HELD_DEPTH = 0.5;
+static const float HELD_REACH = 1.0;
 static const float ANIMATED_CURRENT = 0.8;
 // The history is kept within the colours around the pixel, their mean +- this many
 // deviations (and never past their extremes). Tighter rejects more ghosts and keeps
@@ -94,6 +95,13 @@ bool untracked_mesh(float3 object)
     return object.z > 0 && all(object.xy == 0);
 }
 
+// Within reach such a mesh is held (the first person writes no vector) and stays on the
+// screen. Farther it may have stayed there or with the world.
+bool loose_mesh(float3 object, float depth)
+{
+    return untracked_mesh(object) && depth > HELD_REACH;
+}
+
 float luma(float3 c)
 {
     return dot(c, float3(0.299, 0.587, 0.114));
@@ -134,9 +142,8 @@ struct Past
     float2 worldUV;
     float previousDepth;
     bool worldKnown;
-    // A flagged pixel with zero motion may have stayed here (a held mesh) or
-    // where the world at its depth was (a character standing there): 0 while the two
-    // agree, 1 once nothing tells which.
+    // A loose mesh may have stayed here or where the world at its depth was (a
+    // character standing there): 0 while the two agree, 1 once nothing tells which.
     float unsure;
 };
 
@@ -151,7 +158,7 @@ Past past(Ray ray, float depth, float3 object, float2 size)
     bool flagged = object.z > 0;
     p.known = flagged || p.worldKnown;
     p.uv = flagged ? ray.uv - object.xy : p.worldUV;
-    p.unsure = untracked_mesh(object) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
+    p.unsure = loose_mesh(object, depth) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
     return p;
 }
 
@@ -375,7 +382,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float weights = centreWeight;
     float nearest = centreWeight;
     float fresh = here.unsure;
-    bool nearUntracked = untracked_mesh(object);
+    bool nearLoose = loose_mesh(object, depth);
     // Sobel gradient and second depth difference over the same nine taps.
     // A slope alone should not turn texture detail into an outline.
     float2 gradient = 0;
@@ -387,7 +394,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
         float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
         float3 o0 = motion_at(a0), o1 = motion_at(a1);
-        nearUntracked = nearUntracked || untracked_mesh(o0) || untracked_mesh(o1);
+        nearLoose = nearLoose || loose_mesh(o0, sides.x) || loose_mesh(o1, sides.y);
         outline = outline || ((o0.z > 0) != marked) || ((o1.z > 0) != marked);
         float2 steps = depth_steps(depth, sides);
         depthEdge = depthEdge || any(steps > 0);
@@ -558,7 +565,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
     float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
     share = max(share, max(1 - fits * fits, camera * saturate(most - 1) * (1 - kept)));
-    if (nearUntracked)
+    if (nearLoose)
         share = max(share, camera);
     share = saturate(max(max(share, animated), fresh));
     // Only at a coverage or depth boundary does supported_history drop taps
