@@ -1308,19 +1308,6 @@ impl TeamKnowledge {
         self.combat.region_field.weak_side_score(region_id)
     }
 
-    /// Decayed enemy combat danger at `at` (0.0 if off the grid or uninitialized).
-    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
-    fn danger_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
-        if self.combat.region_field.enemy_danger.is_empty() {
-            return 0.0;
-        }
-        tactics
-            .world
-            .grid
-            .locate(at, 3.0)
-            .map_or(0.0, |node| self.region_danger(tactics.regions().of(node)))
-    }
-
     /// Weak-side score at `at` (0.0 if off the grid or uninitialized).
     pub(super) fn weak_side_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
         if self.combat.region_field.enemy_danger.is_empty() && self.combat.region_field.friendly_presence.is_empty() {

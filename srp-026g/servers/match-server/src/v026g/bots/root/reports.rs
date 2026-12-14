@@ -182,7 +182,7 @@ impl Bots {
     /// lives (`guns.rs`), and which bots now hold a modded weapon, by what is
     /// modded and whether past what a player can have.
     #[cfg(test)]
-    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
+    #[expect(dead_code, reason = "no line prints these counts yet")]
     fn mod_counts(&self) -> (guns::ModCounts, guns::HeldMods) {
         let mut sum = guns::ModCounts::default();
         let mut held = guns::HeldMods::default();

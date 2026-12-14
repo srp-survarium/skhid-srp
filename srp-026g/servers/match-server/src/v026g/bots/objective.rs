@@ -530,7 +530,7 @@ enum Known<T> {
 
 #[cfg(test)]
 impl<T> Known<T> {
-    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
+    #[expect(dead_code, reason = "the seam a mode's decisions ask by; none does yet")]
     fn what(&self) -> &T {
         match self {
             Self::Seen { what, .. } | Self::Told { what, .. } => what,
@@ -553,7 +553,7 @@ struct TeamObjectiveView<'a> {
 
 #[cfg(test)]
 impl TeamObjectiveView<'_> {
-    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
+    #[expect(dead_code, reason = "the seam a mode's decisions ask by; none does yet")]
     fn map(&self) -> ObjectiveMap {
         self.map
     }
