@@ -1266,7 +1266,7 @@ Acid	Kiselina
 Armour on {part}	Oklop: {part}
 Blunt	Udarac
 Burner	Gorionik
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Šteta u sekundi × (1 − (izolacija − probojnost zone)), na svaki deo koji pogađa
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Šteta u sekundi × (1 − (izolacija − probojnost zone) u opsegu 0..1), na svaki deo koji pogađa
 Dead in {time}	Smrt za {time}
 Electra	Elektra
 Empty in	Prazno za

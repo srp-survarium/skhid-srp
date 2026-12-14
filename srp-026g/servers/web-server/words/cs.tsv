@@ -1266,7 +1266,7 @@ Acid	Kyselina
 Armour on {part}	Ochrana: {part}
 Blunt	Úder
 Burner	Hořák
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny)), na každou část, kterou zasahuje
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny) v mezích 0..1), na každou část, kterou zasahuje
 Dead in {time}	Smrt za {time}
 Electra	Elektra
 Empty in	Prázdná za

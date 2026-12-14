@@ -1266,7 +1266,7 @@ Acid	Sav
 Armour on {part}	Páncél: {part}
 Blunt	Ütés
 Burner	Égető
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása)), minden eltalált részre
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása) 0..1 közé szorítva), minden eltalált részre
 Dead in {time}	Halál {time} alatt
 Electra	Elektra
 Empty in	Kiürül

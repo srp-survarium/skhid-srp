@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Sponge from its cook to a contact burst, cloud and world reload in Unicorn.
 
-Pass the stock executable and --pack <sponge-11>. The linked client runs against
+Pass the stock executable and --pack <sponge-12>. The linked client runs against
 fixture inventories, players, physics callbacks and damage zones.
 """
 import argparse
@@ -62,8 +62,8 @@ def pull_pin(r, sponge, time):
     r.emu.mem_write(state + 0x180, b"\xFF")
     r.word(sub + 0x138, state)
     return r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: sub, UC_X86_REG_EAX: time, UC_X86_REG_EDI: 0})
-# the content pack (release/content.tsv sponge@11), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-11")
+# the content pack (release/content.tsv sponge@12), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-12")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
@@ -133,11 +133,11 @@ FIRE = 6                                               # retail's "fire" (0x9257
 
 
 def sponge_options():
-    """The Sponge's artefact_sponge.options as the pack (sponge@11) makes it,
+    """The Sponge's artefact_sponge.options as the pack (sponge@12) makes it,
     but the pack's passive and description (0.28d0's here): 0.28d0's file
     with contact-only behavior and retail damage in 0.26g's keys, its cloud on
-    every part's pool (bcw: tuples are float vectors); --options compares it
-    with the pack's."""
+    every part's pool past any isolation (bcw: tuples are float vectors);
+    --options compares it with the pack's."""
     curve = lambda k0, k1: {"key1": k1, "key0": k0}
     key = lambda lt, rt, pos: {"key_type": 3, "left_tangent": lt, "right_tangent": rt, "position": pos, "delta": 0}
     zero = (0.0, 0.0, 0.0)
@@ -153,7 +153,7 @@ def sponge_options():
             "active": {
                 "damage_zone": {
                     "activated_sound_resource_id": 258, "damage_type": "fire",
-                    "lib_guid": "4587e8ff-b988-4320-a34a-118731e8e87b", "rotation": zero, "max_armor_piercing": 0,
+                    "lib_guid": "4587e8ff-b988-4320-a34a-118731e8e87b", "rotation": zero, "max_armor_piercing": 10,
                     "effect_zones": [{"rotation": zero, "position": zero}],
                     "position": (-53.3129997253418, 0.6710000038146973, 100.65799713134766),
                     "max_hit": 0.1599999964237213, "interval_in_msec": 1000, "name": "damage_zone",
@@ -594,7 +594,7 @@ def main():
     parser.add_argument("original")
     parser.add_argument("--options", help="the pack's gameplay/items/artefacts/artefact_sponge.options")
     parser.add_argument("--pack", default=os.environ.get("SRP_SPONGE_PACK", PACK),
-                        help="the content pack's folder (sponge@11: private/content-packs/sponge-11)")
+                        help="the content pack's folder (sponge@12: private/content-packs/sponge-12)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -2139,7 +2139,7 @@ def main():
           "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
           and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
-    # 15. The content pack's own config (release/content.tsv sponge@11, SRP_SPONGE_PACK or --pack: its
+    # 15. The content pack's own config (release/content.tsv sponge@12, SRP_SPONGE_PACK or --pack: its
     #     folder), loaded as the game loads it: the cook reads it, and its passive heals infection 1/60 a second.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_sponge.options")
     if os.path.exists(pack_config):

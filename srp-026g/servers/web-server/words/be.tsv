@@ -1266,7 +1266,7 @@ Acid	Кіслата
 Armour on {part}	Браня: {part}
 Blunt	Удар
 Burner	Жарка
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Шкода за секунду × (1 − (ізаляцыя − прабіўная сіла зоны)), па кожнай частцы, якую яна б'е
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Шкода за секунду × (1 − (ізаляцыя − прабіўная сіла зоны) у межах 0..1), па кожнай частцы, якую яна б'е
 Dead in {time}	Смерць праз {time}
 Electra	Электра
 Empty in	Пусты праз

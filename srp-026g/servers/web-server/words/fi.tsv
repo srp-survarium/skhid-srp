@@ -1266,7 +1266,7 @@ Acid	Happo
 Armour on {part}	Panssari: {part}
 Blunt	Isku
 Burner	Polttaja
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy)), jokaiseen osaan, johon se osuu
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy) rajattuna välille 0..1), jokaiseen osaan, johon se osuu
 Dead in {time}	Kuolema {time} kuluttua
 Electra	Elektra
 Empty in	Tyhjä
