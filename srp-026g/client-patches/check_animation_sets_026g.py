@@ -36,7 +36,7 @@ the build:
   not the kick's; a 0.26 player then gets the gun's own set and hits back,
   references as before; a 0.26 player's and the lobby's fresh gun are written
   nothing; a melee state destroyed with the hits in gives the gun's own back
-  (0x2557E0); the original: every pair, compare and byte revision 96's.
+  (0x2557E0); the original: every pair, compare and byte revision 96's;
 - the game's own registry (its constructor 0x1F6430, register_animation
   0x2EF130 run, not recorded): a kit's registration of a 0.26 set with a
   sibling (0x3388A0) and of a gun's melee state (0x24B920) takes one pool
