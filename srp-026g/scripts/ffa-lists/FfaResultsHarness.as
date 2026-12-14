@@ -58,6 +58,11 @@ package
             try
             {
                 domain = loader.contentLoaderInfo.applicationDomain;
+                // The levels the bot menu names (Maps, movie.json `derived`, which a check's build is
+                // given empty): Rudnya's and School's rows as srp-lobby-tables makes them of the game data.
+                domain.getDefinition("survarium.rooms.Maps").maps.push(
+                    {level: 1, weather: 1, name: "st_level_01_name", loading: 0},
+                    {level: 2, weather: 1, name: "st_level_02_name", loading: 1});
                 domain.getDefinition("MainScene").layout = make("scaleform.clik.layout.Layout");
                 domain.getDefinition("survarium.controls.PlayerInfo").nickname = "Me";
                 graphics.beginFill(0x1C2023);
