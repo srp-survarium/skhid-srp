@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Vítězství! Čas vypršel
 st_artefact_hunt_won_wiped	Vítězství! Nepřátelský tým vypadl
 st_artefact_hunt_you_picked	Sebral jsi artefakt
 st_artefact_no_free_slots	Na artefakt není volný slot!
-st_artefact_rattle_description	Snižuje hlasitost kroků o 50 %. Na 10 s zcela ztiší kroky a výstřely.
+st_artefact_rattle_description	Tvé kroky jsou slyšet na vzdálenost kratší o {data/passive/srp_quiet_steps_modifier %} %. Na 10 s zcela ztiší kroky a výstřely.
 st_artefact_rattle_name	Chrastítko
 st_artefact_search_failed	Artefakt nenalezen
 st_artefact_search_success	Získal jsi artefakt! 
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Opravdu chceš předat tomuto hráči velení kl
 st_ranking	Žebříček
 st_ranking_diff	Rozdíl
 st_rattle_activation_hint	Na 10 s zcela ztiší kroky a výstřely.
-st_rattle_pickup_hint	Snižuje hlasitost kroků o 50 %.
+st_rattle_pickup_hint	Tvé kroky jsou slyšet na vzdálenost kratší o {data/passive/srp_quiet_steps_modifier %} %.
 st_rdgm_descr	Ruční kouřový granát. Vytvoří hustou clonu, která skryje pohyb.
 st_rdgm_name	Kouřový granát RDG-M
 st_reach_level	dosáhl <green>úrovně</green>

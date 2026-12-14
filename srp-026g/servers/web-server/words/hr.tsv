@@ -914,7 +914,7 @@ Regenerates up to	Obnavlja se do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	U spremniku: pasiv. Nakon smrti ostaju u tom kompletu.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Tipka aktivira svaku spremnu kopiju svoje vrste i ponovno pokreće hlađenje onih koje se još hlade.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopije iste vrste se zbrajaju (pasiv Oniksa i Zvečke se množi); računaju se najviše 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopije iste vrste se zbrajaju (pasiv Oniksa i aktivacija Zvečke se množe); računaju se najviše 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktivacija Opruge i Kokotića dodaje se pasivu; Oniksova i Zvečkina ga zamjenjuje.
 Full in	Puno za
 {item} speed	Brzina: {item}
@@ -924,6 +924,7 @@ Kills in	Ubija za
 Cloud radius	Polumjer oblaka
 Cloud height	Visina oblaka
 Uses	Upotrebe
+Step distance	Domet koraka
 Step volume	Glasnoća koraka
 Shot volume	Glasnoća pucnjeva
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pune snage u sekundi, od nule do pune za {time}.

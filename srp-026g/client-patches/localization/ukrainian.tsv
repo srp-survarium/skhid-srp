@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Перемога! Час вийшов
 st_artefact_hunt_won_wiped	Перемога! Команда супротивника вибула
 st_artefact_hunt_you_picked	Ви підібрали артефакт
 st_artefact_no_free_slots	Немає вільних слотів для артефакта!
-st_artefact_rattle_description	Зменшує гучність кроків на 50%. Заглушає кроки й постріли на 10 с.
+st_artefact_rattle_description	Ваші кроки чути з відстані, меншої на {data/passive/srp_quiet_steps_modifier %}%. Заглушає кроки й постріли на 10 с.
 st_artefact_rattle_name	Брязкальце
 st_artefact_search_failed	Артефакт не знайдено
 st_artefact_search_success	Ви дістали артефакт!
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Ви впевнені, що хочете, щоб
 st_ranking	Рейтинг
 st_ranking_diff	Різниця
 st_rattle_activation_hint	Заглушає кроки й постріли на 10 с.
-st_rattle_pickup_hint	Зменшує гучність кроків на 50%.
+st_rattle_pickup_hint	Ваші кроки чути з відстані, меншої на {data/passive/srp_quiet_steps_modifier %}%.
 st_rdgm_descr	Ручна димова граната. Ставить щільну завісу, що приховує пересування.
 st_rdgm_name	Димова граната РДГ-М
 st_reach_level	досяг <green>Рівня</green>

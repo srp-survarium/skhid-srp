@@ -914,7 +914,7 @@ Regenerates up to	Regeneriert bis
 HP	LP	unit
 Carried in a container: passive. A death leaves them in that kit.	Im Behälter: Passiv. Nach dem Tod bleiben sie in diesem Kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Eine Taste aktiviert jede bereite Kopie ihrer Art und startet die Abklingzeit der noch abklingenden neu.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx und Klapper multipliziert sich); höchstens 4 zählen.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx und die Aktivierung der Klapper multiplizieren sich); höchstens 4 zählen.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Das Aktiv von Feder und Lebknochen kommt zum Passiv hinzu; das von Onyx und Klapper ersetzt es.
 Full in	Voll in
 {item} speed	Tempo: {item}
@@ -924,6 +924,7 @@ Kills in	Tötet in
 Cloud radius	Wolkenradius
 Cloud height	Wolkenhöhe
 Uses	Einsätze
+Step distance	Schrittreichweite
 Step volume	Schrittlautstärke
 Shot volume	Schusslautstärke
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} der vollen Stärke pro Sekunde, von null bis voll in {time}.

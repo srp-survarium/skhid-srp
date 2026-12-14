@@ -1119,6 +1119,8 @@ survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool
 survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable is Spring's (vostok::artefact::kind)
 survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable is Lifebone's (vostok::artefact::kind)
 survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
+survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as a Rattle: only after its vtable is the Rattle's (vostok::artefact::kind)
+skhid::rattle	passive_quiet	0x368	f32	data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
 survarium::skill_spring	first_node	0x340	obj<survarium::modifier_node>	its config's five native nodes (the loader 0x33ACF0, ESI = +340h): +340h and +350h the passive's (movement 4; aim 49, patch 54's), +360h, +370h, +380h the active's (4, 3, 19)
 survarium::skill_spring	added_node	0x3B8	obj<survarium::modifier_node>	patch 54's four nodes (artefacts_026g.asm): +3B8h and +3C8h the active's (aim 49, stopping 42), +3D8h the passive's reload (13), +3E8h the active's reload (13)
 survarium::modifier_node	index	0x8	u32	the index of the kit list it is linked into (+110h + index x 14h; the getter 0x2D5AE0 sums a list's values)

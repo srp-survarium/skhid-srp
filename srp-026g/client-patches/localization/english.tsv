@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Victory! Time is out
 st_artefact_hunt_won_wiped	Victory! The opposing team is out
 st_artefact_hunt_you_picked	You picked the artifact
 st_artefact_no_free_slots	No empty slots to pick up the artifact!
-st_artefact_rattle_description	Makes your footsteps 50% quieter. Silences your footsteps and shots for 10 s.
+st_artefact_rattle_description	Your footsteps are heard {data/passive/srp_quiet_steps_modifier %}% less far away. Silences your footsteps and shots for 10 s.
 st_artefact_rattle_name	Rattle
 st_artefact_search_failed	Artifact not found
 st_artefact_search_success	You got an artifact! 
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Are you sure you want the player to become the c
 st_ranking	Ranking
 st_ranking_diff	Difference
 st_rattle_activation_hint	Silences your footsteps and shots for 10 s.
-st_rattle_pickup_hint	Makes your footsteps 50% quieter.
+st_rattle_pickup_hint	Your footsteps are heard {data/passive/srp_quiet_steps_modifier %}% less far away.
 st_rdgm_descr	Hand smoke grenade. Lays a thick screen that hides movement.
 st_rdgm_name	Smoke grenade RDG-M
 st_reach_level	reached <green>Level</green>

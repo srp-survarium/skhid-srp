@@ -289,7 +289,7 @@ st_artefact_hunt_won_time_out	Zwycięstwo! Czas minął
 st_artefact_hunt_won_wiped	Zwycięstwo! Drużyna przeciwnika odpadła
 st_artefact_hunt_you_picked	Podniosłeś artefakt
 st_artefact_no_free_slots	Brak wolnego miejsca na zabranie artefaktu!
-st_artefact_rattle_description	Wycisza odgłosy kroków o 50%. Całkowicie wycisza kroki i strzały na 10 s.
+st_artefact_rattle_description	Twoje kroki słychać z odległości mniejszej o {data/passive/srp_quiet_steps_modifier %}%. Całkowicie wycisza kroki i strzały na 10 s.
 st_artefact_rattle_name	Grzechotka
 st_artefact_search_failed	Nie znaleziono artefaktu
 st_artefact_search_success	Znaleziono artefakt!
@@ -3468,7 +3468,7 @@ st_rank_up_to_commander_message	Czy na pewno chcesz, aby wybrany gracz został d
 st_ranking	Ranking
 st_ranking_diff	Różnica
 st_rattle_activation_hint	Całkowicie wycisza kroki i strzały na 10 s.
-st_rattle_pickup_hint	Wycisza odgłosy kroków o 50%.
+st_rattle_pickup_hint	Twoje kroki słychać z odległości mniejszej o {data/passive/srp_quiet_steps_modifier %}%.
 st_rdgm_descr	Ręczny granat dymny. Stawia gęstą zasłonę, która ukrywa ruch.
 st_rdgm_name	Granat dymny RDG-M
 st_reach_level	osiągnął <green>Poziom</green>
