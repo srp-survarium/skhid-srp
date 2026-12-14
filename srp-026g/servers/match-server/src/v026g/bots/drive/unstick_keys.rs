@@ -11,7 +11,7 @@ use super::super::{Bot, Decision, NodeId, PlaceView, Tactics, Tuning, Vec3, key,
 /// The way the walk keys `keys` move a body facing `yaw`, on the ground,
 /// [`STRAFE_CLEAR_M`] long (the fight's side step's test): for the stuck
 /// watch's keys (`Tactics::zone_free_step`).
-pub(in crate::v026g::bots) fn unstick_step(keys: u32, yaw: f32) -> Vec3 {
+pub(crate) fn unstick_step(keys: u32, yaw: f32) -> Vec3 {
     let [fx, fz] = kin::forward(yaw);
     let [lx, lz] = kin::forward(yaw + std::f32::consts::FRAC_PI_2);
     let ahead =

@@ -13,11 +13,11 @@ use super::step::Spot;
 use crate::v026g::bots::kin;
 
 /// A difference of height under this is not said, m (a step of the stairs is 0.8 m at most: the client's `startup.cfg`).
-pub const RISE_M: f32 = 1.5;
+const RISE_M: f32 = 1.5;
 
 /// Where the owner is to go for a step's start.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mark {
+pub(super) enum Mark {
     /// A spot of the map, reached within `r_m` (flat). `landmark` is the way to it in plain words (the card and the first line).
     Spot { at: Spot, r_m: f32, landmark: &'static str },
     /// A spot whose floor height the step does not know: only the flat distance and the direction are said.
@@ -28,14 +28,14 @@ pub enum Mark {
 
 impl Mark {
     /// What the chat calls it.
-    pub fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Mark::Spot { .. } | Mark::Flat { .. } => "marker",
             Mark::EnemyExit { .. } => "enemy exit",
         }
     }
 
-    pub fn landmark(self) -> Option<&'static str> {
+    pub(super) fn landmark(self) -> Option<&'static str> {
         match self {
             Mark::Spot { landmark, .. } | Mark::Flat { landmark, .. } => Some(landmark).filter(|l| !l.is_empty()),
             Mark::EnemyExit { .. } => Some("where team 1's base opens toward your side; the chat counts down the nearest one"),
@@ -43,7 +43,7 @@ impl Mark {
     }
 
     /// The card's words for it.
-    pub fn describe(self) -> String {
+    pub(super) fn describe(self) -> String {
         match self {
             Mark::Spot { at, r_m, .. } => format!("({:.1}, {:.1}, {:.1}) within {r_m} m", at.0[0], at.0[1], at.0[2]),
             Mark::Flat { x, z, r_m, .. } => format!("({x:.1}, -, {z:.1}) within {r_m} m"),
@@ -67,7 +67,7 @@ impl Mark {
 
 /// Which way a point lies from where a body looks: eight sectors of 45 degrees.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Way {
+enum Way {
     Ahead,
     AheadLeft,
     Left,
@@ -80,7 +80,7 @@ pub enum Way {
 
 impl Way {
     /// The way to `to` from `from` for a body looking at `yaw` (map frame); ahead when the two are one point.
-    pub fn of(from: Vec3, yaw: f32, to: Vec3) -> Self {
+    fn of(from: Vec3, yaw: f32, to: Vec3) -> Self {
         let [dx, dz] = [to.x - from.x, to.z - from.z];
         let [fx, fz] = kin::forward(yaw);
         // The left of the view is the left of `kin::to_world`: a quarter turn to the positive side.
@@ -94,7 +94,7 @@ impl Way {
         WAYS[sector.min(7)]
     }
 
-    pub fn word(self) -> &'static str {
+    fn word(self) -> &'static str {
         match self {
             Way::Ahead => "ahead",
             Way::AheadLeft => "ahead-left",
@@ -110,13 +110,13 @@ impl Way {
 
 /// Whether the owner is within the mark's reach: a line that says so is told less often than one that guides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
+pub(super) enum Reach {
     There,
     Away,
 }
 
 /// The guidance line for the owner's body: none while the mark has no point yet (an exit before the map is built).
-pub fn line(mark: Mark, frame: &Frame, owner: &Body) -> Option<(Reach, String)> {
+pub(super) fn line(mark: Mark, frame: &Frame, owner: &Body) -> Option<(Reach, String)> {
     let (to, floor, r_m) = mark.target(frame, owner.feet)?;
     let flat = owner.feet.distance_xz(to);
     let rise = floor.map(|y| y - owner.feet.y).filter(|r| r.abs() > RISE_M);

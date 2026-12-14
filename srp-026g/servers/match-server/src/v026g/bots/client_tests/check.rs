@@ -8,7 +8,7 @@ use super::step::{Cond, CustomMeter, Group, Measure, Size, Span, Step, Test};
 
 /// The step, in the group of the plan's first match (a step of any size). It starts as soon as it is armed, so a quick answer is
 /// counted, and counts the owner's crouch going down and coming up: `C` held is two changes, a toggled `C` pressed twice is two.
-pub fn message_check(group: Group) -> Step {
+pub(super) fn message_check(group: Group) -> Step {
     let mut step = Step::new(
         "check-message",
         Group { size: Size::Any, ..group },

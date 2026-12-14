@@ -10,23 +10,23 @@
 
 /// One bot's reading of its own worlds' hits ([`HitKind::world`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct HitKind {
+pub(super) struct HitKind {
     /// The world before: its time and the body's sum of `received_damage` then.
     last: Option<(u32, f32)>,
     /// The last hit the worlds showed to be an enemy's, the world's ms.
     enemy_hit_ms: Option<u32>,
     /// Worlds whose new last hit was an enemy's, and those whose new last hit was not.
-    pub enemy: u32,
-    pub other: u32,
+    pub(super) enemy: u32,
+    pub(super) other: u32,
     /// Worlds with no statistics for the body: read by the old rule (any hit), not here.
-    pub unread: u32,
+    pub(super) unread: u32,
 }
 
 impl HitKind {
     /// A trusted world made at `time` shows the body's last hit `last_hit` (`m_last_hit_time_ms`, `None`: none) and its
     /// sum of received damage from enemies `received`. Returns, for a new last hit since the world before, whether it was
     /// an enemy's; `None` with no new hit, or for the first world (no interval yet).
-    pub fn world(&mut self, time: u32, last_hit: Option<u32>, received: f32) -> Option<bool> {
+    pub(super) fn world(&mut self, time: u32, last_hit: Option<u32>, received: f32) -> Option<bool> {
         let (since, before) = self.last.replace((time, received))?;
         if time <= since {
             self.last = Some((since, before));
@@ -44,12 +44,12 @@ impl HitKind {
     }
 
     /// The last hit an enemy made, as the worlds showed it.
-    pub fn enemy_hit_ms(&self) -> Option<u32> {
+    pub(super) fn enemy_hit_ms(&self) -> Option<u32> {
         self.enemy_hit_ms
     }
 
     /// Whether at least one world with statistics has been recorded as a baseline.
-    pub fn has_reading(&self) -> bool {
+    pub(super) fn has_reading(&self) -> bool {
         self.last.is_some()
     }
 }

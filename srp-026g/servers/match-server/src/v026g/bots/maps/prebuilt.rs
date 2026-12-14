@@ -43,7 +43,7 @@ fn ready(maps: &Maps, project: &str, limit: std::time::Duration) -> Result<Arc<T
 /// its grid, sight tree and tactics to its built folder; then a second store from `store` (a restart) loads each again and
 /// must read every part (or share it) with the same digests. Err names the first project a restart would build again, or
 /// read otherwise: a key the server would not find fails here, not in the first live match on the map.
-pub fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::time::Duration) -> Result<Vec<Prebuilt>, String> {
+pub(super) fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::time::Duration) -> Result<Vec<Prebuilt>, String> {
     let digests = |base: &TacticsBase| [base.world.grid.digest(), base.world.sight.digest(), base.digest()];
     let first = store();
     let mut done = Vec::with_capacity(projects.len());
@@ -149,7 +149,7 @@ impl ReuseCount {
 /// What is built does not change: a map's files are a function of its map file, the game data and the tuning, whatever runs
 /// beside its build. The builds' job threads share the process's budget when the caller has set one
 /// ([`mapdata::grid::budget`]); without one each build runs its jobs on the machine's threads as if alone.
-pub fn prebuild_at_once(
+pub(crate) fn prebuild_at_once(
     store: impl Fn() -> Arc<Maps>,
     projects: &[String],
     limit: std::time::Duration,

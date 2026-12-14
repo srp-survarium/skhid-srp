@@ -35,16 +35,16 @@ super::num::numbers! { Hunt {
 
 /// The radius of a search round a place known this well or better, metres: a sight's or a sound's place is a body's
 /// few steps off by the time the bot is there.
-pub const SEARCH_MIN_M: f32 = 5.0;
+const SEARCH_MIN_M: f32 = 5.0;
 /// The radius of a search at most, metres: a stale track's error grows 0.5 m a think (`Memory::update`); the radar's
 /// blur (15 m) and a few steps of the enemy's walk are inside it.
-pub const SEARCH_MAX_M: f32 = 20.0;
+const SEARCH_MAX_M: f32 = 20.0;
 /// The look spots' spacing on and between the rings round the known place, metres.
-pub const SPOT_STEP_M: f32 = 7.0;
+const SPOT_STEP_M: f32 = 7.0;
 /// Two look spots whose floors are nearer than this are one, metres.
 const SPOT_APART_M: f32 = 3.0;
 /// A look spot is reached within this, metres (the old Seek's arrival).
-pub const SPOT_REACH_M: f32 = 2.0;
+const SPOT_REACH_M: f32 = 2.0;
 /// A ring point's floor is looked for this far across, metres (`WalkGrid::locate`).
 const SPOT_LOCATE_M: f32 = 2.0;
 /// A search goes on to another known enemy only when his place is nearer the bot than the searched place by this, metres
@@ -52,9 +52,9 @@ const SPOT_LOCATE_M: f32 = 2.0;
 /// between two known places, and the nearer one changes there; going by the nearer alone, the search would go to the
 /// other with its first spot and back again at the same midpoint, and neither area would be walked. Over the search's widest ring (20 m), so a
 /// place on the far side of a search never takes it over. Another enemy left is hunted once the search is through.
-pub const SWITCH_MARGIN_M: f32 = 10.0;
+const SWITCH_MARGIN_M: f32 = 10.0;
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Alarm,
         considerations: vec![considerations::health_above(0.2)],
@@ -63,7 +63,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Hunt,
     family: Family::Push,
     seeks_fight: true,
@@ -81,7 +81,7 @@ fn endgame(cx: &Ctx) -> bool {
     cx.view.objective().enemy_spent(cx.view, cx.me.team)
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !endgame(cx) || cx.view.enemies_of(cx.me.team).next().is_none() {
         return;
     }
@@ -89,10 +89,10 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 /// A sensing of an enemy: who, and when it was last sensed (`Track::time`).
-pub type Sensed = (Place, u32);
+type Sensed = (Place, u32);
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// To the nearest known enemy's place, but the one `searched` stands for (searched through, nothing newer sensed).
     Seek { searched: Option<Sensed> },
     /// Round a known place `centre` (the enemy `sensed` there), out to `radius_m`: walking `spots` (nearest first),
@@ -113,12 +113,12 @@ pub enum State {
     },
 }
 
-pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
     State::Seek { searched: None }
 }
 
 /// The radius a search round `track`'s place takes: its error, within [`SEARCH_MIN_M`] and [`SEARCH_MAX_M`].
-pub fn search_radius(track: &Track) -> f32 {
+fn search_radius(track: &Track) -> f32 {
     track.error_m.clamp(SEARCH_MIN_M, SEARCH_MAX_M)
 }
 
@@ -166,7 +166,7 @@ fn nearest_first(from: Vec3, mut points: Vec<Vec3>) -> Vec<Vec3> {
 /// The look spots of a search round `centre` out to `radius_m`: the centre and rings every [`SPOT_STEP_M`] out to the
 /// radius, a spot every [`SPOT_STEP_M`] round each, each on its floor ([`spot_floor`]; none there: left out), one per
 /// [`SPOT_APART_M`], in the order a walk from the bot takes them ([`nearest_first`]).
-pub fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
+fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
     let rings = (radius_m / SPOT_STEP_M).ceil().max(1.0) as usize;
     let mut points = vec![centre];
     for ring in 1..=rings {
@@ -190,7 +190,7 @@ pub fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
 
 /// The enemy side's spawns a hunter who knows nothing walks ([`spot_floor`] each, one per [`SPOT_APART_M`]), in the
 /// order a walk from the bot takes them; none with no side (the old stand).
-pub fn sweep_spots(cx: &Ctx) -> Vec<Vec3> {
+fn sweep_spots(cx: &Ctx) -> Vec<Vec3> {
     let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
         return Vec::new();
     };
@@ -305,7 +305,7 @@ fn takes_over<'a>(cx: &'a Ctx, centre: Vec3, radius_m: f32, sensed: Sensed) -> O
     })
 }
 
-pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if !endgame(cx) || cx.view.enemies_of(cx.me.team).next().is_none() {
         // [PL4] The hunt's length, for the endgame's read (taken: `BotFacts::current`).
         if let Some((PlayKind::Hunt, _, since)) = cx.bot.current {

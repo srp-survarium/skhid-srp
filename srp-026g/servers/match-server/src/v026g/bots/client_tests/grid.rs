@@ -339,7 +339,7 @@ fn block_rudnya(_: &TryStart) -> Box<dyn CustomMeter> {
 const LINK_A_LANE: &[Spot] = &[LINK_A, LINK_A_TOP];
 const STEP_LANE: &[Spot] = &[STEP_FOOT, STEP_TOP];
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let vector = || Group::new(VECTOR_LABORATORY, TEAM_DEATHMATCH);
     let walk_bot = |lane: &'static [Spot]| Script::Walk { lane, gait: Gait::Run, looped: true };
     vec![

@@ -236,10 +236,10 @@ pub(super) struct Due<'a> {
 }
 
 /// What the senses of one think found: the percepts, and whether the bot sensed and remembered nothing.
-pub(super) struct Sensed {
-    pub(super) percepts: Vec<Percept>,
-    pub(super) vulnerable: Vec<know::VulnerableCue>,
-    pub(super) quiet: bool,
+struct Sensed {
+    percepts: Vec<Percept>,
+    vulnerable: Vec<know::VulnerableCue>,
+    quiet: bool,
 }
 
 /// The tick's input as sent, to the reflex's mirror of the kick ([`reflex::Reflex::sent`]: the part of the pitch turn the kick
@@ -251,7 +251,7 @@ fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
 }
 
 /// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing.
-pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
+fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     let Due {
         now,
         view,
@@ -373,7 +373,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
 /// died or is another life), one the rays ran out on keeps its state to the
 /// bound, and one found is the percept's, not told here. A sight with no
 /// look this think (not an enemy in the order) is left as it is.
-pub(super) fn tell_looks(
+fn tell_looks(
     memory: &mut Memory,
     live: &[(Place, u32)],
     looks: &[(Place, LookOutcome)],
@@ -398,7 +398,7 @@ pub(super) fn tell_looks(
 
 /// Whether the bot's think is due: it has entered the match and its next think has come. If so, the next one is drawn
 /// (`ThinkTuning::think_ms`) before anything else in this think can draw from the bot's generator.
-pub(super) fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
+fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
     if bot.life.entered.is_none() || now < bot.clocks.next_think {
         return false;
     }
@@ -412,7 +412,7 @@ pub(super) fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
 
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the
 /// cheats' percepts, a fall by a battery, the teammates' callouts. Gives all the percepts of this think.
-pub(super) fn share(
+fn share(
     due: &Due,
     bot: &mut Bot,
     state: &mut TeamState,
@@ -517,7 +517,7 @@ pub(super) fn share(
 }
 
 /// With the battery cheat off, the batteries and spawners' spots the bot sees become its team's knowledge.
-pub(super) fn sense_batteries(
+fn sense_batteries(
     due: &Due,
     bot: &mut Bot,
     state: &mut TeamState,
@@ -562,7 +562,7 @@ pub(super) fn sense_batteries(
 }
 
 /// The memory takes the percepts, each after its notice time.
-pub(super) fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
+fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
     let Due {
         now,
         view,
@@ -666,7 +666,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
 }
 
 /// The reflex thinks (`Reflex::think_with`) on what the bot remembers; its throw notes and the hit it felt from a direction alone.
-pub(super) fn react(
+fn react(
     due: &Due,
     bot: &mut Bot,
     state: &mut TeamState,
@@ -879,7 +879,7 @@ fn note_held_line_flushed(
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
 /// (`Encoder::self_kill`), as the owner decided; the facts are read here once, the rules are `stuck::self_kill_step`'s.
-pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<Note>) {
+fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<Note>) {
     let Due {
         now,
         view,
@@ -998,7 +998,7 @@ pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: 
 
 /// The play's step: its intent, or the end of the play (a goal its own search proved no way to, done, failed) for the commander to
 /// choose again. Gives the step's name for the trace; none when the bot has no play running.
-pub(super) fn decide(
+fn decide(
     due: &Due,
     bot: &mut Bot,
     state: &mut TeamState,

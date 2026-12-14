@@ -36,7 +36,7 @@ pub enum Relabel {
 /// file and a rename. For a change that moved a key without changing what the build makes (the builder's source digest left
 /// the keys, `MAP_GRID_KEY_ALGO` 3): no rebuild. The caller reads every file back as the server does
 /// ([`Maps::read_built_grid_sight`]).
-pub fn relabel_built<const N: usize>(from: &Path, old: &[String; N], into: &Path, new: &[String; N]) -> Result<[Relabel; N], String> {
+pub(super) fn relabel_built<const N: usize>(from: &Path, old: &[String; N], into: &Path, new: &[String; N]) -> Result<[Relabel; N], String> {
     let mut done = [Relabel::Same; N];
     for (i, (old, new)) in old.iter().zip(new).enumerate() {
         let (source, target) = (from.join(old), into.join(new));

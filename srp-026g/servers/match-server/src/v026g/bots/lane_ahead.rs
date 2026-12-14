@@ -15,7 +15,7 @@ use mapdata::Vec3;
 
 /// Whether a known spot's shooter is taken to be on it now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Presence {
+enum Presence {
     /// The team sensed him there within this, ms.
     SensedWithin(u32),
     /// [A308] The spot is remembered while it lives (it decays as `threat::DECAY_PER_S`) and he is not known dead since its
@@ -27,24 +27,24 @@ pub enum Presence {
 
 /// What makes a held lane known for a crossing decision: a farming spot.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Known {
+struct Known {
     /// This many of the team's deaths there (at most 3: the times a lane keeps),
-    pub kills: usize,
+    kills: usize,
     /// within this of now, ms,
-    pub within_ms: u32,
+    within_ms: u32,
     /// and its shooter taken to be there.
-    pub presence: Presence,
+    presence: Presence,
     /// [A308] Only the deaths whose shooter was sensed within this of where he was at the latest, m: kills from one place (a
     /// camper's), not from anywhere in the spot's 10 m area (`threat::AREA_M`), which a fighter moving about fills too. None:
     /// every death the spot counts.
-    pub one_place_m: Option<f32>,
+    one_place_m: Option<f32>,
 }
 
 impl Known {
     /// The farming rule: 2 of our deaths within 60 s, the shooter sensed within 15 s.
-    pub const FARMING: Self = Self { kills: 2, within_ms: 60_000, presence: Presence::SensedWithin(15_000), one_place_m: None };
+    const FARMING: Self = Self { kills: 2, within_ms: 60_000, presence: Presence::SensedWithin(15_000), one_place_m: None };
 
-    pub fn holds(self, lane: &HeldLane, clock: u32) -> bool {
+    fn holds(self, lane: &HeldLane, clock: u32) -> bool {
         let latest = lane.latest_kills.iter().flatten().next().map(|k| k.from);
         let placed = |k: &LaneKill| match (self.one_place_m, latest) {
             (Some(m), Some(at)) => (k.from - at).length() <= m,
@@ -61,27 +61,27 @@ impl Known {
 
 /// A known lane the way enters: the lane, how far along the way (from its start) and where, and whether the bot stands in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LaneAhead<'a> {
-    pub lane: &'a HeldLane,
-    pub crossing_s: f32,
-    pub crossing: Vec3,
-    pub in_line: bool,
+struct LaneAhead<'a> {
+    lane: &'a HeldLane,
+    crossing_s: f32,
+    crossing: Vec3,
+    in_line: bool,
 }
 
 /// The chest over a floor point, m.
-pub const CHEST_M: f32 = 1.3;
+const CHEST_M: f32 = 1.3;
 
 /// The eye of a lane's camper: a standing body's that holds still and looks level over his spot ([`super::view::still_eye`],
 /// the game's bullet origin, 1.46 m measured; the old guess was 1.6 m). A held spot keeps no stance;
 /// the spots' own lanes are cast from this same standing eye (`threat`).
-pub fn camper_eye(at: Vec3) -> Vec3 {
+pub(super) fn camper_eye(at: Vec3) -> Vec3 {
     super::view::still_eye(at, false)
 }
 
 /// The nearest-ahead known lane the way enters: `at(s)` is the way's point `s` metres from its start, sampled every `step_m`
 /// from `from_s` to `to_s`; `feet` is the bot's (in the line when a known spot sees it); `sees(eye, point)` the line test. A
 /// lane counts within its reach only.
-pub fn known_lane_ahead<'a>(
+fn known_lane_ahead<'a>(
     lanes: &'a [HeldLane],
     known: Known,
     clock: u32,

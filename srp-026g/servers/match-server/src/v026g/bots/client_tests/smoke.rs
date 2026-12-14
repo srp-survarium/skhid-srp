@@ -240,7 +240,7 @@ impl CustomMeter for HeardMeter {
     }
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let rudnya = || Group::new(RUDNYA, TEAM_DEATHMATCH);
     vec![
         // S1: the cloud's size and duration against the model (calibration).

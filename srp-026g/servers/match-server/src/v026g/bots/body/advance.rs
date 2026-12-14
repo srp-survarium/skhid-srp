@@ -558,7 +558,7 @@ pub(super) fn fall_step(fall: Fall, top: f32, feet: &mut Vec3, step: f32) -> Fal
 }
 
 /// [A318] The live client's controller settings (`startup.cfg`): the client fall's slow start.
-pub(in crate::v026g::bots) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::Settings::LIVE;
+pub(crate) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::Settings::LIVE;
 
 /// [A318] One tick of the client's airborne capsule falling at `speed` (m/s down at the tick's start): its speed after the tick and
 /// how far it goes down in it. `step_down` 0x7E1B0 (PROVEN, port `mapdata::controller::tick`): slow while the speed at the tick's
@@ -574,16 +574,16 @@ pub(crate) fn client_fall_tick(speed: f32) -> (f32, f32) {
 
 /// [A318] The rise (m) over which a reckoned step is a step up (the stuck watch's [`GridExtra::up_m`], the stand-in's walk tick):
 /// the grid's floors are level to the centimetre, so any rise above it is a climb.
-pub const STEP_UP_RISE_M: f32 = 0.02;
+pub(crate) const STEP_UP_RISE_M: f32 = 0.02;
 
 /// [A318] How far short of its target (m) a grid step ends for the stand-in's walk tick to take it as stopped by a wall.
-pub const CLIENT_BLOCKED_M: f32 = 1e-3;
+pub(crate) const CLIENT_BLOCKED_M: f32 = 1e-3;
 
 /// The floor a body in the air at `feet` (on `node`) gets up on walking
 /// toward `to`: a jump link of `node`'s ahead of the step whose line from
 /// `node` passes within half a cell of `to`, the nearest to it. The
 /// reckoning's ([`JUMP_AIR_MS`]) and the tests' stand-in game's.
-pub fn jumped_to(grid: &WalkGrid, node: NodeId, feet: Vec3, to: Vec3) -> Option<NodeId> {
+pub(crate) fn jumped_to(grid: &WalkGrid, node: NodeId, feet: Vec3, to: Vec3) -> Option<NodeId> {
     let half = grid.cell_size() * 0.5 + 1e-4;
     let from = grid.position(node);
     let (sx, sz) = (to.x - feet.x, to.z - feet.z);

@@ -45,37 +45,37 @@ use super::pitch::Pitch;
 use crate::v026g::drive::key;
 use kept::Jump;
 
-pub use advance::CLIENT_BLOCKED_M;
-pub use kept::{Creep, KeptBody};
-pub use press::{
+pub(super) use advance::CLIENT_BLOCKED_M;
+pub(crate) use kept::{Creep, KeptBody};
+pub(super) use press::{
     AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
     press_tap,
 };
-pub use slide::{SUPPORT_M, slide, slide_supported, slide_supported_with};
-pub use stop::{Stop, StopStep0, stays_up, stop_path};
-pub use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
+pub(super) use slide::{SUPPORT_M, slide, slide_supported, slide_supported_with};
+pub(super) use stop::{Stop, StopStep0, stays_up, stop_path};
+pub(super) use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
 #[cfg(test)]
-pub use advance::{STEP_UP_RISE_M, jumped_to};
+pub(super) use advance::{STEP_UP_RISE_M, jumped_to};
 #[cfg(test)]
-pub use counters::counts;
+pub(super) use counters::counts;
 #[cfg(test)]
-pub use kept::{FlownJump, KEPT_SAME_M};
+pub(super) use kept::{FlownJump, KEPT_SAME_M};
 #[cfg(test)]
-pub use press::{PressLearned, TAP_STOP_TICKS};
+pub(super) use press::{PressLearned, TAP_STOP_TICKS};
 #[cfg(test)]
-pub use slide::{Bridges, slide_capped};
-pub(crate) use advance::client_fall_tick;
-pub(crate) use counters::{
+pub(super) use slide::{Bridges, slide_capped};
+pub(super) use advance::client_fall_tick;
+pub(super) use counters::{
     carrier_levels, creep_steps, flown_jumps, kept_clock, kept_edges, lip_fixpoint, margin_walk_offs,
 };
-pub(crate) use press::PRESS_FLIGHT_STEPS;
-pub(crate) use stop::clear_rests;
+pub(super) use press::PRESS_FLIGHT_STEPS;
+pub(super) use stop::clear_rests;
 #[cfg(test)]
-pub(crate) use counters::{client_steps, open_walks, walker_holds};
+pub(super) use counters::{client_steps, open_walks, walker_holds};
 #[cfg(test)]
-pub(crate) use kept::{FlownStep, KeptOff, crouch_input, kept_off_ground, kept_step};
+pub(super) use kept::{FlownStep, KeptOff, crouch_input, kept_off_ground, kept_step};
 #[cfg(test)]
-pub(crate) use stop::{client_rest_at, rest_cache_len};
+pub(super) use stop::{client_rest_at, rest_cache_len};
 pub(super) use press::is_up;
 #[cfg(test)]
 pub(super) use advance::CLIENT;
@@ -84,111 +84,111 @@ pub(super) use stop::PLANNED_LANDING_M;
 
 /// A world's word on the bot's body.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Fix {
+pub(crate) struct Fix {
     /// The world's tick.
-    pub time: u32,
-    pub alive: bool,
+    pub(crate) time: u32,
+    pub(crate) alive: bool,
     /// When this body was spawned: another value is another life.
-    pub inserted: u32,
+    pub(crate) inserted: u32,
     /// The feet, map frame (alive only).
-    pub feet: Option<Vec3>,
+    pub(crate) feet: Option<Vec3>,
     /// The game's yaw: never wrapped.
-    pub yaw: f32,
-    pub pitch: f32,
+    pub(crate) yaw: f32,
+    pub(crate) pitch: f32,
     /// The keys the world has the body hold (`actions_mask`).
-    pub keys: u32,
+    pub(crate) keys: u32,
     /// `m_linear_horizontal_speed`, if it was read.
-    pub speed: Option<f32>,
+    pub(crate) speed: Option<f32>,
     /// [A318] The body's speed down, m/s (the world's `fall_and_slide_velocity` y, negated: the controller's own velocity), if it
     /// was read.
-    pub fall: Option<f32>,
+    pub(crate) fall: Option<f32>,
     /// The world's controller block (`serialize` 0x7F7F0), if it was read: the kept controller ([`KeptBody`]) starts from
     /// it at this world, crouched where the client is crouched ([`WalkGrid::kept_controller_saved`]).
-    pub controller: Option<Saved>,
+    pub(crate) controller: Option<Saved>,
     /// [Gap 5] The body's sprint and aim gates as the world saves them ([`super::sprint_gates::WorldGates`]), if its controller
     /// block was read: every body's, a human's too.
-    pub gates: Option<super::sprint_gates::WorldGates>,
+    pub(crate) gates: Option<super::sprint_gates::WorldGates>,
     /// [Gap 10] The body's jump as the world's animation selector saves it ([`super::jump_arc::WorldJump`]), if the held
     /// object's selector was read: every body's, a human's too.
-    pub jump: Option<super::jump_arc::WorldJump>,
+    pub(crate) jump: Option<super::jump_arc::WorldJump>,
     /// Whether this world's place block carried a battery (`m_carried_item` present), if read.
-    pub carrying: Option<bool>,
+    pub(crate) carrying: Option<bool>,
 }
 
 /// The body as the bot reckons it at a tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Estimate {
-    pub time: u32,
-    pub feet: Vec3,
+pub(super) struct Estimate {
+    pub(super) time: u32,
+    pub(super) feet: Vec3,
     /// The ground velocity, map frame.
-    pub velocity: [f32; 2],
+    pub(super) velocity: [f32; 2],
     /// The velocity's blend, in the body's frame (`kin::Blend`).
-    pub blend: Blend,
+    pub(super) blend: Blend,
     /// In `(-π, π]`.
-    pub yaw: f32,
+    pub(super) yaw: f32,
     /// The base pitch (the world's), in the game's unit ([`Pitch`]).
-    pub pitch: f32,
+    pub(super) pitch: f32,
     /// The weapon's kick over it after the tick (a bot's own prediction).
-    pub kick: f32,
+    pub(super) kick: f32,
     /// The keys held: they move the body from the next tick on (a world
     /// does not show its own tick's keys yet, `kin`).
-    pub keys: u32,
+    pub(super) keys: u32,
     /// The grid floor it stands on, where the map is known.
-    pub node: Option<NodeId>,
+    pub(super) node: Option<NodeId>,
     /// Until when (ms) a jump pressed keeps it in the air: walking into a
     /// floor its floor jumps to, it gets up on it ([`JUMP_AIR_MS`]); 0 on
     /// the ground.
-    pub air_until: u32,
+    pub(super) air_until: u32,
     /// The highest rise (m) the jump in the air can make ([`Kinematics::jump_snap`]; infinite: any).
-    pub air_cap: f32,
+    pub(super) air_cap: f32,
     /// [A318] The client's jump under way: the clip's arc, or [A388 step 3] the client's own flight
     /// ([`Jump`]), moves the body until it lands; none on the ground.
-    pub arc: Option<Jump>,
+    pub(super) arc: Option<Jump>,
     /// [A318] In the air over its floor after a drop (the client's fall, [`client_fall_tick`]): `feet.y` is the falling height, `node` the floor it
     /// comes down on.
-    pub fall: Fall,
+    pub(super) fall: Fall,
     /// [A318] The keys and yaw (after its turn) of the input before [`Self::keys`]'s, which move the
     /// body over the next step; `None` where the input before is not known (then [`Self::keys`] and
     /// [`Self::yaw`]).
-    pub step: Option<(u32, f32)>,
+    pub(super) step: Option<(u32, f32)>,
     /// [A318] What the grid's slide alone would have added over the last advance's steps where the kept controller took the
     /// client's walk tick instead (zero where none did): the stuck watch's meaning of the keys stays the grid's ([`BodyTrack::last_meant`]).
-    pub grid_extra: GridExtra,
+    pub(super) grid_extra: GridExtra,
     /// [A364 P9] The controller kept across the reckoned steps; none without the grid's walker, before the first
     /// ground step and where the feet were placed otherwise since.
-    pub kept: Option<KeptBody>,
+    pub(super) kept: Option<KeptBody>,
     /// [F42] The crouch selector's state after [`Self::keys`]'s input ([`Creep`]), and after the input the next step moves by
     /// ([`Self::step`]'s; [`Self::creep`] with [`StepInput::Same`]).
-    pub creep: Creep,
-    pub step_creep: Creep,
+    pub(super) creep: Creep,
+    pub(super) step_creep: Creep,
     /// [landing walk] A flown jump just landed, its travel (m/s, straight ahead): the next step still walks at it whatever its
     /// input (the client's landing substate, in the jump state still: recorded, the first ground step after 17 of 17 short
     /// landings moves within 0.06 m/s of the landing step, with forward held or let go), and the walk blends from it after.
-    pub landing_walk: Option<f32>,
+    pub(super) landing_walk: Option<f32>,
     /// [body physics S3] The client's body: its kept controller owns the feet, and its tick (the client's
     /// walk blend, the controller's step, a forward jump's flight) moves the reckoning and the stop forecasts that step as it does
     /// ([`client_advance`]). While it is set, [`Self::feet`], [`Self::velocity`], [`Self::node`] (named by `locate` only),
     /// [`Self::fall`] and [`Self::kept`] are read off it; [`Self::arc`] holds only a side or back jump's clip, during which it is
     /// none. None without the grid's client walker, before the first world and for the press forecast's copies (S4).
-    pub client: Option<client_body::ClientBody>,
+    pub(super) client: Option<client_body::ClientBody>,
     /// [body physics S3] A forward press the client's body takes after its next step (the keys of the input that pressed it): its
     /// input stream runs one input behind the estimate's ticks, as a world shows the body ([`client_steps`]).
-    pub client_due: Option<ClientPress>,
+    pub(super) client_due: Option<ClientPress>,
 }
 
 /// [body physics S4] A forward press the client's body takes after its next step ([`Estimate::client_due`]): the pressing input's
 /// keys, and for a sprint jump the leg and the first air frame it flies (the client's own pick: the reckoning flies the left leg at
 /// 6.57, 13 of the 16 traced; the press forecast flies all six, `mapdata::controller::jump::sprint_variants`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ClientPress {
-    pub keys: u32,
-    pub leg: mapdata::controller::jump::Leg,
-    pub first_air_frame: f32,
+pub(super) struct ClientPress {
+    keys: u32,
+    leg: mapdata::controller::jump::Leg,
+    first_air_frame: f32,
 }
 
 impl ClientPress {
     /// The press of `keys` as the reckoning flies it.
-    pub fn of(keys: u32) -> Self {
+    fn of(keys: u32) -> Self {
         Self { keys, leg: mapdata::controller::jump::Leg::Left, first_air_frame: mapdata::controller::jump::SPRINT_FIRST_AIR_FRAMES[0] }
     }
 }
@@ -197,7 +197,7 @@ impl Estimate {
     /// [lip fixpoint] Whether `other` is this body bit for bit, its time aside, with no jump under way in either (no arc, no
     /// press due: no fixpoint there) and a client body on the ground where there is one. Every field is named (no `..`): a
     /// field added later must be added here.
-    pub fn same_bits_but_time(&self, other: &Self) -> bool {
+    fn same_bits_but_time(&self, other: &Self) -> bool {
         let Estimate {
             time: _,
             feet,
@@ -271,19 +271,19 @@ impl Estimate {
     }
 
     /// [body physics S3] Whether the body is in a jump: a clip under way, or the client's body flying a forward jump.
-    pub fn in_jump(&self) -> bool {
+    pub(super) fn in_jump(&self) -> bool {
         self.arc.is_some() || self.client.is_some_and(|c| c.flying()) || self.client_due.is_some()
     }
 }
 
 /// [A318] The grid's own step less the client tick's, for one reckoned step: its flat length (m, may be negative) and its flat net.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct GridExtra {
-    pub way_m: f32,
-    pub net: Vec3,
+pub(super) struct GridExtra {
+    way_m: f32,
+    net: Vec3,
     /// The share of [`Self::way_m`] on steps the grid had rising (a step it walks up, more than [`STEP_UP_RISE_M`]): what the
     /// hop reads (a body caught on a step), not a wall's slide.
-    pub up_m: f32,
+    up_m: f32,
 }
 
 impl Estimate {
@@ -295,7 +295,7 @@ impl Estimate {
 
 /// [A318] Whether the reckoned body is on its floor or coming down onto it ([`fall_step`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Fall {
+pub(super) enum Fall {
     #[default]
     Ground,
     /// Falling at `speed` m/s (down), the client's `step_down` velocity.
@@ -345,40 +345,40 @@ impl Estimate {
     }
 
     /// The view's pitch as the game has it: the base pitch and the kick (0x2E0F60).
-    pub fn view(&self) -> Pitch {
+    fn view(&self) -> Pitch {
         Pitch::view(self.pitch, self.kick)
     }
 
     /// The elevation the view looks along, radians: the geometry's pitch ([`Pitch::elevation`]).
-    pub fn view_pitch(&self) -> f32 {
+    pub(super) fn view_pitch(&self) -> f32 {
         self.view().elevation()
     }
 }
 
 /// How far off its reckoned place the body may be (m): the median of the bench is 0.17, the 90th percentile 0.33.
-pub const RECKONING_M: f32 = 0.3;
+pub(super) const RECKONING_M: f32 = 0.3;
 /// [fix-lip] The worlds whose reckoning error sets the lip guard's margin ([`MeasuredError`]).
-pub const MARGIN_WORLDS: usize = 3;
+const MARGIN_WORLDS: usize = 3;
 
 /// [fix-lip] The reckoning's own error, measured at the bot's last worlds (the flat distance from the reckoned feet to the world's):
 /// the lip guard's stop forecast's margin ([`Stop::margin`]). The fixed [`RECKONING_M`] braked bodies the game stops on the floor:
 /// in the spot suite (887697d4a) 26 lip-guard brakes came from the margin point alone, 0.47 m (median) ahead of the feet over the
 /// gap, while the reckoning was 0.05 m (median) off the stand-in's feet and the game's body glided 0.0-0.31 m and stopped up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct MeasuredError {
+pub(super) struct MeasuredError {
     /// The last worlds' errors, newest first; none until that many worlds of this life were measured.
     worlds: [Option<f32>; MARGIN_WORLDS],
 }
 
 impl MeasuredError {
     /// A world of this life: its reckoning error (m, flat).
-    pub fn world(&mut self, flat_m: f32) {
+    pub(super) fn world(&mut self, flat_m: f32) {
         self.worlds.rotate_right(1);
         self.worlds[0] = Some(flat_m);
     }
 
     /// A new life: nothing measured yet.
-    pub fn new_life(&mut self) {
+    pub(super) fn new_life(&mut self) {
         *self = Self::default();
     }
 
@@ -388,7 +388,7 @@ impl MeasuredError {
     /// fifth (the S3 gate's cells: 288 of 1,538 moving worlds), so three exact worlds in a row (about half the time) left the guard no
     /// margin at all. Bodies sprinting onto level_04's rim at (68.5, 10.5, 67.5) were swapped at margin 0.00 and went over into a
     /// pocket they never left, while the lattice's errors gave it 0.11-0.30 m there and no body went over.
-    pub fn margin_m(&self, speed: f32) -> f32 {
+    pub(super) fn margin_m(&self, speed: f32) -> f32 {
         self.worlds
             .iter()
             .try_fold(0.0f32, |most, error| error.map(|e| most.max(e)))
@@ -402,7 +402,7 @@ const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::
 impl Estimate {
     /// The body as the view has it now (`me`), on the floor `node`, its velocity already blended in: what
     /// [`stays_up`] plays forward from.
-    pub fn of_view(me: &super::view::PlaceView, node: Option<NodeId>) -> Self {
+    pub(super) fn of_view(me: &super::view::PlaceView, node: Option<NodeId>) -> Self {
         let [fx, fz] = super::kin::forward(me.yaw);
         let local = [
             me.velocity[0] * fx + me.velocity[1] * fz,
@@ -436,7 +436,7 @@ impl Estimate {
 
     /// TEST ONLY: a body standing at `feet` facing `yaw`, no keys, on no known floor.
     #[cfg(test)]
-    pub(crate) fn at_rest(feet: Vec3, yaw: f32) -> Self {
+    pub(super) fn at_rest(feet: Vec3, yaw: f32) -> Self {
         Self {
             time: 0,
             feet,
@@ -491,7 +491,7 @@ impl std::fmt::Debug for Walls {
 
 /// [A318] Rays on `world`'s walker mesh (what the walking body bumps into; a map without walker triangles: its sight tree), as
 /// the bench's stand-in casts its walls: the jump arc's walls. Built from the map's triangles (once a match: the view keeps it).
-pub fn walker_walls(world: &mapdata::World) -> Arc<RayTree> {
+pub(super) fn walker_walls(world: &mapdata::World) -> Arc<RayTree> {
     let walker = world.map.walker_triangles();
     if walker.is_empty() {
         world.sight.clone()
@@ -506,14 +506,14 @@ pub fn walker_walls(world: &mapdata::World) -> Arc<RayTree> {
 /// carrying rows in a jump, exactness 2026-11-12T16:20Z; only the sprint's `can_sprint` refuses a carrier). A bot's is its own
 /// reckoning's ([`super::stamina::Reckoning::may_jump`]); a human's is not known: open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum JumpGate {
+enum JumpGate {
     #[default]
     Open,
     Shut,
 }
 
 impl JumpGate {
-    pub fn of(may: bool) -> Self {
+    fn of(may: bool) -> Self {
         if may { Self::Open } else { Self::Shut }
     }
 }

@@ -11,7 +11,7 @@
 
 /// [Gap 4] A bot's own health for its decisions: with its pools known, the
 /// lethal pool nearest its end ([`Pools::lethal_share`]); else `body`, the body pool alone (`PlaceView::health`).
-pub fn own_health(pools: Option<Pools>, body: f32) -> f32 {
+pub(super) fn own_health(pools: Option<Pools>, body: f32) -> f32 {
     match pools {
         Some(pools) => pools.lethal_share(),
         None => body,
@@ -19,11 +19,11 @@ pub fn own_health(pools: Option<Pools>, body: f32) -> f32 {
 }
 
 /// The pools' most (`human_hit_params.options`, PROVEN).
-pub const BODY_MAX: f32 = 1.0;
-pub const HEAD_MAX: f32 = 0.4;
-pub const LIMB_MAX: f32 = 0.5;
-pub const PAIN_MAX: f32 = 1.0;
-pub const INFECTION_MAX: f32 = 1.0;
+pub(super) const BODY_MAX: f32 = 1.0;
+pub(super) const HEAD_MAX: f32 = 0.4;
+pub(super) const LIMB_MAX: f32 = 0.5;
+pub(super) const PAIN_MAX: f32 = 1.0;
+pub(super) const INFECTION_MAX: f32 = 1.0;
 
 /// The world's `part_health` indexes.
 const BODY: usize = 0;
@@ -37,11 +37,11 @@ const PARTS: usize = 20;
 
 /// A limb pool at or under this is broken (the worlds show 0, and 0.01-0.03
 /// just after it mends, `motor::Hurt`).
-pub const LIMB_BROKEN: f32 = 0.005;
+pub(super) const LIMB_BROKEN: f32 = 0.005;
 
 /// What a consumable treats; a limb group is both limbs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pool {
+pub(super) enum Pool {
     Body,
     Head,
     Legs,
@@ -51,7 +51,7 @@ pub enum Pool {
 }
 
 impl Pool {
-    pub fn max(self) -> f32 {
+    fn max(self) -> f32 {
         match self {
             Self::Body => BODY_MAX,
             Self::Head => HEAD_MAX,
@@ -63,17 +63,17 @@ impl Pool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pools {
-    pub body: f32,
-    pub head: f32,
-    pub legs: [f32; 2],
-    pub hands: [f32; 2],
-    pub pain: f32,
-    pub infection: f32,
+pub(crate) struct Pools {
+    pub(super) body: f32,
+    pub(super) head: f32,
+    pub(super) legs: [f32; 2],
+    pub(super) hands: [f32; 2],
+    pub(super) pain: f32,
+    pub(super) infection: f32,
 }
 
 impl Pools {
-    pub const FULL: Self = Self {
+    pub(super) const FULL: Self = Self {
         body: BODY_MAX,
         head: HEAD_MAX,
         legs: [LIMB_MAX; 2],
@@ -84,12 +84,12 @@ impl Pools {
 
     /// The body pool alone known (a bot whose world gave no more): the
     /// rest whole.
-    pub fn of_body(body: f32) -> Self {
+    pub(super) fn of_body(body: f32) -> Self {
         Self { body, ..Self::FULL }
     }
 
     /// From a world's `part_health`; none if it has not the pools.
-    pub fn of_world(part_health: &[f32]) -> Option<Self> {
+    pub(crate) fn of_world(part_health: &[f32]) -> Option<Self> {
         if part_health.len() < PARTS {
             return None;
         }
@@ -105,7 +105,7 @@ impl Pools {
 
     /// The missing share of a pool, `[0, 1]`: of a pair of limbs, the worse
     /// one's.
-    pub fn missing(&self, pool: Pool) -> f32 {
+    pub(super) fn missing(&self, pool: Pool) -> f32 {
         let value = match pool {
             Pool::Body => self.body,
             Pool::Head => self.head,
@@ -122,7 +122,7 @@ impl Pools {
     /// at 0 is death, the death affect's only setter `on_affect` 0x2DA480). Every hit on any box takes from the pain
     /// pool, and the pain alone killed 3,491 of 5,994 bots (the body and the head not empty): the body pool alone is not
     /// the body's health.
-    pub fn lethal_share(&self) -> f32 {
+    pub(super) fn lethal_share(&self) -> f32 {
         [
             self.body / BODY_MAX,
             self.head / HEAD_MAX,
@@ -136,7 +136,7 @@ impl Pools {
 
     /// [FT1] Each pool with its index in the body table (the world's `part_health`, the body data's
     /// `human_hit_params` order): the names the data's hit boxes feed are those parts' names.
-    pub fn by_part(&self) -> [(usize, f32); 8] {
+    pub(super) fn by_part(&self) -> [(usize, f32); 8] {
         [
             (BODY, self.body),
             (HEAD, self.head),
@@ -150,7 +150,7 @@ impl Pools {
     }
 
     /// A limb of the pair is broken (its pool at 0).
-    pub fn limb_broken(&self) -> bool {
+    fn limb_broken(&self) -> bool {
         self.legs
             .iter()
             .chain(&self.hands)
@@ -158,7 +158,7 @@ impl Pools {
     }
 
     /// `amount` added to a pool (each limb of a pair), up to its most.
-    pub fn add(&mut self, pool: Pool, amount: f32) {
+    pub(super) fn add(&mut self, pool: Pool, amount: f32) {
         let up = |value: &mut f32| *value = (*value + amount).clamp(0.0, pool.max());
         match pool {
             Pool::Body => up(&mut self.body),

@@ -5,14 +5,14 @@
 use serde_json::Value;
 
 /// `(old pointer, new pointer)`, RFC 6901. A value keeps its form (the new field reads what the old one did).
-pub(super) const MOVED: &[(&str, &str)] = &[
+const MOVED: &[(&str, &str)] = &[
     ("/hazard_margin", "/hazard/margin_m"),
 ];
 
 /// The switches that left the tuning as always on (S10c steps 1, 3 and 4), RFC 6901. A file or a patch may still name one
 /// with the only value it has now, `true`, which is dropped: the full dumps of older tunings name them all. Any other
 /// value is refused, naming the key. `/gap_links` is `/grid/gap_links`'s older place.
-pub(super) const REMOVED_ON: &[&str] = &[
+const REMOVED_ON: &[&str] = &[
     // S10c step 1: the 36 proven grid switches (`mapdata::Body`'s own, set by `GridTuning::body()`).
     "/grid/client_numbers",
     "/grid/walk_off_lips",

@@ -131,7 +131,7 @@ impl CommanderPass<'_> {
 impl Bots {
     /// [PL2] The match-end line `the bots' plays: ...`: how each team's commander gave, replaced and kept its bots' plays
     /// (`team::PlayCounts`).
-    pub fn play_report(&self) -> String {
+    pub(crate) fn play_report(&self) -> String {
         format!(
             "team 0: {}; team 1: {}",
             self.teams[0].features.threat.play_counts,
@@ -250,7 +250,7 @@ fn bot_facts<'a>(
 /// [TR2] Why the play a bot left ended, for the trace's `takes` record (`ended`): the record's `reason` says why the new
 /// play was taken, and `left` held only the play replaced (null after the play's own end or a death).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PlayEnded {
+enum PlayEnded {
     /// The play ended itself (`Bot::end_play`) at this time in this life: the latest play of the bot's `last_ran` since its
     /// spawn.
     OwnEnd { play: plays::PlayKind, at: u32 },
@@ -278,7 +278,7 @@ pub(super) enum PlayEnded {
 impl PlayEnded {
     /// From the play replaced, if any (`ranks`: its candidate's band at this pass, none when it is no candidate, and the new
     /// play's); the new play's `reason`; the bot's `last_ran` and its place `me`.
-    pub(super) fn of(
+    fn of(
         ranks: Option<(Option<plays::Rank>, Option<plays::Rank>)>,
         reason: &str,
         last_ran: &[(plays::PlayKind, u32)],
@@ -302,7 +302,7 @@ impl PlayEnded {
 
     /// The record's field: `why`, the play that ended (`was`, the play replaced, or the one that ended itself) and how long
     /// before `now` it ended (ms; 0: at this pass).
-    pub(super) fn json(self, was: Option<plays::PlayKind>, now: u32) -> serde_json::Value {
+    fn json(self, was: Option<plays::PlayKind>, now: u32) -> serde_json::Value {
         let why = match self {
             PlayEnded::OwnEnd { .. } => "own_end",
             PlayEnded::Margin => "margin",

@@ -19,48 +19,48 @@ const DOWN_DEG_PER_UNIT: f32 = mapdata::stands::VIEW_DOWN_DEG;
 
 /// The view's pitch as the game keeps it: units, `[-1, 1]`, positive up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
-pub struct Pitch(f32);
+pub(super) struct Pitch(f32);
 
 impl Pitch {
     /// The lowest and the highest elevation a view can have, radians: the sweep's ends.
-    pub fn limits() -> (f32, f32) {
+    pub(super) fn limits() -> (f32, f32) {
         (Self::new(-1.0).elevation(), Self::new(1.0).elevation())
     }
 
     /// The unit `units` (a value the game cannot hold is clamped; not a number is level).
-    pub fn new(units: f32) -> Self {
+    pub(super) fn new(units: f32) -> Self {
         Self(if units.is_finite() { units.clamp(-1.0, 1.0) } else { 0.0 })
     }
 
     /// The view of base pitch `base` and the weapon's kick `kick` (`clamp(base + kick)`, 0x2E0F60).
-    pub fn view(base: f32, kick: f32) -> Self {
+    pub(super) fn view(base: f32, kick: f32) -> Self {
         Self::new(base + kick)
     }
 
-    pub fn units(self) -> f32 {
+    pub(super) fn units(self) -> f32 {
         self.0
     }
 
     /// The elevation of this pitch, radians.
-    pub fn elevation(self) -> f32 {
+    pub(super) fn elevation(self) -> f32 {
         let degrees = if self.0 >= 0.0 { UP_DEG_PER_UNIT } else { DOWN_DEG_PER_UNIT };
         (self.0 * degrees).to_radians()
     }
 
     /// The pitch that has elevation `radians` (the nearest it can have: the sweep's ends).
-    pub fn of_elevation(radians: f32) -> Self {
+    pub(super) fn of_elevation(radians: f32) -> Self {
         let degrees = if radians >= 0.0 { UP_DEG_PER_UNIT } else { DOWN_DEG_PER_UNIT };
         Self::new(radians.to_degrees() / degrees)
     }
 
     /// How far the elevation rises when the view at this pitch is lifted by `lift` units (the weapon's kick), the sweep's end at most.
-    pub fn rise(self, lift: f32) -> f32 {
+    pub(super) fn rise(self, lift: f32) -> f32 {
         Self::new(self.0 + lift).elevation() - self.elevation()
     }
 
     /// The pitch turn an input carries to turn the view that is at this pitch by `elevation` radians of elevation (to the
     /// sweep's end at most): the difference of the two pitches, in units.
-    pub fn turn_for(self, elevation: f32) -> f32 {
+    pub(super) fn turn_for(self, elevation: f32) -> f32 {
         if elevation == 0.0 {
             0.0
         } else {

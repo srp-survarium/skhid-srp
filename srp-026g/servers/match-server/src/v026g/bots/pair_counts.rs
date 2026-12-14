@@ -16,22 +16,22 @@ fn add(k: usize) {
 }
 
 /// A leader walked on at a walk for a follower behind it (`roam.leader_eases`), a step.
-pub fn eased() {
+pub(super) fn eased() {
     add(0);
 }
 
 /// A follower was told its leader had just respawned (`buddy.respawn_rule`), an answer.
-pub fn respawned() {
+pub(super) fn respawned() {
     add(1);
 }
 
 /// A route run started elsewhere than the old rule would have started it (`roam.join_ahead`).
-pub fn joined_elsewhere() {
+pub(super) fn joined_elsewhere() {
     add(2);
 }
 
 /// `eased N respawned N joined_elsewhere N`, so far on this thread.
-pub fn line() -> String {
+pub(super) fn line() -> String {
     let [a, b, c] = COUNTS.with(|c| c.get());
     format!("eased {a} respawned {b} joined_elsewhere {c}")
 }

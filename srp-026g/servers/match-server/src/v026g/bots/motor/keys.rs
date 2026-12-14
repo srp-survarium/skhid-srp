@@ -54,7 +54,7 @@ pub(super) fn forward_set(keys: u32) -> bool {
 impl Motor {
     /// [keys] Whether this tick's walk keys are the eight-way pick's ([`Motor::pick_keys`]), for the debug trace of where a key
     /// change comes from (`key_sources`).
-    pub fn picked(&self) -> bool {
+    pub(crate) fn picked(&self) -> bool {
         self.key_pick.picked_at == Some(self.decision.clock)
     }
 
@@ -113,7 +113,7 @@ impl Motor {
     /// pressed crouched did in the owner's matches, 6 unstick jumps of 23, against 149 of 159 standing; `player_bots_stuck.md`
     /// §8.9), and no sprint unless the lining keeps it ([`Self::keeps_sprint`]). The drive's one rule for it, after every other
     /// stage: a forecast press's plan is flown with the keys this lets through, so its chain and the body's keys stay one.
-    pub fn lined_keys(&self, keys: u32) -> u32 {
+    pub(crate) fn lined_keys(&self, keys: u32) -> u32 {
         match self.decision.lining {
             Lining::No => keys,
             Lining::Walk => keys & !(key::CROUCH | key::SPRINT),
@@ -130,7 +130,7 @@ impl Motor {
     /// [NV1] A tick of the view's turn toward `yaw`, the pitch kept, at the bots' own turn limits ([`Self::turn_toward`]): the
     /// ladder's hop turning to its way before its jump. A tick of its own, as [`Self::aim_still`]'s: the clock on, no walk, no
     /// look.
-    pub(in crate::v026g::bots) fn turn_to(&mut self, pose: &Pose, yaw: f32) -> (f32, f32) {
+    pub(crate) fn turn_to(&mut self, pose: &Pose, yaw: f32) -> (f32, f32) {
         self.next_tick();
         self.gait.walking = false;
         self.gait.sprinting = false;
@@ -141,13 +141,13 @@ impl Motor {
 
     /// [NV1] The view's turn stopped, its rate zeroed: a hop's turn that ended with no press, so the walk after it does not carry
     /// its rate on.
-    pub(in crate::v026g::bots) fn stop_turn(&mut self) {
+    pub(crate) fn stop_turn(&mut self) {
         self.view.rate = (0.0, 0.0);
     }
 
     /// [NV1] The ticks this motor's own turn ([`Self::turn_to`], its skill's limits) takes from rest to bring a view within
     /// `within` of a turn of `angle` radians, at most `cap`: the hop's turn's budget.
-    pub(in crate::v026g::bots) fn turn_ticks(&self, angle: f32, within: f32, cap: u32) -> u32 {
+    pub(crate) fn turn_ticks(&self, angle: f32, within: f32, cap: u32) -> u32 {
         let mut motor = self.clone();
         motor.view.rate = (0.0, 0.0);
         motor.view.turn_time = None;
@@ -214,7 +214,7 @@ impl Motor {
     }
 
     /// The decision of one tick standing and looking at `aim`.
-    pub fn aim_still(&mut self, pose: &Pose, aim: (f32, f32)) -> Decision {
+    pub(crate) fn aim_still(&mut self, pose: &Pose, aim: (f32, f32)) -> Decision {
         self.next_tick();
         self.gait.walking = false;
         self.gait.sprinting = false;
@@ -230,7 +230,7 @@ impl Motor {
     /// out of a nook the walk grid has no line from): the legs pick the key
     /// of the eight ways nearest the way to go while the view turns to
     /// `aim`, else keeps its yaw; no sprint.
-    pub fn step_to(&mut self, pose: &Pose, to: Vec3, aim: Option<(f32, f32)>) -> Decision {
+    pub(crate) fn step_to(&mut self, pose: &Pose, to: Vec3, aim: Option<(f32, f32)>) -> Decision {
         self.next_tick();
         // Moved by keys off any route: the hop's trail is not the way.
         self.hops.trail.clear();
@@ -253,7 +253,7 @@ impl Motor {
     }
 
     /// The decision of one tick standing still and looking about.
-    pub fn stand(&mut self, pose: &Pose, rng: &mut Rng) -> Decision {
+    pub(crate) fn stand(&mut self, pose: &Pose, rng: &mut Rng) -> Decision {
         self.next_tick();
         self.gait.walking = false;
         self.gait.sprinting = false;
@@ -273,7 +273,7 @@ impl Motor {
     }
 
     /// Hands off: no keys, no turn (dead, or waiting for a world).
-    pub fn rest(&mut self) -> Decision {
+    pub(crate) fn rest(&mut self) -> Decision {
         self.next_tick();
         self.hops.trail.clear();
         self.view.rate = (0.0, 0.0);
@@ -287,7 +287,7 @@ impl Motor {
 
 /// The keys of the eight ways nearest `relative` (the way to go less the
 /// view's yaw; a positive angle is to the left, `kin`).
-pub fn keys_toward(relative: f32) -> u32 {
+pub(crate) fn keys_toward(relative: f32) -> u32 {
     use std::f32::consts::FRAC_PI_4;
     let sector = (wrap(relative) / FRAC_PI_4).round() as i32;
     match sector.rem_euclid(8) {

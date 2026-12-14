@@ -9,36 +9,36 @@ use mapdata::regions::Stage;
 /// The searches of this thread so far, for the tests' counts.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Searches {
-    pub searches: u64,
-    pub failed: u64,
-    pub us: f64,
+pub(crate) struct Searches {
+    pub(crate) searches: u64,
+    pub(crate) failed: u64,
+    pub(crate) us: f64,
     /// [CPU] The same searches' µs on the thread's CPU (`cpu_time`), beside their wall µs.
-    pub cpu_us: f64,
+    pub(crate) cpu_us: f64,
     /// [CPU] The searches' thread CPU as each slice ends, µs (a search over several polls is in `cpu_us` once it ends, here as it
     /// runs): the bench's split of a poll (`bench_cpu`).
-    pub spent_cpu_us: f64,
+    pub(crate) spent_cpu_us: f64,
     /// By [`mapdata::regions::Stage`]: how many, and their µs (wall, and the thread's CPU).
-    pub stages: [u64; 4],
-    pub stage_us: [f64; 4],
-    pub stage_cpu_us: [f64; 4],
-    pub worst_us: f64,
+    pub(crate) stages: [u64; 4],
+    pub(crate) stage_us: [f64; 4],
+    pub(crate) stage_cpu_us: [f64; 4],
+    pub(crate) worst_us: f64,
     /// Floors expanded, in all and by the largest search.
-    pub expanded: u64,
-    pub worst_expanded: u64,
+    pub(crate) expanded: u64,
+    pub(crate) worst_expanded: u64,
     /// Searches by floors expanded ([`EXPANDED_BUCKETS`]).
-    pub by_expanded: [u64; 8],
+    pub(crate) by_expanded: [u64; 8],
     /// Searches that ran over more than one slice, and the slices.
-    pub sliced: u64,
-    pub slices: u64,
+    pub(crate) sliced: u64,
+    pub(crate) slices: u64,
     /// Paths pulled straight ([`pull`]), their µs, the floors in them and
     /// the straight-line checks made.
-    pub pulls: u64,
-    pub pull_us: f64,
+    pub(crate) pulls: u64,
+    pub(crate) pull_us: f64,
     /// [CPU] The pulls' µs on the thread's CPU.
-    pub pull_cpu_us: f64,
-    pub pull_floors: u64,
-    pub straight_checks: u64,
+    pub(crate) pull_cpu_us: f64,
+    pub(crate) pull_floors: u64,
+    pub(crate) straight_checks: u64,
 }
 
 #[cfg(test)]
@@ -69,14 +69,14 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub fn searches() -> Searches {
+pub(crate) fn searches() -> Searches {
     SEARCHES.with(|s| s.get())
 }
 
 /// Why a bot with a goal to walk to had no route at a tick (the drive's
 /// `drive_tick`), for the tests' counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoRoute {
+pub(crate) enum NoRoute {
     /// A search lately found no way there.
     NoWay,
     /// Its own search goes on over several polls (no way so far yet).
@@ -102,13 +102,13 @@ thread_local! {
 
 /// The why of the last [`no_route`] since the last call, taken.
 #[cfg(test)]
-pub fn take_last_no_route() -> Option<NoRoute> {
+pub(crate) fn take_last_no_route() -> Option<NoRoute> {
     LAST_NO_ROUTE.with(|c| c.take())
 }
 
 /// A tick of a bot with a goal and no route, counted by why.
 #[cfg(test)]
-pub fn no_route(team: u8, why: NoRoute) {
+pub(crate) fn no_route(team: u8, why: NoRoute) {
     LAST_NO_ROUTE.with(|c| c.set(Some(why)));
     NO_ROUTE.with(|c| {
         let mut n = c.get();
@@ -123,17 +123,17 @@ pub fn no_route(team: u8, why: NoRoute) {
 }
 
 #[cfg(not(test))]
-pub fn no_route(_: u8, _: NoRoute) {}
+pub(crate) fn no_route(_: u8, _: NoRoute) {}
 
 /// The ticks counted by [`no_route`] so far, by team and [`NoRoute`] in order.
 #[cfg(test)]
-pub fn no_routes_by_team() -> [[u64; 6]; 2] {
+pub(crate) fn no_routes_by_team() -> [[u64; 6]; 2] {
     NO_ROUTE_BY_TEAM.with(|c| c.get())
 }
 
 /// The ticks counted by [`no_route`] so far, by [`NoRoute`] in order.
 #[cfg(test)]
-pub fn no_routes() -> [u64; 6] {
+pub(crate) fn no_routes() -> [u64; 6] {
     NO_ROUTE.with(|c| c.get())
 }
 
@@ -142,7 +142,7 @@ pub fn no_routes() -> [u64; 6] {
 /// (`plays::memo::STOREY_GAP_M`) above or below, or one level.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gap {
+pub(crate) enum Gap {
     Same,
     Above,
     Below,
@@ -151,7 +151,7 @@ pub enum Gap {
 #[cfg(test)]
 impl Gap {
     /// The gap from a start floor to a goal floor `dy` metres above it.
-    pub fn of(dy: f32) -> Gap {
+    pub(crate) fn of(dy: f32) -> Gap {
         if dy >= super::super::plays::memo::STOREY_GAP_M {
             Gap::Above
         } else if dy <= -super::super::plays::memo::STOREY_GAP_M {
@@ -171,7 +171,7 @@ thread_local! {
 /// there, with both ends on floors and the bot not escaping), counted by
 /// whether it found a route and by the [`Gap`] between its floors.
 #[cfg(test)]
-pub fn request_gap(found: bool, gap: Gap) {
+pub(crate) fn request_gap(found: bool, gap: Gap) {
     REQUEST_GAP.with(|c| {
         let mut n = c.get();
         n[usize::from(!found) * 3 + gap as usize] += 1;
@@ -182,13 +182,13 @@ pub fn request_gap(found: bool, gap: Gap) {
 /// The requests counted by [`request_gap`] so far: found (same level,
 /// above, below), then failed (same, above, below).
 #[cfg(test)]
-pub fn request_gaps() -> [u64; 6] {
+pub(crate) fn request_gaps() -> [u64; 6] {
     REQUEST_GAP.with(|c| c.get())
 }
 
 /// The worst search's time and floors forgotten: a run's own from here.
 #[cfg(test)]
-pub fn reset_worst() {
+pub(crate) fn reset_worst() {
     slowest::reset();
     SEARCHES.with(|s| {
         let mut c = s.get();
@@ -203,14 +203,14 @@ pub fn reset_worst() {
 /// different pieces, no floor let through linking into the goal (entry), no chain of regions let through (corridor; or the
 /// corridor's widening). Test builds; logging only.
 #[cfg(test)]
-pub mod region_refusals {
+pub(crate) mod region_refusals {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     use mapdata::{NodeId, Search, WalkGrid};
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    pub fn count(grid: &WalkGrid, from: NodeId, to: NodeId, allowed: &impl Fn(NodeId) -> bool, found: &Search) {
+    pub(crate) fn count(grid: &WalkGrid, from: NodeId, to: NodeId, allowed: &impl Fn(NodeId) -> bool, found: &Search) {
         if !matches!(found, Search::NoWay) {
             return;
         }
@@ -226,25 +226,25 @@ pub mod region_refusals {
     }
 
     /// Pieces, entry, corridor (or its widening).
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
 
 /// [bot CPU] The bench's counts of [`Exhausted`] searches kept and asked again (test builds; logging only).
 #[cfg(test)]
-pub mod noway_memo {
+pub(crate) mod noway_memo {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     /// Kept; answered again with no floor searched; the floors those would have expanded; refused (a floor's answer changed).
-    pub const KEPT: usize = 0;
-    pub const HITS: usize = 1;
-    pub const FLOORS_SAVED: usize = 2;
-    pub const REFUSED: usize = 3;
+    pub(crate) const KEPT: usize = 0;
+    pub(crate) const HITS: usize = 1;
+    pub(crate) const FLOORS_SAVED: usize = 2;
+    pub(crate) const REFUSED: usize = 3;
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    pub fn count(what: usize, n: u64) {
+    pub(crate) fn count(what: usize, n: u64) {
         COUNTS[what].fetch_add(n, Relaxed);
     }
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
@@ -258,7 +258,7 @@ pub(super) fn cpu_us_since(started: std::time::Duration) -> f64 {
 /// [CPU] A search's slice (or its start) ended: its thread CPU since `started`, µs, counted at once as spent
 /// ([`Searches::spent_cpu_us`]).
 #[cfg(test)]
-pub(super) fn spent(started: std::time::Duration) -> f64 {
+pub(crate) fn spent(started: std::time::Duration) -> f64 {
     let us = cpu_us_since(started);
     SEARCHES.with(|s| {
         let mut c = s.get();
@@ -270,7 +270,7 @@ pub(super) fn spent(started: std::time::Duration) -> f64 {
 
 /// A search ended, into the thread's counts: its wall µs and its µs on the thread's CPU.
 #[cfg(test)]
-pub(super) fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded: u64, slices: u64) {
+pub(crate) fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded: u64, slices: u64) {
     SEARCHES.with(|s| {
         let mut c = s.get();
         c.searches += 1;
@@ -302,13 +302,13 @@ pub(super) fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded
 /// search entry points, which are `#[track_caller]` in test builds, or a label where a closure asks), and the bench poll's part
 /// it ended in ([`slowest::part`]). A poll's worst is a commander's or a bot's whole-grid search: this names which.
 #[cfg(test)]
-pub mod slowest {
+pub(crate) mod slowest {
     use std::cell::Cell;
     use std::panic::Location;
 
     /// Who asked for the search under way.
     #[derive(Clone, Copy, Debug)]
-    pub enum Asker {
+    pub(crate) enum Asker {
         /// A search no tagged entry point made.
         Untagged,
         At(&'static Location<'static>),
@@ -327,14 +327,14 @@ pub mod slowest {
 
     /// The slowest search so far.
     #[derive(Clone, Copy, Debug)]
-    pub struct Worst {
-        pub us: f64,
-        pub cpu_us: f64,
-        pub expanded: u64,
-        pub stage: usize,
-        pub slices: u64,
-        pub asker: Asker,
-        pub part: &'static str,
+    pub(crate) struct Worst {
+        pub(crate) us: f64,
+        pub(crate) cpu_us: f64,
+        pub(crate) expanded: u64,
+        pub(crate) stage: usize,
+        pub(crate) slices: u64,
+        pub(crate) asker: Asker,
+        pub(crate) part: &'static str,
     }
 
     thread_local! {
@@ -344,14 +344,14 @@ pub mod slowest {
     }
 
     /// The asker from now until it drops (the one before then again).
-    pub struct Scope(Asker);
+    pub(crate) struct Scope(Asker);
 
     impl Scope {
-        pub fn at(at: &'static Location<'static>) -> Self {
+        pub(crate) fn at(at: &'static Location<'static>) -> Self {
             Self(ASKER.with(|a| a.replace(Asker::At(at))))
         }
 
-        pub fn label(label: &'static str) -> Self {
+        pub(crate) fn label(label: &'static str) -> Self {
             Self(ASKER.with(|a| a.replace(Asker::Label(label))))
         }
     }
@@ -363,7 +363,7 @@ pub mod slowest {
     }
 
     /// The bench poll's part from now on (`view`, `commander`, `bots`, `outside a poll`).
-    pub fn part(part: &'static str) {
+    pub(crate) fn part(part: &'static str) {
         PART.with(|p| p.set(part));
     }
 
@@ -377,16 +377,16 @@ pub mod slowest {
     }
 
     /// The slowest search since the last [`reset`].
-    pub fn worst() -> Option<Worst> {
+    pub(crate) fn worst() -> Option<Worst> {
         WORST.with(Cell::get)
     }
 
-    pub fn reset() {
+    pub(super) fn reset() {
         WORST.with(|w| w.set(None));
     }
 
     /// The stages' names ([`mapdata::regions::Stage`] in order, as the bench's by-stage row).
-    pub const STAGES: [&str; 4] = ["no way", "corridor", "widened", "whole"];
+    pub(crate) const STAGES: [&str; 4] = ["no way", "corridor", "widened", "whole"];
 }
 
 /// The bench's grid searches by why they ran (the threat answer's work,
@@ -394,16 +394,16 @@ pub mod slowest {
 /// drive around a bot's search and by the poll around its resumed one;
 /// each ended search adds its count, failure and floors to its tag's.
 #[cfg(test)]
-pub mod tag {
+pub(crate) mod tag {
     use std::cell::Cell;
 
     /// The tags: another search; K1's whole-route search; an A3 replan's
     /// search for the cover alone; a K2 job play's search.
-    pub const OTHER: u8 = 0;
-    pub const K1: u8 = 1;
-    pub const REPLAN: u8 = 2;
-    pub const JOB: u8 = 3;
-    pub const NAMES: [&str; 4] = ["other", "k1", "replan", "job"];
+    pub(crate) const OTHER: u8 = 0;
+    pub(crate) const K1: u8 = 1;
+    pub(crate) const REPLAN: u8 = 2;
+    pub(crate) const JOB: u8 = 3;
+    pub(crate) const NAMES: [&str; 4] = ["other", "k1", "replan", "job"];
 
     thread_local! {
         static TAG: Cell<u8> = const { Cell::new(OTHER) };
@@ -411,10 +411,10 @@ pub mod tag {
     }
 
     /// The tag from now until it drops (the one before then again).
-    pub struct Scope(u8);
+    pub(crate) struct Scope(u8);
 
     impl Scope {
-        pub fn new(tag: u8) -> Self {
+        pub(crate) fn new(tag: u8) -> Self {
             Self(TAG.with(|t| t.replace(tag)))
         }
     }
@@ -438,7 +438,7 @@ pub mod tag {
     }
 
     /// Searches, failed, floors by tag so far.
-    pub fn counted() -> [[u64; 3]; 4] {
+    pub(crate) fn counted() -> [[u64; 3]; 4] {
         BY_TAG.with(Cell::get)
     }
 }
@@ -446,21 +446,21 @@ pub mod tag {
 /// The tops of the counts of searches by floors expanded
 /// ([`Searches::by_expanded`]); the last count is those above.
 #[cfg(test)]
-pub const EXPANDED_BUCKETS: [u64; 7] = [1_000, 5_000, 10_000, 20_000, 50_000, 100_000, 500_000];
+pub(crate) const EXPANDED_BUCKETS: [u64; 7] = [1_000, 5_000, 10_000, 20_000, 50_000, 100_000, 500_000];
 
 /// The bench's count of the ticks a body was off its route only by the
 /// walked-leg rule ([`OFF_WALK_BELOW_M`]): under the old rule it was on.
 #[cfg(test)]
-pub mod below_walk {
+pub(crate) mod below_walk {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn count() {
+    pub(crate) fn count() {
         COUNT.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> u64 {
+    pub(crate) fn counts() -> u64 {
         COUNT.load(Ordering::Relaxed)
     }
 }
@@ -468,16 +468,16 @@ pub mod below_walk {
 /// The bench's count of the legs [`PastDrop::Landed`] kept a body off (the window back to the last drop's landing): with
 /// [`PastDrop::Window`] it would have been on them, past a drop it had not gone down.
 #[cfg(test)]
-pub mod past_drop {
+pub(crate) mod past_drop {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn count() {
+    pub(crate) fn count() {
         COUNT.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> u64 {
+    pub(crate) fn counts() -> u64 {
         COUNT.load(Ordering::Relaxed)
     }
 }

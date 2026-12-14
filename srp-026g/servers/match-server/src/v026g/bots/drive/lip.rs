@@ -13,7 +13,7 @@ pub(super) const LIP_HELD_SCORE: u8 = 3;
 pub(super) const LIP_GIVE_UP: u8 = 30;
 const LIP_OFF_MS: u32 = 3_000;
 /// [`Feel::lip_guard_full`]: a body with no move key held is still a glide to stop when it is faster than this (m/s).
-pub(in crate::v026g::bots) const LIP_GLIDE_MPS: f32 = 0.5;
+pub(crate) const LIP_GLIDE_MPS: f32 = 0.5;
 /// [`Feel::lip_guard_full`]: a bot the guard gave up is watched again when it has moved this far from where it was given up (m).
 pub(super) const LIP_RESUME_M: f32 = 0.5;
 
@@ -33,7 +33,7 @@ thread_local! {
 /// tick the keys are changed and falls with each that they are not; past [`LIP_GIVE_UP`] the guard leaves
 /// the bot's keys alone for [`LIP_OFF_MS`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) enum LipWatch {
+pub(crate) enum LipWatch {
     Watching(u8),
     /// Left off until this time (ms).
     Off(u32),
@@ -110,48 +110,48 @@ impl LipWatch {
 
 /// [gave-up fall] Route distance ahead of `feet` (m) that a given-up guard's fall may come down on and be the route's way
 /// (replaces fixed leg count so 0.25 m stairs/ledges and 10 m pulled straights share the same spatial window).
-pub(in crate::v026g::bots) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
+pub(crate) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
 
 /// [gave-up fall] How far across a leg of the route the fall's end may be and be on it (m): the route's own line test's
 /// [`body::RECKONING_M`] and the body's radius about it.
-pub(in crate::v026g::bots) const GAVE_UP_WAY_M: f32 = 0.75;
+pub(crate) const GAVE_UP_WAY_M: f32 = 0.75;
 
 /// [gave-up fall] How far under a stop forecast's end its landing is looked for (m).
 const GAVE_UP_GROUND_M: f32 = 10.0;
 
 /// [gave-up fall] Where a stop forecast that ends in the air comes down: the client walker's ground under its end (the forecast stops
 /// mid-fall: at Mamayev Kurgan (90.8, 30.6, 121.4), 1.1 m under the feet at 248.85 s, with its ground 2.0 m under them), else its end.
-pub(in crate::v026g::bots) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec3) -> Vec3 {
+pub(crate) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec3) -> Vec3 {
     grid.walker_ground_below(end, end.y + 0.1, GAVE_UP_GROUND_M).map_or(end, |y| Vec3::new(end.x, y, end.z))
 }
 
 /// The walk the lip guard judges: a tick's keys and turn, held `hold` ticks from the body at `me`, over the grid.
 #[derive(Clone, Copy)]
-pub(in crate::v026g::bots) struct RimWalk<'a> {
-    pub(in crate::v026g::bots) grid: &'a mapdata::WalkGrid,
-    pub(in crate::v026g::bots) kin: &'a kin::Kinematics,
-    pub(in crate::v026g::bots) me: &'a PlaceView,
+pub(crate) struct RimWalk<'a> {
+    pub(crate) grid: &'a mapdata::WalkGrid,
+    pub(crate) kin: &'a kin::Kinematics,
+    pub(crate) me: &'a PlaceView,
     /// The floor under its feet.
-    pub(in crate::v026g::bots) node: Option<NodeId>,
-    pub(in crate::v026g::bots) turn: f32,
-    pub(in crate::v026g::bots) keys: u32,
+    pub(crate) node: Option<NodeId>,
+    pub(crate) turn: f32,
+    pub(crate) keys: u32,
     /// The landings of the drops the route makes (a fall there is the route's).
-    pub(in crate::v026g::bots) planned: &'a [Vec3],
-    pub(in crate::v026g::bots) hold: u32,
+    pub(crate) planned: &'a [Vec3],
+    pub(crate) hold: u32,
     /// The reckoning's kept controller at the view's feet ([`body::Estimate::kept`]), which the forecast starts from (the client's
     /// height on the rim and its crouch: the exe review of #1892); none: a standing body placed at the feet.
-    pub(in crate::v026g::bots) kept: Option<body::KeptBody>,
+    pub(crate) kept: Option<body::KeptBody>,
     /// How far on along its way the same stop must not fall either ([`body::Stop::margin`]: the bot's measured
     /// [`body::MeasuredError::margin_m`]).
-    pub(in crate::v026g::bots) margin: f32,
+    pub(crate) margin: f32,
     /// [lip client] The client reckoned estimate and its speed level ([`client_estimate`]); none: the view's.
-    pub(in crate::v026g::bots) client: Option<(body::Estimate, f32)>,
+    pub(crate) client: Option<(body::Estimate, f32)>,
 }
 
 #[cfg(test)]
 impl<'a> RimWalk<'a> {
     /// A walk from the view alone: no kept controller nor client body, the margin the reckoning's.
-    pub(in crate::v026g::bots) fn from_view(
+    pub(crate) fn from_view(
         grid: &'a mapdata::WalkGrid,
         kin: &'a kin::Kinematics,
         me: &'a PlaceView,
@@ -226,10 +226,10 @@ pub(super) fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
 }
 
 /// [lip client] The lip guard's forecasts by the body they started from: the client's, or the view (the match-end line).
-pub(crate) mod lip_client {
+mod lip_client {
     use super::super::super::counters::here;
 
-    pub(crate) fn count(client: bool) {
+    pub(super) fn count(client: bool) {
         here(|c| c.lip_client[if client { 0 } else { 1 }].add(1));
     }
 }
@@ -242,20 +242,20 @@ pub(crate) mod lip_client {
 /// [M7] The route's drop landings, which it reads too, are compared by [`LipMemo::answer`] against its own kept copy (no copy an ask).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct LipAsk {
-    pub(super) feet: [u32; 3],
-    pub(super) velocity: [u32; 2],
-    pub(super) yaw: u32,
-    pub(super) view_keys: u32,
-    pub(super) turn: u32,
-    pub(super) keys: u32,
-    pub(super) hold: u32,
-    pub(super) full: bool,
+    feet: [u32; 3],
+    velocity: [u32; 2],
+    yaw: u32,
+    view_keys: u32,
+    turn: u32,
+    keys: u32,
+    hold: u32,
+    full: bool,
     /// [A388 step 2b] The reckoning's kept controller the forecast starts from (compared field by field).
-    pub(super) kept: Option<body::KeptBody>,
+    kept: Option<body::KeptBody>,
     /// [fix-lip] The stop forecast's margin ([`body::Stop::margin`]).
-    pub(super) margin: u32,
+    margin: u32,
     /// [lip client] The client reckoned estimate the centre forecast starts from, and its speed level (none: the view's).
-    pub(super) client: Option<(body::Estimate, u32)>,
+    client: Option<(body::Estimate, u32)>,
 }
 
 impl LipAsk {
@@ -295,10 +295,10 @@ pub(super) struct LipOutcome {
 
 /// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list; the match-end
 /// line).
-pub(in crate::v026g::bots) mod lip_repeats {
+pub(crate) mod lip_repeats {
     use super::super::super::counters::here;
 
-    pub(crate) fn skipped() {
+    pub(super) fn skipped() {
         here(|c| c.lip_repeats.add(1));
     }
 
@@ -315,15 +315,15 @@ fn point_bits(v: Vec3) -> [u32; 3] {
 /// [A388 step 2b] A bot's last lip guard forecast and its ask ([`LipAsk`]), and the match's counts: forecasts asked anew, and the
 /// same ask's answer used again (the log's match-end line). A body standing or pushing at a lip asks the same each tick.
 #[derive(Clone, Debug, Default)]
-pub(in crate::v026g::bots) struct LipMemo {
+pub(crate) struct LipMemo {
     last: Option<(LipAsk, LipOutcome)>,
     /// [M7] The last ask's route drop landings, bit for bit (part of the ask; the buffer is kept between asks).
     planned: Vec<[u32; 3]>,
     /// The bench's reasons the forecast left (`GUARD_WHY`, `GUARD_FLOOR`), put back with a reused answer.
     #[cfg(test)]
     why: (u8, usize),
-    pub(in crate::v026g::bots) asked: u32,
-    pub(in crate::v026g::bots) reused: u32,
+    pub(crate) asked: u32,
+    pub(crate) reused: u32,
 }
 
 impl LipMemo {
@@ -360,7 +360,7 @@ impl LipMemo {
 
 /// What the lip guard made of a tick's keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::v026g::bots) enum LipGuard {
+pub(crate) enum LipGuard {
     /// Not on a lip's floors, nor about to be: the keys as they are.
     Clear,
     /// The keys stop on the floor.
@@ -388,7 +388,7 @@ pub(super) fn lip_guard(grid: &mapdata::WalkGrid, kin: &kin::Kinematics, me: &Pl
 /// glides is asked too (its stop is played, the brake against the velocity the way out); the floors [`body::RECKONING_M`]
 /// about the reckoned feet count for a lip's floors (the reckoned floor may be off the lip's band while the body is on it); and a
 /// walk is held when the same stop from the feet [`body::RECKONING_M`] to either side, where there is a floor, would fall.
-pub(in crate::v026g::bots) fn lip_guard_with(walk: &RimWalk<'_>, full: bool) -> LipGuard {
+pub(crate) fn lip_guard_with(walk: &RimWalk<'_>, full: bool) -> LipGuard {
     lip_guard_detail(walk, full).guard
 }
 

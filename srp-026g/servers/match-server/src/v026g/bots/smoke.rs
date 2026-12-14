@@ -24,7 +24,7 @@ use survarium::v026g::match_msgs::grenades::GrenadeId;
 
 use super::arc::Grenade;
 use super::view::Place;
-pub use plan::{
+pub(super) use plan::{
     CloudWait, Height, HoldEnd, Landing, NoPlan, OverOwnBase, OwnBaseRefusals, OwnSpot, PlacedBy, Reach, SmokeAim, SmokeLine,
     SmokePlan, SmokeRule, SmokeUse, WaitsFor, FAIR_SENSED_MS, PLAN_MARGIN_M, died_since, enemy_container_smoke_target,
     smoke_aimed, smoke_assault_close, smoke_assault_fast, smoke_landing_ok, smoke_on, smoke_on_shooter, smoke_to_cross,
@@ -32,16 +32,16 @@ pub use plan::{
 
 /// A match time, ms: the tracker's clock. Times of a cloud are of this kind, never a bare number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct MatchMs(pub u32);
+pub(super) struct MatchMs(pub(super) u32);
 
 impl MatchMs {
     /// `ms` later (saturating).
-    pub fn plus(self, ms: u32) -> Self {
+    pub(super) fn plus(self, ms: u32) -> Self {
         Self(self.0.saturating_add(ms))
     }
 
     /// How long after `earlier` this is, ms (0 when it is not after it).
-    pub fn since(self, earlier: Self) -> u32 {
+    fn since(self, earlier: Self) -> u32 {
         self.0.saturating_sub(earlier.0)
     }
 }
@@ -58,31 +58,31 @@ impl MatchMs {
 /// These are code constants read off the content (`particles/fx/explosions/smoke_grenade.particle`, which the server's
 /// game data does not hold): a content patch that changes that effect must change them with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CloudShape {
+pub(super) struct CloudShape {
     /// From the press to the blast, ms: the grenade's fuse (`ttl_ms` 4000, PROVEN; from the press LIKELY, as the
     /// frag's, which is PROVEN).
-    pub fuse_ms: u32,
+    pub(super) fuse_ms: u32,
     /// From the blast until it hides, ms: the puffs appear at 0.2 s and fade in to 1.9 s; with four or more on a
     /// line through it, a quarter of their full opacity already hides (GUESS from the alpha keys: 0.7 s).
-    pub forming_ms: u32,
+    pub(super) forming_ms: u32,
     /// From the blast to the start of its fading, ms (17.5 s, the alpha keys).
-    pub full_ms: u32,
+    pub(super) full_ms: u32,
     /// From the blast until it hides nothing, ms: the radius shrinks from full at `full_ms` to nothing here
     /// (GUESS: the puffs at a quarter of their opacity, 26 s of their 29).
-    pub gone_ms: u32,
+    pub(super) gone_ms: u32,
     /// The radius across the ground, metres: the puffs' centres' (8 m, PROVEN as read). The puffs reach about
     /// 2.5 m more, a thin rim seen through (`SmokeTuning::thin_m`).
-    pub radius_m: f32,
+    pub(super) radius_m: f32,
     /// The cloud's top over the floor under the rest point, metres: the centres to 2.5-3.5 m and a puff's half
     /// size over them (LIKELY 5 m).
-    pub height_m: f32,
+    pub(super) height_m: f32,
     /// Client patch 180's Toxic Smoke (441) of its thrower: what the cloud does to whoever's eyes are in it, none
     /// without the skill ([`CloudShape::thrown_by`]).
-    pub toxic: Option<Toxic>,
+    pub(super) toxic: Option<Toxic>,
     /// How far under that floor it reaches, metres: the lowest centres at +0.5 m less a puff's half size (1.8-3.3
     /// m) reach 1.3-2.8 m under it; the least, 1.3 m (LIKELY: the cylinder's centring is a GUESS, `fx-smoke-data.md`
     /// section 2). A body on a slope below the cloud is still in it, as the client draws it.
-    pub below_m: f32,
+    pub(super) below_m: f32,
 }
 
 /// A toxic cloud's damage (client patch 180, Toxic Smoke 441, `technical_skills::smoke`): `per_s` to the face of
@@ -90,8 +90,8 @@ pub struct CloudShape {
 /// test), from [`technical_skills::smoke::TOXIC_FROM_MS`] after the blast to the cloud's end, into the infection pool
 /// (a gas zone's hit). PROVEN (patch code).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Toxic {
-    pub per_s: f32,
+pub(super) struct Toxic {
+    pub(super) per_s: f32,
 }
 
 impl CloudShape {
@@ -102,7 +102,7 @@ impl CloudShape {
     /// (`Skills::smoke_extra_ms`), when the puffs, still and full from 1.9 s, hold as they are: the whole later timeline
     /// (fading from `full_ms`, gone at `gone_ms`) comes that much later. PROVEN (patch code,
     /// `docs/notes/technical-skills.md`). Toxic Smoke gives it [`Toxic`].
-    pub fn thrown_by(self, skills: technical_skills::Skills) -> Self {
+    pub(super) fn thrown_by(self, skills: technical_skills::Skills) -> Self {
         let extra = skills.smoke_extra_ms();
         let rate = skills.toxic_rate();
         Self {
@@ -114,30 +114,30 @@ impl CloudShape {
     }
 
     /// The time Dense Smoke adds to its stock timeline, ms (0 for the stock cloud).
-    pub fn held_ms(&self) -> u32 {
+    pub(super) fn held_ms(&self) -> u32 {
         self.gone_ms.saturating_sub(SmokeGrenade::RDG_M.cloud.gone_ms)
     }
 
     /// [own base] Whether a cloud of this shape at its full size, resting at `rest` (the floor under its centre), holds
     /// `point`: within [`Self::radius_m`] of it across the ground, from [`Self::below_m`] under that floor to
     /// [`Self::height_m`] over it.
-    pub fn holds_full(&self, rest: Vec3, point: Vec3) -> bool {
+    fn holds_full(&self, rest: Vec3, point: Vec3) -> bool {
         point.distance_xz(rest) <= self.radius_m && point.y >= rest.y - self.below_m && point.y <= rest.y + self.height_m
     }
 
     /// The whole life from the blast, ms.
-    pub fn life_ms(&self) -> u32 {
+    fn life_ms(&self) -> u32 {
         self.gone_ms
     }
 
     /// The radius `ms` after the blast that hides: none while it forms and once it is gone, full, then
     /// shrinking.
-    pub fn radius_after(&self, ms: u32) -> Option<f32> {
+    fn radius_after(&self, ms: u32) -> Option<f32> {
         self.radius_after_formed(ms, self.forming_ms)
     }
 
     /// [`Self::radius_after`] with the cloud hiding from `forming_ms` after the blast ([`Forming`]).
-    pub fn radius_after_formed(&self, ms: u32, forming_ms: u32) -> Option<f32> {
+    fn radius_after_formed(&self, ms: u32, forming_ms: u32) -> Option<f32> {
         let full = self.radius_m;
         if ms < forming_ms || ms >= self.gone_ms {
             None
@@ -152,19 +152,19 @@ impl CloudShape {
 
 /// The smoke grenade: how it flies (the arc model's numbers) and its cloud.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SmokeGrenade {
+pub(super) struct SmokeGrenade {
     /// For the arc: the throw speed, and the fuse as the time it may fly.
-    pub flight: Grenade,
-    pub cloud: CloudShape,
+    pub(super) flight: Grenade,
+    pub(super) cloud: CloudShape,
 }
 
 /// The game data's smoke grenade.
-pub const SMOKE_ITEM: &str = "rdg-m";
+const SMOKE_ITEM: &str = "rdg-m";
 
 impl SmokeGrenade {
     /// The 0.26g RDG-M (`fx-smoke-data.md`): the RGD-5's grenade class with no damage (fuse 4000 ms, throw
     /// power 17, PROVEN), and the cloud of its particle effect ([`CloudShape`]).
-    pub const RDG_M: SmokeGrenade = SmokeGrenade {
+    pub(super) const RDG_M: SmokeGrenade = SmokeGrenade {
         flight: Grenade {
             speed: 17.0,
             fuse_s: 4.0,
@@ -187,7 +187,7 @@ impl SmokeGrenade {
     /// The smoke grenade of the game data: its config's fuse and throw power (a patched item flies and goes off
     /// by its own), the cloud the RDG-M's (the client draws it from a particle effect the server's data does
     /// not hold). Read once.
-    pub fn of_game_data() -> &'static SmokeGrenade {
+    pub(super) fn of_game_data() -> &'static SmokeGrenade {
         static SHARED: std::sync::OnceLock<SmokeGrenade> = std::sync::OnceLock::new();
         SHARED.get_or_init(|| match survarium::v026g::weapons::grenade_named(SMOKE_ITEM) {
             Some(params) => {
@@ -207,7 +207,7 @@ impl SmokeGrenade {
 
 /// Where a cloud's centre comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placed {
+pub(super) enum Placed {
     /// The arc model's rest from the thrower's view at the launch (`arc.rs`: median 2 m off, P80 8 m).
     Arc,
     /// The grenade's body at rest as a trusted world showed it (`match_msgs::grenades`): the world's time, the body.
@@ -233,30 +233,30 @@ pub enum Placed {
 
 /// A world's grenade is a cloud's when its blast is the cloud's within this, ms (the world's blast time is the press
 /// plus the fuse on the 50 ms grid; the server's press is the relayed input's time).
-pub const BLAST_MATCH_MS: u32 = 100;
+pub(super) const BLAST_MATCH_MS: u32 = 100;
 /// A world's grenade that no throw's blast takes within [`BLAST_MATCH_MS`] is a cloud's whose blast came up to this much
 /// later than its predicted pour time, ms. The server takes a human's press at his first key-down (the 1,250 ms merge
 /// of his throw keys); his grenade's blast came 0 to 1,100 ms after the press and the fuse (8 of his clouds in 3 live
 /// matches, the latest 1,100 ms: 58a6ff4d, press 247,300 ms, blast 252,400). Which key event starts the client's fuse
 /// was not read: the body's own blast is the fact, and only a later blast is taken (the press the server took is the
 /// first key-down, never later than the client's). A human's cloud only: a bot's press is the server's own input.
-pub const LATE_BLAST_MS: u32 = 1_500;
+pub(super) const LATE_BLAST_MS: u32 = 1_500;
 /// A grenade seen moving that can go at most this much farther before its blast (its speed times the time left) goes
 /// off where it was seen, metres; a faster one is flown on from the sighting ([`carried_on`]). The reach is an upper
 /// bound on a body that slows (a rolling one, friction): 60 of the 104 rolling-only grenades of the live matches were
 /// within it.
-pub const SIGHTING_REACH_M: f32 = 2.0;
+const SIGHTING_REACH_M: f32 = 2.0;
 /// The worlds a thrown grenade's body is looked for in before a cloud with none is dropped ([`Flown::unseen`]): from
 /// the launch to the predicted pour time a thrown grenade flies 3.1 s or more (the 4 s fuse less the 0.9 s of a tap's
 /// launch), in two or three worlds at the live 1.2 s cadence; two leave room for a world the server took before the
 /// client let go.
-pub const BODY_WORLDS: u32 = 2;
+const BODY_WORLDS: u32 = 2;
 /// A later sighting that moves a cloud this far or more is noted, metres.
-pub const BODY_NOTE_M: f32 = 1.0;
+pub(super) const BODY_NOTE_M: f32 = 1.0;
 
 /// How [`carried_on`] placed a moving grenade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Carried {
+pub(super) enum Carried {
     /// Where it was seen: within [`SIGHTING_REACH_M`] of it at its blast, or no map to fly it on.
     AsSeen,
     /// Flown on from the sighting to its blast by the client's rule ([`super::arc::Flight::rest_at_blast`]).
@@ -269,7 +269,7 @@ pub enum Carried {
 /// counted with from a sighting in the air (3D error P50 0.54 m, P80 4.34 m against the last sighting before the blast,
 /// `arc::REST_AHEAD_M`), where the arc's rest from the thrower's view errs by a median 2 m, P80 8 m. The grenade's own
 /// numbers do not enter the flight (its start, velocity and time are the world's). No map: where it was seen.
-pub fn carried_on(at: Vec3, velocity: Vec3, left_ms: u32, mesh: Option<&mapdata::RayTree>) -> (Vec3, Carried) {
+pub(super) fn carried_on(at: Vec3, velocity: Vec3, left_ms: u32, mesh: Option<&mapdata::RayTree>) -> (Vec3, Carried) {
     let left_s = left_ms as f32 / 1000.0;
     match mesh {
         Some(mesh) if velocity.length() * left_s > SIGHTING_REACH_M => {
@@ -289,26 +289,26 @@ pub fn carried_on(at: Vec3, velocity: Vec3, left_ms: u32, mesh: Option<&mapdata:
 /// grenade: where it left the hand, and the worlds read since that should show its body. The tracker keeps one for each
 /// such cloud; it goes with the cloud's first sighting, its drop, or its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Flown {
-    pub key: CloudKey,
+pub(super) struct Flown {
+    pub(super) key: CloudKey,
     /// The launch (the tracker's, from the press and the release) and the thrower's release point then.
-    pub launched: MatchMs,
-    pub from: Vec3,
+    pub(super) launched: MatchMs,
+    pub(super) from: Vec3,
     /// From when a world should show the body: the launch; a human's [`LATE_BLAST_MS`] later (the server takes his
     /// press at his first key-down, and the client's launch can come that much later).
-    pub body_from: MatchMs,
+    pub(super) body_from: MatchMs,
     /// The cloud's predicted pour time (its blast).
-    pub pours: MatchMs,
+    pub(super) pours: MatchMs,
     /// The trusted worlds read with their time from `body_from` to before the pour time.
-    pub worlds: u32,
+    pub(super) worlds: u32,
     /// The worlds that showed a body in the cloud's blast window, whichever throw it was taken for (a frag's, or one not
     /// told from a frag): the cloud's grenade may be among them.
-    pub shown: u32,
+    pub(super) shown: u32,
 }
 
 impl Flown {
     /// A world made at `world_ms` was read: one more that should show the body, if made while it flies.
-    pub fn world(&mut self, world_ms: u32) {
+    pub(super) fn world(&mut self, world_ms: u32) {
         if (self.body_from.0..self.pours.0).contains(&world_ms) {
             self.worlds += 1;
         }
@@ -318,13 +318,13 @@ impl Flown {
     /// its flight were read (`bodies_read`: this match's worlds carry the grenades' bodies; the bench's do not), none
     /// showed a body in its blast window, and no body paired to it (the caller keeps this only while the cloud is
     /// [`Placed::Arc`]).
-    pub fn unseen(&self, now: MatchMs, bodies_read: bool) -> bool {
+    pub(super) fn unseen(&self, now: MatchMs, bodies_read: bool) -> bool {
         bodies_read && now >= self.pours && self.worlds >= BODY_WORLDS && self.shown == 0
     }
 
     /// How far `body` is across the ground from the throw's path, the line from the release point to the cloud's
     /// predicted rest `rest`, metres: a grenade on its way lies near the line, one at rest near its end.
-    pub fn path_m(&self, rest: Vec3, body: Vec3) -> f32 {
+    pub(super) fn path_m(&self, rest: Vec3, body: Vec3) -> f32 {
         distance_xz_to_segment(body, self.from, rest)
     }
 }
@@ -343,7 +343,7 @@ fn distance_xz_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
 
 /// The floor under `at`: the first surface of the bullet mesh straight down from just over it, within
 /// [`FLOOR_BELOW_M`].
-pub fn floor_under(mesh: &mapdata::RayTree, at: Vec3) -> Option<f32> {
+pub(super) fn floor_under(mesh: &mapdata::RayTree, at: Vec3) -> Option<f32> {
     let from = at + Vec3::new(0.0, 0.2, 0.0);
     super::rays::ray_cast(mesh, from, Vec3::new(0.0, -1.0, 0.0), FLOOR_BELOW_M)
         .map(|t| from.y - t)
@@ -351,17 +351,17 @@ pub fn floor_under(mesh: &mapdata::RayTree, at: Vec3) -> Option<f32> {
 
 /// A smoke cloud: where, whose, when it begins to pour, and its shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cloud {
-    pub by: Place,
-    pub team: u8,
+pub(super) struct Cloud {
+    pub(super) by: Place,
+    pub(super) team: u8,
     /// Where its centre comes from: the arc's prediction until a world shows the grenade.
-    pub placed: Placed,
+    pub(super) placed: Placed,
     /// The floor under where the grenade rests (`SmokeThrow::cloud_at`): the cloud's centre on the ground.
-    pub centre: Vec3,
+    pub(super) centre: Vec3,
     /// When the grenade was thrown (the key went down), and when the smoke begins.
-    pub thrown: MatchMs,
-    pub pours: MatchMs,
-    pub shape: CloudShape,
+    pub(super) thrown: MatchMs,
+    pub(super) pours: MatchMs,
+    pub(super) shape: CloudShape,
 }
 
 /// [smoke.forming_client] From the blast until a cloud hides through its middle as the client draws it, ms: 1.24 s,
@@ -370,11 +370,11 @@ pub struct Cloud {
 /// (`fx/lighted_smoke/smoke1`, DXT5) averages 0.291 alpha over its disc (max 0.83: none is opaque alone). LIKELY, the
 /// layering: 1 - (1 - 0.291 k)^8 >= 0.75 at a fade-in key k of 0.547, 0.2 + 0.547 x 1.9 s
 /// (`traces-20261028/fx-smoke-data.md` section 7; the 8 puffs on a line rest on its size GUESSes).
-pub const CLIENT_FORMING_MS: u32 = 1_240;
+const CLIENT_FORMING_MS: u32 = 1_240;
 
 /// From when a team's eyes take a cloud to hide (`smoke.forming_client`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Forming {
+pub(super) enum Forming {
     /// The cloud shape's own `forming_ms` (the RDG-M's 0.7 s, a GUESS from the alpha keys alone).
     OfShape,
     /// [`CLIENT_FORMING_MS`]: as long as the client's puffs let a human see through it, never shorter.
@@ -383,7 +383,7 @@ pub enum Forming {
 
 impl Forming {
     /// The forming time of `shape` under this rule, ms.
-    pub fn ms(self, shape: &CloudShape) -> u32 {
+    pub(super) fn ms(self, shape: &CloudShape) -> u32 {
         match self {
             Self::OfShape => shape.forming_ms,
             Self::Client => CLIENT_FORMING_MS.max(shape.forming_ms),
@@ -391,24 +391,24 @@ impl Forming {
     }
 
     /// The team's rule by its smoke tuning (always [`Forming::Client`]).
-    pub fn of(_tuning: &super::tuning::SmokeTuning) -> Self {
+    pub(super) fn of(_tuning: &super::tuning::SmokeTuning) -> Self {
         Self::Client
     }
 }
 
 impl Cloud {
     /// When it is gone.
-    pub fn ends(&self) -> MatchMs {
+    pub(super) fn ends(&self) -> MatchMs {
         self.pours.plus(self.shape.life_ms())
     }
 
     /// Its radius that hides at `at`: none before it hides (in the air, forming) and once gone.
-    pub fn radius_at(&self, at: MatchMs) -> Option<f32> {
+    pub(super) fn radius_at(&self, at: MatchMs) -> Option<f32> {
         self.radius_formed(at, Forming::OfShape)
     }
 
     /// [`Self::radius_at`] under the forming rule `forming`.
-    pub fn radius_formed(&self, at: MatchMs, forming: Forming) -> Option<f32> {
+    fn radius_formed(&self, at: MatchMs, forming: Forming) -> Option<f32> {
         if at < self.pours {
             return None;
         }
@@ -416,12 +416,12 @@ impl Cloud {
     }
 
     /// Whether it is (or will be) there at `at`: not yet ended.
-    pub fn live_at(&self, at: MatchMs) -> bool {
+    pub(super) fn live_at(&self, at: MatchMs) -> bool {
         at < self.ends()
     }
 
     /// Whether `point` is inside it at `at`.
-    pub fn holds(&self, point: Vec3, at: MatchMs) -> bool {
+    pub(super) fn holds(&self, point: Vec3, at: MatchMs) -> bool {
         let (bottom, top) = self.span();
         self.radius_at(at)
             .is_some_and(|r| point.distance_xz(self.centre) <= r && point.y >= bottom && point.y <= top)
@@ -434,7 +434,7 @@ impl Cloud {
 
     /// The length of the line from `a` to `b` inside it at `at`, metres: a vertical cylinder of its radius
     /// then, from `below_m` under its centre to its top.
-    pub fn inside_m(&self, a: Vec3, b: Vec3, at: MatchMs) -> f32 {
+    fn inside_m(&self, a: Vec3, b: Vec3, at: MatchMs) -> f32 {
         self.inside_formed(a, b, at, Forming::OfShape)
     }
 
@@ -482,7 +482,7 @@ impl Cloud {
     }
 
     /// [`Self::inside_m`] under the forming rule `forming`.
-    pub fn inside_formed(&self, a: Vec3, b: Vec3, at: MatchMs, forming: Forming) -> f32 {
+    fn inside_formed(&self, a: Vec3, b: Vec3, at: MatchMs, forming: Forming) -> f32 {
         let Some((t0, t1)) = self.inside_interval(a, b, at, forming) else {
             return 0.0;
         };
@@ -492,14 +492,14 @@ impl Cloud {
 
 /// The clouds in the match at one moment (the view's): those not yet ended, in the order thrown.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Clouds(Vec<Cloud>);
+pub(crate) struct Clouds(Vec<Cloud>);
 
 impl Clouds {
     /// [planning] The clouds a smoke plan of `team`'s counts at `clock`, each at its full size from now (the owner: "they
     /// shouldnt throw smoke if smoke is already there"): every cloud live or forming, of either team (a puff is seen by
     /// all), and the team's own still in the air (thrown, and told: its thrower's mates know it), until it ends.
     /// Full under the team's forming rule `forming` (`smoke.forming_client`).
-    pub fn planning(&self, clock: u32, team: u8, forming: Forming) -> Self {
+    pub(super) fn planning(&self, clock: u32, team: u8, forming: Forming) -> Self {
         let at = MatchMs(clock);
         Self(
             self.0
@@ -511,11 +511,11 @@ impl Clouds {
         )
     }
 
-    pub fn new(clouds: Vec<Cloud>) -> Self {
+    pub(super) fn new(clouds: Vec<Cloud>) -> Self {
         Self(clouds)
     }
 
-    pub fn all(&self) -> &[Cloud] {
+    pub(super) fn all(&self) -> &[Cloud] {
         &self.0
     }
 
@@ -523,7 +523,7 @@ impl Clouds {
     /// from [`technical_skills::smoke::TOXIC_FROM_MS`] after it pours until it ends, its eyes
     /// ([`technical_skills::smoke::EYE_HEIGHT`] over the feet) within its shape ([`CloudShape::holds_full`]: the
     /// crate's 8 m, 1.3 m under and 5 m over). Whoever's cloud: it poisons its thrower's team too (patch 180).
-    pub fn toxic_at(&self, feet: Vec3, at: MatchMs) -> Option<Toxic> {
+    pub(super) fn toxic_at(&self, feet: Vec3, at: MatchMs) -> Option<Toxic> {
         let eye = feet + Vec3::new(0.0, technical_skills::smoke::EYE_HEIGHT, 0.0);
         self.0.iter().find_map(|c| {
             let toxic = c.shape.toxic?;
@@ -532,7 +532,7 @@ impl Clouds {
         })
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
@@ -540,13 +540,13 @@ impl Clouds {
     /// "does smoke hide this" for every query that gives a bot knowledge by looking (noticing, the aim, a spot
     /// or lane checked by looking, a threat spot cleared as seen empty). Planning queries that predict cover from
     /// the map alone do not call it.
-    pub fn covers(&self, clock: u32, tuning: &super::tuning::SmokeTuning, eye: Vec3, point: Vec3) -> bool {
+    pub(super) fn covers(&self, clock: u32, tuning: &super::tuning::SmokeTuning, eye: Vec3, point: Vec3) -> bool {
         self.veil(clock, tuning).hides(eye, point)
     }
 
     /// What a team's eyes go by at `clock` (match ms): the clouds if one has smoke now,
     /// else [`Veil::Clear`] (no line is tested).
-    pub fn veil(&self, clock: u32, tuning: &super::tuning::SmokeTuning) -> Veil<'_> {
+    pub(super) fn veil(&self, clock: u32, tuning: &super::tuning::SmokeTuning) -> Veil<'_> {
         let at = MatchMs(clock);
         let forming = Forming::of(tuning);
         if !self.0.iter().any(|c| c.radius_formed(at, forming).is_some()) {
@@ -563,7 +563,7 @@ impl Clouds {
 
 /// What a bot's eyes go by: no smoke to read, or the clouds at a moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Veil<'a> {
+pub(super) enum Veil<'a> {
     /// No cloud is read: the sight is the bullet mesh's alone (the switch off, or no smoke in the match now).
     #[default]
     Clear,
@@ -652,7 +652,7 @@ impl Veil<'_> {
     /// Whether smoke hides `b` from `a`: the 1D union of the line's intervals inside active clouds
     /// exceeds `thin_m` (never double-counting overlapping clouds, so `a.distance(b) <= thin_m` is
     /// always visible). No ray is cast.
-    pub fn hides(&self, a: Vec3, b: Vec3) -> bool {
+    pub(super) fn hides(&self, a: Vec3, b: Vec3) -> bool {
         match *self {
             Veil::Clear => false,
             Veil::Smoke { clouds, at, thin_m, forming } => {
@@ -666,7 +666,7 @@ impl Veil<'_> {
     }
 
     /// [`Self::hides`] by every cloud but `except` (a line to that cloud itself: is it seen past the others).
-    pub fn hides_except(&self, a: Vec3, b: Vec3, except: CloudKey) -> bool {
+    fn hides_except(&self, a: Vec3, b: Vec3, except: CloudKey) -> bool {
         match *self {
             Veil::Clear => false,
             Veil::Smoke { clouds, at, thin_m, forming } => {
@@ -679,7 +679,7 @@ impl Veil<'_> {
     }
 
     /// The `thin_m` threshold when smoke is active, or `None` for [`Veil::Clear`].
-    pub fn thin_m(&self) -> Option<f32> {
+    pub(super) fn thin_m(&self) -> Option<f32> {
         match *self {
             Veil::Clear => None,
             Veil::Smoke { thin_m, .. } => Some(thin_m),
@@ -687,34 +687,34 @@ impl Veil<'_> {
     }
 
     /// Whether any cloud is read.
-    pub fn is_clear(&self) -> bool {
+    fn is_clear(&self) -> bool {
         matches!(self, Veil::Clear)
     }
 }
 
 /// A smoke thrown and not yet a cloud: the key is down, the grenade in the hand (the view may still turn).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SmokeThrow {
-    pub by: Place,
-    pub team: u8,
-    pub press: MatchMs,
+pub(super) struct SmokeThrow {
+    pub(super) by: Place,
+    pub(super) team: u8,
+    pub(super) press: MatchMs,
     /// The throw keys that began it, and when one of them went up, once seen: the launch is `arc::launch_at` of the
     /// press and it.
-    pub keys: u32,
-    pub release: Option<MatchMs>,
-    pub grenade: SmokeGrenade,
+    pub(super) keys: u32,
+    pub(super) release: Option<MatchMs>,
+    pub(super) grenade: SmokeGrenade,
 }
 
 /// How far under a rest point the floor is looked for, metres: a grenade that stopped on a wall (20 of 45 recorded
 /// first contacts, `arc.rs`) comes down to the floor under it.
-pub const FLOOR_BELOW_M: f32 = 30.0;
+const FLOOR_BELOW_M: f32 = 30.0;
 
 impl SmokeThrow {
     /// The cloud of this throw once the arc put the grenade to rest at `rest`: centred on the floor under it
     /// (`floor`: the first surface of the bullet mesh straight down from just over the rest, none for no map or
     /// none within [`FLOOR_BELOW_M`]: the rest itself). The arc's rest keeps its first contact's height, a wall's
     /// or a slope's; the grenade falls to the floor (the client's physics body), and its particles are placed there.
-    pub fn cloud_at(&self, rest: Vec3, floor: impl FnOnce(Vec3) -> Option<f32>) -> Cloud {
+    pub(super) fn cloud_at(&self, rest: Vec3, floor: impl FnOnce(Vec3) -> Option<f32>) -> Cloud {
         let centre = floor(rest).map_or(rest, |y| Vec3::new(rest.x, y, rest.z));
         Cloud {
             by: self.by,
@@ -730,46 +730,46 @@ impl SmokeThrow {
 
 /// What the tracker made of smoke throws (a counter, for the logs and the benches), by the thrower's team.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SmokeCounts {
+pub(super) struct SmokeCounts {
     /// Smoke throw keys seen.
-    pub thrown: [u32; 2],
+    pub(super) thrown: [u32; 2],
     /// Clouds placed (the arc found a rest).
-    pub clouds: [u32; 2],
+    pub(super) clouds: [u32; 2],
     /// Dropped: the arc found no ground, or the thrower died before the launch with his body never placed (a dead
     /// thrower's smoke is otherwise a cloud in his hand, [`Placed::DeadHand`]).
-    pub dropped: [u32; 2],
+    pub(super) dropped: [u32; 2],
     /// Client patch 180: clouds held longer by their thrower's Dense Smoke, clouds of a thrower with Toxic Smoke, and
     /// clouds a dead thrower's Dead Man's Switch dropped at his body.
-    pub held: [u32; 2],
-    pub toxic: [u32; 2],
-    pub switch: [u32; 2],
+    pub(super) held: [u32; 2],
+    pub(super) toxic: [u32; 2],
+    pub(super) switch: [u32; 2],
     /// Clouds whose grenade a world showed, and how far the first sighting moved them from the arc's rest, decimetres
     /// summed (the arc's error, measured live).
-    pub bodies_seen: [u32; 2],
-    pub moved_dm: [u32; 2],
+    pub(super) bodies_seen: [u32; 2],
+    pub(super) moved_dm: [u32; 2],
     /// [smoke.bodies] Clouds whose grenade a world first showed moving ([`Placed::LastSeen`]), and how far that moved them
     /// from the arc's rest, decimetres summed; of those, the ones a later world showed at rest.
-    pub last_seen: [u32; 2],
-    pub last_seen_dm: [u32; 2],
-    pub last_rested: [u32; 2],
+    pub(super) last_seen: [u32; 2],
+    pub(super) last_seen_dm: [u32; 2],
+    pub(super) last_rested: [u32; 2],
     /// Clouds paired with a grenade whose blast came after the predicted pour time by more than [`BLAST_MATCH_MS`]
     /// ([`LATE_BLAST_MS`]).
-    pub late_paired: [u32; 2],
+    pub(super) late_paired: [u32; 2],
     /// Thrown clouds dropped at their pour time: no world of the flight showed their grenade ([`Flown::unseen`]).
-    pub no_grenade: [u32; 2],
+    pub(super) no_grenade: [u32; 2],
     /// Clouds poured in a dead thrower's hand ([`Placed::DeadHand`]).
-    pub dead_hand: [u32; 2],
+    pub(super) dead_hand: [u32; 2],
 }
 
 /// A cloud's name: who threw it and when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CloudKey {
-    pub by: Place,
-    pub thrown: MatchMs,
+pub(super) struct CloudKey {
+    pub(super) by: Place,
+    thrown: MatchMs,
 }
 
 impl Cloud {
-    pub fn key(&self) -> CloudKey {
+    pub(super) fn key(&self) -> CloudKey {
         CloudKey {
             by: self.by,
             thrown: self.thrown,
@@ -779,7 +779,7 @@ impl Cloud {
 
 /// How a bot came to know a cloud: as a player does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CloudSource {
+pub(super) enum CloudSource {
     /// It saw the cloud: smoking, its middle in the view cone within `smoke.see_m`, a clear line on the map that no
     /// other cloud hides.
     Seen,
@@ -791,22 +791,22 @@ pub enum CloudSource {
 }
 
 impl CloudSource {
-    pub const ALL: [Self; 3] = [Self::Seen, Self::Heard, Self::Told];
+    pub(super) const ALL: [Self; 3] = [Self::Seen, Self::Heard, Self::Told];
 }
 
 /// The bot that knows: its place, team and eyes.
 #[derive(Clone, Copy, Debug)]
-pub struct Watcher {
-    pub me: Place,
-    pub team: u8,
-    pub eye: Vec3,
+pub(super) struct Watcher {
+    pub(super) me: Place,
+    pub(super) team: u8,
+    pub(super) eye: Vec3,
 }
 
 /// The clouds one bot knows of ([`CloudSource`]): never a cloud it had no way to see, hear or be told of. Kept
 /// until the cloud ends, with what the bot did about each (its edge watches). The one home of "which clouds a bot
 /// knows".
 #[derive(Clone, Debug, Default)]
-pub struct KnownClouds {
+pub(super) struct KnownClouds {
     known: Vec<Known>,
 }
 
@@ -821,10 +821,10 @@ struct Known {
 /// What an edge watch came to: where to look (the edge on the cloud's floor; the glance looks a chest's height
 /// over it), for which cloud, and whether it is the first for it (a note).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EdgeWatch {
-    pub at: Vec3,
-    pub key: CloudKey,
-    pub first: bool,
+pub(super) struct EdgeWatch {
+    pub(super) at: Vec3,
+    pub(super) key: CloudKey,
+    pub(super) first: bool,
 }
 
 impl KnownClouds {
@@ -832,7 +832,7 @@ impl KnownClouds {
     /// (`sees` of the cloud's middle a metre over its floor: the caller's view cone and map line, within
     /// `smoke.see_m`; and no other cloud hides that line, `veil`, the team's own), hears it pop, or is told of it
     /// ([`CloudSource`]). What it learnt now, by source ([`CloudSource::ALL`]'s order).
-    pub fn update(
+    pub(super) fn update(
         &mut self,
         who: Watcher,
         clouds: &Clouds,
@@ -871,19 +871,19 @@ impl KnownClouds {
     }
 
     /// Whether it knows the cloud `key`.
-    pub fn knows(&self, key: CloudKey) -> bool {
+    fn knows(&self, key: CloudKey) -> bool {
         self.known.iter().any(|k| k.key == key)
     }
 
     /// How it knows the cloud `key`.
-    pub fn source(&self, key: CloudKey) -> Option<CloudSource> {
+    fn source(&self, key: CloudKey) -> Option<CloudSource> {
         self.known.iter().find(|k| k.key == key).map(|k| k.source)
     }
 
     /// The edge of the nearest cloud it knows and was not told is its team's (a cloud of unknown side is watched as
     /// a possible enemy's), within `smoke.watch_m`, still hiding, facing it: where a man coming through would step
     /// out. Due every `smoke.watch_every_ms` per cloud. The bot is outside it (one inside sees nothing to watch).
-    pub fn edge_to_watch(
+    pub(super) fn edge_to_watch(
         &mut self,
         who: Watcher,
         feet: Vec3,
@@ -932,7 +932,7 @@ fn told(cloud: &Cloud, who: Watcher, at: MatchMs, t: &super::tuning::SmokeTuning
 /// The bench's counts of what smoke did to the bots' eyes, by the bot's team, on this thread (a bench match
 /// runs on one thread; the tally reads the change over the match).
 #[cfg(test)]
-pub mod tally;
+pub(super) mod tally;
 
 #[cfg(test)]
 mod tests;

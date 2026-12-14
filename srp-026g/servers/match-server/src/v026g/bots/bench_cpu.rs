@@ -9,7 +9,7 @@ use std::time::Duration;
 
 /// A part of a poll timed on its own ([`Span::end`], [`Guard`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Part {
+pub(super) enum Part {
     /// A bot's think that is due (`Bots::think` past its schedule).
     Think,
     /// The route-search queue's slices between the bots (`Bots::go_on_searching` in `each_bot`).
@@ -22,7 +22,7 @@ pub(crate) enum Part {
     Input,
 }
 
-pub(crate) const PARTS: usize = 5;
+const PARTS: usize = 5;
 
 thread_local! {
     static TOTAL_NS: Cell<[u64; PARTS]> = const { Cell::new([0; PARTS]) };
@@ -33,7 +33,7 @@ thread_local! {
 /// each slice ends), the kept controllers' steps of the reckoning, the lip guard forecast and the press forecast
 /// (`body::kept_clock`), and [carrier ahead] the carriers' static-way searches, a think's and the queue's
 /// (`carrier_home::cpu`).
-pub(crate) fn named_ns() -> u64 {
+pub(super) fn named_ns() -> u64 {
     let s = super::path::searches();
     let (carrier_thinks, carrier_ahead) = super::carrier_home::cpu::ns();
     ((s.spent_cpu_us + s.pull_cpu_us) * 1e3) as u64 + super::body::kept_clock::bots_cpu_ns() + carrier_thinks + carrier_ahead
@@ -41,18 +41,18 @@ pub(crate) fn named_ns() -> u64 {
 
 /// A span begun: the thread's CPU and the named costs' at its start.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Span {
+pub(super) struct Span {
     cpu: Duration,
     named: u64,
 }
 
 impl Span {
-    pub(crate) fn begin() -> Self {
+    pub(super) fn begin() -> Self {
         Self { cpu: super::cpu_time::thread(), named: named_ns() }
     }
 
     /// `part`'s time from this span: its thread CPU, and the named costs' part of it.
-    pub(crate) fn end(self, part: Part) {
+    pub(super) fn end(self, part: Part) {
         let cpu = super::cpu_time::thread().saturating_sub(self.cpu).as_nanos() as u64;
         let named = named_ns().saturating_sub(self.named);
         let add = |cell: &'static std::thread::LocalKey<Cell<[u64; PARTS]>>, ns: u64| {
@@ -68,10 +68,10 @@ impl Span {
 }
 
 /// A span that ends when it is dropped: a part with early returns ([`Part::Think`]).
-pub(crate) struct Guard(Option<(Span, Part)>);
+pub(super) struct Guard(Option<(Span, Part)>);
 
 impl Guard {
-    pub(crate) fn begin(part: Part) -> Self {
+    pub(super) fn begin(part: Part) -> Self {
         Self(Some((Span::begin(), part)))
     }
 }
@@ -86,12 +86,12 @@ impl Drop for Guard {
 
 /// Each part's thread CPU and its named costs' part since the last [`take`] (ns, in [`Part`]'s order), left as they are: a poll's
 /// own split is the difference of two (the bench's worst polls).
-pub(crate) fn peek() -> ([u64; PARTS], [u64; PARTS]) {
+pub(super) fn peek() -> ([u64; PARTS], [u64; PARTS]) {
     (TOTAL_NS.with(Cell::get), NAMED_NS.with(Cell::get))
 }
 
 /// Each part's thread CPU and its named costs' part since the last call (ns, in [`Part`]'s order), and zero again.
-pub(crate) fn take() -> ([u64; PARTS], [u64; PARTS]) {
+pub(super) fn take() -> ([u64; PARTS], [u64; PARTS]) {
     (TOTAL_NS.with(|p| p.replace([0; PARTS])), NAMED_NS.with(|p| p.replace([0; PARTS])))
 }
 

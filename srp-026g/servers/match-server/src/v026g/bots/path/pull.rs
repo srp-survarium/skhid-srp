@@ -35,12 +35,12 @@ static MARKED_WALK_ROUTES: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 static PULL_WALK_UNKNOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// [A334] The pulled legs kept unverified since the last call, the count set back to 0.
-pub fn take_pull_walk_unknown() -> u64 {
+pub(crate) fn take_pull_walk_unknown() -> u64 {
     PULL_WALK_UNKNOWN.swap(0, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// [marked walk] The routes that took a marked walk since the last call, the count set back to 0.
-pub fn take_marked_walk_routes() -> u64 {
+pub(crate) fn take_marked_walk_routes() -> u64 {
     MARKED_WALK_ROUTES.swap(0, std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -604,12 +604,12 @@ const TOP_DEPTH_MAX_M: f32 = 3.5;
 /// Whether a body walks from `a` to `b` in a straight line: every half
 /// cell of the line is on a floor walked to from the one before (no jump,
 /// no drop), and the line stays within a step's height of the floors.
-pub fn straight(grid: &WalkGrid, a: NodeId, b: NodeId) -> bool {
+pub(crate) fn straight(grid: &WalkGrid, a: NodeId, b: NodeId) -> bool {
     straight_where(grid, a, b, |_| true)
 }
 
 /// [`straight`] over allowed floors only.
-pub fn straight_where(
+pub(crate) fn straight_where(
     grid: &WalkGrid,
     a: NodeId,
     b: NodeId,

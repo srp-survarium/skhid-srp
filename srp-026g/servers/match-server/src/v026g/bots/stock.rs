@@ -37,14 +37,14 @@ use super::pockets::{ProfilePockets, quick_use_of};
 /// A press is in a world made this long after it, ms: the input goes a
 /// tick or two ahead of the match clock to the client, which applies it at
 /// its tick (`game/driven.rs`, inputs 50 to 100 ms ahead).
-pub const PRESS_LAG_MS: u32 = 500;
+pub(super) const PRESS_LAG_MS: u32 = 500;
 
 /// The quick-use keys there are (`key::QUICK`).
 const QUICK_KEYS: usize = 6;
 
 /// What a pocket's item does for the body (the client's `drugs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Drug {
+pub(crate) enum Drug {
     Medkit,
     Bandages,
     Antitoxin,
@@ -53,10 +53,10 @@ pub enum Drug {
 }
 
 impl Drug {
-    pub const ALL: [Self; 4] = [Self::Medkit, Self::Bandages, Self::Antitoxin, Self::Military];
+    pub(super) const ALL: [Self; 4] = [Self::Medkit, Self::Bandages, Self::Antitoxin, Self::Military];
 
     /// The dictionary's name of the item.
-    pub fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Medkit => "medkit",
             Self::Bandages => "bandages",
@@ -65,7 +65,7 @@ impl Drug {
         }
     }
 
-    pub fn of_name(name: &str) -> Option<Self> {
+    pub(super) fn of_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|drug| drug.name() == name)
     }
 }
@@ -73,12 +73,12 @@ impl Drug {
 /// [F65] The client's caps of modifier 43's three-bit rank fields, (first bit, most ranks): Painkiller, Fast Bandaging,
 /// Metabolism, Medical Training, Adrenalin, Bones, Brothers (`medical_skills.rs` `Field::new(shift, bits, most)`; the test
 /// `the_medical_numbers_are_the_client_patchs` reads them from that file).
-pub const MEDICAL_CAPS: [(u32, u32); 7] = [(0, 3), (3, 2), (6, 3), (9, 3), (12, 3), (17, 5), (21, 1)];
+const MEDICAL_CAPS: [(u32, u32); 7] = [(0, 3), (3, 2), (6, 3), (9, 3), (12, 3), (17, 5), (21, 1)];
 /// [F65] Fast Bandaging's activation delay off a rank (`Skills::use_time`: native x (1 - rank x 0.05)).
-pub const BANDAGING_PER_RANK: f32 = 0.05;
+const BANDAGING_PER_RANK: f32 = 0.05;
 /// [F65] Metabolism's head start a rank, ms (`Skills::regeneration_delay_ms`: native - rank x 500;
 /// 3 ranks of 500 ms since the regeneration pace update).
-pub const METABOLISM_PER_RANK_MS: u32 = 500;
+const METABOLISM_PER_RANK_MS: u32 = 500;
 
 /// [A341] What a bot's medical skills do to its drugs, read once from its kit's modifiers (the client's own reading of
 /// them, so the bots' heal model times and sizes a drug as the game will):
@@ -95,19 +95,19 @@ pub const METABOLISM_PER_RANK_MS: u32 = 500;
 /// A value modifier 43 cannot hold (not an exact integer of 24 bits, a rank over 5) is read as no skill, as the client
 /// refuses it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DrugFactors {
-    pub delay: f32,
-    pub amount: f32,
-    pub regeneration_sooner_ms: u32,
+pub(super) struct DrugFactors {
+    pub(super) delay: f32,
+    pub(super) amount: f32,
+    pub(super) regeneration_sooner_ms: u32,
 }
 
 impl DrugFactors {
     /// No medical skill.
-    pub const NONE: Self = Self { delay: 1.0, amount: 1.0, regeneration_sooner_ms: 0 };
+    pub(super) const NONE: Self = Self { delay: 1.0, amount: 1.0, regeneration_sooner_ms: 0 };
 
     /// The factors `modifiers` (a kit's 68) give: none when a rank is over the client's cap ([`MEDICAL_CAPS`]), as the client
     /// reads it (`Skills::parse` refuses the whole set, `vostok/medical.rs` takes no skill).
-    pub fn of_modifiers(modifiers: &[f32; survarium::v026g::skills::MODIFIERS]) -> Self {
+    fn of_modifiers(modifiers: &[f32; survarium::v026g::skills::MODIFIERS]) -> Self {
         let at = |name| survarium::v026g::skills::modifier_index(name).expect("a modifier of the 68");
         let packed = modifiers[at("armored_trap")];
         let ranks = (packed.is_finite() && (0.0..=16_777_215.0).contains(&packed) && packed == packed.trunc())
@@ -122,7 +122,7 @@ impl DrugFactors {
     }
 
     /// The factors of `profile`'s first kit (a bot's kits share its tier's skills); none for a profile with no kit.
-    pub fn of_profile(profile: &MatchProfile) -> Self {
+    pub(super) fn of_profile(profile: &MatchProfile) -> Self {
         profile.kits.first().map_or(Self::NONE, |kit| Self::of_modifiers(&kit.modifiers))
     }
 }
@@ -135,43 +135,43 @@ impl Default for DrugFactors {
 
 /// A drug of a kit.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Held {
-    pub drug: Drug,
+pub(crate) struct Held {
+    pub(super) drug: Drug,
     /// Its quick-use key, 0 on (`key::QUICK[quick]`): the kit's filled
     /// slots in `QUICK_USE_ORDER`, this one's place among them.
-    pub quick: usize,
+    pub(crate) quick: usize,
     /// Units a life's slot starts with (the pocket's).
-    pub slot: u16,
+    slot: u16,
     /// Units left for the match, in the slot and in store.
-    pub total: u16,
+    total: u16,
     /// Units in the slot now (this life).
-    pub hand: u16,
+    pub(super) hand: u16,
     /// The last press of this life.
-    pub pressed: Option<Press>,
+    pub(super) pressed: Option<Press>,
 }
 
 /// A press of a drug's key, and what the worlds said of it since.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Press {
+pub(super) struct Press {
     /// When it went out, ms.
-    pub at: u32,
+    pub(super) at: u32,
     /// The first hit that took health after it, the world's ms (`m_last_hit_time_ms`, written only for a hit
     /// that took health: `damage_model::hit_body_part` 0x2E5134, PROVEN). Patch 84 stops the drug if it landed
     /// before the drug's end (`HealTuning::drug_stops`). The world keeps only the last hit, so a hit inside the
     /// drug's time followed by another after its end, both between two worlds, reads as the later one; and a hit
     /// that is no bullet (a zone, a fall, a blast) stops nothing in the game but is read as one (LIKELY rare
     /// within a drug's few seconds).
-    pub hit: Option<u32>,
+    pub(super) hit: Option<u32>,
     /// [Gap 11] Its course as the last trusted world past [`PRESS_LAG_MS`] after the press showed it
     /// ([`Pantry::courses`]); `None`: no world yet, or `HealTuning::course_from_world` off.
-    pub world: Option<Course>,
+    pub(super) world: Option<Course>,
 }
 
 /// [Gap 11] A drug's course as a world made at `t` shows it (the item's `m_active`, `m_delay_ms`, `m_activity_time_ms`, the
 /// two times LEFT: `medkit::set_active` 0x33D390 sets them whole at the press, `medkit::tick` 0x33D790 counts the delay down
 /// and then the activity, and stops it at the holder's death; patch 84 stops it at a bullet hit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Course {
+pub(crate) enum Course {
     /// Running: it heals from `heals_from` (t + the delay left) to `ends` (that + the activity left), ms.
     Running { heals_from: u32, ends: u32 },
     /// Not running at the world made at `by`: over by then (its end, or a hit that stopped it).
@@ -181,25 +181,25 @@ pub enum Course {
 /// [Gap 11] One drug of a kit as a world shows it: the drug, its quick-use key (0 on, the kit's own slot order) and its
 /// course: `(delay left, activity left)` while active, ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ShownDrug {
-    pub drug: Drug,
-    pub quick: usize,
-    pub course: Option<(u32, u32)>,
+pub(crate) struct ShownDrug {
+    pub(super) drug: Drug,
+    pub(super) quick: usize,
+    pub(super) course: Option<(u32, u32)>,
 }
 
 /// [Gap 11] A press whose course a world changed ([`Pantry::courses`]): the drug, the press's time, the course it had
 /// (`None`: the table's) and the world's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CourseChange {
-    pub drug: Drug,
-    pub pressed: u32,
-    pub was: Option<Course>,
-    pub now: Course,
+pub(crate) struct CourseChange {
+    pub(crate) drug: Drug,
+    pub(crate) pressed: u32,
+    pub(crate) was: Option<Course>,
+    pub(crate) now: Course,
 }
 
 /// [Gap 11] The drugs of the kit `kit` a world shows, with the keys of the kit's own slot order (as [`readings`]) and each
 /// item's course by its slot (`world_validation::PlaceWorld::medkits`: `(delay left, activity left)` when active).
-pub fn world_courses(
+pub(crate) fn world_courses(
     kit: usize,
     medkits: &[(u8, Option<(u32, u32)>)],
     profile: &MatchProfile,
@@ -226,35 +226,35 @@ pub fn world_courses(
 
 /// One drug of one kit in a world, as [`readings`] has it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Reading {
-    pub kit: usize,
-    pub drug: Drug,
-    pub quick: usize,
+pub(super) struct Reading {
+    pub(super) kit: usize,
+    pub(super) drug: Drug,
+    pub(super) quick: usize,
     /// The pocket's count.
-    pub slot: u16,
+    pub(super) slot: u16,
     /// The kit is the one in use.
-    pub in_use: bool,
+    pub(super) in_use: bool,
     /// The stack in the slot, when the kit is in use and the slot was
     /// found.
-    pub in_hand: Option<u16>,
+    pub(super) in_hand: Option<u16>,
     /// The item's storage.
-    pub stored: u32,
+    pub(super) stored: u32,
 }
 
 /// What a world says of a player's drugs.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Readings {
+pub(crate) struct Readings {
     /// The kit in use, and how many kits the profile has.
-    pub kit: usize,
-    pub kits: usize,
+    pub(super) kit: usize,
+    pub(super) kits: usize,
     /// `m_is_alive`: a dead player's slots are back in store.
-    pub alive: bool,
-    pub drugs: Vec<Reading>,
+    pub(super) alive: bool,
+    pub(super) drugs: Vec<Reading>,
 }
 
 /// The drugs each of a player's kits holds in `supplies`, with the keys of
 /// the kit's own slot order. Only what the profile's kits have.
-pub fn readings(supplies: &Supplies, profile: &MatchProfile, dictionary: &Dictionary) -> Readings {
+pub(crate) fn readings(supplies: &Supplies, profile: &MatchProfile, dictionary: &Dictionary) -> Readings {
     let mut out = Vec::new();
     for (k, kit) in profile.kits.iter().enumerate() {
         let filled: Vec<u8> = QUICK_USE_ORDER
@@ -302,7 +302,7 @@ pub fn readings(supplies: &Supplies, profile: &MatchProfile, dictionary: &Dictio
 
 /// A bot's drugs, by kit.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Pantry {
+pub(crate) struct Pantry {
     kits: Vec<Vec<Held>>,
     /// The kit in use.
     kit: usize,
@@ -315,22 +315,22 @@ pub struct Pantry {
 
 /// What a pantry did, for the logs and the bench (per bot; the bench sums them by team).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PantryCounts {
+pub(crate) struct PantryCounts {
     /// Lives begun ([`Pantry::new_life`]).
-    pub spawns: u32,
+    pub(super) spawns: u32,
     /// Lives that began with a drug's slot below its pocket's units: the store held less than the stack, so the
     /// life started short. None with the store of [`PocketStore::PerLife`].
-    pub short_spawns: u32,
+    pub(super) short_spawns: u32,
     /// Units pressed, by drug ([`Drug::ALL`] order), and presses into an empty slot (the game does nothing then).
-    pub pressed: [u32; Drug::ALL.len()],
-    pub empty_presses: u32,
+    pub(super) pressed: [u32; Drug::ALL.len()],
+    pub(super) empty_presses: u32,
     /// [Gap 11] Presses whose course a world gave ([`Pantry::courses`]), a world each.
-    pub world_courses: u32,
+    world_courses: u32,
 }
 
 impl PantryCounts {
     /// The counts as a log line: `spawns 12 (short 0), medkits 5, bandages 3, antitoxins 0, military 0, empty presses 0`.
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let [medkits, bandages, antitoxins, military] = self.pressed;
         format!(
             "spawns {} (short {}), medkits {medkits}, bandages {bandages}, antitoxins {antitoxins}, military {military}, empty presses {}, courses from worlds {}",
@@ -360,7 +360,7 @@ impl Default for Pantry {
 /// The pockets of a bot's kit before a world says what it holds: the owner's kit's drugs (the medkits, then the
 /// bandages: [`BOT_BANDAGES`], quick use 2) when the bots carry it (`SRP_BOT_KIT`, [`new_kit`]), else the
 /// tip's [`BOT_POCKETS`]. The bench's stand-in builds its bodies' kits from the same list.
-pub(crate) fn standard_pockets() -> Vec<BotKitItem> {
+pub(super) fn standard_pockets() -> Vec<BotKitItem> {
     if new_kit() {
         vec![BOT_MEDKIT, BOT_BANDAGES]
     } else {
@@ -371,12 +371,12 @@ pub(crate) fn standard_pockets() -> Vec<BotKitItem> {
 impl Pantry {
     /// What every server bot's kit holds ([`BOT_POCKETS`]: two medkits),
     /// until a world says what its kits hold.
-    pub fn standard() -> Self {
+    pub(super) fn standard() -> Self {
         Self::standard_with(PocketStore::default())
     }
 
     /// [`Self::standard`] with the store the kits were built with.
-    pub fn standard_with(store: PocketStore) -> Self {
+    fn standard_with(store: PocketStore) -> Self {
         Self {
             kits: vec![Self::standard_kit(store)],
             kit: 0,
@@ -389,7 +389,7 @@ impl Pantry {
     /// [`Self::standard_with`] for the tip's [`BOT_POCKETS`] (two medkits), whatever the process's kit switch says: the tests of
     /// the medkit rules assume it.
     #[cfg(test)]
-    pub(crate) fn medkits_with(store: PocketStore) -> Self {
+    pub(super) fn medkits_with(store: PocketStore) -> Self {
         let kit = Self::kit_of(BOT_POCKETS.iter(), store);
         Self {
             kits: vec![kit.clone()],
@@ -402,7 +402,7 @@ impl Pantry {
 
     /// [`Self::medkits_with`] with the default store.
     #[cfg(test)]
-    pub(crate) fn medkits() -> Self {
+    pub(super) fn medkits() -> Self {
         Self::medkits_with(PocketStore::default())
     }
 
@@ -410,7 +410,7 @@ impl Pantry {
     /// with and the storage behind it, so the count follows the store the profile was built with, a team's own
     /// (`kit.pocket_store`), not a process-wide one. A profile with no kit (a human's, a late joiner's) is the
     /// standard pantry.
-    pub fn of_profile(profile: &MatchProfile) -> Self {
+    pub(crate) fn of_profile(profile: &MatchProfile) -> Self {
         let Some(pockets) = ProfilePockets::of_profile(profile, true) else {
             return Self::standard();
         };
@@ -446,12 +446,12 @@ impl Pantry {
     }
 
     /// What its medical skills do to its drugs.
-    pub fn factors(&self) -> DrugFactors {
+    pub(super) fn factors(&self) -> DrugFactors {
         self.factors
     }
 
     /// What this pantry has done so far.
-    pub fn counts(&self) -> PantryCounts {
+    pub(super) fn counts(&self) -> PantryCounts {
         self.counts
     }
 
@@ -488,7 +488,7 @@ impl Pantry {
 
     /// A new life in `kit`: the slot is filled from what the match has
     /// left of it (the client's spawn), and nothing is active.
-    pub fn new_life(&mut self, kit: usize) {
+    pub(super) fn new_life(&mut self, kit: usize) {
         let Self {
             kit: in_use,
             // Filled and counted below.
@@ -511,7 +511,7 @@ impl Pantry {
 
     /// A trusted world says the last hit that took health was at `hit_ms` (the world's ms, 0: none): each press of
     /// the kit in use made before it and not hit yet takes it as its first hit ([`Press::hit`]).
-    pub fn hit(&mut self, hit_ms: u32) {
+    pub(super) fn hit(&mut self, hit_ms: u32) {
         if hit_ms == 0 {
             return;
         }
@@ -527,12 +527,12 @@ impl Pantry {
     }
 
     /// The drugs of the kit in use.
-    pub fn held(&self) -> &[Held] {
+    pub(super) fn held(&self) -> &[Held] {
         self.kits.get(self.kit).map_or(&[], Vec::as_slice)
     }
 
     /// Units of `drug` in the slots now.
-    pub fn in_hand(&self, drug: Drug) -> u16 {
+    pub(crate) fn in_hand(&self, drug: Drug) -> u16 {
         self.held()
             .iter()
             .filter(|held| held.drug == drug)
@@ -541,7 +541,7 @@ impl Pantry {
     }
 
     /// Units of `drug` left for the match in the kit in use.
-    pub fn total(&self, drug: Drug) -> u16 {
+    pub(crate) fn total(&self, drug: Drug) -> u16 {
         self.held()
             .iter()
             .filter(|held| held.drug == drug)
@@ -551,14 +551,14 @@ impl Pantry {
 
     /// The drug a press of quick-use key `quick` (0 on) uses, if its slot
     /// holds one.
-    pub fn at_key(&self, quick: usize) -> Option<&Held> {
+    pub(super) fn at_key(&self, quick: usize) -> Option<&Held> {
         self.held()
             .iter()
             .find(|held| held.quick == quick && held.hand > 0)
     }
 
     /// The first held `drug` with a unit in its slot.
-    pub fn first(&self, drug: Drug) -> Option<&Held> {
+    pub(crate) fn first(&self, drug: Drug) -> Option<&Held> {
         self.held()
             .iter()
             .find(|held| held.drug == drug && held.hand > 0)
@@ -569,7 +569,7 @@ impl Pantry {
     /// game does nothing then); only slots carrying a drug in this kit
     /// count toward `empty_presses` (non-drug quick-use pockets such as
     /// smokes or traps are ignored).
-    pub fn pressed(&mut self, quick: usize, now: u32) -> bool {
+    pub(super) fn pressed(&mut self, quick: usize, now: u32) -> bool {
         let kit = self.kit;
         let Some(held) = self
             .kit_at(kit)
@@ -595,7 +595,7 @@ impl Pantry {
     /// press of the kit in use that the world is late enough for ([`PRESS_LAG_MS`]) takes the world's course
     /// ([`Press::world`]): running, with its heal start and end; or over by the world's time. Returns the presses whose
     /// course changed, with the course the table and the hits gave before (for the log).
-    pub fn courses(&mut self, time: u32, kit: usize, shown: &[ShownDrug]) -> Vec<CourseChange> {
+    pub(super) fn courses(&mut self, time: u32, kit: usize, shown: &[ShownDrug]) -> Vec<CourseChange> {
         let mut changed = Vec::new();
         if kit != self.kit {
             return changed;
@@ -632,7 +632,7 @@ impl Pantry {
     /// A trusted world made at `time` showed `readings`: the kits hold what
     /// it says, and the counts are its own unless a press of this life is
     /// too new for the world to show.
-    pub fn read(&mut self, time: u32, readings: &Readings) {
+    pub(super) fn read(&mut self, time: u32, readings: &Readings) {
         self.kit = readings.kit;
         for kit in 0..readings.kits.max(readings.kit + 1) {
             let held = self.kit_at(kit);
@@ -690,7 +690,7 @@ pub(crate) mod live_kit {
     };
 
     pub(crate) struct LiveKit {
-        pub(crate) place: u8,
+        pub(super) place: u8,
         pub(crate) profile: MatchProfile,
         pub(crate) state: Vec<u8>,
     }
@@ -753,13 +753,13 @@ pub(crate) mod live_kit {
 /// A bot's consumables state, by feature ([`super::features`]): the medkits it used this life, the drugs of its
 /// kits counted for the match, and its health pools as the last trusted world showed them.
 #[derive(Default)]
-pub struct BotState {
+pub(super) struct BotState {
     /// Medkits used this life (the tip's count, which the Heal play and Retreat go by while `HealTuning::on` is off).
-    pub medkits_used: u8,
+    pub(super) medkits_used: u8,
     /// The drugs of its kits, counted for the match ([`Pantry`]).
-    pub pantry: Pantry,
+    pub(super) pantry: Pantry,
     /// Its health pools as the last trusted world showed them (`Bots::pools`); none before the first.
-    pub pools: Option<super::pools::Pools>,
+    pub(super) pools: Option<super::pools::Pools>,
 }
 
 impl super::features::Feature for BotState {

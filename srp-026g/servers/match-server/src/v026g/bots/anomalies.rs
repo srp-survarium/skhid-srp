@@ -44,9 +44,9 @@
 use mapdata::MapData;
 
 /// The anomaly tick, ms.
-pub const TICK_MS: u32 = 50;
+pub(super) const TICK_MS: u32 = 50;
 /// How far a schedule is predicted, ms.
-pub const PREDICT_MS: u32 = 300_000;
+const PREDICT_MS: u32 = 300_000;
 /// A prediction is made again this long after the last at the latest.
 const REPREDICT_MS: u32 = 30_000;
 /// Spans that ended this recently are kept in a new prediction, ms.
@@ -57,13 +57,13 @@ const MAX_DRAWS: usize = 4096;
 const LCG_MUL: u32 = 0x0808_8405;
 
 /// The cores' random step (0x31BF18).
-pub fn lcg(x: u32) -> u32 {
+fn lcg(x: u32) -> u32 {
     x.wrapping_mul(LCG_MUL).wrapping_add(1)
 }
 
 /// A core's first random value: the static seed XOR the CRC-32 of its
 /// `full_name` (`generic_anomaly_core_cook` 0x2EA1C0..0x2EA264).
-pub fn core_seed(static_seed: u32, full_name: &str) -> u32 {
+fn core_seed(static_seed: u32, full_name: &str) -> u32 {
     static_seed ^ crc32fast::hash(full_name.as_bytes())
 }
 
@@ -90,7 +90,7 @@ fn grid_ceil(ms: u32) -> u32 {
 
 /// How a damage zone's activity is decided.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Control {
+pub(super) enum Control {
     /// No core switches it: on all match.
     Static,
     /// A timer group switches it (level_03's electric pairs).
@@ -103,19 +103,19 @@ pub enum Control {
 
 /// The on spans of a zone predicted from a time on.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Schedule {
+pub(super) struct Schedule {
     /// The prediction's start (the clock when it was made).
-    pub from: u32,
+    pub(super) from: u32,
     /// On in `[start, end)`, ms, in order.
-    pub spans: Vec<(u32, u32)>,
+    pub(super) spans: Vec<(u32, u32)>,
     /// Unknown from here on.
-    pub until: u32,
+    pub(super) until: u32,
 }
 
 impl Schedule {
     /// On at `time`: `None` past [`Self::until`]. Times before
     /// [`Self::from`] are answered as at `from`.
-    pub fn on(&self, time: u32) -> Option<bool> {
+    fn on(&self, time: u32) -> Option<bool> {
         let time = time.max(self.from);
         (time < self.until).then(|| {
             self.spans
@@ -430,9 +430,9 @@ struct Slot {
 
 /// One anomaly core.
 #[derive(Clone, Debug, Default)]
-pub struct Core {
+pub(super) struct Core {
     /// Its `full_name`.
-    pub name: String,
+    name: String,
     sim: Sim,
     /// The state the last checked world gave (or the start): where the
     /// next world's search begins.
@@ -456,70 +456,70 @@ pub struct Core {
 /// value times it (the loader 0x33BD50 reads the keys into the fields its jump table 0x33BCB0 reads). A body that stands adds
 /// nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rise {
-    pub walk: f32,
-    pub run: f32,
-    pub sprint: f32,
+pub(super) struct Rise {
+    pub(super) walk: f32,
+    pub(super) run: f32,
+    pub(super) sprint: f32,
 }
 
 /// [anomaly batteries] An energy core as a forecast reads it ([`Anomalies::energy_core`]): its energy now, its fall and the
 /// rise a body adds, and which zones each energy switches on (`select_state`'s pick).
 #[derive(Clone, Copy, Debug)]
-pub struct EnergyCore<'a> {
+pub(super) struct EnergyCore<'a> {
     anomalies: &'a Anomalies,
     core: usize,
 }
 
 impl EnergyCore<'_> {
     /// The core's `full_name`.
-    pub fn name(&self) -> &str {
+    pub(super) fn name(&self) -> &str {
         &self.anomalies.cores[self.core].name
     }
 
     /// Its energy now (the simulation's, set from every checked world).
-    pub fn energy(&self) -> f32 {
+    pub(super) fn energy(&self) -> f32 {
         self.anomalies.cores[self.core].sim.energy
     }
 
     /// What it loses a second (`energy_decrease_speed`; each 50 ms tick takes its share, `Sim::step`).
-    pub fn decrease_per_s(&self) -> f32 {
+    pub(super) fn decrease_per_s(&self) -> f32 {
         let sim = &self.anomalies.cores[self.core].sim;
         if sim.energy_enabled { sim.decrease } else { 0.0 }
     }
 
     /// What one body moving in its zones adds a second.
-    pub fn rise(&self) -> Rise {
+    pub(super) fn rise(&self) -> Rise {
         self.anomalies.cores[self.core].rise
     }
 
     /// Its `energy_maximum`: the energy is clamped to it when it is over 0 (`on_player_action` 0x33BB50).
-    pub fn maximum(&self) -> f32 {
+    pub(super) fn maximum(&self) -> f32 {
         self.anomalies.cores[self.core].maximum
     }
 
     /// Its index among the map's cores.
-    pub fn index(&self) -> usize {
+    pub(super) fn index(&self) -> usize {
         self.core
     }
 
     /// What an artefact container's use adds at once (`energy_af_container_use`).
-    pub fn container_use(&self) -> f32 {
+    pub(super) fn container_use(&self) -> f32 {
         self.anomalies.cores[self.core].container_use
     }
 
     /// The state the core is in at `energy` (`select_state`), as the worlds number them (highest threshold first).
-    pub fn state_at(&self, energy: f32) -> Option<usize> {
+    pub(super) fn state_at(&self, energy: f32) -> Option<usize> {
         self.anomalies.cores[self.core].sim.pick_at(energy)
     }
 
     /// That state's threshold.
-    pub fn threshold(&self, state: usize) -> Option<f32> {
+    pub(super) fn threshold(&self, state: usize) -> Option<f32> {
         self.anomalies.cores[self.core].sim.states.get(state).map(|s| s.threshold)
     }
 
     /// Whether the map's zone `zone` is on while the core is at `energy`: a zone of the state the energy picks, in an
     /// enabled group that keeps all its zones on.
-    pub fn zone_on_at(&self, zone: usize, energy: f32) -> bool {
+    pub(super) fn zone_on_at(&self, zone: usize, energy: f32) -> bool {
         let sim = &self.anomalies.cores[self.core].sim;
         let Some(state) = sim.pick_at(energy) else {
             return false;
@@ -535,49 +535,49 @@ impl EnergyCore<'_> {
     }
 
     /// Whether `zone` is one of this core's.
-    pub fn has_zone(&self, zone: usize) -> bool {
+    pub(super) fn has_zone(&self, zone: usize) -> bool {
         self.anomalies.slots.get(zone).is_some_and(|slots| slots.iter().any(|slot| slot.core == self.core))
     }
 }
 
 impl Core {
-    pub fn energy(&self) -> f32 {
+    fn energy(&self) -> f32 {
         self.sim.energy
     }
 
     /// The current state as the worlds number it (sorted, highest
     /// threshold first); `None` before the first tick.
-    pub fn state(&self) -> Option<usize> {
+    fn state(&self) -> Option<usize> {
         self.sim.current
     }
 
     /// The current state's energy threshold.
-    pub fn threshold(&self) -> Option<f32> {
+    pub(super) fn threshold(&self) -> Option<f32> {
         self.sim.current.map(|c| self.sim.states[c].threshold)
     }
 
     /// When the current state ends (match ms; 0: it lasts while the energy holds).
-    pub fn finish(&self) -> u32 {
+    pub(super) fn finish(&self) -> u32 {
         self.sim.finish
     }
 
     /// The random value now.
-    pub fn random(&self) -> u32 {
+    fn random(&self) -> u32 {
         self.sim.rng
     }
 
     /// When a checked world last set it.
-    pub fn synced_at(&self) -> Option<u32> {
+    pub(super) fn synced_at(&self) -> Option<u32> {
         self.synced_at
     }
 
     /// Whether its future draws are all known.
-    pub fn exact(&self) -> bool {
+    fn exact(&self) -> bool {
         self.sim.exact()
     }
 
     /// Whether the artefact spawn is pending, and when.
-    pub fn artefact(&self) -> Option<(bool, u32)> {
+    pub(super) fn artefact(&self) -> Option<(bool, u32)> {
         self.sim
             .art
             .enabled
@@ -587,23 +587,23 @@ impl Core {
 
 /// What a world said of a core.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Synced {
-    pub core: usize,
+pub(super) struct Synced {
+    pub(super) core: usize,
     /// Where its random value lies in the section.
-    pub offset: usize,
+    offset: usize,
     /// Draws since the last world.
-    pub draws: usize,
+    draws: usize,
     /// Whether the simulation had the same zones on and the same next
     /// switch times (within a tick) at the world's time.
-    pub matched: bool,
+    matched: bool,
 }
 
 /// What came of a world: the cores found, and those not found (or found
 /// at more than one place).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SyncReport {
-    pub synced: Vec<Synced>,
-    pub missed: Vec<usize>,
+pub(super) struct SyncReport {
+    pub(super) synced: Vec<Synced>,
+    pub(super) missed: Vec<usize>,
 }
 
 /// A core as read from a world.
@@ -732,17 +732,17 @@ impl Anomalies {
         anomalies
     }
 
-    pub fn cores(&self) -> &[Core] {
+    pub(super) fn cores(&self) -> &[Core] {
         &self.cores
     }
 
     /// The clock the cores stand at.
-    pub fn now(&self) -> u32 {
+    fn now(&self) -> u32 {
         self.now
     }
 
     /// Counts the predictions made; a new one means the schedules changed.
-    pub fn version(&self) -> u64 {
+    pub(super) fn version(&self) -> u64 {
         self.version
     }
 
@@ -753,7 +753,7 @@ impl Anomalies {
     /// when that is over 0, only with `energy_enabled`). The bench's stand-in game (`SRP_BENCH_ANOMALY_ENERGY`): live, every
     /// world sets the energy the client's bodies raised.
     #[cfg(test)]
-    pub fn on_player_action(&mut self, core: usize, per_s: f32, seconds: f32) {
+    pub(super) fn on_player_action(&mut self, core: usize, per_s: f32, seconds: f32) {
         let Core { sim, maximum, .. } = &mut self.cores[core];
         if sim.energy_enabled {
             sim.energy += per_s * seconds;
@@ -765,11 +765,11 @@ impl Anomalies {
 
     /// [anomaly batteries] Core `core`'s energy set to `energy` (tests: a world's sync sets it so).
     #[cfg(test)]
-    pub fn set_energy(&mut self, core: usize, energy: f32) {
+    pub(super) fn set_energy(&mut self, core: usize, energy: f32) {
         self.cores[core].sim.energy = energy;
     }
 
-    pub fn advance(&mut self, match_ms: u32) {
+    pub(super) fn advance(&mut self, match_ms: u32) {
         if match_ms <= self.now {
             return;
         }
@@ -792,7 +792,7 @@ impl Anomalies {
     /// Takes each core's state from a checked world's objects section
     /// (`Sections::objects`) of time `world_ms`, then runs the cores to the
     /// clock again. A world older than a core's last is passed over.
-    pub fn sync_from_world(&mut self, objects: &[u8], world_ms: u32) -> SyncReport {
+    pub(super) fn sync_from_world(&mut self, objects: &[u8], world_ms: u32) -> SyncReport {
         if self.cores.is_empty() {
             return SyncReport::default();
         }
@@ -886,7 +886,7 @@ impl Anomalies {
     /// Whether `zone` (an index of `MapData::zones`) is on at `match_ms`
     /// as predicted. A zone no core drives is always on; a time past the
     /// prediction counts as on.
-    pub fn zone_active(&self, zone: usize, match_ms: u32) -> bool {
+    fn zone_active(&self, zone: usize, match_ms: u32) -> bool {
         match self.schedules.get(zone) {
             Some(Some(schedule)) => schedule.on(match_ms).unwrap_or(true),
             _ => true,
@@ -894,7 +894,7 @@ impl Anomalies {
     }
 
     /// Whether `zone` is on now, by the cores' state.
-    pub fn zone_on_now(&self, zone: usize) -> bool {
+    pub(super) fn zone_on_now(&self, zone: usize) -> bool {
         let slots = self.slots.get(zone).map_or(&[][..], Vec::as_slice);
         slots.is_empty()
             || slots
@@ -905,7 +905,7 @@ impl Anomalies {
     /// When `zone` next switches on or off (a tick time), if the
     /// prediction knows: `None` for a zone no core drives or one that
     /// stays as it is through the prediction.
-    pub fn next_switch(&self, zone: usize) -> Option<u32> {
+    pub(super) fn next_switch(&self, zone: usize) -> Option<u32> {
         let schedule = self.schedules.get(zone)?.as_ref()?;
         let now = self.now.max(schedule.from);
         schedule
@@ -916,19 +916,19 @@ impl Anomalies {
     }
 
     /// The prediction for `zone`, if a core drives it.
-    pub fn schedule(&self, zone: usize) -> Option<&Schedule> {
+    pub(super) fn schedule(&self, zone: usize) -> Option<&Schedule> {
         self.schedules.get(zone)?.as_ref()
     }
 
     /// [anomaly batteries] The energy core that switches the map's zone `zone`, if one does ([`Control::Energy`]).
-    pub fn energy_core(&self, zone: usize) -> Option<EnergyCore<'_>> {
+    pub(super) fn energy_core(&self, zone: usize) -> Option<EnergyCore<'_>> {
         matches!(self.control(zone), Control::Energy { .. })
             .then(|| self.slots.get(zone)?.first().map(|slot| EnergyCore { anomalies: self, core: slot.core }))
             .flatten()
     }
 
     /// How `zone`'s activity is decided.
-    pub fn control(&self, zone: usize) -> Control {
+    pub(super) fn control(&self, zone: usize) -> Control {
         let slots = self.slots.get(zone).map_or(&[][..], Vec::as_slice);
         let Some(first) = slots.first() else {
             return Control::Static;
@@ -1218,7 +1218,7 @@ pub(super) mod tests {
     };
 
     /// A damage zone of one shape.
-    pub fn zone(name: &str, shape: Shape, max_hit: f32) -> Zone {
+    pub(crate) fn zone(name: &str, shape: Shape, max_hit: f32) -> Zone {
         Zone {
             kind: ZoneKind::Damage,
             name: name.into(),
@@ -1236,7 +1236,7 @@ pub(super) mod tests {
         }
     }
 
-    pub fn cylinder(x: f32, z: f32, radius: f32) -> Shape {
+    pub(crate) fn cylinder(x: f32, z: f32, radius: f32) -> Shape {
         Shape {
             kind: ShapeKind::Cylinder,
             center: Vec3::new(x, 0.1, z),
@@ -1247,7 +1247,7 @@ pub(super) mod tests {
 
     /// An electric anomaly as level_03 has them: two zones taking turns,
     /// 40-60 s each; with artefacts if `artefacts`.
-    pub fn electric(name: &str, zones: [&str; 2], artefacts: bool) -> Anomaly {
+    pub(crate) fn electric(name: &str, zones: [&str; 2], artefacts: bool) -> Anomaly {
         Anomaly {
             name: name.into(),
             position: Vec3::ZERO,
@@ -1286,7 +1286,7 @@ pub(super) mod tests {
 
     /// A cloud like level_02's fruit: states by energy 0 / 20 / 1000, a
     /// zone each (keep-all), energy falling 25 a second.
-    pub fn cloud() -> Anomaly {
+    pub(crate) fn cloud() -> Anomaly {
         let state = |threshold: f32, zone: &str| AnomalyState {
             enabled: true,
             threshold,
@@ -1321,7 +1321,7 @@ pub(super) mod tests {
         }
     }
 
-    pub fn electric_map() -> MapData {
+    pub(crate) fn electric_map() -> MapData {
         MapData {
             zones: vec![
                 zone("a", cylinder(10.0, 20.0, 2.0), 0.6),
@@ -1516,7 +1516,7 @@ pub(super) mod tests {
 
     /// A timed core as the pack builder makes it (`field_source`): states 3000 / 2000 / 1000 / 50 / 0, the charge
     /// zone `charge` (hurts nobody) and the damage zone `damage`.
-    pub fn timed(name: &str, charge: &str, damage: &str) -> Anomaly {
+    pub(crate) fn timed(name: &str, charge: &str, damage: &str) -> Anomaly {
         let state = |threshold: f32, active: u32, exit: f32, zones: &[&str]| AnomalyState {
             enabled: true,
             threshold,
@@ -1562,7 +1562,7 @@ pub(super) mod tests {
 
     /// The objects section of a world at which core `core` is in state `state` (as the worlds number them, highest
     /// threshold first) with `energy` and its state ending at `finish`; `None`: before its first tick.
-    pub fn core_world(
+    pub(crate) fn core_world(
         anomalies: &Anomalies,
         core: usize,
         state: Option<usize>,

@@ -11,14 +11,14 @@ use super::aim::{Down, PRESS_SLACK, STEEPEST};
 /// use bit: `key::QUICK[n]`, the trap's rank among the filled pockets,
 /// boosters not counted).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrapKit {
-    pub count: u8,
-    pub key: u32,
+pub(crate) struct TrapKit {
+    pub(crate) count: u8,
+    pub(crate) key: u32,
 }
 
 /// What the habit is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Idle,
     /// Looking down along `yaw` for the floor point `spot`, since `since`; `last` is the last thing that kept the
     /// press from being made.
@@ -42,7 +42,7 @@ pub enum State {
 
 /// Why a look has not pressed (yet), the last of them when it gives up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
+pub(crate) enum Why {
     /// The view is not on the yaw yet.
     Yaw,
     /// The view is not on the look's steepness (still turning down, or past it).
@@ -62,10 +62,10 @@ pub enum Why {
 }
 
 impl Why {
-    pub const ALL: [Self; 8] =
+    pub(crate) const ALL: [Self; 8] =
         [Self::Yaw, Self::Pitch, Self::TooNear, Self::OnRoute, Self::NoFloor, Self::NoLook, Self::Slope, Self::OnTrap];
 
-    pub const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         match self {
             Self::Yaw => 0,
             Self::Pitch => 1,
@@ -78,7 +78,7 @@ impl Why {
         }
     }
 
-    pub const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Yaw => "yaw",
             Self::Pitch => "pitch",
@@ -94,14 +94,14 @@ impl Why {
 
 /// Whether a trap let go of now would land where the tuning wants it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Press {
+pub(super) enum Press {
     Ready,
     Wait(Why),
 }
 
 /// How the habit looks and presses this tick, from the pose the bot has now.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Aim {
+pub(super) enum Aim {
     /// `press_landing_m` off: the steepest look, a press as soon as the view is on it (the habit as it was).
     Steepest,
     /// The look the pose reaches: how steep, and whether a press now lands right.
@@ -112,23 +112,23 @@ pub enum Aim {
 
 /// One tick of the habit's state machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tick {
-    pub now: u32,
+pub(super) struct Tick {
+    pub(super) now: u32,
     /// The view: yaw and pitch, radians (a look down is a negative pitch, as
     /// everywhere in the bots).
-    pub yaw: f32,
-    pub pitch: f32,
+    pub(super) yaw: f32,
+    pub(super) pitch: f32,
     /// Nothing calls the bot away: no enemy seen, the reflex aims at none.
-    pub calm: bool,
+    pub(super) calm: bool,
     /// The pose the body will have in this tick's input: crouched or not (held from the press to the release).
-    pub crouched: bool,
+    pub(super) crouched: bool,
     /// How steeply to look, and whether a trap let go of now would land where it is wanted.
-    pub aim: Aim,
+    pub(super) aim: Aim,
 }
 
 /// How a look ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ended {
+pub(super) enum Ended {
     /// The trap was let go of.
     Placed,
     /// An enemy or a shot called the bot away.
@@ -139,17 +139,17 @@ pub enum Ended {
 
 /// What a tick asks of the body.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Out {
+pub(super) struct Out {
     /// Look down along this yaw.
-    pub look_yaw: Option<f32>,
+    pub(super) look_yaw: Option<f32>,
     /// The key is down this tick.
-    pub key_down: bool,
+    pub(super) key_down: bool,
     /// The trap was let go of: put down at this point.
-    pub placed: Option<Vec3>,
+    pub(super) placed: Option<Vec3>,
     /// The pose to hold through the press and the release (the crouch key as it was at the press).
-    pub hold_crouch: Option<bool>,
+    pub(super) hold_crouch: Option<bool>,
     /// The look ended this tick.
-    pub ended: Option<Ended>,
+    pub(super) ended: Option<Ended>,
 }
 
 /// The shortest turn from `a` to `b`, radians.
@@ -186,7 +186,7 @@ fn kept_back(yaw: f32, tick: &Tick, t: &TrapTuning) -> Option<Why> {
 
 /// The transition: the state and a tick give the new state and what the body
 /// does. Total over the states.
-pub fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
+pub(super) fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
     let cooldown = |now: u32, scale: f32| State::Cooling {
         until: now + (t.cooldown_s * scale * 1000.0) as u32,
     };
@@ -262,7 +262,7 @@ pub fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
 
 /// Why the habit does not place now (for the trace and the tests).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refusal {
+pub(crate) enum Refusal {
     NoTrap,
     LifeSpent,
     Busy,
@@ -280,25 +280,25 @@ pub enum Refusal {
 
 /// What the gate reads: all the bot's own state at a think.
 #[derive(Clone, Copy, Debug)]
-pub struct Facts {
-    pub now: u32,
-    pub play: Option<PlayKind>,
-    pub carrying: bool,
-    pub health: f32,
+pub(super) struct Facts {
+    pub(super) now: u32,
+    pub(super) play: Option<PlayKind>,
+    pub(super) carrying: bool,
+    pub(super) health: f32,
     /// An enemy seen now, or sensed within `enemy_quiet_s`, or known within
     /// `enemy_near_m` (the caller reads its memory).
-    pub enemy: bool,
-    pub last_hit: Option<u32>,
-    pub reloading: bool,
+    pub(super) enemy: bool,
+    pub(super) last_hit: Option<u32>,
+    pub(super) reloading: bool,
     /// A jump or crossing of the route within `jump_ahead_m`.
-    pub jump_ahead: bool,
+    pub(super) jump_ahead: bool,
     /// Traps of the team counted standing.
-    pub team_standing: usize,
+    pub(super) team_standing: usize,
 }
 
 /// Plays that call the bot to a task or a fight: the habit waits for
 /// another (`design`: tasks first).
-pub fn urgent(play: PlayKind) -> bool {
+pub(super) fn urgent(play: PlayKind) -> bool {
     match play {
         PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Raid | PlayKind::Station
         | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial => true,
@@ -309,7 +309,7 @@ pub fn urgent(play: PlayKind) -> bool {
 }
 
 /// Whether a bot at a think may place one: `Ok`, or the first reason not.
-pub fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
+pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
     if let Some(play) = f.play.filter(|play| urgent(*play)) {
         return Err(Refusal::Play(play));
     }
@@ -341,7 +341,7 @@ pub fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 
 /// The habit of one bot.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Habit {
+pub(crate) struct Habit {
     kit: Option<TrapKit>,
     /// Traps left in the pocket this life.
     pub(super) left: u8,
@@ -362,17 +362,17 @@ pub struct Habit {
 /// How the looks ended, over all the lives of a habit (or summed over habits): one outcome for every look, the last
 /// thing that kept the press back for the ones that gave up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LookOutcomes {
-    pub placed: u32,
-    pub called_away: u32,
+pub(crate) struct LookOutcomes {
+    pub(crate) placed: u32,
+    pub(crate) called_away: u32,
     /// Gave up, by the last [`Why`] ([`Why::index`]).
-    pub gave_up: [u32; Why::ALL.len()],
+    pub(crate) gave_up: [u32; Why::ALL.len()],
     /// Gave up with nothing to name (the look ran out before a tick of it was judged).
-    pub gave_up_unjudged: u32,
+    gave_up_unjudged: u32,
 }
 
 impl LookOutcomes {
-    pub fn record(&mut self, ended: Ended) {
+    pub(super) fn record(&mut self, ended: Ended) {
         match ended {
             Ended::Placed => self.placed += 1,
             Ended::CalledAway => self.called_away += 1,
@@ -381,7 +381,7 @@ impl LookOutcomes {
         }
     }
 
-    pub fn add(&mut self, other: &Self) {
+    pub(super) fn add(&mut self, other: &Self) {
         self.placed += other.placed;
         self.called_away += other.called_away;
         self.gave_up_unjudged += other.gave_up_unjudged;
@@ -390,12 +390,12 @@ impl LookOutcomes {
         }
     }
 
-    pub fn looks(&self) -> u32 {
+    pub(super) fn looks(&self) -> u32 {
         self.placed + self.called_away + self.gave_up_unjudged + self.gave_up.iter().sum::<u32>()
     }
 
     /// One text line: `looks N: placed N, called away N, gave up N (yaw N, pitch N, ...)`.
-    pub fn line(&self) -> String {
+    pub(crate) fn line(&self) -> String {
         let why = Why::ALL
             .iter()
             .map(|why| format!("{} {}", why.name(), self.gave_up[why.index()]))
@@ -414,18 +414,18 @@ impl LookOutcomes {
 
 /// What a bot's habit did in all its lives (the bench's activity and harm counts).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PlaceCounts {
-    pub placed: u32,
-    pub died_placing: u32,
+pub(crate) struct PlaceCounts {
+    pub(crate) placed: u32,
+    pub(crate) died_placing: u32,
     /// Bots that carry traps (their habit was told them).
-    pub armed: u32,
+    pub(crate) armed: u32,
     /// [Gap 11] Worlds whose trap stack the pocket took ([`Habit::read`]), and of them those that changed the count.
-    pub world_read: u32,
-    pub world_changed: u32,
+    pub(super) world_read: u32,
+    pub(super) world_changed: u32,
 }
 
 impl PlaceCounts {
-    pub fn add(&mut self, other: &PlaceCounts) {
+    pub(crate) fn add(&mut self, other: &PlaceCounts) {
         self.placed += other.placed;
         self.died_placing += other.died_placing;
         self.armed += other.armed;
@@ -442,7 +442,7 @@ impl Default for Habit {
 
 impl Habit {
     /// A bot with no traps.
-    pub fn none() -> Self {
+    pub(super) fn none() -> Self {
         Self {
             kit: None,
             left: 0,
@@ -458,7 +458,7 @@ impl Habit {
     }
 
     /// A bot told it carries `kit`.
-    pub fn carry(kit: TrapKit) -> Self {
+    pub(crate) fn carry(kit: TrapKit) -> Self {
         Self {
             kit: Some(kit),
             left: kit.count,
@@ -475,7 +475,7 @@ impl Habit {
 
     /// A bot's habit from the traps its kit carries: `(count, quick-use bit)` of
     /// [`survarium::v026g::loadouts::bot_trap`]; none carried is [`Habit::none`].
-    pub fn of_kit(trap: Option<(u32, u8)>) -> Self {
+    pub(crate) fn of_kit(trap: Option<(u32, u8)>) -> Self {
         trap.map_or_else(Self::none, |(count, bit)| {
             Self::carry(TrapKit {
                 count: count.min(u32::from(u8::MAX)) as u8,
@@ -485,17 +485,17 @@ impl Habit {
     }
 
     /// How its looks ended so far.
-    pub fn outcomes(&self) -> LookOutcomes {
+    pub(crate) fn outcomes(&self) -> LookOutcomes {
         self.outcomes
     }
 
     /// A look ended ([`Out::ended`]).
-    pub fn record(&mut self, ended: Ended) {
+    pub(super) fn record(&mut self, ended: Ended) {
         self.outcomes.record(ended);
     }
 
     /// What it did so far.
-    pub fn counts(&self) -> PlaceCounts {
+    pub(crate) fn counts(&self) -> PlaceCounts {
         PlaceCounts {
             placed: self.placed_total,
             died_placing: self.died_placing,
@@ -506,7 +506,7 @@ impl Habit {
     }
 
     /// A new life: the pocket is full again, nothing placed.
-    pub fn new_life(&mut self) {
+    pub(super) fn new_life(&mut self) {
         let Self {
             // The match's: read here.
             kit,
@@ -534,7 +534,7 @@ impl Habit {
     }
 
     /// Traps left in the pocket now.
-    pub fn left(&self) -> u8 {
+    pub(super) fn left(&self) -> u8 {
         self.left
     }
 
@@ -543,7 +543,7 @@ impl Habit {
     /// trap only at a placement that succeeds (`booby_trap_set_core::action` 0x306720: the stack - 1 only when the
     /// placement 0x305EA0 returns true), so a release on a slope or on a trap's sensor is so undone. Returns whether
     /// the count changed; `None`: held, or no trap carried.
-    pub fn read(&mut self, time: u32, in_hand: u16) -> Option<bool> {
+    pub(crate) fn read(&mut self, time: u32, in_hand: u16) -> Option<bool> {
         self.kit?;
         if self.counted.is_some_and(|at| time < at.saturating_add(super::super::stock::PRESS_LAG_MS)) {
             return None;
@@ -556,21 +556,21 @@ impl Habit {
         Some(changed)
     }
 
-    pub fn state(&self) -> State {
+    pub(crate) fn state(&self) -> State {
         self.state
     }
 
-    pub fn kit(&self) -> Option<TrapKit> {
+    pub(crate) fn kit(&self) -> Option<TrapKit> {
         self.kit
     }
 
-    pub fn placed_this_life(&self) -> u8 {
+    pub(crate) fn placed_this_life(&self) -> u8 {
         self.placed_life
     }
 
     /// Whether it may plan one at all now (the gate's cheap part: no kit,
     /// none left, the life's number placed, or busy).
-    pub fn may_plan(&self, t: &TrapTuning) -> Result<(), Refusal> {
+    pub(super) fn may_plan(&self, t: &TrapTuning) -> Result<(), Refusal> {
         if self.kit.is_none() || self.left == 0 {
             return Err(Refusal::NoTrap);
         }
@@ -584,7 +584,7 @@ impl Habit {
     }
 
     /// A spot chosen: look down along `yaw` for it.
-    pub fn plan(&mut self, yaw: f32, spot: Vec3, now: u32) {
+    pub(super) fn plan(&mut self, yaw: f32, spot: Vec3, now: u32) {
         self.state = State::Looking {
             yaw,
             spot,
@@ -595,7 +595,7 @@ impl Habit {
 
     /// One tick: the keys and the look it asks of the body. A trap let go of
     /// counts at once.
-    pub fn tick(&mut self, tick: Tick, t: &TrapTuning) -> Out {
+    pub(super) fn tick(&mut self, tick: Tick, t: &TrapTuning) -> Out {
         let (state, out) = step(self.state, tick, t);
         self.state = state;
         if out.placed.is_some() {

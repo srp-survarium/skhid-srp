@@ -27,7 +27,7 @@ use serde::Deserialize;
 pub const DEFAULT_FILE: &str = "bot-foliage.json";
 
 /// A line to a body ends at his chest, metres over his feet.
-pub const CHEST_M: f32 = 1.2;
+pub(super) const CHEST_M: f32 = 1.2;
 
 /// The bucket's cell, metres: a bush's box lies in the cells its bounding
 /// circle covers, so a line's cells hold every bush it can cross.
@@ -50,7 +50,7 @@ pub enum Source {
 
 impl Source {
     /// `var` is `SRP_BOT_FOLIAGE`, `mapdata` the mapdata folder.
-    pub fn choose(var: Option<&OsStr>, mapdata: Option<&Path>) -> Self {
+    pub(crate) fn choose(var: Option<&OsStr>, mapdata: Option<&Path>) -> Self {
         Self::choose_file(var, mapdata, DEFAULT_FILE)
     }
 
@@ -130,7 +130,7 @@ impl Volume {
 
 /// One project's bush boxes ([module](self)).
 #[derive(Clone, Debug, Default)]
-pub struct Foliage {
+pub(crate) struct Foliage {
     volumes: Vec<Volume>,
     /// Volume indices by cell (x, z).
     cells: HashMap<(i32, i32), Vec<u32>>,
@@ -138,13 +138,13 @@ pub struct Foliage {
 
 impl Foliage {
     /// No bushes.
-    pub fn none() -> Self {
+    fn none() -> Self {
         Self::default()
     }
 
     /// `project`'s bushes in `text` (the file); a project the file does not
     /// list has none.
-    pub fn parse(text: &str, project: &str) -> Result<Self, String> {
+    fn parse(text: &str, project: &str) -> Result<Self, String> {
         let mut file: File = serde_json::from_str(text).map_err(|error| error.to_string())?;
         if file.version != 1 {
             return Err(format!("version {} (this reads 1)", file.version));
@@ -157,7 +157,7 @@ impl Foliage {
     }
 
     /// `project`'s bushes in the file at `path`.
-    pub fn load(path: &Path, project: &str) -> Result<Self, String> {
+    pub(crate) fn load(path: &Path, project: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))
@@ -187,17 +187,17 @@ impl Foliage {
         foliage
     }
 
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.volumes.is_empty()
     }
 
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.volumes.len()
     }
 
     /// The metres of the line `from`-`to` inside bushes (a point inside two
     /// overlapping bushes counts twice).
-    pub fn metres(&self, from: Vec3, to: Vec3) -> f32 {
+    pub(super) fn metres(&self, from: Vec3, to: Vec3) -> f32 {
         if self.volumes.is_empty() {
             return 0.0;
         }
@@ -231,13 +231,13 @@ impl Foliage {
 
 /// The noticing delay `base_ms` of a sight that begins through `metres` of bush:
 /// times `1 + per_m * metres`, at most `cap` times (`SenseTuning::bush_notice`).
-pub fn noticing_ms(base_ms: u32, metres: f32, per_m: f32, cap: f32) -> u32 {
+pub(super) fn noticing_ms(base_ms: u32, metres: f32, per_m: f32, cap: f32) -> u32 {
     noticing_ms_hidden(base_ms, per_m * metres, cap)
 }
 
 /// The same for what hides him in all: `hidden` is the sum of each cover's metres times its
 /// strength (bushes and grass, `SenseTuning::grass_notice`).
-pub fn noticing_ms_hidden(base_ms: u32, hidden: f32, cap: f32) -> u32 {
+pub(super) fn noticing_ms_hidden(base_ms: u32, hidden: f32, cap: f32) -> u32 {
     let factor = (1.0 + hidden).clamp(1.0, cap.max(1.0));
     (base_ms as f32 * factor).round() as u32
 }
@@ -245,7 +245,7 @@ pub fn noticing_ms_hidden(base_ms: u32, hidden: f32, cap: f32) -> u32 {
 /// The bench's count of the sights that began ([`crate::v026g::bots::think::remember`]) and
 /// the metres of bush on their lines.
 #[cfg(test)]
-pub mod through {
+pub(super) mod through {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// Sights begun, those through half a metre of bush or more, the
@@ -253,14 +253,14 @@ pub mod through {
     /// them, ms.
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
-    pub fn count(metres: f32, added_ms: u32) {
+    pub(crate) fn count(metres: f32, added_ms: u32) {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
         COUNTS[1].fetch_add(u64::from(metres >= 0.5), Ordering::Relaxed);
         COUNTS[2].fetch_add((metres * 1000.0) as u64, Ordering::Relaxed);
         COUNTS[3].fetch_add(u64::from(added_ms), Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

@@ -17,17 +17,17 @@ const SPRINT_BAND_FROM_M: f32 = 0.95;
 /// [A386] The gap and rim presses backed off from as not flown ([`flown_press_off`]): off the take-off's height, a slow press too
 /// fast.
 #[cfg(test)]
-pub mod flown_presses {
+pub(crate) mod flown_presses {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
-    pub(in super::super) fn off(why: super::FlownOff) {
+    pub(crate) fn off(why: super::FlownOff) {
         COUNTS[why as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Off the height, too fast, off the lead, off the line, too slow.
-    pub fn counts() -> [u64; 5] {
+    pub(crate) fn counts() -> [u64; 5] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -40,17 +40,17 @@ const DROP_AIM_LONG_TICKS: u32 = 40;
 /// angle to the route's next leg and to the goal): 0-30, 30-60, 60-90, over 90 degrees, and those with a wall within
 /// the coast; and how many of them were braked ([`Feel::landing_cancel_deg`], [`Feel::landing_cancel_drops`]).
 #[cfg(test)]
-pub mod landings {
+pub(crate) mod landings {
     use super::LandingFrom;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const BANDS: usize = 4;
+    const BANDS: usize = 4;
     /// By jump then drop: the bands, then the walls, of the landings seen; the same of those braked.
     static COUNTS: [[[AtomicU64; BANDS + 1]; 2]; 2] =
         [const { [const { [const { AtomicU64::new(0) }; BANDS + 1] }; 2] }; 2];
 
     /// A landing run at `against` radians from the way, into a wall or not, braked or not.
-    pub(in super::super) fn seen(from: LandingFrom, against: f32, wall: bool, braked: bool) {
+    pub(crate) fn seen(from: LandingFrom, against: f32, wall: bool, braked: bool) {
         let band = if wall { BANDS } else { ((against.to_degrees() / 30.0) as usize).min(BANDS - 1) };
         let counts = &COUNTS[from as usize];
         counts[0][band].fetch_add(1, Ordering::Relaxed);
@@ -60,12 +60,12 @@ pub mod landings {
     }
 
     /// Seen and braked, by band (the last is the walls), of the route jumps.
-    pub fn counts() -> [[u64; BANDS + 1]; 2] {
+    pub(crate) fn counts() -> [[u64; BANDS + 1]; 2] {
         counts_of(LandingFrom::Jump)
     }
 
     /// The same of the planned drops.
-    pub fn drop_counts() -> [[u64; BANDS + 1]; 2] {
+    pub(crate) fn drop_counts() -> [[u64; BANDS + 1]; 2] {
         counts_of(LandingFrom::Drop)
     }
 
@@ -80,7 +80,7 @@ pub mod landings {
 /// corner); the sprints it let go of by why ([`End`]); the ticks it took none up for want of room before a sharp
 /// turn or before the route's end; and the sprints it held that a later release let go of the same tick ([`Overrule`]).
 #[cfg(test)]
-pub mod sprint_turns {
+pub(crate) mod sprint_turns {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::Feel;
@@ -89,7 +89,7 @@ pub mod sprint_turns {
 
     /// Why a sprint held under the rule was let go of.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum End {
+    enum End {
         /// The walk stopped to turn on the spot.
         Standing = 4,
         /// The release before a sharp turn or a jump.
@@ -102,7 +102,7 @@ pub mod sprint_turns {
 
     /// A release after the rule that let go of a sprint the rule held, the same tick (they must still win).
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Overrule {
+    enum Overrule {
         /// A low passage ahead (crouched).
         Low = 10,
         /// Lining up for a jump of the route.
@@ -117,12 +117,12 @@ pub mod sprint_turns {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn overruled(by: Overrule) {
+    fn overruled(by: Overrule) {
         add(by as usize);
     }
 
     /// A walking tick under the rule, with the sprint held or not, `straight` metres of the old rule's straight way ahead.
-    pub fn walked(sprint: bool, straight: f32, feel: &Feel) {
+    fn walked(sprint: bool, straight: f32, feel: &Feel) {
         add(0);
         if sprint {
             add(1);
@@ -135,18 +135,18 @@ pub mod sprint_turns {
         }
     }
 
-    pub fn ended(end: End) {
+    fn ended(end: End) {
         add(end as usize);
     }
 
     /// A tick facing the way with no room for a sprint before a sharp turn (`sharp`) or before the route's end.
-    pub fn no_room(sharp: bool) {
+    fn no_room(sharp: bool) {
         add(if sharp { 8 } else { 9 });
     }
 
     /// A tick of the legs it is for on an edge's floor ([`super::Floor::Edge`]), left to the old rule, with a sprint on at
     /// its start or not.
-    pub fn at_edge(sprinting: bool) {
+    fn at_edge(sprinting: bool) {
         add(14);
         if sprinting {
             add(15);
@@ -155,7 +155,7 @@ pub mod sprint_turns {
 
     /// A tick of the legs it is for within [`super::Feel::sprint_from_m`] of a jump, left to the old rule, with a sprint on at
     /// its start or not.
-    pub fn near_jump(sprinting: bool) {
+    fn near_jump(sprinting: bool) {
         add(16);
         if sprinting {
             add(17);
@@ -166,7 +166,7 @@ pub mod sprint_turns {
     /// sharp turn, before the end, off the way; no room before a sharp turn, before the end; held by the rule and let go of
     /// the same tick for a low passage, a jump, the bar, a planned drop ([`Overrule`]); ticks at an edge left to the old
     /// rule, of them with a sprint on; the same within the old rule's straight of a jump.
-    pub fn counts() -> [u64; 18] {
+    pub(crate) fn counts() -> [u64; 18] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -178,7 +178,7 @@ pub mod sprint_turns {
 /// #671): the seconds and metres from the first tick to the edge, and the seconds from the edge, and from the landing,
 /// to the sprint back, in bins.
 #[cfg(test)]
-pub mod drop_walks {
+pub(crate) mod drop_walks {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use crate::v026g::bots::path::DropRecord;
@@ -205,38 +205,38 @@ pub mod drop_walks {
     }
 
     /// A tick the sprint was let go of.
-    pub fn released(record: DropRecord) {
+    pub(crate) fn released(record: DropRecord) {
         add(kind(record));
     }
 
     /// A tick the release was skipped as the drops ahead are descents by walk links only.
-    pub fn skipped_as_descent() {
+    pub(crate) fn skipped_as_descent() {
         add(5);
     }
 
-    pub fn skipped_as_safe() {
+    pub(crate) fn skipped_as_safe() {
         add(6);
     }
 
-    pub fn hard_fall_sprinted() {
+    pub(crate) fn hard_fall_sprinted() {
         add(7);
     }
 
     /// A release begins.
-    pub fn episode(record: DropRecord) {
+    pub(crate) fn episode(record: DropRecord) {
         EPISODES[kind(record)].fetch_add(1, Ordering::Relaxed);
     }
 
     static EPISODES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
     /// The edge crossed `seconds` after the release began, the drop's edge `metres` along then.
-    pub fn edge_after(seconds: f32, metres: f32) {
+    pub(crate) fn edge_after(seconds: f32, metres: f32) {
         add(HEAD + ((seconds / 0.1) as usize).min(T_EDGE - 1));
         add(HEAD + T_EDGE + ((metres / 0.25) as usize).min(D_EDGE - 1));
     }
 
     /// The sprint is back `from_edge` seconds after the edge, and `from_landing` after the landing.
-    pub fn resumed(from_edge: f32, from_landing: Option<f32>) {
+    pub(crate) fn resumed(from_edge: f32, from_landing: Option<f32>) {
         add(HEAD + T_EDGE + D_EDGE + ((from_edge / 0.1) as usize).min(T_SPRINT - 1));
         if let Some(seconds) = from_landing {
             add(HEAD + T_EDGE + D_EDGE + T_SPRINT + ((seconds / 0.1) as usize).min(T_SPRINT - 1));
@@ -244,22 +244,22 @@ pub mod drop_walks {
     }
 
     /// A release ended without the sprint back: before the edge (the route changed) or after it (10 s).
-    pub fn unresolved(after_edge: bool) {
+    pub(crate) fn unresolved(after_edge: bool) {
         add(if after_edge { 15 } else { 14 });
     }
 
     /// The counts: the head, then the four histograms.
-    pub fn counts() -> Vec<u64> {
+    pub(crate) fn counts() -> Vec<u64> {
         COUNTS.iter().map(|c| c.load(Ordering::Relaxed)).collect()
     }
 
     /// The episodes by kind (unsafe, unknown).
-    pub fn episodes() -> Vec<u64> {
+    pub(crate) fn episodes() -> Vec<u64> {
         EPISODES.iter().map(|c| c.load(Ordering::Relaxed)).collect()
     }
 
     /// The `q` quantile of the bins `d` (each `width` wide, the last open), in the bins' unit.
-    pub fn quantile(d: &[u64], width: f32, q: f32) -> f32 {
+    pub(crate) fn quantile(d: &[u64], width: f32, q: f32) -> f32 {
         let total: u64 = d.iter().sum();
         if total == 0 {
             return 0.0;
@@ -275,7 +275,7 @@ pub mod drop_walks {
     }
 
     /// The layout for the tally: the four histograms' slices of [`counts`].
-    pub const SLICES: [(usize, usize); 4] = [
+    pub(crate) const SLICES: [(usize, usize); 4] = [
         (HEAD, T_EDGE),
         (HEAD + T_EDGE, D_EDGE),
         (HEAD + T_EDGE + D_EDGE, T_SPRINT),
@@ -286,12 +286,12 @@ pub mod drop_walks {
 /// The side keys on a route jump's line ([`Feel::straight_jumps`], [`Motor::on_jump_line`]), ticks: the reflex's side step
 /// woven into the walk and the step apart from a teammate, each added (the switch off) and held off (on).
 #[cfg(test)]
-pub mod straight_jumps {
+pub(crate) mod straight_jumps {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// What a tick's side key on a jump's line was.
     #[derive(Clone, Copy, Debug)]
-    pub enum Slot {
+    pub(crate) enum Slot {
         WeaveAdded,
         WeaveHeld,
         ApartAdded,
@@ -300,12 +300,12 @@ pub mod straight_jumps {
 
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
-    pub fn add(slot: Slot) {
+    pub(crate) fn add(slot: Slot) {
         COUNTS[slot as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     /// The weave added / held off, the step apart added / held off.
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -313,50 +313,50 @@ pub mod straight_jumps {
 /// The sprint gap links of routes ([`Leap::SprintGap`], `Feel::sprint_gaps`): presses by the speed at the press (under
 /// 3.5, 3.5-4.5, 4.5 and over m/s: the speed after the turn is a GUESS to read off this), and those given up.
 #[cfg(test)]
-pub mod sprint_gaps {
+pub(crate) mod sprint_gaps {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     /// [A386] A sprint link refused by the client's sprint gate with no walking press: the route planned again without it.
-    pub fn refused() {
+    pub(crate) fn refused() {
         COUNTS[7].fetch_add(1, Ordering::Relaxed);
     }
 
     /// [A386] A sprint link at its press short of the client's sprint jump (the speed under the body's cap, or the sprint not
     /// held): backed off for another run-up.
-    pub fn backed_off() {
+    pub(crate) fn backed_off() {
         COUNTS[8].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A press with the sprint key held (4) or not (5): the lining up lets go of it with `band_jump_gate` off.
-    pub fn sprint_held(held: bool) {
+    pub(crate) fn sprint_held(held: bool) {
         COUNTS[if held { 4 } else { 5 }].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A gap got across: the body is at the landing after a press.
-    pub fn across() {
+    pub(crate) fn across() {
         COUNTS[6].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn pressed(speed: f32) {
+    pub(crate) fn pressed(speed: f32) {
         let band = if speed < 3.5 { 0 } else if speed < 4.5 { 1 } else { 2 };
         COUNTS[band].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn gave_up() {
+    pub(crate) fn gave_up() {
         COUNTS[3].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Pressed under 3.5 m/s, 3.5-4.5, 4.5 and over, given up, pressed with the sprint key held and not, got across; [A386]
     /// refused, backed off short of the sprint.
-    pub fn counts() -> [u64; 9] {
+    pub(crate) fn counts() -> [u64; 9] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
 /// [A386] The ticks the move keys were let go after a gap or rim link's reckoned landing ([`Stay`]).
-pub mod stays {
+pub(crate) mod stays {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -366,18 +366,18 @@ pub mod stays {
     static HELD: AtomicU64 = AtomicU64::new(0);
 
     #[cfg(test)]
-    pub fn let_go() {
+    pub(crate) fn let_go() {
         LET_GO.fetch_add(1, Ordering::Relaxed);
     }
 
     #[cfg(test)]
-    pub fn count() -> u64 {
+    pub(crate) fn count() -> u64 {
         LET_GO.load(Ordering::Relaxed)
     }
 
     /// [item 10] A held sprint's walk played (`Stay::Held`) and ended at `feet` after `steps` held steps (`off_ground`: the body
     /// left the ground): its nav line, the end against the link's `landing`.
-    pub fn held(feet: mapdata::Vec3, landing: mapdata::Vec3, steps: u32, off_ground: bool) -> String {
+    pub(crate) fn held(feet: mapdata::Vec3, landing: mapdata::Vec3, steps: u32, off_ground: bool) -> String {
         bench!(HELD.fetch_add(1, Ordering::Relaxed));
         // Up when the walk ended at the landing's height (within the grid's landing band, `mapdata::grid::LAND_HEIGHT_M`); a
         // miss ends under it (Rudnya day 2's: 0.35 m under the take-off, the try again from there).
@@ -399,7 +399,7 @@ pub mod stays {
 
     /// [item 10] The held sprints' landings played.
     #[cfg(test)]
-    pub fn held_count() -> u64 {
+    fn held_count() -> u64 {
         HELD.load(Ordering::Relaxed)
     }
 }
@@ -408,25 +408,25 @@ pub mod stays {
 /// [`Ahead::out_of_reach`]): pressed so (the switch off), the ticks held from the press (on), and the jumps given up at the
 /// take-off's place under its floor (on).
 #[cfg(test)]
-pub mod low_presses {
+pub(crate) mod low_presses {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    pub fn pressed() {
+    fn pressed() {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn held() {
+    pub(crate) fn held() {
         COUNTS[1].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn gave_up() {
+    fn gave_up() {
         COUNTS[2].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Pressed out of reach, ticks held, given up under the take-off.
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -434,73 +434,73 @@ pub mod low_presses {
 /// [A364 P6] Route presses whose walk would not carry the jump to its landing ([`Feel::walk_jump_reach`]): backed off to the run-up,
 /// and pressed short all the same (a second arrival, or no run-up clear); and the presses whose walk reaches it.
 #[cfg(test)]
-pub mod walk_reach {
+pub(crate) mod walk_reach {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static REACHED: AtomicU64 = AtomicU64::new(0);
     static BACKED_OFF: AtomicU64 = AtomicU64::new(0);
     static PRESSED: AtomicU64 = AtomicU64::new(0);
 
-    pub fn reached() {
+    pub(crate) fn reached() {
         REACHED.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn backed_off() {
+    pub(crate) fn backed_off() {
         BACKED_OFF.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn pressed_short() {
+    pub(crate) fn pressed_short() {
         PRESSED.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Backed off, pressed short, pressed with the walk that reaches.
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         [BACKED_OFF.load(Ordering::Relaxed), PRESSED.load(Ordering::Relaxed), REACHED.load(Ordering::Relaxed)]
     }
 }
 
 /// [loops] The ticks a slow press's body was let go before its window, its rest predicted inside it ([`let_go_travel_m`]).
 #[cfg(test)]
-pub mod slow_rests {
+pub(super) mod slow_rests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static EARLY: AtomicU64 = AtomicU64::new(0);
 
-    pub fn let_go_early() {
+    pub(crate) fn let_go_early() {
         EARLY.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The ticks let go early.
-    pub fn count() -> u64 {
+    pub(crate) fn count() -> u64 {
         EARLY.load(Ordering::Relaxed)
     }
 }
 
 /// [loops] The waits at a route jump's press point that lasted [`PRESS_WAIT_S`] and spent a try ([`PressWait`]).
 #[cfg(test)]
-pub mod press_waits {
+pub(crate) mod press_waits {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static SPENT: AtomicU64 = AtomicU64::new(0);
     static BLOCKED: AtomicU64 = AtomicU64::new(0);
 
-    pub fn spent() {
+    pub(crate) fn spent() {
         SPENT.fetch_add(1, Ordering::Relaxed);
     }
 
     /// [stuck watch] A tick at a route jump that pressed nothing with the walk held and the body still: its wait runs
     /// (`Motor::jump_key`).
-    pub fn blocked() {
+    pub(crate) fn blocked() {
         BLOCKED.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The tries spent by a wait.
-    pub fn count() -> u64 {
+    pub(crate) fn count() -> u64 {
         SPENT.load(Ordering::Relaxed)
     }
 
     /// The ticks a wait ran for a body held still with its walk held ([`blocked`]).
-    pub fn blocked_count() -> u64 {
+    pub(crate) fn blocked_count() -> u64 {
         BLOCKED.load(Ordering::Relaxed)
     }
 }
@@ -508,14 +508,14 @@ pub mod press_waits {
 /// [press forecast] The forecast presses' events ([`PressFlyer`], `Motor::cast_tick`): decide nothing.
 /// [take-off rest] The rests brought onto a jump link's take-off before their ask ([`super::CastLink::takeoff`]): the match-end
 /// nav line ([`take_match_line`]) and the bench's.
-pub mod takeoff_rests {
+pub(crate) mod takeoff_rests {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Slot {
+    pub(crate) enum Slot {
         /// A try's first rest (off the take-off rest) found no press: on to the take-off rest.
         ToTakeOff,
         /// A tap toward the take-off rest.
@@ -537,7 +537,7 @@ pub mod takeoff_rests {
     }
 
     #[cfg(test)]
-    pub const SLOTS: [Slot; 9] = [
+    pub(crate) const SLOTS: [Slot; 9] = [
         Slot::ToTakeOff,
         Slot::Taps,
         Slot::AskedOn,
@@ -552,19 +552,19 @@ pub mod takeoff_rests {
     #[cfg(test)]
     static ALL: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
-    pub fn count(slot: Slot) {
+    pub(crate) fn count(slot: Slot) {
         here(|c| c.takeoff_rests[slot as usize].add(1));
         bench!(ALL[slot as usize].fetch_add(1, Ordering::Relaxed));
     }
 
     /// Since the process started (the bench's lines).
     #[cfg(test)]
-    pub fn get(slot: Slot) -> u64 {
+    pub(crate) fn get(slot: Slot) -> u64 {
         ALL[slot as usize].load(Ordering::Relaxed)
     }
 
     /// The match-end nav line's text, and the match's counts set to zero.
-    pub fn take_match_line() -> String {
+    pub(crate) fn take_match_line() -> String {
         let n = here(|c| take_all(&c.takeoff_rests));
         format!(
             "take-off rests in this match: first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}, stored 5-step presses asked with their 6th step {} and pressed {}",
@@ -573,7 +573,7 @@ pub mod takeoff_rests {
     }
 }
 
-pub mod press_casts {
+pub(crate) mod press_casts {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -581,7 +581,7 @@ pub mod press_casts {
 
     #[cfg(test)]
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Slot {
+    pub(crate) enum Slot {
         /// A moving plan made (a chain flown).
         Planned,
         /// A chain whose feet never enter the zone.
@@ -636,7 +636,7 @@ pub mod press_casts {
     }
 
     #[cfg(test)]
-    pub const SLOTS: [Slot; 25] = [
+    pub(crate) const SLOTS: [Slot; 25] = [
         Slot::Planned,
         Slot::NoZone,
         Slot::Flights,
@@ -668,49 +668,49 @@ pub mod press_casts {
     static COUNTS: [AtomicU64; 25] = [const { AtomicU64::new(0) }; 25];
 
     /// A chain played (a plan made or a rest asked), for the match-end CPU line.
-    pub fn chained() {
+    pub(crate) fn chained() {
         here(|c| c.press_casts[0].add(1));
     }
 
     /// [`chained`], passing the chain through.
-    pub fn chained_with<T>(chain: T) -> T {
+    pub(crate) fn chained_with<T>(chain: T) -> T {
         chained();
         chain
     }
 
     /// A flight flown.
-    pub fn flown() {
+    pub(crate) fn flown() {
         here(|c| c.press_casts[1].add(1));
     }
 
     /// The chains and the flights since the last call (the match-end CPU line).
-    pub fn take_match() -> (u64, u64) {
+    pub(crate) fn take_match() -> (u64, u64) {
         here(|c| take_all(&c.press_casts)).into()
     }
 
     #[cfg(test)]
-    pub fn count(slot: Slot) {
+    pub(crate) fn count(slot: Slot) {
         COUNTS[slot as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     #[cfg(test)]
-    pub fn get(slot: Slot) -> u64 {
+    pub(crate) fn get(slot: Slot) -> u64 {
         COUNTS[slot as usize].load(Ordering::Relaxed)
     }
 }
 
 #[cfg(test)]
-pub mod late_presses {
+pub(crate) mod late_presses {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static BACKED_OFF: AtomicU64 = AtomicU64::new(0);
 
-    pub fn backed_off() {
+    pub(crate) fn backed_off() {
         BACKED_OFF.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The arrivals backed off from.
-    pub fn count() -> u64 {
+    fn count() -> u64 {
         BACKED_OFF.load(Ordering::Relaxed)
     }
 }
@@ -720,14 +720,14 @@ pub mod late_presses {
 /// clear run given up, the ticks the body stood at a face (within [`BAND_FACE_M`], under [`STILL_MS`]) with no press,
 /// and the faces picked again after giving up. The jumps given up are in [`sprint_jumps`].
 #[cfg(test)]
-pub mod band_jumps {
+pub(crate) mod band_jumps {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::SprintBlock;
 
     /// The counters, by name.
     #[derive(Clone, Copy, Debug)]
-    pub enum Slot {
+    pub(crate) enum Slot {
         PressUnder35,
         Press35To40,
         Press40To45,
@@ -752,14 +752,14 @@ pub mod band_jumps {
         PressedAfterHold,
     }
 
-    pub const COUNT: usize = Slot::PressedAfterHold as usize + 1;
+    const COUNT: usize = Slot::PressedAfterHold as usize + 1;
     static COUNTS: [AtomicU64; COUNT] = [const { AtomicU64::new(0) }; COUNT];
 
     fn add(slot: Slot) {
         COUNTS[slot as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn pressed(speed: f32, sprint_held: bool) {
+    pub(crate) fn pressed(speed: f32, sprint_held: bool) {
         add(if !sprint_held {
             Slot::PressNoSprint
         } else if speed < 3.5 {
@@ -775,7 +775,7 @@ pub mod band_jumps {
 
     /// An arrival backed off from, by the reason: a `block`, else the sprint key not held, else the speed short of the
     /// press speed, or (`crooked`) the speed enough but the run not along the jump's way.
-    pub fn refused(block: Option<SprintBlock>, sprint_held: bool, crooked: bool) {
+    pub(crate) fn refused(block: Option<SprintBlock>, sprint_held: bool, crooked: bool) {
         add(match block {
             Some(SprintBlock::Aiming) => Slot::RefusedAiming,
             Some(SprintBlock::Busy) => Slot::RefusedBusy,
@@ -789,45 +789,45 @@ pub mod band_jumps {
         });
     }
 
-    pub fn no_run_up() {
+    pub(crate) fn no_run_up() {
         add(Slot::NoRunUp);
     }
 
-    pub fn face_tick() {
+    pub(crate) fn face_tick() {
         add(Slot::FaceStill);
     }
 
-    pub fn repicked() {
+    pub(crate) fn repicked() {
         add(Slot::Repicked);
     }
 
     /// A hold off the face begun (a block that passes), one that ran out ([`super::BAND_HOLD_S`]: the try counts), a press
     /// made after a hold.
-    pub fn held_off() {
+    pub(crate) fn held_off() {
         add(Slot::HeldOff);
     }
 
-    pub fn hold_over() {
+    pub(crate) fn hold_over() {
         add(Slot::HoldOver);
     }
 
-    pub fn pressed_after_hold() {
+    pub(crate) fn pressed_after_hold() {
         add(Slot::PressedAfterHold);
     }
 
     /// A band press followed to its end: on the landing's floor within 1.5 s with no second press (up), or not.
-    pub fn strict(up: bool) {
+    pub(crate) fn strict(up: bool) {
         add(if up { Slot::StrictUp } else { Slot::StrictNotUp });
     }
 
     /// The counts, by [`Slot`].
-    pub fn counts() -> [u64; COUNT] {
+    pub(crate) fn counts() -> [u64; COUNT] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 
     /// The first of each kind of ending of a band press, to stderr (the trace of #673): when, where from, where to, the
     /// speed and the sprint key at the press, and where the body is.
-    pub(in super::super) fn trace(what: &str, seconds: f32, watch: &super::BandWatch, now: super::Vec3) {
+    pub(crate) fn trace(what: &str, seconds: f32, watch: &super::BandWatch, now: super::Vec3) {
         static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if SEEN.fetch_add(1, Ordering::Relaxed) < 60 {
             let (f, t, l) = (watch.from, watch.take_off, watch.landing);
@@ -840,7 +840,7 @@ pub mod band_jumps {
 
     /// What happened at a face.
     #[derive(Clone, Copy, Debug)]
-    pub enum Event {
+    pub(crate) enum Event {
         Press,
         Refused,
         Up,
@@ -852,7 +852,7 @@ pub mod band_jumps {
     static FACES: std::sync::Mutex<std::collections::BTreeMap<(i32, i32, i32), [u32; 4]>> =
         std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-    pub fn face(take_off: super::Vec3, rise: f32, event: Event) {
+    pub(crate) fn face(take_off: super::Vec3, rise: f32, event: Event) {
         if rise <= super::WALK_JUMP_TOP_M {
             return;
         }
@@ -863,7 +863,7 @@ pub mod band_jumps {
     }
 
     /// The `n` faces with the most presses and arrivals backed off from: ((x, z, y/2), [presses, refused, up, gave up]).
-    pub fn top_faces(n: usize) -> Vec<((i32, i32, i32), [u32; 4])> {
+    pub(crate) fn top_faces(n: usize) -> Vec<((i32, i32, i32), [u32; 4])> {
         let mut faces: Vec<_> = FACES.lock().map(|f| f.iter().map(|(&k, &v)| (k, v)).collect()).unwrap_or_default();
         faces.sort_by(|a, b| (b.1[0] + b.1[1]).cmp(&(a.1[0] + a.1[1])).then(a.0.cmp(&b.0)));
         faces.truncate(n);
@@ -876,16 +876,16 @@ pub mod band_jumps {
 /// face), got up, given up for the jump after [`LIFT_WAIT_S`]; jumps pressed with the body calm and in a fight or a rush;
 /// and the faces a body in a fight or a rush did not lift, by reason.
 #[cfg(test)]
-pub mod lifts {
+pub(crate) mod lifts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const BANDS: usize = 4;
+    const BANDS: usize = 4;
     static COUNTS: [[AtomicU64; BANDS]; 6] = [const { [const { AtomicU64::new(0) }; BANDS] }; 6];
     static REFUSED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
     /// Why a body in a fight or a rush did not lift a face of its route.
     #[derive(Clone, Copy, Debug)]
-    pub enum Refused {
+    enum Refused {
         /// The top is shallower than [`super::LIFT_TOP_M`], or was not measured.
         TopShort,
         /// The client lets the body take no sprint (tired, a battery, staggered).
@@ -910,16 +910,16 @@ pub mod lifts {
         COUNTS[kind][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn tried(rise: f32) {
+    fn tried(rise: f32) {
         add(0, rise);
     }
 
-    pub fn up(rise: f32) {
+    fn up(rise: f32) {
         add(1, rise);
     }
 
     /// A lift given up for the jump; `blocked`: the client took no sprint at the face (a shot, an aim), not the time.
-    pub fn failed(rise: f32, blocked: bool) {
+    fn failed(rise: f32, blocked: bool) {
         add(2, rise);
         if blocked {
             add(5, rise);
@@ -927,11 +927,11 @@ pub mod lifts {
     }
 
     /// A jump pressed up a face a lift could climb, `urgent`: the body in a fight or a rush.
-    pub fn jumped(rise: f32, urgent: bool) {
+    pub(crate) fn jumped(rise: f32, urgent: bool) {
         add(if urgent { 4 } else { 3 }, rise);
     }
 
-    pub fn refused(why: Refused) {
+    fn refused(why: Refused) {
         REFUSED[why as usize].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -939,22 +939,22 @@ pub mod lifts {
 
     /// A lift that reached its face and was left for the jump with no outcome of its own: by what refused it there (top
     /// short, sprint blocked or the walk aims or the bar is spent, no run), or none (the route went on to another leg).
-    pub fn left(rise: f32, why: Option<Refused>) {
+    fn left(rise: f32, why: Option<Refused>) {
         LEFT[why.map_or(3, |w| w as usize)][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Lifts left, by [`left`]'s cause and band.
-    pub fn left_counts() -> [[u64; BANDS]; 4] {
+    pub(crate) fn left_counts() -> [[u64; BANDS]; 4] {
         std::array::from_fn(|k| std::array::from_fn(|b| LEFT[k][b].load(Ordering::Relaxed)))
     }
 
     /// Tried, up, failed, jumps calm, jumps in a fight or a rush: by band.
-    pub fn counts() -> [[u64; BANDS]; 6] {
+    pub(crate) fn counts() -> [[u64; BANDS]; 6] {
         std::array::from_fn(|k| std::array::from_fn(|b| COUNTS[k][b].load(Ordering::Relaxed)))
     }
 
     /// Faces not lifted: top short, sprint blocked, no run.
-    pub fn refusals() -> [u64; 3] {
+    pub(crate) fn refusals() -> [u64; 3] {
         std::array::from_fn(|k| REFUSED[k].load(Ordering::Relaxed))
     }
 }
@@ -962,47 +962,47 @@ pub mod lifts {
 /// The sprint jumps of routes by 0.05 m band of rise from [`SPRINT_BAND_FROM_M`]: pressed, got up, given up, for the
 /// bench's failed-jump counter.
 #[cfg(test)]
-pub mod sprint_jumps {
+pub(crate) mod sprint_jumps {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// The bands: 0.95-1.00, 1.00-1.05 (the capped band), 1.05-1.10, 1.10-1.15, 1.15-1.20, 1.20-1.25, 1.25-1.30, 1.30 and over.
-    pub const BANDS: usize = 8;
+    const BANDS: usize = 8;
     static COUNTS: [[AtomicU64; BANDS]; 3] = [const { [const { AtomicU64::new(0) }; BANDS] }; 3];
 
     fn band(rise: f32) -> usize {
         (((rise - super::SPRINT_BAND_FROM_M) / 0.05).floor().max(0.0) as usize).min(BANDS - 1)
     }
 
-    pub fn pressed(rise: f32) {
+    pub(crate) fn pressed(rise: f32) {
         COUNTS[0][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn up(rise: f32) {
+    pub(crate) fn up(rise: f32) {
         COUNTS[1][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn gave_up(rise: f32) {
+    pub(crate) fn gave_up(rise: f32) {
         COUNTS[2][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Pressed, up and given up, by band.
-    pub fn counts() -> [[u64; BANDS]; 3] {
+    pub(crate) fn counts() -> [[u64; BANDS]; 3] {
         std::array::from_fn(|k| std::array::from_fn(|b| COUNTS[k][b].load(Ordering::Relaxed)))
     }
 }
 
 #[cfg(test)]
 /// [step aim] The walk ticks whose look-ahead was cut to an up-step's top (`Motor::step_cap`).
-pub mod step_aim {
+pub(crate) mod step_aim {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TICKS: AtomicU64 = AtomicU64::new(0);
 
-    pub fn tick() {
+    pub(crate) fn tick() {
         TICKS.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 1] {
+    pub(crate) fn counts() -> [u64; 1] {
         [TICKS.load(Ordering::Relaxed)]
     }
 }
@@ -1010,19 +1010,19 @@ pub mod step_aim {
 /// The bench's counts of the walk ticks whose look-ahead was cut to a drop's landing ([`Feel::drop_aim`]), and of
 /// the ticks of a run that went on past [`DROP_AIM_LONG_TICKS`] (the body stays above the drop it aims off).
 #[cfg(test)]
-pub mod drop_aim {
+pub(crate) mod drop_aim {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn tick(run: u32) {
+    pub(crate) fn tick(run: u32) {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
         if run > super::DROP_AIM_LONG_TICKS {
             COUNTS[1].fetch_add(1, Ordering::Relaxed);
         }
     }
 
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -1033,34 +1033,34 @@ pub mod drop_aim {
 /// steps asked and refused (`Tactics::clear_step_for`).
 /// [fix-lip] The hops the motor kept off the route's drop take-offs (`Motor::hop_key`).
 #[cfg(test)]
-pub mod hop_off_drops {
+pub(crate) mod hop_off_drops {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static KEPT: AtomicU64 = AtomicU64::new(0);
     static CLIMBED: AtomicU64 = AtomicU64::new(0);
 
-    pub fn kept() {
+    pub(crate) fn kept() {
         KEPT.fetch_add(1, Ordering::Relaxed);
     }
 
     /// [fix-lip] A hop let through by a drop ahead: the route climbs a hop's rise before its take-off.
-    pub fn climbed() {
+    pub(crate) fn climbed() {
         CLIMBED.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The hops kept off so far.
-    pub fn count() -> u64 {
+    fn count() -> u64 {
         KEPT.load(Ordering::Relaxed)
     }
 
     /// [fix-lip] The hops let through over a rise before a drop so far.
-    pub fn climbed_count() -> u64 {
+    pub(crate) fn climbed_count() -> u64 {
         CLIMBED.load(Ordering::Relaxed)
     }
 }
 
 #[cfg(test)]
-pub mod counts {
+pub(crate) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
@@ -1069,61 +1069,61 @@ pub mod counts {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn up(presses: u32) {
+    pub(crate) fn up(presses: u32) {
         add(usize::from(presses > 1));
     }
 
-    pub fn gave_up() {
+    pub(crate) fn gave_up() {
         add(2);
     }
 
-    pub fn cut() {
+    pub(crate) fn cut() {
         add(3);
     }
 
-    pub fn side_step(clear: bool) {
+    pub(crate) fn side_step(clear: bool) {
         add(if clear { 4 } else { 5 });
     }
 
     /// The lip guard: a tick's keys changed to ones that stop on the floor, and one with none that does.
-    pub fn lip_guard(changed: bool) {
+    pub(crate) fn lip_guard(changed: bool) {
         add(if changed { 6 } else { 7 });
     }
 
     /// A walk tick whose look-ahead ended on a point the body does not walk to in a line.
-    pub fn unclear() {
+    pub(crate) fn unclear() {
         add(8);
     }
 
     /// Of those, ticks that steered at a clear route point back of the progress instead.
-    pub fn unclear_back() {
+    pub(crate) fn unclear_back() {
         add(9);
     }
 
     /// Of those, ticks with no clear route point at all: reported off the route.
-    pub fn unclear_off() {
+    pub(crate) fn unclear_off() {
         add(10);
     }
 
     /// An ahead cut by a point that is not clear at the line between the legs' ends and is at the floor's height:
     /// the false clear tests of a hump ([`Feel::floor_height_clear`] off).
-    pub fn cut_false() {
+    pub(crate) fn cut_false() {
         add(11);
     }
 
     /// Of the unclear look-aheads (rule on), those with a planned jump or drop within reach: steered at, not back.
-    pub fn unclear_link() {
+    pub(crate) fn unclear_link() {
         add(13);
     }
 
     /// Of the unclear look-aheads (rule on), those with a riser of the route within reach (none within reach planned): steered
     /// at, not back.
-    pub fn unclear_riser() {
+    pub(crate) fn unclear_riser() {
         add(14);
     }
 
     /// Of the unclear look-aheads (rule on), those clear at the floor's heights: steered at, not back.
-    pub fn unclear_floor() {
+    fn unclear_floor() {
         add(12);
     }
 
@@ -1134,11 +1134,11 @@ pub mod counts {
     /// (held, the plain stop was safe), 5 given up (entered `GaveUp`), 6 watched again after moving or changing keys, 7 ticks
     /// asked for a glide only while given up, 8 walks changed while given up because their own forecast falls (`fall_after_give_up`), 9 such falls let go because they come down
     /// on the route's way.
-    pub fn lip_gap(k: usize) {
+    pub(crate) fn lip_gap(k: usize) {
         LIP_GAPS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn lip_gaps() -> [u64; 10] {
+    pub(crate) fn lip_gaps() -> [u64; 10] {
         std::array::from_fn(|k| LIP_GAPS[k].load(Ordering::Relaxed))
     }
 
@@ -1146,11 +1146,11 @@ pub mod counts {
 
     /// The lip guard asked only because of an open side (`kin::Edge::ClientWalksOff`, `WalkGrid::near_open_side`): asked, and of
     /// those a swap or brake.
-    pub fn open_guard(changed: bool) {
+    fn open_guard(changed: bool) {
         OPEN_GUARD[usize::from(changed)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn open_guards() -> [u64; 2] {
+    pub(crate) fn open_guards() -> [u64; 2] {
         std::array::from_fn(|k| OPEN_GUARD[k].load(Ordering::Relaxed))
     }
 
@@ -1158,7 +1158,7 @@ pub mod counts {
     /// point (`spacing.lane`), the route walked aiming (the eight keys), the reflex's side step, the step apart from a teammate, a walk
     /// by keys with no route, a glide with no move key.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum GuardFrom {
+    pub(crate) enum GuardFrom {
         Route,
         RouteLane,
         RouteAimed,
@@ -1173,12 +1173,12 @@ pub mod counts {
 
     /// A swap or brake of the lip guard by what made the keys, on `floor` (`drive::GUARD_FLOOR`: 0 a lip's floors, 1 only an open
     /// side's with a deep fall's route cost, 2 only an open side's with none).
-    pub fn guard_from(from: GuardFrom, floor: usize) {
+    pub(crate) fn guard_from(from: GuardFrom, floor: usize) {
         GUARD_FROM[floor.min(2) * GUARD_FROMS + from as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     /// [`guard_from`]'s counts, by floor then by [`GuardFrom`].
-    pub fn guard_froms() -> [u64; GUARD_FROMS * 3] {
+    pub(crate) fn guard_froms() -> [u64; GUARD_FROMS * 3] {
         std::array::from_fn(|k| GUARD_FROM[k].load(Ordering::Relaxed))
     }
 
@@ -1187,19 +1187,19 @@ pub mod counts {
     /// A refused side step of the reflex's own, asked the other side too: whether that side is clear (the
     /// step could slide to it) or both are refused (the bot stands), standing to aim or weaving a walk,
     /// from a floor in a lip's band or not.
-    pub fn slide_asked(other_clear: bool, weave: bool, in_band: bool) {
+    pub(crate) fn slide_asked(other_clear: bool, weave: bool, in_band: bool) {
         SLIDES[usize::from(!other_clear) * 4 + usize::from(weave) * 2 + usize::from(in_band)]
             .fetch_add(1, Ordering::Relaxed);
     }
 
     /// The step was taken to the other side (`clear_step_slides_along`).
-    pub fn slid() {
+    pub(crate) fn slid() {
         SLIDES[8].fetch_add(1, Ordering::Relaxed);
     }
 
     /// (other side clear: still out of the band, still in it, weave out, weave in; both refused: the same
     /// four; slid).
-    pub fn slides() -> [u64; 9] {
+    pub(crate) fn slides() -> [u64; 9] {
         std::array::from_fn(|k| SLIDES[k].load(Ordering::Relaxed))
     }
 
@@ -1208,7 +1208,7 @@ pub mod counts {
     /// One tick of the walk keys: whether the plan goes on from a tick
     /// before, whether the key set changed, and how long the set before
     /// was held.
-    pub fn key(continued: bool, changed: bool, held: u32) {
+    pub(crate) fn key(continued: bool, changed: bool, held: u32) {
         KEYS[0].fetch_add(1, Ordering::Relaxed);
         if continued && changed {
             KEYS[1].fetch_add(1, Ordering::Relaxed);
@@ -1220,7 +1220,7 @@ pub mod counts {
     }
 
     /// (walk key ticks, set changes, holds ended, of them one tick long).
-    pub fn keys() -> [u64; 4] {
+    fn keys() -> [u64; 4] {
         std::array::from_fn(|k| KEYS[k].load(Ordering::Relaxed))
     }
 
@@ -1228,7 +1228,7 @@ pub mod counts {
     /// steps clear, side steps refused, lip guard changed, lip guard none, look-ahead ended unclear, of them steered back
     /// to a clear point, of them off the route, ahead cuts by a false clear at a hump, unclear look-aheads clear at the floor's
     /// heights, unclear look-aheads at a planned jump or drop, at a riser).
-    pub fn counts() -> [u64; 15] {
+    pub(crate) fn counts() -> [u64; 15] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

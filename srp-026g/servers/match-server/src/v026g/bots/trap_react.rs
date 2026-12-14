@@ -58,9 +58,9 @@ use super::{Bot, Place, TeamState};
 /// Rolls remembered at most.
 const SEEN_KEEP: usize = 8;
 /// A pass counts closer than this, metres.
-pub const PASS_M: f32 = 1.5;
+const PASS_M: f32 = 1.5;
 /// A pass is through the sensor closer than this, metres (0.25 m and a foot).
-pub const THROUGH_M: f32 = 0.35;
+const THROUGH_M: f32 = 0.35;
 /// The trap's hittable and visible centre above the floor point, metres.
 const CENTRE_UP: f32 = 0.12;
 /// A trap this far above or below the feet is not on the floor the bot is on.
@@ -69,19 +69,19 @@ const SAME_FLOOR_M: f32 = 1.5;
 const NOTICED_KEEP_MS: u32 = 600_000;
 /// A trap the world shows disarmed this soon after the bot's last shot is
 /// credited to the shot, ms (the worlds are up to 5 s apart).
-pub const SHOT_CREDIT_MS: u32 = 6_000;
+const SHOT_CREDIT_MS: u32 = 6_000;
 
 /// Which trap: the placing time and the place to a tenth of a metre (the
 /// world's record; a recycled trap is another).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrapKey {
+pub(super) struct TrapKey {
     placed_ms: u32,
     x: i32,
     z: i32,
 }
 
 impl TrapKey {
-    pub fn of(trap: &PlacedTrap) -> Self {
+    pub(super) fn of(trap: &PlacedTrap) -> Self {
         Self {
             placed_ms: trap.placed_ms,
             x: (trap.position[0] * 10.0).round() as i32,
@@ -92,7 +92,7 @@ impl TrapKey {
 
 /// What a roll for one trap came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verdict {
+pub(super) enum Verdict {
     /// Not seen: no new roll until the time given in [`Seen`].
     Missed,
     /// Seen at this match time.
@@ -101,15 +101,15 @@ pub enum Verdict {
 
 /// One trap a bot has rolled for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Seen {
-    pub key: TrapKey,
-    pub verdict: Verdict,
-    pub until: u32,
+struct Seen {
+    key: TrapKey,
+    verdict: Verdict,
+    until: u32,
 }
 
 /// What a bot had rolled for a trap it passed, as the counts split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Class {
+pub(super) enum Class {
     Noticed,
     Missed,
     Unrolled,
@@ -125,46 +125,46 @@ impl Class {
 
 /// The counts of the response (R1: rolls and passes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ReactCounts {
+pub(crate) struct ReactCounts {
     /// Rolls made, and their results.
-    pub rolls: u32,
-    pub noticed: u32,
-    pub missed: u32,
+    pub(super) rolls: u32,
+    pub(super) noticed: u32,
+    pub(super) missed: u32,
     /// Passes within [`PASS_M`] of an armed trap that is not the team's, by
     /// [`Class`], and those of them through the sensor.
-    pub passes: [u32; 3],
-    pub through: [u32; 3],
+    pub(super) passes: [u32; 3],
+    pub(super) through: [u32; 3],
     /// The shot: begun, single shots fired, traps the world then showed
     /// disarmed within [`SHOT_CREDIT_MS`] of the bot's last shot, given up
     /// (shots or time spent, a fight, the weapon empty), held for a mate
     /// already shooting, and a second bot starting on a trap another was
     /// already shooting.
-    pub shoot_started: u32,
-    pub shots_fired: u32,
-    pub disarmed_by_shot: u32,
-    pub gave_up: u32,
-    pub held_for_mate: u32,
-    pub double_shooters: u32,
+    pub(super) shoot_started: u32,
+    pub(super) shots_fired: u32,
+    pub(super) disarmed_by_shot: u32,
+    pub(super) gave_up: u32,
+    held_for_mate: u32,
+    double_shooters: u32,
     /// The step and the jump: passes of a noticed trap that ended beyond the
     /// sensor with the trap still armed, jumps pressed for a noticed trap,
     /// and noticed traps that went off with the bot's pass within the foot's
     /// reach of them (a proxy: the world shows no name of who stood on it).
-    pub trap_passed: u32,
-    pub trap_jumped: u32,
-    pub trap_caught_after_notice: u32,
+    pub(super) trap_passed: u32,
+    pub(super) trap_jumped: u32,
+    pub(super) trap_caught_after_notice: u32,
     /// The hand defuse: begun (a bot set out for a trap), traps the world
     /// then showed gone with the bot's USE held on them for 3 s or more (the
     /// players' own measure; a proxy: a mate's shot or another's foot may
     /// have done it), and given up (walk too long, a hit, an enemy, out of
     /// reach, the 5 s not enough).
-    pub defuse_started: u32,
-    pub disarmed_by_hand: u32,
-    pub defuse_gave_up: u32,
+    pub(super) defuse_started: u32,
+    disarmed_by_hand: u32,
+    pub(super) defuse_gave_up: u32,
 }
 
 impl ReactCounts {
     /// The bench line, `trap react: ...` (the prefix is fixed; zero counts are printed).
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         format!(
             "trap react: rolls {} noticed {} missed {} passes {}/{}/{} through {}/{}/{} shoot_started {} shots_fired {} \
              disarmed_by_shot {} gave_up {} held_for_mate {} double_shooters {} trap_passed {} trap_jumped {} \
@@ -193,7 +193,7 @@ impl ReactCounts {
         )
     }
 
-    pub fn add(&mut self, other: &ReactCounts) {
+    pub(super) fn add(&mut self, other: &ReactCounts) {
         self.rolls += other.rolls;
         self.noticed += other.noticed;
         self.missed += other.missed;
@@ -215,30 +215,30 @@ impl ReactCounts {
         }
     }
 
-    pub fn passes_all(&self) -> u32 {
+    pub(super) fn passes_all(&self) -> u32 {
         self.passes.iter().sum()
     }
 
-    pub fn through_all(&self) -> u32 {
+    pub(super) fn through_all(&self) -> u32 {
         self.through.iter().sum()
     }
 }
 
 /// What the bot is, for the roll.
 #[derive(Clone, Copy, Debug)]
-pub struct Look {
-    pub now: u32,
-    pub feet: Vec3,
-    pub eye: Vec3,
-    pub yaw: f32,
+pub(super) struct Look {
+    pub(super) now: u32,
+    pub(super) feet: Vec3,
+    pub(super) eye: Vec3,
+    pub(super) yaw: f32,
     /// An enemy seen, or a hit taken lately: the bot's eyes are not on the
     /// floor.
-    pub fighting: bool,
+    pub(super) fighting: bool,
 }
 
 /// The chance of noticing a trap `d` metres off: `p0` within `near_m`,
 /// falling linearly to 0 at `far_m`, divided by `fight_div` in a fight.
-pub fn chance(d: f32, fighting: bool, t: &ReactTuning) -> f32 {
+pub(super) fn chance(d: f32, fighting: bool, t: &ReactTuning) -> f32 {
     if d >= t.far_m {
         return 0.0;
     }
@@ -253,7 +253,7 @@ pub fn chance(d: f32, fighting: bool, t: &ReactTuning) -> f32 {
 
 /// The closest approach (horizontal metres) of the segment `a` to `b` to the
 /// point `at`.
-pub fn segment_closest(a: Vec3, b: Vec3, at: Vec3) -> f32 {
+pub(super) fn segment_closest(a: Vec3, b: Vec3, at: Vec3) -> f32 {
     let (dx, dz) = (b.x - a.x, b.z - a.z);
     let l2 = dx * dx + dz * dz;
     let f = if l2 < 1e-9 {
@@ -275,7 +275,7 @@ struct Passing {
 /// A bot's response to the traps of others: what it has rolled, the pass in
 /// the making and the counts. Idle (and free) with the switch off.
 #[derive(Clone, Debug, Default)]
-pub struct React {
+pub(super) struct React {
     seen: Vec<Seen>,
     passing: Option<Passing>,
     prev: Option<(u32, Vec3)>,
@@ -304,16 +304,16 @@ pub struct React {
 }
 
 impl React {
-    pub fn counts(&self) -> ReactCounts {
+    pub(super) fn counts(&self) -> ReactCounts {
         self.counts
     }
 
-    pub fn reaction(&self) -> Reaction {
+    fn reaction(&self) -> Reaction {
         self.reaction
     }
 
     /// What the bot has rolled for `key` and still stands.
-    pub fn verdict(&self, key: TrapKey, now: u32) -> Option<Verdict> {
+    pub(super) fn verdict(&self, key: TrapKey, now: u32) -> Option<Verdict> {
         self.seen
             .iter()
             .find(|s| s.key == key && now < s.until)
@@ -321,7 +321,7 @@ impl React {
     }
 
     /// Whether the bot has noticed `key` (and the trap still stands).
-    pub fn noticed(&self, key: TrapKey, now: u32) -> bool {
+    pub(super) fn noticed(&self, key: TrapKey, now: u32) -> bool {
         matches!(self.verdict(key, now), Some(Verdict::Noticed { .. }))
     }
 
@@ -337,7 +337,7 @@ impl React {
     /// verdict, the trap is out of range, behind the bot or hidden. `unit` is
     /// a uniform draw in `[0, 1)`; `sees` is the ray from the eye to the
     /// trap's centre (asked only when everything cheaper has passed).
-    pub fn roll(
+    pub(super) fn roll(
         &mut self,
         look: &Look,
         trap: &PlacedTrap,
@@ -387,7 +387,7 @@ impl React {
     /// The segment the bot walked since the last think against the armed
     /// traps: a pass is counted when the bot leaves a trap's 1.5 m, by what
     /// it had rolled for it.
-    pub fn walk(&mut self, now: u32, feet: Vec3, traps: &[(TrapKey, Vec3)]) {
+    pub(super) fn walk(&mut self, now: u32, feet: Vec3, traps: &[(TrapKey, Vec3)]) {
         let prev = self.prev.replace((now, feet));
         let Some((_, from)) = prev else {
             return;
@@ -431,29 +431,29 @@ impl React {
     }
 
     /// The noticed traps the bot keeps off or jumps.
-    pub fn private(&self) -> &[(TrapKey, Vec3)] {
+    pub(super) fn private(&self) -> &[(TrapKey, Vec3)] {
         &self.private
     }
 
     /// Their floors.
-    pub fn field(&self) -> &Arc<TrapField> {
+    pub(super) fn field(&self) -> &Arc<TrapField> {
         &self.field
     }
 
     /// [#2081] Tests: the bot has noticed standing traps at `at` and keeps off them (as `refresh_private` sets them).
     #[cfg(test)]
-    pub fn notice_standing(&mut self, at: &[Vec3], grid: &mapdata::WalkGrid) {
+    pub(super) fn notice_standing(&mut self, at: &[Vec3], grid: &mapdata::WalkGrid) {
         self.private = at.iter().map(|a| (TrapKey { placed_ms: 0, x: (a.x * 10.0).round() as i32, z: (a.z * 10.0).round() as i32 }, *a)).collect();
         self.field = Arc::new(TrapField::round_within(at.to_vec(), grid, super::traps::OWN_TRAP_CLEAR_M));
     }
 
     /// [#2081] The floors of the noticed traps shut for the bot's searches ([`Self::block`]).
-    pub fn blocked_field(&self) -> &Arc<TrapField> {
+    pub(super) fn blocked_field(&self) -> &Arc<TrapField> {
         &self.blocked_field
     }
 
     /// [#2081] Shuts the noticed traps at `discs` for the bot's searches, at the one clearance; how many were new.
-    pub fn block(&mut self, discs: &[Vec3], grid: &mapdata::WalkGrid) -> usize {
+    pub(super) fn block(&mut self, discs: &[Vec3], grid: &mapdata::WalkGrid) -> usize {
         let new: Vec<TrapKey> = self
             .private
             .iter()
@@ -473,7 +473,7 @@ impl React {
     }
 
     /// A new life: a pass in the making ends with it, the rolls are forgotten.
-    pub fn new_life(&mut self) {
+    pub(super) fn new_life(&mut self) {
         let Self {
             seen,
             passing,
@@ -507,7 +507,7 @@ impl React {
 
     /// Forget the rolls of traps the world no longer shows, and close a
     /// pass at a trap that is gone (fired by this bot or another, defused).
-    pub fn prune(&mut self, armed: &[(TrapKey, Vec3)]) {
+    pub(super) fn prune(&mut self, armed: &[(TrapKey, Vec3)]) {
         self.seen
             .retain(|s| armed.iter().any(|(key, _)| *key == s.key));
         if let Some(p) = self.passing
@@ -521,7 +521,7 @@ impl React {
 
 /// What a bot does about a trap it has noticed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Reaction {
+pub(super) enum Reaction {
     #[default]
     Idle,
     /// Turning to the trap, the legs still, the aim coming on.
@@ -549,7 +549,7 @@ pub enum Reaction {
 }
 
 impl Reaction {
-    pub fn target(&self) -> Option<(TrapKey, Vec3)> {
+    fn target(&self) -> Option<(TrapKey, Vec3)> {
         match *self {
             Reaction::Idle => None,
             Reaction::Aim { key, at, .. }
@@ -560,7 +560,7 @@ impl Reaction {
     }
 
     /// When the reaction began, if it is going.
-    pub fn since(&self) -> Option<u32> {
+    fn since(&self) -> Option<u32> {
         match *self {
             Reaction::Idle => None,
             Reaction::Aim { since, .. }
@@ -571,51 +571,51 @@ impl Reaction {
     }
 
     /// Whether it is a hand defuse (walking to it or at it).
-    pub fn by_hand(&self) -> bool {
+    fn by_hand(&self) -> bool {
         matches!(self, Reaction::Walk { .. } | Reaction::Defuse { .. })
     }
 }
 
 /// What a tick of the body tells the reaction.
 #[derive(Clone, Copy, Debug)]
-pub struct Tick {
-    pub now: u32,
+pub(super) struct Tick {
+    pub(super) now: u32,
     /// The angle between the view and the trap's centre, radians.
-    pub err_rad: f32,
+    pub(super) err_rad: f32,
     /// Nothing calls the bot away: no target, no shot, no use.
-    pub calm: bool,
+    pub(super) calm: bool,
     /// The weapon in hand has a round in it and is not being reloaded.
-    pub ready: bool,
+    pub(super) ready: bool,
     /// A mate is seen shooting at the trap ([`mate_firing`]), or standing
     /// beside it ([`mate_beside`]).
-    pub mate_firing: bool,
+    pub(super) mate_firing: bool,
     /// How far the bot is from its stand, metres (a walk).
-    pub to_spot_m: f32,
+    pub(super) to_spot_m: f32,
     /// The eye's distance to the trap's centre, metres (the use ray's reach).
-    pub eye_m: f32,
+    pub(super) eye_m: f32,
 }
 
 /// What the reaction asks of the body this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Out {
+pub(super) struct Out {
     /// Look at this point (the trap's centre), hold aim, keep the legs still.
-    pub look: Option<Vec3>,
+    pub(super) look: Option<Vec3>,
     /// The fire key is down this tick.
-    pub fire: bool,
+    pub(super) fire: bool,
     /// How the reaction ended this tick, if it did.
-    pub ended: Option<End>,
+    pub(super) ended: Option<End>,
     /// A shot was fired this tick.
-    pub shot: bool,
+    pub(super) shot: bool,
     /// Walk to this stand (a hand defuse's approach).
-    pub go: Option<Vec3>,
+    pub(super) go: Option<Vec3>,
     /// Crouch, and press USE this tick (a hand defuse at the stand).
-    pub crouch: bool,
-    pub use_key: bool,
+    pub(super) crouch: bool,
+    pub(super) use_key: bool,
 }
 
 /// How a reaction ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum End {
+pub(super) enum End {
     /// The trap is no longer shown armed (disarmed by anyone, or fired).
     Gone { shots: u8, last: u32 },
     /// Given up: too many shots or too long, a fight, the weapon empty.
@@ -647,7 +647,7 @@ const BESIDE_M: f32 = 1.4;
 const BESIDE_SPEED: f32 = 0.6;
 
 /// The reaction's one transition: total over the ticks.
-pub fn step(state: Reaction, tick: Tick, armed: bool, t: &ReactTuning) -> (Reaction, Out) {
+pub(super) fn step(state: Reaction, tick: Tick, armed: bool, t: &ReactTuning) -> (Reaction, Out) {
     let idle = |ended| {
         (
             Reaction::Idle,
@@ -847,7 +847,7 @@ pub fn step(state: Reaction, tick: Tick, armed: bool, t: &ReactTuning) -> (React
 /// a mate within `claim_ms`, the mate within `claim_m` of the bot or of the
 /// trap, and its view within `claim_yaw_deg` of the trap's bearing. Only
 /// what a player sees and hears.
-pub fn mate_firing(
+pub(super) fn mate_firing(
     sounds: &[Sound],
     mates: &[&PlaceView],
     me: Place,
@@ -872,7 +872,7 @@ pub fn mate_firing(
 /// Whether a mate stands beside the trap looking at it: a hand defuse in
 /// hand, as a player sees it. Within [`BESIDE_M`] of the trap, slower than
 /// [`BESIDE_SPEED`], the view within `claim_yaw_deg` of the trap.
-pub fn mate_beside(mates: &[&PlaceView], trap: Vec3, t: &ReactTuning) -> bool {
+pub(super) fn mate_beside(mates: &[&PlaceView], trap: Vec3, t: &ReactTuning) -> bool {
     mates.iter().any(|mate| {
         mate.feet.distance_xz(trap) <= BESIDE_M
             && mate.speed() <= BESIDE_SPEED
@@ -881,7 +881,7 @@ pub fn mate_beside(mates: &[&PlaceView], trap: Vec3, t: &ReactTuning) -> bool {
 }
 
 /// The angle between the view (`yaw`, `pitch`) and the point seen from `eye`.
-pub fn view_error(eye: Vec3, yaw: f32, pitch: f32, point: Vec3) -> f32 {
+pub(super) fn view_error(eye: Vec3, yaw: f32, pitch: f32, point: Vec3) -> f32 {
     let (dx, dz) = (point.x - eye.x, point.z - eye.z);
     let want_yaw = super::kin::yaw_of([dx, dz]);
     let want_pitch = (point.y - eye.y).atan2(dx.hypot(dz));
@@ -893,7 +893,7 @@ pub fn view_error(eye: Vec3, yaw: f32, pitch: f32, point: Vec3) -> f32 {
 }
 
 /// The armed traps of a world (those not fired or disarmed).
-pub fn armed_of(found: &[PlacedTrap]) -> Vec<PlacedTrap> {
+pub(super) fn armed_of(found: &[PlacedTrap]) -> Vec<PlacedTrap> {
     found
         .iter()
         .filter(|trap| trap.state == TrapState::Armed)
@@ -1264,14 +1264,14 @@ fn weapon_ready(bot: &Bot, now: u32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct ReactDrive {
     /// Look at this point.
-    pub look: Point,
+    pub(super) look: Point,
     /// The keys to hold this tick (aim, and fire on the tick of a shot; USE
     /// at a defuse).
-    pub keys: u32,
+    pub(super) keys: u32,
     /// Walk to this stand instead of standing still.
-    pub go: Point,
+    pub(super) go: Point,
     /// Crouch.
-    pub crouch: bool,
+    pub(super) crouch: bool,
 }
 
 type Point = Option<Vec3>;

@@ -354,7 +354,7 @@ pub(super) struct ReflexGrenade {
 
 /// The heal habit. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
-pub struct ReflexHeal {
+pub(crate) struct ReflexHeal {
     /// The heal habit ([`super::super::plays::heal::wish`]): what `drive` asked for
     /// this tick, taken by [`Reflex::tick`], which presses the key.
     pub(super) heal_wish: Option<HealWish>,
@@ -366,11 +366,11 @@ pub struct ReflexHeal {
     /// Why the last heal press's walk was or was not made.
     pub(super) heal_note: Option<HealNote>,
     /// The bench's counts: heal presses made, cover walks begun.
-    pub heal_presses: u32,
-    pub heal_walks: u32,
+    pub(super) heal_presses: u32,
+    pub(crate) heal_walks: u32,
     /// [A217] The bench's counts: holds begun, and presses made at the end of a hold.
-    pub heal_holds: u32,
-    pub heal_held_presses: u32,
+    pub(crate) heal_holds: u32,
+    pub(crate) heal_held_presses: u32,
 }
 
 /// What it carries and the gun ledger: its rounds, the reload or switch under way, the worlds laid against it. Part of [`Reflex`].
@@ -460,13 +460,13 @@ pub(super) struct ReflexMirror {
 
 /// [measure] The fire gates and their notes. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
-pub struct ReflexGating {
+pub(crate) struct ReflexGating {
     /// [measure] This tick's fire gates ([`Reflex::gates`]).
     pub(super) gates: Gates,
     /// [measure] The bench's gate tally: every gate is tested each tick,
     /// `clear_shot`'s rays too, though an earlier one failed (no decision
     /// changes; only the rays cost).
-    pub gate_tally: bool,
+    pub(crate) gate_tally: bool,
     /// [measure] The source of the jump held ([`Reflex::jumped`]), a [`gate`] bit.
     pub(super) jump_by: u32,
     /// [measure] What keeps the weapon busy, a [`gate`] bit.
@@ -480,11 +480,11 @@ pub struct ReflexGating {
 
 /// Its notes for the traces. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
-pub struct ReflexNote {
+pub(crate) struct ReflexNote {
     pub(super) debug_notes: Vec<String>,
     /// [friends] The match traces: a shot fired or held near a teammate is
     /// noted ([`Reflex::take_friend_note`]) ...
-    pub tracing: bool,
+    pub(crate) tracing: bool,
     /// ... at most every [`FRIEND_NOTE_MS`], the last at this.
     pub(super) friend_noted: u32,
     pub(super) friend_note: Option<serde_json::Value>,

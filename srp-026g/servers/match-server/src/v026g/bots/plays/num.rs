@@ -5,7 +5,7 @@ use super::PlayKind;
 
 /// One number of a play: whose it is, its name in the tuning's JSON, and the value it has where the tuning names none.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Num {
+pub(crate) struct Num {
     kind: PlayKind,
     name: &'static str,
     default: f32,
@@ -17,21 +17,21 @@ impl Num {
         Self { kind, name, default }
     }
 
-    pub const fn kind(self) -> PlayKind {
+    pub(crate) const fn kind(self) -> PlayKind {
         self.kind
     }
 
-    pub const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         self.name
     }
 
-    pub const fn default_value(self) -> f32 {
+    pub(crate) const fn default_value(self) -> f32 {
         self.default
     }
 }
 
 /// The number of `kind` by its name in the tuning's JSON, for a name that comes at run time (a tuning file, a bench setting).
-pub fn named(kind: PlayKind, name: &str) -> Option<Num> {
+pub(crate) fn named(kind: PlayKind, name: &str) -> Option<Num> {
     super::numbers(kind).iter().copied().find(|number| number.name == name)
 }
 

@@ -11,37 +11,37 @@ use super::super::smoke::{Cloud, CloudKey, Flown, MatchMs, SmokeCounts};
 
 impl Tracker {
     /// The fragmentation grenades in the match now.
-    pub fn live_grenades(&self) -> &[LiveGrenade] {
+    pub(crate) fn live_grenades(&self) -> &[LiveGrenade] {
         &self.grenades
     }
 
     /// What the throw keys came to so far.
-    pub fn throw_counts(&self) -> ThrowCounts {
+    pub(crate) fn throw_counts(&self) -> ThrowCounts {
         self.throws
     }
 
     /// Notes the listing decisions from now on, or stops.
-    pub fn note_listings(&mut self, on: bool) {
+    pub(crate) fn note_listings(&mut self, on: bool) {
         self.listing_notes = on;
     }
 
     /// The fragmentation grenades `place` holds now in its kit in use, where its pockets are known ([`Throws::frags_left`]).
-    pub fn frags_left(&self, place: Place) -> Option<u16> {
+    pub(crate) fn frags_left(&self, place: Place) -> Option<u16> {
         self.places.get(place)?.throws.frags_left()
     }
 
     /// [smoke] The quick-use key that throws a smoke from `place`'s kit in use now ([`Throws::smoke_key`]).
-    pub fn smoke_key(&self, place: Place) -> Option<u32> {
+    pub(crate) fn smoke_key(&self, place: Place) -> Option<u32> {
         self.places.get(place)?.throws.smoke_key()
     }
 
     /// The smoke clouds in the match now, those still in the air included ([`super::smoke`]).
-    pub fn clouds(&self) -> &[Cloud] {
+    pub(crate) fn clouds(&self) -> &[Cloud] {
         &self.clouds
     }
 
     /// What the smoke throw keys came to so far, by the thrower's team.
-    pub fn smoke_counts(&self) -> SmokeCounts {
+    pub(crate) fn smoke_counts(&self) -> SmokeCounts {
         self.smoke_counts
     }
 
@@ -66,7 +66,7 @@ impl Tracker {
     ///
     /// [`Placed::Seen`]: super::smoke::Placed::Seen
     /// [`Placed::LastSeen`]: super::smoke::Placed::LastSeen
-    pub fn grenade_bodies(&mut self, bodies: &[GrenadeBody], world: Option<&World>, time: u32) {
+    pub(crate) fn grenade_bodies(&mut self, bodies: &[GrenadeBody], world: Option<&World>, time: u32) {
         use super::super::smoke::Placed;
         self.bodies_read = true;
         let shown: Vec<CloudKey> = self
@@ -320,20 +320,20 @@ impl Tracker {
 
     /// A cloud put in the match as if thrown (tests: a bench or a probe with no human thrower).
     #[cfg(test)]
-    pub fn add_cloud(&mut self, cloud: Cloud) {
+    pub(crate) fn add_cloud(&mut self, cloud: Cloud) {
         self.clouds.push(cloud);
     }
 
     /// A frag listed as thrown (tests: a replay of a match's listings).
     #[cfg(test)]
-    pub fn add_listed_frag(&mut self, grenade: LiveGrenade) {
+    pub(crate) fn add_listed_frag(&mut self, grenade: LiveGrenade) {
         self.grenades.push(grenade);
     }
 
     /// A cloud put in the match as thrown at `launched` from the release point `from` (tests: its launch record,
     /// [`Flown`]).
     #[cfg(test)]
-    pub fn add_thrown_cloud(&mut self, cloud: Cloud, launched: u32, from: Vec3) {
+    pub(crate) fn add_thrown_cloud(&mut self, cloud: Cloud, launched: u32, from: Vec3) {
         let flown = self.flown_of(&cloud, MatchMs(launched), from);
         self.flown.push(flown);
         self.clouds.push(cloud);
@@ -341,7 +341,7 @@ impl Tracker {
 
     /// The clouds, to change one (tests).
     #[cfg(test)]
-    pub fn clouds_mut_for_test(&mut self) -> &mut [Cloud] {
+    pub(crate) fn clouds_mut_for_test(&mut self) -> &mut [Cloud] {
         &mut self.clouds
     }
 
@@ -349,7 +349,7 @@ impl Tracker {
     /// release seen) get their landing: the arc model from the thrower's body as reckoned now, from his release point,
     /// over the map's bullet mesh (`arc::Flight::landing`); entries past their blast go. With no map, or the key still
     /// held, a grenade stays pressed.
-    pub fn launch_grenades(&mut self, clock: u32, world: Option<&World>) {
+    pub(crate) fn launch_grenades(&mut self, clock: u32, world: Option<&World>) {
         let grenades = std::mem::take(&mut self.grenades);
         let mut kept = Vec::with_capacity(grenades.len());
         self.spent_frags

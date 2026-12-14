@@ -25,18 +25,18 @@ use std::path::Path;
 use mapdata::Vec3;
 use serde::Deserialize;
 
-pub use super::foliage::Source;
+pub(crate) use super::foliage::Source;
 
 /// The file's name in the mapdata folder (`SRP_MAPDATA_DIR`), read when
 /// `SRP_BOT_GRASS` is unset.
 pub const DEFAULT_FILE: &str = "bot-grass.json";
 
 /// How far from the eye, metres, the client still draws grass.
-pub const DRAW_M: f32 = 100.0;
+const DRAW_M: f32 = 100.0;
 
 /// A chest over the feet of a body that stands is [`super::foliage::CHEST_M`];
 /// of a crouched one, metres (the aim point's chest, `aimpoint::Part`).
-pub const CROUCHED_CHEST_M: f32 = 0.72;
+pub(super) const CROUCHED_CHEST_M: f32 = 0.72;
 
 /// How much of a cell's square the clumps in it cover, each: a clump is
 /// 0.4-0.9 m wide, so about a third of the square metre. A GUESS: nothing
@@ -77,13 +77,13 @@ struct Patch {
 
 /// One level's grass cells ([module](self)).
 #[derive(Clone, Debug, Default)]
-pub struct Grass {
+pub(crate) struct Grass {
     cells: HashMap<(i32, i32), Patch>,
 }
 
 impl Grass {
     /// No grass.
-    pub fn none() -> Self {
+    fn none() -> Self {
         Self::default()
     }
 
@@ -95,7 +95,7 @@ impl Grass {
 
     /// `project`'s grass in `text` (the file); a level the file does not
     /// list has none.
-    pub fn parse(text: &str, project: &str) -> Result<Self, String> {
+    fn parse(text: &str, project: &str) -> Result<Self, String> {
         let mut file: File = serde_json::from_str(text).map_err(|error| error.to_string())?;
         if file.version != 1 {
             return Err(format!("version {} (this reads 1)", file.version));
@@ -108,7 +108,7 @@ impl Grass {
     }
 
     /// `project`'s grass in the file at `path`.
-    pub fn load(path: &Path, project: &str) -> Result<Self, String> {
+    pub(crate) fn load(path: &Path, project: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))
@@ -130,11 +130,11 @@ impl Grass {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
 
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.cells.len()
     }
 
@@ -142,7 +142,7 @@ impl Grass {
     /// [`DRAW_M`] of `from`: each sample (every [`STEP_M`]) between its cell's
     /// ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
     /// the cell's cover.
-    pub fn metres(&self, from: Vec3, to: Vec3) -> f32 {
+    pub(super) fn metres(&self, from: Vec3, to: Vec3) -> f32 {
         if self.cells.is_empty() {
             return 0.0;
         }
@@ -171,7 +171,7 @@ impl Grass {
 /// The bench's count of the sights that began ([`crate::v026g::bots::think::remember`]) and
 /// the metres of grass on their lines.
 #[cfg(test)]
-pub mod through {
+pub(super) mod through {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// Sights begun with the setting on, those through half a metre of
@@ -179,14 +179,14 @@ pub mod through {
     /// delay the grass added to them, ms.
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
-    pub fn count(metres: f32, added_ms: u32) {
+    pub(crate) fn count(metres: f32, added_ms: u32) {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
         COUNTS[1].fetch_add(u64::from(metres >= 0.5), Ordering::Relaxed);
         COUNTS[2].fetch_add((metres * 1000.0) as u64, Ordering::Relaxed);
         COUNTS[3].fetch_add(u64::from(added_ms), Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

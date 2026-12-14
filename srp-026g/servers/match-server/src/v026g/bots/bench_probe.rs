@@ -16,78 +16,78 @@ use super::view::PlaceView;
 use super::{crossing, life_start, path, threat};
 
 /// What moved a bot into a zone or kept it there, a mask ([`Probe::why`], the bench's zone stretches).
-pub(crate) mod why {
+pub(super) mod why {
     /// Its route: a plain one, a zone's way out (`Tactics::escape`), a
     /// crossing, a ring's walk out (`crossing.rs`); none.
-    pub const PLAIN: u16 = 1;
-    pub const ESCAPE: u16 = 2;
-    pub const CROSS: u16 = 4;
-    pub const RING: u16 = 8;
-    pub const NONE: u16 = 16;
+    pub(crate) const PLAIN: u16 = 1;
+    pub(crate) const ESCAPE: u16 = 2;
+    pub(crate) const CROSS: u16 = 4;
+    pub(crate) const RING: u16 = 8;
+    pub(crate) const NONE: u16 = 16;
     /// A crossing walked on with its goal moved.
-    pub const WALK_ON: u16 = 32;
+    pub(crate) const WALK_ON: u16 = 32;
     /// The reflex's legs (a fight).
-    pub const LEGS: u16 = 64;
+    pub(crate) const LEGS: u16 = 64;
     /// No goal, out of a zone (`zone_way_out`).
-    pub const ZONE_OUT: u16 = 128;
+    pub(crate) const ZONE_OUT: u16 = 128;
     /// The play's own leave to be in zones (`Intent::zone_ok`).
-    pub const ZONE_OK: u16 = 256;
+    pub(crate) const ZONE_OK: u16 = 256;
     /// Keys in a line, no route (`Intent::straight`).
-    pub const STRAIGHT: u16 = 512;
+    pub(crate) const STRAIGHT: u16 = 512;
     /// A pocket's way out (`escape.rs`).
-    pub const POCKET: u16 = 1024;
+    pub(crate) const POCKET: u16 = 1024;
 }
 
 /// What the bench and the tests read of a bot beside its state. Each is of the last motor tick, or a count over ticks: a new
 /// life resets none.
-pub(crate) struct Probe {
+pub(super) struct Probe {
     /// The bench's stood line (`real_bot_cost`): whether the reflex had the
     /// legs at its last motor tick (a fight, not a route missing), and the
     /// poll clock of that tick (a play taken after it has had no motor
     /// tick yet to plan its route).
-    pub(crate) legs: bool,
-    pub(crate) driven: u32,
+    pub(super) legs: bool,
+    pub(super) driven: u32,
     /// The goal the last motor tick walked to, after every override of the play's (the reflex's legs, the grenade
     /// avoid, the rest point); `None` when the tick walked to none (the stood count reads this, not the play's goal).
-    pub(crate) go: Option<Go>,
+    pub(super) go: Option<Go>,
     /// The spot suite's goal (`tests/spot_suite.rs`), for all the test: the bot plays nothing and walks there.
-    pub(crate) pin: Option<Vec3>,
+    pub(super) pin: Option<Vec3>,
     /// The side step of the last motor tick: 0 none, 1 standing and taken, 2 woven into a walk and taken, 3 refused.
-    pub(crate) stepped: u8,
+    pub(super) stepped: u8,
     /// The step apart from a teammate of the last drive tick (`spacing.apart`): 0 no teammate inside, 1 taken, 2 refused (no clear
     /// ground that side), 3 held off (the reflex strafes or fires, a use is held, a side key is down), 5 refused with the other side
     /// clear (the bot is against a wall on the side away from him, not in a corridor).
-    pub(crate) apart: u8,
+    pub(super) apart: u8,
     /// What gave the last drive tick its side keys before the lip guard (A269c): 0 the walk, 1 the reflex's side step (its own
     /// side or slid), 2 the step apart from a teammate.
-    pub(crate) keys_from: u8,
+    pub(super) keys_from: u8,
     /// What the lane did to the steering point in the last walk tick.
-    pub(crate) lane: LaneUse,
+    pub(super) lane: LaneUse,
     /// What the queue (`spacing.queue`, A212) did on the last drive tick.
-    pub(crate) queue: QueueUse,
+    pub(super) queue: QueueUse,
     /// The lip guard of the last motor tick: 0 not near a lip, 1 keys safe, 2 changed, 3 none safe (braked), 5 left alone (a jump, a
     /// planned drop).
-    pub(crate) guard: u8,
+    pub(super) guard: u8,
     /// Why that verdict said the keys fall (`drive::GUARD_WHY`): 0 not, 1 the walk, 2 only a side's, plus 2 seen only about the feet.
-    pub(crate) guard_why: u8,
+    pub(super) guard_why: u8,
     /// The lines `SRP_GUARD_DEBUG` had of this bot.
     pub(super) guard_dbg: u8,
     /// The velocity and feet the last guard check was made from.
-    pub(crate) guard_at: ([f32; 2], Vec3),
+    pub(super) guard_at: ([f32; 2], Vec3),
     /// How the route was walked at the last motor tick: 0 not, 1 facing the way, 2 aiming (the eight keys).
-    pub(crate) walk: u8,
+    pub(super) walk: u8,
     /// The keys the motor gave at the last drive tick, before the side step, the step apart and the lip guard (A198).
-    pub(crate) motor_keys: u32,
+    pub(super) motor_keys: u32,
     /// The feet the bot reckoned for a tick (known_at ms), the last ten (the falls probe's reckoning error).
-    pub(crate) est: VecDeque<(u32, Vec3)>,
+    pub(super) est: VecDeque<(u32, Vec3)>,
     /// The reflex's mirror of the kick at each of its last ticks (`time`, `Reflex::seen`): what the stand-in's own kick is read against.
-    pub(crate) mirror: VecDeque<(u32, (f32, u8))>,
+    pub(super) mirror: VecDeque<(u32, (f32, u8))>,
     /// The time of its last route search, for the bench's counts of asks (`search::asks`).
-    pub(crate) asked: asks::Asked,
+    pub(super) asked: asks::Asked,
     /// Whether the last drive tick had it shut in its pocket (`search::asks::Ask::Episodes`).
-    pub(crate) shut_in: bool,
+    pub(super) shut_in: bool,
     /// Why the drive last asked for a new route while it had a goal (the smoke topic's throw classes).
-    pub(crate) replan: &'static str,
+    pub(super) replan: &'static str,
     /// The way ahead as the drive last measured it against the team's cover: exposed, and left (m).
     way_ahead: Option<(f32, f32)>,
     /// The polls in a row it wanted a search and got none (`search::queue`).
@@ -101,7 +101,7 @@ pub(crate) struct Probe {
     /// The bench's zone stretches: this tick's motives ([`why`]), what its
     /// route is, and whether the search that went on over polls ended in a
     /// ring's walk out.
-    pub(crate) why: u16,
+    pub(super) why: u16,
     route: u16,
     found_ring: bool,
 }

@@ -83,7 +83,7 @@ const STAY_FLYING_MAX_S: f32 = 2.0;
 const STAY_SETTLING_MAX_S: f32 = 1.0;
 /// The feet within this under the landing's floor (and at most half the
 /// jump's rise), within [`UP_NEAR_M`] of it across: up the ledge, metres.
-pub const UP_M: f32 = 0.35;
+pub(crate) const UP_M: f32 = 0.35;
 const UP_NEAR_M: f32 = 1.5;
 // [body physics S4] The one verdict ([`is_up`]): the motor's numbers are the shared model's.
 const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M == client_body::verdict::UP_UNDER_M);
@@ -203,7 +203,7 @@ impl Motor {
     }
 
     /// [item 10] The log line of the last held sprint's walk that ended, once (for the driver's nav log).
-    pub fn take_held_line(&mut self) -> Option<String> {
+    pub(crate) fn take_held_line(&mut self) -> Option<String> {
         self.landing.held_line.take()
     }
 }
@@ -214,7 +214,7 @@ impl Motor {
 /// F5: a body up the jump cannot have gone farther by this world). [`is_up`] judged by a projection: past half the link and
 /// within 1.5 m of the landing, so a body on a rim top wider than its landing floor was "short" (owner-5 R3: 20 of 35 presses
 /// said "short" with the body up). Our judge: no client claim.
-pub fn on_top(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3, landing: Vec3, since_s: f32) -> bool {
+pub(crate) fn on_top(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3, landing: Vec3, since_s: f32) -> bool {
     let low = landing.y - UP_M.min((0.5 * (landing.y - take_off.y)).max(0.1));
     let reach = UP_NEAR_M.max(super::super::stamina::SPRINT_MPS * since_s);
     if feet.y < low || feet.distance_xz(landing) > reach {
@@ -242,7 +242,7 @@ const DOWN_LAND_Y_M: f32 = 0.60;
 /// within [`UP_NEAR_M`] of the landing point, and a world comes every 2 s: a body that landed and walked on before the next world was
 /// "not down" (the spot suite's S408 at 887697d4a: on the landing at 8.10-8.15 s, the world at 9.0 s 1.8 m on at the same level).
 /// Read only by the jump's log line; decides nothing.
-pub fn on_landing_floor(grid: &mapdata::WalkGrid, feet: Vec3, landing: Vec3, since_s: f32) -> bool {
+pub(crate) fn on_landing_floor(grid: &mapdata::WalkGrid, feet: Vec3, landing: Vec3, since_s: f32) -> bool {
     let level = |y: f32| (y - landing.y).abs() <= DOWN_LAND_Y_M;
     let reach = UP_NEAR_M.max(super::super::stamina::SPRINT_MPS * since_s);
     if !level(feet.y) || feet.distance_xz(landing) > reach {
@@ -280,13 +280,13 @@ fn walk_joined(grid: &mapdata::WalkGrid, from: mapdata::NodeId, to: mapdata::Nod
 /// way. Unlike [`is_up`] it has an upper bound, so feet still on the take-off of a jump down (a gap link to a lower floor) are
 /// not on its landing (A293: 38 of 45 downward route jumps the log called `up` never left the top). Read only by the jump's log
 /// line ([`super::nav_log`]); decides nothing.
-pub fn on_landing(feet: Vec3, landing: Vec3) -> bool {
+pub(crate) fn on_landing(feet: Vec3, landing: Vec3) -> bool {
     feet.distance_xz(landing) <= UP_NEAR_M && (feet.y - landing.y).abs() <= DOWN_LAND_Y_M
 }
 
 /// What a watched landing started from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LandingFrom {
+pub(crate) enum LandingFrom {
     /// The press of a route jump.
     Jump,
     /// The take-off of a planned drop ([`Route::left_drop_edge`]).

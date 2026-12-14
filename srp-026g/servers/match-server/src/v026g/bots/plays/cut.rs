@@ -94,15 +94,15 @@ super::num::numbers! { Cut {
 }}
 
 /// Its weight in each mode.
-pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
-pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
 };
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -120,7 +120,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Cut,
     family: Family::Hold,
     seeks_fight: true,
@@ -220,7 +220,7 @@ const ON_LEVEL_M: f32 = 1.5;
 /// The enemy's best ways' cuts, best first: (route index, cut point, the
 /// point before it they come from, weight in (0, 1]); one a place
 /// (`merge_m`), `most_cuts` at most.
-pub fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
+fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
     cuts_cached(cx).as_ref().clone()
 }
 
@@ -304,7 +304,7 @@ fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
     })
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
@@ -346,7 +346,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     NoSpot,
     Going {
         spot: Vec3,
@@ -443,7 +443,7 @@ fn pick(cx: &Ctx, at: Vec3, from: Vec3, rng: &mut Rng) -> Option<Vec3> {
     (n > 0).then(|| fine[rng.below(n)])
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let Some(at) = cx.point_of(target) else {
         return State::NoSpot;
     };
@@ -457,7 +457,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let Some(at) = cx.point_of(target) else {
         return Step::Failed("no cut point");

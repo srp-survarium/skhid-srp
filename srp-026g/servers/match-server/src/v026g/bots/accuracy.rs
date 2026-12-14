@@ -46,11 +46,11 @@ const KEPT_PRESSES: usize = 4_096;
 
 /// A bot's rounds by its presses' targets, each tick's with its time, until a world takes them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RoundsAt(VecDeque<(u32, Place, u32)>);
+pub(super) struct RoundsAt(VecDeque<(u32, Place, u32)>);
 
 impl RoundsAt {
     /// `rounds` fired at `time` at `target` (times rise).
-    pub fn add(&mut self, time: u32, target: Place, rounds: u32) {
+    pub(super) fn add(&mut self, time: u32, target: Place, rounds: u32) {
         match self.0.back_mut() {
             Some(last) if last.0 == time && last.1 == target => last.2 = last.2.saturating_add(rounds),
             _ => {
@@ -63,7 +63,7 @@ impl RoundsAt {
     }
 
     /// The rounds fired at `until` and before, by target; the later ones stay.
-    pub fn take_until(&mut self, until: u32) -> Vec<(Place, u32)> {
+    pub(super) fn take_until(&mut self, until: u32) -> Vec<(Place, u32)> {
         let n = self.0.partition_point(|&(time, ..)| time <= until);
         self.0.drain(..n).map(|(_, target, rounds)| (target, rounds)).collect()
     }
@@ -71,14 +71,14 @@ impl RoundsAt {
 
 /// A place's counts in one trusted world (its statistics, over its kits).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PlaceCounts {
+pub(crate) struct PlaceCounts {
     /// Bullets fired (event 22) and bullets that hit an enemy (event 23).
-    pub fired: u32,
-    pub hits: u32,
+    pub(super) fired: u32,
+    pub(super) hits: u32,
     /// Patch 165's counts: (dict id, shots, hits); empty from a game that keeps none.
-    pub weapons: Vec<(u16, u32, u32)>,
+    weapons: Vec<(u16, u32, u32)>,
     /// The damage it took from each inflictor place.
-    pub received_from: [f32; MAX_PLAYERS],
+    pub(super) received_from: [f32; MAX_PLAYERS],
 }
 
 impl Default for PlaceCounts {
@@ -89,7 +89,7 @@ impl Default for PlaceCounts {
 
 impl PlaceCounts {
     /// A place's statistics and its per-weapon counts (`None`: the world has no block).
-    pub fn of(player: &PlayerStatistics, weapons: Option<&[WeaponCounts]>) -> Self {
+    pub(crate) fn of(player: &PlayerStatistics, weapons: Option<&[WeaponCounts]>) -> Self {
         let sum = |kits: &[u16]| kits.iter().map(|&n| u32::from(n)).sum::<u32>();
         let mut received_from = [0.0; MAX_PLAYERS];
         for kit in &player.received_damage {
@@ -110,7 +110,7 @@ impl PlaceCounts {
 
 /// A place's entry at a world, as the counts need it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Occupant {
+pub(super) enum Occupant {
     Bot(BotNow),
     /// A human's, or nobody's (an empty place fires nothing and takes no damage).
     Other,
@@ -119,18 +119,18 @@ pub enum Occupant {
 /// A bot at a world: its team, its life's skill, the class of the weapon in its hands, and its rounds pressed at humans
 /// and at bots up to the world's time and since the world before.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BotNow {
-    pub team: u8,
-    pub skill: f32,
-    pub held: WeaponClass,
-    pub aimed: Aimed,
+pub(super) struct BotNow {
+    pub(super) team: u8,
+    pub(super) skill: f32,
+    pub(super) held: WeaponClass,
+    pub(super) aimed: Aimed,
 }
 
 /// Rounds pressed at humans and at bots.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Aimed {
-    pub humans: u32,
-    pub bots: u32,
+pub(super) struct Aimed {
+    pub(super) humans: u32,
+    pub(super) bots: u32,
 }
 
 impl Aimed {
@@ -146,13 +146,13 @@ impl Aimed {
 
 /// One row's counts: bullets fired and of them aimed at humans and at bots; hits, and of them on humans and on bots.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Row {
-    pub fired: u64,
-    pub at_humans: u64,
-    pub at_bots: u64,
-    pub hits: u64,
-    pub on_humans: u64,
-    pub on_bots: u64,
+struct Row {
+    fired: u64,
+    at_humans: u64,
+    at_bots: u64,
+    hits: u64,
+    on_humans: u64,
+    on_bots: u64,
 }
 
 impl Row {
@@ -175,9 +175,9 @@ impl Row {
 
 /// Bullets and hits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tally {
-    pub fired: u64,
-    pub hits: u64,
+struct Tally {
+    fired: u64,
+    hits: u64,
 }
 
 /// `n` split by the weights `a` and `b`: `None` when both are none.
@@ -218,7 +218,7 @@ type ByClass = (Vec<(Option<WeaponClass>, u32, u32)>, (u32, u32));
 
 /// The match's counts.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Accuracy {
+pub(super) struct Accuracy {
     /// Each place's counts at the last world.
     last: Vec<Option<PlaceCounts>>,
     /// By bot place, its rounds pressed at humans and at bots so far (since its entry's first world): the share that
@@ -238,7 +238,7 @@ pub struct Accuracy {
 
 impl Accuracy {
     /// A trusted world's counts by place, and each place's entry then.
-    pub fn world(&mut self, counts: &[PlaceCounts], who: &[Occupant]) {
+    pub(super) fn world(&mut self, counts: &[PlaceCounts], who: &[Occupant]) {
         self.world_with(counts, who, class_of_dict)
     }
 
@@ -369,7 +369,7 @@ impl Accuracy {
     }
 
     /// The match's totals: all the bots' rows added up.
-    pub fn total(&self) -> Row {
+    fn total(&self) -> Row {
         let mut total = Row::default();
         self.rows.values().for_each(|row| total.add(row));
         total
@@ -420,7 +420,7 @@ impl Accuracy {
     }
 
     /// The match-end log line.
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let t = self.total();
         let pct = |hits: u64, fired: u64| match fired {
             0 => "-".to_owned(),
@@ -460,7 +460,7 @@ impl Accuracy {
     }
 
     /// The match-end record: the totals and each bot's rows, its dict id 0 counts and its place's last events.
-    pub fn json(&self) -> serde_json::Value {
+    pub(super) fn json(&self) -> serde_json::Value {
         let mut bots: BTreeMap<Place, Vec<serde_json::Value>> = BTreeMap::new();
         for (&(place, class, band), row) in &self.rows {
             let mut value = row.json();

@@ -18,17 +18,17 @@ use super::view::Place;
 /// the bots' maps since #1880): while a body of that team is inside it, the zone sets his end to the time now plus
 /// `duration_ms` every tick (`effect_zone_core::apply_invulnerability` 0x31ACA0, 0x31AD03..0x31AD15).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Base {
-    pub team: u8,
-    pub duration_ms: u32,
+pub(super) struct Base {
+    pub(super) team: u8,
+    pub(super) duration_ms: u32,
     /// The zone's `invulnerability_attenuation`, ms: the fade after its end (the bench's stand-in game reads it).
-    pub fade_ms: u32,
-    pub shapes: Vec<mapdata::project::Shape>,
+    pub(super) fade_ms: u32,
+    pub(super) shapes: Vec<mapdata::project::Shape>,
 }
 
 impl Base {
     /// The bases of a map: its effect zones of a team (0 or 1) with a protection.
-    pub fn of_map(map: &mapdata::project::MapData) -> Vec<Self> {
+    pub(super) fn of_map(map: &mapdata::project::MapData) -> Vec<Self> {
         map.zones
             .iter()
             .filter_map(|zone| {
@@ -39,7 +39,7 @@ impl Base {
             .collect()
     }
 
-    pub fn contains(&self, at: mapdata::Vec3) -> bool {
+    pub(super) fn contains(&self, at: mapdata::Vec3) -> bool {
         self.shapes.iter().any(|shape| shape.contains(at))
     }
 }
@@ -47,7 +47,7 @@ impl Base {
 /// Until when (exclusive, match ms) a body of `team` known at `at` at `time` (a player's own senses: seen, heard, told)
 /// is fully protected by his team's base: inside one of its bases at `time`, his end is at least `time` plus the base's
 /// duration (the zone sets it every tick he is inside), protected up to it inclusive. `None`: in none of his bases.
-pub fn base_until(bases: &[Base], team: u8, at: mapdata::Vec3, time: u32) -> Option<u32> {
+pub(super) fn base_until(bases: &[Base], team: u8, at: mapdata::Vec3, time: u32) -> Option<u32> {
     bases
         .iter()
         .filter(|base| base.team == team && base.contains(at))
@@ -56,7 +56,7 @@ pub fn base_until(bases: &[Base], team: u8, at: mapdata::Vec3, time: u32) -> Opt
 }
 
 /// `get_invulnerability` at `now` for an end `end` and a fade `fade` ms: 1 fully protected, 0 not.
-pub fn factor(end: Option<u32>, fade: u32, now: u32) -> f32 {
+pub(super) fn factor(end: Option<u32>, fade: u32, now: u32) -> f32 {
     let Some(end) = end else {
         return 0.0;
     };
@@ -72,7 +72,7 @@ pub fn factor(end: Option<u32>, fade: u32, now: u32) -> f32 {
 /// Until when (exclusive, match ms) an enemy is fully protected: with `exact` his world's end (`now <= end`), else his
 /// life's start `spawned` plus his team's points' protection `point_ms` (a spawn's end, no fade). `None`: not protected
 /// by that rule.
-pub fn fully_until(exact: bool, world_end: Option<u32>, spawned: Option<u32>, point_ms: Option<u32>) -> Option<u32> {
+pub(super) fn fully_until(exact: bool, world_end: Option<u32>, spawned: Option<u32>, point_ms: Option<u32>) -> Option<u32> {
     let end = if exact { world_end } else { spawned.zip(point_ms).map(|(spawned, ms)| spawned.saturating_add(ms)) };
     end.map(|end| end.saturating_add(1))
 }
@@ -89,7 +89,7 @@ pub fn fully_until(exact: bool, world_end: Option<u32>, spawned: Option<u32>, po
 /// table; melee is bit 0x8000000 and a throw 0x800000) that the bot itself heard or saw: never the team's word or a
 /// cheat.
 #[derive(Clone, Debug, Default)]
-pub struct ShotsKnown {
+pub(super) struct ShotsKnown {
     /// Each enemy's latest gun shot the bot heard or saw (match ms).
     last: Vec<(Place, u32)>,
     /// The lives (enemy, his life's start) whose protection a known shot ended, each counted once.
@@ -98,7 +98,7 @@ pub struct ShotsKnown {
 
 impl ShotsKnown {
     /// The bot heard or saw `who` fire a gun at `time`.
-    pub fn fired(&mut self, who: Place, time: u32) {
+    pub(super) fn fired(&mut self, who: Place, time: u32) {
         match self.last.iter_mut().find(|(place, _)| *place == who) {
             Some((_, last)) => *last = (*last).max(time),
             None => self.last.push((who, time)),
@@ -114,7 +114,7 @@ impl ShotsKnown {
     /// Takes off `list` (enemy, until) each enemy whose present life (its start by `spawned`) has a known shot: the
     /// spawn's entries and the base's alike, since no base gives an ended one back. Returns the lives ended for the
     /// first time.
-    pub fn end_protection(
+    pub(super) fn end_protection(
         &mut self,
         list: &mut Vec<(Place, u32)>,
         spawned: impl Fn(Place) -> Option<u32>,
@@ -141,28 +141,28 @@ impl ShotsKnown {
 /// [patch 179] [measure] Ticks a bot's shot was held off a protected target, all and those on a target that truly fired
 /// in his life (the bench's true state, read for the count only), and the "before" switch of the bench's A/B.
 #[cfg(test)]
-pub mod held {
+pub(super) mod held {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
     static TARGETED: AtomicU64 = AtomicU64::new(0);
     static HELD: AtomicU64 = AtomicU64::new(0);
     static ON_SHOOTER: AtomicU64 = AtomicU64::new(0);
     /// The bench's "before" arm: the shot rule off (`SRP_BENCH_SHOT_RULE=off`).
-    pub static SHOT_RULE_OFF: AtomicBool = AtomicBool::new(false);
+    pub(crate) static SHOT_RULE_OFF: AtomicBool = AtomicBool::new(false);
 
     /// A reflex tick whose target was protected, its trigger pressed or not.
-    pub fn targeted() {
+    pub(crate) fn targeted() {
         TARGETED.fetch_add(1, Relaxed);
     }
 
-    pub fn count(on_shooter: bool) {
+    pub(crate) fn count(on_shooter: bool) {
         HELD.fetch_add(1, Relaxed);
         if on_shooter {
             ON_SHOOTER.fetch_add(1, Relaxed);
         }
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         format!(
             "ticks on a protected target {} held ticks {} on a shooter {} shot rule {}",
             TARGETED.load(Relaxed),

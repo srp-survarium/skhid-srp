@@ -52,7 +52,7 @@ pub(super) type OpenFromKey = (NodeId, u32, Option<i32>, bool);
 /// ([`Tactics::search_rules_out`], `mapdata::regions::Regions::start_route_search_reaching`): it ends "the regions rule it out"
 /// (`path::SearchEnd::Regions`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RuledOut {
+pub(crate) enum RuledOut {
     /// The two floors lie in different pieces of the grid's links.
     Pieces,
     /// No floor the search lets through links into the goal: a goal inside a zone, or its floors in round it.
@@ -63,7 +63,7 @@ pub enum RuledOut {
 }
 
 impl RuledOut {
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Pieces => "pieces",
             Self::Entry => "entry",
@@ -77,7 +77,7 @@ const REACHES_KEPT: usize = 64;
 
 /// [bot traps] How a goal is reached from a start for a side ([`ReachFrom::way`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WayTo {
+pub(crate) enum WayTo {
     /// No chain of planned links from the start to the goal off the other sides' spawn areas, with every zone off: no route
     /// search and no crossing ever finds one (both keep to planned links and the spawn rule; time, filters and the body's reach
     /// only shut more).
@@ -129,7 +129,7 @@ fn region_bit(bits: &[u64], r: u32) -> bool {
 }
 
 /// [bot traps] A start's reach for a side ([`Tactics::reach`]): asks of its goals.
-pub struct ReachFrom<'a> {
+pub(crate) struct ReachFrom<'a> {
     tactics: &'a Tactics,
     sets: Arc<ReachSets>,
     /// The start's grid pocket (`WalkGrid::pocket_of`).
@@ -141,7 +141,7 @@ impl ReachFrom<'_> {
     /// (`WalkGrid::plans`). Else, by the regions: the goal is in a set when its region is, or a floor of the set links into it by a
     /// planned link (a search lets the goal in whatever its own floor), and for `dry` also when the band's walk in starts from
     /// one (`Tactics::band_way_from`: a route may walk a goal's band legs).
-    pub fn way(&self, goal: NodeId) -> WayTo {
+    pub(crate) fn way(&self, goal: NodeId) -> WayTo {
         let tactics = self.tactics;
         let (grid, regions) = (&tactics.world.grid, &tactics.base.regions);
         if grid.in_shut_pocket(goal) && grid.pocket_of(goal) != self.pocket {
@@ -165,7 +165,7 @@ impl ReachFrom<'_> {
 /// [bot CPU] The floors no zone always on shuts, in their strongly connected parts by the links the search plans
 /// (`WalkGrid::plans`): the floors of a part reach each other, and a part reaches another only along [`Self::next`]. A floor such
 /// a zone shuts is in none ([`Tactics::never_open_no_way`]).
-pub struct NeverOpenParts {
+pub(crate) struct NeverOpenParts {
     /// Per floor, its part; none for a floor a zone always on shuts.
     part: Vec<Option<u32>>,
     /// The parts each part's floors link into (the condensation's steps, each once): `next[from[p]..from[p + 1]]` for part `p`.
@@ -281,16 +281,16 @@ impl NeverOpenParts {
 #[cfg(test)]
 pub(crate) mod never_open_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    pub const PROVEN: usize = 0;
-    pub const BUILDS: usize = 1;
-    pub const BUILD_US: usize = 2;
+    pub(crate) const PROVEN: usize = 0;
+    pub(super) const BUILDS: usize = 1;
+    pub(super) const BUILD_US: usize = 2;
     /// The keys the proofs walked.
-    pub const WALKED: usize = 3;
+    pub(super) const WALKED: usize = 3;
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    pub fn count(what: usize, n: u64) {
+    pub(crate) fn count(what: usize, n: u64) {
         COUNTS[what].fetch_add(n, Relaxed);
     }
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
@@ -300,14 +300,14 @@ pub(crate) mod never_open_counts {
 #[cfg(test)]
 pub(crate) mod reach_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    pub const FLOODS: usize = 0;
-    pub const HITS: usize = 1;
-    pub const REFUSED_NEVER: usize = 2;
+    pub(crate) const FLOODS: usize = 0;
+    pub(super) const HITS: usize = 1;
+    pub(crate) const REFUSED_NEVER: usize = 2;
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-    pub fn count(what: usize) {
+    pub(crate) fn count(what: usize) {
         COUNTS[what].fetch_add(1, Relaxed);
     }
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
@@ -318,18 +318,18 @@ pub(crate) mod reach_counts {
 pub(crate) mod goal_check_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
-    pub fn count(why: super::RuledOut) {
+    pub(crate) fn count(why: super::RuledOut) {
         COUNTS[why as usize].fetch_add(1, Relaxed);
     }
-    pub fn crossing() {
+    pub(crate) fn crossing() {
         COUNTS[3].fetch_add(1, Relaxed);
     }
     /// A play left at its new goal by `think` for it.
-    pub fn left() {
+    pub(crate) fn left() {
         COUNTS[4].fetch_add(1, Relaxed);
     }
     /// Pieces, entry, corridor, kept for a crossing, plays left at their new goal.
-    pub fn counts() -> [u64; 5] {
+    pub(crate) fn counts() -> [u64; 5] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
@@ -344,7 +344,7 @@ impl Tactics {
     /// a way between floors is one between their regions,
     /// `mapdata::regions`): a few thousand, well under a millisecond, made
     /// for the zones' controls and again only if they change.
-    pub fn past_fixed_zones(&self, node: NodeId) -> bool {
+    pub(crate) fn past_fixed_zones(&self, node: NodeId) -> bool {
         let region = self.base.regions.of(node) as usize;
         self.past_fixed_regions()
             .get(region / 64)
@@ -402,14 +402,14 @@ impl Tactics {
     /// ([`Self::past_fixed_zones`]). No route leads off it: the planner keeps off such zones, and a crossing does not walk a
     /// floor zones that switch mark too (School's fruit cloud, levels 2-5 nested). Floors no walk reaches (roofs, the
     /// ground past the map's edge: 43 of Vector Laboratory's 124,702 floors past its zones are reached) are not islands.
-    pub fn dry_island(&self, node: NodeId) -> bool {
+    pub(crate) fn dry_island(&self, node: NodeId) -> bool {
         let grid = &self.world.grid;
         grid.reached(node) && !grid.in_pocket(node) && !self.hazards.fixed_at(node) && !self.past_fixed_zones(node)
     }
 
     /// [`Self::dry_island`] with `Tuning::hazard.leave_islands` on: a floor no way out of zones ends on, and one a body walks
     /// off over the ring ([`Self::zone_exit`], `drive`'s escape).
-    pub fn on_island(&self, node: NodeId) -> bool {
+    pub(crate) fn on_island(&self, node: NodeId) -> bool {
         self.island_test()(node)
     }
 
@@ -440,7 +440,7 @@ impl Tactics {
     /// battery 0, match 1f52a49c of 2026-11-22: from the dry edge 5 m off, every take of the team ended "no way to its
     /// goal", "the regions rule it out", no crossing's search asked, while that search finds a 5.7 m way).
     /// Then only a crossing that may walk the goal's floor (`open`) gets there.
-    pub fn only_across_fixed(
+    pub(crate) fn only_across_fixed(
         &self,
         from: NodeId,
         to: NodeId,
@@ -543,7 +543,7 @@ impl Tactics {
     /// [bot traps] The regions reached from floor `from`'s region by the regions' links, a bit a region: a superset of the
     /// floors any search from `from` can walk to (`unreachable.rs`'s part of the grid). Kept by region: it depends on the map
     /// alone.
-    pub fn regions_reached(&self, from: NodeId) -> Arc<Vec<u64>> {
+    pub(crate) fn regions_reached(&self, from: NodeId) -> Arc<Vec<u64>> {
         let regions = self.regions();
         let start = regions.of(from);
         let mut kept = self.reached.lock().unwrap_or_else(|e| e.into_inner());
@@ -578,7 +578,7 @@ impl Tactics {
     /// Exact: a region's floors share one label and reach each other, and regions link where a planned floor link does
     /// (`mapdata::regions`); the start's whole region is let in where a search lets in its floor only. So the sets may only be
     /// too wide: [`WayTo::Never`] is never said of a goal a search or a crossing reaches.
-    pub fn reach(&self, start: NodeId, side: Option<i32>, objective: bool) -> ReachFrom<'_> {
+    pub(crate) fn reach(&self, start: NodeId, side: Option<i32>, objective: bool) -> ReachFrom<'_> {
         let regions = &self.base.regions;
         let root = regions.of(start);
         let sets = {
@@ -658,7 +658,7 @@ impl Tactics {
     /// anomalies are attached (`Bots::map_ready` asks it then, off the match loop), kept while the same zones are always on
     /// (`Hazards::refresh` turns a zone always on when it does not switch or its schedule is not known; made again when that
     /// changes).
-    pub fn never_open_parts(&self) -> Arc<NeverOpenParts> {
+    pub(crate) fn never_open_parts(&self) -> Arc<NeverOpenParts> {
         let always: Vec<bool> = self.hazards.zones.iter().map(|zone| zone.activity == Activity::Always).collect();
         let mut kept = self.never_open.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((key, parts)) = kept.as_ref()
@@ -686,7 +686,7 @@ impl Tactics {
     /// (`WalkGrid::plans`). Over the strongly connected parts of the other floors ([`NeverOpenParts`]) and the start, the goal
     /// and the band legs' floors under such a zone, each a key, with the steps between keys the way their links go: no walk of
     /// steps from the start's key to the goal's is no way. A proof only: false says nothing.
-    pub fn never_open_no_way(&self, start: NodeId, goal: NodeId) -> bool {
+    pub(crate) fn never_open_no_way(&self, start: NodeId, goal: NodeId) -> bool {
         if start == goal {
             return false;
         }
@@ -775,7 +775,7 @@ impl Tactics {
     /// The regions let through from a start are kept by start, clock, side and objective: a bot's spots at one think share one walk
     /// over the regions (a few thousand), and each goal then costs a few bit tests (a goal on a zone margin's band walks again
     /// with its band leg in).
-    pub fn search_rules_out(&self, start: NodeId, goal: NodeId, time: u32, side: Option<i32>, objective: bool) -> Option<RuledOut> {
+    pub(crate) fn search_rules_out(&self, start: NodeId, goal: NodeId, time: u32, side: Option<i32>, objective: bool) -> Option<RuledOut> {
         let grid = &self.world.grid;
         let n = grid.len();
         if start as usize >= n || goal as usize >= n || !grid.may_reach(start, goal) {
@@ -821,7 +821,7 @@ impl Tactics {
     /// the plays ask of one goal again and again at one think and at the commander's poll (the bench's level_03 Batteries:
     /// 287,079 refused asks in one match, each crossing test two floods of the regions). With whether the answer was made now
     /// (the caller's log line once).
-    pub fn refusal_kept(
+    pub(crate) fn refusal_kept(
         &self,
         (start, goal, place): (NodeId, NodeId, usize),
         (time, side, objective): (u32, Option<i32>, bool),

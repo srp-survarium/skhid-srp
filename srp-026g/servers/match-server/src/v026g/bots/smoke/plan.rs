@@ -9,7 +9,7 @@ use super::{Cloud, CloudShape, Clouds, Forming, MatchMs, Placed, SmokeGrenade, V
 
 /// [own base] The rule of `think::smoke_uses` a smoke plan came from, in the order they are tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SmokeRule {
+pub(crate) enum SmokeRule {
     /// A sniper that outranges the bot's weapon.
     AntiSniper,
     /// A known camper's lane (`smoke.threat_lane`).
@@ -21,13 +21,13 @@ pub enum SmokeRule {
 }
 
 impl SmokeRule {
-    pub const ALL: [Self; 4] = [Self::AntiSniper, Self::KnownCamper, Self::HeldLane, Self::OurCarrier];
+    pub(crate) const ALL: [Self; 4] = [Self::AntiSniper, Self::KnownCamper, Self::HeldLane, Self::OurCarrier];
 
-    pub fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         self as usize
     }
 
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::AntiSniper => "anti-sniper",
             Self::KnownCamper => "known camper",
@@ -39,7 +39,7 @@ impl SmokeRule {
 
 /// [own base] A thing of the team's own a cloud may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OwnSpot {
+pub(crate) enum OwnSpot {
     /// The team's container.
     Container,
     /// A battery of ours taken from home (`TeamKnowledge::thefts`) and lying loose where the team knows it lies (its HUD
@@ -69,19 +69,19 @@ impl std::fmt::Display for OwnSpot {
 /// For when `smoke.objective` (OFF) goes on: our carrier's smoke for his last metres home ([`SmokeRule::OurCarrier`])
 /// is refused too under a camper within 25 m of the container (20-25 m out, say), which may be the smoke he needs.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OverOwnBase {
-    pub spot: OwnSpot,
+pub(crate) struct OverOwnBase {
+    pub(crate) spot: OwnSpot,
     /// Where the spot is.
-    pub at: Vec3,
+    pub(crate) at: Vec3,
     /// The shooter's and the thrower's distance from it across the ground, metres.
-    pub shooter_m: f32,
-    pub thrower_m: f32,
+    pub(crate) shooter_m: f32,
+    pub(crate) thrower_m: f32,
 }
 
 impl OverOwnBase {
     /// The first of `own` (each spot and where it is) that a cloud of `shape` resting at `cloud` holds while the shooter
     /// at `shooter` is within `exposed_m` of it (the thrower at `thrower`, for the note); none: the plan stands.
-    pub fn of(
+    pub(crate) fn of(
         shape: &CloudShape,
         cloud: Vec3,
         shooter: Vec3,
@@ -99,8 +99,8 @@ impl OverOwnBase {
 /// [own base] The smoke plans a bot refused for [`OverOwnBase`], by [`SmokeRule`]: each run of thinks that refuses the
 /// same plan (its rule, spot and shooter) is one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OwnBaseRefusals {
-    pub by_rule: [u32; SmokeRule::ALL.len()],
+pub(crate) struct OwnBaseRefusals {
+    pub(super) by_rule: [u32; SmokeRule::ALL.len()],
     /// The last think's refusal: the same one again is not counted again.
     last: Option<(SmokeRule, OwnSpot, Option<Place>)>,
 }
@@ -108,7 +108,7 @@ pub struct OwnBaseRefusals {
 impl OwnBaseRefusals {
     /// A think's refusals: whether `refused` (the rule, the spot, the shooter) is new, counted if so. `None`: this
     /// think refused none.
-    pub fn think(&mut self, refused: Option<(SmokeRule, OwnSpot, Option<Place>)>) -> bool {
+    pub(crate) fn think(&mut self, refused: Option<(SmokeRule, OwnSpot, Option<Place>)>) -> bool {
         let new = refused.is_some_and(|r| self.last != Some(r));
         if let (true, Some((rule, ..))) = (new, refused) {
             self.by_rule[rule.index()] += 1;
@@ -118,7 +118,7 @@ impl OwnBaseRefusals {
     }
 
     /// The sum of `bots`' counts.
-    pub fn sum<'a>(bots: impl IntoIterator<Item = &'a Self>) -> [u32; SmokeRule::ALL.len()] {
+    pub(crate) fn sum<'a>(bots: impl IntoIterator<Item = &'a Self>) -> [u32; SmokeRule::ALL.len()] {
         let mut by_rule = [0; SmokeRule::ALL.len()];
         for bot in bots {
             for (sum, n) in by_rule.iter_mut().zip(bot.by_rule) {
@@ -131,19 +131,19 @@ impl OwnBaseRefusals {
 
 /// A smoke is thrown against an enemy the thrower's team sensed (saw or heard) within this, ms: the fairness rule
 /// of BENCH-DECISIONS (no decision on an enemy not seen or heard within 15 s).
-pub const FAIR_SENSED_MS: u32 = 15_000;
+pub(crate) const FAIR_SENSED_MS: u32 = 15_000;
 
 /// Whether the kill feed (`deaths`, `MatchView::deaths`) showed `who` dead since he was sensed at `sensed`, or within
 /// `window_ms` before it (the sensing's lag): a human reads the feed and smokes no dead man's line. A death longer before
 /// is an earlier life of his.
-pub fn died_since(deaths: &[super::super::view::Death], who: Place, sensed: u32, window_ms: u32) -> bool {
+pub(crate) fn died_since(deaths: &[super::super::view::Death], who: Place, sensed: u32, window_ms: u32) -> bool {
     deaths.iter().any(|d| d.place == who && d.time >= sensed.saturating_sub(window_ms))
 }
 
 /// What a smoke throw is for: the uses of part 2, each its own switch (`SmokeTuning`), and the plays that call the
 /// API (fx-threat-obj's Breach and spawn-exit breakout: `Breach`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SmokeUse {
+pub(crate) enum SmokeUse {
     /// A bot or group about to cross a lane a held spot covers (#703's K1): between the holder and the crossing.
     CrossLane,
     /// Hit from beyond its weapon's reach: on the sniper's sightline, as near him as it reaches.
@@ -155,9 +155,9 @@ pub enum SmokeUse {
 }
 
 impl SmokeUse {
-    pub const ALL: [Self; 4] = [Self::CrossLane, Self::AntiSniper, Self::ObjectiveActor, Self::Breach];
+    pub(crate) const ALL: [Self; 4] = [Self::CrossLane, Self::AntiSniper, Self::ObjectiveActor, Self::Breach];
 
-    pub const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         match self {
             Self::CrossLane => 0,
             Self::AntiSniper => 1,
@@ -170,21 +170,21 @@ impl SmokeUse {
 /// Where to put a smoke, and why: where the throw's arc comes to rest on the map (the cloud's floor), the view that
 /// throws it, and how much smoke that cloud puts on the line it is for (metres, at its full radius).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SmokePlan {
-    pub at: Vec3,
-    pub aim: SmokeAim,
-    pub for_use: SmokeUse,
-    pub covers_m: f32,
+pub(crate) struct SmokePlan {
+    pub(crate) at: Vec3,
+    pub(crate) aim: SmokeAim,
+    pub(crate) for_use: SmokeUse,
+    pub(crate) covers_m: f32,
     /// The line the cloud is for.
-    pub line: SmokeLine,
+    pub(crate) line: SmokeLine,
     /// [A302] The rule that chose the landing, for the plan's note.
-    pub placed_by: PlacedBy,
+    pub(crate) placed_by: PlacedBy,
 }
 
 /// [A302] The rule that chose a smoke's landing (the plan's note says it: the owner's logs could not tell a `best_cover`
 /// landing from a `shooter_spot` one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlacedBy {
+pub(crate) enum PlacedBy {
     /// `smoke_between`: the landing nearest the shooter's end that covers the line (also the fallback of the two below).
     Between,
     /// `smoke.aim_point` `mid_line`.
@@ -201,7 +201,7 @@ pub enum PlacedBy {
 
 impl PlacedBy {
     /// Its name in the tuning and the notes.
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Between => "between",
             Self::MidLine => "mid_line",
@@ -216,25 +216,25 @@ impl PlacedBy {
 /// The line a smoke is for: the threat's eye to the chest over the crossing, and the crossing (the route's first point
 /// in his sight, where the bot would step into it).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SmokeLine {
-    pub eye: Vec3,
-    pub target: Vec3,
-    pub crossing: Vec3,
+pub(crate) struct SmokeLine {
+    pub(crate) eye: Vec3,
+    pub(crate) target: Vec3,
+    pub(crate) crossing: Vec3,
 }
 
 /// [A208 `smoke.wait_for_cloud`] Whose cloud a hold is for: the bot's own smoke, by its use, or a mate's in the air
 /// (`CloudWaiters::Crossers`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WaitsFor {
+pub(crate) enum WaitsFor {
     Own(SmokeUse),
     Mates,
 }
 
 impl WaitsFor {
     /// The counters' columns: the uses in [`SmokeUse::ALL`]'s order, then the mates'.
-    pub const COUNT: usize = SmokeUse::ALL.len() + 1;
+    pub(crate) const COUNT: usize = SmokeUse::ALL.len() + 1;
 
-    pub const fn index(self) -> usize {
+    pub(super) const fn index(self) -> usize {
         match self {
             Self::Own(u) => u.index(),
             Self::Mates => SmokeUse::ALL.len(),
@@ -244,7 +244,7 @@ impl WaitsFor {
 
 /// [A208 `smoke.wait_for_cloud`] Why a hold for a cloud ended (`Reflex::cloud_holding`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HoldEnd {
+pub(crate) enum HoldEnd {
     /// The clouds hid the line.
     Hidden,
     /// A target that is not the line's threat took the bot.
@@ -265,22 +265,22 @@ pub enum HoldEnd {
 /// bot walks its route on to `hold` and stands there, looking at the threat's eye, until the clouds (its team's
 /// forming rule) hide the line, or a fight, a hit, an enemy sensed close or the cap ends it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CloudWait {
-    pub waits_for: WaitsFor,
-    pub line: SmokeLine,
+pub(crate) struct CloudWait {
+    pub(crate) waits_for: WaitsFor,
+    pub(crate) line: SmokeLine,
     /// The enemy the line is against, when known: his being its target is no fight that ends the hold (the reflex
     /// holds the sniper that outranges it as its target, seen or not: `Reflex::outranged_by`).
-    pub threat: Option<Place>,
+    pub(crate) threat: Option<Place>,
     /// Where it holds: the last point of its route short of the crossing that the threat's eyes do not see (its feet
     /// when there is none ahead of it).
-    pub hold: Vec3,
+    pub(crate) hold: Vec3,
     /// The latest end, ms after the hold's start (the press for its own smoke, the hold's begin for a mate's): the
     /// grenade's fuse, the forming and `margin_ms`.
-    pub cap_ms: u32,
-    pub thin_m: f32,
-    pub forming: Forming,
-    pub close_m: f32,
-    pub close_sensed_ms: u32,
+    pub(crate) cap_ms: u32,
+    thin_m: f32,
+    forming: Forming,
+    pub(crate) close_m: f32,
+    pub(crate) close_sensed_ms: u32,
 }
 
 impl CloudWait {
@@ -288,7 +288,7 @@ impl CloudWait {
     /// `grenade` thrown: its own smoke's, or with `mates` a mate's cloud in the air (only with
     /// `CloudWaiters::Crossers`). Every `start_smoke` caller (the lanes, the sniper, an objective actor's, a Breach
     /// thrower's) takes its wait from here.
-    pub fn of(
+    pub(crate) fn of(
         tuning: &super::super::tuning::SmokeTuning,
         grenade: &SmokeGrenade,
         line: SmokeLine,
@@ -315,7 +315,7 @@ impl CloudWait {
     }
 
     /// Whether the clouds `clouds` hide its line at `now`.
-    pub fn hidden(&self, clouds: &Clouds, now: u32) -> bool {
+    pub(crate) fn hidden(&self, clouds: &Clouds, now: u32) -> bool {
         Veil::Smoke { clouds: clouds.all(), at: MatchMs(now), thin_m: self.thin_m, forming: self.forming }.hides(self.line.eye, self.line.target)
     }
 }
@@ -323,16 +323,16 @@ impl CloudWait {
 /// The view a smoke is thrown with from the thrower's eye (`arc::Flight::thrown_by`'s yaw and pitch), and where its
 /// arc comes to rest on the bullet mesh (`arc::Flight::landing`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SmokeAim {
-    pub yaw: f32,
-    pub pitch: f32,
-    pub rest: Vec3,
+pub(crate) struct SmokeAim {
+    pub(crate) yaw: f32,
+    pub(crate) pitch: f32,
+    pub(crate) rest: Vec3,
 }
 
 /// A planned cloud covers its line with this much more smoke than the sight rule, metres: the arc lands a throw
 /// within a few metres of its point (median 2 m from the view's prediction, `arc.rs`), and a line half a metre over
 /// the rule still hides with the cloud a little off.
-pub const PLAN_MARGIN_M: f32 = 1.5;
+pub(crate) const PLAN_MARGIN_M: f32 = 1.5;
 
 /// The points tried along a line, metres apart.
 const PLAN_STEP_M: f32 = 1.0;
@@ -340,25 +340,25 @@ const PLAN_STEP_M: f32 = 1.0;
 /// What a smoke plan reads of the map and the thrower: whether a throw by `thrower` reaches `at` (the arc's flat throw
 /// from his release point, `arc::Thrower::aim` and `arc::Grenade::pitch_for_after`, with the smoke's throw power), and
 /// the floor under a point.
-pub struct Reach<'a> {
-    pub mesh: &'a mapdata::RayTree,
-    pub grenade: SmokeGrenade,
-    pub thrower: super::super::arc::Thrower,
+pub(crate) struct Reach<'a> {
+    pub(crate) mesh: &'a mapdata::RayTree,
+    pub(crate) grenade: SmokeGrenade,
+    pub(crate) thrower: super::super::arc::Thrower,
 }
 
 /// Minimum horizontal clearance from the thrower's feet for a planned or re-verified smoke landing
 /// when the intended target itself is not within this distance, metres.
-pub const SMOKE_MIN_CLEAR_M: f32 = SMOKE_ON_MIN_CLEAR_M;
+const SMOKE_MIN_CLEAR_M: f32 = SMOKE_ON_MIN_CLEAR_M;
 
 /// Maximum horizontal distance between a planned smoke's landing and its intended screen point,
 /// rejecting arcs that bounce off a wall/doorframe near the thrower and land far short, metres.
-pub const SMOKE_PLAN_MAX_ERR_M: f32 = SMOKE_ON_MAX_ERR_M;
+const SMOKE_PLAN_MAX_ERR_M: f32 = SMOKE_ON_MAX_ERR_M;
 
 /// Whether a smoke landing at `rest` for an intended screen point `intended` thrown from `feet`
 /// stayed clear of near-thrower obstacles and did not fall far short of `intended`.
 /// Deliberate close self-feet defensive targets (`intended` within [`SMOKE_MIN_CLEAR_M`] of
 /// `feet`) are allowed to land close to `feet` as long as they land near `intended`.
-pub fn smoke_landing_ok(feet: Vec3, intended: Vec3, rest: Vec3) -> bool {
+pub(crate) fn smoke_landing_ok(feet: Vec3, intended: Vec3, rest: Vec3) -> bool {
     let clear_ok = rest.distance_xz(feet) >= SMOKE_MIN_CLEAR_M
         || intended.distance_xz(feet) < SMOKE_MIN_CLEAR_M;
     let err_ok = rest.distance_xz(intended) <= SMOKE_PLAN_MAX_ERR_M;
@@ -367,14 +367,14 @@ pub fn smoke_landing_ok(feet: Vec3, intended: Vec3, rest: Vec3) -> bool {
 
 impl Reach<'_> {
     /// The floor under `point`, if there is one within [`FLOOR_BELOW_M`].
-    pub(in crate::v026g::bots) fn floor(&self, point: Vec3) -> Option<Vec3> {
+    pub(crate) fn floor(&self, point: Vec3) -> Option<Vec3> {
         floor_under(self.mesh, point).map(|y| Vec3::new(point.x, y, point.z))
     }
 
     /// Re-verifies an already-planned `(yaw, pitch)` from `self.thrower` against the bullet mesh:
     /// checks landing, hand-release / early-flight clearance (`clear_throw`), and floor under rest.
     /// Used at smoke pin-pull so a valid planned arc is never re-aimed at its own rolled `rest`.
-    pub fn check_aim(&self, yaw: f32, pitch: f32) -> Option<SmokeAim> {
+    pub(crate) fn check_aim(&self, yaw: f32, pitch: f32) -> Option<SmokeAim> {
         let flight = super::super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch);
         let mesh = super::super::arc::Mesh(self.mesh);
         let landing = flight.landing(&mesh)?;
@@ -388,7 +388,7 @@ impl Reach<'_> {
     /// The throw at `at`: the flat arc's pitch for its distance and drop, flown against the bullet mesh
     /// (`arc::Flight::landing`: the first contact and the rest the client's flight comes to); its rest on the floor there. None when no
     /// pitch reaches, the flight meets nothing in its time, hand-release or early flight clips nearby geometry, or the rest has no floor under it.
-    pub fn aim(&self, at: Vec3) -> Option<SmokeAim> {
+    pub(crate) fn aim(&self, at: Vec3) -> Option<SmokeAim> {
         let (yaw, release) = self.thrower.aim(at);
         let pitch =
             self.grenade.flight.pitch_for_after(release.distance_xz(at), release.y - at.y, self.thrower.launch_ms)?;
@@ -396,7 +396,7 @@ impl Reach<'_> {
     }
 
     /// The smoke a cloud of this grenade at full radius on `floor` puts on the line from `a` to `b`, metres.
-    pub(in crate::v026g::bots) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
+    pub(super) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
         let cloud = Cloud {
             by: 0,
             team: 0,
@@ -415,7 +415,7 @@ impl Reach<'_> {
 /// whose cloud covers that line by `thin_m` + [`PLAN_MARGIN_M`]. Near the threat first: "the closer the smoke is
 /// placed to the sniper's location, the more effective" (FM 23-10 6-8a(7)); smoke near our own side still helps,
 /// so the points go on toward the crossing. None when no point of the line both reaches and covers.
-pub fn smoke_between(
+pub(super) fn smoke_between(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -463,7 +463,7 @@ fn stretch_hidden(reach: &Reach<'_>, rest: Vec3, threat_eye: Vec3, stretch: &[Ve
 /// it still screens). A cloud on the threat's feet lets him step out of it and see the crossing again; one between hides
 /// the crossing wherever he steps along his cover. When no point of that line both reaches and covers at its step, the
 /// first-point rule ([`smoke_between`], 1 m steps) decides, so the switch never takes a smoke away.
-pub fn smoke_mid_line(
+pub(super) fn smoke_mid_line(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -511,7 +511,7 @@ pub fn smoke_mid_line(
 /// `thin_m` + [`PLAN_MARGIN_M`], the one whose rest is nearest `rule.short_m` from him, then the one hiding the most of the
 /// crossing's stretch. When none reaches there (he is beyond the throw), the first-point rule ([`smoke_between`]): as near
 /// him as the throw goes.
-pub fn smoke_near_shooter(
+pub(super) fn smoke_near_shooter(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -565,7 +565,7 @@ pub fn smoke_near_shooter(
 /// most of the crossing's stretch, then one at least `rule.avoid_m` from him, then the most smoke on the line. A raised
 /// shooter's line passes over a cloud on the ground in front of him and that point never covers; one below sees up over a
 /// cloud on a floor beneath his line. None when no landing covers the line: no smoke for that crossing.
-pub fn smoke_best_cover(
+pub(super) fn smoke_best_cover(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -613,7 +613,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn last_assault_fast_probes() -> u32 {
+pub(super) fn last_assault_fast_probes() -> u32 {
     LAST_ASSAULT_FAST_PROBES.with(std::cell::Cell::get)
 }
 
@@ -666,7 +666,7 @@ fn smoke_assault_along(
 
 /// Bounded 3-probe assault smoke along `chest -> threat_eye` (`[0.50, 0.35, 0.65]`) for Breach
 /// and Push escorts, avoiding full-line `smoke_best_cover` ray scans.
-pub fn smoke_assault_fast(
+pub(crate) fn smoke_assault_fast(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -689,7 +689,7 @@ pub fn smoke_assault_fast(
 
 /// Close-range assault fallback (`[0.25, 0.15, 0.35]`, `>= 3.0 m` threat clearance) when
 /// `smoke_assault_fast` (`>= 9.0 m`) and `smoke_on` both fail on short back-walled lines.
-pub fn smoke_assault_close(
+pub(crate) fn smoke_assault_close(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -714,7 +714,7 @@ pub fn smoke_assault_close(
 /// floor under him (a crate, a sill, a ledge's foot) and its cloud passed under his line: a smoke on nobody (A291 spot
 /// bench, `smoke_no_plan_by_height` "no cover on him"). Its `covers_m` is the smoke on his line to the crossing, which may
 /// be under the sight rule's: the cloud is on HIM.
-pub fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3, for_use: SmokeUse, rule: super::super::tuning::ShooterSpot) -> Option<SmokePlan> {
+pub(crate) fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3, for_use: SmokeUse, rule: super::super::tuning::ShooterSpot) -> Option<SmokePlan> {
     let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
     let floor = reach.floor(threat_eye)?;
     let aim = reach.aim(floor)?;
@@ -737,7 +737,7 @@ pub fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3, for
 
 /// [A291] Why a held lane got no covering landing, judged at the shooter's own spot (the scan's first point).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoPlan {
+pub(crate) enum NoPlan {
     /// No floor under his eye within reach of the floor test.
     NoFloor,
     /// No throw's pitch reaches his spot (beyond the flat throw), or its flight meets nothing in its time.
@@ -749,9 +749,9 @@ pub enum NoPlan {
 }
 
 impl NoPlan {
-    pub const ALL: [Self; 4] = [Self::NoFloor, Self::OutOfReach, Self::Bounced, Self::NoCover];
+    pub(crate) const ALL: [Self; 4] = [Self::NoFloor, Self::OutOfReach, Self::Bounced, Self::NoCover];
 
-    pub const fn index(self) -> usize {
+    pub(super) const fn index(self) -> usize {
         match self {
             Self::NoFloor => 0,
             Self::OutOfReach => 1,
@@ -761,7 +761,7 @@ impl NoPlan {
     }
 
     /// The reason for a lane from `threat_eye` to `crossing` that no landing covered.
-    pub fn of(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3) -> Self {
+    pub(crate) fn of(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3) -> Self {
         let Some(floor) = reach.floor(threat_eye) else {
             return Self::NoFloor;
         };
@@ -780,19 +780,19 @@ impl NoPlan {
 /// [A291] How a shooter stands to the crossing he covers: his eye over the chest over it by more than [`LEVEL_M`], within
 /// it, or under it by more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Height {
+pub(crate) enum Height {
     Above,
     Level,
     Below,
 }
 
 /// [A291] A floor's height, about: a shooter more than this over or under the crossing's chest is on another level.
-pub const LEVEL_M: f32 = 2.5;
+const LEVEL_M: f32 = 2.5;
 
 impl Height {
-    pub const ALL: [Self; 3] = [Self::Above, Self::Level, Self::Below];
+    pub(crate) const ALL: [Self; 3] = [Self::Above, Self::Level, Self::Below];
 
-    pub fn of(eye: Vec3, chest: Vec3) -> Self {
+    pub(crate) fn of(eye: Vec3, chest: Vec3) -> Self {
         let up = eye.y - chest.y;
         if up > LEVEL_M {
             Self::Above
@@ -803,7 +803,7 @@ impl Height {
         }
     }
 
-    pub const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         match self {
             Self::Above => 0,
             Self::Level => 1,
@@ -813,7 +813,7 @@ impl Height {
 }
 
 /// [A291 `smoke.aim_point`] The smoke on a threat's line to a crossing by `rule`, or by the first-point rule with none.
-pub fn smoke_aimed(
+pub(crate) fn smoke_aimed(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,
@@ -835,19 +835,19 @@ pub fn smoke_aimed(
 /// on the threat (centre within the cloud's radius + [`ON_SHOOTER_CLEAR_M`] of him), how far it is from him and from the
 /// crossing, and how much of the crossing's stretch it hides.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Landing {
-    pub on_shooter: bool,
-    pub shooter_m: f32,
-    pub crossing_m: f32,
-    pub hidden: usize,
-    pub stretch: usize,
+pub(crate) struct Landing {
+    pub(crate) on_shooter: bool,
+    pub(super) shooter_m: f32,
+    pub(super) crossing_m: f32,
+    pub(super) hidden: usize,
+    pub(super) stretch: usize,
 }
 
 /// [A291] A cloud whose centre is within its radius and this of the threat stands on him (the default `MidLine`'s).
-pub const ON_SHOOTER_CLEAR_M: f32 = 2.0;
+const ON_SHOOTER_CLEAR_M: f32 = 2.0;
 
 impl Landing {
-    pub fn of(reach: &Reach<'_>, plan: &SmokePlan, stretch: &[Vec3], thin_m: f32) -> Self {
+    pub(crate) fn of(reach: &Reach<'_>, plan: &SmokePlan, stretch: &[Vec3], thin_m: f32) -> Self {
         let shooter_m = plan.at.distance_xz(plan.line.eye);
         Self {
             on_shooter: shooter_m < reach.grenade.cloud.radius_m + ON_SHOOTER_CLEAR_M,
@@ -860,19 +860,19 @@ impl Landing {
 }
 
 /// Maximum horizontal error between a `smoke_on` landing and the aimed spot, m.
-pub const SMOKE_ON_MAX_ERR_M: f32 = 6.0;
+const SMOKE_ON_MAX_ERR_M: f32 = 6.0;
 
 /// Minimum horizontal clearance from the thrower's feet for a `smoke_on` landing (unless the
 /// aimed spot itself is within [`SMOKE_ON_CLOSE_SPOT_M`]), m.
-pub const SMOKE_ON_MIN_CLEAR_M: f32 = 2.5;
+const SMOKE_ON_MIN_CLEAR_M: f32 = 2.5;
 
 /// Horizontal distance within which a `smoke_on` target is intentionally close to the thrower, m.
-pub const SMOKE_ON_CLOSE_SPOT_M: f32 = 5.0;
+const SMOKE_ON_CLOSE_SPOT_M: f32 = 5.0;
 
 /// A smoke on a spot (a held spot, its holder's eye `spot_eye`): the floor under it, if the throw reaches it. Its
 /// `covers_m` is the smoke on the line from the spot's eye to `toward` (the thrower's side), its line that one (the
 /// crossing at `toward`).
-pub fn smoke_on(reach: &Reach<'_>, spot_eye: Vec3, toward: Vec3, for_use: SmokeUse) -> Option<SmokePlan> {
+pub(crate) fn smoke_on(reach: &Reach<'_>, spot_eye: Vec3, toward: Vec3, for_use: SmokeUse) -> Option<SmokePlan> {
     let base_floor = reach.floor(spot_eye)?;
     let cloud = reach.grenade.cloud;
     let feet = reach.thrower.feet;
@@ -935,15 +935,15 @@ pub fn smoke_on(reach: &Reach<'_>, spot_eye: Vec3, toward: Vec3, for_use: SmokeU
 }
 
 /// Offset from the enemy container toward the enemy spawn centroid for a steal-cover smoke, m.
-pub const STEAL_SMOKE_OFFSET_M: f32 = 4.5;
+pub(super) const STEAL_SMOKE_OFFSET_M: f32 = 4.5;
 
 /// Minimum horizontal distance from enemy container to enemy spawn centroid to offset toward spawn, m.
-pub const STEAL_SMOKE_MIN_SPAWN_M: f32 = 2.0;
+const STEAL_SMOKE_MIN_SPAWN_M: f32 = 2.0;
 
 /// Computes the spawn-facing smoke landing target for an enemy-container steal (pure O(1) vector
 /// math, zero raycasts, zero allocations): `container + unit(enemy_spawn_centroid - container) * 4.5 m`,
 /// falling back to `container` when no enemy spawns exist or their centroid is within `2 m`.
-pub fn enemy_container_smoke_target(container: Vec3, enemy_spawns: impl IntoIterator<Item = Vec3>) -> Vec3 {
+pub(crate) fn enemy_container_smoke_target(container: Vec3, enemy_spawns: impl IntoIterator<Item = Vec3>) -> Vec3 {
     let mut sum = Vec3::ZERO;
     let mut count = 0u32;
     for p in enemy_spawns {
@@ -970,7 +970,7 @@ pub fn enemy_container_smoke_target(container: Vec3, enemy_spawns: impl IntoIter
 /// Proactive smoke-to-cross against a long-range sniper/camper's held line: chooses a bounded O(1)
 /// landing on the crossing choke between the bot and the sniper (`~40-60%` toward the sniper's line,
 /// `8-16 m` ahead of the bot) rather than at the sniper's distant feet or behind the bot.
-pub fn smoke_to_cross(
+pub(crate) fn smoke_to_cross(
     reach: &Reach<'_>,
     threat_eye: Vec3,
     crossing: Vec3,

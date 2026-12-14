@@ -45,7 +45,7 @@ pub(super) struct PincerHolding {
 
 /// [pincer] Why a hold at a stage ended (`Reflex::take_pincer_end`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PincerEnd {
+pub(crate) enum PincerEnd {
     /// The drive let it go: the teammate is staged, or gone.
     Released,
     /// Hit since the hold began.
@@ -99,22 +99,22 @@ pub(super) enum SmokePhase {
 
 impl Reflex {
     /// The smoke notes of the last ticks (a target lost to smoke, a spray begun and ended), for the bot's log.
-    pub fn take_smoke_notes(&mut self) -> Vec<String> {
+    pub(crate) fn take_smoke_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.smoke.smoke_notes)
     }
 
     /// A smoke note of the senses, kept with the reflex's until its think takes them.
-    pub fn note_smoke(&mut self, text: String) {
+    pub(crate) fn note_smoke(&mut self, text: String) {
         self.smoke.smoke_notes.push(text);
     }
 
     /// [smoke] The quick-use key that throws a smoke from the kit now ([`super::super::view::Tracker::smoke_key`]).
-    pub fn set_smoke_key(&mut self, key: Option<u32>) {
+    pub(crate) fn set_smoke_key(&mut self, key: Option<u32>) {
         self.smoke.smoke_key = key;
     }
 
     /// [smoke] Whether the kit has a smoke to throw now, and no throw is under way.
-    pub fn can_smoke(&self) -> bool {
+    pub(crate) fn can_smoke(&self) -> bool {
         // [Gap 7] No throw with both hands broken (0x2E40EC), as of its last tick.
         let hands = self.moment.last_tick.is_none_or(|now| !self.hands_broken(now));
         let cooled = self.moment.last_tick.is_none_or(|now| now >= self.smoke.smoke_abort_until);
@@ -127,18 +127,18 @@ impl Reflex {
     }
 
     /// [A208 `smoke.wait_for_cloud`] Whether it holds for a cloud now.
-    pub fn holds_for_cloud(&self) -> bool {
+    pub(crate) fn holds_for_cloud(&self) -> bool {
         self.waits.cloud_hold.is_some()
     }
 
     /// [patch 180] How many cloud holds a toxic cloud ended.
-    pub fn toxic_hold_ends(&self) -> u32 {
+    pub(crate) fn toxic_hold_ends(&self) -> u32 {
         self.waits.toxic_hold_ends
     }
 
     /// [A208 `smoke.wait_for_cloud`] A hold for a mate's cloud from now (`smoke::WaitsFor::Mates`), if nothing has the
     /// legs: no throw, no hold, no target. Whether it was begun.
-    pub fn hold_for_cloud(&mut self, wait: super::super::smoke::CloudWait, me: &PlaceView, now: u32) -> bool {
+    pub(crate) fn hold_for_cloud(&mut self, wait: super::super::smoke::CloudWait, me: &PlaceView, now: u32) -> bool {
         if self.waits.cloud_hold.is_some() || self.smoke.smoke_throw.is_some() || self.grenades.throw.is_some() || self.engage.target.is_some() {
             return false;
         }
@@ -162,25 +162,25 @@ impl Reflex {
     }
 
     /// [pincer] A hold at a pincer's stage `at` from `now`, looking at `look`, for at most `cap_ms` (a hold under way is replaced).
-    pub fn hold_for_pincer(&mut self, at: Vec3, look: Vec3, now: u32, cap_ms: u32) {
+    pub(crate) fn hold_for_pincer(&mut self, at: Vec3, look: Vec3, now: u32, cap_ms: u32) {
         self.waits.pincer_hold = Some(PincerHolding { at, look, since: now, until: now.saturating_add(cap_ms) });
         self.waits.pincer_ended = None;
     }
 
     /// [pincer] The drive lets the hold go (the teammate staged, or gone): it ends as [`PincerEnd::Released`].
-    pub fn release_pincer(&mut self, now: u32) {
+    pub(crate) fn release_pincer(&mut self, now: u32) {
         if let Some(h) = self.waits.pincer_hold.take() {
             self.waits.pincer_ended = Some((PincerEnd::Released, now.saturating_sub(h.since)));
         }
     }
 
     /// [pincer] Whether it holds at a stage now.
-    pub fn holds_for_pincer(&self) -> bool {
+    pub(super) fn holds_for_pincer(&self) -> bool {
         self.waits.pincer_hold.is_some()
     }
 
     /// [pincer] How the last hold at a stage ended and how long it held, ms, once.
-    pub fn take_pincer_end(&mut self) -> Option<(PincerEnd, u32)> {
+    pub(crate) fn take_pincer_end(&mut self) -> Option<(PincerEnd, u32)> {
         self.waits.pincer_ended.take()
     }
 
@@ -188,7 +188,7 @@ impl Reflex {
     /// target, no reload or weapon switch. Whether it was begun.
     /// With `wait` (`smoke::CloudWait::of`, `smoke.wait_for_cloud`), after the launch it holds short of the plan's
     /// crossing until the cloud hides the line.
-    pub fn start_smoke(&mut self, plan: super::super::smoke::SmokePlan, now: u32, wait: Option<super::super::smoke::CloudWait>) -> bool {
+    pub(crate) fn start_smoke(&mut self, plan: super::super::smoke::SmokePlan, now: u32, wait: Option<super::super::smoke::CloudWait>) -> bool {
         if now < self.smoke.smoke_abort_until {
             return false;
         }
@@ -227,12 +227,12 @@ impl Reflex {
     }
 
     /// [smoke] The lane smokes begun this life.
-    pub fn lane_smokes(&self) -> u32 {
+    pub(crate) fn lane_smokes(&self) -> u32 {
         self.smoke.lane_smokes
     }
 
     /// [smoke] The sniper smokes begun this life.
-    pub fn sniper_smokes(&self) -> u32 {
+    pub(crate) fn sniper_smokes(&self) -> u32 {
         self.smoke.sniper_smokes
     }
 

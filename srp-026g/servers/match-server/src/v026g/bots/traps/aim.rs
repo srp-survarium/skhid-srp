@@ -15,31 +15,31 @@ use super::spot::AVOID_M;
 /// How far the view looks down, radians, positive (the habit's own sign: the bots' view pitch is negative looking down,
 /// [`Down::of_view`] and [`Down::view`] are the only conversions).
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
-pub struct Down(pub f32);
+pub(crate) struct Down(pub(crate) f32);
 
 impl Down {
     /// From the view's pitch (up positive, a look down is negative).
-    pub fn of_view(pitch: f32) -> Self {
+    pub(super) fn of_view(pitch: f32) -> Self {
         Self(-pitch)
     }
 
     /// The view's pitch.
-    pub fn view(self) -> f32 {
+    pub(super) fn view(self) -> f32 {
         -self.0
     }
 }
 
 /// The steepest look down (`body::MAX_PITCH`).
-pub const STEEPEST: Down = Down(1.0);
+pub(super) const STEEPEST: Down = Down(1.0);
 
 /// The steepest look down, radians (`body::MAX_PITCH`).
-pub const LOOK_DOWN: f32 = STEEPEST.0;
+pub(crate) const LOOK_DOWN: f32 = STEEPEST.0;
 
 /// The press is made this near the pitch the look aims for, radians: at the
 /// steepest look, 1.0 - 0.04 = 0.96, where the head ray met the floor within
 /// 2.0 m from the (guessed) standing eye. Both sides: a view still
 /// slewing past the aim is let go of a tick later, steeper, and lands nearer.
-pub const PRESS_SLACK: f32 = 0.04;
+pub(super) const PRESS_SLACK: f32 = 0.04;
 
 /// The least of the head ray's 2.0 m left over, metres: a pose that changes
 /// between the plan and the press (the crouched eye rises 0.1 m when the body
@@ -56,7 +56,7 @@ pub(super) const RELEASE_LEAD_S: f32 = 0.1;
 
 /// The head ray that puts a trap down is this long, metres (PROVEN: 2.0 m
 /// from the head along the view, `try_to_place_trap` 0x305EA0).
-pub const PLACE_RAY_M: f32 = 2.0;
+pub(crate) const PLACE_RAY_M: f32 = 2.0;
 
 /// The unit vector of a yaw on the ground.
 pub(super) fn dir(yaw: f32) -> [f32; 2] {
@@ -69,7 +69,7 @@ pub(super) fn dir(yaw: f32) -> [f32; 2] {
 /// and presses while the bot goes on walking (about 0.6 s), so this is
 /// not the planned spot; `None` where the ray is too short to reach the
 /// floor (nothing is put down).
-pub fn landing(eye: Vec3, yaw: f32, pitch: f32, floor_y: f32) -> Option<Vec3> {
+pub(crate) fn landing(eye: Vec3, yaw: f32, pitch: f32, floor_y: f32) -> Option<Vec3> {
     let down = -pitch.sin();
     let rise = eye.y - floor_y;
     if down <= 1e-3 || rise <= 0.0 {
@@ -85,10 +85,10 @@ pub fn landing(eye: Vec3, yaw: f32, pitch: f32, floor_y: f32) -> Option<Vec3> {
 }
 
 /// [A324] The client's ground for a trap: flat at least this (normal.y, cos 30 deg; `bear_traps.md`, PROVEN).
-pub const PLACE_FLAT_Y: f32 = 0.866;
+const PLACE_FLAT_Y: f32 = 0.866;
 
 /// [A324] A trap is not placed on an armed trap's sensor: within [`TRIGGER_M`] on the ground and this high (PROVEN).
-pub const SENSOR_TOP_M: f32 = 0.22;
+const SENSOR_TOP_M: f32 = 0.22;
 
 /// [A324] Where a trap let go of from `eye` with the view `yaw`, `pitch` lies by the client's rule (`TrapRelease::Client`):
 /// the head ray meets `mesh` within [`PLACE_RAY_M`], on ground flat to [`PLACE_FLAT_Y`], not on the sensor of a trap at
@@ -96,7 +96,7 @@ pub const SENSOR_TOP_M: f32 = 0.22;
 /// meets the walker's objects, not the bullet-only ones (0x3064B6). The ray starts at the head transform the bullet leaves
 /// along (`base_player+0x44C`: its place +0x47C, its forward +0x46C, 0x306401..0x306417), which `eye` and `pitch` model
 /// (`view::eye_height`, `pitch::PitchScale::Client`).
-pub fn client_landing(mesh: &mapdata::RayTree, eye: Vec3, yaw: f32, pitch: f32, traps: &[Vec3]) -> Result<Vec3, Why> {
+pub(crate) fn client_landing(mesh: &mapdata::RayTree, eye: Vec3, yaw: f32, pitch: f32, traps: &[Vec3]) -> Result<Vec3, Why> {
     let d = dir(yaw);
     let ray = Vec3::new(d[0] * pitch.cos(), pitch.sin(), d[1] * pitch.cos());
     let hit = mesh.ray_hit(eye, ray, PLACE_RAY_M).ok_or(Why::NoFloor)?;
@@ -122,7 +122,7 @@ const ITEM_AHEAD_CROUCHED_M: [f32; 11] = [0.117, 0.108, 0.098, 0.086, 0.073, 0.0
 
 /// [fix-team trap pose] [`ITEM_AHEAD_STANDING_M`] / [`ITEM_AHEAD_CROUCHED_M`] at the view `view_pitch` (an elevation,
 /// radians, up positive; the client's unit by `PitchScale::Client`), straight between the rows; a look up as level.
-pub(crate) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
+pub(super) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
     let rows = if crouched { &ITEM_AHEAD_CROUCHED_M } else { &ITEM_AHEAD_STANDING_M };
     let units = super::super::pitch::Pitch::of_elevation(view_pitch).units().clamp(-1.0, 0.0);
     let at = (units + 1.0) * 10.0;
@@ -134,7 +134,7 @@ pub(crate) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
 /// [fix-team trap pose] Where the client's trap ray starts for a body at `feet` with the view `yaw`, `view_pitch` (an
 /// elevation, up positive), crouched or standing, at `speed`: [`item_ahead_m`] ahead of the feet along the yaw, at the eye's
 /// height (`view::eye_height`, measured within sd 0.03 m).
-pub(crate) fn item_eye(feet: Vec3, yaw: f32, crouched: bool, speed: f32, view_pitch: f32) -> Vec3 {
+pub(super) fn item_eye(feet: Vec3, yaw: f32, crouched: bool, speed: f32, view_pitch: f32) -> Vec3 {
     let d = dir(yaw);
     let ahead = item_ahead_m(crouched, view_pitch);
     feet + Vec3::new(d[0] * ahead, super::super::view::eye_height(crouched, speed, view_pitch), d[1] * ahead)
@@ -150,10 +150,10 @@ pub(super) fn eye_for(feet: Vec3, yaw: f32, crouched: bool, view_pitch: f32) -> 
 /// press holds only where the landing holds from the feet moved this far back and forth. The reckoning's error a walker has
 /// about a second after a world is a median 0.20 m, p90 0.45 m (`fact-own-eye` cause 2, PROVEN live); 0.25 m is that median
 /// and a margin, a design value.
-pub const FEET_ERROR_M: f32 = 0.25;
+const FEET_ERROR_M: f32 = 0.25;
 
 /// The point to look at for a yaw: along it and down at `pitch`, as far as the head ray goes.
-pub fn look_point(eye: Vec3, yaw: f32, pitch: f32) -> Vec3 {
+pub(super) fn look_point(eye: Vec3, yaw: f32, pitch: f32) -> Vec3 {
     let d = dir(yaw);
     let (run, rise) = (pitch.cos() * PLACE_RAY_M, pitch.sin() * PLACE_RAY_M);
     Vec3::new(eye.x + d[0] * run, eye.y - rise, eye.z + d[1] * run)
@@ -161,17 +161,17 @@ pub fn look_point(eye: Vec3, yaw: f32, pitch: f32) -> Vec3 {
 
 /// How a pose looks down at the floor: the steepness, and where the head ray then meets the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PressLook {
-    pub pitch: Down,
+pub(crate) struct PressLook {
+    pub(crate) pitch: Down,
     /// Along the ground from the feet, metres.
-    pub run_m: f32,
+    pub(super) run_m: f32,
 }
 
 /// The steepest look from the pose (`crouched`) whose head ray meets a floor `drop_m` below the feet (negative: above)
 /// at least `run_m` from them, leaving [`RAY_MARGIN_M`] of the ray's 2.0 m; none if no look of the body does (the ray is
 /// then too short to meet the floor). The eye falls as the view goes down (`view::eye_height`), so the same pitch
 /// lands nearer for a crouched body: 0.55 m crouched and still, 0.85 m standing, at 1.0 rad on a level floor.
-pub fn press_look(crouched: bool, run_m: f32, drop_m: f32) -> Option<PressLook> {
+pub(crate) fn press_look(crouched: bool, run_m: f32, drop_m: f32) -> Option<PressLook> {
     const STEP: f32 = 0.01;
     let mut down = STEEPEST.0;
     while down > 0.2 {
@@ -201,7 +201,7 @@ pub(crate) fn wanted_m(t: &TrapTuning, min_m: f32) -> f32 {
 
 /// Whether `t`'s landing rule can be met from both poses on a level floor: some look reaches the distance it aims at.
 /// Always so with the rule off.
-pub fn press_reachable(t: &TrapTuning) -> bool {
+pub(crate) fn press_reachable(t: &TrapTuning) -> bool {
     let wanted = wanted_m(t, t.press_landing_m);
     [false, true].iter().all(|&crouched| press_look(crouched, wanted, 0.0).is_some())
 }
@@ -209,7 +209,7 @@ pub fn press_reachable(t: &TrapTuning) -> bool {
 /// Whether a trap let go of at `landing` (what [`landing`] predicts from the pose at the release) is where `t` wants
 /// it: at least `press_landing_m` from the feet, and, unless the bot stays, off its own route ahead by the lateral rule
 /// (`ahead` is read only then). Always `Ready` with `press_landing_m` off.
-pub fn press_of(
+pub(super) fn press_of(
     t: &TrapTuning,
     landing: Option<Vec3>,
     feet: Vec3,

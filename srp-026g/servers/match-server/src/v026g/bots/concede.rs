@@ -22,14 +22,14 @@ use mapdata::Vec3;
 
 /// A team job's kind (K2): today's Flank (a flanker and a pinner), and the Breach of design-p1c §1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobKind {
+pub(super) enum JobKind {
     Flank,
     Breach,
 }
 
 /// Why a try on an area failed: what the memory counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failed {
+pub(super) enum Failed {
     /// A role holder went down.
     HolderDown { role: Role },
     /// A death at the spot that nobody traded.
@@ -46,14 +46,14 @@ impl Failed {
     /// Whether it counts towards a concede (design-p1c §3: "2 failed jobs or 2 untraded deaths"): a death only. A gather
     /// timeout, an abort or a job's time cost no life and say nothing of the spot; they still set the last try, so a
     /// retry must differ.
-    pub fn counts(self) -> bool {
+    fn counts(self) -> bool {
         matches!(self, Failed::HolderDown { .. } | Failed::Untraded)
     }
 }
 
 /// Why a job was given up ([`Failed::Aborted`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Abort {
+pub(super) enum Abort {
     /// The team's objective state worsened while it ran (design-p1c item 16).
     ObjectiveWorse,
     /// Too few crossers were left to go.
@@ -62,7 +62,7 @@ pub enum Abort {
 
 /// What was tried: a team job, the sniper answer (play 28, one bot), or a lone bot's own peek (item 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TryKind {
+pub(super) enum TryKind {
     Job(JobKind),
     Answer,
     Peek,
@@ -70,15 +70,15 @@ pub enum TryKind {
 
 /// A try on an area: what, from which bearing (degrees from the spot towards the bot, 0 = +x, counter-clockwise), when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Try {
-    pub kind: TryKind,
-    pub bearing: f32,
-    pub at: u32,
+pub(super) struct Try {
+    pub(super) kind: TryKind,
+    pub(super) bearing: f32,
+    pub(super) at: u32,
 }
 
 /// An area's state.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SpotState {
+enum SpotState {
     /// No try failed on it since the last success.
     Open,
     /// `fails` counted failures ([`Failed::counts`]), fewer than the rules concede after; the last try that failed.
@@ -101,7 +101,7 @@ fn settled(state: SpotState, now: u32) -> SpotState {
 
 /// What happened on an area.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SpotEvent {
+enum SpotEvent {
     /// A try failed.
     Failed { kind: TryKind, from: Vec3, why: Failed },
     /// A death to him before his spot was a hold (how the team found him, not a try on him): it counts toward no concede,
@@ -115,42 +115,42 @@ pub enum SpotEvent {
 
 /// The rules, parsed once from `ThreatTuning::concede`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ConcedeRules {
+pub(super) struct ConcedeRules {
     /// Failed tries that concede the area.
-    pub fails: u8,
+    pub(super) fails: u8,
     /// How long it stays conceded, ms.
-    pub concede_ms: u32,
+    pub(super) concede_ms: u32,
     /// A retry this many degrees or more off the last try's approach differs.
-    pub retry_deg: f32,
+    pub(super) retry_deg: f32,
     /// A retry this long after the last try differs, ms.
-    pub retry_ms: u32,
+    pub(super) retry_ms: u32,
     /// His death keeps his areas' tries this long, ms ([`SpotState::Down`]); none: it opens them.
-    pub keep_ms: Option<u32>,
+    pub(super) keep_ms: Option<u32>,
 }
 
 /// What the plays read of the team's memory of tries (`threat::Picture::concede`, `camper-decision-map.md`): the held
 /// lines whose shooter's area is conceded, and those whose area was tried with its last try, by line id, sorted.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Offers {
-    pub conceded: Vec<u32>,
-    pub tried: Vec<(u32, Try)>,
+pub(super) struct Offers {
+    pub(super) conceded: Vec<u32>,
+    pub(super) tried: Vec<(u32, Try)>,
 }
 
 impl Offers {
     /// Whether held line `line`'s area is conceded.
-    pub fn is_conceded(&self, line: u32) -> bool {
+    pub(super) fn is_conceded(&self, line: u32) -> bool {
         self.conceded.binary_search(&line).is_ok()
     }
 
     /// The last failed try on held line `line`'s area, while it is tried (not conceded, not open).
-    pub fn last_try(&self, line: u32) -> Option<Try> {
+    fn last_try(&self, line: u32) -> Option<Try> {
         self.tried.binary_search_by_key(&line, |&(id, _)| id).ok().map(|i| self.tried[i].1)
     }
 }
 
 /// What may be tried on an area now.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Offer {
+pub(super) enum Offer {
     /// Anything.
     Any,
     /// Anything that differs from this try ([`differs`]).
@@ -161,7 +161,7 @@ pub enum Offer {
 
 /// What an event did to an area's state ([`SpotMemory::apply`]), for the bench's counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
+pub(super) enum Change {
     /// Nothing that changes what is offered (an event on an open area that leaves it open, a try while conceded that cost no
     /// life, an unknown area).
     None,
@@ -185,7 +185,7 @@ pub enum Change {
 /// What the no-feeding rules did, counted by team for the bench's tally (`tests/tallies/owner/threat_answer.rs`, its
 /// `concede` object).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tally {
+pub(super) enum Tally {
     /// A death to a shooter before his spot was a hold (2 kills): how the team found him, not a try (not recorded).
     DeathBeforeHold,
     /// A death recorded on an area: a lone try's (a bot that held no role on its shooter's spot, the answer play's
@@ -228,7 +228,7 @@ pub enum Tally {
 }
 
 /// The [`Tally`]s, in order, and their names in the tally.
-pub const TALLIES: [(Tally, &str); 24] = [
+pub(super) const TALLIES: [(Tally, &str); 24] = [
     (Tally::DeathBeforeHold, "deaths_before_hold"),
     (Tally::DeathPeek, "deaths_peek"),
     (Tally::DeathJob, "deaths_job"),
@@ -262,7 +262,7 @@ thread_local! {
 
 /// Team `team`'s `t` happened once (the bench's count; nothing live).
 #[cfg(test)]
-pub fn tally(team: u8, t: Tally) {
+pub(super) fn tally(team: u8, t: Tally) {
     TALLIED.with(|cell| {
         let mut all = cell.get();
         all[usize::from(team & 1)][t as usize] += 1;
@@ -271,11 +271,11 @@ pub fn tally(team: u8, t: Tally) {
 }
 
 #[cfg(not(test))]
-pub fn tally(_: u8, _: Tally) {}
+pub(super) fn tally(_: u8, _: Tally) {}
 
 /// The [`Tally`]s so far, by team and [`TALLIES`] order.
 #[cfg(test)]
-pub fn tallied() -> [[u64; TALLIES.len()]; 2] {
+pub(super) fn tallied() -> [[u64; TALLIES.len()]; 2] {
     TALLIED.with(|cell| cell.get())
 }
 
@@ -284,14 +284,14 @@ pub fn tallied() -> [[u64; TALLIES.len()]; 2] {
 /// the change, the area's centre and when its concede or kept tries end.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
-pub struct Logged {
-    pub at: u32,
-    pub team: u8,
-    pub shooter: Place,
-    pub cause: &'static str,
-    pub change: Change,
-    pub centre: Vec3,
-    pub until: Option<u32>,
+pub(super) struct Logged {
+    pub(super) at: u32,
+    pub(super) team: u8,
+    pub(super) shooter: Place,
+    pub(super) cause: &'static str,
+    pub(super) change: Change,
+    pub(super) centre: Vec3,
+    pub(super) until: Option<u32>,
 }
 
 #[cfg(test)]
@@ -314,22 +314,22 @@ fn log(memory: &SpotMemory, team: u8, shooter: Place, area: AreaId, cause: &'sta
 
 /// The changes logged since the last call.
 #[cfg(test)]
-pub fn take_logged() -> Vec<Logged> {
+pub(super) fn take_logged() -> Vec<Logged> {
     LOGGED.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
 /// [item 15] A hit a bot took from a shooter it sensed (`Reflex::last_hit`): where it sensed him, where the bot stood, when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hit {
-    pub shooter_at: Vec3,
-    pub from: Vec3,
-    pub at: u32,
+pub(super) struct Hit {
+    pub(super) shooter_at: Vec3,
+    pub(super) from: Vec3,
+    pub(super) at: u32,
 }
 
 /// [item 15] Whether a try aimed at `to` by a bot at `feet` goes back into the lane it was `hit` from: the shooter's spot a
 /// held line of `picture` (he was sensed within its area), `to` in that area or its lanes, and the try's bearing (from where
 /// the bot stands at his area, from `to` at a point of his lanes) within `retry_deg` of the bearing the hit came from.
-pub fn into_hit_lane(picture: &Picture, hit: &Hit, to: Vec3, feet: Vec3, rules: &ConcedeRules) -> bool {
+fn into_hit_lane(picture: &Picture, hit: &Hit, to: Vec3, feet: Vec3, rules: &ConcedeRules) -> bool {
     picture.held.iter().any(|line| {
         if line.at.distance_xz(hit.shooter_at) > AREA_M {
             return false;
@@ -351,7 +351,7 @@ fn apart(a: f32, b: f32) -> f32 {
 
 /// Whether a try `next` differs from `last` by the rules: another kind, an approach `retry_deg` or more off, or
 /// `retry_ms` or more after it.
-pub fn differs(last: &Try, next: &Try, rules: &ConcedeRules) -> bool {
+fn differs(last: &Try, next: &Try, rules: &ConcedeRules) -> bool {
     last.kind != next.kind
         || apart(last.bearing, next.bearing) >= rules.retry_deg
         || next.at.saturating_sub(last.at) >= rules.retry_ms
@@ -359,7 +359,7 @@ pub fn differs(last: &Try, next: &Try, rules: &ConcedeRules) -> bool {
 
 /// The one transition: an area's state after `event` at `now` (its centre `at`, for a failure's bearing). A conceded
 /// area whose time is over, or tries kept past theirs, are open before the event is applied ([`settled`]).
-pub fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &ConcedeRules) -> SpotState {
+fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &ConcedeRules) -> SpotState {
     let state = settled(state, now);
     let (kind, from, add) = match event {
         SpotEvent::Succeeded => {
@@ -409,7 +409,7 @@ pub fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &Conc
 /// what it was doing, `play` (the answer play on him, else a lone peek: [`Failed::Untraded`]; without
 /// [`ConcedeRules::keep_ms`] his death opens the area again, so a death traded before he kills again is undone).
 #[allow(clippy::too_many_arguments, reason = "one death as the kill feed and the team's senses tell it")]
-pub fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
+pub(super) fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
     let role = threat
         .jobs
         .iter()
@@ -440,7 +440,7 @@ pub fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shoote
 
 /// A bot of team `team` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
 /// counted toward no concede, but the last try on his area, so the next must differ ([`SpotEvent::Found`]).
-pub fn found(threat: &mut TeamThreat, team: u8, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn found(threat: &mut TeamThreat, team: u8, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     let memory = &mut threat.spot_memory;
     let area = memory.area_of(at, Some(shooter), now);
     let _change = memory.apply(area, SpotEvent::Found { from }, now, rules);
@@ -453,7 +453,7 @@ pub fn found(threat: &mut TeamThreat, team: u8, from: Vec3, shooter: Place, at: 
 /// the last failed try on a tried held line of `picture` it aims into (within the line's area, or in its lanes): the same
 /// kind, within `retry_deg` of its bearing, sooner than `retry_ms` after it. A try aimed at his area comes from where the
 /// bot stands; one at a point of his lanes, from that point.
-pub fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, now: u32, rules: &ConcedeRules) -> bool {
+pub(super) fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, now: u32, rules: &ConcedeRules) -> bool {
     picture.held.iter().any(|line| {
         let Some(last) = picture.concede.last_try(line.id) else {
             return false;
@@ -468,7 +468,7 @@ pub fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, now: u3
 }
 
 /// Enemy `shooter` died at `now`: team `team`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
-pub fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, now: u32, rules: &ConcedeRules) {
+pub(super) fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let areas = threat.spot_memory.areas_of(shooter);
     let changes = threat.spot_memory.shooter_died(shooter, now, rules);
@@ -487,7 +487,7 @@ pub fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, now: u32,
 
 /// Team `team` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
 /// his that keeps its tries since his death, with `at` in it, takes them up ([`SpotEvent::Returned`]).
-pub fn shooter_sensed(threat: &mut TeamThreat, team: u8, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn shooter_sensed(threat: &mut TeamThreat, team: u8, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let area = threat.spot_memory.back_area(shooter, at, now);
     let change = threat.spot_memory.shooter_sensed(shooter, at, now, rules);
@@ -504,7 +504,7 @@ pub fn shooter_sensed(threat: &mut TeamThreat, team: u8, shooter: Place, at: Vec
 
 /// A shooter area in a team's [`SpotMemory`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AreaId(u32);
+pub(super) struct AreaId(u32);
 
 #[derive(Clone, Debug)]
 struct Area {
@@ -522,7 +522,7 @@ const FORGET_MS: u32 = 300_000;
 
 /// A team's memory of the tries on each shooter area.
 #[derive(Clone, Debug, Default)]
-pub struct SpotMemory {
+pub(super) struct SpotMemory {
     areas: Vec<Area>,
     next: u32,
 }
@@ -530,7 +530,7 @@ pub struct SpotMemory {
 impl SpotMemory {
     /// The area of a spot at `at` (its shooter, if known): the nearest within [`AREA_M`] of its latest centre, which
     /// moves to `at`; else a new one.
-    pub fn area_of(&mut self, at: Vec3, shooter: Option<Place>, now: u32) -> AreaId {
+    fn area_of(&mut self, at: Vec3, shooter: Option<Place>, now: u32) -> AreaId {
         let near = self
             .areas
             .iter_mut()
@@ -553,7 +553,7 @@ impl SpotMemory {
 
     /// The area of a spot at `at`, if one is kept: the nearest within [`AREA_M`] of its latest centre. Reads only (a
     /// spot's lookup by the jobs and the plays moves no centre).
-    pub fn area_at(&self, at: Vec3) -> Option<AreaId> {
+    pub(super) fn area_at(&self, at: Vec3) -> Option<AreaId> {
         self.areas
             .iter()
             .filter(|a| a.at.distance_xz(at) <= AREA_M)
@@ -562,12 +562,12 @@ impl SpotMemory {
     }
 
     /// Whether the area of a spot at `at` is conceded at `now`.
-    pub fn conceded_at(&self, at: Vec3, now: u32) -> bool {
+    fn conceded_at(&self, at: Vec3, now: u32) -> bool {
         self.area_at(at).is_some_and(|a| self.conceded(a, now))
     }
 
     /// `event` on `area` at `now`; what it changed (the bench's counts).
-    pub fn apply(&mut self, area: AreaId, event: SpotEvent, now: u32, rules: &ConcedeRules) -> Change {
+    fn apply(&mut self, area: AreaId, event: SpotEvent, now: u32, rules: &ConcedeRules) -> Change {
         let Some(a) = self.areas.iter_mut().find(|a| a.id == area) else {
             return Change::None;
         };
@@ -592,7 +592,7 @@ impl SpotMemory {
 
     /// Shooter `shooter` died at `now`: each area of his is open again (a death of his traded or ended the try), or keeps
     /// its tries ([`ConcedeRules::keep_ms`]); what each changed.
-    pub fn shooter_died(&mut self, shooter: Place, now: u32, rules: &ConcedeRules) -> Vec<Change> {
+    fn shooter_died(&mut self, shooter: Place, now: u32, rules: &ConcedeRules) -> Vec<Change> {
         self.areas_of(shooter).into_iter().map(|id| self.apply(id, SpotEvent::Succeeded, now, rules)).collect()
     }
 
@@ -603,7 +603,7 @@ impl SpotMemory {
 
     /// Shooter `shooter` was sensed at `at` at `now`: the area of his that keeps its tries since his death and holds `at`
     /// takes them up ([`SpotEvent::Returned`]); what it changed.
-    pub fn shooter_sensed(&mut self, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) -> Change {
+    fn shooter_sensed(&mut self, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) -> Change {
         self.back_area(shooter, at, now).map_or(Change::None, |id| self.apply(id, SpotEvent::Returned, now, rules))
     }
 
@@ -618,22 +618,22 @@ impl SpotMemory {
     }
 
     /// A job's failure on `area`, its bot (or the try's) approaching from `from`.
-    pub fn record(&mut self, area: AreaId, kind: JobKind, why: Failed, from: Vec3, now: u32, rules: &ConcedeRules) -> Change {
+    fn record(&mut self, area: AreaId, kind: JobKind, why: Failed, from: Vec3, now: u32, rules: &ConcedeRules) -> Change {
         self.apply(area, SpotEvent::Failed { kind: TryKind::Job(kind), from, why }, now, rules)
     }
 
     /// The state of `area` at `now` (a concede that is over, or tries kept past their time, read open).
-    pub fn state(&self, area: AreaId, now: u32) -> SpotState {
+    fn state(&self, area: AreaId, now: u32) -> SpotState {
         self.get(area).map_or(SpotState::Open, |a| settled(a.state, now))
     }
 
     /// Whether `area` is conceded at `now`.
-    pub fn conceded(&self, area: AreaId, now: u32) -> bool {
+    fn conceded(&self, area: AreaId, now: u32) -> bool {
         matches!(self.state(area, now), SpotState::Conceded { .. })
     }
 
     /// The last failed try on `area`: its kind, approach bearing and time.
-    pub fn last_try(&self, area: AreaId) -> Option<(TryKind, f32, u32)> {
+    fn last_try(&self, area: AreaId) -> Option<(TryKind, f32, u32)> {
         match self.get(area)?.state {
             SpotState::Open => None,
             SpotState::Tried { last, .. } | SpotState::Conceded { last, .. } | SpotState::Down { last, .. } => {
@@ -643,7 +643,7 @@ impl SpotMemory {
     }
 
     /// What may be tried on `area` at `now` (anything while its shooter is down).
-    pub fn offers(&self, area: AreaId, now: u32) -> Offer {
+    pub(super) fn offers(&self, area: AreaId, now: u32) -> Offer {
         match self.state(area, now) {
             SpotState::Open | SpotState::Down { .. } => Offer::Any,
             SpotState::Tried { last, .. } => Offer::NotLike(last),
@@ -652,12 +652,12 @@ impl SpotMemory {
     }
 
     /// The areas open (or whose kept tries are over) and untouched for [`FORGET_MS`] are forgotten.
-    pub fn forget_old(&mut self, now: u32) {
+    pub(super) fn forget_old(&mut self, now: u32) {
         self.areas.retain(|a| !(matches!(settled(a.state, now), SpotState::Open) && now.saturating_sub(a.touched) >= FORGET_MS));
     }
 
     /// The bench's: areas conceded at `now`.
-    pub fn conceded_count(&self, now: u32) -> usize {
+    fn conceded_count(&self, now: u32) -> usize {
         self.areas.iter().filter(|a| self.conceded(a.id, now)).count()
     }
 }

@@ -52,20 +52,20 @@ const AIM_LIFTS_M: [f32; 2] = [BATTERY_AIM_M, 0.0];
 /// that battery stands elsewhere (in the owner's match of 2026-10-16 a
 /// bot took the same play and stand 9 times).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FailedStand {
-    pub battery: usize,
+pub(crate) struct FailedStand {
+    pub(super) battery: usize,
     /// Where the battery lay.
-    pub at: Vec3,
-    pub feet: Vec3,
-    pub crouch: bool,
-    pub until: u32,
+    pub(super) at: Vec3,
+    pub(super) feet: Vec3,
+    pub(super) crouch: bool,
+    pub(crate) until: u32,
     /// Why it was given up, for the log.
-    pub why: StandFail,
+    pub(crate) why: StandFail,
 }
 
 /// Why a take gave a stand up.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum StandFail {
+pub(crate) enum StandFail {
     /// Its uses were spent and the battery lies there still. The last use's ray, for the log: from the eye to the battery's
     /// point aimed at (metres; the client's ray is 1.80 m), how far down (radians), and how far the view was off it (radians).
     NoTake { ray_m: f32, down: f32, off: f32 },
@@ -80,14 +80,14 @@ pub enum StandFail {
 
 impl StandFail {
     /// Whether the team keeps the stand too (`TeamTakes::stand_failed`): not for a stand left only for this bot's own view.
-    pub fn shared(&self) -> bool {
+    pub(crate) fn shared(&self) -> bool {
         !matches!(self, Self::NoPress { .. })
     }
 }
 
 /// How a take of a battery failed, for the team's memory ([`TeamTakes`]): each is one failed play (A394).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TakeEnd {
+pub(crate) enum TakeEnd {
     /// "could not take it" with an untried stand still round the battery (the play's stands were spent).
     StandsLeft,
     /// "could not take it" with no stand left ([`NO_STAND_LEFT`]).
@@ -100,14 +100,14 @@ pub enum TakeEnd {
 
 /// The failure a take ends with when no stand round the battery is left untried, team memory on ([`TeamTakes`]):
 /// "could not take it" for every reader that matches its start.
-pub const NO_STAND_LEFT: &str = "could not take it: no stand left";
+pub(crate) const NO_STAND_LEFT: &str = "could not take it: no stand left";
 
 /// The failure when this bot's own health/pools cannot bear a battery's zone crossing.
-pub const ZONE_HURTS_TOO_MUCH: &str = "its zone hurts too much";
+pub(super) const ZONE_HURTS_TOO_MUCH: &str = "its zone hurts too much";
 
 /// Whether a `Collect` failure reason is specific to this bot's current health/pools
 /// rather than a geometric or stand failure, so it must not poison [`TeamTakes`] for healthy teammates.
-pub fn personal_failure(why: &str) -> bool {
+pub(crate) fn personal_failure(why: &str) -> bool {
     why == ZONE_HURTS_TOO_MUCH
 }
 
@@ -126,14 +126,14 @@ struct TakeFails {
 /// [take.team_memory] What a team remembers of its takes (A281 (b), A282): the stands its bots gave up, and the batteries
 /// whose takes failed. One per team (`TeamKnowledge::takes`), kept only with the switch on.
 #[derive(Clone, Debug, Default)]
-pub struct TeamTakes {
+pub(crate) struct TeamTakes {
     stands: Vec<FailedStand>,
     batteries: Vec<TakeFails>,
 }
 
 impl TeamTakes {
     /// A stand a bot of the team gave up, kept `keep_ms` from `now`.
-    pub fn stand_failed(&mut self, failed: FailedStand, now: u32, keep_ms: u32) {
+    pub(crate) fn stand_failed(&mut self, failed: FailedStand, now: u32, keep_ms: u32) {
         self.stands.retain(|f| f.until > now);
         self.stands.push(FailedStand {
             until: now + keep_ms,
@@ -159,7 +159,7 @@ impl TeamTakes {
     /// team's bots and whatever the failure, the battery is set aside for the team for `rule.aside_s`. Before, only plays that
     /// left no stand counted (one that found no way set it aside at once, and plays with stands left never did), so a battery
     /// no bot could reach by its stands was tried all match. Gives whether it was set aside now.
-    pub fn play_ended(&mut self, battery: usize, at: Vec3, end: TakeEnd, now: u32, rule: &crate::v026g::bots::tuning::TeamMemory) -> bool {
+    pub(crate) fn play_ended(&mut self, battery: usize, at: Vec3, end: TakeEnd, now: u32, rule: &crate::v026g::bots::tuning::TeamMemory) -> bool {
         let aside_ms = (rule.aside_s.get() * 1000.0) as u32;
         let index = match self.batteries.iter().position(|b| b.battery == battery && (b.at - at).length() < 0.5) {
             Some(i) => i,
@@ -194,7 +194,7 @@ impl TeamTakes {
     }
 
     /// Whether battery `battery`, lying at `at`, is set aside for the team now.
-    pub fn aside(&self, battery: usize, at: Vec3, now: u32) -> bool {
+    pub(crate) fn aside(&self, battery: usize, at: Vec3, now: u32) -> bool {
         self.batteries
             .iter()
             .any(|b| b.battery == battery && (b.at - at).length() < 0.5 && b.aside_until.is_some_and(|until| now < until))
@@ -205,7 +205,7 @@ impl FailedStand {
     /// Its line in the log, with where the bot believed the battery lay
     /// (to hold against the worlds: a belief left behind by a battery
     /// that moved is aimed at and missed).
-    pub fn note(&self) -> String {
+    pub(crate) fn note(&self) -> String {
         let stance = if self.crouch { "crouched" } else { "standing" };
         match self.why {
             StandFail::NoTake { ray_m, down, off } => format!(
@@ -725,16 +725,16 @@ fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
 /// [take.press_on_meet] The USE presses the drive made for a play's [`Intent::use_on_meet`] (`drive::press_on_meet`) since the
 /// play last asked for none: the battery's position, the first and the last press's tick, and how many.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UsePresses {
-    pub at: Vec3,
-    pub first: u32,
-    pub last: u32,
-    pub count: u32,
+pub(crate) struct UsePresses {
+    pub(crate) at: Vec3,
+    pub(crate) first: u32,
+    pub(crate) last: u32,
+    pub(crate) count: u32,
 }
 
 impl UsePresses {
     /// The presses after one at `time` at the battery lying at `at`: a press at another battery begins anew.
-    pub fn pressed(before: Option<Self>, at: Vec3, time: u32) -> Self {
+    pub(crate) fn pressed(before: Option<Self>, at: Vec3, time: u32) -> Self {
         match before {
             Some(p) if p.at_battery(at) => Self { last: time, count: p.count + 1, ..p },
             _ => Self { at, first: time, last: time, count: 1 },
@@ -742,7 +742,7 @@ impl UsePresses {
     }
 
     /// Whether they were made at the battery lying at `at`.
-    pub fn at_battery(&self, at: Vec3) -> bool {
+    pub(crate) fn at_battery(&self, at: Vec3) -> bool {
         (self.at - at).length() < 0.01
     }
 }

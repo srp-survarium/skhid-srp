@@ -6,18 +6,18 @@ use super::super::pitch::Pitch;
 
 /// What a drive tick goes by: the body as it is now, the map and the tuning, and the tick's time.
 #[derive(Clone, Copy)]
-pub(in crate::v026g::bots) struct DriveTick<'a> {
-    pub(in crate::v026g::bots) me: &'a PlaceView,
-    pub(in crate::v026g::bots) tactics: &'a Tactics,
-    pub(in crate::v026g::bots) tuning: &'a Tuning,
-    pub(in crate::v026g::bots) time: u32,
+pub(crate) struct DriveTick<'a> {
+    pub(crate) me: &'a PlaceView,
+    pub(crate) tactics: &'a Tactics,
+    pub(crate) tuning: &'a Tuning,
+    pub(crate) time: u32,
 }
 
 /// What a drive tick shares with the other bots' ticks: the poll's searches and press forecasts, and the team's lanes.
-pub(in crate::v026g::bots) struct DriveShared<'a> {
-    pub(in crate::v026g::bots) searching: &'a mut Searching,
-    pub(in crate::v026g::bots) press: &'a mut body::PressMatch,
-    pub(in crate::v026g::bots) lanes: &'a mut lane_draw::TeamLanes,
+pub(crate) struct DriveShared<'a> {
+    pub(crate) searching: &'a mut Searching,
+    pub(crate) press: &'a mut body::PressMatch,
+    pub(crate) lanes: &'a mut lane_draw::TeamLanes,
 }
 
 /// One drive tick under way: what it was given, and what its stages (`super::STAGES`, in that order) hand on. A field a stage

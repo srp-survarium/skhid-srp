@@ -63,7 +63,7 @@ super::num::numbers! { Ambush {
     AFTER_PICKUP_MAX_S = 4.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -90,7 +90,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Ambush,
     family: Family::Hold,
     seeks_fight: true,
@@ -146,7 +146,7 @@ impl Ctx<'_> {
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Ambush) {
         return;
     }
@@ -172,7 +172,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// No spot hides it with a sight line: given up at the first step.
     NoSpot,
     Going {
@@ -189,7 +189,7 @@ pub enum State {
     Taken { pickup: Vec3, until: u32 },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let Some(pickup) = cx.point_of(target) else {
         return State::NoSpot;
@@ -225,7 +225,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let TargetRef::Battery(battery) = target else {
         return Step::Failed("no battery");

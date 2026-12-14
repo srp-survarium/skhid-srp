@@ -37,20 +37,20 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
-pub use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
 #[cfg(test)]
-pub use crossing::routed_asks;
+pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;
-pub use crossing::{
+pub(crate) use crossing::{
     Crossing, CrossingAsk, ENTRY_WITHIN_M, crossing_to, needs_crossing_at, routed_crossing_ask, routed_crossing_to, zone_errand,
     zone_spend_rows,
 };
 pub(super) use stand::aimed_at;
-pub use stand::{BATTERY_AIM_M, BELOW_STAND_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD, TakeStand};
-pub(in crate::v026g::bots) use stand::{RayMeets, meet_aim, view_ray_meets_at};
-pub use take::{FailedStand, NO_STAND_LEFT, StandFail, TakeEnd, TeamTakes, UsePresses, personal_failure};
-pub(in crate::v026g::bots) use take_block::contract_inputs;
-pub use take_block::{ENTRY_PENDING, POCKET_BLOCK, TakeBlocks, note_take_blocks, take_blocks};
+pub(crate) use stand::{BATTERY_AIM_M, BELOW_STAND_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD, TakeStand};
+pub(crate) use stand::{RayMeets, meet_aim, view_ray_meets_at};
+pub(crate) use take::{FailedStand, NO_STAND_LEFT, StandFail, TakeEnd, TeamTakes, UsePresses, personal_failure};
+pub(crate) use take_block::contract_inputs;
+pub(crate) use take_block::{ENTRY_PENDING, POCKET_BLOCK, TakeBlocks, note_take_blocks, take_blocks};
 
 use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home};
 #[cfg(test)]
@@ -89,9 +89,9 @@ const STAND_STILL_MS: u32 = 3_000;
 
 /// The take's counters for the bench (`tests/tallies/take.rs`): presses checked against the world, stands the world put the
 /// body off, and the team's memory at work. Nothing counts outside the tests.
-pub mod take_counts {
+pub(crate) mod take_counts {
     #[derive(Clone, Copy, Debug)]
-    pub enum Count {
+    pub(crate) enum Count {
         /// [take.world_stand] A press where the world had the body at the stand.
         WorldThere,
         /// ... a press after waiting `wait_ms` with no world since the arrival.
@@ -162,10 +162,10 @@ pub mod take_counts {
         TryByAim,
     }
 
-    pub const ALL: usize = 35;
+    const ALL: usize = 35;
 
     /// The names of the counts, in order, for the bench's line.
-    pub const NAMES: [&str; ALL] = [
+    pub(crate) const NAMES: [&str; ALL] = [
         "world_there",
         "world_none",
         "world_off",
@@ -207,19 +207,19 @@ pub mod take_counts {
     static COUNTS: [std::sync::atomic::AtomicU64; ALL] = [const { std::sync::atomic::AtomicU64::new(0) }; ALL];
 
     #[cfg_attr(not(test), allow(unused_variables))]
-    pub fn count(what: Count) {
+    pub(crate) fn count(what: Count) {
         add(what, 1);
     }
 
     /// `n` more of `what` (a sum: presses, ms).
     #[cfg_attr(not(test), allow(unused_variables))]
-    pub fn add(what: Count, n: u64) {
+    pub(super) fn add(what: Count, n: u64) {
         #[cfg(test)]
         COUNTS[what as usize].fetch_add(n, std::sync::atomic::Ordering::Relaxed);
     }
 
     #[cfg(test)]
-    pub fn counts() -> [u64; ALL] {
+    pub(crate) fn counts() -> [u64; ALL] {
         std::array::from_fn(|k| COUNTS[k].load(std::sync::atomic::Ordering::Relaxed))
     }
 }
@@ -231,7 +231,7 @@ pub mod take_counts {
 /// look, or fails: the take's own stands and the commander decide again), does not carry, and no enemy within `exposed_m`
 /// sees it ([`Ctx::exposed_to`], the take's own rule for fighting first). What it reads is the bot's own: its play, its
 /// feet, the battery the team knows lying there, the enemies it sees.
-pub fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
+pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     // [anomaly batteries] A take inside an energy core's zones is finished by its own walk out: no other play takes the bot
     // inside, where its way out is the take's.
     if matches!(state, State::ZoneTake(_)) {
@@ -289,11 +289,11 @@ const WRONG_FLOOR_ACROSS_M: f32 = 3.0;
 const WRONG_FLOOR_MS: u32 = 8_000;
 /// The failure that says so: set aside whenever it comes, not only when
 /// the play was quick ([`fails_aside`]).
-pub const WRONG_FLOOR: &str = "no way down to its floor";
+const WRONG_FLOOR: &str = "no way down to its floor";
 
 /// Whether a play that failed for `why` sets its target aside however long
 /// it had run: it proved the target out of reach for now.
-pub fn fails_aside(why: &str) -> bool {
+pub(crate) fn fails_aside(why: &str) -> bool {
     why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT
 }
 
@@ -431,7 +431,7 @@ fn search_depth(cx: &Ctx, at: Vec3) -> f32 {
     1.0 - cx.num(n::DEEP_CUT) * deep
 }
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -446,7 +446,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Collect,
     family: Family::None,
     seeks_fight: false,
@@ -550,7 +550,7 @@ struct Weighed {
 /// and 23 had an enemy in sight. A hold only near the battery would have
 /// missed the flicker: of 1,267 drop-outs for the enemies, 898 came with the
 /// bot over 25 m off it and 70 within 10 m.
-pub const COLLECT_ENEMY_MARGIN: f32 = 1.0;
+const COLLECT_ENEMY_MARGIN: f32 = 1.0;
 
 fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
     cx.tuning.mods.push.is_some()
@@ -696,7 +696,7 @@ fn spawner_skipped(cx: &Ctx, index: usize, item: Vec3, shut: bool, filter: &str)
     cx.lines.push(crate::v026g::bots::nav_log::Kind::Spawner, Some(key), crate::v026g::bots::nav_log::spawner_line(index, item, &why));
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
@@ -894,7 +894,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// Outgoing route approach to a mid/far or contested battery or spawner via
     /// own-side `Flank | Attack | Steal | Sneak` route waypoints before closing directly.
     Approach {
@@ -978,7 +978,7 @@ pub enum State {
 
 impl State {
     /// A fetch not begun ([`State::Fetch`] with no walk in yet).
-    pub fn fetch() -> Self {
+    pub(crate) fn fetch() -> Self {
         State::Fetch { walk_in: None }
     }
 }
@@ -986,7 +986,7 @@ impl State {
 /// Why [`State::LetGo`] was entered: trapped in a pocket (ends as `Step::Done`) or stranded with
 /// no way home (ends as `Step::Failed(NO_WAY_HOME_FROM_IT)` so `set_aside` / `TeamTakes` marks it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LetGoWhy {
+pub(crate) enum LetGoWhy {
     Trapped,
     Stranded,
 }
@@ -998,7 +998,7 @@ pub enum LetGoWhy {
 /// first press is made on the move, upright, on the first tick the bot's view ray meets the box; the crouch, the settle
 /// wait and the ring of stands are the bots' own, and come only after a press that started nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum FirstPress {
+pub(crate) enum FirstPress {
     /// Walking in upright at the route's pace, looking at the battery ([`approach`]); pressing on the first tick the view
     /// ray meets the box ([`view_ray_meets`]).
     OnTheMove,
@@ -1010,7 +1010,7 @@ pub enum FirstPress {
     Stands { pressed: bool },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     if cx.me.carrying.is_some() {
         return State::Bring { via: None };
     }
@@ -1030,7 +1030,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let every = (num(n::USE_EVERY_S) * 1000.0) as u32;
     let tries = num(n::TRIES) as u8;

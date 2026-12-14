@@ -27,18 +27,18 @@ Heal {
 /// then each pool it treats gains its amount over `active_s`, evenly (the
 /// rate is amount / `active_s`, [`DrugAmounts::CourseTotal`], A306), up to
 /// the pool's most. The amounts are the configs' (`medicines.tsv` of main).
-pub struct Item {
-    pub drug: Drug,
-    pub delay_s: f32,
-    pub active_s: f32,
+pub(crate) struct Item {
+    pub(crate) drug: Drug,
+    pub(crate) delay_s: f32,
+    pub(crate) active_s: f32,
     /// The pools it is pressed for, and the amount each gains over the course.
-    pub treats: &'static [(Pool, f32)],
+    pub(crate) treats: &'static [(Pool, f32)],
     /// Pools it also restores but is never pressed for (they count in the reckoning, not in the need): the
     /// Medikit's pain, a pool that mends on its own and that the bandages are for.
-    pub also: &'static [(Pool, f32)],
+    pub(crate) also: &'static [(Pool, f32)],
 }
 
-pub const ITEMS: [Item; 4] = [
+pub(crate) const ITEMS: [Item; 4] = [
     Item {
         drug: Drug::Medkit,
         delay_s: 2.0,
@@ -91,7 +91,7 @@ pub const ITEMS: [Item; 4] = [
     },
 ];
 
-pub fn item(drug: Drug) -> &'static Item {
+fn item(drug: Drug) -> &'static Item {
     ITEMS
         .iter()
         .find(|item| item.drug == drug)
@@ -100,7 +100,7 @@ pub fn item(drug: Drug) -> &'static Item {
 
 impl Item {
     /// [A341] Its delay for a bot whose medical skills give `f` (Fast Bandaging: the activation delay, 0x33D486), s.
-    pub fn delay_for(&self, f: DrugFactors) -> f32 {
+    fn delay_for(&self, f: DrugFactors) -> f32 {
         self.delay_s * f.delay
     }
 
@@ -142,7 +142,7 @@ impl Item {
 }
 
 /// Kept so `PlayKind::Heal` retains a valid `PlayTuning` entry.
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -161,7 +161,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Heal,
     family: Family::None,
     seeks_fight: false,
@@ -174,7 +174,7 @@ pub const PLAY: Play = Play {
 };
 
 /// Medkits it may still use in its kit slots.
-pub fn medkits_left(cx: &Ctx) -> u32 {
+pub(super) fn medkits_left(cx: &Ctx) -> u32 {
     u32::from(cx.bot.pantry.in_hand(Drug::Medkit)) + u32::from(cx.bot.pantry.in_hand(Drug::Military))
 }
 
@@ -187,7 +187,7 @@ fn busy(held: &Held, now: u32, f: DrugFactors) -> bool {
 /// [S6] Whether a drug pressed may still give the pain pool back at `now` (an item whose pools include pain, pressed and its
 /// window or the world's course not over; a hit is not taken to have stopped it): the fall gate then judges a walk-off by
 /// its hardest landing alone (`mapdata::SecondLanding::HardestOnly`).
-pub fn pain_course_may_run(pantry: &Pantry, now: u32) -> bool {
+pub(crate) fn pain_course_may_run(pantry: &Pantry, now: u32) -> bool {
     let f = pantry.factors();
     pantry.held().iter().any(|held| {
         let it = item(held.drug);
@@ -200,7 +200,7 @@ pub fn pain_course_may_run(pantry: &Pantry, now: u32) -> bool {
 
 /// Its pools as they will be once every drug pressed has acted: the last
 /// world's, and for each press the part of its effect after that world.
-pub fn projected(cx: &Ctx) -> Pools {
+fn projected(cx: &Ctx) -> Pools {
     projected_of(
         cx.bot.pools.unwrap_or_else(|| Pools::of_body(cx.me.health)),
         cx.view.world_time,
@@ -209,7 +209,7 @@ pub fn projected(cx: &Ctx) -> Pools {
 }
 
 /// [`projected`] from the raw inputs (the reflex habit has no [`Ctx`]): a drug a hit stopped acts to the hit only.
-pub fn projected_of(mut pools: Pools, seen: u32, pantry: &Pantry) -> Pools {
+fn projected_of(mut pools: Pools, seen: u32, pantry: &Pantry) -> Pools {
     let f = pantry.factors();
     for held in pantry.held() {
         let Some(press) = held.pressed else {
@@ -245,7 +245,7 @@ fn weight(w: &NeedWeights, pool: Pool) -> f32 {
 
 /// The need `item` answers in `pools`: the worst weighted missing share of
 /// the pools it treats.
-pub fn need(item: &Item, pools: &Pools, w: &NeedWeights) -> f32 {
+fn need(item: &Item, pools: &Pools, w: &NeedWeights) -> f32 {
     item.treats
         .iter()
         .map(|&(pool, _)| weight(w, pool) * pools.missing(pool))
@@ -279,12 +279,12 @@ fn left_after(item: &Item, pools: &Pools, w: &NeedWeights, f: DrugFactors) -> f3
 /// The item to press now and the need it answers: of the units in its slots
 /// that are not active, the one that leaves the least need (the shorter
 /// when two leave as much); none when no need reaches `start_need`.
-pub fn choose<'a>(cx: &'a Ctx) -> Option<(&'a Held, f32)> {
+fn choose<'a>(cx: &'a Ctx) -> Option<(&'a Held, f32)> {
     choose_of(&projected(cx), cx.bot.pantry, &cx.tuning.heal, cx.now)
 }
 
 /// [`choose`] from the raw inputs: the projected pools, the pantry, the tuning, the time.
-pub fn choose_of<'a>(
+fn choose_of<'a>(
     pools: &Pools,
     pantry: &'a Pantry,
     heal: &HealTuning,
@@ -328,14 +328,14 @@ pub fn choose_of<'a>(
 
 /// What the heal habit asks of the reflex this tick (the press is the reflex's, no play is taken).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Wish {
+pub(crate) struct Wish {
     /// The item's quick-use key.
-    pub key: u32,
+    pub(crate) key: u32,
     /// How far the cover walk may go while the item's delay runs, m: the
     /// walk speed times the delay (`HealTuning::walk_mps`).
-    pub reach_m: f32,
+    pub(crate) reach_m: f32,
     /// No walk with a known enemy this near, m (`HealTuning::enemy_m`).
-    pub enemy_m: f32,
+    pub(crate) enemy_m: f32,
 }
 
 /// The press the bot wants now, from its own knowledge alone (pools, kit,
@@ -343,7 +343,7 @@ pub struct Wish {
 /// `process_quick_slots` 0x2D8DA0, so a press would be counted as used and heal nothing), when
 /// no need reaches `start_need`, or while the item is active.
 #[allow(clippy::too_many_arguments, reason = "the body's facts and the kit, each from another owner")]
-pub fn wish(
+pub(crate) fn wish(
     pools: Option<Pools>,
     health: f32,
     world_time: u32,
@@ -370,16 +370,16 @@ pub fn wish(
 }
 
 /// Heal runs solely as a reflex habit ([`wish`]); no `PlayKind::Heal` candidate is emitted.
-pub fn candidates(_cx: &Ctx, _out: &mut Vec<Candidate>) {}
+pub(super) fn candidates(_cx: &Ctx, _out: &mut Vec<Candidate>) {}
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct State;
+pub(crate) struct State;
 
-pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
     State
 }
 
-pub fn step(_state: &mut State, _target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(_state: &mut State, _target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> Step {
     Step::Done("habit")
 }
 

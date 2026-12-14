@@ -25,48 +25,48 @@ pub(super) const CROSS_TAKE_S: f32 = 4.0;
 /// carrier's walk back out. The zones' damage is the game data's
 /// (`Hazards::hit_per_s`, a zone with none counts as lethal).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Crossing {
+pub(crate) struct Crossing {
     /// The dry floor it starts from (or, out, ends at).
-    pub edge: Vec3,
+    pub(super) edge: Vec3,
     /// Health lost on the walk one way, at [`CROSS_MPS`], in the pools that kill ([`Cost`]).
-    pub leg: Cost,
+    pub(crate) leg: Cost,
     /// Health lost on the walk back out (the carrier's way home): the leg for a straight crossing; for a routed one the
     /// same search from the stand to the side's spawn, priced (`HazardTuning::price_way_out`), else the leg.
-    pub leg_out: Cost,
+    pub(super) leg_out: Cost,
     /// Health lost each second standing where the walk in stops (short of
     /// a battery, [`CROSS_STOP_M`]).
-    pub at_per_s: Cost,
+    pub(super) at_per_s: Cost,
     /// Walked by the motor's route over the zones' floors, no straight line ([`routed_crossing_to`]): begun only with each
     /// pool it takes from at [`START_HEALTH`] or more (`Reserve::start_refusal`), the motor's own rule for a crossing to a goal.
-    pub routed: bool,
+    pub(super) routed: bool,
     /// The walk in from `edge` to the stand, metres: the line for a straight crossing, the route's
     /// length for a routed one (a take allows time for it).
-    pub walk_m: f32,
+    pub(super) walk_m: f32,
 }
 
 impl Crossing {
     /// Health it costs in and out and a take.
-    pub fn cost(&self) -> Cost {
+    pub(crate) fn cost(&self) -> Cost {
         self.leg + self.leg_out + self.at_per_s * CROSS_TAKE_S
     }
 
     /// Whether a bot with `budget` makes it at a walk: at most `spend.share` of each pool it takes from, leaving
     /// `spend.left` (`crossing::CrossBody::bears`).
-    pub fn fits(&self, budget: &Budget, spend: Spend) -> bool {
+    pub(super) fn fits(&self, budget: &Budget, spend: Spend) -> bool {
         self.fits_by(budget, self.cost(), spend.share, spend.left)
     }
 
     /// [take.zone_take] Whether a bot with `budget` makes it by `rule`: the way in at a sprint (`ZoneTake::in_mps`, the way out
     /// at the walk's price), at most `spend.share` of each pool, leaving `spend.left` (the battery's class's,
     /// `ZoneSpend::spend`).
-    pub fn fits_zone_take(&self, budget: &Budget, rule: &ZoneTake, spend: Spend) -> bool {
+    pub(super) fn fits_zone_take(&self, budget: &Budget, rule: &ZoneTake, spend: Spend) -> bool {
         let (cost, share, left) = self.zone_take_terms(rule, spend);
         self.fits_by(budget, cost, share, left)
     }
 
     /// [`Self::fits_zone_take`] without re-applying the `START_HEALTH` entry gate, for a bot
     /// already committed inside `State::Take`.
-    pub fn fits_zone_take_committed(&self, budget: &Budget, rule: &ZoneTake, spend: Spend) -> bool {
+    fn fits_zone_take_committed(&self, budget: &Budget, rule: &ZoneTake, spend: Spend) -> bool {
         let (cost, share, left) = self.zone_take_terms(rule, spend);
         budget.reserve.refusal(cost, share, left).is_none()
     }
@@ -79,7 +79,7 @@ impl Crossing {
 
     /// Why a bot with `budget` does not make it with `spend` ([`Self::fits`], or [`Self::fits_zone_take`] with `rule`),
     /// as the log writes it; `None`: it does.
-    pub fn refusal(&self, budget: &Budget, spend: Spend, rule: Option<&ZoneTake>) -> Option<String> {
+    pub(super) fn refusal(&self, budget: &Budget, spend: Spend, rule: Option<&ZoneTake>) -> Option<String> {
         let (cost, share, left) = match rule {
             Some(rule) => self.zone_take_terms(rule, spend),
             None => (self.cost(), spend.share, spend.left),
@@ -117,18 +117,18 @@ impl Crossing {
 /// What became of the crossings by a route over the zones' floors (the bench's tally): weighed, borne,
 /// refused, begun (a take that began on one) and aborted (one given up in the zone).
 #[cfg(test)]
-pub mod routed_asks {
+pub(crate) mod routed_asks {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
-    pub enum Ask {
+    pub(crate) enum Ask {
         Weighed(bool),
         Begun,
         Aborted,
     }
 
-    pub fn count(ask: Ask) {
+    pub(crate) fn count(ask: Ask) {
         let bump = |k: usize| COUNTS[k].fetch_add(1, Ordering::Relaxed);
         match ask {
             Ask::Weighed(borne) => {
@@ -144,20 +144,20 @@ pub mod routed_asks {
         }
     }
 
-    pub fn counts() -> [u64; 5] {
+    pub(crate) fn counts() -> [u64; 5] {
         [0, 1, 2, 3, 4].map(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
 /// [zone price] The spend rows of `tuning`'s zone walks.
-pub fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> ZoneSpend {
+pub(crate) fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> ZoneSpend {
     tuning.take.zone_take.spend
 }
 
 /// [zone price] What `me`'s zone walk is for, from the match view ([`ZoneErrand`]): a carrier's way in, with the time left
 /// and its team's points over the other's; else a take, with the batteries outside the bases (any not in a container,
 /// as the human data counted them).
-pub fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
+pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
     if me.carrying.is_some() {
         let team = usize::from(me.team & 1);
         let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
@@ -170,7 +170,7 @@ pub fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
 
 /// How far short of its stand a take's walk in stops ([`CROSS_STOP_M`]):
 /// on the floor by the battery; none for a stand beside a shelf.
-pub(in crate::v026g::bots::plays) fn stop_short(stand: Vec3, at: Vec3) -> f32 {
+pub(crate) fn stop_short(stand: Vec3, at: Vec3) -> f32 {
     if (stand - at).length() < 0.01 {
         CROSS_STOP_M
     } else {
@@ -214,7 +214,7 @@ fn line_hurt(tactics: &Tactics, a: Vec3, b: Vec3, armour: Option<&ZoneArmour>, h
 /// zones on all match, out of the zones' marks, not the other side's
 /// spawn) nearest `to` along each of [`CROSS_WAYS`] ways within
 /// [`CROSS_MAX_M`], in a line walked to it.
-pub fn crossing_to(
+pub(crate) fn crossing_to(
     tactics: &Tactics,
     to: Vec3,
     side: Option<i32>,
@@ -278,7 +278,7 @@ pub fn crossing_to(
 /// [`zone_search::cheapest_entry`](crate::v026g::bots::zone_search::cheapest_entry). The longest cheapest way into a battery's
 /// zone among the seven zone batteries probed on the real maps (2026-11-22) is 36 m inside (Rudnya's battery 4, a mild zone);
 /// a dry floor farther than this across is no entry.
-pub const ENTRY_WITHIN_M: f32 = 40.0;
+pub(crate) const ENTRY_WITHIN_M: f32 = 40.0;
 
 /// The crossing to `to` over the zones' floors for a body of map side `side`, for a battery no straight walk crosses to
 /// ([`crossing_to`] found none: a wall, a step or a drop between it and every dry floor within [`CROSS_MAX_M`]), entered
@@ -297,7 +297,7 @@ pub const ENTRY_WITHIN_M: f32 = 40.0;
 /// Under [`RouteCrossing::Strict`] a way that meets no zone floor before its stop is none ("a plain route, not a
 /// crossing"): a battery whose stand the margin alone marks fell between that and `Ctx::needs_crossing`. Under
 /// [`RouteCrossing::Total`] the way is the take.
-pub fn routed_crossing_to(
+pub(crate) fn routed_crossing_to(
     tactics: &Tactics,
     to: Vec3,
     side: Option<i32>,
@@ -310,14 +310,14 @@ pub fn routed_crossing_to(
 
 /// [entry slices] A crossing's answer, or not yet: its routed crossing's entry search is under way ([`memo::Memo::entry_ask`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CrossingAsk {
+pub(crate) enum CrossingAsk {
     Known(Option<Crossing>),
     Pending,
 }
 
 impl CrossingAsk {
     /// The answer, none while it is not known yet.
-    pub fn answer(self) -> Option<Crossing> {
+    pub(crate) fn answer(self) -> Option<Crossing> {
         match self {
             Self::Known(found) => found,
             Self::Pending => None,
@@ -327,7 +327,7 @@ impl CrossingAsk {
 
 /// [`routed_crossing_to`] with its entry search kept in `memo` ([`memo::Memo::entry_ask`]: made at map load for the battery
 /// spawners' stands): the same answer, none while the search is under way.
-pub fn routed_crossing_via(
+pub(super) fn routed_crossing_via(
     tactics: &Tactics,
     memo: Option<&memo::Memo>,
     to: Vec3,
@@ -340,7 +340,7 @@ pub fn routed_crossing_via(
 }
 
 /// [entry slices] [`routed_crossing_via`], or not yet ([`CrossingAsk::Pending`]): `memo`'s entry search for it is under way.
-pub fn routed_crossing_ask(
+pub(crate) fn routed_crossing_ask(
     tactics: &Tactics,
     memo: Option<&memo::Memo>,
     to: Vec3,
@@ -449,7 +449,7 @@ fn routed_crossing_on(
 
 /// [`Ctx::needs_crossing`] on `tactics`: whether no way leads to the stand at `stand` all match, though a walk gets there with
 /// the zones off.
-pub fn needs_crossing_at(tactics: &Tactics, stand: Vec3) -> bool {
+pub(crate) fn needs_crossing_at(tactics: &Tactics, stand: Vec3) -> bool {
     let grid = &tactics.world.grid;
     let Some(goal) = grid.locate(stand, 3.0) else {
         return false;
@@ -474,13 +474,13 @@ impl Ctx<'_> {
     /// walk gets there with the zones off: zones on all match lie on it or
     /// round it (level_01's swamp, level_06's acid). Such a battery is
     /// taken by a crossing ([`crossing_to`]) or not at all.
-    pub fn needs_crossing(&self, stand: Vec3) -> bool {
+    pub(super) fn needs_crossing(&self, stand: Vec3) -> bool {
         needs_crossing_at(self.tactics, stand)
     }
 
     /// The crossing to take a battery lying at `at` by (its stand needs
     /// one, [`Ctx::needs_crossing`]), if one is found.
-    pub fn crossing(&self, at: Vec3) -> Option<Crossing> {
+    pub(super) fn crossing(&self, at: Vec3) -> Option<Crossing> {
         self.crossing_ask(at).answer()
     }
 
@@ -501,7 +501,7 @@ impl Ctx<'_> {
     /// jump landing), falls back to the single clearest reachable dry floor beside it within client
     /// battery reach ([`Tactics::stand_to_take_alt`]). The fallback does not filter on `can_go` so
     /// an unreachable fallback stops cleanly via `no_way` instead of cycling through sibling cells.
-    pub fn stand_to_take(&self, at: Vec3) -> Option<Vec3> {
+    pub(super) fn stand_to_take(&self, at: Vec3) -> Option<Vec3> {
         let primary = self.tactics.stand_to_take(at)?;
         if (primary - at).length() < 0.01
             && (!self.can_go(primary) || self.on_shut_landing(primary))
@@ -530,7 +530,7 @@ impl Ctx<'_> {
     }
 
     /// [entry slices] [`Self::crossing`], or not yet: its entry search is under way (`memo::Memo::entry_ask`).
-    pub fn crossing_ask(&self, at: Vec3) -> CrossingAsk {
+    pub(super) fn crossing_ask(&self, at: Vec3) -> CrossingAsk {
         let Some(stand) = self.stand_to_take(at) else {
             return CrossingAsk::Known(None);
         };
@@ -551,7 +551,7 @@ impl Ctx<'_> {
     }
 
     /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]).
-    pub fn crossing_bears(&self, crossing: &Crossing, budget: &Budget) -> bool {
+    pub(super) fn crossing_bears(&self, crossing: &Crossing, budget: &Budget) -> bool {
         crossing.fits_zone_take(budget, &self.tuning.take.zone_take, self.zone_spend())
     }
 
@@ -579,33 +579,33 @@ impl Ctx<'_> {
     }
 
     /// Why this bot does not make `crossing` ([`Self::crossing_bears`]'s rule), as the log writes it.
-    pub fn crossing_refusal(&self, crossing: &Crossing, budget: &Budget) -> Option<String> {
+    pub(super) fn crossing_refusal(&self, crossing: &Crossing, budget: &Budget) -> Option<String> {
         crossing.refusal(budget, self.zone_spend(), Some(&self.tuning.take.zone_take))
     }
 
     /// [zone price] What this bot's zone walk is for ([`ZoneErrand`]): its carry's way in, or a take.
-    pub fn zone_errand(&self) -> ZoneErrand {
+    pub(crate) fn zone_errand(&self) -> ZoneErrand {
         zone_errand(self.view, self.me)
     }
 
     /// [zone price] The spend rows this bot's zone walks go by: `take.zone_take`'s, else the default rows (players'
     /// spend by class, [`ZoneSpend`]): a zone walk is never weighed by any other rule.
-    pub fn zone_spend_rows(&self) -> ZoneSpend {
+    pub(crate) fn zone_spend_rows(&self) -> ZoneSpend {
         zone_spend_rows(self.tuning)
     }
 
     /// [zone price] The spend this bot's zone walk has now ([`ZoneSpend::spend`] of its errand).
-    pub fn zone_spend(&self) -> Spend {
+    pub(crate) fn zone_spend(&self) -> Spend {
         self.zone_spend_rows().spend(self.zone_errand())
     }
 
     /// [zone price] Where a walk inside gives up ([`ZoneSpend::give_up_left`]).
-    pub fn zone_give_up_left(&self) -> f32 {
+    pub(crate) fn zone_give_up_left(&self) -> f32 {
         self.zone_spend_rows().give_up_left
     }
 
     /// [take.zone_take] The pace of a walk to a zone battery or its look spot: a sprint.
-    pub fn zone_pace(&self, _pace: Pace) -> Pace {
+    pub(super) fn zone_pace(&self, _pace: Pace) -> Pace {
         Pace::Run
     }
 
@@ -626,7 +626,7 @@ impl Ctx<'_> {
     }
 
     /// The armour a crossing's cost is worked out with: the bot's worn armour.
-    pub fn zone_armour(&self) -> Option<&ZoneArmour> {
+    pub(crate) fn zone_armour(&self) -> Option<&ZoneArmour> {
         Some(self.bot.zone_armour)
     }
 }

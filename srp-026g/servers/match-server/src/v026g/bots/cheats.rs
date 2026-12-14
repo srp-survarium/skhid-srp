@@ -20,7 +20,7 @@ use super::view::{BatteryState, MatchView, Place};
 
 /// When each cheat last spoke, per team.
 #[derive(Clone, Debug, Default)]
-pub struct CheatClock {
+pub(super) struct CheatClock {
     thief: u32,
     radar: u32,
 }
@@ -35,7 +35,7 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
 /// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
 /// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
 #[allow(clippy::too_many_arguments, reason = "one think's call: the cheats, their clock and what they look at")]
-pub fn cheat_percepts(
+pub(super) fn cheat_percepts(
     team: u8,
     view: &MatchView,
     thefts: &[Theft],

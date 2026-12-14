@@ -314,7 +314,7 @@ fn owner_still_crouched(frame: &Frame, since: Span) -> bool {
     owner_still(frame, since) && frame.owner.as_ref().is_some_and(|o| o.body.crouched)
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let school = || Group::new(SCHOOL, BATTERIES).of_size(10);
     vec![
         // an-sight 6.1: the penetration rule against the real client. Each hit is classed by the predicted share of its line.

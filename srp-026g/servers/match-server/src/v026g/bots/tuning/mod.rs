@@ -41,49 +41,49 @@ use super::plays::Rank;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Tuning {
-    pub kin: Kinematics,
-    pub feel: Feel,
-    pub sense: SenseTuning,
-    pub cheats: CheatTuning,
-    pub aim: AimTuning,
-    pub skill: SkillTuning,
-    pub mods: ModTuning,
-    pub think: ThinkTuning,
-    pub unstick: UnstickTuning,
+    pub(super) kin: Kinematics,
+    pub(super) feel: Feel,
+    pub(super) sense: SenseTuning,
+    pub(super) cheats: CheatTuning,
+    pub(super) aim: AimTuning,
+    pub(super) skill: SkillTuning,
+    pub(super) mods: ModTuning,
+    pub(super) think: ThinkTuning,
+    pub(super) unstick: UnstickTuning,
     /// The bear-trap habit (`bots/traps.rs`).
-    pub traps: TrapTuning,
-    pub heal: HealTuning,
-    pub threat: ThreatTuning,
-    pub commit: CommitTuning,
+    pub(super) traps: TrapTuning,
+    pub(super) heal: HealTuning,
+    pub(super) threat: ThreatTuning,
+    pub(super) commit: CommitTuning,
     /// Stepping out of live grenades (`grenade_threat.rs`).
-    pub avoid: AvoidTuning,
-    pub perch: PerchTuning,
+    pub(super) avoid: AvoidTuning,
+    pub(super) perch: PerchTuning,
     /// Sprint on the calm stretches (`bots/pace.rs`).
-    pub pace: PaceTuning,
+    pub(super) pace: PaceTuning,
     pub grid: GridTuning,
     /// What counts as cover from a bullet (`mapdata`'s materials).
-    pub cover: CoverTuning,
+    pub(super) cover: CoverTuning,
     /// What gathers the team's bots (`plays/buddy.rs`, `plays/crossfire.rs`, the callouts).
-    pub spacing: SpacingTuning,
-    pub hazard: HazardTuning,
+    pub(super) spacing: SpacingTuning,
+    pub(crate) hazard: HazardTuning,
     /// What smoke hides from the bots (`bots/smoke.rs`).
-    pub smoke: SmokeTuning,
+    pub(super) smoke: SmokeTuning,
     /// What the bots' kits are built with (`kit.rs`).
     pub kit: KitTuning,
     /// [A246, A266] The bench's calibration of each gun class's aim to a hit rate, which the admin page sets the skill-1
     /// factor by and shows the expected rates with ([`AimCalibration`]). Data only: nothing the bots do reads it.
-    pub calibration: AimCalibration,
-    pub personalities: Personalities,
-    pub plays: PlaysTuning,
+    pub(super) calibration: AimCalibration,
+    pub(super) personalities: Personalities,
+    pub(super) plays: PlaysTuning,
     /// A281/A282: how a battery is taken from the floor (`take.rs`).
-    pub take: TakeTuning,
+    pub(super) take: TakeTuning,
     /// A297: team tactics in Team Deathmatch (`tdm.rs`).
-    pub tdm: TdmTuning,
+    pub(super) tdm: TdmTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
 /// lobby's profiles: `loadouts::bot_of`).
-pub use survarium::v026g::loadouts::BotTier;
+pub(super) use survarium::v026g::loadouts::BotTier;
 
 mod aim;
 mod combat;
@@ -112,113 +112,113 @@ mod traps;
 mod unstick;
 mod worth;
 
-pub use aim::AimCalibration;
-pub use aim::AimTuning;
-pub use aim::Calibration;
-pub use aim::ClassAim;
-pub use aim::ClassCalibration;
-pub use aim::SkillTactics;
-pub use aim::SkillTuning;
-pub use aim::Tactic;
-pub use aim::TacticRow;
-pub use aim::TierSkill;
-pub use aim::TypeCalibration;
-pub use combat::CombatTuning;
-pub use cover::BulletPierce;
-pub use cover::CoverRule;
-pub use cover::CoverTuning;
-pub use cover::Exposure;
-pub use cover::ExposureWeight;
-pub use cover::PierceCover;
-pub use cover::Share;
-pub use cover::SpotCost;
-pub use fire::FireTuning;
-pub use friendly_fire::FriendlyFireTuning;
-pub use grid::FASTEST_LEVEL_BAND;
-pub use grid::GRID_FASTEST_LEVEL;
-pub use grid::GridTuning;
-pub use grid::PULL_HOLD_M;
+use aim::AimCalibration;
+pub(super) use aim::AimTuning;
+use aim::Calibration;
+pub(super) use aim::ClassAim;
+use aim::ClassCalibration;
+use aim::SkillTactics;
+pub(super) use aim::SkillTuning;
+pub(super) use aim::Tactic;
+pub(super) use aim::TacticRow;
+pub(super) use aim::TierSkill;
+use aim::TypeCalibration;
+pub(super) use combat::CombatTuning;
+use cover::BulletPierce;
+pub(super) use cover::CoverRule;
+pub(super) use cover::CoverTuning;
+pub(super) use cover::Exposure;
+use cover::ExposureWeight;
+use cover::PierceCover;
+use cover::Share;
+pub(super) use cover::SpotCost;
+pub(super) use fire::FireTuning;
+pub(super) use friendly_fire::FriendlyFireTuning;
+use grid::FASTEST_LEVEL_BAND;
+use grid::GRID_FASTEST_LEVEL;
+pub(super) use grid::GridTuning;
+pub(super) use grid::PULL_HOLD_M;
 pub use grid::fastest_level_warning;
-pub use hazard::HazardTuning;
-pub use heal::HealTuning;
-pub use heal::NeedWeights;
-pub use kit::KitTuning;
-pub use limits::Metres;
-pub use limits::Positive;
-pub use limits::Span;
+pub(super) use hazard::HazardTuning;
+pub(super) use heal::HealTuning;
+pub(super) use heal::NeedWeights;
+use kit::KitTuning;
+pub(super) use limits::Metres;
+pub(super) use limits::Positive;
+pub(super) use limits::Span;
 pub use live::LiveTuning;
-pub use pace::PaceTuning;
-pub use pace::Reserve;
-pub use play::PlayTuning;
-pub use play::PlaysTuning;
-pub use report::SwitchReport;
-pub use sense::CheatTuning;
-pub use sense::HearingRanges;
-pub use sense::SenseTuning;
-pub use sense::ShotRanges;
-pub use smoke::AimPoint;
-pub use smoke::BestCover;
-pub use smoke::CloudWaiters;
-pub use smoke::MidLine;
-pub use smoke::NearShooter;
-pub use smoke::ShooterSpot;
-pub use smoke::SmokeTuning;
-pub use smoke::WaitForCloud;
-pub use spacing::LaneDrawTuning;
-pub use spacing::SpacingTuning;
-pub use take::DropImpossible;
-pub use take::Spend;
-pub use take::TakeTuning;
-pub use take::TeamMemory;
-pub use take::ZoneErrand;
-pub use take::ZoneLook;
-pub use take::ZoneSpend;
-pub use take::ZoneTake;
-pub use tdm::GroupUp;
-pub use tdm::TdmStrikeTuning;
-pub use tdm::TdmTuning;
-pub use team::AttackGate;
-pub use team::AvoidTuning;
-pub use team::Comeback;
-pub use team::CommitTuning;
-pub use team::Concede;
-pub use team::GangRule;
-pub use team::GangUp;
-pub use team::ModTuning;
-pub use team::PerchTuning;
-pub use team::Personalities;
-pub use team::Personality;
-pub use team::PushRule;
-pub use team::RaidApproach;
-pub use team::RaidRegroup;
-pub use team::RaidReplan;
-pub use team::SEARCH_FLOORS_PER_POLL;
-pub use team::SecondTaker;
-pub use team::SniperMemory;
-pub use team::ThinkTuning;
-pub use team::ThreatTuning;
-pub use teams::TeamTunings;
-pub use traps::CamperJob;
-pub use traps::FreshRing;
-pub use traps::KeepOff;
-pub use traps::LaneSource;
-pub use traps::PassTuning;
-pub use traps::PressClear;
-pub use traps::ReactTuning;
-pub use traps::SensedNear;
-pub use traps::TrapTuning;
-pub use unstick::DeadLinksTuning;
-pub use unstick::DropShut;
-pub use unstick::SUICIDE_AFTER_OWNER_MS;
-pub use unstick::UnstickTuning;
-pub use worth::WorthTuning;
+pub(super) use pace::PaceTuning;
+pub(super) use pace::Reserve;
+pub(super) use play::PlayTuning;
+use play::PlaysTuning;
+use report::SwitchReport;
+pub(super) use sense::CheatTuning;
+pub(super) use sense::HearingRanges;
+pub(super) use sense::SenseTuning;
+pub(super) use sense::ShotRanges;
+pub(super) use smoke::AimPoint;
+pub(super) use smoke::BestCover;
+pub(super) use smoke::CloudWaiters;
+pub(super) use smoke::MidLine;
+pub(super) use smoke::NearShooter;
+pub(super) use smoke::ShooterSpot;
+pub(super) use smoke::SmokeTuning;
+pub(super) use smoke::WaitForCloud;
+pub(super) use spacing::LaneDrawTuning;
+use spacing::SpacingTuning;
+use take::DropImpossible;
+pub(super) use take::Spend;
+use take::TakeTuning;
+pub(super) use take::TeamMemory;
+pub(super) use take::ZoneErrand;
+use take::ZoneLook;
+pub(super) use take::ZoneSpend;
+pub(super) use take::ZoneTake;
+pub(super) use tdm::GroupUp;
+pub(super) use tdm::TdmStrikeTuning;
+use tdm::TdmTuning;
+pub(super) use team::AttackGate;
+pub(super) use team::AvoidTuning;
+pub(super) use team::Comeback;
+use team::CommitTuning;
+pub(super) use team::Concede;
+pub(super) use team::GangRule;
+use team::GangUp;
+pub(super) use team::ModTuning;
+use team::PerchTuning;
+pub(super) use team::Personalities;
+pub(super) use team::Personality;
+pub(super) use team::PushRule;
+pub(super) use team::RaidApproach;
+pub(super) use team::RaidRegroup;
+pub(super) use team::RaidReplan;
+use team::SEARCH_FLOORS_PER_POLL;
+pub(super) use team::SecondTaker;
+pub(super) use team::SniperMemory;
+use team::ThinkTuning;
+pub(super) use team::ThreatTuning;
+pub(crate) use teams::TeamTunings;
+pub(super) use traps::CamperJob;
+use traps::FreshRing;
+pub(super) use traps::KeepOff;
+pub(super) use traps::LaneSource;
+pub(super) use traps::PassTuning;
+pub(super) use traps::PressClear;
+pub(super) use traps::ReactTuning;
+pub(super) use traps::SensedNear;
+pub(super) use traps::TrapTuning;
+pub(super) use unstick::DeadLinksTuning;
+use unstick::DropShut;
+pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
+pub(super) use unstick::UnstickTuning;
+pub(super) use worth::WorthTuning;
 
 /// `patch` merged into `target` as RFC 7386 merges, but for its `null`: an object merges key by key, a `null` is
 /// put in as the key's value (the field's none), anything else replaces what is there. RFC 7386 takes a `null`'s
 /// key out, and an absent key reads as the field's default: under a section that is none in the defaults, the
 /// patch's object starts empty, so `{"threat":{"concede":{"lone_peek":null}}}` took `lone_peek` out and read its
 /// default `Some` back (board 2026-11-01T04:15:20Z).
-pub(crate) fn merge_patch(target: &mut serde_json::Value, patch: serde_json::Value) {
+fn merge_patch(target: &mut serde_json::Value, patch: serde_json::Value) {
     let serde_json::Value::Object(patch) = patch else {
         *target = patch;
         return;
@@ -239,13 +239,13 @@ fn check(ok: bool, what: &str) -> Result<(), String> {
 
 /// A section's own limits, for what its types cannot hold: the first wrong value, by its name. A section
 /// implements it in its area file and is listed once in [`Tuning::validate`].
-pub trait Check {
+pub(super) trait Check {
     fn check(&self) -> Result<(), String>;
 }
 
 impl Tuning {
     /// The body of the maps' grids ([`GridTuning::client_numbers`]).
-    pub fn grid_body(&self) -> mapdata::Body {
+    pub(super) fn grid_body(&self) -> mapdata::Body {
         self.grid.body()
     }
 
@@ -254,24 +254,24 @@ impl Tuning {
     /// use ray, the zones' pools: A223) or a cheat, information no player has (sight through smoke, the true health: A234),
     /// which keeps the default. The switch report is against it
     /// ([`Tuning::switch_report`]), the tests of what an option changes start from it, and its JSON is the bench's OFF arm.
-    pub fn all_off() -> Self {
+    pub(super) fn all_off() -> Self {
         Self::parse(&all_off_patch()).expect("all_off/ is a valid patch")
     }
 
     /// The defaults with the changes of the patch in the file (see [`Tuning::patched`]).
-    pub fn load(path: &Path) -> Result<Self, String> {
+    pub(super) fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// The defaults with the changes of the patch in `text` (see [`Tuning::patched`]).
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
         let patch = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
         Self::patched(patch)
     }
 
     /// The defaults with the changes of a JSON merge patch (RFC 7386, [`Tuning::apply_patch`]), checked.
-    pub fn patched(patch: serde_json::Value) -> Result<Self, String> {
+    pub(super) fn patched(patch: serde_json::Value) -> Result<Self, String> {
         let mut value = serde_json::to_value(Self::default()).map_err(|e| e.to_string())?;
         Self::apply_patch(&mut value, patch)?;
         Self::from_value(value)
@@ -282,19 +282,19 @@ impl Tuning {
     /// depth, under a section that is none in `value` too ([`merge_patch`]). The defaults are on, so a patch that
     /// switches an optional field off says `null`. A field that cannot be none, or a name the tuning does not
     /// have, refuses the `null` when the whole is read.
-    pub fn apply_patch(value: &mut serde_json::Value, mut patch: serde_json::Value) -> Result<(), String> {
+    pub(super) fn apply_patch(value: &mut serde_json::Value, mut patch: serde_json::Value) -> Result<(), String> {
         legacy::upgrade(&mut patch)?;
         merge_patch(value, patch);
         Ok(())
     }
 
     /// A patch's or a file's JSON with the old key of a moved field at its new place (`legacy`).
-    pub fn upgrade_keys(value: &mut serde_json::Value) -> Result<(), String> {
+    fn upgrade_keys(value: &mut serde_json::Value) -> Result<(), String> {
         legacy::upgrade(value)
     }
 
     /// The tuning a file's JSON says (its old keys read as their new ones), checked.
-    pub fn from_value(mut value: serde_json::Value) -> Result<Self, String> {
+    fn from_value(mut value: serde_json::Value) -> Result<Self, String> {
         legacy::upgrade(&mut value)?;
         let mut tuning: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // A `plays` given names only the plays it changes.
@@ -306,7 +306,7 @@ impl Tuning {
     }
 
     /// The values' sanity, for what the types do not hold: the sections' [`Check`]s, sorted by section.
-    pub fn validate(&self) -> Result<(), String> {
+    pub(super) fn validate(&self) -> Result<(), String> {
         self.aim.check()?;
         self.avoid.check()?;
         self.calibration.check()?;
@@ -350,7 +350,7 @@ impl Tuning {
     /// 0.5-1.7 s of CPU a map, which a tuning without `think.wall_clear_corners` does not spend.
     /// [A333] The grid extras this tuning's worlds are finished with (`mapdata::GridExtras`): the tables it needs
     /// ([`Self::needs_wall_clearance`], [`Self::needs_open_sides`]) and the pull's hold when `grid.wall_clear_pull` is on.
-    pub fn grid_extras(&self) -> mapdata::GridExtras {
+    pub(super) fn grid_extras(&self) -> mapdata::GridExtras {
         mapdata::GridExtras {
             wall_clearance: self.needs_wall_clearance(),
             open_sides: self.needs_open_sides(),
@@ -375,7 +375,7 @@ impl Tuning {
     }
 
     /// A play's number: the file's, else the play's default.
-    pub fn number(&self, number: plays::Num) -> f32 {
+    pub(super) fn number(&self, number: plays::Num) -> f32 {
         self.plays.number(number)
     }
 }
@@ -425,7 +425,7 @@ impl LoadedTuning {
     }
 
     /// The defaults with the changes of the patch file at `path`; the error says which file and what is wrong with it.
-    pub fn from_file(path: &Path) -> Result<Self, String> {
+    pub(super) fn from_file(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("SRP_BOT_TUNING {}: {e}", path.display()))?;
         Self::from_bytes(path, &bytes)
     }
@@ -501,14 +501,14 @@ fn all_off_patch() -> String {
 /// owner: "All that is wrong for sure shouldnt be returned even if we testing all-off"): the patch never names them, so
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
 /// guard, less information) is no bug and stays in the patch. The switch report shows each with its value ([`Tuning::switch_report`]).
-pub(super) const KEPT_RIGHT: &[&str] = &[
+const KEPT_RIGHT: &[&str] = &[
     "/sense/use_ray_m",
 ];
 
 /// [A234] JSON pointers the all-off patch never names either.
 /// Switches whose old value is a cheat, information no player has (A234, the owner: "Yes, drop cheats"; the rule
 /// "smarter, never cheaters"): the patch never names them either, so the all-off arm keeps the default.
-pub(super) const NO_CHEATS: &[&str] = &[
+const NO_CHEATS: &[&str] = &[
     "/sense/bush_notice",
     "/sense/grass_notice",
 ];

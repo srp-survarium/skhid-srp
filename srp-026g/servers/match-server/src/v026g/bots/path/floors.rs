@@ -5,7 +5,7 @@ use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
 
 /// How far across a goal's floor may be from it (the drive's search for a
 /// goal), as the drive always had it.
-pub const GOAL_REACH_M: f32 = 3.0;
+pub(super) const GOAL_REACH_M: f32 = 3.0;
 
 /// How far above or below a goal on no floor its nearest floor may be.
 /// GUESS: `WalkGrid::locate` looks from 1 m above a point to 2.5 m below it,
@@ -14,7 +14,7 @@ pub const GOAL_REACH_M: f32 = 3.0;
 /// 1.8-6 m under the floor its partner walked, and it stood 15 s with no
 /// route; 6 m found a floor with a way for every second of it
 /// (`player_bots_stuck.md` §8).
-pub const GOAL_RISE_M: f32 = 6.0;
+pub(super) const GOAL_RISE_M: f32 = 6.0;
 
 /// The floor a bot plans to for a goal at `at`: the nearest at its feet
 /// ([`WalkGrid::locate`]), else the nearest within [`GOAL_REACH_M`] across
@@ -77,16 +77,16 @@ pub fn off_lip(grid: &WalkGrid, at: Vec3) -> Option<Vec3> {
 
 /// The rest points moved off a lip ([`off_lip`]) so far, for the bench's count.
 #[cfg(test)]
-pub mod rests {
+pub(crate) mod rests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn count() {
+    pub(crate) fn count() {
         COUNT.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> u64 {
+    pub(crate) fn counts() -> u64 {
         COUNT.load(Ordering::Relaxed)
     }
 }
@@ -94,7 +94,7 @@ pub mod rests {
 /// How far below a body's feet a floor may be for it to plan from there when it stands on no floor
 /// ([`stranded_floor`]), metres: the client's `harmless_height` (`docs/notes/fall_damage.md`, PROVEN: no damage up to
 /// 5 m; the grid's own `Body::max_drop` is the same), so the drop off the top never hurts.
-pub const STRANDED_DROP_M: f32 = 5.0;
+const STRANDED_DROP_M: f32 = 5.0;
 
 /// The floor a body plans from when it stands on none ([`WalkGrid::locate`] finds the floors up to 2.5 m
 /// under the feet): the nearest floor within [`GOAL_REACH_M`] across and [`STRANDED_DROP_M`] below, that is
@@ -114,16 +114,16 @@ pub fn stranded_floor(grid: &WalkGrid, feet: Vec3) -> Option<NodeId> {
 
 /// The bots' plans from a stand on no floor ([`stranded_floor`]), for the bench's count.
 #[cfg(test)]
-pub mod stranded {
+pub(crate) mod stranded {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn count() {
+    pub(crate) fn count() {
         COUNT.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> u64 {
+    pub(crate) fn counts() -> u64 {
         COUNT.load(Ordering::Relaxed)
     }
 }
@@ -131,16 +131,16 @@ pub mod stranded {
 /// The goals on no floor near them (`goal_floor` none) learned as no way from a start floor (`think.goal_off_floor_no_way`), for the
 /// bench's count.
 #[cfg(test)]
-pub mod off_floor_goals {
+pub(crate) mod off_floor_goals {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn count() {
+    pub(crate) fn count() {
         COUNT.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> u64 {
+    pub(crate) fn counts() -> u64 {
         COUNT.load(Ordering::Relaxed)
     }
 }

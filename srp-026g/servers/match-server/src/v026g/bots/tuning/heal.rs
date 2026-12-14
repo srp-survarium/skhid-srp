@@ -9,40 +9,40 @@ use super::{check, Check};
 /// firing, with an enemy within 30 m in 57 % of them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct HealTuning {
+pub(crate) struct HealTuning {
     /// The pain pool's weight in a need, in place of `weights.pain`: 0.4 makes a pain
     /// pool under about 0.62 a need of `start_need` (0.15). The owner's "pain under 0.6" is the line; the
     /// weight is a GUESS that reaches it.
-    pub bandage_pain_weight: f32,
+    bandage_pain_weight: f32,
     /// A need under this scores nothing: a body at 0.85 is not hurt enough
     /// for a unit of the kit (the humans' 79 % under 0.8 is need 0.2).
-    pub start_need: f32,
+    pub(crate) start_need: f32,
     /// A need from this takes the alarm band.
-    pub urgent_need: f32,
+    pub(crate) urgent_need: f32,
     /// How much of a pool's missing share counts in a need: what kills
     /// counts fully, what slows less (a broken leg 0.38; an infection at 0.8
     /// reaches `start_need`).
-    pub weights: NeedWeights,
+    pub(crate) weights: NeedWeights,
     /// The cover walk during the item's delay goes this far a second, m
     /// (the walk pace, 3.5 m/s in `kin.rs`, PROVEN from the client's speeds):
     /// a medkit's 2 s delay (PROVEN, `fact-health-recovery.md`) is a 7 m
     /// walk, a bandage's 1 s 3.5 m. The reflex's own cover search
     /// (`break_sight`, 48 samples, from 2 m) finds the spot within it.
-    pub walk_mps: f32,
+    pub(crate) walk_mps: f32,
     /// No cover walk with an enemy it knows of within this, m: GUESS (the humans press within 10 m
     /// in 10 % of their presses; whether they walk off is not in the data).
-    pub enemy_m: f32,
+    pub(crate) enemy_m: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct NeedWeights {
-    pub body: f32,
-    pub head: f32,
-    pub legs: f32,
-    pub hands: f32,
-    pub pain: f32,
-    pub infection: f32,
+pub(crate) struct NeedWeights {
+    pub(crate) body: f32,
+    pub(crate) head: f32,
+    pub(crate) legs: f32,
+    pub(crate) hands: f32,
+    pub(crate) pain: f32,
+    pub(crate) infection: f32,
 }
 
 impl Default for NeedWeights {
@@ -60,7 +60,7 @@ impl Default for NeedWeights {
 
 impl HealTuning {
     /// The weights a need is reckoned with: the tuning's, with `bandage_pain_weight` for the pain pool.
-    pub fn weights_in_use(&self) -> NeedWeights {
+    pub(crate) fn weights_in_use(&self) -> NeedWeights {
         NeedWeights {
             pain: self.bandage_pain_weight,
             ..self.weights

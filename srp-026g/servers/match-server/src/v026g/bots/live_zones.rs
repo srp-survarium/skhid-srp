@@ -21,11 +21,11 @@ use super::zone_cost::{Cost, ZoneArmour, ZoneHit};
 
 /// A field's id, stable for the field's life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FieldId(pub u32);
+pub(super) struct FieldId(pub(super) u32);
 
 /// What the field is made of (the pack's artefact kinds that lie in a lethal anomaly).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FieldKind {
+pub(super) enum FieldKind {
     Lifebone,
     Spring,
     Onyx,
@@ -34,7 +34,7 @@ pub enum FieldKind {
 /// Where a field is in its life, in match milliseconds. A field that rests or idles is not a field: a source does not
 /// return it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FieldPhase {
+pub(super) enum FieldPhase {
     /// Harmless until `damage_from` (the release: 20 s after it was made).
     Charging { damage_from: u32 },
     /// Hurting; `until` its end when it is known (the release: 4 s of damage, then [`Self::Holding`]).
@@ -45,27 +45,27 @@ pub enum FieldPhase {
 
 /// One field of a world: what a source makes of it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct WorldField {
-    pub id: FieldId,
-    pub kind: FieldKind,
+pub(crate) struct WorldField {
+    pub(super) id: FieldId,
+    pub(super) kind: FieldKind,
     /// Where it hurts, in the map's frame.
-    pub shape: Shape,
-    pub phase: FieldPhase,
+    pub(super) shape: Shape,
+    pub(super) phase: FieldPhase,
     /// What its damage zone hands a body's parts at full intensity, read from the map by the source: its type, its
     /// parts and each part's rate ([`ZoneHit::of`], as a baked zone's `Hazard`). The body's pools take it by the
     /// body table ([`ZoneHit::cost_per_s`]).
-    pub hit: ZoneHit,
+    pub(super) hit: ZoneHit,
 }
 
 /// One field the board holds.
 #[derive(Clone, Debug)]
-pub struct LiveHazard {
-    pub id: FieldId,
-    pub kind: FieldKind,
+pub(super) struct LiveHazard {
+    pub(super) id: FieldId,
+    kind: FieldKind,
     /// What the world said of it last (a changed field is the same id with another value).
     field: WorldField,
     /// When it hurts, widened by [`SWITCH_MARGIN_MS`].
-    pub activity: Activity,
+    activity: Activity,
     /// The floors within the hazard margin of its shape, sorted.
     floors: Vec<NodeId>,
 }
@@ -87,17 +87,17 @@ impl LiveHazard {
     }
 
     /// Where it hurts.
-    pub fn shape(&self) -> Shape {
+    fn shape(&self) -> Shape {
         self.field.shape
     }
 
     /// What the world said of its phase last.
-    pub fn phase(&self) -> FieldPhase {
+    pub(super) fn phase(&self) -> FieldPhase {
         self.field.phase
     }
 
     /// What it hands a body's parts while on ([`WorldField::hit`]).
-    pub fn hit(&self) -> &ZoneHit {
+    pub(super) fn hit(&self) -> &ZoneHit {
         &self.field.hit
     }
 
@@ -134,7 +134,7 @@ type LiveSet = u16;
 
 /// The live fields of one match.
 #[derive(Clone, Debug, Default)]
-pub struct FieldBoard {
+pub(super) struct FieldBoard {
     /// By id.
     fields: Vec<LiveHazard>,
     /// By floor: the live set (0 none). Empty until a field covers a floor.
@@ -150,23 +150,23 @@ pub struct FieldBoard {
 }
 
 impl FieldBoard {
-    pub fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.fields.is_empty()
     }
 
-    pub fn fields(&self) -> &[LiveHazard] {
+    pub(super) fn fields(&self) -> &[LiveHazard] {
         &self.fields
     }
 
     /// Changes whenever a field appears, changes phase or goes.
-    pub fn version(&self) -> u64 {
+    pub(super) fn version(&self) -> u64 {
         self.version
     }
 
     /// Takes the fields of a world (match time `now`) as the board: new ones marked, changed ones made again, absent
     /// ones dropped at once. A field unchanged since the last world keeps its floors. Returns whether anything
     /// changed. `margin` is the hazard margin.
-    pub fn update(&mut self, world: &[WorldField], grid: &WalkGrid, margin: f32, now: u32) -> bool {
+    pub(super) fn update(&mut self, world: &[WorldField], grid: &WalkGrid, margin: f32, now: u32) -> bool {
         self.now = now;
         #[cfg(test)]
         let started = std::time::Instant::now();
@@ -247,7 +247,7 @@ impl FieldBoard {
     /// [core ways] The fields with a floor inside `area` (min x, min z, max x, max z), as the world said them, in id order:
     /// everything a search confined to that box reads of the board (a floor's live set and cost are its fields', and a field
     /// the world still says the same keeps its floors).
-    pub fn fields_in(&self, grid: &WalkGrid, area: [f32; 4]) -> Vec<WorldField> {
+    pub(super) fn fields_in(&self, grid: &WalkGrid, area: [f32; 4]) -> Vec<WorldField> {
         let [x0, z0, x1, z1] = area;
         self.fields
             .iter()
@@ -262,17 +262,17 @@ impl FieldBoard {
     }
 
     /// The floors some field covers (a floor under two counts once).
-    pub fn floors_covered(&self) -> usize {
+    pub(super) fn floors_covered(&self) -> usize {
         self.floor_set.iter().filter(|&&set| set != 0).count()
     }
 
     /// The live set of `node` (0: no field lies on it).
-    pub fn set_of(&self, node: NodeId) -> LiveSet {
+    pub(super) fn set_of(&self, node: NodeId) -> LiveSet {
         self.floor_set.get(node as usize).copied().unwrap_or(0)
     }
 
     /// The fields lying on `node`.
-    pub fn at(&self, node: NodeId) -> impl Iterator<Item = &LiveHazard> + '_ {
+    pub(super) fn at(&self, node: NodeId) -> impl Iterator<Item = &LiveHazard> + '_ {
         let members: &[usize] = match self.set_of(node) {
             0 => &[],
             id => self.sets.get(&id).map_or(&[], Vec::as_slice),
@@ -281,28 +281,28 @@ impl FieldBoard {
     }
 
     /// Whether every field at `node` is off from `time` for `ms` ([`Activity::off_for`]).
-    pub fn allowed_for(&self, node: NodeId, time: u32, ms: u32) -> bool {
+    pub(super) fn allowed_for(&self, node: NodeId, time: u32, ms: u32) -> bool {
         self.at(node).all(|f| f.activity.off_for(time, ms))
     }
 
     /// Whether a field at `node` is on at `time` (no margin of time).
-    pub fn on_at(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn on_at(&self, node: NodeId, time: u32) -> bool {
         self.at(node).any(|f| f.activity.active(time))
     }
 
     /// What the fields at `node` hand a body's parts a second while they are on, summed ([`ZoneHit::handed_per_s`]).
-    pub fn hit_per_s(&self, node: NodeId) -> f32 {
+    pub(super) fn hit_per_s(&self, node: NodeId) -> f32 {
         self.at(node).map(|f| f.hit().handed_per_s()).sum()
     }
 
     /// What the fields at `node` take a second while they are on from the pools that kill, under `armour` (`None`:
     /// their raw hit in the body pool, the model off), summed ([`ZoneHit::cost_per_s`]).
-    pub fn cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
+    pub(super) fn cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
         self.at(node).map(|f| f.hit().cost_per_s(armour)).sum()
     }
 
     /// When the fields at `node` next switch, the soonest (match ms).
-    pub fn next_switch(&self, node: NodeId) -> Option<u32> {
+    pub(super) fn next_switch(&self, node: NodeId) -> Option<u32> {
         self.at(node).filter_map(|f| f.next_switch(self.now)).min()
     }
 }
@@ -315,31 +315,31 @@ fn same_place(old: &WorldField, new: &WorldField) -> bool {
 /// The set of zones marking a floor, baked and live: what the bots compare to tell "the same zone as before" (`0` none).
 /// The low 16 bits are the baked set (`HazardMarks`), the high 16 the live set ([`FieldBoard`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ZoneSet(u32);
+pub(super) struct ZoneSet(u32);
 
 impl ZoneSet {
-    pub fn new(baked: u16, live: u16) -> Self {
+    pub(super) fn new(baked: u16, live: u16) -> Self {
         Self(u32::from(baked) | u32::from(live) << 16)
     }
 
     /// The baked set (the regions' label, the exit field).
-    pub fn baked(self) -> u16 {
+    pub(super) fn baked(self) -> u16 {
         self.0 as u16
     }
 
-    pub fn live(self) -> u16 {
+    pub(super) fn live(self) -> u16 {
         (self.0 >> 16) as u16
     }
 
     /// No zone, baked or live.
-    pub fn is_none(self) -> bool {
+    pub(super) fn is_none(self) -> bool {
         self.0 == 0
     }
 }
 
 /// The bench's count of what a changed board cost to make (`field_board_build_ms`).
 #[cfg(test)]
-pub mod timing {
+pub(super) mod timing {
     use std::cell::RefCell;
     use std::time::Duration;
 
@@ -347,12 +347,12 @@ pub mod timing {
         static BUILDS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
     }
 
-    pub fn record(took: Duration) {
+    pub(super) fn record(took: Duration) {
         BUILDS.with(|b| b.borrow_mut().push(took.as_micros() as u32));
     }
 
     /// The builds so far, µs (and forgets them).
-    pub fn take() -> Vec<u32> {
+    pub(crate) fn take() -> Vec<u32> {
         BUILDS.with(|b| std::mem::take(&mut *b.borrow_mut()))
     }
 }

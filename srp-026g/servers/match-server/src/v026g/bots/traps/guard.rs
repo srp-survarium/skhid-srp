@@ -14,19 +14,19 @@ use super::counts::own_trap_counts;
 
 /// [#2081] Whether the step from `from` to `to` keeps the clearance from the team's own traps of `field` ([`keeps_clear`]): the
 /// fight's side step and the step apart from a mate take no step onto one.
-pub(in crate::v026g::bots) fn step_keeps_clear(field: &TrapField, from: Vec3, to: Vec3) -> bool {
+pub(crate) fn step_keeps_clear(field: &TrapField, from: Vec3, to: Vec3) -> bool {
     field.is_empty() || keeps_clear(&[from, to], field.discs(), from, field.reach().max(FIELD_M))
 }
 
 /// [#2081] Within this of a team trap a body on a fallback route walks tight ([`walks_tight`]), metres: the zone the tight walk's
 /// tolerance (`trap_clear::TIGHT_WALK_P90_M`) was measured in (the bench's feet off route by an own trap).
-pub const TIGHT_ZONE_M: f32 = 3.0;
+const TIGHT_ZONE_M: f32 = 3.0;
 
 /// [#2081] Whether `bot` walks tight at `feet`: on a fallback route ([`on_fallback`]: a way that passes a team trap nearer than the
 /// clearance, held only to the guard's contact) within [`TIGHT_ZONE_M`] of a team trap on its floor. Then no sprint, side step,
 /// weave or step apart (`drive/side_steps.rs`, `drive/apart_step.rs`): the walk's tolerance there is the tight walk's (`trap_clear::TIGHT_WALK_P90_M` 0.47 m), not every
 /// walk's 0.80 m the clearance is made of.
-pub(in crate::v026g::bots) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
+pub(crate) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
     on_fallback(bot)
         && bot
             .features
@@ -39,7 +39,7 @@ pub(in crate::v026g::bots) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
 
 /// [#2081] What the own-trap guard made of a tick's keys ([`own_trap_guard`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OwnTrapGuard {
+pub(crate) enum OwnTrapGuard {
     /// No known trap within contact of the keys' path, or the path leaves it: the keys as they are.
     Clear,
     /// These keys instead keep out of contact.
@@ -49,13 +49,13 @@ pub enum OwnTrapGuard {
 }
 
 /// [#2081] The ticks the guard holds the keys before their stop: the lip guard's (`Feel::lip_guard_ticks`, 2).
-pub const GUARD_HOLD_TICKS: u32 = 2;
+pub(crate) const GUARD_HOLD_TICKS: u32 = 2;
 
 /// [#2081] The feet over the next ticks with `keys` held for `hold` ticks, then let go: the body's velocity blends linearly from
 /// `velocity` to the keys' target (`Kinematics::target_velocity` at speed level 1, the fastest a kit moves) over
 /// `Kinematics::blend_ticks`, a new target starting a new blend from the velocity then, as the frozen blend does; `turn` once.
 /// The ground plane only: no walls, no falls (the lip guard's), so a path may run through a wall: the safe side.
-pub fn forecast(kin: &super::super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], yaw: f32, turn: f32, keys: u32, hold: u32) -> Vec<Vec3> {
+pub(crate) fn forecast(kin: &super::super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], yaw: f32, turn: f32, keys: u32, hold: u32) -> Vec<Vec3> {
     const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;
     let blend = kin.blend_ticks.max(1);
     let mut at = feet;
@@ -78,9 +78,9 @@ pub fn forecast(kin: &super::super::kin::Kinematics, feet: Vec3, velocity: [f32;
 /// [#2081] A trap the own-trap guard keeps out of: where, and the nearest the body's forecast may come ([`OWN_TRAP_CONTACT_M`] and
 /// the margins of [`guard_discs`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GuardDisc {
-    pub at: Vec3,
-    pub contact: f32,
+pub(crate) struct GuardDisc {
+    pub(super) at: Vec3,
+    pub(super) contact: f32,
 }
 
 impl From<Vec3> for GuardDisc {
@@ -93,7 +93,7 @@ impl From<Vec3> for GuardDisc {
 /// [#2081] Whether the path `points` from `feet` comes within its contact of a trap of `discs` while nearer it than `feet` are (a
 /// body inside contact may leave). Each leg is tested against the traps on its own floor: a fall's landing on a trap below counts
 /// (the bench's tdm s3: a placer walked off a 1.5 m ledge onto its trap), as the route's check reads its legs.
-pub fn path_touches(points: &[Vec3], discs: &[GuardDisc], feet: Vec3) -> bool {
+pub(crate) fn path_touches(points: &[Vec3], discs: &[GuardDisc], feet: Vec3) -> bool {
     discs.iter().any(|disc| {
         let on = |p: Vec3| (p.y - disc.at.y).abs() < OTHER_FLOOR_M;
         let now = if on(feet) { feet.distance_xz(disc.at) } else { f32::INFINITY };
@@ -109,7 +109,7 @@ pub fn path_touches(points: &[Vec3], discs: &[GuardDisc], feet: Vec3) -> bool {
 /// (`bots::tests::drift_replay::drift_on_a_real_match`, build 8d9d1f606: the server's reckoning of each bot's body from each world
 /// against the client's feet at the next) flat error P90, 0.128 m at 250 ms, 0.153 m at 500 ms, 0.230 m at 1,000 ms (12,074 /
 /// 17,611 / 16,415 intervals of firing bots), between the rows on a line, held past the ends.
-pub fn reckon_margin_m(age_ms: u32) -> f32 {
+fn reckon_margin_m(age_ms: u32) -> f32 {
     const ROWS: [(f32, f32); 3] = [(250.0, 0.128), (500.0, 0.153), (1_000.0, 0.230)];
     let age = age_ms as f32;
     if age <= ROWS[0].0 {
@@ -129,7 +129,7 @@ pub fn reckon_margin_m(age_ms: u32) -> f32 {
 /// (Rudnya TDM and Batteries, 600 s; P90 0.30-0.34 m, P95 0.37-0.42 m, and the P99 of 51 their largest, 0.71 m). The world showed
 /// the trap 250-2,000 ms after the release (P90 about 1 s), the window this margin stands for. The team's field shuts its floors
 /// that much farther round a promised trap too (`TrapField::shut_promised_within`).
-pub const PROMISE_MARGIN_M: f32 = 0.71;
+pub(super) const PROMISE_MARGIN_M: f32 = 0.71;
 
 /// [#2081] The traps the guard keeps `bot` out of, with their contact: its team's field (each at the world's armed trap within the
 /// promise match `match_m` as soon as a world shows it, [`BotState::world_armed`]; until then at the promise, with
@@ -180,14 +180,14 @@ pub(super) fn guard_max_stop_m(kin: &super::super::kin::Kinematics, velocity: [f
 /// The walk the own-trap guard judges: the body, the view's `turn` and the keys of its tick, the traps it must keep off, and whether
 /// it is in a jump.
 #[derive(Clone, Copy)]
-pub struct GuardWalk<'a> {
-    pub feet: Vec3,
-    pub velocity: [f32; 2],
-    pub yaw: f32,
-    pub turn: f32,
-    pub keys: u32,
-    pub discs: &'a [GuardDisc],
-    pub jumping: bool,
+pub(crate) struct GuardWalk<'a> {
+    pub(crate) feet: Vec3,
+    pub(crate) velocity: [f32; 2],
+    pub(crate) yaw: f32,
+    pub(crate) turn: f32,
+    pub(crate) keys: u32,
+    pub(crate) discs: &'a [GuardDisc],
+    pub(crate) jumping: bool,
 }
 
 /// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive/key_guards.rs`): the tick's keys `keys` (the view turns
@@ -199,7 +199,7 @@ pub struct GuardWalk<'a> {
 /// steps, a sprint's carry past a route's end, a goal or hold point inside a disc. A jump (`jumping`: its press tick, its air time) is
 /// left alone, its line-up is not: in the air over a trap is legal (the sensor is 0.2 m high), and its landing is a waypoint of the route, held to the
 /// clearance by the route's check ([`own_trap_route`]). A push by a mate's body is not keys: not guarded.
-pub fn own_trap_guard(
+pub(crate) fn own_trap_guard(
     walk: &GuardWalk<'_>,
     path_of: impl Fn(u32) -> Vec<Vec3>,
     allowed: impl FnMut(u32) -> bool,
@@ -243,7 +243,7 @@ fn own_trap_guard_within(
 /// others it noticed (`trap_react`, a human mate's among them); a note and a count when it changes the keys.
 #[cfg(test)]
 #[allow(clippy::too_many_arguments, reason = "the test's entry: the tick's inputs as a test has them")]
-pub(in crate::v026g::bots) fn guard_own_traps(
+pub(crate) fn guard_own_traps(
     bot: &mut Bot,
     keys: u32,
     turn: f32,
@@ -258,7 +258,7 @@ pub(in crate::v026g::bots) fn guard_own_traps(
 }
 
 #[allow(clippy::too_many_arguments, reason = "the tick's inputs, and the lip guard's test it hands the keys to")]
-pub(in crate::v026g::bots) fn guard_own_traps_at(
+pub(crate) fn guard_own_traps_at(
     bot: &mut Bot,
     keys: u32,
     turn: f32,

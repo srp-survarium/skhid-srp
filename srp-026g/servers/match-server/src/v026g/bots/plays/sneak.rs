@@ -71,7 +71,7 @@ super::num::numbers! { Sneak {
     GIVE_UP_MAX_S = 130.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -97,7 +97,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Sneak,
     family: Family::Sneak,
     seeks_fight: false,
@@ -109,7 +109,7 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
@@ -146,7 +146,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// Along a 3D stealth route's waypoints before closing on their container.
     Route {
         points: Vec<Vec3>,
@@ -419,7 +419,7 @@ impl Ctx<'_> {
     }
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
     if let Some(goal) = cx.point_of(target) {
@@ -440,7 +440,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if cx.now >= state.until() {
         return Step::Failed("took too long");

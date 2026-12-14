@@ -6,28 +6,28 @@ use mapdata::Vec3;
 use super::super::view::Place;
 
 /// A lane cell's side (CG-12's memory of each enemy human), m.
-pub const LANE_CELL_M: f32 = 6.0;
+pub(crate) const LANE_CELL_M: f32 = 6.0;
 /// A lane cell's count halves in this, ms: what he did minutes ago still
 /// counts, what he did at the start fades.
-pub const LANE_HALF_LIFE_MS: u32 = 180_000;
+pub(super) const LANE_HALF_LIFE_MS: u32 = 180_000;
 /// At most one place of a human a this, ms, goes into his lane: the count
 /// is the time he was known there, not how many bots knew it.
-pub const LANE_SAMPLE_MS: u32 = 1_000;
+const LANE_SAMPLE_MS: u32 = 1_000;
 
 /// A 6 m cell of an enemy human's lanes: where he was known in it (the
 /// mean of his places), how much (decayed by [`LANE_HALF_LIFE_MS`]) and
 /// when last.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LaneCell {
-    pub cell: (i32, i32),
-    pub at: Vec3,
-    pub count: f32,
-    pub time: u32,
+pub(crate) struct LaneCell {
+    cell: (i32, i32),
+    pub(crate) at: Vec3,
+    pub(super) count: f32,
+    time: u32,
 }
 
 impl LaneCell {
     /// Its count at `now`.
-    pub fn count_at(&self, now: u32) -> f32 {
+    pub(crate) fn count_at(&self, now: u32) -> f32 {
         decayed(self.count, now.saturating_sub(self.time))
     }
 }
@@ -42,15 +42,15 @@ fn decayed(count: f32, ms: u32) -> f32 {
 /// from us, and where he killed us (the kill feed: his kills went up as
 /// one of us died).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct EnemyHuman {
-    pub who: Place,
-    pub cells: Vec<LaneCell>,
+pub(crate) struct EnemyHuman {
+    pub(crate) who: Place,
+    pub(crate) cells: Vec<LaneCell>,
     /// When a place of his last went into his lanes.
-    pub last: Option<u32>,
+    last: Option<u32>,
     /// The batteries he stole from us: (battery, when).
-    pub thefts: Vec<(usize, u32)>,
+    pub(super) thefts: Vec<(usize, u32)>,
     /// Where he killed one of us, and when.
-    pub kills: Vec<(Vec3, u32)>,
+    pub(super) kills: Vec<(Vec3, u32)>,
     /// His kills as the scoreboard last showed them.
     kills_shown: u32,
 }
@@ -58,12 +58,12 @@ pub struct EnemyHuman {
 /// The team's memory of each enemy human ([`EnemyHuman`]), kept for the
 /// match.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct HumanLanes {
-    pub humans: Vec<EnemyHuman>,
+pub(crate) struct HumanLanes {
+    pub(crate) humans: Vec<EnemyHuman>,
 }
 
 impl HumanLanes {
-    pub fn get(&self, who: Place) -> Option<&EnemyHuman> {
+    pub(super) fn get(&self, who: Place) -> Option<&EnemyHuman> {
         self.humans.iter().find(|h| h.who == who)
     }
 
@@ -83,7 +83,7 @@ impl HumanLanes {
 
     /// The team knew `who` at `at` (sensed at `time`): one place a
     /// [`LANE_SAMPLE_MS`] goes into his lanes.
-    pub fn knew(&mut self, who: Place, at: Vec3, time: u32) {
+    pub(crate) fn knew(&mut self, who: Place, at: Vec3, time: u32) {
         let human = self.human_mut(who);
         if human.last.is_some_and(|last| time < last + LANE_SAMPLE_MS) {
             return;
@@ -111,7 +111,7 @@ impl HumanLanes {
 
     /// He stole `battery` from us at `time` (the HUD's theft); a theft is
     /// counted once.
-    pub fn stole(&mut self, who: Place, battery: usize, time: u32) {
+    pub(crate) fn stole(&mut self, who: Place, battery: usize, time: u32) {
         let human = self.human_mut(who);
         if !human.thefts.contains(&(battery, time)) {
             human.thefts.push((battery, time));
@@ -120,7 +120,7 @@ impl HumanLanes {
 
     /// The scoreboard shows `kills` for him: the kills since the last
     /// showing were at `at`, our latest death, if the team knows one.
-    pub fn shown_kills(&mut self, who: Place, kills: u32, at: Option<Vec3>, time: u32) {
+    pub(super) fn shown_kills(&mut self, who: Place, kills: u32, at: Option<Vec3>, time: u32) {
         let human = self.human_mut(who);
         if kills > human.kills_shown
             && let Some(at) = at
@@ -134,7 +134,7 @@ impl HumanLanes {
     /// from us, best first: each cell's count at `now` times its human's
     /// thefts, the same cell of two thieves added. For a holder of our
     /// container (CG-1, CG-12): where a thief comes from.
-    pub fn thief_lane(&self, near: Vec3, within_m: f32, now: u32) -> Vec<(Vec3, f32)> {
+    pub(crate) fn thief_lane(&self, near: Vec3, within_m: f32, now: u32) -> Vec<(Vec3, f32)> {
         let mut out: Vec<((i32, i32), Vec3, f32)> = Vec::new();
         for human in self.humans.iter().filter(|h| !h.thefts.is_empty()) {
             let thefts = human.thefts.len() as f32;

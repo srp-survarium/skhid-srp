@@ -19,7 +19,7 @@ use super::{
 };
 
 /// The smoke clouds it knows of, and the plans it refused.
-pub(crate) struct BotSmokes {
+pub(super) struct BotSmokes {
     /// The smoke clouds it knows of, and its watches of their edges (`smoke.rs`).
     pub(super) clouds: smoke::KnownClouds,
     /// [own base] The smoke plans it refused for holding the team's own container or a battery of ours lying loose (the
@@ -42,7 +42,7 @@ impl BotSmokes {
 }
 
 /// What it looked at, heard and was shot at by lately.
-pub(crate) struct BotSensing {
+pub(super) struct BotSensing {
     /// By place, when a ray test of that enemy last came to an answer
     /// (seen or no part showing; one the rays ran out on did not): the
     /// longest unchecked is looked at first (`sense::look_order`).
@@ -69,7 +69,7 @@ impl BotSensing {
 }
 
 /// Its stamina bar as it reckons it, and the sprint gate.
-pub(crate) struct BotEffort {
+pub(super) struct BotEffort {
     /// Its stamina bar as the bot reckons it from the keys it sent ([`stamina`]), and those keys.
     pub(super) stamina: stamina::Reckoning,
     /// The sprint gate (`pace.rs`): its walk from the ring, and its last answer for the counts.
@@ -91,7 +91,7 @@ impl BotEffort {
 }
 
 /// The keys it sent and where they came from, and the keys it is to press.
-pub(crate) struct BotKeys {
+pub(super) struct BotKeys {
     pub(super) sent_keys: u32,
     /// [keys] Where its sent keys came from: this tick's stages and the ticks before (`key_sources`, a debug trace).
     pub(super) key_tick: key_sources::Tick,
@@ -129,7 +129,7 @@ impl BotKeys {
 }
 
 /// The lip guard: its hold, its watch and its last forecast.
-pub(crate) struct BotLips {
+pub(super) struct BotLips {
     /// [keys] The lip guard's last swap, held its ticks (`drive::LipHold`).
     pub(super) lip_hold: drive::LipHold,
     /// The lip guard's watch over its own hold on this bot's keys (`drive::LipWatch`).
@@ -157,15 +157,15 @@ impl BotLips {
 }
 
 /// How it walks: its rest, what it presses against, its lane and queue, its view, a hold or a creep under way.
-pub(crate) struct BotWalking {
+pub(super) struct BotWalking {
     /// Its rest, kept off a lip ([`rest`]).
     pub(super) rest: rest::RestWatch,
     /// Whether it presses against something as it walks ([`contact`]), counted only.
     pub(super) contact: contact::ContactWatch,
     /// The line the bot walks (`spacing.lane`, A175): the route's own, or one beside it.
-    pub(crate) lane: apart::Lane,
+    pub(super) lane: apart::Lane,
     /// Hysteresis hold state for the teammate queue (`spacing.queue`, `apart::queue_step`).
-    pub(crate) queue_hold: apart::QueueHold,
+    pub(super) queue_hold: apart::QueueHold,
     /// [A416] Where its walking view is: on the course, in a glance, or free ([`view_schedule::View`]).
     pub(super) view: view_schedule::View,
     /// [held watch] A hold of its walk under way ([`drive::held_watch`]).
@@ -214,7 +214,7 @@ impl BotWalking {
 }
 
 /// What gets it unstuck: the replay under way, and its last resort.
-pub(crate) struct BotFreeing {
+pub(super) struct BotFreeing {
     /// Keys held for a few ticks to get unstuck.
     pub(super) unstick: Option<Unstick>,
     /// Its last resort when nothing is left to try (`stuck::SelfKill`), and
@@ -246,7 +246,7 @@ impl BotFreeing {
 }
 
 /// What the team told it of the held threat spots, and the jobs it was offered on them.
-pub(crate) struct BotDangers {
+pub(super) struct BotDangers {
     /// The regions the team's held threat spots see ([`threat`]), told at
     /// the commander's ticks; its routes keep out of them where they can.
     pub(super) threat: Arc<threat::Covered>,
@@ -278,7 +278,7 @@ impl BotDangers {
 }
 
 /// This life: its key, where the first one began, when it came in.
-pub(crate) struct BotLife {
+pub(super) struct BotLife {
     /// [fix-team 5] Its life's key for the advanced tactics split by lives (`signals::life_key`).
     pub(super) life_key: u64,
     /// Where its first life began: the side is read from it when the map comes after that spawn (a map built
@@ -310,7 +310,7 @@ impl BotLife {
 }
 
 /// Its hurts and hits as the worlds showed them, and what a fall does to it.
-pub(crate) struct BotHits {
+pub(super) struct BotHits {
     /// Its hurts as the last trusted world showed them ([`Bots::hurt`]).
     pub(super) hurt: Hurt,
     /// [Gap 14] Whether its last hits were an enemy's ([`hit_kind::HitKind`]), and the last hit its fight decisions go by
@@ -345,7 +345,7 @@ impl BotHits {
 }
 
 /// The play it runs, what it means to do for it, and whom it runs it with.
-pub(crate) struct BotPlaying {
+pub(super) struct BotPlaying {
     pub(super) running: Option<Running>,
     pub(super) assignment: Option<Assignment>,
     pub(super) last_ran: Vec<(PlayKind, u32)>,
@@ -416,7 +416,7 @@ impl BotPlaying {
 }
 
 /// Its route and what ended the last one, the goals with no way, and the zone floors it walks over.
-pub(crate) struct BotRouting {
+pub(super) struct BotRouting {
     /// The route and the goal it was planned to.
     pub(super) route: Option<(Route, Vec3)>,
     /// When the current route was installed (ms, always tracked for off-route spin backoff).
@@ -505,7 +505,7 @@ impl BotRouting {
 }
 
 /// Its own reckoned body, set before each drive.
-pub(crate) struct BotReckoning {
+pub(super) struct BotReckoning {
     /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
     /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
     pub(super) world_feet: Option<(Vec3, u32)>,
@@ -575,7 +575,7 @@ impl BotReckoning {
 }
 
 /// The jump under way: the key held, the riser, the carry, the flight and its watch.
-pub(crate) struct BotJumping {
+pub(super) struct BotJumping {
     /// [fix-lip] A route jump's flight, which the lip guard leaves until the body is on the ground ([`drive::JumpAir`]).
     pub(super) jump_air: drive::JumpAir,
     /// Ticks left of a jump held with the trigger let go ([`JUMP_HOLD_MS`]),
@@ -628,7 +628,7 @@ impl BotJumping {
 }
 
 /// Its kits, the one in hand and the next, and what each has left.
-pub(crate) struct BotGear {
+pub(super) struct BotGear {
     /// Its kits by index (the profile's, `survarium::v026g::loadouts::
     /// bot_kits` of its tier and role) and the rounds of weapon 1's ammo
     /// each has left for the match (its storage, `guns::Arms::reserve`):
@@ -696,7 +696,7 @@ impl BotGear {
 }
 
 /// What it counts over the match, for the report.
-pub(crate) struct BotMeasured {
+pub(super) struct BotMeasured {
     /// Its target sights that ended, for the match-end log line.
     pub(super) sight_counts: polls::SightCounts,
     /// Its drift over the match for the match-end table (A294, `nav_drift.rs`): written, never read back.
@@ -767,7 +767,7 @@ impl BotMeasured {
 }
 
 /// Its log and trace lines.
-pub(crate) struct BotLogs {
+pub(super) struct BotLogs {
     /// Its falls and route jumps for the log (A285, `nav_log.rs`): written, never read back.
     pub(super) nav_log: nav_log::NavLog,
     /// Whether the match traces, and the trace lines made while driving
@@ -794,7 +794,7 @@ impl BotLogs {
 }
 
 /// When it thinks next, and what it waits for.
-pub(crate) struct BotClocks {
+pub(super) struct BotClocks {
     /// Since when it stands for want of a world (`UnstickTuning::blind_stop_ms`); none: it walks as it will.
     pub(super) blind_since: Option<u32>,
     /// Standing still until, after giving a spot up.

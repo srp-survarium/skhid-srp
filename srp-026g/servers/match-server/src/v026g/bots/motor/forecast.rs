@@ -24,7 +24,7 @@ use crate::v026g::drive::key;
 /// (the flown window, the lead, the walk-up from a rest box) are not asked then; they press when no flyer is ready. Each try
 /// writes one nav line (`Motor::take_cast_line`): every plan's candidates and verdicts, the press or the reason none was made,
 /// and 2.5 s after a press where the body is against the forecast's rest.
-pub trait PressFlyer {
+pub(crate) trait PressFlyer {
     /// Whether it can forecast at all (a reckoned body, a grid with the client's walker): with none the motor presses as before.
     fn ready(&self) -> bool;
     /// Whether this poll's shared forecast token is currently free without consuming it.
@@ -594,7 +594,7 @@ impl Motor {
     /// [take-off rest] Whether the press forecast holds the body at a route jump's take-off on purpose: coming to rest, brought onto
     /// the stored press's rest, or asked there (no key, or a tap's, for up to [`PLAN_DEADLINE_S`] a rest). A held-body watch
     /// counts this as the jump's approach, as [`Self::lining_up`] and [`Self::on_jump_line`].
-    pub fn at_takeoff_rest(&self) -> bool {
+    pub(crate) fn at_takeoff_rest(&self) -> bool {
         self.forecast.cast.as_ref().is_some_and(|cast| {
             matches!(
                 cast.state,
@@ -1219,7 +1219,7 @@ impl Motor {
     /// to its landing, and a brake in the air turns the air control back. A route jump's carry (`jump_carry`) lasts the short
     /// clip's air time only; a rest press up a metre is still in the air after it (the suite's S057/2: 0.75 s after the press,
     /// braked back and right, pulled back to the top's edge and walked off).
-    pub fn press_flight(&self) -> bool {
+    pub(crate) fn press_flight(&self) -> bool {
         self.forecast.watch_now == WatchNow::Flight
     }
 
@@ -1227,25 +1227,25 @@ impl Motor {
     /// off the landing and no world since has shown where it is. The move keys and the jump are let go ([`Self::walk_with`]), and
     /// the lip guard, the landing brake and the stuck and progress watches leave it ([`Self::letting_go`]): they would act on that
     /// reckoning.
-    pub fn press_hold(&self) -> bool {
+    pub(super) fn press_hold(&self) -> bool {
         self.forecast.watch_now == WatchNow::Hold
     }
 
     /// [press forecast] Whether the forecast press stops the body this tick (no key, coming to rest: no press from this walk-in, the
     /// jump blocked at its tick): it coasts on up to [`let_go_travel_m`], so the lip guard judges it as any body (`drive::guard_keys`).
     /// A body walking a plan's chain or held at rest for its ask is not stopping.
-    pub fn press_stops(&self) -> bool {
+    pub(crate) fn press_stops(&self) -> bool {
         self.forecast.cast_keys == Some(CastKeys::Stand)
     }
 
     /// [take-off rest] Whether the forecast press is executing a placement tap (`CastKeys::Tap`):
     /// side or back taps from rest toward the stored take-off rest are intentional and exempt from the lip guard.
-    pub fn press_tapping(&self) -> bool {
+    pub(crate) fn press_tapping(&self) -> bool {
         matches!(self.forecast.cast_keys, Some(CastKeys::Tap(_)))
     }
 
     /// [press forecast] The log line of the last forecast press or spent try, for the driver.
-    pub fn take_cast_line(&mut self) -> Option<String> {
+    pub(crate) fn take_cast_line(&mut self) -> Option<String> {
         self.forecast.cast_line.take()
     }
 
@@ -1253,7 +1253,7 @@ impl Motor {
     /// down off the landing, so the route the walk followed on that reckoning is planned again from the body (`drive`), as after a
     /// world `REPLAN_ERROR_M` off it (the suite's S204/2: up 0.7 m from the reckoned fall, the walk on to the link's landing point,
     /// 0.3 m over the floor it lands on, held the forward key into the rim for 3.5 s).
-    pub fn take_held_up(&mut self) -> Option<Vec3> {
+    pub(crate) fn take_held_up(&mut self) -> Option<Vec3> {
         self.forecast.held_up.take()
     }
 

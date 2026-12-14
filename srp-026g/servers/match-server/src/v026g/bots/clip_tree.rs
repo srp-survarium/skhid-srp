@@ -10,26 +10,26 @@
 
 /// A node's next animation event (state +78h..+87h, `anim_read_node_time_track` 0x3A8AF0).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NextEvent {
+pub(super) struct NextEvent {
     /// Its type (+84h: 4 an interval's end, 8 the clip's end, 10h a backwards end, 20h a channel knot, 40h a direction
     /// change; the saved 6 bits are the type >> 1).
-    pub kind: u8,
+    pub(super) kind: u8,
     /// Its time on the tree's clock (+80h).
-    pub at: u32,
+    pub(super) at: u32,
     /// Its time in the clip, seconds (the iterator's interval time, the float the reader pops after the time).
-    pub clip_s: f32,
+    pub(super) clip_s: f32,
 }
 
 /// A time-scale operand (`anim_read_expression` 0x3A90C0 op 0, the node 0xA23F2C): the clip runs at `scale` from
 /// `clip_s` seconds into it at `start` on the tree's clock.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TimeScale {
+pub(super) struct TimeScale {
     /// +8: clip seconds a second.
-    pub scale: f32,
+    pub(super) scale: f32,
     /// +0Ch: the clip's time at `start`, seconds.
-    pub clip_s: f32,
+    pub(super) clip_s: f32,
     /// +10h: on the tree's clock.
-    pub start: u32,
+    pub(super) start: u32,
 }
 
 impl TimeScale {
@@ -41,7 +41,7 @@ impl TimeScale {
     /// recordings' 34,615 reload knots with an operand it gives the saved knot time in 34,586, 1 ms later in 24, 1 ms
     /// sooner in 5 (`settle-tree/out/pvb60-reload-knot-exact.txt`). `None`: a scale not above 0, or a time before the
     /// base's.
-    pub fn reaches(&self, clip_s: f32) -> Option<u32> {
+    pub(super) fn reaches(&self, clip_s: f32) -> Option<u32> {
         if !(self.scale > 0.0 && clip_s >= self.clip_s) {
             return None;
         }
@@ -52,28 +52,28 @@ impl TimeScale {
 
 /// One node of a saved mixing tree, as far as its clocks go (`mixing::animation_state` and `n_ary_tree_animation_node`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AnimNode {
+pub(super) struct AnimNode {
     /// The node's time-synchronisation group (node +40h, 5 bits; 31 is none): the weapon state's lexeme group, 6 fire,
     /// 4 reload, 2 show / hide, 7 chamber, 3 idle (`get_user_hands_lexeme_impl` 0x31EBD0).
-    pub time_group: Option<u8>,
+    pub(super) time_group: Option<u8>,
     /// The node animates its own object (an item's model) rather than the body (the record's bit read into byte +5Dh).
-    pub own_object: bool,
-    pub event: Option<NextEvent>,
+    pub(super) own_object: bool,
+    pub(super) event: Option<NextEvent>,
     /// The node's next weight event (state +8Ch..+97h, `anim_read_node_flag_track` 0x3A8BA0): its type (100h a weight
     /// transition ends, 2 the lexeme ends: 102h the lexeme ends at weight 0, the node goes) and its time on the tree's
     /// clock (+90h).
-    pub weight: Option<(u16, u32)>,
+    pub(super) weight: Option<(u16, u32)>,
     /// The node's operands when they are one time-scale node (`None`: none, more than one, or another kind).
-    pub time_scale: Option<TimeScale>,
+    pub(super) time_scale: Option<TimeScale>,
 }
 
 /// A saved mixing tree's clock and its nodes' next events ([`AnimEvents::read`]).
 #[derive(Clone, Debug, PartialEq)]
-pub struct AnimEvents {
+pub(crate) struct AnimEvents {
     /// The tree's clock as saved (`animation_player::serialize_state` 0x395A90 clones the tree with a shift of
     /// 1,000,000,000 - its clock, 0x395AAA): the world's time.
-    pub clock: u32,
-    pub nodes: Vec<AnimNode>,
+    pub(super) clock: u32,
+    pub(super) nodes: Vec<AnimNode>,
 }
 
 /// The most operand expressions a tree is read for (a node's operands are a handful; a stream that asks for more is
@@ -84,7 +84,7 @@ impl AnimEvents {
     /// The tree of a player block's animation stream. `None`: the bytes end first, a table runs out, the tree's bits do
     /// not end at the mark, or the operands go over [`EXPRESSIONS_MOST`] (a stream `world_frame::animation_validate`
     /// refuses).
-    pub fn read(bytes: &[u8]) -> Option<Self> {
+    pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let mut b = Bits { bytes, at: 0 };
         let tree = b.read(16)? as usize;
         let end = 16usize.checked_add(tree)?;
@@ -157,7 +157,7 @@ impl AnimEvents {
     }
 
     /// A time on the tree's clock as the game's ms, the world made at `world_ms`: `world_ms + (saved - clock)`.
-    pub fn game_ms(&self, saved: u32, world_ms: u32) -> u32 {
+    pub(super) fn game_ms(&self, saved: u32, world_ms: u32) -> u32 {
         world_ms.wrapping_add(saved.wrapping_sub(self.clock))
     }
 }

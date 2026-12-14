@@ -13,7 +13,7 @@ use super::counters::client_steps;
 
 /// [A364 P9] A body's controller kept across ticks and the feet it last gave the reckoning.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KeptBody {
+pub(crate) struct KeptBody {
     pub(super) controller: Controller,
     pub(super) feet: Vec3,
     /// [A388] Its last step left the ground ([`KeptStep::airborne`]); false for a controller just set.
@@ -22,13 +22,13 @@ pub struct KeptBody {
 
 impl KeptBody {
     /// [lip fixpoint] Whether `other` is this kept body bit for bit. Every field is named (no `..`).
-    pub fn same_bits(&self, other: &Self) -> bool {
+    pub(super) fn same_bits(&self, other: &Self) -> bool {
         let KeptBody { controller, feet, airborne } = self;
         controller.same_bits(&other.controller) && feet.same_bits(&other.feet) && *airborne == other.airborne
     }
 
     /// [A388] Whether its last step left the ground: the kept controller's verdict at the reckoned feet (the log's).
-    pub fn airborne(&self) -> bool {
+    pub(crate) fn airborne(&self) -> bool {
         self.airborne
     }
 
@@ -43,16 +43,16 @@ impl KeptBody {
 
 /// [A364 P9] Feet this far (flat, m) from where the kept controller left them were placed by something else (a world's fix, a jump,
 /// a fall, the grid stopping short): the controller is set anew there.
-pub const KEPT_SAME_M: f32 = 0.05;
+pub(crate) const KEPT_SAME_M: f32 = 0.05;
 
 /// [A364 P9] One ground step of a kept controller ([`kept_step`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct KeptStep {
     /// Where its feet end, flat (the grid gives the height while it is on the ground).
-    pub to: Vec3,
+    pub(crate) to: Vec3,
     /// [A388 step 2] The step left the ground: the client's `step_down` (0x7E1B0, port `controller::tick`) found no ground within the
     /// step under the capsule and it is airborne ([`mapdata::controller::tick::StepNotes::airborne`]).
-    pub airborne: bool,
+    pub(crate) airborne: bool,
 }
 
 /// [A364 P9] One reckoned ground step of the kept controller from `feet`, asked to move `by` (flat): where its
@@ -163,7 +163,7 @@ pub(crate) enum KeptOff {
 /// the crouch key and a move takes it to the run. The run state walks at the crouch walk, the on-site state stands; the change is the
 /// movement's 0.3 s blend, nested ([`super::kin::Mixer::Layers`]). (Agreed by exactness and the exe review, 2026-11-15.)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Creep {
+pub(crate) enum Creep {
     /// Not known (no world said since the reckoning lost it): moved as before, at the crouch walk.
     #[default]
     Unknown,
@@ -177,7 +177,7 @@ pub enum Creep {
 
 impl Creep {
     /// The world's selector state.
-    pub fn of_selector(state: srp_validate::world::SelectorState) -> Self {
+    pub(crate) fn of_selector(state: srp_validate::world::SelectorState) -> Self {
         match state {
             srp_validate::world::SelectorState::CrouchOnSite => Self::OnSite,
             srp_validate::world::SelectorState::CrouchWalk => Self::Run,
@@ -208,7 +208,7 @@ impl Creep {
 }
 
 /// [F42] The client's move test of `crouch_run` 0x2FBE50 (0x2FBE78..0x2FBE89): forward xor back, or left xor right.
-pub(crate) fn crouch_moves(keys: u32) -> bool {
+fn crouch_moves(keys: u32) -> bool {
     let along = (keys & key::FORWARD != 0) != (keys & key::BACK != 0);
     let side = (keys & key::LEFT != 0) != (keys & key::RIGHT != 0);
     along || side
@@ -216,7 +216,7 @@ pub(crate) fn crouch_moves(keys: u32) -> bool {
 
 /// [A388 step 3] A jump in the reckoning: the clip's arc ([`JumpArc`]) or the client's own flight ([`FlownJump`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Jump {
+pub(crate) enum Jump {
     Clip(JumpArc),
     Flown(FlownJump),
 }
@@ -226,7 +226,7 @@ pub enum Jump {
 /// after the input before it, as the client turns each step, `apply_rotation` 0x2D8AD0) and its forward key's air control. At its
 /// landing step the controller is the body's kept one.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FlownJump {
+pub(crate) struct FlownJump {
     flying: mapdata::controller::jump::Flying,
     /// The body and world it flies by ([`mapdata::controller::jump::Flight`]): a sprint press's variants are flown by it
     /// ([`Self::sprint_variant`]).
@@ -289,13 +289,13 @@ impl FlownJump {
     }
 
     /// [press forecast, sprint pass] Whether this is the client's sprint jump (not the short jump).
-    pub(crate) fn sprints(&self) -> bool {
+    pub(super) fn sprints(&self) -> bool {
         matches!(self.flying.press(), mapdata::controller::jump::Press::Sprint { .. })
     }
 
     /// [press forecast, sprint pass] This sprint jump, not yet in the air, off `leg` with its first air step ending at the clip
     /// frame `first_air_frame` (one of [`mapdata::controller::jump::sprint_variants`]); none for a short jump or one under way.
-    pub(crate) fn sprint_variant(&self, leg: mapdata::controller::jump::Leg, first_air_frame: f32) -> Option<Self> {
+    pub(super) fn sprint_variant(&self, leg: mapdata::controller::jump::Leg, first_air_frame: f32) -> Option<Self> {
         use mapdata::controller::jump::{Flying, Press};
         match self.flying.press() {
             Press::Sprint { speed, .. } if self.flying.n() == 0 => {

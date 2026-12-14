@@ -41,7 +41,7 @@ const EYE_STILL_MPS: f32 = 0.1;
 /// or standing, at `speed` (m/s, ground) with the view at `pitch` (radians,
 /// up is positive). The one place the crate gets an eye from: a body's own
 /// ([`PlaceView::eye`]), a target's head in a sight test, a cover spot's.
-pub fn eye_height(crouched: bool, speed: f32, pitch: f32) -> f32 {
+pub(crate) fn eye_height(crouched: bool, speed: f32, pitch: f32) -> f32 {
     let sin = pitch.sin();
     if !crouched {
         EYE_STANDING_M + EYE_STANDING_PITCH_M * sin
@@ -55,14 +55,14 @@ pub fn eye_height(crouched: bool, speed: f32, pitch: f32) -> f32 {
 /// The eye of a body at `feet` that holds still and looks level, standing
 /// or `crouched`: a cover spot, a stand, a track (nothing is known of its
 /// pose).
-pub fn still_eye(feet: Vec3, crouched: bool) -> Vec3 {
+pub(crate) fn still_eye(feet: Vec3, crouched: bool) -> Vec3 {
     feet + Vec3::new(0.0, eye_height(crouched, 0.0, 0.0), 0.0)
 }
 /// The chest, where a shot is aimed.
-pub const CHEST: f32 = 1.3;
+pub(crate) const CHEST: f32 = 1.3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SoundKind {
+pub(crate) enum SoundKind {
     Shot,
     Sprint,
     Reload,
@@ -78,26 +78,26 @@ pub enum SoundKind {
 
 /// A sound a player made.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sound {
-    pub from: Place,
-    pub kind: SoundKind,
-    pub at: Vec3,
-    pub time: u32,
+pub(crate) struct Sound {
+    pub(crate) from: Place,
+    pub(crate) kind: SoundKind,
+    pub(crate) at: Vec3,
+    pub(crate) time: u32,
     /// A shot's reach by the weapon that fired it, metres
     /// ([`super::shot_reach`]), where the shooter's weapon 1 is known.
-    pub reach_m: Option<f32>,
+    pub(crate) reach_m: Option<f32>,
 }
 
 /// A death seen in a world's statistics: who, where last reckoned, when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Death {
-    pub place: Place,
-    pub at: Vec3,
-    pub time: u32,
+pub(crate) struct Death {
+    pub(crate) place: Place,
+    pub(crate) at: Vec3,
+    pub(crate) time: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum BatteryState {
+pub(crate) enum BatteryState {
     /// Lying at a place (a spawner, or dropped).
     Free(Vec3),
     /// Carried; by whom, as far as can be told.
@@ -108,56 +108,56 @@ pub enum BatteryState {
 
 /// One place of the match.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PlaceView {
-    pub place: Place,
-    pub team: u8,
-    pub bot: bool,
+pub(crate) struct PlaceView {
+    pub(crate) place: Place,
+    pub(crate) team: u8,
+    pub(crate) bot: bool,
     /// Entered and not left.
-    pub present: bool,
-    pub alive: bool,
-    pub feet: Vec3,
-    pub yaw: f32,
+    pub(crate) present: bool,
+    pub(crate) alive: bool,
+    pub(crate) feet: Vec3,
+    pub(crate) yaw: f32,
     /// The view's pitch: the base pitch and, for a bot, its weapon's kick
     /// (`body::Estimate::view_pitch`).
-    pub pitch: f32,
-    pub velocity: [f32; 2],
+    pub(crate) pitch: f32,
+    pub(crate) velocity: [f32; 2],
     /// The keys held now.
-    pub keys: u32,
+    pub(crate) keys: u32,
     /// Part 0's health, `[0, 1]` (LIKELY the player's).
-    pub health: f32,
+    pub(crate) health: f32,
     /// When this life began (`m_inserted_time_in_ms`).
-    pub spawned: u32,
-    pub kills: u32,
-    pub deaths: u32,
-    pub streak: u32,
+    pub(crate) spawned: u32,
+    pub(crate) kills: u32,
+    pub(crate) deaths: u32,
+    pub(crate) streak: u32,
     /// The number of a battery it carries.
-    pub carrying: Option<usize>,
+    pub(crate) carrying: Option<usize>,
     /// The time of the world (or input) the body was last put right by.
-    pub seen_at: u32,
+    pub(crate) seen_at: u32,
     /// For a player: how late his inputs reach the server, ms (a running
     /// mean over his last accepted inputs, `Tracker::lateness`); 0 for a
     /// bot and until his first input. Not the world's age (`seen_at`).
-    pub late_ms: u32,
+    pub(crate) late_ms: u32,
     /// The time (ms) `feet` and `velocity` are for: a bot's last decided
     /// tick (up to [`super::encode::LEAD_TICKS`] past the clock), a human's
     /// reckoning to the clock. A bot's input for a tick runs then, so what
     /// it aims at is led from this to that tick (`reflex`, `lead_target`).
-    pub known_at: u32,
+    pub(crate) known_at: u32,
     /// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`:
     /// shrinks audible footstep and landing range linearly by `(1.0 - quiet_steps)`.
-    pub quiet_steps: f32,
+    pub(crate) quiet_steps: f32,
     /// Whether the body's physical capsule or broken-legs state forces crouch even when
     /// `key::CROUCH` is not held (`capsule_crouch` under low cover / `LegGate::Stand`).
-    pub capsule_crouched: bool,
+    pub(crate) capsule_crouched: bool,
     /// Feet from the last authoritative alive world snapshot (`BodyTrack::fix`), at [`Self::seen_at`].
-    pub fix_feet: Option<Vec3>,
+    pub(crate) fix_feet: Option<Vec3>,
     /// Whether the last world snapshot's controller reported overlapping an enemy body
     /// (`m_colliding_with_player`).
-    pub colliding_with_player: bool,
+    pub(crate) colliding_with_player: bool,
 }
 
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.
-pub const CLOSE_FIX_MAX_AGE_MS: u32 = 1_200;
+const CLOSE_FIX_MAX_AGE_MS: u32 = 1_200;
 /// Maximum timestamp skew between two players' world fixes for [`close_fix_contact`], ms.
 const CLOSE_FIX_SKEW_MS: u32 = 1_000;
 /// Maximum physical chest-to-chest capsule contact separation (two standing capsules ~0.8 m diameter).
@@ -167,7 +167,7 @@ const CLOSE_FIX_BODY_M: f32 = 1.25;
 /// in their fresh authoritative world fixes (`fix_feet`), while dead-reckoning drifted them past
 /// `max_m` because of enemy-to-enemy body collision (which `BodyTrack` does not simulate between
 /// worlds). Intended strictly for smoke-vision fallback (`Miss::Smoke` / `PartsLook::Smoke`).
-pub fn close_fix_contact(
+pub(crate) fn close_fix_contact(
     me: &PlaceView,
     enemy: &PlaceView,
     clock: u32,
@@ -200,7 +200,7 @@ pub fn close_fix_contact(
 }
 
 impl PlaceView {
-    pub fn crouched(&self) -> bool {
+    pub(crate) fn crouched(&self) -> bool {
         self.keys & key::CROUCH != 0
     }
 
@@ -208,13 +208,13 @@ impl PlaceView {
     /// held or the body's capsule / broken-legs state forces crouch. Kept separate from
     /// [`Self::crouched`] so friendly-fire height checks and standing-stance checks keep using
     /// the key stance.
-    pub fn throw_crouched(&self) -> bool {
+    pub(crate) fn throw_crouched(&self) -> bool {
         self.keys & key::CROUCH != 0 || self.capsule_crouched
     }
 
     /// Hypothetical standing copy of this view (clearing both crouch key and capsule crouch),
     /// used when evaluating whether standing up clears an obstacle for a throw.
-    pub fn as_standing(&self) -> Self {
+    pub(crate) fn as_standing(&self) -> Self {
         Self {
             keys: self.keys & !key::CROUCH,
             capsule_crouched: false,
@@ -222,17 +222,17 @@ impl PlaceView {
         }
     }
 
-    pub fn eye(&self) -> Vec3 {
+    pub(crate) fn eye(&self) -> Vec3 {
         let up = eye_height(self.crouched(), self.speed(), self.pitch);
         self.feet + Vec3::new(0.0, up, 0.0)
     }
 
-    pub fn chest(&self) -> Vec3 {
+    pub(crate) fn chest(&self) -> Vec3 {
         let up = if self.crouched() { CHEST * 0.6 } else { CHEST };
         self.feet + Vec3::new(0.0, up, 0.0)
     }
 
-    pub fn speed(&self) -> f32 {
+    pub(crate) fn speed(&self) -> f32 {
         self.velocity[0].hypot(self.velocity[1])
     }
 }
@@ -241,21 +241,21 @@ impl PlaceView {
 /// period and its give (the mode's config: `vi_spawn_time`, `vi_spawn_variation`), the batteries the mode has, and how many
 /// came so far (a message to everyone at each). Not the rule's due time, which no HUD shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BatteryClock {
+pub(crate) struct BatteryClock {
     /// The rule's start (`m_match_start_time_ms`), match ms.
-    pub start: u32,
-    pub every_ms: u32,
-    pub give_ms: u32,
+    pub(crate) start: u32,
+    pub(crate) every_ms: u32,
+    pub(crate) give_ms: u32,
     /// The batteries announced so far (`m_available_victory_items_count`), and all the mode has.
-    pub placed: u32,
-    pub total: u32,
+    pub(crate) placed: u32,
+    pub(crate) total: u32,
 }
 
 impl BatteryClock {
     /// The clock a player reads off the Timed rule's fields (`timed`) once the rule started, `total` the batteries the
     /// mode has: the map's `victory_items_count` (the server's map data), so a world with no statistics section still
     /// gives the clock.
-    pub fn of_rule(timed: &survarium::v026g::match_msgs::snapshot::Timed, total: u32) -> Option<Self> {
+    pub(crate) fn of_rule(timed: &survarium::v026g::match_msgs::snapshot::Timed, total: u32) -> Option<Self> {
         timed.started.then_some(Self {
             start: timed.match_start,
             every_ms: timed.spawn_time,
@@ -267,7 +267,7 @@ impl BatteryClock {
 
     /// The next battery's mark: it comes within `give_ms` of `placed + 1` periods after the start (the rule's tick:
     /// `docs/notes/rules_and_score.md`, the stations); `None` once all came.
-    pub fn next_mark(self) -> Option<u32> {
+    pub(crate) fn next_mark(self) -> Option<u32> {
         (self.placed < self.total).then(|| self.start.saturating_add(self.every_ms.saturating_mul(self.placed + 1)))
     }
 }
@@ -275,91 +275,91 @@ impl BatteryClock {
 /// Timed batteries: the charging stations in play, by station in the map's order (`MapData::stations`): the minimap's
 /// station icons, which every player sees from the match's start (`HUD-LEDGER.md`, `Minimap`). The game shows at most 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StationsInPlay(u8);
+pub(crate) struct StationsInPlay(u8);
 
 impl StationsInPlay {
     /// `in_play` by station; a station past the eighth is never in play (no map has more than 5).
-    pub fn of(in_play: &[bool]) -> Self {
+    pub(crate) fn of(in_play: &[bool]) -> Self {
         debug_assert!(in_play.len() <= 8, "more stations than the mask holds: {}", in_play.len());
         Self(in_play.iter().take(8).enumerate().filter(|&(_, &on)| on).fold(0, |mask, (i, _)| mask | 1 << i))
     }
 
-    pub fn has(self, station: usize) -> bool {
+    pub(crate) fn has(self, station: usize) -> bool {
         station < 8 && self.0 & (1 << station) != 0
     }
 }
 
 /// A container and its count.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ContainerView {
-    pub id: u8,
+pub(crate) struct ContainerView {
+    pub(crate) id: u8,
     /// The team it belongs to.
-    pub team: u8,
-    pub at: Vec3,
-    pub batteries: usize,
+    pub(crate) team: u8,
+    pub(crate) at: Vec3,
+    pub(crate) batteries: usize,
 }
 
 /// The match at one moment.
 #[derive(Clone, Debug, PartialEq)]
-pub struct MatchView {
-    pub clock: u32,
-    pub mode: Mode,
+pub(crate) struct MatchView {
+    pub(crate) clock: u32,
+    pub(crate) mode: Mode,
     /// Seconds left in play; the whole play time.
-    pub time_left_s: f32,
-    pub total_s: f32,
+    pub(crate) time_left_s: f32,
+    pub(crate) total_s: f32,
     /// Batteries home, or tickets in Team Deathmatch, by team.
-    pub points: [u32; 2],
-    pub places: Vec<PlaceView>,
-    pub batteries: Vec<BatteryState>,
+    pub(crate) points: [u32; 2],
+    pub(crate) places: Vec<PlaceView>,
+    pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
     /// (`WorldFacts::marks`); empty when that world gave none.
-    pub marks: Vec<u32>,
-    pub containers: Vec<ContainerView>,
+    pub(crate) marks: Vec<u32>,
+    pub(crate) containers: Vec<ContainerView>,
     /// The sounds of the last few seconds.
-    pub sounds: Vec<Sound>,
+    pub(crate) sounds: Vec<Sound>,
     /// The deaths of the last half minute.
-    pub deaths: Vec<Death>,
+    pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
-    pub world_time: u32,
+    pub(crate) world_time: u32,
     /// Whether each team may still respawn.
-    pub can_respawn: [bool; 2],
+    pub(crate) can_respawn: [bool; 2],
     /// Timed batteries: what the HUD and the messages show of the rule; `None` before the rule started.
-    pub battery_clock: Option<BatteryClock>,
+    pub(crate) battery_clock: Option<BatteryClock>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
-    pub stations_in_play: Option<StationsInPlay>,
+    pub(crate) stations_in_play: Option<StationsInPlay>,
     /// The fragmentation grenades thrown and not yet gone off, from the
     /// throw keys the server saw ([`super::live_grenades`]).
-    pub grenades: Vec<LiveGrenade>,
+    pub(crate) grenades: Vec<LiveGrenade>,
     /// The smoke clouds thrown and not yet gone, from the same keys ([`super::smoke`]): those still in the air
     /// have a cloud to come, with no smoke yet.
-    pub smoke: Clouds,
+    pub(crate) smoke: Clouds,
 }
 
 impl MatchView {
-    pub fn place(&self, place: Place) -> Option<&PlaceView> {
+    pub(crate) fn place(&self, place: Place) -> Option<&PlaceView> {
         self.places.get(place)
     }
 
     /// The questions about what this match is won by.
-    pub fn objective(&self) -> ObjectiveMap {
+    pub(crate) fn objective(&self) -> ObjectiveMap {
         self.mode.objective()
     }
 
     /// The living players of `team` (or not of it).
-    pub fn team(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
+    pub(crate) fn team(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.team == team)
     }
 
-    pub fn enemies_of(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
+    pub(crate) fn enemies_of(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.team != team)
     }
 
-    pub fn container_of(&self, team: u8) -> Option<&ContainerView> {
+    pub(crate) fn container_of(&self, team: u8) -> Option<&ContainerView> {
         self.containers.iter().find(|c| c.team == team)
     }
 }

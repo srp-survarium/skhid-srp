@@ -35,7 +35,7 @@ use super::view::{MatchView, Place};
 
 /// What a push takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Target {
+pub(super) enum Target {
     /// The enemy's container `id`, at `at`, holding `batteries`: a Raid.
     Container { id: u8, at: Vec3, batteries: usize },
     /// Battery `index` lying at `at` as the team knows it, defended: a Collect.
@@ -43,14 +43,14 @@ pub enum Target {
 }
 
 impl Target {
-    pub fn at(self) -> Vec3 {
+    pub(super) fn at(self) -> Vec3 {
         match self {
             Target::Container { at, .. } | Target::Battery { at, .. } => at,
         }
     }
 
     /// The taker's play on it.
-    pub fn play(self) -> (PlayKind, TargetRef) {
+    pub(super) fn play(self) -> (PlayKind, TargetRef) {
         match self {
             Target::Container { id, .. } => (PlayKind::Raid, TargetRef::Container(id)),
             Target::Battery { index, .. } => (PlayKind::Collect, TargetRef::Battery(index)),
@@ -58,24 +58,24 @@ impl Target {
     }
 
     /// Whether `other` is the same container or battery (where the team knows a battery lies moves with what it sees).
-    pub fn same(self, other: Target) -> bool {
+    fn same(self, other: Target) -> bool {
         self.play().1 == other.play().1
     }
 }
 
 /// One live bot of the team as the push reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Member {
-    pub place: Place,
-    pub at: Vec3,
-    pub health: f32,
-    pub carrying: bool,
+pub(super) struct Member {
+    pub(super) place: Place,
+    pub(super) at: Vec3,
+    pub(super) health: f32,
+    pub(super) carrying: bool,
     /// Free to be recruited into a new push (not in a fight, zone walk, Finish, or Breach).
-    pub free: bool,
+    pub(super) free: bool,
     /// Optional loadout archetype for role preference (None in standalone tests).
-    pub role: Option<BotRole>,
+    pub(super) role: Option<BotRole>,
     /// Whether this bot currently carries an unused frag grenade.
-    pub has_frag: bool,
+    pub(super) has_frag: bool,
 }
 
 /// An escort carrying within this ground distance of the push's target is counted as having
@@ -86,16 +86,16 @@ const ESCORT_TAKE_NEAR_M: f32 = 8.0;
 /// [second taker] What stands between a carrier at the push's target and our container: the inputs of [`Escape::chance`],
 /// each from the world, the team's knowledge or the game data ([`Escape::of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Escape {
+pub(super) struct Escape {
     /// The carrier's way home, metres (the side's route, else the straight way times Intercept's `path_factor`).
-    pub way_m: f32,
+    way_m: f32,
     /// Known enemies within 25 m of the target ([`ENEMIES_NEAR_M`], the push's defenders).
-    pub near: usize,
+    near: usize,
     /// The other known enemies within 25 m of a point of that way they can be on no later than the carrier ([`cuts_off`]).
-    pub cut_offs: usize,
+    cut_offs: usize,
     /// The team's held threat lines (its threat map, `threat::Picture::held`) whose lanes cover a point of the way, their
     /// shooters not among the cut-offs: a known shooter who need not come to the way to stop it.
-    pub lanes: usize,
+    lanes: usize,
 }
 
 impl Escape {
@@ -107,7 +107,7 @@ impl Escape {
     /// The speeds are the game data's (PROVEN): a carrier does not sprint (the battery's hands refuse it, 0x2DBF9B ->
     /// 0x397C20; Intercept's `carrier_speed`), so it walks at the body's forward walk, 3.5 m/s; a man after it sprints,
     /// 4.9587 m/s (`kin::Kinematics::default()`, F5 on traced steps).
-    pub fn of(
+    pub(super) fn of(
         way: &[(f32, Vec3)],
         way_m: f32,
         enemies: &[(Place, Vec3)],
@@ -138,7 +138,7 @@ impl Escape {
     /// 1.25): of the enemies alive at the pick-up, those within 25 m of it came within 20 m of the carrier in 25 of 30, the
     /// cut-offs in 6 of 21, all others in 15 of 323; carries this scored 0.66 or more came home 26 of 36, under it 5 of 15
     /// (under 0.5: 1 of 8). `wsl-out/push/st_carries.py`.
-    pub fn chance(&self, cover: usize) -> f32 {
+    fn chance(&self, cover: usize) -> f32 {
         let against = self.near + self.cut_offs + self.lanes;
         if against == 0 {
             return 1.0;
@@ -152,7 +152,7 @@ impl Escape {
 /// the straight line (a lower bound of his). The ring is measured: anyone who could sprint to some point first (the test
 /// without it) took in 142 enemies of the owner's carries of whom 13 came at the carrier; within 25 m of the way, 6 of 21
 /// ([`Escape::chance`]).
-pub fn cuts_off(at: Vec3, way: &[(f32, Vec3)], carrier_mps: f32, hunter_mps: f32) -> bool {
+fn cuts_off(at: Vec3, way: &[(f32, Vec3)], carrier_mps: f32, hunter_mps: f32) -> bool {
     way.iter().any(|&(s, q)| {
         let d = at.distance_xz(q);
         d < ENEMIES_NEAR_M && d / hunter_mps.max(0.1) <= s / carrier_mps.max(0.1)
@@ -161,7 +161,7 @@ pub fn cuts_off(at: Vec3, way: &[(f32, Vec3)], carrier_mps: f32, hunter_mps: f32
 
 /// Why a team may open a push ([`opening`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Opening {
+pub(super) enum Opening {
     /// Behind by the rule ([`PushRule::behind`]).
     Behind,
     /// [OB3] Level, with every battery of the map in the containers and none to come ([`Stock::none_free`]): nothing is left
@@ -173,16 +173,16 @@ pub enum Opening {
 /// [OB3] The map's batteries as the HUD tells them: those in the containers (the score), of the match's, and whether more
 /// come on a clock (timed batteries).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stock {
-    pub stored: usize,
-    pub batteries: usize,
-    pub refills: bool,
+pub(super) struct Stock {
+    stored: usize,
+    batteries: usize,
+    refills: bool,
 }
 
 impl Stock {
     /// The stock `view` shows: the batteries in the containers (the HUD's score), the match's batteries, and whether the
     /// mode brings more on a clock.
-    pub fn of(view: &MatchView) -> Stock {
+    pub(super) fn of(view: &MatchView) -> Stock {
         Stock {
             stored: view.containers.iter().map(|c| c.batteries).sum(),
             batteries: view.batteries.len(),
@@ -191,14 +191,14 @@ impl Stock {
     }
 
     /// No battery is free: none lies on the map or in a spawner, none is carried, none comes on a clock.
-    pub fn none_free(self) -> bool {
+    fn none_free(self) -> bool {
         !self.refills && self.batteries > 0 && self.stored >= self.batteries
     }
 }
 
 /// Whether a team `score_gap` points ahead (negative: behind) in a battery mode may open a push with `stock`, and why: behind
 /// by the rule, or [OB3] level (a tie: the points are whole) with no battery free.
-pub fn opening(rule: &PushRule, score_gap: f32, stock: Stock) -> Option<Opening> {
+pub(super) fn opening(rule: &PushRule, score_gap: f32, stock: Stock) -> Option<Opening> {
     if rule.behind(score_gap) {
         Some(Opening::Behind)
     } else if score_gap.abs() < 0.5 && stock.none_free() {
@@ -209,35 +209,35 @@ pub fn opening(rule: &PushRule, score_gap: f32, stock: Stock) -> Option<Opening>
 }
 
 /// What the commander knows at its tick, for the push.
-pub struct Picture<'a> {
-    pub now: u32,
+pub(super) struct Picture<'a> {
+    pub(super) now: u32,
     /// Why the team may open a push in a battery mode ([`opening`]); none: it may not (a push under way goes on).
-    pub opening: Option<Opening>,
+    pub(super) opening: Option<Opening>,
     /// Symmetric `[0, 1]` deficit severity (`MatchSignals::behind()`), scaling rest/gather cadence.
-    pub behind_share: f32,
+    pub(super) behind_share: f32,
     /// Fair match HUD time remaining, seconds (`MatchSignals::time_left_s`).
-    pub time_left_s: f32,
+    pub(super) time_left_s: f32,
     /// Fair match HUD share of enemy team currently dead on respawn timers (`MatchSignals::enemies_dead`).
-    pub enemies_dead_share: f32,
+    pub(super) enemies_dead_share: f32,
     /// An enemy carries one of our batteries: Intercept's, the push waits.
-    pub enemy_carrier: bool,
+    pub(super) enemy_carrier: bool,
     /// Total entered bots on this team (alive + dead), used to scale small-team launch size.
-    pub team_bots: usize,
+    pub(super) team_bots: usize,
     /// The team's live bots.
-    pub bots: &'a [Member],
+    pub(super) bots: &'a [Member],
     /// Our container.
-    pub home: Vec3,
+    pub(super) home: Vec3,
     /// What a push may take, each with the enemies the team knows within 25 m of it.
-    pub targets: &'a [(Target, usize)],
+    pub(super) targets: &'a [(Target, usize)],
     /// Weak-side scores (`RegionField::weak_side_score`) parallel to `targets` for tie-breaking.
-    pub target_weakness: &'a [f32],
+    pub(super) target_weakness: &'a [f32],
     /// Whether a friendly post-frag flush window is active near the push target.
-    pub target_flushed: bool,
+    pub(super) target_flushed: bool,
     /// [second taker] The escape from the push's target, when its tick may pick a second taker ([`Push::second_wanted`]).
-    pub escape: Option<Escape>,
+    pub(super) escape: Option<Escape>,
     /// [fix-team logging] The enemies alive, where the worlds put them (the truth, not the team's knowledge): the push's lines
     /// count them by the target. No decision reads them.
-    pub enemies: &'a [Vec3],
+    pub(super) enemies: &'a [Vec3],
 }
 
 impl Picture<'_> {
@@ -294,14 +294,14 @@ fn second_target(targets: &[(Target, usize)], target: Target) -> Option<Target> 
 
 /// [second taker] A member taking a second battery of the push's target.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Second {
-    pub place: Place,
-    pub target: Target,
+pub(super) struct Second {
+    pub(super) place: Place,
+    pub(super) target: Target,
 }
 
 /// [second taker] Bringing one home, the push's other taker.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Other {
+pub(super) enum Other {
     /// It carries one too: home with the first.
     Carrying(Place),
     /// It still takes its own.
@@ -310,7 +310,7 @@ pub enum Other {
 
 /// The team's push.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub enum Push {
+pub(super) enum Push {
     #[default]
     Idle,
     /// After a push, until the respawns are back (`since`: when rest started; `until`: nominal end).
@@ -326,7 +326,7 @@ pub enum Push {
 
 /// A bot's part in the push.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Role {
+pub(super) enum Role {
     /// It runs the take on the target.
     Taker(Target),
     /// It follows the taker.
@@ -337,7 +337,7 @@ pub enum Role {
 
 /// Why a push ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum End {
+pub(super) enum End {
     /// The (last) carrier came home.
     Home,
     /// The (last) carrier died or dropped it away from home.
@@ -352,16 +352,16 @@ pub enum End {
 
 /// [second taker] A second carrier's chance of getting away and what it was made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Chance {
-    pub chance: f32,
+pub(super) struct Chance {
+    chance: f32,
     /// The escorts left by the taker (within `group_m`).
-    pub cover: usize,
-    pub escape: Escape,
+    cover: usize,
+    escape: Escape,
 }
 
 /// What a tick of the push did (its log line).
 #[derive(Clone, Debug, PartialEq)]
-pub enum Event {
+pub(super) enum Event {
     Started { target: Target, taker: Place, group: usize, defenders: usize, why: Opening },
     Committed { near: usize, defenders: usize, waited: bool },
     /// [second taker] An escort takes a second battery: its chance of getting away, what it was made of, and the bar `min` it
@@ -384,7 +384,7 @@ impl Event {
     /// [fix-team push, item 3] The event's log line (the team's note, after "team T: "): the target, the group, the defenders
     /// the team knows within 25 m of the target, the net count, the outcome. `before` is the push the tick began with, `after`
     /// the one it left, `p` its picture.
-    pub fn line(&self, before: &Push, after: &Push, p: &Picture) -> String {
+    pub(super) fn line(&self, before: &Push, after: &Push, p: &Picture) -> String {
         let net = |defenders: usize, group: usize| defenders.saturating_sub(group);
         let counts = |target: Option<Target>, push: &[Place]| {
             target.map_or_else(String::new, |t| {
@@ -470,7 +470,7 @@ impl Event {
 
 impl Push {
     /// `place`'s part in it, if any.
-    pub fn role(&self, place: Place) -> Option<Role> {
+    pub(super) fn role(&self, place: Place) -> Option<Role> {
         match self {
             Push::Gather { target, taker, escorts, .. } => {
                 if *taker == place {
@@ -497,7 +497,7 @@ impl Push {
     }
 
     /// The push's members (taker or carrier first, then the other taker), none when idle or resting.
-    pub fn members(&self) -> Vec<Place> {
+    pub(super) fn members(&self) -> Vec<Place> {
         match self {
             Push::Gather { taker, escorts, .. } => std::iter::once(*taker).chain(escorts.iter().copied()).collect(),
             Push::Commit { taker, escorts, second, .. } => {
@@ -515,7 +515,7 @@ impl Push {
     }
 
     /// The target it goes for, gathering or committed.
-    pub fn target(&self) -> Option<Target> {
+    pub(super) fn target(&self) -> Option<Target> {
         match self {
             Push::Gather { target, .. } | Push::Commit { target, .. } => Some(*target),
             _ => None,
@@ -523,7 +523,7 @@ impl Push {
     }
 
     /// Its takers still taking and their targets: the taker, a second taker, the other taker of a push bringing one home.
-    pub fn takers(&self) -> Vec<(Place, Target)> {
+    pub(super) fn takers(&self) -> Vec<(Place, Target)> {
         match self {
             Push::Gather { target, taker, .. } => vec![(*taker, *target)],
             Push::Commit { target, taker, second, .. } => {
@@ -535,7 +535,7 @@ impl Push {
     }
 
     /// The index of `place` among the push's escorts (for formation spread), if it is an escort.
-    pub fn escort_index(&self, place: Place) -> Option<usize> {
+    pub(super) fn escort_index(&self, place: Place) -> Option<usize> {
         let escorts = match self {
             Push::Gather { escorts, .. } | Push::Commit { escorts, .. } | Push::Home { escorts, .. } => escorts,
             Push::Idle | Push::Resting { .. } => return None,
@@ -545,7 +545,7 @@ impl Push {
 
     /// [second taker] The target whose way home this tick's pick of a second taker reads ([`Picture::escape`]): a committed
     /// push with no second taker on a target that holds another battery; none otherwise (no way searched).
-    pub fn second_wanted(&self, targets: &[(Target, usize)], rule: &PushRule) -> Option<Target> {
+    pub(super) fn second_wanted(&self, targets: &[(Target, usize)], rule: &PushRule) -> Option<Target> {
         match self {
             Push::Commit { target, second: None, escorts, .. } if rule.second.is_some() && !escorts.is_empty() => {
                 second_target(targets, *target).map(|_| *target)
@@ -555,7 +555,7 @@ impl Push {
     }
 
     /// The push at the commander's tick `p`, and what it did: the one transition of the state.
-    pub fn next(self, p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
+    pub(super) fn next(self, p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
         let end = |why| (rest(p, rule), vec![Event::Ended(why)]);
         match self {
             Push::Idle => start(p, rule),

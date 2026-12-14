@@ -23,7 +23,7 @@ use super::counters::counts;
 /// worlds against the kit's values), or a battery (the gun's term unlinked: `deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F,
 /// when `tick_active_object` 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Hands {
+pub(crate) enum Hands {
     #[default]
     Kit,
     Battery,
@@ -48,7 +48,7 @@ const PROJECT_MS: u32 = 3_000;
 /// body that pressed jump rising from about 200 ms after the press, at the
 /// height of a 0.9-1 m ledge by 500 ms, and the jump over by 800 ms
 /// (`player_bots_stuck.md` §8.9; worlds a second apart).
-pub const JUMP_AIR_MS: u32 = 800;
+pub(crate) const JUMP_AIR_MS: u32 = 800;
 
 /// The ticks forward is held for the body to move at the walk cap at a press (0.25 s).
 const MOVING_TICKS: u32 = 5;
@@ -69,28 +69,28 @@ struct Reckoned {
 
 /// The decided ticks from the world before to the last one of a life (A302: what the drift line reports of them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Interval {
+pub(crate) struct Interval {
     /// The decided ticks after the world before, up to the last world's tick.
-    pub ticks: u32,
+    pub(crate) ticks: u32,
     /// Those with a walk key held ([`WALK_KEYS`]).
-    pub walk_ticks: u32,
+    pub(crate) walk_ticks: u32,
     /// Those the walk grid held ([`Reckoned::held`]).
-    pub held_ticks: u32,
+    pub(crate) held_ticks: u32,
 }
 
 /// [held watch] The decided ticks in a row the walk grid held the body on, up to the last one ([`BodyTrack::held_run`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct HeldRun {
-    pub ticks: u32,
+pub(crate) struct HeldRun {
+    pub(crate) ticks: u32,
     /// The reckoned feet on the last held tick; none when the last tick was not held.
-    pub feet: Option<Vec3>,
+    pub(crate) feet: Option<Vec3>,
 }
 
 /// The walk keys, for [`Interval::walk_ticks`].
 const WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
 #[derive(Clone, Debug, Default)]
-pub struct BodyTrack {
+pub(crate) struct BodyTrack {
     ticks: VecDeque<Tick>,
     /// The reckoned feet at each decided tick, to compare with a world.
     trail: VecDeque<Reckoned>,
@@ -156,11 +156,11 @@ pub struct BodyTrack {
 /// [TR1] A body's ground speed for the death record (logging only): the world's own (`m_linear_horizontal_speed`, [`Fix::speed`])
 /// where the world had it, else the reckoning's velocity.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AliveSpeed {
+pub(crate) struct AliveSpeed {
     /// m/s.
-    pub speed: f32,
+    pub(crate) speed: f32,
     /// The world said it; false: the reckoning's.
-    pub from_world: bool,
+    pub(crate) from_world: bool,
 }
 
 impl AliveSpeed {
@@ -176,23 +176,23 @@ impl AliveSpeed {
 
 impl BodyTrack {
     /// The body now (at the last decided tick), if it is alive and was seen.
-    pub fn estimate(&self) -> Option<&Estimate> {
+    pub(crate) fn estimate(&self) -> Option<&Estimate> {
         self.estimate.as_ref()
     }
 
-    pub fn fix(&self) -> Option<&Fix> {
+    pub(crate) fn fix(&self) -> Option<&Fix> {
         self.fix.as_ref()
     }
 
     /// Whether the body's physical capsule or leg-damage state forces crouch at `estimate` even if
     /// the crouch key is not currently held (low ceiling / incomplete stand-up / both legs broken).
-    pub fn capsule_or_legs_crouched(&self, estimate: &Estimate, grid: Option<&WalkGrid>) -> bool {
+    pub(crate) fn capsule_or_legs_crouched(&self, estimate: &Estimate, grid: Option<&WalkGrid>) -> bool {
         self.leg_damage.at(estimate.time) == LegGate::Stand || capsule_crouched(estimate, grid)
     }
 
     /// Whether the body is actually crouched at `estimate` with `keys` (crouch key held, capsule
     /// crouched under low cover, or both legs broken forcing crouch).
-    pub fn is_crouched(&self, estimate: &Estimate, keys: u32, grid: Option<&WalkGrid>) -> bool {
+    pub(crate) fn is_crouched(&self, estimate: &Estimate, keys: u32, grid: Option<&WalkGrid>) -> bool {
         keys & key::CROUCH != 0 || self.capsule_or_legs_crouched(estimate, grid)
     }
 
@@ -201,7 +201,7 @@ impl BodyTrack {
     /// of its last decided tick by then and its speed between that tick and
     /// the one before, on in a line. With no trail that old, `estimate`.
     #[cfg(test)]
-    pub fn seen_late(&self, estimate: Estimate, clock: u32, late: u32) -> Estimate {
+    pub(crate) fn seen_late(&self, estimate: Estimate, clock: u32, late: u32) -> Estimate {
         let known = clock.saturating_sub(late);
         let Some(k) = self.trail.iter().rposition(|r| r.time <= known) else {
             return estimate;
@@ -223,50 +223,50 @@ impl BodyTrack {
         }
     }
 
-    pub fn last_error(&self) -> Option<f32> {
+    pub(crate) fn last_error(&self) -> Option<f32> {
         self.last_error
     }
 
     /// [fix-lip] The last world's standing body kept at its height ([`StillKept`]), if that world was the last one seen.
-    pub fn still_kept(&self) -> Option<StillKept> {
+    pub(crate) fn still_kept(&self) -> Option<StillKept> {
         self.still_kept.filter(|kept| self.fix.as_ref().is_some_and(|last| last.time == kept.time))
     }
 
     /// The reckoned feet at the decided tick `time`, if the trail still has it (A285: the model's place for a world's tick).
-    pub fn reckoned_at(&self, time: u32) -> Option<Vec3> {
+    pub(crate) fn reckoned_at(&self, time: u32) -> Option<Vec3> {
         self.trail.iter().find(|r| r.time == time).map(|r| r.feet)
     }
 
     /// The bench only (A325 first divergence): the reckoned ticks after `after` up to and with `until`, ms: their time, feet and
     /// whether the walk grid held the body on them.
     #[cfg(test)]
-    pub fn trail_between(&self, after: u32, until: u32) -> Vec<(u32, Vec3, bool)> {
+    pub(crate) fn trail_between(&self, after: u32, until: u32) -> Vec<(u32, Vec3, bool)> {
         self.trail.iter().filter(|r| r.time > after && r.time <= until).map(|r| (r.time, r.feet, r.held)).collect()
     }
 
     /// [held watch] The decided ticks at the end of the trail the walk grid held the body on, in a row ([`Reckoned::held`]: the keys
     /// meant a move and the reckoning ended the tick at rest), and the reckoned feet on the last of them. A slide along a wall moves,
     /// so it is no held tick.
-    pub fn held_run(&self) -> HeldRun {
+    pub(crate) fn held_run(&self) -> HeldRun {
         let ticks = self.trail.iter().rev().take_while(|r| r.held).count() as u32;
         HeldRun { ticks, feet: self.trail.back().filter(|r| r.held).map(|r| r.feet) }
     }
 
     /// The decided ticks between the last two worlds of this life ([`Interval`]); none where [`Self::last_meant`] is none.
-    pub fn last_interval(&self) -> Option<Interval> {
+    pub(crate) fn last_interval(&self) -> Option<Interval> {
         self.last_interval
     }
 
     /// The speed level its profile gives, until a world shows the life's
     /// own (see `prior_level`).
-    pub fn set_prior_level(&mut self, level: Option<f32>) {
+    pub(crate) fn set_prior_level(&mut self, level: Option<f32>) {
         self.prior_level = level.filter(|level| level.is_finite() && *level > 0.0);
     }
 
     /// [A331] The kit in use's computed speed factors (`survarium::v026g::bot_skills::profile_movement_candidates`: for each weapon
     /// it could have in hands, the primary's first): the primary's is the level until a world's reading picks one
     /// ([`LevelSource::Computed`]). A new kit drops the reading taken on the old one.
-    pub fn set_speed_candidates(&mut self, candidates: Vec<f32>) {
+    pub(crate) fn set_speed_candidates(&mut self, candidates: Vec<f32>) {
         let candidates: Vec<f32> = candidates.into_iter().filter(|level| level.is_finite() && *level > 0.0).collect();
         if candidates != self.candidates {
             self.prior_level = candidates.first().copied().or(self.prior_level);
@@ -278,18 +278,18 @@ impl BodyTrack {
     }
 
     /// Sets the active kit's empty-hands speed factor (`KitSpeeds::none`), used by [`Self::carrier_level`].
-    pub fn set_none_speed_level(&mut self, level: Option<f32>) {
+    pub(crate) fn set_none_speed_level(&mut self, level: Option<f32>) {
         self.none_level = level.filter(|level| level.is_finite() && *level > 0.0);
     }
 
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
-    pub fn set_speed_bonuses(&mut self, bonuses: SpeedBonuses) {
+    pub(crate) fn set_speed_bonuses(&mut self, bonuses: SpeedBonuses) {
         self.speed_bonuses = bonuses;
     }
 
     /// [A388 (e) gap 18] What the body holds ([`Hands`]), from the bots' word on who carries a battery (the world's
     /// `m_carried_item`, #1896).
-    pub fn set_hands(&mut self, hands: Hands) {
+    pub(crate) fn set_hands(&mut self, hands: Hands) {
         self.hands = hands;
     }
 
@@ -329,22 +329,22 @@ impl BodyTrack {
     }
 
     /// [A313] The legs' term of the speed factor the body moves by from now (`Kinematics::speed_terms`): 1 or none for none.
-    pub fn set_legs(&mut self, factor: Option<f32>) {
+    pub(crate) fn set_legs(&mut self, factor: Option<f32>) {
         self.legs = factor.filter(|f| f.is_finite() && *f > 0.0 && *f != 1.0);
     }
 
     /// [A325f] The legs' `leg_damage` affects a world showed (`kin.leg_damage`; [`LegDamage::Sound`] ignores them).
-    pub fn set_leg_damage(&mut self, legs: LegDamage) {
+    pub(crate) fn set_leg_damage(&mut self, legs: LegDamage) {
         self.leg_damage = legs;
     }
 
     /// [2e] A world's `m_recent_hits` for this body (the world's ms, each hit's stopping speed).
-    pub fn set_hits(&mut self, hits: &[(u32, f32)]) {
+    pub(crate) fn set_hits(&mut self, hits: &[(u32, f32)]) {
         self.stagger.seen(hits);
     }
 
     /// [F42] The crouch selector's state the world made at `at` shows ([`Creep::of_selector`]), before its [`Self::fixed`].
-    pub fn set_creep(&mut self, at: u32, creep: Creep) {
+    pub(crate) fn set_creep(&mut self, at: u32, creep: Creep) {
         self.world_creep = Some((at, creep));
     }
 
@@ -357,28 +357,28 @@ impl BodyTrack {
     }
 
     /// [2e] The bot's own reload from `from` until `until`, ms (its reflex's note).
-    pub fn note_reload(&mut self, from: u32, until: u32) {
+    pub(crate) fn note_reload(&mut self, from: u32, until: u32) {
         self.own.reload(from, until);
     }
 
     /// [A388 (e) gap 5] A world's word on this body's reload: under way at `at`, its clip ending at `until` (any body, not
     /// only a bot's own: [`super::sprint_gates::OwnGates::world_reload`]). Returns whether the gates changed.
-    pub fn world_reload(&mut self, at: u32, until: u32) -> bool {
+    pub(crate) fn world_reload(&mut self, at: u32, until: u32) -> bool {
         self.own.world_reload(at, until)
     }
 
     /// [A388 (e)] A world's word on this body's tube reload loop ([`super::sprint_gates::OwnGates::world_tube_reload`]).
-    pub fn world_tube_reload(&mut self, at: u32, under_way: bool) -> bool {
+    pub(crate) fn world_tube_reload(&mut self, at: u32, under_way: bool) -> bool {
         self.own.world_tube_reload(at, under_way)
     }
 
     /// [2e] The bot's gun in hands' `aim_time`, ms.
-    pub fn set_aim_out_ms(&mut self, ms: u32) {
+    pub(crate) fn set_aim_out_ms(&mut self, ms: u32) {
         self.own.set_aim_out_ms(ms);
     }
 
     /// [A364 P10] The bot's reckoned bar's low flag: `can_sprint` takes no sprint under it.
-    pub fn set_low_stamina(&mut self, low: bool) {
+    pub(crate) fn set_low_stamina(&mut self, low: bool) {
         self.own.set_low_stamina(low);
     }
 
@@ -419,12 +419,12 @@ impl BodyTrack {
     }
 
     /// [A318] Whether a jump the body presses next would go ([`JumpGate`]): a bot's own reckoning sets it before each tick.
-    pub fn set_may_jump(&mut self, may: bool) {
+    pub(crate) fn set_may_jump(&mut self, may: bool) {
         self.jump_gate = JumpGate::of(may);
     }
 
     /// [A318] The map's walls a jump in the air is held by (`kin.jump_arc`): its walker mesh's rays, kept from the first world on.
-    pub fn set_walls(&mut self, walls: Option<Arc<RayTree>>) {
+    pub(crate) fn set_walls(&mut self, walls: Option<Arc<RayTree>>) {
         if self.walls.is_none() {
             self.walls = walls.map(Walls);
         }
@@ -432,40 +432,40 @@ impl BodyTrack {
 
     /// The speed level the body is moved at: this life's from a world, else
     /// its profile's, else the nominal 1; times the legs' term.
-    pub fn level(&self) -> f32 {
+    pub(crate) fn level(&self) -> f32 {
         self.carrier_level().or(self.level).or(self.prior_level).unwrap_or(1.0) * self.legs.unwrap_or(1.0)
     }
 
     /// How far the body was reckoned to move between the last two worlds
     /// of this life ([`Self::fixed`]); none at a life's first world or
     /// when the world's tick has no reckoning.
-    pub fn last_meant(&self) -> Option<f32> {
+    pub(crate) fn last_meant(&self) -> Option<f32> {
         self.last_meant
     }
 
     /// [A318] How far the grid's steps up alone would have taken the reckoning past where the client's walk tick held it, since
     /// the last world (the trail's [`GridExtra::up_m`]): what a world would have put the grid's reckoning
     /// back by. Zero without the grid's walker.
-    pub fn held_short_since_fix(&self) -> f32 {
+    pub(crate) fn held_short_since_fix(&self) -> f32 {
         self.trail.iter().map(|r| r.grid_extra.up_m).sum()
     }
 
     /// Where the body was reckoned to move between the last two worlds of this life, net ([`Self::last_meant`]'s way's ends).
-    pub fn last_meant_net(&self) -> Option<Vec3> {
+    pub(crate) fn last_meant_net(&self) -> Option<Vec3> {
         self.last_meant_net
     }
 
     /// The time, ms, between the world of tick `time` and the one before it
     /// of the same life, when that is the last world this track took (an
     /// older world than the last is not used, and has none).
-    pub fn gap_of(&self, time: u32) -> Option<u32> {
+    pub(crate) fn gap_of(&self, time: u32) -> Option<u32> {
         self.last_gap.filter(|&(at, _)| at == time).map(|(_, gap)| gap)
     }
 
     /// The body reckoned on to `time` with the keys it holds (a human's,
     /// between two of its inputs); at most [`PROJECT_MS`] past the last
     /// tick known, as its inputs may have stopped coming.
-    pub fn at(&self, time: u32, kin: &Kinematics, grid: Option<&WalkGrid>) -> Option<Estimate> {
+    pub(crate) fn at(&self, time: u32, kin: &Kinematics, grid: Option<&WalkGrid>) -> Option<Estimate> {
         let estimate = *self.estimate.as_ref()?;
         let until = time.min(estimate.time + PROJECT_MS);
         let ticks = until.saturating_sub(estimate.time) / TICK_MS;
@@ -491,7 +491,7 @@ impl BodyTrack {
     /// it lives, else where its last life was reckoned when a world first
     /// showed it dead (that world has no feet for it: the kill feed's spot
     /// of a death the world already shows). None for a body never placed.
-    pub fn last_alive(&self) -> Option<(u32, Vec3)> {
+    pub(crate) fn last_alive(&self) -> Option<(u32, Vec3)> {
         match self.estimate.as_ref() {
             Some(estimate) => Some((self.lives, estimate.feet)),
             None => self.last_alive,
@@ -500,7 +500,7 @@ impl BodyTrack {
 
     /// [TR1] Its ground speed while it lives (its last world's, else the reckoning's), else the speed its last life had in the
     /// last world that showed it alive (or as last reckoned) when a world first showed it dead. None for a body never placed.
-    pub fn alive_speed(&self) -> Option<AliveSpeed> {
+    pub(crate) fn alive_speed(&self) -> Option<AliveSpeed> {
         match self.estimate.as_ref() {
             Some(estimate) => Some(AliveSpeed::of(self.fix.as_ref(), estimate)),
             None => self.last_alive_speed,
@@ -508,13 +508,13 @@ impl BodyTrack {
     }
 
     /// Whether the last world showed the body dead.
-    pub fn dead(&self) -> bool {
+    pub(super) fn dead(&self) -> bool {
         self.fix.as_ref().is_some_and(|fix| !fix.alive)
     }
 
     /// The bot decided the tick at `time`: its keys, the turn as sent (the
     /// pitch's with the part the kick took) and the kick after it.
-    pub fn decided(
+    pub(crate) fn decided(
         &mut self,
         time: u32,
         keys: u32,
@@ -566,7 +566,7 @@ impl BodyTrack {
 
     /// A world showed the body. An older world than the last is not used.
     /// Returns whether it starts a new life (or the first one).
-    pub fn fixed(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>) -> bool {
+    pub(crate) fn fixed(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>) -> bool {
         if self.fix.as_ref().is_some_and(|last| last.time >= fix.time) {
             return false;
         }
@@ -1111,7 +1111,7 @@ const STILL_M: f32 = 0.05;
 
 /// [fix-lip] How a world shows its body standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StandsBy {
+pub(crate) enum StandsBy {
     /// The world's own controller block (`serialize` 0x7F7F0): not in a jump, and no fall-and-slide velocity. `step_down`
     /// 0x7E1B0 zeroes the velocity on walkable ground and adds gravity to it with none under the step (port `tick.rs`
     /// `step_down`), so a zero velocity is a body that stood that tick.
@@ -1132,7 +1132,7 @@ impl StandsBy {
         }
     }
 
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Controller => "its controller stands",
             Self::Still => "its feet still since the world before",
@@ -1143,12 +1143,12 @@ impl StandsBy {
 /// [fix-lip] A world whose standing body ([`StandsBy`]) [`FixFloor::UnderInAir`] would have put in the air, the floor under its
 /// column more than a step below (or none): kept at its height on the nearest floor, with no fall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct StillKept {
-    pub time: u32,
-    pub feet: Vec3,
-    pub by: StandsBy,
+pub(crate) struct StillKept {
+    time: u32,
+    pub(crate) feet: Vec3,
+    pub(crate) by: StandsBy,
     /// How far under the feet the column's floor was (none: no floor in the column), m.
-    pub under_m: Option<f32>,
+    pub(crate) under_m: Option<f32>,
 }
 
 /// [`FixFloor::UnderInAir`] The floor under a body's feet: the highest floor at most [`FIX_ABOVE_M`] over the feet, however far

@@ -44,24 +44,24 @@ mod spots;
 use super::view::Place;
 
 #[cfg(test)]
-pub use counts::{
+pub(super) use counts::{
     checks, counted, detour_path_tally, job_lives, job_tallied, look_tally, new_match, no_spot_centre, offer_counts, rounded_at,
     rounded_within, searches, spents,
 };
-pub use counts::{
+pub(super) use counts::{
     Asked, COUNTS, Count, JOB_TALLIES, JUDGE_MS, JobTally, LastOffers, Offer, Searched, checked, count, count_job, count_n,
     job_life, job_tally, judged, most_failed, no_spot_why, offered, offers_reset, passed_unplayed, role_name, rounded, searched,
     sniper_way_tally, spent,
 };
-pub use exposure::{
+pub(super) use exposure::{
     DETOUR_MARGIN_M, EXPOSED_M, Exposure, FREE_M, HORIZON_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
 };
-pub use jobs::{
+pub(super) use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
     JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, holds, holds_merged, jobs_tick, retain_rested,
     wipe_effective_until,
 };
-pub use spots::{
+pub(super) use spots::{
     AREA_M, CAMP_KILLS_KEPT_MS, CLEAR_MS, Covered, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, FireEyes, HeldLane, KeptOut, LANE_DEG,
     LaneKill, MERGE_M, NOW_MS, REACH_PLUS_M, RELOCATE_DY_M, RegionOf, SEEN_MS, SENSED_MS, Sense, SniperLaneStats, SpotRules,
     ThreatSpots, View, Watcher, seen_empty_now,
@@ -69,22 +69,22 @@ pub use spots::{
 
 /// [A391] A team's Breach counts over the match (decision-neutral; the match-end line `the bots' Breaches: ...`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BreachCounts {
-    pub spawn_exit_due: u32,
+pub(super) struct BreachCounts {
+    pub(super) spawn_exit_due: u32,
     /// [take.clear_first] Held lines at a loose battery made due, and Breaches on one that took over its shooter's Flank job.
-    pub battery_due: u32,
-    pub battery_takeovers: u32,
+    pub(super) battery_due: u32,
+    pub(super) battery_takeovers: u32,
     /// Breaches refused on a battery's held line.
-    pub battery_refused: u32,
+    pub(super) battery_refused: u32,
     /// Battery holds whose man's spot the team saw empty (`know::HoldLook::Cleared`).
-    pub battery_cleared: u32,
-    pub opened: u32,
-    pub went: u32,
-    pub throws_asked: u32,
+    pub(super) battery_cleared: u32,
+    pub(super) opened: u32,
+    pub(super) went: u32,
+    pub(super) throws_asked: u32,
 }
 
 impl BreachCounts {
-    pub fn add(&mut self, other: &Self) {
+    fn add(&mut self, other: &Self) {
         self.spawn_exit_due += other.spawn_exit_due;
         self.battery_due += other.battery_due;
         self.battery_takeovers += other.battery_takeovers;
@@ -98,70 +98,70 @@ impl BreachCounts {
 
 /// A team's threat state, by feature ([`super::features`]).
 #[derive(Default)]
-pub struct TeamThreat {
+pub(super) struct TeamThreat {
     /// Where a shooter killed its bots from ([`ThreatSpots`]).
-    pub spots: ThreatSpots,
+    pub(super) spots: ThreatSpots,
     /// The regions his line covers now.
-    pub covered: Option<std::sync::Arc<Covered>>,
+    pub(super) covered: Option<std::sync::Arc<Covered>>,
     /// [threat.sniper_memory] The regions of the kill spots' lines alone, while a consumer's switch keeps the sensed
     /// snipers' spots out of it.
-    pub covered_kills: Option<std::sync::Arc<Covered>>,
+    pub(super) covered_kills: Option<std::sync::Arc<Covered>>,
     /// The team jobs on held spots (K2).
-    pub jobs: Vec<Job>,
+    pub(super) jobs: Vec<Job>,
     /// Spots whose job ended, resting until then.
-    pub rested: Vec<(u32, u32)>,
+    pub(super) rested: Vec<(u32, u32)>,
     /// The team's deaths of the last [`DEATH_KEPT_MS`] and their killers
     /// (the kill feed's), for a job holder's end.
-    pub deaths: Vec<Death>,
+    pub(super) deaths: Vec<Death>,
     /// [threat.concede] The team's tries on each shooter's area (`concede.rs`).
-    pub spot_memory: super::concede::SpotMemory,
+    pub(super) spot_memory: super::concede::SpotMemory,
     /// [threat.breach] The team's Breaches (`breach.rs`), and the held spots whose Flank failed, due one.
-    pub breaches: Vec<super::breach::Breach>,
-    pub breach_due: Vec<super::breach::Due>,
+    pub(super) breaches: Vec<super::breach::Breach>,
+    pub(super) breach_due: Vec<super::breach::Due>,
     /// [take.clear_first] A battery's held line a Breach was refused on: not made due again until what it was refused for
     /// changes ([`BatteryRefused::stands`]) or `breach::DUE_MS` passes.
-    pub battery_refused: Vec<BatteryRefused>,
+    pub(super) battery_refused: Vec<BatteryRefused>,
     /// The battery lines a Breach was refused on at this commander tick, for the caller to rest.
-    pub battery_refused_now: Vec<u32>,
+    pub(super) battery_refused_now: Vec<u32>,
     /// [A391] The team's Breaches over the match: spawn-exit spots made due, Breaches opened, gone, and crossers asked to
     /// throw first at the go ([`BreachCounts`]).
-    pub breach_counts: BreachCounts,
+    pub(super) breach_counts: BreachCounts,
     /// [PL2] How the commander gave, replaced and kept the team's plays over the match (`team::PlayCounts`), kept beside
     /// the Breach counts for the match-end lines.
-    pub play_counts: super::team::PlayCounts,
+    pub(super) play_counts: super::team::PlayCounts,
     /// [threat.breach] The enemies the team killed of the last [`DEATH_KEPT_MS`] and its killers (the kill feed's).
-    pub kills: Vec<super::breach::Kill>,
+    pub(super) kills: Vec<super::breach::Kill>,
     /// [A342c `threat.replan_on_cue`] The cued spots its bots were told to look at their routes for.
-    pub cued_seen: Vec<u32>,
+    pub(super) cued_seen: Vec<u32>,
 }
 
 /// A death of the team: who, by whom if the kill feed told, when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Death {
-    pub victim: Place,
-    pub killer: Option<Place>,
-    pub time: u32,
+pub(super) struct Death {
+    pub(super) victim: Place,
+    pub(super) killer: Option<Place>,
+    pub(super) time: u32,
 }
 
 /// The team's deaths are kept this long, ms: the commander ticks each
 /// half second, so a holder's death is there at its next tick.
-pub const DEATH_KEPT_MS: u32 = 5_000;
+pub(super) const DEATH_KEPT_MS: u32 = 5_000;
 
 /// A bot's threat state (A3): the cover its route was last planned
 /// against, and the cover its way ahead was last found clear of (looked at
 /// once a change; a replan the poll's budget starves is looked at again).
 #[derive(Default)]
-pub struct BotThreat {
-    pub planned_with: Option<std::sync::Arc<Covered>>,
-    pub clear_with: Option<std::sync::Arc<Covered>>,
+pub(super) struct BotThreat {
+    pub(super) planned_with: Option<std::sync::Arc<Covered>>,
+    pub(super) clear_with: Option<std::sync::Arc<Covered>>,
     /// [A342c `threat.replan_on_cue`] A new cue: its route ahead is looked at once.
-    pub cue_due: bool,
+    pub(super) cue_due: bool,
     /// The bench's replan waiting for its judgment ([`judged`]).
     #[cfg(test)]
-    pub asked: Option<Asked>,
+    pub(super) asked: Option<Asked>,
     /// The bench's tag of its last search (`path::tag`), for its resumed part.
     #[cfg(test)]
-    pub search_tag: u8,
+    pub(super) search_tag: u8,
 }
 
 impl super::features::Feature for BotThreat {

@@ -119,7 +119,7 @@ enum Soft {
 /// floor the soft part shuts (traps it noticed, spots it got stuck at)
 /// [`SOFT_COST`] times.
 #[derive(Debug)]
-pub struct Weights {
+struct Weights {
     covered: Arc<Covered>,
     ends: [Vec3; 2],
     lane: f32,
@@ -131,12 +131,12 @@ pub struct Weights {
 /// than shuts it. 10 is our choice (register G654), no claim about the
 /// game: more than any lane (`ThreatTuning::lane_cost` 3 makes 4), so a
 /// trap is walked round before a lane is.
-pub const SOFT_COST: f32 = 10.0;
+const SOFT_COST: f32 = 10.0;
 
 /// The regions held threat spots see ([`Covered`]) and the points of a
 /// route's ends, round which nothing is kept out ([`threat::FREE_M`]).
 #[derive(Debug)]
-pub struct Threat {
+struct Threat {
     covered: Arc<Covered>,
     /// The route's start and goal.
     ends: [Vec3; 2],
@@ -185,7 +185,7 @@ impl RouteFilter {
 
     /// [held fail-fast] Keeps the search off `walks`' steps, one way (none: as before), in place of the walk steps set before. The
     /// trap links ([`Self::shutting_trap_links`]) are kept apart and stay.
-    pub fn shutting_walks(mut self, walks: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+    pub(super) fn shutting_walks(mut self, walks: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
         self.walks = walks.filter(|w| !w.shut_walks_none());
         self.walks_made = Default::default();
         self
@@ -193,7 +193,7 @@ impl RouteFilter {
 
     /// [shut links] Keeps the search off `links` (the team's own traps' off-mesh links, `TrapField::links`), as [`Self::walks`]
     /// gives them for the ends set ([`Self::with_trap_ends`]; none, as outside every disc).
-    pub fn shutting_trap_links(mut self, links: &Arc<super::trap_clear::TrapLinks>) -> Self {
+    pub(super) fn shutting_trap_links(mut self, links: &Arc<super::trap_clear::TrapLinks>) -> Self {
         self.trap_links = (!links.is_empty()).then(|| links.clone());
         self.walks_made = Default::default();
         self
@@ -201,7 +201,7 @@ impl RouteFilter {
 
     /// [shut links] The body's feet and the goal (its floor's point) of the search this filter is for: a trap link the route check
     /// takes from those feet to that goal stays open ([`Self::walks`]).
-    pub fn with_trap_ends(mut self, feet: Vec3, goal: Option<Vec3>) -> Self {
+    pub(super) fn with_trap_ends(mut self, feet: Vec3, goal: Option<Vec3>) -> Self {
         self.trap_ends = (Some(feet), goal);
         self.walks_made = Default::default();
         self
@@ -209,7 +209,7 @@ impl RouteFilter {
 
     /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]) and [shut links] the trap links the route check would refuse
     /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]), one way, for the search and its pull. None: none.
-    pub fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
+    pub(super) fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
         self.walks_made
             .get_or_init(|| {
                 let Some(links) = self.trap_links.as_ref() else {
@@ -228,7 +228,7 @@ impl RouteFilter {
     /// [shut links] Whether a trap link shut to this filter's search ([`Self::walks`]) starts on a floor the search reached
     /// (`reached`, `path::Planning::reached`): the search met it, so its no-way is no proof for the plays, as the route check takes
     /// some such legs at the guard's contact (the narrow fallback's search finds them). Links it never came to prove nothing.
-    pub fn met_trap_links(&self, reached: impl Fn(NodeId) -> bool) -> bool {
+    pub(super) fn met_trap_links(&self, reached: impl Fn(NodeId) -> bool) -> bool {
         self.trap_links.as_ref().is_some_and(|links| {
             links
                 .for_ends(self.trap_ends.0, self.trap_ends.1)
@@ -238,24 +238,24 @@ impl RouteFilter {
 
     /// [held fail-fast] This filter with no walk step shut: the last resort's (`unstick.drop_shut_last_resort`), as the dead
     /// links' landings are lifted there. The trap links stay (the route check refuses what they shut).
-    pub fn walks_opened(&self) -> Self {
+    fn walks_opened(&self) -> Self {
         RouteFilter { walks: None, walks_made: Default::default(), ..self.clone() }
     }
 
     /// Soft-penalises landings of once-failed match dead-links via runtime `LinkBias`.
-    pub fn biasing_failing(mut self, failing: Option<Arc<[(f32, f32, f32)]>>) -> Self {
+    pub(super) fn biasing_failing(mut self, failing: Option<Arc<[(f32, f32, f32)]>>) -> Self {
         self.failing = failing.filter(|f| !f.is_empty());
         self
     }
 
     /// Once-failed landings passed to runtime `LinkBias` ([`Self::biasing_failing`]).
-    pub fn failing(&self) -> Option<Arc<[(f32, f32, f32)]>> {
+    pub(super) fn failing(&self) -> Option<Arc<[(f32, f32, f32)]>> {
         self.failing.clone()
     }
 
     /// Keeps out the floors on `landings`, the landings of jumps and drops the
     /// body gave up.
-    pub fn shutting_landings(landings: Vec<stuck::Shut>) -> Self {
+    pub(super) fn shutting_landings(landings: Vec<stuck::Shut>) -> Self {
         RouteFilter {
             landings,
             ..Self::default()
@@ -263,13 +263,13 @@ impl RouteFilter {
     }
 
     /// With the floors near `spots` kept out as a preference (soft).
-    pub fn avoiding(mut self, spots: Vec<Vec3>) -> Self {
+    pub(super) fn avoiding(mut self, spots: Vec<Vec3>) -> Self {
         self.spots = spots;
         self
     }
 
     /// With the floors `open` gives false kept out as a preference (soft).
-    pub fn avoiding_floors(mut self, open: impl Fn(NodeId) -> bool + Send + Sync + 'static) -> Self {
+    pub(super) fn avoiding_floors(mut self, open: impl Fn(NodeId) -> bool + Send + Sync + 'static) -> Self {
         self.soft_floors = Some(Arc::new(open));
         self
     }
@@ -279,7 +279,7 @@ impl RouteFilter {
     /// the route's ends `from` and `to`, and the covered regions
     /// `free_regions` (with a middle near an end). Nothing when none is
     /// covered.
-    pub fn avoiding_threat(mut self, covered: Arc<Covered>, from: Vec3, to: Vec3, free_regions: Vec<u32>) -> Self {
+    fn avoiding_threat(mut self, covered: Arc<Covered>, from: Vec3, to: Vec3, free_regions: Vec<u32>) -> Self {
         self.threat = (!covered.is_empty()).then(|| {
             Arc::new(Threat {
                 covered,
@@ -301,7 +301,7 @@ impl RouteFilter {
     /// `threat::costed_corridor`, whose room the search is kept to
     /// ([`Self::keeping_to`]), and this is the fine pass in it (HPA*'s
     /// abstract path, then the refined one).
-    pub fn weighing_threat(mut self, covered: Arc<Covered>, from: Vec3, to: Vec3, lane_cost: f32) -> Self {
+    pub(super) fn weighing_threat(mut self, covered: Arc<Covered>, from: Vec3, to: Vec3, lane_cost: f32) -> Self {
         self.soft = Soft::Costed(Arc::new(Weights { covered, ends: [from, to], lane: 1.0 + lane_cost.max(0.0) }));
         self
     }
@@ -311,19 +311,19 @@ impl RouteFilter {
     /// its links' cost (`kin.open_edge_cost` + 1, A269c): a way keeps a body's width in from such an edge where the floor allows, as
     /// [`mapdata::grid::FALL_EDGE_PENALTY`] does at a deep fall's, and a walkway open both sides is still the way (a cost, not a shut).
     /// Nothing for a weight of 1 or less, or on a grid without the table of open sides.
-    pub fn weighing_open_sides(mut self, weight: f32) -> Self {
+    fn weighing_open_sides(mut self, weight: f32) -> Self {
         self.open_sides = (weight > 1.0).then_some(weight);
         self
     }
 
     /// Whether the search weighs its floors ([`Self::weighing_threat`], [`Self::weighing_open_sides`]).
-    pub fn weighs(&self) -> bool {
+    pub(super) fn weighs(&self) -> bool {
         matches!(self.soft, Soft::Costed(_)) || self.open_sides.is_some()
     }
 
     /// What a link into floor `node` costs times its length, at least 1:
     /// 1 unless the filter weighs ([`Self::weighing_threat`], [`Self::weighing_open_sides`]).
-    pub fn weight(&self, grid: &WalkGrid, node: NodeId) -> f32 {
+    pub(super) fn weight(&self, grid: &WalkGrid, node: NodeId) -> f32 {
         let open = self.open_sides.filter(|_| grid.near_open_side(node)).unwrap_or(1.0);
         let Soft::Costed(w) = &self.soft else {
             return open;
@@ -345,13 +345,13 @@ impl RouteFilter {
     /// their floors (hard): the room of a way weighed round the threat
     /// spots' lanes (`threat::costed_corridor`, K1 A2). Floors and regions
     /// agree, so no stage of the search walks out of the room.
-    pub fn keeping_to(mut self, room: Arc<Vec<bool>>, region_of: threat::RegionOf) -> Self {
+    pub(super) fn keeping_to(mut self, room: Arc<Vec<bool>>, region_of: threat::RegionOf) -> Self {
         self.room = Room::intersect(self.room.take(), Some(Room { mask: room, region_of }));
         self
     }
 
     /// Keeps out the floors `open` gives false.
-    pub fn with_floors(mut self, open: impl Fn(NodeId) -> bool + Send + Sync + 'static) -> Self {
+    pub(super) fn with_floors(mut self, open: impl Fn(NodeId) -> bool + Send + Sync + 'static) -> Self {
         self.floors = Some(Arc::new(open));
         self
     }
@@ -364,7 +364,7 @@ impl RouteFilter {
     }
 
     /// [S6] For a body that takes no more of the links than `reach` (hard): its sprint and the falls it survives.
-    pub fn with_reach(mut self, reach: mapdata::Reach) -> Self {
+    pub(super) fn with_reach(mut self, reach: mapdata::Reach) -> Self {
         self.reach = self.reach.and(reach);
         self
     }
@@ -376,7 +376,7 @@ impl RouteFilter {
 
     /// Keeps out the regions `shut` gives true for, and every floor of
     /// them.
-    pub fn shutting_regions(
+    fn shutting_regions(
         mut self,
         regions: Arc<Regions>,
         shut: impl Fn(u32) -> bool + Send + Sync + 'static,
@@ -396,12 +396,12 @@ impl RouteFilter {
 
     /// Whether any of the filter is soft (a second search without it is
     /// worth making).
-    pub fn has_soft(&self) -> bool {
+    pub(super) fn has_soft(&self) -> bool {
         !self.spots.is_empty() || self.threat.is_some() || self.soft_floors.is_some()
     }
 
     /// This filter without its soft part.
-    pub fn without_soft(&self) -> Self {
+    pub(super) fn without_soft(&self) -> Self {
         RouteFilter {
             spots: Vec::new(),
             threat: None,
@@ -413,7 +413,7 @@ impl RouteFilter {
 
     /// Whether floor `node` is open to a search (hard and soft; a weighed
     /// search costs the soft part instead, [`Self::weight`]).
-    pub fn floor_open(&self, grid: &WalkGrid, node: NodeId) -> bool {
+    pub(super) fn floor_open(&self, grid: &WalkGrid, node: NodeId) -> bool {
         if let Soft::Costed(_) = self.soft {
             return self.hard_open(grid, node) && self.threat.as_ref().is_none_or(|t| t.floor_open(grid, node));
         }
@@ -432,7 +432,7 @@ impl RouteFilter {
     /// (`spent`, `Stuck::spent_landings`) stay shut too: the motor refuses a route over one at once, and the way out over it was
     /// handed again every tick (the confirm bench of 2026-11-23, Vector Laboratory batteries: 2,043 and 867 ways out over a shut
     /// landing, each failed at once, by one bot in a zone in batt-m7-s1 and in batt-m7-s2).
-    pub fn landings_opened(&self, spent: &[mapdata::Vec3]) -> RouteFilter {
+    pub(super) fn landings_opened(&self, spent: &[mapdata::Vec3]) -> RouteFilter {
         let mut opened = self.clone();
         opened.landings.retain(|shut| shut.kind == stuck::ShutKind::Refused || stuck::spent_covers(spent, shut));
         opened
@@ -440,7 +440,7 @@ impl RouteFilter {
 
     /// Whether floor `node` is open to a search that drops the soft part
     /// (a crossing's, [`super::crossing`]).
-    pub fn hard_open(&self, grid: &WalkGrid, node: NodeId) -> bool {
+    pub(super) fn hard_open(&self, grid: &WalkGrid, node: NodeId) -> bool {
         self.room.as_ref().is_none_or(|room| room.floor_open(node))
             && (self.landings.is_empty() || {
                 let at = grid.position(node);
@@ -450,20 +450,20 @@ impl RouteFilter {
     }
 
     /// Whether region `region` is open to the region stage of a search.
-    pub fn region_open(&self, region: u32) -> bool {
+    pub(super) fn region_open(&self, region: u32) -> bool {
         self.room.as_ref().is_none_or(|room| room.region_open(region))
             && self.regions.as_ref().is_none_or(|f| f(region))
             && self.threat.as_ref().is_none_or(|t| t.region_open(region))
     }
 
     /// The landings the body gave up, for the tests that read them.
-    pub fn landings(&self) -> &[stuck::Shut] {
+    pub(super) fn landings(&self) -> &[stuck::Shut] {
         &self.landings
     }
 
     /// Both filters at once: a floor or region open only if open to both;
     /// the soft part of both.
-    pub fn and(mut self, other: &Self) -> Self {
+    fn and(mut self, other: &Self) -> Self {
         self.landings.extend(other.landings.iter().copied());
         self.walks = match (self.walks.take(), other.walks.clone()) {
             (Some(a), Some(b)) => Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(

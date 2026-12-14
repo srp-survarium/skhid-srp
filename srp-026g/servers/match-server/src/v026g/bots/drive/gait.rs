@@ -157,7 +157,7 @@ pub(super) fn urgent(bot: &Bot, intent: &Intent, me: &PlaceView, time: u32) -> b
 /// no jump while it fires.
 /// The sprint gate for a play that may run (`pace.rs`): the ring is looked at along the route the bot walks, or along the
 /// line to the intent's goal without one.
-pub(in crate::v026g::bots) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tuning, time: u32) -> pace::Gate {
+pub(crate) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tuning, time: u32) -> pace::Gate {
     let look_m = tuning.pace.look_s.get() * tuning.kin.sprint;
     let (points, n) = match (bot.routing.route.as_mut(), intent.go) {
         (Some((route, _)), _) => pace::ahead_points(route, feet, look_m),
@@ -178,7 +178,7 @@ pub(crate) mod sprint_link_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     /// Slow ticks, of them given way; the same for Cut.
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    pub fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
+    pub(crate) fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
         if !super::slow_pace(intent) {
             return;
         }
@@ -189,7 +189,7 @@ pub(crate) mod sprint_link_counts {
         COUNTS[3].fetch_add(u64::from(cut && ahead), Relaxed);
     }
     /// Slow ticks, given way; Cut's slow ticks, given way.
-    pub fn counts() -> [u64; 4] {
+    pub(crate) fn counts() -> [u64; 4] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }

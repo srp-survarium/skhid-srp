@@ -30,7 +30,7 @@ pub(super) struct TickDecision {
 
 /// How the view turns: its speed, its sway, the look round while standing, and what this tick asks of the turn.
 #[derive(Clone, Debug)]
-pub struct ViewTurn {
+pub(crate) struct ViewTurn {
     /// The view's turning speed now (yaw, pitch), radians a second.
     pub(super) rate: (f32, f32),
     /// The sway's phase and the time, seconds, for it.
@@ -40,13 +40,13 @@ pub struct ViewTurn {
     pub(super) look: Option<(f32, u32)>,
     /// The turn's time constant for this tick when not the feel's (the
     /// reflex aims faster or slower by skill).
-    pub turn_time: Option<f32>,
+    pub(crate) turn_time: Option<f32>,
     /// [A416] The bot's skill, 0 to 1, for the turn cap ([`Feel::max_turn_speed_top`]); set by the driver each tick.
-    pub skill: f32,
+    pub(crate) skill: f32,
     /// The aim's turn rate this tick, yaw and pitch, radians a second (the
     /// reflex's, at a seen target: `CombatTuning::turn_feed`): a turn onto
     /// the aim follows it ([`Motor::aim_toward`]).
-    pub track: Option<(f32, f32)>,
+    pub(crate) track: Option<(f32, f32)>,
 }
 
 /// Whether the body walks or sprints, and the ticks faced the way for a sprint.
@@ -60,10 +60,10 @@ pub(super) struct GaitState {
 
 /// The stamina bar the sprint goes by ([`Motor::sprint_by_the_bar`]).
 #[derive(Clone, Debug)]
-pub struct SprintBar {
+pub(crate) struct SprintBar {
     /// The bar as the bot reckons it ([`stamina`]), when `think.stamina` is on: the sprint is let go of at an empty
     /// bar and for a jump the bar could not pay.
-    pub gauge: Option<super::super::stamina::Gauge>,
+    pub(crate) gauge: Option<super::super::stamina::Gauge>,
     /// Tired: the sprint was let go of at the empty bar and is not taken up again before the bar is back over
     /// [`stamina::CLEAR_ABOVE`](super::super::stamina::CLEAR_ABOVE).
     pub(super) tired: bool,
@@ -87,26 +87,26 @@ pub(super) struct KeyPick {
 
 /// Where a walk of the route steers: what the caller asks of it this tick, and what it did.
 #[derive(Clone, Debug)]
-pub struct WalkSteering {
+pub(crate) struct WalkSteering {
     /// [T3] The route end the feet stand over by more than [`ARRIVE_OVER_M`], within its reach across, and how far over: not
     /// arrived at, walked on ([`Motor::take_over_end`]).
     pub(super) over_end: Option<(Vec3, f32)>,
     /// What this tick's lane did to the steering point ([`LaneAim`], A175): the bench counts it by reason.
-    pub lane_use: super::super::apart::LaneUse,
+    pub(crate) lane_use: super::super::apart::LaneUse,
     /// This tick's route ends at an exact spot the play asked for (a goal
     /// within 0: Collect's walk to its stand): it is not arrived at from over
     /// it ([`ARRIVE_ABOVE_M`]), and it is walked to within this many metres
     /// (the play's own, else [`Feel::arrive_m`]). Cleared each tick before the
     /// walk sets it.
-    pub exact_end: Option<f32>,
+    pub(crate) exact_end: Option<f32>,
     /// This tick's walk looks no further ahead on the route than this, m (set by the caller each tick: on a
     /// lip's floors, where a line to a point further on cuts a corner over the rim).
-    pub ahead_cap: Option<f32>,
+    pub(crate) ahead_cap: Option<f32>,
     /// [S5] This tick's mode on a thin top ([`super::super::precise::Precise`], set by the caller each tick).
-    pub precise: super::super::precise::Precise,
+    pub(crate) precise: super::super::precise::Precise,
     /// [S5] The thin top's line the walk last steered on, kept while the feet stay within its moving bar (set by the caller with
     /// [`Self::precise`], [`super::super::precise::Precise::kept`]).
-    pub precise_kept: Option<super::super::precise::Line>,
+    pub(crate) precise_kept: Option<super::super::precise::Line>,
     /// [F5] The last walk tick's steering and its motor tick, for the key trace ([`Motor::steer`]).
     pub(super) steer: Option<(u32, super::super::key_sources::Steer)>,
 }
@@ -143,7 +143,7 @@ pub(super) struct LandingState {
 
 /// The route jump being made: its tries, its sprint band, what holds its press.
 #[derive(Clone, Debug)]
-pub struct RouteJump {
+pub(crate) struct RouteJump {
     /// The route jump being made ([`Motor::jump_ahead`]).
     pub(super) jump_try: Option<JumpTry>,
     /// [A387] The presses at each route jump that no world has shown up yet, for the match.
@@ -160,7 +160,7 @@ pub struct RouteJump {
     /// [T1] The log line of the last try a line-up hold spent ([`Motor::take_line_hold_line`]).
     pub(super) line_hold_line: Option<String>,
     /// [2d] A route jump is carried through its clip now (`jump_carry`, set by the driver each tick): no jump is pressed.
-    pub carrying: bool,
+    pub(crate) carrying: bool,
     /// [spot suite] TEST ONLY: what held the route jump's press last, and the motor's tick ([`PressHeld`]).
     #[cfg(test)]
     pub(super) bench_held: Option<(u32, PressHeld)>,

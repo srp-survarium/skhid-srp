@@ -19,19 +19,19 @@ use super::own_route::{own_trap_note, route_keeps_clear, route_points};
 /// How far from a trap's centre a foot point catches it, metres: 565 of 566
 /// catches in the recordings had the foot within 0.6 m (PROVEN; the sensor
 /// is 0.25 m and a foot reaches the rest).
-pub const TRIGGER_M: f32 = 0.6;
+pub(crate) const TRIGGER_M: f32 = 0.6;
 
 /// The metres round a standing own trap the team's bots keep off: the
 /// trigger reach and 0.15 m of the route's tolerance. Less than [`AVOID_M`]
 /// (which the placer keeps from its own steps): a field of 0.9 m and half a
 /// cell shut a floor 1.025 m off, which closed every corridor under 2 m.
-pub const FIELD_M: f32 = TRIGGER_M + 0.15;
+pub(crate) const FIELD_M: f32 = TRIGGER_M + 0.15;
 
 impl TeamState {
     /// The team's field again if its list changed; whether it did.
     /// [keep_off] With `keep_off` the field shuts its floors within `hard_m` ([`OWN_TRAP_CLEAR_M`]), else within [`FIELD_M`].
     /// [#2081] No narrower fallback field: a search's route is checked by the same clearance ([`own_trap_route`]).
-    pub(in crate::v026g::bots) fn refresh_traps(&mut self, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) -> bool {
+    pub(crate) fn refresh_traps(&mut self, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) -> bool {
         let version = self.knowledge.trapping.traps.version();
         if version == self.features.traps.field_version {
             return false;
@@ -56,14 +56,14 @@ pub(super) fn field_of(list: &super::super::trap_know::TrapList, grid: &WalkGrid
 
 /// [G61] The fields of a bot's team's traps with the ones only it knows ([`BotState::mine`]), and the versions of the two lists
 /// (the team's, its own) they were built for.
-pub struct MineFields {
+pub(super) struct MineFields {
     versions: (u64, u64),
     field: Arc<TrapField>,
 }
 
 /// [G61] The trap fields `bot` keeps off: its team's ([`TeamState::refresh_traps`]), and with them the traps only it knows
 /// ([`BotState::mine`]) while one of those stands, built once for each version of the two lists.
-pub(in crate::v026g::bots) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) {
+pub(crate) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) {
     let traps = &mut bot.features.traps;
     if traps.mine.standing_count() == 0 {
         traps.mine_fields = None;
@@ -121,7 +121,7 @@ fn near_a_disc(field: &TrapField, feet: Vec3) -> bool {
 
 /// Whether the route of the bot, within [`KEEP_OFF_M`] ahead of `feet`, breaks the clearance from a disc of `field`
 /// ([`keeps_clear`], the rule its search's route was checked by).
-pub(in crate::v026g::bots) fn route_hits(bot: &Bot, field: &TrapField, feet: Vec3) -> bool {
+pub(crate) fn route_hits(bot: &Bot, field: &TrapField, feet: Vec3) -> bool {
     route_hits_within(bot, field, feet, field.reach().max(FIELD_M))
 }
 
@@ -140,18 +140,18 @@ fn route_hits_within(bot: &Bot, field: &TrapField, feet: Vec3, reach: f32) -> bo
 /// [`OWN_TRAP_CONTACT_M`] + the drift lab's 1,000 ms P90 0.230 m ([`reckon_margin_m`]). A search with no way at the clearance
 /// searches once more with the team's own traps shut only this far (the bench's batt s4: a battery carrier 2.24 m from its own
 /// trap, the only way out of where it stood within 1.47 m of it, stood 140 s); the motor's guard keeps the body off the trap.
-pub const FALLBACK_REACH_M: f32 = OWN_TRAP_CONTACT_M + 0.230;
+pub(crate) const FALLBACK_REACH_M: f32 = OWN_TRAP_CONTACT_M + 0.230;
 
 /// [#2081] The route the fallback search gave, marked by its end and length: the route check and keep_off hold it to
 /// [`FALLBACK_REACH_M`]; any other route the bot takes is judged at the clearance.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FallbackRoute {
-    pub end: Vec3,
-    pub length: f32,
+pub(super) struct FallbackRoute {
+    end: Vec3,
+    length: f32,
 }
 
 /// [#2081] Whether the bot walks the route the fallback search gave.
-pub(in crate::v026g::bots) fn on_fallback(bot: &Bot) -> bool {
+pub(crate) fn on_fallback(bot: &Bot) -> bool {
     match (bot.features.traps.fallback, bot.routing.route.as_ref()) {
         (Some(m), Some((route, _))) => route.end().distance_xz(m.end) < 0.01 && (route.end().y - m.end.y).abs() < 0.01 && (route.length() - m.length).abs() < 0.01,
         _ => false,
@@ -159,7 +159,7 @@ pub(in crate::v026g::bots) fn on_fallback(bot: &Bot) -> bool {
 }
 
 /// [#2081] The team's own traps' field at [`FALLBACK_REACH_M`] for the fallback search, built again only when the field changes.
-pub(in crate::v026g::bots) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
+pub(crate) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
     let field = bot.features.traps.field.clone();
     if let Some((of, narrow)) = &bot.features.traps.fallback_field
         && Arc::ptr_eq(of, &field)
@@ -172,13 +172,13 @@ pub(in crate::v026g::bots) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> 
 }
 
 /// [#2081] [`filter`] with `field`'s floors as the team's (the fallback search's narrow field).
-pub(in crate::v026g::bots) fn filter_within(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(crate) fn filter_within(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_of(bot, field, landings, start)
 }
 
 /// [#2081] Marks the route the bot just took as the fallback search's, with a note: its length, the nearest own trap from its start
 /// and its goal.
-pub(in crate::v026g::bots) fn mark_fallback(bot: &mut Bot, now: u32) {
+pub(crate) fn mark_fallback(bot: &mut Bot, now: u32) {
     let Some((route, goal)) = bot.routing.route.as_ref() else {
         bot.features.traps.fallback = None;
         return;
@@ -215,7 +215,7 @@ fn route_within(bot: &Bot, field: &TrapField, feet: Vec3, reach: f32) -> bool {
 /// `filter` with the floors of the traps the bot noticed kept out as a
 /// preference (soft): a way round them where that is not much longer, else
 /// over them. Not the floor the body stands on (`start`).
-pub(in crate::v026g::bots) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> RouteFilter {
+pub(crate) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> RouteFilter {
     let noticed = bot.features.traps.react.field().clone();
     let team = bot.features.traps.field.clone();
     if noticed.is_empty() && !team.has_ring() {
@@ -227,12 +227,12 @@ pub(in crate::v026g::bots) fn soften(bot: &Bot, filter: RouteFilter, start: Opti
 /// The hard part of a search's filter: the landings it gave up shut, and the
 /// floors of the team's traps shut, but for the floor the body stands on
 /// (`start`: a trap let go of a metre off must not shut the way out).
-pub(in crate::v026g::bots) fn filter(bot: &Bot, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(crate) fn filter(bot: &Bot, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_state(&bot.features.traps, landings, start)
 }
 
 /// [`filter`] reading directly from [`BotState`] (for callers borrowing other disjoint `Bot` fields, such as `BlastAround`).
-pub(in crate::v026g::bots) fn filter_state(state: &BotState, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(crate) fn filter_state(state: &BotState, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_state_of(state, &state.field, landings, start)
 }
 

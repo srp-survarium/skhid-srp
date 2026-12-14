@@ -12,32 +12,32 @@ use super::counts::{Count, count};
 use super::jobs::{HeldLine, JobEnd};
 
 /// A death adds to a spot within this of it, m.
-pub const MERGE_M: f32 = 8.0;
+pub(crate) const MERGE_M: f32 = 8.0;
 /// A killer sensed this long before the death gives the spot, ms.
-pub const SENSED_MS: u32 = 5_000;
+pub(crate) const SENSED_MS: u32 = 5_000;
 /// A spot's strength falls this much a second: one death is forgotten in
 /// two minutes (Valve).
-pub const DECAY_PER_S: f32 = 1.0 / 120.0;
+const DECAY_PER_S: f32 = 1.0 / 120.0;
 /// Strength at which a spot is held, and with its shooter sensed on it in
 /// the last [`SEEN_MS`], the least that holds it.
-pub const HELD_STRENGTH: f32 = 1.5;
-pub const HELD_SEEN_STRENGTH: f32 = 0.8;
+const HELD_STRENGTH: f32 = 1.5;
+const HELD_SEEN_STRENGTH: f32 = 0.8;
 /// The shooter counts as on the spot within this of it, m, for this long
 /// after he was sensed there, ms.
-pub const SEEN_ON_M: f32 = 8.0;
-pub const SEEN_MS: u32 = 15_000;
+const SEEN_ON_M: f32 = 8.0;
+pub(crate) const SEEN_MS: u32 = 15_000;
 /// His death takes this share of the strength (he usually comes back).
-pub const SHOOTER_DIED_KEEPS: f32 = 0.5;
+const SHOOTER_DIED_KEEPS: f32 = 0.5;
 /// The reach of a spot: at least this, or the longest kill from it and this
 /// more, m.
-pub const REACH_FLOOR_M: f32 = 40.0;
-pub const REACH_PLUS_M: f32 = 15.0;
+const REACH_FLOOR_M: f32 = 40.0;
+pub(crate) const REACH_PLUS_M: f32 = 15.0;
 /// A spot is cleared when a bot of the team has a line to it within this,
 /// m, for [`CLEAR_MS`], and senses no enemy within [`SEEN_ON_M`] of it.
-pub const CLEAR_LINE_M: f32 = 40.0;
-pub const CLEAR_MS: u32 = 3_000;
+const CLEAR_LINE_M: f32 = 40.0;
+pub(crate) const CLEAR_MS: u32 = 3_000;
 /// Teammates asked whether they see a spot empty, at most.
-pub const WATCHERS_ASKED: usize = 3;
+const WATCHERS_ASKED: usize = 3;
 /// What a spot covers is the wedge of this many degrees either side of the
 /// bearing of each of its victims, and what he sees there: the lanes he
 /// killed in (44 of the 51 entries after the owner's first kill from a hold
@@ -45,44 +45,44 @@ pub const WATCHERS_ASKED: usize = 3;
 /// `campers.md` Q2). The first version kept out all he saw within reach, and
 /// searched round it at every replan: floors expanded +8 to +20 % and 4.5 to
 /// 8.6 % fewer kills in the stand-in camper smoke (seeds 1-4, off against on).
-pub const LANE_DEG: f32 = 20.0;
+pub(crate) const LANE_DEG: f32 = 20.0;
 
 /// Ground this near the spot is in every lane, m.
-pub const LANE_CLOSE_M: f32 = 3.0;
+const LANE_CLOSE_M: f32 = 3.0;
 /// An enemy sensed this recently counts as there now, ms.
-pub const NOW_MS: u32 = 1_000;
+pub(crate) const NOW_MS: u32 = 1_000;
 /// Rays cast at the regions of a newly held spot in one tick.
-pub const RAYS_PER_TICK: usize = 64;
+const RAYS_PER_TICK: usize = 64;
 /// Spots gone lately, kept for a job's end reason: more than go in a tick.
 const GONE_KEPT: usize = 64;
 /// Height of the point a ray aims at in a region's middle, m (a chest).
-pub const TARGET_HEIGHT_M: f32 = 1.0;
+const TARGET_HEIGHT_M: f32 = 1.0;
 /// Bearings of a spot's victims kept.
 const BEARINGS_KEPT: usize = 16;
 /// A spot is dropped under this strength.
 const GONE_STRENGTH: f32 = 0.05;
 /// Post-detonation safety lead after a frag's exact `blast_at` before teammates swing (`flushed_from`), ms.
-pub const FLUSH_SAFETY_MS: u32 = 150;
+pub(crate) const FLUSH_SAFETY_MS: u32 = 150;
 /// Duration after a frag's exact `blast_at` during which the flushed/displaced window stays open (`flushed_until`), ms.
-pub const FLUSH_POST_BLAST_MS: u32 = 3_200;
+pub(crate) const FLUSH_POST_BLAST_MS: u32 = 3_200;
 /// Vertical floor separation at which a freshly sensed shooter has left his previous held spot, m.
-pub const RELOCATE_DY_M: f32 = 2.5;
+pub(crate) const RELOCATE_DY_M: f32 = 2.5;
 /// Strength cap applied to a ghost kill spot once its shooter is freshly sensed alive away from it:
 /// strictly below [`HELD_STRENGTH`] so teammates immediately stop detouring/flanking the empty room,
 /// yet at or above [`HELD_SEEN_STRENGTH`] so returning (or `follows_m` re-anchoring) can hold it again.
 const RELOCATED_STRENGTH: f32 = 1.2;
 /// A kill spot with zero new kills or on-spot sightings for this long enters accelerated quiet
 /// decay in [`ThreatSpots::tick`], ms.
-pub const QUIET_DECAY_AFTER_MS: u32 = 25_000;
+pub(super) const QUIET_DECAY_AFTER_MS: u32 = 25_000;
 /// Shorter quiet decay threshold once a teammate has looked at the spot and seen it empty (even
 /// briefly, without holding sight for the full [`CLEAR_MS`]), ms.
-pub const LOOKED_EMPTY_DECAY_AFTER_MS: u32 = 15_000;
+pub(super) const LOOKED_EMPTY_DECAY_AFTER_MS: u32 = 15_000;
 /// Accelerated decay multiplier applied to quiet kill spots in [`ThreatSpots::tick`].
 const QUIET_DECAY_MULT: f32 = 4.0;
 
 /// What the spots read of the map: what is seen from where, and the
 /// regions' middles.
-pub trait Eyes {
+pub(crate) trait Eyes {
     /// A sight line: what a teammate sees (the clear test).
     fn sees(&self, from: Vec3, to: Vec3) -> bool;
     /// Whether a shooter's bullet from `from` still hurts at `to`: what his
@@ -100,9 +100,9 @@ pub trait Eyes {
 /// for the lane casts (`ThreatTuning::lanes_pierce`): a lane reaches through
 /// what the team's bullets pierce (a crate, a car, a thin wall), as the bots'
 /// own hide spots are judged (`SpotQuery::out_of_fire_of`).
-pub struct FireEyes<'a> {
-    pub tactics: &'a Tactics,
-    pub cover: Option<super::super::tuning::CoverRule>,
+pub(crate) struct FireEyes<'a> {
+    pub(crate) tactics: &'a Tactics,
+    pub(crate) cover: Option<super::super::tuning::CoverRule>,
 }
 
 impl Eyes for FireEyes<'_> {
@@ -153,31 +153,31 @@ fn angle_between(a: f32, b: f32) -> f32 {
 /// holder works a circle about 8 m across, p90 7.9-8.0 m from his hold's
 /// centre (`an-anticamper.md` §8.4, owner and 8,474 live holds: PROVEN);
 /// 10 m is the hold definition those were measured with.
-pub const AREA_M: f32 = 10.0;
+pub(crate) const AREA_M: f32 = 10.0;
 /// A spot's lanes are cast again when its centre moved this far from where
 /// they were cast from, m: at 20 m a 3 m shift turns a bearing by about 9
 /// degrees, half a lane (`LANE_DEG`). GUESS.
-pub const RECAST_MOVED_M: f32 = 3.0;
+const RECAST_MOVED_M: f32 = 3.0;
 /// Spot events kept between two commander ticks, at most (the notes).
 const EVENTS_KEPT: usize = 64;
 /// A sensed sniper's spot follows him once he moved this far from where its lanes were cast, m (the lanes of a
 /// shooter who sees as far as he does turn little with a few metres; at 10 m the first bench cast them 1,350 times a match).
-pub const SNIPER_MOVED_M: f32 = 25.0;
+const SNIPER_MOVED_M: f32 = 25.0;
 /// The bearings of a sniper's spot: this many lanes round, each [`LANE_DEG`] either side: all he sees.
 const SNIPER_LANES: usize = 9;
 /// A remembered shooter is on his exact spot this long after he was last sensed, ms: after a kill 51 % of live snipers
 /// are still on it at 10 s, 22 % at 30 s (`human25/reveal_decay.txt`, 145 live recordings of 12+ players). PROVEN.
-pub const AREA_EXACT_MS: u32 = 10_000;
+pub(super) const AREA_EXACT_MS: u32 = 10_000;
 /// ... and by this long his area has widened to [`AREA_WIDE_M`], ms (22 % still on the spot at 30 s). LIKELY.
-pub const AREA_WIDE_MS: u32 = 30_000;
+pub(super) const AREA_WIDE_MS: u32 = 30_000;
 /// The area a moved sniper holds again in, m: 85 % of the live snipers who move after a kill and hold again in the same
 /// life do it within 20 m (median 3 m; `human25`). LIKELY.
-pub const AREA_WIDE_M: f32 = 20.0;
+pub(super) const AREA_WIDE_M: f32 = 20.0;
 
 /// Where a remembered shooter may be now, as a distance from where the team last sensed him, m, at `age_ms` since then:
 /// his exact spot for [`AREA_EXACT_MS`], then widening evenly to [`AREA_WIDE_M`] at [`AREA_WIDE_MS`], that after. Not
 /// sensed since his spot was made (None): the whole area. The one value of a spot's area ([`HeldLane::area_m`]).
-pub fn area_m(age_ms: Option<u32>) -> f32 {
+pub(super) fn area_m(age_ms: Option<u32>) -> f32 {
     let Some(age) = age_ms else {
         return AREA_WIDE_M;
     };
@@ -187,7 +187,7 @@ pub fn area_m(age_ms: Option<u32>) -> f32 {
 
 /// How the team last sensed a sniper (`know::Source::own`): its own sight or hearing, or a teammate's word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sense {
+pub(crate) enum Sense {
     Seen,
     Heard,
     Told,
@@ -195,7 +195,7 @@ pub enum Sense {
 
 impl Sense {
     /// The team's own sense of `source`; none for the HUD or a cheat.
-    pub fn of(source: super::super::know::Source) -> Option<Self> {
+    pub(crate) fn of(source: super::super::know::Source) -> Option<Self> {
         use super::super::know::Source;
         match source {
             Source::Seen => Some(Self::Seen),
@@ -206,7 +206,7 @@ impl Sense {
     }
 
     /// Its index in the counters (seen, heard, told).
-    pub fn index(self) -> usize {
+    fn index(self) -> usize {
         match self {
             Self::Seen => 0,
             Self::Heard => 1,
@@ -218,7 +218,7 @@ impl Sense {
 /// Which held spots a consumer of [`Covered`] (the routes, K1's sprint, the lane smoke) reads: all, or (its
 /// `SniperMemory` switch off) those of kills only, the sensed snipers' spots then read by the others alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeptOut {
+pub(crate) enum KeptOut {
     All,
     KillsOnly,
 }
@@ -226,7 +226,7 @@ pub enum KeptOut {
 /// How a sensed sniper's spot is kept (`ThreatTuning::sniper_memory`, parsed once a call): the strength each fresh sense
 /// of him fills it to.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SniperLife {
+pub(super) enum SniperLife {
     /// As #836 made it: held while he is sensed within [`SEEN_MS`] (each sense fills it to [`HELD_STRENGTH`]).
     WhileSensed,
     /// The owner's area memory: each sense fills it to [`HELD_STRENGTH`] and `memory_ms` of [`DECAY_PER_S`] more, so it
@@ -245,7 +245,7 @@ impl SniperLife {
 
 /// What a spot is: the two models (`ThreatTuning::area`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SpotModel {
+pub(super) enum SpotModel {
     /// As it was (c3dc7241): the first kill's place; kills within
     /// [`MERGE_M`] add to the first such spot; each lane's apex is that
     /// place, its bearing taken from its own kill's place; the shooter is on
@@ -259,18 +259,18 @@ pub enum SpotModel {
 
 /// How the team's spots are kept, from `ThreatTuning` (parsed once a call).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpotRules {
-    pub model: SpotModel,
+pub(crate) struct SpotRules {
+    pub(super) model: SpotModel,
     /// Lanes cast again on a new bearing, the old cover kept meanwhile.
-    pub recast: bool,
+    pub(super) recast: bool,
     /// How a sensed sniper's spot is kept.
-    pub sniper: SniperLife,
+    pub(super) sniper: SniperLife,
     /// [A320 F7 `threat.spot_follows_m`] A kill spot whose shooter is sensed afresh farther than this from it moves to him.
-    pub follows_m: Option<f32>,
+    pub(super) follows_m: Option<f32>,
 }
 
 impl SpotRules {
-    pub fn of(tuning: &crate::v026g::bots::tuning::ThreatTuning) -> Self {
+    pub(crate) fn of(tuning: &crate::v026g::bots::tuning::ThreatTuning) -> Self {
         Self {
             model: SpotModel::Area { m: AREA_M },
             recast: true,
@@ -291,7 +291,7 @@ impl SpotRules {
     }
 
     /// The distance within which the shooter is on a spot, m.
-    pub(in crate::v026g::bots) fn on_m(self) -> f32 {
+    pub(crate) fn on_m(self) -> f32 {
         match self.model {
             SpotModel::Point => SEEN_ON_M,
             SpotModel::Area { m } => m,
@@ -381,11 +381,11 @@ enum SpotSource {
 
 /// One place a shooter killed from, or a sniper was sensed at.
 #[derive(Clone, Debug)]
-pub struct Spot {
+pub(crate) struct Spot {
     /// The team's number for it, for the notes and the job's slots.
-    pub id: u32,
+    pub(super) id: u32,
     /// Its centre ([`SpotModel::Area`]) or its first kill's place; a sensed sniper's: where he was last sensed.
-    pub at: Vec3,
+    pub(super) at: Vec3,
     strength: f32,
     stamp: u32,
     /// Match ms of the latest kill or on-spot sensing of this spot's shooter.
@@ -396,8 +396,8 @@ pub struct Spot {
     flushed_from: u32,
     /// Match ms until which a teammate's frag aimed at this spot is expected to flush/displace its shooter.
     flushed_until: u32,
-    pub shooter: Place,
-    pub reach_m: f32,
+    shooter: Place,
+    reach_m: f32,
     empty_since: Option<u32>,
     cast: Cast,
     /// Held at the last commander tick (the Held note is a change of it).
@@ -412,7 +412,7 @@ impl Spot {
     }
 
     /// Whether the spot is held at `now`.
-    pub fn held(&self, now: u32) -> bool {
+    fn held(&self, now: u32) -> bool {
         let strength = self.strength_at(now);
         strength >= HELD_STRENGTH
             || (strength >= HELD_SEEN_STRENGTH
@@ -420,7 +420,7 @@ impl Spot {
     }
 
     /// When the team last sensed its shooter here (seen, heard or told), if since it was made and since his death.
-    pub fn sensed(&self) -> Option<u32> {
+    pub(super) fn sensed(&self) -> Option<u32> {
         match self.source {
             SpotSource::Kills { seen, .. } => seen,
             SpotSource::Sensed { last, .. } => Some(last),
@@ -462,7 +462,7 @@ impl Spot {
 
     /// The regions of his line, once all cast (or the last cast's, kept
     /// while a new one goes on).
-    pub fn covered(&self) -> Option<&[u32]> {
+    fn covered(&self) -> Option<&[u32]> {
         self.cast.cover()
     }
 
@@ -487,7 +487,7 @@ impl Spot {
     }
 
     /// The way he faces: the mean of his victims' bearings from the centre (a sensed sniper's: none, 0).
-    pub fn facing(&self) -> f32 {
+    fn facing(&self) -> f32 {
         let (sx, sz) = self.kills().iter().fold((0.0_f32, 0.0_f32), |(x, z), k| {
             let b = angle_xz(self.at, k.victim);
             (x + b.sin(), z + b.cos())
@@ -507,14 +507,14 @@ impl Spot {
 }
 
 /// A floor's region.
-pub type RegionOf = std::sync::Arc<dyn Fn(mapdata::NodeId) -> u32 + Send + Sync>;
+pub(crate) type RegionOf = std::sync::Arc<dyn Fn(mapdata::NodeId) -> u32 + Send + Sync>;
 
 /// The regions (and so the floors of them) the team's held spots see, shared
 /// with the bots of the team. A bit by region, not by floor: a set is made
 /// again whenever a spot is cast, cleared or lets go (36 times a match in
 /// the bench), and a bit by floor cost 8-11 ms of every bot-second.
 #[derive(Clone, Default)]
-pub struct Covered {
+pub(crate) struct Covered {
     /// Sorted.
     regions: Vec<u32>,
     /// By region, whether it is covered.
@@ -529,31 +529,31 @@ impl std::fmt::Debug for Covered {
 }
 
 impl Covered {
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.regions.is_empty()
     }
 
-    pub fn region(&self, region: u32) -> bool {
+    pub(crate) fn region(&self, region: u32) -> bool {
         self.bits.get(region as usize).copied().unwrap_or(false)
     }
 
-    pub fn floor(&self, node: mapdata::NodeId) -> bool {
+    pub(crate) fn floor(&self, node: mapdata::NodeId) -> bool {
         self.region_of.as_ref().is_some_and(|of| self.region(of(node)))
     }
 
     /// Whether the ground at `p` is covered, on `grid`.
-    pub fn exposed_at(&self, grid: &mapdata::WalkGrid, p: Vec3) -> bool {
+    pub(crate) fn exposed_at(&self, grid: &mapdata::WalkGrid, p: Vec3) -> bool {
         grid.locate(p, 1.5).is_some_and(|n| self.floor(n))
     }
 
     /// The covered regions.
-    pub fn regions(&self) -> &[u32] {
+    pub(crate) fn regions(&self) -> &[u32] {
         &self.regions
     }
 
     /// The covered regions of `regions` out of `total`, the region of a floor
     /// given by `region_of`.
-    pub fn build(mut regions: Vec<u32>, total: usize, region_of: RegionOf) -> Self {
+    pub(crate) fn build(mut regions: Vec<u32>, total: usize, region_of: RegionOf) -> Self {
         regions.sort_unstable();
         regions.dedup();
         let mut bits = vec![false; total];
@@ -568,7 +568,7 @@ impl Covered {
 
 /// What happened to a spot, for its note (F4).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SpotNote {
+pub(super) enum SpotNote {
     /// A first kill from a new place.
     Made,
     /// Another kill added to it, its strength now.
@@ -589,12 +589,12 @@ pub enum SpotNote {
 
 /// A spot's event: when, which spot, its shooter and place then, what.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpotEvent {
-    pub time: u32,
-    pub id: u32,
-    pub shooter: Place,
-    pub at: Vec3,
-    pub note: SpotNote,
+pub(crate) struct SpotEvent {
+    pub(crate) time: u32,
+    pub(super) id: u32,
+    pub(super) shooter: Place,
+    pub(super) at: Vec3,
+    pub(super) note: SpotNote,
 }
 
 impl std::fmt::Display for SpotEvent {
@@ -619,10 +619,10 @@ impl std::fmt::Display for SpotEvent {
 
 /// A team's threat spots.
 #[derive(Clone, Debug, Default)]
-pub struct ThreatSpots {
+pub(crate) struct ThreatSpots {
     pub(super) spots: Vec<Spot>,
     /// Changes when the set of regions kept out may have.
-    pub version: u32,
+    pub(super) version: u32,
     /// The next spot's number.
     next_id: u32,
     /// The spots gone lately and why (a job's end reads it, K2).
@@ -638,7 +638,7 @@ pub struct ThreatSpots {
 }
 
 /// [A308] A team keeps its sensed killers' kills this long, ms: `smoke.threat_lane`'s window (5 min).
-pub const CAMP_KILLS_KEPT_MS: u32 = 300_000;
+pub(crate) const CAMP_KILLS_KEPT_MS: u32 = 300_000;
 
 /// [measure] What a team's sniper spots did (the bench's owner counts; nothing decides by them): spots made, lanes cast again
 /// because he moved, casts done and the regions they cover in all, and the commander ticks a sniper spot was held; the
@@ -646,15 +646,15 @@ pub const CAMP_KILLS_KEPT_MS: u32 = 300_000;
 /// [`SEEN_MS`], past it: the owner's area memory), and the fairness count: a spot's place moved by a sense older than
 /// [`SEEN_MS`] (0: only a fresh sense moves it, never his live place).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SniperLaneStats {
-    pub made: u32,
-    pub moved: u32,
-    pub casts: u32,
-    pub regions: u32,
-    pub held_ticks: u32,
-    pub made_by: [u32; 3],
-    pub held_by_age: [u32; 2],
-    pub unfair: u32,
+pub(crate) struct SniperLaneStats {
+    pub(crate) made: u32,
+    pub(crate) moved: u32,
+    pub(crate) casts: u32,
+    pub(crate) regions: u32,
+    pub(crate) held_ticks: u32,
+    pub(crate) made_by: [u32; 3],
+    pub(crate) held_by_age: [u32; 2],
+    pub(crate) unfair: u32,
 }
 
 impl ThreatSpots {
@@ -666,7 +666,7 @@ impl ThreatSpots {
 
     /// The places of `shooter`'s spots that are held at `now` (before his death takes their sense) and that killed at least
     /// `min_kills` of the team's bots: a holder, not a shooter who killed once in passing.
-    pub fn held_of(&self, shooter: Place, now: u32, min_kills: usize) -> Vec<Vec3> {
+    pub(crate) fn held_of(&self, shooter: Place, now: u32, min_kills: usize) -> Vec<Vec3> {
         self.spots
             .iter()
             .filter(|s| s.shooter == shooter && s.held(now) && s.kill_count() >= min_kills)
@@ -675,13 +675,13 @@ impl ThreatSpots {
     }
 
     /// The events since the last call, oldest first.
-    pub fn take_events(&mut self) -> Vec<SpotEvent> {
+    pub(crate) fn take_events(&mut self) -> Vec<SpotEvent> {
         std::mem::take(&mut self.events)
     }
 
     /// A bot of the team died to `shooter`, whom the team sensed at
     /// `shooter_at` at `sensed`, the victim at `victim_at`.
-    pub fn died(&mut self, victim_at: Vec3, shooter: Place, shooter_at: Vec3, sensed: u32, now: u32, rules: SpotRules) {
+    pub(crate) fn died(&mut self, victim_at: Vec3, shooter: Place, shooter_at: Vec3, sensed: u32, now: u32, rules: SpotRules) {
         let reach = REACH_FLOOR_M.max(shooter_at.distance_xz(victim_at) + REACH_PLUS_M);
         let kill = Kill { from: shooter_at, victim: victim_at, time: now };
         self.camp_kills.retain(|(_, k)| now.saturating_sub(k.time) <= CAMP_KILLS_KEPT_MS && k.time <= now);
@@ -774,7 +774,7 @@ impl ThreatSpots {
     /// last sensed one ([`area_m`] says how far he may be from it). Its lanes are cast again when he has moved
     /// [`SNIPER_MOVED_M`].
     #[allow(clippy::too_many_arguments, reason = "one sensing as the commander hands it over")]
-    pub fn sniper_sensed(&mut self, shooter: Place, at: Vec3, time: u32, how: Option<Sense>, reach_m: f32, now: u32, rules: SpotRules) {
+    pub(crate) fn sniper_sensed(&mut self, shooter: Place, at: Vec3, time: u32, how: Option<Sense>, reach_m: f32, now: u32, rules: SpotRules) {
         let fill = rules.sniper.fill();
         let remembered = matches!(rules.sniper, SniperLife::Remembered { .. });
         let Some(s) = self.spots.iter_mut().find(|s| s.is_sensed() && s.shooter == shooter) else {
@@ -840,12 +840,12 @@ impl ThreatSpots {
     }
 
     /// What the sniper spots did, summed.
-    pub fn sniper_stats(&self) -> SniperLaneStats {
+    pub(crate) fn sniper_stats(&self) -> SniperLaneStats {
         self.sniper_lanes
     }
 
     /// The shooter died: his spots keep half; a sniper's own is let go.
-    pub fn shooter_died(&mut self, shooter: Place, now: u32) {
+    pub(crate) fn shooter_died(&mut self, shooter: Place, now: u32) {
         let before = self.spots.len();
         self.spots.retain(|s| !(s.is_sensed() && s.shooter == shooter));
         if self.spots.len() != before {
@@ -867,7 +867,7 @@ impl ThreatSpots {
 
     /// The team sensed `shooter` at `at` at `time`. A sensed sniper's spot is [`Self::sniper_sensed`]'s, which moves it
     /// with the sense.
-    pub fn shooter_sensed(&mut self, shooter: Place, at: Vec3, time: u32, rules: SpotRules) {
+    pub(crate) fn shooter_sensed(&mut self, shooter: Place, at: Vec3, time: u32, rules: SpotRules) {
         let mut moved = Vec::new();
         let mut vacated = false;
         for s in self.spots.iter_mut().filter(|s| s.shooter == shooter) {
@@ -922,7 +922,7 @@ impl ThreatSpots {
     }
 
     /// Records that a teammate threw a frag toward held spot `line_id` detonating at `blast_at` (O(1) over active spots).
-    pub fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
+    pub(crate) fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
         let from = blast_at.saturating_add(FLUSH_SAFETY_MS);
         let until = blast_at.saturating_add(FLUSH_POST_BLAST_MS);
         if let Some(s) = self.spots.iter_mut().find(|s| s.id == line_id) {
@@ -944,7 +944,7 @@ impl ThreatSpots {
     /// by a teammate, or faded out), its shooter died (his death took his
     /// sense and half its strength), the window of his last sense over
     /// ([`SEEN_MS`]), or its strength under [`HELD_STRENGTH`] with no sense.
-    pub fn unheld_why(&self, id: u32, now: u32) -> JobEnd {
+    pub(crate) fn unheld_why(&self, id: u32, now: u32) -> JobEnd {
         let Some(s) = self.spots.iter().find(|s| s.id == id) else {
             return self.gone.iter().rev().find(|(g, _)| *g == id).map_or(JobEnd::Faded, |&(_, why)| why);
         };
@@ -956,12 +956,12 @@ impl ThreatSpots {
     }
 
     /// The spots held at `now`.
-    pub fn held(&self, now: u32) -> impl Iterator<Item = &Spot> {
+    pub(crate) fn held(&self, now: u32) -> impl Iterator<Item = &Spot> {
         self.spots.iter().filter(move |s| s.held(now))
     }
 
     /// Any spot at all.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.spots.is_empty()
     }
 
@@ -970,7 +970,7 @@ impl ThreatSpots {
     /// [`CLEAR_LINE_M`] for [`CLEAR_MS`] with no enemy (`enemies`, sensed
     /// points) on it is cleared; a held spot's regions are cast at,
     /// [`RAYS_PER_TICK`] a tick.
-    pub fn tick(&mut self, now: u32, watchers: &[Watcher], enemies: &[Vec3], eyes: &dyn Eyes, rules: SpotRules) {
+    pub(crate) fn tick(&mut self, now: u32, watchers: &[Watcher], enemies: &[Vec3], eyes: &dyn Eyes, rules: SpotRules) {
         let before = self.spots.len();
         let on_m = rules.on_m();
         let mut notes = Vec::new();
@@ -1090,12 +1090,12 @@ impl ThreatSpots {
     /// The regions the held spots see, those cast at so far only when all
     /// of a spot are (a half-cast line keeps nothing out, unless the cast
     /// before is kept meanwhile).
-    pub fn covered_regions(&self, now: u32) -> Vec<u32> {
+    pub(crate) fn covered_regions(&self, now: u32) -> Vec<u32> {
         self.covered_regions_kept(now, KeptOut::All)
     }
 
     /// [`Self::covered_regions`] of the spots `kept` keeps out of the routes.
-    pub fn covered_regions_kept(&self, now: u32, kept: KeptOut) -> Vec<u32> {
+    pub(crate) fn covered_regions_kept(&self, now: u32, kept: KeptOut) -> Vec<u32> {
         self.kept(now, kept)
             .filter_map(Spot::covered)
             .flatten()
@@ -1110,7 +1110,7 @@ impl ThreatSpots {
 
     /// [`Self::covered_regions_kept`], less the regions `hidden` says smoke hides from the spot's shooter (given his feet and
     /// the region), and the regions so opened (covered by no held spot's clear line). `smoke.spot_rules`.
-    pub fn covered_regions_smoked(&self, now: u32, kept: KeptOut, hidden: impl Fn(Vec3, u32) -> bool) -> (Vec<u32>, Vec<u32>) {
+    pub(crate) fn covered_regions_smoked(&self, now: u32, kept: KeptOut, hidden: impl Fn(Vec3, u32) -> bool) -> (Vec<u32>, Vec<u32>) {
         let (mut covered, mut opened) = (Vec::new(), Vec::new());
         for spot in self.kept(now, kept) {
             for &r in spot.covered().into_iter().flatten() {
@@ -1130,7 +1130,7 @@ impl ThreatSpots {
     }
 
     /// The held spots as the plays read them ([`Picture`]).
-    pub fn held_lines(&self, now: u32, rules: SpotRules) -> Vec<HeldLine> {
+    pub(crate) fn held_lines(&self, now: u32, rules: SpotRules) -> Vec<HeldLine> {
         self.held(now)
             .filter(|s| !s.is_sensed())
             .map(|s| HeldLine {
@@ -1151,7 +1151,7 @@ impl ThreatSpots {
 
     /// [threat.sniper_memory] The regions the held sensed snipers' spots see (their casts, as [`Self::covered_regions`]),
     /// sorted: the ground an objective's way is weighed by.
-    pub fn sniper_regions(&self, now: u32) -> Vec<u32> {
+    pub(crate) fn sniper_regions(&self, now: u32) -> Vec<u32> {
         let mut regions: Vec<u32> = self
             .held(now)
             .filter(|s| s.is_sensed())
@@ -1166,7 +1166,7 @@ impl ThreatSpots {
 
     /// [threat.answer_sniper, A210] The held sensed snipers' spots as lanes ([`HeldLane`]): where the team last sensed each
     /// sniper, when, and how far from there he may be by now. Held as long as `threat.sniper_memory` keeps them.
-    pub fn sniper_spots(&self, now: u32) -> Vec<HeldLane> {
+    fn sniper_spots(&self, now: u32) -> Vec<HeldLane> {
         self.held(now)
             .filter(|s| s.is_sensed())
             .map(|s| HeldLane {
@@ -1184,14 +1184,14 @@ impl ThreatSpots {
 
 /// A teammate who may see a spot empty ([`seen_empty_now`]): his eye and what he sees by.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Watcher {
-    pub eye: Vec3,
-    pub view: View,
+pub(crate) struct Watcher {
+    pub(crate) eye: Vec3,
+    pub(crate) view: View,
 }
 
 /// What a [`Watcher`] sees by.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum View {
+pub(crate) enum View {
     /// Every way round (`threat.clear_by_look` off: a line to the spot is a look, as it was).
     Around,
     /// [threat.clear_by_look] What lies within his view, `view_deg` wide about `yaw` (the bots' own sight cone,
@@ -1201,12 +1201,12 @@ pub enum View {
 
 impl Watcher {
     /// A watcher who sees every way (the tests', and the switch off).
-    pub fn around(eye: Vec3) -> Self {
+    pub(super) fn around(eye: Vec3) -> Self {
         Self { eye, view: View::Around }
     }
 
     /// Whether `at` lies where he looks.
-    pub fn faces(&self, at: Vec3) -> bool {
+    fn faces(&self, at: Vec3) -> bool {
         match self.view {
             View::Around => true,
             View::Facing { yaw, view_deg } => super::super::sense::in_view(self.eye, yaw, at, view_deg),
@@ -1218,7 +1218,7 @@ impl Watcher {
 /// nearest [`WATCHERS_ASKED`] teammates within [`CLEAR_LINE_M`] who face it (`watchers`, [`Watcher::faces`]) has a line to a
 /// standing eye there. The held spots' clearing rule ([`ThreatSpots::tick`], seen empty for [`CLEAR_MS`]) and a held
 /// battery's (`know::keep_hold`).
-pub fn seen_empty_now(at: Vec3, on_m: f32, watchers: &[Watcher], enemies: &[Vec3], eyes: &dyn Eyes) -> bool {
+pub(crate) fn seen_empty_now(at: Vec3, on_m: f32, watchers: &[Watcher], enemies: &[Vec3], eyes: &dyn Eyes) -> bool {
     let eye = at + Vec3::new(0.0, eye_height(false, 0.0, 0.0), 0.0);
     !enemies.iter().any(|e| e.distance_xz(at) <= on_m) && {
         // The nearest few teammates within reach who look that way: a sight ray each.
@@ -1235,22 +1235,22 @@ pub fn seen_empty_now(at: Vec3, on_m: f32, watchers: &[Watcher], enemies: &[Vec3
 /// shooter killed from (a sensed sniper's: where he was last sensed), how far his line reaches, when the team last
 /// sensed him there, and how far from `at` he may be by now ([`area_m`] of that age). Being in `bot.lanes` is being held.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HeldLane {
-    pub at: Vec3,
-    pub shooter: Place,
-    pub reach_m: f32,
-    pub sensed: Option<u32>,
-    pub area_m: f32,
+pub(crate) struct HeldLane {
+    pub(crate) at: Vec3,
+    pub(crate) shooter: Place,
+    pub(crate) reach_m: f32,
+    pub(crate) sensed: Option<u32>,
+    pub(crate) area_m: f32,
     /// [A317] The team's deaths it counts, and the latest kept ones, newest first (a sensed sniper's spot: none).
-    pub kills: usize,
-    pub latest_kills: [Option<LaneKill>; 3],
+    pub(crate) kills: usize,
+    pub(crate) latest_kills: [Option<LaneKill>; 3],
 }
 
 /// [A317] A death a held lane counts: when, and [A308] where its shooter was sensed (`Kill::from`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LaneKill {
-    pub time: u32,
-    pub from: Vec3,
+pub(crate) struct LaneKill {
+    pub(crate) time: u32,
+    pub(crate) from: Vec3,
 }
 
 impl ThreatSpots {
@@ -1258,7 +1258,7 @@ impl ThreatSpots {
     /// and the kills of his within `within_ms` made from within `one_place_m` of it (newest first), when they are at least
     /// `min_kills`. Across his deaths: the spots forget him at each (cleared), a player does not ("2 of us died from that
     /// window"; the owner, 2026-11-07: "Yes fair why not"). Its sense is the latest such kill's (the kill feed with him sensed).
-    pub fn camp_places(&self, now: u32, one_place_m: f32, min_kills: usize, within_ms: u32) -> Vec<HeldLane> {
+    pub(super) fn camp_places(&self, now: u32, one_place_m: f32, min_kills: usize, within_ms: u32) -> Vec<HeldLane> {
         let mut shooters: Vec<Place> = self.camp_kills.iter().map(|(p, _)| *p).collect();
         shooters.sort_unstable();
         shooters.dedup();
@@ -1296,12 +1296,12 @@ impl ThreatSpots {
     }
 
     /// The spots held at `now`, as lanes.
-    pub fn lanes(&self, now: u32) -> Vec<HeldLane> {
+    pub(super) fn lanes(&self, now: u32) -> Vec<HeldLane> {
         self.lanes_kept(now, KeptOut::All)
     }
 
     /// [`Self::lanes`] of the spots `kept` keeps (`SniperMemory::smoke`).
-    pub fn lanes_kept(&self, now: u32, kept: KeptOut) -> Vec<HeldLane> {
+    pub(crate) fn lanes_kept(&self, now: u32, kept: KeptOut) -> Vec<HeldLane> {
         self.kept(now, kept)
             .map(|s| HeldLane {
                 at: s.at,

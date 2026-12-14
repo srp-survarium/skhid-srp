@@ -50,7 +50,7 @@ use super::objective::ScoreKind;
 /// Tactical roles a route serves (optional per-route tags in format 2 tables).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum RouteRole {
+pub(super) enum RouteRole {
     Flank,
     Attack,
     Camp,
@@ -134,7 +134,7 @@ struct Row {
 
 /// Every map's human routes, as read.
 #[derive(Debug, Default)]
-pub struct RouteTable {
+pub(crate) struct RouteTable {
     rows: Vec<Row>,
     perches: Vec<PerchRow>,
     perch_maps: Vec<PerchMapRow>,
@@ -143,50 +143,50 @@ pub struct RouteTable {
 /// A place humans stand up high for a while, from the live matches of 12 or
 /// more (`bot-routes.json` `perches`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Perch {
+pub(super) struct Perch {
     /// On the floor, feet.
-    pub at: Vec3,
+    pub(super) at: Vec3,
     /// Visits per 1000 alive player-minutes.
-    pub rate: f32,
+    pub(super) rate: f32,
     /// The median dwell, seconds.
-    pub dwell_s: f32,
+    pub(super) dwell_s: f32,
     /// The visits behind the rate.
-    pub visits: f32,
+    pub(super) visits: f32,
 }
 
 /// What the humans' perches add up to on a map.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PerchShare {
+pub(super) struct PerchShare {
     /// The map's feet-height p75.
-    pub p75: f32,
+    pub(super) p75: f32,
     /// Their share of alive time on a perch visit for the mode asked.
-    pub share: f32,
+    pub(super) share: f32,
 }
 
 /// One human route of a map side, its points on the walk grid.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct HumanRoute {
+pub(crate) struct HumanRoute {
     /// The map side it leaves from.
-    pub team: i32,
+    pub(super) team: i32,
     /// Lives in its group (how much its reward is worth).
-    pub lives: u32,
+    pub(super) lives: u32,
     /// What a life on it gave: `fight` + 2 × `battery`.
-    pub reward: f32,
+    pub(super) reward: f32,
     /// Kills and assists a life on it gave.
-    pub fight: f32,
+    pub(super) fight: f32,
     /// Batteries found and put in a life on it gave (0 in Team
     /// Deathmatch, and in a format 1 table).
-    pub battery: f32,
+    pub(super) battery: f32,
     /// The share of its lives that ended in a death on the way.
-    pub died: f32,
+    pub(super) died: f32,
     /// From its base outward. A point with no floor near is left out.
     /// Before [`Self::on_floors`] a point's y is the players' feet height
     /// there, NaN where the table gives none.
-    pub points: Vec<Vec3>,
+    pub(crate) points: Vec<Vec3>,
     /// Optional tactical roles served by this route (empty in untagged tables).
-    pub roles: Vec<RouteRole>,
+    pub(super) roles: Vec<RouteRole>,
     /// Optional label for logs and diagnostics.
-    pub name: Option<String>,
+    pub(super) name: Option<String>,
 }
 
 /// A point with a height goes on the floor nearest it only when that floor
@@ -195,12 +195,12 @@ pub struct HumanRoute {
 const HEIGHT_OFF_M: f32 = 3.0;
 
 impl RouteTable {
-    pub fn load(path: &Path) -> Result<Self, String> {
+    pub(crate) fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    pub fn parse(text: &str) -> Result<Self, String> {
+    fn parse(text: &str) -> Result<Self, String> {
         let file: File = serde_json::from_str(text).map_err(|e| e.to_string())?;
         if !(1..=2).contains(&file.format) {
             return Err(format!("format {} (1 and 2 are known)", file.format));
@@ -226,16 +226,16 @@ impl RouteTable {
         })
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }
 
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
 
     /// The perches of a map (`level` 1-8), the most visited first.
-    pub fn perches_for(&self, level: u8) -> Vec<Perch> {
+    pub(super) fn perches_for(&self, level: u8) -> Vec<Perch> {
         let name = format!("level_{level:02}");
         let mut out: Vec<Perch> = self
             .perches
@@ -254,7 +254,7 @@ impl RouteTable {
 
     /// The humans' perch share of a map (`level` 1-8) for a mode, by how it scores (items: the battery modes' group;
     /// tickets: deathmatch's), the all-modes share when the table has none for the group.
-    pub fn perch_share(&self, level: u8, score: ScoreKind) -> Option<PerchShare> {
+    pub(super) fn perch_share(&self, level: u8, score: ScoreKind) -> Option<PerchShare> {
         let name = format!("level_{level:02}");
         let row = self.perch_maps.iter().find(|r| r.level == name)?;
         let by_mode = match score {
@@ -270,7 +270,7 @@ impl RouteTable {
     /// The routes of a map (`level` 1-8) in a mode, each point's y the
     /// players' feet height (NaN: none given) until
     /// [`HumanRoute::on_floors`].
-    pub fn for_map(&self, level: u8, mode: RuleMode) -> Vec<HumanRoute> {
+    pub(crate) fn for_map(&self, level: u8, mode: RuleMode) -> Vec<HumanRoute> {
         let name = format!("level_{level:02}");
         self.rows
             .iter()
@@ -311,12 +311,12 @@ impl Row {
 
 impl HumanRoute {
     /// Whether this route is tagged with `role`.
-    pub fn has_role(&self, role: RouteRole) -> bool {
+    pub(super) fn has_role(&self, role: RouteRole) -> bool {
         self.roles.contains(&role)
     }
 
     /// Whether this route is tagged with any role in `roles`.
-    pub fn has_any_role(&self, roles: &[RouteRole]) -> bool {
+    pub(super) fn has_any_role(&self, roles: &[RouteRole]) -> bool {
         roles.iter().any(|r| self.roles.contains(r))
     }
 
@@ -334,7 +334,7 @@ impl HumanRoute {
     ///   walkway at (-7.8, -21.3)).
     ///
     /// A point with no floor near (off the walkable map) is dropped.
-    pub fn on_floors(mut self, grid: &WalkGrid) -> Self {
+    pub(super) fn on_floors(mut self, grid: &WalkGrid) -> Self {
         self.points = self
             .points
             .iter()
@@ -347,7 +347,7 @@ impl HumanRoute {
     /// level its height names (the nearest in height and those within 0.5 m of it), or without a usable height the
     /// lowest ones. Several, since a thin wall puts floors of two sides of it within a metre of the point
     /// (`Tactics::set_routes_with` takes the side the route walks).
-    pub fn floors_for(grid: &WalkGrid, p: Vec3) -> Vec<Vec3> {
+    fn floors_for(grid: &WalkGrid, p: Vec3) -> Vec<Vec3> {
         let near = |p: Vec3, r: f32| -> Vec<Vec3> {
             grid.floors_in([p.x - r, p.z - r, p.x + r, p.z + r])
                 .filter(|&node| grid.can_stand(node) && !grid.in_shut_pocket(node))

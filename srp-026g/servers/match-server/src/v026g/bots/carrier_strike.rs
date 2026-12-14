@@ -21,13 +21,13 @@ use super::view::Place;
 use mapdata::Vec3;
 
 /// Press to impact, seconds (`battery_hit::TIMES.swing`: 6 frames of 30 a second).
-pub const SWING_S: f32 = 6.0 / 30.0;
+const SWING_S: f32 = 6.0 / 30.0;
 /// The keep-off's goal is this far past the reach, metres: out of it with a step to spare.
-pub const STEP_OUT_M: f32 = 0.5;
+const STEP_OUT_M: f32 = 0.5;
 
 /// The largest melee distance of the game data's guns, metres (`item_params::ItemParams::melee_distance`): a carrier's
 /// strike reaches as far as his primary gun's.
-pub fn melee_distance_m() -> f32 {
+pub(super) fn melee_distance_m() -> f32 {
     static LARGEST: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *LARGEST.get_or_init(|| {
         survarium::v026g::item_params::all()
@@ -40,14 +40,14 @@ pub fn melee_distance_m() -> f32 {
 
 /// How near a body's centre may be to a carrier's feet (across, metres) before his next strike can reach it: the melee
 /// distance, the body's radius and the carrier's walk in the swing.
-pub fn reach_m(melee_m: f32, body_radius_m: f32) -> f32 {
+pub(super) fn reach_m(melee_m: f32, body_radius_m: f32) -> f32 {
     melee_m + body_radius_m + super::switch_take::RUN_MPS * super::switch_take::CARRIER_SHARE * SWING_S
 }
 
 /// The nearest carrier within `reach` of `me` among `carriers` (each where the bot sees him), and where to step to be
 /// out of it: on the line from him through `me`, [`STEP_OUT_M`] past the reach. A carrier on its very spot gives no
 /// line: none.
-pub fn keep_off(me: Vec3, carriers: impl IntoIterator<Item = (Place, Vec3)>, reach: f32) -> Option<(Place, Vec3)> {
+pub(super) fn keep_off(me: Vec3, carriers: impl IntoIterator<Item = (Place, Vec3)>, reach: f32) -> Option<(Place, Vec3)> {
     let (who, at, d) = carriers
         .into_iter()
         .map(|(who, at)| (who, at, me.distance_xz(at)))
@@ -64,20 +64,20 @@ pub fn keep_off(me: Vec3, carriers: impl IntoIterator<Item = (Place, Vec3)>, rea
 /// [measure] The keep-off over a match, a bot's: ticks it took the legs, the times it began, and those it could not (its
 /// way out not a fine goal).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct KeepCounts {
-    pub ticks: u32,
-    pub began: u32,
-    pub no_way: u32,
+pub(super) struct KeepCounts {
+    pub(super) ticks: u32,
+    pub(super) began: u32,
+    pub(super) no_way: u32,
 }
 
 impl KeepCounts {
-    pub fn add(&mut self, other: &Self) {
+    pub(super) fn add(&mut self, other: &Self) {
         self.ticks += other.ticks;
         self.began += other.began;
         self.no_way += other.no_way;
     }
 
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         format!(
             "carrier strike keep-off this match: bot ticks {} (seconds {:.1}), times begun {}, no way out {}",
             self.ticks,

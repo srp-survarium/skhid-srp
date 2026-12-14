@@ -12,7 +12,7 @@ pub(super) fn slide_edge(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, of
 /// on, or along one axis only (a body slides along a wall), or not at all.
 /// Returns the floor, the feet, and whether the move was stopped before
 /// it got anywhere.
-pub fn slide(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Vec3, bool) {
+pub(crate) fn slide(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Vec3, bool) {
     slide_up_to(grid, node, from, to, f32::INFINITY, Bridges::Leap)
 }
 
@@ -22,7 +22,7 @@ pub fn slide(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Ve
 /// 0.75 m, which the client does not climb (owner-test analysis,
 /// Mamayev Kurgan). The bots' reckoning keeps [`slide`].
 #[cfg(test)]
-pub fn slide_capped(
+pub(crate) fn slide_capped(
     grid: &WalkGrid,
     node: NodeId,
     from: Vec3,
@@ -39,20 +39,20 @@ pub fn slide_capped(
 /// support the live players show at lip floors: of 62,000 on-ground samples of Vector Laboratory, those whose nearest floor is a
 /// lip floor stand 0.18-0.32 m past its centre in 20 % of the cases (2.5-2.7 % at floors with no lip near), and the samples
 /// beyond 0.4 m are the drops themselves.
-pub const SUPPORT_M: f32 = 0.435;
+pub(crate) const SUPPORT_M: f32 = 0.435;
 
 /// [`slide_capped`] for the stand-in's body at a ledge: a step off a ledge ([`dropped_to`]) is not the fall until the feet are
 /// [`SUPPORT_M`] past the centre of the floor they are held by (that floor or one it walks to). The bots' reckoning and the lip
 /// guard hold the body so too ([`slide_supported_by`]): the lattice's picture of a body falls at the cell boundary, the
 /// client's body later. `max_rise` is the step up a walk link (infinite for the reckoning, which climbs the grid's forced stairs); what
 /// counts as a fall is a floor lower than the grid body's step.
-pub fn slide_supported(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, max_rise: f32, support_m: f32) -> (NodeId, Vec3, bool) {
+pub(crate) fn slide_supported(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, max_rise: f32, support_m: f32) -> (NodeId, Vec3, bool) {
     slide_supported_by(grid, node, from, to, max_rise, support_m, WalkOffs::Landings, Bridges::Leap)
 }
 
 /// [POCKETS (b)] Which landings a step off a ledge comes down on ([`slide_supported_by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WalkOffs {
+pub(super) enum WalkOffs {
     /// Every walk-off drop of the floor, an off-mesh walk-off's landing included, at any speed.
     Landings,
     /// The body is slower than an off-mesh walk-off is flown for: over such a walk-off it comes down on the highest floor under
@@ -63,7 +63,7 @@ pub enum WalkOffs {
 impl WalkOffs {
     /// The rule for the reckoned body at `speed` (m/s): slower than the slowest of the speeds
     /// an off-mesh walk-off is kept for (`gap::WALK_OFF_SPEEDS`, the walk's 3.0 m/s) does not come down on its landing.
-    pub fn of(speed: f32) -> Self {
+    pub(super) fn of(speed: f32) -> Self {
         if speed < mapdata::grid::gap::WALK_OFF_SPEEDS[0] { Self::Under } else { Self::Landings }
     }
 }
@@ -87,7 +87,7 @@ fn is_walk_off(grid: &WalkGrid, node: NodeId, next: NodeId) -> bool {
 /// [A313] How a slide takes a walk-off bridge (an off-mesh `GapJump` walked off with no key, two cells on over a cell no floor
 /// covers: `mapdata::grid::controlled`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Bridges {
+pub(crate) enum Bridges {
     /// As any off-mesh link: not walked (the body stops in the cell between).
     Leap,
     /// Walked as a Walk link within the step: a step that lands in the cell between goes on to the far floor, at its cell's near
@@ -96,7 +96,7 @@ pub enum Bridges {
 }
 
 /// [`slide_supported`] with a bridge rule ([`Bridges`]).
-pub fn slide_supported_with(
+pub(crate) fn slide_supported_with(
     grid: &WalkGrid,
     node: NodeId,
     from: Vec3,
@@ -110,7 +110,7 @@ pub fn slide_supported_with(
 
 /// [`slide_supported`] with the landings a step off a ledge may come down on ([`WalkOffs`]) and a bridge rule ([`Bridges`]).
 #[allow(clippy::too_many_arguments, reason = "the slide's own rules, which its wrappers fix and nothing else takes")]
-pub fn slide_supported_by(
+pub(super) fn slide_supported_by(
     grid: &WalkGrid,
     mut node: NodeId,
     from: Vec3,

@@ -54,7 +54,7 @@ pub struct Made {
 
 impl Made {
     /// Whether nothing of it was built: every part read from its file or shared with another project of the geometry.
-    pub fn none_built(self) -> bool {
+    pub(super) fn none_built(self) -> bool {
         [self.grid, self.sight, self.tactics].iter().all(|&source| source != Source::Built)
     }
 }
@@ -177,7 +177,7 @@ pub(super) fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u
 
 /// [A389] The players' positions file (`positions.tsv` of the routes corpus: `project x y z visits ...`), when set: every
 /// spot of the map the build lost is logged with its rule ([`log_removed_floors`]). A log's only: no decision reads it.
-pub const PLAYER_SPOTS_ENV: &str = "SRP_BOT_PLAYER_SPOTS";
+pub(super) const PLAYER_SPOTS_ENV: &str = "SRP_BOT_PLAYER_SPOTS";
 
 /// [A389] One line per map built: the floors each grid rule took and the gap links it made, and with [`PLAYER_SPOTS_ENV`] set
 /// each player's spot the build lost (a floor `held_floors` took covers it, within 0.35 m across and 0.3 m in height, and no

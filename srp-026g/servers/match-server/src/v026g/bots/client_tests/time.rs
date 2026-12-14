@@ -6,26 +6,26 @@ use std::ops::{Add, Sub};
 
 /// A moment on the match clock, ms from its start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct At(pub u32);
+pub(super) struct At(pub(super) u32);
 
 /// A length of time, ms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Span(pub u32);
+pub(super) struct Span(pub(super) u32);
 
 impl Span {
-    pub const fn ms(ms: u32) -> Self {
+    pub(super) const fn ms(ms: u32) -> Self {
         Self(ms)
     }
 
-    pub const fn s(seconds: u32) -> Self {
+    pub(super) const fn s(seconds: u32) -> Self {
         Self(seconds * 1_000)
     }
 
-    pub fn as_ms(self) -> u32 {
+    pub(super) fn as_ms(self) -> u32 {
         self.0
     }
 
-    pub fn as_s(self) -> f64 {
+    pub(super) fn as_s(self) -> f64 {
         f64::from(self.0) / 1_000.0
     }
 }

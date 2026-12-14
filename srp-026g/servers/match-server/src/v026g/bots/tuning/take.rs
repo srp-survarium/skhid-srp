@@ -16,10 +16,10 @@ use super::{Deserialize, Metres, Positive, Serialize};
 /// alive time; #1162 had merged it OFF on a bench with no such loop).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct TeamMemory {
-    pub keep_s: Positive,
-    pub aside_after: u8,
-    pub aside_s: Positive,
+pub(crate) struct TeamMemory {
+    pub(crate) keep_s: Positive,
+    pub(crate) aside_after: u8,
+    pub(crate) aside_s: Positive,
 }
 
 impl Default for TeamMemory {
@@ -38,9 +38,9 @@ impl Default for TeamMemory {
 /// floor: the game puts a battery that fell back near there (battery 1 of the same match, 6 s later, 2.4 m off).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct DropImpossible {
-    pub below_m: Metres,
-    pub box_m: Metres,
+pub(crate) struct DropImpossible {
+    pub(crate) below_m: Metres,
+    pub(crate) box_m: Metres,
 }
 
 impl Default for DropImpossible {
@@ -58,8 +58,8 @@ impl Default for DropImpossible {
 /// (its crossing, the zone's dose against the bot's health and armour).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ZoneLook {
-    pub within_m: Metres,
+pub(crate) struct ZoneLook {
+    pub(crate) within_m: Metres,
 }
 
 impl Default for ZoneLook {
@@ -81,9 +81,9 @@ impl Default for ZoneLook {
 ///   kills: the 6a bench's cost, search time spent on batteries no bot then took).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ZoneTake {
-    pub in_mps: f32,
-    pub spend: ZoneSpend,
+pub(crate) struct ZoneTake {
+    pub(crate) in_mps: f32,
+    pub(crate) spend: ZoneSpend,
 }
 
 impl Default for ZoneTake {
@@ -96,14 +96,14 @@ impl Default for ZoneTake {
 /// [zone price] How much of each pool a walk through zones may cost (`share`), and what it must leave (`left`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Spend {
-    pub share: f32,
-    pub left: f32,
+pub(crate) struct Spend {
+    pub(crate) share: f32,
+    pub(crate) left: f32,
 }
 
 /// [zone price] What a zone walk is for ([`ZoneSpend::spend`]): a take of a battery from the floor, or a carrier's way in.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ZoneErrand {
+pub(crate) enum ZoneErrand {
     /// A take, with this many batteries outside the bases (not in a container).
     Take { outside: usize },
     /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` points ahead (behind: negative).
@@ -118,31 +118,31 @@ pub enum ZoneErrand {
 /// ahead (0.32 against 0.35 of the pool, p 0.78).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ZoneSpend {
+pub(crate) struct ZoneSpend {
     /// A take in the opening, `after_opening_outside` + 1 or more batteries outside: 50 paid takes, p75 0.41, left p25 0.53.
-    pub opening: Spend,
+    opening: Spend,
     /// A take with `after_opening_outside` or fewer outside: 31 paid takes, p75 0.59, left p25 0.39.
-    pub after_opening: Spend,
+    after_opening: Spend,
     /// A take with `last_outside` or fewer outside: 10 paid takes, p75 0.75, left p25 0.25.
-    pub last_batteries: Spend,
+    last_batteries: Spend,
     /// A carrier on the way in: 344 paid carries (all but the deciding ones), p75 0.51, left p25 0.46.
-    pub carrier: Spend,
+    carrier: Spend,
     /// Any carrier in the last `late_s`: 28 paid carries, p75 0.55, left p25 0.33.
-    pub late_carrier: Spend,
+    late_carrier: Spend,
     /// The deciding carry, in the last `late_s` with the score within `close_points`: 5 paid carries (p 0.002 against
     /// the earlier ones), p75 0.76, left p25 0.24.
-    pub deciding_carry: Spend,
+    deciding_carry: Spend,
     /// A walk inside gives up once its way out would leave under this: the humans' 10th percentile of what is left (all
     /// paid takes 0.16, later takes 0.15).
-    pub give_up_left: f32,
+    pub(crate) give_up_left: f32,
     /// The opening ends with this many batteries outside (the human data's step: 7 or more against 6 or fewer).
-    pub after_opening_outside: u8,
+    after_opening_outside: u8,
     /// The last batteries: this many or fewer outside.
-    pub last_outside: u8,
+    last_outside: u8,
     /// The end of the match, seconds left: the last 3 minutes.
-    pub late_s: f32,
+    late_s: f32,
     /// The score within this many points.
-    pub close_points: f32,
+    close_points: f32,
 }
 
 impl Default for ZoneSpend {
@@ -165,7 +165,7 @@ impl Default for ZoneSpend {
 
 impl ZoneSpend {
     /// The spend of `errand`: the most generous of the rows that apply.
-    pub fn spend(&self, errand: ZoneErrand) -> Spend {
+    pub(crate) fn spend(&self, errand: ZoneErrand) -> Spend {
         let rows: [(bool, Spend); 3] = match errand {
             ZoneErrand::Take { outside } => [
                 (outside > usize::from(self.after_opening_outside), self.opening),
@@ -197,11 +197,11 @@ impl ZoneSpend {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct TakeTuning {
-    pub team_memory: TeamMemory,
-    pub drop_impossible: DropImpossible,
-    pub zone_look: ZoneLook,
-    pub zone_take: ZoneTake,
+pub(crate) struct TakeTuning {
+    pub(crate) team_memory: TeamMemory,
+    pub(crate) drop_impossible: DropImpossible,
+    pub(crate) zone_look: ZoneLook,
+    pub(crate) zone_take: ZoneTake,
 }
 
 impl TakeTuning {

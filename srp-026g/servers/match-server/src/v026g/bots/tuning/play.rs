@@ -3,19 +3,19 @@ use super::{BTreeMap, Check, Consideration, Deserialize, PlayKind, Rank, Seriali
 /// One play's tuning: its rank band, its considerations, and its numbers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PlayTuning {
-    pub rank: Rank,
-    pub considerations: Vec<Consideration>,
+pub(crate) struct PlayTuning {
+    pub(crate) rank: Rank,
+    pub(crate) considerations: Vec<Consideration>,
     /// The play's own numbers by name ([`plays::Num::name`]; `plays::<play>::NUMBERS`
     /// lists them with their defaults, another name is refused).
     #[serde(default)]
-    pub numbers: BTreeMap<String, f32>,
+    pub(crate) numbers: BTreeMap<String, f32>,
 }
 
 /// By play; a play missing here runs on its defaults (`plays::default_tuning`). In a file, an object of plays.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct PlaysTuning(pub BTreeMap<PlayKind, PlayTuning>);
+pub(crate) struct PlaysTuning(pub(super) BTreeMap<PlayKind, PlayTuning>);
 
 impl Default for PlaysTuning {
     fn default() -> Self {
@@ -25,7 +25,7 @@ impl Default for PlaysTuning {
 
 impl PlaysTuning {
     /// A play's number: the one given here, else the play's default.
-    pub fn number(&self, number: plays::Num) -> f32 {
+    pub(super) fn number(&self, number: plays::Num) -> f32 {
         self.0
             .get(&number.kind())
             .and_then(|play| play.numbers.get(number.name()).copied())

@@ -22,7 +22,7 @@ const PAIRED_FINISH_HELD_NEAR_M: f32 = 8.0;
 
 /// Why the reflex takes the legs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LegsWhy {
+pub(crate) enum LegsWhy {
     /// Play 5: at a reloading enemy.
     Punish,
     /// Play 7: out of his sight.
@@ -59,13 +59,13 @@ pub(super) const JUMP_PRESS_MS: u32 = 500;
 /// The legs as the reflex wants them this tick, instead of the play's go,
 /// pace and stance.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Legs {
-    pub at: Vec3,
-    pub within_m: f32,
+pub(crate) struct Legs {
+    pub(crate) at: Vec3,
+    pub(crate) within_m: f32,
     /// Sprint where the way allows (firing still stops the sprint).
-    pub run: bool,
-    pub crouch: bool,
-    pub why: LegsWhy,
+    pub(crate) run: bool,
+    pub(crate) crouch: bool,
+    pub(crate) why: LegsWhy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,14 +85,14 @@ pub(super) fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
 
 impl Reflex {
     /// [measure] Whether the legs are in the push after a grenade at `now`.
-    pub fn after_grenade(&self, now: u32) -> bool {
+    pub(crate) fn after_grenade(&self, now: u32) -> bool {
         self.maneuver.push
             .is_some_and(|p| p.why == LegsWhy::AfterGrenade && p.from <= now && now < p.until)
     }
 
     /// The hurt enemy it pushes on now and until when: the team's cap counts this bot while it does
     /// (`Wounds::push_claim`), and not after (`Wounds::push_release`).
-    pub fn pushing(&self) -> Option<(Place, u32)> {
+    pub(crate) fn pushing(&self) -> Option<(Place, u32)> {
         match self.maneuver.push {
             Some(Push { why: LegsWhy::Finish(victim), until, .. }) => Some((victim, until)),
             _ => None,

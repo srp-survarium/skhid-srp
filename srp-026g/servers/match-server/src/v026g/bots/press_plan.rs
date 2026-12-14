@@ -32,7 +32,7 @@ impl CastGait {
 
 /// [press forecast] What a candidate's flight says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Verdict {
+enum Verdict {
     /// Up on the landing and staying ([`PressOutcome::Lands`]).
     Lands,
     /// Short, over, still in the air, or no flight at all.
@@ -40,7 +40,7 @@ pub(super) enum Verdict {
 }
 
 impl Verdict {
-    pub(super) fn of(outcome: PressOutcome) -> Self {
+    fn of(outcome: PressOutcome) -> Self {
         match outcome {
             PressOutcome::Lands { .. } => Self::Lands,
             PressOutcome::Short { .. } | PressOutcome::Over { .. } | PressOutcome::NotDown { .. } | PressOutcome::NoFlight => Self::Misses,
@@ -175,7 +175,7 @@ impl Plan {
 
     /// The candidates: the first tick and how many.
     #[cfg(test)]
-    pub(super) fn candidates(&self) -> (u32, u32) {
+    fn candidates(&self) -> (u32, u32) {
         (self.first, self.outcomes.len() as u32)
     }
 

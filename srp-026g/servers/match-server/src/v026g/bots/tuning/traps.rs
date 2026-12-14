@@ -5,80 +5,80 @@ use super::{Check, Deserialize, Serialize, check};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct TrapTuning {
+pub(crate) struct TrapTuning {
     /// Traps a bot puts down in one life (the owner's, 2026-10-30: one a life).
-    pub per_life: u8,
+    pub(crate) per_life: u8,
     /// Traps the team's bots keep standing at once, promised or armed (the owner's, 2026-10-30: four a team).
-    pub cap_team: u8,
+    pub(crate) cap_team: u8,
     /// How far ahead of the feet the floor point is, metres: the head ray
     /// is 2.0 m (PROVEN) and the view looks down at most 1.0 rad
     /// (`body::MAX_PITCH`), so at the eye's 1.6 m the floor is hit 1.0 m out.
-    pub reach_m: f32,
+    pub(crate) reach_m: f32,
     /// The trap lands at least this far from the placer's feet, metres.
-    pub press_landing_m: f32,
+    pub(crate) press_landing_m: f32,
     /// The least the trap lies off the bot's own route ahead, metres: the
     /// placer was the victim in 4.2 % of catches, 3 s after placing (PROVEN).
-    pub lateral_m: f32,
+    pub(crate) lateral_m: f32,
     /// How far ahead the route is kept clear of it, metres.
-    pub route_ahead_m: f32,
+    pub(crate) route_ahead_m: f32,
     /// Place on the pass (A169): look along the carrier's route ahead for a richer enemy lane cell.
-    pub on_the_pass: PassTuning,
+    pub(crate) on_the_pass: PassTuning,
     /// [keep_off] How far the team's searches keep off every known trap of the team.
-    pub keep_off: KeepOff,
+    pub(crate) keep_off: KeepOff,
     /// [A324] The camper trap job: send a bot with a trap to put one on a holder's way in.
-    pub camper_job: Option<CamperJob>,
+    pub(crate) camper_job: Option<CamperJob>,
     /// The ring round a standing own trap the team's searches keep out as a preference, metres.
-    pub ring_m: f32,
+    pub(crate) ring_m: f32,
     /// A mate's place, or where it is in 2 and 4 s, this near the spot
     /// forbids it, metres.
-    pub friend_m: f32,
+    pub(crate) friend_m: f32,
     /// Another own trap this near forbids it, metres.
-    pub near_own_m: f32,
+    pub(crate) near_own_m: f32,
     /// Open floor needed round the spot, outside its 0.9 m disc, within
     /// 2 m (floors of the grid): a trap never shuts a doorway.
-    pub open_floors: u32,
+    pub(crate) open_floors: u32,
     /// No enemy sensed this lately, seconds, and none known this near,
     /// metres.
-    pub enemy_quiet_s: f32,
+    pub(crate) enemy_quiet_s: f32,
     /// ... 20 m (was 40, A169): of 1.02 M thinks the gate refused 59 % for an enemy known within 40 m, so a trap was placed
     /// only where no enemy was about, away from the enemy's lanes (60 % of the traps in the own third, the players' 29 %);
     /// at 20 m the traps placed rose 40-53 % and the enemy catches 53-137 % (bench, v5, 56 pairs on each of two seed sets).
-    pub enemy_near_m: f32,
+    pub(crate) enemy_near_m: f32,
     /// No hit taken this lately, seconds.
-    pub hit_quiet_s: f32,
+    pub(crate) hit_quiet_s: f32,
     /// Health at least.
-    pub min_health: f32,
+    pub(crate) min_health: f32,
     /// A jump of the route this near ahead forbids it, metres.
-    pub jump_ahead_m: f32,
+    pub(crate) jump_ahead_m: f32,
     /// The spot's score at least (`traps::score`): enemy presence at it
     /// minus friend flow.
-    pub min_score: f32,
+    pub(crate) min_score: f32,
     /// Weight of the friend term in the score.
-    pub w_friend: f32,
+    pub(crate) w_friend: f32,
     /// Enemy lane count at which the presence term is 63 %.
-    pub presence_scale: f32,
+    pub(crate) presence_scale: f32,
     /// The chance a think that passes the gate takes the best spot.
-    pub chance: f32,
+    pub(crate) chance: f32,
     /// The view must be this near the spot's (radians) to press.
-    pub tolerance_rad: f32,
+    pub(crate) tolerance_rad: f32,
     /// A look that has not found the spot after this long is given up, ms.
-    pub look_ms: u32,
+    pub(crate) look_ms: u32,
     /// Seconds before another try after a placement or a give-up.
-    pub cooldown_s: f32,
+    pub(crate) cooldown_s: f32,
     /// The response to a trap that is not the team's (`bots/trap_react.rs`).
-    pub react: ReactTuning,
+    pub(crate) react: ReactTuning,
     /// [A292 S2] The enemy-near gate's "sensed lately" part only for an enemy sensed this near.
-    pub sensed_near: SensedNear,
+    pub(crate) sensed_near: SensedNear,
     /// [A309] For `for_ms` after its press the placer's routes come no nearer its fresh trap than its feet are.
-    pub fresh_ring: FreshRing,
+    pub(crate) fresh_ring: FreshRing,
     /// [A324] The press waits until the landing clears the placer's own path over the next moment.
-    pub press_clear: PressClear,
+    pub(crate) press_clear: PressClear,
 }
 
 /// [keep_off] How far the team keeps off its own known traps (`TrapTuning::keep_off`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct KeepOff {
+pub(crate) struct KeepOff {
     /// The hard disc round each known trap of the team, metres: where the body touches the trap's sensor plus the body's walk off
     /// its route. [A324] Contact 0.67 m = the sensor cylinder's radius 0.25 m (`docs/notes/bear_traps.md`) + the body capsule's
     /// radius 0.38 m (`mapdata` `grid/controlled.rs`: startup.cfg's stand size 0.76 x 1.8) + the controller's 0.04 m move margin
@@ -86,7 +86,7 @@ pub struct KeepOff {
     /// the 90th percentile of the feet off the route of the bots walking one (261,076 samples, farming-camper cell seed 5, tip
     /// dab73194; median 0.25, p95 1.25). [#2081] The default is `traps::OWN_TRAP_CLEAR_M` (1.47 m: the contact + that P90), the one
     /// clearance the searches, their route check, keep_off and the side step read (the field's reach).
-    pub hard_m: f32,
+    pub(crate) hard_m: f32,
 }
 
 impl Default for KeepOff {
@@ -98,7 +98,7 @@ impl Default for KeepOff {
 /// [fix-team PvB traps] The lanes a team's trap spot score reads, for this match:
 /// `Humans` for a team facing an enemy human, `Enemies` for a team facing bots only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LaneSource {
+pub(crate) enum LaneSource {
     /// The enemy humans' lanes (`know::HumanLanes`).
     Humans,
     /// Every enemy the team sensed (`trap_know::TeamTraps::lanes`).
@@ -107,7 +107,7 @@ pub enum LaneSource {
 
 impl LaneSource {
     /// The lanes a team reads: `faces_humans`, whether an enemy human is in the match.
-    pub fn facing(faces_humans: bool) -> Self {
+    pub(crate) fn facing(faces_humans: bool) -> Self {
         if faces_humans { Self::Humans } else { Self::Enemies }
     }
 }
@@ -115,9 +115,9 @@ impl LaneSource {
 /// [A292 S2] How near an enemy sensed lately must be to keep a bot from placing (`TrapTuning::sensed_near`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SensedNear {
+pub(crate) struct SensedNear {
     /// Metres: a GUESS, about the reach a rifle fight starts at (the bots' engage range).
-    pub within_m: f32,
+    pub(crate) within_m: f32,
 }
 
 impl Default for SensedNear {
@@ -129,9 +129,9 @@ impl Default for SensedNear {
 /// [A309] How long the placer keeps off its fresh trap (`TrapTuning::fresh_ring`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct FreshRing {
+pub(crate) struct FreshRing {
     /// From the press, ms: the A309 self-catches came 0.6-14 s after it (median 2.5 s).
-    pub for_ms: u32,
+    pub(crate) for_ms: u32,
 }
 
 impl Default for FreshRing {
@@ -143,12 +143,12 @@ impl Default for FreshRing {
 /// [A324] How far the landing must lie from the placer's own path at the press (`TrapTuning::press_clear`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct PressClear {
+pub(crate) struct PressClear {
     /// Metres from the swept path: the client's trigger reaches 0.6 m from a foot point (565 of 566 live samples,
     /// `bear_traps.md`); the rest is a placement margin for the feet's spread and the body's drift (fx-gear-2's A292 value).
-    pub clear_m: f32,
+    pub(crate) clear_m: f32,
     /// How far ahead the path is swept, seconds: past the next think (at most 400 ms) and the legs' turn away (a placement choice).
-    pub sweep_s: f32,
+    pub(crate) sweep_s: f32,
 }
 
 impl Default for PressClear {
@@ -169,22 +169,22 @@ pub struct CamperJob {
     /// 2,083 benched places with a way, a point out of his sight both ways lay within 18 m for 59.9 %, within 27 m for 78.5 %
     /// (+31 % points). DATA-SOURCED (the live human traps record), not from a game value: no game value sets how far back along
     /// his way a trap should lie.
-    pub near_m: f32,
-    pub far_m: f32,
-    pub step_m: f32,
+    pub(crate) near_m: f32,
+    pub(crate) far_m: f32,
+    pub(crate) step_m: f32,
     /// The job's bot is the nearest with a trap within this of the point, metres on the ground. [#2081] The walk must fit the
     /// hold's typical remaining time: 6.5 s (the bench's held places, 16 plain matches m6: of 139 battery holds noted, half of those
     /// still held at 2 s / 4 s lasted 6.7 s / 6.5 s more; of 115 job holds, 6.3 s / 7.2 s) at the body's forward walk, 3.5 m/s
     /// (`kin.rs`, PROVEN): 22.75 m on the ground at most (a route is longer). Was 30 m: of 27 sends 3 arrived, 17 ended with
     /// the hold first.
-    pub max_walk_m: f32,
+    pub(crate) max_walk_m: f32,
     /// A bot sent and not done in this long is let go (another may be sent), seconds.
-    pub give_up_s: f32,
+    pub(crate) give_up_s: f32,
     /// The trap lies within this of the point, metres.
-    pub within_m: f32,
+    pub(crate) within_m: f32,
     /// No mate within this of the trap's cell now, in 2 s or in 4 s, metres (the habit's `friend_m` is 2.5 m): the clearing team
     /// crosses a cleared camper's point in 38 % of the live cases, and a job's first trap on the bench caught a mate 0.1 s after.
-    pub friend_m: f32,
+    pub(crate) friend_m: f32,
 }
 
 impl Default for CamperJob {
@@ -196,12 +196,12 @@ impl Default for CamperJob {
 /// The look along the route of the habit's place-on-the-pass rule (`TrapTuning::on_the_pass`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct PassTuning {
+pub(crate) struct PassTuning {
     /// How far ahead along the route the richer cell is looked for, metres (at most `route_ahead_m`).
-    pub route_ahead_m: f32,
+    pub(crate) route_ahead_m: f32,
     /// A cell ahead is worth waiting for when its lane presence exceeds the spot at the feet by this (the units of
     /// `traps::presence`: lane counts within 6 m).
-    pub gain: f32,
+    pub(crate) gain: f32,
 }
 
 impl Default for PassTuning {
@@ -222,67 +222,67 @@ impl Default for PassTuning {
 /// share of passers of 28-35 %).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ReactTuning {
+pub(crate) struct ReactTuning {
     /// The chance of noticing a trap within `near_m` (once a roll).
-    pub p0: f32,
+    pub(crate) p0: f32,
     /// Within this the chance is `p0`, metres.
-    pub near_m: f32,
+    pub(crate) near_m: f32,
     /// Beyond this a trap is not rolled for, metres; the chance falls
     /// linearly from `near_m` to it.
-    pub far_m: f32,
+    pub(crate) far_m: f32,
     /// The view the trap must lie in, degrees wide (`sense::in_view`).
-    pub cone_deg: f32,
+    pub(crate) cone_deg: f32,
     /// Seconds before a missed trap is rolled for again.
-    pub roll_s: f32,
+    pub(crate) roll_s: f32,
     /// The chance is divided by this while the bot is in a fight.
-    pub fight_div: f32,
+    pub(crate) fight_div: f32,
     /// A trap farther than this is not shot at, metres.
-    pub shoot_m: f32,
+    pub(crate) shoot_m: f32,
     /// The view must be this near the trap's centre to fire, radians.
-    pub aim_ok_rad: f32,
+    pub(crate) aim_ok_rad: f32,
     /// The aim is held this long before the first shot, ms (the sights come
     /// up in 0.2-0.35 s).
-    pub aim_settle_ms: u32,
+    pub(crate) aim_settle_ms: u32,
     /// The aim not on after this long is given up, ms.
-    pub aim_timeout_ms: u32,
+    pub(crate) aim_timeout_ms: u32,
     /// Ms between single shots.
-    pub shot_gap_ms: u32,
+    pub(crate) shot_gap_ms: u32,
     /// Shots at one trap at most, and seconds of shooting at most.
-    pub max_shots: u8,
-    pub max_shoot_s: f32,
+    pub(crate) max_shots: u8,
+    pub(crate) max_shoot_s: f32,
     /// A mate seen shooting at the trap: the bot holds for it this long, ms
     /// (then leaves the trap to it); the mate counts if its shot was this
     /// recent (ms), it stands within `claim_m` of the bot or the trap
     /// (metres) and looks at the trap within `claim_yaw_deg` (the view's
     /// whole width, degrees).
-    pub hold_ms: u32,
-    pub claim_ms: u32,
-    pub claim_m: f32,
-    pub claim_yaw_deg: f32,
+    pub(crate) hold_ms: u32,
+    pub(crate) claim_ms: u32,
+    pub(crate) claim_m: f32,
+    pub(crate) claim_yaw_deg: f32,
     /// The jump is pressed this far before the trap, metres along the route
     /// (a GUESS: the body clears 0.22 m for about 0.6 m beyond the trap at a
     /// run).
-    pub jump_before_m: f32,
+    pub(crate) jump_before_m: f32,
     /// The body nearest a trap that went off, within this, is the one that
     /// set it off, metres (the worlds show no name).
-    pub snap_near_m: f32,
+    pub(crate) snap_near_m: f32,
     /// The chance a noticing bot decides to defuse, rolled once a trap and a
     /// life (a GUESS: the players' hand defuses are about 3 % of traps).
-    pub defuse_p: f32,
+    pub(crate) defuse_p: f32,
     /// A trap farther than this (metres) or longer to walk to than
     /// `defuse_walk_s` is not defused.
-    pub defuse_walk_m: f32,
-    pub defuse_walk_s: f32,
+    pub(crate) defuse_walk_m: f32,
+    pub(crate) defuse_walk_s: f32,
     /// The bot stands this far from the trap's centre, metres: outside the
     /// foot's 0.6 m reach, inside the use ray's 2.0 m from the eye.
-    pub defuse_stand_m: f32,
+    pub(crate) defuse_stand_m: f32,
     /// The trap's defuse time, seconds (`defuse_time` 5, PROVEN); the hold is
     /// given up 1.5 s after it.
-    pub defuse_s: f32,
+    pub(crate) defuse_s: f32,
     /// The view must be this near the trap's centre to press USE, radians,
     /// and is held `use_settle_ms` first.
-    pub use_ok_rad: f32,
-    pub use_settle_ms: u32,
+    pub(crate) use_ok_rad: f32,
+    pub(crate) use_settle_ms: u32,
 }
 
 impl Default for ReactTuning {

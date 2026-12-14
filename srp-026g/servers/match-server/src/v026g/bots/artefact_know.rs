@@ -31,7 +31,7 @@ use super::anomalies::{Anomalies, TICK_MS};
 
 /// The artefacts of 0.26g, by the item's id in the game's dictionary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArtefactKind {
+enum ArtefactKind {
     Lifebone,
     Spring,
     Onyx,
@@ -39,7 +39,7 @@ pub enum ArtefactKind {
 
 impl ArtefactKind {
     /// The kind of dictionary id `id`: 54 lifebone, 74 spring, 76 onyx; none for another item.
-    pub fn of_dict(id: u32) -> Option<Self> {
+    fn of_dict(id: u32) -> Option<Self> {
         match id {
             54 => Some(Self::Lifebone),
             74 => Some(Self::Spring),
@@ -51,32 +51,32 @@ impl ArtefactKind {
 
 /// A place an artefact lies at and is taken from: one container of one core.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Spot {
+pub(super) struct Spot {
     /// The core's index in `MapData::anomalies` (and `Anomalies::cores()`).
-    pub core: usize,
+    core: usize,
     /// The container's zone in `MapData::zones`.
-    pub zone: usize,
+    zone: usize,
     /// The centre of the container's use box (its zone's position if it has none).
-    pub at: Vec3,
+    at: Vec3,
     /// How long a body holds USE to take the artefact, seconds.
-    pub hold_s: f32,
+    hold_s: f32,
     /// How long the container is shut after a take, seconds.
-    pub cooldown_s: f32,
+    cooldown_s: f32,
 }
 
 /// What one core names: the kinds its spawns draw from and its spots.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct CoreSpots {
+struct CoreSpots {
     /// `(kind, count)` of its pool, in config order.
-    pub kinds: Vec<(ArtefactKind, u32)>,
+    kinds: Vec<(ArtefactKind, u32)>,
     /// Its spots, as indices into [`ArtefactKnow::spots`].
-    pub spots: Vec<usize>,
+    spots: Vec<usize>,
 }
 
 /// What a core has of artefacts, as the simulation (corrected from the worlds) has it. `Due` is a
 /// spawn still to come; with more than one artefact allowed (`max_count`) some may already lie.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CoreArtefacts {
+pub(super) enum CoreArtefacts {
     /// The core has no artefacts.
     None,
     /// One is due at this match time (ms): the client's `pending`.
@@ -87,7 +87,7 @@ pub enum CoreArtefacts {
 
 impl CoreArtefacts {
     /// From [`super::anomalies::Core::artefact`].
-    pub fn of(artefact: Option<(bool, u32)>) -> Self {
+    fn of(artefact: Option<(bool, u32)>) -> Self {
         match artefact {
             None => Self::None,
             Some((true, at)) => Self::Due { at },
@@ -134,25 +134,25 @@ fn judge(before: CoreArtefacts, world: CoreArtefacts, now: u32) -> Verdict {
 
 /// What the simulation got right, since the match began.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Counts {
+pub(super) struct Counts {
     /// Worlds taken in.
-    pub worlds: u32,
+    worlds: u32,
     /// Cores with artefacts that a world was found for.
-    pub cores: u32,
+    pub(super) cores: u32,
     /// Of those, alike (see [`judge`]).
-    pub agree: u32,
+    pub(super) agree: u32,
     /// Both due, the due times more than a tick apart.
-    pub off: u32,
+    pub(super) off: u32,
     /// The simulation had the artefact lying, the world has one due: re-armed by a pick-up.
-    pub rearmed: u32,
+    pub(super) rearmed: u32,
     /// The simulation had one due, the world has it lying: a spawn it missed.
-    pub spawned: u32,
+    pub(super) spawned: u32,
     /// The difference of the due times of the cores where both were due: at most a tick, at
     /// most 1 s, at most 5 s, more.
-    pub due_error: [u32; 4],
+    pub(super) due_error: [u32; 4],
     /// Cores with an artefact due / with their containers full, after the last world.
-    pub due: u32,
-    pub full: u32,
+    due: u32,
+    full: u32,
 }
 
 impl Counts {
@@ -186,7 +186,7 @@ impl Counts {
     }
 
     /// The share of the cores read that the simulation had right; 1 with none read.
-    pub fn agree_share(&self) -> f32 {
+    pub(super) fn agree_share(&self) -> f32 {
         if self.cores == 0 {
             1.0
         } else {
@@ -197,7 +197,7 @@ impl Counts {
 
 /// The artefact places of a map and how well the cores' artefacts are known, per match.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ArtefactKnow {
+pub(super) struct ArtefactKnow {
     spots: Vec<Spot>,
     /// By core (the index in `MapData::anomalies`).
     cores: Vec<CoreSpots>,
@@ -208,7 +208,7 @@ pub struct ArtefactKnow {
 impl ArtefactKnow {
     /// The places `map` names, linked once: each core's containers to their zones by name, its
     /// pool to the kinds. Without artefact cores (a version 2 file) there are none.
-    pub fn of(map: &MapData) -> Self {
+    pub(super) fn of(map: &MapData) -> Self {
         let mut know = Self {
             cores: vec![CoreSpots::default(); map.anomalies.len()],
             ..Self::default()
@@ -249,12 +249,12 @@ impl ArtefactKnow {
     }
 
     /// Every spot of the map.
-    pub fn spots(&self) -> &[Spot] {
+    pub(super) fn spots(&self) -> &[Spot] {
         &self.spots
     }
 
     /// The spots of core `core` (an index of `MapData::anomalies`).
-    pub fn spots_of(&self, core: usize) -> impl Iterator<Item = &Spot> + '_ {
+    fn spots_of(&self, core: usize) -> impl Iterator<Item = &Spot> + '_ {
         self.cores
             .get(core)
             .into_iter()
@@ -262,23 +262,23 @@ impl ArtefactKnow {
     }
 
     /// The kinds core `core` draws from.
-    pub fn kinds_of(&self, core: usize) -> &[(ArtefactKind, u32)] {
+    fn kinds_of(&self, core: usize) -> &[(ArtefactKind, u32)] {
         self.cores.get(core).map_or(&[], |c| c.kinds.as_slice())
     }
 
     /// Containers or pool ids the map file names that it has no zone or kind for, and cores it
     /// names that are not anomalies.
-    pub fn unlinked(&self) -> u32 {
+    pub(super) fn unlinked(&self) -> u32 {
         self.unlinked
     }
 
-    pub fn counts(&self) -> &Counts {
+    pub(super) fn counts(&self) -> &Counts {
         &self.counts
     }
 
     /// What every core of `anomalies` has of artefacts now (before a world is taken in: the
     /// argument of [`Self::observe`]).
-    pub fn predicted(anomalies: &Anomalies) -> Vec<CoreArtefacts> {
+    pub(super) fn predicted(anomalies: &Anomalies) -> Vec<CoreArtefacts> {
         anomalies
             .cores()
             .iter()
@@ -288,7 +288,7 @@ impl ArtefactKnow {
 
     /// A world taken in: `predicted` is [`Self::predicted`] from just before, `synced` the cores
     /// (indices) the world was found for, `now` the match time. Counts, and nothing else.
-    pub fn observe(&mut self, predicted: &[CoreArtefacts], anomalies: &Anomalies, synced: &[usize], now: u32) {
+    pub(super) fn observe(&mut self, predicted: &[CoreArtefacts], anomalies: &Anomalies, synced: &[usize], now: u32) {
         self.counts.worlds += 1;
         for &core in synced {
             let (Some(&before), Some(read)) = (predicted.get(core), anomalies.cores().get(core)) else {

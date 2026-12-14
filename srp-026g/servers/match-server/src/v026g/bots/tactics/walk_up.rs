@@ -101,7 +101,7 @@ impl WalkParts {
 /// radius ([`WALK_UP_MAX_FLOORS`] at most), run only as far as a question needs ([bot CPU] M4). A floor is in the set when the
 /// search, in its order, comes to it; one in another part of the Walk links than the start's ([`WalkParts`]) never is, and is
 /// answered with no search. The set is the whole search's, floor for floor, whenever and in whatever order it is asked.
-pub(in crate::v026g::bots) struct WalkUp(std::sync::Mutex<WalkUpSearch>);
+pub(super) struct WalkUp(std::sync::Mutex<WalkUpSearch>);
 
 /// [`WalkUp`]'s search, as far as it has gone.
 enum WalkUpSearch {
@@ -184,7 +184,7 @@ impl Tactics {
     /// Whether `node` is in the walk-up set `set` ([`WalkUp`]): seen already; else not when it lies in another part of the Walk
     /// links than the start; else the search goes on, a floor's links at a time in its own order, until it comes to `node` or
     /// ends.
-    pub(in crate::v026g::bots) fn walk_up_has(&self, set: &WalkUp, node: NodeId) -> bool {
+    pub(super) fn walk_up_has(&self, set: &WalkUp, node: NodeId) -> bool {
         let mut search = set.0.lock().unwrap_or_else(|e| e.into_inner());
         match &*search {
             WalkUpSearch::NoStart => return false,
@@ -251,7 +251,7 @@ impl Tactics {
     /// [CPU hot paths] [`Self::walk_up_from`] as it was before the base's lookups (`grid.links`), and the new one, uncached:
     /// for the tests and the measurement (`tests/hot_paths.rs`).
     #[cfg(test)]
-    pub(in crate::v026g::bots) fn walk_up_both(&self, around: Vec3, radius: f32, hot: bool) -> (Vec<u64>, usize) {
+    pub(crate) fn walk_up_both(&self, around: Vec3, radius: f32, hot: bool) -> (Vec<u64>, usize) {
         if hot {
             return self.walk_up_from(around, radius);
         }
@@ -285,7 +285,7 @@ impl Tactics {
     /// The set [`Self::walk_up_from`] was before the bit set and the kept
     /// sets: the reference the test holds the new one to.
     #[cfg(test)]
-    pub(in crate::v026g::bots) fn walk_up_reference(&self, around: Vec3, radius: f32) -> std::collections::HashSet<NodeId> {
+    pub(super) fn walk_up_reference(&self, around: Vec3, radius: f32) -> std::collections::HashSet<NodeId> {
         use mapdata::LinkKind;
         let grid = &self.world.grid;
         let mut seen = std::collections::HashSet::new();
@@ -398,15 +398,15 @@ impl Tactics {
 #[cfg(test)]
 pub(crate) mod walk_up_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    pub const OTHER_PART: usize = 0;
-    pub const FOUND: usize = 1;
-    pub const SEARCHED_OUT: usize = 2;
+    pub(super) const OTHER_PART: usize = 0;
+    pub(super) const FOUND: usize = 1;
+    pub(super) const SEARCHED_OUT: usize = 2;
     static COUNTS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
-    pub fn count(what: usize) {
+    pub(super) fn count(what: usize) {
         COUNTS[what].fetch_add(1, Relaxed);
     }
     /// The counts so far: another part, found by the search, searched to its end.
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }

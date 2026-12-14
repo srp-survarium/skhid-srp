@@ -50,33 +50,33 @@ use serde::{Deserialize, Serialize};
 use crate::v026g::drive::key;
 
 /// The game's ticks, seconds.
-pub const TICK_S: f32 = 0.05;
+pub(super) const TICK_S: f32 = 0.05;
 
 /// The desired speeds of a movement class: forward, side, back (m/s).
-pub type Speeds = [f32; 3];
+type Speeds = [f32; 3];
 
-pub use mapdata::motion::SpeedBonuses;
+pub(crate) use mapdata::motion::SpeedBonuses;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Kinematics {
-    pub walk: Speeds,
-    pub aim: Speeds,
-    pub crouch: Speeds,
-    pub crouch_aim: Speeds,
-    pub sprint: f32,
+pub(super) struct Kinematics {
+    pub(super) walk: Speeds,
+    pub(super) aim: Speeds,
+    pub(super) crouch: Speeds,
+    pub(super) crouch_aim: Speeds,
+    pub(super) sprint: f32,
     /// Ticks of the blend to a new velocity.
-    pub blend_ticks: u32,
+    pub(super) blend_ticks: u32,
     /// [A304] The flattest ramp face (degrees, the grid's ramp mark) slowed on: a floor whose mark is
     /// flatter counts as unmarked. 35 (the lab, 2026-11-05: Vostok Radar Station's and Chemical Plant's stairs carry 20-39 degree
     /// marks and the client climbs them at full speed; Cologne's slowing stairs are 45; 35 was better than 40 and 44). 20: every
     /// mark (`mapdata::grid::RAMP_MIN_DEG`).
-    pub ramp_min_deg: f32,
+    pub(super) ramp_min_deg: f32,
 }
 
 /// `local` (body frame) capped at the client's `max_speed` (`max(desired x F, minimal)`, the floor included) by the sprint
 /// state of the newest input ([`Kinematics::sprint_state`]: one input ahead of the walk vector, A364 P10) and `level`.
-pub fn cap_speed(local: Local, keys: u32, level: f32) -> Local {
+pub(super) fn cap_speed(local: Local, keys: u32, level: f32) -> Local {
     use mapdata::controller::speed::{Gait, Heading, Stance, cap};
     let gait = if Kinematics::sprint_state(keys) {
         Gait::Sprint
@@ -90,16 +90,16 @@ pub fn cap_speed(local: Local, keys: u32, level: f32) -> Local {
 
 /// [A331] How near a world's speed level must be to one of the kit's computed values to be taken as that value: the A332 check's
 /// spread (93 of 103 player-kits within 0.02) with room for the loaded rounds spent.
-pub const LEVEL_SNAP: f32 = 0.03;
+pub(super) const LEVEL_SNAP: f32 = 0.03;
 
 /// [A331] How far outside the kit's computed values a world's speed level is still taken: the terms the kit does not give, a
 /// battery's -0.05 (`victory_item_core::set_user` 0x300B00) and Adrenalin's +0.05 a rank (patch 94), with room.
-pub const LEVEL_REACH: f32 = 0.1;
+pub(super) const LEVEL_REACH: f32 = 0.1;
 
 /// [A304] The share of a ground step of `run` metres that rises `rise` metres the body covers, on a floor whose ramp mark is
 /// `ramp_deg` (`None`: no mark, or one flatter than [`Kinematics::ramp_min_deg`]): 1 unless rising on a marked ramp, else the
 /// grade's cosine.
-pub fn slope_share(run: f32, rise: f32, ramp_deg: Option<f32>) -> f32 {
+pub(super) fn slope_share(run: f32, rise: f32, ramp_deg: Option<f32>) -> f32 {
     if rise > 0.0 && ramp_deg.is_some() && run > 1e-4 {
         run / run.hypot(rise)
     } else {
@@ -110,7 +110,7 @@ pub fn slope_share(run: f32, rise: f32, ramp_deg: Option<f32>) -> f32 {
 /// How far over a world's feet a world fix takes a floor, metres: a floor's height is its cell centre's, which on the
 /// steepest walkable slope (55 degrees, `impassable_slope` 0x7DE10, PROVEN) lies up to 0.25 m over feet at the cell's edge (half
 /// the diagonal of a 0.25 m cell, 0.18 m, times tan 55); a little over that.
-pub const FIX_ABOVE_M: f32 = 0.3;
+pub(super) const FIX_ABOVE_M: f32 = 0.3;
 
 impl Default for Kinematics {
     fn default() -> Self {
@@ -131,28 +131,28 @@ impl Default for Kinematics {
 }
 
 /// The ground direction a body faces at `yaw` (map frame, x and z).
-pub fn forward(yaw: f32) -> [f32; 2] {
+pub(super) fn forward(yaw: f32) -> [f32; 2] {
     let (s, c) = yaw.sin_cos();
     [-s, c]
 }
 
 /// The yaw that faces the ground direction `(x, z)`; the inverse of
 /// [`forward`], in `(-π, π]`.
-pub fn yaw_of(direction: [f32; 2]) -> f32 {
+pub(super) fn yaw_of(direction: [f32; 2]) -> f32 {
     (-direction[0]).atan2(direction[1])
 }
 
 /// `angle` brought into `(-π, π]`.
-pub fn wrap(angle: f32) -> f32 {
+pub(super) fn wrap(angle: f32) -> f32 {
     let a = (angle + PI).rem_euclid(TAU) - PI;
     if a <= -PI { a + TAU } else { a }
 }
 
 /// A velocity in the body's frame: (ahead, to the left), m/s.
-pub type Local = [f32; 2];
+pub(super) type Local = [f32; 2];
 
 /// The world velocity of `local` for a body at `yaw`.
-pub fn to_world(local: Local, yaw: f32) -> [f32; 2] {
+pub(super) fn to_world(local: Local, yaw: f32) -> [f32; 2] {
     let [fx, fz] = forward(yaw);
     // Left of facing: a quarter turn to the positive side.
     let [lx, lz] = [-fz, fx];
@@ -172,7 +172,7 @@ struct Layer {
 
 /// The blend to a new velocity, in the body's frame: the client's lexeme stack, the first at full weight under the others.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Blend {
+pub(super) struct Blend {
     layers: [Layer; LAYERS],
     len: usize,
 }
@@ -185,7 +185,7 @@ impl Default for Blend {
 
 impl Blend {
     /// [lip fixpoint] Whether `other` is this blend bit for bit. Every field is named (no `..`).
-    pub fn same_bits(&self, other: &Self) -> bool {
+    pub(super) fn same_bits(&self, other: &Self) -> bool {
         let Blend { layers, len } = self;
         *len == other.len
             && layers.iter().zip(other.layers.iter()).all(|(a, b)| {
@@ -195,7 +195,7 @@ impl Blend {
     }
 
     /// The velocity now: each layer from the top takes its ramp's share of what the layers above leave.
-    pub fn now(&self, ticks: u32) -> Local {
+    pub(super) fn now(&self, ticks: u32) -> Local {
         // Two layers: the blend from the first to the second, in the arithmetic the frozen blend always had (its numbers stay
         // bit for bit what they were).
         if self.len == 2 {
@@ -219,7 +219,7 @@ impl Blend {
     }
 
     /// One tick on toward `target`: a new target lays a new layer on over the client's lexeme stack.
-    pub fn tick(&mut self, target: Local, ticks: u32) -> Local {
+    pub(super) fn tick(&mut self, target: Local, ticks: u32) -> Local {
         if target != self.layers[self.len - 1].local {
             if self.len == LAYERS {
                 *self = Self::at(self.now(ticks));
@@ -239,7 +239,7 @@ impl Blend {
     }
 
     /// Already at `local`, no blend going.
-    pub fn at(local: Local) -> Self {
+    pub(super) fn at(local: Local) -> Self {
         let mut layers = [Layer::default(); LAYERS];
         layers[0] = Layer { local, step: u32::MAX };
         Self { layers, len: 1 }
@@ -249,7 +249,7 @@ impl Blend {
 impl Kinematics {
     /// Whether the keys sprint (SPRINT and FORWARD, none of BACK, FIRE,
     /// CROUCH, AIM).
-    pub fn sprints(keys: u32) -> bool {
+    pub(super) fn sprints(keys: u32) -> bool {
         keys & key::SPRINT != 0
             && keys & key::FORWARD != 0
             && keys & (key::BACK | key::FIRE | key::CROUCH | key::AIM) == 0
@@ -262,18 +262,18 @@ impl Kinematics {
     /// 0x2FBCF5) is held. `can_sprint`'s gates (a reload, the aim's way out, a stagger, the legs, the bot's own low stamina) reach the
     /// reckoned body as keys without SPRINT (`BodyTrack::as_taken`). The live game agrees: humans holding SPRINT + FORWARD + AIM move at a
     /// median 3.69 m/s (89 worlds), 5.59 without AIM. The state ends on the release tick (fx-smoke: the client's flag, 2,524 worlds).
-    pub fn sprint_state(keys: u32) -> bool {
+    pub(super) fn sprint_state(keys: u32) -> bool {
         Self::sprints(keys)
     }
 
     /// The velocity the keys ask for, in the body's frame, for a body at
     /// `level` × the desired speeds.
-    pub fn target_local(&self, keys: u32, level: f32) -> Local {
+    pub(super) fn target_local(&self, keys: u32, level: f32) -> Local {
         self.target_local_with(keys, level, SpeedBonuses::default())
     }
 
     /// [`Self::target_local`] with per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`).
-    pub fn target_local_with(&self, keys: u32, level: f32, bonuses: SpeedBonuses) -> Local {
+    pub(super) fn target_local_with(&self, keys: u32, level: f32, bonuses: SpeedBonuses) -> Local {
         let held = |bit| f32::from(u8::from(keys & bit != 0));
         let ahead = held(key::FORWARD) - held(key::BACK);
         let left = held(key::LEFT) - held(key::RIGHT);
@@ -316,28 +316,28 @@ impl Kinematics {
     }
 
     /// The world velocity the keys ask for at `yaw`.
-    pub fn target_velocity(&self, keys: u32, yaw: f32, level: f32) -> [f32; 2] {
+    pub(super) fn target_velocity(&self, keys: u32, yaw: f32, level: f32) -> [f32; 2] {
         to_world(self.target_local(keys, level), yaw)
     }
 
     /// The body's speed level from a world: its speed over the desired one
     /// of its keys, if it moved steadily under keys that have one.
-    pub fn level_of(&self, keys: u32, speed: f32) -> Option<f32> {
+    fn level_of(&self, keys: u32, speed: f32) -> Option<f32> {
         self.level_of_with(keys, speed, SpeedBonuses::default())
     }
 
     /// [`Self::level_of`] accounting for per-place rev 76-78 movement bonuses.
-    pub fn level_of_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
+    pub(super) fn level_of_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
         self.level_raw_with(keys, speed, bonuses).filter(|level| (0.85..=1.15).contains(level))
     }
 
     /// [A331] A world's speed over the desired one of its keys, with no band: none for keys with no desired speed.
-    pub fn level_raw(&self, keys: u32, speed: f32) -> Option<f32> {
+    fn level_raw(&self, keys: u32, speed: f32) -> Option<f32> {
         self.level_raw_with(keys, speed, SpeedBonuses::default())
     }
 
     /// [`Self::level_raw`] accounting for per-place rev 76-78 movement bonuses.
-    pub fn level_raw_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
+    pub(super) fn level_raw_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
         let held = |bit| f32::from(u8::from(keys & bit != 0));
         let ahead = held(key::FORWARD) - held(key::BACK);
         let left = held(key::LEFT) - held(key::RIGHT);

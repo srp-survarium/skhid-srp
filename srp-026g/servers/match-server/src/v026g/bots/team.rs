@@ -96,23 +96,23 @@ use super::view::Place;
 use mapdata::Vec3;
 
 /// A candidate of the same band must beat the running play by this.
-pub const MARGIN: f32 = 0.12;
+const MARGIN: f32 = 0.12;
 
 /// A bot farther from a held slot's target than its holder must beat the
 /// holder's score by this to take it.
-pub const MARGIN_FAR: f32 = 0.30;
+const MARGIN_FAR: f32 = 0.30;
 
 /// A holder this near its slot's target (its way there, metres) keeps the
 /// slot against any other bot's claim.
-pub const COMMIT_M: f32 = 5.0;
+const COMMIT_M: f32 = 5.0;
 
 /// A holder keeps its slot against any claim of its rank or lower for this
 /// long after it took the play, ms (the module's doc).
-pub const HOLD_FRESH_MS: u32 = 3_000;
+const HOLD_FRESH_MS: u32 = 3_000;
 
 /// [PL2] A bot keeps a play it took against the candidates of its band for this long, ms ([`Commit::Fresh`]): the slot
 /// rule's [`HOLD_FRESH_MS`], the same commitment by time for the bot's own play.
-pub const FRESH_MS: u32 = HOLD_FRESH_MS;
+pub(super) const FRESH_MS: u32 = HOLD_FRESH_MS;
 
 /// The personality result a held slot's comparison puts for both bots:
 /// a weight of 1 (`plays::considerations::personality`, 0..2 linear).
@@ -191,20 +191,20 @@ fn takes_held(c: &Candidate, held: &Held) -> bool {
 /// over a roam at 1.00, and gave no steal; half were replaced within
 /// 10 s; the two raids that scored were taken at 0.21 and 0.24.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bands {
+struct Bands {
     /// An objective candidate scoring under this competes in
     /// [`Bands::demote_to`] by its score.
-    pub floor: f32,
+    floor: f32,
     /// The band an objective under the floor competes in: roam (in the
     /// fight band a raid at 0.02 still beat every roam; bench, 600 s).
-    pub demote_to: Rank,
+    demote_to: Rank,
     /// The bot's running play keeps its band down to this share of the
     /// bars (no flapping across the floor).
-    pub keep: f32,
+    keep: f32,
     /// A second bot on the same container (a raid's or a guard's second
     /// slot, a sneak or a late denial a teammate already has) needs this
     /// score to keep the objective band.
-    pub second: f32,
+    second: f32,
     /// While the team is behind on points, an attack on the enemy's
     /// container (`Play::attacks_container`) is held to this floor instead of
     /// [`Bands::floor`]: their scores are products of many parts
@@ -222,11 +222,11 @@ pub struct Bands {
     /// bot-s, its raid deaths 29.5 -> 18.8, its raid steals 8.3 -> 9.2 and
     /// the points won back held (10.8 -> 10.3); its kills rose 421 -> 434.
     /// At 0.10 the points won back fell (-6.3 ± 2.9).
-    pub behind_floor: f32,
+    behind_floor: f32,
     /// ... and a second attacker on the same container to this bar
     /// instead of [`Bands::second`] (attacks in pairs, not one by one: a
     /// late denial alone died 2.0-2.7 times a minute).
-    pub behind_second: f32,
+    behind_second: f32,
 }
 
 impl Default for Bands {
@@ -245,17 +245,17 @@ impl Default for Bands {
 /// [fix-team 4 `mods.comeback`] What a team knows at its attacks, for [`local_confidence`]: its living players, its bots
 /// attacking a container now (place, feet, the container's place), the enemies it knows by its own senses (where), and the
 /// kill feed's recent deaths there, enemies' (our kills) and its own (our losses), with when.
-pub struct AttackPicture<'a> {
-    pub mates: &'a [(Place, Vec3)],
-    pub raiders: &'a [(Place, Vec3, Vec3)],
-    pub enemies: &'a [Vec3],
-    pub kills: &'a [(Vec3, u32)],
-    pub losses: &'a [(Vec3, u32)],
-    pub now: u32,
+pub(super) struct AttackPicture<'a> {
+    pub(super) mates: &'a [(Place, Vec3)],
+    pub(super) raiders: &'a [(Place, Vec3, Vec3)],
+    pub(super) enemies: &'a [Vec3],
+    pub(super) kills: &'a [(Vec3, u32)],
+    pub(super) losses: &'a [(Vec3, u32)],
+    pub(super) now: u32,
 }
 
 /// The ground distance from `p` to the segment `a`-`b`.
-pub(crate) fn to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
+pub(super) fn to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (dx, dz) = (b.x - a.x, b.z - a.z);
     let len2 = dx * dx + dz * dz;
     let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.z - a.z) * dz) / len2).clamp(0.0, 1.0) } else { 0.0 };
@@ -269,7 +269,7 @@ pub(crate) fn to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// within `group_m` of one of them, plus the kills there; theirs the known enemies there, plus the losses there; "there" is
 /// within `enemy_m` of the container or of a group member's straight way to it; a kill or a loss weighs `exp(-age / fade_s)`.
 /// `(ours + kills) / max(theirs + losses, 1)`.
-pub fn local_confidence(p: &AttackPicture, bot: Place, feet: Vec3, target: Vec3, rule: &crate::v026g::bots::tuning::Comeback) -> f32 {
+pub(super) fn local_confidence(p: &AttackPicture, bot: Place, feet: Vec3, target: Vec3, rule: &crate::v026g::bots::tuning::Comeback) -> f32 {
     let group: Vec<Vec3> =
         std::iter::once(feet).chain(p.raiders.iter().filter(|&&(place, _, at)| place != bot && at.distance_xz(target) < 1.0).map(|&(_, f, _)| f)).collect();
     let there = |at: Vec3| at.distance_xz(target) <= rule.enemy_m || group.iter().any(|&g| to_segment(at, g, target) <= rule.enemy_m);
@@ -287,14 +287,14 @@ pub fn local_confidence(p: &AttackPicture, bot: Place, feet: Vec3, target: Vec3,
 
 /// [fix-team 4 `mods.comeback`] The comeback's counts (the bench's; nothing live): attack candidates held back while the team
 /// was outnumbered, and container holders not offered behind late.
-pub mod comeback_counts {
+pub(super) mod comeback_counts {
     #[derive(Clone, Copy, Debug)]
-    pub enum Count {
+    pub(crate) enum Count {
         AttacksHeldBack,
         HolderOffBehindLate,
     }
 
-    pub const NAMES: [&str; 2] = ["attacks_held_back", "holder_off_behind_late"];
+    const NAMES: [&str; 2] = ["attacks_held_back", "holder_off_behind_late"];
 
     #[cfg(test)]
     thread_local! {
@@ -302,7 +302,7 @@ pub mod comeback_counts {
     }
 
     #[cfg(test)]
-    pub fn add(c: Count, n: u64) {
+    pub(crate) fn add(c: Count, n: u64) {
         COUNTS.with(|cell| {
             let mut all = cell.get();
             all[c as usize] += n;
@@ -311,18 +311,18 @@ pub mod comeback_counts {
     }
 
     #[cfg(not(test))]
-    pub fn add(_: Count, _: u64) {}
+    pub(crate) fn add(_: Count, _: u64) {}
 
     /// The counts so far on this thread, in [`NAMES`] order.
     #[cfg(test)]
-    pub fn counted() -> [u64; 2] {
+    fn counted() -> [u64; 2] {
         COUNTS.with(|cell| cell.get())
     }
 }
 
 /// The ticks under each plan so far (tests only).
 #[cfg(test)]
-pub fn plan_ticks() -> [u64; 3] {
+pub(super) fn plan_ticks() -> [u64; 3] {
     [0; 3]
 }
 
@@ -330,7 +330,7 @@ impl Bands {
     /// The bands the commander uses: the defaults; in the bench (tests
     /// only) changed by `SRP_BENCH_BANDS=name=value,...` (`floor`, `keep`,
     /// `second`, `behind_floor`, `behind_second`).
-    pub fn used() -> Self {
+    fn used() -> Self {
         #[cfg(test)]
         {
             static BANDS: std::sync::OnceLock<Bands> = std::sync::OnceLock::new();
@@ -362,7 +362,7 @@ impl Bands {
     /// team `behind` on points has [`Bands::behind_floor`] and
     /// [`Bands::behind_second`] instead. The bot's own running play
     /// (`running`) is held to [`Bands::keep`] of the bar.
-    pub fn band(&self, c: &Candidate, running: bool, second: bool, behind: bool) -> Rank {
+    fn band(&self, c: &Candidate, running: bool, second: bool, behind: bool) -> Rank {
         if c.rank != Rank::Objective {
             return c.rank;
         }
@@ -381,7 +381,7 @@ impl Bands {
     }
 
     /// The order of a bot's candidates: band, then score; the best first.
-    pub fn better(&self, a: &Candidate, b: &Candidate, behind: bool) -> std::cmp::Ordering {
+    fn better(&self, a: &Candidate, b: &Candidate, behind: bool) -> std::cmp::Ordering {
         self.band(b, false, false, behind)
             .cmp(&self.band(a, false, false, behind))
             .then(b.score.get().total_cmp(&a.score.get()))
@@ -390,14 +390,14 @@ impl Bands {
 
 /// A bot's play from the commander.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Assignment {
-    pub kind: PlayKind,
-    pub target: TargetRef,
-    pub slot: Option<SlotKey>,
-    pub score: f32,
+pub(super) struct Assignment {
+    pub(super) kind: PlayKind,
+    pub(super) target: TargetRef,
+    pub(super) slot: Option<SlotKey>,
+    pub(super) score: f32,
     /// Since when (match ms).
-    pub since: u32,
-    pub reason: &'static str,
+    pub(super) since: u32,
+    pub(super) reason: &'static str,
 }
 
 /// [fix-team 2] Whether the play `kind` on `target`, once started, is held ([`Commit::Held`], `commit.hold_started`): an
@@ -406,7 +406,7 @@ pub struct Assignment {
 /// commitment the team counts on, and which end by their own step (arrival, a steal or a take, the job's or the human's
 /// end, "no way", stuck) or the bot's death. Speculative spawner/look-spot Collect walks (`Spawner`, `Point`) are not
 /// held so they never block Push, Breach, or Flank recruitment.
-pub fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
+pub(super) fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
     match kind {
         PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
         PlayKind::Collect => matches!(target, TargetRef::Battery(_)),
@@ -421,11 +421,11 @@ pub fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
 /// [fix-team 2, review of #2177] A CoverHuman is held for this long from its start, then kept by its band and the margin
 /// as any play, ms: a commitment that wears off with its run time (Lewis, Game AI Pro 3 ch. 13), not one that keeps a support
 /// bot by the human against every objective play for the cover's own 60-120 s. The design's 15-20 s; not measured.
-pub const COVER_HUMAN_HOLD_MS: u32 = 20_000;
+const COVER_HUMAN_HOLD_MS: u32 = 20_000;
 
 /// [fix-team 2] Whether the running play `kind` on `target`, started at `since`, is held at `now` ([`Commit::Held`]): a play
 /// of [`held_kind`], a CoverHuman only for its first [`COVER_HUMAN_HOLD_MS`].
-pub fn held(kind: PlayKind, target: TargetRef, since: u32, now: u32) -> bool {
+pub(super) fn held(kind: PlayKind, target: TargetRef, since: u32, now: u32) -> bool {
     held_kind(kind, target) && (kind != PlayKind::CoverHuman || now < since.saturating_add(COVER_HUMAN_HOLD_MS))
 }
 
@@ -433,7 +433,7 @@ pub fn held(kind: PlayKind, target: TargetRef, since: u32, now: u32) -> bool {
 /// cover of a mate's fight the commander made it the answerer of (`Trade` on the mate's place, `threat.support`). The team
 /// counts on these from the moment it gives them (a job role not taken within `threat::JOB_START_MS` is let go; a fight is
 /// answered by one bot), so a fresh play ([`Commit::Fresh`]) does not keep the bot from one.
-pub fn team_role(c: &Candidate) -> bool {
+fn team_role(c: &Candidate) -> bool {
     match c.kind {
         PlayKind::Breach => true,
         PlayKind::Flank | PlayKind::Crossfire => matches!(c.target, TargetRef::ThreatSpot(_)),
@@ -448,46 +448,46 @@ pub fn team_role(c: &Candidate) -> bool {
 /// [fix-team 3 `threat.support`] Whether a bot running `current` (its play, target and the play's band) may be given a mate's
 /// fight: one whose play is under the objective band and, with `commit.hold_started`, not a held play (a held CoverHuman or a
 /// job's flank in the fight band keeps the bot against the fight-band cover, so the fight would wait on it every pass).
-pub fn may_support(current: Option<(&Assignment, Rank)>, hold_started: bool, now: u32) -> bool {
+pub(super) fn may_support(current: Option<(&Assignment, Rank)>, hold_started: bool, now: u32) -> bool {
     current.is_none_or(|(a, rank)| rank < Rank::Objective && !(hold_started && held(a.kind, a.target, a.since, now)))
 }
 
 /// [fix-team 2] Whether `best` (the bot's best other candidate, competing in band `best_band`) is a named interrupter of a
 /// held play competing in `held_band`: a survival play, or an alarm (a mate's death to trade, a carrier to escort, a thief
 /// to intercept, a hit to heal) over a play below the alarm band. Nothing else takes a held play.
-pub fn interrupts(best: &Candidate, best_band: Rank, held_band: Rank) -> bool {
+fn interrupts(best: &Candidate, best_band: Rank, held_band: Rank) -> bool {
     best.kind.keeps_alive() || (best_band == Rank::Alarm && held_band < Rank::Alarm)
 }
 
 /// [`Assignment::reason`] of a play a named interrupter gave the bot over its held play ([`interrupts`]): the held play is
 /// suspended while the bot's play keeps this reason (`Commit::Resumes`).
-pub const INTERRUPT_REASON: &str = "a named interrupter: the held play suspended";
+pub(super) const INTERRUPT_REASON: &str = "a named interrupter: the held play suspended";
 
 /// [`Assignment::reason`] of a suspended play taken back once its interrupter was no longer kept.
-pub const RESUME_REASON: &str = "its interrupter over: the suspended play resumed";
+pub(super) const RESUME_REASON: &str = "its interrupter over: the suspended play resumed";
 
 /// [`Assignment::reason`] of a play that beat the running play of its band by the margin (the trace's `ended`, `commander.rs`).
-pub const MARGIN_REASON: &str = "a better play by the margin";
+pub(super) const MARGIN_REASON: &str = "a better play by the margin";
 
 /// [`Assignment::reason`] of a play taken when the running play was not kept: no longer a free candidate, or a higher band
 /// came (the trace's `ended`, `commander.rs`).
-pub const RAN_OUT_REASON: &str = "the play ran out or a higher band came";
+pub(super) const RAN_OUT_REASON: &str = "the play ran out or a higher band came";
 
 /// [fix-team 2] A bot's held play suspended by an interrupter ([`INTERRUPT_REASON`]), and when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Suspended {
-    pub place: Place,
-    pub kind: PlayKind,
-    pub target: TargetRef,
-    pub at: u32,
+pub(super) struct Suspended {
+    pub(super) place: Place,
+    pub(super) kind: PlayKind,
+    pub(super) target: TargetRef,
+    pub(super) at: u32,
 }
 
 /// [fix-team 2] The commander's held-play counts (the bench's; nothing live): passes that kept a held play against a
 /// candidate that would have taken it (by the margin of its band, or a higher band), interrupters that took one,
 /// suspended plays resumed, and those dropped (no longer a free candidate when their interrupter ended).
-pub mod hold_counts {
+mod hold_counts {
     #[derive(Clone, Copy, Debug)]
-    pub enum Count {
+    pub(super) enum Count {
         KeptSameBand,
         KeptHigherBand,
         Interrupted,
@@ -497,7 +497,7 @@ pub mod hold_counts {
         KeptFresh,
     }
 
-    pub const NAMES: [&str; 6] = ["kept_same_band", "kept_higher_band", "interrupted", "resumed", "resume_dropped", "kept_fresh"];
+    const NAMES: [&str; 6] = ["kept_same_band", "kept_higher_band", "interrupted", "resumed", "resume_dropped", "kept_fresh"];
 
     #[cfg(test)]
     thread_local! {
@@ -505,7 +505,7 @@ pub mod hold_counts {
     }
 
     #[cfg(test)]
-    pub fn count(c: Count) {
+    pub(super) fn count(c: Count) {
         COUNTS.with(|cell| {
             let mut all = cell.get();
             all[c as usize] += 1;
@@ -514,29 +514,29 @@ pub mod hold_counts {
     }
 
     #[cfg(not(test))]
-    pub fn count(_: Count) {}
+    pub(super) fn count(_: Count) {}
 
     /// The counts so far on this thread, in [`NAMES`] order.
     #[cfg(test)]
-    pub fn counted() -> [u64; 6] {
+    pub(super) fn counted() -> [u64; 6] {
         COUNTS.with(|cell| cell.get())
     }
 }
 
 /// One bot's input to the commander.
-pub struct Asking<'a> {
-    pub place: Place,
-    pub candidates: Vec<Candidate>,
-    pub current: Option<&'a Assignment>,
+pub(super) struct Asking<'a> {
+    pub(super) place: Place,
+    pub(super) candidates: Vec<Candidate>,
+    pub(super) current: Option<&'a Assignment>,
     /// How its running play is held against the others ([`Commit`]).
-    pub commit: Commit,
+    pub(super) commit: Commit,
 }
 
 /// How a bot's running play is held against the other candidates in a
 /// commander pass. Whatever holds it, a survival play ([`survival`]) that is
 /// its best candidate takes the bot.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Commit {
+pub(super) enum Commit {
     /// By its band and the margin ([`MARGIN`]) while it is a free candidate.
     #[default]
     Free,
@@ -569,43 +569,43 @@ pub enum Commit {
 }
 
 /// [`Assignment::reason`] of a take kept by [`Commit::Finish`].
-pub const FINISH_REASON: &str = "a take within reach, unseen: finished first";
+const FINISH_REASON: &str = "a take within reach, unseen: finished first";
 
 /// A command and the candidates considered for it, in the order shown in
 /// the trace. The commander's stable ranking preserves ties in play order.
 #[derive(Debug)]
-pub struct Decision {
-    pub place: Place,
-    pub assignment: Assignment,
-    pub changed: bool,
-    pub ranked: Vec<Candidate>,
+pub(super) struct Decision {
+    pub(super) place: Place,
+    pub(super) assignment: Assignment,
+    pub(super) changed: bool,
+    pub(super) ranked: Vec<Candidate>,
     /// [PL2] The running play was kept only for being fresh ([`Commit::Fresh`]): a candidate of its band beat it by the
     /// margin.
-    pub kept_fresh: bool,
+    kept_fresh: bool,
 }
 
 /// [PL2] How a team's commander gave, replaced and kept its bots' plays over a match (decision-neutral; the match-end line
 /// `the bots' plays: ...`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PlayCounts {
+pub(super) struct PlayCounts {
     /// Plays given: a new play or target.
-    pub taken: u32,
+    taken: u32,
     /// Of those, the ones that replaced a running play, and of these the ones whose play ran under 3 s.
-    pub replaced: u32,
-    pub replaced_under_3s: u32,
+    replaced: u32,
+    replaced_under_3s: u32,
     /// The replaced plays by why ([`Assignment::reason`]): beaten by the margin ([`MARGIN_REASON`]), a higher band or no
     /// longer a candidate ([`RAN_OUT_REASON`]), a named interrupter ([`INTERRUPT_REASON`]); the rest (a suspended play
     /// resumed) are counted in `replaced` only.
-    pub margin: u32,
-    pub ran_out: u32,
-    pub interrupted: u32,
+    margin: u32,
+    ran_out: u32,
+    interrupted: u32,
     /// Fresh plays kept against a candidate of their band that beat them by the margin ([`Decision::kept_fresh`]).
-    pub kept_fresh: u32,
+    kept_fresh: u32,
 }
 
 impl PlayCounts {
     /// Counts `decision` for a bot whose play before it was `old`.
-    pub fn add(&mut self, decision: &Decision, old: Option<&Assignment>, now: u32) {
+    pub(super) fn add(&mut self, decision: &Decision, old: Option<&Assignment>, now: u32) {
         self.kept_fresh += u32::from(decision.kept_fresh);
         if !decision.changed {
             return;
@@ -637,13 +637,13 @@ impl std::fmt::Display for PlayCounts {
 
 /// The assignments for one commander tick, the score level. A bot with
 /// no candidate at all gets none.
-pub fn assign(asking: Vec<Asking>, now: u32) -> Vec<Decision> {
+pub(super) fn assign(asking: Vec<Asking>, now: u32) -> Vec<Decision> {
     assign_at(asking, now, 0.0)
 }
 
 /// [`assign`] for a team at score gap `gap` (the HUD's points, ours less
 /// theirs).
-pub fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<Decision> {
+fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<Decision> {
     assign_with(asking, now, &Bands::used(), gap)
 }
 
@@ -658,7 +658,7 @@ fn on_container(c: &Candidate, given: &[(PlayKind, TargetRef)]) -> bool {
 /// within [`COMMIT_M`] of its target, and none takes a slotted play. The
 /// bots of `shaky` (a way to their play failed lately, a carrier) have no
 /// [`HOLD_FRESH_MS`] hold on their slots.
-pub fn assign_trapped(
+pub(super) fn assign_trapped(
     asking: Vec<Asking>,
     now: u32,
     gap: f32,
@@ -670,7 +670,7 @@ pub fn assign_trapped(
 }
 
 /// [`assign`] with the bands given.
-pub fn assign_with(
+fn assign_with(
     asking: Vec<Asking>,
     now: u32,
     bands: &Bands,
@@ -693,23 +693,23 @@ fn aimed_at(kind: PlayKind, target: TargetRef) -> Option<Place> {
 
 /// What the gang-up cap counted, by play of [`GANG_KINDS`] and for the pass (the bench's `gang_up` topic reads it).
 #[derive(Debug, Default)]
-pub struct GangTally {
+pub(super) struct GangTally {
     /// The commander passes counted, the enemies the team's bots were aimed at at the end of a pass, and those with 3 or
     /// more bots aimed at them.
-    pub passes: AtomicU64,
-    pub enemies_aimed: AtomicU64,
-    pub enemies_3plus: AtomicU64,
+    pub(super) passes: AtomicU64,
+    pub(super) enemies_aimed: AtomicU64,
+    pub(super) enemies_3plus: AtomicU64,
     /// The assignments by the teammates (not the partner) already aimed at the chosen enemy: none, one, two, three or more.
-    pub chosen_on: [[AtomicU64; 4]; GANG_KINDS.len()],
+    chosen_on: [[AtomicU64; 4]; GANG_KINDS.len()],
     /// New plays whose best candidate by its own score was scored down (counted by that play) ...
-    pub penalised: [AtomicU64; GANG_KINDS.len()],
+    penalised: [AtomicU64; GANG_KINDS.len()],
     /// ... and the ones that lost the pick to another candidate: the bots redirected.
-    pub redirected: [AtomicU64; GANG_KINDS.len()],
+    redirected: [AtomicU64; GANG_KINDS.len()],
 }
 
 impl GangTally {
     /// The plays' counters, for the bench's report: (play, chosen_on, penalised, redirected).
-    pub fn read(&self) -> Vec<(PlayKind, [u64; 4], u64, u64)> {
+    pub(super) fn read(&self) -> Vec<(PlayKind, [u64; 4], u64, u64)> {
         GANG_KINDS
             .iter()
             .enumerate()
@@ -720,23 +720,23 @@ impl GangTally {
 
 /// The rules of one team's pass that its tuning sets (the commander's).
 #[derive(Clone, Copy, Default)]
-pub struct Pass<'a> {
+pub(super) struct Pass<'a> {
     /// The gang-up cap (`threat.gang_up`), or none.
-    pub gang: Option<&'a GangUp<'a>>,
+    pub(super) gang: Option<&'a GangUp<'a>>,
     /// [A192] `commit.held_in_pass`: a slot held at the start of the pass is
     /// free for the rest of it once its holder is given another play.
-    pub held_in_pass: bool,
+    pub(super) held_in_pass: bool,
 }
 
 /// What the gang-up cap needs of the team (the commander builds it for a team whose tuning has the switch on).
-pub struct GangUp<'a> {
-    pub rule: GangRule,
+pub(super) struct GangUp<'a> {
+    pub(super) rule: GangRule,
     /// Each bot's trade partner (play 21), if it has one.
-    pub partners: &'a [(Place, Place)],
+    pub(super) partners: &'a [(Place, Place)],
     /// High-priority enemies (active `HeldLine` with `kills >= 2`, or marked top enemy) that get `+1` extra free
     /// attacker when the team is trailing (`score_gap < 0.0`).
-    pub focus: &'a [Place],
-    pub tally: &'a GangTally,
+    pub(super) focus: &'a [Place],
+    pub(super) tally: &'a GangTally,
 }
 
 impl GangUp<'_> {
@@ -751,7 +751,7 @@ impl GangUp<'_> {
 
     /// Effective gang-up rule for `enemy`: when trailing (`behind`) and `enemy` is in `focus`,
     /// raises `free` by `+1` so a 3-angle collapse is not demoted to `Rank::Roam`.
-    pub fn effective_rule(&self, enemy: Place, behind: bool) -> GangRule {
+    fn effective_rule(&self, enemy: Place, behind: bool) -> GangRule {
         let bonus = u32::from(behind && self.focus.contains(&enemy));
         GangRule { free: self.rule.free.saturating_add(bonus), ..self.rule }
     }
@@ -761,7 +761,7 @@ impl GangUp<'_> {
 /// rule's free mates, then `step` less for each one more, never under the floor. One function for the whole team
 /// and for every play aimed at an enemy (PR C item 20); also the form a piling consideration on any other target
 /// takes (`bots/piling`).
-pub fn gang_factor(rule: &GangRule, on_enemy: usize) -> f32 {
+fn gang_factor(rule: &GangRule, on_enemy: usize) -> f32 {
     let over = on_enemy.saturating_sub(rule.free as usize) as f32;
     (1.0 - rule.step * over).max(rule.floor)
 }

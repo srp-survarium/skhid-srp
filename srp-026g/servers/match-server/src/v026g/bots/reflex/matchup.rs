@@ -15,18 +15,18 @@ use super::legs::step_toward;
 use super::stats::OutrangedStats;
 
 /// How recently a bot of the team must have seen a target carrying a battery for play 11 to hold ground, ms.
-pub const BAND_CARRIER_SEEN_MS: u32 = 500;
+const BAND_CARRIER_SEEN_MS: u32 = 500;
 
 /// [PR C] A class with no players' range ([`CombatTuning::range_floor_m`]):
 /// past every ceiling, so the ceiling holds.
-pub const NO_FLOOR_M: f32 = 1_000.0;
+pub(crate) const NO_FLOOR_M: f32 = 1_000.0;
 
 /// Play 11: the distance band to an enemy, metres, by the bot's weapon
 /// (`own`) and his (`enemy`): its own weapon's band, then an enemy shotgun
 /// kept at `keep_from_shotgun_m` (by any weapon but a shotgun) and an enemy
 /// sniper closed on to `close_on_sniper_m`, unless that leaves less than
 /// 5 m of band (its own weapon wins). No band without its own weapon's kind.
-pub fn preferred_band(
+pub(super) fn preferred_band(
     own: Option<WeaponKind>,
     enemy: Option<WeaponKind>,
     tuning: &CombatTuning,
@@ -47,17 +47,17 @@ pub fn preferred_band(
 }
 
 /// How long an outranging sniper sighting is remembered after losing sight, ms.
-pub const OUTRANGED_MEMORY_MS: u32 = 5_000;
+pub(super) const OUTRANGED_MEMORY_MS: u32 = 5_000;
 
 /// [smoke] A sniper that outranges the bot's held weapon (play 11's matchup):
 /// who, where he was sensed, whether he was crouched *when sensed* (no live
 /// posture read later), and the match clock at that sighting.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OutrangedBy {
-    pub who: Place,
-    pub at: Vec3,
-    pub crouched: bool,
-    pub seen_at: u32,
+pub(crate) struct OutrangedBy {
+    pub(crate) who: Place,
+    pub(crate) at: Vec3,
+    pub(crate) crouched: bool,
+    pub(crate) seen_at: u32,
 }
 
 /// [FT1] The shooter sensed at the bot's last hit ([`Reflex::threats`]: the nearest enemy heard firing or seen at it, the
@@ -151,7 +151,7 @@ pub(super) fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
 /// beyond that range, is not stepped in at (play 11); the bot breaks his sight with no peek back, and a hide from a hit drops
 /// its peek. A man who is only far, and has shown nothing, is stepped in at as before. Always on (no switch).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum OutrangedFact {
+pub(super) enum OutrangedFact {
     /// He hit the bot this long ago, ms (the shooter sensed at its hit, within [`OUTRANGED_MEMORY_MS`]), from past
     /// `reach_m`, with a real share of his full shot ([`CombatTuning::outranged_hit_share`]).
     HitMe {
@@ -200,7 +200,7 @@ impl std::fmt::Display for OutrangedFact {
 /// 74, the bolt actions 105. The machine guns and the pistols had too few runs for a number: none. The bots' trigger
 /// ranges (`CombatTuning::range_floor_*_m`) were set from the same column; #3180 cut the SMGs' to 40 m for the bots' own
 /// fire, which leaves what players of the class reach as it was.
-pub fn players_hit_reach_m(class: super::super::guns::WeaponClass) -> Option<f32> {
+pub(crate) fn players_hit_reach_m(class: super::super::guns::WeaponClass) -> Option<f32> {
     use super::super::guns::WeaponClass;
     match class {
         WeaponClass::Rifle => Some(65.0),
@@ -226,9 +226,9 @@ fn longest_kill_m(line: &super::super::threat::HeldLine) -> f32 {
 /// [FT1] A bot's health pools at two thinks, the hit (or hits) between them: what each pool lost, by the body data's names
 /// ([`super::super::pools::Pools::by_part`]'s indexes into `survarium::v026g::damage::human`'s parts).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PoolsHit {
-    pub before: super::super::pools::Pools,
-    pub after: super::super::pools::Pools,
+pub(super) struct PoolsHit {
+    pub(super) before: super::super::pools::Pools,
+    pub(super) after: super::super::pools::Pools,
 }
 
 impl PoolsHit {
@@ -255,7 +255,7 @@ impl PoolsHit {
 
 /// [FT1] An enemy's weapon in hands and the ammunition it fires, from the game data: what his shots carry.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EnemyShot {
+pub(crate) struct EnemyShot {
     pub(super) weapon: &'static survarium::v026g::weapons::WeaponParams,
     pub(super) ammo: &'static survarium::v026g::damage::AmmoParams,
 }
@@ -264,7 +264,7 @@ impl EnemyShot {
     /// The weapon in kit slot `slot` of kit `kit` of `profile`, with the ammunition of the slot after it (the weapon's first
     /// ammo slot: 8 for 7, 11 for 10) when it fits the weapon. `None`: no weapon there, no ammunition of it, or items the
     /// data does not know.
-    pub fn of_profile(
+    pub(crate) fn of_profile(
         profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
         kit: usize,
         slot: usize,
@@ -285,7 +285,7 @@ impl EnemyShot {
     }
 
     /// By their `items_dict` names (the bench's kits).
-    pub fn named(weapon: &str, ammo: &str) -> Option<Self> {
+    pub(crate) fn named(weapon: &str, ammo: &str) -> Option<Self> {
         Some(Self {
             weapon: survarium::v026g::weapons::weapon_named(weapon)?,
             ammo: survarium::v026g::damage::ammo_named(ammo)?,
@@ -297,7 +297,7 @@ impl EnemyShot {
     /// ([`survarium::v026g::damage::bullet_at`]), after the box's armour against its piercing
     /// ([`survarium::v026g::damage::after_armour`]), times the pellets. Each pool the box feeds takes this times its
     /// coefficient (`bdb_coeff`).
-    pub fn full_on(&self, d: f32, armor: f32) -> f32 {
+    pub(super) fn full_on(&self, d: f32, armor: f32) -> f32 {
         use survarium::v026g::damage;
         let bullet = damage::bullet_at(self.weapon, self.ammo, d);
         damage::after_armour(bullet.damage, bullet.arp, armor) * self.ammo.buck_shot.max(1) as f32
@@ -312,7 +312,7 @@ impl EnemyShot {
     /// (a hip's 0.9, not its foot's 0.8: the boxes of one pool are not told apart). For the same reason its whole shot on
     /// a box is the most of those boxes' (the least armour of them: trousers armour the hips, not the feet). So it never
     /// weighs a hit above its share. The share is the most of the boxes'; 0 when no box shows the hit.
-    pub fn share_of(&self, d: f32, hit: &PoolsHit, armour: &dyn Fn(&str) -> f32) -> f32 {
+    pub(super) fn share_of(&self, d: f32, hit: &PoolsHit, armour: &dyn Fn(&str) -> f32) -> f32 {
         use survarium::v026g::damage::BodyPart;
         fn fed(part: &BodyPart) -> impl Iterator<Item = &(String, f32)> {
             part.feeds.iter().filter(|(_, c)| *c > 0.0)
@@ -386,12 +386,12 @@ impl Reflex {
     /// with another kit).
     /// [threat.concede, item 15] Its last hit from a shooter it sensed: where he was, where it stood, when (none in a new life:
     /// the reflex is new each life).
-    pub fn last_hit(&self) -> Option<super::super::concede::Hit> {
+    pub(crate) fn last_hit(&self) -> Option<super::super::concede::Hit> {
         self.hits.last_hit
     }
 
     /// [smoke] The sniper that outranges it, retained for [`OUTRANGED_MEMORY_MS`] with sensed posture.
-    pub fn outranged_by(&self) -> Option<OutrangedBy> {
+    pub(crate) fn outranged_by(&self) -> Option<OutrangedBy> {
         self.outrange.outranged_by
     }
 

@@ -12,60 +12,60 @@ use super::spots::{AREA_M, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, HeldLane, in_la
 
 /// How far round a job's held spot its flank and pin rings look under and over his height for floors, m
 /// (`ThreatTuning::job_spot_levels`): a storey or two, as Crossfire's `up_m`.
-pub const JOB_LEVELS_M: f32 = 8.0;
+pub(crate) const JOB_LEVELS_M: f32 = 8.0;
 
 /// A held spot as the plays read it: its place, shooter, lanes and reach.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HeldLine {
-    pub id: u32,
-    pub at: Vec3,
-    pub shooter: Place,
+pub(crate) struct HeldLine {
+    pub(crate) id: u32,
+    pub(crate) at: Vec3,
+    pub(crate) shooter: Place,
     /// Each lane: the point it is seen from and the victim's bearing.
     pub(super) lanes: Vec<(Vec3, f32)>,
     /// The way he faces (the mean of his victims' bearings), yaw.
-    pub facing: f32,
-    pub reach_m: f32,
+    pub(super) facing: f32,
+    pub(crate) reach_m: f32,
     /// The kills it counts (at most [`BEARINGS_KEPT`]).
-    pub kills: usize,
+    pub(crate) kills: usize,
     /// When the team last sensed him on it, if since his last death.
-    pub seen: Option<u32>,
+    pub(crate) seen: Option<u32>,
     /// [take.clear_first] The loose battery a man holds whom the team knows by his spot alone: a line of no lanes (no kills
     /// there to give them), made for a Breach (`breach.rs`) whose gather and cover points go by his sight alone
     /// ([`HeldLine::at_battery`]); none for a spot made of his kills.
-    pub battery: Option<usize>,
+    pub(crate) battery: Option<usize>,
     /// Match ms when the post-detonation swing window opens (`blast_at + FLUSH_SAFETY_MS`, `0` when none).
-    pub flushed_from: u32,
+    pub(crate) flushed_from: u32,
     /// Match ms until which a teammate's frag aimed at this held line is expected to flush/displace
     /// its shooter (`0` when none). Set to `blast_at + FLUSH_POST_BLAST_MS`.
-    pub flushed_until: u32,
+    pub(crate) flushed_until: u32,
 }
 
 /// [take.clear_first] A Breach refused on a battery's held line `spot`: where his spot was, how many of the team's bots were
 /// free for crossers (free and out of a fight), and until when the refusal stands at most (`breach::DUE_MS`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BatteryRefused {
-    pub spot: u32,
-    pub at: Vec3,
-    pub free: usize,
-    pub until: u32,
+pub(crate) struct BatteryRefused {
+    pub(crate) spot: u32,
+    pub(crate) at: Vec3,
+    pub(crate) free: usize,
+    pub(crate) until: u32,
 }
 
 impl BatteryRefused {
     /// Whether the refusal still stands at `now` for the line at `at` with `free` bots free for crossers: within its time,
     /// his spot not moved off it (within `on_m`, the held spots' own "on the spot"), and no more bots free than then.
-    pub fn stands(&self, at: Vec3, free: usize, now: u32, on_m: f32) -> bool {
+    pub(crate) fn stands(&self, at: Vec3, free: usize, now: u32, on_m: f32) -> bool {
         now < self.until && at.distance_xz(self.at) <= on_m && free <= self.free
     }
 }
 
 /// [take.clear_first] The ids of the held lines at a loose battery ([`HeldLine::at_battery`]) start here, one a shooter: above
 /// every spot's id (`ThreatSpots` counts its spots from 0).
-pub const BATTERY_LINE_ID: u32 = 0x4000_0000;
+pub(crate) const BATTERY_LINE_ID: u32 = 0x4000_0000;
 
 impl HeldLine {
     /// [take.clear_first] The held line of a man holding a loose battery whom the team knows by his spot alone
     /// (`know::BatteryHold`): no lanes and no reach (it covers no ground), his spot, his last sensing.
-    pub fn at_battery(hold: &super::super::know::BatteryHold) -> Self {
+    pub(crate) fn at_battery(hold: &super::super::know::BatteryHold) -> Self {
         Self {
             id: BATTERY_LINE_ID + hold.who as u32,
             at: hold.at,
@@ -83,7 +83,7 @@ impl HeldLine {
 
     /// A line for the tests of those who read one: a shooter at `at` who killed `victims`, sensed on it at `seen`.
     #[cfg(test)]
-    pub(in crate::v026g::bots) fn for_test(id: u32, shooter: Place, at: Vec3, victims: &[Vec3], seen: Option<u32>) -> Self {
+    pub(crate) fn for_test(id: u32, shooter: Place, at: Vec3, victims: &[Vec3], seen: Option<u32>) -> Self {
         let lanes: Vec<(Vec3, f32)> = victims.iter().map(|&v| (at, angle_xz(at, v))).collect();
         Self {
             id,
@@ -102,30 +102,30 @@ impl HeldLine {
 
     /// Whether a teammate's frag aimed at this line is currently in the post-blast flush window
     /// (`flushed_from <= now < flushed_until`): safe to swing while the camper is displaced.
-    pub fn is_flushed(&self, now: u32) -> bool {
+    pub(crate) fn is_flushed(&self, now: u32) -> bool {
         self.flushed_until > 0 && now >= self.flushed_from && now < self.flushed_until
     }
 
     /// Whether a teammate's frag is currently incoming or in its post-blast flush window (`now < flushed_until`).
-    pub fn flush_active(&self, now: u32) -> bool {
+    pub(crate) fn flush_active(&self, now: u32) -> bool {
         self.flushed_until > 0 && now < self.flushed_until
     }
 
     /// The ground direction he faces, as `kin::forward` gives one.
-    pub fn facing_dir(&self) -> [f32; 2] {
+    pub(crate) fn facing_dir(&self) -> [f32; 2] {
         [self.facing.sin(), self.facing.cos()]
     }
 
     /// Whether `p` is in one of his lanes, within his reach: the ground he
     /// killed in. Geometry only: what of it he sees is the cast's
     /// ([`Covered`]); the plays ask this one, which needs no cast finished.
-    pub fn covers(&self, p: Vec3) -> bool {
+    pub(crate) fn covers(&self, p: Vec3) -> bool {
         p.distance_xz(self.at) <= self.reach_m && self.lanes.iter().any(|&(from, b)| in_lane(&[b], from, p))
     }
 
     /// design-p1c §6: whether a point of his lanes, walked from where each is seen in `step_m` steps to his reach, is ground
     /// `other` covers too ([`Self::covers`]): two holders who see one lane.
-    pub fn shares_ground(&self, other: &HeldLine, step_m: f32) -> bool {
+    fn shares_ground(&self, other: &HeldLine, step_m: f32) -> bool {
         let step = step_m.max(1.0);
         let steps = (self.reach_m / step).ceil() as usize;
         self.lanes.iter().any(|&(from, b)| {
@@ -140,7 +140,7 @@ impl HeldLine {
 
 /// A role of the team job on a held spot (K2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
+pub(crate) enum Role {
     /// Goes round to his side (Flank, facing from his death lanes).
     Flanker,
     /// Holds him from the edge of his reach, out of his lanes (Crossfire).
@@ -152,41 +152,41 @@ pub enum Role {
 
 /// A role's bot and when it was given the role.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Holder {
-    pub place: Place,
-    pub since: u32,
+pub(crate) struct Holder {
+    pub(crate) place: Place,
+    pub(crate) since: u32,
 }
 
 /// The team job on one held spot: the bots given each role, and those
 /// that let a role of it go (not offered it again in this job).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Job {
+pub(crate) struct Job {
     /// The spot's number ([`Spot::id`]).
-    pub spot: u32,
+    pub(crate) spot: u32,
     /// Its lanes cover an objective area when it opened: objective work,
     /// its holders outside the [`JOB_SHARE`] cap.
-    pub objective: bool,
+    pub(crate) objective: bool,
     /// Its shooter: one job a shooter (a camper who moved has two spots).
-    pub shooter: Place,
-    pub since: u32,
-    pub flanker: Option<Holder>,
-    pub pinner: Option<Holder>,
+    pub(crate) shooter: Place,
+    pub(crate) since: u32,
+    pub(crate) flanker: Option<Holder>,
+    pub(crate) pinner: Option<Holder>,
     pub(super) passed: Vec<Place>,
 }
 
 impl Job {
     /// A job for the tests of those who read one.
     #[cfg(test)]
-    pub(in crate::v026g::bots) fn for_test(spot: u32, shooter: Place, since: u32, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
+    pub(crate) fn for_test(spot: u32, shooter: Place, since: u32, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
         Self { spot, objective: false, shooter, since, flanker, pinner, passed: Vec::new() }
     }
 
     /// How many bots let a role of this job go (a flanker who died among them): the next flanker's route (A320).
-    pub fn passed_count(&self) -> usize {
+    fn passed_count(&self) -> usize {
         self.passed.len()
     }
 
-    pub fn role_of(&self, place: Place) -> Option<Role> {
+    pub(crate) fn role_of(&self, place: Place) -> Option<Role> {
         if self.flanker.is_some_and(|h| h.place == place) {
             Some(Role::Flanker)
         } else if self.pinner.is_some_and(|h| h.place == place) {
@@ -198,7 +198,7 @@ impl Job {
 
     /// A job as the plays' tests read it (no bot let a role of it go).
     #[cfg(test)]
-    pub fn of(spot: u32, shooter: Place, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
+    pub(crate) fn of(spot: u32, shooter: Place, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
         Self { spot, objective: false, shooter, since: 0, flanker, pinner, passed: Vec::new() }
     }
 
@@ -222,12 +222,12 @@ impl Job {
 
 /// A job runs this long at most, ms, then its spot rests [`JOB_REST_MS`]
 /// before another: a flank takes 15-35 s (Flank's `give_up_s` is 35). GUESS.
-pub const JOB_MS: u32 = 45_000;
-pub const JOB_REST_MS: u32 = 20_000;
+pub(super) const JOB_MS: u32 = 45_000;
+pub(crate) const JOB_REST_MS: u32 = 20_000;
 
 /// Effective expiry timestamp for a `nominal_ms`-long cooldown ending at `until`: halves the
 /// nominal cooldown duration while `enemies_dead_share >= PushRule::WIPE_DEAD_SHARE`.
-pub fn wipe_effective_until(until: u32, nominal_ms: u32, enemies_dead_share: f32) -> u32 {
+pub(crate) fn wipe_effective_until(until: u32, nominal_ms: u32, enemies_dead_share: f32) -> u32 {
     if enemies_dead_share >= super::super::tuning::PushRule::WIPE_DEAD_SHARE {
         let half = ((nominal_ms as f32) * super::super::tuning::PushRule::WIPE_REST_FACTOR) as u32;
         until.saturating_sub(nominal_ms).saturating_add(half).min(until)
@@ -238,26 +238,26 @@ pub fn wipe_effective_until(until: u32, nominal_ms: u32, enemies_dead_share: f32
 
 /// Prunes expired `threat.rested` entries, halving the nominal [`JOB_REST_MS`] cooldown while
 /// `enemies_dead_share >= PushRule::WIPE_DEAD_SHARE`.
-pub fn retain_rested(rested: &mut Vec<(u32, u32)>, now: u32, enemies_dead_share: f32) {
+pub(crate) fn retain_rested(rested: &mut Vec<(u32, u32)>, now: u32, enemies_dead_share: f32) {
     rested.retain(|&(_, until)| now < wipe_effective_until(until, JOB_REST_MS, enemies_dead_share));
 }
 /// A role's bot that has not taken its play this long after the role was
 /// given lets it go (a cooldown, its health, a higher play), ms: the
 /// commander polls each second, so a few polls. GUESS.
-pub const JOB_START_MS: u32 = 5_000;
+pub(crate) const JOB_START_MS: u32 = 5_000;
 /// A bot this far from a spot or more is given no role, m: Flank's `near`
 /// consideration (100 m) less a margin.
-pub const JOB_NEAR_M: f32 = 90.0;
+pub(crate) const JOB_NEAR_M: f32 = 90.0;
 /// Jobs a team runs at once, at most: two bots each.
-pub const JOBS_MAX: usize = 2;
+const JOBS_MAX: usize = 2;
 /// The team's bots in jobs, at most one in this many of its players
 /// (rounded up): two jobs took 4 of a 6-bot team. GUESS (a third: the
 /// flank-and-pin pair of a fire team, the rest on the objective).
-pub const JOB_SHARE: usize = 3;
+pub(crate) const JOB_SHARE: usize = 3;
 
 /// Why a living teammate may take no job or Breach role now ([`Mate::busy`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Busy {
+pub(crate) enum Busy {
     /// An objective actor ([`super::super::objective::ObjectiveMap::is_actor`]): it carries a battery.
     Carrier,
     /// Nothing left to fire.
@@ -279,10 +279,10 @@ pub enum Busy {
 
 impl Busy {
     /// Every kind, in declaration order (the order of [`super::super::breach::Refused::busy`]).
-    pub const ALL: [Busy; 7] = [Busy::Carrier, Busy::Dry, Busy::ZoneWalk, Busy::HeldPlay, Busy::LowHealth, Busy::Retreat, Busy::Strike];
+    pub(crate) const ALL: [Busy; 7] = [Busy::Carrier, Busy::Dry, Busy::ZoneWalk, Busy::HeldPlay, Busy::LowHealth, Busy::Retreat, Busy::Strike];
 
     /// Its word in the log lines.
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Busy::Carrier => "carrying",
             Busy::Dry => "dry",
@@ -304,20 +304,20 @@ impl std::fmt::Display for Busy {
 /// A teammate as the job's choice reads it: its place, feet, why it may take no role now if so ([`Busy`]), and the job play
 /// it runs now (the role and the spot), if any.
 #[derive(Clone, Copy, Debug)]
-pub struct Mate {
-    pub place: Place,
-    pub feet: Vec3,
+pub(crate) struct Mate {
+    pub(crate) place: Place,
+    pub(crate) feet: Vec3,
     /// Why it may take no role now; `None`: free.
-    pub busy: Option<Busy>,
-    pub playing: Option<(Role, u32)>,
+    pub(crate) busy: Option<Busy>,
+    pub(crate) playing: Option<(Role, u32)>,
     /// [A391] The last offer of the role it holds, since it was given (`LastOffers`): a role whose play its bot was asked
     /// for and not offered (no spot, set aside, dry, low health) is let go at once ([`jobs_tick`]). `None`: not asked yet.
-    pub offer: Option<(Role, Offer)>,
+    pub(crate) offer: Option<(Role, Offer)>,
 }
 
 impl Mate {
     /// Whether it may take a role now.
-    pub fn free(&self) -> bool {
+    pub(crate) fn free(&self) -> bool {
         self.busy.is_none()
     }
 }
@@ -326,33 +326,33 @@ impl Mate {
 /// players (bots and humans, the [`JOB_SHARE`] cap's count), and the
 /// objective areas ([`super::super::objective::ObjectiveMap::home_spots`]): a job on a spot whose lanes
 /// cover one is objective work, outside the cap.
-pub struct JobTeam<'a> {
-    pub mates: &'a [Mate],
-    pub size: usize,
-    pub objective_areas: &'a [Vec3],
+pub(crate) struct JobTeam<'a> {
+    pub(crate) mates: &'a [Mate],
+    pub(crate) size: usize,
+    pub(crate) objective_areas: &'a [Vec3],
     /// [threat.breach] The team's bots holding a Breach's roles off the objective (`breach.rs`): the cap counts them too.
-    pub breach_roles: usize,
+    pub(crate) breach_roles: usize,
     /// [A320 F8 `threat.camp_flank.spare_flanker`] The route starts of the known camp spot at a held spot's place (none: not
     /// one): its flanker role goes to the mate nearest one of them, the one nearest the spot left out.
-    pub flank_from: Option<&'a dyn Fn(Vec3) -> Vec<Vec3>>,
+    pub(crate) flank_from: Option<&'a dyn Fn(Vec3) -> Vec<Vec3>>,
     /// [A391 `threat.job_role_offer`] A role asked for and not offered is let go at once ([`Mate::offer`]).
-    pub role_offer: bool,
+    pub(crate) role_offer: bool,
     /// [A391 `threat.job_strongest_first`] New jobs try the shooters' spots with the most kills first ([`opening_order`]).
-    pub strongest_first: bool,
+    pub(crate) strongest_first: bool,
     /// [fix-team 1 `threat.job_role_needs_spot`] Whether the mate at a place has a spot for a role on a held line now: the
     /// role play's own offer test (`flank::job_spot`, `crossfire::job_spot`, the test that otherwise fails as "no spot"
     /// once the role is given). A role goes only to a mate with one; [`any_spot`] (the switch off) gives it to the nearest.
-    pub spot: &'a dyn Fn(Place, Role, &HeldLine) -> bool,
+    pub(crate) spot: &'a dyn Fn(Place, Role, &HeldLine) -> bool,
 }
 
 /// [`JobTeam::spot`] with `threat.job_role_needs_spot` off: every mate is taken to have a spot (the nearest gets the role).
-pub fn any_spot(_: Place, _: Role, _: &HeldLine) -> bool {
+pub(crate) fn any_spot(_: Place, _: Role, _: &HeldLine) -> bool {
     true
 }
 
 /// Why a role went ([`JobEvent::Passed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PassedWhy {
+pub(crate) enum PassedWhy {
     /// Its bot is no longer free, and why.
     NotFree(Busy),
     /// Its bot did not take the play within [`JOB_START_MS`].
@@ -370,7 +370,7 @@ impl std::fmt::Display for PassedWhy {
 
 /// Why a job ended ([`JobEvent::Ended`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum JobEnd {
+pub(crate) enum JobEnd {
     /// Its spot is no longer held: his death took his sense and half its
     /// strength (a success when a holder killed him).
     ShooterDied,
@@ -411,7 +411,7 @@ impl std::fmt::Display for JobEnd {
 
 /// What a job tick did, for the notes and the bench's counts.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum JobEvent {
+pub(crate) enum JobEvent {
     /// A role given to a bot.
     Given { spot: u32, role: Role, place: Place },
     /// A role let go, and why.
@@ -445,32 +445,32 @@ impl std::fmt::Display for JobEvent {
 /// What the team's plays read of its threat spots (`TeamKnowledge::threat`):
 /// the held lines and the jobs on them, and (`threat.sniper_memory`) the regions the held sensed snipers see, sorted.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Picture {
-    pub held: Vec<HeldLine>,
-    pub jobs: Vec<Job>,
-    pub sniper_regions: Vec<u32>,
+pub(crate) struct Picture {
+    pub(crate) held: Vec<HeldLine>,
+    pub(crate) jobs: Vec<Job>,
+    pub(crate) sniper_regions: Vec<u32>,
     /// [threat.answer_sniper, A210] The held sensed snipers' spots ([`ThreatSpots::sniper_spots`]), for play 28 once the
     /// bot's own sense of him is old; empty with the play off.
-    pub snipers: Vec<HeldLane>,
+    pub(crate) snipers: Vec<HeldLane>,
     /// [threat.concede] The held lines whose shooter's area the team has conceded or tried (`concede.rs`): the plays aimed
     /// into a conceded one are refused, or weighed down for the objective; a try on a tried one differs from its last.
-    pub concede: super::super::concede::Offers,
+    pub(crate) concede: super::super::concede::Offers,
 }
 
 impl Picture {
     /// The held sensed sniper spot of `shooter`, if any.
-    pub fn sniper(&self, shooter: Place) -> Option<&HeldLane> {
+    fn sniper(&self, shooter: Place) -> Option<&HeldLane> {
         self.snipers.iter().find(|s| s.shooter == shooter)
     }
 
     /// The held line covering `p`, if any.
-    pub fn line_at(&self, p: Vec3) -> Option<&HeldLine> {
+    pub(crate) fn line_at(&self, p: Vec3) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.covers(p))
     }
 
     /// [threat.concede] The conceded held line whose shooter's area `p` lies in (within [`AREA_M`] of its spot) or whose
     /// lanes cover `p`, if any.
-    pub fn conceded_at(&self, p: Vec3) -> Option<&HeldLine> {
+    pub(crate) fn conceded_at(&self, p: Vec3) -> Option<&HeldLine> {
         if self.concede.conceded.is_empty() {
             return None;
         }
@@ -481,13 +481,13 @@ impl Picture {
     }
 
     /// The held line of spot `id`, if it is held.
-    pub fn line(&self, id: u32) -> Option<&HeldLine> {
+    pub(crate) fn line(&self, id: u32) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.id == id)
     }
 
     /// Marks `line_id` as flushed in this picture snapshot (immediately on throw, before the next
     /// commander rebuild from [`ThreatSpots`]), keyed to the frag's exact `blast_at`.
-    pub fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
+    pub(crate) fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
         let from = blast_at.saturating_add(FLUSH_SAFETY_MS);
         let until = blast_at.saturating_add(FLUSH_POST_BLAST_MS);
         if let Some(line) = self.held.iter_mut().find(|l| l.id == line_id) {
@@ -499,18 +499,18 @@ impl Picture {
     }
 
     /// Whether any active held line of `shooter` is currently in its post-blast flush window (O(1)).
-    pub fn is_shooter_flushed(&self, shooter: Place, now: u32) -> bool {
+    pub(crate) fn is_shooter_flushed(&self, shooter: Place, now: u32) -> bool {
         self.held.iter().any(|l| l.shooter == shooter && l.is_flushed(now))
     }
 
     /// The held line whose spot is at `at` now (the by-point lookup, the
     /// `job_line_by_id` switch off).
-    pub fn line_by_spot(&self, at: Vec3) -> Option<&HeldLine> {
+    pub(crate) fn line_by_spot(&self, at: Vec3) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.at.distance_xz(at) < 0.01)
     }
 
     /// This bot's job, its role and the held line the job is on.
-    pub fn job_of(&self, place: Place) -> Option<(&Job, Role, &HeldLine)> {
+    pub(crate) fn job_of(&self, place: Place) -> Option<(&Job, Role, &HeldLine)> {
         self.jobs.iter().find_map(|j| {
             let role = j.role_of(place)?;
             Some((j, role, self.line(j.spot)?))
@@ -522,13 +522,13 @@ impl Picture {
 /// kills or more ([`ThreatTuning::job_kills`]).
 ///
 /// [`ThreatTuning::job_kills`]: crate::v026g::bots::tuning::ThreatTuning::job_kills
-pub fn holds(held: &[HeldLine], min_kills: u32) -> Vec<HeldLine> {
+pub(crate) fn holds(held: &[HeldLine], min_kills: u32) -> Vec<HeldLine> {
     held.iter().filter(|l| l.kills >= min_kills as usize).cloned().collect()
 }
 
 /// [A342d `threat.cue_merge_m`] [`holds`] with a spot's kills counted over every held spot of its shooter within `merge_m`
 /// of it: his small moves (fx-review A342 §5: 5 of 47 after-cue kills had no cue, his kills split into spots 4 m apart).
-pub fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<HeldLine> {
+pub(crate) fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<HeldLine> {
     let kills = |l: &HeldLine| -> usize {
         held.iter().filter(|o| o.shooter == l.shooter && o.at.distance_xz(l.at) <= merge_m).map(|o| o.kills).sum()
     };
@@ -559,7 +559,7 @@ pub fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<Held
 /// lines a role's bot stands out of (every held line). `rested`: spots
 /// resting, and until when. `opening`: how a new job opens ([`Opening`]).
 #[allow(clippy::too_many_arguments, reason = "one commander step: the team's jobs and rests, the lines, and what it is told of the team")]
-pub fn jobs_tick(
+pub(crate) fn jobs_tick(
     jobs: &mut Vec<Job>,
     rested: &mut Vec<(u32, u32)>,
     held: &[HeldLine],
@@ -702,7 +702,7 @@ fn opening_order(held: &[HeldLine], strongest_first: bool) -> Vec<&HeldLine> {
 ///
 /// [`ThreatTuning::job_open_staffed`]: crate::v026g::bots::tuning::ThreatTuning::job_open_staffed
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Opening {
+pub(crate) enum Opening {
     /// Only when a role of it is given at once: the next spot is tried.
     Staffed,
     /// Opened on every free spot up to [`JOBS_MAX`] first, staffed after,

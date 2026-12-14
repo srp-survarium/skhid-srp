@@ -21,18 +21,18 @@ use crate::v026g::bots::body::tests::{floor, wall_x};
 
 /// An 80 x 40 m field: side 0 spawns at x = 5, side 1 at x = 75, a
 /// wall across x = 40 from z = 0 to 25 (the way round is past z = 25).
-pub fn field() -> Arc<World> {
+pub(crate) fn field() -> Arc<World> {
     field_with(|_| {})
 }
 
 /// [`field`] with its map data changed by `edit` (containers,
 /// batteries).
-pub fn field_with(edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+pub(crate) fn field_with(edit: impl FnOnce(&mut MapData)) -> Arc<World> {
     field_with_solids(&[], edit)
 }
 
 /// [`field_with`] with `solids` (more triangles) in its geometry.
-pub fn field_with_solids(
+pub(crate) fn field_with_solids(
     solids: &[mapdata::Triangle],
     edit: impl FnOnce(&mut MapData),
 ) -> Arc<World> {
@@ -69,7 +69,7 @@ pub fn field_with_solids(
 
 /// [`field_with_solids`] with the grid's table of open sides (`kin::Edge::ClientWalksOff`, at the support
 /// [`crate::v026g::bots::body::SUPPORT_M`]).
-pub fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {
+pub(crate) fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {
     let base = field_with_solids(solids, |_| {});
     let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
     triangles.extend(wall_x(40.0, 0.0, 25.0));
@@ -781,7 +781,7 @@ fn end_node_y(tactics: &Tactics, node: NodeId) -> f32 {
 
 /// A box zone on the flat field of [`field_with`] that always hits
 /// `per_s` of a body's health a second (a continuous hit on two parts).
-pub fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapdata::Zone {
+pub(crate) fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapdata::Zone {
     use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
     Zone {
         kind: ZoneKind::Damage,
@@ -1112,7 +1112,7 @@ fn a_way_out_of_zones_never_ends_on_a_dry_island_and_a_body_on_one_walks_off_it(
 
 /// [goal check] The field with a ring of zones round a dry floor 5.6 x 1.6 m at (25, 32) (as
 /// [`a_way_out_of_zones_never_ends_on_a_dry_island_and_a_body_on_one_walks_off_it`]'s).
-pub fn ringed_island() -> Arc<World> {
+pub(crate) fn ringed_island() -> Arc<World> {
     field_with(|map| {
         for (x, z, hx, hz) in [(20.1, 32.0, 1.1, 5.0), (29.9, 32.0, 1.1, 5.0), (25.0, 34.9, 6.0, 1.1), (25.0, 29.1, 6.0, 1.1)] {
             map.zones.push(box_zone("ring", Vec3::new(x, 0.0, z), Vec3::new(hx, 3.0, hz), 0.1));
@@ -1783,7 +1783,7 @@ fn a_carrier_walks_out_of_the_zone_on_all_match_its_stand_lies_in() {
 /// A world with a platform 4 m up over x 20..32, z 28..38, a ramp to it
 /// from the ground at x 10..20, and a roof 4 m up no walk gets to at
 /// x 50..60, z 28..38.
-pub fn platform_world() -> Arc<World> {
+pub(crate) fn platform_world() -> Arc<World> {
     let walker = mapdata::WalkerBehaviour::BySlope;
     let quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| {
         [

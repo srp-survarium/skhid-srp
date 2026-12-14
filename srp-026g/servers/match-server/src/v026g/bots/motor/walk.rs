@@ -26,7 +26,7 @@ use super::counters::drop_walks;
 const SPRINT_KEYS_RAD: f32 = 3.0 * std::f32::consts::FRAC_PI_8;
 
 /// The sprint is let go of this far before the edge of a planned drop, metres (`Feel::drop_walk`): 0.6 s of a sprint.
-pub const DROP_WALK_AHEAD_M: f32 = 3.0;
+const DROP_WALK_AHEAD_M: f32 = 3.0;
 /// A drop crossed at a sprint is watched this long for a hard fall (`stuck::HARD_FALL_M`), seconds.
 const DROP_SPRINTED_WATCH_S: f32 = 4.0;
 /// A release of the sprint before a planned drop is followed this long, seconds, for the sprint to come back.
@@ -45,7 +45,7 @@ pub(super) struct Release {
 /// The edge of a release's drop, once crossed: the tick, the height there and at the tick before, and the tick the
 /// body landed (the height steady again, 0.5 m or more down).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Edge {
+struct Edge {
     #[cfg(test)]
     at: u32,
     y: f32,
@@ -60,7 +60,7 @@ const STAMINA_TIRED_AT: f32 = 3.0;
 
 /// A route's end higher than the feet by more than this is not arrived at
 /// (the end up a ledge: it is jumped to), metres.
-pub(in crate::v026g::bots) const ARRIVE_BELOW_M: f32 = 0.5;
+pub(crate) const ARRIVE_BELOW_M: f32 = 0.5;
 /// An exact spot's route end ([`Motor::exact_end`]) lower than the feet by
 /// more than this is not arrived at (the bot is over it: on an overhang, a
 /// box top, the top of a drop; it walks on by the route), metres. GUESS:
@@ -68,12 +68,12 @@ pub(in crate::v026g::bots) const ARRIVE_BELOW_M: f32 = 0.5;
 /// Fetch→Take uses the same rule. Cologne CG-17: a bot on the overhang over
 /// battery 2's stand was "there". Every route's end at first: the batt
 /// bench's stuck rose +1.5 to +2.7 (about 2 SE) for it.
-pub(in crate::v026g::bots) const ARRIVE_ABOVE_M: f32 = 0.6;
+pub(crate) const ARRIVE_ABOVE_M: f32 = 0.6;
 /// [T3] Any route's end lower than the feet by more than this is not arrived at (the feet on another floor over it: the top of
 /// a drop down to it, an overhang), metres: the spot suite's own height for a goal reached. The 887 final round's timeouts
 /// "stops at the top" (S023, S039, S248, S279, S341, S206, S045) ended within 1 m across of the goal and 1.3-5.7 m over it,
 /// "arrived" at the drop's take-off with the drop not walked. An exact spot's end keeps [`ARRIVE_ABOVE_M`].
-pub(in crate::v026g::bots) const ARRIVE_OVER_M: f32 = 1.0;
+pub(crate) const ARRIVE_OVER_M: f32 = 1.0;
 
 /// [T3] Where the feet are against the route's end (`Motor::end_arrival`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,7 +103,7 @@ fn end_arrival_at(left_m: f32, feet: Vec3, end: Vec3, radius: f32, below: f32, o
 /// ([`Motor::exact_end`]) where the feet are at `feet`, `left_m` metres of the route left: [`Motor::end_arrival`]'s own rule
 /// ([`end_arrival_at`]) for a route whose last leg is no jump ([`ARRIVE_BELOW_M`], [`ARRIVE_ABOVE_M`]). A play that asks for
 /// the spot (collect's fetch of a zone take's entry) asks this, so it and the motor agree on where the walk ends.
-pub fn exact_end_arrived(left_m: f32, feet: Vec3, end: Vec3, radius: f32) -> bool {
+pub(crate) fn exact_end_arrived(left_m: f32, feet: Vec3, end: Vec3, radius: f32) -> bool {
     end_arrival_at(left_m, feet, end, radius, ARRIVE_BELOW_M, ARRIVE_ABOVE_M) == EndArrival::Arrived
 }
 
@@ -116,7 +116,7 @@ const ARRIVE_ON_LANDING_M: f32 = 0.15;
 // jumps to, or a low rim would be "walked" with no press.
 const _: () = assert!(ARRIVE_ON_LANDING_M < mapdata::grid::POCKET_EXIT_LOW_M);
 /// A low leg this near ahead, metres, is walked crouched already.
-pub const LOW_AHEAD_M: f32 = 1.0;
+pub(super) const LOW_AHEAD_M: f32 = 1.0;
 
 /// How the view behaves while [`Motor::walk_route`] walks a route: along the course (optionally offset to a lane),
 /// or held toward an external aim `(yaw, pitch)`.
@@ -129,7 +129,7 @@ impl Motor {
     /// The decision of one tick that walks the route from `pose`. `off_m`:
     /// how far off the route the caller lets the body be before it plans
     /// again; `clear(point)`: whether the body walks to `point` in a line.
-    pub fn walk(
+    pub(crate) fn walk(
         &mut self,
         route: &mut Route,
         pose: &Pose,
@@ -140,7 +140,7 @@ impl Motor {
     }
 
     /// [`Self::walk`] on a lane (A175, `spacing.lane`): the point the walk steers at is moved sideways by `lane.offset_m` where that is safe, else it is the route's own.
-    pub fn walk_in_lane(
+    pub(super) fn walk_in_lane(
         &mut self,
         route: &mut Route,
         pose: &Pose,
@@ -152,7 +152,7 @@ impl Motor {
     }
 
     /// [`Self::walk_in_lane`] with the body model to ask when to press a route jump ([`PressFlyer`]).
-    pub fn walk_with(
+    pub(crate) fn walk_with(
         &mut self,
         route: &mut Route,
         pose: &Pose,
@@ -502,7 +502,7 @@ impl Motor {
     }
 
     /// This life's bar reserve, drawn once at the spawn from the tuning's spans (none without them).
-    pub fn reserve_for_life(&mut self, reserve: Option<&super::super::tuning::Reserve>, rng: &mut Rng) {
+    pub(crate) fn reserve_for_life(&mut self, reserve: Option<&super::super::tuning::Reserve>, rng: &mut Rng) {
         self.bar.reserve = reserve.map(|r| {
             let (stop_lo, stop_hi) = r.stop.get();
             let (gap_lo, gap_hi) = r.gap.get();
@@ -552,7 +552,7 @@ impl Motor {
     /// builder's flight, exe = port, A385-FORMAT §1); the guard's glide forecast braked it toward the take-off instead (the back
     /// key) and walked it off the top's near edge: v54's UP_THEN_DOWN presses replayed by their own keys, 28 of 44 that got up came
     /// back down, with no move keys from the landing on all 44 stay (port; rig_real_v3 the same).
-    pub fn letting_go(&self) -> bool {
+    pub(crate) fn letting_go(&self) -> bool {
         matches!(self.drops.walk_off, super::super::walk_off::WalkOff::LetGo { .. })
             || self.holding_landing()
             || self.press_hold()
@@ -560,12 +560,12 @@ impl Motor {
     }
 
     /// [A1b] The log line of the last walk-off at release that ended, once.
-    pub fn take_walk_off_line(&mut self) -> Option<String> {
+    pub(crate) fn take_walk_off_line(&mut self) -> Option<String> {
         self.drops.walk_off_line.take()
     }
 
     /// Whether the sprint was let go of this tick at the life's reserve (the bar), not at the map.
-    pub fn released_by_bar(&self) -> bool {
+    pub(crate) fn released_by_bar(&self) -> bool {
         self.bar.released_by_bar
     }
 
@@ -646,14 +646,14 @@ impl Motor {
     }
 
     /// [T3] The route end the feet stood over this walk, not arrived at ([`EndArrival::Over`]): for the driver's nav line, once.
-    pub fn take_over_end(&mut self) -> Option<(Vec3, f32)> {
+    pub(crate) fn take_over_end(&mut self) -> Option<(Vec3, f32)> {
         self.steering.over_end.take()
     }
 
     /// The decision of one tick that walks the route while the view looks
     /// at `aim` (yaw, pitch): the legs pick the key of the eight ways
     /// nearest the way to go, as a player strafes while looking off the course.
-    pub fn walk_aiming(
+    pub(super) fn walk_aiming(
         &mut self,
         route: &mut Route,
         pose: &Pose,
@@ -665,7 +665,7 @@ impl Motor {
     }
 
     /// [`Self::walk_aiming`] with the body model to ask when to press a route jump ([`PressFlyer`]).
-    pub fn walk_aiming_with(
+    pub(crate) fn walk_aiming_with(
         &mut self,
         route: &mut Route,
         pose: &Pose,
@@ -680,7 +680,7 @@ impl Motor {
     /// The sprint's own rules for a walk: a long straight,
     /// no low passage, no jump's line-up, the reckoned bar, a planned drop walked off; and the key set `forward` (W, W+A, W+D).
     /// Gives whether the leg ahead is low (crouched).
-    pub(super) fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, forward: bool) -> bool {
+    fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, forward: bool) -> bool {
         // Sprint on a long straight stretch, facing the way.
         let (straight, _) = route.straight_ahead(s, self.feel.corner);
         if self.gait.walking && forward {

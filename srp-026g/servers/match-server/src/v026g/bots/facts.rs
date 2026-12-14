@@ -5,20 +5,20 @@ use super::{
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
-pub(super) const LOOK_SENSED_MS: u32 = 30_000;
+const LOOK_SENSED_MS: u32 = 30_000;
 
 /// After a theft whose thief dropped the battery alive ([`Bots::theft_drop`]):
 /// the team looks round its container at this many spots this far off it
 /// (each looked at within `battery_near_m`, 3 m: the ring 1-7 m off),
 /// while the theft is this recent (ms); the looks go after
 /// [`THEFT_LOOK_KEEP_MS`].
-pub(super) const THEFT_RING_POINTS: usize = 6;
+const THEFT_RING_POINTS: usize = 6;
 
-pub(super) const THEFT_RING_M: f32 = 4.0;
+const THEFT_RING_M: f32 = 4.0;
 
-pub(super) const THEFT_RING_MS: u32 = 20_000;
+const THEFT_RING_MS: u32 = 20_000;
 
-pub(super) const THEFT_LOOK_KEEP_MS: u32 = 30_000;
+const THEFT_LOOK_KEEP_MS: u32 = 30_000;
 
 impl Bots {
     /// The rest of a trusted world: deaths become danger spots and duels,
@@ -104,7 +104,7 @@ impl Bots {
         }
     }
 
-    pub fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
+    pub(crate) fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
         let mut notes = Vec::new();
         let time = facts.time;
         let at = |clock| Clock {
@@ -396,7 +396,7 @@ impl Bots {
     /// container). The team gets a spot to look at: where it last sensed
     /// him itself, the killer's own sight first, else the newest sight,
     /// hearing or callout of him (never the thief cheat's place).
-    pub(super) fn lost_carrier(
+    fn lost_carrier(
         &mut self,
         who: Place,
         team: usize,
@@ -459,7 +459,7 @@ impl Bots {
     /// of one of `killers` first, else the newest sight, hearing or
     /// callout of him (never the thief cheat's place). (Whether a killer's
     /// sight, when, where.)
-    pub(super) fn last_sensed(&self, who: Place, team: usize, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
+    fn last_sensed(&self, who: Place, team: usize, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
         let knowledge = &self.teams[team].knowledge;
         // (the killer's sight, when, where)
         let mut best: Option<(bool, u32, Vec3)> = None;
@@ -499,7 +499,7 @@ impl Bots {
     /// last sensed him itself, if that is off the ring; one bot does it
     /// (Collect), and the spots go after [`THEFT_LOOK_KEEP_MS`].
     #[allow(clippy::too_many_arguments, reason = "one theft as the HUD tells it")]
-    pub(super) fn theft_drop(
+    fn theft_drop(
         &mut self,
         team: usize,
         battery: usize,

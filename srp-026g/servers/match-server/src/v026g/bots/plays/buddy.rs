@@ -75,7 +75,7 @@ super::num::numbers! { Buddy {
     FRONT_DEG = 60.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Roam,
         considerations: vec![
@@ -94,7 +94,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Buddy,
     family: Family::Support,
     seeks_fight: false,
@@ -108,7 +108,7 @@ pub const PLAY: Play = Play {
 
 /// The bot's partner, alive, when the bot follows him (the higher place
 /// of the pair follows).
-pub fn leader<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
+pub(super) fn leader<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     let partner = cx.bot.partner?;
     if partner > cx.me.place || !cx.bot.paired {
         return None;
@@ -144,7 +144,7 @@ fn just_respawned(cx: &Ctx, leader: &PlaceView) -> bool {
 
 /// The follower to wait for, when the bot leads its pair and the follower
 /// is left behind (farther than `wait_m`, nearer than `wait_max_m`).
-pub fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
+pub(super) fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     let partner = cx.bot.partner?;
     if partner < cx.me.place || !cx.bot.paired {
         return None;
@@ -159,7 +159,7 @@ pub fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
         })
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || given_up(cx) {
         return;
     }
@@ -175,7 +175,7 @@ fn given_up(cx: &Ctx) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Follow {
         /// What it watches near him, off his facing, degrees.
         watch_deg: f32,
@@ -197,7 +197,7 @@ fn next_turn(cx: &Ctx, rng: &mut Rng) -> u32 {
     cx.now + (rng.range(num(n::TURN_MIN_S), num(n::TURN_MAX_S)) * 1000.0) as u32
 }
 
-pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     State::Follow {
         watch_deg: draw_watch(rng),
         turn_at: next_turn(cx, rng),
@@ -238,7 +238,7 @@ fn watch(cx: &Ctx, him: &PlaceView, watch_deg: f32) -> Look {
     }))
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32

@@ -149,53 +149,53 @@ const MOVING_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key
 
 /// One row of a world: what the owner's client says of one body at one tick.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Row {
+pub(super) struct Row {
     /// The upload's own tick (the match clock).
-    pub time: u32,
-    pub place: Place,
-    pub alive: bool,
+    pub(super) time: u32,
+    pub(super) place: Place,
+    pub(super) alive: bool,
     /// When the body was spawned (another value is another life).
-    pub inserted: u32,
+    pub(super) inserted: u32,
     /// The feet, map frame.
-    pub feet: Vec3,
-    pub jumping: bool,
-    pub jump_type: u8,
-    pub speed: f32,
+    pub(super) feet: Vec3,
+    pub(super) jumping: bool,
+    pub(super) jump_type: u8,
+    pub(super) speed: f32,
     /// `fall_and_slide_velocity`, map frame.
-    pub velocity: [f32; 3],
-    pub normal: [f32; 3],
-    pub keys: u32,
-    pub yaw: f32,
-    pub pitch: f32,
-    pub sprinting: bool,
-    pub crouch: bool,
+    pub(super) velocity: [f32; 3],
+    pub(super) normal: [f32; 3],
+    pub(super) keys: u32,
+    pub(super) yaw: f32,
+    pub(super) pitch: f32,
+    pub(super) sprinting: bool,
+    pub(super) crouch: bool,
 }
 
 /// A site: a deck, a face and the ledge's rise.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Site {
-    pub name: String,
+struct Site {
+    name: String,
     /// The deck floor next to the face (x, y, z).
-    pub lower: Vec3,
+    lower: Vec3,
     /// The unit direction from the deck to the ledge, ground plane.
-    pub toward: [f32; 2],
+    toward: [f32; 2],
     /// The ledge's rise, m.
-    pub rise: f32,
+    rise: f32,
     /// From `lower` to the face along `toward`, m (half the gap to the lip until a sweep measures it).
-    pub face: f32,
+    face: f32,
     /// Half the ledge's width along the face, m: the lanes of parallel tries stay inside it.
-    pub half: f32,
+    half: f32,
     /// How deep the flat top is past the face, m, if known (`sites.tsv`'s tenth column, from the walker mesh): a try
     /// whose jump travels past it ([`Site::kind`]) goes over the ledge instead of onto it.
-    pub depth: Option<f32>,
+    depth: Option<f32>,
     /// A gap site (`sites.tsv`'s trailing word `gap`): its top (the landing across a gap) is a floor the walk grid does not
     /// reach from the spawns until a link exists, so only the start is checked ([`ReachSets::refuse`]).
-    pub gap: bool,
+    gap: bool,
 }
 
 /// What a try on a site is: a jump onto a top, or over a thin obstacle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+enum Kind {
     /// The top is deep enough for the jump to land on it.
     Climb,
     /// The jump travels past the top: it clears the obstacle and lands behind it at the deck's height.
@@ -214,7 +214,7 @@ const SPRINT_TRAVEL_M: f32 = 4.4;
 impl Site {
     /// Climb or over for a try that presses `edge` m before the face at `speed`: climb when the flat top is deep
     /// enough for the jump to land on it (`depth >= edge + travel`).
-    pub fn kind(&self, edge: f32, speed: Speed) -> Kind {
+    fn kind(&self, edge: f32, speed: Speed) -> Kind {
         let travel = if speed.sprints() { SPRINT_TRAVEL_M } else { WALK_TRAVEL_M };
         if self.gap {
             return Kind::Gap;
@@ -240,7 +240,7 @@ type SiteRow = (&'static str, [f32; 3], [f32; 2], f32, f32, f32);
 
 /// The sites of `grid-record.md` J0 section 2: name, deck floor, direction to the ledge, rise, face
 /// distance (half the gap to the lip). `gridtool ledges` of the F1 branch's grid.
-pub const SITES: &[SiteRow] = &[
+const SITES: &[SiteRow] = &[
     // chem125a/b/c and vect090a: UNREACHABLE (no path from any spawn, found 2026-10-26; `gridtool ledges` now
     // prints `reach`): kept for the tests' geometry only.
     ("chem125a", [-78.9, 4.35, 47.1], [0.0, -1.0], 1.259, 0.25, 6.10),
@@ -263,13 +263,13 @@ pub const SITES: &[SiteRow] = &[
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Face {
+enum Face {
     Along,
     Normal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Speed {
+enum Speed {
     Walk,
     Sprint,
     /// A standing jump: the press is the first key tick, with no move key (`edge` is where the body stands).
@@ -297,7 +297,7 @@ impl Speed {
 
 /// The keys held from a landing on ([`Mid::Land`]): what, if anything, cancels the carry of the landing clip.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Landing {
+enum Landing {
     /// Nothing held.
     Nothing,
     Back,
@@ -345,7 +345,7 @@ fn landed_at<'a>(rows: impl IntoIterator<Item = &'a Row>, press: u32) -> Option<
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mid {
+enum Mid {
     Hold,
     ReleaseF,
     ReleaseAll,
@@ -373,28 +373,28 @@ pub enum Mid {
 
 /// Who works a try: a named bot, or whichever bot of the match is free (the pool).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Who {
+enum Who {
     Bot(Place),
     Pool,
 }
 
 /// One line of the try file.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TryDef {
-    pub id: String,
-    pub who: Who,
+struct TryDef {
+    id: String,
+    who: Who,
     /// The lateral shift of the site along its face given to a pool try, m (0 in the file).
-    pub lane: f32,
-    pub site: Site,
-    pub edge: f32,
-    pub angle: f32,
-    pub face: Face,
-    pub runup: f32,
-    pub speed: Speed,
-    pub mid: Mid,
-    pub repeat: u32,
+    lane: f32,
+    site: Site,
+    edge: f32,
+    angle: f32,
+    face: Face,
+    runup: f32,
+    speed: Speed,
+    mid: Mid,
+    repeat: u32,
     /// How many times the bot killed itself on the way to this try's start (one at most).
-    pub suicides: u8,
+    suicides: u8,
 }
 
 fn named_site(name: &str, extra: &HashMap<String, Site>) -> Option<Site> {
@@ -489,7 +489,7 @@ fn parse_mid(text: &str) -> Result<Mid, String> {
 }
 
 /// The tries of a try file's text. A line that does not parse is an error naming it.
-pub fn parse_tries(text: &str, extra: &HashMap<String, Site>) -> Result<Vec<TryDef>, String> {
+fn parse_tries(text: &str, extra: &HashMap<String, Site>) -> Result<Vec<TryDef>, String> {
     let mut tries = Vec::new();
     for (number, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
@@ -580,7 +580,7 @@ fn parse_sites(text: &str) -> HashMap<String, Site> {
 /// `Kinematics` blend (a linear ramp to the speed over `blend_ticks`), or the measured table
 /// `kinematics.tsv` (`walk|sprint <ticks> <metres>`) of J0-0 when there is one.
 #[derive(Clone, Debug, Default)]
-pub struct RunTable {
+struct RunTable {
     measured: [Vec<(u32, f32)>; 2],
 }
 
@@ -607,7 +607,7 @@ impl RunTable {
         table
     }
 
-    pub fn distance(&self, speed: Speed, ticks: u32) -> f32 {
+    fn distance(&self, speed: Speed, ticks: u32) -> f32 {
         let kind = usize::from(speed.sprints());
         let rows = &self.measured[kind];
         if let Some(i) = rows.iter().position(|r| r.0 >= ticks) {
@@ -633,7 +633,7 @@ impl RunTable {
     }
 
     /// The tick count whose distance is nearest `metres`.
-    pub fn ticks_for(&self, speed: Speed, metres: f32) -> u32 {
+    fn ticks_for(&self, speed: Speed, metres: f32) -> u32 {
         let mut best = (0u32, f32::MAX);
         for t in 0..400 {
             let error = (self.distance(speed, t) - metres).abs();
@@ -647,20 +647,20 @@ impl RunTable {
 
 /// A try's keys over time, from the rest position.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Plan {
+struct Plan {
     /// The rest position and the facing it was planned from.
-    pub rest: Vec3,
-    pub heading: f32,
+    rest: Vec3,
+    heading: f32,
     /// The first key tick (match ms) and the press tick; none: no jump.
-    pub first: u32,
-    pub press: Option<u32>,
+    first: u32,
+    press: Option<u32>,
     /// The tick the keys end.
-    pub end: u32,
+    end: u32,
     base: u32,
     mid: Mid,
     /// The planned distance run before the press, m.
-    pub run: f32,
-    pub edge_planned: f32,
+    run: f32,
+    edge_planned: f32,
 }
 
 /// The base keys of a try: forward, with sprint, and the diagonal of a `normal` face.
@@ -696,7 +696,7 @@ fn heading_of(def: &TryDef) -> f32 {
 
 /// The start point of a try: `runup` before the press on the approach line that meets the face's
 /// centre, the press `edge` from the face.
-pub fn start_of(def: &TryDef) -> Vec3 {
+fn start_of(def: &TryDef) -> Vec3 {
     let a = approach(def);
     let [cx, cz] = def.site.centre();
     let cos = (a[0] * def.site.toward[0] + a[1] * def.site.toward[1]).max(0.2);
@@ -713,7 +713,7 @@ fn top_of(def: &TryDef) -> Vec3 {
 
 /// The plan from a rest position at `heading`, the first key tick `first` (None: the geometry does
 /// not fit: the body is not where the try needs it).
-pub fn plan_from(def: &TryDef, rest: Vec3, heading: f32, first: u32, table: &RunTable) -> Option<Plan> {
+fn plan_from(def: &TryDef, rest: Vec3, heading: f32, first: u32, table: &RunTable) -> Option<Plan> {
     let a = approach(def);
     let t = def.site.toward;
     let [cx, cz] = def.site.centre();
@@ -760,7 +760,7 @@ pub fn plan_from(def: &TryDef, rest: Vec3, heading: f32, first: u32, table: &Run
 
 impl Plan {
     /// The keys and the yaw turn of the tick at `time`.
-    pub fn at(&self, time: u32) -> Decision {
+    fn at(&self, time: u32) -> Decision {
         if time < self.first || time >= self.end {
             return Decision::default();
         }
@@ -918,7 +918,7 @@ struct Runner {
 }
 
 /// The mode's state in a match.
-pub struct JumpTest {
+pub(crate) struct JumpTest {
     path: PathBuf,
     dir: PathBuf,
     stamp: String,
@@ -996,7 +996,7 @@ pub struct JumpTest {
 
 impl JumpTest {
     /// `SRP_JUMP_TEST=<try file>` names the list; unset or empty: no mode.
-    pub fn from_env(match_id: u32) -> Option<Self> {
+    pub(super) fn from_env(match_id: u32) -> Option<Self> {
         let path = std::env::var_os("SRP_JUMP_TEST").filter(|p| !p.is_empty())?;
         let dir = std::env::var_os("SRP_JUMP_TEST_LOG")
             .filter(|p| !p.is_empty())
@@ -1016,7 +1016,7 @@ impl JumpTest {
         Some(test)
     }
 
-    pub fn new(path: PathBuf, dir: PathBuf, stamp: String, burst_ms: u32) -> Self {
+    pub(super) fn new(path: PathBuf, dir: PathBuf, stamp: String, burst_ms: u32) -> Self {
         Self {
             path,
             dir,
@@ -1183,12 +1183,12 @@ impl JumpTest {
     /// Whether a world was asked for within the last `ms` of the match clock `clock`: the game does not pass an
     /// asked world on to the bots' reckoning, so for these ms it gets none (the dry run models it).
     #[cfg(test)]
-    pub(crate) fn asked_within(&self, clock: u32, ms: u32) -> bool {
+    pub(super) fn asked_within(&self, clock: u32, ms: u32) -> bool {
         self.last_request.is_some_and(|at| clock < at + ms)
     }
 
     /// Whether the match must not end: some try is under way or still to come.
-    pub fn holds_end(&self) -> bool {
+    pub(crate) fn holds_end(&self) -> bool {
         !self.pool.is_empty()
             || self
                 .runners
@@ -1207,7 +1207,7 @@ impl JumpTest {
     }
 
     /// The bots with a try in a phase where another body near them spoils it, and their team.
-    pub fn trying(&self) -> Vec<(Place, u8)> {
+    pub(super) fn trying(&self) -> Vec<(Place, u8)> {
         self.runners
             .iter()
             .filter_map(|(&place, r)| {
@@ -1218,7 +1218,7 @@ impl JumpTest {
     }
 
     /// What a bot of the test is doing, for the dry run's reports.
-    pub fn phase_name(&self, place: Place) -> &'static str {
+    pub(super) fn phase_name(&self, place: Place) -> &'static str {
         match self.runners.get(&place).and_then(|r| r.active.as_ref()).map(|a| &a.phase) {
             None if self.runners.contains_key(&place) => "free",
             None => "idle",
@@ -1269,20 +1269,20 @@ impl JumpTest {
     /// Only the keys of moving for a bot of the test (and for the others while they rest): whatever the
     /// ordinary drive decided while the bot walked to a start (its reflex aims and fires at anyone in
     /// sight), nothing is fired, aimed, thrown, used, dropped or switched.
-    pub fn quiet(&self, place: Place, decision: &mut Decision) {
+    pub(super) fn quiet(&self, place: Place, decision: &mut Decision) {
         if self.runners.contains_key(&place) || self.idle_others {
             decision.keys &= MOVING_KEYS;
         }
     }
 
     /// Whether this bot's place is in the test.
-    pub fn owns(&self, place: Place) -> bool {
+    fn owns(&self, place: Place) -> bool {
         self.runners.contains_key(&place)
     }
 
     /// The think of a bot in the mode: the intent (a walk to the start while going, else standing).
     /// Returns whether the bot is the test's.
-    pub fn think(&mut self, bot: &mut Bot, view: &MatchView, world: &World) -> bool {
+    pub(super) fn think(&mut self, bot: &mut Bot, view: &MatchView, world: &World) -> bool {
         self.reload(world);
         let now = view.clock;
         if !self.runners.contains_key(&bot.place) {
@@ -1494,7 +1494,7 @@ impl JumpTest {
 
     /// The scripted decision of a tick of a bot in Settle, Run or Record: None while it walks (the
     /// ordinary drive) or when the bot is not the test's.
-    pub fn drive(&mut self, bot: &mut Bot, time: u32, view: &MatchView) -> Option<Decision> {
+    pub(super) fn drive(&mut self, bot: &mut Bot, time: u32, view: &MatchView) -> Option<Decision> {
         let now = view.clock;
         // A bot with no try that walks off a try's ground (`keep_clear`) goes by the ordinary drive.
         let walking_off = matches!(bot.playing.intent.go, Go::To { .. });
@@ -1632,7 +1632,7 @@ impl JumpTest {
 
     /// A tick of a bot driven by the ordinary drive in a motor-driven try (`keys`: the tick's whole
     /// decision, jump included): the motor's presses are noted.
-    pub fn motor_seen(&mut self, bot: &Bot, time: u32, keys: u32) {
+    pub(super) fn motor_seen(&mut self, bot: &Bot, time: u32, keys: u32) {
         let Some(active) = self.runners.get_mut(&bot.place).and_then(|r| r.active.as_mut()) else {
             return;
         };
@@ -1660,7 +1660,7 @@ impl JumpTest {
 
     /// Whether a world should be asked for at the match clock `clock`: during a settle (twice), a run
     /// and the record after it, every `burst_ms`, one at a time.
-    pub fn wants_world(&mut self, clock: u32) -> bool {
+    pub(crate) fn wants_world(&mut self, clock: u32) -> bool {
         if let Some(sent) = self.outstanding
             && clock >= sent + OUTSTANDING_MS
         {
@@ -1688,12 +1688,12 @@ impl JumpTest {
 
     /// An upload came (`time` its tick, `bytes` its size, at the match clock `clock`): log its rows.
     /// Returns whether it answered a burst request (then it is not passed on).
-    pub fn upload(&mut self, time: u32, clock: u32, bytes: usize, body: &[u8]) -> bool {
+    pub(crate) fn upload(&mut self, time: u32, clock: u32, bytes: usize, body: &[u8]) -> bool {
         self.take_rows(rows_of(body, time), time, clock, bytes)
     }
 
     /// [`Self::upload`] for the rows of a world already read (the stand-in's dry run gives its own).
-    pub fn take_rows(&mut self, rows: Vec<Row>, time: u32, clock: u32, bytes: usize) -> bool {
+    pub(super) fn take_rows(&mut self, rows: Vec<Row>, time: u32, clock: u32, bytes: usize) -> bool {
         let burst = self.outstanding.take().is_some();
         if let Some(sent) = self.last_request {
             self.uploads.push((sent, clock, bytes));
@@ -1744,7 +1744,7 @@ impl JumpTest {
     }
 
     /// The rows of the last asked world, once ([`Self::fresh`]).
-    pub fn take_fresh(&mut self) -> Vec<Row> {
+    pub(super) fn take_fresh(&mut self) -> Vec<Row> {
         std::mem::take(&mut self.fresh)
     }
 
@@ -1814,7 +1814,7 @@ fn across_m(site: &Site) -> f32 {
 /// Whether a body at rest at `rest` facing `yaw` is where a try starts: within [`REST_FIT_ALONG_M`] of the start along the
 /// approach `axis` (the plan is made from the actual rest, so the run-up is that much shorter or longer; the log carries
 /// `rest_off`) and [`REST_FIT_ACROSS_M`] across it, [`REST_FIT_Y_M`] in height, and facing the heading within 10 degrees.
-pub fn rest_fits(rest: Vec3, yaw: f32, start: Vec3, heading: f32, axis: [f32; 2], across_m: f32) -> bool {
+fn rest_fits(rest: Vec3, yaw: f32, start: Vec3, heading: f32, axis: [f32; 2], across_m: f32) -> bool {
     let (dx, dz) = (rest.x - start.x, rest.z - start.z);
     let along = dx * axis[0] + dz * axis[1];
     let across = -dx * axis[1] + dz * axis[0];
@@ -2092,7 +2092,7 @@ type Taken = (Vec3, f32, u8, Zone);
 const LOCK_M: f32 = 4.0;
 
 /// The bodies of a world as rows.
-pub fn rows_of(body: &[u8], time: u32) -> Vec<Row> {
+fn rows_of(body: &[u8], time: u32) -> Vec<Row> {
     let Some((blocks, _)) = players::walk(body) else {
         return Vec::new();
     };
@@ -2165,7 +2165,7 @@ fn feet_at(rows: &[&Row], time: u32) -> Option<Vec3> {
 
 /// The result of a try from the rows of its world burst. See the log's fields in `grid-record.md` J0.
 #[allow(clippy::too_many_arguments, reason = "the jump test's report of one try: what it writes")]
-pub fn summarize(
+fn summarize(
     def: &TryDef,
     n: u32,
     place: Place,
@@ -2298,7 +2298,7 @@ pub fn summarize(
 }
 
 /// The path of the try file beside which `sites.tsv` and `kinematics.tsv` are read.
-pub fn beside(path: &Path, name: &str) -> PathBuf {
+fn beside(path: &Path, name: &str) -> PathBuf {
     path.with_file_name(name)
 }
 

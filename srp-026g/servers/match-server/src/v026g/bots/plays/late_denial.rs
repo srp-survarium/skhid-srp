@@ -47,7 +47,7 @@ super::num::numbers! { LateDenial {
     DROP_WITHIN_S = 15.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -84,7 +84,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::LateDenial,
     family: Family::Push,
     seeks_fight: false,
@@ -101,36 +101,36 @@ const DROP_AGAIN_MS: u32 = 2_500;
 
 /// [OB4] The end of a denial that took a battery out to carry away (more than `drop_within_s` left, or the container's
 /// last): its Collect brings it home ([`step`]).
-pub const CARRIED_AWAY: &str = "took one out: carries it away";
+const CARRIED_AWAY: &str = "took one out: carries it away";
 
 /// [OB4] The end of a denial that cannot reach the container before the end ([`Timing::beats_the_end`]).
-pub const TOO_LATE: &str = "too late: the end comes before the container";
+const TOO_LATE: &str = "too late: the end comes before the container";
 
 /// [OB4] A denial's timing from where the bot stands to the container at `at`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Timing {
+struct Timing {
     /// The walk there, metres (`Ctx::path_dist`).
-    pub way_m: f32,
+    way_m: f32,
     /// The least time the take can come in, seconds: the walk sprinted the whole way (the game data's sprint speed,
     /// `kin::Kinematics::sprint`) and one use (`use_every_s`). A walk with fights on it only takes longer.
-    pub least_s: f32,
+    least_s: f32,
 }
 
 impl Timing {
     /// Whether the take can still come before the end with `time_left_s` left.
-    pub fn beats_the_end(self, time_left_s: f32) -> bool {
+    fn beats_the_end(self, time_left_s: f32) -> bool {
         time_left_s >= self.least_s
     }
 }
 
 /// [OB4] The bot's [`Timing`] to their container at `at`.
-pub fn timing(cx: &Ctx, at: Vec3) -> Timing {
+fn timing(cx: &Ctx, at: Vec3) -> Timing {
     let way_m = cx.path_dist(at);
     let least_s = way_m / cx.tuning.kin.sprint.max(0.1) + cx.num(n::USE_EVERY_S);
     Timing { way_m, least_s }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
@@ -178,13 +178,13 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Approach,
     Steal { tries: u8, last_use: u32, arrived: Option<u32> },
     Drop { pressed: u32 },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     // [OB4] The time it was taken with.
     if let Some(at) = cx.point_of(target) {
         let t = timing(cx, at);
@@ -203,7 +203,7 @@ pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     State::Approach
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let Some(at) = cx.point_of(target) else {
         return Step::Failed("no such container");

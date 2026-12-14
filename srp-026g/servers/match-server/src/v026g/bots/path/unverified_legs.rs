@@ -10,7 +10,7 @@ use super::pull::pull_straight;
 /// [bot traps] A leg whose ends differ less than this in height counts as flat: [`Route::cut_at`] may end a route inside it.
 /// A chosen bound, well under the walker's step-up (`mapdata::grid::STEP_UP_M`), so a point inside such a leg stays near its
 /// floors' height; a climb, a drop or a ramp steeper than that is cut only at a waypoint.
-pub const CUT_FLAT_M: f32 = 0.3;
+pub(crate) const CUT_FLAT_M: f32 = 0.3;
 
 /// [pull unknown] A pulled leg kept straight though its walk test was not run ([`PullWalk::Unknown`]: the poll's walk budget
 /// spent): its floors and the waypoint it ends at. The route walks it only once the test says it walks ([`Route::verify_ahead`],
@@ -19,18 +19,18 @@ pub const CUT_FLAT_M: f32 = 0.3;
 /// the combined bench: calm sprint -8.2 %, z -7.4; srp-route-sprint-v2: 24-81 waypoints a route against 8-26, the share a
 /// sprint may start on 0.22-0.62 against 0.38-0.77).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UnverifiedLeg {
-    pub a: NodeId,
-    pub b: NodeId,
+pub(crate) struct UnverifiedLeg {
+    pub(super) a: NodeId,
+    pub(super) b: NodeId,
     /// The waypoint the leg ends at: the leg is the route's segment `to - 1`.
-    pub to: usize,
+    pub(super) to: usize,
     /// Its floors in the route's [`Route::leg_paths`]: (first, count); (0, 0) for none kept.
-    pub floors: (u32, u32),
+    pub(super) floors: (u32, u32),
 }
 
 /// [pull unknown] What [`Route::verify_ahead`] found.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LegCheck {
+pub(crate) enum LegCheck {
     /// No leg it tested fails (some may wait for budget).
     Clear,
     /// A leg ahead of the body the client's walk tick does not walk, from waypoint `start` (its foot, `from`) to `to`: the
@@ -41,17 +41,17 @@ pub enum LegCheck {
 }
 
 /// [pull unknown] How far ahead [`Route::verify_ahead`] tests the unverified legs: the one the body is on and the next.
-pub const VERIFY_LEGS_AHEAD: usize = 2;
+pub(super) const VERIFY_LEGS_AHEAD: usize = 2;
 
 /// [pull unknown] A failing leg is laid again from the body's nearest floor of it, not its start, when the body is farther than
 /// this along it, m ([`Route::relaid_leg`]): the 'under the body' failures of the v91 bench had the feet 0.10 m along (p50),
 /// 0.41 m (p90).
-pub const RELAY_FROM_BODY_M: f32 = 0.5;
+const RELAY_FROM_BODY_M: f32 = 0.5;
 
 /// [pull unknown] The unverified legs' outcomes (the match-end lines): kept (by a pull), walked (tested,
 /// the client walks it), failed ahead (tested before the body was on it), failed on it (late), and passed untested (the body
 /// got past its end before the budget let it be tested).
-pub mod unverified {
+pub(crate) mod unverified {
     use super::super::super::counters::{Count, here, parts};
 
     /// The places in the match's `unverified_legs`, as its line has them.
@@ -66,14 +66,14 @@ pub mod unverified {
     const RELAY_NONE: usize = 2;
 
     /// A failing leg laid again in place ([`super::Route::relaid_leg`]): ahead of the body or under it; or none could be.
-    pub fn relaid(under_body: bool) {
+    pub(crate) fn relaid(under_body: bool) {
         here(|c| c.unverified_relaid[if under_body { RELAID_UNDER } else { RELAID_AHEAD }].add(1));
     }
-    pub fn relay_none() {
+    pub(crate) fn relay_none() {
         here(|c| c.unverified_relaid[RELAY_NONE].add(1));
     }
 
-    pub(in super::super) fn kept() {
+    pub(crate) fn kept() {
         here(|c| c.unverified_legs[KEPT].add(1));
     }
     pub(super) fn walked() {
@@ -97,18 +97,18 @@ pub mod unverified {
     /// ([`super::Route::spliced`]: a threat detour or a relay, the route's own legs on both sides and the detour's), a jump or a
     /// stand put on it ([`super::Route::then_jump`], [`super::Route::from_stand`]); and the route's own legs a splice replaced
     /// with its stretch (the detour's legs in their place).
-    pub(in super::super) fn carried_splice(n: usize) {
+    pub(crate) fn carried_splice(n: usize) {
         here(|c| c.unverified_carried.splice.add(n as u64));
     }
-    pub(in super::super) fn cut_splice(n: usize) {
+    pub(crate) fn cut_splice(n: usize) {
         here(|c| c.unverified_carried.cut.add(n as u64));
     }
-    pub(in super::super) fn carried_jump_stand(n: usize) {
+    pub(crate) fn carried_jump_stand(n: usize) {
         here(|c| c.unverified_carried.jump_stand.add(n as u64));
     }
     /// Those counts, set back to 0: carried through door gates (always 0), through a splice, through a jump or a stand; cut with a
     /// spliced stretch.
-    pub fn take_carried() -> [u64; 4] {
+    pub(crate) fn take_carried() -> [u64; 4] {
         here(|c| {
             let Parts { splice, cut, jump_stand } = &c.unverified_carried;
             [0, splice.take(), jump_stand.take(), cut.take()]
@@ -118,7 +118,7 @@ pub mod unverified {
 
 impl Route {
     /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
-    pub fn unverified(&self) -> &[UnverifiedLeg] {
+    pub(crate) fn unverified(&self) -> &[UnverifiedLeg] {
         &self.unverified
     }
 
@@ -128,7 +128,7 @@ impl Route {
     /// the points put in, and the relaid stretch's own unverified legs added. From the leg's floor nearest `feet` when the body
     /// is more than [`RELAY_FROM_BODY_M`] along the leg. None when the leg kept no floors or the relaid stretch is no way (fewer
     /// than two points).
-    pub fn relaid_leg(&self, leg: UnverifiedLeg, grid: &WalkGrid, feet: Vec3, verdict: &dyn Fn(NodeId, NodeId) -> PullWalk) -> Option<Self> {
+    pub(crate) fn relaid_leg(&self, leg: UnverifiedLeg, grid: &WalkGrid, feet: Vec3, verdict: &dyn Fn(NodeId, NodeId) -> PullWalk) -> Option<Self> {
         let (first, count) = (leg.floors.0 as usize, leg.floors.1 as usize);
         if count < 2 || first + count > self.leg_paths.len() || leg.to >= self.points.len() {
             return None;
@@ -195,7 +195,7 @@ impl Route {
     /// [pull unknown] This route cut back to its waypoint `start` (it ends there): a leg after it failed its walk test
     /// ([`LegCheck::FailsAhead`]). The points, their distances and floors past it go, and the unverified legs past it; the body
     /// is on a leg before it (a failure ahead is past the leg it is on).
-    pub fn cut_before(&mut self, start: usize) {
+    pub(crate) fn cut_before(&mut self, start: usize) {
         let keep = (start + 1).clamp(1, self.points.len());
         let end_m = self.along[keep - 1];
         self.points.truncate(keep);
@@ -209,7 +209,7 @@ impl Route {
     /// point there on the floor `node` (none: no floor there), only on a leg between two waypoints within [`CUT_FLAT_M`] in height that no jump
     /// reaches (a climb, a drop or a jump's leg would end in the air). None past its end, at its start or on such a leg. The
     /// corners before `s`, their floors and the leg up to `s` are kept.
-    pub fn cut_at(&self, s: f32, node: Option<NodeId>) -> Option<Route> {
+    pub(crate) fn cut_at(&self, s: f32, node: Option<NodeId>) -> Option<Route> {
         if s <= 0.0 || s >= self.length() {
             return None;
         }
@@ -243,7 +243,7 @@ impl Route {
     /// (`WalkGrid::pull_walk_verdict`, from the poll's walk budget): one the client walks is dropped from the list, one the
     /// budget does not reach waits for a later poll, one that fails is the answer ([`LegCheck::FailsAhead`]: the route is cut
     /// back to its foot; [`LegCheck::FailsUnderBody`]: the route ends). A leg the body got past untested is dropped and counted.
-    pub fn verify_ahead(&mut self, verdict: &mut dyn FnMut(NodeId, NodeId) -> PullWalk) -> LegCheck {
+    pub(crate) fn verify_ahead(&mut self, verdict: &mut dyn FnMut(NodeId, NodeId) -> PullWalk) -> LegCheck {
         let segment = self.segment;
         let mut k = 0;
         while k < self.unverified.len() {

@@ -21,18 +21,18 @@ use super::counts::{keep_off_counts, own_trap_counts};
 /// guard ([`own_trap_guard`]) holds the rest. (1.14 m, the contact + the tight walk's P90, was tried and dropped: the bench's
 /// refusals at 1.47 m, 16 plain matches, showed 2 ways of 18 cases that 1.14 m would have let through, while 1.14 m left the guard
 /// less room than the bodies' own errors, 4 placer catches in 16 matches.)
-pub const OWN_TRAP_CLEAR_M: f32 = OWN_TRAP_CONTACT_M + WALK_P90_M;
+pub(crate) const OWN_TRAP_CLEAR_M: f32 = OWN_TRAP_CONTACT_M + WALK_P90_M;
 
 /// [#2081] The feet off the route of the bots walking one, P90, metres: 261,076 samples (farming-camper cell seed 5, tip dab73194;
 /// median 0.25, p95 1.25).
-pub const WALK_P90_M: f32 = 0.80;
+const WALK_P90_M: f32 = 0.80;
 
 /// [#2081] Whether the polyline `points`, walked from `from`, keeps `reach` from every disc of `discs` on its floor: never nearer
 /// than `reach`; when `from` is already nearer (a body inside a disc, as a placer by its fresh trap), never more than a floor of
 /// the walk grid (`mapdata::CELL` 0.25 m: the feet's own floor may lie that much nearer) nearer than `from`, and never under
 /// [`INSIDE_FLOOR_M`]: it walks out or round, never in (the searches' floors inside a disc are opened only farther than the feet,
 /// [`keep_off_open`]). The one rule of the search's check, keep_off and the side step.
-pub fn keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, reach: f32) -> bool {
+pub(super) fn keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, reach: f32) -> bool {
     route_keeps_clear(points, discs, from, None, reach)
 }
 
@@ -60,7 +60,7 @@ fn refused_legs_cross_floors(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: 
 /// [#2081] [`keeps_clear`] for a route to `goal`: its end is held to the same rule as its start, so a goal inside a disc (a guard's
 /// spot by the trap it put down there, 1.2-1.4 m off on the bench) is reached, never nearer than a floor short of it nor under
 /// [`INSIDE_FLOOR_M`]. A step (no goal) keeps the start's rule alone: it never steps in.
-pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Option<Vec3>, reach: f32) -> bool {
+pub(crate) fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Option<Vec3>, reach: f32) -> bool {
     discs.iter().all(|disc| {
         let need = clearance_need(*disc, Some(from), goal, reach);
         let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
@@ -99,10 +99,10 @@ const STEP_OUT_PAST_M: f32 = 0.3;
 /// Per-bot backoff duration, ms, after a found route is refused by an own trap without qualifying
 /// for fallback acceptance at the guard's contact. Stops 550 ms whole-grid A* replan spins without
 /// blacklisting the goal team-wide.
-pub const OWN_TRAP_NO_WAY_MS: u32 = 2_500;
+pub(crate) const OWN_TRAP_NO_WAY_MS: u32 = 2_500;
 
 /// Outcome of checking a search's route against the team's own traps ([`own_trap_route_checked`]).
-pub(in crate::v026g::bots) enum OwnTrapRoute {
+pub(crate) enum OwnTrapRoute {
     /// The search produced no route to check.
     NoRoute,
     /// A route cleared the own-trap check (kept as-is, cut short, accepted at contact, or replaced by a step out).
@@ -116,14 +116,14 @@ pub(in crate::v026g::bots) enum OwnTrapRoute {
 }
 
 impl OwnTrapRoute {
-    pub(in crate::v026g::bots) fn from_plain(route: Option<super::super::path::Route>) -> Self {
+    pub(crate) fn from_plain(route: Option<super::super::path::Route>) -> Self {
         match route {
             Some(route) => Self::Keep(route),
             None => Self::NoRoute,
         }
     }
 
-    pub(in crate::v026g::bots) fn into_route(self) -> Option<super::super::path::Route> {
+    fn into_route(self) -> Option<super::super::path::Route> {
         match self {
             Self::Keep(route) => Some(route),
             Self::NoRoute | Self::Refused { .. } => None,
@@ -134,7 +134,7 @@ impl OwnTrapRoute {
 /// [#2081] The route a search gave `bot`, if it keeps the clearance from its team's own traps ([`keeps_clear`] over all of it);
 /// else none, with a note: the search's way is never one [`keep_off`] would drop at the next think. A body inside a disc whose
 /// way is refused steps straight out of it first ([`step_out`]), as a player steps off his own trap, and searches from there.
-pub(in crate::v026g::bots) fn own_trap_route(
+pub(crate) fn own_trap_route(
     bot: &mut Bot,
     feet: Vec3,
     route: Option<super::super::path::Route>,
@@ -146,7 +146,7 @@ pub(in crate::v026g::bots) fn own_trap_route(
 }
 
 /// [#2081] [`own_trap_route`] for a route the contact-only fallback search gave (`within` [`FALLBACK_REACH_M`]): held to that reach.
-pub(in crate::v026g::bots) fn own_trap_route_within(
+pub(crate) fn own_trap_route_within(
     bot: &mut Bot,
     feet: Vec3,
     route: Option<super::super::path::Route>,
@@ -160,7 +160,7 @@ pub(in crate::v026g::bots) fn own_trap_route_within(
 
 /// Like [`own_trap_route_within`], distinguishing a search that produced no route from a found route
 /// refused by an own trap so the caller can apply per-bot refusal backoff without team-wide blacklisting.
-pub(in crate::v026g::bots) fn own_trap_route_checked(
+pub(crate) fn own_trap_route_checked(
     bot: &mut Bot,
     feet: Vec3,
     route: Option<super::super::path::Route>,
@@ -332,10 +332,10 @@ pub(in crate::v026g::bots) fn own_trap_route_checked(
 
 /// [bot traps] A way the route check keeps refusing: its end, its first refusal and its last ([`BotState::refusing`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RefusedWay {
-    pub end: Vec3,
-    pub since: u32,
-    pub last: u32,
+pub(super) struct RefusedWay {
+    end: Vec3,
+    pub(super) since: u32,
+    last: u32,
 }
 
 impl RefusedWay {
@@ -372,10 +372,10 @@ fn refused_run(runs: &mut Vec<RefusedWay>, end: Vec3, now: u32) -> RefusedWay {
 /// the way keeps that ([`FALLBACK_REACH_M`]), milliseconds: three searches at the no-way retry (`search::NO_WAY_RETRY_MS`, 500 ms).
 /// The bench's v117 batt-m7-s8 (a7e1f5ba6): a bot 2.99 m from the trap it had just put down, its every way out passing it 1.35 m
 /// off (the clearance 1.42 m), refused 100 times and stood 50 s.
-pub const REFUSED_HOLD_MS: u32 = 1_500;
+pub(crate) const REFUSED_HOLD_MS: u32 = 1_500;
 
 /// Whether `at` lies within `radius_m` (flat, on the same floor) of any standing own trap in `discs`.
-pub fn near_own_trap(discs: &[Vec3], at: Vec3, radius_m: f32) -> bool {
+pub(crate) fn near_own_trap(discs: &[Vec3], at: Vec3, radius_m: f32) -> bool {
     discs
         .iter()
         .any(|d| (d.y - at.y).abs() < OTHER_FLOOR_M && d.distance_xz(at) < radius_m)
@@ -396,7 +396,7 @@ pub(super) fn goal_in_disc(discs: &[Vec3], end: Vec3) -> Option<(Vec3, f32)> {
 
 /// [bot traps] Where a way to a goal inside an own trap's inside floor is cut, metres from the trap: the inside floor
 /// [`INSIDE_FLOOR_M`] and the clearance test's slack ([`CLEAR_SLACK_M`]), so the cut end itself passes [`clearance_for`].
-pub const CUT_SHORT_M: f32 = INSIDE_FLOOR_M + CLEAR_SLACK_M;
+pub(super) const CUT_SHORT_M: f32 = INSIDE_FLOOR_M + CLEAR_SLACK_M;
 
 /// [bot traps] The most a way is cut short of its goal ([`cut_short`]), metres: a carrier puts its battery in from within its
 /// reach and 0.5 m (2.0 m, `plays/collect.rs` `reach_m`), so a cut end no farther than this from the goal still lets it.
@@ -465,7 +465,7 @@ pub(super) fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bo
 
 /// [#2081] A note of a refusal or a re-route for an own trap, at most one a second a bot (a side step is asked every tick); the
 /// bench counts every one.
-pub(in crate::v026g::bots) fn own_trap_note(bot: &mut Bot, now: u32, what: String) {
+pub(crate) fn own_trap_note(bot: &mut Bot, now: u32, what: String) {
     #[cfg(test)]
     own_trap_counts::count(&what);
     if bot.features.traps.own_trap_noted.is_some_and(|t| now < t.saturating_add(1_000)) {

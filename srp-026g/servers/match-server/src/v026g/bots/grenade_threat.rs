@@ -48,7 +48,7 @@ use super::view::{Place, PlaceView};
 
 /// Which grenade: its thrower and the press (a place throws one at a time).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GrenadeId {
+pub(super) struct GrenadeId {
     by: Place,
     press: u32,
 }
@@ -66,7 +66,7 @@ impl GrenadeId {
     }
 
     /// The thrower's place and the match ms of the press, for a trace line.
-    pub fn trace_key(self) -> (Place, u32) {
+    fn trace_key(self) -> (Place, u32) {
         (self.by, self.press)
     }
 }
@@ -85,7 +85,7 @@ impl GrenadeId {
 /// `emit_point_sound` 0x65670; read 2026-11-15), tells when too, and so changes nothing a bot does either; its reach
 /// (the `melee_wear` curve's scale in playback) was not read, and it is not modelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThrowSeen {
+enum ThrowSeen {
     /// The swing only: the press is known, not where; known by the landing ([`knows`]), the blast from the press.
     Swing,
     /// The throw clip only, which began at `clip`: known from the launch; the press was at least the swing before it, so
@@ -104,11 +104,11 @@ enum Showing {
 }
 
 impl ThrowSeen {
-    pub const ALL: usize = 4;
+    const ALL: usize = 4;
 
     /// The index of the counts: from the press and the launch ([`Self::Both`]), from the release ([`Self::Clip`]), the
     /// swing only (by the landing, [`Self::Swing`]), and (`None`) by the landing unseen.
-    pub fn index(seen: Option<Self>) -> usize {
+    fn index(seen: Option<Self>) -> usize {
         match seen {
             Some(Self::Both) => 0,
             Some(Self::Clip { .. }) => 1,
@@ -151,7 +151,7 @@ impl ThrowSeen {
 
 /// Whose side the thrower is on, from the bot that knows of the grenade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Thrower {
+enum Thrower {
     /// A teammate (the owner's rule: told from the launch).
     Mate,
     Enemy,
@@ -165,7 +165,7 @@ impl Thrower {
 
 /// How a bot knows of a grenade.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Notice {
+enum Notice {
     /// The thrower's teammate: from the launch.
     Told,
     /// An enemy that sees it lie.
@@ -175,7 +175,7 @@ pub enum Notice {
 }
 
 impl Notice {
-    pub const fn index(self) -> usize {
+    const fn index(self) -> usize {
         match self {
             Self::Told => 0,
             Self::Saw => 1,
@@ -187,23 +187,23 @@ impl Notice {
 /// A grenade a bot knows of: which, where it will lie, when it goes off, how the bot knows, and when it could first
 /// have known (the launch for a teammate, the landing for an enemy).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Known {
-    pub id: GrenadeId,
-    pub rest: Vec3,
+pub(super) struct Known {
+    id: GrenadeId,
+    rest: Vec3,
     /// The blast's radius, metres: the grenade's `splash_radius` (10 for the RGD-5, PROVEN).
-    pub radius_m: f32,
-    pub blast_at: u32,
-    pub how: Notice,
-    pub first: u32,
+    radius_m: f32,
+    blast_at: u32,
+    how: Notice,
+    first: u32,
     /// Whose grenade it is (the counts are split by it).
-    pub whose: Whose,
+    whose: Whose,
     /// On whose side the thrower is.
-    pub thrower: Thrower,
+    thrower: Thrower,
 }
 
 /// One bot's state towards the grenades.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum GrenadeThreat {
+pub(super) enum GrenadeThreat {
     /// Knows of none that matters; looks again at `look_at`.
     Unaware { look_at: u32 },
     /// Knows of `known`, acts at `act_at`.
@@ -222,7 +222,7 @@ impl Default for GrenadeThreat {
 
 /// What the state asks of the bot's legs this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Action {
+pub(super) enum Action {
     None,
     /// Walk to this floor, now, whatever the play wants.
     Go(Vec3),
@@ -230,15 +230,15 @@ pub enum Action {
 
 /// A tick of a living bot.
 #[derive(Clone, Copy)]
-pub struct Tick<'a> {
-    pub now: u32,
-    pub me: &'a PlaceView,
-    pub grenades: &'a [LiveGrenade],
+pub(super) struct Tick<'a> {
+    pub(super) now: u32,
+    pub(super) me: &'a PlaceView,
+    pub(super) grenades: &'a [LiveGrenade],
     /// The bodies of the match, the throwers among them ([`ThrowSeen`]).
-    pub bodies: &'a [PlaceView],
+    pub(super) bodies: &'a [PlaceView],
 }
 
-pub enum Event<'a> {
+enum Event<'a> {
     Tick(Tick<'a>),
     /// It died: a new life knows nothing.
     Died,
@@ -246,14 +246,14 @@ pub enum Event<'a> {
 
 /// A blast to be out of: where, how far (the radius and the margin), when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Blast {
-    pub rest: Vec3,
-    pub radius: f32,
-    pub blast_at: u32,
+pub(super) struct Blast {
+    pub(super) rest: Vec3,
+    pub(super) radius: f32,
+    pub(super) blast_at: u32,
 }
 
 /// What the bot's surroundings answer: the map's.
-pub trait Surroundings {
+pub(super) trait Surroundings {
     /// Whether nothing lies between `from` and `to`.
     fn sees(&self, from: Vec3, to: Vec3) -> bool;
     /// The floor for `me` to step to, to be out of `blast`, by at most `reach_m` of walking (with `routed`, by a planned route of
@@ -264,39 +264,39 @@ pub trait Surroundings {
 
 /// What the avoidance did, by [`Notice`] (Told, Saw, Heard); summed over a match by the bench.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AvoidStats {
+pub(super) struct AvoidStats {
     /// A grenade that mattered became known.
-    pub noticed: [u32; 3],
+    pub(super) noticed: [u32; 3],
     /// Acted on it and had a floor to go to that was away from the blast ...
-    pub stepped: [u32; 3],
+    pub(super) stepped: [u32; 3],
     /// ... or was already out of it (a walk-in held at the edge).
-    pub held: [u32; 3],
+    pub(super) held: [u32; 3],
     /// Came to act and was no longer in the blast's way.
-    pub out_at_act: [u32; 3],
+    pub(super) out_at_act: [u32; 3],
     /// No floor in reach better than where it stood.
-    pub no_way: [u32; 3],
+    pub(super) no_way: [u32; 3],
     /// The floor a step went to, by how it was found: the nearest outside the radius, a later one (the nearer routes were
     /// longer than the reach), the farthest in reach (none outside by its route).
-    pub way: [u32; 3],
+    way: [u32; 3],
     /// A step begun from `Clear` (it walked in, or a way opened).
-    pub retried: [u32; 3],
+    pub(super) retried: [u32; 3],
     /// At the blast, a bot that was stepping: out of its radius, or not.
-    pub escaped: [u32; 3],
-    pub caught: [u32; 3],
+    pub(super) escaped: [u32; 3],
+    pub(super) caught: [u32; 3],
     /// Of the grenades noticed, those a teammate threw.
-    pub noticed_mate: u32,
+    pub(super) noticed_mate: u32,
     /// Grenades listed from a bot's key alone that the bot would have known of and did not (`bot_pockets` on), once each.
-    pub refused: u32,
+    pub(super) refused: u32,
     /// From the first chance to know to the start of the step: up to 0.5, 1, 1.5, 2 s, more.
-    pub react: [[u32; 5]; 3],
+    pub(super) react: [[u32; 5]; 3],
     /// Of the enemies' grenades noticed: known from the press and the launch, from the release, the swing only (known
     /// by the landing), and by the landing unseen ([`ThrowSeen::index`]).
-    pub seen_throw: [u32; ThrowSeen::ALL],
+    pub(super) seen_throw: [u32; ThrowSeen::ALL],
 }
 
 impl AvoidStats {
     /// What was counted since `before` (every count of `self` is at least that of `before`).
-    pub fn since(&self, before: &Self) -> Self {
+    fn since(&self, before: &Self) -> Self {
         fn minus<const N: usize>(a: &[u32; N], b: &[u32; N]) -> [u32; N] {
             std::array::from_fn(|i| a[i] - b[i])
         }
@@ -317,7 +317,7 @@ impl AvoidStats {
         }
     }
 
-    pub fn add(&mut self, other: &Self) {
+    pub(super) fn add(&mut self, other: &Self) {
         fn plus<const N: usize>(a: &mut [u32; N], b: &[u32; N]) {
             for (a, b) in a.iter_mut().zip(b) {
                 *a += b;
@@ -344,7 +344,7 @@ impl AvoidStats {
 /// What the avoidance decided on a tick, for the bot's trace (one note for each decision: it noticed a grenade, set out
 /// to step out of one, found no way out of one, or refused to know of one a bot's key alone listed).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Decision {
+pub(super) enum Decision {
     Noticed(Known),
     Stepping(Known),
     NoWay(Known),
@@ -353,7 +353,7 @@ pub enum Decision {
 
 impl Decision {
     /// The trace line's fields: what was decided, about whose grenade (thrower place and press ms), and how it knew.
-    pub fn trace(self) -> serde_json::Value {
+    pub(super) fn trace(self) -> serde_json::Value {
         let known = |what: &str, k: Known| {
             let (by, press) = k.id.trace_key();
             serde_json::json!({
@@ -377,7 +377,7 @@ impl Decision {
 /// The grenades a bot refused to know of (a bot's throw key whose pockets were read and held no grenade, with
 /// `bot_pockets` on), each counted once however many looks it takes while the grenade is listed.
 #[derive(Clone, Debug, Default)]
-pub struct Refusals {
+struct Refusals {
     counted: Vec<GrenadeId>,
     /// The grenade refused first in this tick, if any (for the trace).
     fresh: Option<GrenadeId>,
@@ -403,22 +403,22 @@ impl Refusals {
 
 /// A bot's state and its counts.
 #[derive(Clone, Debug, Default)]
-pub struct Avoid {
-    pub state: GrenadeThreat,
-    pub stats: AvoidStats,
+pub(super) struct Avoid {
+    pub(super) state: GrenadeThreat,
+    pub(super) stats: AvoidStats,
     /// The same counts split by whose grenade it was ([`Whose::index`]): a human's, a bot's from its pockets, one
     /// listed from a bot's key alone. Sums to [`Self::stats`].
-    pub by_whose: [AvoidStats; Whose::ALL.len()],
+    pub(super) by_whose: [AvoidStats; Whose::ALL.len()],
     /// What the last tick decided, if anything; the drive takes it for the trace.
-    pub decided: Option<Decision>,
-    pub refusals: Refusals,
+    pub(super) decided: Option<Decision>,
+    refusals: Refusals,
     /// The enemies' throws it saw itself ([`ThrowSeen`]), while they are listed.
-    pub seen: Vec<(GrenadeId, ThrowSeen)>,
+    seen: Vec<(GrenadeId, ThrowSeen)>,
 }
 
 impl GrenadeThreat {
     /// The grenade the state is about, if any.
-    pub fn known(&self) -> Option<&Known> {
+    fn known(&self) -> Option<&Known> {
         match self {
             Self::Unaware { .. } => None,
             Self::Noticed { known, .. } | Self::Stepping { known, .. } | Self::Clear { known, .. } => Some(known),
@@ -428,7 +428,7 @@ impl GrenadeThreat {
 
 impl Avoid {
     /// One tick: where the legs are to go, if the bot is stepping out of a grenade.
-    pub fn tick(
+    pub(super) fn tick(
         &mut self,
         tick: Tick,
         c: &AvoidTuning,
@@ -459,7 +459,7 @@ impl Avoid {
     }
 
     /// A new life.
-    pub fn died(&mut self) {
+    fn died(&mut self) {
         let Self {
             state,
             // Counted over all its lives.
@@ -526,10 +526,10 @@ fn decision(was: GrenadeThreat, now_state: GrenadeThreat, delta: &AvoidStats, re
 
 /// What a bot goes by to notice a grenade and step out of it: the tuning, its surroundings, and the enemies' throws it saw.
 #[derive(Clone, Copy)]
-pub struct Noticing<'a> {
-    pub c: &'a AvoidTuning,
-    pub around: &'a dyn Surroundings,
-    pub seen: &'a [(GrenadeId, ThrowSeen)],
+struct Noticing<'a> {
+    c: &'a AvoidTuning,
+    around: &'a dyn Surroundings,
+    seen: &'a [(GrenadeId, ThrowSeen)],
 }
 
 /// Scans the tick's grenades for the earliest-detonating threat the bot knows of matching `in_zone`
@@ -626,7 +626,7 @@ fn notice_pick(
 }
 
 /// The transition: the state and the event give the new state and what the legs are asked.
-pub fn step(
+fn step(
     state: GrenadeThreat,
     event: Event,
     by: &Noticing<'_>,

@@ -18,14 +18,14 @@ use super::TRACED;
 use super::never_open_counts;
 
 /// The floors a crossing's search may walk besides the plain search's ([`Tactics::start_crossing`]), and what they cost it.
-pub struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
+pub(crate) struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
     /// The search filter: its hard part shuts floors, steps and links to the crossing too; its soft part is not asked.
-    pub filter: &'a RouteFilter,
+    pub(crate) filter: &'a RouteFilter,
     /// The floors of zones on all match the bot may walk across (`crossing::crossable`).
-    pub crossable: C,
+    pub(crate) crossable: C,
     /// A cost on each floor (at least 1): the zones' dose, for a `Collect` battery crossing (`CrossBody::battery_hurt`), so that the
     /// motor's route follows the same low-intensity fringe as `collect::routed_crossing_on`'s. None, the plain search.
-    pub weight: Option<&'a dyn Fn(NodeId) -> f32>,
+    pub(crate) weight: Option<&'a dyn Fn(NodeId) -> f32>,
 }
 
 /// [sliced way-in] Floors the camper job's search for one place's way in pops at most in one commander pass
@@ -33,13 +33,13 @@ pub struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
 /// one search did (about 10 ms of a core on the test PC), and a way found within it is found in the same pass as before. A
 /// pass runs every 500 ms (`think.commander_ms`): a search of twice as many floors ends in the second pass. Before, the search
 /// was cut there for good and the place kept as one with no way in.
-pub const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
+pub(crate) const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
 /// [sliced way-in] Floors one team's commander pass pops at most over all its places' way-in searches, shared fairly
 /// ([`way_in_share`]): a pass never costs more than two slices whatever the places held.
-pub const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
+pub(super) const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
 /// [sliced way-in] The smallest share of a pass a place asks with ([`way_in_share`]): with more places than the pass gives this
 /// many floors each, they take turns.
-pub const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
+pub(super) const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
 /// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one team's searches hold: one team's backlog never starves
 /// the other's.
 pub(super) const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
@@ -48,7 +48,7 @@ pub(super) const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
 /// gets the same share of [`ROUTE_ALL_MATCH_PASS`], at most [`ROUTE_ALL_MATCH_SLICE`] and at least
 /// [`ROUTE_ALL_MATCH_MIN_SHARE`]; past `ROUTE_ALL_MATCH_PASS / ROUTE_ALL_MATCH_MIN_SHARE` places, that many ask a pass in
 /// turn. A place behind long searches is not held at none: a short way is found in the first pass.
-pub fn way_in_share(asking: usize) -> (usize, usize) {
+pub(crate) fn way_in_share(asking: usize) -> (usize, usize) {
     let share = (ROUTE_ALL_MATCH_PASS / asking.max(1)).clamp(ROUTE_ALL_MATCH_MIN_SHARE, ROUTE_ALL_MATCH_SLICE);
     (share, ROUTE_ALL_MATCH_PASS / share)
 }
@@ -59,7 +59,7 @@ pub fn way_in_share(asking: usize) -> (usize, usize) {
 const ROUTE_ALL_MATCH_KEPT: usize = 4;
 /// [sliced way-in] [`Tactics::route_all_match_ask`]'s answer.
 #[derive(Debug)]
-pub enum AllMatchAsk {
+pub(crate) enum AllMatchAsk {
     /// The search ended: the route (none: no way), the asks it took and the floors it popped in all.
     Ended {
         route: Option<Route>,
@@ -89,7 +89,7 @@ pub(super) type BandWay = Arc<[NodeId]>;
 
 /// [A395a] Which way a band way goes ([`Tactics::band_way`]): in to a route's goal on the band, or out from its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BandEnd {
+pub(crate) enum BandEnd {
     In,
     Out,
 }
@@ -103,7 +103,7 @@ const BAND_WAY_FLOORS: usize = 8192;
 
 /// [A395a] The band floors a plain route may walk ([`Tactics::band_legs`]): the way out from its start and the way in to
 /// its goal, each where that end is on the band.
-pub struct BandLegs {
+pub(super) struct BandLegs {
     pub(super) ways: [Option<BandWay>; 2],
 }
 
@@ -114,7 +114,7 @@ impl BandLegs {
     }
 
     /// Whether `node` is a floor of either way.
-    pub fn has(&self, node: NodeId) -> bool {
+    pub(super) fn has(&self, node: NodeId) -> bool {
         self.ways.iter().flatten().any(|way| way.contains(&node))
     }
 
@@ -126,7 +126,7 @@ impl BandLegs {
 
 /// [bot traps] Why [`Tactics::gate_walk`] finds no gate to wait for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum NoGate {
+pub(crate) enum NoGate {
     /// No way over the side's floors at all (or no floor at an end).
     NoWay,
     /// The first floor of the way the schedule does not open: why ([`Hazards::no_gate_why`]), and the soonest switch the
@@ -193,7 +193,7 @@ impl SoftNoWays {
 /// 9.2 MB a map, against 80 MB for all of them. [map tables] A map's, shared by its matches (128 a match before): a
 /// match asked 269-316 goals (batt-m3-s11, batt-m4-s14 of the rev-75 data, 2026-11-29), and 205-222 of them were made
 /// again after the 128 put them out.
-pub const WALKS_MOST: usize = 512;
+pub(super) const WALKS_MOST: usize = 512;
 
 /// The kept distances to goal regions, oldest first out, and how often
 /// they served ([`Tactics::walk_stats`]).
@@ -220,17 +220,17 @@ impl WalkCache {
 /// What the walk cache has done: hits and misses, goals kept now, and the
 /// bytes they hold.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct WalkStats {
-    pub hits: u64,
-    pub misses: u64,
-    pub kept: usize,
-    pub bytes: usize,
+pub(crate) struct WalkStats {
+    pub(crate) hits: u64,
+    pub(crate) misses: u64,
+    pub(crate) kept: usize,
+    pub(crate) bytes: usize,
 }
 
 /// The grid's own A* over the regions' costs, in metres: the mean of its
 /// length over the regions' sum, measured on School's walks to a battery a
 /// storey up (1.10, 1.14, 1.00, 1.04, 1.18).
-pub const REGION_WALK_FACTOR: f32 = 1.1;
+pub(super) const REGION_WALK_FACTOR: f32 = 1.1;
 
 /// The cost of a walk from each region to `goal` along the directed links:
 /// a Dijkstra on the reversed graph, infinite where no way leads.
@@ -264,7 +264,7 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
 
 impl Tactics {
     /// What the walk cache has done so far.
-    pub fn walk_stats(&self) -> WalkStats {
+    pub(crate) fn walk_stats(&self) -> WalkStats {
         let cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         WalkStats {
             hits: self.walk_hits.load(std::sync::atomic::Ordering::Relaxed),
@@ -279,7 +279,7 @@ impl Tactics {
     /// other), times [`REGION_WALK_FACTOR`]: coarse (a region is a block of
     /// 32 cells), for telling a battery a storey up from one on the ground,
     /// not for a route. `None`: no way over the regions.
-    pub fn walk_estimate(&self, from: NodeId, to: NodeId) -> Option<f32> {
+    pub(crate) fn walk_estimate(&self, from: NodeId, to: NodeId) -> Option<f32> {
         let regions = &self.base.regions;
         let goal = regions.of(to);
         let known = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).kept.get(&goal).cloned();
@@ -321,7 +321,7 @@ impl Tactics {
     /// joins to a floor out of the margin, from it (`Out`) or into it (`In`: a drop onto Vector Laboratory's battery
     /// floor). A route walks the band over these floors and no others ([`Self::band_legs`]). None for any other floor;
     /// empty where no such way is found within [`BAND_WAY_FLOORS`].
-    pub fn band_way(&self, node: NodeId, end: BandEnd) -> Option<BandWay> {
+    pub(crate) fn band_way(&self, node: NodeId, end: BandEnd) -> Option<BandWay> {
         if !self.hazards.band_end(node) {
             return None;
         }
@@ -391,7 +391,7 @@ impl Tactics {
 
     /// [A395a] Whether `node` is on the margin's band and its shortest way in ([`Self::band_way`], [`BandEnd::In`]) is
     /// entered from a floor `enters` lets through: a goal there is reached from such a floor by the band's way in.
-    pub fn band_way_from(&self, node: NodeId, enters: impl Fn(NodeId) -> bool) -> bool {
+    pub(crate) fn band_way_from(&self, node: NodeId, enters: impl Fn(NodeId) -> bool) -> bool {
         self.band_way(node, BandEnd::In)
             .and_then(|way| way.last().copied())
             .is_some_and(|last| self.world.grid.entered_from(last, enters))
@@ -399,7 +399,7 @@ impl Tactics {
 
     /// [A395a] The band floors a route from `start` to `goal` may walk ([`Self::band_way`] of each end): the first leg
     /// out from a start on the band, the last leg in to a goal on it. Empty for ends off the band.
-    pub fn band_legs(&self, start: NodeId, goal: NodeId) -> BandLegs {
+    pub(super) fn band_legs(&self, start: NodeId, goal: NodeId) -> BandLegs {
         BandLegs { ways: [self.band_way(start, BandEnd::Out), self.band_way(goal, BandEnd::In)] }
     }
 
@@ -408,7 +408,7 @@ impl Tactics {
     /// way a body walks at a time not known yet (the camper trap job's way in to a held place, for his next walk there). One
     /// whole search ([`Self::route_all_match_ask`] with no bound on its floors): for the tools and the tests; the camper job
     /// asks it in slices.
-    pub fn route_all_match(&self, start: NodeId, goal: NodeId, side: Option<i32>) -> Option<Route> {
+    fn route_all_match(&self, start: NodeId, goal: NodeId, side: Option<i32>) -> Option<Route> {
         let mut iters = usize::MAX;
         match self.route_all_match_ask(start, goal, side, 0, &mut iters) {
             AllMatchAsk::Ended { route, .. } => route,
@@ -419,7 +419,7 @@ impl Tactics {
 
     /// [sliced way-in] Frees `owner`'s searches under way whose ends (start, goal) are not in `wanted`: the places it no longer
     /// asks (no longer held, or answered). The other team's are kept.
-    pub fn route_all_match_keep(&self, owner: u8, wanted: &[(NodeId, NodeId)]) -> usize {
+    pub(crate) fn route_all_match_keep(&self, owner: u8, wanted: &[(NodeId, NodeId)]) -> usize {
         self.all_match_waits
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -435,7 +435,7 @@ impl Tactics {
     }
 
     /// [sliced way-in] Whether `owner`'s search between `ends` is kept under way.
-    pub fn route_all_match_under_way(&self, owner: u8, ends: (NodeId, NodeId)) -> bool {
+    pub(crate) fn route_all_match_under_way(&self, owner: u8, ends: (NodeId, NodeId)) -> bool {
         self.all_match_searches
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -445,7 +445,7 @@ impl Tactics {
 
     /// [sliced way-in] The passes `owner`'s search between `ends` has waited (not kept for want of a slot, or out of its turn for
     /// the pass's floors): one more when `waited`. For the camper job's trace.
-    pub fn route_all_match_waits(&self, owner: u8, ends: (NodeId, NodeId), waited: bool) -> u32 {
+    pub(crate) fn route_all_match_waits(&self, owner: u8, ends: (NodeId, NodeId), waited: bool) -> u32 {
         let mut waits = self.all_match_waits.lock().unwrap_or_else(|e| e.into_inner());
         let at = waits.iter().position(|&(o, start, goal, _)| (o, start, goal) == (owner, ends.0, ends.1));
         match (at, waited) {
@@ -473,7 +473,7 @@ impl Tactics {
     ///
     /// Before, one search was cut at 24,000 floors and the place kept as one with no way in while held, though a longer search
     /// finds the way a human walks.
-    pub fn route_all_match_ask(
+    pub(crate) fn route_all_match_ask(
         &self,
         start: NodeId,
         goal: NodeId,
@@ -613,13 +613,13 @@ impl Tactics {
     /// The route from `from` to `to` for a body of map side `side`, off
     /// their spawn area.
     #[cfg_attr(test, track_caller)]
-    pub fn route(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<Route> {
+    pub(crate) fn route(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<Route> {
         self.route_for(from, to, Access { time, side, objective: false })
     }
 
     /// [`Self::route`], into their base if `objective`.
     #[cfg_attr(test, track_caller)]
-    pub fn route_for(
+    pub(super) fn route_for(
         &self,
         from: Vec3,
         to: Vec3,
@@ -635,13 +635,13 @@ impl Tactics {
     /// answer. None when the way has no shut floor now (the failure is not a zone's), no way exists even with the zones
     /// open, or some floor on it is shut by a zone that does not switch, a live field, or a span the prediction does not
     /// end (no gate to wait for). It is one search over the whole grid: asked once by a bot that stands, not every tick.
-    pub fn gate_opens(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<u32> {
+    fn gate_opens(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<u32> {
         self.gate_walk(from, to, time, side).ok().filter(|&opens| opens > time)
     }
 
     /// [`Self::gate_opens`]'s walk: the latest opening of the way's floors (`time` when none is shut), or why there is none
     /// to wait for ([`NoGate`]).
-    pub fn gate_walk(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Result<u32, NoGate> {
+    pub(crate) fn gate_walk(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Result<u32, NoGate> {
         let grid = &self.world.grid;
         let (Some(a), Some(b)) = (grid.locate(from, 1.5), grid.locate(to, LOCATE_M)) else {
             return Err(NoGate::NoWay);
@@ -678,7 +678,7 @@ impl Tactics {
     /// out too (the spots a bot got stuck at, the landings of the jumps it
     /// gave up).
     #[cfg_attr(test, track_caller)]
-    pub fn route_nodes(
+    pub(crate) fn route_nodes(
         &self,
         start: NodeId,
         goal: NodeId,
@@ -713,7 +713,7 @@ impl Tactics {
     /// [`Self::route_nodes`] capped at `max_iters` floor expansions (with the same `never_open_no_way` fast-path),
     /// returning `None` if no route is found within the budget.
     #[cfg_attr(test, track_caller)]
-    pub fn route_nodes_bounded(
+    pub(crate) fn route_nodes_bounded(
         &self,
         start: NodeId,
         goal: NodeId,
@@ -756,7 +756,7 @@ impl Tactics {
     // The Err is the search under way (`path::plan_start`).
     #[allow(clippy::result_large_err)]
     #[cfg_attr(test, track_caller)]
-    pub fn start_route(
+    pub(crate) fn start_route(
         &self,
         start: NodeId,
         goal: NodeId,
@@ -840,7 +840,7 @@ impl Tactics {
     /// The way so far of a [`Self::start_route`] search under way
     /// ([`path::Planning::partial`]), with the arguments it started with
     /// (`start`: its start floor).
-    pub fn partial_route(
+    pub(crate) fn partial_route(
         &self,
         planning: &path::Planning,
         (start, goal): (NodeId, NodeId),
@@ -858,7 +858,7 @@ impl Tactics {
     /// it started with: the same arguments (`start`: its start floor), and
     /// the hazards as they were ([`Hazards::version`]).
     #[cfg_attr(test, track_caller)]
-    pub fn resume_route(
+    pub(crate) fn resume_route(
         &self,
         planning: &mut path::Planning,
         (start, goal): (NodeId, NodeId),
@@ -897,7 +897,7 @@ impl Tactics {
     /// landings this body gave up), as for the plain search ([`Self::crossing_allowed`]).
     #[allow(clippy::result_large_err)]
     #[cfg_attr(test, track_caller)]
-    pub fn start_crossing(
+    pub(crate) fn start_crossing(
         &self,
         start: NodeId,
         goal: NodeId,
@@ -926,7 +926,7 @@ impl Tactics {
     /// A [`Self::start_crossing`] search goes on, as
     /// [`Self::resume_route`] (the same arguments, `floors` too).
     #[cfg_attr(test, track_caller)]
-    pub fn resume_crossing(
+    pub(crate) fn resume_crossing(
         &self,
         planning: &mut path::Planning,
         start: NodeId,
@@ -969,7 +969,7 @@ impl Tactics {
     /// that switches. A bot that fell or was pushed into such a patch has no
     /// route anywhere (Mamayev Kurgan's fire soft damage, 0.04 a second,
     /// rings 92 floors below a Cut spot).
-    pub fn ringed(
+    pub(crate) fn ringed(
         &self,
         from: NodeId,
         access: Access,
@@ -982,7 +982,7 @@ impl Tactics {
     /// and drops it gave up, the team's dead links: `RouteFilter::hard_open`): such a link is no way out of the patch, nor
     /// its wall. Mamayev Kurgan's pit: its ways out of the fire's ring are gap jumps the client does not make from rest; with
     /// them shut the body is ringed, with them open it is not.
-    pub fn ringed_for(
+    pub(crate) fn ringed_for(
         &self,
         from: NodeId,
         access: Access,

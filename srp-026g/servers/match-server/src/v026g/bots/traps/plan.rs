@@ -25,7 +25,7 @@ use super::spot::{choose, forward_share, homes_of};
 const STANDING_MS: f32 = 0.5;
 
 /// A think: whether this bot starts to put a trap down.
-pub(in crate::v026g::bots) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::super::Note>) {
+pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
@@ -471,7 +471,7 @@ const PASS_NEAR_M: f32 = 4.0;
 
 /// What the pass rule says at a think.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pass {
+pub(super) enum Pass {
     /// Place the spot at the feet (or none, if there is none).
     Here,
     /// Wait: the cell `.0` of the cells looked at is richer.
@@ -481,7 +481,7 @@ pub enum Pass {
 /// The pass rule (`TrapTuning::on_the_pass`): `here` the lane presence of the spot at the feet (none: no spot), `ahead`
 /// that of the cells along the route; wait for the richest cell ahead when it exceeds `here` by `gain` (and, with no spot
 /// at the feet, when it is above `gain` itself).
-pub fn on_the_pass(here: Option<f32>, ahead: &[f32], gain: f32) -> Pass {
+pub(super) fn on_the_pass(here: Option<f32>, ahead: &[f32], gain: f32) -> Pass {
     let Some((i, best)) = ahead
         .iter()
         .copied()
@@ -530,7 +530,7 @@ fn enemy_near(bot: &Bot, due: &Due) -> bool {
 }
 
 /// [`enemy_near`] for a bot at `feet` at `now` (the view's clock `clock`): the gate's own check, at a think or a tick.
-pub(in crate::v026g::bots) fn enemy_near_at(bot: &Bot, feet: Vec3, now: u32, clock: u32, t: &TrapTuning) -> bool {
+pub(crate) fn enemy_near_at(bot: &Bot, feet: Vec3, now: u32, clock: u32, t: &TrapTuning) -> bool {
     let quiet = (t.enemy_quiet_s * 1000.0) as u32;
     !bot.memory.all_seen(now, clock).is_empty()
         || bot.memory.tracks().iter().any(|track| sensed_lately(t, track, feet, now, quiet) || track.at.distance_xz(feet) < t.enemy_near_m)

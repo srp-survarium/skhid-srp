@@ -28,7 +28,7 @@ const HOP_CLIMB_STEP_M: f32 = 0.25;
 
 impl Motor {
     /// [fix-lip] The log line of the last hop kept off the route's drop, once.
-    pub fn take_hop_line(&mut self) -> Option<String> {
+    pub(crate) fn take_hop_line(&mut self) -> Option<String> {
         self.hops.hop_line.take()
     }
 

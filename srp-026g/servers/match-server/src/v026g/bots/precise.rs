@@ -23,15 +23,15 @@ use mapdata::Vec3;
 use mapdata::grid::{LineTop, TopFace as Face};
 
 /// F2: past half the width + this, a body at rest on a top whose faces hold by slope slides off, m.
-pub const REST_BY_SLOPE_M: f32 = 0.27;
+const REST_BY_SLOPE_M: f32 = 0.27;
 /// F2, F3f: past half the width + this, a body leaves a top while moving (and at rest on walk faces), m.
-pub const MOVING_M: f32 = 0.38;
+const MOVING_M: f32 = 0.38;
 
 /// A held thin top's centre line through a floor (S3's `LineTop`), read once at the boundary: its ends at the top's height in
 /// the census's walk order, its width, its faces, and the census segment it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Line {
-    pub segment: u32,
+pub(super) struct Line {
+    segment: u32,
     from: Vec3,
     /// The unit direction from `from` to `to`, flat (x, z), and the flat length.
     dir: (f32, f32),
@@ -44,19 +44,19 @@ pub struct Line {
 /// Where a point is against a line: `along` from its start (under 0 before it, over its length past it), and `across` (signed:
 /// positive to the left of its direction, flat), m.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Place {
-    pub along: f32,
-    pub across: f32,
+struct Place {
+    along: f32,
+    across: f32,
 }
 
 impl Line {
     /// The grid's line top (S3, `WalkGrid::line_top`) as a line, or none when it is not one ([`Self::new`]).
-    pub fn of(top: &LineTop) -> Option<Self> {
+    pub(super) fn of(top: &LineTop) -> Option<Self> {
         Self::new(top.segment, top.from, top.to, top.width, top.face)
     }
 
     /// The line, or none when it is not one (a zero or non-finite width, ends under 1 cm apart flat).
-    pub fn new(segment: u32, from: Vec3, to: Vec3, width: f32, face: Face) -> Option<Self> {
+    fn new(segment: u32, from: Vec3, to: Vec3, width: f32, face: Face) -> Option<Self> {
         let (dx, dz) = (to.x - from.x, to.z - from.z);
         let len = dx.hypot(dz);
         (width.is_finite() && width > 0.0 && len.is_finite() && len >= 0.01).then(|| Self {
@@ -70,14 +70,14 @@ impl Line {
         })
     }
 
-    pub fn place(&self, p: Vec3) -> Place {
+    fn place(&self, p: Vec3) -> Place {
         let (px, pz) = (p.x - self.from.x, p.z - self.from.z);
         let (ux, uz) = self.dir;
         Place { along: px * ux + pz * uz, across: ux * pz - uz * px }
     }
 
     /// F2: how far off the line a body at rest stays on, m.
-    pub fn rest_bar(&self) -> f32 {
+    fn rest_bar(&self) -> f32 {
         self.width / 2.0
             + match self.face {
                 Face::BySlope => REST_BY_SLOPE_M,
@@ -86,17 +86,17 @@ impl Line {
     }
 
     /// F2, F3f: how far off the line a moving body stays on, m.
-    pub fn moving_bar(&self) -> f32 {
+    fn moving_bar(&self) -> f32 {
         self.width / 2.0 + MOVING_M
     }
 
     /// Whether a body at `feet` may stop here: within the rest bar.
-    pub fn may_stop(&self, feet: Vec3) -> bool {
+    pub(super) fn may_stop(&self, feet: Vec3) -> bool {
         self.place(feet).across.abs() <= self.rest_bar()
     }
 
     /// The point on the line, extended past its ends, at `along`, at the top's height there (extended the same way).
-    pub fn at(&self, along: f32) -> Vec3 {
+    fn at(&self, along: f32) -> Vec3 {
         let t = along / self.len;
         Vec3::new(
             self.from.x + (self.to.x - self.from.x) * t,
@@ -109,7 +109,7 @@ impl Line {
     /// the point nearest the feet; past the rest bar the look-ahead is cut to the distance off, so it turns back at 45 degrees
     /// at most. The line runs on past its piece (S3's piece is a cell long; the top runs on along its line), so the point is
     /// always ahead of the feet, never back at a piece's end.
-    pub fn target(&self, feet: Vec3, forward: bool, look_ahead: f32) -> Vec3 {
+    pub(super) fn target(&self, feet: Vec3, forward: bool, look_ahead: f32) -> Vec3 {
         let place = self.place(feet);
         let off = place.across.abs();
         let ahead = if off > self.rest_bar() { look_ahead.min(off) } else { look_ahead };
@@ -119,7 +119,7 @@ impl Line {
     /// Of the move keys in `keys` at view `yaw`, those that step along the line: each key's own way in the world within 45
     /// degrees of the line, either way (FORWARD the view's way, LEFT its left: a positive angle, `kin`; BACK behind, RIGHT its
     /// right). The other keys are kept.
-    pub fn keys_along(&self, keys: u32, yaw: f32) -> u32 {
+    pub(super) fn keys_along(&self, keys: u32, yaw: f32) -> u32 {
         use crate::v026g::drive::key;
         use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
         let ways = [(key::FORWARD, 0.0), (key::LEFT, FRAC_PI_2), (key::BACK, PI), (key::RIGHT, -FRAC_PI_2)];
@@ -131,7 +131,7 @@ impl Line {
     }
 
     /// The top's height under `p` (on the line extended).
-    pub fn height_at(&self, p: Vec3) -> f32 {
+    pub(super) fn height_at(&self, p: Vec3) -> f32 {
         self.at(self.place(p).along).y
     }
 
@@ -139,7 +139,7 @@ impl Line {
     /// top (F2: a held body's feet sink no further than the capsule's radius, 0.38 m, at the leaving edge) nor more than
     /// `bounds.step` over it, and no further past the piece's ends than `bounds.run` (S3 guarantees only that a top runs on
     /// further than it is wide past a measured piece).
-    pub fn holds(&self, p: Vec3, bounds: Bounds) -> bool {
+    fn holds(&self, p: Vec3, bounds: Bounds) -> bool {
         let place = self.place(p);
         let rise = p.y - self.at(place.along).y;
         place.across.abs() <= self.moving_bar()
@@ -150,26 +150,26 @@ impl Line {
     }
 
     /// Whether going along `travel` (flat x, z) is going toward `to`.
-    pub fn forward(&self, travel: (f32, f32)) -> bool {
+    fn forward(&self, travel: (f32, f32)) -> bool {
         travel.0 * self.dir.0 + travel.1 * self.dir.1 >= 0.0
     }
 }
 
 /// Feet this far under the line's top have left it, m: the census's thin top has a drop of over 0.30 m beside it
 /// (`railings-design.md` §3), so a body this far down is beside the top, not on it. A count's threshold only (decides nothing).
-pub const BELOW_TOP_M: f32 = 0.30;
+pub(super) const BELOW_TOP_M: f32 = 0.30;
 
 /// How far a line is taken past what S3 measured ([`Line::holds`]): over the top, a step (the grid body's); along it, a run
 /// (the walk's own look-ahead).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bounds {
-    pub step: f32,
-    pub run: f32,
+pub(super) struct Bounds {
+    pub(super) step: f32,
+    pub(super) run: f32,
 }
 
 /// The motor's mode by the lines at the feet and at the route's next floor.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Precise {
+pub(super) enum Precise {
     /// Neither is on a thin top.
     #[default]
     Off,
@@ -186,7 +186,7 @@ impl Precise {
     /// floor has none (S3 gives a line only to the floor whose cell holds the line's point: a neighbour on the same top may have
     /// none) and both the feet and the waypoint are on the other's line ([`Line::holds`]: across, in height and along), or on
     /// the kept one when neither floor has a line. Guarded while the feet are on the kept line.
-    pub fn of(at_feet: Option<Line>, feet: Vec3, next: Option<Line>, next_at: Vec3, kept: Option<Line>, bounds: Bounds) -> Self {
+    pub(super) fn of(at_feet: Option<Line>, feet: Vec3, next: Option<Line>, next_at: Vec3, kept: Option<Line>, bounds: Bounds) -> Self {
         let travel = (next_at.x - feet.x, next_at.z - feet.z);
         let steer = |line: Line| Precise::Steer { line, forward: line.forward(travel) };
         let on = |line: &Line, p: Vec3| line.holds(p, bounds);
@@ -203,7 +203,7 @@ impl Precise {
     }
 
     /// The line the next tick keeps ([`Self::of`]'s `kept`), after this mode with `kept` before it.
-    pub fn kept(&self, kept: Option<Line>) -> Option<Line> {
+    pub(super) fn kept(&self, kept: Option<Line>) -> Option<Line> {
         match *self {
             Precise::Steer { line, .. } => Some(line),
             Precise::Guard => kept,
@@ -212,7 +212,7 @@ impl Precise {
     }
 
     /// The line steered on, if any.
-    pub fn line(&self) -> Option<(Line, bool)> {
+    pub(super) fn line(&self) -> Option<(Line, bool)> {
         match *self {
             Precise::Steer { line, forward } => Some((line, forward)),
             _ => None,
@@ -220,17 +220,17 @@ impl Precise {
     }
 
     /// No side step, strafe, sway, lane offset, apart step or sideways escape.
-    pub fn holds_line(&self) -> bool {
+    pub(super) fn holds_line(&self) -> bool {
         !matches!(self, Precise::Off)
     }
 }
 
 /// [S5] What the precise mode did in the match (decide nothing): one count a slot.
-pub mod counts {
+pub(super) mod counts {
     use super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy, Debug)]
-    pub enum Slot {
+    pub(crate) enum Slot {
         /// A bot's walk tick steered on a top's line.
         Steer,
         /// A bot's walk tick on or onto a top, the route leaving it: guarded only.
@@ -263,12 +263,12 @@ pub mod counts {
         "steering_below_top",
     ];
 
-    pub fn add(slot: Slot) {
+    pub(crate) fn add(slot: Slot) {
         here(|c| c.precise[slot as usize].add(1));
     }
 
     /// The match-end line's text after its prefix, and the counts zero again.
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let parts: Vec<String> = NAMES.iter().zip(here(|c| take_all(&c.precise))).map(|(name, n)| format!("{name} {n}")).collect();
         format!("precise tops (S5) in this match: {}", parts.join(" "))
     }

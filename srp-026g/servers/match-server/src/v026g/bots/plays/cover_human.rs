@@ -44,7 +44,7 @@ super::num::numbers! { CoverHuman {
     SUPPORT_BAND = 1.3,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Roam,
         considerations: vec![
@@ -74,7 +74,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::CoverHuman,
     family: Family::Support,
     seeks_fight: false,
@@ -109,12 +109,12 @@ fn push_taker<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
 }
 
 /// Slot key bit separating per-escort push cover slots from single-bot human cover slots.
-pub const PUSH_ESCORT_SLOT: u32 = 0x1_0000;
+const PUSH_ESCORT_SLOT: u32 = 0x1_0000;
 
 /// [fix-team push `mods.push`] The cover of the push's taker for one of its escorts (UT2003's squad formation centre on the
 /// taker): this play's following and watching, in the objective band with the taker's take, by its full support weight.
 /// Each escort gets its own slot key (`PUSH_ESCORT_SLOT | me.place`) so `team::assign` keeps every escort in the push.
-pub fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
+pub(crate) fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
     push_taker(cx, taker)?;
     let slot = PUSH_ESCORT_SLOT | cx.me.place as u32;
     let mut candidate = cx.candidate_given(
@@ -131,7 +131,7 @@ pub fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
     Some(candidate)
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let far = cx.num(n::MAX_M);
     let support = cx.bot.personality.support >= cx.num(n::SUPPORT_BAND);
     for p in cx.view.team(cx.me.team) {
@@ -152,7 +152,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Follow {
         /// Kept this far from him.
         keep_m: f32,
@@ -173,7 +173,7 @@ pub enum State {
 }
 
 /// Tag separating `PushClear` `spots_kept` pools from other plays.
-pub const PUSH_CLEAR_SPOT_TAG: u32 = PlayKind::CoverHuman as u32 + 2_000;
+const PUSH_CLEAR_SPOT_TAG: u32 = PlayKind::CoverHuman as u32 + 2_000;
 const PUSH_CLEAR_RANGE_M: f32 = 35.0;
 const PUSH_CLEAR_REPICK_MS: u32 = 2_500;
 const PUSH_CLEAR_DEFENDER_MS: u32 = 12_000;
@@ -344,7 +344,7 @@ fn try_push_clear(cx: &Ctx, him: &PlaceView, until: u32) -> Option<State> {
     })
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let until = cx.now + (rng.range(num(n::COVER_MIN_S), num(n::COVER_MAX_S)) * 1000.0) as u32;
     let is_push_escort = matches!(target, TargetRef::Place(place) if human(cx, place).is_none() && push_taker(cx, place).is_some());
@@ -358,7 +358,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     follow_state(cx, is_push_escort, rng, Some(until))
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let TargetRef::Place(place) = target else {
         return Step::Failed("no human to cover");
     };

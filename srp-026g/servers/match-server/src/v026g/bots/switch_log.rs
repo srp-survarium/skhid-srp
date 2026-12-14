@@ -11,7 +11,7 @@ use std::path::Path;
 use super::{foliage, grass, routes};
 
 /// `sha256:` and the first 12 hex digits of the SHA-256 of `bytes`.
-pub fn bytes_sha(bytes: &[u8]) -> String {
+pub(super) fn bytes_sha(bytes: &[u8]) -> String {
     let digest = sha2::Sha256::digest(bytes);
     let mut hex = String::with_capacity(12);
     for byte in &digest[..6] {
@@ -21,7 +21,7 @@ pub fn bytes_sha(bytes: &[u8]) -> String {
 }
 
 /// [`bytes_sha`] of a file, or why it could not be read.
-pub fn sha_prefix(path: &Path) -> String {
+fn sha_prefix(path: &Path) -> String {
     match std::fs::read(path) {
         Ok(bytes) => bytes_sha(&bytes),
         Err(why) => format!("unreadable ({why})"),
@@ -70,7 +70,7 @@ fn mapdata(dir: Option<&Path>) -> String {
 /// The line `data files: ...` of a match: the tuning part ([`super::tuning::LoadedTuning::data_line`] for a server), the routes table, the foliage and
 /// the grass files, and the mapdata folder. The arguments are the variables and the folder the bots read them from
 /// (`SRP_BOT_ROUTES`, `SRP_BOT_FOLIAGE`, `SRP_BOT_GRASS`).
-pub fn data_files(
+pub(crate) fn data_files(
     tuning: &str,
     routes_var: Option<&OsStr>,
     foliage_var: Option<&OsStr>,
@@ -95,7 +95,7 @@ pub fn data_files(
 
 /// The line `env switches: ...`: the switches the lobby and the loadouts read once from the environment. Their reading
 /// (`loadouts::new_kit`, `upgrades_on`) is the one the bots use, so this is what they run on.
-pub fn env_switches() -> String {
+pub(crate) fn env_switches() -> String {
     let onoff = |on: bool| if on { "on" } else { "off" };
     format!(
         "env switches: SRP_BOT_KIT={} SRP_BOT_UPGRADES={}",

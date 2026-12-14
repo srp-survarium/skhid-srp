@@ -7,7 +7,7 @@ use super::Loss;
 use super::super::view::Place;
 
 /// Half-life of per-region combat danger decay, seconds.
-pub const REGION_DANGER_HALF_LIFE_S: f32 = 20.0;
+pub(super) const REGION_DANGER_HALF_LIFE_S: f32 = 20.0;
 const REGION_TRACK_WINDOW_MS: u32 = 12_000;
 const REGION_TRACK_STAMP_INTERVAL_MS: u32 = 1_000;
 const REGION_DANGER_CAP: f32 = 8.0;
@@ -17,10 +17,10 @@ const REGION_DANGER_CAP: f32 = 8.0;
 /// and fresh `Track::own` contacts; `friendly_presence` & `enemy_presence` rebuild each tick
 /// with 1-hop neighbor bleed and zero raycasts.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct RegionField {
-    pub enemy_danger: Vec<f32>,
-    pub friendly_presence: Vec<f32>,
-    pub enemy_presence: Vec<f32>,
+pub(crate) struct RegionField {
+    pub(crate) enemy_danger: Vec<f32>,
+    pub(super) friendly_presence: Vec<f32>,
+    pub(super) enemy_presence: Vec<f32>,
     last_decay_ms: Option<u32>,
     last_loss_ms: Option<u32>,
     last_hit_ms: Option<u32>,
@@ -58,12 +58,12 @@ fn stamp_region(
 
 impl RegionField {
     /// Decayed enemy combat danger in `region_id` (O(1)).
-    pub fn region_danger(&self, region_id: u32) -> f32 {
+    pub(super) fn region_danger(&self, region_id: u32) -> f32 {
         self.enemy_danger.get(region_id as usize).copied().unwrap_or(0.0)
     }
 
     /// Weak-side score (`enemy_danger - 0.5 * friendly_presence`) in `region_id` (O(1)).
-    pub fn weak_side_score(&self, region_id: u32) -> f32 {
+    pub(super) fn weak_side_score(&self, region_id: u32) -> f32 {
         let danger = self.region_danger(region_id);
         let friendly = self.friendly_presence.get(region_id as usize).copied().unwrap_or(0.0);
         danger - 0.5 * friendly
@@ -71,7 +71,7 @@ impl RegionField {
 
     /// Decay `enemy_danger`, rebuild `friendly_presence` & `enemy_presence`, and stamp new
     /// losses, heavy hits, and fresh enemy `Track::own` contacts with 1-hop neighbor bleed.
-    pub fn update(
+    pub(crate) fn update(
         &mut self,
         tactics: &super::super::tactics::Tactics,
         now: u32,

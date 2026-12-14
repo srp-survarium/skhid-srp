@@ -510,7 +510,7 @@ fn contest_measure() -> Measure {
     Measure::Custom { names: &["mate_takes", "first_take_s", "picked_up_s", "scored_out"], make: ContestMeter::make }
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let school = || Group::new(SCHOOL, BATTERIES).of_size(10);
     vec![
         // CT-P1-1: an-anticamper 6.1, first half. The owner holds the raiders' way as he did on 2026-10-27.

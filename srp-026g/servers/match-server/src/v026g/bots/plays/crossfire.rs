@@ -27,15 +27,15 @@ use crate::v026g::bots::threat::{HeldLine, Role};
 
 /// The slot keys of the team job's pinners (K2) start here: one pinner a
 /// held spot.
-pub const JOB_KEY: u32 = 2_000_000;
+const JOB_KEY: u32 = 2_000_000;
 /// A pinner of a job holds above this health: the play's own gate.
 const JOB_HEALTH: f32 = 0.35;
 /// The pinner's spot lies this far inside the held spot's reach at most, m:
 /// at the edge of where he kills (his longest kill and 15 m more).
-pub const PIN_DEPTH_M: f32 = 15.0;
+const PIN_DEPTH_M: f32 = 15.0;
 /// [A192] The walk to a choke is timed at the client's walk cap, m/s (rev 76:
 /// 3.71 m/s times 1 + the movement modifiers, `motor.rs`; a sprint is 5.3).
-pub const WALK_M_S: f32 = mapdata::controller::jump::WALK_CAP_MS;
+pub(crate) const WALK_M_S: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 super::num::numbers! { Crossfire {
     /// The spot: this far from the choke, metres.
@@ -79,15 +79,15 @@ super::num::numbers! { Crossfire {
 }}
 
 /// Its weight in each mode.
-pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
-pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
 };
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -114,7 +114,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Crossfire,
     family: Family::Hold,
     seeks_fight: true,
@@ -147,7 +147,7 @@ fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
 /// Whether this bot has a spot for a job's pinner role on `line`: it runs that pin already, or has a fine spot round
 /// him out of the lanes. The role's offer asks it, and [fix-team 1] the
 /// staffing asks it of each mate before it gives the role (`threat::JobTeam::spot`).
-pub fn job_spot(cx: &Ctx, line: &HeldLine) -> bool {
+pub(crate) fn job_spot(cx: &Ctx, line: &HeldLine) -> bool {
     let target = TargetRef::ThreatSpot(line.id);
     let choke = Choke { target, at: line.at, job: job_at(cx, target, line.at) };
     matches!(cx.bot.current, Some((PlayKind::Crossfire, TargetRef::ThreatSpot(id), _)) if id == line.id)
@@ -172,7 +172,7 @@ fn choke_key(target: TargetRef) -> Option<u32> {
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // [K2] The team's job on a held spot gives this bot the pin: hold him
     // from the edge of his reach, out of his lanes, while the flanker goes
     // round (F.E.A.R.'s suppress while others flank).
@@ -280,7 +280,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// No spot was found.
     NoSpot,
     Going {
@@ -532,7 +532,7 @@ fn check_apart(cx: &Ctx, checked: u32, spot: Vec3) -> bool {
     cx.now >= checked + every && cx.me.feet.distance_xz(spot) <= num(n::SNEAK_M)
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let Some(choke) = choke_of(cx, target) else {
         return State::NoSpot;
     };
@@ -542,7 +542,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
@@ -613,7 +613,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 /// [A192] The bench's Crossfire arrivals (test builds): a bot's walk to its spot ended there, kept apart from the bots'
 /// notes (which the decisions' digest hashes) and written by the bench's notes dump (`tests/tallies/carry.rs`).
 #[cfg(test)]
-pub mod bench {
+pub(crate) mod bench {
     use std::cell::RefCell;
 
     thread_local! {
@@ -622,7 +622,7 @@ pub mod bench {
     }
 
     /// A last known place a bot of `team` left out as a new crossfire's choke: not sensed within 15 s.
-    pub fn refused(team: u8) {
+    pub(super) fn refused(team: u8) {
         REFUSED.with(|r| {
             let mut n = r.get();
             n[usize::from(team & 1)] += 1;
@@ -631,17 +631,17 @@ pub mod bench {
     }
 
     /// Those so far on this thread, by team.
-    pub fn refused_counts() -> [u64; 2] {
+    pub(crate) fn refused_counts() -> [u64; 2] {
         REFUSED.with(std::cell::Cell::get)
     }
 
     /// The bot at `place` reached its spot at `now`.
-    pub fn arrived(place: usize, now: u32) {
+    pub(crate) fn arrived(place: usize, now: u32) {
         ARRIVED.with(|a| a.borrow_mut().push((place, now)));
     }
 
     /// The arrivals since the last take.
-    pub fn take() -> Vec<(usize, u32)> {
+    pub(crate) fn take() -> Vec<(usize, u32)> {
         ARRIVED.with(|a| std::mem::take(&mut *a.borrow_mut()))
     }
 }

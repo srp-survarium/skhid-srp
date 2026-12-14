@@ -156,7 +156,7 @@ pub(super) fn carry_forecast(
 /// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose pit this play's fetch stood on with its
 /// price passed (the start gate passed before, [`carry_forecast`]). While it holds, the fetch prices only the rest of the way,
 /// with no start gate.
-pub type WalkIn = Option<mapdata::NodeId>;
+pub(super) type WalkIn = Option<mapdata::NodeId>;
 
 /// [bot traps] The line of a forecast for the battery at `at` taken from `stand`, asked `when` (the fetch, the take): one a
 /// battery, verdict and 10 s.
@@ -176,7 +176,7 @@ pub(super) fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v
 }
 
 /// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
-pub const NO_WAY_HOME_FROM_IT: &str = "no way home from it for its carrier";
+pub(super) const NO_WAY_HOME_FROM_IT: &str = "no way home from it for its carrier";
 
 /// How long a carrier whose way home is shut waits after the time the schedule gave for its gate to open, ms, before it counts the gate missed: a search
 /// at the gate's time still fails (the schedule's margin, the zone floors' pass time, a span that moved).
@@ -184,7 +184,7 @@ const GATE_GRACE_MS: u32 = 4_000;
 
 /// Why a stranded carrier waits, and when its wait ends: the wait is the state's own (a time, never a flag beside it).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Strand {
+pub(crate) enum Strand {
     /// No way home, and nothing says one comes: waits to `until`, then lets go of the battery.
     NoWay { until: u32 },
     /// Zones that switch shut the way, and the schedule opens them all at `opens`: waits for it.

@@ -35,27 +35,27 @@ use std::collections::HashMap;
 use mapdata::Vec3;
 
 /// A reckoning this far off a world's feet (flat or in height) is a drift, m (the replan threshold is 1.0 too).
-pub const DRIFT_M: f32 = 1.0;
+const DRIFT_M: f32 = 1.0;
 /// A world this long after the last one of the same life let the reckoning run alone too long, ms (one client: 2 s).
-pub const LATE_MS: u32 = 2_500;
+const LATE_MS: u32 = 2_500;
 /// Another body this near, flat, on the same floor, m: two capsules (0.38 m) touch at 0.76.
-pub const BODY_M: f32 = 0.9;
+const BODY_M: f32 = 0.9;
 /// The keys meant at least this much walking for `blocked`, m.
-pub const BLOCKED_MEANT_M: f32 = 1.0;
+const BLOCKED_MEANT_M: f32 = 1.0;
 /// ... and the body moved under this share of it.
-pub const BLOCKED_SHARE: f32 = 0.4;
+const BLOCKED_SHARE: f32 = 0.4;
 /// The height error for `floor`, m (more than a stair's rise of noise).
-pub const FLOOR_RISE_M: f32 = 0.5;
+const FLOOR_RISE_M: f32 = 0.5;
 /// The world moved the body this much further than the keys meant for `faster`, m.
-pub const FASTER_M: f32 = 1.0;
+const FASTER_M: f32 = 1.0;
 /// The map cells of the table, m.
-pub const CELL_M: f32 = 4.0;
+const CELL_M: f32 = 4.0;
 /// The table's worst cells.
 const WORST_CELLS: usize = 10;
 
 /// The likely cause of a drift.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Cause {
+pub(super) enum Cause {
     Landing,
     LateWorld,
     Body,
@@ -67,10 +67,10 @@ pub enum Cause {
 }
 
 impl Cause {
-    pub const ALL: [Cause; 8] =
+    const ALL: [Cause; 8] =
         [Cause::Landing, Cause::LateWorld, Cause::Body, Cause::Blocked, Cause::Floor, Cause::Faster, Cause::Crouch, Cause::Other];
 
-    pub fn word(self) -> &'static str {
+    fn word(self) -> &'static str {
         match self {
             Cause::Landing => "landing",
             Cause::LateWorld => "late world",
@@ -84,7 +84,7 @@ impl Cause {
     }
 
     /// The first cause that holds, in the order of the module's table.
-    pub fn of(f: &Facts) -> Self {
+    pub(super) fn of(f: &Facts) -> Self {
         let (flat, rise) = f.error();
         if f.in_jump || f.dropped_m >= super::nav_log::FALL_M {
             Cause::Landing
@@ -108,41 +108,41 @@ impl Cause {
 
 /// What the bot holds at a world, for one drift.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Facts {
-    pub world: Vec3,
-    pub reckoned: Vec3,
+pub(super) struct Facts {
+    pub(super) world: Vec3,
+    pub(super) reckoned: Vec3,
     /// The world's interval since the last one of this life, ms.
-    pub gap_ms: Option<u32>,
+    pub(super) gap_ms: Option<u32>,
     /// How far the feet dropped since the last world, m (0 when they rose).
-    pub dropped_m: f32,
+    pub(super) dropped_m: f32,
     /// A jump the bot pressed is still watched.
-    pub in_jump: bool,
+    pub(super) in_jump: bool,
     /// The nearest other live body on its floor, flat, m.
-    pub body_m: Option<f32>,
+    pub(super) body_m: Option<f32>,
     /// The way the keys meant since the last world (the reckoning's), and how far the world moved the body, flat, m.
-    pub meant_m: Option<f32>,
-    pub moved_m: Option<f32>,
+    pub(super) meant_m: Option<f32>,
+    pub(super) moved_m: Option<f32>,
     /// The decided ticks of the same span (A302): walk keys held, the grid holding the reckoning.
-    pub ticks: Option<super::body::Interval>,
-    pub crouch: bool,
-    pub sprint: bool,
-    pub speed: Option<f32>,
+    pub(super) ticks: Option<super::body::Interval>,
+    pub(super) crouch: bool,
+    pub(super) sprint: bool,
+    pub(super) speed: Option<f32>,
     /// The bot's play then (its kind), if any.
-    pub play: Option<String>,
+    pub(super) play: Option<String>,
 }
 
 impl Facts {
     /// (flat, height) of the error; height is the reckoning's above the world's.
-    pub fn error(&self) -> (f32, f32) {
+    pub(super) fn error(&self) -> (f32, f32) {
         (self.reckoned.distance_xz(self.world), self.reckoned.y - self.world.y)
     }
 
-    pub fn drifts(&self) -> bool {
+    pub(super) fn drifts(&self) -> bool {
         let (flat, rise) = self.error();
         flat >= DRIFT_M || rise.abs() >= DRIFT_M
     }
 
-    pub fn line(&self, cause: Cause) -> String {
+    pub(super) fn line(&self, cause: Cause) -> String {
         let (flat, rise) = self.error();
         let size = flat.hypot(rise);
         let stance = if self.crouch {
@@ -186,21 +186,21 @@ fn at(p: Vec3) -> String {
 
 /// A bot's drift over the match: time drifting, the largest error, the worlds by cause, and where drifts began.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tally {
-    pub drift_ms: u32,
-    pub max_m: f32,
-    pub by_cause: [u32; 8],
+pub(super) struct Tally {
+    drift_ms: u32,
+    max_m: f32,
+    by_cause: [u32; 8],
     /// Drifts begun (a drifting world after one that was not, or the life's first) by map cell of [`CELL_M`].
-    pub began: HashMap<(i32, i32), u32>,
+    began: HashMap<(i32, i32), u32>,
     /// Whether its last world drifted.
     drifting: bool,
     /// [S5] Its last world of this life, for the error's split by move (log only).
-    pub prior: Option<cross_track::Prior>,
+    pub(super) prior: Option<cross_track::Prior>,
 }
 
 impl Tally {
     /// A world of this bot: `facts` when it drifted (with its cause), none when it did not.
-    pub fn world(&mut self, drift: Option<(&Facts, Cause)>) {
+    pub(super) fn world(&mut self, drift: Option<(&Facts, Cause)>) {
         match drift {
             None => self.drifting = false,
             Some((f, cause)) => {
@@ -218,7 +218,7 @@ impl Tally {
     }
 
     /// A new life: the last world's drift does not run on.
-    pub fn new_life(&mut self) {
+    pub(super) fn new_life(&mut self) {
         self.drifting = false;
         self.prior = None;
     }
@@ -234,7 +234,7 @@ fn cell(p: Vec3) -> (i32, i32) {
 
 /// The match-end lines: one per bot that drifted (worlds drifting, time over [`DRIFT_M`], the largest, by cause), and the cells where
 /// most drifts began (their centre, the drifts begun there, by how many bots).
-pub fn report(tallies: &[(usize, &Tally)]) -> Vec<String> {
+pub(super) fn report(tallies: &[(usize, &Tally)]) -> Vec<String> {
     let mut lines = Vec::new();
     let mut bots: Vec<&(usize, &Tally)> = tallies.iter().filter(|(_, t)| t.worlds() > 0).collect();
     bots.sort_by(|a, b| b.1.drift_ms.cmp(&a.1.drift_ms).then(a.0.cmp(&b.0)));
@@ -280,15 +280,15 @@ pub fn report(tallies: &[(usize, &Tally)]) -> Vec<String> {
 /// is within width/2 + 0.27 m of the top's line at rest and leaves it at about width/2 + 0.38 m walking (PROVEN F2, F3f), so the
 /// error across a line is what a line floor's steering has to keep under that. The direction is the world's own flat move between
 /// the two worlds (the chord): on a curve it holds the curve's part too. Worlds in a jump or after a fall are not counted.
-pub(crate) mod cross_track {
+pub(super) mod cross_track {
     use mapdata::Vec3;
 
     use super::super::counters::{Count, here, parts, take_all};
 
     /// The world moved the body at least this far, flat, m, so that its move has a direction (a still body has none).
-    pub const MOVED_M: f32 = 0.5;
+    const MOVED_M: f32 = 0.5;
     /// Bins of 1 cm; the last holds everything from `BINS - 1` cm on.
-    pub const BINS: usize = 201;
+    pub(super) const BINS: usize = 201;
     /// The thin top's bars, cm: at rest a 0-wide top's 0.27 m, walking 0.38 m (F2, F3f); a 0.30 m top adds 0.15 m to each.
     const BARS_CM: [usize; 4] = [27, 38, 42, 53];
 
@@ -306,7 +306,7 @@ pub(crate) mod cross_track {
 
     /// (along, across) of the reckoning's error `reckoned - world`, flat, m, by the world's move `from -> world`; none when it
     /// moved under [`MOVED_M`].
-    pub fn split(from: Vec3, world: Vec3, reckoned: Vec3) -> Option<(f32, f32)> {
+    pub(crate) fn split(from: Vec3, world: Vec3, reckoned: Vec3) -> Option<(f32, f32)> {
         let (dx, dz) = (world.x - from.x, world.z - from.z);
         let len = dx.hypot(dz);
         if len < MOVED_M {
@@ -322,7 +322,7 @@ pub(crate) mod cross_track {
     }
 
     /// One ground world's error.
-    pub fn count(along: f32, across: f32) {
+    pub(crate) fn count(along: f32, across: f32) {
         here(|c| {
             c.cross_track.along[bin(along)].add(1);
             c.cross_track.across[bin(across)].add(1);
@@ -330,7 +330,7 @@ pub(crate) mod cross_track {
     }
 
     /// (along, across) by cm bin since the last call, and zero again.
-    pub fn take() -> ([u64; BINS], [u64; BINS]) {
+    pub(crate) fn take() -> ([u64; BINS], [u64; BINS]) {
         here(|c| (take_all(&c.cross_track.along), take_all(&c.cross_track.across)))
     }
 
@@ -366,7 +366,7 @@ pub(crate) mod cross_track {
 
     /// [S5] What the body did over a world's interval, for the split of its error (log only): the first that holds, in this order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Move {
+    pub(crate) enum Move {
         /// A jump the bot pressed is still watched.
         Jump,
         /// The feet dropped [`super::super::nav_log::FALL_M`] or more.
@@ -386,7 +386,7 @@ pub(crate) mod cross_track {
     }
 
     impl Move {
-        pub const ALL: [Move; 8] =
+        pub(super) const ALL: [Move; 8] =
             [Move::Jump, Move::Fall, Move::Stance, Move::Still, Move::Turn, Move::Crouch, Move::Sprint, Move::Walk];
 
         fn name(self) -> &'static str {
@@ -404,28 +404,28 @@ pub(crate) mod cross_track {
     }
 
     /// A turn: the world's move this far or more off the one before it, degrees.
-    pub const TURN_DEG: f32 = 30.0;
+    const TURN_DEG: f32 = 30.0;
 
     /// A bot's last world of this life, for [`Move::Stance`] and [`Move::Turn`].
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
-    pub struct Prior {
+    pub(crate) struct Prior {
         crouch: bool,
         /// The unit direction of its move, flat (x, z), when it moved [`MOVED_M`] or more.
         heading: Option<(f32, f32)>,
     }
 
     /// One world's facts for the split: the feet at the world before and now, the crouch key, the jump watch, the drop.
-    pub struct Step {
-        pub from: Vec3,
-        pub world: Vec3,
-        pub crouch: bool,
-        pub sprint: bool,
-        pub in_jump: bool,
-        pub dropped_m: f32,
+    pub(crate) struct Step {
+        pub(crate) from: Vec3,
+        pub(crate) world: Vec3,
+        pub(crate) crouch: bool,
+        pub(crate) sprint: bool,
+        pub(crate) in_jump: bool,
+        pub(crate) dropped_m: f32,
     }
 
     /// The move of `step` after the world before (`prior`, none at a life's first), and the prior the next world reads.
-    pub fn classify(prior: Option<Prior>, step: &Step) -> (Move, Prior) {
+    pub(crate) fn classify(prior: Option<Prior>, step: &Step) -> (Move, Prior) {
         let (dx, dz) = (step.world.x - step.from.x, step.world.z - step.from.z);
         let len = dx.hypot(dz);
         let heading = (len >= MOVED_M).then(|| (dx / len, dz / len));
@@ -454,7 +454,7 @@ pub(crate) mod cross_track {
     }
 
     /// The world ages the flat error is split by, ms: up to each (the last: anything older).
-    pub const AGES_MS: [u32; 5] = [300, 600, 1_100, 2_100, u32::MAX];
+    pub(super) const AGES_MS: [u32; 5] = [300, 600, 1_100, 2_100, u32::MAX];
     const KINDS: usize = Move::ALL.len();
 
     fn age_index(gap_ms: u32) -> usize {
@@ -462,7 +462,7 @@ pub(crate) mod cross_track {
     }
 
     /// One world's error for the split: its move, the reckoning's error `reckoned - world` (flat), the world's age and the FIRE key.
-    pub fn count_by(kind: Move, step: &Step, reckoned: Vec3, gap_ms: u32, fire: bool) {
+    pub(crate) fn count_by(kind: Move, step: &Step, reckoned: Vec3, gap_ms: u32, fire: bool) {
         let k = kind as usize;
         let flat = bin(reckoned.distance_xz(step.world));
         let a = age_index(gap_ms);
@@ -481,14 +481,14 @@ pub(crate) mod cross_track {
     }
 
     /// The split since the last call, and zero again.
-    pub struct Split {
+    pub(crate) struct Split {
         /// By [`Move::ALL`]: flat, along, across.
-        pub by_move: [[[u64; BINS]; 3]; KINDS],
+        pub(super) by_move: [[[u64; BINS]; 3]; KINDS],
         /// By [`AGES_MS`]: every world, FIRE held.
-        pub by_age: [[[u64; BINS]; 2]; AGES_MS.len()],
+        pub(super) by_age: [[[u64; BINS]; 2]; AGES_MS.len()],
     }
 
-    pub fn take_split() -> Box<Split> {
+    pub(crate) fn take_split() -> Box<Split> {
         here(|c| {
             let c = &c.cross_track;
             Box::new(Split {
@@ -511,7 +511,7 @@ pub(crate) mod cross_track {
     }
 
     /// The split's match-end lines' text after their prefix: one a move, then one of the world ages.
-    pub fn split_lines(split: &Split) -> Vec<String> {
+    pub(crate) fn split_lines(split: &Split) -> Vec<String> {
         let mut lines: Vec<String> = Move::ALL
             .iter()
             .zip(&split.by_move)
@@ -538,7 +538,7 @@ pub(crate) mod cross_track {
     }
 
     /// The match-end line's text after its prefix.
-    pub fn line(along: &[u64; BINS], across: &[u64; BINS]) -> String {
+    pub(crate) fn line(along: &[u64; BINS], across: &[u64; BINS]) -> String {
         let n: u64 = across.iter().sum();
         format!(
             "reckoning error at ground worlds moved {MOVED_M} m+ in this match: {n} worlds; across the move {}; along it {}",

@@ -13,31 +13,31 @@ use super::{Deserialize, Metres, PlayKind, Positive, Serialize};
 /// by line of fire to the threat). Never onto the spot a mate just died on, never in file behind the mate.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct GroupUp {
+pub(crate) struct GroupUp {
     /// A pair is kept while both live and stand within this, m; else the commander pairs the team's bots again, nearest
     /// first. GUESS: the near ring of the cover goal (`answer_m`) plus a little.
-    pub keep_m: Metres,
+    keep_m: Metres,
     /// The partner answers its mate's fight within this of the mate, m (the live humans' Breach comers stood within 35 m of
     /// the camper at his death, `fx-gear-breach-human-note.md`).
-    pub answer_m: Metres,
+    pub(crate) answer_m: Metres,
     /// The cover spot lies this far from the mate, m: at least, at most (the humans' nearest pair at a camper's death: P25
     /// 7 m, median 12 m).
-    pub min_m: Metres,
-    pub max_m: Metres,
+    pub(crate) min_m: Metres,
+    pub(crate) max_m: Metres,
     /// Seen from the enemy, the cover spot's bearing differs from the mate's by this at least, degrees: a second angle, no
     /// file (84 % of the humans' pushes came from two or more 45-degree sectors).
-    pub bearing_min_deg: f32,
+    pub(crate) bearing_min_deg: f32,
     /// ... or lies this far to the side of the mate's line from the enemy, m (a far enemy sees a 15 m offset under 30 degrees;
     /// the bench's file guard is 6 m). GUESS.
-    pub lateral_m: Metres,
+    pub(crate) lateral_m: Metres,
     /// No cover spot within this of a teammate's death in the last `dead_s`, m: the lane that just killed is not re-entered.
-    pub dead_m: Metres,
-    pub dead_s: Positive,
+    pub(crate) dead_m: Metres,
+    pub(crate) dead_s: Positive,
     /// The cover lasts while the mate's fight lasts and this long after, s; and this long at most in all.
-    pub linger_s: Positive,
-    pub max_s: Positive,
+    pub(crate) linger_s: Positive,
+    pub(crate) max_s: Positive,
     /// It runs to the spot until this near, then walks with the sights on the enemy's known place, m.
-    pub walk_m: Metres,
+    pub(crate) walk_m: Metres,
 }
 
 impl Default for GroupUp {
@@ -64,15 +64,15 @@ impl Default for GroupUp {
 /// 1.24, Roam 0.72, Cut 0.42, Buddy 0.05; Cut held 32 % of the bots' time for 14 % of his deaths.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct BehindHolds {
+pub(crate) struct BehindHolds {
     /// Crossfire and HoldExit scores times `1 + hold_gain * behind`. GUESS (the bench decides).
-    pub hold_gain: f32,
+    hold_gain: f32,
     /// Cut scores times `1 - cut_cut * behind`, `[0, 1]`. GUESS.
-    pub cut_cut: f32,
+    cut_cut: f32,
     /// Fully behind from this many tickets (deaths) down. Not `MatchSignals::behind`: that one is full only 30 tickets down
     /// in TDM (its gap is tickets / 10, full at 3), and the first bench (168 pairs vs the hunter, full at 30) moved the play
     /// time by under 1 % (Cut 32.3 -> 31.8 %, Crossfire 34.5 -> 35.3 %): the hunter level. GUESS: 5 (the design's).
-    pub full_tickets: f32,
+    full_tickets: f32,
 }
 
 impl Default for BehindHolds {
@@ -83,12 +83,12 @@ impl Default for BehindHolds {
 
 impl BehindHolds {
     /// How far behind a team with `ours` tickets against `theirs` is, `[0, 1]`.
-    pub fn behind(&self, ours: u32, theirs: u32) -> f32 {
+    pub(crate) fn behind(&self, ours: u32, theirs: u32) -> f32 {
         ((theirs as f32 - ours as f32) / self.full_tickets).clamp(0.0, 1.0)
     }
 
     /// The factor on a candidate of `kind` for a team `behind` (`[0, 1]`); `None` for the plays it leaves as they are.
-    pub fn factor(&self, kind: PlayKind, behind: f32) -> Option<f32> {
+    pub(crate) fn factor(&self, kind: PlayKind, behind: f32) -> Option<f32> {
         match kind {
             PlayKind::Crossfire | PlayKind::HoldExit => Some(1.0 + self.hold_gain * behind),
             PlayKind::Cut => Some(1.0 - self.cut_cut * behind),
@@ -106,34 +106,34 @@ impl BehindHolds {
 /// bearings, then rests.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct TdmStrikeTuning {
+pub(crate) struct TdmStrikeTuning {
     /// Minimum ticket deficit to launch a strike at any time (raw tickets behind).
-    pub behind_tickets: f32,
+    pub(crate) behind_tickets: f32,
     /// Smaller ticket deficit allowed when less than `late_left_s` remains on the clock.
-    pub late_tickets: f32,
+    pub(crate) late_tickets: f32,
     /// Match time remaining (s) below which `late_tickets` applies.
-    pub late_left_s: f32,
+    pub(crate) late_left_s: f32,
     /// Minimum and maximum strikers recruited per strike.
-    pub min_group: u8,
-    pub max_group: u8,
+    pub(crate) min_group: u8,
+    pub(crate) max_group: u8,
     /// Minimum health fraction required to recruit a bot into a strike.
-    pub min_health: f32,
+    pub(crate) min_health: f32,
     /// Radius around `gather_at` (m) within which `>= min_group` strikers must assemble before committing.
-    pub gather_m: f32,
+    pub(crate) gather_m: f32,
     /// Maximum gather duration (s) before aborting to `Resting`.
-    pub gather_s: f32,
+    pub(crate) gather_s: f32,
     /// Maximum commit duration (s) before transitioning to `Resting`.
-    pub commit_s: f32,
+    pub(crate) commit_s: f32,
     /// Cooldown duration (s) in `Resting` after a strike ends or aborts.
-    pub rest_s: f32,
+    pub(crate) rest_s: f32,
     /// Maximum age (s) of a `Track::own` enemy sense to seed a cluster target.
-    pub sensed_s: f32,
+    pub(crate) sensed_s: f32,
     /// Minimum local confidence required to transition `Gather -> Commit` (never commit 2 into 3+).
-    pub start_confidence: f32,
+    pub(crate) start_confidence: f32,
     /// Local confidence floor below which an active `Gather` or `Commit` aborts.
-    pub drop_confidence: f32,
+    pub(crate) drop_confidence: f32,
     /// Minimum bearing separation (degrees) between split-angle strikers around the target.
-    pub bearing_min_deg: f32,
+    pub(crate) bearing_min_deg: f32,
 }
 
 impl Default for TdmStrikeTuning {
@@ -158,7 +158,7 @@ impl Default for TdmStrikeTuning {
 }
 
 impl TdmStrikeTuning {
-    pub(super) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         let ok = self.behind_tickets >= 1.0
             && self.late_tickets >= 1.0
             && self.late_tickets <= self.behind_tickets
@@ -181,18 +181,18 @@ impl TdmStrikeTuning {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct TdmTuning {
+pub(crate) struct TdmTuning {
     /// ON (2026-11-05): 336 pairs vs the hunter stand-in, his deaths vs the ON team +0.125 a match (z ~ +2.5), the
     /// no-group-feed guards level (#1269). `all_off/tdm.json` names it null.
-    pub behind_holds: Option<BehindHolds>,
+    pub(crate) behind_holds: Option<BehindHolds>,
     /// [fix-team 4] The team's score gap in Team Deathmatch is fully behind ([`crate::v026g::bots::signals::BEHIND_FULL`]
     /// points) at this many tickets: 5, `behind_holds.full_tickets`'s value, so the aggression, the endgame's time and the
     /// TDM holds read one "fully behind". It is a design value, not a measured one. `None`: a tenth a ticket, fully behind
     /// at 30 tickets, which the loser of the 16 local matches at 9694ea576 never reached (its gap read 0.4-1.8, aggression
     /// 0.23-0.47).
-    pub gap_full_tickets: Option<Positive>,
+    pub(crate) gap_full_tickets: Option<Positive>,
     /// Coordinated 2–3 bot strike when trailing in TDM (`bots/tdm_strike.rs`).
-    pub strike: Option<TdmStrikeTuning>,
+    pub(crate) strike: Option<TdmStrikeTuning>,
 }
 
 impl Default for TdmTuning {

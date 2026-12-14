@@ -31,7 +31,7 @@ use super::{
 
 /// An enemy the team knows this near the carrier is where the escort
 /// behind him looks.
-pub const ENEMY_LOOK_M: f32 = 40.0;
+const ENEMY_LOOK_M: f32 = 40.0;
 
 /// A post off the line is looked for this far from the carrier at most, metres (the look-back's near half: it still
 /// sees him and his way).
@@ -65,7 +65,7 @@ super::num::numbers! { Escort {
     GIVE_UP_MAX_S = 110.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -79,7 +79,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Escort,
     family: Family::Support,
     seeks_fight: false,
@@ -172,7 +172,7 @@ fn ring_post(tactics: &Tactics, from: Vec3, target: Vec3, now: u32, side: Option
         .min_by(|a, b| a.distance_xz(target).total_cmp(&b.distance_xz(target)))
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
@@ -218,14 +218,14 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// Ahead of him on his way home.
     Ahead { m: f32, until: u32 },
     /// Behind him, looking back.
     Behind { m: f32, until: u32 },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     #[cfg(test)]
     count_post(cx, target);
@@ -265,7 +265,7 @@ fn count_post(cx: &Ctx, target: TargetRef) {
     })
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let Some(carrier) = cx.escort_carrier(target) else {
         return Step::Done("he is home or down");

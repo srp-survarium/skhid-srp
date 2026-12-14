@@ -7,61 +7,61 @@ use super::{Deserialize, Metres, Positive, Serialize, check};
 /// a live cloud for more than [`Self::thin_m`] sees nothing past it. Bullets go through as before.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SmokeTuning {
+pub(crate) struct SmokeTuning {
     /// After its target went into smoke, a bot that was firing keeps firing at the last point it saw of him this
     /// long, ms, as a player sprays a smoke he just lost a man in: continuing fire only, never a new burst at a
     /// man it did not see, and at where he was, not where he is (0: it stops at once). The owner's cap for fire
     /// through cover, 0.75 s.
-    pub spray_ms: u32,
+    pub(crate) spray_ms: u32,
     /// The least length of a sight line inside the clouds that hides, metres (summed over the clouds it crosses).
-    pub thin_m: Positive,
+    pub(crate) thin_m: Positive,
     /// A cloud is seen from this far at most, metres (its middle in the view and a clear line to it).
-    pub see_m: Metres,
+    pub(crate) see_m: Metres,
     /// An enemy cloud's edge within this is watched, metres.
-    pub watch_m: Metres,
+    pub(crate) watch_m: Metres,
     /// A watch lasts this long, and comes again this often while the cloud lasts, ms (the glance of a callout).
-    pub watch_ms: u32,
-    pub watch_every_ms: u32,
+    pub(crate) watch_ms: u32,
+    pub(crate) watch_every_ms: u32,
     /// A cloud's pop is heard whatever way the bot faces within this, metres, while it begins to pour
     /// (`heard_ms`).
-    pub heard_m: Metres,
-    pub heard_ms: u32,
+    pub(crate) heard_m: Metres,
+    pub(crate) heard_ms: u32,
     /// A mate's smoke is known to the thrower's team this long after its pop, ms: a callout.
-    pub told_ms: u32,
+    pub(crate) told_ms: u32,
     /// The crossing is this near ahead on the route, metres.
-    pub lane_ahead_m: Metres,
+    pub(crate) lane_ahead_m: Metres,
     /// A lane is smoked only while its shooter is known to be there now: the team sensed him at the spot within this,
     /// ms (its own sight or hearing, or the kill feed of a death to him), and the spot has a clear line onto the
     /// crossing.
-    pub lane_sensed_ms: u32,
+    pub(crate) lane_sensed_ms: u32,
     /// A life smokes this many lanes at most.
-    pub lanes_a_life: u32,
+    pub(crate) lanes_a_life: u32,
     /// A lane is smoked only where the route its shooter sees runs this far from the crossing on, metres.
-    pub lane_open_m: Metres,
+    pub(crate) lane_open_m: Metres,
     /// A life smokes this many snipers' lines at most; its own count beside `lanes_a_life`.
-    pub snipers_a_life: u32,
+    pub(crate) snipers_a_life: u32,
     /// A sniper's crossing is one he sees from his sensed eye and from this far to either side of it, nearer and farther along
     /// the line to the bot, and crouched if he was seen standing, metres.
-    pub sniper_eye_spread_m: Metres,
+    pub(crate) sniper_eye_spread_m: Metres,
     /// A mate's planned smoke keeps others off within this of its landing, metres: RDG-M's cloud radius.
-    pub claim_m: Metres,
+    pub(crate) claim_m: Metres,
     /// For this long after it was planned, ms.
-    pub claim_ms: u32,
+    pub(crate) claim_ms: u32,
     /// [A208] Smoke first, then the crossing (`WaitForCloud`): after a smoke's launch the thrower walks its route on to the
     /// last point short of the crossing its threat does not see, and holds there until the cloud hides the planned line.
-    pub wait_for_cloud: WaitForCloud,
+    pub(crate) wait_for_cloud: WaitForCloud,
     /// [A291] Where on its line a CrossLane or AntiSniper smoke lands (`AimPoint`).
-    pub aim_point: AimPoint,
+    pub(crate) aim_point: AimPoint,
     /// [A291 `ShooterSpot`] When no landing covers the shooter's line, a smoke on his own spot if a throw comes to rest there.
-    pub shooter_spot: ShooterSpot,
+    pub(crate) shooter_spot: ShooterSpot,
 }
 
 /// [A291] `SmokeTuning::shooter_spot`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ShooterSpot {
+pub(crate) struct ShooterSpot {
     /// The throw counts when it rests this near his feet across the ground, metres.
-    pub rest_within_m: Metres,
+    pub(crate) rest_within_m: Metres,
 }
 
 impl Default for ShooterSpot {
@@ -73,7 +73,7 @@ impl Default for ShooterSpot {
 /// [A291] `SmokeTuning::aim_point`: where on the line from the shooter to the crossing the cloud goes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AimPoint {
+pub(crate) enum AimPoint {
     /// Between the two, the shooter outside the cloud, hiding the most of the crossing's stretch.
     MidLine(MidLine),
     /// A few metres in front of the shooter (the owner, 2026-11-04: "maybe smoke not middle but closer to shooter?"): a
@@ -88,7 +88,7 @@ pub enum AimPoint {
 
 impl AimPoint {
     /// The crossing's stretch judged, metres.
-    pub fn stretch_m(self) -> f32 {
+    pub(crate) fn stretch_m(self) -> f32 {
         match self {
             Self::MidLine(m) => m.stretch_m.get(),
             Self::NearShooter(n) => n.stretch_m.get(),
@@ -101,14 +101,14 @@ impl AimPoint {
 /// stretch (the route points from the crossing on that the shooter sees), with the shooter outside the cloud.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct MidLine {
+pub(crate) struct MidLine {
     /// The cloud's centre stays this much farther from the shooter than its radius, metres: he is not in it, so a step
     /// aside does not take him out of it to a clear line.
-    pub shooter_clear_m: Metres,
+    pub(crate) shooter_clear_m: Metres,
     /// The candidate points along the line, metres apart (each one a flown throw).
-    pub step_m: Positive,
+    pub(crate) step_m: Positive,
     /// The crossing's stretch judged, metres of route from the crossing on (1 m steps, those the shooter sees).
-    pub stretch_m: Metres,
+    stretch_m: Metres,
 }
 
 impl Default for MidLine {
@@ -121,13 +121,13 @@ impl Default for MidLine {
 /// within `min_m`..`max_m` of him, as near `short_m` as a throw that covers the line lands.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct NearShooter {
-    pub short_m: Metres,
+pub(crate) struct NearShooter {
+    pub(crate) short_m: Metres,
     /// Never nearer him than this, metres (on his feet he steps out of it).
-    pub min_m: Metres,
-    pub max_m: Metres,
+    pub(crate) min_m: Metres,
+    pub(crate) max_m: Metres,
     /// The crossing's stretch judged for the counters and the tie, metres.
-    pub stretch_m: Metres,
+    stretch_m: Metres,
 }
 
 /// [A291] `AimPoint::BestCover`: of the points of the 3D line from the shooter's eye to the crossing (`step_m` apart), each
@@ -136,10 +136,10 @@ pub struct NearShooter {
 /// may step out of it), then the most smoke on the line.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct BestCover {
-    pub avoid_m: Metres,
-    pub step_m: Positive,
-    pub stretch_m: Metres,
+pub(crate) struct BestCover {
+    pub(crate) avoid_m: Metres,
+    pub(crate) step_m: Positive,
+    stretch_m: Metres,
 }
 
 impl Default for BestCover {
@@ -157,17 +157,17 @@ impl Default for NearShooter {
 /// [A208] `SmokeTuning::wait_for_cloud`: who holds for a cloud, and what ends the hold before the cloud hides the line.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct WaitForCloud {
-    pub who: CloudWaiters,
+pub(crate) struct WaitForCloud {
+    pub(crate) who: CloudWaiters,
     /// The hold ends this long after the cloud should hide, ms: past the press + the fuse + the forming (the team's
     /// rule, `smoke::Forming`) for its own smoke; past now + those for a mate's in the air. The landing and the
     /// rule's lag are the margin.
-    pub margin_ms: u32,
+    pub(crate) margin_ms: u32,
     /// An enemy its own senses (seen, heard, told) put this near within `close_sensed_ms` ends the hold, metres:
     /// a fight is coming to it, and the crossing is not the danger then. Humans throw smokes at a nearest enemy
     /// of 32 m median, 14 m at P10 (`fx-smoke-data.md` section 5).
-    pub close_m: Metres,
-    pub close_sensed_ms: u32,
+    pub(crate) close_m: Metres,
+    pub(crate) close_sensed_ms: u32,
 }
 
 impl Default for WaitForCloud {
@@ -179,7 +179,7 @@ impl Default for WaitForCloud {
 /// [A208] Who holds short of a crossing for a cloud.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum CloudWaiters {
+pub(crate) enum CloudWaiters {
     /// The thrower, for its own smoke (every use: the lanes, the sniper, an objective actor's, a Breach thrower's).
     #[default]
     Thrower,

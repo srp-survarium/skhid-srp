@@ -8,16 +8,16 @@ use crate::v026g::bots::features::{Feature, Life};
 /// Plays that failed at once at a target, what the bot remembers of giving way to a teammate on a spot, and
 /// the stands its takes of batteries gave up at lately.
 #[derive(Default)]
-pub struct BotState {
+pub(crate) struct BotState {
     /// Plays that failed at once at a target, and until when they are not taken there again
     /// (`SET_ASIDE_MS`).
-    pub set_aside: Vec<(PlayKind, TargetRef, u32)>,
+    pub(crate) set_aside: Vec<(PlayKind, TargetRef, u32)>,
     /// What it remembers of giving way to a teammate on a spot (`goals::keep_apart`).
-    pub apart: Apart,
+    pub(crate) apart: Apart,
     /// Stands its takes of batteries gave up at lately: its next take stands elsewhere.
-    pub failed_stands: Vec<FailedStand>,
+    pub(crate) failed_stands: Vec<FailedStand>,
     /// [take.clear_first] Its state at a held battery, if any (`clear_first::clear_first`).
-    pub clearing: Option<super::clear_first::Clearing>,
+    pub(crate) clearing: Option<super::clear_first::Clearing>,
 }
 
 impl Feature for BotState {

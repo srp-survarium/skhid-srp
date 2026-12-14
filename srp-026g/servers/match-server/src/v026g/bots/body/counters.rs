@@ -208,7 +208,7 @@ pub(crate) mod lip_fixpoint {
     #[cfg(test)]
     static DIFFER: AtomicU64 = AtomicU64::new(0);
 
-    pub(in super::super) fn ended(skipped: u32) {
+    pub(crate) fn ended(skipped: u32) {
         here(|c| {
             c.lip_fixpoint[0].add(1);
             c.lip_fixpoint[1].add(u64::from(skipped));
@@ -216,7 +216,7 @@ pub(crate) mod lip_fixpoint {
     }
 
     #[cfg(test)]
-    pub(in super::super) fn dual(same: bool) {
+    pub(crate) fn dual(same: bool) {
         if same { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
     }
 
@@ -489,16 +489,16 @@ pub(crate) mod client_steps {
 /// The bench's counts of [`FixFloor::UnderInJump`] (all matches of the run): the worlds whose nearest floor and floor under the
 /// feet differ, put on the nearest (no jump of its own in the air) and on the floor under the feet (its jump in the air).
 #[cfg(test)]
-pub mod counts {
+pub(crate) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static FIX_FLOORS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn fix_floor(jumping: bool) {
+    pub(crate) fn fix_floor(jumping: bool) {
         FIX_FLOORS[usize::from(jumping)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn fix_floors() -> [u64; 2] {
+    pub(crate) fn fix_floors() -> [u64; 2] {
         std::array::from_fn(|k| FIX_FLOORS[k].load(Ordering::Relaxed))
     }
 
@@ -506,22 +506,22 @@ pub mod counts {
 
     /// [`super::FixFloor::UnderInAir`] A world with the body in the air out of its own jump: put on the floor under its feet
     /// where that differs from the nearest (`moved`), or on the same floor.
-    pub fn fix_floor_in_air(moved: bool) {
+    pub(crate) fn fix_floor_in_air(moved: bool) {
         IN_AIR[usize::from(moved)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn fix_floors_in_air() -> [u64; 2] {
+    pub(crate) fn fix_floors_in_air() -> [u64; 2] {
         std::array::from_fn(|k| IN_AIR[k].load(Ordering::Relaxed))
     }
 
     static STILL: AtomicU64 = AtomicU64::new(0);
 
     /// [fix-lip] A world whose standing body was kept at its height ([`super::StillKept`]) instead of put in the air.
-    pub fn fix_floor_still() {
+    pub(crate) fn fix_floor_still() {
         STILL.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn fix_floors_still() -> u64 {
+    pub(crate) fn fix_floors_still() -> u64 {
         STILL.load(Ordering::Relaxed)
     }
 }

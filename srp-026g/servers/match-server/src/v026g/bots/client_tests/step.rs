@@ -4,24 +4,24 @@ use mapdata::Vec3;
 use survarium::v026g::loadouts::BotRole;
 
 use super::frame::Frame;
-pub use super::guide::Mark;
-pub use super::time::{At, Span};
+pub(super) use super::guide::Mark;
+pub(super) use super::time::{At, Span};
 use crate::v026g::bots::control::only_reload;
 use crate::v026g::bots::reflex::Override;
 
 /// The longest a step may run once started (the owner's rule: at most 3 min a step).
-pub const MAX_BUDGET: Span = Span::s(180);
+const MAX_BUDGET: Span = Span::s(180);
 /// How long the owner has to start a step (reach its start condition) before the try is void.
-pub const DEFAULT_ARM: Span = Span::s(120);
+const DEFAULT_ARM: Span = Span::s(120);
 /// The owner reads the instruction this long before a start can happen.
-pub const DEFAULT_SETTLE: Span = Span::ms(1_500);
+const DEFAULT_SETTLE: Span = Span::ms(1_500);
 /// How many bots of a side a script may name at most.
 const MAX_NTH: u8 = 32;
 /// The sizes Player vs Bots offers (`lobby-server/pvb.rs`): bots and the owner a side.
-pub const PVB_SIZES: [u8; 3] = [6, 8, 10];
+const PVB_SIZES: [u8; 3] = [6, 8, 10];
 
 /// The names the owner uses (`docs/notes/modes_maps.md`).
-pub fn map_name(level: u8) -> &'static str {
+fn map_name(level: u8) -> &'static str {
     match level {
         1 => "Rudnya",
         2 => "School",
@@ -36,10 +36,10 @@ pub fn map_name(level: u8) -> &'static str {
 }
 
 /// The modes Player vs Bots offers (mode 3, timed batteries, is not: the panel folds it into batteries).
-pub const BATTERIES: u8 = 2;
-pub const TEAM_DEATHMATCH: u8 = 4;
+pub(super) const BATTERIES: u8 = 2;
+pub(super) const TEAM_DEATHMATCH: u8 = 4;
 
-pub fn mode_name(mode: u8) -> &'static str {
+fn mode_name(mode: u8) -> &'static str {
     match mode {
         BATTERIES => "batteries",
         TEAM_DEATHMATCH => "team deathmatch",
@@ -49,7 +49,7 @@ pub fn mode_name(mode: u8) -> &'static str {
 
 /// How many places a team has in the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Size {
+pub(super) enum Size {
     /// A step that runs in a match of any size.
     Any,
     /// Places in the larger team.
@@ -59,23 +59,23 @@ pub enum Size {
 /// Where a step runs: a map, a mode and a size. A match change costs the owner a trip to the lobby, so steps are run
 /// grouped by this (map first, then mode, then size).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Group {
-    pub level: u8,
-    pub mode: u8,
-    pub size: Size,
+pub(crate) struct Group {
+    pub(super) level: u8,
+    pub(super) mode: u8,
+    pub(super) size: Size,
 }
 
 impl Group {
-    pub const fn new(level: u8, mode: u8) -> Self {
+    pub(super) const fn new(level: u8, mode: u8) -> Self {
         Self { level, mode, size: Size::Any }
     }
 
-    pub const fn of_size(self, per_team: u8) -> Self {
+    pub(super) const fn of_size(self, per_team: u8) -> Self {
         Self { size: Size::PerTeam(per_team), ..self }
     }
 
     /// Whether a step of this group runs in `played` (the match's own group, whose size is always a number).
-    pub fn fits(self, played: Group) -> bool {
+    pub(super) fn fits(self, played: Group) -> bool {
         self.level == played.level
             && self.mode == played.mode
             && match self.size {
@@ -85,7 +85,7 @@ impl Group {
     }
 
     /// For the owner: "School, batteries, 6 a side".
-    pub fn describe(self) -> String {
+    pub(super) fn describe(self) -> String {
         let size = match self.size {
             Size::Any => String::new(),
             Size::PerTeam(n) => format!(", {n} a side"),
@@ -96,21 +96,21 @@ impl Group {
 
 /// A point on the map, x y z.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spot(pub [f32; 3]);
+pub(super) struct Spot(pub(super) [f32; 3]);
 
 impl Spot {
-    pub const fn at(x: f32, y: f32, z: f32) -> Self {
+    pub(super) const fn at(x: f32, y: f32, z: f32) -> Self {
         Self([x, y, z])
     }
 
-    pub fn vec(self) -> Vec3 {
+    pub(super) fn vec(self) -> Vec3 {
         Vec3::from_array(self.0)
     }
 }
 
 /// Which side a bot is on, as the owner sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
+pub(super) enum Side {
     /// The owner's team (the bots in it).
     Mates,
     /// The other team.
@@ -118,7 +118,7 @@ pub enum Side {
 }
 
 impl Side {
-    pub fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Side::Mates => "mate",
             Side::Enemies => "enemy",
@@ -128,14 +128,14 @@ impl Side {
 
 /// Which bots a setup is for. Bots of a side are numbered by their place, from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Who {
+pub(super) enum Who {
     Nth(Side, u8),
     All(Side),
 }
 
 /// How fast a scripted bot goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gait {
+pub(super) enum Gait {
     Walk,
     Run,
 }
@@ -144,7 +144,7 @@ pub enum Gait {
 /// moves it (the reflex's legs, the dodge of a grenade, the reaction to a trap, the step in off a lip are all held back, bar
 /// what the setup's [`Grip`] lets through).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Script {
+pub(super) enum Script {
     /// Stands where it is.
     Idle,
     /// Stands where it is, crouched or not.
@@ -165,7 +165,7 @@ pub enum Script {
 
 /// Whether the reflex may aim and fire for a scripted bot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fight {
+pub(super) enum Fight {
     /// The reflex aims and fires on sight; the script keeps the legs.
     Free,
     /// The reflex has all it wants: aim, trigger, and its legs and side step too (a holder that is to push, a step back out of range);
@@ -177,7 +177,7 @@ pub enum Fight {
 
 /// Whether the reactions that move a body apply to a scripted bot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum React {
+pub(super) enum React {
     /// None of them: a holder holds when a grenade lands by it.
     None,
     /// The ordinary ones: the trap habit and its reaction, the dodge of a grenade, the step in off a lip.
@@ -186,35 +186,35 @@ pub enum React {
 
 /// What of a scripted bot the script leaves to the bot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Grip {
-    pub fight: Fight,
-    pub react: React,
+pub(crate) struct Grip {
+    pub(super) fight: Fight,
+    pub(super) react: React,
 }
 
 impl Grip {
     /// The reflex fights, nothing else moves the bot.
-    pub const DEFAULT: Self = Self { fight: Fight::Free, react: React::None };
+    pub(super) const DEFAULT: Self = Self { fight: Fight::Free, react: React::None };
 
     /// What a script needs: `Idle` is a dummy that does not fire back and `Throw` owns the look and the keys, so both are
     /// `Fight::Never`; the others are [`Self::DEFAULT`].
-    pub const fn for_script(script: Script) -> Self {
+    pub(super) const fn for_script(script: Script) -> Self {
         match script {
             Script::Idle | Script::Throw { .. } => Self { fight: Fight::Never, react: React::None },
             Script::Stand { .. } | Script::Face { .. } | Script::Hold { .. } | Script::Walk { .. } | Script::Follow { .. } => Self::DEFAULT,
         }
     }
 
-    pub fn reacts(self) -> bool {
+    pub(crate) fn reacts(self) -> bool {
         self.react == React::Normal
     }
 
     /// Whether the script keeps the legs: all but a reflex that has them ([`Fight::Full`]).
-    pub fn holds_legs(self) -> bool {
+    pub(crate) fn holds_legs(self) -> bool {
         self.fight != Fight::Full
     }
 
     /// The reflex's wish as the grip lets it stand.
-    pub fn filter(self, over: Override) -> Override {
+    pub(crate) fn filter(self, over: Override) -> Override {
         match self.fight {
             Fight::Full => over,
             Fight::Free => Override {
@@ -233,48 +233,48 @@ impl Grip {
 /// profiles are made once, so the role is the match's, not the step's). The enemy bot `n` of a Player vs Bots match is the n-th bot
 /// of team 1 by place, a mate the n-th of team 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Seat {
-    pub side: Side,
-    pub nth: u8,
-    pub role: BotRole,
+pub(super) struct Seat {
+    pub(super) side: Side,
+    pub(super) nth: u8,
+    pub(super) role: BotRole,
 }
 
 /// Setup the server does for a step: `who` follows `script`, with `grip`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Setup {
-    pub who: Who,
-    pub script: Script,
-    pub grip: Grip,
+pub(super) struct Setup {
+    pub(super) who: Who,
+    pub(super) script: Script,
+    pub(super) grip: Grip,
 }
 
 /// A start condition of a package's own: `holds` at every poll while the step waits, given the frame and the time since the
 /// instruction was told; `describe` is the line of the card ("you are on the roof").
 #[derive(Clone, Copy, Debug)]
-pub struct WaitFor {
-    pub describe: &'static str,
-    pub holds: fn(&Frame, Span) -> bool,
+pub(super) struct WaitFor {
+    pub(super) describe: &'static str,
+    pub(super) holds: fn(&Frame, Span) -> bool,
 }
 
 /// What a try has seen so far, for an end condition of a package's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Progress {
-    pub since_start: Span,
+pub(super) struct Progress {
+    pub(super) since_start: Span,
     /// The owner's kills and deaths since the start.
-    pub owner_kills: u32,
-    pub owner_deaths: u32,
+    pub(super) owner_kills: u32,
+    pub(super) owner_deaths: u32,
 }
 
 /// An end condition of a package's own: the try ends the first poll `holds`; `reason` is its word in the row's `ended_by`.
 #[derive(Clone, Copy, Debug)]
-pub struct EndWhen {
-    pub reason: &'static str,
-    pub describe: &'static str,
-    pub holds: fn(&Frame, &Progress) -> bool,
+pub(super) struct EndWhen {
+    pub(super) reason: &'static str,
+    pub(super) describe: &'static str,
+    pub(super) holds: fn(&Frame, &Progress) -> bool,
 }
 
 /// A condition of the start; the step starts when all of them hold at once.
 #[derive(Clone, Copy, Debug)]
-pub enum Cond {
+pub(super) enum Cond {
     /// The owner, alive, within `r_m` (flat) of `at`.
     OwnerNear { at: Spot, r_m: f32 },
     /// Every bot with a [`Script::Hold`] is at its spot.
@@ -287,7 +287,7 @@ pub enum Cond {
 
 /// A condition of the end; the step ends when the first of them holds, or at its budget.
 #[derive(Clone, Copy, Debug)]
-pub enum End {
+pub(super) enum End {
     OwnerDied,
     /// The owner has made this many kills since the start.
     OwnerKills(u32),
@@ -302,7 +302,7 @@ pub enum End {
 /// What the server measures of a try, from its own view: the world's positions, health and statistics and the bots' notes. A
 /// measure has one name, or several for a custom one; a [`Bar`] tests a name.
 #[derive(Clone, Copy, Debug)]
-pub enum Measure {
+pub(super) enum Measure {
     ElapsedMs,
     OwnerKills,
     OwnerDeaths,
@@ -333,7 +333,7 @@ pub enum Measure {
 
 impl Measure {
     /// The names this measure gives its row.
-    pub fn names(&self) -> &'static [&'static str] {
+    fn names(&self) -> &'static [&'static str] {
         match self {
             Measure::ElapsedMs => &["elapsed_ms"],
             Measure::OwnerKills => &["owner_kills"],
@@ -352,7 +352,7 @@ impl Measure {
     }
 
     /// The names, with the one a [`Measure::Notes`] or [`Measure::SecondsInArea`] carries.
-    pub fn all_names(&self) -> Vec<&'static str> {
+    pub(super) fn all_names(&self) -> Vec<&'static str> {
         match self {
             Measure::Notes { name, .. } | Measure::SecondsInArea { name, .. } => vec![name],
             other => other.names().to_vec(),
@@ -362,14 +362,14 @@ impl Measure {
 
 /// How a try began: when, and the owner's kills and deaths then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TryStart {
-    pub started: At,
-    pub kills: u32,
-    pub deaths: u32,
+pub(super) struct TryStart {
+    pub(super) started: At,
+    pub(super) kills: u32,
+    pub(super) deaths: u32,
 }
 
 /// What a [`Measure::Custom`] keeps between frames, in a type of its own.
-pub trait CustomMeter: std::fmt::Debug + Send {
+pub(super) trait CustomMeter: std::fmt::Debug + Send {
     /// One frame of the try (the owner is in it).
     fn sample(&mut self, frame: &Frame);
     /// The value of the measure's `n`-th name at the end of the try; none: no value.
@@ -378,14 +378,14 @@ pub trait CustomMeter: std::fmt::Debug + Send {
 
 /// What a bar asks of a measure's value.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Test {
+pub(super) enum Test {
     AtLeast(f64),
     AtMost(f64),
     Within(f64, f64),
 }
 
 impl Test {
-    pub fn holds(self, value: f64) -> bool {
+    pub(super) fn holds(self, value: f64) -> bool {
         match self {
             Test::AtLeast(low) => value >= low,
             Test::AtMost(high) => value <= high,
@@ -393,7 +393,7 @@ impl Test {
         }
     }
 
-    pub fn describe(self) -> String {
+    pub(super) fn describe(self) -> String {
         match self {
             Test::AtLeast(low) => format!(">= {low}"),
             Test::AtMost(high) => format!("<= {high}"),
@@ -404,13 +404,13 @@ impl Test {
 
 /// The pass bar: the measure `measure` (by name) must hold `test`; a measure with no value fails it.
 #[derive(Clone, Copy, Debug)]
-pub struct Bar {
-    pub measure: &'static str,
-    pub test: Test,
+pub(super) struct Bar {
+    pub(super) measure: &'static str,
+    pub(super) test: Test,
 }
 
 impl Bar {
-    pub const fn new(measure: &'static str, test: Test) -> Self {
+    const fn new(measure: &'static str, test: Test) -> Self {
         Self { measure, test }
     }
 }
@@ -419,35 +419,35 @@ impl Bar {
 #[derive(Clone, Debug)]
 pub struct Step {
     /// Unique across all packages: `<package>-<what>`.
-    pub id: &'static str,
+    pub(super) id: &'static str,
     /// Set by the registry from the file the step lives in.
-    pub package: &'static str,
-    pub group: Group,
+    pub(super) package: &'static str,
+    pub(super) group: Group,
     /// One line, said to the owner when the step is armed.
-    pub instruction: &'static str,
-    pub setup: Vec<Setup>,
+    pub(super) instruction: &'static str,
+    pub(super) setup: Vec<Setup>,
     /// Roles the match's bots must have for this step (see [`Seat`]).
-    pub roster: Vec<Seat>,
-    pub start: Vec<Cond>,
-    pub end: Vec<End>,
-    pub measures: Vec<Measure>,
-    pub bars: Vec<Bar>,
+    pub(super) roster: Vec<Seat>,
+    pub(super) start: Vec<Cond>,
+    pub(super) end: Vec<End>,
+    pub(super) measures: Vec<Measure>,
+    pub(super) bars: Vec<Bar>,
     /// How many tries are run (a row each).
-    pub tries: u8,
+    pub(super) tries: u8,
     /// The longest the step runs once started.
-    pub budget: Span,
+    pub(super) budget: Span,
     /// The longest the owner has to start it.
-    pub arm: Span,
+    pub(super) arm: Span,
     /// How long the owner has to read the instruction before the step may start (the check of the message starts at once).
-    pub settle: Span,
+    pub(super) settle: Span,
     /// Where the owner is to go for the start, when the start waits for him at a spot of a package's own condition (a start with
     /// [`Cond::OwnerNear`] has its mark without it): the runner tells him the way there while the step waits.
-    pub mark: Option<Mark>,
+    mark: Option<Mark>,
 }
 
 impl Step {
     /// A step with no setup, starting at once, ending at its budget (60 s), one try.
-    pub fn new(id: &'static str, group: Group, instruction: &'static str) -> Self {
+    pub(super) fn new(id: &'static str, group: Group, instruction: &'static str) -> Self {
         Self {
             id,
             package: "",
@@ -469,73 +469,73 @@ impl Step {
 
     /// `who` follows `script` with the grip the script wants ([`Grip::for_script`]): a throwing bot and an idle one fire nothing,
     /// the others let the reflex aim and fire; nothing else moves the bot.
-    pub fn setup(self, who: Who, script: Script) -> Self {
+    pub(super) fn setup(self, who: Who, script: Script) -> Self {
         self.setup_with(who, script, Grip::for_script(script))
     }
 
-    pub fn setup_with(mut self, who: Who, script: Script, grip: Grip) -> Self {
+    pub(super) fn setup_with(mut self, who: Who, script: Script, grip: Grip) -> Self {
         self.setup.push(Setup { who, script, grip });
         self
     }
 
     /// The bot `nth` of `side` is a `role` for the whole match (its kits and weapons are the role's): the match is formed with it.
     /// Two steps of one match may not ask for two roles of one seat (the plan refuses it).
-    pub fn seat(mut self, side: Side, nth: u8, role: BotRole) -> Self {
+    pub(super) fn seat(mut self, side: Side, nth: u8, role: BotRole) -> Self {
         self.roster.retain(|seat| !(seat.side == side && seat.nth == nth));
         self.roster.push(Seat { side, nth, role });
         self
     }
 
     /// Replaces the start condition.
-    pub fn start(mut self, conds: &[Cond]) -> Self {
+    pub(super) fn start(mut self, conds: &[Cond]) -> Self {
         self.start = conds.to_vec();
         self
     }
 
-    pub fn end(mut self, ends: &[End]) -> Self {
+    pub(super) fn end(mut self, ends: &[End]) -> Self {
         self.end = ends.to_vec();
         self
     }
 
-    pub fn measure(mut self, measure: Measure) -> Self {
+    pub(super) fn measure(mut self, measure: Measure) -> Self {
         self.measures.push(measure);
         self
     }
 
-    pub fn bar(mut self, measure: &'static str, test: Test) -> Self {
+    pub(super) fn bar(mut self, measure: &'static str, test: Test) -> Self {
         self.bars.push(Bar::new(measure, test));
         self
     }
 
-    pub fn tries(mut self, tries: u8) -> Self {
+    pub(super) fn tries(mut self, tries: u8) -> Self {
         self.tries = tries;
         self
     }
 
-    pub fn budget_s(mut self, seconds: u32) -> Self {
+    pub(super) fn budget_s(mut self, seconds: u32) -> Self {
         self.budget = Span::s(seconds);
         self
     }
 
     /// The step may start as soon as it is armed (`Span(0)`), or after this long (default 1.5 s).
-    pub fn settle(mut self, settle: Span) -> Self {
+    pub(super) fn settle(mut self, settle: Span) -> Self {
         self.settle = settle;
         self
     }
 
-    pub fn arm_s(mut self, seconds: u32) -> Self {
+    pub(super) fn arm_s(mut self, seconds: u32) -> Self {
         self.arm = Span::s(seconds);
         self
     }
 
     /// Where the owner is to go for the start (see [`Step::guide`]).
-    pub fn mark(mut self, mark: Mark) -> Self {
+    pub(super) fn mark(mut self, mark: Mark) -> Self {
         self.mark = Some(mark);
         self
     }
 
     /// The spot the runner guides the owner to while the step waits: the step's own mark, or else its [`Cond::OwnerNear`].
-    pub fn guide(&self) -> Option<Mark> {
+    pub(super) fn guide(&self) -> Option<Mark> {
         self.mark.or_else(|| {
             self.start.iter().find_map(|cond| match *cond {
                 Cond::OwnerNear { at, r_m } => Some(Mark::Spot { at, r_m, landmark: "" }),
@@ -545,13 +545,13 @@ impl Step {
     }
 
     /// Every measure name the step declares.
-    pub fn names(&self) -> Vec<&'static str> {
+    fn names(&self) -> Vec<&'static str> {
         self.measures.iter().flat_map(Measure::all_names).collect()
     }
 
     /// Why this step cannot be run, if so. The registry test checks every registered step with it, and a plan refuses a step that
     /// fails it.
-    pub fn check(&self) -> Result<(), String> {
+    pub(super) fn check(&self) -> Result<(), String> {
         let bad = |why: &str| Err(format!("step {}: {why}", self.id));
         if self.id.is_empty() || !self.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
             return bad("the id is lowercase letters, digits and dashes");

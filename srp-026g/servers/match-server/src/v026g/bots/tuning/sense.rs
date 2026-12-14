@@ -4,8 +4,8 @@ use super::{Check, Deserialize, Serialize, check};
 /// and no range past the sound's cull in the data.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct HearingRanges {
-    pub crouch_step_m: f32,
+pub(crate) struct HearingRanges {
+    pub(crate) crouch_step_m: f32,
 }
 
 impl Default for HearingRanges {
@@ -18,8 +18,8 @@ impl Default for HearingRanges {
 /// falling back to `unknown_m` when the weapon is unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ShotRanges {
-    pub unknown_m: f32,
+pub(crate) struct ShotRanges {
+    pub(crate) unknown_m: f32,
 }
 
 impl Default for ShotRanges {
@@ -31,25 +31,25 @@ impl Default for ShotRanges {
 /// What a bot sees and hears (`player_bots_behaviour.md` §2).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SenseTuning {
+pub(crate) struct SenseTuning {
     /// The view's full width, degrees.
-    pub view_deg: f32,
+    pub(crate) view_deg: f32,
     /// An enemy this near (metres, ground distance) with some part in a
     /// clear line is seen whichever way the bot faces, as a player feels a
     /// body he bumps and hears a man at arm's length (0: off). Match
     /// 0x6da44bbb at 662-677 s: two bots 0.8 m apart for 15 s, each mostly
     /// outside the other's 90 degrees, known to each other only as heard.
     /// GUESS: a long step past arm's length.
-    pub touch_m: f32,
+    pub(crate) touch_m: f32,
     /// Farther than this nothing is seen, metres.
-    pub sight_m: f32,
+    pub(crate) sight_m: f32,
     /// The noticing delay, ms: near and far (it grows with distance up to
     /// `notice_far_m`), and the share of it left for an enemy who moves or
     /// fires.
-    pub notice_near_ms: u32,
-    pub notice_far_ms: u32,
-    pub notice_far_m: f32,
-    pub notice_moving: f32,
+    pub(crate) notice_near_ms: u32,
+    pub(crate) notice_far_ms: u32,
+    pub(crate) notice_far_m: f32,
+    pub(crate) notice_moving: f32,
     /// A sight that begins through bushes the map draws and gives no collision
     /// object (`foliage.rs`) is noticed this much later for each metre of bush on
     /// the line to the chest: the delay times `1 + bush_notice * metres`, at most
@@ -57,8 +57,8 @@ pub struct SenseTuning {
     /// is not delayed again. GUESS: a player cannot see through the leaves, the
     /// game has no rule for it, and nothing in the recordings measures the delay
     /// (worlds 5 s apart); strong for a bush, the owner tunes it.
-    pub bush_notice: f32,
-    pub foliage_cap: f32,
+    pub(crate) bush_notice: f32,
+    pub(crate) foliage_cap: f32,
     /// The same for the grass the map draws (`grass.rs`): the metres of the line to the
     /// chest (of the body as he stands, or crouches) hidden in blades within 100 m, each
     /// counted by the share of its square metre the clumps cover; the delay times
@@ -66,12 +66,12 @@ pub struct SenseTuning {
     /// times (0: grass hides nobody, as it was; the default is 0.1).
     /// GUESS: a player cannot switch grass off and cannot see a crouched body in 1.0-1.8 m
     /// grass, and nothing in the recordings measures the delay.
-    pub grass_notice: f32,
+    pub(crate) grass_notice: f32,
     /// Hearing ranges, metres.
-    pub shot_m: f32,
-    pub sprint_m: f32,
-    pub reload_m: f32,
-    pub use_m: f32,
+    pub(crate) shot_m: f32,
+    pub(crate) sprint_m: f32,
+    pub(crate) reload_m: f32,
+    pub(crate) use_m: f32,
     /// Footsteps: an enemy walking upright (faster than `step_speed`, m/s,
     /// not crouched) is heard within this, metres (0: never; the view has
     /// no walking sound, only a sprint's). Audit issue 4: in match
@@ -79,10 +79,10 @@ pub struct SenseTuning {
     /// by an old sound. GUESS: half the sprint's range; the client's
     /// footstep sound ranges are not read. Bench, tiers 9-10: enemies
     /// within reach engaged within 1 s rose 8.6 ± 2.5 points a seed.
-    pub step_m: f32,
-    pub step_speed: f32,
+    pub(crate) step_m: f32,
+    pub(crate) step_speed: f32,
     /// Flat ranges or the game's ([`HearingRanges`], the default).
-    pub ranges: HearingRanges,
+    pub(crate) ranges: HearingRanges,
     /// The length of the client's use ray the bots count with, metres: the
     /// container and zone stands, a take's reach, the belief about where a
     /// use's ray went. 2.0 is the client's compiled value; the
@@ -90,38 +90,38 @@ pub struct SenseTuning {
     /// `usable_objects_detection_distance`, PROVEN: 0xAA2DF8 -> 0xA710D8, read
     /// by `base_player::detect_usable_object` 0x2D84C0). The bench's stand-in
     /// client uses the same value.
-    pub use_ray_m: f32,
+    pub(crate) use_ray_m: f32,
     /// Shots heard at the flat range or by the weapon
     /// ([`ShotRanges`], H1c, the default).
-    pub shots: ShotRanges,
+    pub(crate) shots: ShotRanges,
     /// The sprint sound follows the body (H1a): only when the body moves at least this fast (m/s),
     /// so a body kept out of sprint by the client is heard as walking steps.
-    pub sprint_body_mps: f32,
+    pub(crate) sprint_body_mps: f32,
     /// A heard position's error per metre of distance.
-    pub heard_error: f32,
+    pub(crate) heard_error: f32,
     /// What one bot senses its teammates know this much later, ms.
-    pub callout_ms: u32,
+    pub(crate) callout_ms: u32,
     /// An enemy not sensed for this long is a fading last known position.
-    pub forget_ms: u32,
+    pub(crate) forget_ms: u32,
     /// A last known position is dropped after this, ms.
-    pub drop_ms: u32,
+    pub(crate) drop_ms: u32,
     /// With the battery cheat off (`CheatTuning::batteries`): a battery,
     /// or a battery spawner's spot, is seen within this, metres, in the
     /// view and in a clear line; within `battery_near_m` (on the ground)
     /// at once. GUESS: a lying battery is small but lit.
-    pub battery_sight_m: f32,
-    pub battery_near_m: f32,
+    pub(crate) battery_sight_m: f32,
+    pub(crate) battery_near_m: f32,
     /// Rays a think may cast at batteries and spawners (nearest first).
-    pub battery_rays: u32,
+    pub(crate) battery_rays: u32,
     /// A battery the team knows is put right where it is seen lying
     /// farther than this from the spot known, metres (`sense_batteries`).
-    pub battery_moved_m: f32,
+    pub(crate) battery_moved_m: f32,
     /// Timed batteries: a station's spawner seen this long ago is worth a
     /// look again, ms.
-    pub spawner_recheck_ms: u32,
+    pub(crate) spawner_recheck_ms: u32,
     /// A sight no look has tested goes on this long, ms on the information
     /// clock (`know::SIGHT_UNTESTED_MS`): the longest think gap and a tick.
-    pub sight_untested_ms: u32,
+    pub(crate) sight_untested_ms: u32,
     /// A sight whose look failed goes on this long, ms on the information
     /// clock, from that look (`know::SIGHT_GRACE_MS`): not below 150, the
     /// look gap and a tick. The human measurement, 250 (range 150 to
@@ -132,7 +132,7 @@ pub struct SenseTuning {
     /// at 3 s, p99 2.5 to 4.6 m; a visible line read as blocked in 6 to 18 %
     /// of cases) is separate from lateness snaps, independent of ping, and
     /// belongs to grid's 17.4 reckoning: the grace does not cover it.
-    pub sight_grace_ms: u32,
+    pub(crate) sight_grace_ms: u32,
 }
 
 impl Default for SenseTuning {
@@ -177,23 +177,23 @@ impl Default for SenseTuning {
 /// much"). Never adaptive; never in the aim.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct CheatTuning {
+pub(crate) struct CheatTuning {
     /// Every battery's state and place, not only the HUD's. Off by
     /// default (the owner's word, 2026-10-16: the all-knowing bots ran
     /// straight to the batteries): the fair battery knowledge instead
     /// (`player_bots_behaviour.md` §2.1).
-    pub batteries: bool,
+    pub(crate) batteries: bool,
     /// A thief's place with this error, metres, this often, ms (0: off).
-    pub thief_error_m: f32,
-    pub thief_every_ms: u32,
+    pub(crate) thief_error_m: f32,
+    pub(crate) thief_every_ms: u32,
     /// The nearest enemy with this error, this often, while none is
     /// sensed (0: off).
-    pub radar_error_m: f32,
-    pub radar_every_ms: u32,
+    pub(crate) radar_error_m: f32,
+    pub(crate) radar_every_ms: u32,
     /// Hearing ranges times this.
-    pub hearing: f32,
+    pub(crate) hearing: f32,
     /// The forgetting time instead of the sense's.
-    pub forget_ms: u32,
+    pub(crate) forget_ms: u32,
     /// An enemy that is not the target and was seen at a test stays seen
     /// with no test, at the last tested place only (never his live one):
     /// what a player has of an enemy he saw a moment ago, in place of a
@@ -207,7 +207,7 @@ pub struct CheatTuning {
     /// belongs to the grace after a failed look. The target is always looked
     /// at, never held. The hold goes only until the bot's own next think and
     /// a tick, the test that comes next (`know::SightWindow::held_until`).
-    pub sight_hold_ms: u32,
+    pub(crate) sight_hold_ms: u32,
 }
 
 impl Default for CheatTuning {

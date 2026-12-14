@@ -18,7 +18,7 @@ use super::kin::TICK_S;
 
 /// The kinds of link a route has the motor slow down for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub(super) enum Kind {
     /// A walking jump up a ledge (a rise the walking jump makes).
     Walking,
     /// A sprint-band ledge jump (a rise over the walking jump's).
@@ -36,9 +36,9 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] =
+    pub(super) const ALL: [Kind; 7] =
         [Kind::Walking, Kind::SprintBand, Kind::SprintGap, Kind::Gap, Kind::Drop, Kind::Lift, Kind::Through];
-    pub const NAMES: [&'static str; 7] = ["walking", "sprint_band", "sprint_gap", "gap", "drop", "lift", "through"];
+    pub(super) const NAMES: [&'static str; 7] = ["walking", "sprint_band", "sprint_gap", "gap", "drop", "lift", "through"];
 
     /// The band of the link's `rise` (negative for a drop): 0.1 m from 0.5 m up for a climb, 1 m of height for a drop;
     /// [`BANDS`] in all.
@@ -48,7 +48,7 @@ impl Kind {
     }
 }
 
-pub const BANDS: usize = 11;
+pub(super) const BANDS: usize = 11;
 
 /// The body has regained its cruise when its speed is this share of the starting speed.
 const CRUISE_SHARE: f32 = 0.9;
@@ -70,7 +70,7 @@ const DROP_HEIGHT_M: f32 = 0.5;
 
 /// What the motor was doing with the body in a tick of a link's approach (the cause of a slow or stopped tick).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Why {
+pub(super) enum Why {
     /// Nothing known (the first tick).
     #[default]
     Unknown,
@@ -85,13 +85,13 @@ pub enum Why {
 }
 
 impl Why {
-    pub const ALL: [Why; 5] = [Why::Unknown, Why::Fight, Why::Approach, Why::Turning, Why::Lined];
-    pub const NAMES: [&'static str; 5] = ["unknown", "fight", "approach", "turning", "lined"];
+    pub(super) const ALL: [Why; 5] = [Why::Unknown, Why::Fight, Why::Approach, Why::Turning, Why::Lined];
+    pub(super) const NAMES: [&'static str; 5] = ["unknown", "fight", "approach", "turning", "lined"];
 }
 
 /// Why the motor stopped asking for the link watched, as far as it knows (the last tick it was not asked for).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Lost {
+pub(super) enum Lost {
     /// The motor did not walk the route at all (the body died, stood, aimed still, another override).
     #[default]
     Silent,
@@ -103,12 +103,12 @@ pub enum Lost {
 
 /// The link being watched.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Link {
-    pub kind: Kind,
-    pub take_off: Vec3,
-    pub landing: Vec3,
+pub(super) struct Link {
+    pub(super) kind: Kind,
+    pub(super) take_off: Vec3,
+    pub(super) landing: Vec3,
     /// How deep the top is past the face, m, where the planner measured it ([`super::path::Route::ledge_top`]).
-    pub top: Option<f32>,
+    pub(super) top: Option<f32>,
 }
 
 /// Where and how fast the body was at the first press of a link: metres before the take-off along its way (negative past
@@ -157,7 +157,7 @@ struct Run {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Watch {
+pub(super) struct Watch {
     run: Option<Run>,
     /// The link last given up on, followed for [`GHOST_TICKS`] to see where the body went (a face of 0.8-1.2 m only).
     ghost: Option<Ghost>,
@@ -184,14 +184,14 @@ fn is_up(kind: Kind, feet: Vec3, link: &Link) -> bool {
 
 impl Watch {
     /// Whether no link is watched.
-    pub fn idle(&self) -> bool {
+    pub(super) fn idle(&self) -> bool {
         self.run.is_none()
     }
 
     /// The motor lines the body up for `link` at tick `clock`: the first call starts the watch (the speed now is the cruise
     /// it is measured against); a call for the link watched keeps it; another link ends the watch before it, counted as
     /// cut.
-    pub fn begin(&mut self, clock: u32, link: Link, feet: Vec3, speed: f32) {
+    pub(super) fn begin(&mut self, clock: u32, link: Link, feet: Vec3, speed: f32) {
         if let Some(run) = self.run.as_mut() {
             if same(&run.link, &link) {
                 if let Phase::Before { touched } = &mut run.phase {
@@ -229,7 +229,7 @@ impl Watch {
     }
 
     /// The motor walked the route this tick and did not ask for the link watched, for this reason.
-    pub fn lost(&mut self, why: Lost) {
+    pub(super) fn lost(&mut self, why: Lost) {
         if let Some(run) = self.run.as_mut()
             && matches!(run.phase, Phase::Before { .. })
         {
@@ -238,7 +238,7 @@ impl Watch {
     }
 
     /// The route walked ended (or was put in place of) for this reason, by its index in [`super::route_end::RouteEnd::ALL`].
-    pub fn route_ended(&mut self, why: usize) {
+    pub(super) fn route_ended(&mut self, why: usize) {
         if let Some(run) = self.run.as_mut()
             && matches!(run.phase, Phase::Before { .. })
         {
@@ -247,7 +247,7 @@ impl Watch {
     }
 
     /// A jump key pressed for the link, with the body's feet and ground speed.
-    pub fn pressed(&mut self, clock: u32, feet: Vec3, speed: f32) {
+    pub(super) fn pressed(&mut self, clock: u32, feet: Vec3, speed: f32) {
         if let Some(run) = self.run.as_mut() {
             run.presses += 1;
             if run.pressed_at.is_none() {
@@ -262,21 +262,21 @@ impl Watch {
     }
 
     /// An arrival backed off from for another run-up.
-    pub fn backed_off(&mut self) {
+    pub(super) fn backed_off(&mut self) {
         if let Some(run) = self.run.as_mut() {
             run.backoffs += 1;
         }
     }
 
     /// A tick spent walking back to the run-up.
-    pub fn backing(&mut self) {
+    pub(super) fn backing(&mut self) {
         if let Some(run) = self.run.as_mut() {
             run.backoff_ticks += 1;
         }
     }
 
     /// One tick of the walk: the feet and ground speed now.
-    pub fn tick(&mut self, clock: u32, feet: Vec3, speed: f32, why: Why) {
+    pub(super) fn tick(&mut self, clock: u32, feet: Vec3, speed: f32, why: Why) {
         self.follow_ghost(clock, feet);
         let Some(run) = self.run.as_mut() else {
             return;
@@ -458,7 +458,7 @@ enum Ending {
 
 /// What is counted per (kind, band of rise).
 #[derive(Clone, Copy, Debug)]
-pub enum Field {
+pub(super) enum Field {
     /// Links timed (the body got up and regained its speed).
     Links,
     Ms,
@@ -504,7 +504,7 @@ static COUNTS: [[[AtomicU64; FIELDS]; BANDS]; 7] = [const { [const { [const { At
 static ENDED: [[AtomicU64; ENDED_NONE + 1]; 7] = [const { [const { AtomicU64::new(0) }; ENDED_NONE + 1] }; 7];
 /// The slot after every route end's own (`RouteEnd as usize`, its place in `RouteEnd::ALL`): a route not ended while the link
 /// was watched. It was 16 while `ALL` grew to 18: `JumpRefused` (16) shared it, and `LegUnwalked` (17) ran past the tables.
-pub const ENDED_NONE: usize = super::route_end::RouteEnd::ALL.len();
+pub(super) const ENDED_NONE: usize = super::route_end::RouteEnd::ALL.len();
 /// The same for the links of a rise of 0.8 to 1.2 m.
 static ENDED_FACE: [[AtomicU64; ENDED_NONE + 1]; 7] = [const { [const { AtomicU64::new(0) }; ENDED_NONE + 1] }; 7];
 /// A link given up with the body this near its take-off stayed at the face.
@@ -521,8 +521,8 @@ static GHOST: [[[AtomicU64; 4]; ENDED_NONE + 1]; 7] = [const { [const { [const {
 /// The first press of the links of a 0.8-1.2 m face that were walking jumps or sprint jumps, by outcome (got up, pressed
 /// and not up): the metres before the take-off (0.25 m bins), to the side of its line (0.1 m), the ground speed (0.5 m/s),
 /// the top's depth (0.5 m) and the rise from 0.8 m (0.05 m).
-pub const PRESS_BINS: usize = 12;
-pub const PRESS_METRICS: usize = 5;
+pub(super) const PRESS_BINS: usize = 12;
+pub(super) const PRESS_METRICS: usize = 5;
 static PRESS: [[[[AtomicU64; PRESS_BINS]; PRESS_METRICS]; 2]; 2] =
     [const { [const { [const { [const { AtomicU64::new(0) }; PRESS_BINS] }; PRESS_METRICS] }; 2] }; 2];
 
@@ -555,7 +555,7 @@ fn add_why(kind: usize, why: usize, slow: usize, ms: u64) {
 
 /// The counts: by kind ([`Kind::ALL`]), band, [`Field`]; then the stopped and slowed milliseconds before the press by
 /// kind and [`Why`] (`[kind][why][stopped, slowed]`).
-pub fn counts() -> Vec<u64> {
+pub(super) fn counts() -> Vec<u64> {
     let fields = COUNTS.iter().flatten().flatten();
     fields.chain(WHY.iter().flatten().flatten()).chain(ENDED.iter().flatten()).chain(ENDED_FACE.iter().flatten())
         .chain(GHOST.iter().flatten().flatten())
@@ -565,11 +565,11 @@ pub fn counts() -> Vec<u64> {
 }
 
 /// The index of (`kind`, `band`, `field`) in [`counts`].
-pub fn at(kind: Kind, band: usize, field: Field) -> usize {
+pub(super) fn at(kind: Kind, band: usize, field: Field) -> usize {
     (kind as usize * BANDS + band) * FIELDS + field as usize
 }
 
-pub const FIELD_COUNT: usize = FIELDS;
+pub(super) const FIELD_COUNT: usize = FIELDS;
 
 #[cfg(test)]
 mod tests {

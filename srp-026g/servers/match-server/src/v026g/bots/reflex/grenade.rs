@@ -58,11 +58,11 @@ pub(super) struct Throw {
 /// when `grenade_avoid` is on; the thrower is the first to be told of his
 /// grenade (`Knowledge::Told`), so it is the walk he will make.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Retreat {
+pub(crate) struct Retreat {
     /// Past the blast's radius, metres (`AvoidTuning::margin_m`).
-    pub margin_m: f32,
+    pub(crate) margin_m: f32,
     /// The slowest told reaction, ms (`AvoidTuning::told_ms.1`).
-    pub told_ms: u32,
+    pub(crate) told_ms: u32,
 }
 
 /// [measure] Where a throw's place came from: an enemy seen holding an
@@ -102,7 +102,7 @@ impl PlaceSource {
 /// [fix-team 5 T7 `skill.tactics.frags`] The share of the A170 held-spot frag's chance its skill gives it (`signals::tactic_share`);
 /// 1: as today.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HeldFragShare(f32);
+pub(super) struct HeldFragShare(f32);
 
 impl Default for HeldFragShare {
     fn default() -> Self {
@@ -112,7 +112,7 @@ impl Default for HeldFragShare {
 
 /// Scales the grenade roll cooldown by `[0%, -25%]` across `skill` `0.60 -> 0.75`
 /// (`high_skill_readiness`), preserving bit-identical baseline pacing for `skill <= 0.60`.
-pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
+pub(super) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     let readiness = super::super::signals::high_skill_readiness(skill);
     if readiness == 0.0 {
         base_ms
@@ -123,30 +123,30 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
 
 impl Reflex {
     /// [fix-team 5 T7] The held-spot frag's share at the bot's skill (`skill.tactics.frags`; 1 with the tactics off).
-    pub fn set_held_frag_share(&mut self, share: f32) {
+    pub(crate) fn set_held_frag_share(&mut self, share: f32) {
         self.grenades.held_frag_share = HeldFragShare(share.clamp(0.0, 1.0));
     }
 
     /// [play 20] The throws let go since the last call ("throws a grenade
     /// at (x, y, z), blast at <ms>") and those given up for a teammate in
     /// the blast ("holds a grenade back at (x, y, z): teammate <place>").
-    pub fn take_throw_notes(&mut self) -> Vec<String> {
+    pub(crate) fn take_throw_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.grenades.throw_notes)
     }
 
     /// [A391] A Breach's go: throw first, the next grenade roll not paced until `until` (the go's time).
-    pub fn throw_first(&mut self, until: u32) {
+    fn throw_first(&mut self, until: u32) {
         self.grenades.breach_throw_until = Some(until);
     }
 
     /// Squad frag execute order at `at` until `until`: bypasses roll lockout and selects `PlaceSource::Order` (`chance = 1.0`).
-    pub fn throw_first_at(&mut self, at: Vec3, until: u32) {
+    pub(crate) fn throw_first_at(&mut self, at: Vec3, until: u32) {
         self.grenades.breach_throw_until = Some(until);
         self.grenades.throw_order = Some((at, until));
     }
 
     /// Whether this bot has an active frag execute order/throw or recently threw a frag within `recent_ms` of `now`.
-    pub fn has_active_frag_execute(&self, now: u32, recent_ms: u32) -> bool {
+    pub(crate) fn has_active_frag_execute(&self, now: u32, recent_ms: u32) -> bool {
         self.grenades.throw.is_some()
             || self.grenades.throw_order.is_some_and(|(_, until)| now < until)
             || self.grenades.breach_throw_until.is_some_and(|until| now < until)
@@ -154,49 +154,49 @@ impl Reflex {
     }
 
     #[cfg(test)]
-    pub(in super::super) fn throw_order(&self) -> Option<(Vec3, u32)> {
+    pub(crate) fn throw_order(&self) -> Option<(Vec3, u32)> {
         self.grenades.throw_order
     }
 
     #[cfg(test)]
-    pub(in super::super) fn next_grenade_roll(&self) -> u32 {
+    pub(super) fn next_grenade_roll(&self) -> u32 {
         self.grenades.next_grenade_roll
     }
 
     /// [measure] How long ago, ms, the last grenade was let go.
-    pub fn thrown_ago(&self, now: u32) -> Option<u32> {
+    pub(crate) fn thrown_ago(&self, now: u32) -> Option<u32> {
         self.grenades.last_throw.map(|at| now.saturating_sub(at))
     }
 
     /// The place a grenade was decided on since the last call: the team's
     /// claim on it (`TeamKnowledge::claim_throw`).
-    pub fn take_throw_claim(&mut self) -> Option<Vec3> {
+    pub(crate) fn take_throw_claim(&mut self) -> Option<Vec3> {
         self.grenades.throw_claim.take()
     }
 
     /// A frag just released toward a held spot or position: `(spot_id, at, released_at)`, once,
     /// so `think::react` can mark the target `HeldLine` flushed (`threat::ThreatSpots::note_flushed`).
-    pub fn take_flushed_frag(&mut self) -> Option<(Option<u32>, Vec3, u32)> {
+    pub(crate) fn take_flushed_frag(&mut self) -> Option<(Option<u32>, Vec3, u32)> {
         self.grenades.flushed_frag.take()
     }
 
     /// The kit's frags now, as the last poll told (none: the kit was not read).
-    pub fn frags_left(&self) -> Option<u16> {
+    pub(crate) fn frags_left(&self) -> Option<u16> {
         self.grenades.frags_left
     }
 
     /// The kit's frags now, for the grenade logic ([`CombatTuning::grenade_kit_cap`]).
-    pub fn set_frags_left(&mut self, frags: Option<u16>) {
+    pub(crate) fn set_frags_left(&mut self, frags: Option<u16>) {
         self.grenades.frags_left = frags;
     }
 
     /// Rolls for a grenade refused this life because the kit held no frag.
-    pub fn refused_no_frag(&self) -> u32 {
+    pub(crate) fn refused_no_frag(&self) -> u32 {
         self.grenades.refused_no_frag
     }
 
     /// Grenades thrown this life.
-    pub fn grenades_thrown(&self) -> u8 {
+    pub(crate) fn grenades_thrown(&self) -> u8 {
         self.grenades.thrown
     }
 
@@ -619,7 +619,7 @@ impl Reflex {
     /// launch and `grenade_look_after_ms` more (the grenade leaves along the
     /// view then). The play's use of something waits for it
     /// ([`super::super::drive::Gates::using`]).
-    pub fn view_held(&self) -> bool {
+    pub(crate) fn view_held(&self) -> bool {
         self.grenades.throw.is_some_and(|throw| throw.pressed.is_some())
             || self
                 .smoke.smoke_throw
@@ -627,14 +627,14 @@ impl Reflex {
     }
 
     /// Whether a frag or smoke throw is currently active (including pre-press turning).
-    pub fn throwing_or_smoking(&self) -> bool {
+    pub(crate) fn throwing_or_smoking(&self) -> bool {
         self.grenades.throw.is_some() || self.smoke.smoke_throw.is_some()
     }
 
     /// Cancels any unpressed (`Turning` / pre-pin-pull) frag or smoke throw when an emergency
     /// override (`grenade_threat`, `carrier_strike`, `unstick`) takes over; never cancels an
     /// already-pressed/pinned throw. Returns whether an unpressed throw was cancelled.
-    pub fn cancel_unpressed_throw(&mut self, reason: &str) -> bool {
+    pub(crate) fn cancel_unpressed_throw(&mut self, reason: &str) -> bool {
         let mut cancelled = false;
         if self.grenades.throw.is_some_and(|t| t.pressed.is_none()) {
             log::debug!("reflex: cancelling unpressed frag throw on {reason}");

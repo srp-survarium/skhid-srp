@@ -30,7 +30,7 @@ use super::zone_cost::{Cost, ZoneArmour};
 const DAMAGE_M: f32 = 1_000.0;
 
 /// The cheapest ways to every floor of the grid from one floor.
-pub struct Cheapest {
+pub(super) struct Cheapest {
     /// The price of the way to each floor ([`f32::INFINITY`]: none found).
     price: Vec<f32>,
     /// The floor before it on the way.
@@ -41,7 +41,7 @@ impl Cheapest {
     /// The ways from floor `from` for a body of map side `side` over the floors no zone marks and
     /// the floors only zones on all match mark (not another side's spawn area), priced under
     /// `armour`. A zone that switches or a live field shuts its floors.
-    pub fn from(
+    pub(super) fn from(
         tactics: &Tactics,
         from: NodeId,
         side: Option<i32>,
@@ -84,7 +84,7 @@ impl Cheapest {
     }
 
     /// The floors of the cheapest way to `to`, from the start, or none if it was not reached.
-    pub fn path_to(&self, to: NodeId) -> Option<Vec<NodeId>> {
+    pub(super) fn path_to(&self, to: NodeId) -> Option<Vec<NodeId>> {
         if !self.price.get(to as usize)?.is_finite() {
             return None;
         }
@@ -116,7 +116,7 @@ impl Cheapest {
 /// through, which every source is. So a goal it does not let through (a zone that switches, another side's spawn area) has
 /// no way, and the search over the whole box only proved it: on Chemical Plant's batteries 44 of a match's 52 searches,
 /// 110-160 ms each (the gate bench of 2026-11-23, batt m2 s2), in one commander pass.
-pub fn cheapest_entry(
+pub(super) fn cheapest_entry(
     tactics: &Tactics,
     spawn: NodeId,
     goal: NodeId,
@@ -129,7 +129,7 @@ pub fn cheapest_entry(
 
 /// [entry steps] [`cheapest_entry`] over `steps`' kept sources and steps (made by the searches before it, else now): the
 /// same answer as a fresh search's under the same zones ([`EntrySteps`]).
-pub fn cheapest_entry_on(tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32) -> Option<Vec<NodeId>> {
+pub(super) fn cheapest_entry_on(tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32) -> Option<Vec<NodeId>> {
     if !entry_walkable(tactics, steps.goal, steps.side) {
         return None;
     }
@@ -145,7 +145,7 @@ pub fn cheapest_entry_on(tactics: &Tactics, steps: &mut EntrySteps, damage_per_s
 /// kept steps adds the same terms in the same order onto the same floors, so it finds the way a fresh search finds, bit for
 /// bit, while the zones, the live fields and the spawn areas are what they were when the steps were made: their keeper keeps
 /// them for one [`super::hazards::Hazards::version`] and zones' stamp (`plays::memo::Memo::entry`).
-pub struct EntrySteps {
+pub(super) struct EntrySteps {
     spawn: NodeId,
     goal: NodeId,
     side: Option<i32>,
@@ -166,17 +166,17 @@ struct Step {
 
 impl EntrySteps {
     /// None made yet, for the search from spawn floor `spawn` to `goal` for side `side` within `within_m` across of it.
-    pub fn new(spawn: NodeId, goal: NodeId, side: Option<i32>, within_m: f32) -> Self {
+    pub(super) fn new(spawn: NodeId, goal: NodeId, side: Option<i32>, within_m: f32) -> Self {
         Self { spawn, goal, side, within_m, sources: None, of: None, steps: Vec::new() }
     }
 
     /// Whether these are the steps of that search.
-    pub fn of_search(&self, spawn: NodeId, goal: NodeId, side: Option<i32>, within_m: f32) -> bool {
+    pub(super) fn of_search(&self, spawn: NodeId, goal: NodeId, side: Option<i32>, within_m: f32) -> bool {
         (self.spawn, self.goal, self.side, self.within_m.to_bits()) == (spawn, goal, side, within_m.to_bits())
     }
 
     /// The floors kept and the steps, for the keeper's bound on what it holds.
-    pub fn kept(&self) -> usize {
+    fn kept(&self) -> usize {
         self.steps.len()
     }
 
@@ -259,14 +259,14 @@ fn searched_entry_on(tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: im
 /// [entry slices] How many floors an [`EntrySearch`] may pop now: all of them, or what is left of a poll's budget (counted down
 /// as it pops, so the searches of one poll share it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PopBudget {
+pub(super) enum PopBudget {
     Unbounded,
     Left(u64),
 }
 
 impl PopBudget {
     /// One pop taken, if one is left.
-    pub(crate) fn take(&mut self) -> bool {
+    pub(super) fn take(&mut self) -> bool {
         match self {
             Self::Unbounded => true,
             Self::Left(0) => false,
@@ -281,7 +281,7 @@ impl PopBudget {
 /// [entry slices] Where an [`EntrySearch`] stands after a run: its answer ([`cheapest_entry`]'s), or not yet (its budget ran
 /// out first).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EntryStep {
+pub(super) enum EntryStep {
     Done(Option<Vec<NodeId>>),
     Pending,
 }
@@ -290,7 +290,7 @@ pub enum EntryStep {
 /// pops floors until the goal, the heap's end or the budget's end, stepping by the search's [`EntrySteps`]. The pops are the
 /// whole search's, in its order, whatever the slices, so a search run in slices gives the same way as one run at once, floor
 /// for floor, while the zones stay what they were (the steps' keeper's bound, as for the steps).
-pub struct EntrySearch {
+pub(super) struct EntrySearch {
     state: SearchState,
 }
 
@@ -312,7 +312,7 @@ struct Running {
 impl EntrySearch {
     /// [`cheapest_entry_on`]'s search over `steps`: no way at once where the goal is not a floor it walks onto, else its
     /// sources laid.
-    pub fn begin(tactics: &Tactics, steps: &mut EntrySteps) -> Self {
+    pub(super) fn begin(tactics: &Tactics, steps: &mut EntrySteps) -> Self {
         if !entry_walkable(tactics, steps.goal, steps.side) {
             return Self { state: SearchState::NoWay };
         }
@@ -337,7 +337,7 @@ impl EntrySearch {
 
     /// Pops floors while `budget` lasts, by `steps` (the search's: the same spawn, goal, side and box), each floor stepped onto
     /// priced at `damage_per_s` (the same at every run of one search): the way, none, or not yet.
-    pub fn run(&mut self, tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32, budget: &mut PopBudget) -> EntryStep {
+    pub(super) fn run(&mut self, tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32, budget: &mut PopBudget) -> EntryStep {
         let SearchState::Running(running) = &mut self.state else {
             return EntryStep::Done(None);
         };
@@ -392,7 +392,7 @@ impl EntrySearch {
 /// [entry slices] The price [`cheapest_entry`]'s search gives `path` (its entry at 0, each step priced as the search prices it,
 /// in the same order): the search's own way is the least of every way's price, so another way priced with the same
 /// `damage_per_s` is never below it.
-pub fn entry_price(tactics: &Tactics, path: &[NodeId], damage_per_s: impl Fn(NodeId) -> f32) -> f32 {
+pub(super) fn entry_price(tactics: &Tactics, path: &[NodeId], damage_per_s: impl Fn(NodeId) -> f32) -> f32 {
     let grid = &tactics.world.grid;
     path.windows(2).fold(0.0f32, |here, w| {
         let (a, b) = (w[0], w[1]);
@@ -499,7 +499,7 @@ impl<T: Copy + Default> ByFloor<T> {
 
 /// The loss a body walking `path` over the grid takes, at [`CROSS_MPS`], in each pool, and the
 /// metres it walks.
-pub fn walk_cost(tactics: &Tactics, path: &[NodeId], armour: Option<&ZoneArmour>) -> (Cost, f32) {
+pub(super) fn walk_cost(tactics: &Tactics, path: &[NodeId], armour: Option<&ZoneArmour>) -> (Cost, f32) {
     let grid = &tactics.world.grid;
     // [Gap 12] By the client's rule of when a zone hits (`zone_cost::WalkPrice`): an interval zone's whole hits.
     let mut walk = super::zone_cost::WalkPrice::default();

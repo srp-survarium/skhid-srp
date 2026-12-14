@@ -10,11 +10,11 @@ use super::step::{Cond, End, Group, Step};
 
 /// The results file's columns: the match, the commit and the tuning the server ran on, the step and its try, the verdict, the times
 /// on the match clock and the measures.
-pub const HEADER: &str = "match\tsha\ttuning\ttuning_source\tstep\tpackage\ttry\ttries\tresult\tended_by\tstart_ms\tend_ms\tvalues";
+pub(super) const HEADER: &str = "match\tsha\ttuning\ttuning_source\tstep\tpackage\ttry\ttries\tresult\tended_by\tstart_ms\tend_ms\tvalues";
 
 /// Where the plan's files are written, and the progress of its steps across matches.
 #[derive(Debug)]
-pub struct Output {
+pub(super) struct Output {
     results: PathBuf,
     card: PathBuf,
     /// Tries used up per step id.
@@ -23,7 +23,7 @@ pub struct Output {
 
 impl Output {
     /// Files named after the plan, in `dir` (made if it is not there).
-    pub fn new(dir: &Path, plan: &str) -> std::io::Result<Self> {
+    pub(super) fn new(dir: &Path, plan: &str) -> std::io::Result<Self> {
         fs::create_dir_all(dir)?;
         let name = plan.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "_");
         let stamp = std::time::SystemTime::now()
@@ -36,28 +36,28 @@ impl Output {
         })
     }
 
-    pub fn results_path(&self) -> &Path {
+    pub(super) fn results_path(&self) -> &Path {
         &self.results
     }
 
-    pub fn card_path(&self) -> &Path {
+    pub(super) fn card_path(&self) -> &Path {
         &self.card
     }
 
     /// The steps' tries used up so far.
-    pub fn used(&self, id: &str) -> u8 {
+    pub(super) fn used(&self, id: &str) -> u8 {
         self.used
             .lock()
             .map_or(0, |used| used.iter().find(|(step, _)| *step == id).map_or(0, |(_, n)| *n))
     }
 
     /// Writes the card of the whole plan.
-    pub fn write_card(&self, text: &str) -> std::io::Result<()> {
+    pub(super) fn write_card(&self, text: &str) -> std::io::Result<()> {
         fs::write(&self.card, text)
     }
 
     /// Carries out what the runner asked for; the owner's words go back to the caller.
-    pub fn apply(&self, actions: Vec<Action>) -> Vec<String> {
+    pub(super) fn apply(&self, actions: Vec<Action>) -> Vec<String> {
         let mut said = Vec::new();
         for action in actions {
             match action {
@@ -95,7 +95,7 @@ impl Output {
 }
 
 /// One results line.
-pub fn line_of(row: &Row) -> String {
+pub(super) fn line_of(row: &Row) -> String {
     let values: Vec<String> = row
         .values
         .iter()
@@ -128,7 +128,7 @@ fn trim(v: f64) -> String {
 }
 
 /// The printed card: the steps in the order they run, by match, with what the owner does.
-pub fn card(plan: &str, provenance: &Provenance, matches: &[(Group, Vec<&Step>)]) -> String {
+pub(super) fn card(plan: &str, provenance: &Provenance, matches: &[(Group, Vec<&Step>)]) -> String {
     let mut text = format!(
         "# Client test card: {plan}\n\nServer build {}, bots' tuning {:08x} ({}). The steps run by themselves, one after another, in the match for their group.\n",
         provenance.sha,

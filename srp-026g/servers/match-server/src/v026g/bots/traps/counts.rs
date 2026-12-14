@@ -17,65 +17,65 @@ use super::look::{OverHeard, TrapLegs, halts_for_look};
 /// the plans (placer, time, the point's holder) to match the catches by. Kept per thread (a match runs on one) for the tallies,
 /// and summed over threads for the bench's line.
 #[cfg(test)]
-pub mod camper {
+pub(crate) mod camper {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const NOTED_JOB: usize = 0;
-    pub const NOTED_BATTERY: usize = 1;
-    pub const DROPPED: usize = 2;
-    pub const NO_WAY: usize = 3;
-    pub const NO_PLACER: usize = 4;
-    pub const SENT: usize = 5;
-    pub const GAVE_UP: usize = 6;
-    pub const PLACED: usize = 7;
+    pub(crate) const NOTED_JOB: usize = 0;
+    pub(crate) const NOTED_BATTERY: usize = 1;
+    pub(crate) const DROPPED: usize = 2;
+    pub(crate) const NO_WAY: usize = 3;
+    pub(crate) const NO_PLACER: usize = 4;
+    pub(crate) const SENT: usize = 5;
+    pub(crate) const GAVE_UP: usize = 6;
+    pub(crate) const PLACED: usize = 7;
     /// Let go: dead; its play was not `TrapSpot` then; it was farther from the point than it places from; it was at the point.
-    pub const GAVE_UP_DEAD: usize = 8;
-    pub const GAVE_UP_NOT_PLAYING: usize = 9;
-    pub const GAVE_UP_FAR: usize = 10;
-    pub const GAVE_UP_AT: usize = 11;
+    pub(crate) const GAVE_UP_DEAD: usize = 8;
+    pub(crate) const GAVE_UP_NOT_PLAYING: usize = 9;
+    pub(crate) const GAVE_UP_FAR: usize = 10;
+    pub(crate) const GAVE_UP_AT: usize = 11;
     /// Thinks of a sent bot: on its way; at the point refused by the gate; no look; no spot by the point; waited for it; a trap
     /// planned by the point; one planned elsewhere; a `TrapSpot` play whose job is over (nothing planned).
-    pub const THINK_WALKING: usize = 12;
-    pub const THINK_GATE: usize = 13;
-    pub const THINK_NO_LOOK: usize = 14;
-    pub const THINK_NO_SPOT: usize = 15;
-    pub const THINK_WAITED: usize = 16;
-    pub const THINK_PLANNED: usize = 17;
-    pub const THINK_PLANNED_ELSE: usize = 18;
-    pub const THINK_JOB_OVER: usize = 19;
+    pub(crate) const THINK_WALKING: usize = 12;
+    pub(crate) const THINK_GATE: usize = 13;
+    pub(crate) const THINK_NO_LOOK: usize = 14;
+    pub(crate) const THINK_NO_SPOT: usize = 15;
+    pub(crate) const THINK_WAITED: usize = 16;
+    pub(crate) const THINK_PLANNED: usize = 17;
+    pub(crate) const THINK_PLANNED_ELSE: usize = 18;
+    pub(crate) const THINK_JOB_OVER: usize = 19;
     /// The gate's "enemy seen" refusals at the point: its camper seen (crouched, standing), only others seen (crouched, standing).
-    pub const SEEN_CAMPER_CROUCHED: usize = 20;
-    pub const SEEN_CAMPER_STANDING: usize = 21;
-    pub const SEEN_OTHER_CROUCHED: usize = 22;
-    pub const SEEN_OTHER_STANDING: usize = 23;
+    pub(crate) const SEEN_CAMPER_CROUCHED: usize = 20;
+    pub(crate) const SEEN_CAMPER_STANDING: usize = 21;
+    pub(crate) const SEEN_OTHER_CROUCHED: usize = 22;
+    pub(crate) const SEEN_OTHER_STANDING: usize = 23;
     /// A trapped point whose trap is gone (fired, disarmed, a promise unconfirmed): open again.
-    pub const TRAP_GONE: usize = 24;
+    pub(crate) const TRAP_GONE: usize = 24;
     /// [bot traps] The places with no way in (`NO_WAY`) by why (`NoWayIn`): no floor; no route (no way ever, behind a zone on all
     /// match, or none found); a way too short; every point in a spawn area; every point in his sight (or some in a spawn area).
-    pub const NO_FLOOR: usize = 25;
-    pub const NO_ROUTE: usize = 26;
-    pub const TOO_SHORT: usize = 27;
-    pub const IN_SPAWN: usize = 28;
-    pub const ALL_SEEN: usize = 29;
+    pub(crate) const NO_FLOOR: usize = 25;
+    pub(crate) const NO_ROUTE: usize = 26;
+    pub(crate) const TOO_SHORT: usize = 27;
+    pub(crate) const IN_SPAWN: usize = 28;
+    pub(crate) const ALL_SEEN: usize = 29;
     /// [bot traps T1] Points kept past their hold; thinks of a bot whose walk passes a kept or open point it may trap; traps
     /// planned on one so.
-    pub const KEPT: usize = 30;
-    pub const PASS_WISHED: usize = 31;
-    pub const PASS_PLANNED: usize = 32;
+    pub(crate) const KEPT: usize = 30;
+    pub(crate) const PASS_WISHED: usize = 31;
+    pub(crate) const PASS_PLANNED: usize = 32;
     /// [sliced way-in] The places' way-in searches (`way_in_ask`): the passes that popped floors, their thread CPU in all and the
     /// most in one pass (µs, the thread CPU clock of test builds); the searches that ended after more than one pass, and their
     /// passes.
-    pub const WAY_IN_ASKS: usize = 33;
-    pub const WAY_IN_ASK_US: usize = 34;
-    pub const WAY_IN_ASK_MAX_US: usize = 35;
-    pub const WAY_IN_SLICED: usize = 36;
-    pub const WAY_IN_SLICES: usize = 37;
+    pub(crate) const WAY_IN_ASKS: usize = 33;
+    pub(crate) const WAY_IN_ASK_US: usize = 34;
+    pub(crate) const WAY_IN_ASK_MAX_US: usize = 35;
+    pub(crate) const WAY_IN_SLICED: usize = 36;
+    pub(crate) const WAY_IN_SLICES: usize = 37;
     /// [sliced way-in] Asks that waited for a free slot (`AllMatchAsk::Waiting`); searches freed as no longer asked.
-    pub const WAY_IN_WAITED: usize = 38;
-    pub const WAY_IN_FREED: usize = 39;
-    pub const N: usize = 40;
-    pub const NAMES: [&str; N] = [
+    pub(crate) const WAY_IN_WAITED: usize = 38;
+    pub(crate) const WAY_IN_FREED: usize = 39;
+    pub(crate) const N: usize = 40;
+    pub(crate) const NAMES: [&str; N] = [
         "noted_job", "noted_battery", "dropped", "no_way", "no_placer_ticks", "sent", "gave_up", "placed",
         "gave_up_dead", "gave_up_not_playing", "gave_up_far", "gave_up_at", "think_walking", "think_gate", "think_no_look",
         "think_no_spot", "think_waited", "think_planned", "think_planned_else", "think_job_over", "seen_camper_crouched",
@@ -85,7 +85,7 @@ pub mod camper {
     ];
     static TEAM: [[AtomicU64; N]; 2] = [const { [const { AtomicU64::new(0) }; N] }; 2];
     /// The gate's refusals of a sent bot at its point, in `gates::of` order from Play on.
-    pub const GATE_NAMES: [&str; 8] = ["play", "carrying", "health", "enemy", "hit", "reloading", "team_cap", "other"];
+    const GATE_NAMES: [&str; 8] = ["play", "carrying", "health", "enemy", "hit", "reloading", "team_cap", "other"];
     static GATE: [[AtomicU64; 8]; 2] = [const { [const { AtomicU64::new(0) }; 8] }; 2];
     /// The nearest enemy seen at an "enemy seen" refusal, metres: [its camper seen, only others].
     static SEEN_M: Mutex<[Vec<f32>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
@@ -97,7 +97,7 @@ pub mod camper {
         static PLANS: std::cell::RefCell<Vec<(usize, u32, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    pub fn count(team: u8, kind: usize) {
+    pub(crate) fn count(team: u8, kind: usize) {
         TEAM[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
         MINE.with(|cell| {
             let mut all = cell.get();
@@ -107,21 +107,21 @@ pub mod camper {
     }
 
     /// Adds `v` to the team's counter `kind`.
-    pub fn add(team: u8, kind: usize, v: u64) {
+    pub(crate) fn add(team: u8, kind: usize, v: u64) {
         TEAM[usize::from(team & 1)][kind].fetch_add(v, Ordering::Relaxed);
     }
 
     /// The team's counter `kind` at least `v`.
-    pub fn max(team: u8, kind: usize, v: u64) {
+    pub(crate) fn max(team: u8, kind: usize, v: u64) {
         TEAM[usize::from(team & 1)][kind].fetch_max(v, Ordering::Relaxed);
     }
 
-    pub fn gate(team: u8, k: usize) {
+    pub(crate) fn gate(team: u8, k: usize) {
         GATE[usize::from(team & 1)][k.min(7)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// An "enemy seen" refusal at the point: its camper among those seen or not, the bot's pose, the nearest seen (metres).
-    pub fn seen(team: u8, camper: bool, crouched: bool, nearest_m: f32) {
+    pub(crate) fn seen(team: u8, camper: bool, crouched: bool, nearest_m: f32) {
         count(
             team,
             match (camper, crouched) {
@@ -138,7 +138,7 @@ pub mod camper {
 
     /// A sent bot died: its team, place, the time, its point's kind, where it died (metres to its point, to his place, and whether
     /// a body standing there shows from his eye), and the point's holder.
-    pub fn died(team: u8, placer: usize, now: u32, kind: super::super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
+    pub(crate) fn died(team: u8, placer: usize, now: u32, kind: super::super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
         let kind = match kind {
             super::super::super::know::CamperTrapKind::Job => "job",
             super::super::super::know::CamperTrapKind::Battery => "battery",
@@ -153,7 +153,7 @@ pub mod camper {
 
     /// [#2081 v6 measure] A sent bot's walk now: its play, its go (metres from the point), its route (its length, its goal's
     /// metres from the point), its hold and pace.
-    pub fn walk_state(bot: Option<&super::Bot>, point: mapdata::Vec3) -> String {
+    pub(crate) fn walk_state(bot: Option<&super::Bot>, point: mapdata::Vec3) -> String {
         let Some(b) = bot else {
             return "bot -".to_string();
         };
@@ -166,7 +166,7 @@ pub mod camper {
     }
 
     /// [#2081 v6 measure] Whether this is the first tick the bot sent at `since` to `spot` is at its point.
-    pub fn arrived(team: u8, spot: u32, since: u32) -> bool {
+    pub(crate) fn arrived(team: u8, spot: u32, since: u32) -> bool {
         ARRIVED.lock().is_ok_and(|mut a| {
             let new = !a.contains(&(team, spot, since));
             if new {
@@ -177,21 +177,21 @@ pub mod camper {
     }
 
     /// A trap planned by a sent bot `placer` at `now` on the way in of `holder`'s place.
-    pub fn planned(placer: usize, now: u32, holder: usize) {
+    pub(crate) fn planned(placer: usize, now: u32, holder: usize) {
         PLANS.with(|p| p.borrow_mut().push((placer, now, holder)));
     }
 
     /// This thread's counts.
-    pub fn counted() -> [[u64; N]; 2] {
+    pub(crate) fn counted() -> [[u64; N]; 2] {
         MINE.with(|cell| cell.get())
     }
 
     /// This thread's plans so far, from the `from`th on.
-    pub fn plans(from: usize) -> Vec<(usize, u32, usize)> {
+    pub(crate) fn plans(from: usize) -> Vec<(usize, u32, usize)> {
         PLANS.with(|p| p.borrow().get(from..).map(<[_]>::to_vec).unwrap_or_default())
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let p50 = |v: &[f32]| {
             let mut v = v.to_vec();
             v.sort_by(f32::total_cmp);
@@ -217,13 +217,13 @@ pub mod camper {
 /// The deaths are joined with the stand-in game's kills by the bench (the killer).
 /// [halt probe] Counts only: how long the view takes to come onto a look.
 #[cfg(test)]
-pub mod probe {
+pub(super) mod probe {
     use crate::v026g::bots::kin::TICK_S;
     use crate::v026g::bots::motor::Feel;
 
     /// Seconds for the view to close a yaw gap of `gap` radians to `tolerance`: the motor's own ease (`Motor::turn_fed`: a rate
     /// asked of `gap / turn_time_s`, within the speed cap of the bot's skill and `max_turn_accel`), tick by tick, from rest.
-    pub fn turn_in_s(gap: f32, feel: &Feel, skill: f32, tolerance: f32) -> f32 {
+    pub(crate) fn turn_in_s(gap: f32, feel: &Feel, skill: f32, tolerance: f32) -> f32 {
         let turn_time = feel.turn_time_s.max(0.02);
         let cap = feel.max_turn_speed + skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0);
         let (mut left, mut rate, mut ticks) = (gap.abs(), 0.0f32, 0u32);
@@ -265,36 +265,36 @@ pub mod probe {
 }
 
 #[cfg(test)]
-pub mod placing {
+pub(crate) mod placing {
     use std::sync::Mutex;
 
     use super::OverHeard;
 
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
-    pub struct Ctx {
-        pub place: usize,
-        pub team: u8,
-        pub planned: u32,
-        pub last: u32,
-        pub truth_plan_m: Option<f32>,
-        pub truth_last_m: Option<f32>,
-        pub track: Option<(f32, u32, usize)>,
-        pub heard: Option<OverHeard>,
+    pub(crate) struct Ctx {
+        pub(crate) place: usize,
+        pub(crate) team: u8,
+        pub(crate) planned: u32,
+        pub(crate) last: u32,
+        pub(crate) truth_plan_m: Option<f32>,
+        pub(crate) truth_last_m: Option<f32>,
+        pub(crate) track: Option<(f32, u32, usize)>,
+        pub(crate) heard: Option<OverHeard>,
         /// [halt probe] (a) A candidate passes `choose` from the feet the bot will have at the press (feet + velocity times
         /// the view's predicted turn-in, [`super::probe::turn_in_s`]), and that turn-in, ms.
-        pub predicted: Option<(bool, u32)>,
+        pub(crate) predicted: Option<(bool, u32)>,
         /// [halt probe] (b) At the look's first tick, a press from the body halted there with the view on the look: `None` the
         /// press is ready (every landing rule passes), else the rule that keeps it back.
-        pub halt: Option<Option<super::Why>>,
+        pub(crate) halt: Option<Option<super::Why>>,
         /// [halt probe] When the view first came onto the look (yaw within the tolerance, pitch within the slack): the time a
         /// halt would hold the legs.
-        pub turned: Option<u32>,
+        pub(crate) turned: Option<u32>,
         /// [halt look] How long the legs were held for this look and its press, ms.
-        pub halted_ms: u32,
+        pub(crate) halted_ms: u32,
     }
 
     impl Ctx {
-        pub fn line(&self) -> String {
+        pub(crate) fn line(&self) -> String {
             let m = |v: Option<f32>| v.map_or("-".to_string(), |m| format!("{m:.1}"));
             let track = self.track.map_or("-".to_string(), |(m, age, who)| format!("{m:.1}/{:.1}/{who}", age as f32 / 1000.0));
             let heard = match self.heard {
@@ -329,7 +329,7 @@ pub mod placing {
     static HALTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
     /// A look ended (`placed`, `called away`, `gave up`): its line at once.
-    pub fn ended(c: &Ctx, how: &str) {
+    pub(crate) fn ended(c: &Ctx, how: &str) {
         eprintln!("  trap look end: {how} {}", c.line());
         if c.halted_ms > 0 {
             use std::sync::atomic::Ordering::Relaxed;
@@ -344,7 +344,7 @@ pub mod placing {
     }
 
     /// [halt look] The bench's line of the halted looks since the last call, set back to 0.
-    pub fn halts_line() -> String {
+    pub(crate) fn halts_line() -> String {
         use std::sync::atomic::Ordering::Relaxed;
         let [placed, called, gave_up, ms] = [0, 1, 2, 3].map(|k| HALTS[k].swap(0, Relaxed));
         let looks = placed + called + gave_up;
@@ -356,18 +356,18 @@ pub mod placing {
     }
 
     /// A life ended in the middle of a look or a press.
-    pub fn died(c: Ctx) {
+    pub(crate) fn died(c: Ctx) {
         if let Ok(mut d) = DEATHS.lock() {
             d.push(c);
         }
     }
 
-    pub fn deaths() -> Vec<Ctx> {
+    pub(crate) fn deaths() -> Vec<Ctx> {
         DEATHS.lock().map(|d| d.clone()).unwrap_or_default()
     }
 
     /// The nearest alive enemy body to `feet` in `view`, metres.
-    pub fn truth(view: &super::super::super::view::MatchView, team: u8, feet: mapdata::Vec3) -> Option<f32> {
+    pub(crate) fn truth(view: &super::super::super::view::MatchView, team: u8, feet: mapdata::Vec3) -> Option<f32> {
         view.places.iter().filter(|p| p.alive && p.team != team).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
     }
 }
@@ -376,20 +376,20 @@ pub mod placing {
 /// seen target (by its distance), a threat look (`reflex::gate::THREAT`: a hit's shooter, a near shot), or another of its looks,
 /// fire, legs or a use (a watch, a sound, a glance, a pre-aim); a `TrapSpot` bot's looks apart. Decisions are not touched.
 #[cfg(test)]
-pub mod called {
+pub(crate) mod called {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{Bot, PlaceView};
 
     #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Why {
+    pub(crate) enum Why {
         Target(f32),
         Threat,
         Other(super::super::super::reflex::last_look::Kind),
     }
 
     impl Why {
-        pub fn of(bot: &Bot, me: &PlaceView) -> Self {
+        pub(crate) fn of(bot: &Bot, me: &PlaceView) -> Self {
             if let Some(who) = bot.reflex.target() {
                 let at = bot.memory.tracks().iter().find(|t| t.who == who).map(|t| t.at);
                 return Self::Target(at.map_or(f32::INFINITY, |at| at.distance_xz(me.feet)));
@@ -406,7 +406,7 @@ pub mod called {
     /// legs or fire, none (a use)]
     static N: [[AtomicU64; 11]; 2] = [const { [const { AtomicU64::new(0) }; 11] }; 2];
 
-    pub fn count(why: Option<Why>, job: bool) {
+    pub(crate) fn count(why: Option<Why>, job: bool) {
         use super::super::super::reflex::last_look::Kind;
         let k = match why {
             Some(Why::Target(m)) if m < 15.0 => 0,
@@ -432,11 +432,11 @@ pub mod called {
     /// [traps.look_over_heard] Looks that took the view over a reflex look: [a glance, a heard aim].
     static OVER: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn over_heard(aim: bool) {
+    pub(crate) fn over_heard(aim: bool) {
         OVER[usize::from(aim)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let over = format!(
             "; looks that took the view over a glance {}, over a heard aim {}",
             OVER[0].load(Ordering::Relaxed),
@@ -469,26 +469,26 @@ pub mod called {
 
 /// [#2081 FIX 2] The bench's feet off the route within 3 m of a standing own trap, by mover, at the thinks.
 #[cfg(test)]
-pub mod tight {
+pub(crate) mod tight {
     use std::sync::Mutex;
 
-    pub const WALK: usize = 0;
-    pub const SPRINT: usize = 1;
-    pub const WEAVE: usize = 2;
-    pub const SIDE: usize = 3;
-    pub const APART: usize = 4;
-    pub const NAMES: [&str; 5] = ["walk", "sprint", "weave", "side step", "step apart"];
+    pub(super) const WALK: usize = 0;
+    pub(super) const SPRINT: usize = 1;
+    pub(super) const WEAVE: usize = 2;
+    pub(super) const SIDE: usize = 3;
+    pub(super) const APART: usize = 4;
+    const NAMES: [&str; 5] = ["walk", "sprint", "weave", "side step", "step apart"];
     /// Faster than the forward walk's 3.71 m/s (`kin.rs`) and short of the sprint's 5.2562: a sprint.
-    pub const SPRINT_MPS: f32 = 4.45;
+    pub(super) const SPRINT_MPS: f32 = 4.45;
     static OFF: Mutex<[Vec<f32>; 5]> = Mutex::new([const { Vec::new() }; 5]);
 
-    pub fn add(mover: usize, off: f32) {
+    pub(super) fn add(mover: usize, off: f32) {
         if let Ok(mut o) = OFF.lock() {
             o[mover].push(off);
         }
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let Ok(o) = OFF.lock() else { return String::new() };
         NAMES
             .iter()
@@ -506,10 +506,10 @@ pub mod tight {
 
 /// [#2081] The bench's counts of the refusals and re-routes for own traps, by kind.
 #[cfg(test)]
-pub mod own_trap_counts {
+pub(crate) mod own_trap_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const NAMES: [&str; 15] = [
+    const NAMES: [&str; 15] = [
         "route refused",
         "route dropped",
         "side step refused",
@@ -526,20 +526,20 @@ pub mod own_trap_counts {
         "goals in a disc (cut or refused)",
         "held refusals taken at contact",
     ];
-    pub const GUARDED_ON_FALLBACK: usize = 9;
-    pub const HELD_ON_FALLBACK: usize = 10;
-    pub const FALLBACK_WAITED: usize = 11;
-    pub const TIGHT_TICKS: usize = 12;
+    pub(crate) const GUARDED_ON_FALLBACK: usize = 9;
+    pub(crate) const HELD_ON_FALLBACK: usize = 10;
+    pub(crate) const FALLBACK_WAITED: usize = 11;
+    pub(crate) const TIGHT_TICKS: usize = 12;
     /// [`NAMES`]' indices counted by [`bump`] rather than by a note.
-    pub const NOTICED_ROUTE_DROPPED: usize = 6;
-    pub const HELD_WITHOUT_ROUTE: usize = 7;
+    pub(crate) const NOTICED_ROUTE_DROPPED: usize = 6;
+    pub(crate) const HELD_WITHOUT_ROUTE: usize = 7;
     static COUNTS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
 
-    pub fn bump(k: usize) {
+    pub(crate) fn bump(k: usize) {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn count(what: &str) {
+    pub(crate) fn count(what: &str) {
         let k = if what.starts_with("a goal") {
             13
         } else if what.starts_with("a way refused") {
@@ -562,7 +562,7 @@ pub mod own_trap_counts {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         NAMES.iter().zip(&COUNTS).map(|(n, c)| format!("{n} {}", c.load(Ordering::Relaxed))).collect::<Vec<_>>().join(", ")
     }
 }
@@ -570,36 +570,36 @@ pub mod own_trap_counts {
 /// The bench's counts of the pass rule, by team (A169): thinks that looked along the route, waits, traps placed on the
 /// pass and at the feet, and the lane presence of the cells they were placed at (hundredths, summed).
 #[cfg(test)]
-pub mod onpass {
+pub(crate) mod onpass {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const WEIGHED: usize = 0;
-    pub const WAIT: usize = 1;
-    pub const ON_PASS: usize = 2;
-    pub const AT_FEET: usize = 3;
-    pub const PRESENCE_ON_PASS: usize = 4;
-    pub const PRESENCE_AT_FEET: usize = 5;
+    pub(crate) const WEIGHED: usize = 0;
+    pub(crate) const WAIT: usize = 1;
+    const ON_PASS: usize = 2;
+    const AT_FEET: usize = 3;
+    const PRESENCE_ON_PASS: usize = 4;
+    const PRESENCE_AT_FEET: usize = 5;
     /// A bot that was waiting at the next think: refused by the gate (a play, an enemy, a hit, ...), missed the chance,
     /// a jump ahead, no look, no spot there, or waited again.
-    pub const LOST_GATE: usize = 6;
-    pub const LOST_CHANCE: usize = 7;
-    pub const LOST_JUMP: usize = 8;
-    pub const LOST_NO_SPOT: usize = 9;
-    pub const WAITED_AGAIN: usize = 10;
-    pub const LOST_STALE: usize = 11;
+    pub(crate) const LOST_GATE: usize = 6;
+    pub(crate) const LOST_CHANCE: usize = 7;
+    pub(crate) const LOST_JUMP: usize = 8;
+    pub(crate) const LOST_NO_SPOT: usize = 9;
+    pub(crate) const WAITED_AGAIN: usize = 10;
+    pub(crate) const LOST_STALE: usize = 11;
     static COUNTS: [[AtomicU64; 12]; 2] = [const { [const { AtomicU64::new(0) }; 12] }; 2];
 
-    pub fn count(team: u8, kind: usize) {
+    pub(crate) fn count(team: u8, kind: usize) {
         COUNTS[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn placed(team: u8, on_pass: bool, presence: f32) {
+    pub(crate) fn placed(team: u8, on_pass: bool, presence: f32) {
         let (n, sum) = if on_pass { (ON_PASS, PRESENCE_ON_PASS) } else { (AT_FEET, PRESENCE_AT_FEET) };
         count(team, n);
         COUNTS[usize::from(team & 1)][sum].fetch_add((presence * 100.0) as u64, Ordering::Relaxed);
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         (0..2)
             .map(|team| {
                 let c = |k: usize| COUNTS[team][k].load(Ordering::Relaxed);
@@ -629,33 +629,33 @@ pub mod onpass {
 /// a camp), thinks with such a spot on the carrier's route, those that waited for the body to reach it, traps placed on one; and,
 /// of the candidates within reach of a wished spot, what refused them.
 #[cfg(test)]
-pub mod defeated {
+pub(crate) mod defeated {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const THINKS: usize = 0;
-    pub const WAITED: usize = 1;
-    pub const PLACED: usize = 2;
+    pub(crate) const THINKS: usize = 0;
+    pub(crate) const WAITED: usize = 1;
+    pub(crate) const PLACED: usize = 2;
     static TEAM: [[AtomicU64; 3]; 2] = [const { [const { AtomicU64::new(0) }; 3] }; 2];
 
-    pub const CANDIDATES: usize = 0;
-    pub const R_FLOOR: usize = 1;
-    pub const R_LOOK: usize = 2;
-    pub const R_SPAWN: usize = 3;
-    pub const R_OWN: usize = 4;
-    pub const R_ROUTE: usize = 5;
-    pub const R_BODY: usize = 6;
-    pub const R_FRIEND: usize = 7;
+    pub(crate) const CANDIDATES: usize = 0;
+    pub(crate) const R_FLOOR: usize = 1;
+    pub(crate) const R_LOOK: usize = 2;
+    pub(crate) const R_SPAWN: usize = 3;
+    pub(crate) const R_OWN: usize = 4;
+    pub(crate) const R_ROUTE: usize = 5;
+    pub(crate) const R_BODY: usize = 6;
+    pub(crate) const R_FRIEND: usize = 7;
     static CANDIDATE: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
-    pub fn count_team(team: u8, kind: usize) {
+    pub(crate) fn count_team(team: u8, kind: usize) {
         TEAM[usize::from(team & 1)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn count(kind: usize) {
+    pub(crate) fn count(kind: usize) {
         CANDIDATE[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let team = (0..2)
             .map(|team| {
                 let c = |k: usize| TEAM[team][k].load(Ordering::Relaxed);
@@ -688,7 +688,7 @@ pub mod defeated {
 /// field has this trap; whether the route's goal lies in the trap's disc), seen and, when the trap then went off under it,
 /// caught. Decisions are not touched.
 #[cfg(test)]
-pub mod passes {
+pub(crate) mod passes {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use mapdata::Vec3;
@@ -696,7 +696,7 @@ pub mod passes {
     use super::{Bot, Due, FIELD_M, TeamState, route_hits};
 
     /// route (none, clear, over a disc) x field has the trap x goal in the disc.
-    pub const CLASSES: usize = 12;
+    const CLASSES: usize = 12;
     /// Of the placer (1) or of a mate (0).
     static SEEN: [[AtomicU64; CLASSES]; 2] = [const { [const { AtomicU64::new(0) }; CLASSES] }; 2];
     static CAUGHT: [[AtomicU64; CLASSES]; 2] = [const { [const { AtomicU64::new(0) }; CLASSES] }; 2];
@@ -722,13 +722,13 @@ pub mod passes {
         bin(super::off_route_m(&points, at), [0.8, 1.0, 1.3, 2.0])
     }
 
-    pub fn class(route: usize, field_has: bool, goal_in: bool) -> usize {
+    fn class(route: usize, field_has: bool, goal_in: bool) -> usize {
         route * 4 + usize::from(field_has) * 2 + usize::from(goal_in)
     }
 
     /// [#2081 v6 measure] Before the keep-off check: whether it has a route, and the route ahead's nearest approach to the nearest
     /// standing own trap within 2 m of the feet.
-    pub(in crate::v026g::bots) fn route_near(bot: &Bot, due: &Due, state: &TeamState) -> (bool, Option<f32>) {
+    pub(crate) fn route_near(bot: &Bot, due: &Due, state: &TeamState) -> (bool, Option<f32>) {
         let feet = due.me.feet;
         let trap = state.knowledge.trapping.traps.standing().map(|k| k.at).filter(|at| at.distance_xz(feet) < 2.0).min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
         let near = trap.and_then(|at| {
@@ -741,7 +741,7 @@ pub mod passes {
         (bot.routing.route.is_some(), near)
     }
 
-    pub(in crate::v026g::bots) fn observe(bot: &mut Bot, due: &Due, state: &TeamState, pre: (bool, Option<f32>)) {
+    pub(crate) fn observe(bot: &mut Bot, due: &Due, state: &TeamState, pre: (bool, Option<f32>)) {
         let feet = due.me.feet;
         // [#2081 FIX 2] Within 3 m of a standing own trap, with a route: the feet off it, by mover.
         if let Some((route, _)) = bot.routing.route.as_ref()
@@ -830,7 +830,7 @@ pub mod passes {
     }
 
     /// A trap of the team at `at` went off under `victim`'s feet: its class when it had been seen.
-    pub fn caught(bot: &Bot, at: Vec3, placer: bool, feet: Vec3) {
+    pub(crate) fn caught(bot: &Bot, at: Vec3, placer: bool, feet: Vec3) {
         match bot.features.traps.near {
             Some((trap, class, clear)) if trap.distance_xz(at) < 1.0 => {
                 CAUGHT[usize::from(placer)][class].fetch_add(1, Ordering::Relaxed);
@@ -849,7 +849,7 @@ pub mod passes {
         }
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let row6 = |counts: &[AtomicU64; 6]| {
             counts.iter().map(|c| c.load(Ordering::Relaxed).to_string()).collect::<Vec<_>>().join(",")
         };
@@ -877,30 +877,30 @@ pub mod passes {
 /// The bench's counts of what the habit's thinks came to (the places it was refused at, the chance missed, a jump
 /// ahead, no spot, a spot planned), for the `trap habit` line.
 #[cfg(test)]
-pub mod gates {
+pub(crate) mod gates {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::Refusal;
 
-    pub const THINKS: usize = 0;
-    pub const CHANCE: usize = 1;
-    pub const JUMP: usize = 2;
-    pub const NO_SPOT: usize = 3;
-    pub const PLANNED: usize = 4;
+    pub(crate) const THINKS: usize = 0;
+    pub(crate) const CHANCE: usize = 1;
+    pub(crate) const JUMP: usize = 2;
+    pub(crate) const NO_SPOT: usize = 3;
+    pub(crate) const PLANNED: usize = 4;
     const FIRST_REFUSAL: usize = 5;
     /// The names of the counts, in order.
-    pub const R_FLOOR: usize = 13;
-    pub const R_SPAWN: usize = 14;
-    pub const R_OWN: usize = 15;
-    pub const R_ROUTE: usize = 16;
-    pub const R_BODY: usize = 17;
-    pub const R_FRIEND: usize = 18;
-    pub const R_SCORE: usize = 19;
+    pub(crate) const R_FLOOR: usize = 13;
+    pub(crate) const R_SPAWN: usize = 14;
+    pub(crate) const R_OWN: usize = 15;
+    pub(crate) const R_ROUTE: usize = 16;
+    pub(crate) const R_BODY: usize = 17;
+    pub(crate) const R_FRIEND: usize = 18;
+    pub(crate) const R_SCORE: usize = 19;
     /// No look of the body's pose reaches the floor far enough from the feet (`press_landing_m`).
-    pub const NO_LOOK: usize = 20;
+    pub(crate) const NO_LOOK: usize = 20;
     /// A tick the look was on but a trap let go of would have landed too near the feet or on the route.
-    pub const PRESS_WAIT: usize = 21;
-    pub const NAMES: [&str; 22] = [
+    const PRESS_WAIT: usize = 21;
+    const NAMES: [&str; 22] = [
         "thinks", "chance", "jump", "no_spot", "planned", "play", "carrying", "health", "enemy", "hit", "reloading",
         "team_cap", "other", "cand_floor", "cand_spawn", "cand_own", "cand_route", "cand_body", "cand_friend",
         "cand_score", "no_look", "press_wait",
@@ -908,7 +908,7 @@ pub mod gates {
 
     static COUNTS: [AtomicU64; 22] = [const { AtomicU64::new(0) }; 22];
 
-    pub fn of(refusal: Refusal) -> usize {
+    pub(crate) fn of(refusal: Refusal) -> usize {
         FIRST_REFUSAL
             + match refusal {
                 Refusal::Play(_) => 0,
@@ -922,11 +922,11 @@ pub mod gates {
             }
     }
 
-    pub fn count(k: usize) {
+    pub(crate) fn count(k: usize) {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         NAMES
             .iter()
             .zip(&COUNTS)
@@ -939,19 +939,19 @@ pub mod gates {
 /// [keep_off] Bench counts (`tests::tallies::route`): the route searches made with `traps.keep_off` on, and the routes refused for
 /// an own trap ([`own_trap_route`], #2081: the narrow fallback search is gone).
 #[cfg(test)]
-pub mod keep_off_counts {
+pub(crate) mod keep_off_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const SEARCHES: usize = 0;
-    pub const REFUSED: usize = 1;
+    pub(crate) const SEARCHES: usize = 0;
+    pub(crate) const REFUSED: usize = 1;
 
     static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn count(kind: usize) {
+    pub(crate) fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

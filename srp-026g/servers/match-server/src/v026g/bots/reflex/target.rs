@@ -60,12 +60,12 @@ pub(super) struct Threat {
 }
 
 impl Reflex {
-    pub fn target(&self) -> Option<Place> {
+    pub(crate) fn target(&self) -> Option<Place> {
         self.engage.target
     }
 
     /// Match time (ms) when this bot last had a visible enemy in its reflex, or `0` if none yet.
-    pub fn last_seen(&self) -> u32 {
+    pub(crate) fn last_seen(&self) -> u32 {
         self.engage.last_seen
     }
 
@@ -88,31 +88,31 @@ impl Reflex {
         }
     }
 
-    pub fn worth_stats(&self) -> WorthStats {
+    pub(crate) fn worth_stats(&self) -> WorthStats {
         self.worth.worth_stats
     }
 
     /// The notes of the decisions the worth made since the last call (a target taken for what he is
     /// worth, a flank glance): one per decision.
-    pub fn take_worth_notes(&mut self) -> Vec<String> {
+    pub(crate) fn take_worth_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.worth.worth_notes)
     }
 
     /// The world's word on the last bullet that hit this bot (none: no hit in its life so far).
-    pub fn bullet_hit(&mut self, last_hit_ms: Option<u32>) {
+    pub(crate) fn bullet_hit(&mut self, last_hit_ms: Option<u32>) {
         self.hits.bullet_hit_at = last_hit_ms;
     }
 
     /// Hit with no shooter sensed at the last think: where it stood and
     /// the direction its HUD's hit marker showed, once (its team's
     /// "shot from there" callout).
-    pub fn take_hit_note(&mut self) -> Option<(Vec3, f32)> {
+    pub(crate) fn take_hit_note(&mut self) -> Option<(Vec3, f32)> {
         self.hits.hit_note.take()
     }
 
     /// [A227] The hit marker's direction its look is on at `now` (a threat the marker made, under way).
     #[cfg(test)]
-    pub fn marker(&self, now: u32) -> Option<f32> {
+    pub(crate) fn marker(&self, now: u32) -> Option<f32> {
         self.looks.threat.filter(|t| now < t.until).and_then(|t| t.bearing)
     }
 
@@ -140,7 +140,7 @@ impl Reflex {
     }
 
     /// [pincer] Whether it was hit at or after `since` (ms).
-    pub fn hit_since(&self, since: u32) -> bool {
+    pub(crate) fn hit_since(&self, since: u32) -> bool {
         self.hits.hit_at.is_some_and(|at| at >= since) || self.hits.bullet_hit_at.is_some_and(|at| at >= since)
     }
 
@@ -606,7 +606,7 @@ impl Reflex {
     /// [smoke] A glance at `at` (a cloud's edge, on its floor) until `until`, if nothing else holds the look: no
     /// target nor one lost within [`LOST_MS`] (the pre-aim at where he went), no glance, trade watch, threat or sound
     /// under way. Whether it was taken.
-    pub fn watch_smoke(&mut self, at: Vec3, now: u32, until: u32) -> bool {
+    pub(crate) fn watch_smoke(&mut self, at: Vec3, now: u32, until: u32) -> bool {
         let busy = self.engage.target.is_some()
             || self.engage.lost.is_some_and(|(_, lost)| now <= lost + LOST_MS)
             || self.looks.glance.is_some_and(|(_, end)| now < end)
@@ -678,7 +678,7 @@ impl Reflex {
     }
 
     /// Where this bot's own senses had the enemy `who` staying (for at least `camp_ms`), if they had.
-    pub fn camp_of(&self, who: Place, camp_ms: u32) -> Option<Vec3> {
+    fn camp_of(&self, who: Place, camp_ms: u32) -> Option<Vec3> {
         self.looks.camps
             .iter()
             .find(|camp| camp.who == who && camp.last >= camp.since + camp_ms)

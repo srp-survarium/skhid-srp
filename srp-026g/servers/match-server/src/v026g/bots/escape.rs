@@ -51,40 +51,40 @@ const FEET_UNDER_FLOOR_M: f32 = 0.1;
 /// `motor::JUMP_TRIES` times in each). GUESS: the client's standing jump
 /// tops at 0.998 m (PROVEN); a second try from a fresh run-up covers a bad
 /// line-up.
-pub const STANDING_TRIES: u8 = 2;
+const STANDING_TRIES: u8 = 2;
 /// A sprint-only exit gets one standing try (no bot sprints yet) …
-pub const SPRINT_TRIES: u8 = 1;
+const SPRINT_TRIES: u8 = 1;
 /// … at this many of them, the lowest first. GUESS: the owner got 0.96 m
 /// up a rounded edge and then a step up; two looks at the lowest rims cover
 /// that without walking the pocket's whole rim.
-pub const SPRINT_EXITS: usize = 2;
+const SPRINT_EXITS: usize = 2;
 /// [A347] An exit a body cannot take ([`ExitReach::Walled`]) gets this many tries, after all the others. GUESS: one, as a
 /// sprint exit's standing try: the body got out by one now and then (a slide), and each failed try is a match minute's walk.
-pub const WALLED_TRIES: u8 = 1;
+const WALLED_TRIES: u8 = 1;
 /// Exits tried at most before giving up. GUESS.
-pub const EXITS_MOST: usize = 8;
+const EXITS_MOST: usize = 8;
 /// A try is given up after this, ms: the walk inside the pocket and the
 /// motor's presses. GUESS: a pit's walk is under 10 m (2.5 s) and the
 /// presses about 3 s.
-pub const TRY_MS: u32 = 12_000;
+pub(super) const TRY_MS: u32 = 12_000;
 /// Giving up on the pocket after this from the first try, ms. GUESS.
-pub const GIVE_UP_MS: u32 = 40_000;
+const GIVE_UP_MS: u32 = 40_000;
 
 /// A bot in a pocket with its goal out of it (`Ctx::trapped`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Trapped {
+pub(super) struct Trapped {
     /// When it found itself trapped.
-    pub since: u32,
+    pub(super) since: u32,
     /// Every exit it may take was tried: it stays, aiming.
-    pub gave_up: bool,
+    pub(super) gave_up: bool,
     /// [shut pocket] The pocket when it is proven shut: no link leads out of it (a pocket), no jump either, walled ones too
     /// ([`WalkGrid::pocket_exits`] empty, [`WalkGrid::in_shut_pocket`]), and the team learned none ([`Board::worked`]).
-    pub shut: Option<PocketId>,
+    pub(super) shut: Option<PocketId>,
 }
 
 /// A bot's escape from its pocket (in `Stuck`).
 #[derive(Clone, Debug)]
-pub struct Escape {
+pub(super) struct Escape {
     pocket: PocketId,
     since: u32,
     /// The exits to try, in order, and the tries left at each.
@@ -107,11 +107,11 @@ pub struct Escape {
 
 impl Escape {
     /// [S6] How many exits it tries (the log's line for a carrier's escape).
-    pub fn exits_count(&self) -> usize {
+    pub(super) fn exits_count(&self) -> usize {
         self.exits.len()
     }
 
-    pub fn trapped(&self) -> Trapped {
+    pub(super) fn trapped(&self) -> Trapped {
         Trapped {
             since: self.since,
             gave_up: self.gave_up,
@@ -120,20 +120,20 @@ impl Escape {
     }
 
     /// Whether a try is under way (its route is the escape's).
-    pub fn trying(&self) -> bool {
+    pub(super) fn trying(&self) -> bool {
         self.trying.is_some()
     }
 
     /// Whether the escape is on the final try (`left == 1`) of its current pocket exit:
     /// allows a pocket-only last-resort blind jump if `press_forecast` found no press.
-    pub fn last_resort(&self) -> bool {
+    pub(super) fn last_resort(&self) -> bool {
         self.trying.is_some() && self.exits.get(self.at).is_some_and(|&(_, left)| left == 1)
     }
 }
 
 /// What the escape did this tick, for the trace.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Event {
+pub(super) enum Event {
     /// A try began: the exit, and its try (1, 2).
     Try(PocketExit, u8),
     /// The try in hand ended: it got out, or not.
@@ -146,7 +146,7 @@ pub enum Event {
 /// The team's escapes that worked and its trapped bots, shared through the
 /// tactics (for the match).
 #[derive(Debug, Default)]
-pub struct Board {
+pub(super) struct Board {
     inner: Mutex<Shared>,
 }
 
@@ -167,7 +167,7 @@ impl Board {
     }
 
     /// The exits of `pocket` that got a bot of `team` out, latest first.
-    pub fn worked(&self, team: u8, pocket: PocketId) -> Vec<PocketExit> {
+    fn worked(&self, team: u8, pocket: PocketId) -> Vec<PocketExit> {
         self.shared()
             .worked
             .iter()
@@ -205,7 +205,7 @@ impl Board {
     }
 
     /// `place`'s bot trapped in a pocket, if it is.
-    pub fn trapped(&self, place: Place) -> Option<Trapped> {
+    pub(super) fn trapped(&self, place: Place) -> Option<Trapped> {
         self.shared().trapped.get(&place).copied()
     }
 
@@ -226,7 +226,7 @@ impl Board {
 /// were learned in 12 batt bench runs). A steep exit is not a carrier's
 /// either: a jump onto steep ground is not proven to hold, with a battery
 /// or without.
-pub fn way_out(grid: &WalkGrid, board: &Board, team: u8, pocket: PocketId, carrying: bool) -> bool {
+pub(super) fn way_out(grid: &WalkGrid, board: &Board, team: u8, pocket: PocketId, carrying: bool) -> bool {
     let (standing, steep) = jump_exits(grid, board, pocket);
     board
         .worked(team, pocket)
@@ -239,7 +239,7 @@ pub fn way_out(grid: &WalkGrid, board: &Board, team: u8, pocket: PocketId, carry
 /// Whether `pocket` has an exit a bot's own jump takes: a standing-jump
 /// one, or a steep one ([`ExitJump::Steep`]: a jump onto steep ground a
 /// step up).
-pub fn standing_exit(grid: &WalkGrid, board: &Board, pocket: PocketId) -> bool {
+pub(super) fn standing_exit(grid: &WalkGrid, board: &Board, pocket: PocketId) -> bool {
     let (standing, steep) = jump_exits(grid, board, pocket);
     standing || steep
 }
@@ -386,25 +386,25 @@ fn order(all: &[PocketExit], worked: Vec<PocketExit>) -> Vec<(PocketExit, u8)> {
 
 /// The bot an escape is made for, as it is this tick ([`tick`]).
 #[derive(Clone, Copy)]
-pub struct Body {
-    pub place: Place,
-    pub team: u8,
-    pub feet: Vec3,
+pub(super) struct Body {
+    pub(super) place: Place,
+    pub(super) team: u8,
+    pub(super) feet: Vec3,
     /// Its legs let it jump now: with none, the try's and the giving up's clocks stand still.
-    pub may_jump: bool,
+    pub(super) may_jump: bool,
     /// On the ground, not in the air.
-    pub grounded: bool,
+    pub(super) grounded: bool,
     /// [S6] What it takes of the grid's links (a carrier: no sprint link without its walking press), for the walks to the exits'
     /// take-offs.
-    pub reach: mapdata::Reach,
+    pub(super) reach: mapdata::Reach,
 }
 
 /// What the escape wants this tick.
-pub struct Out {
+pub(super) struct Out {
     /// The goal to walk to in place of the play's (an exit's landing): the
     /// route for it is set.
-    pub goal: Option<Vec3>,
-    pub events: Vec<Event>,
+    pub(super) goal: Option<Vec3>,
+    pub(super) events: Vec<Event>,
 }
 
 /// The escape of the bot `body`, its goal
@@ -412,7 +412,7 @@ pub struct Out {
 /// it was planned for. In a pocket its goal is out of, a try's route is
 /// set in `route` and its landing given as the goal; out of one, the state
 /// is dropped (a try that got it out is learned by the team).
-pub fn tick(
+pub(super) fn tick(
     escape: &mut Option<Escape>,
     route: &mut Option<(Route, Vec3)>,
     grid: &WalkGrid,
@@ -628,7 +628,7 @@ impl Out {
 }
 
 /// The trace line of an escape's event.
-pub fn trace(time: u32, place: Place, grid: &WalkGrid, event: &Event) -> serde_json::Value {
+pub(super) fn trace(time: u32, place: Place, grid: &WalkGrid, event: &Event) -> serde_json::Value {
     let exit_line = |exit: &PocketExit| {
         let (from, to) = (grid.position(exit.from), grid.position(exit.to));
         serde_json::json!({
@@ -654,15 +654,15 @@ pub fn trace(time: u32, place: Place, grid: &WalkGrid, event: &Event) -> serde_j
 /// failed, gave up, slots handed on by bots given up (`mod.rs`), and tries
 /// failed and give-ups of bots that were hurt (no jump) in them.
 #[cfg(test)]
-pub mod counts {
+pub(super) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
     /// The escape off, for the pocket sweep's before (`tests.rs`).
-    pub static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    pub(crate) static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-    pub fn count(event: &super::Event) {
+    pub(crate) fn count(event: &super::Event) {
         let k = match event {
             super::Event::Try(..) => 0,
             super::Event::Worked(_) => 1,
@@ -673,16 +673,16 @@ pub mod counts {
     }
 
     /// A bot given up in a pocket left a slotted play.
-    pub fn handed() {
+    pub(crate) fn handed() {
         COUNTS[4].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A try failed (5) or a give-up (6) of a bot hurt in it.
-    pub fn hurt(k: usize) {
+    pub(super) fn hurt(k: usize) {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 7] {
+    pub(crate) fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

@@ -214,7 +214,7 @@ impl TacticsBase {
     }
 
     /// The edge field: each marked floor's way out to the first unmarked floor (the field before [zone exit clear]).
-    pub(in crate::v026g::bots) fn exit_field_edge(&self) -> std::collections::HashMap<NodeId, NodeId> {
+    pub(super) fn exit_field_edge(&self) -> std::collections::HashMap<NodeId, NodeId> {
         let grid = &self.world.grid;
         let marked = |n: NodeId| self.hazards.set_of(n).baked() != 0;
         let mut field = std::collections::HashMap::new();
@@ -250,7 +250,7 @@ impl TacticsBase {
     }
 
     /// [exit fields at load] The exit fields' rules and the ms they took to make (for the log).
-    pub fn exit_fields_line(&self) -> String {
+    pub(super) fn exit_fields_line(&self) -> String {
         let floors: usize = self.exit_fields.fields.iter().map(|(_, f)| f.len()).sum();
         format!(
             "exit fields: {} rules, {} floor answers, made in {:.0} ms; walk-up parts: {} over {} floors, made in {:.0} ms",
@@ -264,13 +264,13 @@ impl TacticsBase {
     }
 
     /// The marking it was built for ([`Marking`]).
-    pub fn marking(&self) -> Marking {
+    pub(crate) fn marking(&self) -> Marking {
         self.hazards.marking
     }
 
     /// [NV3] The map's list of links dead in earlier matches, as the server's store keeps it for the map (`maps::Cache::dead_links`,
     /// by [`Self::key`]): this base's matches take it and write to it in place of a list of the base's own.
-    pub fn keep_dead_links(&mut self, list: super::super::dead_links::MapList) {
+    pub(crate) fn keep_dead_links(&mut self, list: super::super::dead_links::MapList) {
         self.dead_links = list;
     }
 
@@ -279,7 +279,7 @@ impl TacticsBase {
     /// map's zones, anomalies and spawns) on the grid of `grid_key`
     /// (`mapdata::grid_key`, of the triangles as this machine placed them:
     /// a base is never read onto another grid).
-    pub fn key(map_file: u64, grid_key: u64, marking: impl Into<Marking>) -> u64 {
+    pub(crate) fn key(map_file: u64, grid_key: u64, marking: impl Into<Marking>) -> u64 {
         let mut digest = mapdata::digest::Digest::new();
         digest.u32(TACTICS_ALGO);
         digest.u64(map_file);
@@ -292,7 +292,7 @@ impl TacticsBase {
     }
 
     /// Writes the base to `path` as the base of `key` (`mapdata::built`).
-    pub fn write(&self, path: &std::path::Path, key: u64) -> Result<(), mapdata::Error> {
+    pub(crate) fn write(&self, path: &std::path::Path, key: u64) -> Result<(), mapdata::Error> {
         mapdata::built::write(
             path,
             mapdata::built::TACTICS_MAGIC,
@@ -324,7 +324,7 @@ impl TacticsBase {
     /// Reads the base of `key` on `world` (built for `margin`) that
     /// [`Self::write`] wrote: the zones are the world's own, the rest is
     /// read, checked index by index and then by the digest.
-    pub fn read(
+    pub(crate) fn read(
         path: &std::path::Path,
         key: u64,
         world: Arc<World>,
@@ -413,7 +413,7 @@ impl TacticsBase {
     }
 
     /// Bytes held, beyond the world (the walker walls when they are not the world's sight tree).
-    pub fn memory_bytes(&self) -> usize {
+    pub(crate) fn memory_bytes(&self) -> usize {
         let walker_walls = if Arc::ptr_eq(&self.walker_walls, &self.world.sight) { 0 } else { self.walker_walls.memory_bytes() };
         walker_walls
             + self.contract.rows.len() * std::mem::size_of::<mapdata::objective::Row>()
@@ -435,7 +435,7 @@ impl TacticsBase {
     /// zones, their marks, the spawn areas, the regions, the walkable
     /// floors and the exits.
     /// Equal digests, equal answers.
-    pub fn digest(&self) -> u64 {
+    pub(crate) fn digest(&self) -> u64 {
         let mut digest = mapdata::digest::Digest::new();
         self.hazards.marking.digest_into(&mut digest);
         digest.u32(self.hazards.pass_ms);
@@ -468,7 +468,7 @@ impl TacticsBase {
     }
 
     /// [`Tactics::exits`].
-    pub fn exits(&self, side: i32) -> &[Vec3] {
+    pub(super) fn exits(&self, side: i32) -> &[Vec3] {
         self.exits
             .iter()
             .find(|(s, _)| *s == side)

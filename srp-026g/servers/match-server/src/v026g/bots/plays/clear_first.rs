@@ -37,7 +37,7 @@ use crate::v026g::drive::key;
 
 /// The bot's state at a held battery ([`clear_first`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Clearing {
+pub(crate) enum Clearing {
     /// Its walk held off from him since `since`: waiting at `stand` for a Breach on him, or for his end.
     Waiting { battery: usize, who: Place, stand: Stand, since: u32, wait: Wait },
     /// Its wait ran out (the bound): its play walks on while he holds that battery.
@@ -54,7 +54,7 @@ impl Clearing {
 
 /// What bounds a wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wait {
+pub(crate) enum Wait {
     /// No team job on him (yet): at most `breach::DUE_MS` from the wait's start.
     Alone,
     /// A team job on him runs (a Breach whose shooter he is, on his battery's line or his kill spot, or a Flank job on
@@ -64,7 +64,7 @@ pub enum Wait {
 
 /// Where a waiting bot stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Stand {
+pub(crate) enum Stand {
     /// Where it stands: he cannot see it there, or the map offered no spot out of his sight.
     Here,
     /// Walking to this spot out of his sight.
@@ -73,7 +73,7 @@ pub enum Stand {
 
 /// Why a wait ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum End {
+enum End {
     /// Dead (the kill feed).
     Dead,
     /// Heard reloading.
@@ -89,7 +89,7 @@ pub enum End {
 }
 
 /// The held line id of a man's battery hold (`threat::HeldLine::at_battery`).
-pub fn line_id(who: Place) -> u32 {
+fn line_id(who: Place) -> u32 {
     BATTERY_LINE_ID + who as u32
 }
 
@@ -136,7 +136,7 @@ fn alone_wait_ms(behind_late: f32) -> u32 {
 /// The play `kind`'s `intent` at a held battery (see the module), with `memory` the bot's state across thinks; and the hold to
 /// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with no battery
 /// held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
-pub fn clear_first(
+pub(crate) fn clear_first(
     cx: &Ctx,
     kind: PlayKind,
     memory: &mut Option<Clearing>,
@@ -317,12 +317,12 @@ fn nearest_on(a: Vec3, b: Vec3, p: Vec3) -> f32 {
 }
 
 /// [take.clear_first] The clearings by play (test builds count; the bench's route tally prints them at the match's end).
-pub mod tally {
+pub(crate) mod tally {
     use super::{End, PlayKind};
 
     /// What a clearing did.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Event {
+    pub(super) enum Event {
         /// Its walk held off from a man at a loose battery.
         Gated,
         /// A team job on him (a Breach or a Flank) ran while it waited.
@@ -335,8 +335,8 @@ pub mod tally {
         Ended(End),
     }
 
-    pub const EVENTS: usize = 10;
-    pub const NAMES: [&str; EVENTS] = [
+    pub(crate) const EVENTS: usize = 10;
+    pub(crate) const NAMES: [&str; EVENTS] = [
         "gated",
         "job_on",
         "timed_out",
@@ -372,7 +372,7 @@ pub mod tally {
     }
 
     #[cfg_attr(not(test), allow(unused_variables))]
-    pub fn count(kind: PlayKind, event: Event) {
+    pub(super) fn count(kind: PlayKind, event: Event) {
         #[cfg(test)]
         COUNTS.with(|c| {
             let mut counts = c.get();
@@ -385,7 +385,7 @@ pub mod tally {
 
     /// The counts so far on this thread, by play (`PlayKind::ALL`'s order) and event ([`NAMES`]).
     #[cfg(test)]
-    pub fn counts() -> [[u64; EVENTS]; PlayKind::ALL.len()] {
+    pub(crate) fn counts() -> [[u64; EVENTS]; PlayKind::ALL.len()] {
         COUNTS.with(std::cell::Cell::get)
     }
 }

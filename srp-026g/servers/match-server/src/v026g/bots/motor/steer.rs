@@ -29,10 +29,10 @@ pub(super) enum Aim {
 
 /// The lane a walk is in this tick (A175, `spacing.lane`): how far to the left the steering point moves (negative: the right), whether the body itself stands where a shift is safe
 /// (or why not), and the test of a shifted point against the route's own (the same floor, off a lip and a fall; or why not).
-pub struct LaneAim<'a> {
-    pub offset_m: f32,
-    pub body: Result<(), super::super::apart::Unsafe>,
-    pub safe: &'a dyn Fn(Vec3, Vec3) -> Result<(), super::super::apart::Unsafe>,
+pub(crate) struct LaneAim<'a> {
+    pub(super) offset_m: f32,
+    pub(super) body: Result<(), super::super::apart::Unsafe>,
+    pub(super) safe: &'a dyn Fn(Vec3, Vec3) -> Result<(), super::super::apart::Unsafe>,
 }
 
 /// A lane is kept off a gate, a jump or a drop within this far past the look-ahead, m, and off the route's last stretch of this length, m: the route's own line is the one that lines
@@ -46,7 +46,7 @@ const LANE_MIN_AIM_M: f32 = 0.5;
 const DROP_AIM_PAST_M: f32 = 0.05;
 /// [step aim] An up-step on the route: its floor rises this much or more over [`STEP_WINDOW`] scans, m (a slope rises that
 /// much over 0.25 m only past 31 degrees).
-pub(in crate::v026g::bots) const STEP_RISE_M: f32 = 0.15;
+const STEP_RISE_M: f32 = 0.15;
 /// [step aim] The route's floor is read every this many metres ahead for an up-step ([`Motor::step_cap`]): half a cell.
 const STEP_SCAN_M: f32 = 0.125;
 /// [step aim] The scans an up-step's rise is read over (0.25 m).
@@ -61,12 +61,12 @@ const STEP_UP_M: f32 = 0.1;
 impl Motor {
     /// [F5] How this tick's walk steered (its heading, the point and the route there, `walking`), if a walk decided this tick:
     /// the key trace's (`key_sources::Steer`). Decides nothing.
-    pub fn steer(&self) -> Option<super::super::key_sources::Steer> {
+    pub(crate) fn steer(&self) -> Option<super::super::key_sources::Steer> {
         self.steering.steer.filter(|&(at, _)| at == self.decision.clock).map(|(_, steer)| steer)
     }
 
     /// The last walk tick's steer target and source, for the held watch line (decides nothing).
-    pub fn last_steer(&self) -> Option<(Vec3, &'static str)> {
+    pub(crate) fn last_steer(&self) -> Option<(Vec3, &'static str)> {
         self.steering.steer.map(|(_, steer)| (steer.target, steer.source))
     }
 
@@ -175,7 +175,7 @@ impl Motor {
     }
 
     /// How high the route's points are taken for the walk's tests of the ground (always the floor's height).
-    pub(in crate::v026g::bots) fn heights(&self) -> RouteHeight {
+    pub(crate) fn heights(&self) -> RouteHeight {
         RouteHeight::Floor
     }
 

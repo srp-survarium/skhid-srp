@@ -15,15 +15,15 @@ use crate::v026g::drive::key;
 /// [press forecast] What the press forecast plays the body over: its movement model, its speed level and the grid (its client walker
 /// gives the kept controller and the client's flight).
 #[derive(Clone, Copy)]
-pub struct PressWorld<'a> {
-    pub kin: &'a Kinematics,
-    pub level: f32,
-    pub grid: &'a WalkGrid,
+pub(crate) struct PressWorld<'a> {
+    pub(crate) kin: &'a Kinematics,
+    pub(crate) level: f32,
+    pub(crate) grid: &'a WalkGrid,
 }
 
 /// [press forecast] What the keys do after a forecast flight's landing step ([`press_forecast`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterLanding {
+pub(crate) enum AfterLanding {
     /// Let go: the landing is held (the motor's `Ahead::let_go`).
     Hold,
     /// Forward held for `steps` ground steps after landing, then let go (`Takeoff::SprintHeld`, `jump::HELD_STEPS`).
@@ -36,17 +36,17 @@ pub enum AfterLanding {
 /// ticks, then held with the jump key on the next; forward through the flight (the bots' air key, `jump::Keys::BOT`); after the
 /// landing step [`AfterLanding`]. The link from `take_off` to `landing` says where "up" is ([`is_up`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PressPlan {
-    pub walk: u32,
-    pub press_in: u32,
-    pub take_off: Vec3,
-    pub landing: Vec3,
-    pub after: AfterLanding,
+pub(crate) struct PressPlan {
+    pub(crate) walk: u32,
+    pub(crate) press_in: u32,
+    pub(crate) take_off: Vec3,
+    pub(crate) landing: Vec3,
+    pub(crate) after: AfterLanding,
 }
 
 /// [press forecast] What a forecast press does ([`press_forecast`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum PressOutcome {
+pub(crate) enum PressOutcome {
     /// Up on the link's landing ([`is_up`]), on the ground on every stay step: where it rests.
     Lands { rest: Vec3 },
     /// Down on the ground, not up, short of the landing along the link.
@@ -63,7 +63,7 @@ pub enum PressOutcome {
 /// [press forecast] The match's forecasts of one poll: one chain or one flight ([`press_chain`], [`press_forecast`]) a poll for all
 /// its bots, so the worst poll pays for one (design §5.4). The poll is set before each bot's drive ([`Self::begin`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PressToken {
+pub(crate) struct PressToken {
     /// The poll now (the match clock's ms).
     poll: u32,
     /// The poll the last forecast was taken in.
@@ -72,17 +72,17 @@ pub struct PressToken {
 
 impl PressToken {
     /// The poll of the match clock `poll` is under way.
-    pub fn begin(&mut self, poll: u32) {
+    pub(crate) fn begin(&mut self, poll: u32) {
         self.poll = poll;
     }
 
     /// Whether this poll's forecast is still free without consuming it.
-    pub fn available(&self) -> bool {
+    pub(crate) fn available(&self) -> bool {
         self.taken != Some(self.poll)
     }
 
     /// Takes this poll's forecast: false when one was taken in it already.
-    pub fn take(&mut self) -> bool {
+    pub(crate) fn take(&mut self) -> bool {
         if self.taken == Some(self.poll) {
             return false;
         }
@@ -93,17 +93,17 @@ impl PressToken {
 
 /// [press forecast] What a match has learned of a pressed link at a walk cap (`motor::PressFlyer::learned`, design §9.5).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct LinkLearned {
-    pub walk_in: WalkIn,
+pub(crate) struct LinkLearned {
+    pub(crate) walk_in: WalkIn,
     /// [press forecast, sprint pass] What a sprint walk-in found: with no run, later tries walk in at the cap.
-    pub sprint_in: WalkIn,
+    pub(crate) sprint_in: WalkIn,
     /// The lead (m before the take-off along the press's line) of the last press from rest that got up: rested at first.
-    pub rest_lead: Option<f32>,
+    pub(crate) rest_lead: Option<f32>,
 }
 
 /// [press forecast] What a walk-in (at the cap, or at a sprint) found at a link ([`LinkLearned`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WalkIn {
+pub(crate) enum WalkIn {
     #[default]
     Unknown,
     /// Every candidate flown and no run of landing ticks: later tries go straight to the rest ask.
@@ -112,7 +112,7 @@ pub enum WalkIn {
 
 /// [press forecast] The match's learned links ([`LinkLearned`]), keyed by the link's ends and the walk cap (cm, cm/s).
 #[derive(Clone, Debug, Default)]
-pub struct PressLearned(std::collections::HashMap<([i32; 3], [i32; 3], i32), LinkLearned>);
+pub(crate) struct PressLearned(std::collections::HashMap<([i32; 3], [i32; 3], i32), LinkLearned>);
 
 impl PressLearned {
     fn key(take_off: Vec3, landing: Vec3, cap: f32) -> ([i32; 3], [i32; 3], i32) {
@@ -120,20 +120,20 @@ impl PressLearned {
         ([cm(take_off.x), cm(take_off.y), cm(take_off.z)], [cm(landing.x), cm(landing.y), cm(landing.z)], cm(cap))
     }
 
-    pub fn get(&self, take_off: Vec3, landing: Vec3, cap: f32) -> LinkLearned {
+    pub(crate) fn get(&self, take_off: Vec3, landing: Vec3, cap: f32) -> LinkLearned {
         self.0.get(&Self::key(take_off, landing, cap)).copied().unwrap_or_default()
     }
 
-    pub fn learn(&mut self, take_off: Vec3, landing: Vec3, cap: f32, learn: &mut dyn FnMut(&mut LinkLearned)) {
+    pub(crate) fn learn(&mut self, take_off: Vec3, landing: Vec3, cap: f32, learn: &mut dyn FnMut(&mut LinkLearned)) {
         learn(self.0.entry(Self::key(take_off, landing, cap)).or_default());
     }
 }
 
 /// [press forecast] The match's press forecast state: the poll's one forecast and the links learned.
 #[derive(Clone, Debug, Default)]
-pub struct PressMatch {
-    pub token: PressToken,
-    pub learned: PressLearned,
+pub(crate) struct PressMatch {
+    pub(crate) token: PressToken,
+    pub(crate) learned: PressLearned,
 }
 
 /// [press forecast] The steps a flight that ended in the air is followed down by its controller at most ([`press_forecast`]): 1 s,
@@ -146,7 +146,7 @@ pub(crate) const PRESS_FLIGHT_STEPS: u32 = 19;
 
 /// [press forecast] The body `at` playing `keys` (constant, no turn) for `ticks` ticks, by the reckoning's own steps ([`Role::Press`]):
 /// each tick's state, `at` first. The ground chain a press's candidates are flown from.
-pub fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> Vec<Estimate> {
+pub(crate) fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> Vec<Estimate> {
     let PressWorld { kin, level, grid } = *world;
     let over = StepWorld::forecast(kin, level, grid);
     let mut out = Vec::with_capacity(ticks as usize + 1);
@@ -161,12 +161,12 @@ pub fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> 
 }
 
 /// [take-off rest] The most ticks a tap's let-go is followed to its rest ([`press_tap`]): 0.8 s, past the walk's 6-step blend.
-pub const TAP_STOP_TICKS: u32 = 16;
+pub(crate) const TAP_STOP_TICKS: u32 = 16;
 
 /// [take-off rest] The body `at` holding `keys` (no turn) for `held` ticks, then no key until it is at rest (its speed under
 /// `press_plan::SAME_VELOCITY_MS`, or [`TAP_STOP_TICKS`] ticks), by the reckoning's own steps ([`press_chain`]): where a tap from
 /// rest leaves it (`motor::Sizing`).
-pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Estimate {
+pub(crate) fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Estimate {
     let end = *press_chain(at, keys, held, world).last().expect("the chain holds its start");
     let stop = press_chain(&end, 0, TAP_STOP_TICKS, world);
     stop.iter()
@@ -181,7 +181,7 @@ pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Est
 /// to its landing step, then [`mapdata::controller::jump::STAY_STEPS`] steps on the ground (the builder's "lands and stays",
 /// `landing_and_rest`). At most `press_in` + 1 + [`PRESS_FLIGHT_STEPS`] + 7 controller steps. The jump gate (stamina, legs, a hit's
 /// hold) is the caller's: the forecast presses as if it were open.
-pub fn press_forecast(at: &Estimate, plan: &PressPlan, world: &PressWorld) -> PressOutcome {
+pub(crate) fn press_forecast(at: &Estimate, plan: &PressPlan, world: &PressWorld) -> PressOutcome {
     let PressWorld { kin, level, grid } = *world;
     let over = StepWorld::forecast(kin, level, grid);
     let walk = plan.walk & !key::JUMP;
@@ -342,7 +342,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
 /// `UP_M` and half the jump's rise (0.1 m for a jump that does not
 /// rise), and past the jump's middle along its way (a jump over a gap is
 /// made only across it).
-pub(in crate::v026g::bots) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
+pub(crate) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
     // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
     client_body::verdict::up(feet, take_off, landing)
 }

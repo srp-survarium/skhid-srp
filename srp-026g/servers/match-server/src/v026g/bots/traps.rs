@@ -58,17 +58,17 @@ use mapdata::{NodeId, Vec3};
 use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
-pub use super::trap_clear::OWN_TRAP_CONTACT_M;
-pub use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look, press_reachable};
+pub(super) use super::trap_clear::OWN_TRAP_CONTACT_M;
+pub(super) use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look, press_reachable};
 pub use camper_job::{NoWayIn, approach_points, approach_way, camper_point, hidden_by_crouching};
 #[cfg(test)]
-pub use counts::{called, camper, defeated, gates, keep_off_counts, onpass, own_trap_counts, passes, placing, tight};
-pub use guard::{GuardWalk, OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
-pub use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
-pub use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
-pub use look::{CalmFacts, trap_calm};
-pub use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap, route_keeps_clear};
-pub use spot::{CarrierWays, choose, homes_of};
+pub(super) use counts::{called, camper, defeated, gates, keep_off_counts, onpass, own_trap_counts, passes, placing, tight};
+pub(super) use guard::{GuardWalk, OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
+pub(super) use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
+pub(super) use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
+pub(super) use look::{CalmFacts, trap_calm};
+pub(super) use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap, route_keeps_clear};
+use spot::{CarrierWays, choose, homes_of};
 #[cfg(test)]
 pub(super) use aim::wanted_m;
 pub(super) use camper_job::camper_tick;
@@ -87,7 +87,7 @@ use own_route::RefusedWay;
 
 impl super::Bots {
     /// How the trap looks of each team's bots ended: `[team 0, team 1]`.
-    pub fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
+    pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
         let mut sums = [LookOutcomes::default(); 2];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team).min(1)].add(&bot.features.traps.habit.outcomes());
@@ -100,81 +100,81 @@ impl super::Bots {
 /// last think, its notice of the traps of others (`trap_react.rs`) and the floors of its team's traps it keeps off
 /// (`trap_know.rs`, shared at each commander tick).
 #[derive(Default)]
-pub struct BotState {
-    pub habit: Habit,
-    pub placed: Option<(mapdata::Vec3, u32)>,
-    pub react: super::trap_react::React,
-    pub field: std::sync::Arc<super::trap_know::TrapField>,
+pub(super) struct BotState {
+    pub(super) habit: Habit,
+    pub(super) placed: Option<(mapdata::Vec3, u32)>,
+    pub(super) react: super::trap_react::React,
+    pub(super) field: std::sync::Arc<super::trap_know::TrapField>,
     /// [G61] The traps it put down that only it knows, its team not told: the bench's stand-in human's
     /// (`Bots::bench_placer_knows_trap`), whose team learns them as a live team learns a human mate's. A bot's own release goes to
     /// its team's list instead, so a bot's is empty. Followed by the worlds as the team's list is; kept across its lives.
-    pub mine: super::trap_know::TrapList,
+    pub(super) mine: super::trap_know::TrapList,
     /// [G61] The fields of its team's traps with [`Self::mine`] ([`take_fields`]); none while none of `mine` stands.
-    pub mine_fields: Option<MineFields>,
+    mine_fields: Option<MineFields>,
     /// [keep_off] The floors of the wider field it may still take: within the disc of a trap it stands inside, farther from the
     /// trap than its feet were at its last think (sorted): so it walks out, never round.
-    pub keep_off_open: std::sync::Arc<Vec<NodeId>>,
+    keep_off_open: std::sync::Arc<Vec<NodeId>>,
     /// The version of the team's traps its route was last looked at against the ring for (`keep_off`).
-    pub ringed: u64,
+    ringed: u64,
     /// The richer cell ahead the habit is waiting to pass, and since when (`TrapTuning::on_the_pass`).
-    pub pass_wait: Option<(mapdata::Vec3, u32)>,
+    pass_wait: Option<(mapdata::Vec3, u32)>,
     /// [A292] Its counts for the match-end log line, over all its lives ([`tally::Tally`]).
-    pub tally: tally::Tally,
+    tally: tally::Tally,
     /// [A292 S4a] When it last let go of a trap, ms: its legs stay `AfterPress::hold_ms` from then.
-    pub pressed_at: Option<u32>,
+    pressed_at: Option<u32>,
     /// [A309] Its fresh trap and until when it keeps off it (`TrapTuning::fresh_ring`), and the floors its searches may not take:
     /// those within `ring_m` of the trap nearer it than its feet were at the last think.
-    pub fresh: Option<(Vec3, u32)>,
-    pub fresh_shut: std::sync::Arc<Vec<NodeId>>,
+    pub(super) fresh: Option<(Vec3, u32)>,
+    pub(super) fresh_shut: std::sync::Arc<Vec<NodeId>>,
     /// [A292] Log notes of the ticks since its last think (a press, a look that ended) with their times: the think writes them.
-    pub notes: Vec<(u32, String)>,
+    notes: Vec<(u32, String)>,
     /// [traps.look_over_heard] The look (its start) whose taking of the view over a heard aim or a glance was noted.
-    pub over_heard_noted: Option<u32>,
+    over_heard_noted: Option<u32>,
     /// [#2081] When it last noted a refusal or a re-route for an own trap ([`own_trap_note`]).
-    pub own_trap_noted: Option<u32>,
+    own_trap_noted: Option<u32>,
     /// The bench's: the standing own trap this body last came within 3 m of, and the class it came with
     /// ([`passes`]).
     #[cfg(test)]
-    pub near: Option<(mapdata::Vec3, usize, usize)>,
+    pub(super) near: Option<(mapdata::Vec3, usize, usize)>,
     /// The bench's: its last press, where it landed, its ground velocity then and the time (for the catch lines).
     #[cfg(test)]
-    pub pressed: Option<(mapdata::Vec3, [f32; 2], u32)>,
+    pub(super) pressed: Option<(mapdata::Vec3, [f32; 2], u32)>,
     /// [A309] The bench's: what chose its planned spot, which way it walked against its side's home (the spawns' centre) and how
     /// far home was, for the press line.
     #[cfg(test)]
-    pub planned_by: Option<(&'static str, &'static str, f32, f32)>,
+    planned_by: Option<(&'static str, &'static str, f32, f32)>,
     /// [#2081 v6 measure] The bench's: its thinks within 2 m of a standing own trap (newest last, at most 6) and what moved its
     /// legs then, for the own-catch line.
     #[cfg(test)]
-    pub near_moves: Vec<NearMove>,
+    pub(super) near_moves: Vec<NearMove>,
     /// [#2081 v6 measure] The bench's: the feet the motor's own-trap guard last saw of itself (the bot's believed feet) and when,
     /// for the own-catch line's believed against true distance.
     #[cfg(test)]
-    pub guard_seen: Option<(u32, Vec3)>,
+    pub(super) guard_seen: Option<(u32, Vec3)>,
     /// [#2081] Since when the motor's own-trap guard has held its route's keys with the body at rest ([`guard_own_traps`]).
-    pub guard_stall: Option<u32>,
+    guard_stall: Option<u32>,
     /// [#2081] The armed traps the last world showed (`Bots::traps_from_world`): the guard takes a promised trap's real place from
     /// them at once, not at the next think ([`guard_discs`]).
-    pub world_armed: std::sync::Arc<Vec<Vec3>>,
+    pub(super) world_armed: std::sync::Arc<Vec<Vec3>>,
     /// [#2081] The route the contact-only fallback search gave ([`on_fallback`]), its goal while its search goes on, and the field
     /// at [`FALLBACK_REACH_M`] with the field it was built from.
-    pub fallback: Option<FallbackRoute>,
-    pub fallback_pending: Option<Vec3>,
+    fallback: Option<FallbackRoute>,
+    pub(super) fallback_pending: Option<Vec3>,
     /// [shut links] The goal whose search went on over several polls and ended with no way while trap links were shut to it
     /// (`crossing::Found::trap_links_shut`): its next search goes to the narrow fallback at once
     /// (`drive/route_search/trap_fallback.rs`), which a search in one
     /// poll runs after the plain one finds none.
-    pub fallback_first: Option<Vec3>,
-    pub fallback_field: Option<(Arc<TrapField>, Arc<TrapField>)>,
+    pub(super) fallback_first: Option<Vec3>,
+    fallback_field: Option<(Arc<TrapField>, Arc<TrapField>)>,
     /// [bot traps] When the route check last took a search's route at the guard's contact ([`own_trap_route_within`]): the route set
     /// next is marked as the fallback's (`Bot::set_route` takes it, set or not).
-    pub taken_at_contact: Option<u32>,
+    pub(super) taken_at_contact: Option<u32>,
     /// [bot traps] The ways the route check has been refusing ([`own_trap_route_within`]), one run for each goal's way
     /// ([`refused_run`]): a run ends when its way is kept or taken, or is not refused for [`REFUSED_GONE_MS`].
-    pub refusing: Vec<RefusedWay>,
+    refusing: Vec<RefusedWay>,
     /// [#2081 v6 measure] The bench's: the look in hand ([`placing`]).
     #[cfg(test)]
-    pub look_ctx: Option<placing::Ctx>,
+    look_ctx: Option<placing::Ctx>,
 }
 
 /// [#2081 v6 measure] One think of a bot within 2 m of a standing own trap: when, how near, and what moved its legs at its last
@@ -182,25 +182,25 @@ pub struct BotState {
 /// `Probe::stepped` as the drive set them), whether it had a route, an order to stay, a hold, and its speed.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
-pub struct NearMove {
-    pub t: u32,
-    pub d: f32,
-    pub keys_from: u8,
-    pub apart: u8,
-    pub stepped: u8,
-    pub route: bool,
-    pub stay: bool,
-    pub hold: bool,
-    pub speed: f32,
+pub(super) struct NearMove {
+    t: u32,
+    d: f32,
+    keys_from: u8,
+    apart: u8,
+    stepped: u8,
+    route: bool,
+    stay: bool,
+    hold: bool,
+    speed: f32,
     /// The route ahead's nearest approach to the trap (its next 15 m) before this think's keep-off check, and whether that check
     /// ended the route.
-    pub route_m: Option<f32>,
-    pub ended: bool,
+    route_m: Option<f32>,
+    ended: bool,
 }
 
 #[cfg(test)]
 impl NearMove {
-    pub fn line(moves: &[NearMove], now: u32) -> String {
+    pub(super) fn line(moves: &[NearMove], now: u32) -> String {
         moves
             .iter()
             .map(|m| {
@@ -295,11 +295,11 @@ impl super::features::Feature for BotState {
 
 /// [A292] What the habit did, live and per bot: where its thinks stopped, why its candidate spots were refused, and how
 /// its looks ended. Only counts: no decision reads it. Summed by team into the match-end log line ([`super::Bots::trap_report`]).
-pub mod tally;
+pub(super) mod tally;
 
 impl super::Bots {
     /// [A292] The trap habit's counts of both teams, as the match-end log line (`the bots' traps: ...`).
-    pub fn trap_report(&self) -> String {
+    pub(crate) fn trap_report(&self) -> String {
         let mut sums = [tally::Tally::default(), tally::Tally::default()];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team.min(1))].add(&bot.features.traps.tally);

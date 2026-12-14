@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::Tuning;
 
 /// The tunings of the two teams of a match.
-pub struct TeamTunings {
+pub(crate) struct TeamTunings {
     /// Team 0's, and team 1's too unless a one-sided run gives it another.
     team0: Arc<Tuning>,
     /// The real-map bench's one-sided runs: team 1 plays by this tuning instead (`real_bot_cost`, `SRP_BENCH_ONE_SIDE`).
@@ -21,7 +21,7 @@ pub struct TeamTunings {
 
 impl TeamTunings {
     /// Both teams play by `tuning`.
-    pub fn new(tuning: Arc<Tuning>) -> Self {
+    pub(crate) fn new(tuning: Arc<Tuning>) -> Self {
         Self {
             team0: tuning,
             #[cfg(test)]
@@ -31,7 +31,7 @@ impl TeamTunings {
 
     /// The tuning team `team` plays by: every decision of one of its bots or of its commander reads this.
     #[cfg_attr(not(test), allow(unused_variables))]
-    pub fn of(&self, team: u8) -> &Arc<Tuning> {
+    pub(crate) fn of(&self, team: u8) -> &Arc<Tuning> {
         #[cfg(test)]
         if let Some(tuning) = self.team1.as_ref().filter(|_| team == 1) {
             return tuning;
@@ -42,13 +42,13 @@ impl TeamTunings {
     /// The tuning of what exists once for both teams: the map's tactics, the bodies' reckoning (`kin`), the ray budget of a
     /// poll, the board of live zones and the use ray the tactics and the tracker count with. These cannot differ by team (a
     /// one-sided run has team 0's for them), so no decision of a bot or a team reads this: that is [`Self::of`].
-    pub fn match_wide(&self) -> &Tuning {
+    pub(crate) fn match_wide(&self) -> &Tuning {
         &self.team0
     }
 
     /// The bench's one-sided runs: team 1 plays by `tuning`.
     #[cfg(test)]
-    pub fn give_team1(&mut self, tuning: Arc<Tuning>) {
+    pub(crate) fn give_team1(&mut self, tuning: Arc<Tuning>) {
         self.team1 = Some(tuning);
     }
 }

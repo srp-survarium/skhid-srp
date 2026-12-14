@@ -35,27 +35,27 @@ use super::plays::{PlayKind, TargetRef};
 use super::view::Place;
 
 /// The pairing's arrival times: the bots' median walking speed over their long legs, m/s (bench v73 A, 4,422 legs).
-pub const SPEED_MPS: f32 = 3.07;
+pub(super) const SPEED_MPS: f32 = 3.07;
 /// The longest hold at a stage, ms: the p90 of a long leg's time error against its length over [`SPEED_MPS`] (bench v73 A,
 /// 10.6 s): a teammate not staged by then is late past what the walks' own spread explains.
-pub const HOLD_CAP_MS: u32 = 10_600;
+pub(super) const HOLD_CAP_MS: u32 = 10_600;
 /// Tighter hold cap for coordinated double-swing plays (`Strike` / `Push`), ms.
-pub const SWING_HOLD_CAP_MS: u32 = 4_000;
+pub(super) const SWING_HOLD_CAP_MS: u32 = 4_000;
 /// Minimum goal-bearing separation (degrees) for the zero-A* fast-path on `Strike`/`Push` double-swing.
-pub const SWING_APART_DEG: f32 = 30.0;
+pub(super) const SWING_APART_DEG: f32 = 30.0;
 /// Two enemies within this of each other are one fight, m (the lane draw's `away_m` and the lane test's cell).
-pub const CLUSTER_M: f32 = 15.0;
+pub(super) const CLUSTER_M: f32 = 15.0;
 /// A walker is at its stage this near it, m (the cloud hold's `HOLD_AT_M`).
-pub const STAGED_M: f32 = 1.5;
+pub(super) const STAGED_M: f32 = 1.5;
 /// The eye's height over the feet for the stage's sight test and the hold's look, m (a standing body's eye).
-pub const EYE_M: f32 = 1.6;
+pub(super) const EYE_M: f32 = 1.6;
 /// The stage's sight test steps along the route this far, m.
 const SIGHT_STEP_M: f32 = 1.0;
 
 /// The plays a pincer is for: those whose walkers walk to the objective itself against enemies (not the position plays, whose
 /// walkers each take their own spot round a target), plus `Flank` and `CoverHuman` when executing active
 /// `TdmStrike::Commit` / `Push::Commit` double-swings ([`plays_objective`]).
-pub fn plays(kind: PlayKind) -> bool {
+fn plays(kind: PlayKind) -> bool {
     match kind {
         PlayKind::Collect | PlayKind::Intercept | PlayKind::LateDenial | PlayKind::Trade | PlayKind::Breach
         | PlayKind::Raid | PlayKind::Flank | PlayKind::CoverHuman => true,
@@ -68,7 +68,7 @@ pub fn plays(kind: PlayKind) -> bool {
 
 /// Whether `kind` executing `objective` enters pincer synchronization: restricts `Flank` to active
 /// `Objective::Strike` and `CoverHuman` to active `Objective::Push` so solo flanks/human cover do not spuriously hold.
-pub fn plays_objective(kind: PlayKind, objective: Option<Objective>) -> bool {
+pub(super) fn plays_objective(kind: PlayKind, objective: Option<Objective>) -> bool {
     match kind {
         PlayKind::Flank => matches!(objective, Some(Objective::Strike(_))),
         PlayKind::CoverHuman => matches!(objective, Some(Objective::Push(_))),
@@ -79,7 +79,7 @@ pub fn plays_objective(kind: PlayKind, objective: Option<Objective>) -> bool {
 /// What a walk heads for, for "the same objective": the play's target, an active coordinated swing (`Strike`/`Push`),
 /// or its plain goal point.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Objective {
+pub(super) enum Objective {
     Battery(usize),
     Container(u8),
     Exit(usize),
@@ -94,7 +94,7 @@ pub enum Objective {
 
 impl Objective {
     /// The objective of a play's `target` whose goal is `goal`.
-    pub fn of(target: TargetRef, goal: Vec3) -> Self {
+    pub(super) fn of(target: TargetRef, goal: Vec3) -> Self {
         match target {
             TargetRef::Battery(i) => Self::Battery(i),
             TargetRef::Container(t) => Self::Container(t),
@@ -107,7 +107,7 @@ impl Objective {
     }
 
     /// Coordinated push swing identifier for `target`.
-    pub fn of_push(target: super::push::Target) -> Self {
+    pub(super) fn of_push(target: super::push::Target) -> Self {
         match target {
             super::push::Target::Container { id, .. } => Self::Push(u32::from(id)),
             super::push::Target::Battery { index, .. } => Self::Push(0x1_0000 | index as u32),
@@ -115,17 +115,17 @@ impl Objective {
     }
 
     /// Whether this objective uses synchronized double-swing fast-path and `SWING_HOLD_CAP_MS`.
-    pub fn is_swing(self) -> bool {
+    pub(super) fn is_swing(self) -> bool {
         matches!(self, Self::Strike(_) | Self::Push(_))
     }
 
     /// Hold cap in milliseconds for this objective (`SWING_HOLD_CAP_MS` for `Strike`/`Push`).
-    pub fn cap_ms(self) -> u32 {
+    pub(super) fn cap_ms(self) -> u32 {
         if self.is_swing() { SWING_HOLD_CAP_MS } else { HOLD_CAP_MS }
     }
 
     /// Whether two walks head for one objective: one object; two enemies one fight (`near`); two points within `away_m`.
-    pub fn same(self, other: Self, near: impl Fn(Place, Place) -> bool, away_m: f32) -> bool {
+    pub(super) fn same(self, other: Self, near: impl Fn(Place, Place) -> bool, away_m: f32) -> bool {
         match (self, other) {
             (Self::Enemy(a), Self::Enemy(b)) | (Self::Strike(a), Self::Strike(b)) => a == b || near(a, b),
             (Self::Point(a), Self::Point(b)) => a.distance_xz(b) <= away_m,
@@ -135,13 +135,13 @@ impl Objective {
 }
 
 /// The angle between two bearings, degrees (0-180).
-pub fn apart_deg(a: f32, b: f32) -> f32 {
+pub(super) fn apart_deg(a: f32, b: f32) -> f32 {
     let d = (a - b).rem_euclid(std::f32::consts::TAU);
     d.min(std::f32::consts::TAU - d).to_degrees()
 }
 
 /// The bearing a point comes into `centre` on, radians (atan2 of z, x).
-pub fn bearing_in(from: Vec3, centre: Vec3) -> f32 {
+pub(super) fn bearing_in(from: Vec3, centre: Vec3) -> f32 {
     (centre.z - from.z).atan2(centre.x - from.x)
 }
 
@@ -149,7 +149,7 @@ pub fn bearing_in(from: Vec3, centre: Vec3) -> f32 {
 /// [`SIGHT_STEP_M`], the first point from whose eye the goal's eye is not seen (`sees`, eyes [`EYE_M`] over the feet) and that is not
 /// `exposed` (its feet), with the metres from it to the goal along the route. None when there is no such point (or the route has no
 /// length).
-pub fn stage_on(points: &[Vec3], mut sees: impl FnMut(Vec3, Vec3) -> bool, mut exposed: impl FnMut(Vec3) -> bool) -> Option<(Vec3, f32)> {
+pub(super) fn stage_on(points: &[Vec3], mut sees: impl FnMut(Vec3, Vec3) -> bool, mut exposed: impl FnMut(Vec3) -> bool) -> Option<(Vec3, f32)> {
     let goal = *points.last()?;
     let eye = |p: Vec3| p + Vec3::new(0.0, EYE_M, 0.0);
     let mut back = 0.0;
@@ -171,7 +171,7 @@ pub fn stage_on(points: &[Vec3], mut sees: impl FnMut(Vec3, Vec3) -> bool, mut e
 
 /// Where a bot is in its pincer.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase {
+pub(super) enum Phase {
     /// Walking to its stage on its route: the route's length the stage was found on and the stage (none: in sight all the way), or
     /// none yet (no route found since the pairing, or a new one).
     ToStage { found: Option<(f32, Option<Vec3>)> },
@@ -184,17 +184,17 @@ pub enum Phase {
 /// A bot's pincer: its teammate, its goal (the objective's point), its phase, whether it is the flank (the walk that took the
 /// flank lane), and since when (ms).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pincer {
-    pub mate: Place,
-    pub goal: Vec3,
-    pub phase: Phase,
-    pub flank: bool,
-    pub since: u32,
+pub(super) struct Pincer {
+    pub(super) mate: Place,
+    pub(super) goal: Vec3,
+    pub(super) phase: Phase,
+    pub(super) flank: bool,
+    pub(super) since: u32,
 }
 
 impl Pincer {
     /// Its stage, when found on its route.
-    pub fn stage(&self) -> Option<Vec3> {
+    pub(super) fn stage(&self) -> Option<Vec3> {
         match self.phase {
             Phase::ToStage { found: Some((_, stage)) } => stage,
             _ => None,
@@ -204,7 +204,7 @@ impl Pincer {
 
 /// A walk's state for its team in a pincer ([`super::lane_draw::TeamLanes`]): what its teammate reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shared {
+pub(super) enum Shared {
     /// Walking to its stage.
     Walking,
     /// At its stage, holding.
@@ -216,7 +216,7 @@ pub enum Shared {
 }
 
 /// The pincer's nav lines (`nav_log::Kind::Lane`).
-pub mod lines {
+pub(super) mod lines {
     use mapdata::Vec3;
 
     use super::super::nav_log::PREFIX;
@@ -224,7 +224,7 @@ pub mod lines {
 
     /// A pairing: the flank lane's cost against its own L1's and its leaps against L1's, the teammate's metres left, the two
     /// arrivals' seconds apart.
-    pub fn paired(play: impl std::fmt::Debug, mate: Place, goal: Vec3, flank: (f32, u32), first: (f32, u32), mate_m: f32, gap_s: f32) -> String {
+    pub(crate) fn paired(play: impl std::fmt::Debug, mate: Place, goal: Vec3, flank: (f32, u32), first: (f32, u32), mate_m: f32, gap_s: f32) -> String {
         format!(
             "{PREFIX}pincer: {play:?} with b{mate} to ({:.1}, {:.1}): flank {:.1} m ({:.3}) {} leaps against L1 {:.1} m {} leaps, b{mate} {mate_m:.1} m left, arrivals {gap_s:.1} s apart",
             goal.x,
@@ -237,12 +237,12 @@ pub mod lines {
         )
     }
 
-    pub fn shared(play: impl std::fmt::Debug, mate: Place, why: &str) -> String {
+    pub(crate) fn shared(play: impl std::fmt::Debug, mate: Place, why: &str) -> String {
         format!("{PREFIX}pincer: {play:?} with b{mate}: shared ({why})")
     }
 
     /// Its stage found on a new route: where, and its metres to the goal along the route; or none (in sight all the way).
-    pub fn stage(mate: Place, stage: Option<(Vec3, f32)>, route_m: f32) -> String {
+    pub(crate) fn stage(mate: Place, stage: Option<(Vec3, f32)>, route_m: f32) -> String {
         match stage {
             Some((at, m)) => format!("{PREFIX}pincer: stage at ({:.1}, {:.1}), {m:.1} m before the goal on its {route_m:.1} m route, b{mate}", at.x, at.z),
             None => format!("{PREFIX}pincer: no stage, its {route_m:.1} m route in the goal's sight all the way, b{mate}"),
@@ -250,39 +250,39 @@ pub mod lines {
     }
 
     /// A hold let go: its stage came under a held shooter's cover.
-    pub fn exposed(mate: Place, stage: Vec3) -> String {
+    pub(crate) fn exposed(mate: Place, stage: Vec3) -> String {
         format!("{PREFIX}pincer: hold ended (its stage ({:.1}, {:.1}) under a held shooter's cover), b{mate}", stage.x, stage.z)
     }
 
-    pub fn staged(stage: Vec3) -> String {
+    pub(crate) fn staged(stage: Vec3) -> String {
         format!("{PREFIX}pincer: staged at ({:.1}, {:.1}), holds", stage.x, stage.z)
     }
 
     /// The second to its stage: both go in.
-    pub fn both(mate: Place, stage: Vec3) -> String {
+    pub(crate) fn both(mate: Place, stage: Vec3) -> String {
         format!("{PREFIX}pincer: staged at ({:.1}, {:.1}) with b{mate} staged: both go in", stage.x, stage.z)
     }
 
-    pub fn ended(mate: Place, why: impl std::fmt::Debug, held_ms: u32) -> String {
+    pub(crate) fn ended(mate: Place, why: impl std::fmt::Debug, held_ms: u32) -> String {
         format!("{PREFIX}pincer: hold ended ({why:?}) after {:.1} s, b{mate}", held_ms as f32 / 1000.0)
     }
 
-    pub fn alone(mate: Place, why: &str) -> String {
+    pub(crate) fn alone(mate: Place, why: &str) -> String {
         format!("{PREFIX}pincer: goes in without b{mate} ({why})")
     }
 
     /// Its walk in the pincer ended (a new play, no goal, no way, there) with `play` now and the commander's reason for it.
-    pub fn walk_ended(mate: Place, play: Option<(super::super::plays::PlayKind, &str)>) -> String {
+    pub(crate) fn walk_ended(mate: Place, play: Option<(super::super::plays::PlayKind, &str)>) -> String {
         let (kind, why) = play.map_or(("None".to_owned(), "-"), |(k, w)| (format!("{k:?}"), w));
         format!("{PREFIX}pincer: its walk ended before the stages (play now {kind}: {why}), b{mate} goes alone")
     }
 
     /// A break of the pincer on the way to the stages.
-    pub fn broke(mate: Place, why: &str) -> String {
+    pub(crate) fn broke(mate: Place, why: &str) -> String {
         format!("{PREFIX}pincer: broken on the way ({why}), b{mate} goes alone")
     }
 
-    pub fn joined(mate: Place, goal: Vec3) -> String {
+    pub(crate) fn joined(mate: Place, goal: Vec3) -> String {
         format!("{PREFIX}pincer: paired by b{mate} to ({:.1}, {:.1}): its own lane", goal.x, goal.z)
     }
 }

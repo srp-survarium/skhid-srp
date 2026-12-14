@@ -32,43 +32,43 @@ use std::sync::Arc;
 use mapdata::{Damage, NodeId, Shape, ShapeKind, Vec3, WalkGrid, World, ZoneKind};
 
 use super::anomalies::{Anomalies, Control, Schedule, SyncReport};
-pub use super::live_zones::ZoneSet;
+pub(super) use super::live_zones::ZoneSet;
 use super::live_zones::{FieldBoard, WorldField};
 use super::zone_cost::{Cost, ZoneArmour};
 
 /// A switching zone counts as on this long before it switches on and
 /// after it switches off, ms: the client's off-grid ticks (≤ 50 ms) and a
 /// world's drift, with room to spare.
-pub const SWITCH_MARGIN_MS: u32 = 1_000;
+pub(super) const SWITCH_MARGIN_MS: u32 = 1_000;
 /// A zone of an energy core is avoided always when a body moving in the
 /// core's zones raises the energy to its threshold within this, seconds
 /// (level_02's fruit: lvl1 at 20 and lvl2 at 400 always, lvl3-5 from 1000
 /// by the worlds).
-pub const ENERGY_REACH_S: f32 = 10.0;
+pub(super) const ENERGY_REACH_S: f32 = 10.0;
 /// How long a switching zone must stay off for a route to cross it, ms
 /// ([`Hazards::pass_ms`]'s default; GUESS: reaching and crossing a zone a
 /// few metres wide).
-pub const PASS_MS: u32 = 4_000;
+pub(super) const PASS_MS: u32 = 4_000;
 /// The fastest a body goes, m/s: a sprint (`kin`, rev 76 5.3). A floor `d`
 /// metres off is reached no sooner than `d / ARRIVE_MPS` seconds from now,
 /// so a route's floor must stay off for [`Hazards::pass_ms`] from then
 /// ([`Hazards::allowed_arriving`]), not from now.
-pub const ARRIVE_MPS: f32 = 5.3;
+pub(super) const ARRIVE_MPS: f32 = 5.3;
 /// The pace a body can count on walking out of a blast, m/s ([`Pace::Escape`](super::plays::Pace)): the sprint where the way
 /// allows (the bench's out-of-blast walks: 2.8 m/s unaimed walking, 5 m/s sprinting; a route with corners and a start-up in
 /// between). GUESS, set from the register #30 data and judged by the bodies caught.
-pub const ESCAPE_MPS: f32 = 4.0;
+const ESCAPE_MPS: f32 = 4.0;
 /// ... after this long from the decision, s: the turn to the way and the speed built up.
-pub const ESCAPE_START_S: f32 = 0.3;
+const ESCAPE_START_S: f32 = 0.3;
 
 /// How far a body can walk out of a blast in `left_ms` of fuse: [`ESCAPE_MPS`] after the start-up [`ESCAPE_START_S`].
-pub fn escape_reach_m(left_ms: u32) -> f32 {
+fn escape_reach_m(left_ms: u32) -> f32 {
     ESCAPE_MPS * (left_ms as f32 / 1000.0 - ESCAPE_START_S).max(0.0)
 }
 
 /// Whether a damage zone hurts at a match time.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub enum Activity {
+pub(super) enum Activity {
     /// Always (toxic ground, or an anomaly whose timing is not known).
     #[default]
     Always,
@@ -77,7 +77,7 @@ pub enum Activity {
 }
 
 impl Activity {
-    pub fn active(&self, time: u32) -> bool {
+    pub(super) fn active(&self, time: u32) -> bool {
         match self {
             Self::Always => true,
             Self::Spans(spans) => spans.iter().any(|&(from, to)| (from..to).contains(&time)),
@@ -85,7 +85,7 @@ impl Activity {
     }
 
     /// Whether it stays off from `time` for `ms`.
-    pub fn off_for(&self, time: u32, ms: u32) -> bool {
+    pub(super) fn off_for(&self, time: u32, ms: u32) -> bool {
         match self {
             Self::Always => false,
             Self::Spans(spans) => !spans
@@ -96,7 +96,7 @@ impl Activity {
 
     /// From a prediction: its on spans widened by `margin` ms each side,
     /// and on from where it ends.
-    pub fn from_schedule(schedule: &Schedule, margin: u32) -> Self {
+    pub(super) fn from_schedule(schedule: &Schedule, margin: u32) -> Self {
         let mut spans: Vec<(u32, u32)> = Vec::with_capacity(schedule.spans.len() + 1);
         let widened = schedule
             .spans
@@ -119,18 +119,18 @@ pub struct Hazard {
     /// The zone's `full_name`.
     pub name: String,
     /// Its index in `MapData::zones`.
-    pub zone: usize,
+    pub(super) zone: usize,
     /// The anomaly core that drives it, if one does.
-    pub anomaly: Option<String>,
+    pub(super) anomaly: Option<String>,
     pub damage_type: String,
     /// Its hit (`None`: not in the map file; taken as harmful).
-    pub damage: Option<Damage>,
-    pub centre: Vec3,
+    pub(super) damage: Option<Damage>,
+    pub(super) centre: Vec3,
     /// Its trigger shapes (`mapdata::Zone::shapes`): what the hit at a point is made from ([`Self::intensity_at`],
     /// [`Self::hit_rate_at`]).
-    pub shapes: Vec<Shape>,
-    pub control: Control,
-    pub activity: Activity,
+    pub(super) shapes: Vec<Shape>,
+    pub(super) control: Control,
+    pub(super) activity: Activity,
 }
 
 impl Hazard {
@@ -150,7 +150,7 @@ impl Hazard {
     /// The share of its full hit a body whose centre is at `point` takes, `[0, 1]`: the hit curve at the normalised
     /// distance from its centre ([`mapdata::Damage::intensity`], as `mapdata::Zone::intensity_at`), 1 for a zone with no hit
     /// given.
-    pub fn intensity_at(&self, point: Vec3) -> f32 {
+    pub(super) fn intensity_at(&self, point: Vec3) -> f32 {
         self.damage
             .as_ref()
             .map_or(1.0, |damage| damage.intensity(Shape::least_normalised_distance(&self.shapes, point)))
@@ -160,7 +160,7 @@ impl Hazard {
     /// rule ([`mapdata::Damage::rate_at`] at the normalised distance from the zone's centre, the interval included): what
     /// the bench's stand-in hurts its bodies with, and [`Self::hit_per_s`] times [`Self::intensity_at`]. Infinite when the
     /// map file gives no hit ([`Hazard::damage`]).
-    pub fn hit_rate_at(&self, point: Vec3) -> f32 {
+    pub(super) fn hit_rate_at(&self, point: Vec3) -> f32 {
         self.damage
             .as_ref()
             .map_or(f32::INFINITY, |damage| damage.rate_at(Shape::least_normalised_distance(&self.shapes, point)))
@@ -170,7 +170,7 @@ impl Hazard {
     /// interval, for a continuous zone as for the others; it was the raw hit for a continuous zone, which is the same for
     /// every shipped one but Vector Laboratory's `death_damage_zone`, 500 ms: 1.6 a second, priced 0.8). Infinite when the
     /// map file gives none (taken as harmful, [`Hazard::damage`]).
-    pub fn hit_per_s(&self) -> f32 {
+    pub(super) fn hit_per_s(&self) -> f32 {
         self.damage.as_ref().map_or(f32::INFINITY, mapdata::Damage::rate_per_s)
     }
 }
@@ -281,7 +281,7 @@ pub(super) fn near_floor(
 /// match on the map, so matches share them ([`Hazards`] clones hold one
 /// `Arc`).
 #[derive(Debug, Default)]
-pub struct HazardMarks {
+pub(super) struct HazardMarks {
     /// By floor: 0 none, else an index + 1 into `sets`.
     floor_set: Vec<u16>,
     /// By floor, the zones that hurt a body standing there: those its capsule (the grid body's width and height)
@@ -298,7 +298,7 @@ impl HazardMarks {
     /// marked, and each floor a body standing there overlaps one of them
     /// with its capsule marked as hurt. Each shape visits only the floors under its
     /// bounds: a few ms to a few tens on the largest maps.
-    pub fn build(world: &World, zones: &[Hazard], margin: f32) -> Self {
+    fn build(world: &World, zones: &[Hazard], margin: f32) -> Self {
         let mut sets: Vec<Vec<u16>> = Vec::new();
         let mut known: HashMap<Vec<u16>, u16> = HashMap::new();
         let (top, heights) = standing_heights(&world.grid);
@@ -356,7 +356,7 @@ impl HazardMarks {
     }
 
     /// Into a built file (`mapdata::built`).
-    pub fn write_body(&self, out: &mut mapdata::built::Out) -> std::io::Result<()> {
+    pub(super) fn write_body(&self, out: &mut mapdata::built::Out) -> std::io::Result<()> {
         out.plain(&self.floor_set, |v| v.to_le_bytes())?;
         out.plain(&self.hurt_set, |v| v.to_le_bytes())?;
         out.plain(&self.sets, |set| (set.len() as u32).to_le_bytes())?;
@@ -366,7 +366,7 @@ impl HazardMarks {
 
     /// From a built file, for a grid of `floors` floors and `zones` zones:
     /// every index checked.
-    pub fn read_body(
+    pub(super) fn read_body(
         input: &mut mapdata::built::In,
         floors: usize,
         zones: usize,
@@ -400,7 +400,7 @@ impl HazardMarks {
     }
 
     /// Bytes held.
-    pub fn memory_bytes(&self) -> usize {
+    pub(super) fn memory_bytes(&self) -> usize {
         self.floor_set.len() * 4
             + self
                 .sets
@@ -410,7 +410,7 @@ impl HazardMarks {
     }
 
     /// Into `digest`: every floor's set and every set.
-    pub fn digest_into(&self, digest: &mut mapdata::digest::Digest) {
+    pub(super) fn digest_into(&self, digest: &mut mapdata::digest::Digest) {
         digest.len(self.floor_set.len());
         self.floor_set
             .iter()
@@ -426,7 +426,7 @@ impl HazardMarks {
 
 /// Which floors hurt, for [`HurtTest`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum HurtFloors {
+pub(super) enum HurtFloors {
     /// The zone's full hit on every floor routes keep off, the margin's marks, as it was (`HazardTuning::hurt_by_shape`
     /// off; what a test with the all-off tuning has).
     #[default]
@@ -441,21 +441,21 @@ pub enum HurtFloors {
 /// `HazardTuning::hurt_by_shape`, `zone_intensity`), so it is an argument of the question, not a field of the shared
 /// zones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct HurtTest {
-    pub floors: HurtFloors,
+pub(super) struct HurtTest {
+    pub(super) floors: HurtFloors,
     /// The hit is the zone's at the body's place in it ([`Hazard::intensity_at`]), not the full hit
     /// (`HazardTuning::zone_intensity`).
-    pub by_intensity: bool,
+    pub(super) by_intensity: bool,
 }
 
 impl HurtTest {
     /// The margin's marks at the full hit: the rule before the shape and the intensity.
-    pub const MARGIN: Self = Self { floors: HurtFloors::Margin, by_intensity: false };
+    pub(super) const MARGIN: Self = Self { floors: HurtFloors::Margin, by_intensity: false };
 
     /// The rule of `tuning` for a body of `radius` metres: the band is the margin less the radius wide, a body in it
     /// drifts `band_drift_m * sqrt(2/pi)` on average (half-normal), so it is inside that share of the band's width of
     /// the time (at most all of it).
-    pub fn of(tuning: &super::tuning::HazardTuning, radius: f32) -> Self {
+    pub(super) fn of(tuning: &super::tuning::HazardTuning, radius: f32) -> Self {
         let band = tuning.margin_m.get() - radius;
         let mean_drift = tuning.band_drift_m.get() * (2.0 / std::f32::consts::PI).sqrt();
         let share = if band > 0.0 { (mean_drift / band).min(1.0) } else { 1.0 };
@@ -464,7 +464,7 @@ impl HurtTest {
     }
 
     /// The share of a zone's hit a body on a floor only the margin marks loses.
-    pub fn band_share(self) -> f32 {
+    fn band_share(self) -> f32 {
         match self.floors {
             HurtFloors::Margin => 1.0,
             HurtFloors::Shape { band_permille } => f32::from(band_permille) / 1000.0,
@@ -523,12 +523,12 @@ pub enum CapsuleUse {
 
 impl CapsuleUse {
     /// The walk-out's rule.
-    pub fn exits(self) -> bool {
+    fn exits(self) -> bool {
         matches!(self, Self::Exits | Self::Both)
     }
 
     /// The stands' and goals' rule.
-    pub fn goals(self) -> bool {
+    fn goals(self) -> bool {
         matches!(self, Self::Goals | Self::Both)
     }
 
@@ -543,12 +543,12 @@ impl CapsuleUse {
 
 impl Marking {
     /// The marking `tuning` asks for (`HazardTuning::margin_m`).
-    pub fn of(tuning: &super::tuning::HazardTuning) -> Self {
+    pub(crate) fn of(tuning: &super::tuning::HazardTuning) -> Self {
         Self::Capsule { band: tuning.margin_m.get(), uses: CapsuleUse::Both }
     }
 
     /// The capsule's uses, none under the margin's rule.
-    pub fn uses(self) -> Option<CapsuleUse> {
+    fn uses(self) -> Option<CapsuleUse> {
         match self {
             Self::Margin(_) => None,
             Self::Capsule { uses, .. } => Some(uses),
@@ -556,14 +556,14 @@ impl Marking {
     }
 
     /// The width of the marks round a zone: the refused margin, or the priced band.
-    pub fn margin(self) -> f32 {
+    fn margin(self) -> f32 {
         match self {
             Self::Margin(margin) | Self::Capsule { band: margin, .. } => margin,
         }
     }
 
     /// Into a key's or a base's digest: the margin's width as it always was, and the capsule's rule after it.
-    pub fn digest_into(self, digest: &mut mapdata::digest::Digest) {
+    pub(super) fn digest_into(self, digest: &mut mapdata::digest::Digest) {
         digest.f32(self.margin());
         if let Self::Capsule { uses, .. } = self {
             digest.u32(CAPSULE_MARKING);
@@ -574,7 +574,7 @@ impl Marking {
     }
 
     /// The same rule and width, compared by their bits (a base is shared only with a match that asks for it).
-    pub fn same(self, other: Self) -> bool {
+    pub(crate) fn same(self, other: Self) -> bool {
         self.uses() == other.uses() && self.margin().to_bits() == other.margin().to_bits()
     }
 }
@@ -595,26 +595,26 @@ impl Default for Marking {
 /// marks and copies the zones (a few dozen): a match's own clocks.
 #[derive(Clone, Debug, Default)]
 pub struct Hazards {
-    pub zones: Vec<Hazard>,
+    pub(super) zones: Vec<Hazard>,
     marks: Arc<HazardMarks>,
     /// Which floors routes keep off ([`Marking`]).
-    pub marking: Marking,
+    pub(super) marking: Marking,
     /// The width of the marks round a zone ([`Marking::margin`]); the live fields' margin.
-    pub margin: f32,
+    pub(super) margin: f32,
     /// How long a switching zone must stay off for [`Self::allowed`].
-    pub pass_ms: u32,
+    pub(super) pass_ms: u32,
     anomalies: Option<Anomalies>,
     /// The prediction the activities were made from.
     seen: u64,
     /// The fields of this match's worlds (`Tuning::live_zones`), next to the baked zones: empty unless the game
     /// feeds it. Floors only: the regions, the fixed zones and the crossings read the baked zones alone.
-    pub live: FieldBoard,
+    pub(super) live: FieldBoard,
 }
 
 impl Hazards {
     /// The damage zones of `world`, each floor within the marking's margin of one marked, and each the client lists a
     /// body on ([`HazardMarks::build`]); routes keep off the floors `marking` says.
-    pub fn build(world: &World, marking: impl Into<Marking>) -> Self {
+    pub(super) fn build(world: &World, marking: impl Into<Marking>) -> Self {
         let marking = marking.into();
         let zones = Self::zones_of(world);
         let marks = HazardMarks::build(world, &zones, marking.margin());
@@ -623,7 +623,7 @@ impl Hazards {
 
     /// The damage zones of `world` that hurt, each always active till
     /// [`Self::attach`]: what [`HazardMarks`] index.
-    pub fn zones_of(world: &World) -> Vec<Hazard> {
+    pub(super) fn zones_of(world: &World) -> Vec<Hazard> {
         let map = &world.map;
         let mut zones = Vec::new();
         for (index, zone) in map.zones.iter().enumerate() {
@@ -655,7 +655,7 @@ impl Hazards {
     }
 
     /// The zones and the floors they mark (built for them, or read).
-    pub fn with_marks(zones: Vec<Hazard>, marks: Arc<HazardMarks>, marking: impl Into<Marking>) -> Self {
+    pub(super) fn with_marks(zones: Vec<Hazard>, marks: Arc<HazardMarks>, marking: impl Into<Marking>) -> Self {
         let marking = marking.into();
         Self {
             zones,
@@ -696,7 +696,7 @@ impl Hazards {
 
     /// The zones that hurt a body standing on `node` ([`HurtTest`]): the zones whose shape it overlaps, or all that mark
     /// it.
-    pub fn hurt_zones_at(&self, node: NodeId, rule: HurtTest) -> impl Iterator<Item = &Hazard> + '_ {
+    fn hurt_zones_at(&self, node: NodeId, rule: HurtTest) -> impl Iterator<Item = &Hazard> + '_ {
         let floor_set = match rule.floors {
             HurtFloors::Shape { .. } => &self.marks.hurt_set,
             HurtFloors::Margin => &self.marks.floor_set,
@@ -721,18 +721,18 @@ impl Hazards {
     }
 
     /// A zone marking `node`, if any (the first).
-    pub fn zone_of(&self, node: NodeId) -> Option<&Hazard> {
+    pub(super) fn zone_of(&self, node: NodeId) -> Option<&Hazard> {
         self.zones_at(node).next()
     }
 
     /// Whether a body may be on `node` at `time`: every zone there is off
     /// and stays off for [`Self::pass_ms`].
-    pub fn allowed(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn allowed(&self, node: NodeId, time: u32) -> bool {
         self.allowed_for(node, time, self.pass_ms)
     }
 
     /// Whether every zone at `node`, baked or live, is off from `time` for `ms`.
-    pub fn allowed_for(&self, node: NodeId, time: u32, ms: u32) -> bool {
+    pub(super) fn allowed_for(&self, node: NodeId, time: u32, ms: u32) -> bool {
         self.zones_at(node)
             .all(|zone| zone.activity.off_for(time, ms))
             && self.live.allowed_for(node, time, ms)
@@ -743,27 +743,27 @@ impl Hazards {
     /// ([`ARRIVE_MPS`]). A zone that is on now and off by then lets it
     /// through; one that is off now and on by then does not. At 0 m,
     /// [`Self::allowed`].
-    pub fn allowed_arriving(&self, node: NodeId, time: u32, d_m: f32) -> bool {
+    pub(super) fn allowed_arriving(&self, node: NodeId, time: u32, d_m: f32) -> bool {
         self.allowed(node, arrival(time, d_m))
     }
 
     /// [owner-5 A395a] Whether a zone on at `time` hits a body standing on `node` by the client's contact test: its capsule
     /// overlaps the zone's shape ([`HazardMarks::hurt_set`]), or a live zone marks it. For the walk-out's log line only.
-    pub fn hits_at(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn hits_at(&self, node: NodeId, time: u32) -> bool {
         self.zones_of_set(self.marks.hurt_set.get(node as usize)).any(|zone| zone.activity.active(time))
             || self.live.on_at(node, time)
     }
 
     /// [A395a] Whether `node` is on the margin's band only: within the margin of a zone, and no zone lists a standing
     /// body there ([`HazardMarks::hurt_set`]). Priced at the band's share ([`HurtTest`]).
-    pub fn in_band(&self, node: NodeId) -> bool {
+    pub(super) fn in_band(&self, node: NodeId) -> bool {
         self.margin_zones_at(node).next().is_some()
             && self.zones_of_set(self.marks.hurt_set.get(node as usize)).next().is_none()
     }
 
     /// [A395a] Whether the marking lets a route walk the band to `node` or from it ([`Marking::Capsule`] and
     /// [`Self::in_band`]): a goal or a start there.
-    pub fn band_end(&self, node: NodeId) -> bool {
+    pub(super) fn band_end(&self, node: NodeId) -> bool {
         self.marking.uses().is_some_and(CapsuleUse::goals) && self.in_band(node)
     }
 
@@ -771,7 +771,7 @@ impl Hazards {
     /// standing body on there ([`HazardMarks::hurt_set`]) is off and stays off for [`Self::pass_ms`], and no live field
     /// shuts it; under [`Marking::Margin`], [`Self::allowed`]. A stand on the band is one; the route to it walks the
     /// band only for its last leg (`Tactics::band_way`).
-    pub fn stand_allowed(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn stand_allowed(&self, node: NodeId, time: u32) -> bool {
         if self.marking.uses().is_some_and(CapsuleUse::goals) {
             self.capsule_clear(node, time)
         } else {
@@ -781,7 +781,7 @@ impl Hazards {
 
     /// [A395a] The client's rule for a body standing on `node` at `time`: every zone it lists a standing body on there
     /// ([`HazardMarks::hurt_set`]) is off and stays off for [`Self::pass_ms`], and no live field shuts it.
-    pub fn capsule_clear(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn capsule_clear(&self, node: NodeId, time: u32) -> bool {
         self.zones_of_set(self.marks.hurt_set.get(node as usize)).all(|zone| zone.activity.off_for(time, self.pass_ms))
             && self.live.allowed_for(node, time, self.pass_ms)
     }
@@ -791,7 +791,7 @@ impl Hazards {
     /// crouched one is inside it), or a live field shuts the floor. The floor marks ([`Self::hits_at`]) test the capsule
     /// at each floor's cell centre, so a body up to half a cell (0.125 m an axis) off it toward a zone is touched on a
     /// floor marked dry; the zones looked at are those within the margin of the floor ([`HazardMarks::floor_set`]).
-    pub fn hits_feet(&self, grid: &WalkGrid, node: NodeId, feet: Vec3, time: u32) -> bool {
+    pub(super) fn hits_feet(&self, grid: &WalkGrid, node: NodeId, feet: Vec3, time: u32) -> bool {
         let body = grid.body();
         self.margin_zones_at(node)
             .filter(|zone| zone.activity.active(time))
@@ -801,23 +801,23 @@ impl Hazards {
 
     /// [A395a] Whether a body on `node` at `time` leaves the margin's band rather than walking out of a zone
     /// ([`CapsuleUse::exits`]): a floor of the band ([`Self::in_band`]) the client's rule clears ([`Self::capsule_clear`]).
-    pub fn band_exit(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn band_exit(&self, node: NodeId, time: u32) -> bool {
         self.marking.uses().is_some_and(CapsuleUse::exits) && self.in_band(node) && self.capsule_clear(node, time)
     }
 
     /// Whether a zone at `node` is on at `time` (no margin of time).
-    pub fn on_at(&self, node: NodeId, time: u32) -> bool {
+    pub(super) fn on_at(&self, node: NodeId, time: u32) -> bool {
         self.zones_at(node).any(|zone| zone.activity.active(time)) || self.live.on_at(node, time)
     }
 
     /// [anomaly batteries] What the live fields at `node` take a second under `armour` (none: the raw hit in the body pool).
-    pub fn live_cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
+    pub(super) fn live_cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
         self.live.cost_per_s(node, armour)
     }
 
     /// The zones' hit a second at `node` while they are on, summed
     /// ([`Hazard::hit_per_s`]); 0 on a floor no zone marks.
-    pub fn hit_per_s(&self, node: NodeId) -> f32 {
+    pub(super) fn hit_per_s(&self, node: NodeId) -> f32 {
         self.zones_at(node).map(Hazard::hit_per_s).sum::<f32>() + self.live.hit_per_s(node)
     }
 
@@ -825,13 +825,13 @@ impl Hazards {
     /// hit of the zones that hurt there, the band's share of the others' that only mark it ([`Self::weighted_zones_at`]),
     /// where [`Self::hit_per_s`] counts every floor routes keep off at the full hit (the gate of what may be crossed,
     /// `crossing::crossable`). A floor over a cylinder's top, in its margin only, costs the band's share.
-    pub fn hurt_per_s(&self, grid: &WalkGrid, node: NodeId, rule: HurtTest) -> f32 {
+    fn hurt_per_s(&self, grid: &WalkGrid, node: NodeId, rule: HurtTest) -> f32 {
         self.weighted_zones_at(grid, node, rule).map(|(zone, w)| zone.hit_per_s() * w).sum::<f32>()
             + self.live.hit_per_s(node)
     }
 
     /// [`Self::hurt_per_s`] in the pools that kill, under `armour` (`None`: the raw hit in the body pool).
-    pub fn hurt_cost_per_s(&self, grid: &WalkGrid, node: NodeId, armour: Option<&ZoneArmour>, rule: HurtTest) -> Cost {
+    pub(super) fn hurt_cost_per_s(&self, grid: &WalkGrid, node: NodeId, armour: Option<&ZoneArmour>, rule: HurtTest) -> Cost {
         match armour {
             None => Cost::body(self.hurt_per_s(grid, node, rule)),
             Some(armour) => {
@@ -844,7 +844,7 @@ impl Hazards {
     /// What walking over `node` costs a second in the pools that kill, under `armour`: the margin's price of every floor
     /// routes keep off, the motor's own (`crossing::hurt`), each zone at the intensity of the floor's place in it where
     /// the rule asks ([`HurtTest::by_intensity`]), else [`Self::cost_per_s`].
-    pub fn leg_cost_per_s(&self, grid: &WalkGrid, node: NodeId, armour: Option<&ZoneArmour>, rule: HurtTest) -> Cost {
+    pub(super) fn leg_cost_per_s(&self, grid: &WalkGrid, node: NodeId, armour: Option<&ZoneArmour>, rule: HurtTest) -> Cost {
         if !rule.by_intensity {
             return self.cost_per_s(node, armour);
         }
@@ -864,7 +864,7 @@ impl Hazards {
     /// [Gap 12] `seconds` on `node` into `walk`: each zone that marks it at `weight` of its full hit (1, or the leg's
     /// intensity, [`Self::leg_walk_step`]), the live fields at their rate in the pools under `armour`
     /// (`zone_cost::WalkPrice`).
-    pub fn walk_step(
+    pub(super) fn walk_step(
         &self,
         walk: &mut super::zone_cost::WalkPrice,
         node: NodeId,
@@ -877,7 +877,7 @@ impl Hazards {
 
     /// [Gap 12] [`Self::leg_cost_per_s`]'s pricing of `seconds` on `node`, into `walk`: each zone that marks it at its
     /// intensity there where `rule` asks, else at its full hit.
-    pub fn leg_walk_step(
+    pub(super) fn leg_walk_step(
         &self,
         walk: &mut super::zone_cost::WalkPrice,
         grid: &WalkGrid,
@@ -891,7 +891,7 @@ impl Hazards {
 
     /// [`Self::hit_per_s`] in the pools that kill, under `armour` (`None`: the raw hit in the body
     /// pool, the number it always was), the live fields' as the baked zones' ([`FieldBoard::cost_per_s`]).
-    pub fn cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
+    pub(super) fn cost_per_s(&self, node: NodeId, armour: Option<&ZoneArmour>) -> Cost {
         match armour {
             None => Cost::body(self.hit_per_s(node)),
             Some(armour) => {
@@ -903,7 +903,7 @@ impl Hazards {
 
     /// The set of zones marking `node`, baked and live (none: no zone);
     /// floors of one set are shut and open together.
-    pub fn set_of(&self, node: NodeId) -> ZoneSet {
+    pub(super) fn set_of(&self, node: NodeId) -> ZoneSet {
         let baked = self.refused_sets().get(node as usize).copied().unwrap_or(0);
         ZoneSet::new(baked, self.live.set_of(node))
     }
@@ -911,14 +911,14 @@ impl Hazards {
     /// Whether a zone that never switches off marks `node`
     /// ([`Hazard::switches`]): the floor is shut all match. Every zone
     /// until [`Self::attach`].
-    pub fn fixed_at(&self, node: NodeId) -> bool {
+    pub(super) fn fixed_at(&self, node: NodeId) -> bool {
         self.zones_at(node).any(|zone| !zone.switches())
     }
 
     /// Whether zones mark `node` and none of them ever switches off
     /// ([`Hazard::switches`]): a floor shut all match and by nothing else, which
     /// a crossing may walk (`crossing.rs`).
-    pub fn only_fixed_at(&self, node: NodeId) -> bool {
+    pub(super) fn only_fixed_at(&self, node: NodeId) -> bool {
         // A live field is never crossable: its floors are shut by more than a zone that stays on.
         if self.live.set_of(node) != 0 {
             return false;
@@ -935,30 +935,30 @@ impl Hazards {
 
     /// Which zones never switch off, by index: what [`Self::fixed_at`]
     /// reads; it changes only at [`Self::attach`].
-    pub fn fixed_zones(&self) -> Vec<bool> {
+    pub(super) fn fixed_zones(&self) -> Vec<bool> {
         self.zones.iter().map(|zone| !zone.switches()).collect()
     }
 
     /// Whether no zone, baked or live, marks `node` at all (a place to stay).
-    pub fn hazard_free(&self, node: NodeId) -> bool {
+    pub(super) fn hazard_free(&self, node: NodeId) -> bool {
         self.zone_of(node).is_none() && self.live.set_of(node) == 0
     }
 
     /// [C6] Whether a body may stay on `node` though a zone's margin marks it: a floor of the band a route may end on
     /// ([`Self::band_end`]: no zone lists a standing body there, by the client's contact test) with no live field on it.
     /// [`Self::hazard_free`] or this: a place to stay.
-    pub fn band_stand(&self, node: NodeId) -> bool {
+    pub(super) fn band_stand(&self, node: NodeId) -> bool {
         self.band_end(node) && self.live.set_of(node) == 0
     }
 
     /// Whether a zone, baked or live, marks `node`: [`Self::zone_of`] is the baked zone alone (the regions' cut).
-    pub fn marked_at(&self, node: NodeId) -> bool {
+    pub(super) fn marked_at(&self, node: NodeId) -> bool {
         self.zone_of(node).is_some() || self.live.set_of(node) != 0
     }
 
     /// When the zones at `node`, baked and live, next switch, the soonest
     /// (match ms): for a bot waiting to cross.
-    pub fn next_switch(&self, node: NodeId) -> Option<u32> {
+    pub(super) fn next_switch(&self, node: NodeId) -> Option<u32> {
         let baked = self.anomalies.as_ref().and_then(|anomalies| {
             self.zones_at(node)
                 .filter_map(|zone| anomalies.next_switch(zone.zone))
@@ -970,7 +970,7 @@ impl Hazards {
     /// The soonest match time from `time` at which a body may be on `node` ([`Self::allowed`]) by the schedule alone, if the
     /// zones there are all baked, switching ones with a predicted end to their present span: a gate that opens. `None` for
     /// a floor a live field marks, or a zone on all match, or one whose span runs past the prediction.
-    pub fn gate_end(&self, node: NodeId, time: u32) -> Option<u32> {
+    pub(super) fn gate_end(&self, node: NodeId, time: u32) -> Option<u32> {
         if self.live.set_of(node) != 0 {
             return None;
         }
@@ -979,7 +979,7 @@ impl Hazards {
 
     /// [bot traps] Why [`Self::gate_end`] gives no gate at `node` at `time`, for the log, with the soonest switch the boards
     /// know there ([`Self::next_switch`]); none when it gives one.
-    pub fn no_gate_why(&self, node: NodeId, time: u32) -> Option<(&'static str, Option<u32>)> {
+    pub(super) fn no_gate_why(&self, node: NodeId, time: u32) -> Option<(&'static str, Option<u32>)> {
         let why = if self.live.set_of(node) != 0 {
             if self.live.allowed_for(node, time, self.pass_ms) { "a live field, off now" } else { "a live field, on now" }
         } else if self.baked_gate_end(node, time).is_some() {
@@ -1010,12 +1010,12 @@ impl Hazards {
     }
 
     /// Floors marked, for the logs.
-    pub fn marked(&self) -> usize {
+    pub(super) fn marked(&self) -> usize {
         self.refused_sets().iter().filter(|&&mark| mark > 0).count()
     }
 
     /// Whether `point` is near a zone (the floor under it is marked).
-    pub fn near(&self, world: &World, point: Vec3, time: u32) -> bool {
+    fn near(&self, world: &World, point: Vec3, time: u32) -> bool {
         world
             .grid
             .locate(point, 1.0)
@@ -1023,7 +1023,7 @@ impl Hazards {
     }
 
     /// The shared marks.
-    pub fn marks(&self) -> &HazardMarks {
+    pub(super) fn marks(&self) -> &HazardMarks {
         &self.marks
     }
 
@@ -1039,31 +1039,31 @@ impl Hazards {
 
     /// [anomaly batteries] The cores, to change (the bench's stand-in game raises their energy as bodies move).
     #[cfg(test)]
-    pub fn anomalies_mut(&mut self) -> Option<&mut Anomalies> {
+    pub(super) fn anomalies_mut(&mut self) -> Option<&mut Anomalies> {
         self.anomalies.as_mut()
     }
 
-    pub fn anomalies(&self) -> Option<&Anomalies> {
+    pub(super) fn anomalies(&self) -> Option<&Anomalies> {
         self.anomalies.as_ref()
     }
 
     /// Changes whenever the zones' activities are made again: a route
     /// search left under way while it changed is not gone on with (the
     /// floors it lets through are no longer those it started with).
-    pub fn version(&self) -> u64 {
+    pub(super) fn version(&self) -> u64 {
         self.seen + self.live.version()
     }
 
     /// The fields of a world (match time `time`) are the live zones from now on: new ones mark their floors, those
     /// not listed go at once. Returns whether the board changed ([`Self::version`] then changed too).
-    pub fn set_fields(&mut self, fields: &[WorldField], grid: &WalkGrid, time: u32) -> bool {
+    pub(super) fn set_fields(&mut self, fields: &[WorldField], grid: &WalkGrid, time: u32) -> bool {
         let margin = self.margin;
         self.live.update(fields, grid, margin, time)
     }
 
     /// The cores run to the match clock (`match_ms`); the zones' activity
     /// follows when a prediction changed.
-    pub fn advance(&mut self, match_ms: u32) {
+    pub(super) fn advance(&mut self, match_ms: u32) {
         let Some(anomalies) = self.anomalies.as_mut() else {
             return;
         };
@@ -1075,7 +1075,7 @@ impl Hazards {
 
     /// A checked world's objects section (`Sections::objects`) of time
     /// `world_ms` sets the cores.
-    pub fn sync_from_world(&mut self, objects: &[u8], world_ms: u32) -> SyncReport {
+    pub(super) fn sync_from_world(&mut self, objects: &[u8], world_ms: u32) -> SyncReport {
         let Some(anomalies) = self.anomalies.as_mut() else {
             return SyncReport::default();
         };
@@ -1107,14 +1107,14 @@ impl Hazards {
 /// objective kind [`KIND`]; a mode with other plays over damage zones gets its own kind and keys. They have nothing to do
 /// with a research mode's capture zones.
 #[cfg(test)]
-pub mod damage_zone_fixes {
+pub(super) mod damage_zone_fixes {
     use std::cell::{Cell, RefCell};
 
     /// The objective kind these counts are of (the key prefix `dzf_<kind>_`).
-    pub const KIND: &str = "bat";
+    pub(crate) const KIND: &str = "bat";
 
     #[derive(Clone, Copy)]
-    pub enum Ev {
+    pub(crate) enum Ev {
         /// A battery's crossing asked (a memo miss), found, found at no cost (the fix of the hurt test), none.
         CrossingAsked,
         CrossingFound,
@@ -1154,7 +1154,7 @@ pub mod damage_zone_fixes {
     }
 
     /// The events' key suffixes, in order.
-    pub const NAMES: [&str; N] = [
+    pub(crate) const NAMES: [&str; N] = [
         "cross_asked",
         "cross_found",
         "cross_free",
@@ -1179,8 +1179,8 @@ pub mod damage_zone_fixes {
         "home_let_go_missed",
     ];
 
-    pub const N: usize = 22;
-    pub type Counts = [[u64; N]; 2];
+    const N: usize = 22;
+    pub(crate) type Counts = [[u64; N]; 2];
 
     // A thread's own counts: a test, or one bench match, counts alone (tests run in parallel threads).
     thread_local! {
@@ -1194,17 +1194,17 @@ pub mod damage_zone_fixes {
     /// (`plays::memo`): off unless the bench's `SRP_BENCH_CROSSING_CHEAPER` turns it on for its thread. The second pricing is
     /// test-only work the live server never does: it was half of the bench's crossing CPU on Mamayev Kurgan's batteries
     /// (7.0 of 14.6 ms a second, the gate bench of 2026-11-23, batt m6 s3), counted in the commander's time.
-    pub fn comparing_full() -> bool {
+    pub(crate) fn comparing_full() -> bool {
         COMPARE_FULL.get()
     }
 
     /// Turns [`comparing_full`] on or off for this thread (one bench match).
-    pub fn compare_full(on: bool) {
+    pub(crate) fn compare_full(on: bool) {
         COMPARE_FULL.set(on);
     }
 
     /// `ask` with the events it counts filed under `team`.
-    pub fn asked_by<R>(team: u8, ask: impl FnOnce() -> R) -> R {
+    pub(crate) fn asked_by<R>(team: u8, ask: impl FnOnce() -> R) -> R {
         let before = TEAM.replace(team.min(1));
         let out = ask();
         TEAM.set(before);
@@ -1212,7 +1212,7 @@ pub mod damage_zone_fixes {
     }
 
     /// `ask` with its events left uncounted: a question asked a second time only to compare (the counts and the team stay).
-    pub fn quietly<R>(ask: impl FnOnce() -> R) -> R {
+    pub(crate) fn quietly<R>(ask: impl FnOnce() -> R) -> R {
         let before = COUNTS.with_borrow(|counts| *counts);
         let out = ask();
         COUNTS.with_borrow_mut(|counts| *counts = before);
@@ -1220,7 +1220,7 @@ pub mod damage_zone_fixes {
     }
 
     /// [`count`] once for a team's bot and subject (a carrier) in each 2 s: a refusal asked at every think counts as one.
-    pub fn count_once(ev: Ev, subject: u32, now: u32) {
+    fn count_once(ev: Ev, subject: u32, now: u32) {
         let key = (TEAM.get(), ev as usize, subject, now / 2_000);
         if ONCE.with_borrow_mut(|seen| seen.insert(key)) {
             count(ev);
@@ -1228,7 +1228,7 @@ pub mod damage_zone_fixes {
     }
 
     /// Whether the escort refusal was counted for this carrier of `team` in `[from_ms, to_ms]` (the bench's trace of a zone take).
-    pub fn refused_for(team: u8, carrier: u32, from_ms: u32, to_ms: u32) -> bool {
+    pub(crate) fn refused_for(team: u8, carrier: u32, from_ms: u32, to_ms: u32) -> bool {
         ONCE.with_borrow(|seen| {
             seen.iter().any(|&(t, ev, subject, bucket)| {
                 t == team.min(1)
@@ -1240,25 +1240,25 @@ pub mod damage_zone_fixes {
         })
     }
 
-    pub fn count(ev: Ev) {
+    pub(crate) fn count(ev: Ev) {
         count_by(ev, 1);
     }
 
     /// `n` more of an event (a sum of milliseconds).
-    pub fn count_by(ev: Ev, n: u64) {
+    pub(crate) fn count_by(ev: Ev, n: u64) {
         let team = usize::from(TEAM.get());
         COUNTS.with_borrow_mut(|counts| counts[team][ev as usize] += n);
     }
 
     /// This thread's counts so far, by team.
-    pub fn counts() -> Counts {
+    pub(crate) fn counts() -> Counts {
         COUNTS.with_borrow(|counts| *counts)
     }
 }
 
 /// The soonest match time a body `d_m` metres off gets there from `time`
 /// ([`ARRIVE_MPS`]).
-pub fn arrival(time: u32, d_m: f32) -> u32 {
+pub(super) fn arrival(time: u32, d_m: f32) -> u32 {
     time.saturating_add((d_m.max(0.0) / ARRIVE_MPS * 1000.0) as u32)
 }
 
@@ -1280,7 +1280,7 @@ mod tests {
         World::assemble(map, grid.into(), RayTree::build(&[]).into())
     }
 
-    pub fn with_anomaly() -> World {
+    fn with_anomaly() -> World {
         world_of(MapData {
             zones: vec![Zone {
                 kind: ZoneKind::Damage,

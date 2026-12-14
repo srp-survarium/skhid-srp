@@ -8,7 +8,7 @@ use super::{
 };
 
 /// The slot keys of the camper trap jobs start here: one a held spot.
-pub const JOB_KEY: u32 = 4_000_000;
+const JOB_KEY: u32 = 4_000_000;
 /// A job's bot goes above this health (a flanker's gate).
 const JOB_HEALTH: f32 = 0.4;
 
@@ -19,7 +19,7 @@ super::num::numbers! { TrapSpot {
     GIVE_UP_S = 60.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![considerations::health_above(JOB_HEALTH), considerations::runtime(60.0)],
@@ -28,7 +28,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::TrapSpot,
     family: Family::None,
     seeks_fight: false,
@@ -40,7 +40,7 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.tuning.traps.camper_job.is_none() {
         return;
     }
@@ -52,15 +52,15 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// The play keeps nothing of its own: the team's point is its state.
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Going,
 }
 
-pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
     State::Going
 }
 
-pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32

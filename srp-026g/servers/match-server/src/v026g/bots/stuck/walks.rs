@@ -9,31 +9,31 @@ use super::landings::JUMP_SHUT_MS;
 
 /// [held fail-fast] The fast failures of a held walk at one spot ([`Stuck::held_walk`]) before the world's watch and its ladder take
 /// it (back off, side step, give up), unchanged: a spot the fast tries do not get the body out of gets the old ladder.
-pub const HELD_FAST_TRIES: u32 = 2;
+const HELD_FAST_TRIES: u32 = 2;
 
 /// [held fail-fast] A body's way between two worlds passed a shut walk step within this of its middle, flat, m
 /// ([`Stuck::walk_passed`]). [held link] Half the lattice's 0.25 m cell and a little: a way along the parallel line one cell over is
 /// another step's. At a step's length (0.35 m) the held link's small world (`tests/held_link_walk.rs`) made the doorway's shut step
 /// (9.4, 5.4) -> (9.6, 5.4) by a way along the line a cell beside it, 0.29 m from its middle, 7 s after the match shut it.
-pub const WALK_PASSED_M: f32 = 0.15;
+const WALK_PASSED_M: f32 = 0.15;
 
 /// [held link] A step is crossed only by a way that reaches its landing within this, m: a body held a cell short of a post
 /// reached the middle of the step into it (the small world's doorway: feet at x 9.52, the step 9.4 -> 9.6) and opened it again
 /// each time it backed off, 14 times in 160 s.
-pub const WALK_REACHED_M: f32 = 0.03;
+pub(crate) const WALK_REACHED_M: f32 = 0.03;
 
 /// [held link] ... and that passes its landing within this, flat, m, unless it ends [`WALK_BEYOND_M`] past it along the step: a body
 /// walking along the doorway's face passed the middle of the diagonal step into the post and ended past its landing along it,
 /// 0.12 m to the landing's side (feet at x 9.48, the landing at 9.6).
-pub const WALK_LANDING_M: f32 = 0.1;
+const WALK_LANDING_M: f32 = 0.1;
 
 /// [held link] ... a way that ends this far past the landing along the step crossed it however near it passed, m (worlds a second
 /// apart give the chord of a curved way).
-pub const WALK_BEYOND_M: f32 = 0.25;
+const WALK_BEYOND_M: f32 = 0.25;
 
 /// [held fail-fast] ... with the feet at its floors' heights within this, m: a held step's floors are 0.2-0.6 m apart in height
 /// (the f3 table of dead walk links).
-pub const WALK_PASSED_UP_M: f32 = 0.15;
+const WALK_PASSED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] Whether a body seen at `before`, then at `feet` (two worlds of one life) crossed the walk step `p` -> `q`:
 /// forward motion along it ([held link] the way's part along the step, not its length) of at least `(step_len * 0.5).max(0.25)`,
@@ -45,7 +45,7 @@ pub const WALK_PASSED_UP_M: f32 = 0.15;
 /// [held link] With the way's length, a walk along a wall made the steps across it: on the held link's small world
 /// (`tests/held_link_walk.rs`) a way of 0.9 m along the doorway's wall that drifted 4 cm toward it passed within 0.33 m of a shut
 /// step's middle and made it, and the doorway's walk shut for the match was open a second later.
-pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
+fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
     let (sx, sz) = (q.x - p.x, q.z - p.z);
     let step_len = sx.hypot(sz);
     let (mx, mz) = (feet.x - before.x, feet.z - before.z);
@@ -68,7 +68,7 @@ pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
 
 /// [held fail-fast] A walk step the body was held at is shut to its searches this long, ms: a jump's landing's time
 /// ([`JUMP_SHUT_MS`]); the match's dead walks stay shut for the match.
-pub const WALK_SHUT_MS: u32 = JUMP_SHUT_MS;
+pub(crate) const WALK_SHUT_MS: u32 = JUMP_SHUT_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WalkShutKind {
@@ -84,20 +84,20 @@ enum WalkShutKind {
 
 /// [held link] A body's own give-ups at a walk step that shut it to its own searches for the match ([`WalkShutKind::Failed`]).
 /// The match's list counts a walk once a bot (`DeadLinks::learn`): one bot's failures shut a walk for that bot alone.
-pub const OWN_FAILS: u8 = 2;
+const OWN_FAILS: u8 = 2;
 
 /// [held link] A body's give-ups at a walk step count together only this near in time, ms: a give-up after a longer quiet starts
 /// the count again ([`Stuck::shut_walk_on_give_up`]), so two give-ups minutes apart do not shut a step.
-pub const OWN_FAILS_KEPT_MS: u32 = 60_000;
+pub(super) const OWN_FAILS_KEPT_MS: u32 = 60_000;
 
 /// [held link] A leg with no grid link between its points is pulled (its next point floors on) past this many lattice cells
 /// ([`Stuck::shut_walk_on_give_up`]); a leg to its own floor or a neighbour is not (the bench's trap stand 0.2 m off).
-pub const PULLED_LEG_CELLS: f32 = 1.5;
+const PULLED_LEG_CELLS: f32 = 1.5;
 
 /// [held link] A give-up counts only with the body facing its leg's next point within 90 degrees, its keys pushing toward it
 /// ([`Stuck::shut_walk_on_give_up`]). Within 60 degrees left out the give-ups of a body pushing into the small world's doorway
 /// at 56-72 degrees off its next point, and the route took 177 s to go round instead of 125 s.
-pub const GIVE_UP_FACING_COS: f32 = 0.0;
+const GIVE_UP_FACING_COS: f32 = 0.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct WalkShut {
@@ -119,7 +119,7 @@ impl Stuck {
     /// [held link] Nothing is told to the match from here: a fast fail has no guard against a body beside or a hit, and about a
     /// quarter of the holds it takes move on by themselves; its two tries at one spot told the same steps twice, which shut them
     /// for the match by one bot. The match hears a walk from the ladder's give-ups ([`Self::shut_walk_on_give_up`]).
-    pub fn held_walk(&mut self, time: u32, feet: Vec3, steps: &[(mapdata::NodeId, mapdata::NodeId)]) -> Option<u32> {
+    pub(crate) fn held_walk(&mut self, time: u32, feet: Vec3, steps: &[(mapdata::NodeId, mapdata::NodeId)]) -> Option<u32> {
         self.held_spots.retain(|&(_, last, _)| last + AGAIN_MS > time);
         let times = match self.held_spots.iter_mut().find(|(at, _, _)| near(*at, feet)) {
             Some((_, last, times)) => {
@@ -160,21 +160,21 @@ impl Stuck {
     /// [held fail-fast] The match's dead walks' steps (`DeadLinks::shut_walks`; none while its team's `unstick.dead_links` is off):
     /// every search of this body keeps off them, one way, as off its own ([`Self::shut_walks`]). [held link] `now`: the time they
     /// are shared, kept for a step from the time it was first shared.
-    pub fn share_dead_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>, now: u32) {
+    pub(crate) fn share_dead_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>, now: u32) {
         let since = |a, b| self.dead_walks.iter().find(|&&(x, y, _)| (x, y) == (a, b)).map_or(now, |&(_, _, since)| since);
         self.dead_walks = steps.into_iter().map(|(a, b)| (a, b, since(a, b))).collect();
     }
 
     /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`],
     /// [`Self::shut_walk_on_give_up`]) and the match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
-    pub fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
+    pub(crate) fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
         let own = self.walk_shuts.iter().filter(|s| s.until > time).map(|s| (s.from, s.to));
         let all: Vec<_> = own.chain(self.dead_walks.iter().map(|&(a, b, _)| (a, b))).collect();
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
     /// Active walk steps shut by [`Self::shut_walk_on_give_up`] at `time`: kept shut even in `unshut` fallback searches.
-    pub fn give_up_shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
+    pub(crate) fn give_up_shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
         let give_up: Vec<_> = self
             .walk_shuts
             .iter()
@@ -186,7 +186,7 @@ impl Stuck {
 
     /// Whether any active walk shut at `time` is reopenable in a last-resort `unshut` search (`HeldFast`, [held link] `Failed`, or
     /// team `dead_walks` not superseded by an active `GiveUp` shut).
-    pub fn has_reopenable_walks(&self, time: u32) -> bool {
+    pub(crate) fn has_reopenable_walks(&self, time: u32) -> bool {
         let is_give_up = |a: mapdata::NodeId, b: mapdata::NodeId| {
             self.walk_shuts
                 .iter()
@@ -222,7 +222,7 @@ impl Stuck {
     /// Before, a give-up shut the leg for its own body alone, 10 s at a time: on level_03 day_2's gap of the 0.25 m lattice shift
     /// (the throwaway gap walk of 2026-12-07) a bot gave its leg (-22.1, -2.1) -> (-21.9, -2.1) up 15 times in 180 s.
     #[allow(clippy::too_many_arguments, reason = "one give-up as its caller saw it: the leg, and what may have held the body")]
-    pub fn shut_walk_on_give_up(
+    pub(crate) fn shut_walk_on_give_up(
         &mut self,
         time: u32,
         grid: &mapdata::WalkGrid,
@@ -330,14 +330,14 @@ impl Stuck {
     /// [held link] The walk steps the match knows a body walked (`DeadLinks::made_walks`): a step this body shut for itself by its
     /// own give-ups ([`WalkShutKind::Failed`]) is opened, and its give-ups there are not counted again. A human or a mate across
     /// a step it gave up at is the client making it.
-    pub fn share_made_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>) {
+    pub(crate) fn share_made_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>) {
         self.walk_shuts.retain(|s| !(s.kind == WalkShutKind::Failed && steps.contains(&(s.from, s.to))));
         self.walk_fails.retain(|f| !steps.contains(&(f.0, f.1)));
         self.made_walks = steps;
     }
 
     /// [held link] The walk steps shut to this body for the match by its own give-ups since the last call, for the log.
-    pub fn take_own_failed(&mut self) -> Vec<(mapdata::NodeId, mapdata::NodeId)> {
+    pub(crate) fn take_own_failed(&mut self) -> Vec<(mapdata::NodeId, mapdata::NodeId)> {
         std::mem::take(&mut self.own_failed)
     }
 
@@ -353,7 +353,7 @@ impl Stuck {
     /// shut is the walk up to the hold, and it crosses the steps shut ahead of the reckoned feet, which the world's feet are past by a
     /// few tenths. The held link's small world (`tests/held_link_walk.rs`): every step the held body shut, told and given up was
     /// made so within a world, and the doorway was never shut for the match.
-    pub fn walk_passed(&mut self, grid: &mapdata::WalkGrid, before_time: u32, before: Vec3, feet: Vec3) -> usize {
+    pub(crate) fn walk_passed(&mut self, grid: &mapdata::WalkGrid, before_time: u32, before: Vec3, feet: Vec3) -> usize {
         if self.walk_shuts.is_empty() && self.dead_walks.is_empty() {
             return 0;
         }

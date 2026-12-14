@@ -10,8 +10,8 @@ const EXAMPLES: &[&str] = &["sample"];
 
 /// The steps of a plan, grouped.
 #[derive(Clone, Debug)]
-pub struct Plan {
-    pub name: String,
+pub(super) struct Plan {
+    pub(super) name: String,
     /// Sorted by group (map, then mode, then size), the registration order kept within a group.
     steps: Vec<Step>,
 }
@@ -21,7 +21,7 @@ impl Plan {
     /// - `all`: every registered step;
     /// - `a,b,c`: step ids and package names;
     /// - `@file`: the same, one per line (`#` starts a comment).
-    pub fn parse(spec: &str, all: Vec<Step>) -> Result<Self, String> {
+    pub(super) fn parse(spec: &str, all: Vec<Step>) -> Result<Self, String> {
         let spec = spec.trim();
         let tokens: Vec<String> = if let Some(path) = spec.strip_prefix('@') {
             let text = std::fs::read_to_string(path).map_err(|e| format!("SRP_CLIENT_TEST: cannot read {path}: {e}"))?;
@@ -85,7 +85,7 @@ impl Plan {
         })
     }
 
-    pub fn steps(&self) -> &[Step] {
+    pub(super) fn steps(&self) -> &[Step] {
         &self.steps
     }
 
@@ -94,7 +94,7 @@ impl Plan {
     }
 
     /// What a match of group `played` has to run: the steps that fit it and have tries left.
-    pub fn todo_for(&self, played: Group, output: &Output) -> Vec<Todo> {
+    pub(super) fn todo_for(&self, played: Group, output: &Output) -> Vec<Todo> {
         self.steps
             .iter()
             .filter(|s| s.group.fits(played) && self.left(s, output))
@@ -106,7 +106,7 @@ impl Plan {
     }
 
     /// The first group, other than `played`'s steps, that still has steps to run.
-    pub fn next_group(&self, played: Group, output: &Output) -> Option<Group> {
+    pub(super) fn next_group(&self, played: Group, output: &Output) -> Option<Group> {
         self.steps
             .iter()
             .find(|s| !s.group.fits(played) && self.left(s, output))
@@ -114,7 +114,7 @@ impl Plan {
     }
 
     /// The roles the steps of a match of group `played` ask for.
-    pub fn roster_for(&self, played: Group) -> Vec<Seat> {
+    pub(super) fn roster_for(&self, played: Group) -> Vec<Seat> {
         let mut roster: Vec<Seat> = Vec::new();
         for seat in self.steps.iter().filter(|s| s.group.fits(played)).flat_map(|s| s.roster.iter()) {
             if !roster.iter().any(|r| r.side == seat.side && r.nth == seat.nth) {
@@ -126,7 +126,7 @@ impl Plan {
 
     /// The matches the plan needs, in the order they run, each with the steps it runs. A step of any size runs in the first match of
     /// its map and mode, so it joins that one.
-    pub fn matches(&self) -> Vec<(Group, Vec<&Step>)> {
+    pub(super) fn matches(&self) -> Vec<(Group, Vec<&Step>)> {
         let mut out: Vec<(Group, Vec<&Step>)> = Vec::new();
         for step in &self.steps {
             let same_map = |g: &Group| g.level == step.group.level && g.mode == step.group.mode;
@@ -143,7 +143,7 @@ impl Plan {
     }
 
     /// The groups of [`Self::matches`].
-    pub fn groups(&self) -> Vec<Group> {
+    pub(super) fn groups(&self) -> Vec<Group> {
         self.matches().into_iter().map(|(group, _)| group).collect()
     }
 }

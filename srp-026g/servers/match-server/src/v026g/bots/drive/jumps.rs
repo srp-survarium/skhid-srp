@@ -6,16 +6,16 @@ use super::super::{Bot, RoutePress, Vec3, body, key, kin, motor};
 /// [T2b] The bench's counts of the failed route jumps whose route ended on the landing: the goal on it too (given up as no way), and
 /// the goal elsewhere (a route ending short of its goal; T2 gave those goals up before T2b).
 #[cfg(test)]
-pub mod failed_landing_counts {
+pub(crate) mod failed_landing_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn end_on_landing(goal_on_landing: bool) {
+    pub(crate) fn end_on_landing(goal_on_landing: bool) {
         COUNTS[usize::from(!goal_on_landing)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -23,27 +23,27 @@ pub mod failed_landing_counts {
 /// [N1b] The bench's counts of N1's holds (all matches of the run): the holds begun (the reckoning in its own flight), the ticks
 /// held, and the ticks a search went ahead with only the kept controller reading the body in the air (N1 held those before).
 #[cfg(test)]
-pub mod in_flight_counts {
+pub(crate) mod in_flight_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
     /// A hold begun.
-    pub fn hold() {
+    pub(crate) fn hold() {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A tick held.
-    pub fn held_tick() {
+    pub(crate) fn held_tick() {
         COUNTS[1].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A tick searched with only the kept controller airborne.
-    pub fn kept_only() {
+    pub(crate) fn kept_only() {
         COUNTS[2].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -54,7 +54,7 @@ pub mod in_flight_counts {
 /// 6; `jump_predicate` 0x2FBDC0 asks it before the jump key), never while
 /// it fires (5), shows or hides (1, 2). Aiming is no state: it does not
 /// stop a jump. PROVEN in the code; `docs/notes/player_bots_stuck.md` §6.
-pub(in crate::v026g::bots) const JUMP_HOLD_MS: u32 = 300;
+pub(crate) const JUMP_HOLD_MS: u32 = 300;
 
 /// What followed a jump is traced this long after it at most, ms.
 pub(super) const JUMP_WATCH_MS: u32 = 3_000;
@@ -109,23 +109,23 @@ impl motor::PressFlyer for PressFlyer<'_> {
 /// world's tick that showed the body up it, and the first that showed its
 /// feet on the landing (A293: the log's word for a jump down).
 #[derive(Clone, Copy, Debug)]
-pub(in crate::v026g::bots) struct JumpWatch {
-    pub(in crate::v026g::bots) by: &'static str,
-    pub(in crate::v026g::bots) at: u32,
-    pub(in crate::v026g::bots) from: Vec3,
-    pub(in crate::v026g::bots) route: Option<RoutePress>,
-    pub(in crate::v026g::bots) up: Option<u32>,
+pub(crate) struct JumpWatch {
+    pub(crate) by: &'static str,
+    pub(crate) at: u32,
+    pub(crate) from: Vec3,
+    pub(crate) route: Option<RoutePress>,
+    pub(crate) up: Option<u32>,
     /// [body physics] The first tick the bot's own reckoned body stood up the route jump on the ground ([`Bot::jump_reckoned`]).
-    pub(in crate::v026g::bots) up_reckoned: Option<u32>,
-    pub(in crate::v026g::bots) landed: Option<(u32, Landed)>,
+    pub(crate) up_reckoned: Option<u32>,
+    pub(crate) landed: Option<(u32, Landed)>,
     /// [jump start] The reckoned move of the step ending a tick before the press (m/s; player+334h when the jump state starts), once
     /// the bot's reckoned feet at the two ticks before the press are known ([`Bot::jump_reckoned`]): the log's line says it.
-    pub(in crate::v026g::bots) start: Option<f32>,
+    pub(crate) start: Option<f32>,
 }
 
 /// [fix-lip] How a world showed a route jump down's feet on its landing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) enum Landed {
+pub(crate) enum Landed {
     /// Within `motor::UP_NEAR_M` of the landing ([`motor::on_landing`]).
     Near,
     /// On the landing's floor this far (m, flat) from it ([`motor::on_landing_floor`]).
@@ -137,7 +137,7 @@ pub(in crate::v026g::bots) enum Landed {
 impl Bot {
     /// The trace line of what followed the jump watched, if any (`then`, at
     /// `time`, the feet then if known); the watch ends.
-    pub(in crate::v026g::bots) fn jump_followed(&mut self, time: u32, feet: Option<Vec3>, then: &str) {
+    pub(crate) fn jump_followed(&mut self, time: u32, feet: Option<Vec3>, then: &str) {
         let Some(watch) = self.jumping.jump_watch.take() else {
             return;
         };
@@ -195,7 +195,7 @@ impl Bot {
 
     /// [body physics] The bot's own reckoned body at `feet` at `time`, on the ground or not: up the route jump watched, if it stands
     /// up it on the ground ([`body::is_up`]). The log's word only.
-    pub(in crate::v026g::bots) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
+    pub(crate) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
         self.reckoning.reckoned_recent.rotate_right(1);
         self.reckoning.reckoned_recent[0] = Some((time, feet));
@@ -229,7 +229,7 @@ impl Bot {
     /// A world of `time` showed the body at `feet`: up the route jump
     /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
-    pub(in crate::v026g::bots) fn jump_seen(&mut self, time: u32, feet: Vec3) {
+    pub(crate) fn jump_seen(&mut self, time: u32, feet: Vec3) {
         if let Some(watch) = self.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
@@ -255,22 +255,22 @@ const CROUCH_JUMP_HOLD_TICKS: u32 = 2;
 /// 204, crouched 311, the bar 580, a leg wound 166): presses dropped in the air or the landing of the bot's last jump, and
 /// presses from a crouch held on through the crouch's release.
 #[cfg(test)]
-pub mod press_gate {
+pub(crate) mod press_gate {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
     /// A press let through (0), dropped in the air (1), held through a crouch's release (2).
-    pub fn note(kind: usize) {
+    pub(super) fn note(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
-pub(in crate::v026g::bots) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: Vec3, time: u32) -> u32 {
+pub(crate) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: Vec3, time: u32) -> u32 {
     let firing = keys & key::FIRE != 0;
     // [F3] No press in the air or the landing of the bot's last jump (the client's gate wants the body on the ground,
     // `on_ground` 0x7EF90, and the jump state's landing done, 0x337330): the press would do nothing and the motor would count

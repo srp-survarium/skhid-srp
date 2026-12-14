@@ -14,19 +14,19 @@ pub struct GridTuning {
     /// or back from it (`mapdata::Body::keep_last_resorts`). Off (the default): they are taken away, but those that are the only way back out of a
     /// floor a body can walk to (a pit); the floors only they led to are out of reach: the live players stood on those floors in 0-7 lives of 1,000-3,000 a map and never within 2 m of the 4
     /// objectives that only they reached (A170); on the bench 3 of 81 probe presses of them got up. A grid is the map's.
-    pub keep_last_resorts: bool,
+    pub(crate) keep_last_resorts: bool,
     /// The standing jump's cap on the clients' body, metres: a Jump link above it is a sprint jump (a run-up with sprint
     /// held, apex 1.28 m, `mapdata::grid::SPRINT_JUMP_LOW_M`), kept without a run-up as the marginal jump the base made.
     /// The clip's root tops at 0.998 (`mapdata::grid::STANDING_JUMP_M`, PROVEN); whether the body reaches a ledge above it
     /// is not (J0 climbed flat tops of 1.00-1.02 m, the 8f rows mounted +1.08), so the client test G-V4 may move the
     /// number. 1.05 is the exe's, the base's. A grid is the map's.
-    pub jump_cap_m: Positive,
+    pub(crate) jump_cap_m: Positive,
     /// Whether the maps' walk grids walk up a ledge's edge the capsule rides (`mapdata::Body::capsule_steps`): a rise up to the
     /// step plus the part of the radius over which the capsule's round bottom meets an edge within the slope (0.96 m with the
     /// clients' numbers) is a Walk link up, not a jump. Vostok Radar Station's 0.86-0.90 m edge at (8.41, -16.51) is walked up
     /// by the live players with no jump; 59 % of the offered maps' standing-jump links rise that much in one edge (A198). Off
     /// (the default) until a client test shows the walk. A grid is the map's.
-    pub capsule_steps: bool,
+    pub(crate) capsule_steps: bool,
     /// [A331] With `wall_give_back`: whether a floor the rounds took also comes back where the exact pass takes it at its
     /// cell's centre but the client's push out of walls (the standing cylinder and its margin: 0.42 m off a wall, Unicorn) sets
     /// a body clear inside the cell and the walk tick stands it there (`mapdata::Body::give_back_in_cell`). fx-zones' grid edge
@@ -34,7 +34,7 @@ pub struct GridTuning {
     /// nav-quick2-v5 on ac2d1b16 improves both totals (client-test 2.76 -> 2.73, live 5.80 -> 5.75) but three maps go over
     /// +0.05 (client-test level_05 +0.06, live level_06 +0.07: a given-back walk up 0.55 m in one cell, live level_07 +0.07).
     /// A grid is the map's.
-    pub give_back_in_cell: bool,
+    pub(crate) give_back_in_cell: bool,
     /// [nav-pocket (b)] Whether the maps' walk grids fly again each jump link whose stored press lands with a lead window
     /// under 0.2 m (the motor presses only inside a run of three landing steps, `press_plan::MIN_RUN`), give it the best press
     /// that has one, and cut it where none has (`mapdata::Body::jump_window_cut`); on the owner's 2026-11-28 grids the
@@ -48,21 +48,21 @@ pub struct GridTuning {
     /// let go at the landing, as the motor plays them (with `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge
     /// (-57.74, 17.80, -4.04) stays as it is: its let-go presses land on knife edges only, and the exe lands it only with the
     /// slow press of 2 steps 0.9 m out and the forward key held on.
-    pub jump_window_cut: bool,
+    pub(crate) jump_window_cut: bool,
     /// [landing walk-on] Whether the maps' walk grids fly a link's presses again with the walk-on where no let-go flight of any
     /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
     /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
     /// the motor's second pass (#2880) (`mapdata::Body::landing_walk_on`). Off: such a link is judged by its let-go flights
     /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
     /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's.
-    pub landing_walk_on: bool,
+    pub(crate) landing_walk_on: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
 /// diameter, `startup.cfg`, the controller's +0x60) plus the move test's margin 0.04 (`move_step_margin`, `startup.cfg`); the
 /// port's `controller::tick` test `a_wall_stops_the_body_at_the_cylinder_and_margin` stops a body there as the exe does
 /// (Unicorn, A313).
-pub const PULL_HOLD_M: f32 = 0.42;
+pub(crate) const PULL_HOLD_M: f32 = 0.42;
 
 impl Default for GridTuning {
     fn default() -> Self {
@@ -86,13 +86,13 @@ impl Default for GridTuning {
 /// The flight is a sample of the press at another speed, not a bound: built at 1.1047 and at 1.11, a grid's fastest flight
 /// lands on some links at the lower level only and on others at the higher only, in near equal numbers (study
 /// `grid-key-inputs` §3.5), so a level a little off the real fastest kit's changes which links fail, hardly how many.
-pub const GRID_FASTEST_LEVEL: f32 = 1.11;
+pub(super) const GRID_FASTEST_LEVEL: f32 = 1.11;
 
 /// The game data's fastest bot movement levels [`GRID_FASTEST_LEVEL`] stands for: outside, the release says so in a WARNING
 /// ([`fastest_level_warning`]). The levels the study built a grid at (1.00, 1.05, 1.1047, 1.11, 1.20): from 1.00 (the flight
 /// is the press's own) the share of landing presses the flight fails rises in a slow curve, 12.7 % at 1.05, 16.8 % at 1.11,
 /// 22.2 % at 1.20.
-pub const FASTEST_LEVEL_BAND: (f32, f32) = (1.00, 1.20);
+pub(super) const FASTEST_LEVEL_BAND: (f32, f32) = (1.00, 1.20);
 
 /// The release's line on the game data's fastest bot movement `level` against the grids' constant ([`GRID_FASTEST_LEVEL`]):
 /// Err (a WARNING) when it is outside [`FASTEST_LEVEL_BAND`]. Never in a key: the built files do not depend on it.

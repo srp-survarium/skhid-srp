@@ -12,7 +12,7 @@ use crate::v026g::bots::breach::{self, BreachRole, Phase};
 use crate::v026g::bots::threat::Role;
 
 /// The slot keys of a Breach's crossers start here: two a held spot.
-pub const JOB_KEY: u32 = 3_000_000;
+const JOB_KEY: u32 = 3_000_000;
 /// A crosser goes above this health: the play's own gate (as a flanker's).
 const JOB_HEALTH: f32 = 0.4;
 
@@ -23,7 +23,7 @@ super::num::numbers! { Breach {
     GIVE_UP_S = 45.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![considerations::health_above(JOB_HEALTH), considerations::runtime(45.0)],
@@ -32,7 +32,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Breach,
     family: Family::Push,
     seeks_fight: true,
@@ -52,7 +52,7 @@ fn crosser<'a>(cx: &Ctx<'a>) -> Option<(&'a breach::Breach, usize)> {
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.tuning.threat.breach.is_none() {
         return;
     }
@@ -69,7 +69,7 @@ const WAIT_STEP_M: f32 = 2.0;
 /// [threat.breach] §13, §14: whether this objective player (a carrier on its way home, a collector to a battery) waits: a Breach
 /// of the team gathers or goes on a held spot whose lanes lie on its way toward `to` (the straight line, the next
 /// [`WAIT_AHEAD_M`]) while it stands out of them. It crosses once the crossers hold (or the job ends): last, behind them.
-pub fn waits_for_breach(cx: &Ctx, to: Vec3) -> bool {
+pub(super) fn waits_for_breach(cx: &Ctx, to: Vec3) -> bool {
     if cx.tuning.threat.breach.is_none() {
         return false;
     }
@@ -99,15 +99,15 @@ pub fn waits_for_breach(cx: &Ctx, to: Vec3) -> bool {
 
 /// The play keeps nothing of its own: the job's phase and points are its state.
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Crossing,
 }
 
-pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
     State::Crossing
 }
 
-pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32

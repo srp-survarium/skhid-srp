@@ -6,15 +6,15 @@ use super::{Deserialize, Serialize};
 /// line would be open, a clear one included.)
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct Share(f32);
+pub(super) struct Share(f32);
 
 impl Share {
-    pub const fn of(share: f32) -> Self {
+    pub(super) const fn of(share: f32) -> Self {
         assert!(share >= 0.0 && share < 1.0, "a share outside 0 up to 1");
         Self(share)
     }
 
-    pub const fn get(self) -> f32 {
+    pub(super) const fn get(self) -> f32 {
         self.0
     }
 }
@@ -40,11 +40,11 @@ impl From<Share> for f32 {
 /// A bullet's pierce as a number of a file: positive and finite, or the file is refused with the reason.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct BulletPierce(mapdata::Pierce);
+pub(super) struct BulletPierce(mapdata::Pierce);
 
 impl BulletPierce {
     /// For a default: a value out of range does not compile.
-    pub const fn of(value: f32) -> Self {
+    const fn of(value: f32) -> Self {
         match mapdata::Pierce::new_const(value) {
             Some(pierce) => Self(pierce),
             None => panic!("a pierce is positive and finite"),
@@ -73,16 +73,16 @@ impl From<BulletPierce> for f32 {
 /// metres-scale (`-0.01` a metre of walk), so 0.5 means a spot a third of a bullet reaches costs as much as 17 m of walk.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct SpotCost(f32);
+pub(crate) struct SpotCost(f32);
 
 impl SpotCost {
     /// For a default: a value out of range does not compile.
-    pub const fn of(value: f32) -> Self {
+    pub(crate) const fn of(value: f32) -> Self {
         assert!(value > 0.0 && value < f32::INFINITY, "a spot cost is positive and finite");
         Self(value)
     }
 
-    pub const fn get(self) -> f32 {
+    pub(crate) const fn get(self) -> f32 {
         self.0
     }
 }
@@ -110,16 +110,16 @@ impl From<SpotCost> for f32 {
 /// metre of rise, `-0.01` a metre of walk), so 2.0 means a spot seen from one more bearing costs as much as 4 m of rise.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct ExposureWeight(f32);
+pub(crate) struct ExposureWeight(f32);
 
 impl ExposureWeight {
     /// For a default: a value out of range does not compile.
-    pub const fn of(value: f32) -> Self {
+    const fn of(value: f32) -> Self {
         assert!(value > 0.0 && value < f32::INFINITY, "an exposure weight is positive and finite");
         Self(value)
     }
 
-    pub const fn get(self) -> f32 {
+    pub(crate) const fn get(self) -> f32 {
         self.0
     }
 }
@@ -148,21 +148,21 @@ impl From<ExposureWeight> for f32 {
 /// what the by-side bench measured ([`Exposure::measured`]).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Exposure {
+pub(crate) struct Exposure {
     /// Score taken off for each sector (30 degrees) the spot is seen from.
-    pub weight: ExposureWeight,
+    pub(crate) weight: ExposureWeight,
     /// The enemy's route points that count are this far from the spot ...
-    pub near_m: f32,
+    pub(crate) near_m: f32,
     /// ... to this far, metres.
-    pub far_m: f32,
+    pub(crate) far_m: f32,
     /// Sectors whose centre is within this of the bearing to the query's anchor are the line it is held for: not counted.
-    pub anchor_deg: f32,
+    pub(crate) anchor_deg: f32,
 }
 
 impl Exposure {
     /// The numbers the bench read (smoke, 12 seeds, sides swapped): 2.0 a bearing, the enemy's route points 20 to 60 m
     /// off, the 45 degrees round the held line not counted.
-    pub const fn measured() -> Self {
+    pub(crate) const fn measured() -> Self {
         Self { weight: ExposureWeight::of(2.0), near_m: 20.0, far_m: 60.0, anchor_deg: 45.0 }
     }
 }
@@ -178,17 +178,17 @@ impl Default for Exposure {
 /// 175, `k = 1 - (A / P)^2`: `mapdata::pierce`), so a spot behind them is in the line of fire.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct PierceCover {
+pub(super) struct PierceCover {
     /// The pierce of the bullets the bot hides from: `bullet_pierce` times the ammunition's `k_arp`, 0.275 (SR-2M)
     /// to 0.40 (AK-12) for the rifles and SMGs of the kits. The middle of them: 0.3125 (between the P90 0.30 and the
     /// VSK-94 0.33; wood keeps 0.90 of the damage, a car 0.93, brick 0.59, concrete 0.46).
-    pub pierce: BulletPierce,
+    pierce: BulletPierce,
     /// A line is open to fire when more than this share of the damage reaches its end. With patch 175 brick keeps
     /// 0.47 (SR-2M) to 0.75 (AK-12) and concrete 0.30 to 0.67, so at the middle pierce brick (0.59) is open and
     /// concrete (0.46) is cover: the bar falls between them (armor up to 0.221 open at 0.3125; before patch 175 up to
     /// 0.242, so concrete was open too). Wood (0.1) and cars (0.08) are open; stone, the ground and the default material
     /// stop everything. GUESS: a share a bot would not sit behind.
-    pub max_share: Share,
+    max_share: Share,
 }
 
 impl Default for PierceCover {
@@ -199,25 +199,25 @@ impl Default for PierceCover {
 
 /// What a bot's cover tests go by, parsed once from [`CoverTuning`]: the bullet and the share over which a line is open.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CoverRule {
-    pub pierce: mapdata::Pierce,
-    pub max_share: f32,
+pub(crate) struct CoverRule {
+    pub(crate) pierce: mapdata::Pierce,
+    pub(crate) max_share: f32,
     /// A hiding spot's score falls by this much for each whole share of the bullet that reaches it (A142).
-    pub spot_cost: SpotCost,
+    pub(crate) spot_cost: SpotCost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct CoverTuning {
+pub(crate) struct CoverTuning {
     /// What the bots' danger tests of cover go by: a line is open to fire when the bullet that reaches its
     /// end keeps more than `max_share` (cover is what stops bullets).
-    pub pierce: PierceCover,
+    pierce: PierceCover,
     /// Hiding spots (`SpotQuery::out_of_fire_of`: the outranged hide) are weighed by the share of the enemy's
     /// bullet that reaches them, by this much for a whole share.
-    pub spot_cost: SpotCost,
+    pub(crate) spot_cost: SpotCost,
     /// The spots HoldExit and Crossfire hold are weighed by how many bearings the enemy's human routes can see them
     /// from (A195, `SpotQuery::exposure`).
-    pub hold_exposure: Exposure,
+    pub(crate) hold_exposure: Exposure,
 }
 
 impl Default for CoverTuning {
@@ -228,7 +228,7 @@ impl Default for CoverTuning {
 
 impl CoverTuning {
     /// The rule the cover tests go by.
-    pub fn rule(&self) -> CoverRule {
+    pub(crate) fn rule(&self) -> CoverRule {
         CoverRule {
             pierce: self.pierce.pierce.0,
             max_share: self.pierce.max_share.get(),

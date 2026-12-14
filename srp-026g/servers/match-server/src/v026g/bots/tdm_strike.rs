@@ -39,7 +39,7 @@ const CLUSTER_HANDOFF_M: f32 = 18.0;
 
 /// What a TDM strike targets.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum StrikeTarget {
+pub(super) enum StrikeTarget {
     /// An active enemy `HeldLine` (`kills >= 1`) not currently in a `Breach`.
     HeldLine { id: u32, shooter: Place, at: Vec3 },
     /// Most recently sensed enemy cluster (`Track::own` within `sensed_s`, outside enemy spawn).
@@ -47,19 +47,19 @@ pub enum StrikeTarget {
 }
 
 impl StrikeTarget {
-    pub fn at(self) -> Vec3 {
+    pub(super) fn at(self) -> Vec3 {
         match self {
             Self::HeldLine { at, .. } | Self::Cluster { at, .. } => at,
         }
     }
 
-    pub fn enemy(self) -> Place {
+    pub(super) fn enemy(self) -> Place {
         match self {
             Self::HeldLine { shooter, .. } | Self::Cluster { enemy: shooter, .. } => shooter,
         }
     }
 
-    pub fn same(self, other: Self) -> bool {
+    fn same(self, other: Self) -> bool {
         match (self, other) {
             (Self::HeldLine { id: a, .. }, Self::HeldLine { id: b, .. }) => a == b,
             (Self::Cluster { enemy: a, .. }, Self::Cluster { enemy: b, .. }) => a == b,
@@ -67,7 +67,7 @@ impl StrikeTarget {
         }
     }
 
-    pub fn with_at(self, at: Vec3) -> Self {
+    fn with_at(self, at: Vec3) -> Self {
         match self {
             Self::HeldLine { id, shooter, .. } => Self::HeldLine { id, shooter, at },
             Self::Cluster { enemy, .. } => Self::Cluster { enemy, at },
@@ -77,42 +77,42 @@ impl StrikeTarget {
 
 /// One living teammate bot as the TDM strike reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Member {
-    pub place: Place,
-    pub at: Vec3,
-    pub health: f32,
+pub(super) struct Member {
+    pub(super) place: Place,
+    pub(super) at: Vec3,
+    pub(super) health: f32,
     /// Free to be recruited into a new strike (not in a fight, not in `zone_walk`, not in a `Breach`).
-    pub free: bool,
+    pub(super) free: bool,
     /// Currently seeing an enemy (or actively exposed in a duel).
-    pub in_enemy_sight: bool,
+    pub(super) in_enemy_sight: bool,
     /// Optional loadout archetype for entry vs overwatch preference (None in standalone tests).
-    pub role: Option<BotRole>,
+    pub(super) role: Option<BotRole>,
     /// Whether this bot currently carries an unused frag grenade.
-    pub has_frag: bool,
+    pub(super) has_frag: bool,
 }
 
 /// Commander-tick snapshot for [`TdmStrike::next`].
-pub struct Picture<'a> {
-    pub now: u32,
+pub(super) struct Picture<'a> {
+    pub(super) now: u32,
     /// True only when `score() == Tickets && may_respawn(view, team)`.
-    pub tdm_can_respawn: bool,
+    pub(super) tdm_can_respawn: bool,
     /// Raw TDM ticket gap: `ours - theirs` (negative when trailing).
-    pub ticket_gap: f32,
-    pub time_left_s: f32,
+    pub(super) ticket_gap: f32,
+    pub(super) time_left_s: f32,
     /// Team's living bots.
-    pub bots: &'a [Member],
+    pub(super) bots: &'a [Member],
     /// Eligible targets in priority order (`HeldLine` first, then sensed clusters), each paired
     /// with a safe gather spot out of enemy sight.
-    pub targets: &'a [(StrikeTarget, Vec3)],
+    pub(super) targets: &'a [(StrikeTarget, Vec3)],
     /// Enemies known by the team's own senses (`Track::own` within `sensed_s`).
-    pub known_enemies: &'a [(Place, Vec3)],
+    pub(super) known_enemies: &'a [(Place, Vec3)],
     /// Recent enemy deaths (our kills) and friendly deaths (our losses): `(at, time_ms)`.
-    pub kills: &'a [(Vec3, u32)],
-    pub losses: &'a [(Vec3, u32)],
+    pub(super) kills: &'a [(Vec3, u32)],
+    pub(super) losses: &'a [(Vec3, u32)],
     /// Whether a friendly post-frag flush window is active near the strike target.
-    pub target_flushed: bool,
+    pub(super) target_flushed: bool,
     /// Fair match HUD share of enemy team currently dead on respawn timers (`MatchSignals::enemies_dead`).
-    pub enemies_dead_share: f32,
+    pub(super) enemies_dead_share: f32,
 }
 
 impl Picture<'_> {
@@ -150,7 +150,7 @@ impl Picture<'_> {
 
 /// Team-level coordinated TDM strike state machine.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub enum TdmStrike {
+pub(super) enum TdmStrike {
     #[default]
     Idle,
     /// Recruited strikers assemble out of enemy sight at `gather_at`.
@@ -178,7 +178,7 @@ pub enum TdmStrike {
 
 /// A member bot's active role in a [`TdmStrike`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Role {
+pub(super) enum Role {
     /// Move to `gather_at` out of enemy sight and stage before committing.
     Gather {
         target: StrikeTarget,
@@ -196,7 +196,7 @@ pub enum Role {
 
 impl Role {
     /// The `(PlayKind, TargetRef)` pair assigned to this strike role.
-    pub fn play(self) -> (PlayKind, TargetRef) {
+    pub(super) fn play(self) -> (PlayKind, TargetRef) {
         match self {
             Self::Gather { gather_at, .. } => (PlayKind::Trade, TargetRef::Point(gather_at)),
             Self::Commit { target, anchor, slot_index, .. } => {
@@ -212,7 +212,7 @@ impl Role {
 
 /// Why an active TDM strike ended or aborted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AbortReason {
+pub(super) enum AbortReason {
     CannotRespawn,
     NotEnoughMembers,
     GatherTimedOut,
@@ -223,7 +223,7 @@ pub enum AbortReason {
 
 /// Transition emitted by [`TdmStrike::next`] for structured `log::debug!` tracing.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Event {
+pub(super) enum Event {
     Started {
         target: StrikeTarget,
         members: Vec<Place>,
@@ -241,14 +241,14 @@ pub enum Event {
 }
 
 /// Whether the team's TDM ticket deficit qualifies for launching a strike.
-pub fn trailing_for_strike(ticket_gap: f32, time_left_s: f32, rule: &TdmStrikeTuning) -> bool {
+pub(super) fn trailing_for_strike(ticket_gap: f32, time_left_s: f32, rule: &TdmStrikeTuning) -> bool {
     ticket_gap <= -rule.behind_tickets
         || (ticket_gap <= -rule.late_tickets && time_left_s < rule.late_left_s)
 }
 
 /// Local strength ratio `(ours + faded_kills) / max(theirs + faded_losses, 1.0)` around
 /// `target_at` for the living strike `members`.
-pub fn local_confidence(pic: &Picture, members: &[Place], target_at: Vec3) -> f32 {
+fn local_confidence(pic: &Picture, members: &[Place], target_at: Vec3) -> f32 {
     let group: Vec<Vec3> = members
         .iter()
         .filter_map(|&place| pic.bot(place).map(|b| b.at))
@@ -282,7 +282,7 @@ pub fn local_confidence(pic: &Picture, members: &[Place], target_at: Vec3) -> f3
 
 /// Bearing offset in degrees for strike slot `slot_index` out of `total`, keeping each
 /// striker separated by at least `min_deg` (clamped to `>= 30°` when `min_deg >= 30`).
-pub fn split_bearing_offset_deg(slot_index: usize, _total: usize, min_deg: f32) -> f32 {
+pub(super) fn split_bearing_offset_deg(slot_index: usize, _total: usize, min_deg: f32) -> f32 {
     if slot_index == 0 {
         return 0.0;
     }
@@ -294,7 +294,7 @@ pub fn split_bearing_offset_deg(slot_index: usize, _total: usize, min_deg: f32) 
 
 impl TdmStrike {
     /// Active role of `place` in this strike, if any.
-    pub fn role(&self, place: Place) -> Option<Role> {
+    pub(super) fn role(&self, place: Place) -> Option<Role> {
         match self {
             Self::Gather { target, members, gather_at, .. } => {
                 let slot_index = members.iter().position(|&p| p == place)?;
@@ -309,12 +309,12 @@ impl TdmStrike {
     }
 
     /// Whether `place` is currently executing `TdmStrike::Commit`.
-    pub fn is_committed(&self, place: Place) -> bool {
+    pub(super) fn is_committed(&self, place: Place) -> bool {
         matches!(self, Self::Commit { members, .. } if members.contains(&place))
     }
 
     /// Target position while active (`Gather` or `Commit`).
-    pub fn target(&self) -> Option<StrikeTarget> {
+    pub(super) fn target(&self) -> Option<StrikeTarget> {
         match self {
             Self::Gather { target, .. } | Self::Commit { target, .. } => Some(*target),
             Self::Idle | Self::Resting { .. } => None,
@@ -322,7 +322,7 @@ impl TdmStrike {
     }
 
     /// Advance the state machine by one commander tick.
-    pub fn next(self, pic: &Picture, rule: &TdmStrikeTuning) -> (Self, Option<Event>) {
+    pub(super) fn next(self, pic: &Picture, rule: &TdmStrikeTuning) -> (Self, Option<Event>) {
         let rest_ms = (rule.rest_s.max(0.0) * 1000.0) as u32;
         let gather_ms = (rule.gather_s.max(0.0) * 1000.0) as u32;
         let commit_ms = (rule.commit_s.max(0.0) * 1000.0) as u32;

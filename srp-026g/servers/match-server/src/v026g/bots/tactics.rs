@@ -33,76 +33,76 @@ use base::ExitField;
 use base::ExitFields;
 use base::walk_from_spawns;
 use carrier::CarrierPitsKept;
-pub use carrier::HomeCarry;
-pub use lines::WalkRoute;
-pub use lines::ZoneExit;
+pub(super) use carrier::HomeCarry;
+pub(super) use lines::WalkRoute;
+pub(super) use lines::ZoneExit;
 #[cfg(test)]
-pub(crate) use lines::shut_flights;
+pub(super) use lines::shut_flights;
 use no_way::DryParts;
 use no_way::DryPartsKey;
 use no_way::DryReach;
-pub use no_way::NeverOpenParts;
+use no_way::NeverOpenParts;
 use no_way::OpenFromKey;
 use no_way::PastFixed;
-pub use no_way::ReachFrom;
+use no_way::ReachFrom;
 use no_way::ReachKept;
 use no_way::RefusalKey;
-pub use no_way::RuledOut;
-pub use no_way::WayTo;
+use no_way::RuledOut;
+pub(super) use no_way::WayTo;
 #[cfg(test)]
-pub(crate) use no_way::goal_check_counts;
+pub(super) use no_way::goal_check_counts;
 #[cfg(test)]
-pub(crate) use no_way::never_open_counts;
+pub(super) use no_way::never_open_counts;
 #[cfg(test)]
-pub(crate) use no_way::reach_counts;
-pub use route_search::AllMatchAsk;
+pub(super) use no_way::reach_counts;
+pub(super) use route_search::AllMatchAsk;
 use route_search::AllMatchSearch;
-pub use route_search::BandEnd;
-pub use route_search::BandLegs;
-pub use route_search::CrossFloors;
+pub(super) use route_search::BandEnd;
+use route_search::BandLegs;
+pub(super) use route_search::CrossFloors;
 use route_search::BandWay;
-pub use route_search::NoGate;
-pub use route_search::REGION_WALK_FACTOR;
-pub use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
-pub use route_search::ROUTE_ALL_MATCH_PASS;
-pub use route_search::ROUTE_ALL_MATCH_SLICE;
+pub(super) use route_search::NoGate;
+use route_search::REGION_WALK_FACTOR;
+use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
+use route_search::ROUTE_ALL_MATCH_PASS;
+pub(super) use route_search::ROUTE_ALL_MATCH_SLICE;
 use route_search::SoftNoWays;
-pub use route_search::WALKS_MOST;
+use route_search::WALKS_MOST;
 use route_search::WalkCache;
-pub use route_search::WalkStats;
-pub use route_search::way_in_share;
-pub use spots::BATTERY_USE_REACH_M;
-pub use spots::CoverEvent;
-pub use spots::CoverTally;
+pub(super) use route_search::WalkStats;
+pub(super) use route_search::way_in_share;
+pub(super) use spots::BATTERY_USE_REACH_M;
+use spots::CoverEvent;
+use spots::CoverTally;
 use spots::ExposureCache;
-pub use spots::Fire;
+use spots::Fire;
 use spots::KeptSpots;
-pub use spots::SPOTS_KEPT_COLD_CAP_PER_TICK;
-pub use spots::Spot;
-pub use spots::SpotEvent;
-pub use spots::SpotKey;
-pub use spots::SpotQuery;
+pub(super) use spots::SPOTS_KEPT_COLD_CAP_PER_TICK;
+use spots::Spot;
+use spots::SpotEvent;
+pub(super) use spots::SpotKey;
+pub(super) use spots::SpotQuery;
 #[cfg(test)]
-pub use spots::SpotSample;
-pub use spots::SpotsColdScope;
-pub use spots::USE_REACH_M;
+use spots::SpotSample;
+use spots::SpotsColdScope;
+pub(super) use spots::USE_REACH_M;
 use walk_up::WalkParts;
-pub(super) use walk_up::WalkUp;
+use walk_up::WalkUp;
 use walk_up::WalkUpKey;
 #[cfg(test)]
-pub(crate) use walk_up::walk_up_counts;
-pub use way_out::EscapeEnd;
-pub use way_out::StepOut;
-pub use way_out::StepOutPick;
-pub(crate) use way_out::clear_escape_scratch;
+pub(super) use walk_up::walk_up_counts;
+pub(super) use way_out::EscapeEnd;
+pub(super) use way_out::StepOut;
+pub(super) use way_out::StepOutPick;
+pub(super) use way_out::clear_escape_scratch;
 #[cfg(test)]
-pub use way_out::escapes;
+pub(super) use way_out::escapes;
 #[cfg(test)]
-pub use way_out::islands;
+pub(super) use way_out::islands;
 
 /// A spawn area: this far round a side's spawn points, metres (GUESS from
 /// the maps: spawn points of a side lie in a few clusters 10-20 m across).
-pub const SPAWN_AREA_M: f32 = 20.0;
+pub(super) const SPAWN_AREA_M: f32 = 20.0;
 /// A point is looked for on the grid within this, metres.
 const LOCATE_M: f32 = 3.0;
 /// A crossing's walk across a zone's floor, m/s: the walk is 3.5 m/s
@@ -122,7 +122,7 @@ pub(super) const ARRIVE_M: f32 = 0.6;
 /// across: the motor's arrival radius ([`ARRIVE_M`]) and the half of a floor's spacing the feet are located
 /// by. A body arrived at it stands on a floor no zone marks. The edge's own floor (one link out) was arrived at from the
 /// last marked floor: Cologne batteries s1, 48 s at 0.25 m from it, on the zone's floor, its route walked each tick.
-pub(super) const EXIT_CLEAR_M: f32 = ARRIVE_M + 0.2;
+const EXIT_CLEAR_M: f32 = ARRIVE_M + 0.2;
 /// A region of a zone's floors is tried at distances this far apart,
 /// metres (0.4 s of a sprint, a tenth of [`PASS_MS`]).
 const REGION_STEP_M: f32 = 2.0;
@@ -131,7 +131,7 @@ const REGION_STEP_M: f32 = 2.0;
 /// built; a match's own state (the anomalies' clocks, the human routes)
 /// is in [`Tactics`].
 pub struct TacticsBase {
-    pub world: Arc<World>,
+    pub(crate) world: Arc<World>,
     /// The zones and the floors they mark, every zone counting as active
     /// (no anomalies attached): each match clones it and attaches its own.
     hazards: Hazards,
@@ -193,13 +193,13 @@ pub struct TacticsBase {
 
 /// Who asks for a way, and when: what opens a floor or shuts it ([`Tactics::allowed`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Access {
+pub(crate) struct Access {
     /// The match's clock, ms: which zones are on.
-    pub time: u32,
+    pub(super) time: u32,
     /// The body's map side: the other side's spawn area is shut to it.
-    pub side: Option<i32>,
+    pub(super) side: Option<i32>,
     /// Bound for their base: that area is open.
-    pub objective: bool,
+    pub(super) objective: bool,
 }
 
 /// [`Tactics::spawn_ok`] on the spawn areas' bits a floor (`TacticsBase::spawn_areas`): no spawn area of another side than
@@ -221,11 +221,11 @@ pub struct Tactics {
     pub hazards: Hazards,
     /// The routes humans took on this map and mode (play 17), on its
     /// floors; empty without `SRP_BOT_ROUTES`.
-    pub routes: Vec<super::routes::HumanRoute>,
+    pub(super) routes: Vec<super::routes::HumanRoute>,
     /// The places humans spend time high on this map, put on its floors, and
     /// their share of alive time (V-S2b); empty without the table's keys.
-    pub perches: Vec<super::routes::Perch>,
-    pub perch_share: Option<super::routes::PerchShare>,
+    pub(super) perches: Vec<super::routes::Perch>,
+    pub(super) perch_share: Option<super::routes::PerchShare>,
     /// [`Self::past_fixed_zones`]'s regions, and the zones it was made for
     /// ([`Hazards::fixed_zones`]): made again only when they change (at
     /// the anomalies' attach).
@@ -282,22 +282,22 @@ pub struct Tactics {
     dry_reach: std::sync::Mutex<DryReach>,
     /// The teams' escapes from pockets that worked, and their trapped bots
     /// (`escape.rs`), for the match.
-    pub escapes: super::escape::Board,
+    pub(super) escapes: super::escape::Board,
     /// The bushes a sight line crosses (`foliage.rs`); none without the file.
-    pub foliage: Arc<super::foliage::Foliage>,
+    pub(super) foliage: Arc<super::foliage::Foliage>,
     /// The grass a sight line crosses (`grass.rs`); none without the file.
-    pub grass: Arc<super::grass::Grass>,
+    pub(super) grass: Arc<super::grass::Grass>,
     /// Whether the fight's side step is refused onto the band of a lip
     /// (`Tuning::aim.combat.clear_step_sees_lip`, [`Self::clear_step_for`]).
-    pub clear_step_sees_lip: bool,
+    pub(super) clear_step_sees_lip: bool,
     /// The length of the client's use ray the bots count with, metres (the use stands, a take's or a put's reach, the
     /// press on the move): the match-wide `SenseTuning::use_ray_m`, which `Bots::tactics_ready` gives the match's tactics;
     /// [`mapdata::stands::USE_RAY_M`] (2.0, the client's compiled default) until then. The client runs with 1.80.
-    pub use_ray_m: f32,
+    pub(super) use_ray_m: f32,
     /// What [`Self::shot_reaches`] answered, and the lines the pierce opened (the logs' counts).
-    pub cover_tally: CoverTally,
+    pub(super) cover_tally: CoverTally,
     /// What the commander's gang-up cap counted (PR C item 20), by play.
-    pub gang_tally: super::team::GangTally,
+    pub(super) gang_tally: super::team::GangTally,
     /// [A395a] [`Self::band_way`]'s ways, the latest [`BAND_WAYS_KEPT`]: they depend on the map alone and the floor.
     band_ways: std::sync::Mutex<Vec<(NodeId, BandEnd, BandWay)>>,
     /// Per-match cache for [`Self::exposure_approach`] and [`Self::spot_exposure`]'s 12-bit sector masks.
@@ -314,7 +314,7 @@ const SPAWN_BITS: u32 = 8;
 /// the spawn areas, the regions, the exits and the searches
 /// they come from), so a stored base of the old build is never read for the new.
 /// `the_base_and_its_digest_are_fixed` fails until then.
-pub const TACTICS_ALGO: u32 = 5;
+const TACTICS_ALGO: u32 = 5;
 
 /// [map tables] How many goals and anchors the trace lists.
 #[cfg(test)]
@@ -343,17 +343,17 @@ struct MapTablesTrace {
 
 impl Tactics {
     /// A match's tactics, built for it alone ([`TacticsBase::build`]).
-    pub fn new(world: Arc<World>, marking: impl Into<Marking>) -> Self {
+    pub(crate) fn new(world: Arc<World>, marking: impl Into<Marking>) -> Self {
         Self::of(Arc::new(TacticsBase::build(world, marking)))
     }
 
     /// [F4] The map's objective contract (`TacticsBase::contract`).
-    pub fn contract(&self) -> &mapdata::objective::Contract {
+    pub(super) fn contract(&self) -> &mapdata::objective::Contract {
         &self.base.contract
     }
 
     /// The map's walker walls (`TacticsBase::walker_walls`), for the tracker's jump arc.
-    pub fn walker_walls(&self) -> Arc<RayTree> {
+    pub(super) fn walker_walls(&self) -> Arc<RayTree> {
         self.base.walker_walls.clone()
     }
 
@@ -363,12 +363,12 @@ impl Tactics {
     /// (0x306598). The 16 offered map files' placements are 0x2/0x4, 0xA/0x14 and 0x8/0x10 only, so the ray meets exactly
     /// the walker's objects there, never the bullet-only ones the sight tree has (PROVEN). Not checked: a map object that
     /// neither body meets, which the map files leave out, in group 0x2 with mask 0x400 and no 0x4.
-    pub fn trap_mesh(&self) -> &RayTree {
+    pub(super) fn trap_mesh(&self) -> &RayTree {
         &self.base.walker_walls
     }
 
     /// [exit fields at load] The base's exit fields line ([`TacticsBase::exit_fields_line`]).
-    pub fn base_exit_fields_line(&self) -> String {
+    pub(super) fn base_exit_fields_line(&self) -> String {
         self.base.exit_fields_line()
     }
 
@@ -418,23 +418,23 @@ impl Tactics {
         }
     }
 
-    pub fn base(&self) -> &Arc<TacticsBase> {
+    fn base(&self) -> &Arc<TacticsBase> {
         &self.base
     }
 
     /// [NV3] The map's list of the links dead in its earlier matches (`TacticsBase::dead_links`), shared by its matches.
-    pub fn dead_links_known(&self) -> super::dead_links::MapList {
+    pub(super) fn dead_links_known(&self) -> super::dead_links::MapList {
         self.base.dead_links.clone()
     }
 
     /// Monotonic version of [`Self::routes`] (bumped by [`Self::set_routes`]).
-    pub(crate) fn routes_version(&self) -> u64 {
+    pub(super) fn routes_version(&self) -> u64 {
         self.routes_version
     }
 
     /// The human routes of this map and mode, put on its floors; a route
     /// left with no point is dropped.
-    pub fn set_routes(&mut self, routes: Vec<super::routes::HumanRoute>) {
+    pub(super) fn set_routes(&mut self, routes: Vec<super::routes::HumanRoute>) {
         self.routes = routes
             .into_iter()
             .map(|route| route.on_floors(&self.world.grid))
@@ -449,7 +449,7 @@ impl Tactics {
     /// dropped, and one the planner cannot get to from the spawns of both
     /// sides (a floor the owner reached, 2026-10-26, that no walk of the
     /// planner leads to) is dropped here, once, not tried at every pick.
-    pub fn set_perches(&mut self, perches: Vec<super::routes::Perch>, share: Option<super::routes::PerchShare>) {
+    pub(super) fn set_perches(&mut self, perches: Vec<super::routes::Perch>, share: Option<super::routes::PerchShare>) {
         let world = self.world.clone();
         let grid = &world.grid;
         let teams: std::collections::BTreeSet<i32> = world.map.spawns.iter().map(|s| s.team).collect();
@@ -475,20 +475,20 @@ impl Tactics {
     }
 
     /// The human routes out of `side`'s base.
-    pub fn routes_of(&self, side: i32) -> impl Iterator<Item = &super::routes::HumanRoute> {
+    pub(super) fn routes_of(&self, side: i32) -> impl Iterator<Item = &super::routes::HumanRoute> {
         self.routes.iter().filter(move |route| route.team == side)
     }
 
     /// Whether a walk from a spawn gets to `node` (any link, every zone
     /// off): bots are only ever on such floors, so a goal elsewhere has no
     /// way.
-    pub fn walkable(&self, node: NodeId) -> bool {
+    pub(super) fn walkable(&self, node: NodeId) -> bool {
         self.base.walkable(node)
     }
 
     /// Whether `node` lies within [`LETHAL_RIM_M`] of a fixed lethal damage zone (`rate_per_s >= 1.0`)
     /// or on a rim/drop-off landing inside one. O(1) bitset lookup.
-    pub fn near_lethal_zone(&self, node: NodeId) -> bool {
+    pub(super) fn near_lethal_zone(&self, node: NodeId) -> bool {
         self.base.near_lethal_zone(node)
     }
 
@@ -496,7 +496,7 @@ impl Tactics {
     /// after their eviction, their Dijkstras' thread CPU, the first goals missed (a floor of the goal region); the walk-up
     /// sets made, served, evicted, made again after their eviction, floors grown, distinct keys and the first anchors.
     #[cfg(test)]
-    pub fn map_tables_line(&self) -> String {
+    pub(super) fn map_tables_line(&self) -> String {
         let t = self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner());
         let grid = &self.world.grid;
         let regions = &self.base.regions;
@@ -535,19 +535,19 @@ impl Tactics {
     }
 
     /// Whether `point` is in a spawn area of `side` (any side if `None`).
-    pub fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
+    pub(super) fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
         self.base.in_spawn_area(point, side)
     }
 
     /// How far forward `point` is for `side` by the walk: 0 at its own
     /// spawns, 1 at the enemy's, 0.5 where unknown ([`progress`]).
-    pub fn progress_at(&self, point: Vec3, side: i32) -> f32 {
+    pub(super) fn progress_at(&self, point: Vec3, side: i32) -> f32 {
         let base = &self.base;
         base.progress().at(&base.world.grid, &base.regions, point, side)
     }
 
     /// The map side whose spawn is nearest `point`.
-    pub fn side_at(&self, point: Vec3) -> Option<i32> {
+    pub(super) fn side_at(&self, point: Vec3) -> Option<i32> {
         self.world
             .map
             .spawns
@@ -565,7 +565,7 @@ impl Tactics {
     /// is in their base (`objective`: their container, which lies 6-23 m
     /// from their spawns on the shipped maps). Its own spawn area is open:
     /// its container is there.
-    pub fn allowed(&self, node: NodeId, time: u32, side: Option<i32>, objective: bool) -> bool {
+    pub(super) fn allowed(&self, node: NodeId, time: u32, side: Option<i32>, objective: bool) -> bool {
         self.hazards.allowed(node, time) && self.spawn_ok(node, side, objective)
     }
 
@@ -574,7 +574,7 @@ impl Tactics {
     /// length a lower bound on the way's), so a route is not planned
     /// through a zone that will be on when the body comes to it, and is
     /// through one on now that will be off by then.
-    pub fn allowed_from(
+    fn allowed_from(
         &self,
         node: NodeId,
         time: u32,
@@ -598,12 +598,12 @@ impl Tactics {
     /// [A395a] Whether a body of map side `side` may stand on `node` at `time` (a goal, a take's stand): [`Self::allowed`]
     /// with the zones' part by the client's contact test ([`Hazards::stand_allowed`]). A stand on the margin's band is
     /// reached by the band's shortest walk in ([`Self::band_way`]).
-    pub fn stand_allowed(&self, node: NodeId, time: u32, side: Option<i32>, objective: bool) -> bool {
+    pub(super) fn stand_allowed(&self, node: NodeId, time: u32, side: Option<i32>, objective: bool) -> bool {
         self.hazards.stand_allowed(node, time) && self.spawn_ok(node, side, objective)
     }
 
     /// [`Self::allowed`] for a whole region (its floors share their label).
-    pub fn region_allowed(
+    fn region_allowed(
         &self,
         region: u32,
         time: u32,
@@ -618,7 +618,7 @@ impl Tactics {
     /// the floors' would find one (`Regions::route_search`). Its floors
     /// share their zones but lie at different distances: the zones' bounds
     /// give their range, tried every [`REGION_STEP_M`].
-    pub fn region_allowed_from(
+    pub(super) fn region_allowed_from(
         &self,
         region: u32,
         time: u32,
@@ -663,30 +663,30 @@ impl Tactics {
     }
 
     /// The regions of the floors as a shared lookup (the threat spots').
-    pub fn region_lookup(&self) -> super::threat::RegionOf {
+    pub(super) fn region_lookup(&self) -> super::threat::RegionOf {
         let base = self.base.clone();
         std::sync::Arc::new(move |node| base.regions.of(node))
     }
 
     /// The regions the routes go by.
-    pub fn regions(&self) -> &Regions {
+    pub(super) fn regions(&self) -> &Regions {
         &self.base.regions
     }
 
     /// The ground the routes are searched on.
-    pub(super) fn ground(&self) -> super::path::Ground<'_> {
+    fn ground(&self) -> super::path::Ground<'_> {
         super::path::Ground { grid: &self.world.grid, regions: &self.base.regions, hot: &self.base.hot }
     }
 
     /// The start and goal floor nodes for [`Self::route`] and [`Self::route_for`].
-    pub(crate) fn route_endpoints(&self, from: Vec3, to: Vec3) -> Option<(NodeId, NodeId)> {
+    pub(super) fn route_endpoints(&self, from: Vec3, to: Vec3) -> Option<(NodeId, NodeId)> {
         let grid = &self.world.grid;
         Some((grid.locate(from, 1.5)?, grid.locate(to, LOCATE_M)?))
     }
 
     /// Whether `point` is a place a goal may be: on a floor a walk gets to,
     /// off hazards and the other side's spawn area.
-    pub fn fine_goal(&self, point: Vec3, time: u32, side: Option<i32>) -> bool {
+    pub(super) fn fine_goal(&self, point: Vec3, time: u32, side: Option<i32>) -> bool {
         self.world
             .grid
             .locate(point, LOCATE_M)
@@ -695,7 +695,7 @@ impl Tactics {
 
     /// The exits of `side`'s base: points 30-60 m out on the ways from its
     /// spawns toward the other side's, outside the spawn areas.
-    pub fn exits(&self, side: i32) -> &[Vec3] {
+    pub(super) fn exits(&self, side: i32) -> &[Vec3] {
         self.base.exits(side)
     }
 }

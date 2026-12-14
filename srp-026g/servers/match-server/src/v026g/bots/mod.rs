@@ -41,136 +41,136 @@ macro_rules! bench {
     ($hook:expr) => {};
 }
 
-pub mod accuracy;
-pub mod aim_settle;
-pub mod aimpoint;
+pub(super) mod accuracy;
+mod aim_settle;
+mod aimpoint;
 pub mod anomalies;
-pub mod apart;
-pub mod arc;
-pub mod artefact_know;
-pub mod body;
-pub mod breach;
-pub mod carrier_ahead;
-pub mod carrier_home;
-pub mod carrier_strike;
-pub mod cheats;
+mod apart;
+mod arc;
+mod artefact_know;
+pub(super) mod body;
+mod breach;
+mod carrier_ahead;
+mod carrier_home;
+mod carrier_strike;
+mod cheats;
 #[cfg(any(test, feature = "client-test"))]
 pub mod client_tests;
-pub(crate) mod client_walker;
-pub mod clip_tree;
-pub mod concede;
-pub mod contact;
-pub mod control;
+mod client_walker;
+pub(super) mod clip_tree;
+mod concede;
+mod contact;
+mod control;
 #[cfg(test)]
-pub(crate) mod cpu_time;
-pub mod crossing;
-pub mod curve;
-pub mod dead_links;
-pub mod death_log;
-pub mod encode;
-pub mod escape;
-pub mod field_source;
+mod cpu_time;
+mod crossing;
+mod curve;
+mod dead_links;
+mod death_log;
+mod encode;
+mod escape;
+mod field_source;
 pub mod foliage;
-pub mod friends;
+mod friends;
 pub mod grass;
-pub mod grenade_threat;
-pub mod group;
+mod grenade_threat;
+mod group;
 pub mod guns;
-pub mod hands;
-pub mod hazards;
-pub mod hit_kind;
-pub mod hit_share;
-pub mod jump_arc;
-pub mod jump_carry;
+pub(super) mod hands;
+pub(super) mod hazards;
+mod hit_kind;
+mod hit_share;
+pub(super) mod jump_arc;
+mod jump_carry;
 #[cfg(feature = "jump-test")]
-pub mod jump_test;
-pub mod key_sources;
-pub mod kin;
-pub mod know;
-pub mod lane_ahead;
-pub mod lane_draw;
-pub mod legs;
+mod jump_test;
+mod key_sources;
+pub(super) mod kin;
+mod know;
+mod lane_ahead;
+mod lane_draw;
+pub(super) mod legs;
 #[cfg(test)]
-pub mod link_time;
-pub mod live_grenades;
-pub mod live_zones;
+mod link_time;
+pub(super) mod live_grenades;
+mod live_zones;
 pub mod maps;
 pub mod maps_cache;
-pub mod motor;
-pub mod nav_drift;
-pub mod nav_log;
-pub mod objective;
+pub(super) mod motor;
+mod nav_drift;
+mod nav_log;
+pub(super) mod objective;
 pub mod path;
-pub mod pincer;
-pub mod pitch;
-pub mod plays;
-pub mod pockets;
-pub mod pools;
-pub mod precise;
-pub mod press_plan;
-pub mod protection;
-pub mod push;
-pub mod recoil;
-pub mod reflex;
-pub mod rest;
-pub mod rng;
-pub mod route_end;
+mod pincer;
+mod pitch;
+mod plays;
+pub(super) mod pockets;
+pub(super) mod pools;
+mod precise;
+mod press_plan;
+mod protection;
+mod push;
+pub(super) mod recoil;
+pub(super) mod reflex;
+mod rest;
+mod rng;
+mod route_end;
 pub mod route_filter;
 pub mod routes;
-pub mod sense;
-pub mod shot_reach;
-pub mod signals;
-pub mod smoke;
-pub mod sprint_gates;
-pub mod stamina;
-pub mod stock;
-pub mod stuck;
-pub mod switch_log;
-pub mod switch_take;
+mod sense;
+pub(super) mod shot_reach;
+mod signals;
+mod smoke;
+pub(super) mod sprint_gates;
+pub(super) mod stamina;
+pub(super) mod stock;
+mod stuck;
+pub(super) mod switch_log;
+mod switch_take;
 pub mod tactics;
-pub mod tdm_strike;
-pub mod team;
-pub mod threat;
-pub mod trace;
-pub mod trap_clear;
-pub mod trap_know;
-pub mod trap_react;
+mod tdm_strike;
+mod team;
+mod threat;
+pub(super) mod trace;
+mod trap_clear;
+mod trap_know;
+mod trap_react;
 pub mod traps;
 pub mod tuning;
-pub mod unreachable;
-pub mod view;
-pub mod view_schedule;
-pub mod walk_off;
-pub mod worth;
-pub mod zone_cost;
-pub mod zone_search;
+mod unreachable;
+pub(super) mod view;
+mod view_schedule;
+mod walk_off;
+mod worth;
+pub(super) mod zone_cost;
+mod zone_search;
 
 #[cfg(test)]
-pub(crate) mod bench_cpu;
+mod bench_cpu;
 #[cfg(test)]
-pub(crate) mod bench_probe;
+mod bench_probe;
 #[cfg(test)]
-pub mod bench_work;
+mod bench_work;
 mod bot_state;
 mod commander;
 mod counters;
 mod drive;
 mod facts;
-pub mod fairness;
+mod fairness;
 mod features;
 mod fixed;
 mod geom;
 #[cfg(test)]
-pub mod hold_trace;
+mod hold_trace;
 mod layers;
-pub mod pace;
+mod pace;
 #[cfg(test)]
-pub mod pair_counts;
+mod pair_counts;
 mod polls;
-pub mod rays;
+mod rays;
 mod root;
 #[cfg(test)]
-pub mod route_twins;
+mod route_twins;
 mod search;
 mod think;
 
@@ -190,7 +190,7 @@ use body::Fix;
 use cheats::CheatClock;
 use commander::TeamState;
 use control::Driver;
-pub use counters::MatchCounts;
+pub(super) use counters::MatchCounts;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
@@ -271,16 +271,16 @@ use view::WorldFacts;
 const START_AFTER_MS: u32 = 2_000;
 /// An input a bot made.
 #[derive(Clone, Debug)]
-pub struct Made {
-    pub place: usize,
+pub(super) struct Made {
+    pub(super) place: usize,
     /// Its tick's time on the match clock.
-    pub time: u32,
-    pub input: PlayerInput,
+    pub(super) time: u32,
+    pub(super) input: PlayerInput,
 }
 
 /// [S3] What a [`Note`] is to the bench's decision digest (`tests/tallies/decisions.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoteKind {
+enum NoteKind {
     /// A note that records what a bot decided: hashed into the decision digest.
     Decision,
     /// A line for the log only, made from what was already decided: never hashed.
@@ -289,22 +289,22 @@ pub enum NoteKind {
 
 /// Something worth a line in the log.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Note {
-    pub place: usize,
-    pub time: u32,
-    pub text: String,
+pub(super) struct Note {
+    pub(super) place: usize,
+    pub(super) time: u32,
+    pub(super) text: String,
     /// [S3] Whether the decision digest hashes it.
-    pub kind: NoteKind,
+    kind: NoteKind,
 }
 
 impl Note {
     /// A note of what a bot decided ([`NoteKind::Decision`]).
-    pub fn decision(place: usize, time: u32, text: String) -> Self {
+    fn decision(place: usize, time: u32, text: String) -> Self {
         Self { place, time, text, kind: NoteKind::Decision }
     }
 
     /// A line for the log only ([`NoteKind::Log`]).
-    pub fn log(place: usize, time: u32, text: String) -> Self {
+    fn log(place: usize, time: u32, text: String) -> Self {
         Self { place, time, text, kind: NoteKind::Log }
     }
 }
@@ -336,7 +336,7 @@ fn gates_line(keys: u32, gates: sprint_gates::WorldGates) -> String {
 /// type (0x33DAC0; none, unchanged at 0x33DB4A), and the stock drugs protect pain from ranged hits and infection from toxic
 /// ones only (`drugs_zones_artefacts.md`, PROVEN), never a fall's blunt hit (the exe review of #1969).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FallSave {
+enum FallSave {
     /// No world read yet.
     Unread,
     /// Not armed: the fall's hit lands whole.
@@ -357,7 +357,7 @@ struct ZoneWalk {
 
 /// How an active unstick replay interacts with the lip guard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum UnstickKind {
+enum UnstickKind {
     /// Normal escape on flat or known floor: guarded by `lip_guard` so it cannot walk off a ledge.
     Floor,
     /// Intentional harmless drop off a lip (`Tactics::drop_free_step` on `Recovery::GiveUp`):
@@ -367,7 +367,7 @@ pub(super) enum UnstickKind {
 
 /// When an armed unstick's keys go out.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum UnstickPress {
+enum UnstickPress {
     /// From its first tick (a JUMP in them on that tick only).
     Now,
     /// [NV1] A hop along `yaw`: the view turns to it first with no key, at the bots' own turn limits (`Motor::turn_to`), and
@@ -379,16 +379,16 @@ pub(super) enum UnstickPress {
 /// Active unstick replay: the keys to hold, remaining ticks, starting feet position for early exit
 /// once the bot clears the spot, whether `lip_guard` governs the replay, and when its keys go out.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Unstick {
-    pub keys: u32,
-    pub ticks: u32,
-    pub start: Vec3,
-    pub kind: UnstickKind,
-    pub press: UnstickPress,
+struct Unstick {
+    keys: u32,
+    ticks: u32,
+    start: Vec3,
+    kind: UnstickKind,
+    press: UnstickPress,
 }
 
 /// One bot.
-pub struct Bot {
+struct Bot {
     place: Place,
     team: u8,
     rng: Rng,
@@ -403,7 +403,7 @@ pub struct Bot {
     /// Its map side (the spawns' team it first came out of).
     side: Option<i32>,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
-    pub(crate) control: Driver,
+    control: Driver,
     /// Its role, read from its gear (`Bots::new`'s `roles`).
     role: Option<BotRole>,
     /// The smoke clouds it knows of, and the plans it refused.
@@ -444,11 +444,11 @@ pub struct Bot {
     clocks: bot_state::BotClocks,
     /// The bench's probe of it.
     #[cfg(test)]
-    pub(crate) bench: bench_probe::Probe,
+    bench: bench_probe::Probe,
     /// Why the reflex wished for the legs at the last motor tick, a use in hand aside, for a client test's `Mind` and the falls
     /// probe. The next tick writes it again.
     #[cfg(any(test, feature = "client-test"))]
-    pub(crate) legs_seen: Option<reflex::LegsWhy>,
+    legs_seen: Option<reflex::LegsWhy>,
     /// What each feature keeps of it ([`features`]).
     features: BotFeatures,
 }
@@ -465,7 +465,7 @@ struct Loading {
 }
 
 /// A match's bots.
-pub struct Bots {
+pub(super) struct Bots {
     level: u8,
     mode: Mode,
     /// Whose the battery containers are, by id, as the server's game
@@ -482,15 +482,15 @@ pub struct Bots {
     /// the plays take this bot for a human, and its commander gives it
     /// Raid whenever Raid is a candidate.
     #[cfg(test)]
-    pub bench_human: Option<Place>,
+    bench_human: Option<Place>,
     /// [A244] The self-balancing counts the stand-in human's duels as a human's (`SRP_BENCH_HUMAN_DIAL=on`): the tracker
     /// takes his place for a bot, so without it the bench's dial never moves.
     #[cfg(test)]
-    pub bench_human_dial: bool,
+    bench_human_dial: bool,
     /// The real-map bench's model of Player vs Bots for the team's lanes of enemy humans (`SRP_BENCH_ENEMY_HUMAN_LANES`,
     /// **model**): every body of the other team counts as a human in [`know::HumanLanes`]; nothing else reads it.
     #[cfg(test)]
-    pub(crate) bench_enemy_lanes: tests::EnemyLanes,
+    bench_enemy_lanes: tests::EnemyLanes,
     /// Teams whose opening commander pass of the start countdown was made (`roam.fresh_claims`).
     opened: [bool; 2],
     /// The commander's pass in progress is the start countdown's (for its notes).
@@ -498,17 +498,17 @@ pub struct Bots {
     /// The real-map bench's stand-in camper (`SRP_BENCH_CAMPER`, `campers.md` K1 §4, `tests/camper_move.rs`): one bot holds a
     /// spot (or works an area), and plays by a tuning of its own.
     #[cfg(test)]
-    pub(crate) bench_camper: Option<tests::BenchCamper>,
+    bench_camper: Option<tests::BenchCamper>,
     /// [A318] The route points of the stand-in camper [0] and of the bots [1], folded each decided tick (the bench's line).
     #[cfg(test)]
-    pub(crate) bench_route_hash: [u64; 2],
+    bench_route_hash: [u64; 2],
     tracker: Tracker,
     /// TEST ONLY: the jump test for the real client (`jump_test.rs`).
     #[cfg(feature = "jump-test")]
-    pub jump_test: Option<jump_test::JumpTest>,
+    pub(super) jump_test: Option<jump_test::JumpTest>,
     /// TEST ONLY: the client-test runner of this match (`client_tests`), when `SRP_CLIENT_TEST` has steps for it.
     #[cfg(any(test, feature = "client-test"))]
-    pub client_tests: Option<client_tests::Link>,
+    client_tests: Option<client_tests::Link>,
     polls: polls::PollStats,
     tactics: Option<Tactics>,
     /// [sliced load] The map's tactics while its load runs in the polls (`plays::memo::MapLoad`), before they are the bots'
@@ -564,27 +564,27 @@ impl Bots {
     /// The kit choices the bots made since the last call: each place and
     /// the index of the kit for its next life, to be relayed as a
     /// player's 0xDE is (0xF3).
-    pub fn take_kit_choices(&mut self) -> Vec<(Place, u8)> {
+    pub(super) fn take_kit_choices(&mut self) -> Vec<(Place, u8)> {
         std::mem::take(&mut self.features.kit_choices)
     }
 
-    pub fn tracker(&self) -> &Tracker {
+    fn tracker(&self) -> &Tracker {
         &self.tracker
     }
 
-    pub fn tactics(&self) -> Option<&Tactics> {
+    fn tactics(&self) -> Option<&Tactics> {
         self.tactics.as_ref()
     }
 
-    pub fn has_map(&self) -> bool {
+    pub(super) fn has_map(&self) -> bool {
         self.tactics.is_some()
     }
 
-    pub fn is_bot(&self, place: Place) -> bool {
+    fn is_bot(&self, place: Place) -> bool {
         self.bots.get(place).is_some_and(Option::is_some)
     }
 
-    pub fn any(&self) -> bool {
+    pub(super) fn any(&self) -> bool {
         self.bots.iter().any(Option::is_some)
     }
 
@@ -595,7 +595,7 @@ impl Bots {
     /// so it makes no input, holds no play, is nobody's partner and is in
     /// no commander's count. Whoever leaves, a bot's memory of it and its
     /// team's callouts about it go: nobody is to be hunted where it stood.
-    pub fn entered(&mut self, place: Place, entered: bool, time: u32) {
+    pub(super) fn entered(&mut self, place: Place, entered: bool, time: u32) {
         self.tracker.entered(place, entered);
         if entered {
             if let Some(Some(bot)) = self.bots.get_mut(place) {
@@ -623,7 +623,7 @@ impl Bots {
 
     /// Whether a bot waits to see its body in a world (just entered, or
     /// dead).
-    pub fn need_world(&self) -> bool {
+    pub(super) fn need_world(&self) -> bool {
         self.bots.iter().flatten().any(|bot| {
             bot.life.entered.is_some()
                 && self
@@ -635,7 +635,7 @@ impl Bots {
 
     /// A human's input as relayed, which reached the server `late_ms` after
     /// its tick.
-    pub fn input(&mut self, place: Place, time: u32, late_ms: u32, input: &PlayerInput) {
+    pub(super) fn input(&mut self, place: Place, time: u32, late_ms: u32, input: &PlayerInput) {
         if self.is_bot(place) {
             return;
         }
@@ -660,7 +660,7 @@ impl Bots {
 
     /// A human's profile input as relayed for `time`: client patch 180's Dead Man's Switch is one
     /// ([`view::Tracker::profile_input`]).
-    pub fn profile_input(&mut self, place: Place, time: u32, value: u8) {
+    pub(super) fn profile_input(&mut self, place: Place, time: u32, value: u8) {
         if self.is_bot(place) {
             return;
         }
@@ -671,7 +671,7 @@ impl Bots {
     /// TEST ONLY: the bot at `place`'s turn cap now, radians a second: its motor's `max_turn_speed` raised by its skill
     /// toward `max_turn_speed_top` (A416d, as `Motor::turn_fed` caps it).
     #[cfg(test)]
-    pub(crate) fn turn_cap_of(&self, place: Place) -> Option<f32> {
+    pub(super) fn turn_cap_of(&self, place: Place) -> Option<f32> {
         let motor = &self.bots.get(place)?.as_ref()?.motor;
         let feel = &motor.feel;
         Some(feel.max_turn_speed + motor.view.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
@@ -679,14 +679,14 @@ impl Bots {
 
     /// What the bot at `place` counts of its drugs, for the tests.
     #[cfg(test)]
-    pub(crate) fn pantry_of(&self, place: Place) -> Option<&stock::Pantry> {
+    pub(super) fn pantry_of(&self, place: Place) -> Option<&stock::Pantry> {
         self.bots.get(place)?.as_ref().map(|bot| &bot.features.stock.pantry)
     }
 
     /// The bodies of the jump test's last asked world as the reckoning's worlds: the game passes an asked world on to
     /// nobody, and with the test asking all the time the bots would get none.
     #[cfg(feature = "jump-test")]
-    pub fn fix_from_burst(&mut self) -> Vec<Note> {
+    pub(super) fn fix_from_burst(&mut self) -> Vec<Note> {
         let rows = self.jump_test.as_mut().map(jump_test::JumpTest::take_fresh).unwrap_or_default();
         let mut notes = Vec::new();
         for row in rows {
@@ -706,7 +706,7 @@ impl Bots {
     }
 
     /// A trusted world's word on one place's body.
-    pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
+    pub(super) fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
         let mut ctx = self.fix_read(place, fix, health);
         for stage in fixed::STAGES {
             if stage(self, &mut ctx).is_break() {
@@ -717,12 +717,12 @@ impl Bots {
     }
 
     /// The match's counts, to count for this match while its [`counters::Scope`] is open ([`MatchCounts::enter`]).
-    pub fn counts(&self) -> MatchCounts {
+    pub(super) fn counts(&self) -> MatchCounts {
         self.counts.clone()
     }
 
     /// The match-end lines: every counter's, in the order of [`counters::REGISTRY`].
-    pub fn drift_report(&self) -> Vec<String> {
+    pub(super) fn drift_report(&self) -> Vec<String> {
         let _counting = self.counts.enter();
         let mut lines = Vec::new();
         for (_, read) in counters::REGISTRY {
@@ -733,7 +733,7 @@ impl Bots {
 
     /// A285: `index`'s falls and route jumps since the last poll, as its notes (`nav_log.rs`). Called by [`Self::poll`] and the
     /// bench's own poll.
-    pub(crate) fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
+    fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut() {
             for (time, text, kind) in bot.logs.nav_log.take() {
                 notes.push(match kind {
@@ -746,7 +746,7 @@ impl Bots {
     }
 
     /// The note of `index`'s walk over a zone's floors, if its tick began or ended one (said once, at the change).
-    pub(crate) fn zone_walk_note(&mut self, index: usize, now: u32, notes: &mut Vec<Note>) {
+    fn zone_walk_note(&mut self, index: usize, now: u32, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut()
             && let Some(text) = bot.routing.zone_note.take()
         {
@@ -755,12 +755,12 @@ impl Bots {
     }
 
     /// [sliced load] The tactics the clock and the worlds reach: the bots', or the map's while its load runs.
-    pub(crate) fn clocked_tactics(&mut self) -> Option<&mut Tactics> {
+    fn clocked_tactics(&mut self) -> Option<&mut Tactics> {
         self.tactics.as_mut().or(self.loading.as_mut().map(|l| &mut l.tactics))
     }
 
     /// Whether the other team's bodies all count as humans for `team`'s lanes (the bench's model; never in the game).
-    pub(crate) fn bench_enemy_human_lanes(&self, team: u8) -> bool {
+    fn bench_enemy_human_lanes(&self, team: u8) -> bool {
         #[cfg(test)]
         {
             self.bench_enemy_lanes.applies_to(team)
@@ -774,7 +774,7 @@ impl Bots {
 
     /// What each bot's kit can throw now, told to its reflex: the frags it holds (`CombatTuning::grenade_kit_cap`) and the
     /// quick-use key of its smoke (`smoke`). At the start of every poll (`poll`, and the bench's `timed_poll`).
-    pub(crate) fn tell_kit(&mut self) {
+    fn tell_kit(&mut self) {
         for bot in self.bots.iter_mut().flatten() {
             bot.reflex.set_frags_left(self.tracker.frags_left(bot.place));
             bot.reflex.set_smoke_key(self.tracker.smoke_key(bot.place));
@@ -787,14 +787,14 @@ impl Bots {
     /// [entry slices] And the routed crossings' entry searches share [`plays::memo::ENTRY_POPS_A_POLL`] floor pops; the searches
     /// under way run first with them, so an answer comes in while no commander pass asks. [core ways] The energy cores' way-in
     /// searches have as many of their own ([`plays::memo::WAY_POPS_A_POLL`]), run the same way.
-    pub(super) fn poll_budgets(&self) {
+    fn poll_budgets(&self) {
         mapdata::grid::controlled::set_pull_walk_budget(path::PULL_WALK_TICKS_A_POLL);
         self.memo.new_poll(self.tactics.as_ref(), plays::memo::ENTRY_POPS_A_POLL);
         self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
     }
 
     /// The inputs due with the clock at `clock`.
-    pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
+    pub(super) fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         bench!(bench_work::set(bench_work::Who::Shared));
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
@@ -873,7 +873,7 @@ impl Bots {
     /// (its rest the other's), and the searches under way going on again at
     /// the poll's end on what both teams left (`SearchQueue::Fair`). The one
     /// loop of [`Self::poll`] and of the bench's timed copy of it.
-    pub(super) fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
+    fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
         let floors = self.tunings.match_wide().think.search_floors_per_poll as usize;
         self.features.searching.new_poll(floors, search::living(&self.bots, view));
         // [CPU] The bench's split of a poll (`bench_cpu`): the queue's slices. Timing only.
@@ -912,7 +912,7 @@ impl Bots {
     /// Whether `team`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
     /// in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) before go,
     /// while the bots rest (no think runs before play begins).
-    pub(super) fn commander_due(&mut self, team: u8, clock: &Clock, view: &MatchView) -> bool {
+    fn commander_due(&mut self, team: u8, clock: &Clock, view: &MatchView) -> bool {
         if clock.clock < self.teams[usize::from(team)].next_commander {
             return false;
         }
@@ -975,7 +975,7 @@ impl Bots {
     /// are alive and whose next think has come, counted before any ray is
     /// cast (`sense::fair_share`). None before play begins or the map is
     /// ready.
-    pub(super) fn thinks_due(&self, view: &MatchView) -> u32 {
+    fn thinks_due(&self, view: &MatchView) -> u32 {
         if self.tactics.is_none() {
             return 0;
         }
@@ -989,7 +989,7 @@ impl Bots {
 
     /// [A318] The bench only: the stand-in camper's place reckoned by his own kin and world (`Tracker::place_override`).
     #[cfg(test)]
-    pub(crate) fn bench_pin_place(&mut self, place: Place, kin: kin::Kinematics, world: Arc<World>) {
+    fn bench_pin_place(&mut self, place: Place, kin: kin::Kinematics, world: Arc<World>) {
         self.tracker.place_override = Some((place, kin, world));
     }
 
@@ -1012,7 +1012,7 @@ impl Bots {
 
     /// The tuning of what exists once for both teams (see [`tuning::TeamTunings::match_wide`]): for the server's map
     /// build and the bench's per-poll setup, never for a decision of a bot or a team ([`Self::tuning_of`]).
-    pub fn match_wide_tuning(&self) -> &Tuning {
+    pub(super) fn match_wide_tuning(&self) -> &Tuning {
         self.tunings.match_wide()
     }
 
@@ -1031,17 +1031,17 @@ fn walks_crossing(bot: &Bot) -> Option<Vec3> {
 /// plays given, such ticks, those of them going to a point, the route searches and routes put in place in them, the thinks
 /// that put a new intent in place of such a one, and of those the ones whose goal was another (over 1 m, or stay against go).
 #[cfg(test)]
-pub mod intent_counts {
+mod intent_counts {
     use std::cell::Cell;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-    pub const GIVEN: usize = 0;
-    pub const TICKS: usize = 1;
-    pub const MOVING: usize = 2;
-    pub const SEARCHES: usize = 3;
-    pub const ROUTES: usize = 4;
-    pub const REFRESHED: usize = 5;
-    pub const OTHER_GOAL: usize = 6;
+    pub(super) const GIVEN: usize = 0;
+    pub(super) const TICKS: usize = 1;
+    pub(super) const MOVING: usize = 2;
+    pub(super) const SEARCHES: usize = 3;
+    pub(super) const ROUTES: usize = 4;
+    pub(super) const REFRESHED: usize = 5;
+    pub(super) const OTHER_GOAL: usize = 6;
     const N: usize = 7;
     // The drive holds a tick on an old intent in place (`drive_tick_inner`): `TICKS` counts those it held.
     static COUNTS: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
@@ -1049,24 +1049,24 @@ pub mod intent_counts {
         static STALE: Cell<bool> = const { Cell::new(false) };
     }
 
-    pub fn count(what: usize) {
+    pub(super) fn count(what: usize) {
         COUNTS[what].fetch_add(1, Relaxed);
     }
 
-    pub fn counts() -> [u64; N] {
+    fn counts() -> [u64; N] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 
     /// A drive tick begins (`stale`: its intent is not its play's) or ends (false): the searches in it are counted.
-    pub fn set_stale(stale: bool) {
+    pub(super) fn set_stale(stale: bool) {
         STALE.with(|s| s.set(stale));
     }
 
-    pub fn stale() -> bool {
+    pub(super) fn stale() -> bool {
         STALE.with(Cell::get)
     }
 
-    pub fn line() -> String {
+    pub(super) fn line() -> String {
         let c = counts();
         format!(
             "plays given {} drive ticks on the old intent (held in place) {} of them going {} searches {} routes {} thinks refreshing it {} to another goal {}",
@@ -1081,35 +1081,35 @@ pub mod intent_counts {
 /// last bin: 3 s or more); and its drive ticks before the first route by why it had none ([`path::NoRoute`], then no goal). Live
 /// (owner-5): the world to the first move key a median 1.05 s, against the owner's 0.95 s from the spawn.
 #[cfg(test)]
-pub mod life_start {
+mod life_start {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const BINS: usize = 31;
+    pub(super) const BINS: usize = 31;
     /// The rows: think, play (its first think with a play), drive, goal, route, move.
-    pub const ROWS: usize = 6;
+    pub(super) const ROWS: usize = 6;
     /// The why counts: the six [`super::path::NoRoute`] in order, then no goal.
-    pub const WHYS: usize = 7;
+    pub(super) const WHYS: usize = 7;
     static BIN: [[AtomicU64; BINS]; ROWS] = [const { [const { AtomicU64::new(0) }; BINS] }; ROWS];
     static WHY: [AtomicU64; WHYS] = [const { AtomicU64::new(0) }; WHYS];
 
     #[derive(Clone, Copy, Debug)]
-    pub struct Life {
-        pub start: u32,
-        pub think: Option<u32>,
-        pub play: Option<u32>,
-        pub drive: Option<u32>,
-        pub goal: Option<u32>,
-        pub route: Option<u32>,
-        pub why: [u32; WHYS],
+    pub(super) struct Life {
+        start: u32,
+        pub(super) think: Option<u32>,
+        pub(super) play: Option<u32>,
+        drive: Option<u32>,
+        goal: Option<u32>,
+        pub(super) route: Option<u32>,
+        why: [u32; WHYS],
     }
 
     impl Life {
-        pub fn new(start: u32) -> Self {
+        pub(super) fn new(start: u32) -> Self {
             Self { start, think: None, play: None, drive: None, goal: None, route: None, why: [0; WHYS] }
         }
 
         /// A drive tick at `now` before the life's first route: `asked` is why it had none, if it asked for a way.
-        pub fn drove(&mut self, now: u32, asked: Option<super::path::NoRoute>) {
+        pub(super) fn drove(&mut self, now: u32, asked: Option<super::path::NoRoute>) {
             if self.route.is_some() {
                 return;
             }
@@ -1129,7 +1129,7 @@ pub mod life_start {
     }
 
     /// The life's first move key at `now`: its times and whys are counted and the life's measure ends.
-    pub fn moved(life: Life, now: u32) {
+    pub(super) fn moved(life: Life, now: u32) {
         let since = |at: Option<u32>| at.map(|at| at.saturating_sub(life.start));
         let rows = [since(life.think), since(life.play), since(life.drive), since(life.goal.or(life.route)), since(life.route), Some(now.saturating_sub(life.start))];
         for (k, ms) in rows.into_iter().enumerate() {
@@ -1142,7 +1142,7 @@ pub mod life_start {
         }
     }
 
-    pub fn bins() -> Vec<u64> {
+    pub(super) fn bins() -> Vec<u64> {
         BIN.iter()
             .flat_map(|row| row.iter().map(|b| b.load(Ordering::Relaxed)))
             .chain(WHY.iter().map(|w| w.load(Ordering::Relaxed)))
@@ -1150,7 +1150,7 @@ pub mod life_start {
     }
 
     /// The `share` quantile of one row of [`bins`], ms (the bin's upper end).
-    pub fn quantile(row: &[u64], share: f64) -> Option<u32> {
+    pub(super) fn quantile(row: &[u64], share: f64) -> Option<u32> {
         let total: u64 = row.iter().sum();
         if total == 0 {
             return None;

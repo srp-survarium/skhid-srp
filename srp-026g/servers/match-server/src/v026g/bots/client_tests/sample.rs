@@ -7,7 +7,7 @@ use super::{BATTERIES, Cond, End, Group, Measure, Spot, Step, Test};
 /// hold of 2026-10-27).
 const SPAWN_EXIT: Spot = Spot::at(47.0, 17.0, 116.0);
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     vec![
         Step::new(
             "sample-camper-exit",
