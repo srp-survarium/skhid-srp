@@ -496,9 +496,10 @@ fn class(dict_id: u16) -> Option<ItemClass> {
 pub(super) struct BandPool {
     /// Each main-gun class the band has, its guns (no bonuses yet).
     classes: Vec<Vec<Gun>>,
-    /// The band's pistols, else those of the highest band under it that has some (none is above
-    /// level 10): a pistol hand's guns, and FFA: Pistols' (`super::pistols`); none, no pistol
-    /// hand. A pistol is a gun of the pistols' category (17) held in one hand (not
+    /// The band's pistols, else those of the highest band under it that has some (11-15's are the
+    /// level-14 Glock 17 and Mauser M.712): a pistol hand's guns, and FFA: Pistols'
+    /// (`super::pistols`); none, no pistol hand. A pistol is a gun of the pistols' category (17)
+    /// held in one hand (not
     /// `double_handed`): the AEK-919K "Kashtan", whose config's `type` is a pistol's (`wpn_pstl`),
     /// is a submachine gun of both (category 15, two hands), and no pistol (the owner,
     /// 2026-11-27: "kashtan is not a pistol").
