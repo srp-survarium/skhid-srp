@@ -323,6 +323,8 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
         align   8, db 0xCC
         jmp     near status_texts
         align   8, db 0xCC
+        jmp     near play_kept
+        align   8, db 0xCC
                                         ; then LOG_HOOKS (the launcher's own log in game\logs)
         jmp     near log_folder
         align   8, db 0xCC
@@ -2508,6 +2510,25 @@ status_texts:
         call    [ebx + IAT_ShowWindow]
         popad
         jmp     SET_STATUS_TEXTS
+
+; A form made anew (a language picked, or restart_launcher's rebuild:
+; launcher::on_message_processed, 0x14FED) gets PLAY as the form shown has
+; it: on while its click callback is there (the updater's 14 set it, its 22
+; took it off). The original gave it "launcher state 6", and the bots' data
+; downloads in state 4 with PLAY on: a language picked then turned PLAY off
+; until the download ended. In place of `cmp dword [ebx+2DD4h],6 / mov
+; edi,[ebx+2DC8h] / sete al / movzx eax,al`, before set_play_button_active's
+; `push eax`: ebx = the launcher -> edi = the new form, eax = 1 while the
+; form shown has PLAY on, else 0. Every other register kept.
+LAUNCHER_FORM_NEW       equ 0x2DC8
+
+play_kept:
+        mov     eax, [ebx + LAUNCHER_FORM]
+        mov     edi, [ebx + LAUNCHER_FORM_NEW]
+        cmp     dword [eax + PLAY_CALLBACK], 1
+        sbb     eax, eax                ; -1 while PLAY is off
+        inc     eax
+        ret
 
         align   4, db 0
 offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317

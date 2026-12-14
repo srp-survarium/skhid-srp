@@ -151,12 +151,15 @@ OFFLINE_HOOKS = [
 # 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
 # (launcher state 6, PLAY on) are launcher state 4, which draws the
 # download, PLAY left on; at every refresh the bar's window of each form is
-# shown in launcher states 2 to 4 and hidden in the others
-# (launcher_values_026g.asm, "The bots' data under PLAY"). Their entries
-# follow OFFLINE's; no relocation is under them.
+# shown in launcher states 2 to 4 and hidden in the others; a form made anew
+# (a language picked) has PLAY as the form shown has it (launcher_values_026g.asm,
+# "The bots' data under PLAY"). Their entries follow OFFLINE's; no relocation
+# is under them.
 DOWNLOAD_HOOKS = [
     (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
     (0x16F67, "e821450000", "call", "refresh_status: the bar's window shown in states 2 to 4, else hidden"),
+    (0x14FED, "83bbd42d0000068bbbc82d00000f94c00fb6c0", "call",
+     "on_message_processed: a form made anew has PLAY as the form shown has it"),
 ]
 # 21. The launcher's own log is made in the game's `logs` folder, not in
 # <Documents>\<product>: get_user_data_folder (0x11000), its one source
@@ -716,7 +719,8 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites, its caption in {len(CAPTIONS)} string "
                   "tables), "
-                  f"a download after PLAY drawn with its bar, PLAY on ({len(DOWNLOAD_HOOKS)} sites), "
+                  "a download after PLAY drawn with its bar, PLAY on, kept by a language picked "
+                  f"({len(DOWNLOAD_HOOKS)} sites), "
                   f"its own log in game\\logs ({len(LOG_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")
