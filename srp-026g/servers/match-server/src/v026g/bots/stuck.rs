@@ -65,14 +65,24 @@
 //! the way is not much longer ([`worth_round`]), and never at the goal
 //! itself ([`GOAL_FREE_M`]).
 
+#[cfg(test)]
+mod counts;
+mod landings;
+mod walks;
+
 use mapdata::Vec3;
 
-use super::dead_links::FailedKind;
-use super::geom::flat_to_segment_sqrt;
 use super::hazards::ZoneSet;
 use super::path::Route;
 use super::tuning::UnstickTuning;
 use crate::v026g::drive::key;
+#[cfg(test)]
+pub use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, ladder, progress_watch, self_kills};
+pub use landings::{
+    Lasts, Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
+};
+pub use walks::{WALK_REACHED_M, WALK_SHUT_MS};
+use walks::WalkShut;
 
 /// Worlds this far apart in time…
 pub const STUCK_AFTER_MS: u32 = 1_500;

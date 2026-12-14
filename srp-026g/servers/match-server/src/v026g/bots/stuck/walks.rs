@@ -1,3 +1,12 @@
+//! The walk steps a body shuts to its searches: those its walk was held at ([`Stuck::held_walk`]) and those it gave up at
+//! ([`Stuck::shut_walk_on_give_up`]), and the way seen that opens one again ([`Stuck::walk_passed`]).
+
+use mapdata::Vec3;
+
+use super::super::geom::flat_to_segment_sqrt;
+use super::{Stuck, AGAIN_MS, BESIDE_M, near};
+use super::landings::JUMP_SHUT_MS;
+
 /// [held fail-fast] The fast failures of a held walk at one spot ([`Stuck::held_walk`]) before the world's watch and its ladder take
 /// it (back off, side step, give up), unchanged: a spot the fast tries do not get the body out of gets the old ladder.
 pub const HELD_FAST_TRIES: u32 = 2;
@@ -91,7 +100,7 @@ pub const PULLED_LEG_CELLS: f32 = 1.5;
 pub const GIVE_UP_FACING_COS: f32 = 0.0;
 
 #[derive(Clone, Copy, Debug)]
-struct WalkShut {
+pub(super) struct WalkShut {
     from: mapdata::NodeId,
     to: mapdata::NodeId,
     /// [held link] Shut since then, unbroken ([`Stuck::walk_passed`] counts only a way seen after it).
@@ -100,6 +109,7 @@ struct WalkShut {
     kind: WalkShutKind,
 }
 
+impl Stuck {
     /// [held fail-fast] Its walk held at `feet` (its reckoning held by the walk grid with a walk key down, `drive::held_watch`), the
     /// grid's walk `steps` there crossing the face that holds it: the leg failed at once. Gives the fast try's number at this spot,
     /// or none past [`HELD_FAST_TRIES`] at one spot ([`near`]) within [`AGAIN_MS`] of the last: the world's watch and its ladder
@@ -217,10 +227,10 @@ struct WalkShut {
         time: u32,
         grid: &mapdata::WalkGrid,
         feet: Vec3,
-        from: super::path::Waypoint,
-        next: super::path::Waypoint,
+        from: super::super::path::Waypoint,
+        next: super::super::path::Waypoint,
         by_keys: bool,
-        beside: Option<super::view::Beside>,
+        beside: Option<super::super::view::Beside>,
         last_hit_ms: Option<u32>,
         yaw: Option<f32>,
     ) -> bool {
@@ -239,8 +249,8 @@ struct WalkShut {
         }
         let alone = beside.is_none_or(|b| b.distance_m > BESIDE_M);
         let facing = yaw.is_some_and(|yaw| {
-            let want = super::kin::yaw_of([next.at.x - feet.x, next.at.z - feet.z]);
-            super::kin::wrap(want - yaw).cos() >= GIVE_UP_FACING_COS
+            let want = super::super::kin::yaw_of([next.at.x - feet.x, next.at.z - feet.z]);
+            super::super::kin::wrap(want - yaw).cos() >= GIVE_UP_FACING_COS
         });
         let link = grid.links(from.node).find(|&(to, _)| to == next.node).map(|(_, kind)| kind);
         let (steps, shut_here) = match link {
@@ -250,7 +260,7 @@ struct WalkShut {
             // [held link] A pulled leg: its next point floors on. A leg to its own floor or the next one (a play's goal a step off,
             // a trap's stand) has no step of its own to count.
             None if from.at.distance_xz(next.at) > grid.cell_size() * PULLED_LEG_CELLS => {
-                (super::drive::crossing_steps(grid, feet, next.at), false)
+                (super::super::drive::crossing_steps(grid, feet, next.at), false)
             }
             None => return false,
         };
@@ -274,8 +284,8 @@ struct WalkShut {
         if alone && facing {
             let counts = if self.hopeless_here(time, feet) { OWN_FAILS } else { 1 };
             for &(a, b) in &steps {
-                self.failed_links.push(super::dead_links::FailedLink {
-                    kind: super::dead_links::FailedKind::Walk,
+                self.failed_links.push(super::super::dead_links::FailedLink {
+                    kind: super::super::dead_links::FailedKind::Walk,
                     take_off: grid.position(a),
                     landing: grid.position(b),
                 });
@@ -373,10 +383,11 @@ struct WalkShut {
         for &(a, b) in &passed {
             self.walk_shuts.retain(|w| (w.from, w.to) != (a, b));
             self.walk_fails.retain(|f| (f.0, f.1) != (a, b));
-            let link = super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+            let link = super::super::dead_links::FailedLink { kind: super::super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
             if !self.made_links.iter().any(|made| made.same(&link)) {
                 self.made_links.push(link);
             }
         }
         passed.len()
     }
+}
