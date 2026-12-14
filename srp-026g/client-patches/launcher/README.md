@@ -1004,17 +1004,29 @@ start goes on from there.
   set_status_texts; set_status_texts' own hide is jumped over (`jmp 0x1B4F3`), so the bar has one
   owner. Before the first 6 the original also showed it, full or empty, under "Server
   maintenance..." and "Error"; it no longer does.
+- **A language picked:** the form is made anew (launcher::on_message_processed, while +2DE0h is
+  set: a language picked, or restart_launcher's rebuild), and the original gave the new form's PLAY
+  "launcher state 6" (0x14FED). During the bots' data the launcher is in state 4 with PLAY on: a
+  language picked turned PLAY off until the download ended. Now `play_kept` (`DOWNLOAD_HOOKS`' third
+  entry, in place of `cmp [ebx+2DD4h],6 / mov edi,[ebx+2DC8h] / sete al / movzx eax,al`) gives the
+  new form PLAY as the form shown has it (on while its click callback, form+638h, is there): what
+  the updater's 14 and 22 made of it stays, whatever downloads. (After 13 or 17, state 6 without a
+  14, the original turned PLAY on at a rebuild; it no longer does. After 14 and a lost updater,
+  "Error" with PLAY left on, it stays on.)
 - Checked: `check_download_state_026g.py` runs on_updater_state_changed under Unicorn at two bases
   for launcher states 4, 6 and 7 and every updater state but 13 and 17 (they start programs): 8 and 9
   in state 6 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change nothing;
   the registers and stack kept. `check_download_bar_026g.py` sends the updater's messages through
-  on_updater_message's dispatch (on_updater_state_changed, set_state, refresh_status and
-  set_status_texts as they are) at two bases, with one form and with two: an update, "latest" (02
-  0E), the bots' data after it (02 09, 0B, 01), its end, the bots' data again, then "Server
-  maintenance..." (02 16) and a 9 in it: the bar shown in state 4 at its progress, hidden in 6 and
-  7, PLAY told on by each 0E and off by 16 only, the texts drawn; refresh_status alone in states 1,
-  2, 3, 5 and 8; ShowWindow once per bar and refresh. It fails on the launcher without the bar's part
-  (the bots' data: hidden). Not run in a real launcher, not run on Windows.
+  on_updater_message's dispatch (on_updater_state_changed, set_state, refresh_status,
+  set_status_texts and set_play_button_active as they are) at two bases, with one form and with two:
+  an update, "latest" (02 0E), the bots' data after it (02 09, 0B, 01), its end, the bots' data
+  again, then "Server maintenance..." (02 16) and a 9 in it: the bar shown in state 4 at its
+  progress, hidden in 6 and 7, PLAY told on by each 0E and off by 16 only, the texts drawn; with one
+  form, a language picked during the update, the bots' data and maintenance (0x14FED to
+  set_play_button_active, then the new form shown): its PLAY off, on, off, as the form shown had it;
+  refresh_status alone in states 1, 2, 3, 5 and 8; ShowWindow once per bar and refresh. It fails on
+  the launcher without these parts (the bots' data: the bar hidden; a language picked then: PLAY
+  off). Not run in a real launcher, not run on Windows.
 
 ### 21. The launcher's own log in game\logs
 

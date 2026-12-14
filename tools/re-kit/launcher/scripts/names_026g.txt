@@ -54,7 +54,7 @@
 146C6 launcher::check_os_version
 1472A launcher::run_as_copy
 14DB1 launcher::execute
-14F58 launcher::on_message_processed
+14F58 launcher::on_message_processed               # ebp+8 = the launcher; +2DE0h set (a language picked, restart_launcher's rebuild): the form made anew into +2DC8h (0x14FB7), its PLAY by launcher state 6 (0x14FED; the Skhid launcher: as the form shown has it, patch 20)
 15097 launcher::language_changed
 150AC launcher::on_language_changed    # eax = the launcher: SetThreadUILanguage(LANGID of +1A64h) on Vista+, else SetThreadLocale; a stub under Wine
 150FA launcher::show_launcher_window
