@@ -128,7 +128,9 @@ class SoundWorld:
         # the world (+94h the sound scene, +9Ch the client; slot 13 the step manager, slot 7 the
         # materials), the client (+53ACh the camera, +5350h the sound world's holder), the scene's pool
         self.world = world = r.allocate(0x5000)
-        client, scene, pool = r.allocate(0x6000), r.allocate(0x200), r.allocate(0x40)
+        # the scene whole: its listener not set (+2FAh), so patch 259 leaves a carrier's steps where
+        # they are (heard() puts every propagator at DISTANCE)
+        client, scene, pool = r.allocate(0x6000), r.allocate(0x400), r.allocate(0x40)
         self.camera, holder, sound_world = r.allocate(0x10), r.allocate(0x10), r.allocate(0x200)
         steps = r.allocate(0x40)
         r.word(world, r.vtable({7: (lambda r: 0x7777, 0), 13: (lambda r: steps, 0)}))
