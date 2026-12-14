@@ -17,8 +17,8 @@ mod threats;
 mod trap_lanes;
 
 use super::{
-    Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, NO_WAY_KEEP_MS, Note, Place,
-    PlaceView, REPLAN_MOVED_M, Rng, Skill, TEAM_NO_WAY_KEEP_MS, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
+    Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
+    PlaceView, Rng, Skill, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
     breach, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
 };
 
@@ -200,28 +200,7 @@ impl Bots {
     }
 }
 
-/// A team learns its bot's goals with no way lately (`Bot::no_way_to`,
-/// kept [`NO_WAY_KEEP_MS`] from the proof): each is left by the team
-/// [`TEAM_NO_WAY_KEEP_MS`] from its latest proof.
-pub(super) fn learn_no_way(team: &mut Vec<(Vec3, u32)>, own: &[(Vec3, u32)], now: u32) {
-    for &(goal, until) in own {
-        let until = until - NO_WAY_KEEP_MS.min(until) + TEAM_NO_WAY_KEEP_MS;
-        if now >= until {
-            continue;
-        }
-        match team
-            .iter_mut()
-            .find(|(old, _)| old.distance_xz(goal) <= REPLAN_MOVED_M)
-        {
-            Some(old) => old.1 = old.1.max(until),
-            None => team.push((goal, until)),
-        }
-    }
-}
-
-/// A bot's goals with no way lately and its team's
-/// ([`TEAM_NO_WAY_KEEP_MS`]), for the commander's choice.
-/// What the plays read of `bot` at a commander pass (`me` its place now, `no_way` [`team_no_way`]): its running play and
+/// What the plays read of `bot` at a commander pass (`me` its place now, `no_way` [`super::unreachable::NoWayMemory::no_ways_with_team`]): its running play and
 /// route as they stand. The play pass asks its candidates with it, and [fix-team 1] the job staffing a mate's spot.
 fn bot_facts<'a>(
     bot: &'a Bot,
@@ -347,11 +326,6 @@ impl PlayEnded {
             "ms_ago": at.map(|at| now.saturating_sub(at)),
         })
     }
-}
-
-/// The bot's own no-way goals ([bot traps] with those on its cool-down, `unreachable.rs`) and its team's.
-pub(super) fn team_no_way(bot: &Bot, team: &[(Vec3, u32)], now: u32) -> Vec<(Vec3, u32)> {
-    bot.no_way_to.iter().copied().chain(bot.unreachable.no_way_view(now)).chain(team.iter().copied()).collect()
 }
 
 /// [fix-team push, second taker] The escape of a carrier at `from` to our container `home` (`push::Escape::of`): its way the

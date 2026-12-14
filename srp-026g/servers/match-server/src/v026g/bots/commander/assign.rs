@@ -3,7 +3,7 @@
 use super::super::{Asking, BotFacts, Ctx, Place, RouteEnd, plays, team, walks_crossing};
 #[cfg(test)]
 use super::super::{Go, escape};
-use super::{CommanderPass, PlayEnded, team_no_way, update_suspended};
+use super::{CommanderPass, PlayEnded, update_suspended};
 
 impl CommanderPass<'_> {
     /// The plays given: the slot rule over every bot's candidates, then each changed bot's new play started.
@@ -130,7 +130,7 @@ impl CommanderPass<'_> {
             bot.give_way(assignment.kind, now);
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
             let state = &self.teams[usize::from(team)];
-            let no_way = team_no_way(bot, &state.features.stuck.no_way_to, now);
+            let no_way = bot.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,

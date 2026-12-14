@@ -2,7 +2,7 @@
 
 use super::super::{Ctx, Note, Vec3, breach, plays};
 use super::{
-    PUSH_FRAG_TARGET_M, CommanderPass, bot_archetype, bot_facts, push_escape, target_flushed_for, team_no_way,
+    PUSH_FRAG_TARGET_M, CommanderPass, bot_archetype, bot_facts, push_escape, target_flushed_for,
     trigger_push_commit_frag,
 };
 
@@ -29,7 +29,7 @@ impl CommanderPass<'_> {
                     let finishing = b.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
-                                    let no_way = team_no_way(b, &team_state.features.stuck.no_way_to, now);
+                                    let no_way = b.no_ways.no_ways_with_team(&team_state.features.stuck.no_ways, now);
                                     let shut_landings: Vec<super::super::stuck::Shut> = b.stuck.shut_landings(now).collect();
                                     let cx = Ctx {
                                         now,

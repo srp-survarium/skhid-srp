@@ -617,7 +617,7 @@ fn straight_way(from: Vec3, to: Vec3) -> crate::v026g::bots::path::Route {
 
 /// [bot traps] (a) A way home ending 0.61 m from a team trap (the bench's v117 batt-m7-s7, refused 150 times over 76 s): no way
 /// may end there at any reach, so it is cut short where it is [`CUT_SHORT_M`] from the trap, and kept; a way whose last
-/// [`CUT_MAX_M`] all runs inside that is refused, and its goal with it for the plays (`no_way_to`), with a note.
+/// [`CUT_MAX_M`] all runs inside that is refused, and its goal with it for the plays (`Bot::no_ways`), with a note.
 #[test]
 fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     use crate::v026g::bots::path::{Route, Waypoint};
@@ -634,7 +634,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     assert!(off > OWN_TRAP_CONTACT_M && OWN_TRAP_CONTACT_M > TRIGGER_M);
     assert!((way.length() - cut.length() - (off - 0.61)).abs() < 0.01, "cut along the way: {} of {}", cut.length(), way.length());
     assert!(off_route_m(&route_points(&cut, feet, f32::MAX), trap) >= INSIDE_FLOOR_M);
-    assert!(bot.no_way_to.is_empty(), "a cut way refuses no goal");
+    assert!(bot.no_ways.proven_no_ways().is_empty(), "a cut way refuses no goal");
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("its way cut")), "{:?}", bot.features.traps.notes);
     // A last leg that drops 1.73 m onto the trap's floor (the fix arm's batt-m7-s7): never cut inside the drop (in the air);
     // cut at the waypoint on top of it.
@@ -652,7 +652,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     let hook = Route::new(vec![point(26.0, 20.0), point(20.85, 19.55), point(19.9, 19.2), point(19.3, 19.8), point(19.6, 20.5)]);
     let end = hook.end();
     assert!(own_trap_route(&mut bot, feet, Some(hook), 1_000, &s.tactics, false).is_none());
-    assert!(bot.no_way_to.iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.no_way_to);
+    assert!(bot.no_ways.proven_no_ways().iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.no_ways.proven_no_ways());
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("refused as a goal")), "{:?}", bot.features.traps.notes);
     assert_eq!(bot.features.traps.taken_at_contact, None);
     let _ = trap;

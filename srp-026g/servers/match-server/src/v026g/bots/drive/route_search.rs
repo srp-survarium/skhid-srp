@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{
-    Arc, Bot, Decision, NoWayRetries, Pending, RouteEnd, NO_WAY_KEEP_MS, REPLAN_MOVED_M, apply_own_trap_checked,
+    Arc, Bot, Decision, NoWayRetries, Pending, RouteEnd, REPLAN_MOVED_M, apply_own_trap_checked,
     body_reach, corridor_keeps_plain_exposure, crossing, door_route, drive_hard_filter, end_pincer, lane_draw,
     log_dead_drops_kept, long_kept, no_way_line, path, plays, route_start, route_trap_ends, stranded_leg, stuck,
     threat, traps, unshut_route_filter,
@@ -105,10 +105,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             bot.features.traps.fallback_first = Some(goal);
         }
         if route.is_none() && !own_trap_refused && !trap_links_shut && (bot.stuck.no_way_is_proof(time) || was_unshut) {
-            bot.no_way_to.retain(|&(old, until)| {
-                time < until && old.distance_xz(goal) > REPLAN_MOVED_M
-            });
-            bot.no_way_to.push((goal, time + NO_WAY_KEEP_MS));
+            bot.no_ways.prove_no_way(goal, time);
         }
         #[cfg(test)]
         {
@@ -338,10 +335,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     .stuck
                     .zone_escape(time, tactics.hazards.set_of(from), at)
             {
-                bot.no_way_to.retain(|&(goal, until)| {
-                    time < until && goal.distance_xz(at) > REPLAN_MOVED_M
-                });
-                bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
+                bot.no_ways.prove_no_way(at, time);
             }
             route
         } else if there {
@@ -838,10 +832,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 && !there
                 && (bot.stuck.no_way_is_proof(time) || unshut_proof || off_floor)
             {
-                bot.no_way_to.retain(|&(goal, until)| {
-                    time < until && goal.distance_xz(at) > REPLAN_MOVED_M
-                });
-                bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
+                bot.no_ways.prove_no_way(at, time);
             }
             #[cfg(test)]
             {

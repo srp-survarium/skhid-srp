@@ -32,7 +32,7 @@ use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::tactics::StepOutPick;
 use super::{
-    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NO_WAY_KEEP_MS, NO_WAY_RETRY_MS, NodeId, Pace,
+    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NO_WAY_RETRY_MS, NodeId, Pace,
     Pending, PlaceView, PlayKind, Pose, Route, RouteEnd, RouteFilter, RoutePress, Searching, Stuck, Tactics, Tuning,
     Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
     lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
@@ -335,7 +335,7 @@ fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate
 }
 
 /// Applies the result of [`traps::own_trap_route_checked`] to `bot.no_way` (and per-bot
-/// `bot.unreachable` on non-objective plays when fallback contact clearance fails), returning
+/// `bot.no_ways.unreachable` on non-objective plays when fallback contact clearance fails), returning
 /// `(route, own_trap_refused)`.
 fn apply_own_trap_checked(
     bot: &mut Bot,
@@ -378,7 +378,7 @@ fn apply_own_trap_checked(
                 && !is_objective
                 && let Some(from) = tactics.world.grid.locate(me.feet, super::unreachable::STAND_M)
             {
-                bot.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
+                bot.no_ways.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
             }
             log::debug!(
                 "drive: place {} own-trap route refused to ({:.1}, {:.1}, {:.1}) (keeps_contact={keeps_contact}, objective={is_objective}): per-bot backoff {retry_ms} ms",

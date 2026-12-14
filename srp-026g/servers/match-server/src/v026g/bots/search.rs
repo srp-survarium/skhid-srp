@@ -3,12 +3,12 @@ use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter,
 /// A goal no way was found to is not planned to again for this long, ms.
 pub(super) const NO_WAY_RETRY_MS: u32 = 500;
 
-/// How long the plays leave a goal no way was found to (`Bot::no_way_to`):
+/// How long the plays leave a goal no way was found to (`Bot::no_ways`):
 /// a zone on a timer may open meanwhile, and the bot does something else.
 pub const NO_WAY_KEEP_MS: u32 = 20_000;
 
 /// How long the whole team leaves a goal one of its bots proved no way to
-/// (`TeamState::no_way_to`): in the owner's match of 2026-10-16 all six
+/// (`TeamStuck::no_ways`): in the owner's match of 2026-10-16 all six
 /// bots tried one battery 183 times, each learning on its own, for 20 s.
 /// A pocket that zones on all match close is left for the match anyway
 /// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn

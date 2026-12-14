@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{
-    Decision, NodeId, PressFlyer, RouteEnd, Vec3, Walked, NO_WAY_KEEP_MS, OFF_ROUTE_M, REPLAN_MOVED_M, body, contact,
+    Decision, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
     escape, exact_end_radius, goal_is_on_landing, motor, path,
 };
 #[cfg(test)]
@@ -268,8 +268,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                         {
                             bot.bench_no_way_why = "jump failed";
                         }
-                        bot.no_way_to.retain(|&(old, until)| time < until && old.distance_xz(at) > REPLAN_MOVED_M);
-                        bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
+                        bot.no_ways.prove_no_way(at, time);
                         let verdict = format!(
                             "its route's jump from {} failed {} tries with the goal on its landing (a goal's floor is never shut): given up for {:.0} s",
                             super::super::nav_log::at(take_off),

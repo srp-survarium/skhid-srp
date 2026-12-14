@@ -4,7 +4,7 @@ use super::super::{
     Arc, Bot, Ctx, MatchView, Note, Place, Tactics, Tuning, Vec3, breach, know, objective, plays, reflex, threat,
     traps, tuning, view,
 };
-use super::{CommanderPass, TeamState, assign_breach_throw_first, bot_facts, job_busy, team_no_way};
+use super::{CommanderPass, TeamState, assign_breach_throw_first, bot_facts, job_busy};
 
 impl CommanderPass<'_> {
     /// The threat spots with the jobs and Breaches on them, and the suspended plays whose bot died.
@@ -353,7 +353,7 @@ fn threat_tick(
             let now_picture = threat::Picture { held: held_now, ..(*state.knowledge.orders.threat).clone() };
             std::mem::replace(&mut state.knowledge.orders.threat, Arc::new(now_picture))
         });
-        let (knowledge, team_stuck) = (&state.knowledge, &state.features.stuck.no_way_to);
+        let (knowledge, team_stuck) = (&state.knowledge, &state.features.stuck.no_ways);
         let (signals, mods) = (&state.signals, &state.mods);
         let bots_now: &[Option<Bot>] = bots;
         let mate_spot = |place: Place, role: threat::Role, line: &threat::HeldLine| -> bool {
@@ -363,7 +363,7 @@ fn threat_tick(
             let Some(me) = view.place(place).filter(|p| p.alive) else {
                 return false;
             };
-            let no_way = team_no_way(bot, team_stuck, now);
+            let no_way = bot.no_ways.no_ways_with_team(team_stuck, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,

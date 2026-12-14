@@ -173,14 +173,13 @@ use crate::v026g::drive::key;
 use body::Fix;
 use cheats::CheatClock;
 use commander::TeamState;
-#[cfg(test)]
-use commander::learn_no_way;
 use control::Driver;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
 use drive::Landed;
 use drive::REPLAN_ERROR_M;
+#[cfg(test)]
 use drive::REPLAN_MOVED_M;
 use drive::drive_tick;
 #[cfg(test)]
@@ -231,6 +230,7 @@ use search::NO_WAY_RETRY_MS;
 use search::Pending;
 use search::SearchMemory;
 use search::Searching;
+#[cfg(test)]
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 use sense::RayBudget;
@@ -457,13 +457,8 @@ pub struct Bot {
     route_end: Option<(RouteEnd, u32)>,
     /// A goal no way was found to, and until when it is not tried again.
     no_way: Option<(Vec3, u32)>,
-    /// Goals a search from its own floor proved no way to (over the floors
-    /// it may walk on then), and until when the plays leave them
-    /// ([`NO_WAY_KEEP_MS`]): a battery ringed by fire is not fetched again
-    /// and again, standing.
-    no_way_to: Vec<(Vec3, u32)>,
-    /// [bot traps] Goals its own exhaustive searches failed to reach from where it stands, on cool-down (`unreachable.rs`).
-    unreachable: unreachable::UnreachableGoals,
+    /// The goals its own searches proved no way to or failed to reach, and until when the plays leave them (`unreachable.rs`).
+    no_ways: unreachable::NoWayMemory,
     /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
     /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
     world_feet: Option<(Vec3, u32)>,
@@ -805,8 +800,7 @@ impl Bot {
             #[cfg(any(test, feature = "jump-test"))]
             route_end: None,
             no_way: None,
-            no_way_to: Vec::new(),
-            unreachable: Default::default(),
+            no_ways: Default::default(),
             world_feet: None,
             use_pressed: None,
             held_choke: None,
@@ -1266,9 +1260,8 @@ impl Bot {
         }
         self.stuck.reset();
         // [bot traps] A new life stands elsewhere: its goals are tried again.
-        self.unreachable.clear();
+        self.no_ways.forget_no_ways();
         self.no_way = None;
-        self.no_way_to.clear();
         self.self_kill = stuck::SelfKill::default();
         self.unstick = None;
         self.lip_watch = drive::LipWatch::default();
