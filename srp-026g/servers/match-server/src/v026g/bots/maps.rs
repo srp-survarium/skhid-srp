@@ -330,6 +330,24 @@ mod stage {
     pub fn detail(_detail: &'static str) {}
 }
 
+/// What a store's grids are made with, from the server's tuning (`SRP_BOT_TUNING`, read once at its start), which every match of
+/// the server runs on: a grid is the map's, shared by every match on it.
+#[derive(Clone)]
+pub struct GridRules {
+    /// The grids' body.
+    pub tuning: GridTuning,
+    /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`]).
+    pub wall_clearance: bool,
+    /// The support their table of open sides is made for, if they get one ([`Tuning::needs_open_sides`]).
+    pub open_sides: Option<f32>,
+}
+
+impl GridRules {
+    pub fn of(tuning: &Tuning) -> Self {
+        Self { tuning: tuning.grid.clone(), wall_clearance: tuning.needs_wall_clearance(), open_sides: tuning.needs_open_sides() }
+    }
+}
+
 /// The store of built maps, shared by every match of the server.
 pub struct Maps {
     dir: Option<PathBuf>,
@@ -337,13 +355,8 @@ pub struct Maps {
     /// each load.
     built: Option<PathBuf>,
     keep: usize,
-    /// The grids' body: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
-    /// every match of the server runs on. A grid is the map's, shared by every match on it.
-    grid: GridTuning,
-    /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`] of the server's tuning).
-    wall_clearance: bool,
-    /// The support their table of open sides is made for, if they get one ([`Tuning::needs_open_sides`] of the server's tuning).
-    open_sides: Option<f32>,
+    /// What its grids are made with.
+    rules: GridRules,
     /// At most this many maps in memory ([`AT_ONCE`]).
     at_once: usize,
     /// What it does when a built file is not there ([`AtLoad`]).
@@ -419,37 +432,31 @@ impl Maps {
         built: Option<PathBuf>,
         grid: GridTuning,
     ) -> Arc<Self> {
-        Self::configured_for(dir, keep, at_once, built, grid, false, None, AtLoad::Build)
+        let rules = GridRules { tuning: grid, wall_clearance: false, open_sides: None };
+        Self::configured_for(dir, keep, at_once, built, rules, AtLoad::Build)
     }
 
-    /// [`Maps::configured`], with the grids' table of wall clearances when `wall_clearance` and their table of open sides for the
-    /// support `open_sides` (the server derives both from its tuning: [`Tuning::needs_wall_clearance`], [`Tuning::needs_open_sides`]),
+    /// [`Maps::configured`], with the grids' tables `rules` asks for (the server derives them from its tuning: [`GridRules::of`]),
     /// and doing `at_load` when a built file is not there.
-    #[allow(clippy::too_many_arguments)]
     pub fn configured_for(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
         built: Option<PathBuf>,
-        grid: GridTuning,
-        wall_clearance: bool,
-        open_sides: Option<f32>,
+        rules: GridRules,
         at_load: AtLoad,
     ) -> Arc<Self> {
-        Self::configured_with_memo(dir, keep, at_once, built, grid, wall_clearance, open_sides, at_load, None)
+        Self::configured_with_memo(dir, keep, at_once, built, rules, at_load, None)
     }
 
     /// [`Maps::configured_for`] whose grid builds take their jobs from `grid_memo` where it has them ([`GridMemo`]): the
     /// pre-build's store (`srp-build-maps`). Its grids are the full build's, byte for byte (`mapdata::grid::memo`).
-    #[allow(clippy::too_many_arguments)]
     pub fn configured_with_memo(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
         built: Option<PathBuf>,
-        grid: GridTuning,
-        wall_clearance: bool,
-        open_sides: Option<f32>,
+        rules: GridRules,
         at_load: AtLoad,
         grid_memo: Option<GridMemo>,
     ) -> Arc<Self> {
@@ -458,9 +465,7 @@ impl Maps {
             built,
             at_load,
             grid_memo,
-            grid,
-            wall_clearance,
-            open_sides,
+            rules,
             keep: keep.max(1),
             at_once: at_once.max(1),
             cache: Arc::default(),
@@ -480,7 +485,7 @@ impl Maps {
     pub fn built_file_names(&self, project: &str) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.grid);
+        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.rules.tuning);
         let sight_key = map.bullet_mesh().key();
         let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
         Ok([
@@ -496,7 +501,7 @@ impl Maps {
     pub fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let body = self.grid.body();
+        let body = self.rules.tuning.body();
         let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, src_grid);
         let sight_key = map.bullet_mesh().key();
         let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
@@ -513,10 +518,10 @@ impl Maps {
     pub fn read_built_grid_sight(&self, project: &str, built: &Path) -> Result<[u64; 2], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.grid);
+        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.rules.tuning);
         let sight_key = map.bullet_mesh().key();
         let grid_path = built.join(mapdata::built::grid_file_name(grid_key));
-        let grid = WalkGrid::read(&grid_path, grid_key, self.grid.body()).map_err(|why| format!("{}: {why}", grid_path.display()))?;
+        let grid = WalkGrid::read(&grid_path, grid_key, self.rules.tuning.body()).map_err(|why| format!("{}: {why}", grid_path.display()))?;
         let sight_path = built.join(mapdata::built::sight_file_name(sight_key));
         let sight = RayTree::read(&sight_path, sight_key).map_err(|why| format!("{}: {why}", sight_path.display()))?;
         Ok([grid.digest(), sight.digest()])
@@ -613,15 +618,14 @@ impl Maps {
     fn spawn_build(&self, project: &str, path: PathBuf) {
         let (cache, builds) = (self.cache.clone(), self.builds.clone());
         let (keep, name) = (self.keep, project.to_owned());
-        let (built, grid, wall_clearance, open_sides, at_load, grid_memo) =
-            (self.built.clone(), self.grid.clone(), self.wall_clearance, self.open_sides, self.at_load, self.grid_memo.clone());
+        let (built, rules, at_load, grid_memo) = (self.built.clone(), self.rules.clone(), self.at_load, self.grid_memo.clone());
         let spawned = std::thread::Builder::new()
             .name(format!("map {project}"))
             .spawn(move || {
                 lower_loader_priority();
                 let result = {
                     let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
-                    build(&path, built.as_deref(), at_load, &cache, &grid, wall_clearance, open_sides, grid_memo.as_ref())
+                    build(&path, built.as_deref(), at_load, &cache, &rules, grid_memo.as_ref())
                 };
                 stage::set("putting the map in the store");
                 let mut cache = lock(&cache);
