@@ -409,6 +409,7 @@ impl Tactics {
     }
 
     /// [carrier ahead] The ways' line: the asks and what served them, the ways kept and their bytes.
+    #[cfg(test)]
     pub(crate) fn carrier_ways_line(&self) -> String {
         let c = self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let ways = self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner());

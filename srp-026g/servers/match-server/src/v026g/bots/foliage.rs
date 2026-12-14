@@ -182,10 +182,12 @@ impl Foliage {
         foliage
     }
 
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.volumes.is_empty()
     }
 
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.volumes.len()
     }

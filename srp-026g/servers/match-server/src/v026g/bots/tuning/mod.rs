@@ -114,11 +114,13 @@ mod worth;
 
 use aim::AimCalibration;
 pub(super) use aim::AimTuning;
+#[cfg(test)]
 pub(super) use aim::ClassAim;
 use aim::ClassCalibration;
 pub(super) use aim::SkillTuning;
 pub(super) use aim::Tactic;
 pub(super) use aim::TacticRow;
+#[cfg(test)]
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
 pub(super) use combat::CombatTuning;
@@ -126,9 +128,11 @@ pub(super) use cover::CoverRule;
 pub(super) use cover::CoverTuning;
 pub(super) use cover::Exposure;
 use cover::Share;
+#[cfg(test)]
 pub(super) use cover::SpotCost;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
+#[cfg(test)]
 use grid::GRID_FASTEST_LEVEL;
 pub(super) use grid::GridTuning;
 pub(super) use grid::PULL_HOLD_M;
@@ -146,8 +150,10 @@ pub(super) use pace::Reserve;
 pub(super) use play::PlayTuning;
 use play::PlaysTuning;
 pub(super) use sense::CheatTuning;
+#[cfg(test)]
 pub(super) use sense::HearingRanges;
 pub(super) use sense::SenseTuning;
+#[cfg(test)]
 pub(super) use sense::ShotRanges;
 pub(super) use smoke::AimPoint;
 pub(super) use smoke::BestCover;
@@ -156,6 +162,7 @@ pub(super) use smoke::MidLine;
 pub(super) use smoke::NearShooter;
 pub(super) use smoke::ShooterSpot;
 pub(super) use smoke::SmokeTuning;
+#[cfg(test)]
 pub(super) use smoke::WaitForCloud;
 pub(super) use spacing::LaneDrawTuning;
 use spacing::SpacingTuning;
@@ -172,6 +179,7 @@ pub(super) use team::AttackGate;
 pub(super) use team::AvoidTuning;
 pub(super) use team::Comeback;
 use team::CommitTuning;
+#[cfg(test)]
 pub(super) use team::Concede;
 pub(super) use team::GangRule;
 pub(super) use team::ModTuning;
@@ -180,9 +188,12 @@ pub(super) use team::Personalities;
 pub(super) use team::Personality;
 pub(super) use team::PushRule;
 pub(super) use team::RaidApproach;
+#[cfg(test)]
 pub(super) use team::RaidRegroup;
+#[cfg(test)]
 pub(super) use team::RaidReplan;
 pub(super) use team::SecondTaker;
+#[cfg(test)]
 pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
@@ -190,14 +201,18 @@ pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
 pub(super) use traps::KeepOff;
 pub(super) use traps::LaneSource;
+#[cfg(test)]
 pub(super) use traps::PassTuning;
 pub(super) use traps::PressClear;
 pub(super) use traps::ReactTuning;
+#[cfg(test)]
 pub(super) use traps::SensedNear;
 pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
+#[cfg(test)]
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
 pub(super) use unstick::UnstickTuning;
+#[cfg(test)]
 pub(super) use worth::WorthTuning;
 
 /// `patch` merged into `target` as RFC 7386 merges, but for its `null`: an object merges key by key, a `null` is
@@ -232,6 +247,7 @@ pub(super) trait Check {
 
 impl Tuning {
     /// The body of the maps' grids ([`GridTuning::client_numbers`]).
+    #[cfg(test)]
     pub(super) fn grid_body(&self) -> mapdata::Body {
         self.grid.body()
     }
@@ -246,6 +262,7 @@ impl Tuning {
     }
 
     /// The defaults with the changes of the patch in the file (see [`Tuning::patched`]).
+    #[cfg(test)]
     pub(super) fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
@@ -332,6 +349,7 @@ impl Tuning {
     /// 0.5-1.7 s of CPU a map, which a tuning without `think.wall_clear_corners` does not spend.
     /// [A333] The grid extras this tuning's worlds are finished with (`mapdata::GridExtras`): the tables it needs
     /// ([`Self::needs_wall_clearance`], [`Self::needs_open_sides`]) and the pull's hold when `grid.wall_clear_pull` is on.
+    #[cfg(test)]
     pub(super) fn grid_extras(&self) -> mapdata::GridExtras {
         mapdata::GridExtras {
             wall_clearance: self.needs_wall_clearance(),

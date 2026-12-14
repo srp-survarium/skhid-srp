@@ -173,6 +173,7 @@ impl Default for ClassAim {
 
 impl ClassAim {
     /// Every class on the shared numbers (before A243).
+    #[cfg(test)]
     pub(crate) fn same() -> Self {
         let same = (1.0, 1.0, 1.0);
         Self { pistol: same, smg: same, rifle: same, mg: same, shotgun: same, marksman: same, bolt: same }

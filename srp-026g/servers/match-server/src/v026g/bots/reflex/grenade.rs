@@ -147,6 +147,7 @@ impl Reflex {
     }
 
     /// [measure] How long ago, ms, the last grenade was let go.
+    #[cfg(test)]
     pub(crate) fn thrown_ago(&self, now: u32) -> Option<u32> {
         self.grenades.last_throw.map(|at| now.saturating_sub(at))
     }

@@ -80,6 +80,7 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
 /// A side of the bot's heading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Side {
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Left,
 }
 
@@ -88,6 +89,7 @@ pub(super) enum Side {
 pub(super) enum Lane {
     #[default]
     Centre,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Over { side: Side, until: u32 },
 }
 
@@ -109,6 +111,7 @@ pub(super) enum LaneUse {
 
 impl LaneUse {
     /// The bench's number of the use: 0 idle, 1 applied, 2 no room, 3 unsafe floor, 4 route busy.
+    #[cfg(test)]
     pub(super) fn code(self) -> u8 {
         match self {
             Self::Idle => 0,
@@ -124,7 +127,9 @@ impl LaneUse {
 /// has no floor, is near a lip or a fall, or lies on another floor than the route's point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unsafe {
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     BodyAtEdge,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     OtherFloor,
 }
 

@@ -358,6 +358,7 @@ pub(super) enum Pace {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum EscapeWhy {
     /// Out of a grenade's blast.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Grenade,
     /// Off a floor a damage zone hurts.
     Zone,
@@ -1193,6 +1194,7 @@ impl Ctx<'_> {
     /// enemy's sight gave him free shots; players clear a battery's
     /// surroundings first, or grab it while the enemy reloads or a teammate
     /// keeps him busy (the owner, 2026-10-23).
+    #[cfg(test)]
     fn exposed_to(&self, exposed_m: f32, reload_ms: u32, cover_m: f32) -> Option<Place> {
         self.take_threat(None, exposed_m, reload_ms, cover_m).map(|threat| threat.who)
     }

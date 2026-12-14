@@ -11,6 +11,7 @@ use mapdata::{NodeId, Vec3, WalkGrid};
 /// [#2081] The feet off the route of a body walking it within `traps::TIGHT_ZONE_M` of a standing own trap, P90 and P50, metres: the
 /// bench's 1,735 thinks of the walk mover (no weave, side step, step apart or sprint) in 16 plain matches (m8, Rudnya TDM and
 /// Batteries, 600 s; the matches' quantiles weighted by their samples; P95 0.58, P99 0.83, max 1.32).
+#[expect(dead_code, reason = "the measured walk the docs of the own-trap guard name")]
 const TIGHT_WALK_P90_M: f32 = 0.47;
 const TIGHT_WALK_P50_M: f32 = 0.18;
 
@@ -165,6 +166,7 @@ impl TrapLinks {
     }
 
     /// Both sets: a link shut by either.
+    #[cfg(test)]
     pub(super) fn and(&self, other: &Self) -> Self {
         Self::of(self.discs.iter().chain(&other.discs).cloned().collect())
     }

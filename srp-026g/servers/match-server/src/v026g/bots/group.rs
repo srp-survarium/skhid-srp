@@ -110,6 +110,7 @@ pub(super) fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, las
 
 /// Who answers which fight: each fighting mate `(mate, at)` gets the nearest free bot `(place, at)` within `answer_m`, the
 /// nearest pairs first, each free bot once. Every bot of the team works it out from the same view, so they agree.
+#[cfg(test)]
 fn answerers(fights: &[(Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place)> {
     let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
     answerers_by_reach(fights, &helpers)
@@ -139,6 +140,7 @@ pub(super) fn answerers_by_reach(fights: &[(Place, Vec3)], free: &[Helper]) -> V
 
 /// [fix-team `threat.support_attackers`] Each fight (mate, enemy, the mate's feet), in the order given (the most dangerous
 /// first), the nearest free bot within `answer_m` not given one already: up to one helper per attacker.
+#[cfg(test)]
 fn answer_each(fights: &[(Place, Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place, Place)> {
     let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
     answer_each_by_reach(fights, &helpers)
@@ -243,6 +245,7 @@ pub(super) fn attackers(
 
 /// What the switch did (the bench's count; nothing live): the topic `group` prints them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 pub(super) enum Count {
     /// A cover of the partner's fight was taken (a spot found).
     CoverTaken,
@@ -277,6 +280,7 @@ pub(super) enum Count {
 }
 
 /// The counts' order.
+#[cfg(test)]
 pub(super) const COUNTS: [Count; 14] = [
     Count::CoverTaken,
     Count::CoverHeld,

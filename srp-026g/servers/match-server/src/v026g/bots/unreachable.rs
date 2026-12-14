@@ -103,6 +103,7 @@ impl UnreachableGoals {
     }
 
     /// Whether a goal near `at` is kept now ([`Self::release`] made first).
+    #[cfg(test)]
     pub(super) fn holds(&self, at: Vec3, now: u32) -> bool {
         self.0.iter().any(|u| now < u.until && u.goal.distance_xz(at) <= REPLAN_MOVED_M)
     }
@@ -123,6 +124,7 @@ impl UnreachableGoals {
         self.0.clear();
     }
 
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.0.len()
     }

@@ -5,7 +5,9 @@
 use mapdata::Vec3;
 
 use super::super::view::Place;
-use super::exposure::{EXPOSED_M, Exposure};
+#[cfg(test)]
+use super::exposure::EXPOSED_M;
+use super::exposure::Exposure;
 use super::jobs::{JobEnd, JobEvent, PassedWhy, Role};
 
 #[cfg(test)]
@@ -142,6 +144,7 @@ pub(crate) fn spents() -> [u64; 3] {
 /// (`tests/tallies/owner/threat_answer.rs`): each switch's firings and
 /// refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 pub(crate) enum Count {
     /// A3: the way ahead looked at against new cover; found exposed (a
     /// replan), or clear.
@@ -200,6 +203,7 @@ pub(crate) enum Count {
 }
 
 /// The [`Count`]s, in order, and their names in the tally.
+#[cfg(test)]
 pub(crate) const COUNTS: [(Count, &str); 28] = [
     (Count::ReplanAsked, "replan_asked"),
     (Count::ReplanClear, "replan_clear"),
@@ -257,6 +261,7 @@ pub(crate) enum JobTally {
     DownUnknown,
     GivenUnsensed,
     /// [threat.concede] Ended: its spot's area was conceded (`concede.rs`).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     EndConceded,
     /// [threat.breach] Ended: a Breach took its spot over.
     EndBreached,
@@ -265,6 +270,7 @@ pub(crate) enum JobTally {
 }
 
 /// The [`JobTally`]s, in order, and their names in the tally.
+#[cfg(test)]
 pub(crate) const JOB_TALLIES: [(JobTally, &str); 14] = [
     (JobTally::EndShooterDied, "ended_shooter_died"),
     (JobTally::EndUnseen, "ended_unseen"),
@@ -464,6 +470,7 @@ pub(crate) fn no_spot_why(place: Place, role: Role, why: &'static str) {
     NO_SPOT_WHY.with(|m| m.borrow_mut().insert((place, role == Role::Flanker), why));
 }
 
+#[cfg(test)]
 #[cfg(not(test))]
 pub(crate) fn no_spot_why(_: Place, _: Role, _: &'static str) {}
 
@@ -487,6 +494,7 @@ pub(crate) fn no_spot_centre(role: Role, grid: &mapdata::WalkGrid, at: Vec3) -> 
 }
 
 /// The tally of the first test each spot failed, as [`no_spot_why`] names it: the test that left the most out.
+#[cfg(test)]
 pub(crate) fn most_failed(fails: &[&'static str]) -> &'static str {
     let mut by: Vec<(&'static str, usize)> = Vec::new();
     for &f in fails {
@@ -537,6 +545,7 @@ pub(crate) fn offer_counts() -> std::collections::BTreeMap<String, u64> {
 
 /// An A3 replan asked for (the bench's judgment of it): the way ahead it
 /// replaced, exposed and left (m), that route's birth, and when.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Asked {
     pub(crate) exposed_m: f32,
@@ -547,12 +556,15 @@ pub(crate) struct Asked {
 
 /// A replan's next route within this, ms, or none came (a search can go on
 /// over polls).
+#[cfg(test)]
 pub(crate) const JUDGE_MS: u32 = 5_000;
 /// A next route this near the old in length ahead and exposure is the same way, m.
+#[cfg(test)]
 const JUDGE_SAME_M: f32 = 1.0;
 
 /// An A3 replan's next route, `exposed_m` exposed and `left_m` long ahead,
 /// against the way ahead it replaced.
+#[cfg(test)]
 pub(crate) fn judged(asked: Asked, exposed_m: f32, left_m: f32) {
     let same = (left_m - asked.left_m).abs() <= JUDGE_SAME_M && (exposed_m - asked.exposed_m).abs() <= JUDGE_SAME_M;
     if same {

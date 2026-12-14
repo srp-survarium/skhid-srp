@@ -1,19 +1,24 @@
 //! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
 //! ahead.
 
+#[cfg(test)]
 use std::sync::Arc;
 
 use mapdata::Vec3;
+#[cfg(test)]
 use mapdata::World;
 
 use super::super::tactics::Tactics;
-use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, hazards, plays, protection, zone_cost};
+#[cfg(test)]
+use super::super::hazards;
+use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, plays, protection, zone_cost};
 
 impl Bots {
     /// The map's walk grid is built: the tactics (hazards, exits, the
     /// regions) and the containers. 0.15-0.3 s on the big maps on a fast
     /// machine: the match server builds the tactics on a thread of its own
     /// ([`Self::tactics_ready`]). Returns a line for the log.
+    #[cfg(test)]
     pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
         let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
         let line = self.tactics_ready(tactics);
@@ -106,6 +111,7 @@ impl Bots {
 
     /// [sliced load] The map's load run to its end now (the map made at once: the tests' and the bench's [`Self::map_ready`]),
     /// the tactics the bots': the parts of its line.
+    #[cfg(test)]
     fn finish_load_now(&mut self) -> String {
         let Some(mut loading) = self.loading.take() else {
             return String::new();

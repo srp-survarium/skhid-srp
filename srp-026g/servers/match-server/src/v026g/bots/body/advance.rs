@@ -577,6 +577,7 @@ pub(crate) fn client_fall_tick(speed: f32) -> (f32, f32) {
 pub(crate) const STEP_UP_RISE_M: f32 = 0.02;
 
 /// [A318] How far short of its target (m) a grid step ends for the stand-in's walk tick to take it as stopped by a wall.
+#[cfg(test)]
 pub(crate) const CLIENT_BLOCKED_M: f32 = 1e-3;
 
 /// The floor a body in the air at `feet` (on `node`) gets up on walking

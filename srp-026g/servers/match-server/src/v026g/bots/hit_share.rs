@@ -105,6 +105,7 @@ impl HitShare {
         self.bots[usize::from(team & 1)][band.index()]
     }
 
+    #[cfg(test)]
     fn humans(&self) -> Tally {
         self.humans
     }

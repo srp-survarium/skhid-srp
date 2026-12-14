@@ -627,12 +627,14 @@ impl std::fmt::Display for PlayCounts {
 
 /// The assignments for one commander tick, the score level. A bot with
 /// no candidate at all gets none.
+#[cfg(test)]
 pub(super) fn assign(asking: Vec<Asking>, now: u32) -> Vec<Decision> {
     assign_at(asking, now, 0.0)
 }
 
 /// [`assign`] for a team at score gap `gap` (the HUD's points, ours less
 /// theirs).
+#[cfg(test)]
 fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<Decision> {
     assign_with(asking, now, &Bands::used(), gap)
 }
@@ -660,6 +662,7 @@ pub(super) fn assign_trapped(
 }
 
 /// [`assign`] with the bands given.
+#[cfg(test)]
 fn assign_with(
     asking: Vec<Asking>,
     now: u32,
@@ -699,6 +702,7 @@ pub(super) struct GangTally {
 
 impl GangTally {
     /// The plays' counters, for the bench's report: (play, chosen_on, penalised, redirected).
+    #[cfg(test)]
     pub(super) fn read(&self) -> Vec<(PlayKind, [u64; 4], u64, u64)> {
         GANG_KINDS
             .iter()

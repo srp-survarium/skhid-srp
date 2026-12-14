@@ -141,6 +141,7 @@ impl SightCounts {
 
 impl Bots {
     /// The match's polls, for the bench and the log.
+    #[cfg(test)]
     pub(super) fn polls(&self) -> &PollStats {
         &self.polls
     }

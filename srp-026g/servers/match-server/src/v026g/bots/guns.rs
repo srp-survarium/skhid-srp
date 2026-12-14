@@ -79,8 +79,11 @@ use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
     upgrades_on,
 };
+#[cfg(test)]
 use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
-use survarium::v026g::skills::{MODIFIERS, SkillsTree, modifier_index};
+#[cfg(test)]
+use survarium::v026g::skills::SkillsTree;
+use survarium::v026g::skills::{MODIFIERS, modifier_index};
 use survarium::v026g::weapons::{Dispersion, Optic};
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
@@ -160,6 +163,7 @@ pub struct Gun {
 impl Gun {
     /// [PR C] The measure's class, by its category (the sniper category split
     /// by its bolt): [`Gun::by_category`]'s name.
+    #[cfg(test)]
     pub(super) fn class(&self) -> &'static str {
         self.by_category.name()
     }
@@ -254,6 +258,7 @@ impl WeaponClass {
 /// many a distance band (the kind, `reflex::WeaponKind`). 0 on every weapon
 /// of the 0.26g data but the ones that name another family than their
 /// category: the AK-74U and its like.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ClassCounts {
     pub(super) bots: u32,
@@ -269,8 +274,10 @@ pub(crate) struct ClassCounts {
     pub(super) band: u32,
 }
 
+#[cfg(test)]
 impl ClassCounts {
     /// A bot holding `gun`, whose band changes or not.
+    #[cfg(test)]
     pub(super) fn add(&mut self, gun: &Gun, band_changes: bool) {
         self.bots += 1;
         self.band += u32::from(band_changes);
@@ -596,6 +603,7 @@ impl ModCounts {
 ///   then never above what a human may have.
 ///
 /// The skills are summed whatever their exclusions and the points a level allows: a bound, not a build.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct HumanBounds {
     reload_ratio: f32,
@@ -606,6 +614,7 @@ struct HumanBounds {
 /// (`f32::max` for a speed, `f32::min` for a time): for each profile slot the best item that fits it, an item being its
 /// own default modifications (the item's config, [`default_modifier`](survarium::v026g::loadouts::default_modifier)) plus,
 /// for each kind of modification it takes, the best of that kind; summed over the slots.
+#[cfg(test)]
 fn worn_bound(mods: &Modifications, parameter: &str, better: fn(f32, f32) -> f32) -> f32 {
     use survarium::v026g::modifications::item_mods;
     let path = format!("parameters/{parameter}");
@@ -629,6 +638,7 @@ fn worn_bound(mods: &Modifications, parameter: &str, better: fn(f32, f32) -> f32
 }
 
 /// The most one modification shortens a weapon's `path` by its multiplying change (0 when none does).
+#[cfg(test)]
 fn weapon_shortening(mods: &Modifications, path: &str) -> f32 {
     mods.modifications
         .iter()
@@ -636,8 +646,10 @@ fn weapon_shortening(mods: &Modifications, path: &str) -> f32 {
         .fold(0.0_f32, f32::min)
 }
 
+#[cfg(test)]
 impl HumanBounds {
     /// The bounds the skills tree `tree` and the modifications `mods` give, with the dictionary's items.
+    #[cfg(test)]
     fn of(tree: &SkillsTree, mods: &Modifications) -> Self {
         let skills = |name: &str| -> f32 {
             let index = modifier_index(name).expect("a modifier of the 68");
@@ -657,6 +669,7 @@ impl HumanBounds {
     }
 
     /// The players' data's ([`SkillsTree::shared`], [`Modifications::shared`]), once a process.
+    #[cfg(test)]
     fn shared() -> Self {
         static SHARED: std::sync::OnceLock<HumanBounds> = std::sync::OnceLock::new();
         *SHARED.get_or_init(|| Self::of(SkillsTree::shared(), Modifications::shared()))
@@ -667,6 +680,7 @@ impl HumanBounds {
 /// those whose weapon is modded past what a player can have
 /// ([`HumanBounds`]): the harm, which the
 /// owner's table keeps at 0.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct HeldMods {
     /// Bots holding a [`Gun::is_modded`] weapon.
@@ -681,8 +695,10 @@ pub(super) struct HeldMods {
     out_of_range: u32,
 }
 
+#[cfg(test)]
 impl HeldMods {
     /// A bot holding `held`.
+    #[cfg(test)]
     pub(super) fn add(&mut self, held: &Gun) {
         let Some(base) = gun(held.item).filter(|_| held.is_modded()) else {
             return;
@@ -773,6 +789,7 @@ impl Table {
 
     /// The table of the weapon rows `weapons` (kept for good: a `Gun` is a
     /// `&'static`).
+    #[cfg(test)]
     pub(super) fn of(weapons: Vec<survarium::v026g::weapons::WeaponParams>) -> Self {
         let weapons: &'static [_] = Box::leak(weapons.into_boxed_slice());
         Self {
@@ -786,6 +803,7 @@ impl Table {
 /// character with `factors` has it ([`Gun::of_kit`]): the table's own `Gun`
 /// when there is nothing to change, else one made once for the combination and
 /// kept for good, so that a `Gun` stays a `&'static`.
+#[cfg(test)]
 pub(super) fn gun_with(item: &str, mods: &[u32], factors: Factors) -> Option<&'static Gun> {
     gun_with_in(Table::process(), item, mods, factors)
 }
@@ -940,6 +958,7 @@ impl Load {
     /// the span before that round-end, so a key pressed then is held at it
     /// whatever the tick or the client's lag. `None`: no loop, or that round
     /// is the last, where the loop ends anyway.
+    #[cfg(test)]
     fn cut_from(&self, n: u32) -> Option<u32> {
         let Reload::Rounds {
             start_ms, round_ms, ..

@@ -41,16 +41,23 @@ use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;
+#[cfg(test)]
+pub(crate) use crossing::routed_crossing_to;
 pub(crate) use crossing::{
-    Crossing, CrossingAsk, ENTRY_WITHIN_M, crossing_to, needs_crossing_at, routed_crossing_ask, routed_crossing_to, zone_errand,
-    zone_spend_rows,
+    Crossing, CrossingAsk, ENTRY_WITHIN_M, crossing_to, needs_crossing_at, routed_crossing_ask, zone_errand, zone_spend_rows,
 };
 pub(super) use stand::aimed_at;
-pub(crate) use stand::{BATTERY_AIM_M, BELOW_STAND_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD, TakeStand};
+#[cfg(test)]
+pub(crate) use stand::{BATTERY_AIM_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD};
+pub(crate) use stand::{BELOW_STAND_M, TakeStand};
 pub(crate) use stand::{RayMeets, meet_aim, view_ray_meets_at};
-pub(crate) use take::{FailedStand, NO_STAND_LEFT, StandFail, TakeEnd, TeamTakes, UsePresses, personal_failure};
+#[cfg(test)]
+pub(crate) use take::StandFail;
+pub(crate) use take::{FailedStand, NO_STAND_LEFT, TakeEnd, TeamTakes, UsePresses, personal_failure};
 pub(crate) use take_block::contract_inputs;
-pub(crate) use take_block::{ENTRY_PENDING, POCKET_BLOCK, TakeBlocks, note_take_blocks, take_blocks};
+#[cfg(test)]
+pub(crate) use take_block::POCKET_BLOCK;
+pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
 use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home};
 #[cfg(test)]
@@ -168,9 +175,11 @@ pub(crate) mod take_counts {
         TryByAim,
     }
 
+    #[cfg(test)]
     const ALL: usize = 35;
 
     /// The names of the counts, in order, for the bench's line.
+    #[cfg(test)]
     pub(crate) const NAMES: [&str; ALL] = [
         "world_there",
         "world_none",

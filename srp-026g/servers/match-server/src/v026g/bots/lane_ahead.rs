@@ -10,10 +10,12 @@
 //! every route: in A317's first bench the crossing smoke fired about once a life (29,058 plans vs 6,104) and lost 41 % of the
 //! wins to the stops.
 
+#[cfg(test)]
 use super::threat::{HeldLane, LaneKill};
 use mapdata::Vec3;
 
 /// Whether a known spot's shooter is taken to be on it now.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Presence {
     /// The team sensed him there within this, ms.
@@ -26,6 +28,7 @@ enum Presence {
 }
 
 /// What makes a held lane known for a crossing decision: a farming spot.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Known {
     /// This many of the team's deaths there (at most 3: the times a lane keeps),
@@ -40,10 +43,13 @@ struct Known {
     one_place_m: Option<f32>,
 }
 
+#[cfg(test)]
 impl Known {
     /// The farming rule: 2 of our deaths within 60 s, the shooter sensed within 15 s.
+    #[cfg(test)]
     const FARMING: Self = Self { kills: 2, within_ms: 60_000, presence: Presence::SensedWithin(15_000), one_place_m: None };
 
+    #[cfg(test)]
     fn holds(self, lane: &HeldLane, clock: u32) -> bool {
         let latest = lane.latest_kills.iter().flatten().next().map(|k| k.from);
         let placed = |k: &LaneKill| match (self.one_place_m, latest) {
@@ -60,6 +66,7 @@ impl Known {
 }
 
 /// A known lane the way enters: the lane, how far along the way (from its start) and where, and whether the bot stands in it.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct LaneAhead<'a> {
     lane: &'a HeldLane,
@@ -69,6 +76,7 @@ struct LaneAhead<'a> {
 }
 
 /// The chest over a floor point, m.
+#[cfg(test)]
 const CHEST_M: f32 = 1.3;
 
 /// The eye of a lane's camper: a standing body's that holds still and looks level over his spot ([`super::view::still_eye`],
@@ -81,6 +89,7 @@ pub(super) fn camper_eye(at: Vec3) -> Vec3 {
 /// The nearest-ahead known lane the way enters: `at(s)` is the way's point `s` metres from its start, sampled every `step_m`
 /// from `from_s` to `to_s`; `feet` is the bot's (in the line when a known spot sees it); `sees(eye, point)` the line test. A
 /// lane counts within its reach only.
+#[cfg(test)]
 fn known_lane_ahead<'a>(
     lanes: &'a [HeldLane],
     known: Known,

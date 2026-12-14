@@ -41,6 +41,7 @@ pub(crate) struct PaceTuning {
 
 impl PaceTuning {
     /// The defaults before A300: a 30 m ring left at 34, tracks of 20 s, Collect on the plays' own rule.
+    #[cfg(test)]
     pub(crate) fn ring_30() -> Self {
         Self {
             ring_m: Metres::of(30.0),

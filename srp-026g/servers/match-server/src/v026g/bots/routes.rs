@@ -226,10 +226,12 @@ impl RouteTable {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }
 
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }

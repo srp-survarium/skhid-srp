@@ -91,16 +91,19 @@ impl Ways {
     }
 
     /// The ways kept, and the bytes their points hold.
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.0.len()
     }
 
+    #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.0.iter().map(|(_, way, _)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>())).sum()
     }
 
     /// [carrier ahead] The fields in which `key` differs from the kept key nearest it (the most fields the same), by name (the
     /// misses' trace).
+    #[cfg(test)]
     pub(super) fn nearest_differs(&self, key: Key) -> Vec<&'static str> {
         let differ = |k: &Key| {
             let mut d = Vec::new();

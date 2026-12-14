@@ -74,6 +74,7 @@ impl Limits<'_> {
 }
 
 /// The route from one floor to another, if there is one.
+#[cfg(test)]
 pub(crate) fn plan(grid: &WalkGrid, from: NodeId, to: NodeId) -> Option<Route> {
     plan_where(grid, from, to, |_| true)
 }
@@ -111,6 +112,7 @@ pub(crate) fn plan_where_reaching(
 /// with no way is known at once, and a way is searched in a corridor of
 /// the grid, not the whole of it. `region_ok` shuts a region whose floors
 /// `allowed` shuts (the tactics' labels make them agree).
+#[cfg(test)]
 pub(crate) fn plan_in(
     ground: Ground<'_>,
     from: NodeId,
@@ -282,6 +284,7 @@ pub(crate) fn plan_start_known(
 /// the same ones, and ends the same ([`Self::holds`]).
 pub(crate) struct Exhausted {
     answers: Box<[(NodeId, bool)]>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the tests and the bench read it"))]
     floors: usize,
 }
 

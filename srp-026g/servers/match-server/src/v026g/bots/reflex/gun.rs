@@ -2,9 +2,9 @@
 //! kick.
 
 use crate::v026g::drive::key;
-use super::super::guns::{
-    Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, LoopEnd, ModCounts, Reload, ReloadClip,
-};
+#[cfg(test)]
+use super::super::guns::LoopEnd;
+use super::super::guns::{Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, ModCounts, Reload, ReloadClip};
 use super::super::recoil::hold_of;
 use super::super::tuning::CombatTuning;
 use super::super::view::PlaceView;
@@ -130,6 +130,7 @@ impl Reflex {
 
     /// [measure] The end of the last round-by-round reload's loop, if any: the
     /// rounds the client put in, of those it was to.
+    #[cfg(test)]
     pub(crate) fn loop_end(&self) -> Option<LoopEnd> {
         self.gun.loop_end
     }

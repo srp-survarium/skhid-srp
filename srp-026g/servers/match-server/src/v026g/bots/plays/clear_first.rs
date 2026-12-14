@@ -31,6 +31,7 @@ use crate::v026g::bots::breach;
 use crate::v026g::bots::know::{BatteryHold, HoldLook, Source};
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::tactics::SpotQuery;
+#[cfg(test)]
 use crate::v026g::bots::threat::BATTERY_LINE_ID;
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
@@ -89,6 +90,7 @@ enum End {
 }
 
 /// The held line id of a man's battery hold (`threat::HeldLine::at_battery`).
+#[cfg(test)]
 fn line_id(who: Place) -> u32 {
     BATTERY_LINE_ID + who as u32
 }
@@ -335,7 +337,9 @@ pub(crate) mod tally {
         Ended(End),
     }
 
+    #[cfg(test)]
     pub(crate) const EVENTS: usize = 10;
+    #[cfg(test)]
     pub(crate) const NAMES: [&str; EVENTS] = [
         "gated",
         "job_on",

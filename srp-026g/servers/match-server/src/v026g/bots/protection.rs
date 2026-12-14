@@ -56,6 +56,7 @@ pub(super) fn base_until(bases: &[Base], team: u8, at: mapdata::Vec3, time: u32)
 }
 
 /// `get_invulnerability` at `now` for an end `end` and a fade `fade` ms: 1 fully protected, 0 not.
+#[cfg(test)]
 pub(super) fn factor(end: Option<u32>, fade: u32, now: u32) -> f32 {
     let Some(end) = end else {
         return 0.0;

@@ -59,8 +59,10 @@ pub(crate) struct CoverTally {
     /// Asked with the cover tuning off (answered as sight).
     pub(crate) plain: std::sync::atomic::AtomicU64,
     /// A clear line.
+    #[cfg(test)]
     pub(crate) open_clear: std::sync::atomic::AtomicU64,
     /// Open through cover the solid mesh counts as a wall (`opened`): over the tuning's share reached.
+    #[cfg(test)]
     pub(crate) open_through: std::sync::atomic::AtomicU64,
     /// Shut: some of the damage reached, no more than the tuning's share.
     pub(crate) shut_partial: std::sync::atomic::AtomicU64,
@@ -72,6 +74,7 @@ pub(crate) struct CoverTally {
     pub(crate) walled: std::sync::atomic::AtomicU64,
     pub(crate) walled_share_milli: std::sync::atomic::AtomicU64,
     /// The first [`COVER_EVENTS`] of `open_through`, drained by the bench's event file.
+    #[cfg(test)]
     events: std::sync::Mutex<Vec<CoverEvent>>,
     /// Hiding-spot queries weighed by the share that reaches (`CoverRule::spot_cost`) that found a spot.
     pub(crate) spot_weighed: std::sync::atomic::AtomicU64,
@@ -90,6 +93,7 @@ pub(crate) struct CoverTally {
     pub(crate) exposure_other_weighed: std::sync::atomic::AtomicU64,
     spot_events: std::sync::Mutex<Vec<SpotEvent>>,
     /// All of them, drained or not.
+    #[cfg(test)]
     pub(crate) events_seen: std::sync::atomic::AtomicU64,
     /// Those kept for the logs, drained or not ([`COVER_EVENTS`] at most).
     #[cfg(test)]
@@ -97,6 +101,7 @@ pub(crate) struct CoverTally {
 }
 
 /// A line the pierce opened: one note per event (`from` shoots at `to`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CoverEvent {
     pub(crate) from: Vec3,
@@ -125,11 +130,13 @@ const SPOT_EVENTS: usize = 300;
 
 impl CoverTally {
     /// The events not yet drained.
+    #[cfg(test)]
     pub(crate) fn drain_events(&self) -> Vec<CoverEvent> {
         std::mem::take(&mut *self.events.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The changed hiding spots not yet drained.
+    #[cfg(test)]
     pub(crate) fn drain_spot_events(&self) -> Vec<SpotEvent> {
         std::mem::take(&mut *self.spot_events.lock().unwrap_or_else(|e| e.into_inner()))
     }
@@ -811,6 +818,7 @@ impl Tactics {
     /// [A195] The sectors (30 degrees) of `approach` seen from `spot`, not counting those within `exposure.anchor_deg` of the
     /// bearing to `anchor`: a clear line from the spot's crouched eye to the standing eye of a point `near_m` to `far_m` off.
     /// At most [`EXPOSURE_POINTS`] points are cast to (every k-th of those in range).
+    #[cfg(test)]
     pub(super) fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
         let want = Self::exposure_want_mask(spot, anchor, exposure.anchor_deg);
         self.spot_exposure_sector_mask(spot, approach, exposure, want).count_ones() as u8

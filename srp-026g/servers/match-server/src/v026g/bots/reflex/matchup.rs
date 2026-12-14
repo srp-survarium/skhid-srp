@@ -285,6 +285,7 @@ impl EnemyShot {
     }
 
     /// By their `items_dict` names (the bench's kits).
+    #[cfg(test)]
     pub(crate) fn named(weapon: &str, ammo: &str) -> Option<Self> {
         Some(Self {
             weapon: survarium::v026g::weapons::weapon_named(weapon)?,

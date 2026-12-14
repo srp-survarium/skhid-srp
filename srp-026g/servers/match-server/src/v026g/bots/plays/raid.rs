@@ -118,7 +118,9 @@ pub(crate) mod raid_counts {
         #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         EarlyOffered,
         RegroupStop,
+        #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
         RegroupMate,
+        #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
         RegroupTimedOut,
         ApproachRoute,
         ApproachRing,

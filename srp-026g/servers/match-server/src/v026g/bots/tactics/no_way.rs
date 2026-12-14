@@ -402,6 +402,7 @@ impl Tactics {
     /// ([`Self::past_fixed_zones`]). No route leads off it: the planner keeps off such zones, and a crossing does not walk a
     /// floor zones that switch mark too (School's fruit cloud, levels 2-5 nested). Floors no walk reaches (roofs, the
     /// ground past the map's edge: 43 of Vector Laboratory's 124,702 floors past its zones are reached) are not islands.
+    #[cfg(test)]
     pub(crate) fn dry_island(&self, node: NodeId) -> bool {
         let grid = &self.world.grid;
         grid.reached(node) && !grid.in_pocket(node) && !self.hazards.fixed_at(node) && !self.past_fixed_zones(node)

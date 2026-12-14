@@ -175,6 +175,7 @@ impl Reflex {
     }
 
     /// [pincer] Whether it holds at a stage now.
+    #[cfg(test)]
     pub(super) fn holds_for_pincer(&self) -> bool {
         self.waits.pincer_hold.is_some()
     }

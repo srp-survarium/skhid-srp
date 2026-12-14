@@ -220,6 +220,7 @@ const ON_LEVEL_M: f32 = 1.5;
 /// The enemy's best ways' cuts, best first: (route index, cut point, the
 /// point before it they come from, weight in (0, 1]); one a place
 /// (`merge_m`), `most_cuts` at most.
+#[cfg(test)]
 fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
     cuts_cached(cx).as_ref().clone()
 }

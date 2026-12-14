@@ -118,6 +118,7 @@ impl CarrierAhead {
         self.left.is_empty() && self.running.is_none()
     }
 
+    #[cfg(test)]
     fn counts(&self) -> &Counts {
         &self.counts
     }
@@ -183,6 +184,7 @@ impl CarrierAhead {
     }
 
     /// Its line: what it listed and made, in how many polls and how long.
+    #[cfg(test)]
     pub(super) fn line(&self) -> String {
         let c = &self.counts;
         #[cfg(test)]

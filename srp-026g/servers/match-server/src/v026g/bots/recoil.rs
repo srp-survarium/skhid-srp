@@ -76,6 +76,7 @@ use crate::v026g::drive::key;
 
 /// The config's degrees of vertical kick in a unit of pitch: the console
 /// variable `vertical_recoil_animation_half_range` (0xA707C8).
+#[cfg(test)]
 pub(super) const TOP_DEG_PER_UNIT: f32 = recoil::TOP_PER_UNIT;
 
 /// One weapon's `recoil` block and rate of fire
@@ -102,18 +103,21 @@ impl Kick {
 
     /// The vertical kick of a shot drawn at `u` of its range (0.5: the
     /// middle), pitch units.
+    #[cfg(test)]
     pub(super) fn top(&self, u: f32) -> f32 {
         self.rule.kick.top.at(u)
     }
 
     /// The side kick of a shot, `R - L`, drawn at `r` and `l` of their
     /// ranges.
+    #[cfg(test)]
     pub(super) fn side(&self, r: f32, l: f32) -> f32 {
         self.rule.kick.right.at(r) - self.rule.kick.left.at(l)
     }
 
     /// The rule with a shot kicking `top` up and `side` across (pitch
     /// units) whatever its draws.
+    #[cfg(test)]
     fn kicking(&self, top: f32, side: f32) -> Weapon {
         let only = |value| Range { min: value, max: value };
         let kick = recoil::Kick {
@@ -201,6 +205,7 @@ fn no_kick(item: &'static str) {
 }
 
 /// The weapons taken in hand so far that had no kick of their own.
+#[cfg(test)]
 pub(super) fn weapons_without_kick() -> Vec<&'static str> {
     NO_KICK.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
 }
@@ -298,6 +303,7 @@ impl Recoil {
     }
 
     /// The view's pitch over the base pitch `base`.
+    #[cfg(test)]
     pub(super) fn view(&self, base: f32) -> f32 {
         (base + self.y()).clamp(-1.0, 1.0)
     }
@@ -338,12 +344,14 @@ impl Recoil {
 
     /// A shot at `at_ms` held as `hold` ([`hold_of`]), kicking `top` up and
     /// `side` across (pitch units, [`Kick::top`] and [`Kick::side`]).
+    #[cfg(test)]
     pub(super) fn shot_with(&mut self, at_ms: f32, top: f32, side: f32, hold: (Aim, Posture)) {
         self.fire(at_ms, &self.kick.kicking(top, side), hold);
     }
 
     /// A shot at `at_ms` from the hip, standing, kicking `top` up and
     /// `side` across (pitch units, [`Kick::top`] and [`Kick::side`]).
+    #[cfg(test)]
     pub(super) fn shot(&mut self, at_ms: f32, top: f32, side: f32) {
         self.shot_with(at_ms, top, side, (Aim::Hip, Posture::Standing));
     }

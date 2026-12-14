@@ -200,6 +200,7 @@ pub(super) fn forecast(
 /// not another side's spawn area), from a dry floor next to a marked one within `within_m` across that the side reaches (no
 /// zone marks it, a way leads to it past the zones on all match, in the piece of the grid of the side's spawn). The
 /// shortest such way: the least time inside.
+#[cfg(test)]
 pub(super) fn way_in(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Option<Vec<NodeId>> {
     match WayInSearch::begin(tactics, core, side, stand, within_m).run(tactics, core, &mut PopBudget::Unbounded) {
         WayStep::Done(way) => way,

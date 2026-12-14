@@ -81,6 +81,7 @@ impl Route {
     }
 
     /// The door gates of this route ([`Route::door_centred`]): the corners put at the middle of a doorway.
+    #[cfg(test)]
     pub(crate) fn gates(&self) -> &[Vec3] {
         &self.gates
     }
@@ -313,6 +314,7 @@ impl Route {
 
     /// From `s` on: the distance to the next corner whose turn through `merge_m` ([`Route::turn_through`]) is more than
     /// `angle` radians, or that leads to a jump (or to the end), and that corner's waypoint index (`Feel::sprint_turns`).
+    #[cfg(test)]
     pub(crate) fn sharp_ahead(&self, s: f32, angle: f32, merge_m: f32) -> (f32, Option<usize>) {
         let first = self.along.partition_point(|&a| a <= s);
         for k in first..self.points.len().saturating_sub(1) {
@@ -326,6 +328,7 @@ impl Route {
     /// How far the way turns at waypoint `k`, radians: the most any leg starting within `merge_m` metres after it turns
     /// from the leg into it, so corners that close together (a doorway's centre and the corner after it) are one turn.
     /// [`Route::turn_at`] for the corner alone.
+    #[cfg(test)]
     pub(crate) fn turn_through(&self, k: usize, merge_m: f32) -> f32 {
         if k == 0 || k + 1 >= self.points.len() {
             return 0.0;

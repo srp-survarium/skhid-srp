@@ -219,6 +219,7 @@ impl WalkCache {
 
 /// What the walk cache has done: hits and misses, goals kept now, and the
 /// bytes they hold.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct WalkStats {
     pub(crate) hits: u64,
@@ -264,6 +265,7 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
 
 impl Tactics {
     /// What the walk cache has done so far.
+    #[cfg(test)]
     pub(crate) fn walk_stats(&self) -> WalkStats {
         let cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         WalkStats {
@@ -600,12 +602,14 @@ impl Tactics {
 
     /// The route from `from` to `to` for a body of map side `side`, off
     /// their spawn area.
+    #[cfg(test)]
     #[cfg_attr(test, track_caller)]
     pub(crate) fn route(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<Route> {
         self.route_for(from, to, Access { time, side, objective: false })
     }
 
     /// [`Self::route`], into their base if `objective`.
+    #[cfg(test)]
     #[cfg_attr(test, track_caller)]
     pub(super) fn route_for(
         &self,

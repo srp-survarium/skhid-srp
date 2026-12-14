@@ -250,6 +250,7 @@ pub(super) enum SpotModel {
     /// [`MERGE_M`] add to the first such spot; each lane's apex is that
     /// place, its bearing taken from its own kill's place; the shooter is on
     /// it within [`SEEN_ON_M`].
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Point,
     /// The shooter's area (§8.4): kills within `m` add to the nearest such
     /// spot, its place is their middle, each lane's bearing is from there,
@@ -840,6 +841,7 @@ impl ThreatSpots {
     }
 
     /// What the sniper spots did, summed.
+    #[cfg(test)]
     pub(crate) fn sniper_stats(&self) -> SniperLaneStats {
         self.sniper_lanes
     }
@@ -1176,6 +1178,7 @@ pub(crate) struct Watcher {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum View {
     /// Every way round (`threat.clear_by_look` off: a line to the spot is a look, as it was).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Around,
     /// [threat.clear_by_look] What lies within his view, `view_deg` wide about `yaw` (the bots' own sight cone,
     /// `sense.view_deg`, `sense::in_view`): a man facing away sees nothing there.
@@ -1184,6 +1187,7 @@ pub(crate) enum View {
 
 impl Watcher {
     /// A watcher who sees every way (the tests', and the switch off).
+    #[cfg(test)]
     pub(super) fn around(eye: Vec3) -> Self {
         Self { eye, view: View::Around }
     }
@@ -1241,6 +1245,7 @@ impl ThreatSpots {
     /// and the kills of his within `within_ms` made from within `one_place_m` of it (newest first), when they are at least
     /// `min_kills`. Across his deaths: the spots forget him at each (cleared), a player does not ("2 of us died from that
     /// window"; the owner, 2026-11-07: "Yes fair why not"). Its sense is the latest such kill's (the kill feed with him sensed).
+    #[cfg(test)]
     pub(super) fn camp_places(&self, now: u32, one_place_m: f32, min_kills: usize, within_ms: u32) -> Vec<HeldLane> {
         let mut shooters: Vec<Place> = self.camp_kills.iter().map(|(p, _)| *p).collect();
         shooters.sort_unstable();
@@ -1279,6 +1284,7 @@ impl ThreatSpots {
     }
 
     /// The spots held at `now`, as lanes.
+    #[cfg(test)]
     pub(super) fn lanes(&self, now: u32) -> Vec<HeldLane> {
         self.lanes_kept(now, KeptOut::All)
     }

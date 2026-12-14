@@ -6,11 +6,14 @@ use survarium::v026g::match_msgs::grenades::{GrenadeBody, Motion};
 
 use super::{Place, Tracker};
 use super::super::arc::{self, Flight, Grenade, Mesh};
-use super::super::live_grenades::{LiveGrenade, Phase, ThrowCounts, Whose};
+#[cfg(test)]
+use super::super::live_grenades::LiveGrenade;
+use super::super::live_grenades::{Phase, ThrowCounts, Whose};
 use super::super::smoke::{Cloud, CloudKey, Flown, MatchMs, SmokeCounts};
 
 impl Tracker {
     /// The fragmentation grenades in the match now.
+    #[cfg(test)]
     pub(crate) fn live_grenades(&self) -> &[LiveGrenade] {
         &self.grenades
     }
@@ -36,6 +39,7 @@ impl Tracker {
     }
 
     /// The smoke clouds in the match now, those still in the air included ([`super::smoke`]).
+    #[cfg(test)]
     pub(crate) fn clouds(&self) -> &[Cloud] {
         &self.clouds
     }

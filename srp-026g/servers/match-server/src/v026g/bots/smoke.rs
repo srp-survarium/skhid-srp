@@ -24,10 +24,12 @@ use survarium::v026g::match_msgs::grenades::GrenadeId;
 
 use super::arc::Grenade;
 use super::view::Place;
+#[cfg(test)]
+pub(super) use plan::{Height, Landing, NoPlan, PlacedBy};
 pub(super) use plan::{
-    CloudWait, Height, HoldEnd, Landing, NoPlan, OverOwnBase, OwnBaseRefusals, OwnSpot, PlacedBy, Reach, SmokeAim, SmokeLine,
-    SmokePlan, SmokeRule, SmokeUse, WaitsFor, FAIR_SENSED_MS, PLAN_MARGIN_M, died_since, enemy_container_smoke_target,
-    smoke_aimed, smoke_assault_close, smoke_assault_fast, smoke_landing_ok, smoke_on, smoke_on_shooter, smoke_to_cross,
+    CloudWait, HoldEnd, OverOwnBase, OwnBaseRefusals, OwnSpot, Reach, SmokeAim, SmokeLine, SmokePlan, SmokeRule, SmokeUse,
+    WaitsFor, FAIR_SENSED_MS, PLAN_MARGIN_M, died_since, enemy_container_smoke_target, smoke_aimed, smoke_assault_close,
+    smoke_assault_fast, smoke_landing_ok, smoke_on, smoke_on_shooter, smoke_to_cross,
 };
 
 /// A match time, ms: the tracker's clock. Times of a cloud are of this kind, never a bare number.
@@ -416,6 +418,7 @@ impl Cloud {
     }
 
     /// Whether `point` is inside it at `at`.
+    #[cfg(test)]
     pub(super) fn holds(&self, point: Vec3, at: MatchMs) -> bool {
         let (bottom, top) = self.span();
         self.radius_at(at)
@@ -682,6 +685,7 @@ impl Veil<'_> {
     }
 
     /// Whether any cloud is read.
+    #[cfg(test)]
     fn is_clear(&self) -> bool {
         matches!(self, Veil::Clear)
     }
@@ -786,6 +790,7 @@ pub(super) enum CloudSource {
 }
 
 impl CloudSource {
+    #[cfg(test)]
     pub(super) const ALL: [Self; 3] = [Self::Seen, Self::Heard, Self::Told];
 }
 
@@ -808,6 +813,7 @@ pub(super) struct KnownClouds {
 #[derive(Clone, Copy, Debug)]
 struct Known {
     key: CloudKey,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the tests and the bench read it"))]
     source: CloudSource,
     /// When it may next watch the cloud's edge: `None` before its first watch (the one noted).
     next_watch: Option<MatchMs>,
@@ -871,6 +877,7 @@ impl KnownClouds {
     }
 
     /// How it knows the cloud `key`.
+    #[cfg(test)]
     fn source(&self, key: CloudKey) -> Option<CloudSource> {
         self.known.iter().find(|k| k.key == key).map(|k| k.source)
     }

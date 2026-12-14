@@ -369,7 +369,9 @@ pub(crate) struct ReflexHeal {
     pub(super) heal_presses: u32,
     pub(crate) heal_walks: u32,
     /// [A217] The bench's counts: holds begun, and presses made at the end of a hold.
+    #[cfg(test)]
     pub(crate) heal_holds: u32,
+    #[cfg(test)]
     pub(crate) heal_held_presses: u32,
 }
 

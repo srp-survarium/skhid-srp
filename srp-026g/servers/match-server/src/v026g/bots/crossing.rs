@@ -720,6 +720,7 @@ pub(super) enum Count {
     /// None, or one not borne or not worth it: the plain answer stands.
     Refused,
     /// Floors the searches expanded ([`expanded`]).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Floors,
     /// A search wanted for a long plain route (not for none).
     Long,
@@ -767,6 +768,7 @@ fn expanded(floors: u64) {
     });
 }
 
+#[cfg(test)]
 #[cfg(not(test))]
 fn expanded(_: u64) {}
 

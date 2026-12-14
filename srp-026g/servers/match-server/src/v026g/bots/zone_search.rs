@@ -23,6 +23,7 @@ use std::collections::BinaryHeap;
 use mapdata::NodeId;
 
 use super::tactics::{CROSS_MPS, Tactics};
+#[cfg(test)]
 use super::zone_cost::{Cost, ZoneArmour};
 
 /// A pool's loss counts this many metres in the search's price: any damage outweighs any detour
@@ -30,6 +31,7 @@ use super::zone_cost::{Cost, ZoneArmour};
 const DAMAGE_M: f32 = 1_000.0;
 
 /// The cheapest ways to every floor of the grid from one floor.
+#[cfg(test)]
 pub(super) struct Cheapest {
     /// The price of the way to each floor ([`f32::INFINITY`]: none found).
     price: Vec<f32>,
@@ -37,10 +39,12 @@ pub(super) struct Cheapest {
     prev: Vec<Option<NodeId>>,
 }
 
+#[cfg(test)]
 impl Cheapest {
     /// The ways from floor `from` for a body of map side `side` over the floors no zone marks and
     /// the floors only zones on all match mark (not another side's spawn area), priced under
     /// `armour`. A zone that switches or a live field shuts its floors.
+    #[cfg(test)]
     pub(super) fn from(
         tactics: &Tactics,
         from: NodeId,
@@ -84,6 +88,7 @@ impl Cheapest {
     }
 
     /// The floors of the cheapest way to `to`, from the start, or none if it was not reached.
+    #[cfg(test)]
     pub(super) fn path_to(&self, to: NodeId) -> Option<Vec<NodeId>> {
         if !self.price.get(to as usize)?.is_finite() {
             return None;
@@ -176,6 +181,7 @@ impl EntrySteps {
     }
 
     /// The floors kept and the steps, for the keeper's bound on what it holds.
+    #[cfg(test)]
     fn kept(&self) -> usize {
         self.steps.len()
     }
@@ -392,6 +398,7 @@ impl EntrySearch {
 /// [entry slices] The price [`cheapest_entry`]'s search gives `path` (its entry at 0, each step priced as the search prices it,
 /// in the same order): the search's own way is the least of every way's price, so another way priced with the same
 /// `damage_per_s` is never below it.
+#[cfg(test)]
 pub(super) fn entry_price(tactics: &Tactics, path: &[NodeId], damage_per_s: impl Fn(NodeId) -> f32) -> f32 {
     let grid = &tactics.world.grid;
     path.windows(2).fold(0.0f32, |here, w| {
@@ -499,6 +506,7 @@ impl<T: Copy + Default> ByFloor<T> {
 
 /// The loss a body walking `path` over the grid takes, at [`CROSS_MPS`], in each pool, and the
 /// metres it walks.
+#[cfg(test)]
 pub(super) fn walk_cost(tactics: &Tactics, path: &[NodeId], armour: Option<&ZoneArmour>) -> (Cost, f32) {
     let grid = &tactics.world.grid;
     // [Gap 12] By the client's rule of when a zone hits (`zone_cost::WalkPrice`): an interval zone's whole hits.

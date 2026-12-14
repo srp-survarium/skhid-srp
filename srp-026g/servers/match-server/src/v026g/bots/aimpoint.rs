@@ -242,6 +242,7 @@ impl Part {
     ];
 
     /// Height of the point over the feet, standing or crouched, metres (a leg part: the mean of the two legs').
+    #[cfg(test)]
     pub(super) fn height(self, crouched: bool) -> f32 {
         let p = PartPlaces::of_stance(crouched);
         match self {
@@ -329,6 +330,7 @@ fn ray_cast(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
     super::rays::ray_cast(sight, from, dir, max_t)
 }
 
+#[cfg(test)]
 fn ray_hits(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> bool {
     #[cfg(test)]
     RAYS.with(|r| r.set(r.get() + 1));
@@ -779,6 +781,7 @@ impl Sight {
     /// of the world, along the view of `me` now and along the view it turns
     /// to (`aim`'s point with `error`, yaw and pitch, radians), each up to
     /// the target. Always with no map; never when no part shows.
+    #[cfg(test)]
     fn clear_shot(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> bool {
         let Some(world) = &self.world else {
             return true;

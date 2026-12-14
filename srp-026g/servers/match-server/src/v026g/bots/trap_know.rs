@@ -36,7 +36,9 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
-use super::trap_clear::{TrapLinks, off_route_m};
+#[cfg(test)]
+use super::trap_clear::off_route_m;
+use super::trap_clear::TrapLinks;
 use super::traps::FIELD_M;
 use super::view::Place;
 
@@ -52,6 +54,7 @@ const CONFIRM_MS: u32 = 20_000;
 const SAME_M: f32 = 0.3;
 /// A body of the team with a broken leg this near a trap of the team's that
 /// went off was probably its victim, metres.
+#[cfg(test)]
 pub(super) const CAUGHT_NEAR_M: f32 = 8.0;
 
 /// How the teams' own traps went off: the bench counter "own trap caught an
@@ -288,11 +291,13 @@ impl TrapField {
     /// The field of the standing traps in `list`: the floors whose centre is
     /// within [`FIELD_M`] of a trap, at about its height; a leg between
     /// two open floors is tested by [`Self::hits`] against the same.
+    #[cfg(test)]
     pub(super) fn of(list: &TrapList, grid: &WalkGrid) -> Self {
         Self::round(list.standing().map(|trap| trap.at).collect(), grid)
     }
 
     /// The field of traps at `discs`.
+    #[cfg(test)]
     pub(super) fn round(discs: Vec<Vec3>, grid: &WalkGrid) -> Self {
         Self::round_within(discs, grid, FIELD_M)
     }
@@ -426,6 +431,7 @@ impl TrapField {
     }
 
     /// Whether the polyline through `points` runs over a disc.
+    #[cfg(test)]
     fn hits(&self, points: &[Vec3]) -> bool {
         self.discs
             .iter()

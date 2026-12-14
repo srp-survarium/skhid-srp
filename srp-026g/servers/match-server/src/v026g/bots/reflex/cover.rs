@@ -133,6 +133,7 @@ pub(super) enum Cover {
 
 /// A heal cover walk counts as on for this long after it begins, ms (the
 /// bench's situation bit).
+#[cfg(test)]
 const HEAL_WALKING_MS: u32 = 1_600;
 
 /// A heal press owes its cover walk only if the think comes within this, ms
@@ -174,6 +175,7 @@ impl Reflex {
 
     /// A heal cover walk begun within the last 1.6 s of the last tick (the
     /// bench's situation bit).
+    #[cfg(test)]
     pub(crate) fn heal_walking(&self) -> bool {
         matches!((self.heal.heal_walk_at, self.moment.last_tick), (Some(at), Some(now)) if now < at + HEAL_WALKING_MS)
     }
@@ -580,6 +582,7 @@ impl Reflex {
     }
 
     /// The last heal press's walk note (the bench reads it; nothing decides by it).
+    #[cfg(test)]
     pub(crate) fn heal_note(&self) -> Option<HealNote> {
         self.heal.heal_note
     }

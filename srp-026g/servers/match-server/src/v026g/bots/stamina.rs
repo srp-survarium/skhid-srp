@@ -241,6 +241,7 @@ impl Reckoning {
         self.rates = rates;
     }
 
+    #[cfg(test)]
     pub(super) fn value(&self) -> f32 {
         self.value
     }

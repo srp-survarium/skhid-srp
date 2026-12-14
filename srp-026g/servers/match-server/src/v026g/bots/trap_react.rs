@@ -164,6 +164,7 @@ pub(crate) struct ReactCounts {
 
 impl ReactCounts {
     /// The bench line, `trap react: ...` (the prefix is fixed; zero counts are printed).
+    #[cfg(test)]
     pub(super) fn line(&self) -> String {
         format!(
             "trap react: rolls {} noticed {} missed {} passes {}/{}/{} through {}/{}/{} shoot_started {} shots_fired {} \
@@ -193,6 +194,7 @@ impl ReactCounts {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn add(&mut self, other: &ReactCounts) {
         self.rolls += other.rolls;
         self.noticed += other.noticed;
@@ -215,10 +217,12 @@ impl ReactCounts {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn passes_all(&self) -> u32 {
         self.passes.iter().sum()
     }
 
+    #[cfg(test)]
     pub(super) fn through_all(&self) -> u32 {
         self.through.iter().sum()
     }
@@ -304,10 +308,12 @@ pub(super) struct React {
 }
 
 impl React {
+    #[cfg(test)]
     pub(super) fn counts(&self) -> ReactCounts {
         self.counts
     }
 
+    #[cfg(test)]
     fn reaction(&self) -> Reaction {
         self.reaction
     }
@@ -431,6 +437,7 @@ impl React {
     }
 
     /// The noticed traps the bot keeps off or jumps.
+    #[cfg(test)]
     pub(super) fn private(&self) -> &[(TrapKey, Vec3)] {
         &self.private
     }

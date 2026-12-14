@@ -222,6 +222,7 @@ impl Reflex {
     }
 
     /// [Gap 8] [measure] Ticks a shot was held off a protected target.
+    #[cfg(test)]
     pub(super) fn protected_held(&self) -> u32 {
         self.protection.protected_held
     }
@@ -242,6 +243,7 @@ impl Reflex {
     }
 
     /// [Gap 7] [measure] Ticks its keys were gated by broken hands.
+    #[cfg(test)]
     pub(super) fn hands_gated(&self) -> u32 {
         self.broken_hands.hands_gated
     }

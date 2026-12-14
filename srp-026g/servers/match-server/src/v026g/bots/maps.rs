@@ -65,13 +65,16 @@ use build_map::read_map;
 pub(super) use prebuilt::Prebuilt;
 pub use prebuilt::ReuseCount;
 pub use prebuilt::Reused;
+#[cfg(test)]
 use prebuilt::prebuild;
 pub(super) use prebuilt::prebuild_at_once;
 pub use prebuilt::reuse_built;
 pub use relabel::FolderAt;
 pub use relabel::Relabel;
+#[cfg(test)]
 use relabel::RelabelMap;
 pub use relabel::Relabelled;
+#[cfg(test)]
 use relabel::relabel_built;
 pub use relabel::relabel_checked;
 pub use relabel::relabel_plan;
@@ -424,6 +427,7 @@ impl Maps {
 
     /// As [`Maps::with_keep`], at most `at_once` maps in memory (at least
     /// one), the built files in `built` (none: built at each load), the grids made as `grid` says.
+    #[cfg(test)]
     pub(super) fn configured(
         dir: Option<PathBuf>,
         keep: usize,
@@ -437,6 +441,7 @@ impl Maps {
 
     /// [`Maps::configured`], with the grids' tables `rules` asks for (the server derives them from its tuning: [`GridRules::of`]),
     /// and doing `at_load` when a built file is not there.
+    #[cfg(test)]
     pub(super) fn configured_for(
         dir: Option<PathBuf>,
         keep: usize,

@@ -240,6 +240,7 @@ impl MapDeadLinks {
     }
 
     /// The links on the list now.
+    #[cfg(test)]
     pub(super) fn known(&self) -> &[KnownDead] {
         &self.links
     }
@@ -790,16 +791,19 @@ impl DeadLinks {
     }
 
     /// How many links are shut for the match.
+    #[cfg(test)]
     fn count(&self) -> usize {
         self.links.iter().filter(|link| matches!(link.state, LinkState::Shut { .. })).count()
     }
 
     /// How many stale 1-failure entries were evicted at the cap, and how many new entries were dropped at saturation.
+    #[cfg(test)]
     fn cap_stats(&self) -> (u32, u32) {
         (self.cap_evictions, self.cap_drops)
     }
 
     /// How many oldest `made_first` entries were evicted FIFO at [`MADE_FIRST_MAX`].
+    #[cfg(test)]
     fn made_first_evictions(&self) -> u32 {
         self.made_first_evictions
     }

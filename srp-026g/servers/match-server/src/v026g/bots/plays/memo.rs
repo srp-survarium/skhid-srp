@@ -140,6 +140,7 @@ impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
     }
 
     /// Answers kept.
+    #[cfg(test)]
     fn kept(&self) -> usize {
         self.kept
             .lock()
@@ -909,6 +910,7 @@ impl Memo {
 
     /// [`crossing_to`], kept: the same answer, worked out once a match for
     /// each stand, side and stop while the zones stay what they are.
+    #[cfg(test)]
     fn crossing(
         &self,
         tactics: &Tactics,
@@ -1290,6 +1292,7 @@ impl Memo {
     }
 
     /// Crossings kept.
+    #[cfg(test)]
     fn crossings_kept(&self) -> usize {
         self.crossings.kept()
     }
@@ -1479,6 +1482,7 @@ impl MapLoad {
     }
 
     /// What it made and took so far.
+    #[cfg(test)]
     fn counts(&self) -> &LoadCounts {
         &self.counts
     }
@@ -1931,6 +1935,7 @@ impl Ctx<'_> {
 
     /// Whether the game's use ray from `eye` can meet the box of
     /// `container` ([`Ctx::use_press`]).
+    #[cfg(test)]
     fn use_press_ok(&self, eye: Vec3, container: u8) -> bool {
         self.use_press(eye, container).is_some()
     }

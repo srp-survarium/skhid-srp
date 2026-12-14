@@ -70,6 +70,7 @@ pub(crate) fn exposure_from(route: &Route, from: f32, height: RouteHeight, expos
 /// [`STEP_M`] would step over): each leg is tested against each disc on the
 /// ground plane, so the spans are exact to the leg. Spans are in metres along
 /// the route, in order; overlapping ones are merged.
+#[cfg(test)]
 pub(crate) fn hits(route: &Route, discs: &[(Vec3, f32)]) -> Exposure {
     let mut spans: Vec<(f32, f32)> = Vec::new();
     let mut along = 0.0_f32;

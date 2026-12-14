@@ -63,6 +63,7 @@ pub(crate) struct HumanLanes {
 }
 
 impl HumanLanes {
+    #[cfg(test)]
     pub(super) fn get(&self, who: Place) -> Option<&EnemyHuman> {
         self.humans.iter().find(|h| h.who == who)
     }

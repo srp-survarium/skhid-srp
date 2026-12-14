@@ -175,6 +175,7 @@ impl Bot {
     }
 
     /// [A277] [measure] Its reloads at an emptying shot's clip end in the match (`CombatTuning::empty_reload`).
+    #[cfg(test)]
     pub(crate) fn empty_reloads(&self) -> reflex::EmptyReloads {
         let mut all = self.measured.empty_reloads;
         all += self.reflex.empty_reloads();
@@ -182,6 +183,7 @@ impl Bot {
     }
 
     /// [Gap 15] [measure] Lives it was put in the world's kit in use, not the one it counted on.
+    #[cfg(test)]
     pub(crate) fn worn_kit_moves(&self) -> u32 {
         self.gear.worn_kit_moves
     }

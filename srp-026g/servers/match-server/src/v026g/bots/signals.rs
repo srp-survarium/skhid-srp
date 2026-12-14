@@ -39,6 +39,7 @@ pub(super) struct MatchSignals {
 
 impl MatchSignals {
     /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
+    #[cfg(test)]
     pub(super) fn read(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
         Self::read_full_at(view, team, since_theft_s, back, None)
     }

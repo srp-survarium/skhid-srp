@@ -1,6 +1,8 @@
 //! The links a [`Route`] takes and what the planner recorded of them: its jumps and ledges, its drops and walk-offs, its side lanes.
 
-use mapdata::{NodeId, Vec3};
+#[cfg(test)]
+use mapdata::NodeId;
+use mapdata::Vec3;
 
 use super::Route;
 use super::presses::{DropLine, Leap, WalkOffRelease};
@@ -55,6 +57,7 @@ impl Route {
     }
 
     /// [walk lane] The Walk links this route walks on a side line ([`WalkGrid::walk_lane`]): (foot, top, lane).
+    #[cfg(test)]
     pub(crate) fn lane_walks(&self) -> &[(NodeId, NodeId, mapdata::grid::controlled::WalkLane)] {
         &self.lane_walks
     }
@@ -260,6 +263,7 @@ impl Route {
     /// Whether a drop the route makes from `s` to `within` metres on (as
     /// [`Self::drop_landings`]) is one a sprint carries over the harmless fall: its landing is not among those the
     /// planner found safe at a sprint ([`SPRINT_FLIGHT_MPS`]).
+    #[cfg(test)]
     pub(super) fn sprint_unsafe_drop(&self, s: f32, within: f32) -> bool {
         self.drop_record(s, within) != DropRecord::Safe
     }

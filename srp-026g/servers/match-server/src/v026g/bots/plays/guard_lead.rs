@@ -131,6 +131,7 @@ pub(crate) fn is_holder_slot(slot: SlotKey) -> bool {
 /// a [`HOLDER_SLOT`] key (the end-game guards' keys are below it). Pure,
 /// for the commander's role budget (CG-13, at most one holder), which sees
 /// only candidates and assignments.
+#[cfg(test)]
 fn is_holder(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>) -> bool {
     kind == PlayKind::GuardLead
         && matches!(target, TargetRef::Container(_))

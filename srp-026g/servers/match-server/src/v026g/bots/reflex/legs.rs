@@ -50,6 +50,7 @@ pub(crate) enum LegsWhy {
     /// ([`Reflex::finish`]); the push is this state, the enemy is its own.
     Finish(Place),
     /// Aimed in and firing: standing on its feet with the side step only ([`Gait::StandStrafe`]).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Stand,
 }
 
@@ -85,6 +86,7 @@ pub(super) fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
 
 impl Reflex {
     /// [measure] Whether the legs are in the push after a grenade at `now`.
+    #[cfg(test)]
     pub(crate) fn after_grenade(&self, now: u32) -> bool {
         self.maneuver.push
             .is_some_and(|p| p.why == LegsWhy::AfterGrenade && p.from <= now && now < p.until)

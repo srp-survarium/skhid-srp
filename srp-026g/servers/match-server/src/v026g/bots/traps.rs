@@ -59,15 +59,27 @@ use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
 pub(super) use super::trap_clear::OWN_TRAP_CONTACT_M;
-pub(super) use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look, press_reachable};
+#[cfg(test)]
+pub(super) use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look};
+pub(super) use aim::press_reachable;
 pub use camper_job::{NoWayIn, approach_points, approach_way, camper_point, hidden_by_crouching};
 #[cfg(test)]
 pub(super) use counts::{called, camper, defeated, gates, keep_off_counts, onpass, own_trap_counts, passes, placing, tight};
+#[cfg(test)]
 pub(super) use guard::{GuardWalk, OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
-pub(super) use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
+#[cfg(test)]
+pub(super) use habit::{TrapKit, Why};
+#[cfg(test)]
+pub(super) use habit::PlaceCounts;
+#[cfg(test)]
+pub(super) use habit::LookOutcomes;
+pub(super) use habit::{Habit, State};
 pub(super) use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
 pub(super) use look::{CalmFacts, trap_calm};
-pub(super) use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap, route_keeps_clear};
+#[cfg(test)]
+pub(super) use own_route::route_keeps_clear;
+pub(super) use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap};
+#[cfg(test)]
 use spot::{CarrierWays, choose};
 #[cfg(test)]
 pub(super) use aim::wanted_m;
@@ -87,6 +99,7 @@ use own_route::RefusedWay;
 
 impl super::Bots {
     /// How the trap looks of each team's bots ended: `[team 0, team 1]`.
+    #[cfg(test)]
     pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
         let mut sums = [LookOutcomes::default(); 2];
         for bot in self.bots.iter().flatten() {

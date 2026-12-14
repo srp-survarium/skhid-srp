@@ -310,6 +310,7 @@ impl Reflex {
     }
 
     /// [measure] Its own numbers at its last shot, if any (A228).
+    #[cfg(test)]
     pub(crate) fn fire_aim(&self) -> Option<FireAim> {
         self.aim.fire_aim
     }

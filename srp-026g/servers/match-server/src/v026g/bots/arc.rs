@@ -319,6 +319,7 @@ impl Grenade {
     /// How far from the launch point a throw at `pitch` lands on a level ground `drop_m` under the
     /// launch point (negative: a ledge above it), metres on the ground; none when it never comes
     /// down to it within [`Self::flight_s`] of a tap ([`TAP_LAUNCH_MS`]).
+    #[cfg(test)]
     fn level_range(&self, pitch: f32, drop_m: f32) -> Option<f32> {
         self.level_range_after(pitch, drop_m, TAP_LAUNCH_MS)
     }
@@ -339,6 +340,7 @@ impl Grenade {
 
     /// The farthest a throw lands from `drop_m` over a level ground (about 30 m from an eye 1.6 m
     /// up for the RGD-5), metres.
+    #[cfg(test)]
     fn max_range(&self, drop_m: f32) -> Option<f32> {
         self.max_range_after(drop_m, TAP_LAUNCH_MS)
     }
@@ -353,6 +355,7 @@ impl Grenade {
     /// use before a fuse). None beyond [`Self::max_range`], nearer than a throw at [`PITCH_LOW`]
     /// down lands, and where the longest throw would outlast [`Self::flight_s`]. Solved on the same
     /// steps as [`Flight`], so `level_range(pitch_for(d, h)?, h)` is `d`.
+    #[cfg(test)]
     fn pitch_for(&self, range_m: f32, drop_m: f32) -> Option<f32> {
         self.pitch_for_after(range_m, drop_m, TAP_LAUNCH_MS)
     }
@@ -536,6 +539,7 @@ pub(super) struct Flight {
 
 impl Flight {
     /// A flight of the bots' grenade ([`Grenade::bots`]).
+    #[cfg(test)]
     fn new(start: Vec3, velocity: Vec3) -> Self {
         Self::new_by(*Grenade::bots(), start, velocity)
     }
@@ -596,6 +600,7 @@ impl Flight {
     }
 
     /// The body after each step from the start on, without end.
+    #[cfg(test)]
     fn points(&self) -> impl Iterator<Item = Vec3> + '_ {
         (0..).map(|step| self.point(step))
     }
@@ -869,6 +874,7 @@ pub(super) enum Spread {
     /// The usual check: the 90th percentile past the rest (flown) or the roll's 80th (rolled).
     Usual,
     /// The worst case: the 95th percentile past the rest (flown) or the longest recorded roll (rolled).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Worst,
 }
 
@@ -947,6 +953,7 @@ impl Landing {
     /// Whether `at` (a mate's body: the chest is the nearer than the feet to
     /// a blast above the ground) is inside the splash of a blast anywhere
     /// the `spread` puts it ([`Self::blast_distance`]).
+    #[cfg(test)]
     fn splashes(&self, at: Vec3, spread: Spread) -> bool {
         self.blast_distance(at, spread) < self.splash_m
     }
@@ -954,6 +961,7 @@ impl Landing {
     /// The places the blast is checked at for a walk out of it: the contact, the rest, and, along the heading, the
     /// usual and the worst spread's ends (from the rest by [`REST_AHEAD_M`] and [`REST_AHEAD_WORST_M`] when flown;
     /// from the contact by [`ROLL_P80_M`] and [`ROLL_WORST_M`] when rolled).
+    #[cfg(test)]
     fn blast_points(&self) -> [Vec3; 4] {
         let (from, usual, worst) = match self.rule {
             RestRule::Flown => (self.rest, REST_AHEAD_M, REST_AHEAD_WORST_M),
@@ -973,6 +981,7 @@ impl Landing {
     }
 
     /// Whether the thrower is inside the splash of the predicted blast.
+    #[cfg(test)]
     fn splashes_thrower(&self, at: Vec3) -> bool {
         self.thrower_distance(at) < self.splash_m
     }
@@ -991,21 +1000,25 @@ fn distance_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
 }
 
 /// [`Grenade::level_range`] of the bots' grenade.
+#[cfg(test)]
 fn level_range(pitch: f32, drop_m: f32) -> Option<f32> {
     Grenade::bots().level_range(pitch, drop_m)
 }
 
 /// [`Grenade::max_pitch`] of the bots' grenade.
+#[cfg(test)]
 fn max_pitch(drop_m: f32) -> Option<f32> {
     Grenade::bots().max_pitch(drop_m)
 }
 
 /// [`Grenade::max_range`] of the bots' grenade.
+#[cfg(test)]
 fn max_range(drop_m: f32) -> Option<f32> {
     Grenade::bots().max_range(drop_m)
 }
 
 /// [`Grenade::pitch_for`] of the bots' grenade.
+#[cfg(test)]
 pub(super) fn pitch_for(range_m: f32, drop_m: f32) -> Option<f32> {
     Grenade::bots().pitch_for(range_m, drop_m)
 }

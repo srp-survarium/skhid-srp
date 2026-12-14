@@ -103,6 +103,7 @@ pub(super) enum Press {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Aim {
     /// `press_landing_m` off: the steepest look, a press as soon as the view is on it (the habit as it was).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Steepest,
     /// The look the pose reaches: how steep, and whether a press now lands right.
     Look { pitch: Down, press: Press },
@@ -381,6 +382,7 @@ impl LookOutcomes {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn add(&mut self, other: &Self) {
         self.placed += other.placed;
         self.called_away += other.called_away;
@@ -390,11 +392,13 @@ impl LookOutcomes {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn looks(&self) -> u32 {
         self.placed + self.called_away + self.gave_up_unjudged + self.gave_up.iter().sum::<u32>()
     }
 
     /// One text line: `looks N: placed N, called away N, gave up N (yaw N, pitch N, ...)`.
+    #[cfg(test)]
     pub(crate) fn line(&self) -> String {
         let why = Why::ALL
             .iter()
@@ -413,6 +417,7 @@ impl LookOutcomes {
 }
 
 /// What a bot's habit did in all its lives (the bench's activity and harm counts).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PlaceCounts {
     pub(crate) placed: u32,
@@ -424,7 +429,9 @@ pub(crate) struct PlaceCounts {
     pub(super) world_changed: u32,
 }
 
+#[cfg(test)]
 impl PlaceCounts {
+    #[cfg(test)]
     pub(crate) fn add(&mut self, other: &PlaceCounts) {
         self.placed += other.placed;
         self.died_placing += other.died_placing;
@@ -485,6 +492,7 @@ impl Habit {
     }
 
     /// How its looks ended so far.
+    #[cfg(test)]
     pub(crate) fn outcomes(&self) -> LookOutcomes {
         self.outcomes
     }
@@ -495,6 +503,7 @@ impl Habit {
     }
 
     /// What it did so far.
+    #[cfg(test)]
     pub(crate) fn counts(&self) -> PlaceCounts {
         PlaceCounts {
             placed: self.placed_total,
@@ -534,6 +543,7 @@ impl Habit {
     }
 
     /// Traps left in the pocket now.
+    #[cfg(test)]
     pub(super) fn left(&self) -> u8 {
         self.left
     }

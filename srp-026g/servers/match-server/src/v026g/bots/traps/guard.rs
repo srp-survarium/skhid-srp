@@ -55,6 +55,7 @@ pub(crate) const GUARD_HOLD_TICKS: u32 = 2;
 /// `velocity` to the keys' target (`Kinematics::target_velocity` at speed level 1, the fastest a kit moves) over
 /// `Kinematics::blend_ticks`, a new target starting a new blend from the velocity then, as the frozen blend does; `turn` once.
 /// The ground plane only: no walls, no falls (the lip guard's), so a path may run through a wall: the safe side.
+#[cfg(test)]
 pub(crate) fn forecast(kin: &super::super::kin::Kinematics, feet: Vec3, velocity: [f32; 2], yaw: f32, turn: f32, keys: u32, hold: u32) -> Vec<Vec3> {
     const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;
     let blend = kin.blend_ticks.max(1);
@@ -199,6 +200,7 @@ pub(crate) struct GuardWalk<'a> {
 /// steps, a sprint's carry past a route's end, a goal or hold point inside a disc. A jump (`jumping`: its press tick, its air time) is
 /// left alone, its line-up is not: in the air over a trap is legal (the sensor is 0.2 m high), and its landing is a waypoint of the route, held to the
 /// clearance by the route's check ([`own_trap_route`]). A push by a mate's body is not keys: not guarded.
+#[cfg(test)]
 pub(crate) fn own_trap_guard(
     walk: &GuardWalk<'_>,
     path_of: impl Fn(u32) -> Vec<Vec3>,

@@ -91,6 +91,7 @@ impl SwitchReport {
 impl SwitchReport {
     /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON mods: aggression_gap.invert`), in
     /// the same order; a kind with no entries is its one `none` line. Joined back per kind and section, they are the lines.
+    #[cfg(test)]
     fn golden_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (prefix, entries) in

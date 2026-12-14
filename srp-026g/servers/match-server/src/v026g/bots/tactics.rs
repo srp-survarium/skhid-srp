@@ -46,6 +46,7 @@ use no_way::OpenFromKey;
 use no_way::PastFixed;
 use no_way::ReachKept;
 use no_way::RefusalKey;
+#[cfg(test)]
 use no_way::RuledOut;
 pub(super) use no_way::WayTo;
 #[cfg(test)]
@@ -61,11 +62,15 @@ use route_search::BandLegs;
 pub(super) use route_search::CrossFloors;
 use route_search::BandWay;
 pub(super) use route_search::NoGate;
+#[cfg(test)]
 use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
+#[cfg(test)]
 use route_search::ROUTE_ALL_MATCH_PASS;
+#[cfg(test)]
 pub(super) use route_search::ROUTE_ALL_MATCH_SLICE;
 use route_search::SoftNoWays;
 use route_search::WalkCache;
+#[cfg(test)]
 pub(super) use route_search::WalkStats;
 pub(super) use route_search::way_in_share;
 pub(super) use spots::BATTERY_USE_REACH_M;
@@ -73,7 +78,9 @@ use spots::CoverTally;
 use spots::ExposureCache;
 use spots::KeptSpots;
 pub(super) use spots::SPOTS_KEPT_COLD_CAP_PER_TICK;
+#[cfg(test)]
 use spots::Spot;
+#[cfg(test)]
 pub(super) use spots::SpotKey;
 pub(super) use spots::SpotQuery;
 pub(super) use spots::USE_REACH_M;
@@ -409,6 +416,7 @@ impl Tactics {
         }
     }
 
+    #[cfg(test)]
     fn base(&self) -> &Arc<TacticsBase> {
         &self.base
     }

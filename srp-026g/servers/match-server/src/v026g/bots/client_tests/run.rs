@@ -41,6 +41,7 @@ pub(super) struct Todo {
 }
 
 impl Todo {
+    #[cfg(test)]
     pub(super) fn new(step: Step) -> Self {
         Self { step, next_try: 1 }
     }

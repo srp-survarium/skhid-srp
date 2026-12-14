@@ -241,6 +241,7 @@ pub(super) struct Tick<'a> {
 enum Event<'a> {
     Tick(Tick<'a>),
     /// It died: a new life knows nothing.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests send it: a new life starts a new state"))]
     Died,
 }
 

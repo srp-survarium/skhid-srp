@@ -100,6 +100,7 @@ pub(crate) struct Stop<'a> {
 /// step of its slide, over the blend to a stop, goes down a ledge of a lip's height ([`mapdata::grid::LIP_DROP_M`]) off
 /// the floor it stands on. A body does not stop at once (the blend of [`Kinematics::blend_ticks`]): a key
 /// pressed at a rim carries it a stride on, so the check plays the stop, not the step.
+#[cfg(test)]
 pub(crate) fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
     let up = stays_up_with(at, keys, turn, stop, Fixpoint::Ends);
     // [lip fixpoint] TEST ONLY with `SRP_BENCH_LIP_DUAL`: the same forecast played whole, the answers compared.
@@ -278,6 +279,7 @@ fn stays_up_step_ok(at: &mut Estimate, top: f32, grid: &WalkGrid, planned: &[Vec
     true
 }
 
+#[cfg(test)]
 fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fixpoint) -> bool {
     // [bot CPU] The forecast's walk ticks remember their sweeps (`mapdata::controller::sweep_memo`, exact: each key holds every
     // bit its callback reads): a lip guard's bodies stand where the last poll's stood, and their sweeps come again bit for bit.

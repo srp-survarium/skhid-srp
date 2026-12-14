@@ -105,6 +105,7 @@ impl TopRule {
     }
 
     /// The rule with the default numbers ([`NUMBERS`]).
+    #[cfg(test)]
     pub(crate) fn default_numbers() -> Self {
         Self::of(Num::default_value)
     }

@@ -4,6 +4,7 @@
 use super::super::guns::WeaponClass;
 use super::super::view::Place;
 use super::{Reflex, WeaponKind};
+#[cfg(test)]
 use super::grenade::PlaceSource;
 
 /// [range-fire] The bursts begun by bots, as the match-end line (`the bots' bursts: ...`): by class (SMG, rifle) and routes'
@@ -288,6 +289,7 @@ const REFUSE_NAMES: [&str; GRENADE_REASONS] = [
 
 impl GrenadeStats {
     /// [measure] The frags this life let go at a held threat spot (`grenade_at_held`).
+    #[cfg(test)]
     pub(crate) fn thrown_at_spots(&self) -> u32 {
         self.thrown_from[PlaceSource::Spot.index()]
     }
@@ -295,6 +297,7 @@ impl GrenadeStats {
     /// The change from `before`, the last reading of the same reflex, and
     /// whether this reading is a new life's: the whole of `self` then (another
     /// reflex counted it, or there was no reading before).
+    #[cfg(test)]
     pub(crate) fn since(&self, before: Option<&Self>) -> (Self, bool) {
         let Some(before) = before.filter(|b| b.born == self.born && self.thinks >= b.thinks) else {
             return (*self, true);
@@ -401,6 +404,7 @@ impl GrenadeStats {
 pub(crate) mod hit_marks {
     /// One count of a team.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     pub(crate) enum Mark {
         /// A hit with no shooter sensed (with the switch on or off: the hits the marker is for) ...
         Unsensed,
@@ -443,6 +447,7 @@ pub(crate) mod hit_marks {
     }
 
     /// The marks in order, and their names in the tally.
+    #[cfg(test)]
     pub(crate) const MARKS: [(Mark, &str); 23] = [
         (Mark::Unsensed, "unsensed_hits"),
         (Mark::UnsensedCarrying, "unsensed_hits_carrying"),
@@ -525,10 +530,12 @@ pub(crate) struct ThroughStats {
 }
 
 impl ThroughStats {
+    #[cfg(test)]
     pub(crate) fn total(&self) -> u32 {
         self.ticks + self.bursts + self.refused_share + self.refused_friend + self.refused_gap
     }
 
+    #[cfg(test)]
     pub(crate) fn add(&mut self, other: &Self) {
         self.ticks += other.ticks;
         self.bursts += other.bursts;
@@ -566,6 +573,7 @@ pub(crate) struct OutrangedStats {
 
 impl OutrangedStats {
     /// The names of [`Self::by_kind`]'s slots: the enemy's weapon kind as the match knows it, none last.
+    #[cfg(test)]
     pub(crate) const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
 
     /// The slot of [`Self::by_kind`] for `kind`.
@@ -580,6 +588,7 @@ impl OutrangedStats {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn total(&self) -> u32 {
         self.sightings
             + self.facing
@@ -594,6 +603,7 @@ impl OutrangedStats {
             + self.hits_took_milli.iter().flatten().sum::<u32>()
     }
 
+    #[cfg(test)]
     pub(crate) fn add(&mut self, other: &Self) {
         self.sightings += other.sightings;
         self.facing += other.facing;
@@ -689,11 +699,13 @@ impl Reflex {
     }
 
     /// [measure] What fire through cover did this life.
+    #[cfg(test)]
     pub(crate) fn through_stats(&self) -> ThroughStats {
         self.through.through_stats
     }
 
     /// [measure] What the outranged rule did this life.
+    #[cfg(test)]
     pub(crate) fn outranged_stats(&self) -> OutrangedStats {
         self.outrange.outranged_stats
     }
@@ -705,11 +717,13 @@ impl Reflex {
     }
 
     /// [reload in cover] [measure] This life's counts ([`ReloadCoverStats`]).
+    #[cfg(test)]
     pub(super) fn reload_cover_stats(&self) -> ReloadCoverStats {
         self.cover_reload.reload_cover_stats
     }
 
     /// The side step's reasons so far ([`StrafeStats`]).
+    #[cfg(test)]
     pub(crate) fn strafe_stats(&self) -> StrafeStats {
         self.footwork.strafe_stats
     }

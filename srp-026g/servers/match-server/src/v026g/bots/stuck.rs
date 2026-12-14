@@ -78,8 +78,10 @@ use super::tuning::UnstickTuning;
 use crate::v026g::drive::key;
 #[cfg(test)]
 pub(super) use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, ladder, progress_watch, self_kills};
+#[cfg(test)]
+pub(super) use landings::Lasts;
 pub(super) use landings::{
-    Lasts, Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
+    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
 };
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
 use walks::WalkShut;
@@ -121,6 +123,7 @@ pub(super) const FIX_GAP_MS: u32 = 3_000;
 /// The keys a bot stands still of when it is blind (`UnstickTuning::blind_stop_ms`).
 pub(super) const BLIND_KEYS: u32 = HELD_KEYS | key::SPRINT;
 /// A world after a blind stop that shows the body this near its reckoning, metres, shows the stop was needless.
+#[cfg(test)]
 pub(super) const BLIND_NEEDLESS_M: f32 = 1.0;
 /// A stuck spot this near an earlier one is the same spot, metres.
 const SPOT_M: f32 = 2.0;
@@ -138,7 +141,9 @@ const SPOT_KEPT_MS: u32 = 45_000;
 const AVOID_AFTER: u32 = 2;
 /// A route passing this near a kept spot is not taken (its first metres,
 /// where the body is now, are not looked at), metres.
+#[cfg(test)]
 const ROUTE_CLEAR_M: f32 = 1.2;
+#[cfg(test)]
 const ROUTE_FROM_M: f32 = SPOT_M + 0.5;
 /// A team spot is kept clear of once its bots were caught there this many
 /// times, whichever bots ([`TeamSpots`]). GUESS: as a bot's own
@@ -715,6 +720,7 @@ impl Stuck {
     /// time ([`Self::walking`] just said so): back and to `side` first,
     /// then the other side, then straight to each side (a body caught in a
     /// corner between two props gets out the way it did not try).
+    #[cfg(test)]
     fn escape(&self, side: u32, other: u32) -> u32 {
         self.escapes(side, other)[0]
     }
@@ -933,11 +939,13 @@ impl Stuck {
     }
 
     /// Whether `point` is near a spot to keep clear of.
+    #[cfg(test)]
     fn near_spot(&self, time: u32, point: Vec3) -> bool {
         self.avoided(time).any(|spot| near(spot, point))
     }
 
     /// Whether a route keeps clear of the spots (past its first metres).
+    #[cfg(test)]
     fn clear(&self, time: u32, route: &Route) -> bool {
         let spots: Vec<Vec3> = self.avoided(time).collect();
         if spots.is_empty() {
@@ -1278,6 +1286,7 @@ pub(super) fn self_kill_step(
 
 /// What a note's text says without the evidence tags the notes above end with (they are for the reader of the log,
 /// not decisions: the bench's decision digest leaves them out).
+#[cfg(test)]
 pub(super) fn without_evidence(text: &str) -> &str {
     [" [meant ", " [fix gap ", " [beside ", " [route "]
         .iter()

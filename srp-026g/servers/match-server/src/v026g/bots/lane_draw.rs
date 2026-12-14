@@ -419,6 +419,7 @@ fn cover(mates: Mates) -> Option<bool> {
 /// The draw's odds of L2 (`ratio` its cost over L1's) with no teammate's cover to keep to: L1 weighs 1 and L2 the humans' weight of
 /// its bin ([`human_weight`]) within the cap `band`, nothing past it; each times Roam's `death` factor per teammate who died walking
 /// it lately (`died`).
+#[cfg(test)]
 fn odds(ratio: f32, band: f32, died: [u32; 2], death: f32) -> f32 {
     let place = if ratio <= band { human_weight(ratio) } else { 0.0 };
     let weight = |lane: usize| death.powi(died[lane] as i32);

@@ -45,14 +45,19 @@ use super::pitch::Pitch;
 use crate::v026g::drive::key;
 use kept::Jump;
 
+#[cfg(test)]
 pub(super) use advance::CLIENT_BLOCKED_M;
 pub(crate) use kept::{Creep, KeptBody};
 pub(super) use press::{
     AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
     press_tap,
 };
-pub(super) use slide::{SUPPORT_M, slide, slide_supported, slide_supported_with};
-pub(super) use stop::{Stop, StopStep0, stays_up, stop_path};
+#[cfg(test)]
+pub(super) use slide::{slide, slide_supported, slide_supported_with};
+pub(super) use slide::SUPPORT_M;
+#[cfg(test)]
+pub(super) use stop::stays_up;
+pub(super) use stop::{Stop, StopStep0, stop_path};
 pub(super) use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
 #[cfg(test)]
 pub(super) use advance::{STEP_UP_RISE_M, jumped_to};

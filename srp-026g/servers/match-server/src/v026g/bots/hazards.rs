@@ -110,6 +110,7 @@ pub struct Hazard {
     /// Its index in `MapData::zones`.
     pub(super) zone: usize,
     /// The anomaly core that drives it, if one does.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the tests and the bench read it"))]
     pub(super) anomaly: Option<String>,
     pub damage_type: String,
     /// Its hit (`None`: not in the map file; taken as harmful).
@@ -149,6 +150,7 @@ impl Hazard {
     /// rule ([`mapdata::Damage::rate_at`] at the normalised distance from the zone's centre, the interval included): what
     /// the bench's stand-in hurts its bodies with, and [`Self::hit_per_s`] times [`Self::intensity_at`]. Infinite when the
     /// map file gives no hit ([`Hazard::damage`]).
+    #[cfg(test)]
     pub(super) fn hit_rate_at(&self, point: Vec3) -> f32 {
         self.damage
             .as_ref()
@@ -439,6 +441,7 @@ pub(super) struct HurtTest {
 
 impl HurtTest {
     /// The margin's marks at the full hit: the rule before the shape and the intensity.
+    #[cfg(test)]
     pub(super) const MARGIN: Self = Self { floors: HurtFloors::Margin, by_intensity: false };
 
     /// The rule of `tuning` for a body of `radius` metres: the band is the margin less the radius wide, a body in it
@@ -738,6 +741,7 @@ impl Hazards {
 
     /// [owner-5 A395a] Whether a zone on at `time` hits a body standing on `node` by the client's contact test: its capsule
     /// overlaps the zone's shape ([`HazardMarks::hurt_set`]), or a live zone marks it. For the walk-out's log line only.
+    #[cfg(test)]
     pub(super) fn hits_at(&self, node: NodeId, time: u32) -> bool {
         self.zones_of_set(self.marks.hurt_set.get(node as usize)).any(|zone| zone.activity.active(time))
             || self.live.on_at(node, time)

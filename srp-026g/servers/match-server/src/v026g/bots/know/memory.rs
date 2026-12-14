@@ -22,6 +22,7 @@ pub(crate) enum Source {
         by: Place,
     },
     /// What a human's HUD shows (the kill feed, markers).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it: no HUD fact becomes a track"))]
     Hud,
     Cheat(CheatKind),
 }
@@ -95,6 +96,7 @@ const _: () = assert!(SIGHT_GRACE_MS >= super::super::aimpoint::LOOK_AGAIN_MS + 
 /// enemy is tested at a think, every 200 to 400 ms, and a hold that ends
 /// before the next test blanks him for the rest of the gap (the cadence
 /// fault the sight refresh is for).
+#[cfg(test)]
 pub(crate) const SIGHT_HOLD_MS: u32 = 450;
 
 /// A tick, ms: the hold to the next think reaches one tick past it.
@@ -135,6 +137,7 @@ impl Default for SightWindow {
 impl SightWindow {
     /// The refresh on with the windows of the alias that turns it all on (`SRP_BENCH_SIGHT_REFRESH`): the
     /// grace of 250 ms, the untested bound of 450 and the hold of 450 to the next think.
+    #[cfg(test)]
     pub(crate) fn refreshed() -> Self {
         Self {
             refresh: true,
@@ -355,11 +358,13 @@ pub(crate) struct Memory {
 
 impl Memory {
     /// [measure] The sights kept by a look so far.
+    #[cfg(test)]
     pub(crate) fn refreshes(&self) -> u32 {
         self.refreshes
     }
 
     /// [measure] The thinks that found a sight of a non-target up by the hold alone, so far.
+    #[cfg(test)]
     pub(crate) fn hold_uses(&self) -> u32 {
         self.hold_uses
     }

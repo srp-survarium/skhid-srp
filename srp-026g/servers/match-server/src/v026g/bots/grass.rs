@@ -83,6 +83,7 @@ pub(crate) struct Grass {
 
 impl Grass {
     /// No grass.
+    #[cfg(test)]
     fn none() -> Self {
         Self::default()
     }
@@ -130,10 +131,12 @@ impl Grass {
         }
     }
 
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
 
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.cells.len()
     }

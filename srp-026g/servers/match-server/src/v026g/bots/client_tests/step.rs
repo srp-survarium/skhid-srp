@@ -128,6 +128,7 @@ impl Side {
 
 /// Which bots a setup is for. Bots of a side are numbered by their place, from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum Who {
     Nth(Side, u8),
     All(Side),
@@ -144,6 +145,7 @@ pub(super) enum Gait {
 /// moves it (the reflex's legs, the dodge of a grenade, the reaction to a trap, the step in off a lip are all held back, bar
 /// what the setup's [`Grip`] lets through).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum Script {
     /// Stands where it is.
     Idle,
@@ -274,6 +276,7 @@ pub(super) struct EndWhen {
 
 /// A condition of the start; the step starts when all of them hold at once.
 #[derive(Clone, Copy, Debug)]
+#[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum Cond {
     /// The owner, alive, within `r_m` (flat) of `at`.
     OwnerNear { at: Spot, r_m: f32 },
@@ -287,6 +290,7 @@ pub(super) enum Cond {
 
 /// A condition of the end; the step ends when the first of them holds, or at its budget.
 #[derive(Clone, Copy, Debug)]
+#[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum End {
     OwnerDied,
     /// The owner has made this many kills since the start.
@@ -302,6 +306,7 @@ pub(super) enum End {
 /// What the server measures of a try, from its own view: the world's positions, health and statistics and the bots' notes. A
 /// measure has one name, or several for a custom one; a [`Bar`] tests a name.
 #[derive(Clone, Copy, Debug)]
+#[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum Measure {
     ElapsedMs,
     OwnerKills,
@@ -480,6 +485,7 @@ impl Step {
 
     /// The bot `nth` of `side` is a `role` for the whole match (its kits and weapons are the role's): the match is formed with it.
     /// Two steps of one match may not ask for two roles of one seat (the plan refuses it).
+    #[cfg(test)]
     pub(super) fn seat(mut self, side: Side, nth: u8, role: BotRole) -> Self {
         self.roster.retain(|seat| !(seat.side == side && seat.nth == nth));
         self.roster.push(Seat { side, nth, role });

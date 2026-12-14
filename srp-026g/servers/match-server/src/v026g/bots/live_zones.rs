@@ -86,6 +86,7 @@ impl LiveHazard {
     }
 
     /// What the world said of its phase last.
+    #[cfg(test)]
     pub(super) fn phase(&self) -> FieldPhase {
         self.field.phase
     }
@@ -255,6 +256,7 @@ impl FieldBoard {
     }
 
     /// The floors some field covers (a floor under two counts once).
+    #[cfg(test)]
     pub(super) fn floors_covered(&self) -> usize {
         self.floor_set.iter().filter(|&&set| set != 0).count()
     }
@@ -320,6 +322,7 @@ impl ZoneSet {
         self.0 as u16
     }
 
+    #[cfg(test)]
     pub(super) fn live(self) -> u16 {
         (self.0 >> 16) as u16
     }

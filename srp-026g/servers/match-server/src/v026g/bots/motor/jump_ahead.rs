@@ -37,6 +37,7 @@ pub(super) const SPRINT_RUN_UP_M: f32 = 2.0;
 pub(super) const STRAIGHT_JUMP_M: f32 = 2.0;
 /// The least depth of a top the lift is tried up, metres: a 0.33 m rail head-on lifted 0 of 20 (PROVEN); 0.35 is the owner's
 /// bar (LIKELY).
+#[cfg(test)]
 pub(crate) const LIFT_TOP_M: f32 = 0.35;
 /// The least clear run before the face for a lift, metres: the box +1.00 lifted 19 of 20 from 1, 2, 3 and 4 m (PROVEN).
 /// The run is walked into from [`SPRINT_RUN_UP_M`] behind the take-off where that is clear, else from this.

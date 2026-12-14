@@ -113,10 +113,14 @@ mod run;
 mod step;
 mod time;
 
-pub(super) use frame::{Body, BotView, Counters, Frame, Heard, Mind, Owner, group_of};
+#[cfg(test)]
+pub(super) use frame::{Heard, Mind, Owner};
+pub(super) use frame::{Body, BotView, Counters, Frame, group_of};
 pub(super) use hook::script_bot;
 use report::{Output, card};
-use run::{Act, Drive, Provenance, Runner, Todo};
+#[cfg(test)]
+use run::{Act, Todo};
+use run::{Drive, Provenance, Runner};
 pub(super) use step::*;
 
 use std::net::IpAddr;
@@ -359,6 +363,7 @@ impl Link {
         std::mem::take(&mut self.says)
     }
 
+    #[cfg(test)]
     fn output(&self) -> &Output {
         &self.output
     }

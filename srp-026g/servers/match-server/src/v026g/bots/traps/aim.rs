@@ -33,6 +33,7 @@ impl Down {
 pub(super) const STEEPEST: Down = Down(1.0);
 
 /// The steepest look down, radians (`body::MAX_PITCH`).
+#[cfg(test)]
 pub(crate) const LOOK_DOWN: f32 = STEEPEST.0;
 
 /// The press is made this near the pitch the look aims for, radians: at the

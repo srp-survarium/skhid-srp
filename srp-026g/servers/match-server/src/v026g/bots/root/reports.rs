@@ -1,7 +1,11 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
-use super::super::{Bots, guns, reflex, smoke, stock, threat, trap_know, trap_react, traps};
+#[cfg(test)]
+use super::super::{trap_react, traps};
+#[cfg(any(test, feature = "client-test"))]
+use super::super::trap_know;
+use super::super::{Bots, guns, reflex, smoke, stock, threat};
 
 impl Bots {
     /// The pantry counts of both teams as the match-end log line (`the bots' pockets: ...`).
@@ -130,12 +134,14 @@ impl Bots {
     }
 
     /// How the teams' own traps went off (`trap_know.rs`).
+    #[cfg(any(test, feature = "client-test"))]
     pub(crate) fn own_trap_counts(&self) -> trap_know::OwnTrapCounts {
         self.features.own_traps
     }
 
     /// What the bots' habit did, over all the bots and lives: traps placed, lives ended while placing
     /// (`traps.rs`).
+    #[cfg(test)]
     pub(crate) fn place_counts(&self) -> traps::PlaceCounts {
         let mut sum = traps::PlaceCounts::default();
         for bot in self.bots.iter().flatten() {
@@ -146,6 +152,7 @@ impl Bots {
 
     /// The counts of the bots' notice of traps and passes by them, over all
     /// the bots (`trap_react.rs`).
+    #[cfg(test)]
     pub(crate) fn react_counts(&self) -> trap_react::ReactCounts {
         let mut sum = trap_react::ReactCounts::default();
         for bot in self.bots.iter().flatten() {
@@ -156,6 +163,7 @@ impl Bots {
 
     /// What the game data's weapon class changes for the bots now holding a
     /// weapon ([`ClassCounts`]): the same count with the switch off or on.
+    #[cfg(test)]
     pub(crate) fn class_counts(&self) -> guns::ClassCounts {
         let mut counts = guns::ClassCounts::default();
         for bot in self.bots.iter().flatten() {
@@ -173,6 +181,8 @@ impl Bots {
     /// What the weapon mods did to the bots' reloads, over all the bots and
     /// lives (`guns.rs`), and which bots now hold a modded weapon, by what is
     /// modded and whether past what a player can have.
+    #[cfg(test)]
+    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
     fn mod_counts(&self) -> (guns::ModCounts, guns::HeldMods) {
         let mut sum = guns::ModCounts::default();
         let mut held = guns::HeldMods::default();

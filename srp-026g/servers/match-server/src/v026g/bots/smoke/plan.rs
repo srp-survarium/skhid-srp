@@ -155,8 +155,10 @@ pub(crate) enum SmokeUse {
 }
 
 impl SmokeUse {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 4] = [Self::CrossLane, Self::AntiSniper, Self::ObjectiveActor, Self::Breach];
 
+    #[cfg(test)]
     pub(crate) const fn index(self) -> usize {
         match self {
             Self::CrossLane => 0,
@@ -232,8 +234,10 @@ pub(crate) enum WaitsFor {
 
 impl WaitsFor {
     /// The counters' columns: the uses in [`SmokeUse::ALL`]'s order, then the mates'.
+    #[cfg(test)]
     pub(crate) const COUNT: usize = SmokeUse::ALL.len() + 1;
 
+    #[cfg(test)]
     pub(super) const fn index(self) -> usize {
         match self {
             Self::Own(u) => u.index(),
@@ -736,6 +740,7 @@ pub(crate) fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Ve
 }
 
 /// [A291] Why a held lane got no covering landing, judged at the shooter's own spot (the scan's first point).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoPlan {
     /// No floor under his eye within reach of the floor test.
@@ -748,9 +753,12 @@ pub(crate) enum NoPlan {
     NoCover,
 }
 
+#[cfg(test)]
 impl NoPlan {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 4] = [Self::NoFloor, Self::OutOfReach, Self::Bounced, Self::NoCover];
 
+    #[cfg(test)]
     pub(super) const fn index(self) -> usize {
         match self {
             Self::NoFloor => 0,
@@ -761,6 +769,7 @@ impl NoPlan {
     }
 
     /// The reason for a lane from `threat_eye` to `crossing` that no landing covered.
+    #[cfg(test)]
     pub(crate) fn of(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3) -> Self {
         let Some(floor) = reach.floor(threat_eye) else {
             return Self::NoFloor;
@@ -779,6 +788,7 @@ impl NoPlan {
 
 /// [A291] How a shooter stands to the crossing he covers: his eye over the chest over it by more than [`LEVEL_M`], within
 /// it, or under it by more.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Height {
     Above,
@@ -787,11 +797,15 @@ pub(crate) enum Height {
 }
 
 /// [A291] A floor's height, about: a shooter more than this over or under the crossing's chest is on another level.
+#[cfg(test)]
 const LEVEL_M: f32 = 2.5;
 
+#[cfg(test)]
 impl Height {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 3] = [Self::Above, Self::Level, Self::Below];
 
+    #[cfg(test)]
     pub(crate) fn of(eye: Vec3, chest: Vec3) -> Self {
         let up = eye.y - chest.y;
         if up > LEVEL_M {
@@ -803,6 +817,7 @@ impl Height {
         }
     }
 
+    #[cfg(test)]
     pub(crate) const fn index(self) -> usize {
         match self {
             Self::Above => 0,
@@ -834,6 +849,7 @@ pub(crate) fn smoke_aimed(
 /// [A291] What the landing of a smoke plan did to its line, for the counters (switch on or off): whether its cloud stands
 /// on the threat (centre within the cloud's radius + [`ON_SHOOTER_CLEAR_M`] of him), how far it is from him and from the
 /// crossing, and how much of the crossing's stretch it hides.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Landing {
     pub(crate) on_shooter: bool,
@@ -846,7 +862,9 @@ pub(crate) struct Landing {
 /// [A291] A cloud whose centre is within its radius and this of the threat stands on him (the default `MidLine`'s).
 const ON_SHOOTER_CLEAR_M: f32 = 2.0;
 
+#[cfg(test)]
 impl Landing {
+    #[cfg(test)]
     pub(crate) fn of(reach: &Reach<'_>, plan: &SmokePlan, stretch: &[Vec3], thin_m: f32) -> Self {
         let shooter_m = plan.at.distance_xz(plan.line.eye);
         Self {

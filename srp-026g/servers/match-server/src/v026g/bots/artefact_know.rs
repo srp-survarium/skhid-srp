@@ -186,6 +186,7 @@ impl Counts {
     }
 
     /// The share of the cores read that the simulation had right; 1 with none read.
+    #[cfg(test)]
     pub(super) fn agree_share(&self) -> f32 {
         if self.cores == 0 {
             1.0
@@ -254,6 +255,7 @@ impl ArtefactKnow {
     }
 
     /// The spots of core `core` (an index of `MapData::anomalies`).
+    #[cfg(test)]
     fn spots_of(&self, core: usize) -> impl Iterator<Item = &Spot> + '_ {
         self.cores
             .get(core)
@@ -262,6 +264,7 @@ impl ArtefactKnow {
     }
 
     /// The kinds core `core` draws from.
+    #[cfg(test)]
     fn kinds_of(&self, core: usize) -> &[(ArtefactKind, u32)] {
         self.cores.get(core).map_or(&[], |c| c.kinds.as_slice())
     }
@@ -272,6 +275,7 @@ impl ArtefactKnow {
         self.unlinked
     }
 
+    #[cfg(test)]
     pub(super) fn counts(&self) -> &Counts {
         &self.counts
     }

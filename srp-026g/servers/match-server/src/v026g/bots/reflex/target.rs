@@ -13,7 +13,9 @@ use super::super::signals::mix;
 use super::super::tactics::Tactics;
 use super::super::tuning::{AimTuning, CombatTuning};
 use super::super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
-use super::super::worth::{Worth, WorthStats};
+#[cfg(test)]
+use super::super::worth::WorthStats;
+use super::super::worth::Worth;
 use super::{Reflex, Situation, ThinkView};
 use super::cover::anti_preaim_duration_ms;
 use super::fire::presses_more;
@@ -88,6 +90,7 @@ impl Reflex {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn worth_stats(&self) -> WorthStats {
         self.worth.worth_stats
     }

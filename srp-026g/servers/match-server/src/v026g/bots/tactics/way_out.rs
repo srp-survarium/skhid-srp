@@ -127,6 +127,7 @@ impl Tactics {
     /// `filter`: its hard part (the landings of jumps and drops the body gave up,
     /// [`super::super::stuck::Stuck::shut_landings`]): neither the search nor the
     /// route to the way out goes over what it shuts.
+    #[cfg(test)]
     pub(super) fn escape(
         &self,
         from: NodeId,

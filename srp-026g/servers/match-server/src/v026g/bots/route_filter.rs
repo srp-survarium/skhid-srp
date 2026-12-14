@@ -21,6 +21,7 @@
 
 use std::sync::Arc;
 
+#[cfg(test)]
 use mapdata::regions::Regions;
 use mapdata::{NodeId, Vec3, WalkGrid};
 
@@ -273,6 +274,7 @@ impl RouteFilter {
     /// the route's ends `from` and `to`, and the covered regions
     /// `free_regions` (with a middle near an end). Nothing when none is
     /// covered.
+    #[cfg(test)]
     fn avoiding_threat(mut self, covered: Arc<Covered>, from: Vec3, to: Vec3, free_regions: Vec<u32>) -> Self {
         self.threat = (!covered.is_empty()).then(|| {
             Arc::new(Threat {
@@ -305,6 +307,7 @@ impl RouteFilter {
     /// its links' cost (`kin.open_edge_cost` + 1, A269c): a way keeps a body's width in from such an edge where the floor allows, as
     /// [`mapdata::grid::FALL_EDGE_PENALTY`] does at a deep fall's, and a walkway open both sides is still the way (a cost, not a shut).
     /// Nothing for a weight of 1 or less, or on a grid without the table of open sides.
+    #[cfg(test)]
     fn weighing_open_sides(mut self, weight: f32) -> Self {
         self.open_sides = (weight > 1.0).then_some(weight);
         self
@@ -370,6 +373,7 @@ impl RouteFilter {
 
     /// Keeps out the regions `shut` gives true for, and every floor of
     /// them.
+    #[cfg(test)]
     fn shutting_regions(
         mut self,
         regions: Arc<Regions>,
@@ -457,6 +461,7 @@ impl RouteFilter {
 
     /// Both filters at once: a floor or region open only if open to both;
     /// the soft part of both.
+    #[cfg(test)]
     fn and(mut self, other: &Self) -> Self {
         self.landings.extend(other.landings.iter().copied());
         self.walks = match (self.walks.take(), other.walks.clone()) {

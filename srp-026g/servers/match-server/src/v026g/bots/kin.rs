@@ -316,12 +316,14 @@ impl Kinematics {
     }
 
     /// The world velocity the keys ask for at `yaw`.
+    #[cfg(test)]
     pub(super) fn target_velocity(&self, keys: u32, yaw: f32, level: f32) -> [f32; 2] {
         to_world(self.target_local(keys, level), yaw)
     }
 
     /// The body's speed level from a world: its speed over the desired one
     /// of its keys, if it moved steadily under keys that have one.
+    #[cfg(test)]
     fn level_of(&self, keys: u32, speed: f32) -> Option<f32> {
         self.level_of_with(keys, speed, SpeedBonuses::default())
     }

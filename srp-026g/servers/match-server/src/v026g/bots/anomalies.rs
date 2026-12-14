@@ -115,6 +115,7 @@ pub(super) struct Schedule {
 impl Schedule {
     /// On at `time`: `None` past [`Self::until`]. Times before
     /// [`Self::from`] are answered as at `from`.
+    #[cfg(test)]
     fn on(&self, time: u32) -> Option<bool> {
         let time = time.max(self.from);
         (time < self.until).then(|| {
@@ -498,6 +499,7 @@ impl EnergyCore<'_> {
     }
 
     /// Its index among the map's cores.
+    #[cfg(test)]
     pub(super) fn index(&self) -> usize {
         self.core
     }
@@ -541,12 +543,14 @@ impl EnergyCore<'_> {
 }
 
 impl Core {
+    #[cfg(test)]
     fn energy(&self) -> f32 {
         self.sim.energy
     }
 
     /// The current state as the worlds number it (sorted, highest
     /// threshold first); `None` before the first tick.
+    #[cfg(test)]
     fn state(&self) -> Option<usize> {
         self.sim.current
     }
@@ -562,6 +566,7 @@ impl Core {
     }
 
     /// The random value now.
+    #[cfg(test)]
     fn random(&self) -> u32 {
         self.sim.rng
     }
@@ -572,6 +577,7 @@ impl Core {
     }
 
     /// Whether its future draws are all known.
+    #[cfg(test)]
     fn exact(&self) -> bool {
         self.sim.exact()
     }
@@ -881,6 +887,7 @@ impl Anomalies {
     /// Whether `zone` (an index of `MapData::zones`) is on at `match_ms`
     /// as predicted. A zone no core drives is always on; a time past the
     /// prediction counts as on.
+    #[cfg(test)]
     fn zone_active(&self, zone: usize, match_ms: u32) -> bool {
         match self.schedules.get(zone) {
             Some(Some(schedule)) => schedule.on(match_ms).unwrap_or(true),
@@ -889,6 +896,7 @@ impl Anomalies {
     }
 
     /// Whether `zone` is on now, by the cores' state.
+    #[cfg(test)]
     pub(super) fn zone_on_now(&self, zone: usize) -> bool {
         let slots = self.slots.get(zone).map_or(&[][..], Vec::as_slice);
         slots.is_empty()

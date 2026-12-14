@@ -71,6 +71,7 @@ pub(super) struct Search<'a> {
 
 /// [A309] The centres of the spawns of `side` and of the other sides, on the ground: what every player knows of a map. None when
 /// either has no spawn.
+#[cfg(test)]
 pub(super) fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(Vec3, Vec3)> {
     let centre = |own: bool| {
         let points: Vec<Vec3> = map.spawns.iter().filter(|s| (Some(s.team) == side) == own).map(|s| s.position).collect();
@@ -312,6 +313,7 @@ impl<'a> CarrierWays<'a> {
     }
 
     /// The ways `ways`, known already.
+    #[cfg(test)]
     pub(super) fn known(ways: Vec<Arc<Vec<Vec3>>>) -> Self {
         Self { ways: std::cell::OnceCell::from(ways), make: None }
     }
@@ -355,6 +357,7 @@ pub(super) fn carrier_ways_of(
 }
 
 /// The best spot of the eight round the bot, if one passes.
+#[cfg(test)]
 pub(super) fn choose(s: &Search) -> Option<Chosen> {
     choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
 }

@@ -38,12 +38,17 @@ pub(super) use follow::{OFF_ROUTE_HEIGHT_M, OFF_WALK_BELOW_M};
 pub(super) use links::{DROP_LINK_MIN_M, DropRecord};
 #[cfg(test)]
 pub(super) use planning::peek_end_since_mark;
+#[cfg(test)]
+pub(super) use planning::{DROPPED_NOTE_MS, plan, plan_in};
 pub(super) use planning::{
-    DROPPED_NOTE_MS, Dropped, EndsKept, Exhausted, Ground, Limits, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends, mark_no_exit, plan,
-    plan_in, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_where, plan_where_reaching, way_exists,
+    Dropped, EndsKept, Exhausted, Ground, Limits, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends,
+    mark_no_exit, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_where,
+    plan_where_reaching, way_exists,
 };
+#[cfg(test)]
+pub(super) use presses::DropLine;
 pub(super) use presses::{
-    AfterLanding, DropLine, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress,
+    AfterLanding, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress,
 };
 #[cfg(test)]
 pub(super) use pull::{lane_step_route, top_depth};
@@ -70,6 +75,7 @@ pub struct Waypoint {
 pub(crate) enum RouteHeight {
     /// On the line between the legs' ends ([`Route::point_at`]): over a hump of the floor (a deck the leg crosses
     /// between two lower ends) it is up to the hump's height under the floor.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Chord,
     /// On the floor the route walks ([`Route::floor_point`]).
     Floor,

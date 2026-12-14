@@ -1207,6 +1207,7 @@ impl JumpTest {
     }
 
     /// The bots with a try in a phase where another body near them spoils it, and their team.
+    #[cfg(test)]
     pub(super) fn trying(&self) -> Vec<(Place, u8)> {
         self.runners
             .iter()
@@ -1218,6 +1219,7 @@ impl JumpTest {
     }
 
     /// What a bot of the test is doing, for the dry run's reports.
+    #[cfg(test)]
     pub(super) fn phase_name(&self, place: Place) -> &'static str {
         match self.runners.get(&place).and_then(|r| r.active.as_ref()).map(|a| &a.phase) {
             None if self.runners.contains_key(&place) => "free",

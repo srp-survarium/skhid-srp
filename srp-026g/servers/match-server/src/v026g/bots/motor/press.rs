@@ -36,9 +36,11 @@ pub(super) const SPRINT_PRESS_SPEED_MS: f32 = 4.0;
 /// before the clip's rise has begun (the jump event is at frame 7), so the +0.07 is an offset of the rows' height, not a
 /// settle (LIKELY): the walk jump's top is the clip's apex, [`mapdata::grid::STANDING_JUMP_M`] 0.998. With the switch on
 /// the motor reads the grid's label instead of this number.
+#[cfg(test)]
 pub(crate) const WALK_JUMP_TOP_M: f32 = 1.09;
 /// The highest rise the sprint lift carries a body up, metres: the owner's sprint-step limit (2026-10-26), a margin under
 /// the client's ceiling (the J0 box +1.00 lifted 19 of 20, a +1.12 face failed about 1 in 4 at any run-in, PROVEN).
+#[cfg(test)]
 pub(crate) const LIFT_MAX_RISE_M: f32 = 1.11;
 
 /// A sprint-band press needs the body's velocity within this of the jump's way, degrees, and its speed along that way

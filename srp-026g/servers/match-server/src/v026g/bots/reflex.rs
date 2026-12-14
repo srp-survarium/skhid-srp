@@ -131,14 +131,22 @@ use state::{
 };
 
 pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
+#[cfg(test)]
 pub(super) use cover::{HealNote, HealWhy};
-pub(super) use gates::{Gates, LOST_MS, gate};
+#[cfg(any(test, feature = "client-test"))]
+pub(super) use gates::Gates;
+pub(super) use gates::{LOST_MS, gate};
+#[cfg(test)]
 pub(super) use gun::{ReloadNote, ReloadWhy};
 pub(super) use legs::{Legs, LegsWhy};
 pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
 pub(super) use smoke::PincerEnd;
-pub(super) use stats::{BurstStats, EmptyReloads, GrenadeStats, OutrangedStats, StrafeStats, ThroughStats, hit_marks};
-pub(super) use tables::{BurstPause, BurstRow, HUMAN_SMOKE_HOLD_MS, HeldGroups, HeldPoint, HoldDraw, HumanBursts, WaitRow};
+#[cfg(test)]
+pub(super) use stats::{StrafeStats, ThroughStats, hit_marks};
+pub(super) use stats::{BurstStats, EmptyReloads, GrenadeStats, OutrangedStats};
+#[cfg(test)]
+pub(super) use tables::{HeldGroups, HeldPoint};
+pub(super) use tables::{BurstPause, BurstRow, HUMAN_SMOKE_HOLD_MS, HoldDraw, HumanBursts, WaitRow};
 #[cfg(test)]
 pub(super) use aim::sights_up_counts;
 #[cfg(test)]
@@ -315,12 +323,14 @@ struct TickView<'a> {
 }
 
 /// No armour on any box ([`Situation::of`]).
+#[cfg(test)]
 fn no_armour(_: &str) -> f32 {
     0.0
 }
 
 impl<'a> Situation<'a> {
     /// The view alone: no map, no team, no weapons.
+    #[cfg(test)]
     pub(super) fn of(view: &'a MatchView) -> Self {
         Self {
             view,
@@ -523,6 +533,7 @@ impl Reflex {
 
     /// At a think, with the view alone: the target and the turn to a sound
     /// (the first form; [`Self::think_with`] does everything).
+    #[cfg(test)]
     pub(super) fn think(
         &mut self,
         me: &PlaceView,

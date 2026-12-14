@@ -541,6 +541,7 @@ impl Pantry {
     }
 
     /// Units of `drug` left for the match in the kit in use.
+    #[cfg(test)]
     pub(crate) fn total(&self, drug: Drug) -> u16 {
         self.held()
             .iter()
@@ -551,6 +552,7 @@ impl Pantry {
 
     /// The drug a press of quick-use key `quick` (0 on) uses, if its slot
     /// holds one.
+    #[cfg(test)]
     pub(super) fn at_key(&self, quick: usize) -> Option<&Held> {
         self.held()
             .iter()
@@ -558,6 +560,7 @@ impl Pantry {
     }
 
     /// The first held `drug` with a unit in its slot.
+    #[cfg(test)]
     pub(crate) fn first(&self, drug: Drug) -> Option<&Held> {
         self.held()
             .iter()

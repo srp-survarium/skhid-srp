@@ -478,6 +478,7 @@ impl Picture {
 
     /// The held line whose spot is at `at` now (the by-point lookup, the
     /// `job_line_by_id` switch off).
+    #[cfg(test)]
     pub(crate) fn line_by_spot(&self, at: Vec3) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.at.distance_xz(at) < 0.01)
     }

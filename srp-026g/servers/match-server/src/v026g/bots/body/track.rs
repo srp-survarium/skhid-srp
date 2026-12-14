@@ -508,6 +508,7 @@ impl BodyTrack {
     }
 
     /// Whether the last world showed the body dead.
+    #[cfg(test)]
     pub(super) fn dead(&self) -> bool {
         self.fix.as_ref().is_some_and(|fix| !fix.alive)
     }

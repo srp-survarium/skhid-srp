@@ -52,6 +52,7 @@ impl Crossing {
 
     /// Whether a bot with `budget` makes it at a walk: at most `spend.share` of each pool it takes from, leaving
     /// `spend.left` (`crossing::CrossBody::bears`).
+    #[cfg(test)]
     pub(super) fn fits(&self, budget: &Budget, spend: Spend) -> bool {
         self.fits_by(budget, self.cost(), spend.share, spend.left)
     }
@@ -297,6 +298,7 @@ pub(crate) const ENTRY_WITHIN_M: f32 = 40.0;
 /// Under [`RouteCrossing::Strict`] a way that meets no zone floor before its stop is none ("a plain route, not a
 /// crossing"): a battery whose stand the margin alone marks fell between that and `Ctx::needs_crossing`. Under
 /// [`RouteCrossing::Total`] the way is the take.
+#[cfg(test)]
 pub(crate) fn routed_crossing_to(
     tactics: &Tactics,
     to: Vec3,
@@ -327,6 +329,7 @@ impl CrossingAsk {
 
 /// [`routed_crossing_to`] with its entry search kept in `memo` ([`memo::Memo::entry_ask`]: made at map load for the battery
 /// spawners' stands): the same answer, none while the search is under way.
+#[cfg(test)]
 pub(super) fn routed_crossing_via(
     tactics: &Tactics,
     memo: Option<&memo::Memo>,

@@ -12,6 +12,7 @@ pub(super) fn slide_edge(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, of
 /// on, or along one axis only (a body slides along a wall), or not at all.
 /// Returns the floor, the feet, and whether the move was stopped before
 /// it got anywhere.
+#[cfg(test)]
 pub(crate) fn slide(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Vec3, bool) {
     slide_up_to(grid, node, from, to, f32::INFINITY, Bridges::Leap)
 }
@@ -46,6 +47,7 @@ pub(crate) const SUPPORT_M: f32 = 0.435;
 /// guard hold the body so too ([`slide_supported_by`]): the lattice's picture of a body falls at the cell boundary, the
 /// client's body later. `max_rise` is the step up a walk link (infinite for the reckoning, which climbs the grid's forced stairs); what
 /// counts as a fall is a floor lower than the grid body's step.
+#[cfg(test)]
 pub(crate) fn slide_supported(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, max_rise: f32, support_m: f32) -> (NodeId, Vec3, bool) {
     slide_supported_by(grid, node, from, to, max_rise, support_m, WalkOffs::Landings, Bridges::Leap)
 }
@@ -96,6 +98,7 @@ pub(crate) enum Bridges {
 }
 
 /// [`slide_supported`] with a bridge rule ([`Bridges`]).
+#[cfg(test)]
 pub(crate) fn slide_supported_with(
     grid: &WalkGrid,
     node: NodeId,
@@ -206,6 +209,7 @@ pub(super) fn slide_supported_by(
     (node, at, at == from)
 }
 
+#[cfg(test)]
 fn slide_up_to(
     grid: &WalkGrid,
     mut node: NodeId,

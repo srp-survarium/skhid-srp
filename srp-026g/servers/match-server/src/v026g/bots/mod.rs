@@ -57,6 +57,7 @@ mod carrier_home;
 mod carrier_strike;
 mod cheats;
 #[cfg(any(test, feature = "client-test"))]
+#[cfg_attr(not(feature = "client-test"), allow(dead_code, reason = "a test build without the feature runs no client test"))]
 pub mod client_tests;
 mod client_walker;
 pub(super) mod clip_tree;
@@ -570,10 +571,12 @@ impl Bots {
         std::mem::take(&mut self.features.kit_choices)
     }
 
+    #[cfg(test)]
     fn tracker(&self) -> &Tracker {
         &self.tracker
     }
 
+    #[cfg(test)]
     fn tactics(&self) -> Option<&Tactics> {
         self.tactics.as_ref()
     }

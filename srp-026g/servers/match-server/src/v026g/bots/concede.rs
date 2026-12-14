@@ -64,6 +64,7 @@ pub(super) enum Abort {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TryKind {
     Job(JobKind),
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Answer,
     Peek,
 }
@@ -185,6 +186,7 @@ pub(super) enum Change {
 /// What the no-feeding rules did, counted by team for the bench's tally (`tests/tallies/owner/threat_answer.rs`, its
 /// `concede` object).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 pub(super) enum Tally {
     /// A death to a shooter before his spot was a hold (2 kills): how the team found him, not a try (not recorded).
     DeathBeforeHold,
@@ -228,6 +230,7 @@ pub(super) enum Tally {
 }
 
 /// The [`Tally`]s, in order, and their names in the tally.
+#[cfg(test)]
 pub(super) const TALLIES: [(Tally, &str); 24] = [
     (Tally::DeathBeforeHold, "deaths_before_hold"),
     (Tally::DeathPeek, "deaths_peek"),
@@ -545,6 +548,7 @@ impl SpotMemory {
     }
 
     /// Whether the area of a spot at `at` is conceded at `now`.
+    #[cfg(test)]
     fn conceded_at(&self, at: Vec3, now: u32) -> bool {
         self.area_at(at).is_some_and(|a| self.conceded(a, now))
     }
@@ -601,6 +605,7 @@ impl SpotMemory {
     }
 
     /// A job's failure on `area`, its bot (or the try's) approaching from `from`.
+    #[cfg(test)]
     fn record(&mut self, area: AreaId, kind: JobKind, why: Failed, from: Vec3, now: u32, rules: &ConcedeRules) -> Change {
         self.apply(area, SpotEvent::Failed { kind: TryKind::Job(kind), from, why }, now, rules)
     }
@@ -611,11 +616,13 @@ impl SpotMemory {
     }
 
     /// Whether `area` is conceded at `now`.
+    #[cfg(test)]
     fn conceded(&self, area: AreaId, now: u32) -> bool {
         matches!(self.state(area, now), SpotState::Conceded { .. })
     }
 
     /// The last failed try on `area`: its kind, approach bearing and time.
+    #[cfg(test)]
     fn last_try(&self, area: AreaId) -> Option<(TryKind, f32, u32)> {
         match self.get(area)?.state {
             SpotState::Open => None,

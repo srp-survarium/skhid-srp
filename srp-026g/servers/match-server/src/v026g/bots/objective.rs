@@ -26,8 +26,11 @@ use std::fmt;
 use mapdata::{MapData, Vec3};
 use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 
+#[cfg(test)]
 use super::know::TeamKnowledge;
-use super::view::{MatchView, Place, PlaceView};
+#[cfg(test)]
+use super::view::Place;
+use super::view::{MatchView, PlaceView};
 
 /// The modes the bots play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,9 +54,11 @@ impl std::error::Error for Unsupported {}
 
 impl Mode {
     /// Every mode the bots play, for the loops of tests and tallies.
+    #[cfg(test)]
     pub(super) const ALL: [Mode; 3] = [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch];
 
     /// The mode of a map's `mode.mode` id.
+    #[cfg(test)]
     fn parse(id: u8) -> Result<Self, Unsupported> {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
@@ -101,6 +106,7 @@ impl Mode {
     }
 
     /// The id of the map's `mode.mode` (the routes table's key).
+    #[cfg(any(test, feature = "client-test"))]
     pub(super) fn id(self) -> u8 {
         self.rules().number()
     }
@@ -232,6 +238,7 @@ pub(crate) enum Spawns {
 /// One HUD element whose inputs the bots read (`bots/HUD-LEDGER.md`, a section each): a mode whose humans lack it hides
 /// it, and the bots lose those inputs too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 enum HudLine {
     ScoreBar,
     Clock,
@@ -246,6 +253,7 @@ enum HudLine {
 }
 
 impl HudLine {
+    #[cfg(test)]
     const ALL: [Self; 10] = [
         Self::ScoreBar,
         Self::Clock,
@@ -272,6 +280,7 @@ impl Hud {
     const FULL: Self = Self { hidden: &[] };
 
     /// Whether the HUD shows `line`.
+    #[cfg(test)]
     fn shows(self, line: HudLine) -> bool {
         !self.hidden.contains(&line)
     }
@@ -349,6 +358,7 @@ impl ModeRules {
     }
 
     /// Its static part.
+    #[cfg(test)]
     fn shape(&self) -> Shape {
         Shape {
             sides: self.sides,
@@ -439,6 +449,7 @@ impl ObjectiveMap {
     }
 
     /// The living players of `team` that are actors now.
+    #[cfg(test)]
     fn own_actors(self, view: &MatchView, team: u8) -> impl Iterator<Item = &PlaceView> {
         view.team(team).filter(move |body| self.is_actor(body))
     }
@@ -467,6 +478,7 @@ impl ObjectiveMap {
     }
 
     /// Our points minus theirs, for `team` (tickets count a tenth).
+    #[cfg(test)]
     pub(super) fn score_gap(self, view: &MatchView, team: u8) -> f32 {
         self.score_gap_full_at(view, team, None)
     }
@@ -492,12 +504,14 @@ impl ObjectiveMap {
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).
+    #[cfg(test)]
     fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, team: u8) -> TeamObjectiveView<'a> {
         TeamObjectiveView { map: self, view, know, team }
     }
 }
 
 /// A body doing the scoring act.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Actor {
     /// Carrying battery `battery` (the battery modes).
@@ -505,6 +519,7 @@ enum Actor {
 }
 
 /// Where a fact about an enemy actor came from.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Known<T> {
     /// A bot of the team saw it, at match time `at`.
@@ -513,7 +528,9 @@ enum Known<T> {
     Told { what: T, at: u32 },
 }
 
+#[cfg(test)]
 impl<T> Known<T> {
+    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
     fn what(&self) -> &T {
         match self {
             Self::Seen { what, .. } | Self::Told { what, .. } => what,
@@ -526,6 +543,7 @@ impl<T> Known<T> {
 /// decision asks about actors, so an enemy actor can only come from the
 /// team's knowledge (rule 6): nothing here reads an enemy's `carrying` off
 /// the view.
+#[cfg(test)]
 struct TeamObjectiveView<'a> {
     map: ObjectiveMap,
     view: &'a MatchView,
@@ -533,12 +551,15 @@ struct TeamObjectiveView<'a> {
     team: u8,
 }
 
+#[cfg(test)]
 impl TeamObjectiveView<'_> {
+    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
     fn map(&self) -> ObjectiveMap {
         self.map
     }
 
     /// The team's own bodies doing the scoring act: its own are known.
+    #[cfg(test)]
     fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
         self.map.own_actors(self.view, self.team)
     }
@@ -547,6 +568,7 @@ impl TeamObjectiveView<'_> {
     /// thieves the HUD told. They last as long as the knowledge does
     /// (`TeamKnowledge::forget_old`); a hauler never seen nor told is not
     /// here, whatever the server's truth.
+    #[cfg(test)]
     fn enemy_actors(&self) -> impl Iterator<Item = Known<Actor>> + '_ {
         let homes = self.map.has_items();
         let seen = self.know.carriers.carriers_seen.iter().map(|s| Known::Seen {

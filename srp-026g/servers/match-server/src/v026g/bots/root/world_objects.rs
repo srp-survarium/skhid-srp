@@ -282,6 +282,7 @@ impl Bots {
     }
 
     /// Snaps given to the bots' ears, for the bench.
+    #[cfg(test)]
     pub(crate) fn snaps_heard(&self) -> u32 {
         self.features.snaps.heard
     }

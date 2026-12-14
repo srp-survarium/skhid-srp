@@ -150,6 +150,7 @@ impl Pools {
     }
 
     /// A limb of the pair is broken (its pool at 0).
+    #[cfg(test)]
     fn limb_broken(&self) -> bool {
         self.legs
             .iter()

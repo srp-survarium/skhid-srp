@@ -673,6 +673,7 @@ pub(super) enum NotOpened {
     /// Fewer than [`CROSSERS`] bots could cross; the team's bots near the spot, and why the others could not.
     NoCrossers(Refused),
     Cap,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Conceded,
 }
 

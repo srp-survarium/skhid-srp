@@ -129,6 +129,7 @@ pub(super) fn blocked_gate(blocked: super::super::aimpoint::Blocked) -> u32 {
 
 impl Reflex {
     /// [friends] The teammate it held fire for at its last tick, if any.
+    #[cfg(test)]
     pub(crate) fn held_for(&self) -> Option<super::super::friends::Held> {
         self.shots.held_for
     }

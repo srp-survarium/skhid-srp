@@ -694,6 +694,7 @@ impl Tracker {
     }
 
     /// What the sprint-sound rule and the use ray did so far, by team.
+    #[cfg(test)]
     pub(super) fn sense_activity(&self) -> [SenseActivity; 2] {
         self.activity.get()
     }
@@ -1272,6 +1273,7 @@ impl Tracker {
     }
 
     /// [patch 179] [measure] Whether a living player pressed fire in this life (the bench's count only: true state).
+    #[cfg(test)]
     pub(super) fn fired_this_life(&self, place: Place) -> bool {
         self.spawned_at(place)
             .zip(self.places.get(place).and_then(|state| state.last_shot))

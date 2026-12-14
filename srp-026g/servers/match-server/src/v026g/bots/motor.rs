@@ -68,10 +68,14 @@ use state::LinkTiming;
 
 pub(super) use counters::{press_casts, takeoff_rests};
 pub(super) use forecast::PressFlyer;
-pub(super) use jump_ahead::{JUMP_FACING, LIFT_TOP_M, SPRINT_LINE_UP_FROM_M};
+#[cfg(test)]
+pub(super) use jump_ahead::LIFT_TOP_M;
+pub(super) use jump_ahead::{JUMP_FACING, SPRINT_LINE_UP_FROM_M};
 pub(super) use keys::keys_toward;
 pub(super) use landing::{UP_M, on_landing, on_landing_floor, on_top};
-pub(super) use press::{JUMP_TRIES, JumpBy, LIFT_MAX_RISE_M, RoutePress, WALK_JUMP_TOP_M};
+#[cfg(test)]
+pub(super) use press::{LIFT_MAX_RISE_M, WALK_JUMP_TOP_M};
+pub(super) use press::{JUMP_TRIES, JumpBy, RoutePress};
 pub(super) use walk::exact_end_arrived;
 #[cfg(test)]
 pub(super) use counters::{

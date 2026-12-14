@@ -20,6 +20,7 @@
 use std::ops::{Add, Div, Mul};
 use std::sync::Arc;
 
+#[cfg(test)]
 use mapdata::Vec3;
 use survarium::v026g::damage::{self, ArmourParams};
 
@@ -469,6 +470,7 @@ impl Budget {
     }
 
     /// What equal armour makes equal, for keys of what is worked out once for it (0: raw).
+    #[cfg(test)]
     fn armour_key(&self) -> u64 {
         self.armour.as_ref().map_or(0, |a| a.key())
     }
@@ -575,6 +577,7 @@ impl Hazard {
     /// [`Self::cost_per_s`] by the client's rule for a body whose feet are at `point`: each part's hit
     /// `max_hit x 1000 / interval_ms` at the zone's intensity there ([`mapdata::Damage::rate_at`]), the interval included. What
     /// the bench's stand-in hurts its bodies with.
+    #[cfg(test)]
     pub(super) fn client_cost_per_s(&self, armour: &ZoneArmour, point: Vec3) -> Cost {
         let Some(damage) = &self.damage else {
             return Cost::body(f32::INFINITY);

@@ -17,6 +17,7 @@
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
+#[cfg(test)]
 use super::tuning::WorthTuning;
 
 /// Fallback body regeneration timeout (ms) and speed (share/s) when `damage::human()` lacks a body part.
@@ -259,6 +260,7 @@ pub(super) struct WorthStats {
 }
 
 impl WorthStats {
+    #[cfg(test)]
     pub(super) fn total(&self) -> u32 {
         self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
     }
@@ -272,6 +274,7 @@ impl WorthStats {
         self.switched += u32::from(switched);
     }
 
+    #[cfg(test)]
     pub(super) fn add(&mut self, other: &Self) {
         self.threat += other.threat;
         self.actor += other.actor;

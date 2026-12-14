@@ -39,6 +39,7 @@ pub(super) enum RouteEnd {
     /// The world put the body far from its reckoning (`REPLAN_ERROR_M`).
     ReckoningError,
     /// A pocket's way out took the route (`escape::tick`).
+    #[cfg(any(test, feature = "jump-test"))]
     EscapeStep,
     /// A search put another route in its place (or none).
     Replanned,
@@ -54,6 +55,7 @@ pub(super) enum RouteEnd {
 
 impl RouteEnd {
     /// Every ending, in the order of the bench's counts.
+    #[cfg(test)]
     pub(super) const ALL: [RouteEnd; 18] = [
         RouteEnd::Arrived,
         RouteEnd::Off,
@@ -76,6 +78,7 @@ impl RouteEnd {
     ];
 
     /// The name the bench prints.
+    #[cfg(test)]
     pub(super) fn name(self) -> &'static str {
         match self {
             RouteEnd::Arrived => "arrived",
@@ -165,6 +168,7 @@ impl Bot {
     fn route_ended(&mut self, _: RouteEnd, _: u32) {}
 
     /// How its last route ended, and its age in ms then.
+    #[cfg(test)]
     #[cfg(any(test, feature = "jump-test"))]
     pub(super) fn last_route_end(&self) -> Option<(RouteEnd, u32)> {
         self.routing.route_end

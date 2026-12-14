@@ -992,6 +992,7 @@ impl TeamKnowledge {
     /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD
     /// told, and his kills on the scoreboard placed at our latest death of
     /// the last 2 s (the kill feed).
+    #[cfg(test)]
     fn learn_humans<'a>(
         &mut self,
         team: u8,
@@ -1049,6 +1050,7 @@ impl TeamKnowledge {
         }
     }
 
+    #[cfg(test)]
     fn hud_update(&mut self, team: u8, before: &MatchView, after: &MatchView, time: u32) {
         self.hud_update_on(team, before, after, time, None);
     }
@@ -1307,6 +1309,7 @@ impl TeamKnowledge {
     }
 
     /// Decayed enemy combat danger at `at` (0.0 if off the grid or uninitialized).
+    #[expect(dead_code, reason = "nothing calls it: kept until it is decided")]
     fn danger_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
         if self.combat.region_field.enemy_danger.is_empty() {
             return 0.0;

@@ -200,6 +200,7 @@ pub(crate) fn pain_course_may_run(pantry: &Pantry, now: u32) -> bool {
 
 /// Its pools as they will be once every drug pressed has acted: the last
 /// world's, and for each press the part of its effect after that world.
+#[cfg(test)]
 fn projected(cx: &Ctx) -> Pools {
     projected_of(
         cx.bot.pools.unwrap_or_else(|| Pools::of_body(cx.me.health)),
@@ -279,6 +280,7 @@ fn left_after(item: &Item, pools: &Pools, w: &NeedWeights, f: DrugFactors) -> f3
 /// The item to press now and the need it answers: of the units in its slots
 /// that are not active, the one that leaves the least need (the shorter
 /// when two leave as much); none when no need reaches `start_need`.
+#[cfg(test)]
 fn choose<'a>(cx: &'a Ctx) -> Option<(&'a Held, f32)> {
     choose_of(&projected(cx), cx.bot.pantry, &cx.tuning.heal, cx.now)
 }

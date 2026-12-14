@@ -234,6 +234,7 @@ impl PushRule {
 
     /// Effective rest cooldown, seconds: smoothly compresses `rest_s` (`15 -> 5 s`) when trailing
     /// with under 120 s left.
+    #[cfg(test)]
     pub(crate) fn effective_rest_s(&self, behind: bool, time_left_s: f32) -> f32 {
         self.effective_rest_s_for(behind, 0.0, time_left_s)
     }
@@ -253,6 +254,7 @@ impl PushRule {
 
     /// Effective gather timeout, seconds: smoothly compresses `gather_s` (`20 -> 10 s`) when
     /// trailing with under 120 s left.
+    #[cfg(test)]
     pub(crate) fn effective_gather_s(&self, behind: bool, time_left_s: f32) -> f32 {
         self.effective_gather_s_for(behind, 0.0, time_left_s)
     }

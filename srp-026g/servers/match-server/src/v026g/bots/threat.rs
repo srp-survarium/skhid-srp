@@ -48,23 +48,28 @@ pub(super) use counts::{
     checks, counted, detour_path_tally, job_lives, job_tallied, look_tally, new_match, no_spot_centre, offer_counts, rounded_at,
     rounded_within, searches, spents,
 };
+#[cfg(test)]
+pub(super) use counts::{Asked, COUNTS, JOB_TALLIES, JUDGE_MS, count_n, judged, most_failed, no_spot_why};
 pub(super) use counts::{
-    Asked, COUNTS, Count, JOB_TALLIES, JUDGE_MS, JobTally, LastOffers, Offer, Searched, checked, count, count_job, count_n,
-    job_life, job_tally, judged, most_failed, no_spot_why, offered, offers_reset, passed_unplayed, role_name, rounded, searched,
-    sniper_way_tally, spent,
+    Count, JobTally, LastOffers, Offer, Searched, checked, count, count_job, job_life, job_tally, offered, offers_reset,
+    passed_unplayed, role_name, rounded, searched, sniper_way_tally, spent,
 };
-pub(super) use exposure::{
-    EXPOSED_M, Exposure, FREE_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
-};
+#[cfg(test)]
+pub(super) use exposure::hits;
+pub(super) use exposure::{EXPOSED_M, Exposure, FREE_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions};
 pub(super) use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
     JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, holds, holds_merged, jobs_tick, retain_rested,
     wipe_effective_until,
 };
+#[cfg(test)]
+pub(super) use spots::SniperLaneStats;
+#[cfg(test)]
+pub(super) use spots::LaneKill;
 pub(super) use spots::{
     AREA_M, CAMP_KILLS_KEPT_MS, CLEAR_MS, Covered, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, FireEyes, HeldLane, KeptOut,
-    LaneKill, MERGE_M, NOW_MS, REACH_PLUS_M, RELOCATE_DY_M, RegionOf, SEEN_MS, SENSED_MS, Sense, SniperLaneStats, SpotRules,
-    ThreatSpots, View, Watcher, seen_empty_now,
+    MERGE_M, NOW_MS, REACH_PLUS_M, RELOCATE_DY_M, RegionOf, SEEN_MS, SENSED_MS, Sense, SpotRules, ThreatSpots, View, Watcher,
+    seen_empty_now,
 };
 
 /// [A391] A team's Breach counts over the match (decision-neutral; the match-end line `the bots' Breaches: ...`).

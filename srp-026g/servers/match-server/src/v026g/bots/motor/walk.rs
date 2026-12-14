@@ -129,6 +129,7 @@ impl Motor {
     /// The decision of one tick that walks the route from `pose`. `off_m`:
     /// how far off the route the caller lets the body be before it plans
     /// again; `clear(point)`: whether the body walks to `point` in a line.
+    #[cfg(test)]
     pub(crate) fn walk(
         &mut self,
         route: &mut Route,
@@ -140,6 +141,7 @@ impl Motor {
     }
 
     /// [`Self::walk`] on a lane (A175, `spacing.lane`): the point the walk steers at is moved sideways by `lane.offset_m` where that is safe, else it is the route's own.
+    #[cfg(test)]
     pub(super) fn walk_in_lane(
         &mut self,
         route: &mut Route,
@@ -653,6 +655,7 @@ impl Motor {
     /// The decision of one tick that walks the route while the view looks
     /// at `aim` (yaw, pitch): the legs pick the key of the eight ways
     /// nearest the way to go, as a player strafes while looking off the course.
+    #[cfg(test)]
     pub(super) fn walk_aiming(
         &mut self,
         route: &mut Route,

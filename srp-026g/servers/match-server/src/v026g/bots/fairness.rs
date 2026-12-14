@@ -25,6 +25,7 @@ pub(super) enum Basis {
 }
 
 /// The kinds of basis.
+#[cfg(test)]
 pub(super) const BASES: usize = 4;
 
 impl Basis {
@@ -47,6 +48,7 @@ pub(super) enum Site {
     /// The known enemies near a point (`Ctx::enemies_near`).
     Near,
     /// The known threats, nearest first (`Ctx::threats`).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Threats,
     /// The place a push on a hurt enemy goes to (`Reflex::finish`).
     Push,
@@ -56,9 +58,11 @@ pub(super) enum Site {
 }
 
 /// The sites.
+#[cfg(test)]
 pub(super) const SITES: usize = 5;
 
 /// The counts, by team, site and basis.
+#[cfg(test)]
 pub(super) type Counts = [[[u64; BASES]; SITES]; 2];
 
 #[cfg(test)]

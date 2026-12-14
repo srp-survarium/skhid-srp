@@ -135,11 +135,13 @@ impl PaceState {
     }
 
     /// The gate's answer in the tick that was decided last.
+    #[cfg(test)]
     pub(super) fn last(&self) -> Gate {
         self.last
     }
 
     /// The pace the play handed in the tick that was decided last (for the counts: how much of the walking was ever asked of the gate).
+    #[cfg(test)]
     pub(super) fn pace(&self) -> Option<Pace> {
         self.pace
     }
@@ -150,6 +152,7 @@ impl PaceState {
     }
 
     /// Why a sprint ended in the tick that was decided last (read with `last`).
+    #[cfg(test)]
     pub(super) fn cause(&self) -> Cause {
         self.cause
     }
