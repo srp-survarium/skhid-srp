@@ -1,3 +1,15 @@
+//! The team's jobs on held spots (K2): a held spot as a line the commander reads ([`HeldLine`]), who flanks and who pins it
+//! ([`Job`]), when a job is given, passed on and ended ([`jobs_tick`]), and the picture of both that a bot's think gets
+//! ([`Picture`]).
+
+use mapdata::Vec3;
+
+#[cfg(test)]
+use super::super::geom::angle_xz;
+use super::super::view::Place;
+use super::counts::{Count, Offer, count};
+use super::spots::{AREA_M, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, HeldLane, in_lane};
+
 /// How far round a job's held spot its flank and pin rings look under and over his height for floors, m
 /// (`ThreatTuning::job_spot_levels`): a storey or two, as Crossfire's `up_m`.
 pub const JOB_LEVELS_M: f32 = 8.0;
@@ -9,7 +21,7 @@ pub struct HeldLine {
     pub at: Vec3,
     pub shooter: Place,
     /// Each lane: the point it is seen from and the victim's bearing.
-    lanes: Vec<(Vec3, f32)>,
+    pub(super) lanes: Vec<(Vec3, f32)>,
     /// The way he faces (the mean of his victims' bearings), yaw.
     pub facing: f32,
     pub reach_m: f32,
@@ -53,7 +65,7 @@ pub const BATTERY_LINE_ID: u32 = 0x4000_0000;
 impl HeldLine {
     /// [take.clear_first] The held line of a man holding a loose battery whom the team knows by his spot alone
     /// (`know::BatteryHold`): no lanes and no reach (it covers no ground), his spot, his last sensing.
-    pub fn at_battery(hold: &super::know::BatteryHold) -> Self {
+    pub fn at_battery(hold: &super::super::know::BatteryHold) -> Self {
         Self {
             id: BATTERY_LINE_ID + hold.who as u32,
             at: hold.at,
@@ -71,7 +83,7 @@ impl HeldLine {
 
     /// A line for the tests of those who read one: a shooter at `at` who killed `victims`, sensed on it at `seen`.
     #[cfg(test)]
-    pub(super) fn for_test(id: u32, shooter: Place, at: Vec3, victims: &[Vec3], seen: Option<u32>) -> Self {
+    pub(in crate::v026g::bots) fn for_test(id: u32, shooter: Place, at: Vec3, victims: &[Vec3], seen: Option<u32>) -> Self {
         let lanes: Vec<(Vec3, f32)> = victims.iter().map(|&v| (at, angle_xz(at, v))).collect();
         Self {
             id,
@@ -159,13 +171,13 @@ pub struct Job {
     pub since: u32,
     pub flanker: Option<Holder>,
     pub pinner: Option<Holder>,
-    passed: Vec<Place>,
+    pub(super) passed: Vec<Place>,
 }
 
 impl Job {
     /// A job for the tests of those who read one.
     #[cfg(test)]
-    pub(super) fn for_test(spot: u32, shooter: Place, since: u32, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
+    pub(in crate::v026g::bots) fn for_test(spot: u32, shooter: Place, since: u32, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
         Self { spot, objective: false, shooter, since, flanker, pinner, passed: Vec::new() }
     }
 
@@ -216,8 +228,8 @@ pub const JOB_REST_MS: u32 = 20_000;
 /// Effective expiry timestamp for a `nominal_ms`-long cooldown ending at `until`: halves the
 /// nominal cooldown duration while `enemies_dead_share >= PushRule::WIPE_DEAD_SHARE`.
 pub fn wipe_effective_until(until: u32, nominal_ms: u32, enemies_dead_share: f32) -> u32 {
-    if enemies_dead_share >= super::tuning::PushRule::WIPE_DEAD_SHARE {
-        let half = ((nominal_ms as f32) * super::tuning::PushRule::WIPE_REST_FACTOR) as u32;
+    if enemies_dead_share >= super::super::tuning::PushRule::WIPE_DEAD_SHARE {
+        let half = ((nominal_ms as f32) * super::super::tuning::PushRule::WIPE_REST_FACTOR) as u32;
         until.saturating_sub(nominal_ms).saturating_add(half).min(until)
     } else {
         until
@@ -246,7 +258,7 @@ pub const JOB_SHARE: usize = 3;
 /// Why a living teammate may take no job or Breach role now ([`Mate::busy`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
-    /// An objective actor ([`super::objective::ObjectiveMap::is_actor`]): it carries a battery.
+    /// An objective actor ([`super::super::objective::ObjectiveMap::is_actor`]): it carries a battery.
     Carrier,
     /// Nothing left to fire.
     Dry,
@@ -266,7 +278,7 @@ pub enum Busy {
 }
 
 impl Busy {
-    /// Every kind, in declaration order (the order of [`super::breach::Refused::busy`]).
+    /// Every kind, in declaration order (the order of [`super::super::breach::Refused::busy`]).
     pub const ALL: [Busy; 7] = [Busy::Carrier, Busy::Dry, Busy::ZoneWalk, Busy::HeldPlay, Busy::LowHealth, Busy::Retreat, Busy::Strike];
 
     /// Its word in the log lines.
@@ -312,7 +324,7 @@ impl Mate {
 
 /// The team as the jobs read it: its living bots that may take a role, its
 /// players (bots and humans, the [`JOB_SHARE`] cap's count), and the
-/// objective areas ([`super::objective::ObjectiveMap::home_spots`]): a job on a spot whose lanes
+/// objective areas ([`super::super::objective::ObjectiveMap::home_spots`]): a job on a spot whose lanes
 /// cover one is objective work, outside the cap.
 pub struct JobTeam<'a> {
     pub mates: &'a [Mate],
@@ -442,7 +454,7 @@ pub struct Picture {
     pub snipers: Vec<HeldLane>,
     /// [threat.concede] The held lines whose shooter's area the team has conceded or tried (`concede.rs`): the plays aimed
     /// into a conceded one are refused, or weighed down for the objective; a try on a tried one differs from its last.
-    pub concede: super::concede::Offers,
+    pub concede: super::super::concede::Offers,
 }
 
 impl Picture {

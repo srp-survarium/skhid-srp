@@ -1,3 +1,12 @@
+//! Where a route runs through ground a shooter sees: the metres exposed ([`exposure`]), the regions kept open at its two ends
+//! and the corridor a costed search keeps to.
+
+use mapdata::Vec3;
+
+use super::super::path::{Route, RouteHeight};
+use super::super::tactics::Tactics;
+use super::spots::Covered;
+
 /// A route is searched again round the covered regions when more than this
 /// of its first [`HORIZON_M`] runs through them, m.
 pub const EXPOSED_M: f32 = 8.0;

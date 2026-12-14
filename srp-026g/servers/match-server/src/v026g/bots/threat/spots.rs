@@ -1,3 +1,16 @@
+//! The spots themselves ([`ThreatSpots`]): made and fed by the team's deaths and what it senses, held while strong enough,
+//! cleared by a look, decaying; and what a held one covers, his lanes over the map's regions ([`Covered`]).
+
+use mapdata::Vec3;
+
+use super::super::geom::angle_xz;
+use super::super::tactics::Tactics;
+use super::super::view::{Place, eye_height};
+#[cfg(test)]
+use super::counts::look_tally;
+use super::counts::{Count, count};
+use super::jobs::{HeldLine, JobEnd};
+
 /// A death adds to a spot within this of it, m.
 pub const MERGE_M: f32 = 8.0;
 /// A killer sensed this long before the death gives the spot, ms.
@@ -89,7 +102,7 @@ pub trait Eyes {
 /// own hide spots are judged (`SpotQuery::out_of_fire_of`).
 pub struct FireEyes<'a> {
     pub tactics: &'a Tactics,
-    pub cover: Option<super::tuning::CoverRule>,
+    pub cover: Option<super::super::tuning::CoverRule>,
 }
 
 impl Eyes for FireEyes<'_> {
@@ -121,7 +134,7 @@ impl Eyes for Tactics {
 
 /// Whether `p` lies within [`LANE_DEG`] of one of `bearings` seen from
 /// `at`.
-fn in_lane(bearings: &[f32], at: Vec3, p: Vec3) -> bool {
+pub(super) fn in_lane(bearings: &[f32], at: Vec3, p: Vec3) -> bool {
     // His own ground has no bearing.
     if p.distance_xz(at) < LANE_CLOSE_M {
         return true;
@@ -182,8 +195,8 @@ pub enum Sense {
 
 impl Sense {
     /// The team's own sense of `source`; none for the HUD or a cheat.
-    pub fn of(source: super::know::Source) -> Option<Self> {
-        use super::know::Source;
+    pub fn of(source: super::super::know::Source) -> Option<Self> {
+        use super::super::know::Source;
         match source {
             Source::Seen => Some(Self::Seen),
             Source::Heard => Some(Self::Heard),
@@ -278,7 +291,7 @@ impl SpotRules {
     }
 
     /// The distance within which the shooter is on a spot, m.
-    pub(super) fn on_m(self) -> f32 {
+    pub(in crate::v026g::bots) fn on_m(self) -> f32 {
         match self.model {
             SpotModel::Point => SEEN_ON_M,
             SpotModel::Area { m } => m,
@@ -415,7 +428,7 @@ impl Spot {
     }
 
     /// A sensed sniper's spot ([`SpotSource::Sensed`]): the jobs and the plays that read the held lines do not see it.
-    fn is_sensed(&self) -> bool {
+    pub(super) fn is_sensed(&self) -> bool {
         matches!(self.source, SpotSource::Sensed { .. })
     }
 
@@ -433,7 +446,7 @@ impl Spot {
     }
 
     /// The kills it counts (a sensed sniper's: none).
-    fn kill_count(&self) -> usize {
+    pub(super) fn kill_count(&self) -> usize {
         match &self.source {
             SpotSource::Kills { kills, .. } => kills.len(),
             SpotSource::Sensed { .. } => 0,
@@ -458,7 +471,7 @@ impl Spot {
     /// it was, from the kill's own place ([`SpotModel::Point`], c3dc7241's
     /// `in_lane(&bearings, s.at, p)` with each bearing from `shooter_at`).
     /// A sensed sniper's: [`SNIPER_LANES`] bearings evenly round his place, all he sees.
-    fn lanes(&self, rules: SpotRules) -> Vec<(Vec3, f32)> {
+    pub(super) fn lanes(&self, rules: SpotRules) -> Vec<(Vec3, f32)> {
         match &self.source {
             SpotSource::Kills { kills, .. } => kills
                 .iter()
@@ -607,7 +620,7 @@ impl std::fmt::Display for SpotEvent {
 /// A team's threat spots.
 #[derive(Clone, Debug, Default)]
 pub struct ThreatSpots {
-    spots: Vec<Spot>,
+    pub(super) spots: Vec<Spot>,
     /// Changes when the set of regions kept out may have.
     pub version: u32,
     /// The next spot's number.
@@ -1196,7 +1209,7 @@ impl Watcher {
     pub fn faces(&self, at: Vec3) -> bool {
         match self.view {
             View::Around => true,
-            View::Facing { yaw, view_deg } => super::sense::in_view(self.eye, yaw, at, view_deg),
+            View::Facing { yaw, view_deg } => super::super::sense::in_view(self.eye, yaw, at, view_deg),
         }
     }
 }

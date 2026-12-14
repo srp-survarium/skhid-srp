@@ -1,3 +1,13 @@
+//! What the threat answer did, counted for the bench's lines (nothing decides by a count), and a job's offers with their names
+//! for the notes.
+
+#[cfg(test)]
+use mapdata::Vec3;
+
+use super::super::view::Place;
+use super::exposure::{EXPOSED_M, Exposure};
+use super::jobs::{JobEnd, JobEvent, PassedWhy, Role};
+
 #[cfg(test)]
 thread_local! {
     static CHECKED: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
