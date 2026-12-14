@@ -29,7 +29,7 @@ fn release_data_has_four_complete_ballots() {
     let ffa = rooms.standing().unwrap();
     assert_eq!(ffa.cards.len(), 8, "{:?}", ffa.cards);
     assert!(!ffa.is_public());
-    for cap in [5, 10, 15] {
+    for cap in [6, 10, 15] {
         let room = rooms.level_room(cap).unwrap();
         assert_eq!(room.cards.len(), 8);
         for (index, &card) in room.cards.iter().enumerate() {
@@ -50,14 +50,14 @@ fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
         .iter()
         .map(|row| row.split(';').nth(9).unwrap())
         .collect();
-    assert_eq!(names, ["Level 15", "Level 10", "Level 5", "FFA-only"]);
+    assert_eq!(names, ["Level 15", "Level 10", "Level 6", "FFA-only"]);
     let ffa = world.core.rooms.standing().unwrap();
     // The test data can omit the two standalone FFA variants.
     assert!((6..=8).contains(&ffa.cards.len()));
     assert!(!ffa.is_public());
     let ffa = ffa.key;
     rows(&mut world, bob, ROOM_JOIN_BASE + ffa, 1);
-    let low = world.core.rooms.level_room(5).unwrap().key;
+    let low = world.core.rooms.level_room(6).unwrap().key;
     assert_eq!(play_into_room(&mut world, alice), low.to_string());
     rows(&mut world, alice, ROOM_LEAVE, 1);
     let high = world.core.rooms.level_room(15).unwrap().key;
@@ -181,7 +181,7 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
 fn play_counts_people_and_stops_a_human_vote_when_the_opponent_leaves() {
     let mut world = with_maps();
     world.advance(Duration::from_secs(2));
-    let low = world.core.rooms.level_room(5).unwrap().key;
+    let low = world.core.rooms.level_room(6).unwrap().key;
     let high = world.core.rooms.level_room(15).unwrap().key;
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
