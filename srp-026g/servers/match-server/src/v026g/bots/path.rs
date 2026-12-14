@@ -12,11 +12,46 @@
 //! rounds the corners in a curve as a player does, instead of reaching
 //! each one and turning on the spot.
 
+mod counts;
+mod edit;
+mod floors;
+mod follow;
+mod links;
+mod planning;
+mod presses;
+mod pull;
+mod unverified_legs;
+mod wall_clear;
+
+use mapdata::{LinkKind, NodeId, Vec3};
+
+pub use counts::{NoRoute, no_route};
 #[cfg(test)]
-use mapdata::regions::Stage;
-use mapdata::regions::{Regions, RouteSearch};
-use mapdata::{LinkKind, NodeId, Search, Vec3, WalkGrid};
-use mapdata::grid::controlled::PullWalk;
+pub use counts::{
+    EXPANDED_BUCKETS, Gap, Searches, below_walk, no_routes, no_routes_by_team, noway_memo, past_drop, region_refusals, request_gap,
+    request_gaps, reset_worst, searches, slowest, tag, take_last_no_route,
+};
+pub use floors::{REST_SHIFT_M, goal_floor, off_lip, stranded_floor};
+#[cfg(test)]
+pub use floors::{off_floor_goals, rests, stranded};
+pub use follow::{OFF_ROUTE_HEIGHT_M, OFF_WALK_BELOW_M};
+pub use links::{DROP_LINK_MIN_M, DropRecord, SPRINT_FLIGHT_MPS};
+#[cfg(test)]
+pub use planning::peek_end_since_mark;
+pub use planning::{
+    DROPPED_NOTE_MS, Dropped, EndsKept, Exhausted, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends, mark_no_exit, plan,
+    plan_in, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_where, plan_where_reaching, way_exists,
+};
+pub use presses::{
+    AfterLanding, DropLine, GapPress, Leap, LetGo, PressAim, RiserPress, RiserUp, SprintPress, WalkOffRelease, WalkPress,
+};
+#[cfg(test)]
+pub(crate) use pull::{lane_step_route, top_depth};
+pub(crate) use pull::PULL_WALK_TICKS_A_POLL;
+pub use pull::{straight, straight_where, take_marked_walk_routes, take_pull_walk_unknown};
+pub use unverified_legs::{CUT_FLAT_M, LegCheck, UnverifiedLeg, unverified};
+#[cfg(test)]
+pub use wall_clear::counts as wall_clear_counts;
 
 /// A corner of a route.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,10 +74,6 @@ pub enum RouteHeight {
     /// On the floor the route walks ([`Route::floor_point`]).
     Floor,
 }
-
-mod wall_clear;
-#[cfg(test)]
-pub use wall_clear::counts as wall_clear_counts;
 
 #[derive(Clone, Debug)]
 pub struct Route {

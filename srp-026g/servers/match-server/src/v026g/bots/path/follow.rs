@@ -1,3 +1,12 @@
+//! A [`Route`] followed: where the body is along it, the point to steer at, the height of its floors, its turns and its end.
+
+use mapdata::Vec3;
+
+use super::{Route, RouteHeight, Waypoint};
+use super::presses::RiserUp;
+#[cfg(test)]
+use super::counts::{below_walk, past_drop};
+
 /// A body whose feet are this far above or below the floor a leg passes
 /// over where it is along it is not on that leg, however near it is on the
 /// ground plane ([`Route::progress`]), metres. GUESS: over a step (0.6 m) and a jump's
@@ -33,6 +42,7 @@ pub const FALL_BACK_M: f32 = 3.0;
 /// ([`FALL_BACK_M`]); farther, it came some other way.
 pub const FELL_FROM_M: f32 = 3.0;
 
+impl Route {
     /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::from_stand`]).
     pub fn is_stranded(&self) -> bool {
         self.stranded
@@ -80,7 +90,7 @@ pub const FELL_FROM_M: f32 = 3.0;
     /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::from_stand`]),
     /// the synthetic `k = 1` drop from `feet` to the landing floor is skipped so the body can walk along
     /// segment 1 up to [`FALL_BACK_M`] to step off the prop edge, while real drops (`k >= 2`) stay bounded.
-    fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
+    pub(super) fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
         let back = s - FALL_BACK_M;
         let first = if self.stranded { 2 } else { 1 };
         (first..=segment)
@@ -426,3 +436,4 @@ pub const FELL_FROM_M: f32 = 3.0;
         }
         ((ux * vx + uz * vz) / (nu * nv)).clamp(-1.0, 1.0).acos()
     }
+}

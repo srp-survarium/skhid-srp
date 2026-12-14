@@ -1,3 +1,14 @@
+//! The search of a route: [`plan`] and its kin, a search over several polls ([`Planning`]), a search known to find no way, and how
+//! the last one ended ([`SearchEnd`]).
+
+use mapdata::{NodeId, Search, Vec3, WalkGrid};
+use mapdata::regions::{Regions, RouteSearch};
+
+use super::Route;
+use super::pull::pull;
+#[cfg(test)]
+use super::counts::{count, noway_memo, region_refusals, spent};
+
 /// How often at most a bot notes that its searches were dropped (its goal
 /// moved on before the search over several polls came to an answer). GUESS:
 /// a carrier chasing a moving teammate drops one a second or so; one note in
@@ -62,7 +73,7 @@ pub fn plan_where_reaching(
     reach: mapdata::Reach,
 ) -> Option<Route> {
     #[cfg(test)]
-    let started_cpu = super::cpu_time::thread();
+    let started_cpu = super::super::cpu_time::thread();
     let path = grid.path_where_reaching(from, to, &allowed, reach);
     #[cfg(test)]
     let _ = spent(started_cpu);
@@ -163,7 +174,7 @@ pub fn plan_start_keeping(
     let shut = shut.filter(|shut| !shut.shut_walks_none());
     let failing = failing.filter(|f| !f.is_empty());
     #[cfg(test)]
-    let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
+    let (started, started_cpu) = (std::time::Instant::now(), super::super::cpu_time::thread());
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
         Err((found, _stage)) => {
             #[cfg(test)]
@@ -308,7 +319,7 @@ pub fn way_exists(
     shut: Option<&mapdata::regions::ShutWalks>,
 ) -> bool {
     #[cfg(test)]
-    let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
+    let (started, started_cpu) = (std::time::Instant::now(), super::super::cpu_time::thread());
     let (found, _stage, _expanded) =
         match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
             Err((found, stage)) => (found, stage, 0),
@@ -348,7 +359,7 @@ thread_local! {
 /// a kept answer is the one it would give again.
 ///
 /// Backed by a thread-local pool with touched-word zeroing on drop so each search avoids allocating and zeroing 60-125 KB.
-struct FloorTests {
+pub(super) struct FloorTests {
     words: Vec<std::cell::Cell<u64>>,
     /// Active word count for the current grid (`floors.div_ceil(32)`).
     len: usize,
@@ -358,7 +369,7 @@ struct FloorTests {
 
 impl FloorTests {
     /// None asked yet, for a grid of `floors` floors.
-    fn new(floors: usize) -> Self {
+    pub(super) fn new(floors: usize) -> Self {
         let len = floors.div_ceil(32);
         if len == 0 {
             return Self {
@@ -386,7 +397,7 @@ impl FloorTests {
     }
 
     /// The floors asked, with their answers, in floor order.
-    fn answers(&self) -> impl Iterator<Item = (NodeId, bool)> {
+    pub(super) fn answers(&self) -> impl Iterator<Item = (NodeId, bool)> {
         let mut touched = self.touched.borrow().clone();
         touched.sort_unstable();
         let mut out = Vec::with_capacity(touched.len() * 4);
@@ -408,7 +419,7 @@ impl FloorTests {
     }
 
     /// `allowed`, with each floor's answer kept the first time it is asked (a floor past the grid's, asked each time).
-    fn kept<'a>(&'a self, allowed: &'a impl Fn(NodeId) -> bool) -> impl Fn(NodeId) -> bool + 'a {
+    pub(super) fn kept<'a>(&'a self, allowed: &'a impl Fn(NodeId) -> bool) -> impl Fn(NodeId) -> bool + 'a {
         move |node| {
             let idx = node as usize / 32;
             let Some(word) = self.words[..self.len].get(idx) else {
@@ -510,7 +521,7 @@ impl Planning {
     ) -> Option<Option<Route>> {
         let weight = self.weighted.then_some(weight);
         #[cfg(test)]
-        let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
+        let (started, started_cpu) = (std::time::Instant::now(), super::super::cpu_time::thread());
         let allowed = self.tested.kept(&allowed);
         // The plain search keeps its own loop (no call through the weight).
         let bias = mapdata::grid::LinkBias::link_bias_with_failing(self.failing.as_deref().unwrap_or(&[]));
@@ -626,9 +637,9 @@ impl SearchEnd {
 }
 
 thread_local! {
-    static LAST_END: std::cell::Cell<Option<SearchEnd>> = const { std::cell::Cell::new(None) };
+    pub(super) static LAST_END: std::cell::Cell<Option<SearchEnd>> = const { std::cell::Cell::new(None) };
     /// [bot traps] The same, kept apart from [`LAST_END`] (whose readers take it): [`mark_ends`], [`end_since_mark`].
-    static END_SINCE_MARK: std::cell::Cell<Option<SearchEnd>> = const { std::cell::Cell::new(None) };
+    pub(super) static END_SINCE_MARK: std::cell::Cell<Option<SearchEnd>> = const { std::cell::Cell::new(None) };
 }
 
 /// [bot traps] Forgets the searches ended so far on this thread: [`end_since_mark`] reads only those that end after.
@@ -684,7 +695,7 @@ pub fn last_end() -> Option<SearchEnd> {
 /// The route of a search that ended. A weighed search's path is pulled
 /// straight only across floors of weight 1 or its own: a line pulled across
 /// a costly floor it went round would undo the way round.
-fn finish(
+pub(super) fn finish(
     grid: &WalkGrid,
     found: Search,
     allowed: impl Fn(NodeId) -> bool,

@@ -1,3 +1,7 @@
+//! How a route's links are pressed: a jump's keys and its window, a drop's line and where its key is let go, a riser's press.
+
+use mapdata::Vec3;
+
 /// How a route's jump is pressed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Leap {
@@ -91,7 +95,7 @@ pub enum RiserPress {
 }
 
 impl RiserPress {
-    fn of(riser: Option<mapdata::grid::Riser>) -> Self {
+    pub(super) fn of(riser: Option<mapdata::grid::Riser>) -> Self {
         match riser {
             None => Self::Unflown,
             Some(mapdata::grid::Riser::Pressed { press, share }) => Leap::of_press(press, share, None, PressAim::STRAIGHT, None).map_or(Self::NoPress, Self::Flown),
@@ -103,7 +107,7 @@ impl RiserPress {
     /// press a body that may not sprint plays at it (`drive.rs` `riser_gait`), as a sprint gap link's walking press is played
     /// (A385-FORMAT §5). Only a press on the climb's own line ([`PressAim::STRAIGHT`]): the riser gait presses facing the
     /// riser's way. With none, nothing is pressed (counted), as before.
-    fn of_climb(link: &mapdata::grid::gap::OffLink) -> Self {
+    pub(super) fn of_climb(link: &mapdata::grid::gap::OffLink) -> Self {
         match link.walk {
             Some((lead, share)) if link.aim == PressAim::STRAIGHT => {
                 Self::Flown(Leap::Gap(GapPress { lead, walk: WalkPress::Cap, share, aim: PressAim::STRAIGHT, way: None }))
