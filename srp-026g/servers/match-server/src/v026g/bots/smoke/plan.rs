@@ -1,3 +1,12 @@
+//! The smokes a bot plans: the rule a plan came from and what it is refused for ([`OverOwnBase`]), where the cloud goes
+//! on a threat's line ([`smoke_aimed`], [`smoke_on`], [`smoke_to_cross`]), the view that throws it ([`Reach`]), and the
+//! hold for it ([`CloudWait`]).
+
+use mapdata::Vec3;
+
+use super::super::view::Place;
+use super::{Cloud, CloudShape, Clouds, Forming, MatchMs, Placed, SmokeGrenade, Veil, floor_under};
+
 /// [own base] The rule of `think::smoke_uses` a smoke plan came from, in the order they are tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SmokeRule {
@@ -127,7 +136,7 @@ pub const FAIR_SENSED_MS: u32 = 15_000;
 /// Whether the kill feed (`deaths`, `MatchView::deaths`) showed `who` dead since he was sensed at `sensed`, or within
 /// `window_ms` before it (the sensing's lag): a human reads the feed and smokes no dead man's line. A death longer before
 /// is an earlier life of his.
-pub fn died_since(deaths: &[super::view::Death], who: Place, sensed: u32, window_ms: u32) -> bool {
+pub fn died_since(deaths: &[super::super::view::Death], who: Place, sensed: u32, window_ms: u32) -> bool {
     deaths.iter().any(|d| d.place == who && d.time >= sensed.saturating_sub(window_ms))
 }
 
@@ -280,7 +289,7 @@ impl CloudWait {
     /// `CloudWaiters::Crossers`). Every `start_smoke` caller (the lanes, the sniper, an objective actor's, a Breach
     /// thrower's) takes its wait from here.
     pub fn of(
-        tuning: &super::tuning::SmokeTuning,
+        tuning: &super::super::tuning::SmokeTuning,
         grenade: &SmokeGrenade,
         line: SmokeLine,
         threat: Option<Place>,
@@ -288,7 +297,7 @@ impl CloudWait {
         hold: Vec3,
     ) -> Option<Self> {
         let w = tuning.wait_for_cloud;
-        if waits_for == WaitsFor::Mates && w.who != super::tuning::CloudWaiters::Crossers {
+        if waits_for == WaitsFor::Mates && w.who != super::super::tuning::CloudWaiters::Crossers {
             return None;
         }
         let forming = Forming::of(tuning);
@@ -334,7 +343,7 @@ const PLAN_STEP_M: f32 = 1.0;
 pub struct Reach<'a> {
     pub mesh: &'a mapdata::RayTree,
     pub grenade: SmokeGrenade,
-    pub thrower: super::arc::Thrower,
+    pub thrower: super::super::arc::Thrower,
 }
 
 /// Minimum horizontal clearance from the thrower's feet for a planned or re-verified smoke landing
@@ -358,7 +367,7 @@ pub fn smoke_landing_ok(feet: Vec3, intended: Vec3, rest: Vec3) -> bool {
 
 impl Reach<'_> {
     /// The floor under `point`, if there is one within [`FLOOR_BELOW_M`].
-    pub(super) fn floor(&self, point: Vec3) -> Option<Vec3> {
+    pub(in crate::v026g::bots) fn floor(&self, point: Vec3) -> Option<Vec3> {
         floor_under(self.mesh, point).map(|y| Vec3::new(point.x, y, point.z))
     }
 
@@ -366,8 +375,8 @@ impl Reach<'_> {
     /// checks landing, hand-release / early-flight clearance (`clear_throw`), and floor under rest.
     /// Used at smoke pin-pull so a valid planned arc is never re-aimed at its own rolled `rest`.
     pub fn check_aim(&self, yaw: f32, pitch: f32) -> Option<SmokeAim> {
-        let flight = super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch);
-        let mesh = super::arc::Mesh(self.mesh);
+        let flight = super::super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch);
+        let mesh = super::super::arc::Mesh(self.mesh);
         let landing = flight.landing(&mesh)?;
         if !flight.clear_throw(self.thrower.eye(), &landing.contact, &mesh) {
             return None;
@@ -387,7 +396,7 @@ impl Reach<'_> {
     }
 
     /// The smoke a cloud of this grenade at full radius on `floor` puts on the line from `a` to `b`, metres.
-    pub(super) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
+    pub(in crate::v026g::bots) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
         let cloud = Cloud {
             by: 0,
             team: 0,
@@ -461,7 +470,7 @@ pub fn smoke_mid_line(
     stretch: &[Vec3],
     thin_m: f32,
     for_use: SmokeUse,
-    rule: super::tuning::MidLine,
+    rule: super::super::tuning::MidLine,
 ) -> Option<SmokePlan> {
     let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
     let length = threat_eye.distance_xz(chest);
@@ -509,7 +518,7 @@ pub fn smoke_near_shooter(
     stretch: &[Vec3],
     thin_m: f32,
     for_use: SmokeUse,
-    rule: super::tuning::NearShooter,
+    rule: super::super::tuning::NearShooter,
 ) -> Option<SmokePlan> {
     let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
     let length = threat_eye.distance_xz(chest).max(1e-3);
@@ -563,7 +572,7 @@ pub fn smoke_best_cover(
     stretch: &[Vec3],
     thin_m: f32,
     for_use: SmokeUse,
-    rule: super::tuning::BestCover,
+    rule: super::super::tuning::BestCover,
 ) -> Option<SmokePlan> {
     let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
     let length = threat_eye.distance_xz(chest);
@@ -705,7 +714,7 @@ pub fn smoke_assault_close(
 /// floor under him (a crate, a sill, a ledge's foot) and its cloud passed under his line: a smoke on nobody (A291 spot
 /// bench, `smoke_no_plan_by_height` "no cover on him"). Its `covers_m` is the smoke on his line to the crossing, which may
 /// be under the sight rule's: the cloud is on HIM.
-pub fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3, for_use: SmokeUse, rule: super::tuning::ShooterSpot) -> Option<SmokePlan> {
+pub fn smoke_on_shooter(reach: &Reach<'_>, threat_eye: Vec3, crossing: Vec3, for_use: SmokeUse, rule: super::super::tuning::ShooterSpot) -> Option<SmokePlan> {
     let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
     let floor = reach.floor(threat_eye)?;
     let aim = reach.aim(floor)?;
@@ -759,7 +768,7 @@ impl NoPlan {
         let Some(aim) = reach.aim(floor) else {
             return Self::OutOfReach;
         };
-        if aim.rest.distance_xz(threat_eye) > super::tuning::ShooterSpot::default().rest_within_m.get() {
+        if aim.rest.distance_xz(threat_eye) > super::super::tuning::ShooterSpot::default().rest_within_m.get() {
             Self::Bounced
         } else {
             let _ = crossing;
@@ -811,9 +820,9 @@ pub fn smoke_aimed(
     stretch: &[Vec3],
     thin_m: f32,
     for_use: SmokeUse,
-    rule: Option<super::tuning::AimPoint>,
+    rule: Option<super::super::tuning::AimPoint>,
 ) -> Option<SmokePlan> {
-    use super::tuning::AimPoint;
+    use super::super::tuning::AimPoint;
     match rule {
         None => smoke_between(reach, threat_eye, crossing, thin_m, for_use),
         Some(AimPoint::MidLine(mid)) => smoke_mid_line(reach, threat_eye, crossing, stretch, thin_m, for_use, mid),

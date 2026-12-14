@@ -16,12 +16,19 @@
 //!   Acting on a cloud (watching its edges, crossing under it) is for what a human knows: the clouds he saw, heard
 //!   pop or was told of ([`KnownClouds`], the one home of that rule).
 
+mod plan;
+
 use mapdata::Vec3;
 
 use survarium::v026g::match_msgs::grenades::GrenadeId;
 
 use super::arc::Grenade;
 use super::view::Place;
+pub use plan::{
+    CloudWait, Height, HoldEnd, Landing, NoPlan, OverOwnBase, OwnBaseRefusals, OwnSpot, PlacedBy, Reach, SmokeAim, SmokeLine,
+    SmokePlan, SmokeRule, SmokeUse, WaitsFor, FAIR_SENSED_MS, PLAN_MARGIN_M, died_since, enemy_container_smoke_target,
+    smoke_aimed, smoke_assault_close, smoke_assault_fast, smoke_landing_ok, smoke_on, smoke_on_shooter, smoke_to_cross,
+};
 
 /// A match time, ms: the tracker's clock. Times of a cloud are of this kind, never a bare number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]

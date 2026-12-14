@@ -3,6 +3,9 @@ use std::sync::Arc;
 use mapdata::{RayTree, World};
 
 use super::*;
+use super::plan::{
+    STEAL_SMOKE_OFFSET_M, last_assault_fast_probes, smoke_best_cover, smoke_between, smoke_mid_line, smoke_near_shooter,
+};
 use crate::v026g::bots::aimpoint::{self, PartsLook, Sight};
 use crate::v026g::bots::know::{LookOutcome, Miss};
 use crate::v026g::bots::rng::Rng;
