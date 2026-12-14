@@ -428,10 +428,12 @@ impl Reflex {
         let friend = super::super::friends::blocking_with(
             me,
             view,
-            &lines.0,
-            distance,
-            aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
-            lines.1,
+            &super::super::friends::Shot {
+                dirs: &lines.0,
+                distance,
+                spread: aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
+                ahead_s: lines.1,
+            },
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
         );
@@ -541,10 +543,12 @@ impl Reflex {
         if super::super::friends::blocking(
             me,
             view,
-            &lines.0,
-            distance,
-            aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
-            lines.1,
+            &super::super::friends::Shot {
+                dirs: &lines.0,
+                distance,
+                spread: aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
+                ahead_s: lines.1,
+            },
             &aim.friends,
         )
         .is_some()
@@ -666,7 +670,7 @@ impl Reflex {
         t: &super::super::tuning::FriendlyFireTuning,
     ) {
         let Some(near) =
-            super::super::friends::closest(me, view, dirs, distance, t.spread(gun, sights), *ahead_s, t)
+            super::super::friends::closest(me, view, &super::super::friends::Shot { dirs, distance, spread: t.spread(gun, sights), ahead_s: *ahead_s }, t)
                 .filter(|near| near.room() <= FRIEND_NOTE_ROOM_M)
         else {
             return;

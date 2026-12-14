@@ -293,7 +293,7 @@ pub fn guard_line(verdict: &str, feet: Vec3, keys: u32, to: Option<u32>, speed: 
 /// D m across, stop (..) | no stop forecast, carried yes|no, air yes|no, keys K to K2, route walk-offs W risers R`. `stop`: where the
 /// guard's stop forecast of the tick's keys left the feet (none when the rule left the keys before any forecast); `records`: the
 /// route's walk-offs and risers (`Route::record_counts`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a log line with one caller: what it writes")]
 pub fn take_off_line(
     verdict: &str,
     rule: &str,

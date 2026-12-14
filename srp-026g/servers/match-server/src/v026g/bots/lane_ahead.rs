@@ -81,7 +81,6 @@ pub fn camper_eye(at: Vec3) -> Vec3 {
 /// The nearest-ahead known lane the way enters: `at(s)` is the way's point `s` metres from its start, sampled every `step_m`
 /// from `from_s` to `to_s`; `feet` is the bot's (in the line when a known spot sees it); `sees(eye, point)` the line test. A
 /// lane counts within its reach only.
-#[allow(clippy::too_many_arguments)]
 pub fn known_lane_ahead<'a>(
     lanes: &'a [HeldLane],
     known: Known,

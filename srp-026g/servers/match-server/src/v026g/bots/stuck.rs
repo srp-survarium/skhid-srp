@@ -478,7 +478,7 @@ impl Stuck {
     /// the world before counts only when this world shows a walk key held. It restarted on every let-go, so a body that let go
     /// every few ticks at a press point it never reached (the owner's 3 matches on the final build, LOOPS.md cause 1) was never
     /// caught: the watch fired 10 times in 3 matches while bots circled one take-off for minutes.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one world's look at the walk, from one caller")]
     pub fn no_progress(&mut self, time: u32, s: f32, keys: u32, goal: Vec3, length: f32, window_ms: u32, leg: Vec3) -> bool {
         let fresh = ProgressWindow { last: time, held_ms: 0, from_s: s, goal, length };
         let Some(mut window) = self.progress.filter(|w| w.goal == goal && (w.length - length).abs() < 0.05) else {

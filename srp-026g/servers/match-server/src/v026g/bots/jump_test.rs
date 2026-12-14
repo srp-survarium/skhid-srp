@@ -2164,7 +2164,7 @@ fn feet_at(rows: &[&Row], time: u32) -> Option<Vec3> {
 }
 
 /// The result of a try from the rows of its world burst. See the log's fields in `grid-record.md` J0.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the jump test's report of one try: what it writes")]
 pub fn summarize(
     def: &TryDef,
     n: u32,

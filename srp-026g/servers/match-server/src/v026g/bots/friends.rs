@@ -153,43 +153,41 @@ pub struct Held {
 const BODY_STANDING: (f32, f32) = (0.25, 1.75);
 const BODY_CROUCHED: (f32, f32) = (0.15, 1.15);
 
+/// A shot weighed against the teammates.
+#[derive(Clone, Copy)]
+pub struct Shot<'a> {
+    /// Its lines from the shooter's eye.
+    pub dirs: &'a [Vec3],
+    /// The target's distance, metres.
+    pub distance: f32,
+    /// Its spread from the line, radians ([`FriendlyFireTuning::spread`]).
+    pub spread: f32,
+    /// Each teammate is taken where the view has him, half way and this far along his velocity ([`FriendlyFireTuning::lead`]).
+    pub ahead_s: f32,
+}
+
 /// The nearest teammate of `me` whose body comes within the margin of any
-/// of the lines `dirs` from `me`'s eye, short of `distance` (the target's,
-/// metres) and [`FriendlyFireTuning::past_target_m`] past it, or who
-/// stands within [`FriendlyFireTuning::touch_m`] in front of it; `spread`:
-/// the shot's spread from the line, radians ([`FriendlyFireTuning::spread`]);
-/// `ahead_s`: each teammate is taken where the view has him, half way and
-/// this far along his velocity ([`FriendlyFireTuning::lead`]).
-pub fn blocking(
-    me: &PlaceView,
-    view: &MatchView,
-    dirs: &[Vec3],
-    distance: f32,
-    spread: f32,
-    ahead_s: f32,
-    t: &FriendlyFireTuning,
-) -> Option<Blocked> {
-    blocking_with(me, view, dirs, distance, spread, ahead_s, t, |_, _| true)
+/// of the shot's lines, short of the target and
+/// [`FriendlyFireTuning::past_target_m`] past it, or who
+/// stands within [`FriendlyFireTuning::touch_m`] in front of it.
+pub fn blocking(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Blocked> {
+    blocking_with(me, view, shot, t, |_, _| true)
 }
 
 /// [`blocking`] with a world-visibility check `sees(me_eye, mate_point)` run
 /// lazily only when a teammate's body blocks the line of fire: a teammate
 /// behind a solid wall is ignored instead of disarming the shooter.
-#[allow(clippy::too_many_arguments)]
 pub fn blocking_with(
     me: &PlaceView,
     view: &MatchView,
-    dirs: &[Vec3],
-    distance: f32,
-    spread: f32,
-    ahead_s: f32,
+    shot: &Shot<'_>,
     t: &FriendlyFireTuning,
     mut sees: impl FnMut(Vec3, Vec3) -> bool,
 ) -> Option<Blocked> {
     let eye = me.eye();
     let mut best: Option<(f32, Place, f32)> = None;
     for other in mates(me, view) {
-        for near in assess(me, other, dirs, distance, spread, ahead_s, t) {
+        for near in assess(me, other, shot, t) {
             if near.blocks() && best.is_none_or(|(d, _, _)| near.s < d) {
                 if !sees(eye, near.point) {
                     log::trace!(
@@ -213,17 +211,9 @@ pub fn blocking_with(
 /// him (the least [`Near::room`]), for the trace: where the bot had him
 /// and how near the line he was. `None` with friends off, or with no
 /// teammate short of the target or touching.
-pub fn closest(
-    me: &PlaceView,
-    view: &MatchView,
-    dirs: &[Vec3],
-    distance: f32,
-    spread: f32,
-    ahead_s: f32,
-    t: &FriendlyFireTuning,
-) -> Option<Near> {
+pub fn closest(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Near> {
     mates(me, view)
-        .flat_map(|other| assess(me, other, dirs, distance, spread, ahead_s, t))
+        .flat_map(|other| assess(me, other, shot, t))
         .min_by(|a, b| a.room().total_cmp(&b.room()))
 }
 
@@ -288,19 +278,12 @@ fn side(me: &PlaceView, other: &PlaceView) -> f32 {
     to.x * rx + to.z * rz
 }
 
-/// `other` against each line of `dirs`, where the view has him and where
+/// `other` against each line of the shot, where the view has him and where
 /// his velocity takes him in `ahead_s` (half way and all the way): one
 /// [`Near`] for each line and place where his nearest approach is ahead of
 /// the eye, or where he touches.
-fn assess(
-    me: &PlaceView,
-    other: &PlaceView,
-    dirs: &[Vec3],
-    distance: f32,
-    spread: f32,
-    ahead_s: f32,
-    t: &FriendlyFireTuning,
-) -> Vec<Near> {
+fn assess(me: &PlaceView, other: &PlaceView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Vec<Near> {
+    let Shot { dirs, distance, spread, ahead_s } = *shot;
     let eye = me.eye();
     let reach = distance + t.past_target_m;
     let grow = spread.tan();
@@ -503,7 +486,7 @@ mod tests {
         ] {
             let mate = body(2, 0, Vec3::new(x, 0.0, z), true);
             let v = view(vec![me.clone(), enemy.clone(), mate]);
-            let got = blocking(&me, &v, &[dir], 30.0, spread, 0.0, &t);
+            let got = blocking(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t);
             assert_eq!(got.is_some(), blocks, "a teammate at ({x}, {z})");
         }
     }
@@ -518,7 +501,7 @@ mod tests {
         dead.alive = false;
         let dir = line_to(&me, enemy.chest());
         let v = view(vec![me.clone(), enemy, other_enemy, dead]);
-        assert_eq!(blocking(&me, &v, &[dir], 30.0, 0.05, 0.0, &t), None);
+        assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread: 0.05, ahead_s: 0.0 }, &t), None);
     }
 
     #[test]
@@ -532,8 +515,8 @@ mod tests {
         let near = Vec3::new(0.7, 0.0, 15.0);
         let bot = view(vec![me.clone(), enemy.clone(), body(2, 0, near, true)]);
         let human = view(vec![me.clone(), enemy, body(2, 0, near, false)]);
-        assert_eq!(blocking(&me, &bot, &[dir], 30.0, spread, 0.0, &t), None);
-        assert!(blocking(&me, &human, &[dir], 30.0, spread, 0.0, &t).is_some());
+        assert_eq!(blocking(&me, &bot, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t), None);
+        assert!(blocking(&me, &human, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t).is_some());
     }
 
     #[test]
@@ -553,7 +536,7 @@ mod tests {
             enemy,
             body(2, 0, Vec3::new(-0.2, 0.0, 10.0), true),
         ]);
-        let away = |v: &MatchView| blocking(&me, v, &[dir], 30.0, 0.05, 0.0, &t).map(|b| b.away);
+        let away = |v: &MatchView| blocking(&me, v, &Shot { dirs: &[dir], distance: 30.0, spread: 0.05, ahead_s: 0.0 }, &t).map(|b| b.away);
         assert_eq!(away(&right), Some(key::LEFT));
         assert_eq!(away(&left), Some(key::RIGHT));
     }
@@ -568,7 +551,7 @@ mod tests {
         let mut mate = body(2, 0, Vec3::new(0.0, 0.0, 12.0), true);
         mate.keys = key::CROUCH;
         let v = view(vec![me.clone(), enemy, mate]);
-        assert_eq!(blocking(&me, &v, &[dir], 23.0, 0.03, 0.0, &t), None);
+        assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 23.0, spread: 0.03, ahead_s: 0.0 }, &t), None);
     }
 
     #[test]
@@ -585,9 +568,9 @@ mod tests {
             enemy,
             body(2, 0, Vec3::new(0.5, 0.0, 3.0), true),
         ]);
-        assert!(blocking(&me, &mate, &[dir], 30.0, spread, 0.0, &t).is_some());
+        assert!(blocking(&me, &mate, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t).is_some());
         let off = FriendlyFireTuning { near_m: 0.0, ..t };
-        assert_eq!(blocking(&me, &mate, &[dir], 30.0, spread, 0.0, &off), None);
+        assert_eq!(blocking(&me, &mate, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &off), None);
     }
 
     /// 6da44bbb at 437.95 s: the owner 0.86 m off a bot's line 2 m on,
@@ -602,15 +585,15 @@ mod tests {
         let mut mate = body(2, 0, Vec3::new(0.9, 0.0, 2.0), false);
         mate.velocity = [-4.0, 0.0];
         let v = view(vec![me.clone(), enemy.clone(), mate.clone()]);
-        assert_eq!(blocking(&me, &v, &[dir], 14.0, 0.05, 0.0, &t), None);
+        assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.0 }, &t), None);
         assert_eq!(
-            blocking(&me, &v, &[dir], 14.0, 0.05, 0.1, &t).map(|b| b.who),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.1 }, &t).map(|b| b.who),
             Some(2)
         );
         // Walking away from the line: clear either way.
         mate.velocity = [4.0, 0.0];
         let v = view(vec![me.clone(), enemy, mate]);
-        assert_eq!(blocking(&me, &v, &[dir], 14.0, 0.05, 0.1, &t), None);
+        assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 14.0, spread: 0.05, ahead_s: 0.1 }, &t), None);
     }
 
     /// The touch rule off: the gate as it was before it.
@@ -637,18 +620,18 @@ mod tests {
         // Yaw 0 faces +z: 0.44 m on, 0.31 m to the side, 0.35 m up.
         let truly = body(2, 0, Vec3::new(-0.31, 0.35, 0.44), false);
         let v = view(vec![me.clone(), enemy.clone(), truly]);
-        assert!(blocking(&me, &v, &[dir], 9.7, spread, 0.0, &t).is_some());
-        assert!(blocking(&me, &v, &[dir], 9.7, spread, 0.0, &untouched(t)).is_some());
+        assert!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &t).is_some());
+        assert!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &untouched(t)).is_some());
         // The bot 0.45 m further along its view than it is: he is 0.01 m
         // behind its eye.
         let seen = body(2, 0, Vec3::new(-0.31, 0.35, -0.01), false);
         let v = view(vec![me.clone(), enemy, seen]);
         assert_eq!(
-            blocking(&me, &v, &[dir], 9.7, spread, 0.0, &untouched(t)),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &untouched(t)),
             None
         );
         assert_eq!(
-            blocking(&me, &v, &[dir], 9.7, spread, 0.0, &t).map(|b| b.who),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 9.7, spread, ahead_s: 0.0 }, &t).map(|b| b.who),
             Some(2)
         );
     }
@@ -671,12 +654,12 @@ mod tests {
                 body(2, 0, Vec3::new(x, 0.0, z), true),
             ]);
             assert_eq!(
-                blocking(&me, &v, &[dir], 26.3, spread, 0.0, &untouched(t)).is_some(),
+                blocking(&me, &v, &Shot { dirs: &[dir], distance: 26.3, spread, ahead_s: 0.0 }, &untouched(t)).is_some(),
                 old,
                 "the gate before, a teammate at ({x}, {z})"
             );
             assert!(
-                blocking(&me, &v, &[dir], 26.3, spread, 0.0, &t).is_some(),
+                blocking(&me, &v, &Shot { dirs: &[dir], distance: 26.3, spread, ahead_s: 0.0 }, &t).is_some(),
                 "at ({x}, {z})"
             );
         }
@@ -695,10 +678,10 @@ mod tests {
         let mate = body(2, 0, Vec3::new(0.02, 0.0, -0.1), true);
         let v = view(vec![me.clone(), enemy, mate]);
         assert_eq!(
-            blocking(&me, &v, &[dir], 22.0, 0.05, 0.0, &untouched(t)),
+            blocking(&me, &v, &Shot { dirs: &[dir], distance: 22.0, spread: 0.05, ahead_s: 0.0 }, &untouched(t)),
             None
         );
-        assert!(blocking(&me, &v, &[dir], 22.0, 0.05, 0.0, &t).is_some());
+        assert!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 22.0, spread: 0.05, ahead_s: 0.0 }, &t).is_some());
     }
 
     #[test]
@@ -724,7 +707,7 @@ mod tests {
                 body(2, 0, Vec3::new(x, y, z), true),
             ]);
             assert_eq!(
-                blocking(&me, &v, &[dir], 30.0, 0.0, 0.0, &t).is_some(),
+                blocking(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread: 0.0, ahead_s: 0.0 }, &t).is_some(),
                 blocks,
                 "{why}"
             );
@@ -741,15 +724,15 @@ mod tests {
         // Abreast 1.5 m to the right: neither bot disarms the other.
         let mate_abreast = body(2, 0, Vec3::new(1.5, 0.0, 0.0), true);
         let v_abreast = view(vec![me.clone(), enemy.clone(), mate_abreast.clone()]);
-        assert_eq!(blocking(&me, &v_abreast, &[dir], 25.0, spread, 0.0, &t), None);
+        assert_eq!(blocking(&me, &v_abreast, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t), None);
         let dir_from_mate = line_to(&mate_abreast, enemy.chest());
-        assert_eq!(blocking(&mate_abreast, &v_abreast, &[dir_from_mate], 25.0, spread, 0.0, &t), None);
+        assert_eq!(blocking(&mate_abreast, &v_abreast, &Shot { dirs: &[dir_from_mate], distance: 25.0, spread, ahead_s: 0.0 }, &t), None);
         // True body overlap (0.6 m beside): blocks.
         let v_overlap = view(vec![me.clone(), enemy.clone(), body(2, 0, Vec3::new(0.6, 0.0, 0.0), true)]);
-        assert_eq!(blocking(&me, &v_overlap, &[dir], 25.0, spread, 0.0, &t).map(|b| b.who), Some(2));
+        assert_eq!(blocking(&me, &v_overlap, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).map(|b| b.who), Some(2));
         // Forward-line cone (0.5 m right, 1.3 m ahead): blocks.
         let v_forward = view(vec![me.clone(), enemy, body(2, 0, Vec3::new(0.5, 0.0, 1.3), true)]);
-        assert_eq!(blocking(&me, &v_forward, &[dir], 25.0, spread, 0.0, &t).map(|b| b.who), Some(2));
+        assert_eq!(blocking(&me, &v_forward, &Shot { dirs: &[dir], distance: 25.0, spread, ahead_s: 0.0 }, &t).map(|b| b.who), Some(2));
     }
 
     #[test]
@@ -762,12 +745,12 @@ mod tests {
         let v = view(vec![me.clone(), enemy, mate]);
         // Open LOS: teammate blocks.
         assert_eq!(
-            blocking_with(&me, &v, &[dir], 25.0, 0.05, 0.0, &t, |_, _| true).map(|b| b.who),
+            blocking_with(&me, &v, &Shot { dirs: &[dir], distance: 25.0, spread: 0.05, ahead_s: 0.0 }, &t, |_, _| true).map(|b| b.who),
             Some(2)
         );
         // Wall between shooter and teammate: ignored.
         assert_eq!(
-            blocking_with(&me, &v, &[dir], 25.0, 0.05, 0.0, &t, |_, _| false),
+            blocking_with(&me, &v, &Shot { dirs: &[dir], distance: 25.0, spread: 0.05, ahead_s: 0.0 }, &t, |_, _| false),
             None
         );
     }
@@ -787,8 +770,8 @@ mod tests {
             body(2, 0, Vec3::new(3.0, 0.0, 20.0), true),
             body(3, 0, Vec3::new(1.5, 0.0, 10.0), true),
         ]);
-        assert_eq!(blocking(&me, &v, &[dir], 30.0, spread, 0.0, &t), None);
-        let near = closest(&me, &v, &[dir], 30.0, spread, 0.0, &t).unwrap();
+        assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t), None);
+        let near = closest(&me, &v, &Shot { dirs: &[dir], distance: 30.0, spread, ahead_s: 0.0 }, &t).unwrap();
         assert_eq!(near.who, 3);
         assert!(!near.blocks() && !near.touch);
         assert!((near.gap.unwrap() - 1.5).abs() < 0.05, "{near:?}");
@@ -817,9 +800,9 @@ mod tests {
                 enemy,
                 body(2, 0, Vec3::new(x, 0.0, z), true),
             ]);
-            assert_eq!(blocking(&me, &v, &[dir], target, spread, 0.0, &short), None);
+            assert_eq!(blocking(&me, &v, &Shot { dirs: &[dir], distance: target, spread, ahead_s: 0.0 }, &short), None);
             assert!(
-                blocking(&me, &v, &[dir], target, spread, 0.0, &t).is_some(),
+                blocking(&me, &v, &Shot { dirs: &[dir], distance: target, spread, ahead_s: 0.0 }, &t).is_some(),
                 "a teammate {:.1} m past the target",
                 z - target
             );

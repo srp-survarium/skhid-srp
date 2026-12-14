@@ -773,7 +773,7 @@ impl ThreatSpots {
     /// ([`SEEN_MS`]), or with the area memory ([`SniperLife::Remembered`]) that long after the last sense, its place his
     /// last sensed one ([`area_m`] says how far he may be from it). Its lanes are cast again when he has moved
     /// [`SNIPER_MOVED_M`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one sensing as the commander hands it over")]
     pub fn sniper_sensed(&mut self, shooter: Place, at: Vec3, time: u32, how: Option<Sense>, reach_m: f32, now: u32, rules: SpotRules) {
         let fill = rules.sniper.fill();
         let remembered = matches!(rules.sniper, SniperLife::Remembered { .. });

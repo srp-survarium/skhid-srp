@@ -386,9 +386,33 @@ fn dodging_an_own_trap_never_steps_off_a_ledge() {
         .flat_map(|dz| (-6..=6).map(move |dx| Vec3::new(me.feet.x + 0.1 * dx as f32, 2.0, me.feet.z + 0.1 * dz as f32)))
         .find(|&t| touches(diagonal, t) && !touches(key::FORWARD, t) && !touches(0, t))
         .expect("a trap the diagonal touches");
-    let blind = traps::own_trap_guard(path_of, |_| true, me.feet, me.velocity, me.yaw, 0.0, diagonal, &[trap.into()], false);
+    let blind = traps::own_trap_guard(
+        &traps::GuardWalk {
+            feet: me.feet,
+            velocity: me.velocity,
+            yaw: me.yaw,
+            turn: 0.0,
+            keys: diagonal,
+            discs: &[trap.into()],
+            jumping: false,
+        },
+        path_of,
+        |_| true,
+    );
     assert_eq!(blind, traps::OwnTrapGuard::Swapped(key::FORWARD), "without the lip test it walks straight on, over the rim");
-    let guarded = traps::own_trap_guard(path_of, |k| lip_ok(&me, k), me.feet, me.velocity, me.yaw, 0.0, diagonal, &[trap.into()], false);
+    let guarded = traps::own_trap_guard(
+        &traps::GuardWalk {
+            feet: me.feet,
+            velocity: me.velocity,
+            yaw: me.yaw,
+            turn: 0.0,
+            keys: diagonal,
+            discs: &[trap.into()],
+            jumping: false,
+        },
+        path_of,
+        |k| lip_ok(&me, k),
+    );
     assert_eq!(guarded, traps::OwnTrapGuard::Swapped(0), "with it the body stops, on the slab and off the trap");
 }
 
@@ -618,7 +642,19 @@ fn the_own_trap_guard_refuses_a_fall_onto_an_own_trap_below() {
     assert!(landing.y < 1.0, "the walk on falls off the rim: {landing:?}");
     let below = Vec3::new(landing.x, 0.0, landing.z);
     assert!(traps::path_touches(&path, &[below.into()], me.feet), "the landing on the trap below");
-    let guard = traps::own_trap_guard(|k| body::stop_path(&at, k, 0.0, &stop), |_| true, me.feet, me.velocity, me.yaw, 0.0, key::FORWARD, &[below.into()], false);
+    let guard = traps::own_trap_guard(
+        &traps::GuardWalk {
+            feet: me.feet,
+            velocity: me.velocity,
+            yaw: me.yaw,
+            turn: 0.0,
+            keys: key::FORWARD,
+            discs: &[below.into()],
+            jumping: false,
+        },
+        |k| body::stop_path(&at, k, 0.0, &stop),
+        |_| true,
+    );
     assert_ne!(guard, traps::OwnTrapGuard::Clear);
     // A trap on the field far from the landing is no matter; one under the walk on the slab's own floor is (the start's floor).
     assert!(!traps::path_touches(&path, &[Vec3::new(landing.x, 0.0, landing.z + 3.0).into()], me.feet));

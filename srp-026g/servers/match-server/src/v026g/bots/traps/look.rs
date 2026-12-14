@@ -75,7 +75,7 @@ pub fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
 /// A tick of the body: what the habit asks of the view and the keys, if it
 /// is doing anything. `calm` is false when an enemy is seen or the reflex
 /// aims at one; `crouch` is the crouch the play asks of this tick's input.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one tick of the habit, from the drive's one stage")]
 pub(in crate::v026g::bots) fn drive(
     bot: &mut Bot,
     me: &PlaceView,
