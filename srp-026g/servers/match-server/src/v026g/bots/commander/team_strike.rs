@@ -2,7 +2,7 @@
 
 use super::super::{Place, Vec3, objective, threat};
 use super::{
-    PUSH_FRAG_TARGET_M, CommanderPass, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
+    PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
     target_flushed_for, trigger_strike_commit_frag,
 };
 
@@ -157,7 +157,8 @@ impl CommanderPass<'_> {
                 };
                 state.knowledge.orders.tdm_strike = next;
                 if let Some((target, members)) = committed_now {
-                    trigger_strike_commit_frag(self.bots, view, team, target, &members, &state.knowledge, &tuning.aim.combat, now);
+                    let cx = FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now };
+                    trigger_strike_commit_frag(self.bots, cx, team, target, &members);
                 }
             }
         }

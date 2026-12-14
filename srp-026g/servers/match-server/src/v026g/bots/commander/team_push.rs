@@ -2,7 +2,7 @@
 
 use super::super::{Ctx, Note, Vec3, breach, plays};
 use super::{
-    PUSH_FRAG_TARGET_M, CommanderPass, bot_archetype, bot_facts, push_escape, target_flushed_for,
+    PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, bot_facts, push_escape, target_flushed_for,
     trigger_push_commit_frag,
 };
 
@@ -161,7 +161,8 @@ impl CommanderPass<'_> {
             };
             state.knowledge.orders.push = next;
             if let Some((taker, target, escorts)) = committed_now {
-                trigger_push_commit_frag(self.bots, view, team, target, &escorts, Some(taker), &state.knowledge, &tuning.aim.combat, now);
+                let cx = FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now };
+                trigger_push_commit_frag(self.bots, cx, team, target, &escorts, Some(taker));
             }
         }
     }
