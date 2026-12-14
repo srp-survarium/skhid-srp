@@ -292,6 +292,30 @@ them, and `animation_validate` runs in the walk on every upload the server
 checks and every world patch 87 loads. All 177,672 animated player blocks of
 the 20,668 kept worlds in `private/live-worlds-*` pass it.
 
+## Clip ids within the match's registry (2026-12-14)
+
+A player's tree names each clip by its id: the rank of its pair among the pairs
+the match's animations registry numbered (`animation-ids.md`, "The registry's
+count"). The frame walk keeps the highest id a world names
+(`Frame::highest_clip`), and the check holds it below the match's numbered pairs,
+as any index is held by its table (`Frame::clips_within`; refused as
+`ClipPastRegistry`: `player <n> at <offset>: clip id <id>, past the <count> pairs
+the match registered`).
+
+- **The server** (`Context::clips`) counts the pairs from its game data and the
+  match's kits (`survarium::v026g::animation_registry`): one count for each
+  number of late joiners a game may have installed (`with_contexts`), each Arms
+  Race ladder gun included. Data whose guns' or battery's clips cannot be read
+  as their registrators read them stops at start.
+- **The game** (patch 87) leaves `Context::clips` `None` and bounds the world by
+  its own registry once `weapon_pickup::before_world_load` has registered the
+  guns the world names; its log line names the clip and its registry's count.
+
+The model was read against the uploads of 43 live matches of revisions 92 to 94
+(19,398 worlds; the node records decoded by the model's numbering, every id's pair
+an item's clip exactly where its node animates the item) and the local matches of
+`local-clients-rel97` (`animation-ids.md`).
+
 ## Player states to their exact end on the server
 
 Each player's state is read to its block's exact end

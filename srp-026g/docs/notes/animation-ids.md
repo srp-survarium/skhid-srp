@@ -168,3 +168,45 @@ point its object enters the match, the same tick on every client.
 
 Checked: `check_animation_id_log_026g.py` (Unicorn) runs the lookup from its entry in the
 original and the patched exe on a made-up registry. **Not run in a game.**
+
+## The registry's count (2026-12-14)
+
+A world names each clip by its id: an index into the registry's ids (+E044h), bounded by their
+count. The world check holds every clip id of a world below the pairs its match registered
+(`Frame::clips_within`, `snapshot_rules.md` 7.2.1), with the same code on both sides:
+
+- **The game** reads its own registry: the ids' vector of its match (`pvp_match` +19238h), numbered
+  (+10050h). Patch 87 bounds a world by it after `weapon_pickup::before_world_load`, which registers
+  the Arms Race ladder guns a world names (patch 279). A world naming a pair this game has not
+  registered yet (a late joiner it has not installed) is refused and asked for again.
+- **The server** counts the same pairs from the game data and the match's kits
+  (`survarium::v026g::animation_registry`), for each count of installed late joiners
+  (`world_validation::with_contexts`), every ladder gun of an Arms Race match included.
+
+What registers, in order (the batch numbering above):
+
+- the match's rules (vtable +28h at 0x2CBE19): the battery rules' (gather and vi_spawn, 0x313FD0; the
+  patches' Catch the Battery and Arms Race rules are gather rules) each battery
+  (`victory_item_core::register_animations` 0x3018E0: its set, then each of its
+  states, the battery hit's too); TDM's and the respawn rule's nothing (0x75AF0). These have their ids with the first kit's;
+- each place in roster order, each kit it has a player for: its slot 7 and 10 guns
+  (`weapon_core::register_animations` 0x2DF720): the gun's set (0x3388A0: the 290 slots, the first
+  view's clip with the body's, then the deaths), its states (vtable +1Ch: each state's
+  `user_animations`, the first half each with the one half after it, then each of its `animations`
+  with itself; the round-by-round reload and the grenade throw by their three sub-states), its
+  recoil clips (0x330090, the gun's +4BCh: the first twelve of `recoil_animations` each with the one
+  twelve after it);
+- Arms Race's ladder guns past the kits', each a batch, as a game reaches them (patch 279).
+
+Patch 219's `animations.registry_entry` makes a pair whose first clip is the 0.21 movement pack's
+its body clip twice (#3883). Two configs that name one clip name one resource: a pair is its two
+clips' names.
+
+Read against real worlds (the scratch reader of 2026-12-14, the worlds' node records decoded with
+the model's numbering): the uploads of 43 live matches of revisions 92 to 94 (19,398 worlds, every
+mode, 1.8 million intervals) with revision 94's server data: every id below its match's count, the
+highest the count less one in 8 matches, and each id's pair an item's clip exactly where its node
+animates the item. The four local matches of `local-clients-rel97` (2026-12-13, written by
+test exes without #3883, which numbered the pack's pairs as their own) agree with the model without
+patch 219's rule (204 ids in the solo match 0x75b5e2a0, as #3883 logged) and are past main's count
+with it: worlds of those exes are no worlds of main's games.
