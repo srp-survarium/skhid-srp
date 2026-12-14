@@ -871,8 +871,9 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
-On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (16 taps) or 5
-at 2 and 3 (32 taps). Both use the full depth and the original rotation sampler.
+On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (0.11e's ring program,
+16 taps) or 5 at 2 and 3 (0.11e's hemisphere program, ssao_accumulation_hq), as 0.11e's stage
+does. Both use the full depth and the original rotation sampler.
 At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
 Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
 102/255, which decodes to exactly 1. This includes the disabled path. No other clear
