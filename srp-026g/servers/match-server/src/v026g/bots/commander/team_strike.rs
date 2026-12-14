@@ -17,7 +17,7 @@ impl CommanderPass<'_> {
             let ticket_gap = view.points[usize::from(team & 1)] as f32
                 - view.points[usize::from(!team & 1)] as f32;
             let time_left_s = self.teams[usize::from(team)].signals.time_left_s;
-            let is_idle = self.teams[usize::from(team)].knowledge.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
+            let is_idle = self.teams[usize::from(team)].knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
             if !is_idle || (tdm_can_respawn && super::super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {
                 let team_state = &self.teams[usize::from(team)];
                 let strike_bots: Vec<super::super::tdm_strike::Member> = self
@@ -33,7 +33,7 @@ impl CommanderPass<'_> {
                             place: p.place,
                             at: p.feet,
                             health: p.health,
-                            free: strike_free(b, &team_state.knowledge.breaches, &team_state.features.threat.jobs, now),
+                            free: strike_free(b, &team_state.knowledge.orders.breaches, &team_state.features.threat.jobs, now),
                             in_enemy_sight,
                             role: bot_archetype(b, tuning),
                             has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
@@ -64,13 +64,13 @@ impl CommanderPass<'_> {
                 let mut raw_targets: Vec<super::super::tdm_strike::StrikeTarget> = {
                     let mut lines: Vec<&threat::HeldLine> = team_state
                         .knowledge
-                        .threat
+                        .orders.threat
                         .held
                         .iter()
                         .filter(|l| {
                             l.kills >= 1
                                 && l.battery.is_none()
-                                && !team_state.knowledge.breaches.iter().any(|b| b.spot == l.id)
+                                && !team_state.knowledge.orders.breaches.iter().any(|b| b.spot == l.id)
                                 && view.place(l.shooter).is_some_and(|p| p.alive)
                         })
                         .collect();
@@ -101,7 +101,7 @@ impl CommanderPass<'_> {
                         Some(sum * (1.0 / eligible.len() as f32))
                     }
                 };
-                let existing_gather = match &team_state.knowledge.tdm_strike {
+                let existing_gather = match &team_state.knowledge.orders.tdm_strike {
                     super::super::tdm_strike::TdmStrike::Gather { gather_at, .. } => Some(*gather_at),
                     super::super::tdm_strike::TdmStrike::Commit { anchor, .. } => Some(*anchor),
                     super::super::tdm_strike::TdmStrike::Idle | super::super::tdm_strike::TdmStrike::Resting { .. } => None,
@@ -126,7 +126,7 @@ impl CommanderPass<'_> {
                 }
                 let target_flushed = team_state
                     .knowledge
-                    .tdm_strike
+                    .orders.tdm_strike
                     .target()
                     .is_some_and(|t| target_flushed_for(&team_state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
                 let picture = super::super::tdm_strike::Picture {
@@ -143,7 +143,7 @@ impl CommanderPass<'_> {
                     enemies_dead_share: team_state.signals.enemies_dead,
                 };
                 let state = &mut self.teams[usize::from(team)];
-                let before = std::mem::take(&mut state.knowledge.tdm_strike);
+                let before = std::mem::take(&mut state.knowledge.orders.tdm_strike);
                 let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {
                     log::debug!("commander: team {team} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
@@ -155,7 +155,7 @@ impl CommanderPass<'_> {
                     ) => Some((*target, members.clone())),
                     _ => None,
                 };
-                state.knowledge.tdm_strike = next;
+                state.knowledge.orders.tdm_strike = next;
                 if let Some((target, members)) = committed_now {
                     trigger_strike_commit_frag(self.bots, view, team, target, &members, &state.knowledge, &tuning.aim.combat, now);
                 }

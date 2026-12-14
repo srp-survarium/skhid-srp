@@ -452,7 +452,7 @@ pub(super) fn share(
     for percept in &percepts {
         // [#1861] A sight of him, or his shot heard, shows the team his weapon.
         if percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy) {
-            state.knowledge.weapons.learn(percept.who, weapons.get(percept.who).copied().flatten(), percept.time);
+            state.knowledge.enemies.weapons.learn(percept.who, weapons.get(percept.who).copied().flatten(), percept.time);
         }
         state
             .knowledge
@@ -469,7 +469,7 @@ pub(super) fn share(
     percepts.extend(cheats::cheat_percepts(
         bot.team,
         view,
-        &state.knowledge.thefts,
+        &state.knowledge.stolen.thefts,
         &tuning.cheats,
         &mut state.cheats,
         me.feet,
@@ -567,7 +567,7 @@ pub(super) fn sense_batteries(
             |index| worth[index],
             rays,
         );
-        for text in state.knowledge.battery_notes.drain(..) {
+        for text in state.knowledge.loose.battery_notes.drain(..) {
             bot.note(notes, now, text);
         }
     }
@@ -697,18 +697,18 @@ pub(super) fn react(
     } = *due;
     let skill = bot.skill;
     bot.memory.set_sight_target(bot.reflex.target());
-    let in_push_commit = (matches!(state.knowledge.push, super::push::Push::Commit { .. })
-        && state.knowledge.push.role(bot.place).is_some())
-        || state.knowledge.tdm_strike.is_committed(bot.place);
+    let in_push_commit = (matches!(state.knowledge.orders.push, super::push::Push::Commit { .. })
+        && state.knowledge.orders.push.role(bot.place).is_some())
+        || state.knowledge.orders.tdm_strike.is_committed(bot.place);
     let mate_fighting_same = bot.reflex.target().is_some_and(|enemy| {
         state
             .knowledge
-            .fighting
+            .fights.fighting
             .iter()
             .any(|f| f.mate != bot.place && f.enemy == enemy)
     });
     let target_flushed = bot.reflex.target().is_some_and(|enemy| {
-        state.knowledge.threat.is_shooter_flushed(enemy, now)
+        state.knowledge.orders.threat.is_shooter_flushed(enemy, now)
             || bot
                 .memory
                 .tracks()
@@ -722,7 +722,7 @@ pub(super) fn react(
         .is_some_and(|enemy| state.knowledge.vulnerable_for(enemy, now).is_some());
     let pinning_target = state
         .knowledge
-        .threat
+        .orders.threat
         .jobs
         .iter()
         .find(|j| j.pinner.is_some_and(|p| p.place == bot.place))
@@ -730,9 +730,9 @@ pub(super) fn react(
             j.flanker
                 .is_some_and(|f| view.place(f.place).is_some_and(|p| p.alive))
         })
-        .and_then(|j| state.knowledge.threat.line(j.spot).map(|l| l.shooter))
+        .and_then(|j| state.knowledge.orders.threat.line(j.spot).map(|l| l.shooter))
         .or_else(|| {
-            super::breach::role_in(&state.knowledge.breaches, bot.place).and_then(|(b, role)| {
+            super::breach::role_in(&state.knowledge.orders.breaches, bot.place).and_then(|(b, role)| {
                 (role == super::breach::BreachRole::Pinner
                     && matches!(
                         b.phase,
@@ -741,7 +741,7 @@ pub(super) fn react(
                 .then_some(b.shooter)
             })
         })
-        .or_else(|| match &state.knowledge.tdm_strike {
+        .or_else(|| match &state.knowledge.orders.tdm_strike {
             super::tdm_strike::TdmStrike::Commit { target, members, .. }
                 if members.first() == Some(&bot.place)
                     && members
@@ -753,7 +753,7 @@ pub(super) fn react(
             }
             _ => None,
         })
-        .or_else(|| match &state.knowledge.push {
+        .or_else(|| match &state.knowledge.orders.push {
             super::push::Push::Commit { target, escorts, .. }
                 if escorts.contains(&bot.place)
                     && me.feet.distance_xz(target.at())
@@ -763,7 +763,7 @@ pub(super) fn react(
                 bot.reflex.last_fire_target(now, 4_000).or_else(|| {
                     state
                         .knowledge
-                        .threat
+                        .orders.threat
                         .held
                         .iter()
                         .find(|l| l.at.distance_xz(target.at()) <= group_m)
@@ -825,8 +825,8 @@ pub(super) fn react(
     }
     // A push on a hurt enemy: the team's cap on it counts this bot while it goes on, and not after.
     match bot.reflex.pushing() {
-        Some((victim, until)) => state.knowledge.wounds.push_claim(victim, bot.place, until),
-        None => state.knowledge.wounds.push_release(bot.place),
+        Some((victim, until)) => state.knowledge.enemies.wounds.push_claim(victim, bot.place, until),
+        None => state.knowledge.enemies.wounds.push_release(bot.place),
     }
     smoke_uses(due, bot, &mut state.knowledge, notes);
     // A grenade decided on: its place is the team's to skip for a while.
@@ -839,7 +839,7 @@ pub(super) fn react(
     if let Some((spot_id, at, blast_at)) = bot.reflex.take_flushed_frag() {
         note_held_line_flushed(
             &mut state.features.threat.spots,
-            &mut state.knowledge.threat,
+            &mut state.knowledge.orders.threat,
             spot_id,
             at,
             blast_at,
@@ -848,7 +848,7 @@ pub(super) fn react(
     }
     // Hit from a direction alone (the HUD's marker): its callout.
     if let Some((at, bearing)) = bot.reflex.take_hit_note() {
-        state.knowledge.shots_from.push(know::ShotFrom {
+        state.knowledge.calls.shots_from.push(know::ShotFrom {
             by: bot.place,
             at,
             bearing,
@@ -1209,7 +1209,7 @@ pub(super) fn decide(
                 if failed.why.shared() {
                     let rule = tuning.take.team_memory;
                     plays::collect::take_counts::count(plays::collect::take_counts::Count::TeamStandShared);
-                    state.knowledge.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
+                    state.knowledge.taking.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
                 }
             }
             #[cfg(test)]
@@ -1290,7 +1290,7 @@ fn take_ended(
     let Some(at) = state.knowledge.battery(battery).map(|known| known.at) else {
         return;
     };
-    if state.knowledge.takes.play_ended(battery, at, end, now, &rule) {
+    if state.knowledge.taking.takes.play_ended(battery, at, end, now, &rule) {
         use plays::collect::take_counts::{count, Count};
         count(if end == plays::collect::TakeEnd::NoWay { Count::TeamAsideNoWay } else { Count::TeamAsideNoStand });
         bot.note(
@@ -1607,11 +1607,11 @@ mod phase_tests {
         let mut knowledge = know::TeamKnowledge::default();
         let line = HeldLine::at_battery(&know::BatteryHold::new(1, spot_at, 3_500, 0, spot_at));
         let spot_id = line.id;
-        knowledge.threat = Arc::new(super::super::threat::Picture {
+        knowledge.orders.threat = Arc::new(super::super::threat::Picture {
             held: vec![line],
             ..Default::default()
         });
-        knowledge.breaches = Arc::new(vec![Breach {
+        knowledge.orders.breaches = Arc::new(vec![Breach {
             spot: spot_id,
             shooter: 1,
             at: spot_at,
@@ -1673,11 +1673,11 @@ mod phase_tests {
         let mut knowledge = know::TeamKnowledge::default();
         let mut line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
         line.reach_m = 40.0;
-        knowledge.threat = Arc::new(super::super::threat::Picture {
+        knowledge.orders.threat = Arc::new(super::super::threat::Picture {
             held: vec![line],
             ..Default::default()
         });
-        knowledge.push = Push::Commit {
+        knowledge.orders.push = Push::Commit {
             target: Target::Battery { index: 0, at: target_at },
             taker: 0,
             escorts: vec![2, 4],
@@ -1717,7 +1717,7 @@ mod phase_tests {
         spots.died(Vec3::new(10.0, 0.0, 6.0), 1, sniper_at, 4_500, 4_600, rules);
         spots.died(Vec3::new(10.0, 0.0, 8.0), 1, sniper_at, 4_700, 4_800, rules);
         let mut knowledge = know::TeamKnowledge::default();
-        knowledge.threat = Arc::new(threat::Picture {
+        knowledge.orders.threat = Arc::new(threat::Picture {
             held: spots.held_lines(5_000, rules),
             ..Default::default()
         });
@@ -1873,7 +1873,7 @@ mod phase_tests {
             &[Vec3::new(45.0, 0.0, 36.0), Vec3::new(48.0, 0.0, 34.0)],
             Some(4_500),
         );
-        knowledge.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
+        knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.entered = Some(0);
         bot.side = Some(0);
@@ -1944,7 +1944,7 @@ mod phase_tests {
         let mut view = view_at(5_000, vec![me.clone(), sniper]);
         let mut knowledge = know::TeamKnowledge::default();
         let line = HeldLine::for_test(9, 1, sniper_at, &[Vec3::new(10.0, 0.0, 6.0), Vec3::new(10.0, 0.0, 8.0)], Some(4_500));
-        knowledge.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
+        knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
         let mut notes = Vec::new();
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
@@ -1957,8 +1957,8 @@ mod phase_tests {
         let shooter_at = Vec3::new(45.0, 0.0, 32.0);
         let mut push_line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
         push_line.reach_m = 40.0;
-        knowledge.threat = Arc::new(threat::Picture { held: vec![push_line], ..Default::default() });
-        knowledge.push = Push::Commit {
+        knowledge.orders.threat = Arc::new(threat::Picture { held: vec![push_line], ..Default::default() });
+        knowledge.orders.push = Push::Commit {
             target: Target::Battery { index: 0, at: target_at },
             taker: 2,
             escorts: vec![0],
@@ -2018,7 +2018,7 @@ mod phase_tests {
         shooter.feet = shooter_at;
         let view = view_at(5_000, vec![me.clone(), shooter, mate]);
         let mut knowledge = know::TeamKnowledge::default();
-        knowledge.tdm_strike = TdmStrike::Commit {
+        knowledge.orders.tdm_strike = TdmStrike::Commit {
             target: StrikeTarget::Cluster { enemy: 1, at: shooter_at },
             anchor,
             members: vec![0, 2],
@@ -2027,14 +2027,14 @@ mod phase_tests {
         };
 
         // First: teammate actively dueling enemy 1 within 22 m -> anti-duel-blinding guard aborts smoke!
-        knowledge.fighting.push(Fighting { mate: 2, enemy: 1, since: 4_900 });
+        knowledge.fights.fighting.push(Fighting { mate: 2, enemy: 1, since: 4_900 });
         let mut notes = Vec::new();
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due, &mut striker, &mut knowledge, &mut notes);
         assert!(notes.is_empty(), "must abort assault smoke while mate duels enemy within 22 m: {notes:?}");
 
         // Without active close duel: non-HeldLine assault smoke succeeds with SmokeUse::ObjectiveActor!
-        knowledge.fighting.clear();
+        knowledge.fights.fighting.clear();
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due, &mut striker, &mut knowledge, &mut notes);
         assert!(
@@ -2068,8 +2068,8 @@ mod phase_tests {
         let mut b_knowledge = know::TeamKnowledge::default();
         let line = HeldLine::at_battery(&know::BatteryHold::new(1, spot_at, 4_500, 0, spot_at));
         let spot_id = line.id;
-        b_knowledge.threat = Arc::new(super::super::threat::Picture { held: vec![line], ..Default::default() });
-        b_knowledge.breaches = Arc::new(vec![Breach {
+        b_knowledge.orders.threat = Arc::new(super::super::threat::Picture { held: vec![line], ..Default::default() });
+        b_knowledge.orders.breaches = Arc::new(vec![Breach {
             spot: spot_id,
             shooter: 1,
             at: spot_at,
@@ -2154,7 +2154,7 @@ mod phase_tests {
         let line = HeldLine::for_test(7, 1, spot_at, &[Vec3::new(20.0, 0.0, 35.0)], Some(5_000));
         let job = Job::of(7, 1, Some(Holder { place: 2, since: 5_000 }), Some(Holder { place: 0, since: 5_000 }));
         let mut k2_state = mk_state();
-        k2_state.knowledge.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
+        k2_state.knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
         react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
@@ -2167,7 +2167,7 @@ mod phase_tests {
 
         // B. BreachRole::Pinner in Phase::Go -> Some(1).
         let mut b_state = mk_state();
-        b_state.knowledge.breaches = Arc::new(vec![Breach {
+        b_state.knowledge.orders.breaches = Arc::new(vec![Breach {
             spot: 7,
             shooter: 1,
             at: spot_at,
@@ -2186,7 +2186,7 @@ mod phase_tests {
 
         // C. TdmStrike::Commit slot 0 with alive teammate -> Some(1).
         let mut s_state = mk_state();
-        s_state.knowledge.tdm_strike = TdmStrike::Commit {
+        s_state.knowledge.orders.tdm_strike = TdmStrike::Commit {
             target: StrikeTarget::Cluster { enemy: 1, at: e1.feet },
             anchor: e1.feet,
             members: vec![0, 2],
@@ -2199,11 +2199,11 @@ mod phase_tests {
         // D. Push::Commit escort near target matching HeldLine shooter -> Some(1).
         let mut p_state = mk_state();
         let target_at = Vec3::new(32.0, 0.0, 35.0);
-        p_state.knowledge.threat = Arc::new(threat::Picture {
+        p_state.knowledge.orders.threat = Arc::new(threat::Picture {
             held: vec![HeldLine::for_test(9, 1, target_at, &[me.feet], Some(5_000))],
             ..Default::default()
         });
-        p_state.knowledge.push = Push::Commit {
+        p_state.knowledge.orders.push = Push::Commit {
             target: Target::Battery { index: 0, at: target_at },
             taker: 2,
             escorts: vec![0],
@@ -2284,7 +2284,7 @@ mod phase_tests {
             let due = Due { now, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
             decide(&due, &mut bot, &mut state, &memo, &weapons, &mut notes);
             assert!(
-                !state.knowledge.takes.aside(0, at, now),
+                !state.knowledge.taking.takes.aside(0, at, now),
                 "personal health crossing refusal must never set battery aside for the team"
             );
         }

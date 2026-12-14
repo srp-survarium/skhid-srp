@@ -36,7 +36,7 @@ impl CommanderPass<'_> {
         // Trailing focus targets for `gang_up`: active `HeldLine` (`kills >= 2`) shooters and marked top enemy.
         let mut focus: Vec<Place> = state
             .knowledge
-            .threat
+            .orders.threat
             .held
             .iter()
             .filter(|l| l.kills >= 2)
@@ -204,7 +204,7 @@ impl CommanderPass<'_> {
             // [threat.concede] A play taken whose target lies in a conceded area: the objective's (its cost, item 13) or
             // another (a fight or roam play is refused there; what remains is the bot's own or an alarm).
             if tuning.threat.concede.is_some()
-                && cx.point_of(assignment.target).is_some_and(|to| state.knowledge.threat.conceded_at(to).is_some())
+                && cx.point_of(assignment.target).is_some_and(|to| state.knowledge.orders.threat.conceded_at(to).is_some())
             {
                 let rank = plays::default_tuning(assignment.kind).rank;
                 let tally = if rank == plays::Rank::Objective { super::super::concede::Tally::TakenObjective } else { super::super::concede::Tally::TakenOther };

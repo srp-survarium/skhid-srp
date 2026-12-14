@@ -62,7 +62,7 @@ impl TickCtx<'_> {
                         searching,
                         press,
                         lanes,
-                        &team_state.knowledge.threat,
+                        &team_state.knowledge.orders.threat,
                     );
                     unreachable::after_drive(bot, &me, tactics, path::end_since_mark(), time);
                     #[cfg(test)]

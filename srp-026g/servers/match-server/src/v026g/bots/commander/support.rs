@@ -55,7 +55,7 @@ impl CommanderPass<'_> {
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),
             };
-            group::fighting(&targets, &self.teams[usize::from(team)].knowledge.fighting, now)
+            group::fighting(&targets, &self.teams[usize::from(team)].knowledge.fights.fighting, now)
         } else {
             Vec::new()
         };
@@ -136,8 +136,8 @@ impl CommanderPass<'_> {
             );
         }
         let k = &mut self.teams[usize::from(team)].knowledge;
-        k.fighting = fighting;
-        k.answers = answers;
+        k.fights.fighting = fighting;
+        k.fights.answers = answers;
         self.idle_hold_pivots = idle_hold_pivots;
     }
 }

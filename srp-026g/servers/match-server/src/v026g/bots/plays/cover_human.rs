@@ -87,7 +87,7 @@ fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
 
 /// [fix-team push `mods.push`] The push's taker this bot escorts (`push::Role::Escort`), a live teammate.
 fn push_taker<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
-    match cx.team.push.role(cx.me.place) {
+    match cx.team.orders.push.role(cx.me.place) {
         Some(crate::v026g::bots::push::Role::Escort { taker }) if taker == place => {
             cx.view.place(place).filter(|p| p.alive && p.team == cx.me.team && p.place != cx.me.place)
         }
@@ -183,7 +183,7 @@ const PUSH_ESCORT_ARCS_DEG: [f32; 4] = [45.0, -45.0, 110.0, -110.0];
 fn forward_yaw_of(cx: &Ctx, him: &PlaceView, is_push_escort: bool) -> f32 {
     if is_push_escort {
         cx.team
-            .push
+            .orders.push
             .target()
             .map(crate::v026g::bots::push::Target::at)
             .filter(|&at| at.distance_xz(him.feet) > 2.0)
@@ -206,12 +206,12 @@ fn follow_state(cx: &Ctx, is_push_escort: bool, rng: &mut Rng, until: Option<u32
 }
 
 fn push_commit_info(cx: &Ctx) -> Option<(Vec3, bool, usize)> {
-    if !matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. }) {
+    if !matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. }) {
         return None;
     }
-    let target = cx.team.push.target()?;
+    let target = cx.team.orders.push.target()?;
     let into_base = matches!(target, crate::v026g::bots::push::Target::Container { .. });
-    let escort_index = cx.team.push.escort_index(cx.me.place)?;
+    let escort_index = cx.team.orders.push.escort_index(cx.me.place)?;
     Some((target.at(), into_base, escort_index))
 }
 
@@ -237,7 +237,7 @@ fn push_clear_focus(cx: &Ctx, target_at: Vec3, escort_index: usize) -> Vec3 {
             None => defenders.push((track.who, at, time)),
         }
     }
-    for line in &cx.team.threat.held {
+    for line in &cx.team.orders.threat.held {
         if line.at.distance_xz(target_at) > PUSH_CLEAR_DEFENDER_M
             || !cx.view.place(line.shooter).is_some_and(|p| p.alive)
         {
@@ -449,7 +449,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     }
     let forward_yaw = if is_push_escort {
         cx.team
-            .push
+            .orders.push
             .target()
             .map(crate::v026g::bots::push::Target::at)
             .filter(|&at| at.distance_xz(him.feet) > 2.0)
@@ -459,7 +459,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     };
     let into_base = is_push_escort
         && matches!(
-            cx.team.push.target(),
+            cx.team.orders.push.target(),
             Some(crate::v026g::bots::push::Target::Container { .. })
         );
     let look = Look::At(step_along(
@@ -483,7 +483,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     let wanted = if is_push_escort {
         let arc = cx
             .team
-            .push
+            .orders.push
             .escort_index(cx.me.place)
             .map_or(*side_deg, |i| PUSH_ESCORT_ARCS_DEG[i % PUSH_ESCORT_ARCS_DEG.len()]);
         step_along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
@@ -511,7 +511,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
         && (cx.vulnerable_near(goal)
             || cx
                 .team
-                .push
+                .orders.push
                 .target()
                 .is_some_and(|t| cx.flushed_near(t.at())));
     let pace = if push_rush {
@@ -636,7 +636,7 @@ mod tests {
             at: Vec3::new(68.0, 0.0, 30.0),
             batteries: 2,
         };
-        s.team.push = Push::Gather {
+        s.team.orders.push = Push::Gather {
             target,
             taker: 0,
             escorts: vec![2, 4, 6],
@@ -671,7 +671,7 @@ mod tests {
             at: Vec3::new(68.0, 0.0, 30.0),
             batteries: 1,
         };
-        s.team.push = Push::Commit {
+        s.team.orders.push = Push::Commit {
             target,
             taker: 0,
             escorts: vec![2, 4],
@@ -708,7 +708,7 @@ mod tests {
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0)); // near taker (Walk baseline in Follow)
         let target = Target::Battery { index: 0, at: battery_at };
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
         let mut rng = Rng::new(7);
         let mut st = State::Follow {
             keep_m: 6.0,
@@ -741,7 +741,7 @@ mod tests {
         let def_a = Vec3::new(52.0, 0.0, 34.0);
         let def_b = Vec3::new(56.0, 0.0, 26.0);
         s.enemy(5, 1, def_a, Some(crate::v026g::bots::know::Source::Seen));
-        std::sync::Arc::make_mut(&mut s.team.threat).held.push(crate::v026g::bots::threat::HeldLine::for_test(
+        std::sync::Arc::make_mut(&mut s.team.orders.threat).held.push(crate::v026g::bots::threat::HeldLine::for_test(
             7,
             7,
             def_b,
@@ -750,7 +750,7 @@ mod tests {
         ));
         s.enemy(7, 1, def_b, None);
         let target = Target::Battery { index: 0, at: battery_at };
-        s.team.push = Push::Commit {
+        s.team.orders.push = Push::Commit {
             target,
             taker: 0,
             escorts: vec![2, 4],

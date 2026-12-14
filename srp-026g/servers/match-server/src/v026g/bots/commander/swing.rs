@@ -9,13 +9,13 @@ impl CommanderPass<'_> {
         {
             let state = &mut self.teams[usize::from(team)];
             let mut swing = Vec::new();
-            if let super::super::push::Push::Commit { target, .. } = &state.knowledge.push {
+            if let super::super::push::Push::Commit { target, .. } = &state.knowledge.orders.push {
                 let obj = super::super::pincer::Objective::of_push(*target);
-                for m in state.knowledge.push.members() {
+                for m in state.knowledge.orders.push.members() {
                     swing.push((m, obj));
                 }
             }
-            if let super::super::tdm_strike::TdmStrike::Commit { target, ref members, .. } = state.knowledge.tdm_strike {
+            if let super::super::tdm_strike::TdmStrike::Commit { target, ref members, .. } = state.knowledge.orders.tdm_strike {
                 let obj = super::super::pincer::Objective::Strike(target.enemy());
                 for &m in members {
                     swing.push((m, obj));

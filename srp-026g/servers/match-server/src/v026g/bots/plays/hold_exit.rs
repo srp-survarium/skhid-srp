@@ -131,7 +131,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
     let other_holders = cx
         .team
-        .posts
+        .running.posts
         .iter()
         .filter(|&&(place, kind)| place != cx.me.place && kind == PlayKind::HoldExit)
         .count();
@@ -556,7 +556,7 @@ mod tests {
         );
         // With 1 teammate already running HoldExit: flanker (hold=0.8 < 0.9) skips Camp/High,
         // while support (hold=0.9) and camper (hold=1.8) still emit it.
-        s.team.posts = vec![(2, PlayKind::HoldExit)];
+        s.team.running.posts = vec![(2, PlayKind::HoldExit)];
         s.personality = 0; // flanker: hold 0.8
         assert!(has_point(&s).is_none(), "flanker skips Camp/High when a defender already holds");
         s.personality = 1; // support: hold 0.9
@@ -564,7 +564,7 @@ mod tests {
         s.personality = 3; // camper: hold 1.8
         assert!(has_point(&s).is_some(), "camper (hold>=0.9) emits Camp/High");
         // With 2 teammates already running HoldExit: even camper skips new Camp/High...
-        s.team.posts = vec![(2, PlayKind::HoldExit), (4, PlayKind::HoldExit)];
+        s.team.running.posts = vec![(2, PlayKind::HoldExit), (4, PlayKind::HoldExit)];
         assert!(has_point(&s).is_none(), "2+ defenders already holding: skip new Camp/High");
         // ...unless this bot is already running HoldExit on that Point anchor.
         s.current = Some((PlayKind::HoldExit, emitted.target, s.view.clock));

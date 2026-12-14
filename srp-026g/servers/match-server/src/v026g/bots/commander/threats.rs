@@ -160,13 +160,13 @@ fn threat_tick(
         && threat.covered.is_none()
         && threat.jobs.is_empty()
         && threat.breaches.is_empty()
-        && state.knowledge.battery_holds.is_empty()
+        && state.knowledge.taking.battery_holds.is_empty()
     {
-        if !state.knowledge.threat.held.is_empty() || !state.knowledge.threat.jobs.is_empty() {
-            state.knowledge.threat = Arc::default();
+        if !state.knowledge.orders.threat.held.is_empty() || !state.knowledge.orders.threat.jobs.is_empty() {
+            state.knowledge.orders.threat = Arc::default();
         }
-        if !state.knowledge.breaches.is_empty() {
-            state.knowledge.breaches = Arc::default();
+        if !state.knowledge.orders.breaches.is_empty() {
+            state.knowledge.orders.breaches = Arc::default();
         }
         return;
     }
@@ -193,7 +193,7 @@ fn threat_tick(
                     super::super::concede::shooter_sensed(threat, team, track.who, at, now, keep);
                 }
                 // [#1861] The kind the team knows of him (a sight, a heard shot).
-                let kind = state.knowledge.weapons.kind(track.who);
+                let kind = state.knowledge.enemies.weapons.kind(track.who);
                 if sniper_spots && kind.is_none() && weapons.get(track.who).copied().flatten() == Some(reflex::WeaponKind::Sniper) {
                     log::debug!("team {team}: player {} sensed, his weapon (a sniper's) not known to the team: no sniper spot", track.who);
                 }
@@ -214,7 +214,7 @@ fn threat_tick(
     // [take.clear_first] The men held off from at a loose battery (`know::keep_hold`): kept while each track lives, moved to a
     // newer sensing by the battery, dropped when he is dead or sensed elsewhere, cleared when the team sees his spot empty for
     // `CLEAR_MS` (the held spots' rule); each one not cleared a held line of no lanes for a Breach.
-    if !state.knowledge.battery_holds.is_empty() {
+    if !state.knowledge.taking.battery_holds.is_empty() {
         let exposed_m = tuning.number(plays::PlayKind::Collect, "exposed_m");
         let newest = |who: Place| {
             bots.iter()
@@ -225,7 +225,7 @@ fn threat_tick(
         };
         let on_m = rules.on_m();
         let mut cleared = 0;
-        state.knowledge.battery_holds.retain_mut(|h| {
+        state.knowledge.taking.battery_holds.retain_mut(|h| {
             let alive = view.place(h.who).is_some_and(|p| p.alive && p.present);
             let empty = threat::seen_empty_now(h.at, on_m, &watchers, &enemies, tactics);
             let was = h.look;
@@ -240,7 +240,7 @@ fn threat_tick(
     }
     let battery_lines: Vec<threat::HeldLine> = state
         .knowledge
-        .battery_holds
+        .taking.battery_holds
         .iter()
         .filter(|h| h.look != know::HoldLook::Cleared)
         .map(threat::HeldLine::at_battery)
@@ -278,7 +278,7 @@ fn threat_tick(
     };
     {
         // [PL3] The team's TDM strike: its members are not free for the jobs and the Breaches.
-        let strike = &state.knowledge.tdm_strike;
+        let strike = &state.knowledge.orders.tdm_strike;
         let mates: Vec<threat::Mate> = bots
             .iter()
             .flatten()
@@ -349,9 +349,9 @@ fn threat_tick(
         // pass after it will (the bot's own `Ctx`), with this tick's held lines in the picture it reads (restored after: the
         // rest of the tick reads the picture as before; the tick's end publishes it).
         let held_now: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
-        let picture_before = (state.knowledge.threat.held != held_now).then(|| {
-            let now_picture = threat::Picture { held: held_now, ..(*state.knowledge.threat).clone() };
-            std::mem::replace(&mut state.knowledge.threat, Arc::new(now_picture))
+        let picture_before = (state.knowledge.orders.threat.held != held_now).then(|| {
+            let now_picture = threat::Picture { held: held_now, ..(*state.knowledge.orders.threat).clone() };
+            std::mem::replace(&mut state.knowledge.orders.threat, Arc::new(now_picture))
         });
         let (knowledge, team_stuck) = (&state.knowledge, &state.features.stuck.no_way_to);
         let (signals, mods) = (&state.signals, &state.mods);
@@ -393,7 +393,7 @@ fn threat_tick(
         threat::retain_rested(&mut threat.rested, now, enemies_dead);
         let events = threat::jobs_tick(&mut threat.jobs, &mut threat.rested, &holds, lanes, opening, &job_team, &unheld, now);
         if let Some(before) = picture_before {
-            state.knowledge.threat = before;
+            state.knowledge.orders.threat = before;
         }
         threat.deaths.retain(|d| now.saturating_sub(d.time) <= threat::DEATH_KEPT_MS);
         for event in events {
@@ -470,7 +470,7 @@ fn threat_tick(
         }
         // [traps.camper_job] The camper trap jobs on the held spots its K2 jobs run on and on the men it holds off from at a
         // loose battery (`take.clear_first`).
-        if tuning.traps.camper_job.is_some() || !state.knowledge.camper_traps.is_empty() {
+        if tuning.traps.camper_job.is_some() || !state.knowledge.trapping.camper_traps.is_empty() {
             let sources: Vec<threat::HeldLine> =
                 held.iter().filter(|l| threat.jobs.iter().any(|j| j.spot == l.id)).chain(&battery_lines).cloned().collect();
             traps::camper_tick(
@@ -541,7 +541,7 @@ fn threat_tick(
             }
             let holds_b: Vec<threat::HeldLine> = holds.iter().chain(&battery_lines).cloned().collect();
             let held_b: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
-            let flushed_zones = state.knowledge.flushed_zones;
+            let flushed_zones = state.knowledge.combat.flushed_zones;
             let went =
                 breach_tick(tactics, threat, team, view, now, tuning, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, flushed_zones, notes);
             // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
@@ -583,15 +583,15 @@ fn threat_tick(
             }
         }
     }
-    if *state.knowledge.breaches != threat.breaches {
-        state.knowledge.breaches = Arc::new(threat.breaches.clone());
+    if *state.knowledge.orders.breaches != threat.breaches {
+        state.knowledge.orders.breaches = Arc::new(threat.breaches.clone());
     }
     let sniper_regions = if tuning.threat.sniper_memory.is_some() { threat.spots.sniper_regions(now) } else { Vec::new() };
     // [take.clear_first] The plays read a battery's held line as any (a crosser's target, a pinner's spot).
     let held = held.into_iter().chain(battery_lines).collect();
     let picture = threat::Picture { held, jobs: threat.jobs.clone(), sniper_regions, snipers: Vec::new(), concede };
-    if *state.knowledge.threat != picture {
-        state.knowledge.threat = Arc::new(picture);
+    if *state.knowledge.orders.threat != picture {
+        state.knowledge.orders.threat = Arc::new(picture);
     }
     // [smoke] A region a cloud hides from the spot's shooter is not his while it stands: routes cross under it
     // (the detour weighs the lanes) and no lane smoke is planned for it.

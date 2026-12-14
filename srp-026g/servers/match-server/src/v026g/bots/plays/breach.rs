@@ -30,7 +30,7 @@ pub fn tuning() -> PlayTuning {
 
 /// The crosser's job: its Breach and its number there, while the job runs.
 fn crosser<'a>(cx: &Ctx<'a>) -> Option<(&'a breach::Breach, usize)> {
-    match breach::role_in(&cx.team.breaches, cx.me.place) {
+    match breach::role_in(&cx.team.orders.breaches, cx.me.place) {
         Some((b, BreachRole::Crosser(k))) if !b.phase.ended() => Some((b, k)),
         _ => None,
     }
@@ -63,10 +63,10 @@ pub fn waits_for_breach(cx: &Ctx, to: Vec3) -> bool {
     let dir = [(to.x - feet.x) / len, (to.z - feet.z) / len];
     let waits = cx
         .team
-        .breaches
+        .orders.breaches
         .iter()
         .filter(|b| matches!(b.phase, Phase::Gather { .. } | Phase::Go { .. }))
-        .filter_map(|b| cx.team.threat.line(b.spot))
+        .filter_map(|b| cx.team.orders.threat.line(b.spot))
         .any(|line| {
             !line.covers(feet)
                 && (1..=(d / WAIT_STEP_M) as u32).any(|k| {
@@ -107,7 +107,7 @@ pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
     let reach = num("reach_m");
     let flush_active = cx
         .team
-        .threat
+        .orders.threat
         .line(b.spot)
         .is_some_and(|l| l.flush_active(cx.now));
     match b.phase {

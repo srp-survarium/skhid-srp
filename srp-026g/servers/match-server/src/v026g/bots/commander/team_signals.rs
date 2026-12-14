@@ -11,7 +11,7 @@ impl CommanderPass<'_> {
         let state = &mut self.teams[usize::from(team)];
         let since_theft = state
             .knowledge
-            .thefts
+            .stolen.thefts
             .iter()
             .map(|t| now.saturating_sub(t.time) as f32 / 1000.0)
             .fold(1e6, f32::min);

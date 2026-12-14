@@ -11,7 +11,7 @@ impl CommanderPass<'_> {
         // [fix-team push] Active Push takers/escorts preempt non-alarm holds (while staying below Survival and Rank::Alarm).
         if tuning.mods.push.is_some() {
             for (place, candidates, current) in &mut self.asked {
-                let Some(role) = state.knowledge.push.role(*place) else {
+                let Some(role) = state.knowledge.orders.push.role(*place) else {
                     continue;
                 };
                 let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));
@@ -27,7 +27,7 @@ impl CommanderPass<'_> {
         // Coordinated TDM strike (`tdm.strike`): recruited strikers preempt passive holds while staying below Survival/Alarm.
         if tuning.tdm.strike.is_some() {
             for (place, candidates, current) in &mut self.asked {
-                let Some(role) = state.knowledge.tdm_strike.role(*place) else {
+                let Some(role) = state.knowledge.orders.tdm_strike.role(*place) else {
                     continue;
                 };
                 let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));

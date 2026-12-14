@@ -47,7 +47,7 @@ impl CommanderPass<'_> {
                     };
                     if tuning.mods.push.is_some()
                         && matches!(
-                            state.knowledge.push.role(*place),
+                            state.knowledge.orders.push.role(*place),
                             Some(super::super::push::Role::Taker(pt)) if pt.play() == (c.kind, c.target)
                         )
                     {

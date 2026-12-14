@@ -2130,7 +2130,7 @@ fn a_wounded_enemy_is_preferred_among_the_seen() {
     let view = view_of(vec![me.clone(), near.clone(), far.clone()]);
     let aim = AimTuning::default();
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let mut memory = Memory::default();
     let mut rng = Rng::new(5);
     for now in [1_000, 1_400] {
@@ -2838,7 +2838,7 @@ fn a_held_spot_whose_shooter_was_sensed_lately_is_thrown_at_from_outside_its_lan
     let victims = [Vec3::new(40.0, 0.0, 22.0)];
     let team_with = |seen: Option<u32>, victims: &[Vec3]| {
         let mut team = TeamKnowledge::default();
-        team.threat = Arc::new(Picture {
+        team.orders.threat = Arc::new(Picture {
             held: vec![HeldLine::for_test(3, 9, spot, victims, seen)],
             jobs: Vec::new(),
             sniper_regions: Vec::new(),
@@ -2906,7 +2906,7 @@ fn held_spot_upgrades_nearby_lost_track_to_spot_frag() {
     let near_track = Vec3::new(1.5, 0.0, 22.0);
     let victims = [Vec3::new(40.0, 0.0, 22.0)];
     let mut team = TeamKnowledge::default();
-    team.threat = Arc::new(Picture {
+    team.orders.threat = Arc::new(Picture {
         held: vec![HeldLine::for_test(3, 9, spot, &victims, Some(3_000))],
         jobs: Vec::new(),
         sniper_regions: Vec::new(),
@@ -2973,7 +2973,7 @@ fn a_held_spot_is_a_place_out_to_the_frags_real_reach() {
     let places = |distance: f32| {
         let spot = Vec3::new(0.0, 0.0, distance);
         let mut team = TeamKnowledge::default();
-        team.threat = Arc::new(Picture {
+        team.orders.threat = Arc::new(Picture {
             held: vec![HeldLine::for_test(3, 9, spot, &[Vec3::new(40.0, 0.0, distance)], Some(1_500))],
             jobs: Vec::new(),
             sniper_regions: Vec::new(),
@@ -3015,7 +3015,7 @@ fn a_throw_at_a_held_spot_the_team_dropped_is_given_up() {
     let spot = Vec3::new(0.0, 0.0, 22.0);
     let team_with = |held: bool| {
         let mut team = TeamKnowledge::default();
-        team.threat = Arc::new(Picture {
+        team.orders.threat = Arc::new(Picture {
             held: if held { vec![HeldLine::for_test(3, 9, spot, &[Vec3::new(40.0, 0.0, 22.0)], Some(1_500))] } else { Vec::new() },
             jobs: Vec::new(),
             sniper_regions: Vec::new(),
@@ -4097,7 +4097,7 @@ fn a_partners_death_spot_is_watched_weapon_up_then_left() {
         partner,
     ]);
     let mut team = TeamKnowledge::default();
-    team.danger.push(DangerSpot {
+    team.combat.danger.push(DangerSpot {
         at: Vec3::new(8.0, 0.0, 8.0),
         time: 1_000,
         victim: 3,
@@ -5122,7 +5122,7 @@ fn a_shot_heard_is_looked_at_before_the_partners_death_spot() {
             );
         }
         let mut team = TeamKnowledge::default();
-        team.danger.push(DangerSpot {
+        team.combat.danger.push(DangerSpot {
             at: spot,
             time: 1_000,
             victim: 3,
@@ -5413,7 +5413,7 @@ fn a_teammates_shot_from_callout_is_glanced_along_once() {
             from
         };
         let mut team = TeamKnowledge::default();
-        team.shots_from.push(crate::v026g::bots::know::ShotFrom {
+        team.calls.shots_from.push(crate::v026g::bots::know::ShotFrom {
             by,
             at,
             bearing: toward,
@@ -5629,7 +5629,7 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
         let mut line = HeldLine::for_test(3, 1, spot, &[Vec3::new(10.0, 0.0, 30.0)], Some(900));
         line.reach_m = kill_m + REACH_PLUS_M;
         let mut team = TeamKnowledge::default();
-        team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+        team.orders.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
         let sit = Situation {
             tactics: Some(&tactics),
             side: Some(0),
@@ -6059,7 +6059,7 @@ fn an_enemy_the_team_saw_hurt_is_taken_before_a_nearer_whole_one() {
     let near = (1, Vec3::new(0.0, 0.0, 12.0), None);
     let hurt = (2, Vec3::new(0.0, 0.0, 18.0), None);
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let mut reflex = reflex_among(&[near, hurt], Some(&team), &aim);
     assert_eq!(reflex.target(), Some(2));
@@ -6079,7 +6079,7 @@ fn an_enemy_the_team_saw_hurt_is_taken_before_a_nearer_whole_one() {
 #[test]
 fn a_nearer_enemy_who_faces_the_bot_is_taken_before_a_hurt_one() {
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let half_view = aim.combat.threat_off_deg.to_radians();
     let near_at = Vec3::new(0.0, 0.0, 12.0);
@@ -6116,7 +6116,7 @@ fn a_nearer_enemy_who_faces_the_bot_is_taken_before_a_hurt_one() {
 #[test]
 fn a_nearer_enemy_who_hit_the_bot_lately_is_taken_before_a_hurt_one() {
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let near = body(1, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
     let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
     let run = |threat_ms: u32| {
@@ -6151,7 +6151,7 @@ fn a_nearer_enemy_who_hit_the_bot_lately_is_taken_before_a_hurt_one() {
 #[test]
 fn a_graze_after_a_kept_hit_still_counts_as_his_latest_hit() {
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let min_share = aim.combat.outranged_hit_share;
     let from = Vec3::new(0.0, 0.0, 12.0);
@@ -6185,7 +6185,7 @@ fn a_graze_after_a_kept_hit_still_counts_as_his_latest_hit() {
 #[test]
 fn a_hurt_enemy_who_hit_the_bot_keeps_his_worth_over_a_nearer_one_who_faces_it() {
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let near_at = Vec3::new(0.0, 0.0, 12.0);
     let near = body(1, 1, near_at, wrap(yaw_to(near_at, Vec3::ZERO) + 40f32.to_radians()));
@@ -6219,7 +6219,7 @@ fn a_hurt_enemy_who_hit_the_bot_keeps_his_worth_over_a_nearer_one_who_faces_it()
 #[test]
 fn a_third_enemy_taken_after_a_hold_off_is_noted_and_not_counted() {
     let mut team = TeamKnowledge::default();
-    team.wounds.landed(2, 0, 0.9, 0, 1_000);
+    team.enemies.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let facing_at = Vec3::new(0.0, 0.0, 14.0);
     let facing = body(1, 1, facing_at, yaw_to(facing_at, Vec3::ZERO));
@@ -7213,7 +7213,7 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
         view.can_respawn = [can_respawn, true];
         view.clock = 5_000;
         let mut team = TeamKnowledge::default();
-        team.wounds.landed(1, enemy.spawned, 0.50, 0, 4_500); // hurt=0.50 -> est health 0.50 <= 0.55
+        team.enemies.wounds.landed(1, enemy.spawned, 0.50, 0, 4_500); // hurt=0.50 -> est health 0.50 <= 0.55
         if held_kills > 0 {
             let mut threat = super::super::threat::Picture::default();
             let mut spots = super::super::threat::ThreatSpots::default();
@@ -7224,7 +7224,7 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
             }
             spots.shooter_sensed(1, enemy_at, 4_500, rules);
             threat.held = spots.held_lines(5_000, rules);
-            team.threat = std::sync::Arc::new(threat);
+            team.orders.threat = std::sync::Arc::new(threat);
         }
         let mut memory = Memory::default();
         // Enemy heard (own sense) after breaking sight (no longer seen).
@@ -7285,7 +7285,7 @@ fn target_flushed_trims_hide_wait_and_anti_preaim_crouch_peeks_held_shooter() {
     let rules = super::super::threat::SpotRules::default();
     spots.died(me.feet, 1, shooter_at, 900, 1_000, rules);
     spots.died(me.feet, 1, shooter_at, 1_500, 1_600, rules);
-    team.threat = std::sync::Arc::new(super::super::threat::Picture {
+    team.orders.threat = std::sync::Arc::new(super::super::threat::Picture {
         held: spots.held_lines(2_000, rules),
         ..Default::default()
     });
@@ -7822,7 +7822,7 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
     let mut team = TeamKnowledge::default();
     let mut held = super::super::threat::HeldLine::for_test(4, 1, near_at, &[Vec3::ZERO], Some(1_400));
     held.kills = 2;
-    team.threat = std::sync::Arc::new(super::super::threat::Picture { held: vec![held], ..Default::default() });
+    team.orders.threat = std::sync::Arc::new(super::super::threat::Picture { held: vec![held], ..Default::default() });
     let sit_held = Situation { team: Some(&team), ..Situation::of(&v_pin) };
     let mut r_held = Reflex::default();
     r_held.punish(&me, &sit_held, &mem_pin, 1_450, &c, &mut Rng::new(1));
@@ -7935,7 +7935,7 @@ fn grenade_roll_cooldown_scales_above_060_with_exact_060_identity() {
     let view = view_of(vec![me.clone()]);
     let spot = Vec3::new(0.0, 0.0, 22.0);
     let mut team = TeamKnowledge::default();
-    team.threat = Arc::new(Picture {
+    team.orders.threat = Arc::new(Picture {
         held: vec![HeldLine::for_test(3, 9, spot, &[Vec3::new(40.0, 0.0, 22.0)], Some(900))],
         ..Default::default()
     });

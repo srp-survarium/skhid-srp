@@ -644,19 +644,19 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
         bots.bullet_hit(place, 10_000);
     }
     // Team 0 (the default window) saw the hit on bot 1; team 1 (1 ms) did not see the one on bot 0.
-    assert!(bots.teams[0].knowledge.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
-    assert_eq!(bots.teams[1].knowledge.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
+    assert!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
+    assert_eq!(bots.teams[1].knowledge.enemies.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
     // A bullet that left long after the hit is not the hit's: no credit for a second one.
-    let one = bots.teams[0].knowledge.wounds.hurt(1, 0, 10_500, 0, 400);
+    let one = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 12_000);
     bots.bullet_hit(1, 10_500);
-    assert_eq!(bots.teams[0].knowledge.wounds.hurt(1, 0, 10_500, 0, 400), one);
+    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400), one);
     // [Gap 9] A hit its marker did not show (a zone's, a fall's, a mate's): fired at him just before, still no credit.
     bots.hit_markers(&[1, 1]);
-    let before = bots.teams[0].knowledge.wounds.hurt(1, 0, 14_000, 0, 400);
+    let before = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 13_900);
     bots.bullet_hit(1, 14_000);
-    assert_eq!(bots.teams[0].knowledge.wounds.hurt(1, 0, 14_000, 0, 400), before);
+    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400), before);
 }
 
 /// [Gap 14] A bot's fight decisions go by its last hit only when the worlds show it was an enemy's (its received damage

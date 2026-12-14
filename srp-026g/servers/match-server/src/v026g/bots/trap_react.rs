@@ -907,7 +907,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
         return;
     }
     // The team's traps, and those only this bot knows ([G61] `traps::BotState::mine`): not others' to notice.
-    let own: Vec<Vec3> = state.knowledge.traps.standing().chain(bot.features.traps.mine.standing()).map(|k| k.at).collect();
+    let own: Vec<Vec3> = state.knowledge.trapping.traps.standing().chain(bot.features.traps.mine.standing()).map(|k| k.at).collect();
     let others: Vec<(PlacedTrap, TrapKey, Vec3)> = state
         .features.traps.world_traps
         .iter()
@@ -1428,7 +1428,7 @@ mod tests {
         let view = view_with(2_000, me.clone());
         let mut state = team_state(&tuning);
         // Own trap directly above the visible trap on another floor (y = 3.0): must NOT mask floor-0 enemy trap.
-        state.knowledge.traps.promise(1, Vec3::new(39.0, 3.0, 10.0), 500);
+        state.knowledge.trapping.traps.promise(1, Vec3::new(39.0, 3.0, 10.0), 500);
         // Nearer enemy trap at (36, 3.0, 10) on another floor + nearer trap behind wall at (42, 0, 10)
         // must NOT shadow the visible trap at (39, 0, 10).
         let other_floor = placed(36.0, 3.0, 10.0, 100);

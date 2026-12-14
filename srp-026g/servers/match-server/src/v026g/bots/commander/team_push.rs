@@ -25,7 +25,7 @@ impl CommanderPass<'_> {
                     let zone_walk = b.zone_walk.is_some()
                         || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                     let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
-                        || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
+                        || breach::role_in(&team_state.knowledge.orders.breaches, b.place).is_some();
                     let finishing = b.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
@@ -105,10 +105,10 @@ impl CommanderPass<'_> {
                 .has_stolen_carrier(view, team);
             let home = view.container_of(team).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
-            let wanted = self.teams[usize::from(team)].knowledge.push.second_wanted(&targets, &rule);
+            let wanted = self.teams[usize::from(team)].knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
                 let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
-                let held = &self.teams[usize::from(team)].knowledge.threat.held;
+                let held = &self.teams[usize::from(team)].knowledge.orders.threat.held;
                 push_escape(tactics, self.memo, tuning, now, side, target.at(), home, &known, held)
             });
             let state = &mut self.teams[usize::from(team)];
@@ -122,7 +122,7 @@ impl CommanderPass<'_> {
                 .count();
             let target_flushed = state
                 .knowledge
-                .push
+                .orders.push
                 .target()
                 .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
             // [OB3] Why the team may open a push: behind, or level with every battery stored and none to come.
@@ -146,7 +146,7 @@ impl CommanderPass<'_> {
                 escape,
                 enemies: &alive_enemies,
             };
-            let before = std::mem::take(&mut state.knowledge.push);
+            let before = std::mem::take(&mut state.knowledge.orders.push);
             let (next, events) = before.clone().next(&picture, &rule);
             // [fix-team push, item 3] One line a push event: target, group, defenders known, net count, outcome; a second
             // taker's pick, with its net count, its escape and why.
@@ -159,7 +159,7 @@ impl CommanderPass<'_> {
                 }
                 _ => None,
             };
-            state.knowledge.push = next;
+            state.knowledge.orders.push = next;
             if let Some((taker, target, escorts)) = committed_now {
                 trigger_push_commit_frag(self.bots, view, team, target, &escorts, Some(taker), &state.knowledge, &tuning.aim.combat, now);
             }

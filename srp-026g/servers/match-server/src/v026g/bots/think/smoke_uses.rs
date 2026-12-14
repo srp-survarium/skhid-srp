@@ -351,11 +351,11 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if sprinting {
             return None;
         }
-        let (b, role) = super::super::breach::role_in(&knowledge.breaches, bot.place)?;
+        let (b, role) = super::super::breach::role_in(&knowledge.orders.breaches, bot.place)?;
         if !matches!(b.phase, super::super::breach::Phase::Gather { .. } | super::super::breach::Phase::Go { .. }) {
             return None;
         }
-        let held = knowledge.threat.held.iter().find(|l| l.id == b.spot)?;
+        let held = knowledge.orders.threat.held.iter().find(|l| l.id == b.spot)?;
         let sensed = held.seen?;
         if view.clock.saturating_sub(sensed) > smoke::FAIR_SENSED_MS
             || smoke::died_since(&view.deaths, b.shooter, sensed, smoke::FAIR_SENSED_MS)
@@ -393,7 +393,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         let crossing = grid.locate(anchor, 1.5).map_or(anchor, |n| grid.position(n));
         let chest = crossing + chest_over;
         let held = knowledge
-            .threat
+            .orders.threat
             .held
             .iter()
             .filter(|l| {
@@ -426,7 +426,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|(who, at, _)| (who, at))?;
             // Anti-duel-blinding guard (0 rays): never smoke a teammate actively dueling that enemy within 22 m.
-            if knowledge.fighting.iter().any(|f| {
+            if knowledge.fights.fighting.iter().any(|f| {
                 f.enemy == enemy_who
                     && view
                         .place(f.mate)
@@ -466,7 +466,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if tuning.mods.push.is_none() || sprinting || !view.objective().has_items() {
             return None;
         }
-        let (anchor, label) = match &knowledge.push {
+        let (anchor, label) = match &knowledge.orders.push {
             super::super::push::Push::Commit { target, escorts, .. } if escorts.contains(&bot.place) => {
                 (target.at(), "push target")
             }
@@ -497,7 +497,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if tuning.tdm.strike.is_none() || sprinting {
             return None;
         }
-        let anchor = match &knowledge.tdm_strike {
+        let anchor = match &knowledge.orders.tdm_strike {
             super::super::tdm_strike::TdmStrike::Commit { anchor, members, .. } if members.contains(&bot.place) => *anchor,
             _ => return None,
         };
@@ -513,7 +513,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             || sprinting
             || bot.reflex.target().is_some()
             || bot.reflex.sniper_smokes() >= t.snipers_a_life
-            || knowledge.threat.held.is_empty()
+            || knowledge.orders.threat.held.is_empty()
         {
             return None;
         }
@@ -526,7 +526,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         }
         const PROBE_OFFSETS: [f32; 7] = [6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0];
         let mut best: Option<(&super::super::threat::HeldLine, f32, Vec3)> = None;
-        for line in &knowledge.threat.held {
+        for line in &knowledge.orders.threat.held {
             if line.kills < 1 || line.battery.is_some() || line.at.distance_xz(me.feet) < 28.0 {
                 continue;
             }
@@ -664,7 +664,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         .into_iter()
         // Where the team knows a stolen battery lies (its HUD or a bot's sight, as Collect's `battery_lying`): a battery the
         // thief drops is on his team's HUD only, so the world's own state is the batteries cheat's.
-        .chain(knowledge.thefts.iter().filter_map(|theft| {
+        .chain(knowledge.stolen.thefts.iter().filter_map(|theft| {
             let at = if tuning.cheats.batteries {
                 match view.batteries.get(theft.battery) {
                     Some(BatteryState::Free(at)) => Some(*at),
