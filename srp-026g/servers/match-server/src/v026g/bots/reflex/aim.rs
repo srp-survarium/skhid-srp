@@ -1,3 +1,20 @@
+//! The reflex's aim: the sights (when they come up, and where first), the look at the target's parts, the aim's error and wander.
+
+use mapdata::Vec3;
+use serde::{Deserialize, Serialize};
+use survarium::v026g::weapons::Optic;
+
+use crate::v026g::drive::key;
+use super::super::aimpoint::PartsLook;
+use super::super::guns::Gun;
+use super::super::kin::{wrap, yaw_of};
+use super::super::know::{LookOutcome, Memory, Miss};
+use super::super::rng::Rng;
+use super::super::tuning::{AimTuning, CombatTuning, SenseTuning};
+use super::super::view::{MatchView, PlaceView};
+use super::Reflex;
+use super::target::nearest_heard_or_told;
+
 /// The factor on the error angles with the sights `optic` at aim progress `progress` (0 not aimed, 1 aimed in): the
 /// camera's zoom `1 + (target - 1) x progress` (every sight's: scopes and iron sights).
 pub fn zoom_error_factor(optic: Optic, progress: f32) -> f32 {
@@ -122,7 +139,7 @@ impl SightsUp {
 }
 
 /// The height the sights-up look is aimed at over the track's place, m (the reflex's look at a heard enemy, as before).
-const SIGHTS_CHEST_M: f32 = 1.3;
+pub(super) const SIGHTS_CHEST_M: f32 = 1.3;
 
 /// [fix-move, owner-16 rows 1-3] Why the sights-up aim yields this tick ([`Reflex::set_sights_yield`], set by the driver from the
 /// route ahead): the view goes along the walk, no aim key, so the body may sprint where its way needs it.
@@ -183,7 +200,7 @@ pub struct FireAim {
 }
 
 /// A target lost to its sight ending (not to his death): in which ping
-/// band of the target ([`super::polls::ping_band`]), and whether a burst
+/// band of the target ([`super::super::polls::ping_band`]), and whether a burst
 /// was cut by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lapse {
@@ -193,7 +210,7 @@ pub struct Lapse {
 
 /// How far the view of `me` is off looking at `point` (plus `error`),
 /// radians.
-fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
+pub(super) fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
     let eye = me.eye();
     let (dx, dz) = (point.x - eye.x, point.z - eye.z);
     let want_yaw = yaw_of([dx, dz]) + error.0;
@@ -209,7 +226,7 @@ fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
 /// `hip_cone_share` of its half within `body_half_m` of him. Moving as the
 /// game reads it, from the keys (forward xor back, left xor right), or
 /// `strafing` (it side-steps to fire).
-fn hip_cone_fits(me: &PlaceView, gun: &Gun, strafing: bool, distance: f32, c: &CombatTuning) -> bool {
+pub(super) fn hip_cone_fits(me: &PlaceView, gun: &Gun, strafing: bool, distance: f32, c: &CombatTuning) -> bool {
     use survarium::v026g::weapons::{Stance, character_dispersion};
     let keys = me.keys;
     let fb = keys & (key::FORWARD | key::BACK);
@@ -233,8 +250,8 @@ fn hip_cone_fits(me: &PlaceView, gun: &Gun, strafing: bool, distance: f32, c: &C
 /// How far `body` goes along its speed from the time the view has it for
 /// ([`PlaceView::known_at`]) to the tick `now`, at most `most_ms` (and back
 /// at most two ticks, for a bot decided past `now`).
-fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
-    let back = (super::encode::LEAD_TICKS * survarium::v026g::match_msgs::TICK_MS) as i64;
+pub(super) fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
+    let back = (super::super::encode::LEAD_TICKS * survarium::v026g::match_msgs::TICK_MS) as i64;
     let ms = (i64::from(now) - i64::from(body.known_at)).clamp(-back, i64::from(most_ms));
     let s = ms as f32 / 1000.0;
     Vec3::new(body.velocity[0] * s, 0.0, body.velocity[1] * s)
@@ -243,7 +260,7 @@ fn lead(body: &PlaceView, now: u32, most_ms: u32) -> Vec3 {
 /// The turn rate, yaw and pitch, radians a second, of the line from
 /// `me`'s eye to `point` as `velocity` (the target's, on the ground) and
 /// `me`'s own move them: what a turn follows to stay on a steady target.
-fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
+pub(super) fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     const DT: f32 = 0.05;
     let to = point - me.eye();
     let rel = [velocity[0] - me.velocity[0], velocity[1] - me.velocity[1]];
@@ -257,6 +274,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     (wrap(yaw1 - yaw0) / DT, (pitch1 - pitch0) / DT)
 }
 
+impl Reflex {
     /// [A302 camper calibration, bench only] The share of targets the stand-in camper aims at the head first
     /// (`SRP_BENCH_CAMPER_HEAD`).
     #[cfg(test)]
@@ -282,7 +300,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     }
 
     /// The aim-in's start for an aim pressed at `since`: not before [`Self::aim_open`].
-    fn aim_from(&self, since: u32, c: &CombatTuning) -> u32 {
+    pub(super) fn aim_from(&self, since: u32, c: &CombatTuning) -> u32 {
         let from = since.max(self.aim_open(c.gate_from_client));
         // [A302 camper calibration, bench only] A held scope's start when earlier (`SRP_BENCH_CAMPER_SCOPED`).
         #[cfg(test)]
@@ -303,7 +321,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     }
 
     /// [A241] What its host says of the client's aim sway, each tick before [`Self::tick`].
-    pub fn set_client_sway(&mut self, sway: super::recoil::ClientSway) {
+    pub fn set_client_sway(&mut self, sway: super::super::recoil::ClientSway) {
         self.aim.client_sway = sway;
     }
 
@@ -331,13 +349,13 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
         sense: &SenseTuning,
         now: u32,
     ) {
-        let off = super::tuning::SmokeTuning::default();
+        let off = super::super::tuning::SmokeTuning::default();
         self.look_through(me, view, world, memory, sense, &off, now);
     }
 
     /// [`Self::look`] through the match's smoke as the team's `smoke` tuning
-    /// reads it ([`super::smoke::Clouds::veil`]): parts behind a cloud do not
-    /// show, and a target just lost in one may be sprayed ([`super::aimpoint::Aim::Spray`],
+    /// reads it ([`super::super::smoke::Clouds::veil`]): parts behind a cloud do not
+    /// show, and a target just lost in one may be sprayed ([`super::super::aimpoint::Aim::Spray`],
     /// continuing fire only).
     #[allow(clippy::too_many_arguments)]
     pub fn look_through(
@@ -347,7 +365,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
         world: &std::sync::Arc<mapdata::World>,
         memory: &mut Memory,
         sense: &SenseTuning,
-        smoke: &super::tuning::SmokeTuning,
+        smoke: &super::super::tuning::SmokeTuning,
         now: u32,
     ) {
         self.new_life(me);
@@ -361,7 +379,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
                 self.smoke.smoke_notes.push(format!("lost player {who} to smoke (the aim's look)"));
             }
             #[cfg(test)]
-            super::smoke::tally::add(me.team, super::smoke::tally::Event::AimLost);
+            super::super::smoke::tally::add(me.team, super::super::smoke::tally::Event::AimLost);
         }
         if looked.is_some_and(|look| look.fresh) {
             self.smoke.smoke_lost = smoked;
@@ -382,7 +400,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
         view: &MatchView,
         memory: &mut Memory,
         sense: &SenseTuning,
-        looked: Option<super::aimpoint::TargetLook>,
+        looked: Option<super::super::aimpoint::TargetLook>,
     ) {
         let Some(target) = self.engage.target else {
             return;
@@ -397,13 +415,13 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
         };
         let outcome = match view.place(target) {
             None => LookOutcome::Failed(Miss::Dead),
-            Some(enemy) => match super::sense::gate(me, enemy, since, sense) {
+            Some(enemy) => match super::super::sense::gate(me, enemy, since, sense) {
                 Err(miss) => LookOutcome::Failed(miss),
                 Ok(()) => match looked {
                     Some(look) if look.fresh => match look.look {
                         PartsLook::Shows => {
                             #[cfg(test)]
-                            super::smoke::tally::record_seen(me, enemy, view.clock);
+                            super::super::smoke::tally::record_seen(me, enemy, view.clock);
                             LookOutcome::Seen
                         }
                         PartsLook::Smoke => LookOutcome::Failed(Miss::Smoke),
@@ -438,7 +456,7 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
     /// `spread_deg` (the skill's `wander_deg`, settled with the time on target
     /// when [`Settle`] says; the pitch's half) and which comes back in about
     /// `wander_s`.
-    fn wander_step(&mut self, aim: &AimTuning, spread_deg: f32, rng: &mut Rng) {
+    pub(super) fn wander_step(&mut self, aim: &AimTuning, spread_deg: f32, rng: &mut Rng) {
         let spread = spread_deg.max(0.0).to_radians();
         let a = (self.moment.tick_ms as f32 / 1000.0 / aim.wander_s.max(0.01)).min(1.0);
         // Uniform shocks (a spread of 1/sqrt(12)) scaled to keep the walk's
@@ -447,3 +465,4 @@ fn bearing_rate(me: &PlaceView, point: Vec3, velocity: [f32; 2]) -> (f32, f32) {
         self.aim.wander.0 += -self.aim.wander.0 * a + shock * (rng.unit() - 0.5);
         self.aim.wander.1 += -self.aim.wander.1 * a + 0.5 * shock * (rng.unit() - 0.5);
     }
+}

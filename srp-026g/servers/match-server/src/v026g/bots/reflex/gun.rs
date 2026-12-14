@@ -1,3 +1,19 @@
+//! The gun ledger: the rounds, the reload and the switch under way, the worlds laid against them, and the mirror of the client's
+//! kick.
+
+use crate::v026g::drive::key;
+use super::super::guns::{
+    Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, LoopEnd, ModCounts, Reload, ReloadClip,
+};
+use super::super::recoil::hold_of;
+use super::super::tuning::CombatTuning;
+use super::super::view::PlaceView;
+use super::Reflex;
+use super::cover::{Cover, ReloadCover};
+use super::gates::gate;
+use super::legs::JUMP_PRESS_MS;
+use super::stats::EmptyReloads;
+
 /// [measure] Why a reload started ([`Reflex::reload_note`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReloadWhy {
@@ -26,6 +42,7 @@ pub struct ReloadNote {
     pub magazine: u32,
 }
 
+impl Reflex {
     /// [Gap 15] The life is in another kit than the one its arms were of (the world's `current_index`): its weapons are
     /// that kit's, with `carried` rounds of its ammo, as at a spawn in it. What the ledger counted of the other kit's
     /// weapon goes (its rounds, a reload or a switch under way, the shots' clocks, the kept ticks); the rest of the life
@@ -217,7 +234,7 @@ pub struct ReloadNote {
     /// also reload by itself at a press on an empty weapon (its reload
     /// predicate 0x2E3EF0 takes the trigger with nothing in it); the count
     /// keeps the bot from needing that.
-    fn reload(&mut self, seen: bool, now: u32, c: &CombatTuning) -> u32 {
+    pub(super) fn reload(&mut self, seen: bool, now: u32, c: &CombatTuning) -> u32 {
         if now < self.gun.busy_until {
             return 0;
         }
@@ -374,7 +391,7 @@ pub struct ReloadNote {
     }
 
     /// [Gap 3] The reload the ledger counts under way at `now`: its key's tick and its end.
-    fn reload_under_way(&self, now: u32) -> Option<KeptReload> {
+    pub(super) fn reload_under_way(&self, now: u32) -> Option<KeptReload> {
         let note = self.gun.reload_note?;
         (self.gating.busy_why == gate::RELOAD && now < self.gun.busy_until && note.at <= now)
             .then_some(KeptReload { at: note.at, until: self.gun.busy_until })
@@ -566,10 +583,10 @@ pub struct ReloadNote {
         self.mirror.recoil.reset();
     }
 
-    /// The rounds the client has put in by `now` ([`super::guns::Load::advance`]), under
+    /// The rounds the client has put in by `now` ([`super::super::guns::Load::advance`]), under
     /// the keys of the last tick. A loop that ended before the magazine was
     /// full frees the weapon at its own time, not the whole load's.
-    fn count_rounds(&mut self, now: u32) {
+    pub(super) fn count_rounds(&mut self, now: u32) {
         let held = self.gun.held_keys;
         let Some(end) = self.hands().held_mut().advance(now, held) else {
             return;
@@ -584,3 +601,4 @@ pub struct ReloadNote {
             }
         }
     }
+}

@@ -1,10 +1,25 @@
+//! Out of his sight (play 7): the hide and the peek from another angle, the reload in cover, the heal's walk to cover.
+
+use mapdata::Vec3;
+
+use super::super::geom::yaw_to;
+use super::super::kin::{forward, wrap};
+use super::super::know::{Memory, Source};
+use super::super::plays::heal::Wish as HealWish;
+use super::super::rng::Rng;
+use super::super::tactics::SpotQuery;
+use super::super::tuning::CombatTuning;
+use super::super::view::{Place, PlaceView, still_eye};
+use super::{CombatTempo, Override, Reflex, Situation};
+use super::stats::hit_marks;
+
 /// Fast cover dwell during a committed push/strike or paired duel on the same target: halves the
 /// passive `(1000, 2000) ms` hide to `(450, 900) ms` while keeping `repeek_min_deg = 15°`.
 const URGENT_HIDE_WAIT_MS: (u32, u32) = (450, 900);
 /// Very short cover dwell when pressing a fair enemy vulnerability cue (`Reload`/`Use`/`PinPull`/`Switch`).
 const VULN_HIDE_WAIT_MS: (u32, u32) = (200, 450);
 
-fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
+pub(super) fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
     if tempo.target_vulnerable {
         (
             c.hide_wait_ms.0.min(VULN_HIDE_WAIT_MS.0),
@@ -22,7 +37,7 @@ fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
 
 /// Deterministic-varied anti-pre-aim crouch-peek duration in `[450, 700]` ms for first contact
 /// against an active `HeldLine` shooter (zero extra RNG draws).
-fn anti_preaim_duration_ms(me: Place, target: Place, now: u32) -> u32 {
+pub(super) fn anti_preaim_duration_ms(me: Place, target: Place, now: u32) -> u32 {
     let hash = (me as u32)
         .wrapping_mul(2_654_435_761)
         ^ (target as u32).wrapping_mul(2_246_822_519)
@@ -32,7 +47,7 @@ fn anti_preaim_duration_ms(me: Place, target: Place, now: u32) -> u32 {
 
 /// What [`Reflex::break_sight`] came to (the heal's cover walk counts the reasons it did not walk).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sought {
+pub(super) enum Sought {
     /// A spot was found and the bot hides there.
     Began,
     /// Already hiding.
@@ -84,7 +99,7 @@ pub struct HealNote {
 /// [reload in cover] A tactical reload due while a known enemy has a line of fire to the bot
 /// ([`CombatTuning::reload_in_cover`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum ReloadCover {
+pub(super) enum ReloadCover {
     /// None is due in a line, or the think has not come to it yet: the reload waits while a known enemy has the line.
     #[default]
     Free,
@@ -98,7 +113,7 @@ enum ReloadCover {
 
 /// Play 7's steps.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Cover {
+pub(super) enum Cover {
     #[default]
     Open,
     Hiding {
@@ -126,11 +141,12 @@ const HEAL_WALK_LATE_MS: u32 = 600;
 
 /// Play 7: whether a peek from `spot` is another angle on `enemy` than the
 /// last one, from `last`.
-fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool {
+pub(super) fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool {
     wrap(yaw_to(enemy, spot) - yaw_to(enemy, last)).abs() >= c.repeek_min_deg.to_radians()
         || spot.distance_xz(last) >= c.repeek_min_m
 }
 
+impl Reflex {
     /// Where play 7 (the hide from an outranging enemy) is: "open", "hiding" (walking to the spot or waiting at it) or
     /// "peeking" (back at another angle). For the bench's tallies.
     pub fn cover_state(&self) -> &'static str {
@@ -167,7 +183,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
     /// angle if `repeek`. Hit from a marker's direction alone: to a spot
     /// with cover that way, and only the wait.
     #[allow(clippy::too_many_arguments)]
-    fn break_sight(
+    pub(super) fn break_sight(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -211,7 +227,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
                     // does not keep the share over the rule's by the time it reaches the eye.
                     match sit.cover {
                         Some(rule) => !tactics.shot_reaches(Some(rule), eye + dir * c.hit_cover_m, eye),
-                        None => super::rays::ray_hits(&tactics.world.sight, eye, dir, c.hit_cover_m),
+                        None => super::super::rays::ray_hits(&tactics.world.sight, eye, dir, c.hit_cover_m),
                     }
                 })
             };
@@ -298,7 +314,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
 
     /// [reload in cover] At a think: the known enemy whose place has a line of fire to the bot, and a tactical reload due in
     /// such a line sent to cover ([`CombatTuning::reload_in_cover`]).
-    fn reload_in_cover(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning, rng: &mut Rng) {
+    pub(super) fn reload_in_cover(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning, rng: &mut Rng) {
         self.cover_reload.known_line = None;
         let Some(tactics) = sit.tactics else {
             return;
@@ -396,7 +412,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
 
     /// [reload in cover] The bot runs for the cover of its reload with the view on its way, sights down: counted and noted
     /// once a hide.
-    fn ran_for_cover(&mut self) {
+    pub(super) fn ran_for_cover(&mut self) {
         if let Cover::Hiding { started, .. } = self.maneuver.cover
             && self.cover_reload.ran_hide != Some(started)
         {
@@ -407,7 +423,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
     }
 
     /// Play 7 on: there, waited, then back at another angle.
-    fn cover_steps(
+    pub(super) fn cover_steps(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -491,7 +507,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
         }
     }
 
-    fn heal_press(&mut self, over: &mut Override, me: &PlaceView, now: u32) {
+    pub(super) fn heal_press(&mut self, over: &mut Override, me: &PlaceView, now: u32) {
         let Some(wish) = self.heal.heal_wish.take() else {
             return;
         };
@@ -515,7 +531,7 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
     /// wish's `enemy_m`, not a carrier, not while it already hides, and
     /// gone if the think came too late to use the delay.
     #[allow(clippy::too_many_arguments)]
-    fn heal_cover(
+    pub(super) fn heal_cover(
         &mut self,
         wish: HealWish,
         pressed_at: u32,
@@ -579,3 +595,4 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
     pub fn heal_note(&self) -> Option<HealNote> {
         self.heal.heal_note
     }
+}

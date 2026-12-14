@@ -1,13 +1,35 @@
+//! The trigger: which shots are wanted and which are held back (a teammate in the line, a wall), the fire through cover and at the
+//! edge an enemy was last seen at.
+
+use mapdata::Vec3;
+
+use crate::v026g::drive::key;
+use super::super::guns::{AutoClass, Gun, Handling, WeaponClass};
+use super::super::kin::yaw_of;
+use super::super::know::SeenTrack;
+use super::super::pitch::Pitch;
+use super::super::rng::Rng;
+use super::super::signals::mix;
+use super::super::tuning::{AimTuning, CombatTuning};
+use super::super::view::{MatchView, Place, PlaceView};
+use super::{Override, Reflex};
+use super::aim::{hip_cone_fits, off_by};
+use super::gates::gate;
+use super::legs::Legs;
+use super::stats::{BurstStats, OpenBurst};
+#[cfg(test)]
+use super::stats::burst_rays;
+
 /// [friends] A shot fired or held near a teammate is traced at most this
 /// often, ms ...
 pub const FRIEND_NOTE_MS: u32 = 100;
 /// ... when the teammate nearest to blocking it was within this of the
-/// margin, metres ([`super::friends::Near::room`]).
+/// margin, metres ([`super::super::friends::Near::room`]).
 pub const FRIEND_NOTE_ROOM_M: f32 = 1.0;
 
 /// Fire at a target this lately is still going, ms: a spray at the smoke he went into may go on
 /// (`SmokeTuning::spray_ms`). GUESS: longer than the pause between two bursts of the best players (`aim.pause_ms`).
-const SPRAY_FIRING_MS: u32 = 400;
+pub(super) const SPRAY_FIRING_MS: u32 = 400;
 
 /// Minimum bullet pierce required to shoot through cover in [`Reflex::fire_through`]
 /// (buckshot pellets at `<= 0.05` cannot penetrate wood/cars).
@@ -47,7 +69,7 @@ fn weapon_pierce_of(weapon: &str) -> Option<f32> {
 /// much nearer (`switch_share` of its distance), or nearer than
 /// `switch_near_m` and `switch_margin_m` nearer. Never one beyond
 /// `shoot_range_m` over a kept one within it.
-fn presses_more(
+pub(super) fn presses_more(
     me: &PlaceView,
     kept: &SeenTrack,
     other: &SeenTrack,
@@ -78,15 +100,15 @@ fn presses_more(
 /// weapon usable, no jump, FIRE, a round; no ray, `docs/notes/weapon_fire.md`): the ray tests are the bot's own. Before a burst
 /// they stand: the first shot waits for its view and its aim to be clear. A burst's trigger already `holding` is held to the
 /// burst's end, as the live humans' bursts are drawn (`burst_human`), while the sight test shows a part of the target
-/// ([`super::aimpoint::Aim::Shows`]): its view's or its aim's ray to the aim point meeting an edge then does not let it go
+/// ([`super::super::aimpoint::Aim::Shows`]): its view's or its aim's ray to the aim point meeting an edge then does not let it go
 /// (it did in 62 % of the cuts, the diagnostic bench's D8, a cut burst firing a median 2 of its 11 planned shots). Nothing of the
-/// target in sight ([`super::aimpoint::Blocked::Hidden`], or a spray's point) still stops it.
-fn ray_stops(
-    blocked: Option<super::aimpoint::Blocked>,
+/// target in sight ([`super::super::aimpoint::Blocked::Hidden`], or a spray's point) still stops it.
+pub(super) fn ray_stops(
+    blocked: Option<super::super::aimpoint::Blocked>,
     holding: bool,
-    aimed: &super::aimpoint::Aim,
-) -> Option<super::aimpoint::Blocked> {
-    use super::aimpoint::Blocked;
+    aimed: &super::super::aimpoint::Aim,
+) -> Option<super::super::aimpoint::Blocked> {
+    use super::super::aimpoint::Blocked;
     match blocked {
         Some(_ray @ (Blocked::View(_) | Blocked::Aim(_))) if holding && aimed.sees_body() => {
             bench!(burst_rays::held(_ray));
@@ -97,22 +119,23 @@ fn ray_stops(
 }
 
 /// [measure] The gate of what kept a shot from going clear.
-fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
+pub(super) fn blocked_gate(blocked: super::super::aimpoint::Blocked) -> u32 {
     match blocked {
-        super::aimpoint::Blocked::Hidden => gate::HIDDEN,
-        super::aimpoint::Blocked::View(_) => gate::VIEW_RAY,
-        super::aimpoint::Blocked::Aim(_) => gate::AIM_RAY,
+        super::super::aimpoint::Blocked::Hidden => gate::HIDDEN,
+        super::super::aimpoint::Blocked::View(_) => gate::VIEW_RAY,
+        super::super::aimpoint::Blocked::Aim(_) => gate::AIM_RAY,
     }
 }
 
+impl Reflex {
     /// [friends] The teammate it held fire for at its last tick, if any.
-    pub fn held_for(&self) -> Option<super::friends::Held> {
+    pub fn held_for(&self) -> Option<super::super::friends::Held> {
         self.shots.held_for
     }
 
     /// [friends] The trace line of the last tick's shot, fired or held,
     /// with the teammate nearest to the line as the bot had him
-    /// ([`super::friends::closest`]), if he was within
+    /// ([`super::super::friends::closest`]), if he was within
     /// [`FRIEND_NOTE_ROOM_M`] of blocking it.
     pub fn take_friend_note(&mut self) -> Option<serde_json::Value> {
         self.notes.friend_note.take()
@@ -130,7 +153,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// still counts): the hit marker of its own bullet. When it did, the time of the shot and the share of a body's
     /// pool the nominal damage of the weapon it fires is ([`Gun::bullet_damage`]).
     pub fn shot_landed(&self, victim: Place, hit_ms: u32, window_ms: u32) -> Option<(u32, f32)> {
-        let lead = (super::encode::LEAD_TICKS + 1) * survarium::v026g::match_msgs::TICK_MS;
+        let lead = (super::super::encode::LEAD_TICKS + 1) * survarium::v026g::match_msgs::TICK_MS;
         self.shots.last_fired
             .filter(|&(who, at)| who == victim && at <= hit_ms.saturating_add(lead) && hit_ms.saturating_sub(at) <= window_ms)
             .map(|(_, at)| (at, self.held_gun().bullet_damage.clamp(0.0, 1.0)))
@@ -150,7 +173,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
 
     /// A test's cover rule, as a think's `Situation::cover` gives it.
     #[cfg(test)]
-    pub fn set_cover_rule(&mut self, rule: Option<super::tuning::CoverRule>) {
+    pub fn set_cover_rule(&mut self, rule: Option<super::super::tuning::CoverRule>) {
         self.through.cover_rule = rule;
     }
 
@@ -161,9 +184,9 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// `press_gap_ms` and the wait its kind takes at `distance`
     /// ([`FireTuning::wait_ms`]: a bolt action's sights brought back on
     /// him, a marksman rifle's slower presses at range), one round a press
-    /// ([`super::guns`] on why).
+    /// ([`super::super::guns`] on why).
     #[allow(clippy::too_many_arguments)]
-    fn trigger(
+    pub(super) fn trigger(
         &mut self,
         wants: bool,
         allowed: bool,
@@ -260,9 +283,9 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// long enough for it. With a target seen or a threat on, the sights go
     /// down on purpose from the middle of the span before the round-end that
     /// is to end the loop ([`CombatTuning::reload_rounds_in_view`],
-    /// [`super::guns::Load::cut_from`]). A magazine's reload takes no key but a weapon
+    /// [`super::super::guns::Load::cut_from`]). A magazine's reload takes no key but a weapon
     /// switch, and is left alone.
-    fn keep_loop_going(&mut self, over: &mut Override, _now: u32, _c: &CombatTuning) {
+    pub(super) fn keep_loop_going(&mut self, over: &mut Override, _now: u32, _c: &CombatTuning) {
         if self.hands().held().loading() {
             over.keys &= !key::AIM;
             self.aim.aim_since = None;
@@ -271,7 +294,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
 
     /// Whether the trigger is to be pressed for a shot that may go: an automatic weapon in bursts (a burst begun is held to its
     /// end; a new one after its pause), any other weapon at every cycle of its own. False: in the pause between two bursts.
-    fn shot_wanted(&mut self, gun: &Gun, now: u32, distance: f32, (aim, skill): (&AimTuning, f32), rng: &mut Rng) -> bool {
+    pub(super) fn shot_wanted(&mut self, gun: &Gun, now: u32, distance: f32, (aim, skill): (&AimTuning, f32), rng: &mut Rng) -> bool {
         let c = &aim.combat;
         match gun.handling {
             Handling::Burst(_) if now < self.bursts.burst_until => true,
@@ -337,7 +360,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// only: the last shot at him is within the same time, and an automatic weapon's burst under way is held to its end, no
     /// new one (it would start a pause that delays the next real shot). Nothing else is read of the hidden enemy: his place is the one
     /// the bot saw, not where he is.
-    fn fire_through(
+    pub(super) fn fire_through(
         &mut self,
         (me, view): (&PlaceView, &MatchView),
         now: u32,
@@ -363,7 +386,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
         let (who, body, _) = self.aim.sight.last_place(now, c.fire_through_ms)?;
         // Low, at his belly standing (a crouched head): the place a body that ducked behind a crate is, which the part he showed
         // last, over the crate, is not.
-        let at = super::aimpoint::Part::Belly.point_at(super::aimpoint::BodyAt { crouched: false, ..body }, me.eye());
+        let at = super::super::aimpoint::Part::Belly.point_at(super::super::aimpoint::BodyAt { crouched: false, ..body }, me.eye());
         if view.smoke.veil(view.clock, &self.smoke.smoke_tuning).hides(me.eye(), at) {
             log::trace!("reflex: fire_through skipped — live smoke veil hides target");
             return None;
@@ -389,7 +412,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
             self.through.through_stats.refused_share += 1;
             return None;
         }
-        let rule = super::tuning::CoverRule {
+        let rule = super::super::tuning::CoverRule {
             pierce: weapon_pierce
                 .and_then(mapdata::Pierce::new)
                 .unwrap_or(rule.pierce),
@@ -403,12 +426,12 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
         }
         let keys = reload | if carry { key::AIM } else { 0 };
         let lines = Self::fire_lines(me, view, (at, (0.0, 0.0), 0.0), now, &aim.friends);
-        let friend = super::friends::blocking_with(
+        let friend = super::super::friends::blocking_with(
             me,
             view,
             &lines.0,
             distance,
-            aim.friends.spread(gun, super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
+            aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
             lines.1,
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
@@ -465,7 +488,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// onto that exact cached peek edge. Guarded by ammo reserve, `Veil::hides` (0 rays), and
     /// `friends::blocking` (0 rays).
     #[allow(clippy::too_many_arguments)]
-    fn suppress_edge(
+    pub(super) fn suppress_edge(
         &mut self,
         (me, view): (&PlaceView, &MatchView),
         now: u32,
@@ -517,12 +540,12 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
         let effective_aim_since = aim_since.unwrap_or(now);
         let aimed_in = now >= self.aim_from(effective_aim_since, c) + gun.aim_ms + c.aim_in_margin_ms;
         let lines = Self::fire_lines(me, view, (edge, (0.0, 0.0), 0.0), now, &aim.friends);
-        if super::friends::blocking(
+        if super::super::friends::blocking(
             me,
             view,
             &lines.0,
             distance,
-            aim.friends.spread(gun, super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
+            aim.friends.spread(gun, super::super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
             lines.1,
             &aim.friends,
         )
@@ -574,16 +597,16 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
         })
     }
 
-    /// [aimpoint] [`super::aimpoint::Sight::blocked`] with the view (and
+    /// [aimpoint] [`super::super::aimpoint::Sight::blocked`] with the view (and
     /// the view it turns to) `lift` higher: what keeps the shot from going
     /// clear, if anything.
-    fn shot_blocked(
+    pub(super) fn shot_blocked(
         &self,
         me: &PlaceView,
-        aimed: &super::aimpoint::Aim,
+        aimed: &super::super::aimpoint::Aim,
         error: (f32, f32),
         lift: f32,
-    ) -> Option<super::aimpoint::Blocked> {
+    ) -> Option<super::super::aimpoint::Blocked> {
         if lift == 0.0 {
             return self.aim.sight.blocked(me, aimed, error);
         }
@@ -600,18 +623,18 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// turns to, `point` with `error`, each `lift` higher as
     /// [`Self::clear_shot`]'s), and how far ahead of the view's clock
     /// teammates are led for the tick decided, `now`, seconds
-    /// ([`super::tuning::FriendlyFireTuning::lead`]). `me` and `point` are
+    /// ([`super::super::tuning::FriendlyFireTuning::lead`]). `me` and `point` are
     /// what the gun is pointed with: the eye led to the tick
     /// (`CombatTuning::lead_own`) and the aim point led along the target
     /// (`lead_target`), not his body.
-    fn fire_lines(
+    pub(super) fn fire_lines(
         me: &PlaceView,
         view: &MatchView,
         (point, error, lift): (Vec3, (f32, f32), f32),
         now: u32,
-        t: &super::tuning::FriendlyFireTuning,
+        t: &super::super::tuning::FriendlyFireTuning,
     ) -> ([Vec3; 2], f32) {
-        use super::geom::view_dir;
+        use super::super::geom::view_dir;
         let to = point - me.eye();
         let (lowest, highest) = Pitch::limits();
         let dirs = [
@@ -622,7 +645,7 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
             ),
         ];
         // At most the encoder's lead past the clock's tick.
-        let most = (super::encode::LEAD_TICKS + 1) * survarium::v026g::match_msgs::TICK_MS;
+        let most = (super::super::encode::LEAD_TICKS + 1) * survarium::v026g::match_msgs::TICK_MS;
         let ahead_s = (now.saturating_sub(view.clock).min(most) + t.lead_extra_ms) as f32 / 1000.0;
         (dirs, ahead_s)
     }
@@ -633,19 +656,19 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
     /// itself and him, how near the line and its margin, how old his
     /// world was.
     #[allow(clippy::too_many_arguments)]
-    fn note_friend(
+    pub(super) fn note_friend(
         &mut self,
         me: &PlaceView,
         view: &MatchView,
         (dirs, ahead_s): &([Vec3; 2], f32),
         (target, distance): (Place, f32),
-        (gun, sights): (&Gun, super::friends::Sights),
+        (gun, sights): (&Gun, super::super::friends::Sights),
         fired: bool,
         now: u32,
-        t: &super::tuning::FriendlyFireTuning,
+        t: &super::super::tuning::FriendlyFireTuning,
     ) {
         let Some(near) =
-            super::friends::closest(me, view, dirs, distance, t.spread(gun, sights), *ahead_s, t)
+            super::super::friends::closest(me, view, dirs, distance, t.spread(gun, sights), *ahead_s, t)
                 .filter(|near| near.room() <= FRIEND_NOTE_ROOM_M)
         else {
             return;
@@ -666,3 +689,4 @@ fn blocked_gate(blocked: super::aimpoint::Blocked) -> u32 {
             "touch": near.touch, "held_for": self.shots.held_for.map(|h| h.who),
         }));
     }
+}

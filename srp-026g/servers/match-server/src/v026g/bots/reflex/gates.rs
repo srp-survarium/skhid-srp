@@ -1,3 +1,11 @@
+//! The fire gates ([`gate`]): why a tick fired no shot, and the two that hold a shot back for an enemy that cannot be hurt and for
+//! broken hands.
+
+use crate::v026g::drive::key;
+use super::super::tuning::AimTuning;
+use super::super::view::{Place, PlaceView};
+use super::{Override, Reflex};
+
 /// [measure] The fire gates: why a tick fired no shot. A tick's
 /// [`Gates::bits`] has a bit for each gate that failed, the outer ones
 /// (the bot's: getting unstuck, the play, a jump held, a use) first, then
@@ -124,6 +132,7 @@ pub const GATE_NOTE_MS: u32 = 1000;
 pub const GATE_NOTE_AFTER_MS: u32 = 300;
 pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
 
+impl Reflex {
     /// [measure] The fire gates of the last tick it ran or was kept from
     /// running ([`gate`]).
     pub fn gates(&self) -> Gates {
@@ -138,7 +147,7 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
 
     /// [measure] The gates of the tick at `now`: those noted already this
     /// tick are kept, an earlier tick's dropped.
-    fn gate_tick(&mut self, now: u32) -> &mut Gates {
+    pub(super) fn gate_tick(&mut self, now: u32) -> &mut Gates {
         if self.gating.gates.at != now {
             self.gating.gates = Gates {
                 at: now,
@@ -208,7 +217,7 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
     }
 
     /// [Gap 8] Whether `who` cannot be hurt at `now`.
-    fn unhurtable(&self, who: Place, now: u32) -> bool {
+    pub(super) fn unhurtable(&self, who: Place, now: u32) -> bool {
         self.protection.protected.iter().any(|&(place, until)| place == who && now < until)
     }
 
@@ -218,18 +227,18 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
     }
 
     /// [Gap 7] Its hands as a trusted world shows them.
-    pub fn set_hands(&mut self, hands: super::hands::Hands) {
+    pub fn set_hands(&mut self, hands: super::super::hands::Hands) {
         self.broken_hands.hands_world = hands;
     }
 
     /// [Gap 7] Both hands broken at `now`: no aim, no grenade.
-    fn hands_broken(&self, now: u32) -> bool {
+    pub(super) fn hands_broken(&self, now: u32) -> bool {
         self.broken_hands.hands_world.broken(now)
     }
 
     /// [Gap 7] Both hands broken at `now` and the weapon in hand two-handed: no fire, no reload.
-    fn weapon_refused(&self, now: u32) -> bool {
-        self.hands_broken(now) && super::hands::double_handed(self.held_gun().item)
+    pub(super) fn weapon_refused(&self, now: u32) -> bool {
+        self.hands_broken(now) && super::super::hands::double_handed(self.held_gun().item)
     }
 
     /// [Gap 7] [measure] Ticks its keys were gated by broken hands.
@@ -238,23 +247,23 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
     }
 
     /// [Gap 8] No shot at a target a hit cannot hurt: the trigger let go (its counted rounds given back).
-    fn protection_gate(&mut self, over: &mut Override, now: u32) {
+    pub(super) fn protection_gate(&mut self, over: &mut Override, now: u32) {
         #[cfg(test)]
         if self.engage.target.is_some_and(|target| self.unhurtable(target, now)) {
-            super::protection::held::targeted();
+            super::super::protection::held::targeted();
         }
         if over.fire && self.engage.target.is_some_and(|target| self.unhurtable(target, now)) {
             over.fire = false;
             self.hold_fire(now);
             self.protection.protected_held += 1;
             #[cfg(test)]
-            super::protection::held::count(self.engage.target.is_some_and(|target| self.protection.shooters.contains(&target)));
+            super::super::protection::held::count(self.engage.target.is_some_and(|target| self.protection.shooters.contains(&target)));
         }
     }
 
     /// [Gap 7] The keys the client refuses with both hands broken taken off: the aim always, the trigger with a two-handed
     /// weapon (its rounds given back to the ledger, [`Self::hold_fire`]).
-    fn hands_gate(&mut self, over: &mut Override, now: u32) {
+    pub(super) fn hands_gate(&mut self, over: &mut Override, now: u32) {
         if !self.hands_broken(now) {
             return;
         }
@@ -278,12 +287,12 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
     /// [`GATE_NOTE_AFTER_MS`] with no shot, or when a gate cut a burst
     /// short. It has every gate's value, not only the first that failed.
     #[allow(clippy::too_many_arguments)]
-    fn note_gates(
+    pub(super) fn note_gates(
         &mut self,
         me: &PlaceView,
         (target, distance, off, within_deg): (Place, f32, f32, f32),
         (aimed_in, hip_fits, running, ads, range_m): (bool, bool, bool, bool, f32),
-        (aimed, error, lift, blocked): (&super::aimpoint::Aim, (f32, f32), f32, Option<super::aimpoint::Blocked>),
+        (aimed, error, lift, blocked): (&super::super::aimpoint::Aim, (f32, f32), f32, Option<super::super::aimpoint::Blocked>),
         fired: bool,
         now: u32,
         aim: &AimTuning,
@@ -311,9 +320,9 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
         let rounds = self.hands().held().rounds;
         let (ray, ray_m) = match blocked {
             None => (None, None),
-            Some(super::aimpoint::Blocked::Hidden) => (Some("hidden"), None),
-            Some(super::aimpoint::Blocked::View(m)) => (Some("view"), Some(round(m))),
-            Some(super::aimpoint::Blocked::Aim(m)) => (Some("aim"), Some(round(m))),
+            Some(super::super::aimpoint::Blocked::Hidden) => (Some("hidden"), None),
+            Some(super::super::aimpoint::Blocked::View(m)) => (Some("view"), Some(round(m))),
+            Some(super::super::aimpoint::Blocked::Aim(m)) => (Some("aim"), Some(round(m))),
         };
         self.gating.gate_note = Some(serde_json::json!({
             "t": now, "bot": me.place, "gates": gate::names(bits),
@@ -332,8 +341,9 @@ pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
             "pause_in": self.bursts.pause_until as i64 - now as i64,
             "burst_in": self.bursts.burst_until as i64 - now as i64,
             "friend": self.shots.held_for.map(|h| h.who),
-            "shows": aimed.may_fire(), "spray": matches!(aimed, super::aimpoint::Aim::Spray(_)), "looked_ms": self.aim.sight.looked_ms(now),
+            "shows": aimed.may_fire(), "spray": matches!(aimed, super::super::aimpoint::Aim::Spray(_)), "looked_ms": self.aim.sight.looked_ms(now),
             "ray": ray, "ray_m": ray_m, "lift": round(lift),
             "error": [round(error.0), round(error.1)],
         }));
     }
+}

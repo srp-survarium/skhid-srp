@@ -1,3 +1,19 @@
+//! Its weapon against the enemy's (play 11): the distance band it wants, the hits it took weighed by his weapon, and who outranges
+//! it ([`OutrangedFact`]).
+
+use mapdata::Vec3;
+
+use super::super::geom::yaw_to;
+use super::super::kin::wrap;
+use super::super::know::{Memory, SeenTrack};
+use super::super::rng::Rng;
+use super::super::tuning::{AimTuning, CombatTuning};
+use super::super::view::{MatchView, Place, PlaceView, SoundKind};
+use super::{Reflex, Situation, WeaponKind};
+use super::cover::{Cover, Sought};
+use super::legs::step_toward;
+use super::stats::OutrangedStats;
+
 /// How recently a bot of the team must have seen a target carrying a battery for play 11 to hold ground, ms.
 pub const BAND_CARRIER_SEEN_MS: u32 = 500;
 
@@ -47,16 +63,16 @@ pub struct OutrangedBy {
 /// [FT1] The shooter sensed at the bot's last hit ([`Reflex::threats`]: the nearest enemy heard firing or seen at it, the
 /// seen target too), and the think of that hit, ms.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct HitBy {
-    who: Place,
-    at: u32,
+pub(super) struct HitBy {
+    pub(super) who: Place,
+    pub(super) at: u32,
     /// Where it sensed him at the hit.
-    from: Vec3,
+    pub(super) from: Vec3,
     /// [FT1] How far that was from the bot at the hit, metres (3D): where the hit came from ([`outranged_fact`]'s reach).
-    at_m: f32,
+    pub(super) at_m: f32,
     /// [FT1] The share of his full shot the hit took ([`EnemyShot::share_of`]): what the bot's pools lost at it over what
     /// his whole shot takes from them at that distance through its armour on the box it met. `None`: his weapon not known.
-    share: Option<f32>,
+    pub(super) share: Option<f32>,
 }
 
 impl HitBy {
@@ -65,7 +81,7 @@ impl HitBy {
     /// over one before that was at least that (a hit that reached), which is kept as it was, its time too. A new hit that
     /// counts takes its place, with its own time. A weapon not known (`share` `None`) counts as a whole shot
     /// ([`outranged_fact`]).
-    fn kept(before: Option<Self>, new: Option<Self>, now: u32, min_share: f32) -> Option<Self> {
+    pub(super) fn kept(before: Option<Self>, new: Option<Self>, now: u32, min_share: f32) -> Option<Self> {
         let counts = |hit: &Self| hit.share.is_none_or(|share| share >= min_share);
         match (before, new) {
             (Some(before), Some(new))
@@ -87,7 +103,7 @@ impl HitBy {
 /// over a nearer enemy; the bot was dead within 6 s after 26 of the 93 whose nearer one had the bot within 45 degrees
 /// of his view (28.0 %), 7 of the 33 others (21.2 %), against 19.2 % for any second a bot fires.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Sights {
+pub(super) enum Sights {
     /// He hit the bot this long ago, ms (within `threat_ms`, the marked shooter's time).
     HitMe { ago_ms: u32 },
     /// The bot lies in his view: his yaw this far off the line from him to the bot, radians.
@@ -108,23 +124,23 @@ impl std::fmt::Display for Sights {
 /// for the outranged rule; whether he has just hit the bot ([`Reflex::in_his_sights`]) goes by this one. (The concede
 /// rule's `Reflex::last_hit` holds where the shooter was, not who he was.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LatestHit {
-    who: Place,
-    at: u32,
+pub(super) struct LatestHit {
+    pub(super) who: Place,
+    pub(super) at: u32,
 }
 
 /// [FT2] A target choice the rule changed ([`Reflex::choose`]): the worth's pick it passed over, the nearer enemy with
 /// the bot in his sights it passed him over for and how, and how the one taken has the bot in his sights (`None`: he
 /// does not; a third enemy nearer than the worth's pick).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct HeldOff {
-    by_worth: Place,
-    nearer: (Place, Sights),
-    taken_sights: Option<Sights>,
+pub(super) struct HeldOff {
+    pub(super) by_worth: Place,
+    pub(super) nearer: (Place, Sights),
+    pub(super) taken_sights: Option<Sights>,
 }
 
 /// [FT2] How far, radians in `[0, π]`, a man at `him` whose view is `yaw` looks off the line from him to `me`.
-fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
+pub(super) fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
     wrap(yaw - yaw_to(him, me)).abs()
 }
 
@@ -146,7 +162,7 @@ pub enum OutrangedFact {
         /// trigger's range where that is longer ([`outranged_fact`]).
         reach_m: f32,
     },
-    /// He stands on a kill spot of his the team holds ([`super::threat::HeldLine`], within [`super::threat::MERGE_M`] of
+    /// He stands on a kill spot of his the team holds ([`super::super::threat::HeldLine`], within [`super::super::threat::MERGE_M`] of
     /// it), whose longest kill was this far, metres.
     KilledFromThere { kill_m: f32 },
 }
@@ -184,8 +200,8 @@ impl std::fmt::Display for OutrangedFact {
 /// 74, the bolt actions 105. The machine guns and the pistols had too few runs for a number: none. The bots' trigger
 /// ranges (`CombatTuning::range_floor_*_m`) were set from the same column; #3180 cut the SMGs' to 40 m for the bots' own
 /// fire, which leaves what players of the class reach as it was.
-pub fn players_hit_reach_m(class: super::guns::WeaponClass) -> Option<f32> {
-    use super::guns::WeaponClass;
+pub fn players_hit_reach_m(class: super::super::guns::WeaponClass) -> Option<f32> {
+    use super::super::guns::WeaponClass;
     match class {
         WeaponClass::Rifle => Some(65.0),
         WeaponClass::Smg => Some(58.0),
@@ -200,19 +216,19 @@ pub fn players_hit_reach_m(class: super::guns::WeaponClass) -> Option<f32> {
 /// (`still_wait_ms`, 4 s), so a bot that waited out of his sight and goes on is not sent back at once.
 const OUTRANGED_AGAIN_MS: u32 = 6_000;
 
-/// [FT1] The longest kill of a held kill spot, metres: its reach is the longest kill plus [`super::threat::REACH_PLUS_M`]
-/// (`ThreatSpots::died`), at least [`super::threat::REACH_FLOOR_M`]; a reach at the floor gives a kill shorter than any
+/// [FT1] The longest kill of a held kill spot, metres: its reach is the longest kill plus [`super::super::threat::REACH_PLUS_M`]
+/// (`ThreatSpots::died`), at least [`super::super::threat::REACH_FLOOR_M`]; a reach at the floor gives a kill shorter than any
 /// weapon's fire range, so it never outranges.
-fn longest_kill_m(line: &super::threat::HeldLine) -> f32 {
-    line.reach_m - super::threat::REACH_PLUS_M
+fn longest_kill_m(line: &super::super::threat::HeldLine) -> f32 {
+    line.reach_m - super::super::threat::REACH_PLUS_M
 }
 
 /// [FT1] A bot's health pools at two thinks, the hit (or hits) between them: what each pool lost, by the body data's names
-/// ([`super::pools::Pools::by_part`]'s indexes into `survarium::v026g::damage::human`'s parts).
+/// ([`super::super::pools::Pools::by_part`]'s indexes into `survarium::v026g::damage::human`'s parts).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PoolsHit {
-    pub before: super::pools::Pools,
-    pub after: super::pools::Pools,
+    pub before: super::super::pools::Pools,
+    pub after: super::super::pools::Pools,
 }
 
 impl PoolsHit {
@@ -220,7 +236,7 @@ impl PoolsHit {
     fn pool(&self, pool: &str) -> Option<(f32, f32)> {
         let parts = &survarium::v026g::damage::human().parts;
         let index = parts.iter().position(|part| part.name == pool)?;
-        let value = |pools: &super::pools::Pools| pools.by_part().iter().find(|(i, _)| *i == index).map(|&(_, v)| v);
+        let value = |pools: &super::super::pools::Pools| pools.by_part().iter().find(|(i, _)| *i == index).map(|&(_, v)| v);
         let (before, after) = (value(&self.before)?, value(&self.after)?);
         Some((before, (before - after).max(0.0)))
     }
@@ -233,15 +249,15 @@ impl PoolsHit {
     /// Whether a hit on a box that feeds `pool` shows there: the pool lost, or it was empty already (a broken limb, which a
     /// hit takes nothing more from).
     fn shows(&self, pool: &str) -> bool {
-        self.pool(pool).is_some_and(|(before, lost)| lost > 0.0 || before <= super::pools::LIMB_BROKEN)
+        self.pool(pool).is_some_and(|(before, lost)| lost > 0.0 || before <= super::super::pools::LIMB_BROKEN)
     }
 }
 
 /// [FT1] An enemy's weapon in hands and the ammunition it fires, from the game data: what his shots carry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EnemyShot {
-    weapon: &'static survarium::v026g::weapons::WeaponParams,
-    ammo: &'static survarium::v026g::damage::AmmoParams,
+    pub(super) weapon: &'static survarium::v026g::weapons::WeaponParams,
+    pub(super) ammo: &'static survarium::v026g::damage::AmmoParams,
 }
 
 impl EnemyShot {
@@ -338,11 +354,11 @@ impl EnemyShot {
 /// it, he is not outranged), or he stands on a kill spot of his the team holds (`held`) whose longest kill was beyond the
 /// trigger's range too. The hit comes first: it is the bot's own sense. A man who is only far is not one: he has shown
 /// nothing; nor is one whose hit from there took a small share of his shot (a pellet or two of a blast).
-fn outranged_fact(
+pub(super) fn outranged_fact(
     (who, him, d): (Place, Vec3, f32),
     (fire_range_m, hit_reach_m): (f32, f32),
     (hit_by, min_share): (Option<HitBy>, f32),
-    held: &[super::threat::HeldLine],
+    held: &[super::super::threat::HeldLine],
     now: u32,
 ) -> Option<OutrangedFact> {
     if d <= fire_range_m {
@@ -357,19 +373,20 @@ fn outranged_fact(
         return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at), share: hit.share, reach_m: hit_reach_m });
     }
     held.iter()
-        .filter(|line| line.shooter == who && line.kills > 0 && line.at.distance_xz(him) <= super::threat::MERGE_M)
+        .filter(|line| line.shooter == who && line.kills > 0 && line.at.distance_xz(him) <= super::super::threat::MERGE_M)
         .map(longest_kill_m)
         .filter(|&kill_m| kill_m > fire_range_m)
         .max_by(f32::total_cmp)
         .map(|kill_m| OutrangedFact::KilledFromThere { kill_m })
 }
 
+impl Reflex {
     /// Nothing to fire: weapon 1 has no round in it nor to load, and no
     /// pistol with one (the kit's ammo lasts the match: dry until a spawn
     /// with another kit).
     /// [threat.concede, item 15] Its last hit from a shooter it sensed: where he was, where it stood, when (none in a new life:
     /// the reflex is new each life).
-    pub fn last_hit(&self) -> Option<super::concede::Hit> {
+    pub fn last_hit(&self) -> Option<super::super::concede::Hit> {
         self.hits.last_hit
     }
 
@@ -381,7 +398,7 @@ fn outranged_fact(
     /// After a hit at `now` ([`Self::threats`] set `hit_by` to its shooter, or left the one before if it sensed
     /// none): [FT2] the shooter sensed at it is the latest hit's ([`LatestHit`]), a graze too; [FT1] the hit the
     /// outranged rule goes by is [`HitBy::kept`] from `before`. Returns the new hit as `threats` made it.
-    fn keep_hit(&mut self, before: Option<HitBy>, now: u32, min_share: f32) -> Option<HitBy> {
+    pub(super) fn keep_hit(&mut self, before: Option<HitBy>, now: u32, min_share: f32) -> Option<HitBy> {
         let new = self.hits.hit_by;
         if let Some(hit) = new.filter(|hit| hit.at == now) {
             self.hits.latest_hit = Some(LatestHit { who: hit.who, at: hit.at });
@@ -394,7 +411,7 @@ fn outranged_fact(
     /// shooter's time; his latest hit, [`Self::latest_hit`], a graze too), or the bot lies in his view: his yaw in the
     /// world (as a player sees which way a man looks) within `threat_off_deg` (half the sense's view) of the line from
     /// him to the bot.
-    fn in_his_sights(
+    pub(super) fn in_his_sights(
         &self,
         me: &PlaceView,
         view: Option<&MatchView>,
@@ -424,7 +441,7 @@ fn outranged_fact(
     /// [FT1, measure] A hit from beyond `range_m` (the trigger's range with the weapon in hand; returned true) is counted by his weapon kind
     /// ([`OutrangedStats::hits`]): weighed, counted (`min_share`), counted by the body pool alone, counted with two or
     /// more of his shots heard since the last think (`since`); and noted with what each pool lost. Nothing decides by them.
-    fn weigh_hit(
+    pub(super) fn weigh_hit(
         &mut self,
         sit: &Situation,
         felt: &PoolsHit,
@@ -445,7 +462,7 @@ fn outranged_fact(
         }
         let who = hit.who;
         let (before, after) = (felt.before, felt.after);
-        let by_body = shot.share_of(d, &PoolsHit { before, after: super::pools::Pools { body: after.body, ..before } }, sit.armour);
+        let by_body = shot.share_of(d, &PoolsHit { before, after: super::super::pools::Pools { body: after.body, ..before } }, sit.armour);
         let shots = sit
             .view
             .sounds
@@ -485,7 +502,7 @@ fn outranged_fact(
     /// Play 11: the band against the target, and a step into it. Outranged (a seen sniper beyond the band, by his kind; or
     /// [FT1] any enemy beyond its fire range who has shown he reaches it from there, [`OutrangedFact`]): no step in at him,
     /// and by the fact out of his sight ([`Self::outranged_cover`]).
-    fn matchup(
+    pub(super) fn matchup(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -509,7 +526,7 @@ fn outranged_fact(
             self.outrange.outranged_by = None;
         } else if let Some(prev) = self.outrange.outranged_by {
             let expired = sit.view.clock.saturating_sub(prev.seen_at) > OUTRANGED_MEMORY_MS;
-            let dead = super::smoke::died_since(
+            let dead = super::super::smoke::died_since(
                 &sit.view.deaths,
                 prev.who,
                 prev.seen_at,
@@ -636,3 +653,4 @@ fn outranged_fact(
             }
         }
     }
+}

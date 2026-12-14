@@ -1,3 +1,11 @@
+//! What the reflex counts of itself for the bench and the traces: bursts, grenades, reloads, the fire through cover, the hits. Nothing
+//! decides by them.
+
+use super::super::guns::WeaponClass;
+use super::super::view::Place;
+use super::{Reflex, WeaponKind};
+use super::grenade::PlaceSource;
+
 /// [range-fire] The bursts begun by bots, as the match-end line (`the bots' bursts: ...`): by class (SMG, rifle) and routes'
 /// band (0-10, 10-20, 20-40, 40+ m, a tally's bins only): bursts drawn from the humans' deciles, of them taps, their planned
 /// ms summed; bursts drawn from the best players' rows (the switch off); and the pull against the kick in effect, summed in
@@ -31,7 +39,7 @@ pub struct OpenBurst {
 /// ([`Reflex::take_fired_notes`]). It ends at the first decided tick with the trigger up more than a tick after its last
 /// press, at a press at another target or by another path, or after a gap of more than [`FIRED_GAP_MS`] between presses.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct FiredBurst {
+pub(super) struct FiredBurst {
     place: Place,
     target: Place,
     distance: f32,
@@ -41,9 +49,9 @@ struct FiredBurst {
     /// `seen` only: the aim sprayed at his last seen point, the server's clouds hiding him.
     smoke: bool,
     first: u32,
-    last: u32,
+    pub(super) last: u32,
     presses: u32,
-    rounds: u32,
+    pub(super) rounds: u32,
 }
 
 /// [TR2] Presses further apart than this, ms, are two bursts (one decided tick missed is the same burst).
@@ -566,7 +574,7 @@ impl OutrangedStats {
     pub const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
 
     /// The slot of [`Self::by_kind`] for `kind`.
-    const fn kind_index(kind: Option<WeaponKind>) -> usize {
+    pub(super) const fn kind_index(kind: Option<WeaponKind>) -> usize {
         match kind {
             Some(WeaponKind::Pistol) => 0,
             Some(WeaponKind::Smg) => 1,
@@ -621,8 +629,8 @@ pub mod burst_rays {
 
     static HELD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn held(ray: super::super::aimpoint::Blocked) {
-        let i = usize::from(matches!(ray, super::super::aimpoint::Blocked::Aim(_)));
+    pub fn held(ray: super::super::super::aimpoint::Blocked) {
+        let i = usize::from(matches!(ray, super::super::super::aimpoint::Blocked::Aim(_)));
         HELD[i].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -632,6 +640,7 @@ pub mod burst_rays {
     }
 }
 
+impl Reflex {
     /// [measure] [range-fire] Its bursts begun this life.
     pub fn burst_stats(&self) -> BurstStats {
         let mut stats = self.bursts.burst_stats;
@@ -644,7 +653,7 @@ pub mod burst_rays {
     /// [measure] [range-fire] The trigger was pressed at `now`: the open burst's last fire tick; [TR2] with `tracing`, the
     /// fired burst of `place` at `target` (`distance` m) by the path `how` (`smoke`: sprayed into his cloud) goes on, or a
     /// new one begins.
-    fn burst_fired(
+    pub(super) fn burst_fired(
         &mut self,
         now: u32,
         place: Place,
@@ -674,7 +683,7 @@ pub mod burst_rays {
     }
 
     /// [TR2] The fired burst ends: its record for the trace.
-    fn close_fired(&mut self) {
+    pub(super) fn close_fired(&mut self) {
         if let Some(f) = self.bursts.fired_burst.take() {
             self.bursts.fired_notes.push(f.json());
         }
@@ -691,7 +700,7 @@ pub mod burst_rays {
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
-    fn close_burst(&mut self) {
+    pub(super) fn close_burst(&mut self) {
         if let Some(open) = self.bursts.burst_open.take() {
             self.bursts.burst_stats.realise(open);
         }
@@ -727,3 +736,4 @@ pub mod burst_rays {
     pub fn strafe_stats(&self) -> StrafeStats {
         self.footwork.strafe_stats
     }
+}
