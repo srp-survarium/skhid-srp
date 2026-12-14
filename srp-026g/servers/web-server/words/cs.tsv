@@ -1219,10 +1219,7 @@ No slow	Bez zpomalení
 Slow, %	Zpomalení, %
 Forward, cm	Vpřed, cm
 Strafe, cm	Stranou, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez bonusu → {roll}; cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Jeden zásah dosáhne maxima: bonus této zbrani nic nepřidá
 Never at the cap at its rate of fire	Při její kadenci nikdy na maximu
-Hits to the cap: {without}, with {roll}: {with}	Zásahů do maxima: {without}, s {roll}: {with}
 One hit reaches the cap	Jeden zásah dosáhne maxima
 Hits to the cap: {n}	Zásahů do maxima: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})

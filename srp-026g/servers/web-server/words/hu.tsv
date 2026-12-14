@@ -1219,10 +1219,7 @@ No slow	Nincs lassulás
 Slow, %	Lassulás, %
 Forward, cm	Előre, cm
 Strafe, cm	Oldalt, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bónusz nélkül → {roll}; a célpont {run} előre, {strafe} oldalt fut; lövedék {gap}-onként ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Egy találat eléri a felső határt: a bónusz ennél a fegyvernél semmit sem ad
 Never at the cap at its rate of fire	A tűzgyorsaságával sosem éri el a felső határt
-Hits to the cap: {without}, with {roll}: {with}	Találatok a felső határig: {without}, {roll} bónusszal: {with}
 One hit reaches the cap	Egy találat eléri a felső határt
 Hits to the cap: {n}	Találatok a felső határig: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	A célpont {run} előre, {strafe} oldalt fut; lövedék {gap}-onként ({rpm})

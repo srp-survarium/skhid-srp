@@ -1219,10 +1219,7 @@ No slow	Sem lentidão
 Slow, %	Lentidão, %
 Forward, cm	Para frente, cm
 Strafe, cm	De lado, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Sem modificação → {roll}; o alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Um acerto já chega ao máximo: a modificação não muda nada nesta arma
 Never at the cap at its rate of fire	Nunca chega ao máximo com a cadência dela
-Hits to the cap: {without}, with {roll}: {with}	Acertos até o máximo: {without}, com {roll}: {with}
 One hit reaches the cap	Um acerto já chega ao máximo
 Hits to the cap: {n}	Acertos até o máximo: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	O alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
