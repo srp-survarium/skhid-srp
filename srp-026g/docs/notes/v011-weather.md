@@ -869,7 +869,7 @@ animations for smooth and rough surfaces), no rain_offset, faded to nothing at 4
 the perturbation 0.1 + 0.9 smoothstep, the roughness 9 wetness + 1; and the converted rain projects carried
 0.26g's `rain_surface_intensity` 0.39 where 0.11e's is 2 (the same field: 0.10b's and 0.26g's pre-rain send
 it as rain_density, their g-stage as the smoothness multiplier at shading quality 0). With wetness at most
-0.39 the rings were about a thirtieth of 0.11e's.
+0.39 its perturbation was a few per cent of 0.11e's.
 
 **The port**: exe patch 130 compiles a second twin round of effect_wet_surface (technique 6:
 `wet_sufrace_normal_modify_v011w`, 0.11e's program built for 0.26g's targets, `TARGET_026G`: the roughness
@@ -878,6 +878,15 @@ streams and flowing normals, `textures/ported/v011w/engine/`, pack `v011e-radar-
 applies it on a 0.11 weather's scene (patch 350's map). The day and evening say `use_rain` false, so their
 pre-rain draws nothing, as 0.11e's; v0.11-skhid is no 0.11 weather. `v011w-renderer-1.json` gives the rain's
 projects 0.11e's wet intensity 2. The shading-quality gate stays (0.11e has it).
+
+**Measured** (headless, map 517, 1280x720, the "Fixed cameras" settings with ambient occlusion 3; 0.11e's
+rig with its ambient occlusion stage on; `private/renders/v011-rain-rings/`, sheets and numbers in
+`sheets/`): the puddles now carry 0.11e's ring speckle, the same shapes and scale, and it animates (the
+temporal deviation of the luma over eight frames on the puddle under the grass, 0.11e 6.0, before 3.1,
+after 4.3; at the owner's settings, lighting 2 and post-process 3, 4.4). 0.11e's rings are still darker and
+denser on its smoother, brighter puddle (its mean luma there 80, the port's 73): that is the puddle's own
+lighting (the probes' reflection on the decal), not the wet pass, which is 0.11e's program. Whole frames
+move by under 0.2 of 255 against 0.11e (the rings are random in phase); the views under a roof do not change.
 
 ## Rain stage boundary
 
