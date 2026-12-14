@@ -2568,14 +2568,22 @@ mod tests {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
             }
             assert!(page.contains("class=formula-trio"));
+            // A key left in the page is one of srp's own texts (`client-patches/localization`,
+            // the players' dictionaries), which the test data's stock localizations lack.
+            const DICTIONARY: &str =
+                include_str!("../../../client-patches/localization/english.tsv");
             let shown = page.split("<script").next().unwrap();
-            let key = shown
-                .find("st_")
-                .map(|at| &shown[at..(at + 60).min(shown.len())]);
-            assert!(
-                key.is_none(),
-                "{lang:?}: a game text left as its key: {key:?}"
-            );
+            for (at, _) in shown.match_indices("st_") {
+                let key: String = shown[at..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                assert!(
+                    DICTIONARY.lines().any(|line| line.split('\t').next() == Some(&key)),
+                    "{lang:?}: a game text left as its key: {}",
+                    &shown[at..(at + 60).min(shown.len())]
+                );
+            }
         }
     }
 

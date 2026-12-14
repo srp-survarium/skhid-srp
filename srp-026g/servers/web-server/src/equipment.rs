@@ -756,8 +756,9 @@ mod tests {
         let table = &page[page.find("<section id=armour-sets>").unwrap()..];
         let table = &table[..table.find("</section>").unwrap()];
         let set = &ArmourSets::shared().sets()[0];
-        let row = &table[table.find("<tbody>").unwrap()..];
-        assert_eq!(row.matches("<tr>").count(), ArmourSets::shared().sets().len());
+        let rows = &table[table.find("<tbody>").unwrap()..];
+        assert_eq!(rows.matches("<tr>").count(), ArmourSets::shared().sets().len());
+        let row = &rows[..rows.find("</tr>").unwrap()];
         assert!(row.starts_with(&format!("<tbody><tr><th>{}</th>", escape(&modifiers::text(Lang::En, set.name_key())))));
         assert_eq!(set.pieces().len(), 5);
         for piece in set.pieces() {
