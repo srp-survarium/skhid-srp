@@ -9,7 +9,7 @@
 //! count of UTF-16 units and the units.
 
 use alloc::vec::Vec;
-use core::num::NonZeroU16;
+use core::num::{NonZeroU16, NonZeroU64};
 
 /// The updater's states the launcher knows (`02 <state>`). Only the ones
 /// this updater reports are named.
@@ -77,12 +77,13 @@ impl FileOf {
 /// A message of the updater.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToLauncher<'a> {
-    /// `01`: bytes done and in all, bytes a second, seconds left
-    /// (`u64::MAX` for unknown).
+    /// `01`: bytes done and in all; bytes a second while a download's bytes
+    /// come (`None`, 0 on the wire: the launcher shows no speed, launcher
+    /// patch 22); seconds left (`u64::MAX` for unknown).
     Progress {
         done: u64,
         total: u64,
-        speed: u64,
+        speed: Option<NonZeroU64>,
         eta: u64,
     },
     /// `02`.
@@ -163,7 +164,7 @@ pub fn frame(message: ToLauncher) -> Vec<u8> {
             eta,
         } => {
             out.push(0x01);
-            for value in [done, total, speed, eta] {
+            for value in [done, total, speed.map_or(0, NonZeroU64::get), eta] {
                 out.extend_from_slice(&value.to_le_bytes());
             }
         }
@@ -324,14 +325,22 @@ mod tests {
         let progress = frame(ToLauncher::Progress {
             done: 1,
             total: 0x0102_0304,
-            speed: 3,
+            speed: NonZeroU64::new(3),
             eta: u64::MAX,
         });
         assert_eq!(progress.len(), 2 + 1 + 32);
         assert_eq!(&progress[..3], [33, 0, 0x01]);
         assert_eq!(&progress[3..11], [1, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(&progress[11..19], [4, 3, 2, 1, 0, 0, 0, 0]);
+        assert_eq!(&progress[19..27], [3, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(&progress[27..], [0xFF; 8]);
+        let finished = frame(ToLauncher::Progress {
+            done: 9,
+            total: 9,
+            speed: None,
+            eta: 0,
+        });
+        assert_eq!(&finished[19..27], [0; 8]);
         assert_eq!(
             frame(ToLauncher::ErrorText("No.")),
             [5, 0, 0x05, 3, b'N', b'o', b'.']
