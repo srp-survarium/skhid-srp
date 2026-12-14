@@ -5,7 +5,18 @@ use std::sync::Arc;
 
 use mapdata::Vec3;
 
-use super::*;
+#[cfg(test)]
+use super::life_start;
+#[cfg(any(test, feature = "jump-test"))]
+use super::RouteEnd;
+#[cfg(test)]
+use super::search;
+use super::{
+    apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
+    nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, smoke, stamina, stuck,
+    threat, unreachable, view_schedule, Assignment, FallSave, Hurt, Intent, JumpWatch, Place, PlayKind, Route,
+    Running, Unstick, ZoneWalk,
+};
 
 /// The smoke clouds it knows of, and the plans it refused.
 pub(crate) struct BotSmokes {
