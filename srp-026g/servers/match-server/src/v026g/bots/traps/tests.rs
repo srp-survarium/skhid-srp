@@ -220,6 +220,7 @@ fn search<'a>(
         mates: &[],
         lanes,
         own: &[],
+        promised: &[],
         containers: &[],
         spawners: &[],
         carrier_ways: None,
@@ -1860,14 +1861,73 @@ fn a_trap_between_its_placer_and_the_only_way_out_shuts_it_in() {
     let hard_m = OWN_TRAP_CLEAR_M;
     let corridor = WalkGrid::build(&floor(0.0, 0.0, 12.0, 1.5, 0.0), [-1.0, -1.0, 13.0, 2.5], 0.25, mapdata::Body::default());
     let feet = Vec3::new(0.6, 0.0, 0.75);
-    assert!(shuts_placer_in(&corridor, feet, Vec3::new(1.9, 0.0, 0.75), hard_m), "the dead end");
+    assert!(shuts_placer_in(&corridor, feet, Vec3::new(1.9, 0.0, 0.75), hard_m, &[], &[]), "the dead end");
     // Behind it the corridor goes on: it walks away from the trap.
     let feet = Vec3::new(6.0, 0.0, 0.75);
-    assert!(!shuts_placer_in(&corridor, feet, Vec3::new(7.3, 0.0, 0.75), hard_m), "a corridor open both ways");
+    assert!(!shuts_placer_in(&corridor, feet, Vec3::new(7.3, 0.0, 0.75), hard_m, &[], &[]), "a corridor open both ways");
     // An open room: round the trap, or away from it.
     let room = WalkGrid::build(&floor(0.0, 0.0, 10.0, 10.0, 0.0), [-1.0, -1.0, 11.0, 11.0], 0.25, mapdata::Body::default());
     let feet = Vec3::new(0.6, 0.0, 5.0);
-    assert!(!shuts_placer_in(&room, feet, Vec3::new(1.9, 0.0, 5.0), hard_m), "a room");
+    assert!(!shuts_placer_in(&room, feet, Vec3::new(1.9, 0.0, 5.0), hard_m, &[], &[]), "a room");
     // Feet on no floor: not judged.
-    assert!(!shuts_placer_in(&corridor, Vec3::new(5.0, 0.0, 8.0), Vec3::new(6.0, 0.0, 8.0), hard_m));
+    assert!(!shuts_placer_in(&corridor, Vec3::new(5.0, 0.0, 8.0), Vec3::new(6.0, 0.0, 8.0), hard_m, &[], &[]));
+}
+
+/// [own way out] The team's other traps shut the way out too: in a corridor open both ways, a placer between an own trap
+/// 2.7 m behind it and the new spot 1.3 m ahead is boxed in, the old trap promised (its floors shut to `hard_m` + the promise's
+/// margin) or armed (shut to `hard_m`, and its floors out to the margin are no way out); with no other trap it walks back.
+#[test]
+fn a_trap_that_boxes_its_placer_in_with_another_own_trap_shuts_it_in() {
+    use crate::v026g::bots::body::tests::floor;
+    let hard_m = OWN_TRAP_CLEAR_M;
+    let corridor = WalkGrid::build(&floor(-8.0, 0.0, 12.0, 1.5, 0.0), [-9.0, -1.0, 13.0, 2.5], 0.25, mapdata::Body::default());
+    let (feet, spot, old) = (Vec3::new(2.7, 0.0, 0.75), Vec3::new(4.0, 0.0, 0.75), Vec3::new(0.0, 0.0, 0.75));
+    assert!(!shuts_placer_in(&corridor, feet, spot, hard_m, &[], &[]), "no other trap");
+    assert!(shuts_placer_in(&corridor, feet, spot, hard_m, &[old], &[old]), "the old trap promised");
+    assert!(shuts_placer_in(&corridor, feet, spot, hard_m, &[old], &[]), "the old trap armed");
+    // The old trap on another floor (3 m over): no box.
+    let over = old + Vec3::new(0.0, 3.0, 0.0);
+    assert!(!shuts_placer_in(&corridor, feet, spot, hard_m, &[over], &[over]), "another floor");
+}
+
+/// [own way out] In `choose`: at the dead end of a corridor walled 3 m high, the spot toward the way out is refused as shutting its
+/// placer in; in a corridor open both ways none is, until an own trap promised behind the placer boxes it in.
+#[test]
+fn the_spot_that_shuts_its_placer_in_is_refused() {
+    use crate::v026g::bots::body::tests::{floor, wall_x};
+    use mapdata::{Triangle, WalkerBehaviour};
+    let wall_z = |z: f32, x0: f32, x1: f32| {
+        let walker = WalkerBehaviour::BySlope;
+        let (a, b, c, d) = (Vec3::new(x0, 0.0, z), Vec3::new(x1, 0.0, z), Vec3::new(x1, 3.0, z), Vec3::new(x0, 3.0, z));
+        [Triangle { v: [a, b, c], walker }, Triangle { v: [a, c, d], walker }]
+    };
+    let s = Scenario::field(Mode::TeamDeathmatch);
+    let tuning = t();
+    let not_spawn = |_: Vec3| false;
+    // A corridor 1.5 m wide from x = 0 (its dead end) to x = 12, walls along both sides, in a wider floor.
+    let mut tris = floor(-2.0, -2.0, 14.0, 3.5, 0.0).to_vec();
+    tris.extend(wall_z(0.0, 0.0, 12.0));
+    tris.extend(wall_z(1.5, 0.0, 12.0));
+    tris.extend(wall_x(0.0, 0.0, 1.5));
+    let dead_end = WalkGrid::build(&tris, [-3.0, -3.0, 15.0, 4.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 0.75);
+    let lanes = lanes_at(Vec3::new(3.0, 0.0, 0.75), 6, 100_000);
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &dead_end, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert!(refused[tally::Candidate::ShutsIn.index()] > 0, "the dead end: {refused:?}");
+    // The same corridor open both ways (x = -8 to 12).
+    let mut tris = floor(-10.0, -2.0, 14.0, 3.5, 0.0).to_vec();
+    tris.extend(wall_z(0.0, -8.0, 12.0));
+    tris.extend(wall_z(1.5, -8.0, 12.0));
+    let open = WalkGrid::build(&tris, [-11.0, -3.0, 15.0, 4.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(-1.3, 0.0, 0.75);
+    let lanes = lanes_at(Vec3::new(1.0, 0.0, 0.75), 6, 100_000);
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &open, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert_eq!(refused[tally::Candidate::ShutsIn.index()], 0, "open both ways: {refused:?}");
+    // An own trap promised 3.1 m behind it, 4.1 m from the spot ahead (past `near_own_m`): boxed in.
+    let old = [Vec3::new(-4.4, 0.0, 0.75)];
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { grid: &open, own: &old, promised: &old, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert!(refused[tally::Candidate::ShutsIn.index()] > 0, "boxed in by the promised trap behind: {refused:?}");
 }
