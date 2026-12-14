@@ -5,11 +5,28 @@ The Keeper draw is the only source of Sponge (item 758, type 12). The map has
 See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
 once-per-place rule and late joins.
 
+## The passive
+
+While the Sponge is in the inventory (held or armed), the carrier's toxin
+pool (`infection`) heals 1/60 of itself a second: the whole pool in 60 s,
+half the antitoxin's rate (0.5 over its 15 s, 1/30 a second; the owner,
+2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it
+should be twice slower as antitoxin"). It heals from the hit on, with no
+delay, up to full, and stops when the carrier dies or the Sponge leaves the
+inventory. It is a regeneration modifier of the pool, linked as a Lifebone's
+(callback 0x312590): `data/passive` regen_add 1/60 (a second), timeout_mul 0,
+threshold_add 1.5; the pool's own rate, delay and limit are 0. Each carried
+Sponge adds its own. Until sponge@9 regen_add was 1000, which refilled the
+pool at the next tick.
+
+0.28d0 and retail (0.69d0) heal nothing there (regen_add 0). Retail's passive
+takes 20 % off radiation and explosive damage instead (`damage_mod` -0.2,
+`protecting_from_hit_types`), which 0.26g's Sponge does not read.
+
 ## Contact and the cloud
 
-The passive keeps the carrier's toxin level full. The item key uses the
-existing throw animation. The pull selects the thrower. Holding the item has
-no time limit. If the animation is interrupted before launch, the item returns
+The item key uses the existing throw animation. The pull selects the
+thrower. Holding the item has no time limit. If the animation is interrupted before launch, the item returns
 to its passive state. Removing it from the inventory during that animation
 lets it fall from the hand.
 
@@ -81,7 +98,8 @@ gets no credit. The HUD uses combat log icon 17.
 Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
 stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
-Only version 7 is in the manifest.
+`scripts/sponge/passive.py` makes sponge@9 from sponge@7 (the passive's
+rate). Only version 9 is in the manifest.
 
 The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
 mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly

@@ -293,7 +293,7 @@ st_artefact_rattle_description	Verringert die Lautstärke der Schritte um 50 %. 
 st_artefact_rattle_name	Klapper
 st_artefact_search_failed	Artefakt ist nicht gefunden
 st_artefact_search_success	Sie haben das Artefakt erreicht!
-st_artefact_sponge_description	Hält den Toxinspiegel beim Tragen auf dem Höchstwert. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_artefact_sponge_description	Stellt beim Tragen langsam den Toxinspiegel wieder her. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
 st_artefact_sponge_name	Schwamm
 st_artefact_take_teammate	Artefakt nehmen ({USE})
 st_ash12_description	Description is not ready!!!
@@ -3880,7 +3880,7 @@ st_special_offer	Sonderangebot
 st_speed_booster_description	Energie Getränke mit höche Koffein -  und Taurinhaltiges Getränk.  Erfrischt!
 st_speed_booster_name	Tornado
 st_sponge_activation_hint	Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
-st_sponge_pickup_hint	Hält den Toxinspiegel beim Tragen auf dem Höchstwert.
+st_sponge_pickup_hint	Stellt beim Tragen langsam den Toxinspiegel wieder her.
 st_spot_action	Feind markieren
 st_spring_activation_hint	Feder aktiviert! Bewegung, Zielen und Ausdauerregeneration sind schneller. Kugeltreffer bremsen dich weniger.
 st_spring_pickup_hint	Artefakt Feder. Erhöht die Geschwindigkeit der Fortbewegung und des Zielens um {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

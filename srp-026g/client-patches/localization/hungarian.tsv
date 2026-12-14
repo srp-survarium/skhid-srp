@@ -293,7 +293,7 @@ st_artefact_rattle_description	50%-kal halkabbá teszi a lépteket. 10 másodper
 st_artefact_rattle_name	Csörgő
 st_artefact_search_failed	Nem találtál artefaktumot
 st_artefact_search_success	Szereztél egy artefaktumot! 
-st_artefact_sponge_description	A méreganyagszintet a maximumon tartja. Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
+st_artefact_sponge_description	Lassan helyreállítja a méreganyagszintet. Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
 st_artefact_sponge_name	Szivacs
 st_artefact_take_teammate	Artefaktum felvétele ({USE})
 st_ash12_description	A leírás még nem érhető el.
@@ -3880,7 +3880,7 @@ st_special_offer	Különleges ajánlat
 st_speed_booster_description	Koffeines, taurinos energiaital. Élénkít és serkenti a központi idegrendszert.
 st_speed_booster_name	Tornado energiaital
 st_sponge_activation_hint	Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
-st_sponge_pickup_hint	A méreganyagszintet a maximumon tartja.
+st_sponge_pickup_hint	Lassan helyreállítja a méreganyagszintet.
 st_spot_action	Ellenség megjelölése
 st_spring_activation_hint	Rugó aktiválva! Gyorsabban mozogsz, célzol és nyered vissza az energiádat. A találatok kevésbé lassítanak.
 st_spring_pickup_hint	Rugó artefaktum. {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%-kal növeli a mozgási és célzási sebességet.

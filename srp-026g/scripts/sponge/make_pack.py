@@ -65,7 +65,7 @@ CONFIG = impact.CONFIG
 # 0x312590): speed (s + regen_add) x regen_mul, timeout (t + timeout_add s) x timeout_mul,
 # threshold (th + threshold_add) x threshold_mul. 0.28d0 has {0, 1, 0, 1, 1.5, 1}: regen_add
 # 1000 refills the pool at the next regeneration tick, timeout_mul 0 takes the delay after a hit
-# away; the threshold stays 0.28d0's (+1.5: past full).
+# away; the threshold stays 0.28d0's (+1.5: past full). sponge@9 heals 1/60 a second (passive.py).
 PASSIVE = {'regen_add': (0, 1000), 'timeout_mul': (1, 0)}
 # Retail's Sponge (0.69d0's game.options, ammo_grenades_etc/artefact_sponge; the owner chose its
 # numbers, 2026-10-24) over 0.28d0's file: {path: (0.28d0's value, ours)}, None for a key one of

@@ -94,6 +94,9 @@ TYPE_CHANGES = {
        "head-pain-1's 1.5: the boxes' coefficients are read as a float or an int alike (the hips' and feet's "
        "0.9 / 0.8 are floats where the other boxes hold a whole 1; srp's damage.rs as_f32)"
        for part in ('brain', 'face') for kind in ('slash', 'shock', 'fire', 'explosive', 'ranged', 'blunt')},
+    ('gameplay/items/artefacts/artefact_sponge.options', '/data/passive/regen_add'):
+        "sponge@9's 1/60 (scripts/sponge/passive.py): exe patch 59 reads the Sponge's passive as a float or an "
+        "int alike (vostok::sponge::number)",
 }
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Sponge from its cook to a contact burst, cloud and world reload in Unicorn.
 
-Pass the stock executable and --pack <sponge-7>. The linked client runs against
+Pass the stock executable and --pack <sponge-9>. The linked client runs against
 fixture inventories, players, physics callbacks and damage zones.
 """
 import argparse
@@ -62,8 +62,8 @@ def pull_pin(r, sponge, time):
     r.emu.mem_write(state + 0x180, b"\xFF")
     r.word(sub + 0x138, state)
     return r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: sub, UC_X86_REG_EAX: time, UC_X86_REG_EDI: 0})
-# the content pack (release/content.tsv sponge@7), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-7")
+# the content pack (release/content.tsv sponge@9), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-9")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
@@ -131,7 +131,7 @@ FIRE = 6                                               # retail's "fire" (0x9257
 
 
 def sponge_options():
-    """The Sponge's artefact_sponge.options as the pack (sponge@7) makes it,
+    """The Sponge's artefact_sponge.options as the pack (sponge@9) makes it,
     but the pack's passive and description (0.28d0's here): 0.28d0's file
     with contact-only behavior and retail damage in 0.26g's keys
     (bcw: tuples are float vectors); --options compares it with the pack's."""
@@ -571,7 +571,7 @@ def main():
     parser.add_argument("original")
     parser.add_argument("--options", help="the pack's gameplay/items/artefacts/artefact_sponge.options")
     parser.add_argument("--pack", default=os.environ.get("SRP_SPONGE_PACK", PACK),
-                        help="the content pack's folder (sponge@7: private/content-packs/sponge-7)")
+                        help="the content pack's folder (sponge@9: private/content-packs/sponge-9)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -586,11 +586,11 @@ def main():
     if args.options:
         shipped = bcw.load(args.options)
         mine = sponge_options()
-        mine["data"]["passive"] = dict(mine["data"]["passive"], regen_add=1000, timeout_mul=0)
+        mine["data"]["passive"] = dict(mine["data"]["passive"], regen_add=f32(1 / 60), timeout_mul=0)
         mine["ui_desc"]["text_descriptions"] = dict(mine["ui_desc"]["text_descriptions"],
                                                     description="st_artefact_sponge_description")
         check("the config written here is the pack's artefact_sponge.options, value for value, but the pack's "
-              "passive (regen_add 1000, timeout_mul 0) and description", shipped == mine)
+              "passive (regen_add 1/60, timeout_mul 0) and description", shipped == mine)
 
     run = Run(pe_sections(built))
     stock = Run(pe_sections(original))
@@ -2090,8 +2090,8 @@ def main():
           "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
           and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
-    # 15. The content pack's own config (release/content.tsv sponge@7, SRP_SPONGE_PACK or --pack: its
-    #     folder), loaded as the game loads it: the cook reads it, and its passive keeps infection full.
+    # 15. The content pack's own config (release/content.tsv sponge@9, SRP_SPONGE_PACK or --pack: its
+    #     folder), loaded as the game loads it: the cook reads it, and its passive heals infection 1/60 a second.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_sponge.options")
     if os.path.exists(pack_config):
         prun = Run(pe_sections(built))
@@ -2115,7 +2115,7 @@ def main():
         check("the pack's cloud duration, throw power, passive and splash",
               made == psponge and size == S_SIZE and p.read(psponge + S_DURATION) == 15000
               and p.readf(psponge + S_POWER) == 15.0
-              and p.readf(psponge + S_PASSIVE + 0x1C, 6) == [1000.0, 1.0, 0.0, 0.0, 1.5, 1.0]
+              and p.readf(psponge + S_PASSIVE + 0x1C, 6) == [f32(1 / 60), 1.0, 0.0, 0.0, 1.5, 1.0]
               and phit["radius"] == 10.0 and phit["min"] == f32(0.3) and phit["max"] == f32(0.3)
               and phit["pierce"] == f32(0.1) and phit["type"] == FIRE and phit["bodies"] == [18] + [-1] * 7,
               f"{p.readf(psponge + S_PASSIVE + 0x1C, 6)} {phit}")
@@ -2144,17 +2144,19 @@ def main():
             p.word(pool + 0xB0, 20000)                        # the hit, just now
             p.call(0x32A4B0, (dt, 20000), {UC_X86_REG_EDI: pool})
             return round(p.readf(pool + 0xA0), 5)
-        full = [toxic(0.25, 0, 50), toxic(0.0001, 8000, 1)]
+        healed = [toxic(0.25, 0, 50), toxic(0.0001, 8000, 1), toxic(0.99, 0, 1000)]
         p.thiscall(pvt(psponge, 33), psponge)
         without = toxic(0.25, 0, 50)
         p.thiscall(pvt(psponge, 31), psponge)
         p.float(pool + 0xA8, 0.0)
         threshold0 = toxic(0.25, 0, 50)
         p.float(pool + 0xA8, 1.0)
-        check("owned (picked up: its node on infection, 0x313470), a toxic hit's damage is back to full at the next "
-              "regeneration tick (0x32A4B0, the game's: 50 ms; a 1 ms tick with a regeneration timeout of 8 s too: "
-              "timeout_mul 0); not owned, the pool does not regenerate (speed 0); with a threshold of 0 full too",
-              full == [1.0, 1.0] and without == 0.25 and threshold0 == 1.0, f"{full} {without} {threshold0}")
+        check("owned (picked up: its node on infection, 0x313470), the pool heals 1/60 a second from a toxic hit on "
+              "(the regeneration tick 0x32A4B0: a 50 ms tick 0.25 -> 0.25083; a 1 ms tick with a regeneration "
+              "timeout of 8 s too: timeout_mul 0), up to full (a 1 s tick from 0.99); not owned, the pool does not "
+              "regenerate (speed 0); with a threshold of 0 the same",
+              healed == [0.25083, 0.00012, 1.0] and without == 0.25 and threshold0 == 0.25083,
+              f"{healed} {without} {threshold0}")
         # the passive's links (14a, 14b) with the pack's numbers: a load of a held state, a death, a removal
         p.emu.mem_write(pgame.player + 0x33C, b"\x00")
         p.thiscall(pvt(psponge, 29), psponge, 50, 30000)
@@ -2164,8 +2166,8 @@ def main():
         back = toxic(0.25, 0, 50)
         p.call(0x2FC680, regs={UC_X86_REG_EAX: 13, UC_X86_REG_ESI: pgame.inventory})
         removed = toxic(0.25, 0, 50)
-        check("with its links: the holder dead (state 5, out) the pool stays hit; back (state 3) full again; taken "
-              "out of the inventory, it stays hit", dead == (5, 0.25) and back == 1.0 and removed == 0.25
+        check("with its links: the holder dead (state 5, out) the pool stays hit; back (state 3) it heals again; "
+              "taken out of the inventory, it stays hit", dead == (5, 0.25) and back == 0.25083 and removed == 0.25
               and p.read(pool + 0x2EC) == 0, f"{dead} {back} {removed}")
     else:
         print(f"  --  the content pack's config not checked (no {pack_config}: SRP_SPONGE_PACK or --pack)")
