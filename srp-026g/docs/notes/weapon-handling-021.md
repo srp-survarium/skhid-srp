@@ -344,3 +344,116 @@ bytes, a 0.26 player's unchanged, kits of two sets refused), `srp-validate`'s op
 in a match, the match's profile and its static info), `match-server` (a late joiner's set in its
 proposal and its own options, and again when its game comes back), `srp-modifiers` (Unicorn) and
 the patches crate's tests, `animation-set` (Ruffle: the box).
+
+## The second set (pack animation-set-021)
+
+For a player who plays 0.21d's set (#3874; the owner, 2026-12-14: 0.21d's eye and camera, its
+22-frame sprint, in the final release). `make_pack.py set021` makes the pack
+`animation-set-021@1`: both clips of every pair 0.21d has a clip for, and three new sets that no
+config names yet, `gameplay/items/weapons/common/rifles_021`, `pistols_021` and `rifles_021_pkp`
+`.user_animations`. Each is revision 96's set file with those slots' two entries replaced: the same
+layout and counts. Nothing live reads the pack; which set a live set's player gets is the exe's
+stage.
+
+### Coverage, slot by slot
+
+| 0.26g slot | 0.21d's pair (first view, body) | per set |
+|---|---|---|
+| `stand`, `aimed_stand`, `crouch`, `aimed_crouch` `[6d + r]`, d = 0..8, r = 0, 1 (move, fire; d = 0 the idle and its fire clip) | `[3d + r]` | 72 |
+| `sprint[0, 2, 4]` | the same (22 frames) | 3 |
+| `jump[4d]`, `jump[4d + 2]`, d = 0..8 (on-site jumps, landings) | the same | 18 |
+| `jump[36 + 4k]`, `jump[38 + 4k]`, k = 0..5 (sprint jumps, landings into a run) | `[36 + 6k]`, `[40 + 6k]` | 12 |
+| `srp_melee_hit`, `srp_melee_sprint_hit` (new keys, each a first-view and body pair) | 0.23h's punch | 1 pair |
+
+Rifles: `ak/player/...`; pistols: the rifles' clips in the four groups, `tt33/player/...` for the
+sprints and jumps (0.26g's pistols take the AK's on-site jumps; 0.21d's its own). 105 pairs a set,
+360 clips: 71 body and 105 first-person clips a family, the PKP's 3 sprints of each kind, the punch.
+They stay 0.26g's:
+
+- **the looks** (`6d + 2..5`, the odd sprint and jump entries): additive layers the pitch scrubs;
+  0.26g's camera pitch is one of them (`mouse-pitch.md`), 0.21d's looks turn its head instead;
+- **0.21d's landing into a stop** out of a sprint jump (`38 + 6k`): 0.26g has no slot for it;
+- **the hit reactions** (`stand_hit`, additive), **the deaths** (0.26g two entries, 0.21d one; a
+  corpse is not hit) and **the lobby's** `preview`.
+
+### How a clip is made (handling.Own)
+
+Each clip is 0.21d's own: its bytes, length, events, root motion and every bone, on 0.26g's rig.
+Two tracks change: `Item`, 0.21d's camera (`head_camera`: 1585 mm standing, 953 crouched, against
+0.26g's 1483 and 1037), in the body clip too (both clips of a 0.26g pair carry the eye); and
+`Weapon`, under `Root` where 0.26g's stance holds the gun in 0.21d's right hand (the rifles are held
+alike in both builds, to 0.1 mm; 0.21d's TT-33 model hangs 20 cm further along `Weapon`, and its
+first-person pistol sprints and jumps leave `Weapon` 11 to 13 cm from the hand). Over a group a
+hands clip is added in (0.21d's TT-33 per group, 0.26g's one TT-33 clip), every bone either clip
+turns is 0.21d's with its own added, less 0.26g's: with 0.26g's added the TT-33 holder is drawn as
+0.21d drew him (its TT-33 turns the legs, and the head when aimed). The PKP's three sprints are
+made with its hands clip subtracted (pack 3's way), so its added clip gives 0.21d's arms.
+
+### The guns' hands clips over it, and why the arms are 0.21d's
+
+0.26g adds each gun's hands clip over the movement (its grip on that gun), and its reload, draw,
+kick and grenade clips: turns of the arm bones, authored over 0.26g's stance arms. 0.21d's arms
+are not 0.26g's (in the standing still clip 0.21d carries the rifle 15 cm lower; forearms 46
+degrees apart on `Weapon`), so those turns put the hands elsewhere than on the gun.
+`compare_set.py`'s last table: each clip added over the made clip against over 0.26g's own of the
+slot, the hand's distance (mm, left / right, the largest over the clip):
+
+| added | body: still, run | aimed, crouched | first view |
+|---|---|---|---|
+| AKMSU hands | 42 / 0, 32 / 0 | 28 / 0, 14 / 0 | 71 to 82 / 0 |
+| REM 870 hands | 132 / 47, 103 / 74 | 106 / 33, 69 / 20 | 150 to 171 / 44 to 48 |
+| PKP hands | 143 / 125, 129 / 120 | 72 / 66, 38 / 41 | 219 to 234 / 130 to 159 |
+| AK reload | 155 / 252, 120 / 252 | 92 / 170, 60 / 113 | 147 to 188 / 363 to 402 |
+| AK draw | 427 / 455, 404 / 459 | 220 / 243, 171 / 130 | 636 to 748 / 294 to 400 |
+| TT-33 hands | 16 / 0, 43 / 31 | 16 / 0, 17 / 8 | 281 to 289 / 67 to 92 |
+| Magnum hands | 34 / 41, 34 / 8 | 33 / 24, 36 / 20 | 303 to 329 / 46 to 78 |
+| TT-33 reload | 53 / 7, 155 / 38 | 99 / 12, 69 / 17 | 359 to 396 / 67 to 93 |
+
+The game's hand IK draws the hands on the gun whatever the clips (`hand_to_weapon_ik_solver`,
+third view too: its locators 4..7): each gun's hands clip aims both at the gun's idle locators from
+its frame 0, a reload at the contact bones from its frame 7 or so (the events `left_hand_ik`,
+`right_hand_ik`). What is left is the arms bent onto it from those places (the elbows, a forearm's
+roll), and the hit model, which has no IK: a hand hit where the turns put it.
+
+The other way, tried and dropped: the arms and the gun hung from 0.21d's chest as 0.26g's stance
+hangs them, moved as 0.21d moves them (pack 4's way in the chest's frame). The guns' clips fit then,
+but the body is 0.26g's: the rifle at the shoulder in every standing clip (0.21d's hands 59 to 241
+mm away), its sprint's 72-degree carry turned the stock into the face; in the first view 0.21d's
+camera stands 10 cm higher over the chest than 0.26g's eye, so the gun dropped out of the view.
+
+### 0.23h's punch (`handling.Layer`)
+
+0.21d has no melee; 0.23h's movement clips are 0.21d's files and its 25 guns all name one AK punch
+(`states.melee`, state 318: `user_animations[0]` the first view's, `[1]` the body's; nothing for a
+sprint). `ak/player/stand/{1st,3rd}_view/on_site/hands_only/punch_add`: an added clip of 30
+frames, its own speed. The first view's has the events `shoot` at frame 10 (the hit) and the right
+hand's `right_hand_ik` and `right_hand_corrector` off at 0 and back at 29; the body's has none.
+Made as the donor's own added clip (every track but `Weapon`'s and `Item`'s, which are the donor's
+gun and camera over its stance less the stance's): over the set's still clip it draws 0.23h's
+punch. Both keys name the pair (`srp_melee_hit`, `srp_melee_sprint_hit`), in every set. The timing
+(its own, the hit at 0.33 s, or 0.26g's 0.2 s) is the owner's; nothing is resampled.
+
+### Checked (`compare_set.py`, the packed bytes)
+
+The hit model's 19 targets (`base_character_full.skinned_model/hit_targets`, on 16 bones) of every
+made body clip against 0.21d's own, every quarter frame, with each build's TT-33 clip added on the
+pistols: 0.0 mm everywhere but the pistols' crouched aimed runs' legs, 23 mm at one sample (0.0
+mean; a stanced leg's fit). The eye of every first-person clip against 0.21d's camera: under 0.01
+mm and 0.001 degrees. All 352 movement clips have 0.21d's length and events (`clip_follows`
+refuses anything else); the tracks follow the motion between two samples within 0.6 degrees but
+`Weapon`'s in two crouched backward-left runs (2.6). The two clips of every pair are one length.
+
+### What the simulation of a 0.21 player gets
+
+- **Lengths**: 0.26g's but the sprints, 22 frames (0.26g 18), in both builds' clips of a pair.
+- **Root motion** (the first clip's): runs 3.5 m/s forward, 3.2 backward, 2.25 sideways (0.26g
+  2.244), the sprints 5.455 m/s, as 0.26g's; the sprint jumps 4.72 m forward (0.21d's body clip
+  4.40), their landings 1.82 m; the on-site jumps move the first clip (2.67 m forward, the diagonals as
+  far) where 0.21d's body clips stand still.
+- **Events** the exe stage must follow (the first clip's):
+  the on-site jump's `jump` at frame 7 (0.26g 6), the sprint jumps' at 3 (0.26g 6); 0.21d's fire
+  clips of the runs carry `anim_intervals` only (no steps); its crouched runs step at 1 and 16
+  (0.26g 2 and 17); 0.21d's clips have `player_sound_events` where revision 96's have
+  `srp_body_contacts` and `srp_movement_audio` (the aimed and crouched aimed runs, the left runs);
+  the pistols' sprints `anim_intervals` [0, 11] in the first view, [0, 12] in the body. The other
+  directional on-site jumps have no events in either build.

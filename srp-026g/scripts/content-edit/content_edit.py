@@ -2730,8 +2730,8 @@ def scale_bone_motion(source, names, bone, by):
 
 
 def clip_follows(made, body, names, bones, placed):
-    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the place of the
-    bone `placed`: the same bones, type and event channels, and every other track the body's own,
+    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the places of the
+    bones `placed`: the same bones, type and event channels, and every other track the body's own,
     point for point. The tick and the chosen view must agree on duration, root, events and eye
     (docs/notes/weapon-handling-021.md)."""
     a, b = clip_parse(made), clip_parse(body)
@@ -2745,7 +2745,7 @@ def clip_follows(made, body, names, bones, placed):
     free = set()
     for bone in bones:
         i = names.index(bone)
-        free.update(range(9 * i + (0 if bone == placed else 3), 9 * i + 6))
+        free.update(range(9 * i + (0 if bone in placed else 3), 9 * i + 6))
     for i, ((k, p), (k0, p0)) in enumerate(zip(_spline_tracks(a[2]), _spline_tracks(b[2]))):
         if i not in free and (p != p0 or k != k0):
             raise ValueError('track %d of %s is not its body clip\'s' % (i % 9, names[i // 9]))
@@ -3507,7 +3507,7 @@ def main():
                 sys.exit('clips_follow: %s and %s name other bones' % (made, body))
             names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
             try:
-                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
+                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], [entry['placed']])
             except ValueError as why:
                 sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
                          'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))

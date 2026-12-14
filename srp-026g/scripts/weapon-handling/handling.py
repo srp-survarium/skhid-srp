@@ -28,6 +28,10 @@ rifles' stance with the pistol's hands clip added) is retargeted with one such
 clip as its reference (`added`), and the donor with its own (`donor_added`,
 0.21d's pistols): the poses are matched with them added, and the made tracks
 are those poses less ours.
+
+The second set (`Own`, `Layer`) is the donor's own clips, for a player who
+plays the donor's set: each clip as the donor has it on 0.26g's rig, `Weapon`
+where the donor holds it, `Item` (the eye) the donor's camera.
 """
 import bisect
 import math
@@ -314,7 +318,69 @@ def donor_frame(t, length, donor_length, shift):
     return phase * donor_length
 
 
-class Retarget:
+class Made:
+    """A made clip: `body` (the clip whose bytes it keeps), `sample(t)` (its local pose at frame t),
+    `loops`; it makes the tracks of `bones` (their turns, and the places of `placed` too), sampled
+    every `step` frames."""
+
+    bones = tuple(handling_bones())
+    placed = (GUN,)
+    step = STEP
+
+    def tracks(self):
+        """The made tracks, {track index: (knots, points)}: sampled every `step` frames, each a curve
+        through its samples with the samples' own slopes (clips.Channel.bezier). A loop's last sample
+        is its first pose again, its angles on the turn the loop came round on (an arm near the XYZ
+        turn's pole can come round a whole turn later: the same pose)."""
+        loop = self.loops
+        length = self.body.length
+        count = int(round(length / self.step))
+        times = [length * i / count for i in range(count + 1)]
+        bones = self.bones
+        index = {b: self.body.names.index(b) for b in bones}
+        like = {b: self.body.euler(b, 0.0) for b in bones}
+        rows = []
+        for i, t in enumerate(times):
+            local = self.sample(t if i < count or not loop else 0.0)
+            row = {}
+            for b in bones:
+                like[b] = nearest_euler(local[b][0], like[b])
+                row[b] = (list(like[b]), list(local[b][1]))
+            rows.append(row)
+        out = {}
+        for b in bones:
+            series = [[row[b][0][c] for row in rows] for c in range(3)]
+            if b in self.placed:
+                series = [[row[b][1][c] for row in rows] for c in range(3)] + series
+            first = 9 * index[b] + (0 if b in self.placed else 3)
+            for c, values in enumerate(series):
+                slopes = []
+                for i in range(count + 1):
+                    lo, hi = i - 1, i + 1
+                    if loop:
+                        # the loop's own slope at its ends: a sample's neighbours round the loop
+                        turned = values[count] - values[0]
+                        before = values[lo] if lo >= 0 else values[count - 1] - turned
+                        after = values[hi] if hi <= count else values[1] + turned
+                        slopes.append((after - before) / (2 * length / count))
+                    else:
+                        lo, hi = max(lo, 0), min(hi, count)
+                        slopes.append((values[hi] - values[lo]) / (times[hi] - times[lo]))
+                channel = clips.Channel.bezier(times, values, slopes)
+                out[first + c] = (ce.f32(channel.knots), ce.f32(channel.points))
+        # between two samples the tracks must be the motion too
+        curves = {i: clips.Channel(*track) for i, track in out.items()}
+        for i in range(count):
+            t = (times[i] + times[i + 1]) / 2
+            local = self.sample(t)
+            for b in bones:
+                made = clips.rotation([curves[9 * index[b] + c].evaluate(t) for c in (3, 4, 5)])
+                cosine = (np.trace(made @ local[b][0].T) - 1) / 2
+                self.error = max(self.error, math.acos(min(max(cosine, -1.0), 1.0)))
+        return out
+
+
+class Retarget(Made):
     """One made clip: `body` (0.26g's clip of the slot) with the handling bones as `donor` (the donor
     build's first-person clip of the slot, on `donor_rig`, by default `rig`) moves them from
     `donor_stance` (the donor's stance clip, frame 0), on `stance` (0.26g's). `added`, `donor_added`:
@@ -409,64 +475,122 @@ class Retarget:
             base[bone] = self.less_added(local, bone)
         return base
 
-    def tracks(self):
-        """The handling bones' made tracks, {track index: (knots, points)}: sampled every STEP frames,
-        each a curve through its samples with the samples' own slopes (clips.Channel.bezier). A loop's
-        last sample is its first pose again, its angles on the turn the loop came round on (an arm
-        near the XYZ turn's pole can come round a whole turn later: the same pose)."""
-        loop = self.shift is not None
-        length = self.body.length
-        count = int(round(length / STEP))
-        times = [length * i / count for i in range(count + 1)]
-        bones = handling_bones()
-        index = {b: self.body.names.index(b) for b in bones}
-        like = {b: self.body.euler(b, 0.0) for b in bones}
-        rows = []
-        for i, t in enumerate(times):
-            local = self.sample(t if i < count or not loop else 0.0)
-            row = {}
-            for b in bones:
-                like[b] = nearest_euler(local[b][0], like[b])
-                row[b] = (list(like[b]), list(local[b][1]))
-            rows.append(row)
-        out = {}
-        for b in bones:
-            series = [[row[b][0][c] for row in rows] for c in range(3)]
-            if b == GUN:
-                series = [[row[b][1][c] for row in rows] for c in range(3)] + series
-            first = 9 * index[b] + (0 if b == GUN else 3)
-            for c, values in enumerate(series):
-                slopes = []
-                for i in range(count + 1):
-                    lo, hi = i - 1, i + 1
-                    if loop:
-                        # the loop's own slope at its ends: a sample's neighbours round the loop
-                        turned = values[count] - values[0]
-                        before = values[lo] if lo >= 0 else values[count - 1] - turned
-                        after = values[hi] if hi <= count else values[1] + turned
-                        slopes.append((after - before) / (2 * length / count))
-                    else:
-                        lo, hi = max(lo, 0), min(hi, count)
-                        slopes.append((values[hi] - values[lo]) / (times[hi] - times[lo]))
-                channel = clips.Channel.bezier(times, values, slopes)
-                out[first + c] = (ce.f32(channel.knots), ce.f32(channel.points))
-        # between two samples the tracks must be the motion too
-        curves = {i: clips.Channel(*track) for i, track in out.items()}
-        for i in range(count):
-            t = (times[i] + times[i + 1]) / 2
-            local = self.sample(t)
-            for b in bones:
-                made = clips.rotation([curves[9 * index[b] + c].evaluate(t) for c in (3, 4, 5)])
-                cosine = (np.trace(made @ local[b][0].T) - 1) / 2
-                self.error = max(self.error, math.acos(min(max(cosine, -1.0), 1.0)))
+    @property
+    def loops(self):
+        return self.shift is not None
+
+
+def with_hands(local, hands):
+    """A pose with a hands clip (its frame 0, local) added as the engine adds one: a bone's turn after
+    the pose's, places added."""
+    out = dict(local)
+    for bone, (r, p) in hands.items():
+        out[bone] = (local[bone][0] @ r, local[bone][1] + p)
+    return out
+
+
+def under(world, rig, bone, local):
+    """A bone's local transform on `rig` (its parent from `local`) that puts it where `world` (4x4) is."""
+    m = world @ np.linalg.inv(rig.place(local, rig.parents[bone]))
+    return m[:3, :3], m[3, :3]
+
+
+class Own(Made):
+    """A clip of the second set: `clip`, the donor's own clip of a slot, as it is (its timing, events,
+    root motion and every bone), on 0.26g's rig (`rig`; the donor's, `donor_rig`, hangs `Weapon` from
+    the right clavicle, 0.26g's from `Root`): `Item` (the eye 0.26g looks and shoots from) the donor's
+    camera, and `Weapon` where `grip` (0.26g's stance's hold of the grip hand on `Weapon`, a 4x4) puts
+    it in the donor's grip hand, so that 0.26g's gun is in the hand where 0.26g holds it (the rifles
+    are held alike in both builds; 0.21d's TT-33 hangs 20 cm further along `Weapon`, and its
+    first-person pistol sprints and jumps leave `Weapon` 11 to 13 cm from the hand). `added`,
+    `donor_added`: the hands clips 0.26g and the donor add over the slot (frame 0, or None); every bone
+    either turns or moves is the donor's with its own added, less ours, so that 0.26g adding its own
+    draws what the donor drew. `loop`: whether the clip loops. Sampled four times a frame: 0.21d's
+    jumps swing the arms faster than a run."""
+
+    placed = (GUN, EYE)
+    step = 0.25
+
+    def __init__(self, rig, clip, donor_rig, grip, added=None, donor_added=None, loop=True):
+        self.rig, self.body, self.donor_rig, self.grip, self.loops = rig, clip, donor_rig, grip, loop
+        self.added = added.local(0.0) if added is not None else {}
+        self.donor_added = donor_added.local(0.0) if donor_added is not None else {}
+        still = lambda r, p: np.allclose(r, np.eye(3), atol=1e-6) and np.allclose(p, 0.0, atol=1e-6)
+        self.hands = tuple(b for b in clip.names if b not in self.placed
+                           and not all(still(*hands[b]) for hands in (self.added, self.donor_added) if b in hands))
+        self.bones = (*self.placed, *self.hands)
+        self.error = 0.0
+
+    def sample(self, t):
+        local = self.body.local(t)
+        drawn = with_hands(local, self.donor_added)
+        world = self.donor_rig.world(drawn)
+        out = dict(local)
+        gun = np.linalg.inv(self.grip) @ world[GRIP + 'Hand']
+        for bone, place in ((GUN, gun), (EYE, self.donor_rig.eye(world))):
+            out[bone] = under(place, self.rig, bone, drawn)
+        for bone in self.hands:
+            out[bone] = drawn[bone]
+        for bone in self.bones:
+            if bone in self.added:
+                r, p = self.added[bone]
+                out[bone] = (out[bone][0] @ r.T, out[bone][1] - p)
         return out
 
 
-def made_clip(body, made):
-    """`body`'s bytes with the tracks of `made` ({track index: (knots, points)}) in place of its own."""
+class Layered:
+    """An added clip (a state's, played over the movement) posed over a still pose: its own bytes,
+    timing and events, and per bone the pose's turn then the clip's, places added."""
+
+    def __init__(self, clip, pose):
+        self.clip, self.pose = clip, pose
+        self.raw, self.start, self.heads, self.tracks = clip.raw, clip.start, clip.heads, clip.tracks
+        self.events, self.pads, self.names, self.length = clip.events, clip.pads, clip.names, clip.length
+
+    def local(self, t, bones=None):
+        return {b: (self.pose[b][0] @ r, self.pose[b][1] + p) for b, (r, p) in self.clip.local(t, bones).items()}
+
+    def euler(self, bone, t):
+        return self.clip.euler(bone, t)
+
+
+class Layer(Made):
+    """An added clip of the second set: `clip`, the donor's own (0.23h's punch, played over the
+    movement), over `stance` (the donor's still clip it is made over, frame 0), on 0.26g's rig: every
+    track the donor's own but `Weapon`'s and `Item`'s, which are the donor's gun and camera over the
+    stance, less the stance's, each under its 0.26g parent. Over `Own`'s still clip (the stance
+    itself) it draws what the donor drew. Its fist crosses the view in two frames: sampled four times
+    a frame."""
+
+    placed = (GUN, EYE)
+    bones = placed
+    step = 0.25
+    loops = False
+
+    def __init__(self, rig, clip, stance, donor_rig):
+        self.rig, self.body, self.donor_rig, self.error = rig, clip, donor_rig, 0.0
+        self.stance = stance.local(0.0)
+        self.rest = self.places(self.stance)
+
+    def places(self, local):
+        world = self.donor_rig.world(local)
+        return {bone: under(place, self.rig, bone, local) for bone, place in ((GUN, world[GUN]), (EYE, self.donor_rig.eye(world)))}
+
+    def sample(self, t):
+        out = self.body.local(t)
+        posed = self.places(Layered(self.body, self.stance).local(t))
+        for bone, (r, p) in posed.items():
+            r0, p0 = self.rest[bone]
+            out[bone] = (r0.T @ r, p - p0)
+        return out
+
+
+def made_clip(made):
+    """The body clip's bytes with the made tracks (`made`, a `Made`) in place of its own."""
+    body = made.body
     tracks = list(body.tracks)
-    for i, track in made.items():
+    for i, track in made.tracks().items():
         tracks[i] = track
     out = bytes(ce.clip_bytes(body.start, body.heads, ce._spline_bytes(tracks), body.events, body.pads))
-    ce.clip_follows(out, body.raw, body.names, handling_bones(), GUN)
+    ce.clip_follows(out, body.raw, body.names, made.bones, made.placed)
     return out
