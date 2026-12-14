@@ -20,7 +20,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // with no goal stood 5.9 s of each on span, and 27 s in a zone always on.
     let zone_set = here.map_or(ZoneSet::default(), |node| tactics.hazards.set_of(node));
     bot.stuck.zone_on(zone_set);
-    let zone_out = if reacts && Gates::wants_zone_way_out(&intent, goal) {
+    let zone_out = if reacts && Gates::wants_zone_way_out(intent, goal) {
         let body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
         zone_way_out(bot, tactics, me.feet, time, intent.objective, &body)
     } else {
