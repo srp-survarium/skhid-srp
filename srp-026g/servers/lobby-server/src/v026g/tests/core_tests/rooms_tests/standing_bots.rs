@@ -286,7 +286,7 @@ fn a_squad_can_start_together_against_bots() {
         Stage::Waiting
     ));
     rows(&mut world, alice, ROOM_VOTE_BASE, 1);
-    room_match_starts(&mut world, &[alice, bob], QUICK_START);
+    room_match_starts(&mut world, &[alice, bob], LONE_START);
     let made = world.host.made.locked();
     let players = &made[0].1.players;
     assert_eq!(players.len(), 10);
@@ -332,11 +332,11 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
         Stage::Waiting
     ));
     rows(&mut world, alice, ROOM_VOTE_BASE, 1);
-    world.advance(Duration::from_secs(20));
-    assert!(matches!(
-        world.core.rooms.get(key).unwrap().stage,
-        Stage::Vote { .. }
-    ));
+    world.advance(Duration::from_secs(1));
+    // Alone on a bot card: 5 s, as the movie is told (the owner's of 2026-12-14).
+    let counting = header(&state(&mut world, alice));
+    assert_eq!(counting[PHASE], "3", "the vote: {counting:?}");
+    assert!(counting[SECS].parse::<u64>().unwrap() <= LONE_COUNTDOWN.as_secs(), "{counting:?}");
     rows(&mut world, alice, ROOM_VOTE_BASE + 4, 1);
     world.advance(QUICK_START);
     assert!(matches!(
@@ -354,7 +354,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
             .iter()
             .all(|c| world.core.settings.pvb.bot_maps.contains(&c.played.map().id))
     );
-    let ticket = room_match_starts(&mut world, &[alice], QUICK_START);
+    let ticket = room_match_starts(&mut world, &[alice], LONE_START);
     let room = world.core.rooms.get(key).unwrap();
     let Stage::InMatch {
         roster, match_id, ..

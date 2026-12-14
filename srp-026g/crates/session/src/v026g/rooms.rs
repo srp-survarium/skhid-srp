@@ -70,7 +70,9 @@
 //!   the vote's end, then grows to eight per side as humans join. A card's
 //!   row is its own ([`Row`], dealt with it): BOTS from the maps whose
 //!   bots' files are ready, PvP from the whole pool, a day map on either
-//!   (the owner's of 2026-12-13: "Let the day maps be both").
+//!   (the owner's of 2026-12-13: "Let the day maps be both"). A player or
+//!   a squad alone counts down only on a bot card, and then
+//!   [`LONE_COUNTDOWN`] ([`Countdown`]).
 //! - The standing FFA room ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
@@ -261,6 +263,22 @@ impl Card {
 pub const BOT_START: usize = 5;
 pub const BOT_SIDE: usize = 8;
 
+/// The countdown of a player or a squad alone in an open room while a bot card leads: nobody
+/// to wait for (the owner's of 2026-12-14: "if you are alone in a room and vote for a bot map
+/// countdown should be 5 seconds, not 60").
+pub const LONE_COUNTDOWN: Duration = Duration::from_secs(5);
+
+/// Whom a room's countdown is for ([`Rooms::tick`]): its length is set when it starts and when
+/// this changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Countdown {
+    /// More than one party: `RoomRules::vote` and the room's own wait.
+    Room,
+    /// A player or a squad alone, a bot card leading: [`LONE_COUNTDOWN`] (after a start that
+    /// failed, the room's own, [`Rooms::not_started`]).
+    Lone,
+}
+
 /// Where a room is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -269,8 +287,8 @@ pub enum Stage {
     /// The vote on the cards runs until `until`, when the match starts on
     /// its winner: `RoomRules::vote` and the room's own wait together (the owner's
     /// of 2026-10-19: the vote goes on until the match starts, its time
-    /// added to the wait).
-    Vote { until: Instant },
+    /// added to the wait), or a lone party's [`LONE_COUNTDOWN`].
+    Vote { until: Instant, countdown: Countdown },
     /// Its match (the queue's id) is being played since `since`. `roster`:
     /// the roster places its players have taken, never given twice
     /// ([`crate::MAX_PLAYERS_PER_MATCH`] at most): one more with each late
@@ -401,8 +419,8 @@ impl Room {
         2 * usize::from(self.spec.size)
     }
 
-    /// Minimum participants. The lobby excludes a lone player or squad
-    /// from the countdown unless all leading cards are bot maps.
+    /// Minimum participants. A lone player or squad of an open room counts
+    /// for no countdown unless all leading cards are bot maps ([`Rooms::tick`]).
     pub fn needs(&self) -> usize {
         if self.is_open() {
             usize::from(self.spec.min_players)
@@ -539,6 +557,18 @@ impl Room {
         most > 0
             && self.cards.iter().zip(tally)
                 .all(|(&card, n)| n < most || card.bots())
+    }
+
+    /// How long its countdown runs from its start: a lone party's [`LONE_COUNTDOWN`]; the
+    /// room's own the vote and its wait, and right after a match `RoomRules::after_match` more.
+    fn countdown_length(&self, countdown: Countdown) -> Duration {
+        match countdown {
+            Countdown::Lone => LONE_COUNTDOWN,
+            Countdown::Room => {
+                let extra = if self.after_match { rules().after_match } else { Duration::ZERO };
+                rules().vote + extra + Duration::from_secs(self.spec.wait.into())
+            }
+        }
     }
 
     pub fn playing_bots(&self) -> bool {
@@ -1670,18 +1700,31 @@ impl Rooms {
         cards
     }
 
-    /// Start a full countdown once the lobby counts enough players. A mixed
-    /// room goes back to waiting if a human vote loses its opposition. Keep
-    /// the ballot and votes so the remaining player can switch to bots.
+    /// Start a countdown once enough members count, for whom it is: a player
+    /// or a squad alone in an open room has no opposition, so it counts only
+    /// while a bot card leads, and then has nobody to wait for
+    /// ([`Countdown::Lone`]); more parties have the room's own
+    /// ([`Countdown::Room`]). Another party coming runs the room's own from
+    /// then; the room down to one party has the lone one left at the most. A
+    /// mixed room goes back to waiting if a human vote loses its opposition.
+    /// Keep the ballot and votes so the remaining player can switch to bots.
     /// A private room waits for its owner ([`Rooms::start`]).
     /// `counts`: whether a member can play the match now (in the lobby, a
-    /// kit that can play, equipment within the max level).
+    /// kit that can play, equipment within the max level). `mate_of`: a
+    /// member's squad mate.
     pub fn tick(
         &mut self,
         now: Instant,
         below: &mut impl FnMut(usize) -> usize,
         counts: impl Fn(u32) -> bool,
+        mate_of: impl Fn(u32) -> Option<u32>,
     ) -> Vec<Due> {
+        // A player alone, or a squad.
+        let one_party = |accounts: &[u32]| match *accounts {
+            [_] => true,
+            [one, other] => mate_of(one) == Some(other),
+            _ => false,
+        };
         // Admission can discard the final ineligible waiter of an empty
         // room. An empty public room with a queue survives for admission,
         // the lobby's own always.
@@ -1690,40 +1733,43 @@ impl Rooms {
         });
         let mut due = Vec::new();
         for room in self.rooms.values_mut() {
-            let enough = room
-                .members
-                .iter()
-                .filter(|&&member| counts(member))
-                .count()
-                >= room.needs();
             // The vote is always there: a match that started took its cards,
             // and the next ballot is drawn immediately.
             if room.cards.is_empty() {
                 room.cards = Self::deal(room.host, &room.pool, &room.bot_pool, room.spec.door, below);
                 room.votes.clear();
             }
+            let ready: Vec<u32> = room.members.iter().copied().filter(|&member| counts(member)).collect();
+            let bots_lead = room.bot_vote_leads();
+            let enough = ready.len() >= room.needs()
+                && (bots_lead || !(room.is_open() && one_party(&ready)));
+            let countdown = if bots_lead && one_party(&room.members) {
+                Countdown::Lone
+            } else {
+                Countdown::Room
+            };
             let present = room.members.len() >= room.needs();
             match room.stage {
                 Stage::Waiting if enough && room.is_open() => {
-                    let extra = if room.after_match {
-                        rules().after_match
-                    } else {
-                        Duration::ZERO
+                    room.stage = Stage::Vote {
+                        until: now + room.countdown_length(countdown),
+                        countdown,
                     };
                     room.after_match = false;
-                    room.stage = Stage::Vote {
-                        until: now
-                            + rules().vote
-                            + extra
-                            + Duration::from_secs(room.spec.wait.into()),
-                    };
                 }
                 Stage::Vote { .. } if !present || (room.host.mixed() && !enough) => {
                     room.stage = Stage::Waiting;
                 }
+                Stage::Vote { until, countdown: was } if was != countdown => {
+                    let until = match countdown {
+                        Countdown::Room => now + room.countdown_length(Countdown::Room),
+                        Countdown::Lone => until.min(now + LONE_COUNTDOWN),
+                    };
+                    room.stage = Stage::Vote { until, countdown };
+                }
                 // The whole time, a full room too; the map is the vote's
                 // winner at its end.
-                Stage::Vote { until } if now >= until => match room.winner(below) {
+                Stage::Vote { until, .. } if now >= until => match room.winner(below) {
                     Some(card) if enough => due.push(Due::Start { key: room.key, card }),
                     _ => room.stage = Stage::Waiting,
                 },
@@ -1769,13 +1815,14 @@ impl Rooms {
     }
 
     /// The room's match could not be made: its vote and wait run again,
-    /// whole (`RoomRules::vote` and the wait: the 30 s at the least hold), its votes
-    /// kept.
+    /// whole (`RoomRules::vote` and the wait: the 30 s at the least hold; a
+    /// lone party's too, tried no sooner), its votes kept.
     pub fn not_started(&mut self, key: u32, now: Instant) {
         if let Some(room) = self.rooms.get_mut(&key) {
             room.stage = match room.stage {
-                Stage::Vote { .. } => Stage::Vote {
-                    until: now + rules().vote + Duration::from_secs(room.spec.wait.into()),
+                Stage::Vote { countdown, .. } => Stage::Vote {
+                    until: now + room.countdown_length(Countdown::Room),
+                    countdown,
                 },
                 _ => Stage::Waiting,
             };
@@ -2218,6 +2265,11 @@ mod tests {
         0
     }
 
+    /// Nobody's squad mate.
+    fn no_squads(_: u32) -> Option<u32> {
+        None
+    }
+
     const POOL: [MapId; 5] = [MapId::new(61), MapId::new(63), MapId::new(65), MapId::new(117), MapId::new(118)];
 
     fn room_of(rooms: &mut Rooms, owner: u32, size: u8, pin: Option<u16>, now: Instant) -> u32 {
@@ -2243,17 +2295,18 @@ mod tests {
         let key = room_of(&mut rooms, 1, 6, None, now);
         assert!(SHORT_KEYS.contains(&key));
         // One player: it waits.
-        assert!(rooms.tick(now, &mut first, |_| true).is_empty());
+        assert!(rooms.tick(now, &mut first, |_| true, no_squads).is_empty());
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
         rooms.join(2, 0, key, now).unwrap();
-        assert!(rooms.tick(now, &mut first, |_| true).is_empty());
+        assert!(rooms.tick(now, &mut first, |_| true, no_squads).is_empty());
         let room = rooms.get(key).unwrap();
         // The vote and the room's own wait (30 s) together.
         let wait = Duration::from_secs(30);
         assert_eq!(
             room.stage,
             Stage::Vote {
-                until: now + rules().vote + wait
+                until: now + rules().vote + wait,
+                countdown: Countdown::Room,
             }
         );
         assert_eq!(room.cards.len(), POOL.len());
@@ -2266,18 +2319,18 @@ mod tests {
         // Past its 15 s the vote is still open (the owner's of 2026-10-19):
         // both change to card 0.
         let voted = now + rules().vote;
-        assert!(rooms.tick(voted, &mut first, |_| true).is_empty());
+        assert!(rooms.tick(voted, &mut first, |_| true, no_squads).is_empty());
         assert!(matches!(rooms.get(key).unwrap().stage, Stage::Vote { .. }));
         assert!(rooms.vote(1, 0));
         assert!(rooms.vote(2, 0));
         assert!(
             rooms
-                .tick(voted + wait - Duration::from_secs(1), &mut first, |_| true)
+                .tick(voted + wait - Duration::from_secs(1), &mut first, |_| true, no_squads)
                 .is_empty()
         );
         // The time is up: the match starts on the winner then.
         assert_eq!(
-            rooms.tick(voted + wait, &mut first, |_| true),
+            rooms.tick(voted + wait, &mut first, |_| true, no_squads),
             vec![Due::Start {
                 key,
                 card: cards[0]
@@ -2289,19 +2342,20 @@ mod tests {
             Stage::InMatch { match_id: 77, .. }
         ));
         // The next cards, and their vote while the match is played.
-        rooms.tick(voted + wait, &mut first, |_| true);
+        rooms.tick(voted + wait, &mut first, |_| true, no_squads);
         assert!(rooms.vote(2, 1));
         assert_eq!(rooms.match_over(77), Some(key));
         let room = rooms.get(key).unwrap();
         assert_eq!((room.stage, room.last), (Stage::Waiting, Some(cards[0])));
         // The next vote begins, its votes kept, 10 s longer after a match.
         let back = voted + wait * 2;
-        rooms.tick(back, &mut first, |_| true);
+        rooms.tick(back, &mut first, |_| true, no_squads);
         let room = rooms.get(key).unwrap();
         assert_eq!(
             room.stage,
             Stage::Vote {
-                until: back + rules().vote + rules().after_match + wait
+                until: back + rules().vote + rules().after_match + wait,
+                countdown: Countdown::Room,
             }
         );
         assert_eq!(room.votes.get(&2), Some(&1));
@@ -2325,11 +2379,11 @@ mod tests {
         rooms.join(3, 0, private, now).unwrap();
         rooms.join(4, 0, open, now).unwrap();
         // Two in each: the open room votes, the private one waits.
-        assert!(rooms.tick(now, &mut first, |_| true).is_empty());
+        assert!(rooms.tick(now, &mut first, |_| true, no_squads).is_empty());
         assert!(matches!(rooms.get(open).unwrap().stage, Stage::Vote { .. }));
         assert_eq!(rooms.get(private).unwrap().stage, Stage::Waiting);
         let later = now + Duration::from_secs(600);
-        let due = rooms.tick(later, &mut first, |_| true);
+        let due = rooms.tick(later, &mut first, |_| true, no_squads);
         assert!(matches!(due[..], [Due::Start { key, .. }] if key == open));
         assert_eq!(rooms.get(private).unwrap().stage, Stage::Waiting);
 
@@ -2349,8 +2403,8 @@ mod tests {
         rooms.started(private, 77, cards[2], &[2, 3], later);
         assert_eq!(rooms.start(2, &mut first), Err(StartRefused::Playing));
         rooms.match_over(77);
-        rooms.tick(later, &mut first, |_| true);
-        rooms.tick(later + Duration::from_secs(600), &mut first, |_| true);
+        rooms.tick(later, &mut first, |_| true, no_squads);
+        rooms.tick(later + Duration::from_secs(600), &mut first, |_| true, no_squads);
         assert_eq!(rooms.get(private).unwrap().stage, Stage::Waiting);
         assert!(rooms.start(2, &mut first).is_ok());
         // Its owner gone, the next member owns it and starts it.
@@ -2425,19 +2479,19 @@ mod tests {
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
         rooms.join(2, 0, key, now).unwrap();
-        rooms.tick(now, &mut first, |member| member != 2);
+        rooms.tick(now, &mut first, |member| member != 2, no_squads);
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         assert!(matches!(rooms.get(key).unwrap().stage, Stage::Vote { .. }));
         // Its kit is being changed: the vote and the wait run on.
-        rooms.tick(now + rules().vote, &mut first, |member| member != 2);
-        let Stage::Vote { until } = rooms.get(key).unwrap().stage else {
+        rooms.tick(now + rules().vote, &mut first, |member| member != 2, no_squads);
+        let Stage::Vote { until, .. } = rooms.get(key).unwrap().stage else {
             panic!("no vote");
         };
         // Still not fit when the wait is over: no match; the room waits.
         assert!(
             rooms
-                .tick(until, &mut first, |member| member != 2)
+                .tick(until, &mut first, |member| member != 2, no_squads)
                 .is_empty()
         );
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
@@ -2449,32 +2503,32 @@ mod tests {
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
         rooms.join(2, 0, key, now).unwrap();
-        rooms.tick(now, &mut first, |_| true);
-        let Stage::Vote { until } = rooms.get(key).unwrap().stage else {
+        rooms.tick(now, &mut first, |_| true, no_squads);
+        let Stage::Vote { until, .. } = rooms.get(key).unwrap().stage else {
             panic!("no vote");
         };
         // Changing its kit in the middle of the vote: it runs on.
         let middle = now + rules().vote;
         assert!(
             rooms
-                .tick(middle, &mut first, |member| member != 2)
+                .tick(middle, &mut first, |member| member != 2, no_squads)
                 .is_empty()
         );
-        assert_eq!(rooms.get(key).unwrap().stage, Stage::Vote { until });
+        assert_eq!(rooms.get(key).unwrap().stage, Stage::Vote { until, countdown: Countdown::Room });
         // Fit again at its end: the match.
-        let due = rooms.tick(until, &mut first, |_| true);
+        let due = rooms.tick(until, &mut first, |_| true, no_squads);
         assert!(matches!(due.as_slice(), [Due::Start { key: k, .. }] if *k == key));
 
         // Another room: unfit at the vote's end, no match; it waits.
         let other = room_of(&mut rooms, 3, 6, None, now);
         rooms.join(4, 0, other, now).unwrap();
-        rooms.tick(now, &mut first, |_| true);
-        let Stage::Vote { until } = rooms.get(other).unwrap().stage else {
+        rooms.tick(now, &mut first, |_| true, no_squads);
+        let Stage::Vote { until, .. } = rooms.get(other).unwrap().stage else {
             panic!("no vote");
         };
         assert!(
             rooms
-                .tick(until, &mut first, |member| member != 4)
+                .tick(until, &mut first, |member| member != 4, no_squads)
                 .iter()
                 .all(|due| !matches!(due, Due::Start { key: k, .. } if *k == other))
         );
@@ -2489,12 +2543,12 @@ mod tests {
         for account in 2..=12 {
             rooms.join(account, 0, key, now).unwrap();
         }
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         let cards = rooms.get(key).unwrap().cards.clone();
         assert!(rooms.vote(2, 1));
         let wait = Duration::from_secs(rooms.get(key).unwrap().spec.wait.into());
         let due = now + rules().vote + wait;
-        let first_due = rooms.tick(due, &mut first, |_| true);
+        let first_due = rooms.tick(due, &mut first, |_| true, no_squads);
         assert_eq!(
             first_due,
             vec![Due::Start {
@@ -2509,19 +2563,20 @@ mod tests {
         assert_eq!(
             room.stage,
             Stage::Vote {
-                until: due + rules().vote + wait
+                until: due + rules().vote + wait,
+                countdown: Countdown::Room,
             }
         );
         assert_eq!(room.votes.get(&2), Some(&1));
         assert!(
             rooms
-                .tick(due + rules().vote, &mut first, |_| true)
+                .tick(due + rules().vote, &mut first, |_| true, no_squads)
                 .is_empty()
         );
         // A vote changed meanwhile changes the map.
         assert!(rooms.vote(2, 2));
         assert_eq!(
-            rooms.tick(due + rules().vote + wait, &mut first, |_| true),
+            rooms.tick(due + rules().vote + wait, &mut first, |_| true, no_squads),
             vec![Due::Start {
                 key,
                 card: cards[2]
@@ -2533,36 +2588,96 @@ mod tests {
         assert_eq!((room.owner(), room.host), (Some(2), Host::Player(1)));
     }
 
+    /// The owner's of 2026-12-14: a player or a squad alone in a room, a bot card leading,
+    /// counts down [`LONE_COUNTDOWN`], not the room's wait. Another party coming runs the room's
+    /// own from then; the room down to one party again has the lone one left at the most. A
+    /// start that failed is tried again after the room's own.
+    #[test]
+    fn a_lone_party_on_a_bot_card_counts_down_five_seconds() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let key = rooms
+            .stand_level(15, POOL.to_vec(), POOL[..2].to_vec(), &mut first)
+            .unwrap();
+        let wait = rules().vote + Duration::from_secs(rules().default.wait.into());
+        let stage = |rooms: &Rooms| rooms.get(key).unwrap().stage;
+        let lone = |until| Stage::Vote { until, countdown: Countdown::Lone };
+        rooms.join(1, 0, key, now).unwrap();
+        // Alone on a PvP card: nothing counts down.
+        let cards = rooms.get(key).unwrap().cards.clone();
+        assert!(cards[0].bots());
+        let pvp = cards.iter().position(|card| !card.bots()).unwrap();
+        assert!(rooms.vote(1, pvp as u8));
+        rooms.tick(now, &mut first, |_| true, no_squads);
+        assert_eq!(stage(&rooms), Stage::Waiting);
+        assert!(rooms.vote(1, 0));
+        rooms.tick(now, &mut first, |_| true, no_squads);
+        assert_eq!(stage(&rooms), lone(now + LONE_COUNTDOWN));
+        // A second player within them: the room's own wait from then.
+        let came = now + Duration::from_secs(3);
+        rooms.join(2, 0, key, came).unwrap();
+        rooms.tick(came, &mut first, |_| true, no_squads);
+        assert_eq!(
+            stage(&rooms),
+            Stage::Vote {
+                until: came + wait,
+                countdown: Countdown::Room
+            }
+        );
+        let left = came + Duration::from_secs(10);
+        rooms.leave(2);
+        rooms.tick(left, &mut first, |_| true, no_squads);
+        assert_eq!(stage(&rooms), lone(left + LONE_COUNTDOWN));
+        // A squad mate is no other party.
+        rooms.join(2, 0, key, left).unwrap();
+        let mates = |account| match account {
+            1 => Some(2),
+            2 => Some(1),
+            _ => None,
+        };
+        rooms.tick(left, &mut first, |_| true, mates);
+        assert_eq!(stage(&rooms), lone(left + LONE_COUNTDOWN));
+        let end = left + LONE_COUNTDOWN;
+        assert_eq!(
+            rooms.tick(end, &mut first, |_| true, mates),
+            vec![Due::Start { key, card: cards[0] }]
+        );
+        rooms.not_started(key, end);
+        rooms.tick(end, &mut first, |_| true, mates);
+        assert_eq!(stage(&rooms), lone(end + wait));
+    }
+
     #[test]
     fn a_full_room_waits_its_whole_countdown_and_a_lone_player_stops_it() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
         rooms.join(2, 0, key, now).unwrap();
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         rooms.leave(2);
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
         for account in 2..=12 {
             rooms.join(account, 0, key, now).unwrap();
         }
         assert_eq!(rooms.join(13, 0, key, now), Err(Refused::Full));
-        rooms.tick(now, &mut first, |_| true);
-        rooms.tick(now + rules().vote, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
+        rooms.tick(now + rules().vote, &mut first, |_| true, no_squads);
         // Full, but its players may still be changing their equipment.
         assert!(
             rooms
                 .tick(
                     now + rules().vote + Duration::from_secs(1),
                     &mut first,
-                    |_| true
+                    |_| true,
+                    no_squads,
                 )
                 .is_empty()
         );
         let wait = Duration::from_secs(rooms.get(key).unwrap().spec.wait.into());
         assert_eq!(
             rooms
-                .tick(now + rules().vote + wait, &mut first, |_| true)
+                .tick(now + rules().vote + wait, &mut first, |_| true, no_squads)
                 .len(),
             1
         );
@@ -2591,14 +2706,14 @@ mod tests {
         for account in 2..=3 {
             rooms.join(account, 0, key, now).unwrap();
         }
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
         rooms.join(4, 0, key, now).unwrap();
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         assert!(matches!(rooms.get(key).unwrap().stage, Stage::Vote { .. }));
         // One leaves: three are not enough.
         rooms.leave(4);
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         assert_eq!(rooms.get(key).unwrap().stage, Stage::Waiting);
     }
 
@@ -2809,7 +2924,7 @@ mod tests {
         rooms.leave(1);
         rooms.say(key, line);
         rooms.dequeue(3);
-        assert!(rooms.tick(now, &mut first, |_| true).is_empty());
+        assert!(rooms.tick(now, &mut first, |_| true, no_squads).is_empty());
         let room = rooms.standing().expect("still there");
         assert_eq!((room.key, room.members.len(), room.stage), (key, 0, Stage::Waiting));
         assert!(room.chat.is_empty());
@@ -3257,10 +3372,10 @@ mod tests {
         let won = cards[card];
         rooms.vote(1, card as u8);
         rooms.vote(2, card as u8);
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         let wait = Duration::from_secs(30);
         assert_eq!(
-            rooms.tick(now + rules().vote + wait, &mut first, |_| true),
+            rooms.tick(now + rules().vote + wait, &mut first, |_| true, no_squads),
             vec![Due::Start { key, card: won }]
         );
     }
@@ -3346,7 +3461,7 @@ mod tests {
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
         rooms.join(2, 0, key, now).unwrap();
-        rooms.tick(now, &mut first, |_| true);
+        rooms.tick(now, &mut first, |_| true, no_squads);
         let cards = rooms.get(key).unwrap().cards.clone();
         let mut last = |bound: usize| bound - 1;
         assert_eq!(rooms.get(key).unwrap().winner(&mut last), cards.last().copied());
