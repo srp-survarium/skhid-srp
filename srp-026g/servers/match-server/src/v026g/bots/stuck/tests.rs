@@ -1,4 +1,7 @@
 use super::*;
+use super::landings::Footing;
+use super::walks::OWN_FAILS_KEPT_MS;
+use crate::v026g::bots::dead_links::FailedKind;
 use crate::v026g::bots::path::Waypoint;
 
 /// A body that landed from a fall of 6 m or more cannot move for about 8 s (the J0 worlds): with `think.fall_lock`

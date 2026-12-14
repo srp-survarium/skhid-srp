@@ -1,3 +1,5 @@
+//! The bench's counts of the stuck code, one module a subject. No decision reads them.
+
 /// The bench's counts of the drops shut ([`Stuck::failed_drop`]) and what followed in the watch: stuck again at the
 /// spot within [`AGAIN_MS`], off the spot (down, or [`SPOT_M`] away), still there after [`WATCH_MS`], or killed
 /// itself first. Fires less the four are the watches a new life or a new shut ended.

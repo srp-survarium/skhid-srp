@@ -1,10 +1,22 @@
+//! The jumps and drops a body gave up: their landings shut to its searches ([`Shut`], [`Stuck::failed_jump`],
+//! [`Stuck::failed_drop`]), the match's dead ones with them, and what its last resort may still take ([`Stuck::last_resort`]).
+
+use mapdata::Vec3;
+
+use super::super::dead_links::FailedKind;
+use super::Stuck;
+#[cfg(test)]
+use super::counts::drop_shuts;
+#[cfg(test)]
+use super::{SPOT_M, near};
+
 /// The landing of a jump the motor gave up shuts to the body's searches for
 /// this long, ms (`motor::TRY_KEPT_S`): a route over it would end on its first
 /// tick, every tick (the Rudnya probe: 146 times in 8 s). The motor refuses the
 /// jump for longer: its tries at the link are kept for the match
 /// (`motor::LinkTries`, A387), so the last resort keeps the match's dead link over
 /// it shut ([`Stuck::last_resort`]).
-pub const JUMP_SHUT_MS: u32 = (super::motor::TRY_KEPT_S * 1000.0) as u32;
+pub const JUMP_SHUT_MS: u32 = (super::super::motor::TRY_KEPT_S * 1000.0) as u32;
 
 /// A floor within this of a shut landing is shut too (across), metres: the
 /// motor takes a jump 0.3 m from the one it gave up as the same one.
@@ -177,6 +189,7 @@ pub const DROP_TOP_M: f32 = 0.8;
 /// body at that top stands at least this high over the landing, metres ([`Stuck::shut_landings_from`]).
 pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
 
+impl Stuck {
     /// A jump of its route from `at` (the take-off) that did not get the
     /// body up in its tries (`motor::JUMP_TRIES`): the spot is avoided from
     /// the first time, as a fall's ([`Self::fell`]; where it is the only
@@ -192,7 +205,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
         self.mark_failed_link(time, at, false);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
-            self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
+            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
             if !self.spent.iter().any(|&old| on_landing(old, landing)) {
                 self.spent.push(landing);
             }
@@ -202,7 +215,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
     /// Shuts the ledge siblings of a jump this bot just failed (`dead_links::ledge_siblings`) for [`JUMP_SHUT_MS`] on this
     /// bot alone, without marking them spent or reporting them to the match: prevents bouncing 0.7 m sideways onto a parallel
     /// jump on the same ledge while keeping [`Self::last_resort`] safety if no walk detour exists.
-    pub fn shut_jump_siblings(&mut self, time: u32, siblings: &[super::dead_links::FailedLink]) {
+    pub fn shut_jump_siblings(&mut self, time: u32, siblings: &[super::super::dead_links::FailedLink]) {
         for sibling in siblings {
             if !self.spent.iter().any(|&old| on_landing(old, sibling.landing)) {
                 self.shut(
@@ -246,7 +259,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
         if let Some((take_off, landing)) = taken {
-            self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing });
+            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing });
         }
         #[cfg(test)]
         {
@@ -266,7 +279,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
     }
 
     /// The links it failed since the match last heard, for `DeadLinks::learn`.
-    pub fn tell_failed_links(&mut self) -> Vec<super::dead_links::FailedLink> {
+    pub fn tell_failed_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
         std::mem::take(&mut self.failed_links)
     }
 
@@ -276,7 +289,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
     /// the match as made ([`Self::tell_made_links`], `DeadLinks::made`). Gives whether a shut or a failure was taken back.
     /// The fall spot [`Self::failed_jump`] set stays (a cost, not a shut).
     pub fn link_made(&mut self, take_off: Vec3, landing: Vec3) -> bool {
-        let link = super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing };
+        let link = super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing };
         let before = (self.shut_landings.len(), self.failed_links.len());
         self.shut_landings
             .retain(|shut| !(matches!(shut.kind, ShutKind::Jump | ShutKind::JumpSibling) && shut.covers(landing)));
@@ -289,7 +302,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
     }
 
     /// The route jumps a world showed it up since the match last heard, for `DeadLinks::made`.
-    pub fn tell_made_links(&mut self) -> Vec<super::dead_links::FailedLink> {
+    pub fn tell_made_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
         std::mem::take(&mut self.made_links)
     }
 
@@ -331,7 +344,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
             .any(|shut| matches!(shut.kind, ShutKind::Drop | ShutKind::JumpSibling) || (shut.lasts == Lasts::Match && !self.is_spent(&shut)));
         #[cfg(test)]
         if proof && self.shut_landings(time).any(|shut| shut.lasts == Lasts::Match && self.is_spent(&shut)) {
-            super::dead_links::tally::count(super::dead_links::tally::PROOF_SPENT);
+            super::super::dead_links::tally::count(super::super::dead_links::tally::PROOF_SPENT);
         }
         // [held fail-fast] Nor while walk steps are shut to it: the search failed for steps that may be its only way, and the last
         // resort without them proves it.
@@ -369,7 +382,7 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
         };
         #[cfg(test)]
         if landings.iter().any(|shut| shut.lasts == Lasts::Match && self.is_spent(shut)) {
-            super::dead_links::tally::count(super::dead_links::tally::KEPT_SPENT);
+            super::super::dead_links::tally::count(super::super::dead_links::tally::KEPT_SPENT);
         }
         landings.iter().any(lifted).then(|| landings.iter().copied().filter(|shut| !lifted(shut)).collect())
     }
@@ -434,3 +447,4 @@ pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
             drop_shuts::count(drop_shuts::SELF_KILL);
         }
     }
+}
