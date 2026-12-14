@@ -119,14 +119,16 @@ rig (`make_pose_clip`). No clip is shipped in resources.db:
 arm/finger curves (`artefact_carry/curves.rs`), blended by the raise. The pose layer
 preserves locomotion and native camera bones. An eye-relative two-bone solve
 targets the right wrist at `(0.10, -0.14, 0.34)` m, preserves limb lengths,
-and limits reach to 96 percent extension. Authored curves provide relaxed
-finger curl and lower/raise motion.
+and limits reach to 96 percent extension. Authored curves provide the
+lower/raise motion.
 
-The raised fingers' knuckle spread and roll (X, Y) are 0.69d's open right
-hand: the last frame of `key_objects/.../1st_view/.../hide`, the hand that
-has let go of the battery (0.26g's `hidetest` has the same hand). Their curl
-(Z) is the authored cup. Scaling the battery grip's spread instead (before
-2026-12-14) laid the four fingers side by side, pressed together.
+The raised four fingers are 0.69d's open right hand: the last frame of
+`key_objects/.../1st_view/.../hide`, the hand that has let go of the battery
+(0.26g's `hidetest` has the same hand). It is nearly flat, its slight bend
+more at the outer joints and the little finger's more than the index's, with
+a small gap between the fingers. The first raised fingers (before
+2026-12-14) scaled the battery grip down: the four lay side by side, pressed
+together, and then, given that hand's spread, bent too much.
 
 The held hand is never still (`Life` in `pose.rs`): the wrist target breathes
 up to 7 mm up and down every 4.2 s and drifts a few millimetres on slower,
