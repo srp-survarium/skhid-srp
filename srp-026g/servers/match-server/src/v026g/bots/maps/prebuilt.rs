@@ -1,3 +1,15 @@
+//! The maps built ahead of a release (`srp-build-maps`): every map made by one store and read back by a second, the grids a
+//! previous build's folder already has, and several maps built at a time.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use super::super::tactics::TacticsBase;
+use super::{Made, MapState, Maps, MemoRun, Source};
+
 /// One map of a pre-build ([`prebuild`]): how the first store made it and in how long, and its digests (grid, sight tree,
 /// tactics), which a second store read back the same.
 #[derive(Clone, Debug)]
@@ -183,7 +195,7 @@ pub fn prebuild_at_once(
 /// [maps in parallel] The indices of `names` (each project's built file names) in groups: two projects with a file name in
 /// common are in one group, and so are projects joined through a third. Each group's indices rise; the groups are in the order
 /// of their first index.
-fn groups_by_shared_name(names: &[[String; 3]]) -> Vec<Vec<usize>> {
+pub(super) fn groups_by_shared_name(names: &[[String; 3]]) -> Vec<Vec<usize>> {
     let mut group_of: Vec<usize> = (0..names.len()).collect();
     let mut first_with: HashMap<&str, usize> = HashMap::new();
     for (at, files) in names.iter().enumerate() {

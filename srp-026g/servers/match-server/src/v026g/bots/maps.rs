@@ -40,18 +40,42 @@
 //! map loads, and take the map when it is loaded. A map no match holds is
 //! dropped to make room, and the memory it freed handed back.
 
+mod build_map;
+mod prebuilt;
+mod relabel;
+
 use std::collections::HashMap;
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::Instant;
 
 use mapdata::grid::memo::{Memo, Mode};
-use mapdata::{MapData, RayTree, WalkGrid, World};
+use mapdata::{RayTree, WalkGrid, World};
 
 use super::tactics::TacticsBase;
 use super::tuning::{GridTuning, Tuning};
+
+use build_map::BuildFail;
+pub use build_map::Made;
+pub use build_map::PLAYER_SPOTS_ENV;
+pub use build_map::Source;
+use build_map::build;
+use build_map::grid_key;
+use build_map::log_removed_floors;
+use build_map::read_map;
+pub use prebuilt::Prebuilt;
+pub use prebuilt::ReuseCount;
+pub use prebuilt::Reused;
+pub use prebuilt::prebuild;
+pub use prebuilt::prebuild_at_once;
+pub use prebuilt::reuse_built;
+pub use relabel::FolderAt;
+pub use relabel::Relabel;
+pub use relabel::RelabelMap;
+pub use relabel::Relabelled;
+pub use relabel::relabel_built;
+pub use relabel::relabel_checked;
+pub use relabel::relabel_plan;
 
 /// How many built maps the store keeps by default, beyond those running
 /// matches hold. With 72 projects the next match is rarely on the last

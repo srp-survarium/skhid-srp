@@ -1,3 +1,23 @@
+//! One map made: its file read, its grid, sight tree and tactics read from their built files or built and written, and how each was
+//! come by.
+
+use std::panic::AssertUnwindSafe;
+use std::panic::catch_unwind;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::Weak;
+use std::time::Instant;
+
+use mapdata::MapData;
+use mapdata::RayTree;
+use mapdata::WalkGrid;
+use mapdata::World;
+
+use super::super::tactics::TacticsBase;
+use super::super::tuning::GridTuning;
+use super::{AtLoad, Cache, GridMemo, Maps, MemoRun, Unbuilt, lock, stage};
+
 /// Where a grid, tree or tactics came from: for the log, and for the pre-build's check ([`prebuild`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -10,8 +30,8 @@ pub enum Source {
 }
 
 /// How a map was made, for the log.
-struct Built {
-    seconds: f32,
+pub(super) struct Built {
+    pub(super) seconds: f32,
     grid: Source,
     sight: Source,
     tactics: Source,
@@ -21,7 +41,7 @@ struct Built {
     /// The grid's key ([`grid_key`]), the name of its pre-built file.
     grid_key: u64,
     /// What its grid's build took from the job memo, when it built the grid with one.
-    memo: Option<MemoRun>,
+    pub(super) memo: Option<MemoRun>,
 }
 
 /// How a map's grid, sight tree and tactics were made by the build that made it ([`Maps::made`]).
@@ -40,11 +60,11 @@ impl Made {
 }
 
 impl Built {
-    fn made(&self) -> Made {
+    pub(super) fn made(&self) -> Made {
         Made { grid: self.grid, sight: self.sight, tactics: self.tactics }
     }
 
-    fn how(&self) -> String {
+    pub(super) fn how(&self) -> String {
         let word = |source: Source| match source {
             Source::Shared => "shared",
             Source::Read => "read",
@@ -63,7 +83,7 @@ impl Built {
 
 /// Why a map's build gave no map.
 #[derive(Debug)]
-enum BuildFail {
+pub(super) enum BuildFail {
     /// The map file or the build failed.
     Failed(String),
     /// A built file is not there (or refused) and the store builds nothing at load ([`AtLoad::Refuse`]).
@@ -134,7 +154,7 @@ fn read_or_build<T>(
 }
 
 /// A map file read: the map, and the digest of its bytes (the tactics' key has it).
-fn read_map(path: &Path) -> Result<(MapData, u64), String> {
+pub(super) fn read_map(path: &Path) -> Result<(MapData, u64), String> {
     stage::set("reading the map file");
     let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     stage::set("parsing the map file");
@@ -151,7 +171,7 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
 /// the spawns: a grid built for other objects or spawns on the same walker triangles was read back (a pre-built file) or shared
 /// (another project). [grid-key-inputs] `_map_file`, the digest of the whole file's bytes ([`read_map`]), is the tactics' key's
 /// only: the grid's holds what the grid reads of the file (`MapData::grid_inputs_digest`).
-fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u64, grid_tuning: &GridTuning) -> u64 {
+pub(super) fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u64, grid_tuning: &GridTuning) -> u64 {
     World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body())
 }
 
@@ -164,7 +184,7 @@ pub const PLAYER_SPOTS_ENV: &str = "SRP_BOT_PLAYER_SPOTS";
 /// [A389] One line per map built: the floors each grid rule took and the gap links it made, and with [`PLAYER_SPOTS_ENV`] set
 /// each player's spot the build lost (a floor `held_floors` took covers it, within 0.35 m across and 0.3 m in height, and no
 /// kept floor does). `walk_face_stands` takes no floor and `gap_flights` none either (they make and price links). Logs only.
-fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
+pub(super) fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
     let taken = grid.held_taken();
     let off = grid.off_links();
     let flown = off.iter().filter(|l| l.share.flown().is_some()).count();
@@ -195,9 +215,9 @@ fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
             lost += 1;
             log::info!(
                 "Bot map {name}: player spot {} ({} visits) lost: held_floors took the floor at {}",
-                super::nav_log::at(p),
+                super::super::nav_log::at(p),
                 f[4],
-                super::nav_log::at(q)
+                super::super::nav_log::at(q)
             );
         }
     }
@@ -205,7 +225,7 @@ fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build(
+pub(super) fn build(
     path: &Path,
     built: Option<&Path>,
     at_load: AtLoad,
