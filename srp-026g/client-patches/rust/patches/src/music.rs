@@ -62,8 +62,9 @@ const HOLD_MS: u64 = 15_000;
 
 /// The Settings' Music slider: the stock option names `s_music_volume`, a
 /// variable stock 0.26g never registered. 0 to 100 as General's (the
-/// slider snaps by 1, options_items 0x262DA6), full at first; saved in user.cfg.
-static MUSIC_VOLUME: ConsoleFloat = ConsoleFloat::new(100.0, 0.0, 100.0);
+/// slider snaps by 1, options_items 0x262DA6), 0 at first (the owner, 2026-12-14: music off
+/// by default, "I just want to hear ambience"); saved in user.cfg.
+static MUSIC_VOLUME: ConsoleFloat = ConsoleFloat::new(0.0, 0.0, 100.0);
 
 /// The machine's clock, in ms (QueryPerformanceCounter's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
