@@ -11,7 +11,7 @@ DO_ABC, DO_ABC_OLD, SYMBOL_CLASS, END = 82, 72, 76, 0
 DEFINE_BITS_LOSSLESS2 = 36
 DEFINE_BITS_JPEG2 = 21
 DEFINE_BITS_JPEG3 = 35
-DEFINE_SPRITE, SHOW_FRAME, PLACE_OBJECT2 = 39, 1, 26
+DEFINE_SPRITE, SHOW_FRAME, PLACE_OBJECT2, PLACE_OBJECT3 = 39, 1, 26, 70
 # The bitmap definitions: DefineBits, DefineBitsLossless(2), DefineBitsJPEG2/3/4.
 BITMAPS = {6, 20, 21, 35, 36, 90}
 # The tags that define a character, its id their first field.
@@ -121,10 +121,18 @@ def tags_of(body):
 
 
 def placed(raw):
-    """(depth, character id or None) of a PlaceObject2 tag."""
+    """(depth, character id or None) of a PlaceObject2 or PlaceObject3 tag."""
     body = payload(raw)
-    flags, depth = body[0], struct.unpack_from('<H', body, 1)[0]
-    return depth, (struct.unpack_from('<H', body, 3)[0] if flags & 0x02 else None)
+    if struct.unpack_from('<H', raw)[0] >> 6 == PLACE_OBJECT2:
+        flags, depth = body[0], struct.unpack_from('<H', body, 1)[0]
+        return depth, (struct.unpack_from('<H', body, 3)[0] if flags & 0x02 else None)
+    # PlaceObject3: a second flags byte; a class name before the character id when it has one, or
+    # places an image without an id (Ruffle's reading: SWF19's "image and id" does not match movies)
+    flags, more, depth = body[0], body[1], struct.unpack_from('<H', body, 2)[0]
+    at = 4
+    if more & 0x08 or (more & 0x10 and not flags & 0x02):
+        at = body.index(b'\0', at) + 1
+    return depth, (struct.unpack_from('<H', body, at)[0] if flags & 0x02 else None)
 
 
 def with_character(raw, cid):
