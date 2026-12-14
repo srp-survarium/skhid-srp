@@ -1260,6 +1260,10 @@ screenshot of the 0.21d Radar's glass (2026-11-09 15:21, 2560x1440) the glass ha
 (mean |v(y) - v(y+1)| 2.47 inside a pair against 6.44 across pairs, the wall beside it 3.6/3.5):
 the resolve runs there. OBSERVED.
 
+The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
+ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
+off the pairs remain and no line shows. OBSERVED (captures).
+
 **The carrier is not reset.** `stage_gbuffer::execute` binds normal, albedo and surface parameters
 (0x177C4E) and clears none of them; after the resolve the post-process uses albedo as scratch
 (TAA: `CopyResource(albedo, present)` 0x1B2EAE; the aberration/sharpen pass drawn into albedo

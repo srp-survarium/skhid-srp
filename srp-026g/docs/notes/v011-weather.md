@@ -96,6 +96,21 @@ already uses 250, so the three Research configs use 704–706.
   then the native apply pass multiplies the filtered sample once. The disabled
   clear is 102/255, giving visibility 1. The 0.26g filters and history still
   operate on their own R8 targets.
+- The 32-tap ring program also drew bright horizontal lines across glass bricks,
+  fixed to the screen (the owner, 2026-12-14, map 515, eye -29.624 6.927
+  -33.884, yaw 13.6, pitch 12.7). The pass is half resolution: each pixel's
+  centre, where it reads its own depth, is the corner of four full-resolution
+  texels, and which of them a point sample there takes changes from row to row
+  (at 2560x1440 on the owner's card, bands every 90 rows). See-through glass
+  (`use_olta`) keeps the glass on odd rows and the room behind it on even
+  rows, so on those rows the window got the glass's occlusion instead of the
+  room's. Proven by captures at that spot (rev97, quality 2): reading the
+  block's top-left texel removed the lines and nothing else (the line rows
+  5.7 levels darker, the rest of the frame as a second capture of the same
+  build), reading the glass's row brightened every brick to about its look
+  with the AO off. The hemisphere program drawn at 2 and 3 since draws none
+  there, with or without that texel choice (no difference beyond the film
+  grain), and quality 1 none either.
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
