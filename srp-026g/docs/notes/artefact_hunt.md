@@ -39,7 +39,7 @@ the mode. This note is the specification: the rules below are 0.46c2's; where 0.
   2. If that was the match point, the match ends here (the rule's end, which the match server
      takes as it is).
   3. 1 s: the screen fades; at its end every player, alive or dead, respawns at his team's spawns
-     (a round start: a life of everyone).
+     (a round start: a life of everyone), every Sponge cloud ended first (sponge.md).
   4. 5 s (`round_countdown_time`): everyone stands at his team's spawns, his input held: the match
      start's countdown (the warmup camera, patch 31's kits; a kit switch is a life).
   5. The next round.
@@ -398,7 +398,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   (`inventory::setup_from_profile` 0x2FCB70; the weapons' spawn state, patches 18 and 20), the
   place's next kit (one picked on the death screen is played), a team point with its protection.
   Not reset: what lies in the world (thrown grenades in flight, set traps, a gun of patch 85 or an
-  artefact of patch 78 on the ground), the anomalies, the kills and deaths, the statistics. 0.46c2's
+  artefact of patch 78 on the ground), the anomalies, the kills and deaths, the statistics; but a
+  Sponge's cloud, which the round start ends before its spawns (sponge.md). 0.46c2's
   state 8 also empties a world list (0x799860) and visits every player's items (0x7B1200..0x7B1350);
   their effect was not read: LIKELY it removes thrown and placed things. The port does not: each
   kind of world object would need its own removal through its owner's code and its world record,
@@ -643,7 +644,7 @@ does otherwise, each open to the owner's word:
 - **A delivery** needs the view on the base's shape within 2.0 m, as 0.26g's usable objects do;
   0.46c2's container asks only the team and the artefact (its use flow, again, not traced).
 - **A round start resets the players only** (a respawn's resets, above); 0.46c2 also empties a world
-  list, LIKELY of thrown and placed things: in the port they stay.
+  list, LIKELY of thrown and placed things: in the port they stay, but a Sponge's cloud ends.
 - **The round start's points** are the native respawn rule's choice (its free points, its own random
   state); 0.46c2 shuffles with the rule's rng and orders by nearby enemies (0x7858C0). So the rule's
   rng here draws only the waits and the spawners: 0.46c2's sequence of draws differs once a respawn

@@ -146,7 +146,7 @@ three). No artifact rescue in this version (owner, 2026-11-17).
   2. If that was the match point, the match ends here (the rule's end, which the match server
      takes as it is).
   3. 1 s: the screen fades; at its end every player, alive or dead, respawns at his team's spawns
-     (a round start: a life of everyone).
+     (a round start: a life of everyone), every Sponge cloud ended first (sponge.md).
   4. 5 s (`round_countdown_time`): everyone stands at his team's spawns, his input held: the match
      start's countdown (the warmup camera, patch 31's kits; a kit switch is a life).
   5. The next round.

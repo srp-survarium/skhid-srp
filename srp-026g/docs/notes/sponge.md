@@ -24,6 +24,17 @@ every game, so a burst can fall off the grid too. The damage settings follow
 the retail Sponge implementation in #1280, including the game's fire damage
 type.
 
+In the modes played in rounds (Artifact Hunt, Freeze Tag) a round's start ends
+every cloud, as its time's end does (the owner, 2026-12-14: "in round modes
+(like arthunt or freeze) the new round should remove active sponge", "otherwise
+someone could throw it into enemy spawn and everyone will respawn and quickly
+die"). The rounds' one path, `round_countdown::respawn_tick`, does it at the
+step that respawns everyone, before it makes them due: the respawn rule ticks
+in the step's first delegate list (0, 0x316A56) and the anomalies, which tick
+the pool's artefacts and so the clouds' zones, in its last (6, 0x318B2C), so
+no zone of the last round ticks again. An armed sponge still in the air then
+bursts in the new round.
+
 The splash is at the burst point. The cloud stands upright on the floor below
 it: the first walker collision a ray straight down meets (the foot IK's
 filter), or the burst point with none. Its cylinder (the mesh's scale is its

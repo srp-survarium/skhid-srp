@@ -19,7 +19,9 @@ pub fn on_camera_state(ctx: &mut Context<'_>) -> Flow<RoundCountdownOnCameraStat
 /// round's countdown (`countdown`) patch 31's kit switch where the player stands, each a life the
 /// rule counts (`switched`); the places its rule voids (`void`, a mask) lose their native time;
 /// then the places due as the restart says (`spawning`). An entering place is never voided or held
-/// (freeze-tag.md, "No place out of the world").
+/// (freeze-tag.md, "No place out of the world"). A round's start ends the last round's Sponge
+/// clouds before anyone spawns into one (the owner, 2026-12-14: "in round modes (like arthunt or
+/// freeze) the new round should remove active sponge").
 pub fn respawn_tick(
     tick: &RespawnTick<'_>,
     countdown: bool,
@@ -35,6 +37,9 @@ pub fn respawn_tick(
     match spawning {
         Spawning::Native => {}
         Spawning::Held => tick.hold_due(),
-        Spawning::Everyone => tick.everyone_now(),
+        Spawning::Everyone => {
+            tick.end_sponge_clouds();
+            tick.everyone_now();
+        }
     }
 }

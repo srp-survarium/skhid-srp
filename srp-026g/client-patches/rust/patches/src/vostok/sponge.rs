@@ -1129,11 +1129,26 @@ impl Sponge<'_> {
             self.zone_tick(dt, time);
         }
         if step.effect == Effect::CloudOff {
-            self.zone_off(0);
-            self.set_state(step.state);
-            if step.state == State::Held && self.game_state() == ST_ZONE {
-                self.set_game_state(ST_NONE);
-            }
+            self.cloud_off(step.state);
+        }
+    }
+
+    /// Its cloud over: the zone off (0x319D30 with 0: its sensor out of the physics
+    /// world, each player in it let out), then `state`.
+    fn cloud_off(&self, state: State) {
+        self.zone_off(0);
+        self.set_state(state);
+        if state == State::Held && self.game_state() == ST_ZONE {
+            self.set_game_state(ST_NONE);
+        }
+    }
+
+    /// A round's start: its cloud ends now, as at its time's end; any other
+    /// state stays.
+    fn round_start(&self) {
+        let step = machine::transition(&self.rules(), self.state(), Event::RoundStart);
+        if step.effect == Effect::CloudOff {
+            self.cloud_off(step.state);
         }
     }
 
@@ -1632,6 +1647,21 @@ fn install_vtables(this: raw::Sponge) {
         *this.artefact().item().vtable() = super::sponge_artefact_vtable_handle().address();
         *this.artefact().drawable().vtable() = super::sponge_drawable_vtable_handle().address();
         *this.inflictor().vtable() = super::sponge_inflictor_vtable_handle().address();
+    }
+}
+
+/// A round's start in a mode played in rounds (`round_countdown::respawn_tick`, at the step
+/// that respawns everyone, before its spawns): every sponge's cloud ends. Every sponge is one
+/// of the core world's registered artefacts (the Keeper pool's). The anomalies tick their
+/// artefacts, and so the clouds' zones, in the step's last delegate list (6, 0x318B2C), the
+/// respawn rule in its first (0, 0x316A56): no zone of the last round ticks again, and no
+/// player of the new round is in one.
+pub(super) fn round_start(world: raw::CoreWorld, thread: &Thread) {
+    for (_, artefact) in super::keeper::registered(world) {
+        // SAFETY: a registered artefact's item (+0).
+        if let Some(sponge) = sponge_item(thread, Some(unsafe { artefact.item() })) {
+            sponge.round_start();
+        }
     }
 }
 
