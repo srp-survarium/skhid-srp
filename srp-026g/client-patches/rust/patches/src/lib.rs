@@ -183,6 +183,8 @@ pub mod ban_time;
 pub mod sign_in_cipher;
 // patch 389: offline mode: -skhid_offline signs in to the offline server, the lobby says so
 pub mod offline;
+// patch 391: a set's 0.21 sibling and gun-stock hits, cooked and registered with it
+pub mod animation_sets;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
 pub mod controller_position;

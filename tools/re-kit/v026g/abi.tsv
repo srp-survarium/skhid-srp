@@ -3631,3 +3631,9 @@ va	name	source	ret_cleanup	result
 0x0019d610	vostok::render::spot_light_effect<0,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f459c slot 2
 0x0019da50	vostok::render::spot_light_effect<1,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45ac slot 2
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2
+0x00242ae0	survarium::replay_network_client::attach_to_player	manual	4	
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query [descriptive]	manual	4	no result used; queries the set's config (class 1Fh, the query's path formatted at 0x2CEF43) with the callback 0x2CEFF0 (0x2CEF48)
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	manual	4	no result used; the set config loaded: its clips queried (query_resources 0x2CF31F) with the callback 0x2CF370, or the query finished with error 0Bh when the config did not load (0x2CF00A)
+0x002cf9a0	survarium::weapon_user_animations_container::weapon_user_animations_container [descriptive]	manual	0	EAX: the set made in the memory EAX gives (resource_base, vtable 0xA0F5C8, its +D0h count 0, its 2 x 290 handles cleared by 0x11100)
+0x002cfa10	survarium::weapon_user_animations_container::`scalar deleting destructor' [descriptive]	manual	4	EAX: the set (ECX); the destructor 0x2CFBC0, then its memory freed when the stack byte's bit 0 is set
+0x002cfbc0	survarium::weapon_user_animations_container::~weapon_user_animations_container [descriptive]	manual	4	no result used; the set's two blocks released (0x2CFAD0 a block, from +A28h down by 490h), then ~unmanaged_resource (0xF1850)

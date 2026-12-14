@@ -8,9 +8,9 @@ patch = 194
 site = "grenade_icons.sensed"
 handler = "on_sensed"
 
-# initialize_match before it makes the match's markers (every grenade marker a frag's again), after
-# the replay's and Artifact Hunt's handlers (orders 1, 2).
+# initialize_match about to make the six grenade markers, every one a frag's: what they were told
+# is forgotten. Only a match's start comes here; the players' lists made again (a late join, a Tab
+# list whose places changed) do not.
 [[hook]]
-site = "player_icons.enemy_ids"
+site = "grenade_icons.markers_made"
 handler = "on_markers_made"
-order = 3

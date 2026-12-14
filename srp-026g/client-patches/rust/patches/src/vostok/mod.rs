@@ -266,6 +266,7 @@ pub mod keeper;
 pub mod courier;
 pub mod effect;
 pub mod animation_id;
+pub mod animation_sets;
 pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
