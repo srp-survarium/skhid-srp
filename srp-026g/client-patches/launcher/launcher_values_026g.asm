@@ -321,8 +321,6 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then DOWNLOAD_HOOKS (the bots' data under PLAY, patch 20)
         jmp     near download_state
         align   8, db 0xCC
-        jmp     near status_texts
-        align   8, db 0xCC
                                         ; then LOG_HOOKS (the launcher's own log in game\logs)
         jmp     near log_folder
         align   8, db 0xCC
@@ -2458,10 +2456,10 @@ copy_wide:
 ; which the launcher draws only in its state 4. on_updater_state_changed's
 ; branch of the states it does nothing for (`sub eax,5 / jnz` at 0x16143,
 ; after 13, 14 and 17) comes here: 8 or 9 in launcher state 6 is launcher
-; state 4, its bar (`status_texts` below) and lines drawn by refresh_status
-; as for any download. PLAY is not touched (only 14 and 22 set it), so it
-; stays on; the updater's 14 at the end is state 6 again. Maintenance (22,
-; state 7) and every other state are as they were.
+; state 4, its bar and lines drawn by refresh_status as for any download.
+; PLAY is not touched (only 14 and 22 set it), so it stays on; the
+; updater's 14 at the end is state 6 again. Maintenance (22, state 7) and
+; every other state are as they were.
 LAUNCHER_STATE          equ 0x2DD4
 UPDATER_STATE           equ 0x2DD8
 STATE_MAINTENANCE       equ 0x16148     ; on_updater_state_changed: its 22
@@ -2479,35 +2477,6 @@ download_state:
         jne     .done
         mov     dword [esi + LAUNCHER_STATE], 4
 .done:  jmp     STATE_CHANGED_END
-
-; The bar's window (the status bar, form+4E8h, its window at +4) by the
-; launcher's state at every refresh: shown while the updater starts and works
-; (2, 3, 4: its checks, downloads and installs, the bots' data after 6
-; included), hidden otherwise (6 up to date, 7 "Server maintenance...", 8
-; "Error"). The original hid it only in set_status_texts for state 6's one
-; line (0x1B4E6, now jumped over) and showed it nowhere: from the first 6
-; on, a download drew its texts without the bar. refresh_status' call of
-; set_status_texts (0x16F67) comes here for each of its forms: edi the form,
-; esi the launcher, set_status_texts' four arguments on the stack. Every
-; register kept.
-SET_STATUS_TEXTS        equ 0x1B48D
-FORM_STATUS_BAR         equ 0x4E8
-IAT_ShowWindow          equ 0x3B358
-
-status_texts:
-        pushad
-        DELTA
-        mov     eax, [esi + LAUNCHER_STATE]
-        sub     eax, 2
-        cmp     eax, 4 - 2
-        mov     eax, SW_SHOWNA
-        jbe     .show
-        mov     eax, SW_HIDE
-.show:  push    eax
-        push    dword [edi + FORM_STATUS_BAR + 4]
-        call    [ebx + IAT_ShowWindow]
-        popad
-        jmp     SET_STATUS_TEXTS
 
         align   4, db 0
 offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317
