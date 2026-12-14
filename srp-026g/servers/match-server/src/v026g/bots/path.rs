@@ -1478,6 +1478,12 @@ pub fn end_since_mark() -> Option<SearchEnd> {
     END_SINCE_MARK.with(std::cell::Cell::take)
 }
 
+/// [`end_since_mark`] read and left in place, for the bench's rows: the decision still finds it.
+#[cfg(test)]
+pub fn peek_end_since_mark() -> Option<SearchEnd> {
+    END_SINCE_MARK.with(std::cell::Cell::get)
+}
+
 /// [bot traps] The escape found no way out of the floor the bot may not stand on ([`SearchEnd::NoExit`]): the drive's proof for
 /// [`end_since_mark`], as a search's end would be.
 pub fn mark_no_exit() {
