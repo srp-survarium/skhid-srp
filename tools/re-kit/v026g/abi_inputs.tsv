@@ -8409,3 +8409,15 @@ va	name	location	role	basis
 0x002ef8d0	survarium::animations_registry::take_entry [descriptive]	ECX	the pool, registry+20h: +0 the free list, +4 the entries taken, +8 800h, +0Ch the storage	observed
 0x002ef130	survarium::animations_registry::register_animation	at 0x2EF257	the key is animations_pair of its two handles (0x2EF1A6), looked up in the map (0x2DD650); when absent an entry is taken (0x2EF8D0, +24h counted) and made of the two handles themselves (0x2EEFE0), and the map is ordered and searched by the entries' own clips (0x2EF750). A key unlike the entry it makes is never found: each registration takes another entry, and 0x2D6590 answers 0FFFFh	observed
 0x001f18b0	survarium::game_world::animation_resolver	at 0x1F18C8	the first read of the id's entry (cmp dword [ids[id]+4],0): an id the registry does not have (0FFFFh from 0x2D6590) faults here, drawing a gun by its holder's body clip (mt_draw 0x2476AD -> weapon_core::compute_bones_matrices -> bone_matrices_computer 0x3B19A5 -> 0x395D70 -> 0x1F5650)	observed
+0x002453e0	survarium::weapon::on_player_death	ECX	the item: the client weapon + 10h (what its inventory slot holds), ESI from 0x2453E2	observed
+0x00245430	survarium::weapon::already_played [descriptive]	ECX	the weapon (its fx history at +828h)	observed
+0x00245430	survarium::weapon::already_played [descriptive]	EAX	the event's key {time, id, float}	observed
+0x00245860	survarium::delayed_callbacks_queue<64>::process	entry ESP+4	the queue (weapon+9FCh: begin, end, capacity end; 38h-byte items)	observed
+0x00245860	survarium::delayed_callbacks_queue<64>::process	entry ESP+8	now: the weapon's last tick (+5A4h) from weapon::draw 0x244E20, the game clock from add 0x2454BC	observed
+0x00245c50	survarium::delayed_callbacks_queue::destroy_range	EAX	the first item to destroy: the begin of the queue (weapon+9FCh)	observed
+0x00245c50	survarium::delayed_callbacks_queue::destroy_range	entry ESP+4	the address of the end it destroys up to (read each item, not written: weapon+A00h at 0x2438C8)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+4	the effect	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+8	the animation event's time (its +10h)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+12	the event's id (its +8h)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	entry ESP+16	the spacing in ms: the clip's length over its speed (0x297DAF..0x297DF0)	observed
+0x002981a0	survarium::weapon_sound_effect::play_from_event	AL	the sound's index in its view's list (effect +39h)	observed
