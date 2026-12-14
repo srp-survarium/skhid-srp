@@ -33,19 +33,19 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::nav_log;
 use crate::v026g::drive::key;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("reach_m", 2.0),
-    ("sneak_m", 5.0),
-    ("use_every_s", 1.2),
-    ("use_near_m", 1.6),
-    ("tries", 4.0),
-    // [OB4] A battery taken out with at most this many seconds left is dropped by the container and the next taken; with
-    // more it is carried away. Rev-84 bench (24 Batteries matches of 900 s, 1b6e897ae, A arm of
-    // `private/live-1204-analysis/scripts/OBJ/objective-steals-v3.py`): of the 22 batteries denials dropped by the
-    // container, the 3 dropped with 10-15 s left were out at the end; every one dropped with 94 s or more left was put
-    // back, 16-122 s after it was taken (14 of them after the thief died within 20 s).
-    ("drop_within_s", 15.0),
-];
+super::num::numbers! { LateDenial {
+    REACH_M = 2.0,
+    SNEAK_M = 5.0,
+    USE_EVERY_S = 1.2,
+    USE_NEAR_M = 1.6,
+    TRIES = 4.0,
+    /// [OB4] A battery taken out with at most this many seconds left is dropped by the container and the next taken; with
+    /// more it is carried away. Rev-84 bench (24 Batteries matches of 900 s, 1b6e897ae, A arm of
+    /// `private/live-1204-analysis/scripts/OBJ/objective-steals-v3.py`): of the 22 batteries denials dropped by the
+    /// container, the 3 dropped with 10-15 s left were out at the end; every one dropped with 94 s or more left was put
+    /// back, 16-122 s after it was taken (14 of them after the thief died within 20 s).
+    DROP_WITHIN_S = 15.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -126,7 +126,7 @@ impl Timing {
 /// [OB4] The bot's [`Timing`] to their container at `at`.
 pub fn timing(cx: &Ctx, at: Vec3) -> Timing {
     let way_m = cx.path_dist(at);
-    let least_s = way_m / cx.tuning.kin.sprint.max(0.1) + cx.num(PlayKind::LateDenial, "use_every_s");
+    let least_s = way_m / cx.tuning.kin.sprint.max(0.1) + cx.num(n::USE_EVERY_S);
     Timing { way_m, least_s }
 }
 
@@ -204,7 +204,7 @@ pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::LateDenial, name);
+    let num = |number| cx.num(number);
     let Some(at) = cx.point_of(target) else {
         return Step::Failed("no such container");
     };
@@ -236,7 +236,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 return Step::Failed(TOO_LATE);
             }
             let d = cx.me.feet.distance_xz(at);
-            if d <= num("reach_m") {
+            if d <= num(n::REACH_M) {
                 *state = State::Steal {
                     tries: 0,
                     last_use: 0,
@@ -244,14 +244,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)));
             }
-            let pace = if d < num("sneak_m") {
+            let pace = if d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 cx.pace_toward(at)
             };
             Step::Continue(
                 Intent::to(at, pace)
-                    .within(num("reach_m") * 0.7)
+                    .within(num(n::REACH_M) * 0.7)
                     .into_base(),
             )
         }
@@ -259,7 +259,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             // [OB4] Dropped by the container only within `drop_within_s` of the end with another left to take; otherwise
             // carried away.
             let left = cx.sig.time_left_s;
-            let drop = left <= num("drop_within_s") && count > 0;
+            let drop = left <= num(n::DROP_WITHIN_S) && count > 0;
             cx.lines.push(
                 nav_log::Kind::Play,
                 None,
@@ -272,7 +272,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     } else if count == 0 {
                         "carried away (the container's last)".to_string()
                     } else {
-                        format!("carried away (more than {:.0} s left)", num("drop_within_s"))
+                        format!("carried away (more than {:.0} s left)", num(n::DROP_WITHIN_S))
                     }
                 ),
             );
@@ -284,12 +284,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         }
         State::Steal { .. } if count == 0 => Step::Done("container emptied"),
         State::Steal { tries, last_use, arrived } => {
-            if *tries >= num("tries") as u8 {
+            if *tries >= num(n::TRIES) as u8 {
                 return Step::Failed("took nothing: empty or blocked");
             }
             let (mut intent, ready) =
-                super::raid::container_steal_intent(cx, target, at, num("use_near_m"), arrived);
-            if ready && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+                super::raid::container_steal_intent(cx, target, at, num(n::USE_NEAR_M), arrived);
+            if ready && cx.now >= *last_use + (num(n::USE_EVERY_S) * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);

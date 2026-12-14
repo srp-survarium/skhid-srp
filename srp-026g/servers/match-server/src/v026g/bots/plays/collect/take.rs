@@ -245,12 +245,12 @@ impl FailedStand {
 /// The take's threat ([`Ctx::take_threat`]) for a battery lying at `at`, with its own numbers: the enemies it knows of by
 /// the battery only with `take.known_threats`.
 pub(super) fn take_threat(cx: &Ctx, at: Vec3) -> Option<TakeThreat> {
-    let num = |name| cx.num(PlayKind::Collect, name);
+    let num = |number| cx.num(number);
     cx.take_threat(
         Some(at),
-        num("exposed_m"),
-        (num("reload_cover_s") * 1000.0) as u32,
-        num("cover_m"),
+        num(n::EXPOSED_M),
+        (num(n::RELOAD_COVER_S) * 1000.0) as u32,
+        num(n::COVER_M),
     )
 }
 
@@ -310,11 +310,11 @@ fn back_spot(cx: &Ctx, at: Vec3, from: Option<Vec3>) -> Vec3 {
 /// it gave up at lately (`BotFacts::failed_stands`); wedged right over
 /// it with no line to walk off by, a step back the way it came.
 pub(super) fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let every = (num("use_every_s") * 1000.0) as u32;
-    let per_stand = num("tries") as u8;
-    let stands = num("stands") as usize;
-    let walk_ms = (num("stand_walk_s") * 1000.0) as u32;
+    let num = |number| cx.num(number);
+    let every = (num(n::USE_EVERY_S) * 1000.0) as u32;
+    let per_stand = num(n::TRIES) as u8;
+    let stands = num(n::STANDS) as usize;
+    let walk_ms = (num(n::STAND_WALK_S) * 1000.0) as u32;
     let State::Take {
         tries,
         last_use,
@@ -369,7 +369,7 @@ pub(super) fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
     // first; the walk in to a battery a man is known to hold is `take.clear_first`'s (`plays::clear_first`).
     const TAKE_WAIT_MAX_MS: u32 = 8_000;
     let first_on_the_move = matches!(*first, FirstPress::OnTheMove);
-    if me.distance_xz(at) <= num("hold_near_m")
+    if me.distance_xz(at) <= num(n::HOLD_NEAR_M)
         && let Some(threat) = take_threat(cx, at)
         && !(first_on_the_move && matches!(threat.by, ThreatBy::Spot { .. }))
     {

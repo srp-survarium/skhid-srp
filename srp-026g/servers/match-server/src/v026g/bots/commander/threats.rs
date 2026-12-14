@@ -215,7 +215,7 @@ fn threat_tick(
     // newer sensing by the battery, dropped when he is dead or sensed elsewhere, cleared when the team sees his spot empty for
     // `CLEAR_MS` (the held spots' rule); each one not cleared a held line of no lanes for a Breach.
     if !state.knowledge.taking.battery_holds.is_empty() {
-        let exposed_m = tuning.number(plays::PlayKind::Collect, "exposed_m");
+        let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
         let newest = |who: Place| {
             bots.iter()
                 .flatten()

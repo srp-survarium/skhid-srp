@@ -110,45 +110,45 @@ fn role_weight(
     mult
 }
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("detour_min_m", 10.0),
-    ("detour_max_m", 30.0),
-    ("look_min_s", 3.0),
-    ("look_max_s", 8.0),
-    ("give_up_s", 90.0),
-    // Human routes: lives worth of the side's mean reward added to each
-    // route's own (a group of few lives says little).
-    ("prior_lives", 10.0),
-    // Within this of a route's point, a thing is "on" it, metres.
-    ("on_route_m", 20.0),
-    // Weight factors per thing on a route.
-    ("enemy_factor", 0.6),
-    ("fighter_enemy_factor", 1.3),
-    ("fighter_push", 1.3),
-    ("death_factor", 0.4),
-    ("friend_factor", 0.6),
-    ("wide_sneak", 1.3),
-    // A route's batteries count this much for a bot that likes a fight
-    // (against 1 for the others), of the share still out. GUESS: half; a
-    // fighter still goes for batteries when nothing else is on.
-    ("fighter_battery", 0.5),
-    // A route's point counts as reached within this, metres.
-    ("reach_m", 5.0),
-    // A run may start on a route's point this much behind the bot by the
-    // walk's progress (0-1), no farther back (a route may wind a little).
-    ("behind_tol", 0.05),
-    // A route whose start is `join_m` metres off counts `join_min` of one
-    // starting at the bot, between them in proportion.
-    ("join_m", 150.0),
-    ("join_min", 0.3),
-    ("fresh_s", 15.0),
-    // On its way, not this much further in `headway_s`: the run ends,
-    // metres and seconds. GUESS: past a pair's wait for its follower (6 s)
-    // and a short fight, well short of the 90 s give-up; measured on the
-    // real-map bench (level_06 Team Deathmatch, where teams stood).
-    ("headway_m", 3.0),
-    ("headway_s", 10.0),
-];
+super::num::numbers! { Roam {
+    DETOUR_MIN_M = 10.0,
+    DETOUR_MAX_M = 30.0,
+    LOOK_MIN_S = 3.0,
+    LOOK_MAX_S = 8.0,
+    GIVE_UP_S = 90.0,
+    /// Human routes: lives worth of the side's mean reward added to each
+    /// route's own (a group of few lives says little).
+    PRIOR_LIVES = 10.0,
+    /// Within this of a route's point, a thing is "on" it, metres.
+    ON_ROUTE_M = 20.0,
+    /// Weight factors per thing on a route.
+    ENEMY_FACTOR = 0.6,
+    FIGHTER_ENEMY_FACTOR = 1.3,
+    FIGHTER_PUSH = 1.3,
+    DEATH_FACTOR = 0.4,
+    FRIEND_FACTOR = 0.6,
+    WIDE_SNEAK = 1.3,
+    /// A route's batteries count this much for a bot that likes a fight
+    /// (against 1 for the others), of the share still out. GUESS: half; a
+    /// fighter still goes for batteries when nothing else is on.
+    FIGHTER_BATTERY = 0.5,
+    /// A route's point counts as reached within this, metres.
+    REACH_M = 5.0,
+    /// A run may start on a route's point this much behind the bot by the
+    /// walk's progress (0-1), no farther back (a route may wind a little).
+    BEHIND_TOL = 0.05,
+    /// A route whose start is `join_m` metres off counts `join_min` of one
+    /// starting at the bot, between them in proportion.
+    JOIN_M = 150.0,
+    JOIN_MIN = 0.3,
+    FRESH_S = 15.0,
+    /// On its way, not this much further in `headway_s`: the run ends,
+    /// metres and seconds. GUESS: past a pair's wait for its follower (6 s)
+    /// and a short fight, well short of the 90 s give-up; measured on the
+    /// real-map bench (level_06 Team Deathmatch, where teams stood).
+    HEADWAY_M = 3.0,
+    HEADWAY_S = 10.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -248,12 +248,12 @@ impl Headway {
     /// Whether the bot has got nowhere for `headway_s` (it stood or went
     /// round within `headway_m`).
     fn none(&mut self, cx: &Ctx) -> bool {
-        let num = |name| cx.num(PlayKind::Roam, name);
-        if cx.me.feet.distance_xz(self.at) > num("headway_m") {
+        let num = |number| cx.num(number);
+        if cx.me.feet.distance_xz(self.at) > num(n::HEADWAY_M) {
             *self = Self::new(cx);
             return false;
         }
-        cx.now > self.time + (num("headway_s") * 1000.0) as u32
+        cx.now > self.time + (num(n::HEADWAY_S) * 1000.0) as u32
     }
 }
 
@@ -350,9 +350,9 @@ impl Task {
                 _ => true,
             })
             .count();
-        let fighter = cx.bot.personality.push >= cx.num(PlayKind::Roam, "fighter_push");
+        let fighter = cx.bot.personality.push >= cx.num(n::FIGHTER_PUSH);
         let like = if fighter {
-            cx.num(PlayKind::Roam, "fighter_battery")
+            cx.num(n::FIGHTER_BATTERY)
         } else {
             1.0
         };
@@ -393,8 +393,8 @@ fn follower_behind(cx: &Ctx, follower: &PlaceView, points: &[Vec3]) -> bool {
 /// its points from the first one ahead of the bot.
 fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     let side = cx.bot.side?;
-    let num = |name| cx.num(PlayKind::Roam, name);
-    let tol = num("behind_tol");
+    let num = |number| cx.num(number);
+    let tol = num(n::BEHIND_TOL);
     let all: Vec<_> = cx.tactics.routes_of(side).collect();
     let lives: f32 = all.iter().map(|r| r.lives as f32).sum();
     if lives <= 0.0 {
@@ -431,12 +431,12 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             .fold(0.0, f32::max)
     };
     let widest = routes.iter().map(|p| width(p)).fold(1.0, f32::max);
-    let on = num("on_route_m");
-    let fighter = cx.bot.personality.push >= num("fighter_push");
-    let sneaky = cx.bot.personality.sneak >= num("wide_sneak");
+    let on = num(n::ON_ROUTE_M);
+    let fighter = cx.bot.personality.push >= num(n::FIGHTER_PUSH);
+    let sneaky = cx.bot.personality.sneak >= num(n::WIDE_SNEAK);
     let mine = cx.me.feet;
     let fresh_on = true;
-    let fresh_ms = (num("fresh_s") * 1000.0) as u32;
+    let fresh_ms = (num(n::FRESH_S) * 1000.0) as u32;
     // Test only: each route's weight without the fresh claims, and the claims it counted.
     #[cfg(test)]
     let mut plain: Vec<(f32, usize)> = Vec::new();
@@ -451,7 +451,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             } else {
                 tol
             };
-            let Some(first) = start_index(cx, points, side, num("reach_m"), route_tol) else {
+            let Some(first) = start_index(cx, points, side, num(n::REACH_M), route_tol) else {
                 #[cfg(test)]
                 plain.push((0.0, 0));
                 return 0.0;
@@ -462,14 +462,14 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                 return 0.0;
             }
             let near = |at: Vec3| points.iter().any(|&p| on_same_floor(p, at, on));
-            let prior = num("prior_lives");
+            let prior = num(n::PRIOR_LIVES);
             let mut w = (task.value(route) * route.lives as f32 + mean * prior)
                 / (route.lives as f32 + prior);
             let enemies = cx.memory.tracks().iter().filter(|t| near(t.at)).count();
             let factor = if fighter {
-                num("fighter_enemy_factor")
+                num(n::FIGHTER_ENEMY_FACTOR)
             } else {
-                num("enemy_factor")
+                num(n::ENEMY_FACTOR)
             };
             w *= factor.powi(enemies as i32);
             let deaths = cx
@@ -477,7 +477,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                 .danger_within(cx.now, 20_000)
                 .filter(|d| near(d.at))
                 .count();
-            w *= num("death_factor").powi(deaths as i32);
+            w *= num(n::DEATH_FACTOR).powi(deaths as i32);
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
@@ -503,15 +503,15 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             } else {
                 0
             };
-            let claimed = num("friend_factor").powi(fresh as i32);
-            w *= num("friend_factor").powi(standing.len() as i32) * claimed;
+            let claimed = num(n::FRIEND_FACTOR).powi(fresh as i32);
+            w *= num(n::FRIEND_FACTOR).powi(standing.len() as i32) * claimed;
             let off = points[first].distance_xz(mine);
             let floor = if wide_role {
-                num("join_min").max(WIDE_JOIN_MIN)
+                num(n::JOIN_MIN).max(WIDE_JOIN_MIN)
             } else {
-                num("join_min")
+                num(n::JOIN_MIN)
             };
-            w *= (1.0 - off / num("join_m")).max(floor);
+            w *= (1.0 - off / num(n::JOIN_M)).max(floor);
             if sneaky {
                 w *= 1.0 + 0.5 * width(points) / widest;
             }
@@ -545,7 +545,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     } else {
         tol
     };
-    let first = start_index(cx, points, side, num("reach_m"), chosen_tol)?;
+    let first = start_index(cx, points, side, num(n::REACH_M), chosen_tol)?;
     if !all[index].roles.is_empty() {
         log::debug!(
             "roam: bot {} drew route {} ({:?}, roles {:?}, weight {:.2}/{:.2}, start {}/{}) at {} ms",
@@ -572,7 +572,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     #[cfg(test)]
     super::super::route_twins::drawn(cx.me.place, i32::from(cx.me.team), cx.bot.partner, side, index, cx.now);
     #[cfg(test)]
-    if tol.is_finite() && start_index(cx, points, side, num("reach_m"), f32::INFINITY) != Some(first) {
+    if tol.is_finite() && start_index(cx, points, side, num(n::REACH_M), f32::INFINITY) != Some(first) {
         super::super::pair_counts::joined_elsewhere();
     }
     Some((points[first..].to_vec(), index))
@@ -611,7 +611,7 @@ fn start_index(
 /// this is has turned bad. The step asks it of the next point, the draw of
 /// the first, so a route is never drawn to end at its first step.
 fn turned_bad(cx: &Ctx, at: Vec3) -> bool {
-    let on = cx.num(PlayKind::Roam, "on_route_m") * 0.75;
+    let on = cx.num(n::ON_ROUTE_M) * 0.75;
     cx.team
         .danger_within(cx.now, 10_000)
         .any(|d| on_same_floor(at, d.at, on))
@@ -654,8 +654,8 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
     for _ in 0..6 {
         let offset = rng.range(
-            cx.num(PlayKind::Roam, "detour_min_m"),
-            cx.num(PlayKind::Roam, "detour_max_m"),
+            cx.num(n::DETOUR_MIN_M),
+            cx.num(n::DETOUR_MAX_M),
         ) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
         let t = rng.range(0.35, 0.65);
         let via = Vec3::new(
@@ -672,7 +672,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 
 pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (cx.num(PlayKind::Roam, "give_up_s") * 1000.0) as u32
+        && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Done("roamed long enough");
     }
@@ -684,7 +684,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             headway,
             ..
         } => {
-            let reach = cx.num(PlayKind::Roam, "reach_m");
+            let reach = cx.num(n::REACH_M);
             while *next < points.len() {
                 let p = points[*next];
                 if cx.me.feet.distance_xz(p) < reach {
@@ -707,8 +707,8 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             }
             let Some(&at) = points.get(*next) else {
                 let look = rng.range(
-                    cx.num(PlayKind::Roam, "look_min_s"),
-                    cx.num(PlayKind::Roam, "look_max_s"),
+                    cx.num(n::LOOK_MIN_S),
+                    cx.num(n::LOOK_MAX_S),
                 );
                 *state = State::Looking {
                     until: cx.now + (look * 1000.0) as u32,
@@ -728,7 +728,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
                 && follower_behind(cx, follower, points)
             {
                 if *wait_until == 0 {
-                    *wait_until = cx.now + (cx.num(PlayKind::Buddy, "wait_s") * 1000.0) as u32;
+                    *wait_until = cx.now + (cx.num(super::buddy::n::WAIT_S) * 1000.0) as u32;
                 }
                 if cx.now < *wait_until {
                     #[cfg(test)]
@@ -758,8 +758,8 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             let goal = *goal;
             if cx.me.feet.distance_xz(goal) < 3.0 {
                 let look = rng.range(
-                    cx.num(PlayKind::Roam, "look_min_s"),
-                    cx.num(PlayKind::Roam, "look_max_s"),
+                    cx.num(n::LOOK_MIN_S),
+                    cx.num(n::LOOK_MAX_S),
                 );
                 *state = State::Looking {
                     until: cx.now + (look * 1000.0) as u32,
@@ -905,7 +905,6 @@ mod tests {
     #[test]
     fn a_route_starting_far_off_is_drawn_less_than_one_starting_near() {
         let mut s = Scenario::field(Mode::Batteries);
-        s.number(PlayKind::Roam, "join_ahead", 1.0);
         let route = |points: &[(f32, f32)]| HumanRoute {
             team: 0,
             lives: 20,
@@ -1074,7 +1073,6 @@ mod tests {
     /// at (50, 33).
     fn leader_on_route(follower_x: f32) -> (Scenario, State) {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
-        s.number(PlayKind::Roam, "leader_eases", 1.0);
         s.bot(0, 0, Vec3::new(0.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(follower_x, 0.0, 30.0));
         s.partner = Some(2);
@@ -1108,7 +1106,7 @@ mod tests {
         // Once the wait is over it goes on at the pace of the rest.
         let (mut s, mut state) = leader_on_route(-40.0);
         step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
-        s.view.clock += (s.cx(0).num(PlayKind::Buddy, "wait_s") * 1000.0) as u32 + 100;
+        s.view.clock += (s.cx(0).num(super::super::buddy::n::WAIT_S) * 1000.0) as u32 + 100;
         let st = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         let Step::Continue(Intent { pace, .. }) = st else { panic!("{st:?}") };
         assert_eq!(pace, Pace::Cruise, "{st:?}");
@@ -1306,14 +1304,12 @@ mod tests {
     #[test]
     fn wide_flank_routes_keep_relaxed_join_ahead_and_behind_tol() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
-        s.number(PlayKind::Roam, "join_ahead", 1.0);
         // Far lateral start (~45 m away) vs near start (~17 m away):
         // With Flank tag, join_min is relaxed (0.65 vs 0.30) so north is drawn noticeably more
         // than an identical untagged far route.
         let make_far = |roles: Vec<RouteRole>| {
             let mut sc = Scenario::field(Mode::TeamDeathmatch);
-            sc.number(PlayKind::Roam, "join_ahead", 1.0);
-            sc.number(PlayKind::Roam, "join_m", 60.0);
+            sc.number(n::JOIN_M, 60.0);
             let route = |r: Vec<RouteRole>, points: &[(f32, f32)]| HumanRoute {
                 team: 0,
                 lives: 20,

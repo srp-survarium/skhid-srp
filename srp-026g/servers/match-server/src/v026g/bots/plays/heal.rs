@@ -13,13 +13,14 @@ use survarium::v026g::loadouts::PocketStore;
 use crate::v026g::bots::tuning::{HealTuning, NeedWeights};
 use crate::v026g::drive::key;
 
+super::num::numbers! {
 /// Legacy play numbers kept so `PlayKind::Heal` has a valid `PlaysTuning` entry.
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("below", 0.6),
-    ("medkits", 2.0),
-    ("wait_min_s", 1.5),
-    ("wait_max_s", 3.0),
-];
+Heal {
+    BELOW = 0.6,
+    MEDKITS = 2.0,
+    WAIT_MIN_S = 1.5,
+    WAIT_MAX_S = 3.0,
+}}
 
 /// What a consumable does, the client's (PROVEN, `fact-health-recovery.md`
 /// §2; the bandages of revision 32): nothing for `delay_s` after the press,

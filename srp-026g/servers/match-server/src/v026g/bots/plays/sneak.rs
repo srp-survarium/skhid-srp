@@ -43,33 +43,33 @@ const ROUTE_DEATH_CLEAR_M: f32 = 15.0;
 /// Relaxed behind-progress tolerance (0-1) so lateral stealth starts are not clipped.
 const ROUTE_BEHIND_TOL: f32 = 0.15;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The share of their team dead that opens the window...
-    ("dead_share", 0.4),
-    // ...or no enemy known this near their container.
-    ("far_m", 50.0),
-    // The way in: a waypoint this far off the straight way, of this many
-    // tries.
-    ("detour_min_m", 15.0),
-    ("detour_max_m", 35.0),
-    ("detour_tries", 8.0),
-    ("via_reach_m", 4.0),
-    // Crouched this near their container.
-    ("sneak_m", 20.0),
-    ("reach_m", 2.0),
-    ("use_near_m", 1.6),
-    ("use_every_s", 1.2),
-    ("tries", 4.0),
-    // A seen enemy this near aborts it.
-    ("contact_m", 25.0),
-    // The way out: a waypoint this far from their container, toward ours
-    // (within `leave_spread_deg` of that way), of `detour_tries` tries.
-    ("leave_min_m", 30.0),
-    ("leave_max_m", 45.0),
-    ("leave_spread_deg", 70.0),
-    ("give_up_min_s", 100.0),
-    ("give_up_max_s", 130.0),
-];
+super::num::numbers! { Sneak {
+    /// The share of their team dead that opens the window...
+    DEAD_SHARE = 0.4,
+    /// ...or no enemy known this near their container.
+    FAR_M = 50.0,
+    /// The way in: a waypoint this far off the straight way, of this many
+    /// tries.
+    DETOUR_MIN_M = 15.0,
+    DETOUR_MAX_M = 35.0,
+    DETOUR_TRIES = 8.0,
+    VIA_REACH_M = 4.0,
+    /// Crouched this near their container.
+    SNEAK_M = 20.0,
+    REACH_M = 2.0,
+    USE_NEAR_M = 1.6,
+    USE_EVERY_S = 1.2,
+    TRIES = 4.0,
+    /// A seen enemy this near aborts it.
+    CONTACT_M = 25.0,
+    /// The way out: a waypoint this far from their container, toward ours
+    /// (within `leave_spread_deg` of that way), of `detour_tries` tries.
+    LEAVE_MIN_M = 30.0,
+    LEAVE_MAX_M = 45.0,
+    LEAVE_SPREAD_DEG = 70.0,
+    GIVE_UP_MIN_S = 100.0,
+    GIVE_UP_MAX_S = 130.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -137,9 +137,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || theirs.batteries == 0 {
         return;
     }
-    let num = |name| cx.num(PlayKind::Sneak, name);
+    let num = |number| cx.num(number);
     let window =
-        cx.sig.enemies_dead >= num("dead_share") || cx.enemies_near(theirs.at, num("far_m")) == 0;
+        cx.sig.enemies_dead >= num(n::DEAD_SHARE) || cx.enemies_near(theirs.at, num(n::FAR_M)) == 0;
     if running || window {
         out.extend(cx.candidate(PlayKind::Sneak, target, slot));
     }
@@ -209,10 +209,10 @@ impl Ctx<'_> {
     /// enemies and recent team deaths.
     fn sneak_route(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec<Vec3>> {
         let side = self.bot.side?;
-        let num = |name| self.num(PlayKind::Sneak, name);
+        let num = |number| self.num(number);
         let me = self.me.feet;
         let straight = me.distance_xz(goal);
-        if straight < num("sneak_m") * 1.5 {
+        if straight < num(n::SNEAK_M) * 1.5 {
             return None;
         }
         let all: Vec<_> = self.tactics.routes_of(side).collect();
@@ -223,8 +223,8 @@ impl Ctx<'_> {
         let (dx, dz) = (goal.x - me.x, goal.z - me.z);
         let line_len = dx.hypot(dz).max(1.0);
         let off_axis = |p: Vec3| ((p.x - me.x) * dz - (p.z - me.z) * dx).abs() / line_len;
-        let min_off = num("detour_min_m") * 0.5;
-        let via_reach = num("via_reach_m");
+        let min_off = num(n::DETOUR_MIN_M) * 0.5;
+        let via_reach = num(n::VIA_REACH_M);
         let max_len = straight.max(30.0) * 2.2;
         let floor = self.tactics.progress_at(me, side) - ROUTE_BEHIND_TOL;
 
@@ -339,19 +339,19 @@ impl Ctx<'_> {
     /// ([`goals::drive_goal`]: drawn at the bot's own height, it may lie over a floor a storey down), and only when a way may
     /// ever lead there ([`Ctx::reachable_spot`]); none: the direct way (`State::Approach`).
     fn sneak_via(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec3> {
-        let num = |name| self.num(PlayKind::Sneak, name);
+        let num = |number| self.num(number);
         let me = self.me.feet;
         let (dx, dz) = (goal.x - me.x, goal.z - me.z);
         let length = dx.hypot(dz);
-        if length < num("sneak_m") * 1.5 {
+        if length < num(n::SNEAK_M) * 1.5 {
             return None;
         }
         let grid = &self.tactics.world.grid;
-        let tries = num("detour_tries") as usize;
+        let tries = num(n::DETOUR_TRIES) as usize;
         let mut no_way = 0;
         let mut best: Option<(f32, Vec3)> = None;
         for _ in 0..tries {
-            let offset = rng.range(num("detour_min_m"), num("detour_max_m"))
+            let offset = rng.range(num(n::DETOUR_MIN_M), num(n::DETOUR_MAX_M))
                 * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
             let t = rng.range(0.35, 0.65);
             let drawn = Vec3::new(
@@ -393,14 +393,14 @@ impl Ctx<'_> {
     /// container, the farthest from `came` (and from known enemies) of a
     /// few drawn, each on its floor with a way that may ever lead there (as [`Self::sneak_via`]'s).
     fn sneak_out(&self, from: Vec3, came: Vec3, rng: &mut Rng) -> Option<Vec3> {
-        let num = |name| self.num(PlayKind::Sneak, name);
+        let num = |number| self.num(number);
         let home = self.view.container_of(self.me.team)?.at;
         let toward = (home.z - from.z).atan2(home.x - from.x);
-        let spread = num("leave_spread_deg").to_radians();
+        let spread = num(n::LEAVE_SPREAD_DEG).to_radians();
         let mut best: Option<(f32, Vec3)> = None;
-        for _ in 0..num("detour_tries") as usize {
+        for _ in 0..num(n::DETOUR_TRIES) as usize {
             let angle = toward + rng.range(-spread, spread);
-            let r = rng.range(num("leave_min_m"), num("leave_max_m"));
+            let r = rng.range(num(n::LEAVE_MIN_M), num(n::LEAVE_MAX_M));
             let drawn = Vec3::new(from.x + r * angle.cos(), from.y, from.z + r * angle.sin());
             // [NV5] On its floor, as the drive takes it, and with a way that may ever lead there (`sneak_via`); the way out
             // walks with their spawn area open (`Intent::into_base`).
@@ -420,8 +420,8 @@ impl Ctx<'_> {
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let num = |name| cx.num(PlayKind::Sneak, name);
-    let until = cx.now + (rng.range(num("give_up_min_s"), num("give_up_max_s")) * 1000.0) as u32;
+    let num = |number| cx.num(number);
+    let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
     if let Some(goal) = cx.point_of(target) {
         if let Some(points) = cx.sneak_route(goal, rng) {
             return State::Route {
@@ -441,7 +441,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Sneak, name);
+    let num = |number| cx.num(number);
     if cx.now >= state.until() {
         return Step::Failed("took too long");
     }
@@ -450,7 +450,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         .memory
         .all_seen(cx.now, cx.view.clock)
         .iter()
-        .any(|t| t.at().distance_xz(me) < num("contact_m"))
+        .any(|t| t.at().distance_xz(me) < num(n::CONTACT_M))
     {
         return Step::Failed("contact");
     }
@@ -467,7 +467,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         _ => 0,
     };
     let until = state.until();
-    let reach = num("reach_m");
+    let reach = num(n::REACH_M);
     // With the battery: out.
     if cx.me.carrying.is_some()
         && let State::Approach { came, .. } | State::Steal { came, .. } = *state
@@ -486,7 +486,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if count == 0 {
                 return Step::Failed("their container is empty");
             }
-            let via_reach = num("via_reach_m");
+            let via_reach = num(n::VIA_REACH_M);
             while *next < points.len() {
                 let p = points[*next];
                 if me.distance_xz(p) <= via_reach {
@@ -508,7 +508,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 }
             }
             if let Some(&wp) = points.get(*next) {
-                let intent = if me.distance_xz(goal) < num("sneak_m") {
+                let intent = if me.distance_xz(goal) < num(n::SNEAK_M) {
                     Intent::to(wp, Pace::Sneak).hold_fire()
                 } else {
                     Intent::to(wp, cx.pace_toward(wp))
@@ -518,7 +518,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 let came = points.last().copied().unwrap_or(me);
                 *state = State::Approach { came, until };
                 let d = me.distance_xz(goal);
-                let intent = if d < num("sneak_m") {
+                let intent = if d < num(n::SNEAK_M) {
                     Intent::to(goal, Pace::Sneak).hold_fire()
                 } else {
                     Intent::to(goal, cx.pace_toward(goal))
@@ -527,7 +527,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
         }
         State::Round { via, .. } => {
-            if me.distance_xz(via) <= num("via_reach_m") {
+            if me.distance_xz(via) <= num(n::VIA_REACH_M) {
                 *state = State::Approach { came: via, until };
             } else if cx.no_way_lately(via) {
                 // [NV5] Its own search proved no way to the via: the think leaves the play (`goals::goal_shut`), the via being
@@ -542,7 +542,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     ),
                 );
             }
-            Step::Continue(Intent::to(via, cx.pace_toward(via)).within(num("via_reach_m") * 0.7))
+            Step::Continue(Intent::to(via, cx.pace_toward(via)).within(num(n::VIA_REACH_M) * 0.7))
         }
         State::Approach { came, .. } => {
             if count == 0 {
@@ -564,7 +564,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         .into_base(),
                 );
             }
-            let intent = if d < num("sneak_m") {
+            let intent = if d < num(n::SNEAK_M) {
                 Intent::to(goal, Pace::Sneak).hold_fire()
             } else {
                 Intent::to(goal, cx.pace_toward(goal))
@@ -579,7 +579,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if count == 0 {
                 return Step::Failed("their container is empty");
             }
-            if *tries >= num("tries") as u8 {
+            if *tries >= num(n::TRIES) as u8 {
                 return Step::Failed("took nothing: blocked");
             }
             let mut intent = Intent::stay()
@@ -588,7 +588,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 .hold_fire()
                 .into_base();
             let eye = view::still_eye(cx.me.feet, true);
-            if (goal + Vec3::new(0.0, 1.0, 0.0) - eye).length() > num("use_near_m") {
+            if (goal + Vec3::new(0.0, 1.0, 0.0) - eye).length() > num(n::USE_NEAR_M) {
                 intent = Intent::to(goal, Pace::Sneak)
                     .within(0.5)
                     .crouched()
@@ -596,7 +596,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     .hold_fire()
                     .into_base();
             }
-            if cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+            if cx.now >= *last_use + (num(n::USE_EVERY_S) * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);
@@ -607,14 +607,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if cx.me.carrying.is_none() {
                 return Step::Failed("lost it on the way out");
             }
-            if me.distance_xz(via) <= num("via_reach_m") {
+            if me.distance_xz(via) <= num(n::VIA_REACH_M) {
                 return Step::Done("got out with it");
             }
             // A carrier cannot shoot, and does not sprint (PROVEN, `collect`'s carry); the way
             // out may start in their spawn area.
             Step::Continue(
                 Intent::to(via, Pace::Walk)
-                    .within(num("via_reach_m") * 0.7)
+                    .within(num(n::VIA_REACH_M) * 0.7)
                     .hold_fire()
                     .into_base(),
             )

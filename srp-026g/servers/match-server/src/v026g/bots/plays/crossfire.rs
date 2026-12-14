@@ -36,46 +36,46 @@ pub const PIN_DEPTH_M: f32 = 15.0;
 /// 3.71 m/s times 1 + the movement modifiers, `motor.rs`; a sprint is 5.3).
 pub const WALK_M_S: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The spot: this far from the choke, metres.
-    ("spot_min_m", 15.0),
-    ("spot_max_m", 30.0),
-    // Two spots at least this far apart round the choke, degrees.
-    ("apart_deg", 60.0),
-    // A teammate this near the choke is the other half, metres.
-    ("partner_m", 35.0),
-    // Higher ground: weight per metre above the choke.
-    ("prefer_high", 0.3),
-    // Spots on the storeys over the anchor are looked at up to this many metres
-    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
-    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
-    ("up_m", 8.0),
-    // A known enemy's last place is a choke this near the bot, metres.
-    ("enemy_choke_m", 60.0),
-    ("reach_m", 2.0),
-    ("sneak_m", 8.0),
-    // Held this long, seconds: Team Deathmatch (long holds pay there),
-    // the battery modes (brief).
-    ("hold_tdm_min_s", 20.0),
-    ("hold_tdm_max_s", 40.0),
-    ("hold_batteries_min_s", 10.0),
-    ("hold_batteries_max_s", 20.0),
-    // The score times this by mode.
-    ("weight_tdm", 1.0),
-    ("weight_batteries", 0.7),
-    // Timed batteries: as the plain ones until a bench says otherwise (it was
-    // `weight_batteries` there).
-    ("weight_timed", 0.7),
-    ("give_up_s", 70.0),
-    // A spot too near the other half's is chosen again at most this often.
-    ("repick_every_s", 3.0),
-    ("samples", 64.0),
-    // A choke's static spots (in sight of it, out of the spawn areas) are looked
-    // for once and kept this long for the whole team, seconds: the play is
-    // offered only where one is fine for the bot, as the commander polls
-    // each second. Dynamic chokes stay capped at 15 s in `spots_by`.
-    ("spots_keep_s", 60.0),
-];
+super::num::numbers! { Crossfire {
+    /// The spot: this far from the choke, metres.
+    SPOT_MIN_M = 15.0,
+    SPOT_MAX_M = 30.0,
+    /// Two spots at least this far apart round the choke, degrees.
+    APART_DEG = 60.0,
+    /// A teammate this near the choke is the other half, metres.
+    PARTNER_M = 35.0,
+    /// Higher ground: weight per metre above the choke.
+    PREFER_HIGH = 0.3,
+    /// Spots on the storeys over the anchor are looked at up to this many metres
+    /// over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    /// a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    UP_M = 8.0,
+    /// A known enemy's last place is a choke this near the bot, metres.
+    ENEMY_CHOKE_M = 60.0,
+    REACH_M = 2.0,
+    SNEAK_M = 8.0,
+    /// Held this long, seconds: Team Deathmatch (long holds pay there),
+    /// the battery modes (brief).
+    HOLD_TDM_MIN_S = 20.0,
+    HOLD_TDM_MAX_S = 40.0,
+    HOLD_BATTERIES_MIN_S = 10.0,
+    HOLD_BATTERIES_MAX_S = 20.0,
+    /// The score times this by mode.
+    WEIGHT_TDM = 1.0,
+    WEIGHT_BATTERIES = 0.7,
+    /// Timed batteries: as the plain ones until a bench says otherwise (it was
+    /// `weight_batteries` there).
+    WEIGHT_TIMED = 0.7,
+    GIVE_UP_S = 70.0,
+    /// A spot too near the other half's is chosen again at most this often.
+    REPICK_EVERY_S = 3.0,
+    SAMPLES = 64.0,
+    /// A choke's static spots (in sight of it, out of the spawn areas) are looked
+    /// for once and kept this long for the whole team, seconds: the play is
+    /// offered only where one is fine for the bot, as the commander polls
+    /// each second. Dynamic chokes stay capped at 15 s in `spots_by`.
+    SPOTS_KEEP_S = 60.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -201,7 +201,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) {
         chokes.extend((0..cx.tactics.exits(enemy).len()).map(TargetRef::Exit));
     }
-    let far = cx.num(PlayKind::Crossfire, "enemy_choke_m");
+    let far = cx.num(n::ENEMY_CHOKE_M);
     let mut has_track_choke = false;
     for track in cx.memory.tracks() {
         // A last known place, not one seen now: the reflex has those.
@@ -311,7 +311,7 @@ fn round(choke: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// teammates running Crossfire on this choke, at the point each means to be
 /// at (its claim, else its feet), within `partner_m` of the choke.
 fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
-    let near = cx.num(PlayKind::Crossfire, "partner_m");
+    let near = cx.num(n::PARTNER_M);
     let mates = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place);
     mates
         .filter(|p| cx.team.running.crossfiring.contains(&(p.place, choke.target)))
@@ -331,13 +331,13 @@ fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
 /// in sight of it, outside every spawn area; found once for the side and
 /// kept `spots_keep_s`.
 fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
-    let num = |name| cx.num(PlayKind::Crossfire, name);
+    let num = |number| cx.num(number);
     // A job's pin on a held spot (K2): its own ring, at the edge of his reach.
     let static_choke = matches!(choke.target, TargetRef::Exit(_) | TargetRef::Point(_));
     let (job, choke) = (choke.job, choke.at);
     let kind = PlayKind::Crossfire as u32 + if job.is_some() { 1_000 } else { 0 };
     let key = Tactics::spot_key(kind, cx.bot.side, choke);
-    let base_keep = (num("spots_keep_s") * 1000.0) as u32;
+    let base_keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     let keep = if static_choke { base_keep } else { base_keep.min(15_000) };
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let query = choke_query(cx, job, choke);
@@ -353,20 +353,20 @@ fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
 
 /// The spot query of [`spots_by`] round `choke` (a job's pin ring with `job`).
 fn choke_query(cx: &Ctx, job: Option<&HeldLine>, choke: Vec3) -> SpotQuery {
-    let num = |name| cx.num(PlayKind::Crossfire, name);
+    let num = |number| cx.num(number);
     let (min_m, max_m) = match job {
         Some(line) => pin_ring(cx, line),
-        None => (num("spot_min_m"), num("spot_max_m")),
+        None => (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M)),
     };
     SpotQuery {
         sight_to: Some(choke),
-        prefer_high: num("prefer_high"),
-        up_m: num("up_m"),
+        prefer_high: num(n::PREFER_HIGH),
+        up_m: num(n::UP_M),
         down_m: 0.0,
         // [fix-team D5] A job's pin spots on the ground round him, not only at his height.
         column_m: if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 },
         side: cx.bot.side,
-        samples: num("samples") as usize,
+        samples: num(n::SAMPLES) as usize,
         exposure: Some(cx.tuning.cover.hold_exposure),
         ..SpotQuery::ring(choke, min_m, max_m)
     }
@@ -405,7 +405,7 @@ fn job_at<'a>(cx: &Ctx<'a>, target: TargetRef, _at: Vec3) -> Option<&'a HeldLine
 /// The pinner's ring round a held spot: from [`PIN_DEPTH_M`] inside his
 /// reach to his reach, never nearer than the play's own nearest.
 fn pin_ring(cx: &Ctx, line: &HeldLine) -> (f32, f32) {
-    let min_m = cx.num(PlayKind::Crossfire, "spot_min_m");
+    let min_m = cx.num(n::SPOT_MIN_M);
     let max_m = line.reach_m.max(min_m + 5.0);
     ((max_m - PIN_DEPTH_M).max(min_m), max_m)
 }
@@ -414,7 +414,7 @@ fn pin_ring(cx: &Ctx, line: &HeldLine) -> (f32, f32) {
 /// has a way to ([`Ctx::reachable`], no search lately proved none),
 /// `apart_deg` round the choke from every teammate in its ring.
 fn fine_spots(cx: &Ctx, choke: &Choke) -> Vec<Vec3> {
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(n::APART_DEG);
     let others = halves(cx, choke);
     let spots = spots_by(cx, choke);
     // The bench's count: the spots of a pick left out for a held line.
@@ -434,7 +434,7 @@ fn out_of_lines(_cx: &Ctx, _choke: &Choke) -> bool {
 /// Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
 /// `exposed_climb`) before storey spots, stopping at the first that passes.
 fn has_fine_spot(cx: &Ctx, choke: &Choke) -> bool {
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(n::APART_DEG);
     let others = halves(cx, choke);
     let spots = spots_by(cx, choke);
     super::goals::any_fine_spot(&spots, choke.at, |at| is_fine(cx, choke, apart, &others, at))
@@ -444,7 +444,7 @@ fn has_fine_spot(cx: &Ctx, choke: &Choke) -> bool {
 /// ([`is_fine`]'s tests, in its order), or none sampled.
 #[cfg(test)]
 fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(n::APART_DEG);
     let others = halves(cx, choke);
     let fails: Vec<&'static str> = spots_by(cx, choke)
         .iter()
@@ -507,7 +507,7 @@ fn pick(cx: &Ctx, choke: &Choke, rng: &mut Rng) -> Option<Vec3> {
 /// Whether a teammate of a lower place stands within `apart_deg` of `spot`
 /// round the choke: this bot then picks again.
 fn crowded(cx: &Ctx, choke: &Choke, spot: Vec3) -> bool {
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(n::APART_DEG);
     halves(cx, choke)
         .iter()
         .any(|(place, o)| *place < cx.me.place && round(choke.at, spot, *o) < apart)
@@ -517,9 +517,9 @@ fn crowded(cx: &Ctx, choke: &Choke, spot: Vec3) -> bool {
 /// every `repick_every_s`; [A192] with `commit.crossfire_apart_mates` only
 /// within `sneak_m` of the spot (on the way, the halves still move).
 fn check_apart(cx: &Ctx, checked: u32, spot: Vec3) -> bool {
-    let num = |name| cx.num(PlayKind::Crossfire, name);
-    let every = (num("repick_every_s") * 1000.0) as u32;
-    cx.now >= checked + every && cx.me.feet.distance_xz(spot) <= num("sneak_m")
+    let num = |number| cx.num(number);
+    let every = (num(n::REPICK_EVERY_S) * 1000.0) as u32;
+    cx.now >= checked + every && cx.me.feet.distance_xz(spot) <= num(n::SNEAK_M)
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -533,9 +533,9 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Crossfire, name);
+    let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Done("covered the choke long enough");
     }
@@ -546,7 +546,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     if matches!(target, TargetRef::ThreatSpot(_)) && choke.job.is_none() {
         return Step::Done("the spot is no longer held");
     }
-    let reach = num("reach_m");
+    let reach = num(n::REACH_M);
     match state {
         // A job's pin has one slot a spot and no other half: a teammate by
         // the spot (its flanker, most often) is no reason to move or end
@@ -586,7 +586,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(choke.at)));
             }
-            let pace = if d < num("sneak_m") {
+            let pace = if d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 cx.pace_toward(spot)

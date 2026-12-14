@@ -648,7 +648,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // loose ([`smoke::OverOwnBase`]: refused when its cloud would hold one against a shooter within `exposed_m` of it);
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
     // frag, the wait, the team's job).
-    let exposed_m = tuning.number(PlayKind::Collect, "exposed_m");
+    let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
     let own: Vec<(smoke::OwnSpot, Vec3)> = view
         .container_of(bot.team)
         .map(|c| (smoke::OwnSpot::Container, c.at))

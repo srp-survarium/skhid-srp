@@ -507,7 +507,7 @@ pub(super) fn share(
                 _ => None,
             }
         })
-        && me.feet.distance_xz(at) <= tuning.number(PlayKind::Collect, "fall_near_m")
+        && me.feet.distance_xz(at) <= tuning.number(plays::collect::n::FALL_NEAR_M)
         && me.feet.y < at.y - plays::collect::BELOW_STAND_M
         && tracker
             .body(bot.place)

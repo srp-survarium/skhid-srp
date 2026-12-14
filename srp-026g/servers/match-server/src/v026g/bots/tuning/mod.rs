@@ -700,7 +700,7 @@ mod tests {
     fn the_file_is_a_merge_patch_over_the_defaults() {
         let defaults = Tuning::default();
         let kept = Tuning::parse(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
-        assert_eq!(kept.number(PlayKind::Roam, "look_min_s"), 5.0);
+        assert_eq!(kept.number(plays::roam::n::LOOK_MIN_S), 5.0);
         assert_eq!(kept.plays[&PlayKind::Roam].rank, defaults.plays[&PlayKind::Roam].rank);
         assert_eq!(kept.plays[&PlayKind::Roam].considerations, defaults.plays[&PlayKind::Roam].considerations);
         assert_eq!(kept.plays[&PlayKind::Buddy], defaults.plays[&PlayKind::Buddy]);
@@ -757,7 +757,7 @@ mod tests {
             LoadedTuning::from_file(&path)
         };
         let ok = loaded(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
-        assert_eq!(ok.tuning().number(PlayKind::Roam, "look_min_s"), 5.0);
+        assert_eq!(ok.tuning().number(plays::roam::n::LOOK_MIN_S), 5.0);
         assert!(ok.data_line().contains("bots.json sha256:"), "{}", ok.data_line());
         assert_ne!(ok, LoadedTuning::default());
         assert_eq!(loaded("{}").unwrap().tuning().hash(), LoadedTuning::default().tuning().hash());

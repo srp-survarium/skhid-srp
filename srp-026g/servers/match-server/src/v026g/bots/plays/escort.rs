@@ -40,30 +40,30 @@ const POST_SEARCH_M: f32 = 16.0;
 const POST_RINGS_M: [f32; 5] = [3.0, 5.0, 8.0, 12.0, POST_SEARCH_M];
 const POST_DIRECTIONS: usize = 16;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The post ahead of him on his way home, metres, drawn per run.
-    ("ahead_min_m", 10.0),
-    ("ahead_max_m", 15.0),
-    // The post behind him.
-    ("behind_min_m", 6.0),
-    ("behind_max_m", 10.0),
-    // Where the escorts look: this far ahead of the post ahead, this far
-    // behind him.
-    ("look_ahead_m", 25.0),
-    ("look_back_m", 25.0),
-    // A carrier this near home needs no escort (the owner's word,
-    // 2026-10-16: none for a battery picked up close to the base), and an
-    // escort ends there.
-    ("near_home_m", 25.0),
-    // The post ahead stays this far short of home at least (half of it).
-    ("home_m", 8.0),
-    ("within_m", 3.0),
-    // Farther than this from its post it hurries (`Ctx::pace_toward`);
-    // nearer, it walks at his pace.
-    ("catch_up_m", 15.0),
-    ("give_up_min_s", 80.0),
-    ("give_up_max_s", 110.0),
-];
+super::num::numbers! { Escort {
+    /// The post ahead of him on his way home, metres, drawn per run.
+    AHEAD_MIN_M = 10.0,
+    AHEAD_MAX_M = 15.0,
+    /// The post behind him.
+    BEHIND_MIN_M = 6.0,
+    BEHIND_MAX_M = 10.0,
+    /// Where the escorts look: this far ahead of the post ahead, this far
+    /// behind him.
+    LOOK_AHEAD_M = 25.0,
+    LOOK_BACK_M = 25.0,
+    /// A carrier this near home needs no escort (the owner's word,
+    /// 2026-10-16: none for a battery picked up close to the base), and an
+    /// escort ends there.
+    NEAR_HOME_M = 25.0,
+    /// The post ahead stays this far short of home at least (half of it).
+    HOME_M = 8.0,
+    WITHIN_M = 3.0,
+    /// Farther than this from its post it hurries (`Ctx::pace_toward`);
+    /// nearer, it walks at his pace.
+    CATCH_UP_M = 15.0,
+    GIVE_UP_MIN_S = 80.0,
+    GIVE_UP_MAX_S = 110.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -179,7 +179,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(home) = cx.view.container_of(cx.me.team).map(|c| c.at) else {
         return;
     };
-    let home_m = cx.num(PlayKind::Escort, "near_home_m");
+    let home_m = cx.num(n::NEAR_HOME_M);
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
     let stuck_in_pocket = !cx.reaches(cx.me.feet);
     for carrier in cx.objective_actors() {
@@ -226,17 +226,17 @@ pub enum State {
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let num = |name| cx.num(PlayKind::Escort, name);
+    let num = |number| cx.num(number);
     #[cfg(test)]
     count_post(cx, target);
-    let until = cx.now + (rng.range(num("give_up_min_s"), num("give_up_max_s")) * 1000.0) as u32;
+    let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
     match target {
         TargetRef::Battery(_) => State::Behind {
-            m: rng.range(num("behind_min_m"), num("behind_max_m")),
+            m: rng.range(num(n::BEHIND_MIN_M), num(n::BEHIND_MAX_M)),
             until,
         },
         _ => State::Ahead {
-            m: rng.range(num("ahead_min_m"), num("ahead_max_m")),
+            m: rng.range(num(n::AHEAD_MIN_M), num(n::AHEAD_MAX_M)),
             until,
         },
     }
@@ -266,7 +266,7 @@ fn count_post(cx: &Ctx, target: TargetRef) {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Escort, name);
+    let num = |number| cx.num(number);
     let Some(carrier) = cx.escort_carrier(target) else {
         return Step::Done("he is home or down");
     };
@@ -275,7 +275,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     };
     let him = carrier.feet;
     let left = him.distance_xz(home);
-    if left < num("near_home_m") {
+    if left < num(n::NEAR_HOME_M) {
         return Step::Done("he is home");
     }
     let (State::Ahead { until, .. } | State::Behind { until, .. }) = *state;
@@ -285,10 +285,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     let dir = ((home.x - him.x) / left, (home.z - him.z) / left);
     let (post, look) = match *state {
         State::Ahead { m, .. } => {
-            let Some(post) = cx.escort_post(him, dir, m.min(left - num("home_m") * 0.5)) else {
+            let Some(post) = cx.escort_post(him, dir, m.min(left - num(n::HOME_M) * 0.5)) else {
                 return Step::Failed("no dry floor sees him");
             };
-            let ahead = num("look_ahead_m");
+            let ahead = num(n::LOOK_AHEAD_M);
             (
                 post,
                 Vec3::new(post.x + dir.0 * ahead, post.y, post.z + dir.1 * ahead),
@@ -296,7 +296,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         }
         State::Behind { m, .. } => {
             let back = (-dir.0, -dir.1);
-            let behind = num("look_back_m");
+            let behind = num(n::LOOK_BACK_M);
             // At the nearest enemy the team knows near him, else back
             // along his way.
             let enemy = cx
@@ -319,14 +319,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             )
         }
     };
-    let pace = if cx.me.feet.distance_xz(post) > num("catch_up_m") {
+    let pace = if cx.me.feet.distance_xz(post) > num(n::CATCH_UP_M) {
         cx.pace_toward(post)
     } else {
         Pace::Walk
     };
     Step::Continue(
         Intent::to(post, pace)
-            .within(num("within_m"))
+            .within(num(n::WITHIN_M))
             .looking(Look::At(look)),
     )
 }

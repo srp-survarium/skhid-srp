@@ -219,7 +219,7 @@ pub(crate) fn a_take_waits_for_the_fight_unless_covered() {
                 tuning.cheats.batteries = cheat;
                 if !on {
                     let mut play = super::plays::default_tuning(PlayKind::Collect);
-                    play.numbers.insert("exposed_m".into(), 0.0);
+                    play.numbers.insert(plays::collect::n::EXPOSED_M.name().into(), 0.0);
                     tuning.plays.insert(PlayKind::Collect, play);
                 }
                 let out = soak_tuned(4, 3, 0, None, 900, seed, tuning);

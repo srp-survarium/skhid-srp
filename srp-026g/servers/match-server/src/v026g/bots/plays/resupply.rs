@@ -42,50 +42,50 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UseStand, ZoneKind};
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The play's switch, **off by default** (merged switched off; a train
-    // turns it on): 1 on, 0 off. Off, nothing of the play is offered and
-    // Retreat's wounded fallback walks and holds as it did before the play
-    // (the zone's pivot, USE held with the chest inside the box).
-    ("on", 0.0),
-    // Offered at or under this share of the kit's count for a life; a dry
-    // bot always. GUESS (no human number: recordings have no ammo); swept
-    // 0.25 / 0.40 / 0.60 on the bench.
-    ("rounds_share", 0.4),
-    // At or under this share it is nearly dry: the play then ranks with the
-    // objectives, so a bot on its way to one goes to the box first (the owner:
-    // bots keep doing their task, but not without a gun). Above it the play
-    // ranks with the fights and a bot with an objective in hand keeps it.
-    ("dry_share", 0.1),
-    // The way to the box at most, metres (humans: p90 47 m in the 15 s
-    // before a hold).
-    ("zone_m", 45.0),
-    // ... for a nearly dry bot. The cost model said more (a dry bot cannot
-    // fight, a respawn is 8 s in batteries and 6.4 s in TDM, so the walk
-    // pays up to 3.5 x 5 m/s plus how far it has come from its spawn, about
-    // 80 m: a GUESS, no human cap, humans are never dry;
-    // `batteries-suicide-vs-resupply.md`), but the bench did not bear it
-    // out: 600 s, 16 maps, tier 9-10, 3 seeds, 7,250 lives a variant: dry
-    // seconds 4155 off, 2993 at 45 m (-28 %), 4008 at 80 m (-4 %); deaths
-    // while dry 70, 62, 73. 80 sent more bots (140 runs against 118) and
-    // saved no dry time, so the default is `zone_m`; the number stays the
-    // knob.
-    ("zone_m_dry", 45.0),
-    // No enemy known this near, metres (humans: 10 of 89 holds had one).
-    ("calm_m", 30.0),
-    // USE held this long once the view is on the box, ms: the client's 3000
-    // plus a margin of 4 ticks of 50 ms.
-    ("hold_ms", 3200.0),
-    // Within this of the stand's floor it counts as there, metres.
-    ("stand_at_m", 0.6),
-    // At a stand this long with no press possible, the next stand, s.
-    ("stand_still_s", 3.0),
-    // The view not on the box this long after arriving: pressed anyway, ms.
-    ("settle_ms", 1500.0),
-    ("give_up_s", 20.0),
-    // Not offered again this soon after a run, s.
-    ("again_s", 60.0),
-];
+super::num::numbers! { Resupply {
+    /// The play's switch, **off by default** (merged switched off; a train
+    /// turns it on): 1 on, 0 off. Off, nothing of the play is offered and
+    /// Retreat's wounded fallback walks and holds as it did before the play
+    /// (the zone's pivot, USE held with the chest inside the box).
+    ON = 0.0,
+    /// Offered at or under this share of the kit's count for a life; a dry
+    /// bot always. GUESS (no human number: recordings have no ammo); swept
+    /// 0.25 / 0.40 / 0.60 on the bench.
+    ROUNDS_SHARE = 0.4,
+    /// At or under this share it is nearly dry: the play then ranks with the
+    /// objectives, so a bot on its way to one goes to the box first (the owner:
+    /// bots keep doing their task, but not without a gun). Above it the play
+    /// ranks with the fights and a bot with an objective in hand keeps it.
+    DRY_SHARE = 0.1,
+    /// The way to the box at most, metres (humans: p90 47 m in the 15 s
+    /// before a hold).
+    ZONE_M = 45.0,
+    /// ... for a nearly dry bot. The cost model said more (a dry bot cannot
+    /// fight, a respawn is 8 s in batteries and 6.4 s in TDM, so the walk
+    /// pays up to 3.5 x 5 m/s plus how far it has come from its spawn, about
+    /// 80 m: a GUESS, no human cap, humans are never dry;
+    /// `batteries-suicide-vs-resupply.md`), but the bench did not bear it
+    /// out: 600 s, 16 maps, tier 9-10, 3 seeds, 7,250 lives a variant: dry
+    /// seconds 4155 off, 2993 at 45 m (-28 %), 4008 at 80 m (-4 %); deaths
+    /// while dry 70, 62, 73. 80 sent more bots (140 runs against 118) and
+    /// saved no dry time, so the default is `zone_m`; the number stays the
+    /// knob.
+    ZONE_M_DRY = 45.0,
+    /// No enemy known this near, metres (humans: 10 of 89 holds had one).
+    CALM_M = 30.0,
+    /// USE held this long once the view is on the box, ms: the client's 3000
+    /// plus a margin of 4 ticks of 50 ms.
+    HOLD_MS = 3200.0,
+    /// Within this of the stand's floor it counts as there, metres.
+    STAND_AT_M = 0.6,
+    /// At a stand this long with no press possible, the next stand, s.
+    STAND_STILL_S = 3.0,
+    /// The view not on the box this long after arriving: pressed anyway, ms.
+    SETTLE_MS = 1500.0,
+    GIVE_UP_S = 20.0,
+    /// Not offered again this soon after a run, s.
+    AGAIN_S = 60.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -127,12 +127,12 @@ fn num(cx: &Ctx, name: &str) -> f32 {
 /// Whether its rounds are low enough for the play to be offered.
 fn short(cx: &Ctx) -> bool {
     let ammo = cx.bot.ammo;
-    ammo.missing() > 0 && (ammo.have == 0 || ammo.share() <= num(cx, "rounds_share"))
+    ammo.missing() > 0 && (ammo.have == 0 || ammo.share() <= cx.num(n::ROUNDS_SHARE))
 }
 
 /// An enemy seen now, or one it knows of within `calm_m`.
 fn unsafe_here(cx: &Ctx) -> bool {
-    let near = num(cx, "calm_m");
+    let near = cx.num(n::CALM_M);
     !cx.memory.all_seen(cx.now, cx.view.clock).is_empty()
         || cx
             .memory
@@ -165,7 +165,7 @@ fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if num(cx, "on") <= 0.0 || cx.me.carrying.is_some() {
+    if cx.num(n::ON) <= 0.0 || cx.me.carrying.is_some() {
         return;
     }
     let running = matches!(cx.bot.current, Some((PlayKind::Resupply, _, _)));
@@ -178,8 +178,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some((index, _, way)) = zones(cx).into_iter().next() else {
         return;
     };
-    let nearly_dry = cx.bot.ammo.share() <= num(cx, "dry_share");
-    let reach = if nearly_dry { num(cx, "zone_m_dry") } else { num(cx, "zone_m") };
+    let nearly_dry = cx.bot.ammo.share() <= cx.num(n::DRY_SHARE);
+    let reach = if nearly_dry { cx.num(n::ZONE_M_DRY) } else { cx.num(n::ZONE_M) };
     if !running && way > reach {
         return;
     }
@@ -255,7 +255,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
         return Step::Done("an enemy came");
     }
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num(cx, "give_up_s") * 1000.0) as u32
+        && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("took too long");
     }
@@ -280,7 +280,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
                 };
                 return Step::Continue(Intent::stay().hold_fire().looking(Look::Use(aim)));
             }
-            if cx.me.feet.distance_xz(at) > num(cx, "stand_at_m") {
+            if cx.me.feet.distance_xz(at) > cx.num(n::STAND_AT_M) {
                 *still_since = None;
                 return Step::Continue(
                     Intent::to(at, cx.pace_toward(at))
@@ -292,7 +292,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
             // At the stand and no press from it (the eye is not where the
             // list put it): the next stand after a while.
             let since = *still_since.get_or_insert(cx.now);
-            if cx.now >= since + (num(cx, "stand_still_s") * 1000.0) as u32 {
+            if cx.now >= since + (cx.num(n::STAND_STILL_S) * 1000.0) as u32 {
                 passed.push(at);
                 match cx.nearest_zone_stand(*zone, passed) {
                     Some(next) => {
@@ -329,14 +329,14 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
             let begun = match *since {
                 Some(begun) => begun,
                 None if collect::aimed_at(cx, aim)
-                    || cx.now >= *arrived + num(cx, "settle_ms") as u32 =>
+                    || cx.now >= *arrived + cx.num(n::SETTLE_MS) as u32 =>
                 {
                     *since = Some(cx.now);
                     cx.now
                 }
                 None => return Step::Continue(intent),
             };
-            if cx.now >= begun + num(cx, "hold_ms") as u32 {
+            if cx.now >= begun + cx.num(n::HOLD_MS) as u32 {
                 intent.resupplied = Some(*zone);
                 *state = State::Finished;
                 return Step::Continue(intent);
@@ -395,7 +395,7 @@ mod tests {
             .entry(PlayKind::Resupply)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Resupply))
             .numbers
-            .insert("on".into(), 1.0);
+            .insert(n::ON.name().into(), 1.0);
     }
 
     fn ammo(have: u32) -> Ammo {
@@ -455,7 +455,7 @@ mod tests {
             .entry(PlayKind::Resupply)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Resupply))
             .numbers
-            .insert("zone_m_dry".into(), 80.0);
+            .insert(n::ZONE_M_DRY.name().into(), 80.0);
         assert!(offered(&s), "a nearly dry bot reaches 80 m when zone_m_dry says so");
         s.ammo = ammo(10);
         s.view.places[0].feet = Vec3::new(35.0, 0.0, 22.0);
@@ -465,7 +465,7 @@ mod tests {
             .entry(PlayKind::Resupply)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Resupply))
             .numbers
-            .insert("on".into(), 0.0);
+            .insert(n::ON.name().into(), 0.0);
         assert!(!offered(&s), "on = 0");
     }
 
