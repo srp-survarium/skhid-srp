@@ -1,7 +1,7 @@
 //! Sprint on the calm stretches (N1, `pace.calm_sprint`).
 //!
 //! A play that may run hands [`Pace::Cruise`](super::plays::Pace) and this gate decides it just before the sprint key is
-//! kept or stripped (`drive.rs`): the bot walks when a known danger is within the ring of its feet or of a point of the path it
+//! kept or stripped (`drive/gait.rs`): the bot walks when a known danger is within the ring of its feet or of a point of the path it
 //! is about to walk, and sprints otherwise. What it replaces is the plays' rule (`Ctx::pace_toward`: walk when a track
 //! or a death spot is within 30 m of the bot **or of the point the play handed**), which walked 83 % of calm ticks against
 //! the live players' 40 %: on a route leg the handed point is the next route point, 26 m away, so a danger 40 m off the

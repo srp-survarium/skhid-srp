@@ -121,4 +121,4 @@ weights: an owned armour penetration roll is the wall penetration roll of its gr
 - **The damage calculator** (`scripts/damage-calc`, the site's `calc.js`): a wall's A / (1 + the
   weapon's srp_wall_pierce, after its chosen rolls); the site's data takes the key at its next build.
 - A simulation change (`next` row). The match server's bots decide a shot through cover from the
-  weapon's stock piercing (`reflex.rs` `weapon_pierce_of`), without the roll, as before.
+  weapon's stock piercing (`reflex/fire.rs` `weapon_pierce_of`), without the roll, as before.

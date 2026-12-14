@@ -334,6 +334,11 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     if along(rest) < along(plan.landing) { PressOutcome::Short { rest } } else { PressOutcome::Over { rest } }
 }
 
+/// Whether feet are up a jump from `take_off` to `landing`: within
+/// `UP_NEAR_M` of the landing across, and under its floor by at most
+/// `UP_M` and half the jump's rise (0.1 m for a jump that does not
+/// rise), and past the jump's middle along its way (a jump over a gap is
+/// made only across it).
 pub(in crate::v026g::bots) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
     // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
     client_body::verdict::up(feet, take_off, landing)

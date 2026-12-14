@@ -161,7 +161,8 @@ pub struct BotState {
     pub fallback: Option<FallbackRoute>,
     pub fallback_pending: Option<Vec3>,
     /// [shut links] The goal whose search went on over several polls and ended with no way while trap links were shut to it
-    /// (`crossing::Found::trap_links_shut`): its next search goes to the narrow fallback at once (drive.rs), which a search in one
+    /// (`crossing::Found::trap_links_shut`): its next search goes to the narrow fallback at once
+    /// (`drive/route_search/trap_fallback.rs`), which a search in one
     /// poll runs after the plain one finds none.
     pub fallback_first: Option<Vec3>,
     pub fallback_field: Option<(Arc<TrapField>, Arc<TrapField>)>,

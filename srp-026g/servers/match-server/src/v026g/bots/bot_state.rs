@@ -439,7 +439,7 @@ pub(crate) struct BotRouting {
     /// ([`path::LegCheck::FailsAhead`]): a plan from the body is due at once, the cut route walked meanwhile; none once a
     /// route is set or ends.
     pub(super) leg_cut: Option<u32>,
-    /// Last in-place relayed route leg `(from, to, time)` in `drive.rs`: repeated relays on the same leg within
+    /// Last in-place relayed route leg `(from, to, time)` in `drive/route_rules.rs`: repeated relays on the same leg within
     /// `5_000 ms` are refused so the route cuts/ends and replans around unwalkable geometry.
     pub(super) last_relaid: Option<(Vec3, Vec3, u32)>,
     /// Its route searches dropped since it last noted them.

@@ -10,7 +10,7 @@
 //! A file names a module of `bots/` by a `use` of it or of one of its items, or by a path from `bots/`: `super::`
 //! as many times as the file and its inline modules are deep, or `crate::v026g::bots::`. An item that `mod.rs` imports
 //! one a line (`use drive::drive_tick;`) is its module's; an item `mod.rs` defines is the root's. Test code inside a
-//! production file counts too (the codemap's debts include `path.rs`'s `#[cfg(test)] impl Gap`); test files
+//! production file counts too (the codemap's debts include `path/counts.rs`'s `#[cfg(test)] impl Gap`); test files
 //! (`tests/`, `tests.rs`, `*_tests.rs`) are not read.
 //!
 //! The parse is simple on purpose, as in `sorted.rs`: line by line, a comment and the insides of a string literal
@@ -112,7 +112,6 @@ const KNOWN: &[(&str, &str)] = &[
     ("unreachable", "mod"),
     ("unreachable", "plays"),
     ("unreachable", "search"),
-    ("view", "signals"),
     ("zone_cost", "anomalies"),
     ("zone_cost", "hazards"),
 ];

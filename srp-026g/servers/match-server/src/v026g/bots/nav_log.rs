@@ -1,6 +1,6 @@
 //! A285: the bots' falls and route jumps as lines of the server's log, so a play log shows them as the bench does.
 //!
-//! The server judged both on the client's worlds already (`drive.rs` `jump_followed`, `stuck.rs` `track_fall`) but wrote them only to
+//! The server judged both on the client's worlds already (`drive/jumps.rs` `jump_followed`, `stuck.rs` `track_fall`) but wrote them only to
 //! the per-bot traces, so the owner's match logs had no fall or jump line at all (A283, fx-grid: "no falls in the log" was a logging
 //! gap). Two lines, each a bot's [`super::Note`] (the log's `player N (the server's bot) at T ms ...`):
 //!
@@ -61,7 +61,7 @@ pub enum JumpOutcome {
 impl JumpOutcome {
     /// For a jump that rises `rise` m: a jump down (lower by more than [`super::motor::UP_M`]) by `landed` (a world showed the
     /// feet on its landing, `motor::on_landing`), any other by `up` (a world showed the body up it, `body::is_up`); else by how
-    /// the watch ended (`then`, `drive.rs` `jump_followed`).
+    /// the watch ended (`then`, `drive/jumps.rs` `jump_followed`).
     pub fn of(rise: f32, up: bool, landed: bool, then: &str) -> Self {
         let down = rise < -super::motor::UP_M;
         let gave_up = then.starts_with("stuck") || then == "a new life";
@@ -374,39 +374,40 @@ pub enum Kind {
     Zone,
     /// [owner-5] A zone spawner the battery search skipped, and the filter that dropped it (`collect.rs`).
     Spawner,
-    /// [owner-5] A route search that found no way, and what its searches said (`drive.rs`, `search.rs`).
+    /// [owner-5] A route search that found no way, and what its searches said (`drive/route_rules.rs`, `search.rs`).
     Route,
-    /// [owner-5 A395a] A walk out over a zone's floors begun: from where, the floor dry or being hit, to where (`drive.rs`).
+    /// [owner-5 A395a] A walk out over a zone's floors begun: from where, the floor dry or being hit, to where (`drive/route_walk.rs`,
+    /// `drive/route_due.rs`).
     WalkOut,
-    /// [A388] The lip guard changed a tick's keys at an edge, with both bodies' word on it (`drive.rs` `guard_keys`).
+    /// [A388] The lip guard changed a tick's keys at an edge, with both bodies' word on it (`drive/lip_keys.rs` `guard_keys`).
     Guard,
     /// [S7] A crouched climb of the route (a Walk link only a crouching body climbs): crouched at its foot, and whether it got
-    /// up (`drive.rs` `crouch_climb_watch`).
+    /// up (`drive/watches.rs` `crouch_climb_watch`).
     CrouchClimb,
     /// [Gap 2] An enemy's carry the world names and the bot's team does not know of, kept from the intercept
     /// (`plays/intercept.rs`).
     Carry,
     /// [F42] A bot with both legs broken creeping (the crouch key with its move keys): begun, and ended with how far it went
-    /// (`drive.rs` `creep_watch`).
+    /// (`drive/watches.rs` `creep_watch`).
     Creep,
     /// [A1b] A drop link walked off at release, let go at its point: where the body came to rest (`walk_off.rs`).
     WalkOff,
-    /// [take.known_threats] A take within reach waiting for a man known by its battery (`plays/collect.rs` `take`).
+    /// [take.known_threats] A take within reach waiting for a man known by its battery (`plays/collect/take.rs` `take`).
     Take,
-    /// [fix-lip] The lip guard's word near a take-off of the route's own jump or drop links: braked or swapped, and why (`drive.rs`
+    /// [fix-lip] The lip guard's word near a take-off of the route's own jump or drop links: braked or swapped, and why (`drive/lip_keys.rs`
     /// `guard_keys`, [`take_off_line`]).
     TakeOff,
     /// [press forecast] A route jump's try under the press forecast: its press (followed to its rest) or the try spent, with every
-    /// plan's verdicts (`motor.rs` `Motor::take_cast_line`). Not capped: one line a try, and a link has three.
+    /// plan's verdicts (`motor/forecast.rs` `Motor::take_cast_line`). Not capped: one line a try, and a link has three.
     Press,
-    /// [Go::To arrival] A goal within its reach across kept because its floor is up a ledge over the feet (`drive.rs`
+    /// [Go::To arrival] A goal within its reach across kept because its floor is up a ledge over the feet (`drive/walk_end.rs`
     /// `Arrival`, [`arrival_up_line`]): one line a goal.
     Arrival,
     /// [fix-lip] The same near a take-off, where the guard left the keys to the link (a carried jump, a line-up, the route's own
     /// walk-off ...): a kind of its own, so the many exemption lines never hold back a brake's.
     TakeOffLeft,
     /// [N1b] A search due while only the kept controller read the body in the air, the reckoning on the ground: searched, as
-    /// N1 did not before (`drive.rs`, [`kept_only_air_line`]). A kind of its own, so it never holds back a fall's line.
+    /// N1 did not before (`drive/route_due.rs`, [`kept_only_air_line`]). A kind of its own, so it never holds back a fall's line.
     InAir,
     /// [anomaly batteries] A battery inside an energy core's zones (`switch_take`): each decision on its take (taken by rule
     /// (a) or (b), or refused, with the forecast), the take begun, left early and walked out. Not capped: the bench's proof
@@ -534,7 +535,7 @@ pub fn arrival_up_line(goal: Vec3, rise: f32, feet: Vec3) -> String {
 }
 
 /// [T3] `nav: goal down kept: goal (..), its floor D m under the feet (..), A m across`: a goal within its reach across whose floor
-/// lies more than `motor::ARRIVE_OVER_M` under the feet (the top of a drop to it), still walked to (`drive.rs` `Arrival::DownTo`).
+/// lies more than `motor::ARRIVE_OVER_M` under the feet (the top of a drop to it), still walked to (`drive/walk_end.rs` `Arrival::DownTo`).
 pub fn arrival_down_line(goal: Vec3, drop: f32, feet: Vec3) -> String {
     format!("{PREFIX}goal down kept: goal {}, its floor {drop:.2} m under the feet {}, {:.2} m across", at(goal), at(feet), goal.distance_xz(feet))
 }
@@ -673,7 +674,7 @@ pub fn route_line(from: Option<Vec3>, goal: Vec3, verdict: &str) -> String {
 }
 
 /// [T2] A route jump given up after its tries (`Stuck::failed_jump`): `nav: jump failed: from (..) to (..|no landing), feet (..),
-/// its landing shut for S s[; the goal on its landing]`. One line a link a shut (`drive.rs`).
+/// its landing shut for S s[; the goal on its landing]`. One line a link a shut (`drive/route_walk.rs`).
 pub fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_ms: u32, goal_on_landing: bool) -> String {
     format!(
         "{PREFIX}jump failed: from {} to {}, feet {}, its landing shut for {:.0} s{}",

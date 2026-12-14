@@ -49,8 +49,6 @@ impl Bots {
         sums
     }
 
-    /// [item 4] The base rule's entries over the match as the match-end log line: added, and those that moved the spawn
-    /// rule's end later, a world and a bot each.
     pub fn breach_report(&self) -> String {
         let line = |c: &threat::BreachCounts| {
             format!(
@@ -103,6 +101,8 @@ impl Bots {
             .join("; ")
     }
 
+    /// [item 4] The base rule's entries over the match as the match-end log line: added, and those that moved the spawn
+    /// rule's end later, a world and a bot each.
     pub fn base_report(&self) -> String {
         format!(
             "added {}, ends moved later {}, protection ended by a shot {}",

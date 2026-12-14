@@ -27,7 +27,7 @@ pub enum OverHeard {
     Aim { m: f32, age_ms: u32 },
 }
 
-/// The facts of a tick the trap look's calm is judged on (`drive.rs`).
+/// The facts of a tick the trap look's calm is judged on (`drive/trap_habit.rs`).
 #[derive(Clone, Copy, Debug)]
 pub struct CalmFacts<'a> {
     pub over: &'a super::super::reflex::Override,
@@ -45,7 +45,7 @@ pub struct CalmFacts<'a> {
 
 /// [traps.look_over_heard] Whether nothing calls the trap look away this tick, and the reflex look it took the view over if
 /// any. Calm: no reflex look, no fire, no legs, no use, no target. With `look_over_heard` (ON) a glance, or the sights-up aim at
-/// an enemy only heard or told of, gives way to the trap look as a glance gives way to a use (`drive.rs`), while the gate's
+/// an enemy only heard or told of, gives way to the trap look as a glance gives way to a use (`drive/look.rs`), while the gate's
 /// enemy-near check is clear (nothing seen now, nothing sensed in `enemy_quiet_s` within `sensed_near`, nothing known within
 /// `enemy_near_m`); a seen target, a threat look, fire, legs or a use still win at once. Root cause (the plain bench, 8 matches,
 /// 392 looks called away): the sights-up aim 294 (75 %), a glance 85 (22 %), a seen target 10, a threat look 1; the gate had

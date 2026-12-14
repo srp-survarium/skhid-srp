@@ -104,7 +104,7 @@ impl RiserPress {
     }
 
     /// [S6] A sprint climb's riser ([`mapdata::grid::gap::Takeoff::Climb`]): its walking press (`OffLink::walk`, #1953), the
-    /// press a body that may not sprint plays at it (`drive.rs` `riser_gait`), as a sprint gap link's walking press is played
+    /// press a body that may not sprint plays at it (`drive/riser.rs` `riser_gait`), as a sprint gap link's walking press is played
     /// (A385-FORMAT §5). Only a press on the climb's own line ([`PressAim::STRAIGHT`]): the riser gait presses facing the
     /// riser's way. With none, nothing is pressed (counted), as before.
     pub(super) fn of_climb(link: &mapdata::grid::gap::OffLink) -> Self {

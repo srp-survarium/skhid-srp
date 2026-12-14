@@ -411,7 +411,7 @@ impl Stuck {
     }
 
     /// [dead drops kept] The match's dead drops [`Self::shut_landings_from`] keeps shut for a search from `feet` that A251's
-    /// lift took out before (a body at or under the landing's height, off the landing), for the bot's line (`drive.rs`).
+    /// lift took out before (a body at or under the landing's height, off the landing), for the bot's line (`drive/route_rules.rs`).
     pub fn dead_drops_kept_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
         self.dead
             .iter()
