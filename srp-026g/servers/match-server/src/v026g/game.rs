@@ -6610,25 +6610,11 @@ impl Game {
             self.inputs.retain(|(at, _, _)| *at >= keep_from);
         }
 
-        let mut datagrams = Vec::new();
-        for (index, slot) in self.peers.iter_mut().enumerate() {
-            let Some(peer) = slot else {
-                continue;
-            };
-            let addr = peer.addr;
-            if !peer.held.is_empty() && now >= peer.held_until {
-                flush_held(peer);
-                peer.held_until = now + WAITING_RELAY_FLUSH;
-            }
-            let sent = peer.transport.poll(now);
-            if let Some(recording) = self.recording.as_mut() {
-                for datagram in &sent {
-                    recording.datagram_out(index, datagram, now);
-                }
-            }
-            datagrams.extend(sent.into_iter().map(|datagram| (addr, datagram)));
-            if peer.stage == Stage::Gone && peer.transport.is_gone_after(now, timing.client_timeout)
-            {
+        let datagrams = self.transmit(now);
+        for slot in &mut self.peers {
+            if slot.as_ref().is_some_and(|peer| {
+                peer.stage == Stage::Gone && peer.transport.is_gone_after(now, timing.client_timeout)
+            }) {
                 *slot = None;
             }
         }
@@ -6648,6 +6634,31 @@ impl Game {
                     self.clock(now)
                 );
             }
+        }
+        datagrams
+    }
+
+    /// What the peers' transports send now: what was queued for them since
+    /// the last call (relays, answers) and the resends that are due. [`Self::poll`]
+    /// ends with it; a bot match's worker also sends with it as soon as it
+    /// has taken its datagrams, before the poll (`server::run_bot_worker`).
+    pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
+        let mut datagrams = Vec::new();
+        for (index, peer) in self.peers.iter_mut().enumerate() {
+            let Some(peer) = peer else {
+                continue;
+            };
+            if !peer.held.is_empty() && now >= peer.held_until {
+                flush_held(peer);
+                peer.held_until = now + WAITING_RELAY_FLUSH;
+            }
+            let sent = peer.transport.poll(now);
+            if let Some(recording) = self.recording.as_mut() {
+                for datagram in &sent {
+                    recording.datagram_out(index, datagram, now);
+                }
+            }
+            datagrams.extend(sent.into_iter().map(|datagram| (peer.addr, datagram)));
         }
         datagrams
     }
