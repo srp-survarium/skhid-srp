@@ -2569,7 +2569,7 @@ impl Bots {
         }
         for (team, shot) in self.teams.iter_mut().zip(best) {
             if let Some((_, by, share)) = shot {
-                team.knowledge.wounds.landed(victim, life, share, by, hit_ms);
+                team.knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }
@@ -2745,7 +2745,7 @@ impl Bots {
     pub(crate) fn bench_team_knows_trap(&mut self, team: u8, by: Place, at: Vec3, released: u32) {
         let (ring_m, keep_off) = (self.tuning_of(team).traps.ring_m, self.tuning_of(team).traps.keep_off);
         let state = &mut self.teams[usize::from(team)];
-        state.knowledge.traps.promise(by, at, released);
+        state.knowledge.trapping.traps.promise(by, at, released);
         if let Some(tactics) = self.tactics.as_ref() {
             state.refresh_traps(&tactics.world.grid, ring_m, Some(keep_off));
         }
@@ -2772,7 +2772,7 @@ impl Bots {
     /// that human's team. Returns the traps the world shows (0 while no bot or
     /// human trap tracking is active).
     pub fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
-        let own = self.teams.iter().any(|team| !team.knowledge.traps.all().is_empty());
+        let own = self.teams.iter().any(|team| !team.knowledge.trapping.traps.all().is_empty());
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
         let found = survarium::v026g::match_msgs::traps::find(objects, time);
@@ -2797,7 +2797,7 @@ impl Bots {
         ];
         for (team, state) in self.teams.iter_mut().enumerate() {
             if own {
-                let fired = state.knowledge.traps.sync(time, &found, match_m);
+                let fired = state.knowledge.trapping.traps.sync(time, &found, match_m);
                 went_off.extend(fired.into_iter().map(|at| (team as u8, at)));
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team & 1].0, rings[team & 1].1);
@@ -2837,7 +2837,7 @@ impl Bots {
                 }
                 let known_team = self.teams.iter().any(|team| {
                     team.knowledge
-                        .traps
+                        .trapping.traps
                         .all()
                         .iter()
                         .any(|k| k.placed_ms == trap.placed_ms && k.at.distance_xz(at) < SAME_TRAP_M)
@@ -2855,7 +2855,7 @@ impl Bots {
                 }
                 if let Some((placer, team)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M) {
                     let slot = usize::from(team & 1);
-                    self.teams[slot].knowledge.traps.promise(placer, at, trap.placed_ms);
+                    self.teams[slot].knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
                     attributed[slot] = true;
                     log::debug!(
                         "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} (team {team})",
@@ -2868,7 +2868,7 @@ impl Bots {
                     continue;
                 }
                 let state = &mut self.teams[team];
-                let _ = state.knowledge.traps.sync(time, &found, match_m);
+                let _ = state.knowledge.trapping.traps.sync(time, &found, match_m);
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team].0, rings[team].1);
                 }
@@ -2917,7 +2917,7 @@ impl Bots {
             let by = self.teams.iter().enumerate().find_map(|(team, state)| {
                 state
                     .knowledge
-                    .traps
+                    .trapping.traps
                     .all()
                     .iter()
                     .find(|known| known.at.distance_xz(spot) < trap_know::MATCH_M)
@@ -2973,7 +2973,7 @@ impl Bots {
             // its press.
             #[cfg(test)]
             {
-                let by = self.teams[usize::from(team)].knowledge.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.teams[usize::from(team)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let pressed = by
                     .and_then(|by| self.bots.iter().flatten().find(|b| b.place == by))
                     .and_then(|b| b.features.traps.pressed)
@@ -3004,7 +3004,7 @@ impl Bots {
                 let Some(me) = view.place(bot.place).filter(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M) else {
                     continue;
                 };
-                let by = self.teams[usize::from(team)].knowledge.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.teams[usize::from(team)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let press = by.and_then(|by| self.bots.iter().flatten().find(|b| b.place == by)).and_then(|b| b.features.traps.pressed).filter(|(landed, _, _)| landed.distance_xz(at) < 1.0);
                 let who = if by == Some(bot.place) { "placer" } else { "mate" };
                 let (after, heading) = match press {
@@ -3025,7 +3025,7 @@ impl Bots {
                 // [#2081 FIX 1] The team's known traps within 3 m of the one that fired: promised or confirmed, and how far off.
                 let known_near: Vec<String> = self.teams[usize::from(team)]
                     .knowledge
-                    .traps
+                    .trapping.traps
                     .all()
                     .iter()
                     .filter(|k| k.at.distance_xz(at) < 3.0)
@@ -3051,7 +3051,7 @@ impl Bots {
                 {
                     let placer = self.teams[usize::from(team)]
                         .knowledge
-                        .traps
+                        .trapping.traps
                         .all()
                         .iter()
                         .any(|known| known.at.distance_xz(at) < 1.0 && known.by == bot.place);
@@ -3664,21 +3664,21 @@ mod live_vision_tests {
         // Newly appeared armed trap 1.2 m from the human on the same floor: attributed to team 0.
         let trap_pos = Vec3::new(11.2, 0.0, 10.0);
         bots.traps_from_world(&objects_with_trap(trap_pos, 1, 4_800), 5_200);
-        let team0 = bots.teams[0].knowledge.traps.all();
+        let team0 = bots.teams[0].knowledge.trapping.traps.all();
         assert_eq!(team0.len(), 1, "expected trap recorded on human's team: {team0:?}");
         assert_eq!((team0[0].by, team0[0].phase, team0[0].placed_ms), (1, trap_know::Phase::Armed, 4_800));
-        assert!(bots.teams[1].knowledge.traps.all().is_empty(), "enemy team must not claim human's trap");
+        assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty(), "enemy team must not claim human's trap");
 
         // An armed trap far away (> DEPLOY_M) or on a different floor is NOT attributed.
         let far_pos = Vec3::new(30.0, 0.0, 10.0);
         bots.traps_from_world(&objects_with_trap(far_pos, 1, 5_500), 6_000);
-        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "old trap gone, far trap not attributed");
-        assert!(bots.teams[1].knowledge.traps.all().is_empty());
+        assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty(), "old trap gone, far trap not attributed");
+        assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty());
 
         // An armed trap on another floor (|dy| >= 1.5 m) is NOT attributed.
         let upper_pos = Vec3::new(10.5, 2.0, 10.0);
         bots.traps_from_world(&objects_with_trap(upper_pos, 1, 6_500), 7_000);
-        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "different floor trap must not be attributed");
+        assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty(), "different floor trap must not be attributed");
     }
 
     #[test]

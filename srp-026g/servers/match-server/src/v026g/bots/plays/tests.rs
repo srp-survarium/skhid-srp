@@ -593,11 +593,11 @@ fn a_conceded_area_weighs_the_objective() {
     // A shooter 15 m past the battery killed a bot by it: his lane runs over the battery.
     let line = HeldLine::for_test(7, 15, Vec3::new(40.0, 0.0, 46.0), &[battery], Some(s.view.clock));
     assert!(line.covers(battery));
-    s.team.threat = Arc::new(Picture { held: vec![line.clone()], ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line.clone()], ..Picture::default() });
     assert_eq!(collect(&s), Some(clear), "held, not conceded");
     assert_eq!(roam(&s), Some(roam_clear));
     let concede = crate::v026g::bots::concede::Offers { conceded: vec![7], tried: Vec::new() };
-    s.team.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
     let weighed = collect(&s).expect("weighed, not refused");
     assert!((weighed - clear * Concede::default().objective_weight()).abs() < 1e-4, "{weighed} vs {clear}");
     assert_eq!(roam(&s), Some(roam_clear), "objectives only");
@@ -610,11 +610,11 @@ fn a_conceded_area_weighs_the_objective() {
         at: now.saturating_sub(10_000),
     };
     let concede = crate::v026g::bots::concede::Offers { conceded: Vec::new(), tried: vec![(7, last)] };
-    s.team.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
     assert_eq!(roam(&s), Some(roam_clear));
     assert!(collect(&s).is_some_and(|w| (w - weighed).abs() < 1e-4));
     let concede = crate::v026g::bots::concede::Offers { conceded: Vec::new(), tried: vec![(7, crate::v026g::bots::concede::Try { at: now.saturating_sub(40_000), ..last })] };
-    s.team.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line.clone()], concede, ..Picture::default() });
     assert_eq!(collect(&s), Some(clear), "30 s past it");
     assert_eq!(roam(&s), Some(roam_clear));
     // Off: as it was.
@@ -644,7 +644,7 @@ fn a_remembered_snipers_lanes_on_the_way_score_an_objective_down_not_out() {
     let clear = collect(&s).expect("a Collect of the battery");
     // His lanes see the whole field.
     let regions: Vec<u32> = (0..s.tactics.regions().len() as u32).collect();
-    s.team.threat = Arc::new(Picture { sniper_regions: regions, ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { sniper_regions: regions, ..Picture::default() });
     let way = s.cx(0).sniper_way_m(battery);
     assert!(way > 25.0 && way <= Vec3::new(10.0, 0.0, 10.0).distance_xz(battery) + 0.01, "{way}");
     let down = collect(&s).expect("scored down, not out");
@@ -717,7 +717,7 @@ fn lone_into_cued_exempts_threat_spot_jobs() {
     s.enemy(15, 1, Vec3::new(40.0, 0.0, 20.0), Some(Source::Seen));
     let mut line = HeldLine::for_test(7, 15, Vec3::new(40.0, 0.0, 20.0), &[Vec3::new(10.0, 0.0, 20.0)], Some(s.view.clock));
     line.kills = 2;
-    s.team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
     let cx = s.cx(0);
     // Solo counter-play aimed at his place is still suppressed when alone.
     assert!(cx.lone_into_cued(PlayKind::PairUp, TargetRef::Place(15)));
@@ -742,7 +742,7 @@ fn lane_goal_weight_skips_set_aside_alternative_battery() {
     s.team.set_battery(1, Some(KnownBattery { at: bat1, time: s.view.clock, hud: false }));
     let mut line = HeldLine::for_test(7, 15, Vec3::new(55.0, 0.0, 20.0), &[bat0], Some(s.view.clock));
     line.kills = 2;
-    s.team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+    s.team.orders.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
     assert_eq!(s.cx(0).lane_goal_weight(PlayKind::Collect, TargetRef::Battery(0)), 0.4);
 
     // Once safe alternative bat1 is set_aside(Collect), Collect on bat0 must NOT be penalized.

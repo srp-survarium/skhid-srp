@@ -660,7 +660,7 @@ const PUSH_FRAG_WINDOW_MS: u32 = 6_000;
 fn target_flushed_for(knowledge: &TeamKnowledge, at: Vec3, radius_m: f32, now: u32) -> bool {
     knowledge.zone_flushed(at, now, radius_m)
         || knowledge
-            .threat
+            .orders.threat
             .held
             .iter()
             .any(|l| l.at.distance_xz(at) <= radius_m && l.is_flushed(now))

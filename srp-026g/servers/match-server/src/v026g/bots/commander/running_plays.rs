@@ -24,7 +24,7 @@ impl CommanderPass<'_> {
                 _ => None,
             })
             .collect();
-        self.teams[usize::from(team)].knowledge.searching = searching;
+        self.teams[usize::from(team)].knowledge.running.searching = searching;
         // The bots in a Station play now (timed batteries: they look for a battery just announced, `plays::collect`).
         let stationed = self
             .bots
@@ -34,12 +34,12 @@ impl CommanderPass<'_> {
             .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
             .map(|b| b.place)
             .collect();
-        self.teams[usize::from(team)].knowledge.stationed = stationed;
+        self.teams[usize::from(team)].knowledge.running.stationed = stationed;
         // Timed batteries: when the team first saw the batteries announced so far (a new count is a battery's message).
         if let Some(placed) = view.battery_clock.map(|clock| clock.placed) {
             let knowledge = &mut self.teams[usize::from(team)].knowledge;
-            if knowledge.announced.is_none_or(|announced| announced.placed != placed) {
-                knowledge.announced = Some(crate::v026g::bots::know::Announced { placed, at: view.clock });
+            if knowledge.loose.announced.is_none_or(|announced| announced.placed != placed) {
+                knowledge.loose.announced = Some(crate::v026g::bots::know::Announced { placed, at: view.clock });
             }
         }
         // [A192] The bots running Crossfire now, and on which choke.
@@ -50,7 +50,7 @@ impl CommanderPass<'_> {
             .filter(|b| b.team == team)
             .filter_map(|b| b.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Crossfire).map(|a| (b.place, a.target)))
             .collect();
-        self.teams[usize::from(team)].knowledge.crossfiring = crossfiring;
+        self.teams[usize::from(team)].knowledge.running.crossfiring = crossfiring;
         // [posts apart] The bots running a position play now.
         let posts = self
             .bots
@@ -59,7 +59,7 @@ impl CommanderPass<'_> {
             .filter(|b| b.team == team)
             .filter_map(|b| b.assignment.as_ref().filter(|a| plays::goals::POSTS.contains(&a.kind)).map(|a| (b.place, a.kind)))
             .collect();
-        self.teams[usize::from(team)].knowledge.posts = posts;
+        self.teams[usize::from(team)].knowledge.running.posts = posts;
         let raiders = self
             .bots
             .iter()
@@ -75,6 +75,6 @@ impl CommanderPass<'_> {
                 Some((b.place, at))
             })
             .collect();
-        self.teams[usize::from(team)].knowledge.raiders = raiders;
+        self.teams[usize::from(team)].knowledge.running.raiders = raiders;
     }
 }

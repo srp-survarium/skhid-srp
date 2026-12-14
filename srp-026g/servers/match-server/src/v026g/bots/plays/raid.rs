@@ -130,14 +130,14 @@ pub mod raid_counts {
 fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
     cx.tuning.mods.push.is_some()
         && matches!(
-            cx.team.push.role(cx.me.place),
+            cx.team.orders.push.role(cx.me.place),
             Some(crate::v026g::bots::push::Role::Taker(t)) if t.play() == (PlayKind::Raid, target)
         )
 }
 
 fn push_has_live_mate(cx: &Ctx) -> bool {
     cx.team
-        .push
+        .orders.push
         .members()
         .into_iter()
         .any(|m| m != cx.me.place && cx.view.place(m).is_some_and(|p| p.alive))
@@ -146,7 +146,7 @@ fn push_has_live_mate(cx: &Ctx) -> bool {
 fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
     cx.tuning.mods.push.is_some()
         && matches!(
-            &cx.team.push,
+            &cx.team.orders.push,
             crate::v026g::bots::push::Push::Gather { target: pt, taker, .. }
                 if *taker == cx.me.place && pt.play() == (PlayKind::Raid, target)
         )
@@ -282,13 +282,13 @@ fn way_risk(cx: &Ctx, way: &[Vec3], rule: &crate::v026g::bots::tuning::RaidAppro
     let keep = crate::v026g::bots::know::LOSS_KEEP_MS as f32;
     let deaths: Vec<(Vec3, f32)> = cx
         .team
-        .losses
+        .combat.losses
         .iter()
         .filter(|l| l.time <= cx.now)
         .map(|l| (l.at, (1.0 - (cx.now - l.time) as f32 / keep).max(0.0)))
         .collect();
     let lanes: Vec<(Vec3, f32)> =
-        cx.team.humans.humans.iter().flat_map(|h| h.cells.iter().map(|c| (c.at, c.count_at(cx.now).min(1.0)))).collect();
+        cx.team.enemies.humans.humans.iter().flat_map(|h| h.cells.iter().map(|c| (c.at, c.count_at(cx.now).min(1.0)))).collect();
     let near = |p: Vec3, sources: &[(Vec3, f32)], reach: f32| -> f32 {
         sources.iter().map(|&(at, w)| w * (1.0 - at.distance_xz(p) / reach).max(0.0)).sum::<f32>().min(1.0)
     };
@@ -325,7 +325,7 @@ fn role_danger_weight(cx: &Ctx) -> f32 {
 
 /// Role-weighted decayed per-region `enemy_danger` cost along approach waypoints.
 fn route_danger_cost(cx: &Ctx, points: &[Vec3], rule: &crate::v026g::bots::tuning::RaidApproach) -> f32 {
-    if cx.team.region_field.enemy_danger.is_empty() || points.is_empty() {
+    if cx.team.combat.region_field.enemy_danger.is_empty() || points.is_empty() {
         return 0.0;
     }
     let grid = &cx.tactics.world.grid;
@@ -368,7 +368,7 @@ fn entry_point(points: &[Vec3], container: Vec3) -> Option<Vec3> {
 fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Vec<Vec3> {
     let mut entries: Vec<Vec3> = cx
         .team
-        .raiders
+        .running.raiders
         .iter()
         .filter(|&&(who, pt)| who != cx.me.place && pt.distance_xz(container) >= 5.0)
         .map(|&(_, pt)| pt)
@@ -656,7 +656,7 @@ fn choose_approach(
 fn lane_turned(cx: &Ctx, way: &[Vec3], since: u32, rule: &crate::v026g::bots::tuning::RaidApproach) -> bool {
     let near = |p: Vec3, reach: f32| way.windows(2).any(|w| crate::v026g::bots::team::to_segment(p, w[0], w[1]) <= reach);
     let enemy = cx.memory.tracks().iter().filter_map(|t| t.own).any(|(at, time)| time > since && near(at, rule.enemy_m));
-    let death = cx.team.losses.iter().any(|l| l.time > since && l.time <= cx.now && near(l.at, rule.death_m));
+    let death = cx.team.combat.losses.iter().any(|l| l.time > since && l.time <= cx.now && near(l.at, rule.death_m));
     enemy || death
 }
 
@@ -700,7 +700,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
         pt.distance_xz(at) >= 5.0
             && super::super::pincer::apart_deg(my_bearing, super::super::pincer::bearing_in(pt, at)) >= 45.0
     };
-    cx.team.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
+    cx.team.running.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
         || cx.view.team(cx.me.team).any(|p| {
             p.place != cx.me.place
                 && p.alive
@@ -1087,7 +1087,7 @@ mod tests {
         // A team death on the lane since: priced at once, before `every_s`.
         let first = points[0];
         s.view.clock = t0 + 2_300;
-        s.team.losses.push(crate::v026g::bots::know::Loss { at: first, time: s.view.clock, spawner: None });
+        s.team.combat.losses.push(crate::v026g::bots::know::Loss { at: first, time: s.view.clock, spawner: None });
         let _ = step(&mut state, target, &s.cx(0), &mut rng);
         assert!(matches!(&state, State::Via { priced, .. } if *priced == t0 + 2_300), "{state:?}");
     }
@@ -1110,11 +1110,11 @@ mod tests {
         let raid_offered = |s: &Scenario| raids(s).iter().any(|c| c.kind == PlayKind::Raid);
         assert!(!raid_offered(&s), "no push: the guard of 3 scores it 0");
         let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 1 };
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2, 4, 6], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2, 4, 6], short_since: None, second: None };
         assert!(raid_offered(&s), "a push of 4: the net guard is 0");
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: None };
         assert!(!raid_offered(&s), "its mates not in the push: the defenders alone");
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2, 4, 6], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2, 4, 6], short_since: None, second: None };
         s.tuning.mods.push = None;
         assert!(!raid_offered(&s), "off: the defenders alone");
     }
@@ -1130,9 +1130,9 @@ mod tests {
         s.bot(2, 0, Vec3::new(42.0, 0.0, 30.0));
         let slots = |s: &Scenario| raids(s).iter().filter(|c| c.kind == PlayKind::Raid).count();
         let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 3 };
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: None };
         assert_eq!(slots(&s), 1);
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: Some(Second { place: 2, target }) };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![], short_since: None, second: Some(Second { place: 2, target }) };
         assert_eq!(slots(&s), 2);
     }
 
@@ -1323,7 +1323,7 @@ mod tests {
         // Committed Push taker at 4 m: skips sneak and keeps full push pace.
         s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
         let push_target = Target::Container { id: 1, at: box_at, batteries: 3 };
-        s.team.push = Push::Commit {
+        s.team.orders.push = Push::Commit {
             target: push_target,
             taker: 0,
             escorts: vec![2],
@@ -1499,7 +1499,7 @@ mod tests {
         }
         assert!(raids(&s).is_empty(), "without active push: blocked by after_s and 3 defenders");
         let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 1 };
-        s.team.push = Push::Gather { target, taker: 0, escorts: vec![2, 4], since: 0 };
+        s.team.orders.push = Push::Gather { target, taker: 0, escorts: vec![2, 4], since: 0 };
         assert!(
             raids(&s).iter().any(|c| c.kind == PlayKind::Raid),
             "push taker in Gather bypasses after_s and EnemiesNearTarget even before escorts arrive"
@@ -1513,7 +1513,7 @@ mod tests {
         assert_eq!(state, State::PushGather);
         assert_eq!(staged.go, Go::Stay, "staged during Push::Gather: {staged:?}");
         // Once Push commits, taker advances toward the enemy container.
-        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
+        s.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
         let Step::Continue(go_in) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
@@ -1736,8 +1736,8 @@ mod tests {
             (Vec3::new(50.0, 0.0, 36.0), now - 200),
             (Vec3::new(25.0, 0.0, 36.0), now - 100),
         ];
-        flanker_s.team.region_field.update(&flanker_s.tactics, now, &[], &[], &north_losses, &north_hits);
-        rusher_s.team.region_field.update(&rusher_s.tactics, now, &[], &[], &north_losses, &north_hits);
+        flanker_s.team.combat.region_field.update(&flanker_s.tactics, now, &[], &[], &north_losses, &north_hits);
+        rusher_s.team.combat.region_field.update(&rusher_s.tactics, now, &[], &[], &north_losses, &north_hits);
 
         let flanker_north = pick_north_share(&flanker_s, 100);
         let rusher_north = pick_north_share(&rusher_s, 100);
@@ -1748,7 +1748,7 @@ mod tests {
         let mut split_s = setup(2);
         split_s.bot(4, 0, Vec3::new(35.0, 0.0, 36.0));
         split_s.team.claim_route(4, 0, 0, now - 500, now);
-        split_s.team.raiders = vec![(4, Vec3::new(50.0, 0.0, 36.0))];
+        split_s.team.running.raiders = vec![(4, Vec3::new(50.0, 0.0, 36.0))];
         let with_mate_north = pick_north_share(&split_s, 100);
         assert!(with_mate_north < 15, "teammate claiming route 0 pushes Bot 0 to route 1: {with_mate_north}/100");
 
@@ -1758,7 +1758,7 @@ mod tests {
         regroup_s.view.places[0].feet = Vec3::new(68.0, 0.0, 2.0); // bearing -90 deg into container (68, 30)
         // Mate 2 at (35, 30) -> bearing 0 deg (>= 45 deg apart, distance 43.2 <= call_m 50, > mate_m 12).
         regroup_s.bot(2, 0, Vec3::new(35.0, 0.0, 30.0));
-        regroup_s.team.raiders = vec![(2, Vec3::new(35.0, 0.0, 30.0))];
+        regroup_s.team.running.raiders = vec![(2, Vec3::new(35.0, 0.0, 30.0))];
         let mut st_disjoint = State::Approach;
         let _ = step(&mut st_disjoint, target, &regroup_s.cx(0), &mut Rng::new(1));
         assert_eq!(st_disjoint, State::GoIn, "disjoint >=45 deg prong skips Regroup");
@@ -1766,7 +1766,7 @@ mod tests {
         // Same prong: Mate 2 directly along South line (68, 2 -> 68, -5? Use container West prong!).
         regroup_s.view.places[0].feet = Vec3::new(40.0, 0.0, 30.0); // bearing 0 deg
         regroup_s.view.places[2].feet = Vec3::new(10.0, 0.0, 30.0); // same bearing 0 deg, 30 m away
-        regroup_s.team.raiders = vec![(2, Vec3::new(10.0, 0.0, 30.0))];
+        regroup_s.team.running.raiders = vec![(2, Vec3::new(10.0, 0.0, 30.0))];
         let _ = box_at;
         let mut st_same = State::Approach;
         let _ = step(&mut st_same, target, &regroup_s.cx(0), &mut Rng::new(1));

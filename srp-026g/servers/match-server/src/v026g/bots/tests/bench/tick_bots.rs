@@ -84,7 +84,7 @@ fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &B
             // [#2081] The team's own known trap nearest the feet: how far from the feet and from the goal, and its phase.
             let own_trap = bots.teams[usize::from(body.team)]
                 .knowledge
-                .traps
+                .trapping.traps
                 .all()
                 .iter()
                 .min_by(|a, b| a.at.distance_xz(body.feet).total_cmp(&b.at.distance_xz(body.feet)))

@@ -5174,7 +5174,7 @@ impl Reflex {
                 let wants_crouch = rng.unit() < c.fire.crouch_chance(gun, c.sniper_crouch_chance);
                 let dist = me.feet.distance_xz(track.at());
                 let is_held_shooter = team.is_some_and(|t| {
-                    t.threat
+                    t.orders.threat
                         .held
                         .iter()
                         .any(|l| l.shooter == track.who() && l.kills >= 1)
@@ -5491,7 +5491,7 @@ impl Reflex {
         let shot_from = sit
             .team
             .into_iter()
-            .flat_map(|team| team.shots_from.iter())
+            .flat_map(|team| team.calls.shots_from.iter())
             .filter(|s| {
                 s.by != me.place
                     && s.time <= now
@@ -5610,7 +5610,7 @@ impl Reflex {
             && self.push.is_none_or(|p| now >= p.until);
         let dangerous_held = |who: Place, at: Vec3| {
             sit.team.is_some_and(|team| {
-                team.threat.held.iter().any(|l| {
+                team.orders.threat.held.iter().any(|l| {
                     l.kills >= PUNISH_HELD_KILLS
                         && (l.shooter == who
                             || l.covers(at)
@@ -5782,13 +5782,13 @@ impl Reflex {
         let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && p.team != me.team) else {
             return;
         };
-        let Some(last_hit) = team.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {
+        let Some(last_hit) = team.enemies.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {
             return;
         };
         if now >= last_hit.saturating_add(push_ms)
             || fired.abs_diff(last_hit) > w.credit_ms
-            || team.wounds.hurt(victim, enemy.spawned, now, me.place, w.told_ms) < push_hurt
-            || !team.wounds.may_push(victim, me.place, now, w.push_bots)
+            || team.enemies.wounds.hurt(victim, enemy.spawned, now, me.place, w.told_ms) < push_hurt
+            || !team.enemies.wounds.may_push(victim, me.place, now, w.push_bots)
             || !memory.all_seen(now, sit.view.clock).is_empty()
         {
             return;
@@ -5806,7 +5806,7 @@ impl Reflex {
         if at.distance_xz(me.feet) > push_m {
             return;
         }
-        if team.threat.held.iter().any(|l| {
+        if team.orders.threat.held.iter().any(|l| {
             l.kills >= PAIRED_FINISH_HELD_KILLS
                 && (l.shooter == victim
                     || l.covers(at)
@@ -6231,7 +6231,7 @@ impl Reflex {
         let fact = short
             .is_some()
             .then(|| {
-                let held = sit.team.map_or(&[][..], |team| &team.threat.held[..]);
+                let held = sit.team.map_or(&[][..], |team| &team.orders.threat.held[..]);
                 let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
                 let reach_m = c.hit_reach_m(self.held_gun(), range_m);
                 outranged_fact((track.who(), track.at(), d), (range_m, reach_m), (self.hit_by, c.outranged_hit_share), held, now)
@@ -6359,7 +6359,7 @@ impl Reflex {
             && let Some(id) = throw.spot
             && !throw.released
             && throw.pressed.is_none()
-            && !team.is_some_and(|team| team.threat.held.iter().any(|line| line.id == id))
+            && !team.is_some_and(|team| team.orders.threat.held.iter().any(|line| line.id == id))
         {
             self.grenade_stats.held_dropped[usize::from(throw.pressed.is_some())] += 1;
             self.throw = None;
@@ -6378,7 +6378,7 @@ impl Reflex {
                     .seen(target_who, now, view.clock)
                     .is_some_and(|t| t.at().distance_xz(me.feet) >= 12.0)
                 && (ordered.is_some()
-                    || team.is_some_and(|team| team.threat.held.iter().any(|l| l.shooter == target_who)))
+                    || team.is_some_and(|team| team.orders.threat.held.iter().any(|l| l.shooter == target_who)))
         });
         let busy = if self.throw.is_some() {
             Some(0)
@@ -6397,7 +6397,7 @@ impl Reflex {
         if let Some(reason) = busy {
             // [measure] A sensed held spot that this think could not roll for.
             if team.is_some_and(|team| {
-                team.threat
+                team.orders.threat
                     .held
                     .iter()
                     .any(|line| line.seen.is_some_and(|sensed| now.saturating_sub(sensed) <= super::threat::SENSED_MS))
@@ -6478,7 +6478,7 @@ impl Reflex {
             // Held-spot frags accept a 10 s sensing window (longer than the 5 s kill-attribution
             // `SENSED_MS` cliff) so Breach `throw_first` and follow-up frags still fire reliably.
             const HELD_FRAG_SENSED_MS: u32 = 10_000;
-            for line in &team.threat.held {
+            for line in &team.orders.threat.held {
                 furthest = furthest.max(1);
                 let on_it = line
                     .seen

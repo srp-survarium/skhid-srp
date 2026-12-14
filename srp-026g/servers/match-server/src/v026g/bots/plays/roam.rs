@@ -918,7 +918,7 @@ mod tests {
         with_routes(&mut s);
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let now = s.view.clock;
-        s.team.danger.push(DangerSpot {
+        s.team.combat.danger.push(DangerSpot {
             at: Vec3::new(36.0, 0.0, 33.0),
             time: now - 5_000,
             victim: 3,
@@ -996,7 +996,7 @@ mod tests {
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let now = s.view.clock;
         // A teammate killed 3 s ago by the north route's first point.
-        s.team.danger.push(DangerSpot {
+        s.team.combat.danger.push(DangerSpot {
             at: Vec3::new(22.0, 0.0, 30.0),
             time: now - 3_000,
             victim: 3,
@@ -1008,7 +1008,7 @@ mod tests {
         let first = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         assert!(!matches!(first, Step::Done(_)), "{first:?}");
         // Both routes bad there: no route, the way ahead instead.
-        s.team.danger.push(DangerSpot {
+        s.team.combat.danger.push(DangerSpot {
             at: Vec3::new(20.0, 0.0, 9.0),
             time: now - 3_000,
             victim: 5,

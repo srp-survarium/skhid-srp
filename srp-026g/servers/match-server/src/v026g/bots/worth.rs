@@ -195,7 +195,7 @@ impl Known {
             .map(|enemy| Self {
                 who: enemy.place,
                 hurt: team.map_or(0.0, |team| {
-                    team.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
+                    team.enemies.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
                 }),
             })
             .collect()

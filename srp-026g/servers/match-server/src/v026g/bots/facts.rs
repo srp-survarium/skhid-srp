@@ -143,7 +143,7 @@ impl Bots {
             // fixed first: `before` has none). A body never placed gives
             // no spot.
             if let Some(death) = new_deaths.iter().find(|d| d.place == a.place) {
-                self.teams[team].knowledge.danger.push(DangerSpot {
+                self.teams[team].knowledge.combat.danger.push(DangerSpot {
                     at: death.at,
                     time,
                     victim: a.place,
@@ -160,7 +160,7 @@ impl Bots {
                         (plays::PlayKind::Collect, plays::TargetRef::Spawner(i)) => Some(i),
                         _ => None,
                     });
-                self.teams[team].knowledge.losses.push(Loss {
+                self.teams[team].knowledge.combat.losses.push(Loss {
                     at: death.at,
                     time,
                     spawner,
@@ -290,7 +290,7 @@ impl Bots {
             for (team, state) in self.teams.iter_mut().enumerate() {
                 state.knowledge.forget_callouts(a.place);
                 // [#1913] Nor his weapon: his next life may bring another kit.
-                if let Some(kind) = state.knowledge.weapons.forget(a.place) {
+                if let Some(kind) = state.knowledge.enemies.weapons.forget(a.place) {
                     log::debug!("team {team}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", a.place);
                 }
             }
@@ -317,7 +317,7 @@ impl Bots {
             let knowledge = &mut self.teams[usize::from(team)].knowledge;
             knowledge.hud_update_on(team, &before, &after, time, on_floor.as_ref().map(|f| f as &dyn Fn(Vec3) -> bool));
             knowledge.settle_looks(team, &after);
-            for text in knowledge.battery_notes.drain(..) {
+            for text in knowledge.loose.battery_notes.drain(..) {
                 let text = format!("team {team}: {text}");
                 notes.push(Note::decision(usize::MAX, time, text));
             }
@@ -350,7 +350,7 @@ impl Bots {
                     let team = 1 - thief_team;
                     let Some(theft) = self.teams[team]
                         .knowledge
-                        .thefts
+                        .stolen.thefts
                         .iter()
                         .rev()
                         .find(|t| t.battery == battery && t.thief.is_none_or(|p| p == thief))
@@ -481,7 +481,7 @@ impl Bots {
                 take(killer, sensed, at);
             }
         }
-        for seen in knowledge.carriers_seen.iter().filter(|s| s.who == who) {
+        for seen in knowledge.carriers.carriers_seen.iter().filter(|s| s.who == who) {
             take(false, seen.time, seen.at);
         }
         best

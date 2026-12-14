@@ -163,7 +163,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // its own station; another station's wait is the next mark's, for the commander to give afresh.
     let own = match cx.bot.current {
         Some((PlayKind::Station, TargetRef::Point(at), since))
-            if due(cx).is_none() || cx.team.announced.is_some_and(|announced| announced.at > since) =>
+            if due(cx).is_none() || cx.team.loose.announced.is_some_and(|announced| announced.at > since) =>
         {
             Some(at)
         }
@@ -756,12 +756,12 @@ mod tests {
             }
             at
         };
-        s.team.announced = Some(crate::v026g::bots::know::Announced { placed: 0, at: since - 1_000 });
+        s.team.loose.announced = Some(crate::v026g::bots::know::Announced { placed: 0, at: since - 1_000 });
         let both = stations(&s);
         assert!(both.len() == 2 && both.contains(&TargetRef::Point(a)) && both.contains(&TargetRef::Point(b)), "no message since it began: {both:?}");
-        s.team.announced = Some(crate::v026g::bots::know::Announced { placed: 1, at: since + 1_000 });
+        s.team.loose.announced = Some(crate::v026g::bots::know::Announced { placed: 1, at: since + 1_000 });
         assert_eq!(stations(&s), vec![TargetRef::Point(a)], "its battery came");
-        s.team.announced = None;
+        s.team.loose.announced = None;
         if let Some(clock) = s.view.battery_clock.as_mut() {
             clock.placed = clock.total;
         }

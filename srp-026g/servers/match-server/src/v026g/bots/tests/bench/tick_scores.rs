@@ -213,7 +213,7 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
                 if game.containers.get(usize::from(id))
                     .is_some_and(|c| usize::from(c.0) == team))
         });
-        if !held && home && bots.teams[team].knowledge.thefts_match > 0 {
+        if !held && home && bots.teams[team].knowledge.stolen.thefts_match > 0 {
             unheld_ticks[team] += 1;
         }
     }

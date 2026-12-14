@@ -155,7 +155,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // round (F.E.A.R.'s suppress while others flank).
     // Offered only where a spot is fine for it now, as the plain one
     // (taking it to find none fails at once, then the cooldown).
-    if let Some((job, Role::Pinner, line)) = cx.team.threat.job_of(cx.me.place) {
+    if let Some((job, Role::Pinner, line)) = cx.team.orders.threat.job_of(cx.me.place) {
         let has_spot = job_spot(cx, line);
         #[cfg(test)]
         if !has_spot {
@@ -168,8 +168,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
     // [threat.breach] A Breach's pinner: the same pin while its crossers go (F.E.A.R.'s suppress while others advance).
     if cx.tuning.threat.breach.is_some()
-        && let Some((b, crate::v026g::bots::breach::BreachRole::Pinner)) = crate::v026g::bots::breach::role_in(&cx.team.breaches, cx.me.place)
-        && let Some(line) = cx.team.threat.line(b.spot)
+        && let Some((b, crate::v026g::bots::breach::BreachRole::Pinner)) = crate::v026g::bots::breach::role_in(&cx.team.orders.breaches, cx.me.place)
+        && let Some(line) = cx.team.orders.threat.line(b.spot)
     {
         let target = TargetRef::ThreatSpot(line.id);
         let choke = Choke { target, at: line.at, job: job_at(cx, target, line.at) };
@@ -301,7 +301,7 @@ fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
     let near = cx.num(PlayKind::Crossfire, "partner_m");
     let mates = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place);
     mates
-        .filter(|p| cx.team.crossfiring.contains(&(p.place, choke.target)))
+        .filter(|p| cx.team.running.crossfiring.contains(&(p.place, choke.target)))
         .map(|p| {
             let at = cx
                 .team
@@ -380,11 +380,11 @@ fn choke_of<'a>(cx: &Ctx<'a>, target: TargetRef) -> Option<Choke<'a>> {
 /// The held line a crossfire on `target` (at `at`) pins as a job (K2): by the spot's id.
 fn job_at<'a>(cx: &Ctx<'a>, target: TargetRef, _at: Vec3) -> Option<&'a HeldLine> {
     #[cfg(test)]
-    if cx.team.threat.line_by_spot(_at).is_some_and(|l| target != TargetRef::ThreatSpot(l.id)) {
+    if cx.team.orders.threat.line_by_spot(_at).is_some_and(|l| target != TargetRef::ThreatSpot(l.id)) {
         crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::CrossfireChokeOnSpot);
     }
     match target {
-        TargetRef::ThreatSpot(id) => cx.team.threat.line(id),
+        TargetRef::ThreatSpot(id) => cx.team.orders.threat.line(id),
         _ => None,
     }
 }
@@ -407,7 +407,7 @@ fn fine_spots(cx: &Ctx, choke: &Choke) -> Vec<Vec3> {
     // The bench's count: the spots of a pick left out for a held line.
     #[cfg(test)]
     if out_of_lines(cx, choke) {
-        let refused = spots.iter().filter(|at| cx.team.threat.line_at(**at).is_some()).count();
+        let refused = spots.iter().filter(|at| cx.team.orders.threat.line_at(**at).is_some()).count();
         crate::v026g::bots::threat::count_n(crate::v026g::bots::threat::Count::CrossfireSpotRefused, refused as u64);
     }
     spots.iter().copied().filter(|at| is_fine(cx, choke, apart, &others, *at)).collect()
@@ -438,7 +438,7 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
         .map(|&at| {
             if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
                 "not_fine_goal"
-            } else if out_of_lines(cx, choke) && cx.team.threat.line_at(at).is_some() {
+            } else if out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some() {
                 "in_held_line"
             } else if !others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart) {
                 "near_a_mate_round"
@@ -474,7 +474,7 @@ fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Ve
     cx.tactics.fine_goal(at, cx.now, cx.bot.side)
         // Never in a held spot's lanes (K3, and a job's pin): where he
         // killed is where the next one dies.
-        && !(out_of_lines(cx, choke) && cx.team.threat.line_at(at).is_some())
+        && !(out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some())
         && others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart)
         && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
@@ -794,7 +794,7 @@ mod tests {
         let near = Vec3::new(choke.x - 20.0, 0.0, choke.z.min(38.0));
         s.bot(0, 0, near);
         s.bot(3, 0, near + Vec3::new(0.0, 0.0, -1.0));
-        s.team.crossfiring = vec![(0, TargetRef::Exit(0)), (3, TargetRef::Exit(0))];
+        s.team.running.crossfiring = vec![(0, TargetRef::Exit(0)), (3, TargetRef::Exit(0))];
         let choke = Choke { target: TargetRef::Exit(0), at: choke, job: None };
         assert!(crowded(&s.cx(3), &choke, s.view.places[3].feet));
         assert!(!crowded(&s.cx(0), &choke, s.view.places[0].feet));
@@ -831,9 +831,9 @@ mod tests {
         let choke = Choke { target: TargetRef::Exit(0), at, job: None };
         assert!(halves(&s.cx(3), &choke).is_empty(), "a mate on no Crossfire is no half");
         assert!(!crowded(&s.cx(3), &choke, s.view.places[3].feet));
-        s.team.crossfiring = vec![(0, TargetRef::Exit(1))];
+        s.team.running.crossfiring = vec![(0, TargetRef::Exit(1))];
         assert!(halves(&s.cx(3), &choke).is_empty(), "a Crossfire of another choke is no half");
-        s.team.crossfiring = vec![(0, TargetRef::Exit(0))];
+        s.team.running.crossfiring = vec![(0, TargetRef::Exit(0))];
         assert_eq!(halves(&s.cx(3), &choke), vec![(0, s.view.places[0].feet)], "no claim: where it stands");
         assert!(crowded(&s.cx(3), &choke, s.view.places[3].feet));
         // Its claim on the far side of the choke: apart.

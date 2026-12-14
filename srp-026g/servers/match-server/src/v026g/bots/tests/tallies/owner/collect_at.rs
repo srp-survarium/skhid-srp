@@ -71,7 +71,7 @@ impl Topic for CollectAtCounts {
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
         for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.teams.get(team).map(|state| state.knowledge.threat.held.clone()).unwrap_or_default();
+            *held = bots.teams.get(team).map(|state| state.knowledge.orders.threat.held.clone()).unwrap_or_default();
         }
     }
 

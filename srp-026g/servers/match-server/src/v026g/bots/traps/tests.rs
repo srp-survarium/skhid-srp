@@ -1518,7 +1518,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
         camper_tick(&[], k, view, &tactics, t, 0, sources, now, 500, notes)
     };
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
-    let point = *k.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
+    let point = *k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
     assert_eq!(point.kind, CamperTrapKind::Job);
     assert!(out_of_his_sight(&tactics.world.sight, held, point.at), "{point:?}");
     let d = point.at.distance_xz(held);
@@ -1526,10 +1526,10 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     assert!(notes.iter().any(|n| n.text.contains("his way in at")), "{notes:?}");
     // A trap of the team on the point: trapped, and tick after tick not searched again, nor sent, nor dropped.
     let before = camper::counted();
-    k.traps.promise(3, point.at, 1_000);
+    k.trapping.traps.promise(3, point.at, 1_000);
     for now in [1_500, 2_000, 2_500, 3_000] {
         tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], now, &mut notes);
-        assert_eq!(k.camper_traps.iter().find(|c| c.spot == 7).map(|c| c.state), Some(CamperTrapState::Trapped), "at {now}");
+        assert_eq!(k.trapping.camper_traps.iter().find(|c| c.spot == 7).map(|c| c.state), Some(CamperTrapState::Trapped), "at {now}");
     }
     let after = camper::counted();
     for kind in [camper::NOTED_JOB, camper::NO_WAY, camper::SENT, camper::DROPPED] {
@@ -1537,27 +1537,27 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     }
     assert_eq!(notes.iter().filter(|n| n.text.contains("trapped while it stands")).count(), 1, "{notes:?}");
     // The battery's man stands in the open field's east half, seen from all of his way from the west spawn: no way in.
-    assert!(k.camper_no_way.contains(&battery.id) || k.camper_traps.iter().any(|c| c.kind == CamperTrapKind::Battery));
+    assert!(k.trapping.camper_no_way.contains(&battery.id) || k.trapping.camper_traps.iter().any(|c| c.kind == CamperTrapKind::Battery));
     // Another line held near his place finds the same way in: no second point.
     let near = HeldLine::for_test(8, 13, held + Vec3::new(0.5, 0.0, 0.0), &[], Some(1_000));
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone(), near.clone()], 3_200, &mut notes);
-    assert!(k.camper_traps.iter().all(|c| c.spot != 8), "{:?}", k.camper_traps);
-    assert!(k.camper_no_way.contains(&8));
+    assert!(k.trapping.camper_traps.iter().all(|c| c.spot != 8), "{:?}", k.trapping.camper_traps);
+    assert!(k.trapping.camper_no_way.contains(&8));
     assert!(notes.iter().any(|n| n.text.contains("is 7's point")), "{notes:?}");
     // He dies: the point is kept past its hold, then goes.
     s.view.places.iter_mut().find(|p| p.place == 11).unwrap().alive = false;
     tick(&mut k, &t, &s.view, &[battery.clone()], 4_000, &mut notes);
-    let kept = k.camper_traps.iter().find(|c| c.spot == 7).expect("kept past its hold");
+    let kept = k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("kept past its hold");
     assert_eq!(kept.hold, crate::v026g::bots::know::CamperHold::Over { since: 4_000 });
     assert!(notes.iter().any(|n| n.text.contains("no longer held; the point is kept")), "{notes:?}");
     let gone = 4_001 + crate::v026g::bots::threat::CAMP_KILLS_KEPT_MS;
     tick(&mut k, &t, &s.view, &[battery.clone()], gone, &mut notes);
-    assert!(k.camper_traps.iter().all(|c| c.spot != 7), "{:?}", k.camper_traps);
+    assert!(k.trapping.camper_traps.iter().all(|c| c.spot != 7), "{:?}", k.trapping.camper_traps);
     assert!(notes.iter().any(|n| n.text.contains("dropped")), "{notes:?}");
     let at = gone + 1;
     // Off: nothing.
     tick(&mut k, &TrapTuning { camper_job: None, ..t.clone() }, &s.view, std::slice::from_ref(&line), at + 1, &mut notes);
-    assert!(k.camper_traps.is_empty());
+    assert!(k.trapping.camper_traps.is_empty());
 }
 
 /// [#2081] A sent bot that runs another play than the job's past its first thinks is let go (the point is open again); within
@@ -1578,7 +1578,7 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     let bots = vec![Some(Bot::new(1, 0, 0, None, &tuning))];
     assert!(bots[0].as_ref().unwrap().assignment.is_none(), "on no play");
     let mut k = TeamKnowledge::default();
-    k.camper_traps.push(CamperTrap {
+    k.trapping.camper_traps.push(CamperTrap {
         spot: 7,
         shooter: 11,
         held,
@@ -1590,19 +1590,19 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     });
     let mut notes = Vec::new();
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
-    assert!(matches!(k.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
+    assert!(matches!(k.trapping.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open);
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open);
     assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
     // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
     // and sent to nobody.
-    k.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
+    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_100, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
     assert!(camper_point(&k, 0).is_none());
     assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
     camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_200, 500, &mut notes);
-    assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
+    assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
 }
 
 /// [bot traps T1] A bot not sent whose route ahead passes an open camper point wishes it (`passed_points`); one whose route
@@ -1630,11 +1630,11 @@ fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
         seen: SeenRefusals::default(),
     };
     let on = Vec3::new(15.0, 0.0, 30.0);
-    state.camper_traps.push(point(on, CamperTrapState::Open));
+    state.trapping.camper_traps.push(point(on, CamperTrapState::Open));
     assert_eq!(passed_points(&bot, &me, &t, &state), vec![on]);
-    state.camper_traps[0].state = CamperTrapState::Trapped;
+    state.trapping.camper_traps[0].state = CamperTrapState::Trapped;
     assert!(passed_points(&bot, &me, &t, &state).is_empty(), "trapped");
-    state.camper_traps[0] = point(Vec3::new(15.0, 0.0, 5.0), CamperTrapState::Open);
+    state.trapping.camper_traps[0] = point(Vec3::new(15.0, 0.0, 5.0), CamperTrapState::Open);
     assert!(passed_points(&bot, &me, &t, &state).is_empty(), "off its route");
 }
 

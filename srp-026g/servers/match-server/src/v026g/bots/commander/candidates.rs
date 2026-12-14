@@ -47,7 +47,7 @@ impl CommanderPass<'_> {
             let mut candidates = Vec::new();
             plays::candidates(&cx, &mut candidates);
             // [fix-team push] A push's escort follows its taker (CoverHuman on it, in the objective band).
-            let push_role = tuning.mods.push.and(state.knowledge.push.role(bot.place));
+            let push_role = tuning.mods.push.and(state.knowledge.orders.push.role(bot.place));
             if let Some(super::super::push::Role::Escort { taker }) = push_role {
                 candidates.extend(plays::cover_human::push_candidate(&cx, taker));
             }
@@ -95,7 +95,7 @@ impl CommanderPass<'_> {
                 shaky.push(bot.place);
             } else if let Some(commit) = push_role.and_then(|role| {
                 push_commit(
-                    matches!(state.knowledge.push, super::super::push::Push::Commit { .. }),
+                    matches!(state.knowledge.orders.push, super::super::push::Push::Commit { .. }),
                     role,
                     bot.assignment.as_ref()?,
                 )
@@ -103,7 +103,7 @@ impl CommanderPass<'_> {
                 // [fix-team push] A member's push play is held: the taker's take against all but a named interrupter (an alarm,
                 // survival), an escort's cover of the taker Held in Push::Commit and Band in Push::Gather.
                 commits.push((bot.place, commit));
-            } else if let Some(role) = tuning.tdm.strike.and(state.knowledge.tdm_strike.role(bot.place))
+            } else if let Some(role) = tuning.tdm.strike.and(state.knowledge.orders.tdm_strike.role(bot.place))
                 && bot.assignment.as_ref().is_some_and(|a| (a.kind, a.target) == role.play())
             {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
