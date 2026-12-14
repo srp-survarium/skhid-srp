@@ -148,8 +148,9 @@ pub(crate) fn pair(ctx: &mut Context<'_>) {
     use raw::site::animations_pair as site;
     // SAFETY: animations_pair's entry: EAX and its stack argument each point
     // to a handle its caller holds through the call.
-    let (Some(first), Some(second)) = (unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) })
-        else { return };
+    let (first, second) = unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) };
+    let first = first.expect("animations_pair has its first handle");
+    let second = second.expect("animations_pair has its second handle");
     // SAFETY: those handles, at their maker's start.
     unsafe { body_twice(ctx, first, second) }
 }
@@ -160,8 +161,9 @@ pub(crate) fn registry_entry(ctx: &mut Context<'_>) {
     use raw::site::animations_registry_entry as site;
     // SAFETY: the constructor's entry: EAX and its stack argument are the two
     // handles register_animation was given, held through the call.
-    let (Some(first), Some(second)) = (unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) })
-        else { return };
+    let (first, second) = unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) };
+    let first = first.expect("the registry entry's constructor has its first handle");
+    let second = second.expect("the registry entry's constructor has its second handle");
     // SAFETY: those handles, at their maker's start.
     unsafe { body_twice(ctx, first, second) }
 }

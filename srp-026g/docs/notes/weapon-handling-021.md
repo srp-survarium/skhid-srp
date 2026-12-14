@@ -235,9 +235,10 @@ first clip under `animations/single/weapons/srp_handling_021/` is replaced by th
 clip. So a converted slot's pair is the body clip twice, as on revision 96: the states'
 pairs, the registry's entries and their ids (numbered by the two clips' names, the
 comparator 0x2EF060), the trees' intervals, the clips' events and every wait on them are the
-game's own, with the option off or on. The first-person block has no other reader found:
-the indexed reads of its tables are in those five getters, and the registration walks it at
-0x3388AB.
+game's own, with the option off or on. The first-person block's other readers make their
+pairs through `animations_pair` too: the registration's walk (0x3388AB) and the dead state's
+`get_death_animations` (0x338280, which reads the first-person death list at +590h, 0x3382C4,
+and pairs it at 0x338303; death clips are not converted).
 
 With `animations.pair` alone (#3865, unreleased) the registry kept entries of (0.21 clip,
 body clip) while every lookup asked for the body clip twice. The id lookup (0x2D6590) gave
