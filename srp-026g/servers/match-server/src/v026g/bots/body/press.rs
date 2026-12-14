@@ -7,7 +7,7 @@ use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::kin::Kinematics;
 use super::{ClientPress, Estimate, Fall, JumpGate, LOCATE_M, Role, Tick};
-use super::advance::advance;
+use super::advance::{StepWorld, advance};
 use super::counters::kept_clock;
 use super::kept::{Jump, crouch_input};
 use crate::v026g::drive::key;
@@ -148,12 +148,13 @@ pub(crate) const PRESS_FLIGHT_STEPS: u32 = 19;
 /// each tick's state, `at` first. The ground chain a press's candidates are flown from.
 pub fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> Vec<Estimate> {
     let PressWorld { kin, level, grid } = *world;
+    let over = StepWorld::forecast(kin, level, grid);
     let mut out = Vec::with_capacity(ticks as usize + 1);
     // [body physics S4] The reckoning's own body, the client's where it has one ([`client_walks`]).
     let mut at = *at;
     out.push(at);
     for _ in 0..ticks {
-        at = advance(at, Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Press, false);
+        at = advance(at, Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &over, Role::Press, false);
         out.push(at);
     }
     out
@@ -182,10 +183,11 @@ pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Est
 /// hold) is the caller's: the forecast presses as if it were open.
 pub fn press_forecast(at: &Estimate, plan: &PressPlan, world: &PressWorld) -> PressOutcome {
     let PressWorld { kin, level, grid } = *world;
+    let over = StepWorld::forecast(kin, level, grid);
     let walk = plan.walk & !key::JUMP;
     let mut at = *press_chain(at, walk, plan.press_in, world).last().expect("the chain holds its start");
     let tick = |at: &Estimate, keys: u32| Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
-    at = advance(at, tick(&at, walk | key::JUMP), kin, level, Some(grid), None, Role::Press, false);
+    at = advance(at, tick(&at, walk | key::JUMP), &over, Role::Press, false);
     // [body physics S4] The client's body: the press waits for its next step ([`ClientPress`]); a sprint press is flown at each of
     // the client's six variants, and lands only when every one lands (as below).
     if at.client.is_some() {
@@ -232,6 +234,7 @@ pub fn press_forecast(at: &Estimate, plan: &PressPlan, world: &PressWorld) -> Pr
 /// the stay steps after it.
 fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressOutcome {
     let PressWorld { kin, level, grid } = *world;
+    let over = StepWorld::forecast(kin, level, grid);
     let walk = plan.walk & !key::JUMP;
     let tick = |at: &Estimate, keys: u32| Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
     let air = walk & key::FORWARD;
@@ -243,7 +246,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     let first_stay = if held_steps > 0 { key::FORWARD } else { stay };
     let mut steps = 0;
     while at.in_jump() && steps < PRESS_FLIGHT_STEPS {
-        at = advance(at, tick(&at, air), kin, level, Some(grid), None, Role::Press, false);
+        at = advance(at, tick(&at, air), &over, Role::Press, false);
         steps += 1;
     }
     if at.in_jump() {
@@ -258,7 +261,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     if at.client.is_some() {
         let mut steps = 0;
         while at.fall != Fall::Ground && steps < PRESS_FALL_STEPS {
-            at = advance(at, tick(&at, 0), kin, level, Some(grid), None, Role::Press, false);
+            at = advance(at, tick(&at, 0), &over, Role::Press, false);
             steps += 1;
         }
         if at.fall != Fall::Ground {
@@ -304,11 +307,11 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     }
     let mut grounded = true;
     for _ in 0..held_steps {
-        at = advance(at, tick(&at, key::FORWARD), kin, level, Some(grid), None, Role::Press, false);
+        at = advance(at, tick(&at, key::FORWARD), &over, Role::Press, false);
         grounded &= at.fall == Fall::Ground && !at.in_jump();
     }
     for _ in 0..mapdata::controller::jump::STAY_STEPS {
-        at = advance(at, tick(&at, stay), kin, level, Some(grid), None, Role::Press, false);
+        at = advance(at, tick(&at, stay), &over, Role::Press, false);
         grounded &= at.fall == Fall::Ground && !at.in_jump();
     }
     if at.fall != Fall::Ground || at.in_jump() {

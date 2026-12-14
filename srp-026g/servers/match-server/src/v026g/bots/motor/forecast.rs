@@ -406,6 +406,16 @@ const SAME_LEAD_M: f32 = 0.1;
 /// [press forecast] A body farther than this from the forecast's rest, flat, m, is counted ([`press_casts::Slot::OffForecast`]).
 const CAST_OFF_M: f32 = 0.1;
 
+/// [press forecast] What a cast's tick goes by ([`Motor::cast_tick`]): the link, the body, whether it is at the bail-out point, and
+/// whether this tick's forecast asks without the poll's `PressToken`.
+#[derive(Clone, Copy)]
+struct CastTick<'a> {
+    link: &'a CastLink,
+    body: &'a Estimate,
+    bail: bool,
+    token_free: bool,
+}
+
 /// [press forecast] A forecast press's link as this tick sees it ([`Motor::cast_tick`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CastLink {
@@ -747,7 +757,7 @@ impl Motor {
                             if link.gait == CastGait::Sprint {
                                 press_casts::count(press_casts::Slot::SprintPlanned);
                             }
-                            self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
+                            self.cast_planned(cast, CastTick { link, body, bail, token_free }, plan, flyer)
                         }
                         None => {
                             bench!(press_casts::count(press_casts::Slot::NoZone));
@@ -757,7 +767,7 @@ impl Motor {
                     }
                 }
             },
-            CastState::Planned(plan) => self.cast_planned(cast, link, body, plan, flyer, bail, token_free),
+            CastState::Planned(plan) => self.cast_planned(cast, CastTick { link, body, bail, token_free }, plan, flyer),
             // At rest: the stop blend's last step leaves no speed (a body still creeping would leave the chain's first place).
             CastState::Stopping if speed > super::super::press_plan::SAME_VELOCITY_MS => (CastState::Stopping, CastKeys::Stand),
             // At rest: turned to the way first, so the walk-up goes along the line (the ask flies the body as it faces).
@@ -872,7 +882,7 @@ impl Motor {
                 ));
                 (CastState::Creeping(Creep::Seen), CastKeys::Hold)
             }
-            CastState::Creeping(creep) => self.cast_creep(cast, jump, link, body, creep, flyer, bail, token_free),
+            CastState::Creeping(creep) => self.cast_creep(cast, jump, CastTick { link, body, bail, token_free }, creep, flyer),
             CastState::Asking { mut plan, .. } => {
                 if !same_body(body, plan.at(0)) {
                     bench!(press_casts::count(press_casts::Slot::Moved));
@@ -885,7 +895,7 @@ impl Motor {
                         Choice::Press { .. } => {
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
                             plan.start(self.decision.clock);
-                            self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
+                            self.cast_planned(cast, CastTick { link, body, bail, token_free }, plan, flyer)
                         }
                         Choice::NoLanding { flown, longest, .. } => {
                             #[cfg(test)]
@@ -931,18 +941,15 @@ impl Motor {
 
     /// [press forecast, S108] A creeping rest's tick ([`Creep`]): the hold chained, the walk-up from its end chained and flown while
     /// the body holds along it, and pressed from the hold's end; a body off the hold (a world's fix, a push) is asked again.
-    #[allow(clippy::too_many_arguments)]
     fn cast_creep(
         &mut self,
         cast: &mut PressCast,
         jump: &mut JumpTry,
-        link: &CastLink,
-        body: &Estimate,
+        seen: CastTick<'_>,
         creep: Creep,
         flyer: &mut dyn PressFlyer,
-        bail: bool,
-        token_free: bool,
     ) -> (CastState, CastKeys) {
+        let CastTick { link, body, token_free, .. } = seen;
         let held = |state: Creep| (CastState::Creeping(state), CastKeys::Hold);
         match creep {
             Creep::Seen => match flyer.chain(body, 0, CREEP_HOLD_TICKS) {
@@ -999,7 +1006,7 @@ impl Motor {
                     Choice::Press { .. } if self.decision.clock == hold.end_tick() => {
                         cast.note(&rest(&plan));
                         plan.start(self.decision.clock);
-                        self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
+                        self.cast_planned(cast, seen, plan, flyer)
                     }
                     Choice::Press { .. } | Choice::Pending if self.decision.clock < hold.end_tick() => held(Creep::Asking(hold, plan)),
                     Choice::Press { .. } | Choice::Pending => {
@@ -1030,17 +1037,8 @@ impl Motor {
     }
 
     /// [press forecast] A live plan's tick: the body where its chain put it, the next flight flown, and the press rule's word.
-    #[allow(clippy::too_many_arguments)]
-    fn cast_planned(
-        &mut self,
-        cast: &mut PressCast,
-        link: &CastLink,
-        body: &Estimate,
-        mut plan: Plan,
-        flyer: &mut dyn PressFlyer,
-        bail: bool,
-        token_free: bool,
-    ) -> (CastState, CastKeys) {
+    fn cast_planned(&mut self, cast: &mut PressCast, seen: CastTick<'_>, mut plan: Plan, flyer: &mut dyn PressFlyer) -> (CastState, CastKeys) {
+        let CastTick { link, body, bail, token_free } = seen;
         let rest = plan.ask() == Ask::Rest;
         let gait = plan.gait();
         let walk_in = match gait {
