@@ -926,6 +926,11 @@ Uses	Használat
 Step distance	Léptek hallótávolsága
 Step volume	Léptek hangereje
 Shot volume	Lövések hangereje
+Others' artefact power	Mások artefaktumainak ereje
+Interference reach	Zavarás hatótávja
+Disabling reach	Kikapcsolás hatótávja
+Disabling time	Kikapcsolás ideje
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Tekercs: viselve a közeli többi játékos artefaktumai gyengébbek; aktiválása a hatótávon belül minden artefaktumot kikapcsol, a viselőjéét is, amíg a hatása tart.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: a teljes erő +{rate}-a másodpercenként, nulláról teljesre {time} alatt.
 Back to full ({item})	Teljesig ({item})
 every {time}	ciklus: {time}

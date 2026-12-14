@@ -101,14 +101,15 @@ impl Skills {
     const SIGHT: u16 = 1 << 12;
     const LATE: u16 = 1 << 13;
     const COURIER: u16 = 1 << 14;
+    const COIL_II: u16 = 1 << 15;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
-    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier.
-    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 14) is no skill
+    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15
+    /// Coil II. Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 15) is no skill
     /// at all.
     pub fn parse(value: f32) -> Option<Self> {
-        if !(0.0..32768.0).contains(&value) || value != (value as u32) as f32 {
+        if !(0.0..65536.0).contains(&value) || value != (value as u32) as f32 {
             return None;
         }
         let bits = value as u16;
@@ -143,6 +144,11 @@ impl Skills {
 
     /// Courier taken: at a respawn into another kit, the artefacts of the kit that died come
     /// along into the new kit's empty containers (crate::artefact_courier).
+    /// Coil II (535; the owner, 2026-12-14): its holder's Coils weaken only enemies ([`Weakens`]).
+    pub fn coil_ii(self) -> bool {
+        self.has(Self::COIL_II)
+    }
+
     pub fn courier(self) -> bool {
         self.has(Self::COURIER)
     }
@@ -190,6 +196,118 @@ impl Skills {
     }
 }
 
+/// The Coil's reach (docs/notes/coil.md): its config's `data/active/radius`, metres, between the
+/// feet as Resonance's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    squared: f32,
+}
+
+impl Reach {
+    pub fn of(metres: f32) -> Self {
+        Self { squared: metres * metres }
+    }
+
+    /// Whether a player `distance_squared` (square metres) away is within it.
+    pub fn holds(self, distance_squared: f32) -> bool {
+        distance_squared <= self.squared
+    }
+}
+
+/// How long a Coil fired at `power` disables (docs/notes/coil.md): its active's time as its
+/// enable_active set it (the config's duration x modifier 39) at that share, as a worn copy of every
+/// kind gives its effect.
+pub fn disabling_ms(active_ms: u32, power: f32) -> u32 {
+    (active_ms as f32 * power) as u32
+}
+
+/// Whom a carrier's Coils weaken (its Interference; the owner, 2026-12-14: "and coil II makes it so
+/// weaker part is only applied to enemies, not teammates"): every other player, or with Coil II
+/// (535, row IV) its enemies alone (in Free for All everyone is an enemy).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weakens {
+    Everyone,
+    Enemies,
+}
+
+impl Weakens {
+    /// A carrier's, by its kit's skills.
+    pub fn of(skills: Skills) -> Self {
+        if skills.coil_ii() { Self::Enemies } else { Self::Everyone }
+    }
+
+    /// Whether a carrier's Coils weaken a player who is (or is not) its teammate.
+    pub fn reaches(self, teammate: bool) -> bool {
+        match self {
+            Self::Everyone => true,
+            Self::Enemies => !teammate,
+        }
+    }
+}
+
+/// The Coil's Interference (the owner, 2026-12-14: "other players' artefacts within 10 m of you
+/// work at 90%, every single new coil stacks those 10%"; "this should work from the same logic we
+/// already have for making artifacts weaker"): the share of power the Coils other players carry
+/// near a player take off every artefact of its, each copy its config's share (0.1) times its own
+/// wear power, at most [`Room::MOST`] copies in all (a carrier's first 4); what the player's copies
+/// keep scales their wear power, the one factor of every effect (`vostok::artefact_skills::power`):
+/// a copy worn to 90 % near one Coil works at 81 %.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Interference {
+    room: Room,
+    cut: f32,
+}
+
+impl Interference {
+    pub fn new() -> Self {
+        Self { room: Room::after(0), cut: 0.0 }
+    }
+
+    /// Whether one more Coil would count.
+    pub fn open(&self) -> bool {
+        self.room.open()
+    }
+
+    /// A carried Coil's share (its config's share at its wear power), if there is room for it.
+    pub fn offer(&mut self, share: f32) {
+        if self.room.take() {
+            self.cut += share;
+        }
+    }
+
+    /// The share of their power the player's copies keep.
+    pub fn kept(self) -> f32 {
+        (1.0 - self.cut).clamp(0.0, 1.0)
+    }
+}
+
+impl Default for Interference {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The disabling a player's hud was last told of: the Coil (its registry id) and its activation's
+/// time; a new activation that reaches it is told again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Nothing,
+    Coil { id: u8, since: u32 },
+}
+
+/// The disabling the hud tells of (`Told`), its time left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Disabling {
+    pub coil: Told,
+    pub left_ms: u32,
+}
+
+/// The message a hud owes now: the disabling of its viewed player it has not told of yet; none
+/// while it is the one told, or none disables it.
+pub fn owed(told: Told, now: Option<Disabling>) -> Option<Disabling> {
+    now.filter(|now| now.coil != told && now.left_ms > 0)
+}
+
 /// An artefact kind Resonance and Cascade share (the Rattle has no passive nor active to share).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -200,13 +318,13 @@ pub enum Kind {
 
 impl Kind {
     /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
-    /// the Sponge and the Rattle.
+    /// the Sponge, the Rattle and the Coil.
     pub fn of(kind: keeper::Kind) -> Option<Kind> {
         match kind {
             keeper::Kind::Spring => Some(Kind::Spring),
             keeper::Kind::Larkspur => Some(Kind::Lifebone),
             keeper::Kind::Onyx => Some(Kind::Onyx),
-            keeper::Kind::Sponge | keeper::Kind::Rattle => None,
+            keeper::Kind::Sponge | keeper::Kind::Rattle | keeper::Kind::Coil => None,
         }
     }
 }
@@ -216,7 +334,7 @@ impl Kind {
 /// the Pilgrim container giving it back. The Sponge's key is its own (the throw, once).
 pub fn wears(kind: keeper::Kind) -> bool {
     match kind {
-        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle => true,
+        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle | keeper::Kind::Coil => true,
         keeper::Kind::Sponge => false,
     }
 }
@@ -693,6 +811,35 @@ pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
     }
 }
 
+/// The Coil's activation (artefact_base::action 0x313333, after its enable_active): the artefacts
+/// of every other living player in its reach disabled to its active's end.
+pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::coil_activated(ctx);
+    Flow::Continue
+}
+
+static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
+
+/// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
+/// activation, "Your artifacts are disabled for N s.", the message on screen for the time left.
+pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
+    let viewed = ui.viewed_place().and_then(|place| srp_validate::Place::new(place.get()));
+    let now = viewed.and_then(|place| artefact_skills::longest_disabling(thread, place));
+    let told = TOLD.get(thread);
+    if let Some(owed) = owed(told, now) {
+        let Some(movie) = ui.hud_movie() else { return Flow::Continue };
+        let mut text = [0; 0x200];
+        if movie.show_message(ui.translate(c"st_coil_disabled_message", &mut text), owed.left_ms) {
+            TOLD.set(thread, owed.coil);
+        }
+    } else if now.is_none() && told != Told::Nothing {
+        TOLD.set(thread, Told::Nothing);
+    }
+    Flow::Continue
+}
+
 /// Larkspur II at an artefact's actual activation (artefact_base::action 0x313333).
 pub fn on_larkspur(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::larkspur(ctx);
@@ -888,8 +1035,69 @@ mod tests {
     }
 
     #[test]
+    fn a_coil_reaches_10_m_and_disables_for_its_power_s_share_of_its_time() {
+        let reach = Reach::of(10.0);
+        assert!(reach.holds(0.0) && reach.holds(100.0) && !reach.holds(100.01));
+        assert!(!reach.holds(f32::NAN) && !Reach::of(f32::NAN).holds(0.0));
+        // 10 s fresh, 8 s after a use, 6.4 s after two (each use keeps 80 %), with Knowledge of
+        // Artifacts' +25 % in the time enable_active set.
+        let fresh = ArtefactWear::FRESH;
+        let ms = |uses: u16, active| disabling_ms(active, ArtefactWear::new(uses).power(WearRate::Standard));
+        assert_eq!((ms(0, 10_000), ms(1, 10_000), ms(2, 10_000), ms(1, 12_500)), (10_000, 8_000, 6_400, 10_000));
+        assert_eq!(disabling_ms(10_000, fresh.power(WearRate::Master)), 10_000);
+        assert_eq!(disabling_ms(10_000, 0.0), 0);
+    }
+
+    #[test]
+    fn interference_takes_10_percent_a_coil_at_most_four_scaled_by_each_one_s_wear() {
+        let kept = |shares: &[f32]| {
+            let mut taken = Interference::new();
+            for &share in shares {
+                taken.offer(share);
+            }
+            taken.kept()
+        };
+        let worn = |uses: u16| 0.1 * ArtefactWear::new(uses).power(WearRate::Standard);
+        assert_eq!(kept(&[]), 1.0);
+        assert!((kept(&[0.1]) - 0.9).abs() < 1e-6 && (kept(&[0.1, 0.1]) - 0.8).abs() < 1e-6);
+        assert!((kept(&[0.1, 0.1, 0.1]) - 0.7).abs() < 1e-6);
+        // At most 4 count, whoever carries them: a fifth takes nothing.
+        assert!((kept(&[0.1; 5]) - 0.6).abs() < 1e-6 && (kept(&[0.1; 8]) - 0.6).abs() < 1e-6);
+        // A worn Coil's share is its power's share of 10 %: two uses, 6.4 %.
+        assert!((kept(&[worn(2)]) - 0.936).abs() < 1e-6);
+        // Never below none, whatever the config says.
+        assert_eq!(kept(&[0.5, 0.5, 0.5]), 0.0);
+        // It scales the wear power: a copy at 90 % near one Coil works at 81 %.
+        assert!((0.9 * kept(&[0.1]) - 0.81).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_hud_is_told_of_each_disabling_once() {
+        let first = Disabling { coil: Told::Coil { id: 100, since: 5_000 }, left_ms: 9_950 };
+        assert_eq!(owed(Told::Nothing, Some(first)), Some(first));
+        // Told: not again while it lasts, nor once it is over.
+        assert_eq!(owed(first.coil, Some(Disabling { left_ms: 4_000, ..first })), None);
+        assert_eq!(owed(first.coil, None), None);
+        // Another activation, of the same Coil or another: told again.
+        let again = Disabling { coil: Told::Coil { id: 100, since: 70_000 }, left_ms: 10_000 };
+        assert_eq!(owed(first.coil, Some(again)), Some(again));
+        let other = Disabling { coil: Told::Coil { id: 101, since: 5_000 }, left_ms: 3_000 };
+        assert_eq!(owed(first.coil, Some(other)), Some(other));
+        // A disabling at its end is nothing to tell.
+        assert_eq!(owed(Told::Nothing, Some(Disabling { left_ms: 0, ..first })), None);
+    }
+
+    #[test]
+    fn coil_ii_s_interference_weakens_enemies_alone() {
+        assert!(Weakens::Everyone.reaches(true) && Weakens::Everyone.reaches(false));
+        assert!(!Weakens::Enemies.reaches(true) && Weakens::Enemies.reaches(false));
+        assert_eq!(Weakens::of(Skills::parse(32768.0).unwrap()), Weakens::Enemies);
+        assert_eq!(Weakens::of(Skills::parse(16384.0 + 8.0).unwrap()), Weakens::Everyone);
+    }
+
+    #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 32768.0, 32768.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 65536.0, 65536.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -924,7 +1132,7 @@ mod tests {
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..32768u32 {
+        for bits in 0..65536u32 {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
@@ -932,8 +1140,8 @@ mod tests {
             let bit = |n: u32| bits & (1 << n) != 0;
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
-            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier()],
-                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14)], "{bits}");
+            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii()],
+                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15)], "{bits}");
             assert_eq!(skills.spring_reload(), if bit(5) { (0.05, 0.10) } else { (0.0, 0.0) });
             assert_eq!((skills.reach(Phase::Passive).is_some(), skills.reach(Phase::Active).is_some()), (bit(4), bit(8)));
             assert_eq!(Skills::parse(bits as f32 + 0.5), None);

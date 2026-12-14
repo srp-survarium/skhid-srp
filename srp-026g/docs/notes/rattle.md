@@ -12,6 +12,9 @@ sees too, as Onyx's, Spring's and Larkspur's (below). It wears as they do:
 each activation spends a use (below). The active state saves the remaining
 duration in milliseconds after the common artefact record.
 
+The [Coil](coil.md) is the same object with a vtable of its own and the same slots
+(`rattle_026g.c` `coil_vtable`, `coil_construct`); its glow is made by this pack's `glow`.
+
 The manifest uses rattle@7 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
 test is `tools/check rattle`. Keeper's registration and delivery test

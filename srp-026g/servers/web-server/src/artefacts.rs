@@ -31,10 +31,11 @@ use crate::{Lang, equipment, escape, formulas, skills};
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/artefacts";
 
-/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II).
+/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II, Coil II).
 fn own_skill(kind: Kind) -> u16 {
     match kind {
         Kind::Sponge | Kind::Rattle => 521,
+        Kind::Coil => 535,
         Kind::Spring => 531,
         Kind::Onyx => 532,
         Kind::Lifebone => 533,
@@ -53,6 +54,7 @@ pub(crate) fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
     match artefact.kind {
         Kind::Sponge => return modifiers::text(lang, "st_artefact_sponge_name"),
         Kind::Rattle => return modifiers::text(lang, "st_artefact_rattle_name"),
+        Kind::Coil => return modifiers::text(lang, "st_artefact_coil_name"),
         _ => {}
     }
     let said = |lang: Lang| {
@@ -380,6 +382,18 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
             fired.push((lang.t("Cloud height"), metres(lang, cloud.height)));
             // Its burst uses it up (crates/sponge: the spent item is consumed).
             fired.push((lang.t("Uses"), "1".to_owned()));
+            (carried, fired)
+        }
+        // Carried, its Interference (what it takes off other players' artefacts' power, its power's
+        // share); fired, the disabling. The reaches stay, the share and the time wear (exe patch 109).
+        Effects::Coil { passive_reach, interference, reach, seconds } => {
+            let mut carried = vec![(lang.t("Others' artefact power"), view.percent(-interference * view.power()))];
+            let mut fired = Vec::new();
+            if view == View::Card {
+                carried.push((lang.t("Interference reach"), metres(lang, *passive_reach)));
+                fired.push((lang.t("Disabling reach"), metres(lang, *reach)));
+            }
+            fired.push((lang.t("Disabling time"), time(lang, seconds * view.power())));
             (carried, fired)
         }
         // Carried, how much less far its carrier's steps are heard: its quiet steps x its power
@@ -837,6 +851,7 @@ pub(crate) fn body(lang: Lang) -> String {
         lang.t("Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it."),
         lang.t("Onyx fired together: one reduction, 1 s longer per extra copy."),
         lang.t("Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud."),
+        lang.t("Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends."),
     ];
     let rules: String = rules
         .iter()
@@ -876,6 +891,7 @@ fn anchor(kind: Kind) -> &'static str {
         Kind::Spring => "spring",
         Kind::Sponge => "sponge",
         Kind::Rattle => "rattle",
+        Kind::Coil => "coil",
         Kind::Onyx => "onyx",
     }
 }
@@ -908,7 +924,7 @@ mod tests {
         // Each kind's numbers as its config has them.
         for artefact in artefacts::all() {
             let shown = match &artefact.effects {
-                Effects::Sponge { .. } | Effects::Rattle { .. } => Vec::new(),
+                Effects::Sponge { .. } | Effects::Rattle { .. } | Effects::Coil { .. } => Vec::new(),
                 Effects::Onyx {
                     passive, active, ..
                 } => vec![
@@ -1022,7 +1038,7 @@ mod tests {
                 );
             };
             match &artefact.effects {
-                Effects::Sponge { .. } | Effects::Rattle { .. } => continue,
+                Effects::Sponge { .. } | Effects::Rattle { .. } | Effects::Coil { .. } => continue,
                 Effects::Spring { speed, active, .. } => {
                     has("Movement speed", one(speed.0));
                     has("Movement speed", one(active.speed.0));

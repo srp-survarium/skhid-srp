@@ -30,7 +30,8 @@
   key. It falls from the palm (pulled back from a wall in front) to the
   ground below, and stays there for the rest of the match: no return to its
   anomaly. Either team takes it with Use. With no ground below the palm it
-  is not dropped: the game's own death handling keeps it. The ground's state,
+  is not dropped: the game's own death handling keeps it (a Coil, Rattle's object as
+  the Sponge, draws by Rattle's callback too). The ground's state,
   6, is every kind's (`artefact_carry::ground::STATE`); a Sponge's armed and
   exploded states are past it ([Sponge](sponge.md), "Its states").
 - **No gun falls from a carrier** (the owner, 2026-10-29): a gun drops at

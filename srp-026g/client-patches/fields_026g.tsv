@@ -290,6 +290,10 @@ survarium::image	onyx_vtable	0xA06084	u32	client artefact vtable, constructor wr
 survarium::item	world	0x248	ptr<survarium::core_world>	registered core world, inventory_item::register_in_game_world 0x2FFFD0
 survarium::core_world	artefacts_begin	0x18940	ptr<survarium::inventory_slot>	registered artefact reference vector, inventory::deserialize 0x2FE655
 survarium::core_world	artefacts_end	0x18944	ptr<survarium::inventory_slot>	registered artefact vector end, registration 0x31B935
+survarium::core_world	registry_begin	0x18940	u32	the artefact registry's begin as an address (artefacts_begin): keeper.registry_room points it at its block
+survarium::core_world	registry_end	0x18944	u32	its end as an address (artefacts_end)
+survarium::core_world	registry_capacity	0x18948	u32	its capacity's end, an address: the constructor's inline buffer + 200h (0x2CFFE8), keeper.registry_room's block + 255 x 4
+survarium::core_world	registry_inline	0x1894C	obj<survarium::inventory_slot>	the registry's inline buffer, 128 entries (the constructor's lea 0x2CFFD1)
 survarium::core_world	time	0x18FC0	u32	completed simulation time, tick writes EDI at 0x2D1E84; serialized 0x2D2583
 survarium::artefact	item	0	obj<survarium::item>	zero-offset inventory item base of every artefact
 survarium::item	artefact	0	obj<survarium::artefact>	only for entries read from artefact containers or registry
@@ -1119,8 +1123,13 @@ survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool
 survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable is Spring's (vostok::artefact::kind)
 survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable is Lifebone's (vostok::artefact::kind)
 survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
-survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as a Rattle: only after its vtable is the Rattle's (vostok::artefact::kind)
-skhid::rattle	passive_quiet	0x368	f32	data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
+survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as patch 59's Rattle object (rattle_026g.c struct rattle: a Rattle or a Coil): only after its vtable is one of theirs (vostok::artefact::kind)
+skhid::rattle	passive_quiet	0x368	f32	a Rattle's data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
+skhid::rattle	active_left	0x364	u32	its active's milliseconds (left_ms): rt_enable_active writes trunc(the config's duration x modifier 39), rt_tick_impl takes dt off it, the active ends at 0; set when artefact_base::action's activation hook (0x313333) runs
+skhid::rattle	reach	0x368	f32	a Coil's data/active/radius, metres (coil_construct); a Rattle has its passive_quiet there
+skhid::rattle	passive_reach	0x36C	f32	a Coil's data/passive/radius, metres its Interference weakens other players' artefacts within (coil_construct); a Rattle has its active steps factor there
+skhid::rattle	interference	0x370	f32	a Coil's data/passive/interference, the share of power a copy at full power takes off those artefacts (coil_construct); a Rattle has its active shots factor there
+skhid::rattle	size	0x378	size	rattle_026g.c's struct rattle: Rattle's object and the Rattle's or the Coil's fields; the cook's size for type 8 (patch 59's RATTLE_SIZES) and 13 (vostok::coil)
 survarium::skill_spring	first_node	0x340	obj<survarium::modifier_node>	its config's five native nodes (the loader 0x33ACF0, ESI = +340h): +340h and +350h the passive's (movement 4; aim 49, patch 54's), +360h, +370h, +380h the active's (4, 3, 19)
 survarium::skill_spring	added_node	0x3B8	obj<survarium::modifier_node>	patch 54's four nodes (artefacts_026g.asm): +3B8h and +3C8h the active's (aim 49, stopping 42), +3D8h the passive's reload (13), +3E8h the active's reload (13)
 survarium::modifier_node	index	0x8	u32	the index of the kit list it is linked into (+110h + index x 14h; the getter 0x2D5AE0 sums a list's values)
@@ -2774,6 +2783,7 @@ survarium::cook	context	0x20	ptr<survarium::cook_context>	a cook's context (gene
 vostok::query_result	zone	0x0	ptr<survarium::damage_zone>	the result's resource, a damage zone for a class 75h request (the Sponge's fourth)
 vostok::resources::queries_result	query	0x20	u32	the query the results are for (the artefact cook's callback 0x25E9DF hands it to finish_query)
 survarium::artefact_construct_frame	memory	0x10	ptr<skhid::sponge>	the artefact cook's construct 0x25E660 at 0x25E685 (three pushes): the memory (0 for none)
+survarium::artefact_construct_frame	room	0x10	u32	the same memory as an address, for an artefact of Rattle's object (a Coil, rattle_026g.c coil_construct)
 survarium::artefact_construct_frame	config	0x14	ptr<survarium::config_handle>	&the config
 survarium::artefact_construct_frame	effect	0x18	u32	the spawn effect's emitter (Rattle's constructor's EAX)
 survarium::artefact_construct_frame	scene	0x1C	u32	the scene (its stack argument)

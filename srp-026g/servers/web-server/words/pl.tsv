@@ -926,6 +926,11 @@ Uses	Użycia
 Step distance	Zasięg kroków
 Step volume	Głośność kroków
 Shot volume	Głośność strzałów
+Others' artefact power	Moc cudzych artefaktów
+Interference reach	Zasięg zakłóceń
+Disabling reach	Zasięg wyłączenia
+Disabling time	Czas wyłączenia
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Cewka: noszona osłabia artefakty innych graczy w pobliżu; jej aktywacja wyłącza wszystkie artefakty w zasięgu, także noszącego, do końca jej działania.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pełnej mocy na sekundę, od zera do pełna w {time}.
 Back to full ({item})	Do pełna ({item})
 every {time}	co {time}

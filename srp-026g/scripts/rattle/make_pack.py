@@ -188,18 +188,21 @@ def float4(node):
     return struct.unpack('<4f', node[1]) if node[0] == 8 else None
 
 
-def recoloured(node):
-    """A float4 colour node in MIST, its alpha kept."""
-    return (8, struct.pack('<4f', *MIST, float4(node)[3]), node[2])
+def recoloured(node, colour=MIST):
+    """A float4 colour node in `colour`, its alpha kept."""
+    return (8, struct.pack('<4f', *colour, float4(node)[3]), node[2])
 
 
 def is_green(rgba):
     return rgba is not None and rgba[1] > 0.7 and rgba[0] < 0.15 and rgba[2] < 0.05
 
 
-def glow(stock, files, log):
-    """The active's glow in MIST (the docstring): its particle and the materials, and of them the
-    effect, its first-person twin and the worn tiers, as the artefact-glow pack makes a kind's."""
+def glow(stock, files, log, kind=PACK_ID, colour=MIST):
+    """The active's glow of `kind` in `colour` (the docstring; the Coil's too, ../coil/make_pack.py):
+    its particle and the materials, and of them the effect, its first-person twin and the worn tiers,
+    as the artefact-glow pack makes a kind's."""
+    system = f'fx/artifacts/human_{kind}'
+    glow_materials = {green: green.replace('_green', f'_{kind}') for green in GLOW_MATERIALS}
     effect = bcw.read(stock.read(LIFEBONE_EFFECT))
     seen = []
 
@@ -208,7 +211,7 @@ def glow(stock, files, log):
             if node[1].decode('cp1251') != GLOW_PARTICLE[0]:
                 sys.exit(f'stock {LIFEBONE_EFFECT}: its particle is not {GLOW_PARTICLE[0]}')
             seen.append(path)
-            return (bcw.STRING, GLOW_PARTICLE[1].encode('cp1251'), len(GLOW_PARTICLE[1]) + 1)
+            return (bcw.STRING, system.encode('cp1251'), len(system) + 1)
         return None
     effect = bcw.write(edit(effect, (), particle_name))
     if len(seen) != 1:
@@ -221,9 +224,9 @@ def glow(stock, files, log):
     def recolour(path, node):
         if path and path[-1] == 'Material' and node[0] == bcw.STRING:
             name = node[1].decode('cp1251')
-            if name in GLOW_MATERIALS:
+            if name in glow_materials:
                 materials.append(name)
-                new = GLOW_MATERIALS[name]
+                new = glow_materials[name]
                 return (bcw.STRING, new.encode('cp1251'), len(new) + 1)
             if name.endswith('_green'):
                 sys.exit(f'stock {source}: a green material {name} this pack has no copy of')
@@ -233,26 +236,26 @@ def glow(stock, files, log):
             if not is_green(float4(node)):
                 sys.exit(f'stock {source}: {"/".join(path)} is not Lifebone\'s green {float4(node)}')
             lights.append('/'.join(path))
-            return recoloured(node)
+            return recoloured(node, colour)
         return None
     particle = bcw.write(edit(particle, (), recolour))
-    files[f'particles/{GLOW_PARTICLE[1]}.particle'] = particle
+    files[f'particles/{system}.particle'] = particle
     if set(materials) != set(GLOW_MATERIALS) or len(lights) != 2:
         sys.exit(f'stock {source}: not the materials {sorted(GLOW_MATERIALS)} and one light '
                  f'({sorted(set(materials))}, {lights})')
-    log.append(f'particle {GLOW_PARTICLE[1]}: 0.26g\'s {GLOW_PARTICLE[0]}, its {len(materials)} emitters\' materials '
-               f'the copies below, its light\'s colour (LightColor, data source color0) green -> {MIST}')
-    made = artefact_glow.kind_glow('rattle', GLOW_PARTICLE[1], artefact_glow.parse(effect), artefact_glow.parse(particle))
+    log.append(f'particle {system}: 0.26g\'s {GLOW_PARTICLE[0]}, its {len(materials)} emitters\' materials '
+               f'the copies below, its light\'s colour (LightColor, data source color0) green -> {colour}')
+    made = artefact_glow.kind_glow(kind, system, artefact_glow.parse(effect), artefact_glow.parse(particle))
     for path, tree in made:
         files[path] = artefact_glow.serialize(tree)
     tiers = [tier for tier, _ in artefact_glow.wear_tiers()]
-    log.append(f'gameplay/effects/effect_{EFFECT}.options: a composite of 0.26g\'s {LIFEBONE_EFFECT} playing '
-               f'{GLOW_PARTICLE[1]} and its first-person twin (view 0) playing {GLOW_PARTICLE[1]}_fp (Head, Face and '
-               f'Neck off); effect_{EFFECT}_wear_<tier> the same of {GLOW_PARTICLE[1]}_wear_<tier>, the emission '
+    log.append(f'gameplay/effects/effect_artefact_{kind}.options: a composite of 0.26g\'s {LIFEBONE_EFFECT} playing '
+               f'{system} and its first-person twin (view 0) playing {system}_fp (Head, Face and '
+               f'Neck off); effect_artefact_{kind}_wear_<tier> the same of {system}_wear_<tier>, the emission '
                f'at 0.8^tier, for the {len(tiers)} tiers {tiers[0]}..{tiers[-1]} of a distinct 8-bit intensity '
                f'(artefact-glow\'s kind_glow: {len(made)} files)')
 
-    for green, copy_name in GLOW_MATERIALS.items():
+    for green, copy_name in glow_materials.items():
         found = []
 
         def emissive(path, node):
@@ -260,14 +263,14 @@ def glow(stock, files, log):
                 if not is_green(float4(node)):
                     sys.exit(f'stock {green}: constant_emissive {float4(node)} is not green')
                 found.append(float4(node))
-                return recoloured(node)
+                return recoloured(node, colour)
             return None
         data = edit(bcw.read(stock.read(f'material_instances/{green}.material')), (), emissive)
         if len(found) != 1:
             sys.exit(f'stock {green}: no forward constant_emissive')
         files[f'material_instances/{copy_name}.material'] = bcw.write(data)
         log.append(f'material {copy_name}: 0.26g\'s {green}, constant_emissive '
-                   f'{tuple(round(v, 4) for v in found[0][:3])} -> {MIST}')
+                   f'{tuple(round(v, 4) for v in found[0][:3])} -> {colour}')
 
 
 def main():

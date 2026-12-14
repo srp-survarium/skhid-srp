@@ -85,7 +85,7 @@ class Run(InventoryGame):
         self.word(self.item_ptr + 0x28C, 12345)
         self.inventories = [self.slots([self.item_ptr]), self.slots([0])]
         # The Rattle's is the arena's copy every Rattle has (rt_construct), not 0xA06124; a
-        # Sponge (`vtable`) is Rattle's object under the arena's sponge vtable.
+        # Sponge or a Coil (`vtable`) is Rattle's object under the arena's vtable of its kind.
         client_vt = vtable or {0x340: base.arena().symbols['rt_vtable'] + 4,
                                0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
         self.word(self.item_ptr, client_vt)
@@ -308,7 +308,8 @@ def main():
     death_drop(bytes(built), death=0x2D77C0)
     death_drop(bytes(built))
     death_drop(bytes(built), (0x498, 0x25F100, 0x25F106))
-    sponge_held(bytes(built))
+    rattle_object_held(bytes(built), 'Sponge', 'sponge_artefact_vtable')
+    rattle_object_held(bytes(built), 'Coil', 'coil_vtable')
     moving_draw(bytes(built))
     death_with_optics_hidden(bytes(built))
     death_rolled_back(bytes(built))
@@ -723,22 +724,22 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtab
     print('ok: held death drops same resource; synchronized fall, ground pickup, enemy recipient and container refusals')
 
 
-def sponge_held(built):
-    """The Sponge (patch 59: Rattle's object under its own vtable, its model Rattle's callback's)
-    is held up, handed over and dropped at a death as the other kinds: its ground state is every
-    kind's (6), its armed and exploded ones past it (7, 8)."""
-    sponge = base.arena().symbols['sponge_artefact_vtable'] + 4
-    g = Run(built, vtable=sponge); donor, recipient = g.players
+def rattle_object_held(built, name, vtable):
+    """The Sponge and the Coil (patch 59: Rattle's object under a vtable of its own, its model
+    Rattle's callback's) are held up, handed over and dropped at a death as the other kinds: their
+    ground state is every kind's (6), the Sponge's armed and exploded ones past it (7, 8)."""
+    vtable = base.arena().symbols[vtable] + 4
+    g = Run(built, vtable=vtable); donor, recipient = g.players
     g.input(donor, 0, COMMAND); g.tick(donor, 800)
     artefact, weapon = g.renderer(); g.draw()
     assert [(op, model) for op, model, _ in g.rendered] == [('add', artefact), ('remove', weapon)], \
-        f'the Sponge was not held up: {g.rendered}'
+        f'the {name} was not held up: {g.rendered}'
     assert g.save(donor)[13] == 3
     assert g.input(recipient, 900, USE) & USE == 0
     assert g.contents(g.inventories[0], 1) == [0] and g.contents(g.inventories[1], 1) == [g.item_ptr]
     assert g.read(g.item_ptr + 0x280) == 3, 'native on_taken did not make it passive'
-    print('ok: the Sponge is held up over the palm and a teammate takes it with Use')
-    death_drop(built, vtable=sponge)
+    print(f'ok: the {name} is held up over the palm and a teammate takes it with Use')
+    death_drop(built, vtable=vtable)
 
 
 def recipient_hud(built):

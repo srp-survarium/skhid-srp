@@ -244,6 +244,11 @@ impl Places {
         bit(self.0, place.0 as u32)
     }
 
+    /// The places of either.
+    pub const fn union(self, other: Places) -> Places {
+        Places(self.0 | other.0)
+    }
+
     /// The lowest place it names at `places` or past (the match has the
     /// first `places`).
     pub fn past(self, places: usize) -> Option<usize> {

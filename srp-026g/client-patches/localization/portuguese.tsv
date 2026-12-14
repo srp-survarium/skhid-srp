@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Tempo de coleta
 st_artefact_activated_message	Artefato ativado
 st_artefact_booster_description	A segunda versão do dispositivo inventado por artesões para recuperar artefatos. O supressor de atividade paranormal integrado no artefato permite acelerar o processo de extração.
 st_artefact_booster_name	Artefato-Mestre
+st_artefact_coil_description	Carregada, faz os artefatos de outros jogadores em um raio de {data/passive/radius} m perderem {data/passive/interference %}% do poder para cada Bobina. Ativada, desativa todos os artefatos em um raio de {data/active/radius} m, inclusive os seus, por {data/active/duration} s: sem efeitos passivos e sem ativação.
+st_artefact_coil_name	Bobina
 st_artefact_hunt_draw	Empate. O tempo acabou
 st_artefact_hunt_enemy_delivered	O time inimigo entregou o artefato
 st_artefact_hunt_lost_collected	Derrota. Todos os artefatos foram coletados
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Tem certeza de que quer sair do time?
 st_clan_window_label	Registro de Clã
 st_clear	Limpar
 st_close	Fechar
+st_coil_activation_hint	Bobina ativada! Todos os artefatos em um raio de {data/active/radius} m, inclusive os seus, estão desativados.
+st_coil_disabled_message	Seus artefatos estão desativados por %s s.
+st_coil_pickup_hint	Artefato Bobina. Os artefatos de outros jogadores em um raio de {data/passive/radius} m de você perdem {data/passive/interference %}% do poder para cada Bobina que você carrega.
 st_collect_statistics_option	Ativar coleta de estatísticas
 st_colt_m1911_description	Pistola americana, munição: .45 ACP. Pistola padrão do Exército dos EUA por sete décadas.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Ativar uma Espora restaura toda a energia.
 st_srp_artefact_533_name	Espora II
 st_srp_artefact_534_description	Após morrer, os artefatos do seu kit passam para o kit em que você renascer, até onde couberem nos recipientes livres dele.
 st_srp_artefact_534_name	Mensageiro
+st_srp_artefact_535_description	Suas Bobinas enfraquecem só os artefatos dos inimigos, não os dos aliados.
+st_srp_artefact_535_name	Bobina II
 st_srp_artefact_541_description	Os efeitos passivos dos seus artefatos também funcionam em aliados vivos a até 9 m.
 st_srp_artefact_541_name	Ressonância
 st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"

@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Collection time
 st_artefact_activated_message	Artifact activated
 st_artefact_booster_description	The second version of the device invented by craftsmen to retrieve artifacts. The built-in suppressor of the abnormal activity from the artifact allows you to accelerate the extraction process.
 st_artefact_booster_name	Artifact-master
+st_artefact_coil_description	Carried, other players' artifacts within {data/passive/radius} m lose {data/passive/interference %}% of their power for each Coil. Activated, it disables every artifact within {data/active/radius} m, yours too, for {data/active/duration} s: no passive effects, no activation.
+st_artefact_coil_name	Coil
 st_artefact_hunt_draw	Draw. Time is out
 st_artefact_hunt_enemy_delivered	The opponent team delivered the artifact
 st_artefact_hunt_lost_collected	Defeat. All artifacts collected
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Are you sure you want to leave the team?
 st_clan_window_label	Clan registration
 st_clear	Clear
 st_close	Close
+st_coil_activation_hint	Coil activated! Every artifact within {data/active/radius} m, yours too, is disabled.
+st_coil_disabled_message	Your artifacts are disabled for %s s.
+st_coil_pickup_hint	Coil artifact. Other players' artifacts within {data/passive/radius} m of you lose {data/passive/interference %}% of their power for each Coil you carry.
 st_collect_statistics_option	Enable statistics collection
 st_colt_m1911_description	American pistol, ammo: .45 ACP. The US Army's service pistol for seven decades.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Activating a Larkspur restores all energy.
 st_srp_artefact_533_name	Larkspur II
 st_srp_artefact_534_description	After a death, your kit's artifacts move into the kit you respawn in, as many as its free containers hold.
 st_srp_artefact_534_name	Courier
+st_srp_artefact_535_description	Your Coils weaken only your enemies' artifacts, not your teammates'.
+st_srp_artefact_535_name	Coil II
 st_srp_artefact_541_description	Your artifacts' passive effects also work on living teammates within 9 m.
 st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"

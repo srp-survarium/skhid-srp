@@ -1,7 +1,7 @@
 //! What an artefact's config says it does, for srp's site (the wiki's artefacts;
 //! docs/notes/artefacts.md): each item of `gameplay/items/artefacts/` read as the game's loader
-//! of its kind (`data.type`, [`ItemClass::Artefact`]) and exe patches 54 and 59 (the Sponge and
-//! the Rattle: docs/notes/sponge.md, rattle.md) read it. A kind's bonuses are its own type; the
+//! of its kind (`data.type`, [`ItemClass::Artefact`]) and exe patches 54 and 59 (the Sponge, the
+//! Rattle and the Coil: docs/notes/sponge.md, rattle.md, coil.md) read it. A kind's bonuses are its own type; the
 //! keys no code reads (Spring's `max_carried_weight_mod`, patch 54's aim-time node since) are
 //! left out. [`super::tables::check`] reads them all at start.
 
@@ -152,6 +152,12 @@ pub enum Effects {
     /// 1 - the sum as far). Active, his steps (and movement noise) and shots quieter; each active
     /// copy's factor multiplies the others' (exe patch 59).
     Rattle { quiet_steps: f32, active: RattleActive },
+    /// Carried, its Interference: every artefact of the other players within `passive_reach`
+    /// metres of its carrier loses `interference` of its power a copy (at the copy's own power, at
+    /// most 4 in all). Its active disables every artefact of the other players within `reach`
+    /// metres of its carrier at the press for `seconds` (its active's duration, times the copy's
+    /// power and modifier 39), passive and active (exe patches 59 and 109; coil.md).
+    Coil { passive_reach: f32, interference: f32, reach: f32, seconds: f32 },
     Lifebone {
         regeneration: Vec<Regeneration>,
         /// The pools whose injury (`affect`) its active removes; exe patch 54 also fills every
@@ -311,6 +317,12 @@ impl ArtefactConfig {
                     shots: volume(active, "shots_sound_volume_3rd_person")?,
                 },
             },
+            Kind::Coil => Effects::Coil {
+                passive_reach: passive.f32_at("radius")?,
+                interference: passive.f32_at("interference")?,
+                reach: active.f32_at("radius")?,
+                seconds: active.f32_at("duration")?,
+            },
             Kind::Lifebone => Effects::Lifebone {
                 regeneration: passive
                     .req("regeneration_modifiers")?
@@ -424,7 +436,7 @@ mod tests {
                 "{row:?}"
             );
             match &row.effects {
-                Effects::Sponge { .. } | Effects::Rattle { .. } => {
+                Effects::Sponge { .. } | Effects::Rattle { .. } | Effects::Coil { .. } => {
                     panic!("missing from the test archive")
                 }
                 Effects::Lifebone {

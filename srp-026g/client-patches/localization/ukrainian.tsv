@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Час пошуку
 st_artefact_activated_message	Артефакт активовано
 st_artefact_booster_description	Друга версія приладу, винайденого умільцями, для вилучення артефактів. Завдяки вбудованому гаснику аномальної активності артефакту дозволяє прискорити процес екстракції.
 st_artefact_booster_name	Артефакт-майстер
+st_artefact_coil_description	Коли її носять, артефакти інших гравців у радіусі {data/passive/radius} м втрачають {data/passive/interference %}% сили за кожну Котушку. Під час активації вимикає всі артефакти в радіусі {data/active/radius} м, зокрема ваші, на {data/active/duration} с: ні пасивних ефектів, ні активації.
+st_artefact_coil_name	Котушка
 st_artefact_hunt_draw	Нічия. Час вийшов
 st_artefact_hunt_enemy_delivered	Команда суперника доставила артефакт
 st_artefact_hunt_lost_collected	Поразка. Усі артефакти зібрано
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Ви впевнені, що хочете 
 st_clan_window_label	Реєстрація клану
 st_clear	Очистити
 st_close	Закрити
+st_coil_activation_hint	Котушку активовано! Усі артефакти в радіусі {data/active/radius} м, зокрема ваші, вимкнено.
+st_coil_disabled_message	Ваші артефакти вимкнено на %s с.
+st_coil_pickup_hint	Артефакт Котушка. Артефакти інших гравців у радіусі {data/passive/radius} м від вас втрачають {data/passive/interference %}% сили за кожну вашу Котушку.
 st_collect_statistics_option	Дозволити збирати статистику
 st_colt_m1911_description	Американський пістолет, набій: .45 ACP. Табельна зброя армії США протягом семи десятиліть.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Активація Живокосту повні
 st_srp_artefact_533_name	Живокіст II
 st_srp_artefact_534_description	Після смерті артефакти комплекту переходять у комплект, у якому ви відроджуєтеся, скільки вміститься в його контейнери.
 st_srp_artefact_534_name	Кур’єр
+st_srp_artefact_535_description	Ваші Котушки послаблюють лише артефакти ворогів, але не союзників.
+st_srp_artefact_535_name	Котушка II
 st_srp_artefact_541_description	Пасивні ефекти ваших артефактів діють і на живих союзників у радіусі 9 м.
 st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"

@@ -926,6 +926,11 @@ Uses	Upotrebe
 Step distance	Domet koraka
 Step volume	Jačina koraka
 Shot volume	Jačina pucnjeva
+Others' artefact power	Snaga tuđih artefakata
+Interference reach	Domet ometanja
+Disabling reach	Domet isključivanja
+Disabling time	Trajanje isključenja
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Kalem: dok se nosi, artefakti drugih igrača u blizini su slabiji; njegova aktivacija isključuje sve artefakte u dometu, i nosiočeve, dok mu dejstvo ne prestane.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pune snage u sekundi, od nule do pune za {time}.
 Back to full ({item})	Do pune ({item})
 every {time}	svakih {time}

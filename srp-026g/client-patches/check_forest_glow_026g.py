@@ -85,7 +85,7 @@ def on_query(g, emu):
     emu.reg_write(UC_X86_REG_ESP, esp + 4)
 
 
-NAMES += [f"artefact_{kind}_wear_{tier}" for kind in ("spring", "lifebone", "onyx", "rattle")
+NAMES += [f"artefact_{kind}_wear_{tier}" for kind in ("spring", "lifebone", "onyx", "rattle", "coil")
           for tier in (*range(1, 22), 24, 28)]
 
 def asked_and_kept(g):
@@ -241,7 +241,7 @@ def check(data):
     for name, initial, expected in (("forest_protection", 1, 20), ("forest_protection", 30, 30),
                                     ("artefact_lifebone", 1, 20), ("artefact_leg_onyx_3", 1, 20), ("forest_protection_x", 1, 1),
                                     ("forest", 1, 1), ("artefact_onyx", 1, 20), ("artefact_onyx_wear_4", 1, 20), ("artefact_rattle", 1, 1),
-                                    ("artefact_rattle_wear_28", 1, 20)):
+                                    ("artefact_rattle_wear_28", 1, 20), ("artefact_coil", 1, 1), ("artefact_coil_wear_28", 1, 20)):
         g.emu.mem_write(fallback, name.encode() + b"\0")
         g.step(CAPACITY, 5, ebx=query, esi=initial)
         assert g.emu.reg_read(UC_X86_REG_ESI) == expected, (name, initial)

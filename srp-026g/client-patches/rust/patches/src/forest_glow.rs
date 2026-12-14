@@ -72,7 +72,7 @@ const EFFECTS: [LegEffect; 13] = [
 // 24..27 to 1/255 and all later uses to zero. Combat keeps its float power.
 const GLOW_LEVELS: usize = 23;
 /// The kinds that wear (`artefact_skills::wears`), each with its row of worn glows.
-const WORN_COUNT: usize = 4 * GLOW_LEVELS;
+const WORN_COUNT: usize = 5 * GLOW_LEVELS;
 const fn glow_name(bytes: &'static [u8]) -> &'static CStr {
     match CStr::from_bytes_with_nul(bytes) {
         Ok(name) => name,
@@ -98,6 +98,7 @@ macro_rules! glow_names {
         $(glow_name(concat!("artefact_lifebone_wear_", $level, "\0").as_bytes()),)+
         $(glow_name(concat!("artefact_onyx_wear_", $level, "\0").as_bytes()),)+
         $(glow_name(concat!("artefact_rattle_wear_", $level, "\0").as_bytes()),)+
+        $(glow_name(concat!("artefact_coil_wear_", $level, "\0").as_bytes()),)+
     ] };
 }
 const NAMES: [&CStr; 13 + WORN_COUNT] = glow_names!(
@@ -143,6 +144,7 @@ pub(crate) fn worn_glow(thread: &Thread, kind: keeper::Kind, power: f32) -> Opti
         keeper::Kind::Larkspur => 1,
         keeper::Kind::Onyx => 2,
         keeper::Kind::Rattle => 3,
+        keeper::Kind::Coil => 4,
         keeper::Kind::Sponge => return None,
     };
     WORN.get(thread)[row * GLOW_LEVELS + level]

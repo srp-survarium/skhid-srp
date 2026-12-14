@@ -38,6 +38,7 @@ fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
         (_, Observed::Idle) => (Seen::Idle, Shown::Inactive),
         (_, Observed::Artefact { id, wear, rate, power }) => (Seen::Idle, Shown::Artefact { id, wear, rate, power }),
         (_, Observed::Boosted) => (Seen::Idle, Shown::Boosted),
+        (_, Observed::Disabled) => (Seen::Idle, Shown::Disabled),
         (_, Observed::InUse { drug, course }) => (Seen::InUse(drug), Shown::InUse(course)),
         (Seen::InUse(was), Observed::Stopped { drug }) if was == drug => {
             (Seen::Stopped { drug, at: now }, Shown::Interrupted)
@@ -103,6 +104,12 @@ mod tests {
         assert_eq!(run(&[(using(A), 0), (Observed::Idle, 50), (stopped(A), 8000)])[2], Shown::Inactive);
         assert_eq!(run(&[(stopped(A), 0)])[0], Shown::Inactive);
         assert_eq!(run(&[(using(B), 0), (stopped(A), 50)])[1], Shown::Inactive);
+    }
+
+    #[test]
+    fn an_artefact_a_coil_disables_shows_grey_while_it_does() {
+        let shown = run(&[(Observed::Disabled, 0), (Observed::Disabled, 9000), (Observed::Idle, 10000)]);
+        assert_eq!(shown, [Shown::Disabled, Shown::Disabled, Shown::Inactive]);
     }
 
     #[test]

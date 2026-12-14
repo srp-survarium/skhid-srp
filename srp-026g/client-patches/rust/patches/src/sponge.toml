@@ -6,14 +6,17 @@
 name = "sponge"
 patch = 59
 
-# the artefact cook: type 12 constructed, sized and queried as a sponge
+# the artefact cook: type 12 constructed, sized and queried as a sponge (the Coil, type 13, after
+# it: coil.toml)
 [[hook]]
 site = "sponge.construct"
 handler = "on_construct"
+order = 1
 
 [[hook]]
 site = "sponge.size"
 handler = "on_size"
+order = 1
 
 [[hook]]
 site = "sponge.query"

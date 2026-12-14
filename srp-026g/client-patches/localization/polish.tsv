@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Czas zbierania artefaktów
 st_artefact_activated_message	Artefakt aktywowany
 st_artefact_booster_description	Druga wersja skonstruowanego przez wykwalifikowanych rzemieślników urządzenia do zbierania artefaktów. Wbudowany tłumik anormalnej aktywności artefaktów pozwala na skrócenie czasu ekstrakcji.
 st_artefact_booster_name	Władca artefaktów
+st_artefact_coil_description	Noszona: artefakty innych graczy w promieniu {data/passive/radius} m tracą {data/passive/interference %}% mocy za każdą Cewkę. Aktywowana: wyłącza wszystkie artefakty w promieniu {data/active/radius} m, także twoje, na {data/active/duration} s: bez efektów pasywnych i bez aktywacji.
+st_artefact_coil_name	Cewka
 st_artefact_hunt_draw	Remis. Czas minął
 st_artefact_hunt_enemy_delivered	Drużyna przeciwnika dostarczyła artefakt
 st_artefact_hunt_lost_collected	Porażka. Wszystkie artefakty zebrane
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Czy na pewno chcesz opuścić drużynę?
 st_clan_window_label	Rejestracja klanu
 st_clear	Wyczyść
 st_close	Zamknij
+st_coil_activation_hint	Cewka aktywowana! Wszystkie artefakty w promieniu {data/active/radius} m, także twoje, są wyłączone.
+st_coil_disabled_message	Twoje artefakty są wyłączone na %s s.
+st_coil_pickup_hint	Artefakt Cewka. Artefakty innych graczy w promieniu {data/passive/radius} m od ciebie tracą {data/passive/interference %}% mocy za każdą twoją Cewkę.
 st_collect_statistics_option	Zezwól na zbieranie statystyk
 st_colt_m1911_description	Amerykański pistolet, amunicja: .45 ACP. Przez siedem dekad pistolet służbowy armii USA.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Aktywacja Żywokostu przywraca całą wytrzymał
 st_srp_artefact_533_name	Żywokost II
 st_srp_artefact_534_description	Po śmierci artefakty zestawu przechodzą do zestawu, w którym się odradzasz, ile zmieści się w jego pojemnikach.
 st_srp_artefact_534_name	Kurier
+st_srp_artefact_535_description	Twoje Cewki osłabiają tylko artefakty wrogów, nie sojuszników.
+st_srp_artefact_535_name	Cewka II
 st_srp_artefact_541_description	Pasywne efekty twoich artefaktów działają też na żywych sojuszników w promieniu 9 m.
 st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"

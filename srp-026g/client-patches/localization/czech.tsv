@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Čas sběru
 st_artefact_activated_message	Artefakt aktivován
 st_artefact_booster_description	Druhá verze podomácku vyrobeného přístroje na získávání artefaktů. Vestavěný tlumič jejich anomální aktivity urychluje sběr.
 st_artefact_booster_name	Mistr artefaktů
+st_artefact_coil_description	Když ji neseš, artefakty ostatních hráčů v okruhu {data/passive/radius} m ztrácejí {data/passive/interference %}% síly za každou Cívku. Po aktivaci vypne všechny artefakty v okruhu {data/active/radius} m, i tvé, na {data/active/duration} s: žádné pasivní účinky, žádná aktivace.
+st_artefact_coil_name	Cívka
 st_artefact_hunt_draw	Remíza. Čas vypršel
 st_artefact_hunt_enemy_delivered	Nepřátelský tým doručil artefakt
 st_artefact_hunt_lost_collected	Porážka. Všechny artefakty sebrány
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Opravdu chceš opustit tým?
 st_clan_window_label	Registrace klanu
 st_clear	Vymazat
 st_close	Zavřít
+st_coil_activation_hint	Cívka aktivována! Všechny artefakty v okruhu {data/active/radius} m, i tvé, jsou vypnuté.
+st_coil_disabled_message	Tvé artefakty jsou vypnuté na %s s.
+st_coil_pickup_hint	Artefakt Cívka. Artefakty ostatních hráčů v okruhu {data/passive/radius} m od tebe ztrácejí {data/passive/interference %}% síly za každou tvou Cívku.
 st_collect_statistics_option	Povolit sběr statistik
 st_colt_m1911_description	Americká pistole, náboj: .45 ACP. Sedm desetiletí služební pistole americké armády.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Aktivace Ostrožky obnoví všechnu výdrž.
 st_srp_artefact_533_name	Ostrožka II
 st_srp_artefact_534_description	Po smrti přejdou artefakty výbavy do výbavy, ve které se znovu objevíš, kolik se vejde do jejích kontejnerů.
 st_srp_artefact_534_name	Kurýr
+st_srp_artefact_535_description	Tvé Cívky oslabují jen artefakty nepřátel, ne spoluhráčů.
+st_srp_artefact_535_name	Cívka II
 st_srp_artefact_541_description	Pasivní účinky tvých artefaktů působí i na živé spoluhráče do 9 m.
 st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. "Oni září, ty zazáříš"

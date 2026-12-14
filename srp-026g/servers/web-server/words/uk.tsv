@@ -926,6 +926,11 @@ Uses	Використань
 Step distance	Дальність кроків
 Step volume	Гучність кроків
 Shot volume	Гучність пострілів
+Others' artefact power	Сила артефактів інших
+Interference reach	Радіус перешкод
+Disabling reach	Радіус вимкнення
+Disabling time	Час вимкнення
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Котушка: коли її носять, артефакти інших гравців поруч слабші; її активація вимикає всі артефакти в радіусі, зокрема її носія, до кінця її дії.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} повної сили за секунду, від нуля до повної за {time}.
 Back to full ({item})	До повної ({item})
 every {time}	кожні {time}

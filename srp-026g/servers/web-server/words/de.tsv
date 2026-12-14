@@ -926,6 +926,11 @@ Uses	Einsätze
 Step distance	Schrittreichweite
 Step volume	Schrittlautstärke
 Shot volume	Schusslautstärke
+Others' artefact power	Stärke fremder Artefakte
+Interference reach	Störradius
+Disabling reach	Abschaltradius
+Disabling time	Abschaltdauer
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Spule: Getragen sind die Artefakte anderer Spieler in der Nähe schwächer; ihre Aktivierung schaltet alle Artefakte in Reichweite ab, auch die ihres Trägers, bis ihre Wirkung endet.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} der vollen Stärke pro Sekunde, von null bis voll in {time}.
 Back to full ({item})	Bis voll ({item})
 every {time}	alle {time}

@@ -1015,9 +1015,11 @@ impl Sponge<'_> {
     /// 0.28's action 0x514580: a press (not armed) puts it in the grenade
     /// slot (the throw state starts: its pull arms it); a release takes it
     /// out (the throw state throws it). Another grenade in the grenade slot
-    /// (a stock grenade being cooked) is its throw state's, not ours.
+    /// (a stock grenade being cooked) is its throw state's, not ours. A press while a Coil disables
+    /// its holder's artefacts does not raise it (docs/notes/coil.md).
     pub fn action(&self, pressed: bool) {
         let Some(inventory) = self.inventory() else { return };
+        let disabled = self.holder().is_some_and(|holder| super::artefact_skills::disabled(self.thread, holder));
         // SAFETY: the live inventory's grenade slot.
         unsafe {
             let grenade = read(inventory.grenade_slot());
@@ -1025,7 +1027,7 @@ impl Sponge<'_> {
             if grenade != NO_SLOT && grenade != mine {
                 return;
             }
-            *inventory.grenade_slot() = if pressed && self.state() == State::Held { mine } else { NO_SLOT };
+            *inventory.grenade_slot() = if pressed && self.state() == State::Held && !disabled { mine } else { NO_SLOT };
         }
     }
 

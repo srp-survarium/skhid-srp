@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Keräysaika
 st_artefact_activated_message	Artefakti aktivoitu
 st_artefact_booster_description	Artefaktien keräämiseen nikkaroidun laitteen toinen versio. Sisäinen vaimennin hillitsee artefaktin anomaliaa ja nopeuttaa keräystä.
 st_artefact_booster_name	Artefaktimestari
+st_artefact_coil_description	Kannettuna muiden pelaajien artefaktit {data/passive/radius} metrin säteellä menettävät {data/passive/interference %}% voimastaan jokaista Kelaa kohden. Aktivoituna kytkee pois kaikki artefaktit {data/active/radius} metrin säteellä, myös omasi, {data/active/duration} sekunniksi: ei passiivisia vaikutuksia, ei aktivointia.
+st_artefact_coil_name	Kela
 st_artefact_hunt_draw	Tasapeli. Aika loppui
 st_artefact_hunt_enemy_delivered	Vastustajan joukkue toimitti artefaktin
 st_artefact_hunt_lost_collected	Tappio. Kaikki artefaktit kerätty
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Haluatko varmasti poistua joukkueesta?
 st_clan_window_label	Klaanin rekisteröinti
 st_clear	Tyhjennä
 st_close	Sulje
+st_coil_activation_hint	Kela aktivoitu! Kaikki artefaktit {data/active/radius} metrin säteellä, myös omasi, on kytketty pois.
+st_coil_disabled_message	Artefaktisi on kytketty pois %s sekunniksi.
+st_coil_pickup_hint	Kela-artefakti. Muiden pelaajien artefaktit {data/passive/radius} metrin säteellä sinusta menettävät {data/passive/interference %}% voimastaan jokaista kantamaasi Kelaa kohden.
 st_collect_statistics_option	Salli tilastojen kerääminen
 st_colt_m1911_description	Amerikkalainen pistooli, ammus: .45 ACP. Yhdysvaltain armeijan virka-ase seitsemän vuosikymmenen ajan.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Ritarinkannuksen aktivointi palauttaa kaiken kes
 st_srp_artefact_533_name	Ritarinkannus II
 st_srp_artefact_534_description	Kuoleman jälkeen varustesarjan artefaktit siirtyvät varustesarjaan, jolla synnyt uudelleen, niin monta kuin sen säiliöihin mahtuu.
 st_srp_artefact_534_name	Kuriiri
+st_srp_artefact_535_description	Kelasi heikentävät vain vihollisten artefakteja, eivät joukkuetoveriesi.
+st_srp_artefact_535_name	Kela II
 st_srp_artefact_541_description	Artefaktiesi passiiviset vaikutukset koskevat myös eläviä joukkuetovereita 9 m:n säteellä.
 st_srp_artefact_541_name	Resonanssi
 st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"

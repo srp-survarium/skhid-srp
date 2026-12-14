@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Vrijeme prikupljanja
 st_artefact_activated_message	Artefakt je aktiviran
 st_artefact_booster_description	Druga inačica naprave koju su obrtnici izradili za vađenje artefakata. Ugrađeni prigušivač anomalne aktivnosti artefakta ubrzava postupak vađenja.
 st_artefact_booster_name	Majstor artefakata
+st_artefact_coil_description	Dok je nosiš, artefakti drugih igrača u krugu od {data/passive/radius} m gube {data/passive/interference %}% snage za svaku Zavojnicu. Kad se aktivira, isključuje sve artefakte u krugu od {data/active/radius} m, i tvoje, na {data/active/duration} s: bez pasivnih učinaka i bez aktivacije.
+st_artefact_coil_name	Zavojnica
 st_artefact_hunt_draw	Neriješeno. Vrijeme je isteklo
 st_artefact_hunt_enemy_delivered	Protivnički tim je dostavio artefakt
 st_artefact_hunt_lost_collected	Poraz. Svi artefakti su sakupljeni
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Jeste li sigurni da želite napustiti eki
 st_clan_window_label	Registracija klana
 st_clear	Očisti
 st_close	Zatvori
+st_coil_activation_hint	Zavojnica aktivirana! Svi artefakti u krugu od {data/active/radius} m, i tvoji, su isključeni.
+st_coil_disabled_message	Tvoji artefakti su isključeni na %s s.
+st_coil_pickup_hint	Artefakt Zavojnica. Artefakti drugih igrača u krugu od {data/passive/radius} m od tebe gube {data/passive/interference %}% snage za svaku tvoju Zavojnicu.
 st_collect_statistics_option	Omogući prikupljanje statistike
 st_colt_m1911_description	Američki pištolj, streljivo: .45 ACP. Službeni pištolj američke vojske tijekom sedam desetljeća.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Aktivacija Kokotića obnavlja svu energiju.
 st_srp_artefact_533_name	Kokotić II
 st_srp_artefact_534_description	Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.
 st_srp_artefact_534_name	Kurir
+st_srp_artefact_535_description	Tvoje Zavojnice slabe samo artefakte neprijatelja, ne suigrača.
+st_srp_artefact_535_name	Zavojnica II
 st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar 9 m.
 st_srp_artefact_541_name	Rezonancija
 st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”

@@ -41,6 +41,20 @@ only = { index = "HOOKED_LISTS" }
 site = "artefact.shared_protection"
 handler = "on_shared_protection"
 
+# The Coil's activation (docs/notes/coil.md): its time at the power it fires with, the places of
+# every other living player within its reach (every artefact of theirs gives nothing and fires
+# nothing to its active's end), their actives ended; after Medic's share and Larkspur II.
+[[hook]]
+site = "medical.artefact"
+handler = "on_coil"
+order = 3
+
+# The hud of a player a Coil disables: told once an activation, for its time.
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_coil_message"
+order = 12
+
 # Cascade's actives (the owner, 2026-11-11: "they should get full effect"): the teammates an
 # activation reached (Medic's path, patch 94's medical.artefact) keep the copy's active to its end,
 # wherever they go. Those places are saved with each active copy (4 bytes after its cooldown, state

@@ -926,6 +926,11 @@ Uses	Käyttökerrat
 Step distance	Askelten kuuluvuus
 Step volume	Askelten äänenvoimakkuus
 Shot volume	Laukausten äänenvoimakkuus
+Others' artefact power	Muiden artefaktien voima
+Interference reach	Häirinnän säde
+Disabling reach	Poiskytkennän säde
+Disabling time	Poiskytkennän kesto
+Coil: carried, other players' artefacts near it are weaker; its activation disables every artefact within its reach, its carrier's too, until its active ends.	Kela: kannettuna muiden pelaajien artefaktit lähellä ovat heikompia; sen aktivointi kytkee pois kaikki artefaktit kantaman sisällä, myös kantajan omat, kunnes sen vaikutus päättyy.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} täydestä voimasta sekunnissa, nollasta täyteen {time}.
 Back to full ({item})	Täyteen ({item})
 every {time}	{time} välein

@@ -53,8 +53,9 @@ another kit or player preserves its wear. A holder with the Artifact-master in a
 90% per activation instead (below).
 
 Spring scales its bonuses, Onyx the damage and piercing it would prevent, Larkspur the
-missing health it would restore, and the Rattle what it takes off its carrier's steps and shots
-(rattle.md; the Sponge does not wear: it is thrown once). Larkspur II's energy is its power's share of the whole bar, capped at full. Larkspur still clears injuries on each successful activation.
+missing health it would restore, the Rattle what it takes off its carrier's steps and shots
+(rattle.md), and the Coil how long it disables (coil.md; the Sponge does not wear: it is thrown
+once). Larkspur II's energy is its power's share of the whole bar, capped at full. Larkspur still clears injuries on each successful activation.
 Resonance and Cascade use the source copy's power. Each worn activation plays a particle effect
 with its emission scaled to the nearest 8-bit intensity in both views, including its light emitter.
 

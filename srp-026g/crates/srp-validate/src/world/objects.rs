@@ -121,6 +121,9 @@
 //!     7 onyx (0x312A80 / 0x312AF0): u32 m_time_left_to_deactivate,
 //!       f32 m_damage_to_absorb
 //!     8 rattle: u32 m_time_left_to_deactivate
+//!     13 coil (exe patch 59, the Rattle's object and slots): u32
+//!       m_time_left_to_deactivate; its `reached` the places whose
+//!       artefacts it disabled (docs/notes/coil.md)
 //!   12 the Sponge (exe patch 59, `sp_serialize` / `sp_deserialize` after
 //!   artefact_base's; never 4: its enable_active is none): in every state
 //!   its own fields, as `sponge::record` reads them (m_explode_time_ms,
@@ -336,6 +339,8 @@ pub enum Artefact {
     Onyx,
     /// 8 (patch 59, Rattle).
     Rattle,
+    /// 13 (exe patch 59's Coil, items_dict 760): the Rattle's object and record.
+    Coil,
     /// 12 (exe patch 59's Sponge, items_dict 758): saves its own fields in
     /// every state, and has the states 6 and 7 ([`ArtefactState`]).
     Sponge,
@@ -347,8 +352,18 @@ impl Artefact {
     /// writer of a held one).
     pub fn untouched_own(self, out: &mut impl Extend<u8>) {
         match self {
-            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle => {}
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle | Artefact::Coil => {}
             Artefact::Sponge => sponge::record::write_bytes(&sponge::record::Saved::Held { base: 0 }, out),
+        }
+    }
+
+    /// Keeper's own kinds (artefact-skills.md "Keeper of the Artifacts"):
+    /// never in a map container (states 1 and 2), srp refuses an anomaly
+    /// that could spawn one.
+    pub fn keeper_only(self) -> bool {
+        match self {
+            Artefact::Sponge | Artefact::Rattle | Artefact::Coil => true,
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx => false,
         }
     }
 
@@ -360,6 +375,7 @@ impl Artefact {
             Artefact::Spring => Some(Activated::Spring),
             Artefact::Onyx => Some(Activated::Onyx),
             Artefact::Rattle => Some(Activated::Rattle),
+            Artefact::Coil => Some(Activated::Coil),
             Artefact::Sponge => None,
         }
     }
@@ -369,6 +385,7 @@ impl Artefact {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Activated {
     Rattle,
+    Coil,
     Lifebone,
     Spring,
     Onyx,
@@ -1170,6 +1187,7 @@ impl Owner {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveCore {
     Rattle { time_left_to_deactivate: u32 },
+    Coil { time_left_to_deactivate: u32 },
     Lifebone {
         time_left_to_deactivate: u32,
     },
@@ -1187,6 +1205,7 @@ impl ActiveCore {
         let time_left_to_deactivate = reader.u32()?;
         Ok(match core {
             Activated::Rattle => ActiveCore::Rattle { time_left_to_deactivate },
+            Activated::Coil => ActiveCore::Coil { time_left_to_deactivate },
             Activated::Lifebone => ActiveCore::Lifebone {
                 time_left_to_deactivate,
             },
@@ -1204,6 +1223,7 @@ impl ActiveCore {
     pub fn time_left_to_deactivate(&self) -> u32 {
         match *self {
             ActiveCore::Rattle { time_left_to_deactivate }
+            | ActiveCore::Coil { time_left_to_deactivate }
             | ActiveCore::Lifebone {
                 time_left_to_deactivate,
             }
@@ -1301,8 +1321,8 @@ impl StateByte {
         let sponge = kind == Artefact::Sponge;
         Some(match byte {
             0 => StateByte::Free,
-            1 if !matches!(kind, Artefact::Sponge | Artefact::Rattle) => StateByte::Spawning,
-            2 if !matches!(kind, Artefact::Sponge | Artefact::Rattle) => StateByte::Ready,
+            1 if !kind.keeper_only() => StateByte::Spawning,
+            2 if !kind.keeper_only() => StateByte::Ready,
             3 => StateByte::Taken,
             4 => StateByte::Active(kind.activated()?),
             5 => StateByte::Disabled,
@@ -2795,7 +2815,7 @@ mod tests {
         use sponge::machine::Contact;
         use sponge::record::Saved;
         // These kinds never spawn in a map container.
-        for kind in [Artefact::Sponge, Artefact::Rattle] {
+        for kind in [Artefact::Sponge, Artefact::Rattle, Artefact::Coil] {
             for state in [1, 2] {
                 assert!(StateByte::of(state, kind).is_none());
             }

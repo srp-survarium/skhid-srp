@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Час пошуку
 st_artefact_activated_message	Артэфакт актываваны
 st_artefact_booster_description	Другая версія прылады, вынайдзенай умельцамі для здабывання артэфактаў. Дзякуючы ўбудаванаму гасільніку анамальнай актыўнасці артэфакта дазваляе паскорыць працэс экстракцыі.
 st_artefact_booster_name	Артэфакт-майстар
+st_artefact_coil_description	Калі яе носяць, артэфакты іншых гульцоў у радыусе {data/passive/radius} м губляюць {data/passive/interference %}% сілы за кожную Катушку. Пры актывацыі адключае ўсе артэфакты ў радыусе {data/active/radius} м, у тым ліку вашы, на {data/active/duration} с: ні пасіўных эфектаў, ні актывацыі.
+st_artefact_coil_name	Катушка
 st_artefact_hunt_draw	Нічыя. Час выйшаў
 st_artefact_hunt_enemy_delivered	Каманда праціўніка даставіла артэфакт
 st_artefact_hunt_lost_collected	Паражэнне. Усе артэфакты сабраныя
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Вы ўпэўнены, што хочац�
 st_clan_window_label	Рэгістрацыя клана
 st_clear	Ачысціць
 st_close	Закрыць
+st_coil_activation_hint	Катушка актываваная! Усе артэфакты ў радыусе {data/active/radius} м, у тым ліку вашы, адключаныя.
+st_coil_disabled_message	Вашы артэфакты адключаныя на %s с.
+st_coil_pickup_hint	Артэфакт Катушка. Артэфакты іншых гульцоў у радыусе {data/passive/radius} м ад вас губляюць {data/passive/interference %}% сілы за кожную вашу Катушку.
 st_collect_statistics_option	Дазволіць збор статыстыкі
 st_colt_m1911_description	Амерыканскі пісталет, патрон: .45 ACP. Табельная зброя арміі ЗША на працягу сямі дзесяцігоддзяў.
 st_colt_m1911_name	Colt M1911
@@ -3939,6 +3944,8 @@ st_srp_artefact_533_description	Актывацыя Жывакосту цалка
 st_srp_artefact_533_name	Жывакост II
 st_srp_artefact_534_description	Пасля смерці артэфакты камплекта пераходзяць у камплект, у якім вы адраджаецеся, колькі змесціцца ў яго кантэйнеры.
 st_srp_artefact_534_name	Кур’ер
+st_srp_artefact_535_description	Вашы Катушкі слабяць толькі артэфакты ворагаў, але не саюзнікаў.
+st_srp_artefact_535_name	Катушка II
 st_srp_artefact_541_description	Пасіўныя эфекты вашых артэфактаў дзейнічаюць і на жывых саюзнікаў у радыусе 9 м.
 st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
