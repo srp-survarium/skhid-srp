@@ -30,6 +30,8 @@
 
 use core::ffi::CStr;
 
+use artefact_carry::keeper;
+
 use crate::artefact_skills::{Copies, Kind, Skills};
 use crate::vostok::effect::{self, KeptEffect};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
@@ -69,7 +71,8 @@ const EFFECTS: [LegEffect; 13] = [
 // The glow is rendered at 8-bit intensity. Counts 21..23 round to 2/255,
 // 24..27 to 1/255 and all later uses to zero. Combat keeps its float power.
 const GLOW_LEVELS: usize = 23;
-const WORN_COUNT: usize = 3 * GLOW_LEVELS;
+/// The kinds that wear (`artefact_skills::wears`), each with its row of worn glows.
+const WORN_COUNT: usize = 4 * GLOW_LEVELS;
 const fn glow_name(bytes: &'static [u8]) -> &'static CStr {
     match CStr::from_bytes_with_nul(bytes) {
         Ok(name) => name,
@@ -94,6 +97,7 @@ macro_rules! glow_names {
         $(glow_name(concat!("artefact_spring_wear_", $level, "\0").as_bytes()),)+
         $(glow_name(concat!("artefact_lifebone_wear_", $level, "\0").as_bytes()),)+
         $(glow_name(concat!("artefact_onyx_wear_", $level, "\0").as_bytes()),)+
+        $(glow_name(concat!("artefact_rattle_wear_", $level, "\0").as_bytes()),)+
     ] };
 }
 const NAMES: [&CStr; 13 + WORN_COUNT] = glow_names!(
@@ -130,9 +134,17 @@ fn glow_level(power: f32) -> Option<usize> {
     (nearest < (255 - shown).abs()).then_some(level)
 }
 
-pub(crate) fn worn_glow(thread: &Thread, kind: Kind, power: f32) -> Option<KeptEffect> {
+/// The pooled glow a copy of `kind` at `power` activates with; none at the stock glow's
+/// intensity (its own effect plays), and for the Sponge, which does not wear.
+pub(crate) fn worn_glow(thread: &Thread, kind: keeper::Kind, power: f32) -> Option<KeptEffect> {
     let level = glow_level(power)?;
-    let row = match kind { Kind::Spring => 0, Kind::Lifebone => 1, Kind::Onyx => 2 };
+    let row = match kind {
+        keeper::Kind::Spring => 0,
+        keeper::Kind::Larkspur => 1,
+        keeper::Kind::Onyx => 2,
+        keeper::Kind::Rattle => 3,
+        keeper::Kind::Sponge => return None,
+    };
     WORN.get(thread)[row * GLOW_LEVELS + level]
 }
 

@@ -11,6 +11,7 @@ use crate::vostok::{
     side::{PlayerRecords, Slot},
 };
 
+use artefact_carry::keeper;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
 use crate::vostok::types::GameTime;
@@ -195,6 +196,29 @@ pub enum Kind {
     Spring,
     Lifebone,
     Onyx,
+}
+
+impl Kind {
+    /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
+    /// the Sponge and the Rattle.
+    pub fn of(kind: keeper::Kind) -> Option<Kind> {
+        match kind {
+            keeper::Kind::Spring => Some(Kind::Spring),
+            keeper::Kind::Larkspur => Some(Kind::Lifebone),
+            keeper::Kind::Onyx => Some(Kind::Onyx),
+            keeper::Kind::Sponge | keeper::Kind::Rattle => None,
+        }
+    }
+}
+
+/// Whether a kind's copies wear (artefacts.md, "Wear from activation"): every kind fired through
+/// artefact_base::action, each activation a use spent, its quick slot showing the power left and
+/// the Pilgrim container giving it back. The Sponge's key is its own (the throw, once).
+pub fn wears(kind: keeper::Kind) -> bool {
+    match kind {
+        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle => true,
+        keeper::Kind::Sponge => false,
+    }
 }
 
 /// An artefact's state (+280h) as the tree reads it: 3 its passive (ready or cooling), 4 its
@@ -716,6 +740,12 @@ pub fn on_onyx_active(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkil
 
 pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::heal_amount(ctx);
+    Flow::Continue
+}
+
+/// Patch 59's quiet (rattle_026g.c) asks a carried Rattle's share of full power.
+pub fn on_rattle_power(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::rattle_power(ctx);
     Flow::Continue
 }
 

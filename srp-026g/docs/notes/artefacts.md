@@ -52,8 +52,9 @@ normal cooldown ends. An anomaly spawning a new copy restores full power. Passin
 another kit or player preserves its wear. A holder with the Artifact-master in a pocket keeps
 90% per activation instead (below).
 
-Spring scales its bonuses, Onyx the damage and piercing it would prevent, and Larkspur the
-missing health it would restore. Larkspur II's energy is its power's share of the whole bar, capped at full. Larkspur still clears injuries on each successful activation.
+Spring scales its bonuses, Onyx the damage and piercing it would prevent, Larkspur the
+missing health it would restore, and the Rattle what it takes off its carrier's steps and shots
+(rattle.md; the Sponge does not wear: it is thrown once). Larkspur II's energy is its power's share of the whole bar, capped at full. Larkspur still clears injuries on each successful activation.
 Resonance and Cascade use the source copy's power. Each worn activation plays a particle effect
 with its emission scaled to the nearest 8-bit intensity in both views, including its light emitter.
 
@@ -201,7 +202,8 @@ down) when you use artifact? Note that your vision should still be clear")
   each presenter built by its constructor, given to a player by `player::set_effect_presenter`,
   an activation sent by `game_effect_player` 0x2DE3A0 through the effect's own accept 0x2AE2E0.
 - The Sponge (PR #369) has `data/effect` `artefact_spring`: it gets Spring's twin once both are
-  merged. The Rattle (`effect_artefact_rattle`, `human_rattle`) needs its own composite.
+  merged. The Rattle's composite (`effect_artefact_rattle`, `human_rattle` and its twin) is the
+  rattle pack's since rattle@6, made by this pack's maker (`kind_glow`; rattle.md).
 - Later (the owner): the glow fades out at the active's end instead of stopping at once (board
   T82; a debug build of the stop path is on the branch `debug/artefact-glow-stop`).
 

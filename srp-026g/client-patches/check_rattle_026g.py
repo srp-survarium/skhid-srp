@@ -3,7 +3,7 @@
 in the default build on made-up cooks, inventories, players, weapons, sound
 proxies and propagators, beside the original exe where they differ.
 
-    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-5 folder>]
+    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-6 folder>]
 
 Requires Python `unicorn`. The built exe's sections are loaded as they are
 and its code (the arena's block rattle.code, linked by link_026g.py) runs as
@@ -21,7 +21,13 @@ calculate_hdr_audio_frame's two stores (0x5CA37, 0x5C8BA). Intercepted
 (answered here): the allocator, the proxies' makers 0x64F80, 0x65670 and
 0x65100, a sound's and a scene's
 vtables, on_landing's step 0x23FBE0. With --pack (or SRP_RATTLE_PACK) the
-cook reads the content pack's own artefact_rattle.options. Each slot of
+cook reads the content pack's own artefact_rattle.options, and the active's
+glow is the pack's: artefact_base::action plays the Rattle's effect on its
+holder (0x313350: the resource's emit 0x329050, game_effect_player::add
+0x2DE090 answered here) with the artefact's own calculator 0x313640, which
+ends it when the active ends; the pack's effect_artefact_rattle is read by
+the particle effect cook (0x25A86F, `view`) as the other kinds' glows are:
+a third-person child and a first-person twin. Each slot of
 ours is reached through the game's own caller too (the cases `driven: ...`,
 which patch_026g.py's INSTALLED_VTABLES names): the hud's quick slot
 (0x23A25B), artefact_base::action and tick, decrement_amount, and
@@ -45,7 +51,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 from unicorn import UC_HOOK_CODE
 
 import patch_026g as base
-from check_sponge_026g import Run, Game, pe_sections, loaded, f32, bcw, CORE, CONFIG, STACK
+from check_sponge_026g import Run, Game, pe_sections, loaded, child, f32, bcw, CORE, CONFIG, STACK
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The arena's link (link_026g.py): the Rattle's entries, C functions and
@@ -53,13 +59,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
 STATE = SYMBOLS["rt_g"]
-# the content pack (release/content.tsv rattle@5), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-5")
+# the content pack (release/content.tsv rattle@6), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-6")
 # struct rattle (rattle_026g.c's _Static_asserts)
 R_DURATION, R_LEFT, R_PASSIVE_STEPS, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
 STATE_AT, COOLDOWN, ACTIVATED = 0x280, 0x28C, 0x2A0
 QUIET = 0x3A                                       # a proxy's quiet (u16)
-# the pack's factors (rattle@5): 0.20e's own third-person step volumes, carried 0.5 a Rattle and
+# the pack's factors: 0.20e's own third-person step volumes, carried 0.5 a Rattle and
 # active 0; the active's shots 0 (the owner, 2026-10-25: an active Rattle dampens 100 %)
 PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS = 0.5, 0.0, 0.0
 HUD_KIND = 0x80                                    # a proxy's kind: 3 a hud proxy (0x5A840), 0 a point one (0x5A6B0)
@@ -428,7 +434,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
     parser.add_argument("--pack", default=os.environ.get("SRP_RATTLE_PACK", PACK),
-                        help="the content pack's folder (rattle@5: private/content-packs/rattle-5)")
+                        help="the content pack's folder (rattle@6: private/content-packs/rattle-6)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -657,6 +663,21 @@ def main():
           and [round(1 - c[1] / 65535, 4) for c in cases[4:7]] == [A] * 3
           and [round(1 - c[3] / 65535, 4) for c in cases[4:7]] == [S] * 3)
 
+    # Worn copies (patch 109 counts a copy's uses at +286h; each keeps 80 % of its power, the holder no
+    # Artifact-master): a factor f is 1 - (1 - f) x the power, the active's the power it fired with.
+    worn = []
+    for state, spent, steps, shots in ((3, 1, 1 - (1 - P) * 0.8, 1.0), (3, 2, 1 - (1 - P) * 0.64, 1.0), (4, 1, A, S),
+                                       (4, 2, 1 - (1 - A) * 0.8, 1 - (1 - S) * 0.8),
+                                       (4, 3, 1 - (1 - A) * 0.64, 1 - (1 - S) * 0.64)):
+        holding((state,))
+        r.emu.mem_write(r.read(game.inventory + 0x10C + 4 * 13) + 0x286, spent.to_bytes(2, "little"))
+        worn.append((steps_quiet(game.player)[0], shot_quiet(handler + 0x168)[0], quiet_of(steps), quiet_of(shots)))
+    check("a worn Rattle takes off its share of full power's part (rt's gains ask patch 109, artefact.rattle_power): "
+          f"carried after one use steps x{1 - (1 - P) * 0.8:g}, after two x{1 - (1 - P) * 0.64:g}; its second "
+          f"activation (the first fired at full power) steps and shots x{1 - (1 - A) * 0.8:g}, its third "
+          f"x{1 - (1 - A) * 0.64:g}",
+          all((a, b) == (c, d) for a, b, c, d in worn), str(worn))
+
     # 5. The hooks in the game's code.
     holding((3,))
     # on_player_sound_event: the steps' quiet pending while it runs, none after
@@ -855,7 +876,85 @@ def main():
     else:
         print(f"  --  the pack's config not read (no {pack_config})")
 
-    # 9. The real path: what a listener hears, from the game's own event to the voice.
+    # 9. The active's glow: played on the holder at the press, ended by the artefact's calculator
+    # when the active ends.
+    glowing, _, _ = make(r, game, 15)
+    emitted, played = [], []
+
+    def emit(r):                                       # the resource's emitter: a new effect, one reference
+        effect = r.allocate(0x60)
+        r.word(effect + 0x1C, 1)
+        r.word(r.arg(0), effect)
+        emitted.append(effect)
+
+    def add(r):                                        # game_effect_player::add: it keeps a reference
+        effect = r.read(r.arg(0))
+        r.word(effect + 0x1C, r.read(effect + 0x1C) + 1)
+        played.append((r.emu.reg_read(UC_X86_REG_EDI) - 0x358, effect, r.arg(1), r.arg(2), r.arg(3), r.arg(4)))
+    resource, emitter = r.allocate(0x120), r.allocate(4)
+    r.word(emitter, r.vtable({8: (emit, 0xC), 10: (lambda r: None, 4)}))
+    r.word(resource + 0x108, emitter)
+    r.float(resource + 0x114, 1.0)
+    r.word(glowing + 0x290, resource)                  # the effect its config's data/effect names, loaded
+    r.stub(add, 0x14, at=0x2DE090)
+    pressed = 500000
+    r.thiscall(vt(r, glowing, 11), glowing, 1, pressed)
+    calculator = glowing + 0x268
+
+    def glow_ended():
+        out = r.allocate(12)
+        r.thiscall(r.read(r.read(calculator)), calculator, out, 0, 0, 0)
+        return r.read(out + 8, 1)
+    check("the press plays the Rattle's own effect (+290h, emitted once by 0x329050) on its holder's effect "
+          "player at the press's time, with the artefact's calculator (+268h, 0x313640): started with the active",
+          r.read(glowing + STATE_AT) == 4 and len(emitted) == 1 and r.read(emitted[0] + 0x10) == resource
+          and played == [(game.player, emitted[0], pressed, 0, 2, calculator)] and r.read(calculator) == 0xA15A68
+          and glow_ended() == 0, f"{len(emitted)} emitted, played {played}")
+    check("and spends a use of the copy, as every combat artefact's activation does (patch 109 at 0x31331C, +286h): "
+          "1 after its first press, the two pressed once before 1 each",
+          [r.read(x + 0x286, 2) for x in (glowing, first, second)] == [1, 1, 1],
+          str([r.read(x + 0x286, 2) for x in (glowing, first, second)]))
+    ticks, ended_early = 0, 0
+    while r.read(glowing + STATE_AT) == 4 and ticks < 1000:
+        ended_early |= glow_ended()
+        ticks += 1
+        r.thiscall(vt(r, glowing, 29), glowing, 50, pressed + 50 * ticks)
+    check("the calculator goes on through the active's 200 ticks (10000 ms) and ends the effect when the active "
+          "ends (state 3): stopped with it, played once",
+          ticks == 200 and not ended_early and glow_ended() == 1 and len(played) == 1,
+          f"{ticks} ticks, ended early {ended_early}, ended {glow_ended()}")
+    pack_effects = os.path.join(args.pack, "files", "gameplay", "effects")
+    if os.path.isdir(pack_effects):
+        def composite(name):
+            """A glow of the pack as every kind's is made: the views the game's particle effect cook reads
+            for the children of a composite (110) of two particle effects (114) playing `name` and its twin."""
+            data = open(os.path.join(pack_effects, f"effect_{name}.options"), "rb").read()
+            effect = bcw.loads(data)["effect"]
+            system = "fx/artifacts/human_" + name[len("artefact_"):]
+            if effect.get("type") != 110 or [(kid["type"], kid["particle_system"]) for kid in effect["effects"]] != [
+                    (114, system), (114, system + "_fp")]:
+                return None
+            at = CONFIG + 0xC000
+            r.emu.mem_write(at, loaded(data, at))
+            kids = r.read(child(r, at, "effect", "effects"))
+            views = []
+            for k in range(2):
+                r.span(0x25A86F, 0x25A8A2, {UC_X86_REG_EBX: kids + 24 * k})
+                views.append(r.read(r.emu.reg_read(UC_X86_REG_ESP) + 0x1C))
+            return views
+        check("the pack's effect_artefact_rattle is the glow the other kinds have: a composite of the particle "
+              "effect everyone else sees (the cook 0x25A86F reads view 1, the third-person presenters') and its "
+              "first-person twin human_rattle_fp (view 0, the carrier's own presenter's)",
+              composite("artefact_rattle") == [1, 0], str(composite("artefact_rattle")))
+        tiers = sorted(int(name[len("effect_artefact_rattle_wear_"):-len(".options")])
+                       for name in os.listdir(pack_effects) if name.startswith("effect_artefact_rattle_wear_"))
+        check("and a worn copy's 23 tiers effect_artefact_rattle_wear_<1..21, 24, 28>, each made the same way",
+              tiers == [*range(1, 22), 24, 28]
+              and all(composite(f"artefact_rattle_wear_{tier}") == [1, 0] for tier in tiers), str(tiers))
+    else:
+        print(f"  --  the pack's glow not read (no {pack_effects})")
+
+    # 10. The real path: what a listener hears, from the game's own event to the voice.
     print("  from the carrier's event to the voice a listener hears")
     real_path(check, built, original, options)
 

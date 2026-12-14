@@ -106,9 +106,24 @@ def inventory(g):
     return at
 
 
-def artefact(g, inv, slot, enable_active, state):
+# An artefact's kind is its vtable (vostok::artefact::kind): the image's own, by the kind's
+# enable_active (its +80h), and the one every Rattle has (patch 59's, in the arena).
+KIND_VTABLES = {0x3118D0: 0xA05F44, 0x312250: 0xA05FE4, 0x3128C0: 0xA06084}
+RATTLE_VT = base.arena().symbols["rt_vtable"] + 4
+
+
+def kind_vtable(g, enable_active):
+    """The vtable of the kind `enable_active` is of; for any other function a made-up vtable with
+    it at +80h: an artefact of no kind."""
+    if enable_active in KIND_VTABLES:
+        return KIND_VTABLES[enable_active]
     vt = g.block(0x100)
     g.word(vt + 0x80, enable_active)
+    return vt
+
+
+def artefact(g, inv, slot, enable_active, state):
+    vt = kind_vtable(g, enable_active)
     item = g.block(0x500)
     for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x280, state), (0x48C, 3000)]:
         g.word(item + off, value)
@@ -316,14 +331,13 @@ class Match:
         self.g.emu.ctl_remove_cache(0x313333, 0x313348)
         self.g.step(0x313333, 6, esi=item, edi=time)
 
-    def artefact(self, player, enable_active, state, size=0x1000, activate=True):
-        """An artefact of the kind `enable_active` in the player's next container; one in state 4
-        activated there (`activate`) as the game's are."""
+    def artefact(self, player, enable_active, state, size=0x1000, activate=True, vtable=None):
+        """An artefact of the kind `enable_active` (or of `vtable`) in the player's next container;
+        one in state 4 activated there (`activate`) as the game's are."""
         g = self.g
         inv = self.inventory(player)
         slot = next(s for s in range(13, 19) if g.read(inv + 0x10C + s * 4) == 0)
-        vt = g.block(0x100)
-        g.word(vt + 0x80, enable_active)
+        vt = vtable or kind_vtable(g, enable_active)
         item = g.block(size)
         for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x280, state)]:
             g.word(item + off, value)
@@ -340,8 +354,7 @@ class Match:
         item = g.spring(SPRING)
         inv = self.inventory(player)
         slot = next(s for s in range(13, 19) if g.read(inv + 0x10C + s * 4) == 0)
-        vt = g.block(0x100)
-        g.word(vt + 0x80, SPRING_ACTIVE)
+        vt = KIND_VTABLES[SPRING_ACTIVE]
         for off, value in [(0, vt), (0x250, inv), (0x24C, 1), (0x280, state)]:
             g.word(item + off, value)
         g.word(inv + 0x10C + slot * 4, item)
@@ -1431,7 +1444,27 @@ def check_wear(data):
     for at in (PLAYER, ally):
         for pool in g.pools[at].values():
             close(g.float(pool + 0xa0), g.float(pool + 0x9c) * (.5 + .5 * .8 ** 8))
-    print('35 real Spring activations, progressive passive and active strength, ignored presses, spawn and compact/extended codec: PASS')
+    # A Rattle (patch 59's object under the vtable every Rattle has: its enable_active, tick and
+    # end are the arena's) wears as the others: each press through artefact_base::action spends a
+    # use, a press while it is active or cooling none.
+    m = Match(data)
+    g = m.g
+    rattle = m.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    g.word(rattle + 0x360, 10000)                              # its active's ms (rattle_026g.c duration_ms)
+    spent_of = lambda: int.from_bytes(g.emu.mem_read(rattle + 0x286, 2), 'little')
+    for spent in range(1, 4):
+        g.call(ACTION, (1, 50000 * spent), ecx=rattle)
+        assert g.read(rattle + 0x280) == 4 and g.read(rattle + 0x364) == 10000
+        assert spent_of() == spent, (spent, spent_of())
+        g.call(ACTION, (1, 50000 * spent + 1), ecx=rattle)
+        assert spent_of() == spent
+        g.word(rattle + 0x280, 3)
+        g.word(rattle + 0x28C, 500)
+        g.call(ACTION, (1, 50000 * spent + 2), ecx=rattle)
+        assert spent_of() == spent
+        g.word(rattle + 0x28C, 0)
+    print('35 real Spring activations, progressive passive and active strength, ignored presses, spawn and compact/extended codec; '
+          'a Rattle spends a use at each activation as they do: PASS')
 
 
 ARMOUR_MADE = (0x33EAA0, 0x33EAAA)   # armor::armor's entry and patch 229's span there
@@ -1526,6 +1559,12 @@ def check_restore(data):
     run(m, 12_450, [50])
     assert uses(m, spring) == 2, uses(m, spring)
     close(m.getter(4), 1 + .05 * .9 ** 2)
+    # A Rattle is restored as the others: one spent (80 %) is back at a multiple of 250 s.
+    m = match({RESTORE: 0.0008})
+    rattle = m.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    worn(m, rattle, 1)
+    assert run(m, 249_950, [50]) == [(250_000, False)]
+    assert uses(m, rattle) == 0
     # No restoration without the container, for a dead holder, or with the key at 0.
     for parameters, alive in [(None, True), ({RESTORE: 0.0008}, False), ({RESTORE: 0.0}, True)]:
         m = match(parameters, alive)
@@ -1538,7 +1577,7 @@ def check_restore(data):
           "of full power per second of game time, a use at a time, at the player's tick (0.08 %: 64 % -> 80 % at "
           "a multiple of 250 s, full 250 s later; 51.2 % -> 64 % 50 s past one, 80 % 200 s later; 0.16 %: twice "
           "as fast), the same for any split of the ticks; a restored Spring's movement node follows and its "
-          "animations are selected again, an Onyx's not; an active copy, a dead holder, no container or the key "
+          "animations are selected again, an Onyx's not; a Rattle as they; an active copy, a dead holder, no container or the key "
           "at 0: none; at the Artifact-master's rate its own steps (125 s from 90 %) and power 0.9 ** uses: PASS")
 
 
