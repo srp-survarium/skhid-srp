@@ -301,7 +301,7 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
 - **One feature, one new file.** Its wiring is one line in a sorted list, with a test that enforces the sort:
   `mod` lists, the stages' too (`tests/sorted.rs`), `use` lines of `mod.rs` and `tuning/mod.rs` (`tests/sorted_use.rs`), `features.rs`.
 - **No tail appends.** Tests go into topic files; goldens keep one item per line; the bench's settings and the route
-  tally's `topics()` are sorted by name (`tests/sorted.rs`). Lists whose order is behaviour (`PlayKind`, `candidates()`)
+  tally's `topics()` are sorted by name (`tests/sorted.rs`). Lists whose order is behaviour (`plays!` in `plays/mod.rs`)
   are the exception: there the place is chosen, not the tail by habit.
 - **Pure-move PRs** land in quiet windows, announced, and ship their move script so open branches can replay it. A branch
   from before `Bot`, `Motor`, `Reflex` and `TeamKnowledge` had sub-states renames its field accesses with
@@ -342,21 +342,23 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    (`PlayTuning`: rank and considerations), `candidates(cx, out)`, `State`, `start(target, cx, rng)` and
    `step(state, target, cx, rng) -> Step`. A play reads the match only through `Ctx`, hands the body an `Intent`, and
    never sets the bot's play itself.
+   After `tuning()` comes its row of the table, `pub const PLAY: Play`: the facts that depend on the kind alone (`family`,
+   `seeks_fight`, `holds_angle`, `takes_post`, `keeps_alive`, `attacks_container`; each field's doc in `plays/mod.rs` says
+   what it means). No field has a default: each is a question about the new play.
 2. In `plays/mod.rs`:
    - `pub mod <name>;` in the sorted `mod` list;
-   - a `PlayKind` variant **at the end** (the enum's order is a `BTreeMap` key's order: it decides the visit order);
-   - the entry in `PlayKind::ALL` (and its length), and its arm in `PlayKind::family()`;
-   - a `Running` variant and its arm in `Running::kind()`;
-   - the call `<name>::candidates(cx, out);` in `candidates()` (this order is the scoring order: put it after the last
-     play, before `behind_holds` and `skill_shares`);
-   - its arms in `start()`, `step()`, `default_tuning()` and `numbers()`.
+   - a row `<Name>(<name>),` with the kind's doc **at the end** of `plays! { .. }` (the order decides the scoring order and,
+     as a `BTreeMap` key's, the visit order). The macro writes `PlayKind`, `Running`, the dispatch and the table from it.
+     `<Name>(<name>, slot)` when its `start` needs the assignment's slot (`guard_lead`).
 3. Per-mode weights: add `weight_tdm`, `weight_batteries` and `weight_timed` to `NUMBERS` and read
    `cx.num(kind, cx.view.objective().weight_key())` (see `weighed` in `plays/crossfire.rs`). A missing key is 0.0 in a
    release build (`Tuning::number` has only a `debug_assert`), which silently switches the play off.
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
    play's snake_case name under `plays`.
-5. Check the lists that name plays by kind and add the play where it belongs: `PlayKind::seeks_fight`, the held plays
-   and commitment in `team.rs`, `pincer.rs`, `traps.rs`, `think.rs` (`git grep -n "PlayKind::LateDenial"` shows them).
+5. The compiler asks for the play in each `match` over the kinds (`team.rs`, `pincer.rs`, `lane_draw.rs`, `traps/habit.rs`,
+   `plays/goals.rs`, `tuning/tdm.rs`): put it where it belongs. A few conditions use a set once, inline (`matches!`): check
+   them too (`git grep -n "PlayKind::Raid"` shows most). A set that a second place needs for the same reason becomes a field
+   of `Play`. Add the play to the lists of `the_table_answers_for_every_play` in `plays/tests.rs`.
 6. Tests: the play's own tests, and scenarios with the builder in `plays/tests.rs`. A bench line for the play, if any,
    goes in `tests/bench/report_plays.rs`.
 7. Bench it as behaviour (an A/B with `srp-026g/scripts/bot-bench/run-ab.sh`).

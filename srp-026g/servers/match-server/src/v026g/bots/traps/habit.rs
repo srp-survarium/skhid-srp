@@ -299,19 +299,13 @@ pub struct Facts {
 /// Plays that call the bot to a task or a fight: the habit waits for
 /// another (`design`: tasks first).
 pub fn urgent(play: PlayKind) -> bool {
-    matches!(
-        play,
-        PlayKind::Collect
-            | PlayKind::Intercept
-            | PlayKind::Escort
-            | PlayKind::Raid
-            | PlayKind::Station
-            | PlayKind::Retreat
-            | PlayKind::Heal
-            | PlayKind::Hunt
-            | PlayKind::Trade
-            | PlayKind::LateDenial
-    )
+    match play {
+        PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Raid | PlayKind::Station
+        | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial => true,
+        PlayKind::Roam | PlayKind::Ambush | PlayKind::Sneak | PlayKind::Flank | PlayKind::Crossfire
+        | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Buddy
+        | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot => false,
+    }
 }
 
 /// Whether a bot at a think may place one: `Ok`, or the first reason not.

@@ -410,12 +410,7 @@ fn apply_push_preemption(
     };
     let protected = is_actor
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
-        || current.is_some_and(|a| {
-            matches!(
-                a.kind,
-                plays::PlayKind::Breach | plays::PlayKind::Heal | plays::PlayKind::Retreat
-            )
-        });
+        || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
         return false;
     }
@@ -445,7 +440,7 @@ fn apply_push_preemption(
     for c in candidates.iter_mut() {
         if (c.kind, c.target) != push_play
             && c.rank < plays::Rank::Alarm
-            && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
+            && !c.kind.keeps_alive()
         {
             c.rank = plays::Rank::Roam;
         }
@@ -587,12 +582,7 @@ fn apply_tdm_strike_preemption(
     let strike_play = role.play();
     let protected = is_actor
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
-        || current.is_some_and(|a| {
-            matches!(
-                a.kind,
-                plays::PlayKind::Breach | plays::PlayKind::Heal | plays::PlayKind::Retreat
-            )
-        });
+        || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
         return false;
     }
@@ -614,7 +604,7 @@ fn apply_tdm_strike_preemption(
     for c in candidates.iter_mut() {
         if (c.kind, c.target) != strike_play
             && c.rank < plays::Rank::Alarm
-            && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
+            && !c.kind.keeps_alive()
         {
             c.rank = plays::Rank::Roam;
         }

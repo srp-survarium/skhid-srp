@@ -62,15 +62,14 @@ pub const SETTLE_MS: u32 = 8_000;
 /// are the mate's place: two of them on one mate stood on one spot (12 of 24
 /// standing pairs of nine live matches were PairUp and PairUp).
 fn keeps_apart(kind: PlayKind) -> bool {
-    matches!(
-        kind,
-        PlayKind::Crossfire
-            | PlayKind::Cut
-            | PlayKind::HoldExit
-            | PlayKind::GuardLead
-            | PlayKind::PairUp
-            | PlayKind::Buddy
-    )
+    match kind {
+        PlayKind::Crossfire | PlayKind::Cut | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::PairUp
+        | PlayKind::Buddy => true,
+        PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
+        | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::LateDenial
+        | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Resupply
+        | PlayKind::Breach | PlayKind::TrapSpot => false,
+    }
 }
 
 /// What a bot remembers of giving way: since when a claim of a lower place
@@ -793,11 +792,6 @@ pub fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now
             && no_way_near(no_way_to, at, now))
 }
 
-/// [posts apart] The position plays: each of their walkers takes its own spot round a point (Crossfire's choke, HoldExit's exit,
-/// Cut's cut point). Fable task D §3.4 (bench v73 A): their pairs are 38 % of the co-arrivals and come in 45 deg or more apart 24 %
-/// of the time; Crossfire's own `apart_deg` read only Crossfire's halves on the same choke, HoldExit and Cut none.
-pub const POSTS: [PlayKind; 3] = [PlayKind::Crossfire, PlayKind::HoldExit, PlayKind::Cut];
-
 /// The degrees round `centre` between the ground directions to `a` and to `b` (0-180).
 pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (u, v) = ([a.x - centre.x, a.z - centre.z], [b.x - centre.x, b.z - centre.z]);
@@ -808,8 +802,8 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     ((u[0] * v[0] + u[1] * v[1]) / (lu * lv)).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
-/// [posts apart] The spots the teammates (not this bot) running a position play ([`POSTS`], `TeamKnowledge::posts`) claim within
-/// Crossfire's `partner_m` of `centre`: (place, spot).
+/// [posts apart] The spots the teammates (not this bot) running a position play ([`PlayKind::takes_post`],
+/// `TeamKnowledge::posts`) claim within Crossfire's `partner_m` of `centre`: (place, spot).
 pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
     let near = cx.num(PlayKind::Crossfire, "partner_m");
     cx.team

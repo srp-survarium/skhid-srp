@@ -1425,7 +1425,7 @@ impl Ctx<'_> {
             }
             if input == Input::Aggression
                 && self.tuning.tdm.behind_holds.is_some()
-                && super::group::holds(kind)
+                && kind.holds_angle()
             {
                 return self.mods.aggression.min(0.5);
             }
@@ -1898,7 +1898,10 @@ pub fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots:
         (PlayKind::Crossfire, _) => Some(Tactic::Crossfire),
         (PlayKind::Cut | PlayKind::Ambush, _) => Some(Tactic::Cut),
         (PlayKind::Sneak, _) => Some(Tactic::Sneak),
-        _ => None,
+        (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
+        | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
+        | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot, _) => None,
     }
 }
 

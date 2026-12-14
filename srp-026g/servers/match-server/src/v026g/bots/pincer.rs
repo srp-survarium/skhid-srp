@@ -56,17 +56,14 @@ const SIGHT_STEP_M: f32 = 1.0;
 /// walkers each take their own spot round a target), plus `Flank` and `CoverHuman` when executing active
 /// `TdmStrike::Commit` / `Push::Commit` double-swings ([`plays_objective`]).
 pub fn plays(kind: PlayKind) -> bool {
-    matches!(
-        kind,
-        PlayKind::Collect
-            | PlayKind::Intercept
-            | PlayKind::LateDenial
-            | PlayKind::Trade
-            | PlayKind::Breach
-            | PlayKind::Raid
-            | PlayKind::Flank
-            | PlayKind::CoverHuman
-    )
+    match kind {
+        PlayKind::Collect | PlayKind::Intercept | PlayKind::LateDenial | PlayKind::Trade | PlayKind::Breach
+        | PlayKind::Raid | PlayKind::Flank | PlayKind::CoverHuman => true,
+        PlayKind::Roam | PlayKind::Ambush | PlayKind::Escort | PlayKind::Sneak | PlayKind::Crossfire
+        | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Heal
+        | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
+        | PlayKind::TrapSpot => false,
+    }
 }
 
 /// Whether `kind` executing `objective` enters pincer synchronization: restricts `Flank` to active

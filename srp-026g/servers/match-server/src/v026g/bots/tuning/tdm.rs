@@ -92,7 +92,11 @@ impl BehindHolds {
         match kind {
             PlayKind::Crossfire | PlayKind::HoldExit => Some(1.0 + self.hold_gain * behind),
             PlayKind::Cut => Some(1.0 - self.cut_cut * behind),
-            _ => None,
+            PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
+            | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::PairUp
+            | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt
+            | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy | PlayKind::Resupply | PlayKind::Breach
+            | PlayKind::TrapSpot => None,
         }
     }
 }
