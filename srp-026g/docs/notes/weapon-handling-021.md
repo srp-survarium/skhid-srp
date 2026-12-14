@@ -214,6 +214,454 @@ middle of the screen).
   0x1F18B0), and `recompute_damage_collision_bones` (0x2DA5B0, at 0x2DA6D4) always sets the hit
   model's bones from the second: other players are drawn and hit by the body clips.
 
+## The second set for 0.21 players: what the exe reads
+
+The design for #3874 (the owner, 2026-12-14: the body, the eye and the camera follow the set; the
+sprint takes 0.21d's 22-frame cycle; it ships in the final release). A player's `AnimationSet`
+(`V026`, `V021`) comes from his kit's modifier block 37 in the static info. For a `V021` player the
+simulation runs the second set (`rifles_021`, `pistols_021`, the PKP's): its durations, events,
+root motion, its `Item` as his eye and shot origin, its sprint. A `V026` player stays revision 96's,
+slot for slot: pairs, ids at a match's load, clips, timings, waits, picture.
+
+Read in the exe (objdump of the identity's exe, 2026-12-14), not run: no Unicorn experiment, no
+game. The bots and srp-validate were read in the repository.
+
+### Where a set is chosen: one field, one writer, one hook
+
+- **A held thing's set is one pointer.** A weapon's controller (`weapon_controller_core`, made in
+  the weapon's own memory at +620h by its cook, 0x30AAD4, kept at +278h) holds the selector at +8
+  (0x2FAB70), the hit selector at +60h (0x330360) and the holder at +1F8h. The set (the
+  `weapon_user_animations_container`) is the controller's +48h, which is the selector's +40h.
+  The selector's constructor zeroes it (0x2FAB8F); after that `set_user_animation_resource`
+  (0x2DF050) is its only writer: at the weapon's cook (0x30B021, in 0x30AF20) and the battery's
+  (0x2FA46C). It also hands the set to the hit selector (0x3303B0: the set at its +C0h, its
+  `stand_hit` pairs made again at +14h by 0x3300E0).
+- **Every getter takes the set it is handed.** The getters get the set, not the player, and
+  every caller passes that one field:
+
+  | getter (its `animations_pair` call) | callers | the set it is handed |
+  |---|---|---|
+  | `sprint_clip_pair` 0x2DEFA0 (0x2DF026) | sprint 0x3365F0, 0x336912; `jump_clip_index` 0x33770F, 0x337726, 0x33773D; run-up 0x34267A, 0x342B5F; start 0x343010, 0x34360C; landing 0x343CAC; calculator 0x344590 | `[[state+18h]+40h]` |
+  | | `on_sprint_animation_ended` 0x2E25E2 | `[[weapon+278h]+48h]` (0x2E25CD): the same field |
+  | `jump_clip_pair` 0x336AC0 (0x336B46) | 0x341131, 0x341261, 0x34150E, 0x34183F, 0x341DD7, 0x341EE0, 0x3420F7, 0x342351, 0x342FB6, 0x3435B5, 0x3439F9, 0x343FFC, 0x3442B7 | `[[state+18h]+40h]` |
+  | stand movement 0x335990 (0x335A2D) | 0x335A82, 0x335D7B, 0x335F46, 0x3362E4; calculator 0x344503 | `[[state+18h]+40h]` |
+  | crouch movement 0x337750 (0x3377ED) | 0x337882, 0x337B7B, 0x337D46, 0x3380E4 | `[[state+18h]+40h]` |
+  | `hit_clip_pair` 0x3300E0 (0x330166) | the hit selector's install 0x330433; `transition_helper::deserialize` 0x33065B | the hit selector's +C0h |
+  | `get_death_animations` 0x338280 (0x338303) | the dead state 0x338330, 0x3384E0, 0x338540 | `[[state+18h]+40h]` |
+  | `register_animations` 0x3388A0 (0x3388DC, 0x338911) | `weapon_core::register_animations` 0x2DF720 | `[[weapon+278h]+48h]` (0x2DF729) |
+
+  The player is reachable from every caller (the selector's +44h, a state's player), but no
+  caller needs him: the set it is handed is the choice. `animations_pair` (0x296F60) gets two
+  handles and nothing else. Its other callers make no set's pairs: the lobby's and the weapon
+  preview's states, empty hands, the id resolver, the recoil clips and the weapon states' hands
+  lexemes (0x296DE3, 0x2ADE54, 0x299A08, 0x2D7C09, 0x2DED3C, 0x31EA68, 0x31ED75).
+- **The holder is known at one call before any of them.** `weapon_controller_core::set_user`
+  (0x2FEE50, the player at ESP+4) writes +1F8h and the selector's player. The battery's
+  `victory_item_core::set_user` (0x300B00) jumps to the same slot. base_player calls the held
+  thing's `set_user` (vtable +10h) and then its `activate` (+18h) on every path: the switch
+  (`tick_active_object` 0x2D7706), the spawn (`base_player::initialize` 0x2DAE28), the player's
+  own start (`player::initialize` 0x1F25C5), and a world load whose held thing changed
+  (`base_player::deserialize` 0x2DB67B). In the world load, the profile comes before (0x2DB4D5) and
+  the inventory after (0x2DB7D8): the selector's and the hit selector's states
+  (`weapon_controller_core::deserialize` 0x2FF9BE, 0x2FF9C8), then the tree (0x2DB7EE). A thing's
+  holder changes only through `set_user`. A picked gun is a copy cooked from its donor's recipe
+  and held by the picker (`weapon_pickup.md`).
+- **The hook** is at 0x2FEE50, after +1F8h is written. It takes `AnimationSet::of(player)` and the
+  set the thing's pair of sets names for that choice. When that set is not the installed one, it
+  calls the game's installer 0x2DF050 (an `engine_026g.tsv` row). Every getter, wait and
+  registration then follows from the field.
+  - A `V026` player's gun was cooked with its 0.26 set: no call, revision 96's bytes.
+  - A gun once held by a `V021` player and then held by a `V026` player (a re-used drop copy) gets
+    its 0.26 set back at the switch.
+  - The player is reached as `vostok::srp_modifiers::of` reaches him: profile +6B8h, the current
+    kit +115h, block 37.
+  - A holder with no match profile (the lobby's character) is a state of its own, `0.26`, not a
+    default for a missing value.
+- **Not elsewhere.**
+  - Not in `animations_pair` or the getters: they do not see the player.
+  - Not at the cook: a gun is cooked before its holder is known, and a pick-up changes the holder.
+  - Not at `activate`: `set_user` comes before every `activate` and before every load of the
+    selector's states.
+
+### Both sets cooked, and how a set names its sibling
+
+- A set is cooked once per file and shared by every gun that names it.
+  - The gun's cook reads its config's `user_animations` (`load_config_parameters` 0x30AE0B) and
+    queries class 7Ah.
+  - The set's cook reads its keys: `stand_hud` at 0x2CF11A, 54 handles, ... the death lists at
+    0x2CF293. It queries their clips (0x2CF31F) with the callback 0x2CF370. The callback
+    allocates the container (`weapon_user_animations_container`, 0xA28 bytes plus 4 for each entry
+    of the two death lists) and fills it. The kit names 0x2CEA30
+    `animation_analysis_result_cook::translate_query`; its body is this set's query.
+- **The sibling is data:**
+  - The 0.26 set's own config names its 0.21 set (a key, for example
+    `srp_animation_set_021 = "gameplay/items/weapons/common/rifles_021.user_animations"`). The
+    set's cook queries it with its clips, as one more class 7Ah request.
+  - Its callback hands the pair of containers to one owner in the patch (`AnimationSets`: a
+    `V026` member and a `V021` member, found from either). The installer and the registration
+    read only that owner.
+  - A 0.21 set names no sibling.
+  - A set with no key has one set for every holder: the battery carrier's
+    (`gameplay/victory_items/default.user_animations`), until it is given one.
+  - Nothing in code names a set.
+- **The PKP.** On main its `user_animations` is `pkp_021.user_animations`: #3823's copy of the
+  rifles set, with the pack's sprints in `sprint_hud`. On revision 96 it is `rifles`. A set names
+  one sibling, so the PKP needs a 0.26 set of its own again: a copy of revision 96's `rifles`.
+  That copy uses the same clip resources, so it has the same pairs and ids. It names the PKP's 0.21
+  set (`rifles_021` with the PKP's three sprints).
+- Every game cooks both sets of every gun it cooks, from the same files. The order of cooks does
+  not matter. What must be the same everywhere is the registry's numbering (next part).
+
+### The registry: both sets on every game, ids of a V026 player
+
+- **Today.**
+  - `register_animation` (0x2EF130) inserts a pair into a map keyed by its two resources; a pair
+    met again is the same entry.
+  - The load registers each kit player's slot 7 and 10 items in roster order. 0x2CBF9B goes to
+    the late-join cave's `register_animations`: 0x2D8100, then `lj_native_animations`
+    (`append_animations_026g.h`). That code sorts each kit player's new pairs by `less` (0x2EF060:
+    the two clips' names) and numbers them on from the registry's end.
+  - A late joiner's install does the same for his kits. `~game_world` empties the registry.
+  - A gun registers `[[weapon+278h]+48h]`: its 290 slots and its death lists (0x3388AB). After
+    that come its states' own clips (0x2DF739).
+- **Every pair any holder may ask for is registered, on every game, at the same points.** A gun's
+  holder may be anyone (pick-ups), and a choice does not decide what is registered, so both sets
+  of every registered gun are registered.
+  - The 0.21 set is shared by its class, like the 0.26 set. Its distinct pairs (the converted
+    slots) are added once a match.
+  - An unconverted slot's pair is the 0.26 set's own entry.
+- **Ids of a V026 player.** An id is a pair's rank by names inside its kit player's batch, numbered
+  on from the batch before. If a gun's 0.21 pairs are registered in the same batch as its 0.26
+  pairs, they sort among them and every id after them moves. To keep revision 96's ids where that
+  is possible, register in two phases:
+  - **Phase 1**, at 0x2DF720: register the gun's 0.26 set: the pair's `V026` member, not the
+    installed +48h, which on a re-used copy may be the 0.21 set. The batches are revision 96's.
+  - **Phase 2**, after the load's last kit player (before `actualize` at 0x2CBFD7, which then
+    finds the registry numbered) and after each late joiner's kits: register the 0.21 sets that
+    phase 1 met, in the order first met, through the same append.
+
+  The result:
+  - A match's ids at its load are revision 96's for every 0.26 pair.
+  - A late joiner's new 0.26 pairs come after the 0.21 batch, so their ids are revision 96's
+    shifted by that batch's size. This is the "where possible".
+  - The simpler alternative registers the sibling in the same walk, and every id after it moves.
+    Either way replays recorded before are refused by the `next` row
+    (`simulation_changes.tsv`), which this feature extends.
+- **The world format's limits** (`saved_mixing_tree.md`; world-frame `lib.rs` 612-617):
+  - A clip's id is 10 bits: at most 1024 ids in a match.
+  - Its interval is 1 bit: no clip of a pair may have more than two intervals.
+  - Seen today: 221 to 545 ids. The old pack took the three sets' 141 pairs to 250.
+  - The exe stage counts the worst match (every live gun class in one match, both sets) against
+    1024. An id past it stops the game with its name: a crash, not a truncated id.
+- **The choice itself is in no world:** it is in the static info. Worlds hold only ids, which
+  srp-validate does not bound.
+
+### The trees, the resolvers, the draw and the hit model: nothing to hook
+
+- `n_ary_tree_converter::create_tree` (0x3997F3) plays a lexeme pair's first clip.
+- A restored tree resolves an id to the pair's first clip (`base_player::animation_resolver`
+  0x2D7C50, at 0x2D7C68).
+- A living player who is not looked through is drawn with the pair's second clip
+  (`first_third_person_animations_resolver` 0x1F2640 picks `game_world::animation_resolver`
+  0x1F18B0, at 0x1F18C5, for `player::mt_draw` 0x2474A0).
+- The hit model's bones always come from the second clip (`recompute_damage_collision_bones`
+  0x2DA5B0, at 0x2DA6D4).
+
+With the 0.21 set installed, on every game:
+- A `V021` player's tick runs on the 0.21 first-person clips.
+- His body is drawn and hit as the 0.21d body clips.
+- A spectator who looks through him sees his first-person clips.
+
+#3865's draw hooks (0x247684, 0x3B1985) are not needed for him.
+
+### Waits, events and timings
+
+- **The waits are right by construction.** Each of these compares the event's clip with the
+  first clip of the pair its step keeps:
+  - `short_jump_start_state::on_animation_end` 0x341780 (0x34178A);
+  - the short landing 0x3422A0 (0x3422AE);
+  - the run-up 0x342A50 (0x342A5A);
+  - the sprint jump's start 0x343470 and landing 0x3441E0;
+  - the sprint end 0x2E25C0 (0x2E25ED).
+
+  That pair now comes from the same installed set as the tree's lexemes, so the clip waited for
+  is the clip played. On 2026-12-13 the tree and the waits were on different clips, and the
+  player hung in the air.
+- **What the 0.21 first-person clips must carry**, because the waits read them (content):
+  - The `jump` knot on the on-site take-off clip, and on the landing at frame 1. Only the on-site
+    clips carry it today (`sprint_state.md`).
+  - `anim_intervals`: two intervals a loop, which are the steps of the time-sync group (+4Ch = 0).
+    The run-up waits for the sprint interval's end.
+  - The footstep channels.
+  - The same slot layout: 290 slots, and death lists of the same lengths. A dead player's
+    `animation_index` is below the set's count.
+- **The jump.** The take-off is the clip's `jump` knot (0x3434A0, `base_player::jump` 0x2D7920).
+  Stamina is spent there too. The air lasts until the take-off clip ends. On 0.26g the knot is at
+  frame 6 of 24: 200 ms, 12 air steps, landing step 16. 0.21d's jumps and landings have 0.26g's
+  lengths (24, 12). If its knot is at another frame, a `V021` jump leaves earlier or later and
+  stays in the air longer or shorter. The content reports the frame. The bots' jump model and
+  the acceptance test assume 6.
+- **The sprint jump's run-up.**
+  - `jump_logic_state_prepare::initialize` 0x3425C7 calls 0x3375A0. That builds the calculator
+    0x344440 over the installed set's first clips: stand and aimed stand slots 6, 7, 12, 13, 48,
+    49 (0x344503), and sprints 0, 2, 4 (0x344590).
+  - `dump_state` 0x344640 finds the tree's clip among them (0x34466D). A is the interval's length
+    less the time in it; B is the node's time scale (+234h). The scale is (A / 0.04 + B) / 2.
+  - With a 22-frame sprint in two intervals of 11 frames:
+
+    | | A up to | time scale up to | run-up up to |
+    |---|---|---|---|
+    | 0.21d's sprint | 0.367 s | 5.04 | 73 ms |
+    | 0.26g's sprint | 0.300 s | 4.20 | 71 ms |
+
+    Both use B = 5 / 5.5 = 0.909. Both run-ups stay under 80 ms. The game test's formula holds.
+    srp-validate's `Prepare.time_scale` is only finite.
+  - Unless the sprint jumps (`jump_hud[36..59]`) are converted, a `V021` sprint jump is the 0.21
+    sprint's run-up, then 0.26g's jump. Each step is consistent with its own pair; the picture
+    changes body between the two.
+- **The sprint.**
+  - The cycle is 22 frames, 0.81 s at 5 / 5.5 (0.26g's: 0.66 s).
+  - The first shot after a sprint still waits for the sprint clip to leave the tree: the 0.3 s
+    fade (0x921804), with no clip length in it.
+  - The sprint and the run share a time-sync group. The rate blend of a sprint start follows the
+    ratio of the two clips (walk_blend.md's 1.2121 from 18 frames against 24), so it changes for
+    a `V021` player.
+  - Stamina drains while the sprint state is current (`player_stamina::tick` 0x329790), by time:
+    the set does not change it.
+- **The gun-stock hit.**
+  - `weapon_and_hands_expression` 0x310B10 adds `kick` over the movement clip (layer +54h 1). In
+    a sprint, `kick_sprint` is a pose on mask 3's bones, mixed with the sprint clip by weight.
+  - While the hit lasts, the sprint state holds (0x336A90). The hit's end is the melee clip's
+    (`melee_time`), the same for both sets.
+  - Over the 0.21 first-person clips the mix needs pack 4's spine: the shortest arc,
+    `handling.swing`. The new clips must be made so.
+  - In the third person the body's kick sits over the 0.21d body. Not measured.
+- **Footsteps.**
+  - `vostok/footstep.rs` `rifle_contacts` tells the class by the set's body sprint name
+    (`.../ak/player/stand/3rd_view/sprint/sprint`). It uses the class to pick the left strafe's
+    contact channel, 3 for rifles and 4 for pistols, on 0.26g's shared left-strafe clip.
+  - A 0.21 set's body sprint is another clip, so `rifle_contacts` would read it as a pistol set.
+  - The 0.21 first-person clips should carry their contacts on channels 5 to 8, at their own
+    feet, and no 3 or 4 markers. Then that test is never reached for them and stays as it is for
+    the 0.26 sets.
+  - Their knots also time the tick's mid-frame bakes (`phase-aligned-runs.md`), as they do now.
+
+### The eye and the camera
+
+- **What follows by itself.**
+  - `computed_head_transform` 0x2DA4B0 writes player+44Ch every step: the tree's `Item` bone
+    (first clips plus their additive layers) times the transform.
+  - The first person's view uses it in modes 0 and 4 (`update_camera` 0x1F3480, 0x1F356E,
+    0x1F35A5). The shot copies it as origin and direction (`instant_fire` 0x2E23A0, 0x2E2440).
+  - The use ray, the head clearance (patch 158), the aim lock (`calculate_aim_alignment`
+    0x244D40) and the death camera also start from it.
+
+  With 0.21d's eye in the 0.21 clips' `Item`, a `V021` player's eye follows on every game:
+  - 1585 mm standing, 953 mm crouched;
+  - the still eye of 0.21d's runs, and the crouch's 0.3 s blend from one height to the other;
+  - the shot's origin;
+  - the sight picture at full aim, because the gun is locked to `Item`.
+- **What does not.**
+  - The look layers stay 0.26g's: the camera's additive pitch clips, scrubbed by
+    `look_time_factor_calculator` 0x2FBF90. So the pitch's angle map (60 degrees a unit up, 67.5
+    down) and how the eye moves with the pitch are 0.26g's, around 0.21d's eye.
+  - `update_camera`'s other modes put the view 1.4 m (0xA2DC68) up the body's +41Ch axis from
+    +40Ch (0x1F35B0..0x1F363F), from no clip. That is the same for both sets.
+  - The capsule is the controller's: radius 0.38, half heights 0.52 / 0.17, so 1.8 m and 1.1 m.
+    0.21d's eye stands inside it: 1.585 standing, 0.953 crouched, its run's head 67 mm further
+    forward within the 0.38 m radius.
+  - Toxic Smoke's face is a constant 1.6 m (`technical-skills` `smoke.rs`).
+- **No constant height in the exe has to follow the set.** The bots' models do (below).
+
+### Speed from root motion (for the owner: a balance question, not decided)
+
+The body moves by the blended root of the first clips (`set_physics_controller_walk_vector`
+0x2D9060). A gait plays at `desired / default` of its class: the player's config, not the set's
+(`load_movement_speed` 0x2F0B00, `movement_speed` 0x2DBB50). The sum is capped at 3.5 F, or 5.0 F
+sprinting (`max_speed` 0x2DC010). So a `V021` gait moves at its 0.21 clip's root speed × desired
+/ default, capped.
+
+- 0.26g's sprint is 5.4545 m/s × 5 / 5.5 = 4.96.
+- A 0.21 sprint of root speed R moves at min(0.909 R, 5.0).
+
+0.21d's root speeds are not measured here; the content reports them per gait. Three ways:
+1. 0.21d's own speeds. Where they are faster than 0.26g's, the caps bite.
+2. 0.26g's speeds with 0.21d's legs. Each set states its gaits' root speeds (its `default`s), and
+   `movement_speed` reads the held set's. The clips play at desired over their own root: the
+   cadence changes, and the feet stay planted.
+3. The content scales the 0.21 roots to 0.26g's speeds. The feet slide.
+
+### The weapon's own layers over the 0.21 stance
+
+- **Which layers.** The weapon states' clips are the gun's own, not the set's (the hands
+  lexemes, 0x31E960, 0x31ECF0). They are laid over whatever stance clip plays: either a pose on the
+  bones of their mask, mixed by weight, or added (`kick`).
+- **What changes under them.** Over a `V021` stance they sit on 0.21d's chest, which stands
+  upright where 0.26g's leans. In the first-person clips, `Spin` and `Chest` are up to 31 and 12
+  degrees from 0.26g's in the runs, and 48 and 40 in the sprints (pack 4). The bodies' chests are
+  54 to 152 mm apart on average (#3874's table).
+- **The hand IK.** In the draw's bone pass the hand IK (`process_hands_ik` 0x2959D0) bends the
+  arms onto the gun. How far it makes up for a moved chest is not measured. Whether it runs for a
+  body drawn by its second clip is not read.
+
+| layer | in the first person | in the third person (the 0.21d body) |
+|---|---|---|
+| draw, holster, reload, tube reload, chamber, the gun's fire state | a pose on the arms, hung from the 0.21 chest | the 0.26g pose on the 0.21d chest |
+| recoil (`select_recoil_clips` 0x2DEC90, one clip twice) | the gun's kick; the view's climb is the pitch | as drawn today |
+| grenade: pull, hold, throw | a pose on the arms. Where the grenade leaves the hand is not read | the 0.26g pose on the 0.21d chest |
+| melee: `kick`, `kick_sprint` | above: needs pack 4's spine rule | not measured |
+| aim in and out | the set's aimed slots, then the lock to `Item`: the sights are the same | the 0.21d aimed body clips |
+| breath | the gun's `breath_vibration_calculator` (+288h), a sway made in code while aimed: the same for both sets | - |
+
+The content measures each layer over the 0.21 bodies, first and third person, as #3867 did with
+`melee.py`, and converts those that leave the gun. 0.21d's own clips can do that for its 24 guns
+only. This is not done yet; it is one of the issue's risks.
+
+### The draw-time substitution of #3865 and the Weapon view option
+
+A `V021` player's own view draws his own simulation's first-person clips. The lobby's choice is
+the one source of truth, so the option goes. What it removes:
+- **Code.**
+  - `srp_handling_021`, `HANDLING`, `SHOW_021`, `on_world_tick`, `on_pair`, `on_own_view` and
+    `on_draw_interval` in `weapon_view_options.rs`, and their hooks (`animations.pair`,
+    `animations.own_view`, `animations.draw_interval`; `weapon_view.world_tick` stays for
+    `attachments`).
+  - In `vostok/animation_id.rs`, everything but patch 95's diagnostic: `pair`, `select_view`,
+    `draw_interval`, `drawn_only`, `DIRECT_VIEW`, `VIEWED`, `SLOTS`.
+  - Their rows in `sites_026g.tsv` and `fields_026g.tsv`.
+- **Texts and the menu.** `st_srp_handling_021_option` in every dictionary, the checkbox in the
+  main menu movie (`SrpWeaponView.as`, the hud-options harness), and their parts of
+  `check_weapon_view_options_026g.py`, `check_hud_options_026g.py` and `check_footsteps_026g.py`.
+- **Content.**
+  - The pack `weapon-handling-021@4` and the edit lists `weapon-handling-pkp-1.json` and
+    `weapon-handling-1.json` were never released (revision 96's `content.tsv` has none of them).
+  - Their clips have 0.26g's root, events and eye (`clips_follow`), which is not what the 0.21
+    set's first-person clips are. So their rows leave `release/content.tsv` in the content
+    stage's PR. The 0.26 sets' `_hud` entries are revision 96's again.
+  - The generator's hands, spine and phase work carries over into the new clips.
+- **When.** `animations.pair` must stay until the 0.26 sets no longer hold a pack clip. Without
+  it, a `V026` player would simulate the pack's clips. So it goes in the same PR as that content
+  change.
+
+### The bots
+
+Read in `servers/match-server/src/v026g/bots/`. Bots stay `V026`: the server writes `V026` into
+their kits. Their own movement, eye, jump, trap and throw models, their walk grid's jump links
+and the bench baseline all assume 0.26g's clips. For a `V021` target they need:
+
+- **The choice per place.**
+  - `game/driven.rs` (388-401 at the start, 1277-1304 at a kit change) reads every place's profile
+    from the static info, and block 37 through `kit_set_lines` (685-698).
+  - From there an `AnimationSet` goes into `PlaceState`, and on to `PlaceView` (`view.rs`
+    1009-1037, 197-199), as quiet steps do.
+- **The hit shapes.**
+  - `aimpoint.rs` aims at `hitboxes-026g-idle.tsv`: stand and crouch rows only. The head is 1.5535
+    / 1.0969 m, the chest 1.2203 / 0.7670, the belly 0.9277 / 0.4744.
+  - It needs rows of the 0.21d body's idles. Moving poses (sprint head 89 mm lower, crouched run
+    113 mm) are missing for 0.26g too.
+  - The chest constants: `view.rs` 1.3 and × 0.6 crouched, `think.rs` 1.2 / 0.72, `friends.rs`
+    0.25 to 1.75 / 0.15 to 1.15.
+- **The eye.** An enemy's eye for "can he see this spot" is `still_eye` 1.46 (`flank.rs`,
+  `threat.rs`, `tactics.rs`, `reflex.rs` and others). For a `V021` target it is about 0.10 m
+  higher standing and 0.08 m lower crouched.
+- **The reckoning of a human's body.**
+  - `kin.rs` `Kinematics` and `body.rs` `JumpArc` / `FlownJump` model the 0.26 speeds, the
+    18-frame sprint's start (`mapdata` `motion.rs` 288-319) and the jump's frames (`flights.rs`,
+    `jump_arc.rs`).
+  - For a `V021` target they need its speeds (above) and its take-off frame.
+
+The bot gate of AGENTS.md applies (the A/B bench and the CPU check).
+
+### srp-validate
+
+No change is needed.
+- The world-frame parser skips every clip id (10 bits) and interval (1 bit) without a bound. Its
+  `animation_validate` bounds tables, picks and floats, not ids.
+- `Prepare.time_scale` is checked only as finite.
+- The sprint wait is a slot of a 6-slot block: {0, 2, 4, 6}.
+- The weapon states' current-clip bytes are handles of the gun's own states.
+- A dead player's `animation_index` is bounded at the load by exe patch 115.
+
+All of these are slots of the same layout in both sets. The choice is not in a world. What holds
+on the game's side: at most 1024 ids, at most two intervals a clip, the same slot layout. AGENTS.md
+asks for worlds from a local match with both kinds of player, through `world-check` and
+`world-drift`.
+
+### A late joiner, a resync, a replay's seek
+
+The set must be known at `set_user`, and it is.
+- A late joiner's profile is decoded before his kit players are registered
+  (`late_join_install_026g.c` 56-74).
+- Every place's profile is in the match's options.
+- `base_player::deserialize` loads the profile (0x2DB4D5) before `set_user` (0x2DB67B), and
+  before the selector's states and the tree.
+- A resync or a seek that keeps the held thing does not call `set_user`. That thing's installed
+  set is its holder's from the switch that gave it to him.
+- Both sets are registered at the load and at each late join, so a replay (a load) and a rollback
+  (a load) see the same ids.
+
+The choice must be the same in every kit of a profile, because the exe reads the current kit's,
+and it must not change during a match. That is the choice stage's to keep.
+
+### Build order of the exe stage
+
+Each step leaves a `V026` player at revision 96, and each is tested in Unicorn the way
+`check_weapon_view_options_026g.py`, `hud-options` and `footsteps` test today: made-up sets whose
+slots hold distinct handles, made-up players and profiles, the original exe beside the patched one.
+
+1. **Both sets cooked and registered.**
+   - The set's cook queries the sibling its config names, and `AnimationSets` owns the pairs.
+   - Phase 1 registers the 0.26 member at 0x2DF720.
+   - Phase 2 appends the 0.21 sets after the load's kits (the cave at 0x2CBF9B) and after each
+     late joiner's.
+   - Its sentence goes into the `next` row: a late joiner's ids come after the 0.21 batch.
+   - Checks:
+     - two kit players and a late joiner with a set and its sibling: phase 1's entries and ids
+       are the original exe's for the 0.26 set alone, and phase 2's are appended in `less` order;
+     - a set without the key has no sibling;
+     - the worst match's count is under 1024.
+2. **The set follows its holder.**
+   - The installer at 0x2FEE50 reads `AnimationSet` (the choice stage's parse).
+   - The `next` row gets its sentence.
+   - Checks:
+     - for a `V021` holder, each of the five getters, the calculator 0x3375A0 / 0x344640, every
+       wait above (the jump steps' `on_animation_end`, the landing's `jump` knot, the run-up's
+       interval end, the sprint end 0x2E25C0) and the death and hit pairs give and accept the
+       second set's clips;
+     - for a `V026` holder they give and accept revision 96's, and memory equals the original
+       exe's after `set_user`, with no call to 0x2DF050;
+     - a gun handed from a `V021` holder to a `V026` holder gets its 0.26 set back;
+     - a world load in which the held thing changes installs before the states load;
+     - footsteps: the 0.21 clips' contacts on channels 5 to 8 and the 0.26 sets' family test.
+3. **The option and #3865's substitution go**, in one PR with the content change that gives the
+   0.26 sets revision 96's `_hud` entries.
+   - Checks: `hud-options` without the option, and `weapon-view-menu`.
+4. **The world and the bots**, the issue's stages 4 and 5. A local match with both kinds of
+   player gives worlds for `world-check` and `world-drift`. The bots' target model comes with its
+   gate.
+
+### What this asks of the other two stages
+
+- **The choice.**
+  - The same value in all three kits of a profile.
+  - Constant through a match.
+  - `V026` for bots.
+  - Nothing in the exe needs it before `set_user`, and the profile is there at every
+    `set_user`.
+- **The content.**
+  - Each 0.26 set's config names its 0.21 set.
+  - The 0.26 sets are revision 96's again.
+  - The PKP gets a 0.26 set of its own that names its 0.21 set.
+  - The 0.21 sets keep the slot layout and the death lists' lengths. Their clips have at most two
+    intervals each, and carry the `jump` knots, the loops' intervals and contacts on channels 5
+    to 8.
+  - The new first-person clips follow pack 4's spine rule.
+  - The content reports each gait's root speed and the take-off frame. With the weapon layers
+    measured, those are the owner's balance questions.
+- **Not covered by any set's sibling yet.** The battery carrier's set, the sprint jumps and the
+  pistols' sprints and jumps. Each runs 0.26g's clips for a `V021` player, eye included, until
+  the content names a sibling or converts the slot.
+
 ## Selecting a view
 
 In **Settings → Gameplay → Weapon view**, check **0.21 animations** and press **Apply**.
