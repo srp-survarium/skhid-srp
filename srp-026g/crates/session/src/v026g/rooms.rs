@@ -447,23 +447,47 @@ impl Room {
         [on(0), on(1)]
     }
 
-    /// The places not taken. An open room whose match is played has no
-    /// more than its match has left (the owner's of 2026-11-22: a room whose
-    /// match takes nobody is not entered; its newcomers queue, and a room is
-    /// opened for them): each member not in the match holds one of them, so
-    /// who is let in has a place in the match.
+    /// The places not taken: its seats, and in an open room no more than
+    /// are left of its match's list of [`crate::MAX_PLAYERS_PER_MATCH`]
+    /// (the owner's of 2026-12-14: "they hold a seat in a game list", "so
+    /// when they leave their game place is still left taken"). Its match
+    /// played: every place the match gave (its bots, who left, who took a
+    /// bot's place), and one each member not in it holds, so who is let in
+    /// has a place in it (the owner's of 2026-11-22: a room whose match takes
+    /// nobody is not entered; its newcomers queue, and a room is opened for
+    /// them). Before it: its members and the bots it would start with
+    /// ([`Self::bots_to_start`]). A private room's newcomer plays its next
+    /// match: its seats alone.
     pub fn free_places(&self) -> usize {
         let seats = self.capacity().saturating_sub(self.members.len());
-        match self.stage {
-            Stage::InMatch { roster, .. } if self.is_open() => {
+        if !self.is_open() {
+            return seats;
+        }
+        let listed = match self.stage {
+            Stage::InMatch { roster, .. } => {
                 let held = self
                     .members
                     .iter()
                     .filter(|member| !self.in_match.contains(member))
                     .count();
-                seats.min(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + held))
+                roster + held
             }
-            _ => seats,
+            Stage::Waiting | Stage::Vote { .. } => self.members.len() + self.bots_to_start(),
+        };
+        seats.min(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(listed))
+    }
+
+    /// The server's bots its match would start with now: in a mixed room
+    /// whose vote leads to a bot card, five a side less its members
+    /// ([`BOT_START`]: one who comes takes a bot's place, none of them in a
+    /// game yet); none in any other room, and none once its match is played
+    /// (its bots are the match's then).
+    pub fn bots_to_start(&self) -> usize {
+        match self.stage {
+            Stage::Waiting | Stage::Vote { .. } if self.bot_vote_leads() => {
+                (2 * BOT_START).saturating_sub(self.members.len())
+            }
+            _ => 0,
         }
     }
 
@@ -2783,6 +2807,50 @@ mod tests {
         rooms.match_over(7);
         assert_eq!(free(&rooms), 3);
         assert_eq!(rooms.next_in_queue(key), Some(23));
+    }
+
+    /// The owner's of 2026-12-14 on a mixed room's map vote listed "2 (+8) / 16, 14 open": "it
+    /// is 20 - 10 / 10 open", "they hold a seat in a game list". The bots its match would start
+    /// with hold places of its 20 as its members do; one who comes takes a bot's place, none of
+    /// them in a game yet, so 10 stay open until its seats are fewer; the match started with
+    /// them, the same 10.
+    #[test]
+    fn a_bot_vote_holds_the_bots_places_in_the_match_list() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let key = rooms
+            .stand_level(15, POOL.to_vec(), POOL[..2].to_vec(), &mut first)
+            .unwrap();
+        let open = |rooms: &Rooms| {
+            let room = rooms.get(key).unwrap();
+            (room.bots_to_start(), room.free_places())
+        };
+        rooms.join(1, 0, key, now).unwrap();
+        rooms.join(2, 0, key, now).unwrap();
+        assert_eq!(open(&rooms), (0, 14));
+        let cards = rooms.get(key).unwrap().cards.clone();
+        assert!(cards[0].bots());
+        assert!(rooms.vote(1, 0));
+        assert_eq!(open(&rooms), (8, 10));
+        // A PvP card as far ahead: none are sure to come.
+        let pvp = cards.iter().position(|card| !card.bots()).unwrap();
+        assert!(rooms.vote(2, pvp as u8));
+        assert_eq!(open(&rooms), (0, 14));
+        assert!(rooms.vote(2, 0));
+        // A third takes a bot's place; seven leave fewer seats than places.
+        rooms.join(3, 0, key, now).unwrap();
+        assert_eq!(open(&rooms), (7, 10));
+        for account in 4..=7 {
+            rooms.join(account, 0, key, now).unwrap();
+        }
+        assert_eq!(open(&rooms), (3, 9));
+        for account in 3..=7 {
+            rooms.leave(account);
+        }
+        assert_eq!(open(&rooms), (8, 10));
+        // Started with its 8 bots: the 10 places given, 10 open still.
+        rooms.started_with_bots(key, 7, cards[0], &[1, 2], 8, now);
+        assert_eq!(open(&rooms), (0, 10));
     }
 
     #[test]

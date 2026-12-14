@@ -456,7 +456,13 @@ room's size less its members (a bot holds no seat), and in an open room whose ma
 more than the match's 20 lifetime roster places have left (every place ever taken: its bots,
 who left, who took a bot's place; and one a member waiting in the room; the owner's of
 2026-12-14: "it should take into account how many slots were taken ... since max is 20"). A
-room with no match running has a fresh 20 for its next one: its size less its members. A
+room with no match running has a fresh 20 for its next one, less its members and the bots its
+vote leads to (`Room::bots_to_start`; the owner's of 2026-12-14 on "2 (+8) / 16, 14 open": "it
+is 20 - 10 / 10 open", "they hold a seat in a game list no?", "so when they leave their game
+place is still left taken"): one who comes during the vote takes a bot's place (the match makes
+its bots at its start, for the places still empty), so the 10 stay open until the room's seats
+are fewer, and the match started has given the same 10. A bot that leaves its game for a late
+joiner keeps its place, as a player who leaves does (`seated_late`: one more place). A
 private room's newcomer comes in and plays its next match: its seats alone. The movie shows
 `free` under the players (`13 open`) and queues for a room with none. The card count always
 refers to the open ballot, including during a match. Only humans have member
