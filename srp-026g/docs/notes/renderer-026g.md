@@ -1915,6 +1915,40 @@ it drawn at full branch darkness (luma under 40), standing → moving.
 turning). Strafing, @10 smeared the branches over the sky; @16 does not.
 The pictures: `private/renders/taa-tree-shimmer/`.
 
+**The held weapon while turning** (`temporal-aa@17`, 2026-12-14). The owner,
+in the revision 98 test (150 % render scale): "when I move the camera a bit,
+hands dither". The first person writes no vector, with the flag (patch 215),
+and since `@6` such a pixel was unsure (it stayed on the screen, or with the
+world as a standing character would) and took this frame alone once the
+camera moved the world at an arm's length by half a pixel or more: the gun
+and the hands were one jitter sample a frame in any turn. Not new: `@10`,
+`@15` and `@16` draw them alike (below). Since `@12` the history's stamps
+tell an object's pixels from the world's, which was what that rule kept
+apart. @17: a flagged surface without a vector within a metre (`HELD_REACH`)
+is held: it stayed where it is on the screen, and its history is tested as
+any object's (stamps, the colours around it, the pose test). Farther, the
+rule is as before.
+
+A D3D11 draw of the blobs: a held gun (flagged, no vector, 0.4 m) over a
+textured wall at 20 m and thin branches against the sky, 160 × 96, the jitter's
+eight places, the result fed back; the camera at rest, then turning. The
+gun's pixels' change a frame (fixed on the screen: ideally its rest level)
+and the error of the gun and its edge against a 4 × 4 still frame, levels:
+
+| Turn, px a frame | `@10` / `@15` / `@16` change | `@17` change | `@16` error | `@17` error |
+|---|---:|---:|---:|---:|
+| 0 | 1.2 | 1.2 | 4.2 | 4.2 |
+| 0.25 | 1.2 | 1.2 | 4.3 | 4.3 |
+| 0.5 | 7.7 | 1.2 | 6.2 | 4.4 |
+| 1 | 17.2 | 1.2 | 10.9 | 4.8 |
+| 2.5 | 17.2 | 1.2 | 11.0 | 4.8 |
+
+With the gun lagging the turn by up to 3 px and bobbing 0.6 px (what a
+held weapon does, still no vector), `@17`'s error is 9.5 to 10.2 against
+`@16`'s 8.4 to 11.7 (0.4 more at half a pixel a frame, less from three
+quarters on). No case of the D3D11 test has a flagged surface nearer than
+2 m, so it takes `@16`'s paths.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
