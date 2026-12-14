@@ -128,17 +128,42 @@ unsafe fn drawn_only(resource: raw::ManagedResource) -> bool {
 
 /// The pack's clips are drawn, never simulated. A pair whose first clip is
 /// one is made of its body clip twice, as before the pack: the states, the
-/// registry's ids, the trees and their events are the game's own.
+/// registry's entries and ids, the trees and their events are the game's own.
+/// The game makes a pair of two clip handles in two places of one convention
+/// (EAX the first handle, the stack argument the second): [`pair`] and
+/// [`registry_entry`].
+///
+/// # Safety
+/// `first` and `second` are the handles at such a start, held by its caller
+/// through the call.
+unsafe fn body_twice(ctx: &mut Context<'_>, first: raw::LocomotionClip, second: raw::LocomotionClip) {
+    // SAFETY: the handle holds its clip.
+    if unsafe { first.clip().is_some_and(|clip| drawn_only(clip)) } {
+        ctx.set_reg(Reg::Eax, second.address());
+    }
+}
+
+/// animations_pair: the pairs the states keep and the registry is asked for.
 pub(crate) fn pair(ctx: &mut Context<'_>) {
     use raw::site::animations_pair as site;
     // SAFETY: animations_pair's entry: EAX and its stack argument each point
     // to a handle its caller holds through the call.
     let (Some(first), Some(second)) = (unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) })
         else { return };
-    // SAFETY: the handle holds its clip.
-    if unsafe { first.clip().is_some_and(|clip| drawn_only(clip)) } {
-        ctx.set_reg(Reg::Eax, second.address());
-    }
+    // SAFETY: those handles, at their maker's start.
+    unsafe { body_twice(ctx, first, second) }
+}
+
+/// The registry entry's constructor: the pairs register_animation keeps and
+/// numbers, made of its two handles, not of its lookup's key.
+pub(crate) fn registry_entry(ctx: &mut Context<'_>) {
+    use raw::site::animations_registry_entry as site;
+    // SAFETY: the constructor's entry: EAX and its stack argument are the two
+    // handles register_animation was given, held through the call.
+    let (Some(first), Some(second)) = (unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) })
+        else { return };
+    // SAFETY: those handles, at their maker's start.
+    unsafe { body_twice(ctx, first, second) }
 }
 
 /// A distinct, empty boost function. The draw passes it by const reference

@@ -37,10 +37,14 @@ handler = "on_world_tick"
 order = 1
 
 # The pack's first-person clips never enter a pair: the simulation's pairs,
-# ids and trees are those of the body clips.
+# the registry's entries, ids and trees are those of the body clips.
 [[hook]]
 site = "animations.pair"
 handler = "on_pair"
+
+[[hook]]
+site = "animations.registry_entry"
+handler = "on_registry_entry"
 
 [[hook]]
 site = "animations.own_view"

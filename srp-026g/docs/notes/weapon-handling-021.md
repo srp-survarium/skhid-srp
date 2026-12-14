@@ -224,16 +224,30 @@ The two slots of every converted entry held one clip, and the body slot still do
 pack changes only the first-person (`_hud`) slot. The pack is shared by all clients. No
 selection is sent over the network.
 
-**The simulation never sees a clip of the pack.** Every pair of a set is made by
-`animations_pair` (0x296F60): the five getters of the states (0x2DEFA0, 0x336AC0, 0x335A2D,
-0x3377ED, 0x330166) and `register_animation` (0x2EF1A6) for the registry. At its start
-(`animations.pair`) a first clip under `animations/single/weapons/srp_handling_021/` is
-replaced by the pair's body clip. So a converted slot's pair is the body clip twice, as on
-revision 96: the states' pairs, the registry's entries and their ids (numbered by the two
-clips' names, the comparator 0x2EF060), the trees' intervals, the clips' events and every
-wait on them are the game's own, with the option off or on. The first-person block has no
-other reader found: the indexed reads of its tables are in those five getters, and the
-registration walks it at 0x3388AB.
+**The simulation never sees a clip of the pack.** A pair of a set is made in two places of
+one convention (EAX the first handle, the stack argument the second, ESI the pair):
+`animations_pair` (0x296F60), for the five getters of the states (0x2DEFA0, 0x336AC0,
+0x335A2D, 0x3377ED, 0x330166), the id resolver (0x2D7C09) and `register_animation`'s lookup
+key (0x2EF1A6); and the registry entry's constructor (0x2EEFE0), which `register_animation`
+calls (0x2EF257) with the two handles it was given, for the entry the map is ordered by,
+finds and numbers. At the start of each (`animations.pair`, `animations.registry_entry`) a
+first clip under `animations/single/weapons/srp_handling_021/` is replaced by the pair's body
+clip. So a converted slot's pair is the body clip twice, as on revision 96: the states'
+pairs, the registry's entries and their ids (numbered by the two clips' names, the
+comparator 0x2EF060), the trees' intervals, the clips' events and every wait on them are the
+game's own, with the option off or on. The first-person block has no other reader found:
+the indexed reads of its tables are in those five getters, and the registration walks it at
+0x3388AB.
+
+With `animations.pair` alone (#3865, unreleased) the registry kept entries of (0.21 clip,
+body clip) while every lookup asked for the body clip twice. The id lookup (0x2D6590) gave
+0FFFFh for every converted slot, and drawing a gun of a player running with it by his body
+clip read the ids' vector at 0FFFFh (`game_world::animation_resolver`, 0x1F18C8): the crash
+of the replay of the local match 0x75b5e2a0, 3.6 s in, with the option off or on. The
+registration's own lookup missed too, so each kit player's registration took the set's
+converted pairs from the registry's pool again (800h entries, 0x1F9A60): with ten players
+it ran out, the pool gave 0 (0x2EF8D0) and the insert read it (0x2EF764): the load of the
+replay of the local match 0x4c9b676c (ten places, nine of them bots).
 
 Two earlier ways changed a match and are gone. Pairs of (0.21 clip, body clip) with the
 tree, the restored tree and the sprint wait each turned to the body clip (0x3997F3,
@@ -290,7 +304,9 @@ The picture is chosen at the draw alone:
   body clip twice for a clip of the pack, by its name with and without `resources/`, any
   other pair as the game's, the reference counts), a jump's pair from `jump_clip_pair` on that
   set and the jump's step ending on the body clip's event (on the original exe with the same
-  set it does not), the view selection (a dead player, no
+  set it does not), `register_animation` of a run and its fire slot of the pack and of another
+  slot on a fresh registry (one entry of the body clip twice, which the states' pair finds by
+  0x2D6590), the view selection (a dead player, no
   gun), the drawn clip by the set, the lobby idle during a second map load and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 152 alternate clips against their movement slots after earlier edits.

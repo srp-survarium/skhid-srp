@@ -69,7 +69,7 @@ def check_movement(r, setting, world, expect):
     registry = 0x2247D00
     ids, pair, out = player + 0x10000, player + 0x10100, player + 0x10200
     first, body, entry, name = (player + v for v in (0x11000, 0x12000, 0x13000, 0x14000))
-    # The match's registry as the hooked animations_pair leaves it: the body clip twice.
+    # The match's registry as register_animation leaves it (registry_entries): the body clip twice.
     r.word(registry + 0xE044, ids)
     r.word(registry + 0xE048, ids + 8)
     r.word(registry + 0x10050, 1)
@@ -209,6 +209,37 @@ def jump_step_ends(r):
     return ended[0] == b"\x01"
 
 
+def registry_entries(r):
+    """`register_animation` (0x2EF130) of a rifle's run and its fire slot, each a clip of the pack over one
+    body clip, and of a slot the pack does not convert, on a registry fresh from its constructor (0x1F6430;
+    its pool at +20h a free list of 1Ch entries from +30h, +24h the entries taken), then the id lookup
+    (0x2D6590) of the run's pair as the states make it (animations_pair). The entries taken, each the pair
+    of its two clips, and whether the lookup found one (not FFFFh)."""
+    registry, at = 0x2247D00, 0x43000000
+    r.emu.mem_map(at, 0x10000)
+    run, fire, body, other, entry, name, handles, key = (at + v for v in range(0, 0x8000, 0x1000))
+    for res in (run, fire):
+        r.word(res + 0xB0, entry)
+    r.word(entry + 8, name)
+    r.emu.mem_write(name, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/run/forward" + bytes(1))
+    for res in (run, fire, body, other):
+        r.word(res + 0xDC, 3)
+    regs, _ = r.call_at(0x1F6430, ())
+    assert regs[EAX] == registry and r.read(registry + 0x24) == 0
+    for k, slot in enumerate(((run, body), (fire, body), (other, other))):
+        r.word(handles + 8 * k, slot[0])
+        r.word(handles + 8 * k + 4, slot[1])
+        _, advance = r.call_at(0x2EF130, (registry, handles + 8 * k, handles + 8 * k + 4))
+        assert advance == 16
+    taken = [(r.read(registry + 0x30 + 0x1C * k), r.read(registry + 0x34 + 0x1C * k))
+             for k in range(r.read(registry + 0x24))]
+    r.call_at(0x296F60, (handles + 4,), {EAX: handles, ESI: key})
+    regs, advance = r.call_at(0x2D6590, (registry,), {EAX: key})
+    assert advance == 8
+    names = {run: "run", fire: "fire", body: "body", other: "other"}
+    return [tuple(names[res] for res in pair) for pair in taken], regs[EAX] & 0xFFFF != 0xFFFF
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -265,6 +296,10 @@ def main():
     check_movement(new, handling[3], world[3], expect)
     expect(jump_step_ends(new) and not jump_step_ends(old),
            "a jump's pair from jump_clip_pair ends its step on the body clip's event; the original exe's does not")
+    entries, found = registry_entries(new)
+    expect(entries == [("body", "body"), ("other", "other")] and found,
+           f"register_animation: one entry of the body clip twice for a run and its fire slot of the pack, "
+           f"which the states' pair finds; entries {entries}, found {found}")
     invokes, count = new.callback("srp_weapon_view_texts")
     expect(invokes == [(language.MOVIE, "root.srp_weapon_view_texts",
                         tuple(LABELS[key] for key in ("st_srp_weapon_view_heading", "st_srp_sight_distance_note",
