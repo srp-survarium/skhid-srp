@@ -1,3 +1,11 @@
+//! Who carries a battery: a world says one is carried, not by whom. The uses pressed near it ([`UsePress`]) make the candidates, and
+//! the believed carrier changes when his put-ins fail or he dies ([`Carry`]; the parent's documentation, "Carriers").
+
+use mapdata::Vec3;
+
+use super::{Holding, Place, Tracker};
+use super::moment::BatteryState;
+
 /// The carriers' numbers. Each is a GUESS unless it says otherwise;
 /// measured on the battery bench (`real_bot_cost`) and the whole-match
 /// soaks, which check the belief against the stand-in's truth (`carry:`
@@ -51,11 +59,11 @@ const FELL_OFF_M: f32 = 4.0;
 /// A use pressed: when, where the feet were, and its ray (the eye and the
 /// view's way).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct UsePress {
-    time: u32,
-    feet: Vec3,
-    eye: Vec3,
-    dir: Vec3,
+pub(super) struct UsePress {
+    pub(super) time: u32,
+    pub(super) feet: Vec3,
+    pub(super) eye: Vec3,
+    pub(super) dir: Vec3,
 }
 
 impl UsePress {
@@ -73,33 +81,34 @@ impl UsePress {
 
 /// What the view believes of a carried battery's carrier.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Carry {
-    carrier: Option<Place>,
+pub(super) struct Carry {
+    pub(super) carrier: Option<Place>,
     /// Who else may have it, likeliest first, and whether their own use
     /// met it (else only near it).
-    others: Vec<(Place, bool)>,
+    pub(super) others: Vec<(Place, bool)>,
     /// Who it is not with: their put-ins failed, or they died and it
     /// stayed carried.
-    not_with: Vec<Place>,
+    pub(super) not_with: Vec<Place>,
     /// The believed carrier's uses at his own container, ms.
-    put_ins: Vec<u32>,
+    pub(super) put_ins: Vec<u32>,
     /// Its believed carrier died, at the world's time.
-    died: Option<u32>,
+    pub(super) died: Option<u32>,
 }
 
 /// A candidate for a carrier: its cost, and its use's ray's miss and its
 /// distance.
 #[derive(Clone, Copy, Debug)]
-struct Candidate {
-    place: Place,
-    cost: f32,
-    miss: Option<f32>,
-    distance: f32,
+pub(super) struct Candidate {
+    pub(super) place: Place,
+    pub(super) cost: f32,
+    pub(super) miss: Option<f32>,
+    pub(super) distance: f32,
 }
 
+impl Tracker {
     /// A use of `place`: kept, and if he is believed to carry a battery
     /// and stands at his own container, a put-in of it.
-    fn used(&mut self, place: Place, press: UsePress) {
+    pub(super) fn used(&mut self, place: Place, press: UsePress) {
         let Some(state) = self.places.get_mut(place) else {
             return;
         };
@@ -130,7 +139,7 @@ struct Candidate {
 
     /// The carriers, from a world's batteries (`self.batteries` is still
     /// the world before's) and, by place, who the world names carrying one (`holders`, [`WorldFacts::holders`]).
-    fn carriers_seen(&mut self, batteries: &[BatteryState], holding: &[Holding], time: u32) {
+    pub(super) fn carriers_seen(&mut self, batteries: &[BatteryState], holding: &[Holding], time: u32) {
         let holders: Vec<Option<bool>> = holding.iter().map(|h| h.carries()).collect();
         let holders = &holders[..];
         let holds = |place: Place| holders.get(place).copied().flatten();
@@ -354,7 +363,7 @@ struct Candidate {
     /// carrier). A place whose state was not read names nothing; with the match one-to-one no carried battery is left to
     /// it. Where the check holds the world's carriers replace the beliefs ([`Self::carriers_seen`]'s); where it fails the
     /// beliefs stand, and, with every place read, a note says so.
-    fn carriers_named(&mut self, batteries: &[BatteryState], holding: &[Holding]) {
+    pub(super) fn carriers_named(&mut self, batteries: &[BatteryState], holding: &[Holding]) {
         if holding.is_empty() || batteries.is_empty() {
             return;
         }
@@ -402,7 +411,7 @@ struct Candidate {
     /// likeliest first: the living, near it, not believed to carry another
     /// battery, and for one taken from a container of `thieves_of`'s, not
     /// of that team; [Gap 2] never one the world shows carrying nothing (`holders`, [`WorldFacts::holders`]).
-    fn candidates(&self, point: Vec3, thieves_of: Option<u8>, holders: &[Option<bool>], time: u32) -> Vec<Candidate> {
+    pub(super) fn candidates(&self, point: Vec3, thieves_of: Option<u8>, holders: &[Option<bool>], time: u32) -> Vec<Candidate> {
         let lying_seen = self.batteries_time;
         let mut candidates: Vec<Candidate> = self
             .places
@@ -455,3 +464,4 @@ struct Candidate {
         candidates.sort_by(|a, b| a.cost.total_cmp(&b.cost));
         candidates
     }
+}
