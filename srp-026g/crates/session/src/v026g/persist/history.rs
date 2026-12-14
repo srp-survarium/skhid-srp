@@ -384,6 +384,26 @@ pub(super) const AGAINST_HUMANS_MIGRATION: &str = "
     ) WITHOUT ROWID;
     ";
 
+/// The schema step that counts a match against the server's bots in the
+/// matches of each human who fought a human in it ([`Totals::mixed_matches`];
+/// the owner, 2026-12-14: those matches did not count "even though people
+/// there play against people too"): a column of the player and clan totals,
+/// counted from what [`AGAINST_HUMANS_MIGRATION`] kept, and the Matches top
+/// list's index made anew of every match.
+pub(super) const MIXED_MATCHES_MIGRATION: &str = "
+    ALTER TABLE g26_player_totals ADD COLUMN mixed_matches INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE g26_clan_totals ADD COLUMN mixed_matches INTEGER NOT NULL DEFAULT 0;
+    UPDATE g26_player_totals SET mixed_matches = (
+        SELECT COUNT(*) FROM g26_match_humans h
+        WHERE h.account_id = g26_player_totals.account_id);
+    UPDATE g26_clan_totals SET mixed_matches = (
+        SELECT COUNT(DISTINCT h.match_id) FROM g26_match_humans h
+        JOIN g26_match_players p ON p.match_id = h.match_id AND p.account_id = h.account_id
+        WHERE p.clan_id = g26_clan_totals.clan_id);
+    DROP INDEX g26_player_totals_matches;
+    CREATE INDEX g26_player_totals_matches ON g26_player_totals (matches + mixed_matches);
+    ";
+
 /// How a played match came to its end (the match server's `MatchEnd` of a
 /// match that was made and reached).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1074,7 +1094,11 @@ pub struct MatchRecord {
 /// Public matches added up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Totals {
+    /// Counted public matches: the wins, losses and score are theirs.
     pub matches: u64,
+    /// Matches against the server's bots in which it killed a human or died
+    /// at one's hand: they count those fights alone ([`Totals::against_humans`]).
+    pub mixed_matches: u64,
     pub wins: u64,
     /// The rest were draws or had no known winner.
     pub losses: u64,
@@ -1123,12 +1147,13 @@ pub enum TotalsKey {
 }
 
 impl TotalsKey {
-    /// The column, of `g26_player_totals` and `g26_clan_totals` alike.
-    fn column(self) -> &'static str {
+    /// Its number, of `g26_player_totals` and `g26_clan_totals` alike: the
+    /// matches are every match ([`Totals::all_matches`]).
+    fn number(self) -> &'static str {
         match self {
-            Self::Matches => "matches",
-            Self::Wins => "wins",
-            Self::Kills => "kills",
+            Self::Matches => "t.matches + t.mixed_matches",
+            Self::Wins => "t.wins",
+            Self::Kills => "t.kills",
         }
     }
 }
@@ -1185,6 +1210,16 @@ impl Average {
             Self::WinRate => "CAST(t.wins AS REAL) / t.matches",
             Self::Kd => "CAST(t.kills AS REAL) / max(t.deaths, 1)",
             Self::HeadshotRate => "CAST(t.headshots AS REAL) / max(t.kills, 1)",
+        }
+    }
+
+    /// The matches its bound ([`SCORE_AVG_MIN_MATCHES`]) counts: those its
+    /// number is of. A match against bots has a fight's kills and deaths,
+    /// never a win or a score.
+    fn matches(self) -> &'static str {
+        match self {
+            Self::ScoreAvg | Self::WinRate => "t.matches",
+            Self::Kd | Self::HeadshotRate => "t.matches + t.mixed_matches",
         }
     }
 }
@@ -1598,9 +1633,10 @@ fn add_counted(transaction: &Transaction, players: &[PlayerRecord]) -> Result<()
 }
 
 /// Adds what the humans of a match against the server's bots did to each
-/// other to their totals and their clans' ([`Totals::against_humans`]): no
-/// match, win, loss or score, which its bots shaped. A player who killed no
-/// human there and died at no human's hand adds nothing.
+/// other to their totals and their clans' ([`Totals::against_humans`]): a
+/// mixed match, no win, loss or score, which its bots shaped; a clan's once,
+/// whoever of it fought. A player who killed no human there and died at no
+/// human's hand adds nothing.
 fn add_against_humans(
     transaction: &Transaction,
     players: &[PlayerRecord],
@@ -1619,8 +1655,10 @@ fn add_against_humans(
             &own,
         )?;
         if let Some(clan_id) = player.clan_id {
-            let clan = clans.entry(clan_id).or_default();
-            *clan = clan.plus(&own);
+            clans
+                .entry(clan_id)
+                .and_modify(|clan| *clan = clan.with_member(&own))
+                .or_insert(own);
         }
     }
     for (clan_id, totals) in clans {
@@ -1923,6 +1961,7 @@ impl Totals {
     fn of_match(line: &PlayerLine) -> Self {
         Self {
             matches: 1,
+            mixed_matches: 0,
             wins: u64::from(line.outcome == Outcome::Won),
             losses: u64::from(line.outcome == Outcome::Lost),
             score: line.score,
@@ -1935,10 +1974,11 @@ impl Totals {
     }
 
     /// What a player of a match against the server's bots did to its other
-    /// humans, in its `played_ms` there: kills, deaths and the kinds of
-    /// kill, and the time; no match, win, loss or score.
+    /// humans, in its `played_ms` there: a mixed match, its kills, deaths and
+    /// the kinds of kill, and the time; no win, loss or score.
     fn against_humans(fights: AgainstHumans, played_ms: u32) -> Self {
         Self {
+            mixed_matches: 1,
             kills: u64::from(fights.kills),
             deaths: u64::from(fights.deaths),
             counters: Counters {
@@ -1952,12 +1992,18 @@ impl Totals {
         }
     }
 
+    /// Every match the totals count: the counted public ones and the mixed.
+    pub fn all_matches(&self) -> u64 {
+        self.matches + self.mixed_matches
+    }
+
     /// A clan's one match with another member's line of it added: still
     /// one match, won if any member won it and lost if any lost it (both:
     /// [`record`] counts neither), the rest added up.
     fn with_member(&self, member: &Self) -> Self {
         Self {
-            matches: 1,
+            matches: self.matches.max(member.matches),
+            mixed_matches: self.mixed_matches.max(member.mixed_matches),
             wins: self.wins.max(member.wins),
             losses: self.losses.max(member.losses),
             ..self.plus(member)
@@ -1969,6 +2015,7 @@ impl Totals {
         let (own, theirs) = (&self.counters, &more.counters);
         Self {
             matches: self.matches + more.matches,
+            mixed_matches: self.mixed_matches + more.mixed_matches,
             wins: self.wins + more.wins,
             losses: self.losses + more.losses,
             score: self.score + more.score,
@@ -2137,9 +2184,9 @@ fn add_totals(
         &format!(
             "INSERT INTO {table} ({key}, matches, wins, losses, score, kills, deaths, assists,
                  headshots, grenade_kills, melee_kills, batteries, captures, artefacts, shots, hits,
-                 played_ms, experience, experience_played_ms)
+                 played_ms, experience, experience_played_ms, mixed_matches)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                 ?18, ?19)
+                 ?18, ?19, ?20)
              ON CONFLICT({key}) DO UPDATE SET
                  matches = matches + excluded.matches, wins = wins + excluded.wins,
                  losses = losses + excluded.losses,
@@ -2154,7 +2201,8 @@ fn add_totals(
                  shots = shots + excluded.shots, hits = hits + excluded.hits,
                  played_ms = played_ms + excluded.played_ms,
                  experience = experience + excluded.experience,
-                 experience_played_ms = experience_played_ms + excluded.experience_played_ms"
+                 experience_played_ms = experience_played_ms + excluded.experience_played_ms,
+                 mixed_matches = mixed_matches + excluded.mixed_matches"
         ),
         params![
             id,
@@ -2176,6 +2224,7 @@ fn add_totals(
             totals.played_ms as i64,
             totals.earned.experience as i64,
             totals.earned.played_ms as i64,
+            totals.mixed_matches as i64,
         ],
     )?;
     Ok(())
@@ -2202,16 +2251,31 @@ const LINE: &str = "p.team, p.place, p.presence, p.score, p.kills, p.deaths, p.a
      p.headshots, p.grenade_kills, p.melee_kills, p.batteries, p.captures, p.artefacts, p.shots,
      p.hits, p.seat, p.outcome, p.played_ms, p.experience";
 /// The columns of [`Totals`] of `t` ([`TOTALS_COLUMNS`]).
-const TOTALS_COLUMNS: usize = 18;
+const TOTALS_COLUMNS: usize = 19;
 const TOTALS: &str = "t.matches, t.wins, t.losses, t.score, t.kills, t.deaths, t.assists, t.headshots,
      t.grenade_kills, t.melee_kills, t.batteries, t.captures, t.artefacts, t.shots, t.hits,
-     t.played_ms, t.experience, t.experience_played_ms";
-/// The [`Totals`] of the lines `p` added up, in [`TOTALS`]' order (the matches: their count).
+     t.played_ms, t.experience, t.experience_played_ms, t.mixed_matches";
+/// The [`Totals`] of the lines `p` of counted public matches added up, in [`TOTALS`]' order (the
+/// matches: their count).
 const LINE_SUMS: &str = "COUNT(*), SUM(p.outcome = 'won'), SUM(p.outcome = 'lost'), SUM(p.score),
      SUM(p.kills), SUM(p.deaths), SUM(p.assists), SUM(p.headshots), SUM(p.grenade_kills),
      SUM(p.melee_kills), SUM(p.batteries), SUM(p.captures), SUM(p.artefacts), SUM(p.shots),
      SUM(p.hits), SUM(p.played_ms), SUM(p.experience),
-     SUM(CASE WHEN p.experience IS NULL THEN 0 ELSE p.played_ms END)";
+     SUM(CASE WHEN p.experience IS NULL THEN 0 ELSE p.played_ms END), 0";
+/// What a human did to the other humans of a mixed match, of `h`
+/// (`g26_match_humans`), with its time there, of its line `p` (six).
+const FIGHTS: &str = "h.kills, h.headshots, h.melee_kills, h.grenade_kills, h.deaths, p.played_ms";
+/// [`FIGHTS`] at `at`, as the totals add them up ([`Totals::against_humans`]).
+fn fights_at(row: &Row, at: usize) -> rusqlite::Result<Totals> {
+    let fights = AgainstHumans {
+        kills: row.get(at)?,
+        headshots: row.get(at + 1)?,
+        melee_kills: row.get(at + 2)?,
+        grenade_kills: row.get(at + 3)?,
+        deaths: row.get(at + 4)?,
+    };
+    Ok(Totals::against_humans(fights, row.get(at + 5)?))
+}
 /// A match's kits and what they held, of `k` and `i`, by account and
 /// place, then slot (eight columns: account, kit, its four counters, slot,
 /// dict id); `{filter}` narrows `k` further.
@@ -2380,6 +2444,7 @@ fn totals_at(row: &Row, at: usize) -> rusqlite::Result<Totals> {
             experience: u64_at(row, at + 16)?,
             played_ms: u64_at(row, at + 17)?,
         },
+        mixed_matches: u64_at(row, at + 18)?,
     })
 }
 
@@ -2683,25 +2748,42 @@ impl MatchHistory {
         Ok(weapons)
     }
 
-    /// The account's counted public matches that ended at `since` or
-    /// later, added up by UTC day (`YYYY-MM-DD`), oldest first.
+    /// The account's counted public and mixed matches that ended at `since`
+    /// or later, added up by UTC day (`YYYY-MM-DD`), oldest first.
     pub fn player_days(
         &self,
         account_id: u32,
         since: u64,
     ) -> Result<Vec<(String, Totals)>, PersistError> {
         let connection = self.reader();
+        let since = since.min(i64::MAX as u64) as i64;
+        let mut days: BTreeMap<String, Totals> = BTreeMap::new();
         let mut statement = connection.prepare_cached(&format!(
             "SELECT date(m.ended_at, 'unixepoch') AS day, {LINE_SUMS}
              FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
              WHERE p.account_id = ?1 AND p.ended_at >= ?2 AND m.eligibility = 'counted'
-             GROUP BY day ORDER BY day"
+             GROUP BY day"
         ))?;
-        let rows = statement.query_map(
-            params![account_id, since.min(i64::MAX as u64) as i64],
-            |row| Ok((row.get(0)?, totals_at(row, 1)?)),
-        )?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        for row in statement.query_map(params![account_id, since], |row| {
+            Ok((row.get(0)?, totals_at(row, 1)?))
+        })? {
+            let (day, totals) = row?;
+            days.insert(day, totals);
+        }
+        let mut statement = connection.prepare_cached(&format!(
+            "SELECT date(p.ended_at, 'unixepoch'), {FIGHTS}
+             FROM g26_match_players p JOIN g26_match_humans h
+                 ON h.match_id = p.match_id AND h.account_id = p.account_id
+             WHERE p.account_id = ?1 AND p.ended_at >= ?2"
+        ))?;
+        for row in statement.query_map(params![account_id, since], |row| {
+            Ok((row.get::<_, String>(0)?, fights_at(row, 1)?))
+        })? {
+            let (day, fights) = row?;
+            let totals = days.entry(day).or_default();
+            *totals = totals.plus(&fights);
+        }
+        Ok(days.into_iter().collect())
     }
 
     /// Public matches before `before`, newest first, at most `limit`; with
@@ -2789,7 +2871,7 @@ impl MatchHistory {
 
     /// The `limit` players after the first `after` (at most
     /// [`MatchHistory::MAX_AFTER`]) by `by` in `order`, of those with a
-    /// counted public match and that `keep` keeps (it is asked of each in
+    /// counted public or mixed match and that `keep` keeps (it is asked of each in
     /// order until enough, of [`MatchHistory::MAX_READ`] past `after`), and
     /// whether one more follows.
     pub fn top(
@@ -2861,17 +2943,19 @@ impl MatchHistory {
         Ok(best)
     }
 
-    /// Each player's counted public matches that ended at `since` or later,
-    /// added up, of the players that `keep` keeps: the day's leaders are
-    /// read from it. As many rows as players of the period (a day's lines
-    /// are read: its matches by `g26_matches_by_end`, each one's players by
-    /// the primary key).
+    /// Each player's counted public and mixed matches that ended at `since`
+    /// or later, added up as the totals add them, of the players that `keep`
+    /// keeps: the day's leaders are read from it. As many rows as players of
+    /// the period (a day's lines are read: its matches by
+    /// `g26_matches_by_end`, each one's players and fights by the primary key).
     pub fn totals_since(
         &self,
         since: u64,
         keep: &dyn Fn(u32) -> bool,
     ) -> Result<Vec<(Named, Totals)>, PersistError> {
         let connection = self.reader();
+        let since = since.min(i64::MAX as u64) as i64;
+        let mut all: BTreeMap<u32, (Named, Totals)> = BTreeMap::new();
         let mut statement = connection.prepare_cached(&format!(
             "SELECT {NAMED}, {LINE_SUMS}
              FROM g26_matches m CROSS JOIN g26_match_players p ON p.match_id = m.id
@@ -2880,21 +2964,36 @@ impl MatchHistory {
              WHERE m.ended_at >= ?1 AND m.eligibility = 'counted'
              GROUP BY a.account_id"
         ))?;
-        let rows = statement.query_map([since.min(i64::MAX as u64) as i64], |row| {
+        for row in statement.query_map([since], |row| {
             Ok((named_at(row, 0)?, totals_at(row, 4)?))
-        })?;
-        let mut all = Vec::new();
-        for row in rows {
+        })? {
             let (player, totals) = row?;
-            if keep(player.account_id) {
-                all.push((player, totals));
-            }
+            all.insert(player.account_id, (player, totals));
         }
-        Ok(all)
+        let mut statement = connection.prepare_cached(&format!(
+            "SELECT {NAMED}, {FIGHTS}
+             FROM g26_matches m CROSS JOIN g26_match_humans h ON h.match_id = m.id
+             JOIN g26_match_players p ON p.match_id = h.match_id AND p.account_id = h.account_id
+             JOIN g26_accounts a ON a.account_id = h.account_id
+             {CLAN_JOIN}
+             WHERE m.ended_at >= ?1"
+        ))?;
+        for row in statement.query_map([since], |row| {
+            Ok((named_at(row, 0)?, fights_at(row, 4)?))
+        })? {
+            let (player, fights) = row?;
+            all.entry(player.account_id)
+                .and_modify(|(_, totals)| *totals = totals.plus(&fights))
+                .or_insert((player, fights));
+        }
+        Ok(all
+            .into_values()
+            .filter(|(player, _)| keep(player.account_id))
+            .collect())
     }
 
     /// Everything counted, added up ([`AllTime`]): one pass over the
-    /// players' totals and one over the matches.
+    /// players' totals and one over the matches, the mixed by their fights.
     pub fn all_time(&self) -> Result<AllTime, PersistError> {
         let connection = self.reader();
         let columns = TOTALS
@@ -2903,12 +3002,13 @@ impl MatchHistory {
             .collect::<Vec<_>>()
             .join(", ");
         let (players, totals) = connection.query_row(
-            &format!("SELECT SUM(t.matches > 0), {columns} FROM g26_player_totals t"),
+            &format!("SELECT SUM(t.matches + t.mixed_matches > 0), {columns} FROM g26_player_totals t"),
             [],
             |row| Ok((u64_at(row, 0)?, totals_at(row, 1)?)),
         )?;
         let matches = connection.query_row(
-            "SELECT COUNT(*) FROM g26_matches WHERE eligibility = 'counted'",
+            "SELECT (SELECT COUNT(*) FROM g26_matches WHERE eligibility = 'counted')
+                 + (SELECT COUNT(DISTINCT match_id) FROM g26_match_humans)",
             [],
             |row| u64_at(row, 0),
         )?;
@@ -3070,9 +3170,9 @@ impl MatchHistory {
         let (filter, number) = match by {
             ClanRanking::Level => (String::new(), "c.experience".to_owned()),
             ClanRanking::Members => (String::new(), "members".to_owned()),
-            ClanRanking::Totals(key) => (String::new(), format!("t.{}", key.column())),
+            ClanRanking::Totals(key) => (String::new(), key.number().to_owned()),
             ClanRanking::Average(average) => (
-                format!("AND t.matches >= {SCORE_AVG_MIN_MATCHES}"),
+                format!("AND {} >= {SCORE_AVG_MIN_MATCHES}", average.matches()),
                 average.number().to_owned(),
             ),
         };
@@ -3166,25 +3266,26 @@ fn clan_line(row: &Row) -> rusqlite::Result<ClanLine> {
 /// migration's, word for word. The other ratios sort the players with
 /// their matches: a few thousand rows at most.
 fn top_query(by: PlayerRanking, order: Order) -> String {
-    let averaged = format!("WHERE t.matches >= {SCORE_AVG_MIN_MATCHES}");
-    let played = "WHERE t.matches > 0".to_owned();
+    let averaged = |matches: &str| format!("WHERE {matches} >= {SCORE_AVG_MIN_MATCHES}");
+    let average = |of: Average| (averaged(of.matches()), of.number().to_owned(), "t.account_id");
     // What is left out, the number sorted by, and what parts equal ones.
     let (filter, number, tie) = match by {
-        PlayerRanking::Totals(key) => (played, format!("t.{}", key.column()), "t.account_id"),
+        PlayerRanking::Totals(key) => (
+            format!("WHERE {} > 0", TotalsKey::Matches.number()),
+            key.number().to_owned(),
+            "t.account_id",
+        ),
         PlayerRanking::Accuracy => (
             format!("WHERE t.shots >= {ACCURACY_MIN_SHOTS}"),
             "CAST(t.hits AS REAL) / t.shots".to_owned(),
             "t.account_id",
         ),
-        PlayerRanking::ScoreAvg => (averaged, Average::ScoreAvg.number().to_owned(), "t.account_id"),
-        PlayerRanking::WinRate => (averaged, Average::WinRate.number().to_owned(), "t.account_id"),
-        PlayerRanking::Kd => (averaged, Average::Kd.number().to_owned(), "t.account_id"),
-        PlayerRanking::HeadshotRate => (
-            averaged,
-            Average::HeadshotRate.number().to_owned(),
-            "t.account_id",
-        ),
-        PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
+        PlayerRanking::ScoreAvg => average(Average::ScoreAvg),
+        PlayerRanking::WinRate => average(Average::WinRate),
+        PlayerRanking::Kd => average(Average::Kd),
+        PlayerRanking::HeadshotRate => average(Average::HeadshotRate),
+        // Of the weapons of counted public matches alone.
+        PlayerRanking::WallKillRate => (averaged("t.matches"), "wall_kill_rate".to_owned(), "t.account_id"),
     };
     format!(
         "SELECT {NAMED}, a.exp_total, {TOTALS},
@@ -4370,6 +4471,7 @@ mod tests {
             card.totals,
             Totals {
                 matches: 2,
+                mixed_matches: 0,
                 wins: 2,
                 losses: 0,
                 score: 600,
@@ -4421,7 +4523,9 @@ mod tests {
     /// A match against the server's bots adds to its players' totals and
     /// their clans' what its humans did to each other, with their time in it:
     /// Alice killed Bob twice (once by a headshot), whatever her lines say of
-    /// its bots. No match, win, loss or score. One without it adds nothing.
+    /// its bots. A mixed match, no win, loss or score; a clan's once. The
+    /// day's totals, the days, the top lists and all time count it so. One
+    /// without it adds nothing.
     #[test]
     fn a_match_against_bots_adds_up_what_its_humans_did_to_each_other() {
         let dir = TempDir::new("against-humans");
@@ -4439,9 +4543,12 @@ mod tests {
             deaths: 2,
             ..AgainstHumans::default()
         });
+        // Bob played for Alice's clan then.
+        fought.players[1].clan_id = Some(7);
         repository.record_match(&fought).unwrap();
 
         let alice = Totals {
+            mixed_matches: 1,
             kills: 2,
             counters: Counters {
                 headshots: 1,
@@ -4452,13 +4559,28 @@ mod tests {
         };
         assert_eq!(history.player(10).unwrap().unwrap().totals, alice);
         let bob = Totals {
+            mixed_matches: 1,
             deaths: 2,
             played_ms: 600_000,
             ..Totals::default()
         };
         assert_eq!(history.player(11).unwrap().unwrap().totals, bob);
         let clan = history.clan(ClanKey::Id(7)).unwrap().unwrap().clan.totals;
-        assert_eq!(clan, alice);
+        assert_eq!(
+            (clan.mixed_matches, clan.kills, clan.deaths, clan.played_ms),
+            (1, 2, 2, 1_200_000)
+        );
+        let mut day = history.totals_since(0, &|_| true).unwrap();
+        day.sort_by_key(|(player, _)| player.account_id);
+        let day: Vec<Totals> = day.into_iter().map(|(_, totals)| totals).collect();
+        assert_eq!(day, [alice, bob]);
+        assert_eq!(history.player_days(10, 0).unwrap(), [("1970-01-01".to_owned(), alice)]);
+        let top = |by| -> Vec<u32> {
+            let page = history.top(by, Order::Descending, 0, 10, &|_| true).unwrap();
+            page.players.iter().map(|top| top.player.account_id).collect()
+        };
+        assert_eq!(top(PlayerRanking::Totals(TotalsKey::Matches)), [10, 11]);
+        assert_eq!(top(PlayerRanking::Kd), [0_u32; 0], "one match is not enough");
         let kept: (u32, u32, u32) = Connection::open(dir.db())
             .unwrap()
             .query_row(
@@ -4473,10 +4595,13 @@ mod tests {
         repository.record_match(&record(PUBLIC, 2000)).unwrap();
         let alice = history.player(10).unwrap().unwrap().totals;
         assert_eq!(
-            (alice.matches, alice.wins, alice.kills, alice.deaths, alice.played_ms),
-            (1, 1, 16, 6, 1_200_000)
+            (alice.all_matches(), alice.wins, alice.kills, alice.deaths, alice.played_ms),
+            (2, 1, 16, 6, 1_200_000)
         );
-        assert_eq!(history.all_time().unwrap().totals.kills, 16 + 6);
+        let day = history.totals_since(0, &|_| true).unwrap();
+        assert!(day.iter().any(|(player, totals)| player.account_id == 10 && *totals == alice));
+        let all = history.all_time().unwrap();
+        assert_eq!((all.players, all.matches, all.totals.kills), (2, 2, 16 + 6));
     }
 
     #[test]
@@ -4976,6 +5101,7 @@ mod tests {
             totals,
             Totals {
                 matches: 4,
+                mixed_matches: 0,
                 wins: 1,
                 losses: 1,
                 score: 300 + 200 + 100 + 300 + 250 + 50 + 40 + 10,

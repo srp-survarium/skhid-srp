@@ -332,7 +332,7 @@ fn keys(value: &Value) -> Vec<&str> {
     keys
 }
 
-const TOTALS: [&str; 23] = [
+const TOTALS: [&str; 24] = [
     "accuracy",
     "artefacts",
     "assists",
@@ -350,6 +350,7 @@ const TOTALS: [&str; 23] = [
     "losses",
     "matches",
     "melee_kills",
+    "mixed_matches",
     "played_s",
     "score",
     "score_avg",
