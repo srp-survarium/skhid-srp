@@ -14,19 +14,88 @@
 
 use std::sync::Arc;
 
-use mapdata::grid::{MARGINAL_JUMP_M, STEP_UP_M};
 use mapdata::regions::Regions;
-use mapdata::{NodeId, RayTree, Shape, Vec3, WalkGrid, World};
+use mapdata::{NodeId, RayTree, Shape, Vec3, World};
 
+mod base;
+mod carrier;
+mod lines;
+mod no_way;
 mod progress;
+mod route_search;
+mod spots;
+mod walk_up;
+mod way_out;
 
-use super::hazards::{Activity, HazardMarks, Hazards, Marking, PASS_MS};
-use super::path::{self, Route};
-use super::route_filter::RouteFilter;
-use super::rng::Rng;
-use super::tuning::CoverRule;
-use super::tuning::Exposure;
-use super::view::still_eye;
+use super::hazards::{Hazards, Marking};
+
+use base::ExitField;
+use base::ExitFields;
+use base::walk_from_spawns;
+use carrier::CarrierPitsKept;
+pub use lines::WalkRoute;
+pub use lines::ZoneExit;
+#[cfg(test)]
+pub(crate) use lines::shut_flights;
+use no_way::DryParts;
+use no_way::DryPartsKey;
+use no_way::DryReach;
+pub use no_way::NeverOpenParts;
+use no_way::OpenFromKey;
+use no_way::PastFixed;
+pub use no_way::ReachFrom;
+use no_way::ReachKept;
+use no_way::RefusalKey;
+pub use no_way::RuledOut;
+pub use no_way::WayTo;
+#[cfg(test)]
+pub(crate) use no_way::goal_check_counts;
+#[cfg(test)]
+pub(crate) use no_way::never_open_counts;
+#[cfg(test)]
+pub(crate) use no_way::reach_counts;
+pub use route_search::AllMatchAsk;
+use route_search::AllMatchSearch;
+pub use route_search::BandEnd;
+pub use route_search::BandLegs;
+use route_search::BandWay;
+pub use route_search::NoGate;
+pub use route_search::REGION_WALK_FACTOR;
+pub use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
+pub use route_search::ROUTE_ALL_MATCH_PASS;
+pub use route_search::ROUTE_ALL_MATCH_SLICE;
+use route_search::SoftNoWays;
+pub use route_search::WALKS_MOST;
+use route_search::WalkCache;
+pub use route_search::WalkStats;
+pub use route_search::way_in_share;
+pub use spots::BATTERY_USE_REACH_M;
+pub use spots::CoverEvent;
+pub use spots::CoverTally;
+use spots::ExposureCache;
+pub use spots::Fire;
+use spots::KeptSpots;
+pub use spots::SPOTS_KEPT_COLD_CAP_PER_TICK;
+pub use spots::Spot;
+pub use spots::SpotEvent;
+pub use spots::SpotKey;
+pub use spots::SpotQuery;
+#[cfg(test)]
+pub use spots::SpotSample;
+pub use spots::SpotsColdScope;
+pub use spots::USE_REACH_M;
+use walk_up::WalkParts;
+pub(super) use walk_up::WalkUp;
+use walk_up::WalkUpKey;
+#[cfg(test)]
+pub(crate) use walk_up::walk_up_counts;
+pub use way_out::EscapeEnd;
+pub use way_out::StepOutPick;
+pub(crate) use way_out::clear_escape_scratch;
+#[cfg(test)]
+pub use way_out::escapes;
+#[cfg(test)]
+pub use way_out::islands;
 
 /// A spawn area: this far round a side's spawn points, metres (GUESS from
 /// the maps: spawn points of a side lie in a few clusters 10-20 m across).
@@ -256,9 +325,6 @@ struct MapTablesTrace {
     up_evicted: u64,
     up_remade: u64,
     up_keys: Vec<WalkUpKey>,
-}
-
-impl TacticsBase {
 }
 
 impl Tactics {

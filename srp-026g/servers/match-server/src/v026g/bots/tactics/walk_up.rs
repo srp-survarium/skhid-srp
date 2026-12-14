@@ -1,14 +1,25 @@
+//! The floors a walk up from a point gets to, for the spots on another storey, and the floors over and under a point.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+
+use super::{LOCATE_M, SpotQuery, Tactics};
+#[cfg(test)]
+use super::UP_FLOORS;
+
 /// Floors of one storey are this far apart at least, metres: a spot search
 /// takes one floor a band of this height of a column.
 const STOREY_BAND_M: f32 = 2.0;
 /// How far round a ring's probe a storey above is looked for, metres.
 const STOREY_RADIUS_M: f32 = 1.0;
-const WALK_UP_MAX_FLOORS: usize = 40_000;
+pub(super) const WALK_UP_MAX_FLOORS: usize = 40_000;
 /// How many of [`Tactics::walk_up_set`]'s sets are kept (each is a bit a floor of the
 /// grid, a few hundred KB on the biggest map).
 const WALK_UP_KEPT: usize = 128;
 /// The point and radius a [`WalkUp`] was made for, as bits.
-type WalkUpKey = [u32; 4];
+pub(super) type WalkUpKey = [u32; 4];
 
 /// A bit a floor of the grid, in place of a hash set (the profile of the spot lists: 92 % of a build was the walk-up search,
 /// 6 ms of 5.2-5.7).
@@ -37,16 +48,16 @@ impl FloorBits {
 /// [bot CPU] M4: the parts of the grid that the Walk links join, links taken both ways (the weak components): a walk over Walk links
 /// never leaves its part, so a floor of another part is in no walk-up set from this one ([`Tactics::walk_up_has`]).
 #[derive(Default)]
-struct WalkParts {
+pub(super) struct WalkParts {
     /// Per floor, its part's number (the least floor of the part).
-    part: Vec<u32>,
+    pub(super) part: Vec<u32>,
     /// The parts.
-    parts: usize,
-    built_ms: f64,
+    pub(super) parts: usize,
+    pub(super) built_ms: f64,
 }
 
 impl WalkParts {
-    fn build(grid: &mapdata::WalkGrid) -> Self {
+    pub(super) fn build(grid: &mapdata::WalkGrid) -> Self {
         let started = std::time::Instant::now();
         let floors = grid.len();
         let mut up: Vec<u32> = (0..floors as u32).collect();
@@ -81,7 +92,7 @@ impl WalkParts {
     }
 
     /// The part of `node` (a floor off the grid: a part of its own).
-    fn of(&self, node: NodeId) -> u32 {
+    pub(super) fn of(&self, node: NodeId) -> u32 {
         self.part.get(node as usize).copied().unwrap_or(u32::MAX)
     }
 }
@@ -90,7 +101,7 @@ impl WalkParts {
 /// radius ([`WALK_UP_MAX_FLOORS`] at most), run only as far as a question needs ([bot CPU] M4). A floor is in the set when the
 /// search, in its order, comes to it; one in another part of the Walk links than the start's ([`WalkParts`]) never is, and is
 /// answered with no search. The set is the whole search's, floor for floor, whenever and in whatever order it is asked.
-pub(super) struct WalkUp(std::sync::Mutex<WalkUpSearch>);
+pub(in crate::v026g::bots) struct WalkUp(std::sync::Mutex<WalkUpSearch>);
 
 /// [`WalkUp`]'s search, as far as it has gone.
 enum WalkUpSearch {
@@ -107,6 +118,7 @@ impl WalkUpSearch {
     }
 }
 
+impl Tactics {
     /// The floors within `radius` (on the ground plane) of `around` that a
     /// body gets to from the floor at `around` by walking links only (no
     /// jump, no drop): stairs and ramps count, a ledge only a jump gets up
@@ -124,7 +136,7 @@ impl WalkUpSearch {
     /// ([`WALK_UP_MAX_FLOORS`]) cuts it at the same floor whatever holds the
     /// set; the set is kept for the same point and radius (the grid does
     /// not change), so a list made again 15 s later does not search again.
-    fn walk_up_set(&self, around: Vec3, radius: f32) -> Arc<WalkUp> {
+    pub(super) fn walk_up_set(&self, around: Vec3, radius: f32) -> Arc<WalkUp> {
         let key = [around.x.to_bits(), around.y.to_bits(), around.z.to_bits(), radius.to_bits()];
         let mut kept = self.walk_ups.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, set)) = kept.iter().find(|(k, _)| *k == key) {
@@ -156,7 +168,7 @@ impl WalkUpSearch {
     }
 
     /// The search [`Self::walk_up_set`] keeps, begun: nothing searched past the start floor ([`Self::walk_up_has`] goes on).
-    fn walk_up_start(&self, around: Vec3, radius: f32) -> WalkUp {
+    pub(super) fn walk_up_start(&self, around: Vec3, radius: f32) -> WalkUp {
         let grid = &self.world.grid;
         let search = match grid.locate(around, LOCATE_M) {
             None => WalkUpSearch::NoStart,
@@ -172,7 +184,7 @@ impl WalkUpSearch {
     /// Whether `node` is in the walk-up set `set` ([`WalkUp`]): seen already; else not when it lies in another part of the Walk
     /// links than the start; else the search goes on, a floor's links at a time in its own order, until it comes to `node` or
     /// ends.
-    pub(super) fn walk_up_has(&self, set: &WalkUp, node: NodeId) -> bool {
+    pub(in crate::v026g::bots) fn walk_up_has(&self, set: &WalkUp, node: NodeId) -> bool {
         let mut search = set.0.lock().unwrap_or_else(|e| e.into_inner());
         match &*search {
             WalkUpSearch::NoStart => return false,
@@ -239,7 +251,7 @@ impl WalkUpSearch {
     /// [CPU hot paths] [`Self::walk_up_from`] as it was before the base's lookups (`grid.links`), and the new one, uncached:
     /// for the tests and the measurement (`tests/hot_paths.rs`).
     #[cfg(test)]
-    pub(super) fn walk_up_both(&self, around: Vec3, radius: f32, hot: bool) -> (Vec<u64>, usize) {
+    pub(in crate::v026g::bots) fn walk_up_both(&self, around: Vec3, radius: f32, hot: bool) -> (Vec<u64>, usize) {
         if hot {
             return self.walk_up_from(around, radius);
         }
@@ -273,7 +285,7 @@ impl WalkUpSearch {
     /// The set [`Self::walk_up_from`] was before the bit set and the kept
     /// sets: the reference the test holds the new one to.
     #[cfg(test)]
-    pub(super) fn walk_up_reference(&self, around: Vec3, radius: f32) -> std::collections::HashSet<NodeId> {
+    pub(in crate::v026g::bots) fn walk_up_reference(&self, around: Vec3, radius: f32) -> std::collections::HashSet<NodeId> {
         use mapdata::LinkKind;
         let grid = &self.world.grid;
         let mut seen = std::collections::HashSet::new();
@@ -307,7 +319,7 @@ impl WalkUpSearch {
     /// [fix-team D5] Where a query's walk up to a storey over its anchor starts ([`Self::walk_up_set`]): the anchor, or with
     /// `column_m` the floor of its column nearest it (a flank's centre at the camper's height can lie in the air, where the
     /// walk search finds no start and refused every floor over it).
-    fn walk_up_anchor(&self, query: &SpotQuery) -> Vec3 {
+    pub(super) fn walk_up_anchor(&self, query: &SpotQuery) -> Vec3 {
         match self.column_floor(query.around, query.column_m) {
             Some(node) if self.world.grid.locate(Vec3::new(query.around.x, query.around.y, query.around.z), LOCATE_M).is_none() => {
                 self.world.grid.position(node)
@@ -318,7 +330,7 @@ impl WalkUpSearch {
 
     /// [fix-team D5] The floor in the probe's column (within the grid's cell of it, 1 m) nearest the probe's height, at most
     /// `within_m` over or under it; none with `within_m` 0.
-    fn column_floor(&self, probe: Vec3, within_m: f32) -> Option<NodeId> {
+    pub(super) fn column_floor(&self, probe: Vec3, within_m: f32) -> Option<NodeId> {
         if within_m <= 0.0 {
             return None;
         }
@@ -337,13 +349,13 @@ impl WalkUpSearch {
             })
     }
 
-    fn storeys_over(&self, probe: Vec3, up_m: f32, nodes: &mut Vec<NodeId>) {
+    pub(super) fn storeys_over(&self, probe: Vec3, up_m: f32, nodes: &mut Vec<NodeId>) {
         self.storeys_in(probe, probe.y + 2.0, probe.y + up_m, nodes);
     }
 
     /// The floors of the storeys under the probe's, down to `down_m` under it: as [`Self::storeys_over`] (the
     /// nearest fine floor a band), under the floor the grid's `locate` finds at the probe (2 m round it).
-    fn storeys_under(&self, probe: Vec3, down_m: f32, nodes: &mut Vec<NodeId>) {
+    pub(super) fn storeys_under(&self, probe: Vec3, down_m: f32, nodes: &mut Vec<NodeId>) {
         self.storeys_in(probe, probe.y - down_m, probe.y - 1.0, nodes);
     }
 
@@ -380,6 +392,7 @@ impl WalkUpSearch {
         best.sort_by_key(|b| b.0);
         nodes.extend(best.into_iter().map(|b| b.1));
     }
+}
 
 /// [bot CPU] M4: how the walk-up questions were answered (test builds, the bench): seen already is not counted.
 #[cfg(test)]

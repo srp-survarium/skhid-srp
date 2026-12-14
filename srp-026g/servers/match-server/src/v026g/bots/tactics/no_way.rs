@@ -1,6 +1,18 @@
+//! What says there is no way before a search is run: the regions and the parts a start reaches, the floors past the zones on all
+//! match, and the kept answers about both.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::WalkGrid;
+
+use super::super::hazards::Activity;
+use super::super::route_filter::RouteFilter;
+use super::{BandEnd, BandLegs, Tactics};
+
 /// The past-fixed-zones regions and the zones they were made for
 /// ([`Tactics::past_fixed_zones`]).
-type PastFixed = (Vec<bool>, Arc<Vec<u64>>);
+pub(super) type PastFixed = (Vec<bool>, Arc<Vec<u64>>);
 
 /// [bot traps] [`Tactics::regions_reached`]'s sets kept.
 const REACHED_KEPT: usize = 32;
@@ -10,15 +22,15 @@ const REACHED_KEPT: usize = 32;
 const OPEN_FROM_KEPT: usize = 64;
 
 /// [goal check] The key of [`Tactics::dry_parts`]: side, objective.
-type DryPartsKey = (Option<i32>, bool);
+pub(super) type DryPartsKey = (Option<i32>, bool);
 
 /// [goal check] [`Tactics::dry_parts`]' labels: per region its part, none for a region no part holds.
-type DryParts = Arc<Vec<Option<u32>>>;
+pub(super) type DryParts = Arc<Vec<Option<u32>>>;
 
 /// [commander cost] [`Tactics::dry_reach`]'s sets: by start region, side and objective, made for the zones' marks (their
 /// address) and for which zones switch, in the zones' order. Others are dropped when either differs.
 #[derive(Default)]
-struct DryReach {
+pub(super) struct DryReach {
     marks: usize,
     switches: Vec<bool>,
     sets: std::collections::HashMap<(u32, Option<i32>, bool), Arc<Vec<u64>>>,
@@ -31,10 +43,10 @@ const DRY_REACH_KEPT: usize = 4_096;
 const REFUSALS_KEPT: usize = 4_096;
 
 /// [goal check] The key of [`Tactics::refusal_kept`]: start floor, goal floor, bot, clock, side, objective.
-type RefusalKey = (NodeId, NodeId, usize, u32, Option<i32>, bool);
+pub(super) type RefusalKey = (NodeId, NodeId, usize, u32, Option<i32>, bool);
 
 /// [goal check] The key of a set of [`Tactics::search_rules_out`]: start floor, clock, side, objective.
-type OpenFromKey = (NodeId, u32, Option<i32>, bool);
+pub(super) type OpenFromKey = (NodeId, u32, Option<i32>, bool);
 
 /// [goal check] Which of the checks a plain route search makes before a floor is searched refuses its goal
 /// ([`Tactics::search_rules_out`], `mapdata::regions::Regions::start_route_search_reaching`): it ends "the regions rule it out"
@@ -106,7 +118,7 @@ impl ReachSets {
 
 /// [bot traps] [`Tactics::reach`]'s kept sets and the zones on all match they were made for.
 #[derive(Default)]
-struct ReachKept {
+pub(super) struct ReachKept {
     fixed: Vec<bool>,
     sets: Vec<Arc<ReachSets>>,
 }
@@ -284,7 +296,7 @@ pub(crate) mod never_open_counts {
 }
 
 /// [bot traps] The bench's counts of [`Tactics::reach`] (test builds; logging only): its sets made (four region floods) and
-/// read again, and the goals [`Ctx::reachable`](super::plays::Ctx::reachable) refused as [`WayTo::Never`].
+/// read again, and the goals [`Ctx::reachable`](super::super::plays::Ctx::reachable) refused as [`WayTo::Never`].
 #[cfg(test)]
 pub(crate) mod reach_counts {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -322,6 +334,7 @@ pub(crate) mod goal_check_counts {
     }
 }
 
+impl Tactics {
     /// Whether a walk from a spawn gets to `node` over floors no zone that
     /// is on all match marks ([`Hazards::fixed_at`]; the zones that switch
     /// count as off): no route to any other floor is ever found this
@@ -338,7 +351,7 @@ pub(crate) mod goal_check_counts {
             .is_some_and(|bits| bits >> (region % 64) & 1 == 1)
     }
 
-    fn past_fixed_regions(&self) -> Arc<Vec<u64>> {
+    pub(super) fn past_fixed_regions(&self) -> Arc<Vec<u64>> {
         let mut cache = self
             .past_fixed
             .lock()
@@ -401,7 +414,7 @@ pub(crate) mod goal_check_counts {
     }
 
     /// [`Self::on_island`] for many floors: the regions read once.
-    fn island_test(&self) -> impl Fn(NodeId) -> bool + '_ {
+    pub(super) fn island_test(&self) -> impl Fn(NodeId) -> bool + '_ {
         let bits = self.past_fixed_regions();
         let grid = &self.world.grid;
         move |node| {
@@ -479,7 +492,7 @@ pub(crate) mod goal_check_counts {
     /// first asks). Why: the plays' goal check (`Ctx::search_refuses`) asks `crossing::wanted` twice a refused goal, and
     /// each made this walk again; the bench's level_03 Batteries spent 22 ms a second of play in them (2026-12-11).
     ///
-    /// [`Hazard::switches`]: super::hazards::Hazard::switches
+    /// [`Hazard::switches`]: super::super::hazards::Hazard::switches
     fn dry_reach(&self, start: u32, side: Option<i32>, objective: bool) -> Arc<Vec<u64>> {
         let marks = std::ptr::from_ref(self.hazards.marks()) as usize;
         let made_for = |kept: &DryReach| {
@@ -936,3 +949,4 @@ pub(crate) mod goal_check_counts {
         }
         seen
     }
+}

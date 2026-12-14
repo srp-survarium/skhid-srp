@@ -1,3 +1,21 @@
+//! A map's base ([`TacticsBase`]): what is made of the map once, off the match loop, written to its built file and read back
+//! ([`TacticsBase::build`], [`TacticsBase::write`], [`TacticsBase::read`]). What these make is the built file's content: a change
+//! of it is a new [`TACTICS_ALGO`].
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+use mapdata::World;
+use mapdata::regions::Regions;
+
+use super::super::hazards::HazardMarks;
+use super::super::hazards::Hazards;
+use super::super::hazards::Marking;
+use super::super::hazards::PASS_MS;
+use super::super::path;
+use super::{EXIT_CLEAR_M, LOCATE_M, SPAWN_AREA_M, SPAWN_BITS, TACTICS_ALGO, TacticsBase, WalkParts, progress, spawn_ok_in};
+
 /// Fixed damage-zone rate (health/s; full health is 1.0) at or above which a zone kills fast enough
 /// to warrant rim avoidance and extra lip-guard drop safety margin (`fire_dead_damage`, `death_damage_zone`, fatal pits).
 const LETHAL_HIT_PS: f32 = 1.0;
@@ -10,13 +28,13 @@ const LETHAL_DROP_REACH_M: f32 = 1.5;
 /// [exit fields at load] [`Tactics::exit_of`]'s fields by spawn rule ([`Tactics::spawn_ok`]: the side whose others' spawn areas
 /// are refused, none when bound for their base), and how long they took to make (for the log).
 #[derive(Default)]
-struct ExitFields {
-    fields: Vec<(Option<i32>, ExitField)>,
+pub(super) struct ExitFields {
+    pub(super) fields: Vec<(Option<i32>, ExitField)>,
     built_ms: f32,
 }
 
 /// [`Tactics::exit_of`]'s field: each marked floor's way out.
-type ExitField = Arc<std::collections::HashMap<NodeId, NodeId>>;
+pub(super) type ExitField = Arc<std::collections::HashMap<NodeId, NodeId>>;
 
 /// [F4] The objective contract of `world`'s map (`mapdata::objective::Contract::build`) at the client's use ray, with the take's
 /// own eye heights and look-down stop (`plays::collect::contract_inputs`); each row logged once (the map's table).
@@ -28,7 +46,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
         mapdata::stands::USE_RAY_CLIENT_M,
     );
     let started = std::time::Instant::now();
-    let contract = mapdata::objective::Contract::build(world, &stands, &super::plays::collect::contract_inputs());
+    let contract = mapdata::objective::Contract::build(world, &stands, &super::super::plays::collect::contract_inputs());
     log::info!(
         "objective contract: {} rows on {} floors in {} ms",
         contract.rows.len(),
@@ -41,6 +59,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
     contract
 }
 
+impl TacticsBase {
     /// Builds them: the hazard marks, the floors' labels, the regions, the
     /// bases' exits, the walker walls. 0.15-0.3 s on the big maps on a fast
     /// machine (the walker walls as much again), so off the match loop.
@@ -75,7 +94,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
         let walkable = walkable_from_spawns(&world);
         let near_lethal_zone = near_lethal_zones(&world, &hazards);
         let progress = progress::Progress::build(&world.grid, &regions, &world.map.spawns);
-        let walker_walls = super::body::walker_walls(&world);
+        let walker_walls = super::super::body::walker_walls(&world);
         let contract = objective_contract(&world);
         let mut base = Self {
             walker_walls,
@@ -128,7 +147,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
     /// [`Tactics::exit_of`]'s field for the spawn rule `rule` (the side whose others' spawn areas are refused, [`Tactics::spawn_ok`]):
     /// each marked floor's way out. [zone exit clear] To a floor clear of the zones and the refused spawn floors by
     /// [`EXIT_CLEAR_M`] ([`Self::exit_field_clear`]); where none is reached, the edge's own floor as before.
-    fn exit_field(&self, rule: Option<i32>, edge: &std::collections::HashMap<NodeId, NodeId>) -> std::collections::HashMap<NodeId, NodeId> {
+    pub(super) fn exit_field(&self, rule: Option<i32>, edge: &std::collections::HashMap<NodeId, NodeId>) -> std::collections::HashMap<NodeId, NodeId> {
         let mut field = edge.clone();
         for (floor, out) in self.exit_field_clear(rule) {
             field.insert(floor, out);
@@ -195,7 +214,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
     }
 
     /// The edge field: each marked floor's way out to the first unmarked floor (the field before [zone exit clear]).
-    pub(super) fn exit_field_edge(&self) -> std::collections::HashMap<NodeId, NodeId> {
+    pub(in crate::v026g::bots) fn exit_field_edge(&self) -> std::collections::HashMap<NodeId, NodeId> {
         let grid = &self.world.grid;
         let marked = |n: NodeId| self.hazards.set_of(n).baked() != 0;
         let mut field = std::collections::HashMap::new();
@@ -251,7 +270,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
 
     /// [NV3] The map's list of links dead in earlier matches, as the server's store keeps it for the map (`maps::Cache::dead_links`,
     /// by [`Self::key`]): this base's matches take it and write to it in place of a list of the base's own.
-    pub fn keep_dead_links(&mut self, list: super::dead_links::MapList) {
+    pub fn keep_dead_links(&mut self, list: super::super::dead_links::MapList) {
         self.dead_links = list;
     }
 
@@ -356,7 +375,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
                     })
                     .collect();
                 let progress = progress::Progress::build(&world.grid, &regions, &world.map.spawns);
-                let walker_walls = super::body::walker_walls(&world);
+                let walker_walls = super::super::body::walker_walls(&world);
                 let contract = objective_contract(&world);
                 let hot = mapdata::grid::HotIndex::for_grid(&world.grid);
                 let hazards = Hazards::with_marks(zones, Arc::new(marks), marking);
@@ -389,7 +408,7 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
 
     /// The progress of each region: two floods of the walk grid, made with
     /// the base (shared by the map's matches).
-    fn progress(&self) -> &progress::Progress {
+    pub(super) fn progress(&self) -> &progress::Progress {
         &self.progress
     }
 
@@ -457,21 +476,21 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
     }
 
     /// [`Tactics::walkable`].
-    fn walkable(&self, node: NodeId) -> bool {
+    pub(super) fn walkable(&self, node: NodeId) -> bool {
         self.walkable
             .get(node as usize / 64)
             .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
     }
 
     /// [`Tactics::near_lethal_zone`].
-    fn near_lethal_zone(&self, node: NodeId) -> bool {
+    pub(super) fn near_lethal_zone(&self, node: NodeId) -> bool {
         self.near_lethal_zone
             .get(node as usize / 64)
             .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
     }
 
     /// [`Tactics::in_spawn_area`].
-    fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
+    pub(super) fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
         self.world
             .map
             .spawns
@@ -527,6 +546,8 @@ fn objective_contract(world: &World) -> mapdata::objective::Contract {
         }
         exits
     }
+}
+
 /// The floors a walk from a spawn's floor gets to, a bit each; every
 /// floor when no spawn is on a floor (a map without spawns).
 fn walkable_from_spawns(world: &World) -> Vec<u64> {
@@ -535,7 +556,7 @@ fn walkable_from_spawns(world: &World) -> Vec<u64> {
 
 /// The floors a walk from the floors of the spawns `of` gets to
 /// ([`walkable_from_spawns`] for all of them).
-fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bool) -> Vec<u64> {
+pub(super) fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bool) -> Vec<u64> {
     let grid = &world.grid;
     let mut bits = vec![0u64; grid.len().div_ceil(64)];
     let mut queue: Vec<NodeId> = Vec::new();
@@ -568,16 +589,16 @@ fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bool) -> Vec<
 /// lethal damage zone (`rate_per_s >= LETHAL_HIT_PS`) or on a lip/drop-off landing inside one.
 /// Returns an empty `Vec` when no floor is marked so maps without fixed lethal zones pay zero overhead.
 fn near_lethal_zones(world: &World, hazards: &Hazards) -> Vec<u64> {
-    let anomalies = super::anomalies::Anomalies::new(&world.map, 0);
-    let lethal: Vec<&super::hazards::Hazard> = hazards
+    let anomalies = super::super::anomalies::Anomalies::new(&world.map, 0);
+    let lethal: Vec<&super::super::hazards::Hazard> = hazards
         .zones
         .iter()
         .filter(|zone| {
             let switches = match anomalies.control(zone.zone) {
-                super::anomalies::Control::Static => false,
-                super::anomalies::Control::Timer => true,
-                super::anomalies::Control::Energy { threshold, per_second } => {
-                    threshold > per_second * super::hazards::ENERGY_REACH_S
+                super::super::anomalies::Control::Static => false,
+                super::super::anomalies::Control::Timer => true,
+                super::super::anomalies::Control::Energy { threshold, per_second } => {
+                    threshold > per_second * super::super::hazards::ENERGY_REACH_S
                 }
             };
             !switches
@@ -595,7 +616,7 @@ fn near_lethal_zones(world: &World, hazards: &Hazards) -> Vec<u64> {
     let mut near = vec![0u64; words];
     let mut lethal_bits = vec![0u64; words];
     let mut lethal_nodes: Vec<NodeId> = Vec::new();
-    let (top, heights) = super::hazards::standing_heights(grid);
+    let (top, heights) = super::super::hazards::standing_heights(grid);
     let body = grid.body();
     let inside_reach = hazards.margin.max(body.radius);
     let rim_reach = inside_reach + LETHAL_RIM_M;
@@ -605,14 +626,14 @@ fn near_lethal_zones(world: &World, hazards: &Hazards) -> Vec<u64> {
             let area = [lo.x - rim_reach, lo.z - rim_reach, hi.x + rim_reach, hi.z + rim_reach];
             for node in grid.floors_in(area) {
                 let feet = grid.position(node);
-                if !super::hazards::near_floor(shape, bounds, feet, top, &heights, rim_reach) {
+                if !super::super::hazards::near_floor(shape, bounds, feet, top, &heights, rim_reach) {
                     continue;
                 }
                 let (word, bit) = (node as usize / 64, 1u64 << (node % 64));
                 near[word] |= bit;
                 if lethal_bits[word] & bit == 0
-                    && (super::hazards::near_floor(shape, bounds, feet, top, &heights, inside_reach)
-                        || super::hazards::capsule_touches(shape, feet, body.radius, body.stand_height))
+                    && (super::super::hazards::near_floor(shape, bounds, feet, top, &heights, inside_reach)
+                        || super::super::hazards::capsule_touches(shape, feet, body.radius, body.stand_height))
                 {
                     lethal_bits[word] |= bit;
                     lethal_nodes.push(node);
