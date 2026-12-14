@@ -8,3 +8,4 @@ patch = 391
 [[hook]]
 site = "weapon.holder_death"
 handler = "on_holder_death"
+order = 1

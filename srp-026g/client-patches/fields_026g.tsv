@@ -7,6 +7,7 @@ survarium::match_options	places	0x577B5	u8	the match's places' count (match_opti
 survarium::player	references	0xD0	u32	its reference count (get_active_player 0x27A9C0 adds one; released by 0x0E0210 at 0)
 survarium::player	inventory	0x10C	ptr<survarium::inventory>	its inventory (inventory::serialize from base_player 0x2DB1E0)
 survarium::player	place	0x114	u8	its place in the match
+survarium::player	local	0x116	u8	not 0 for the local player (the profile's local flag, player creation 0x2D6A26); play_from_event lets 2 sounds of a key of its weapon wait behind one, 4 for another player's (0x298252)
 survarium::player	held_item	0x128	ptr<survarium::item>	the held item (mt_draw's [+128h]; 0 none)
 survarium::player	decal_pose	0xF49C	u8	drawn in the decal editor's pose: mt_draw draws its held item with the frame's decal transform (0x24778F, 0x2476F8)
 survarium::player	spawned	0x328	u32	m_inserted_time_in_ms, the life's spawn time (set 0x2DAC43, serialized 0x2DB2FE): a death's key
@@ -1933,6 +1934,9 @@ survarium::booby_trap_set	traps_end	0x26C	u32	the vector's end: (end - begin) / 
 survarium::weapon_sound_effect	world	0x34	ptr<survarium::game_world>	its game world (play_sound_callback 0x297E44: +9Ch its game, +53ACh the network client, +4 the local player whose place 0x297E6F compares with the user's; 0x297EFC: +94h the scene it emits into)
 survarium::weapon_sound_effect	pull_pin_handler	-0x148	u32	the word 148h before it: when the effect is weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s (its +160h, initialize 0x2537C3), that state's +18h vtable 0xA052F0 (ctor 0x255386, the only write of that value in the image); inside its own state, as core_fire_handler
 survarium::image	pull_pin_sound_handler	0xA052F0	u32	weapon_sound_events_handler_state<weapon_core_throw_grenade_pull_pin_substate>'s +18h vtable (ctor 0x255386, the primary 0xA052C4 at 0x255380; "GThrow(pull)" 0x25534F)
+survarium::image	fire_sound_handler	0xA04EE4	u32	weapon_sound_events_handler_state<weapon_core_fire_state>'s vtable, the word 168h before its effect (initialize 0x251760; rattle_026g.c FIRE_HANDLERS)
+survarium::image	double_barreled_fire_sound_handler	0xA05150	u32	weapon_sound_events_handler_state<double_barreled_weapon_core_fire_state>'s vtable, the word 170h before its effect (initialize 0x2529D0)
+survarium::image	pistol_fire_sound_handler	0xA05248	u32	weapon_sound_events_handler_state<pistol_weapon_core_fire_state>'s vtable, the word 170h before its effect (initialize 0x2533C0)
 survarium::grenade_core	spent	0x154	u8	exploded: explode sets it (0x303B85, the game's 0x248758), arm clears it (0x303BA8); saved (serialize's flag bit 2)
 survarium::grenade_core	centre	0x1C0	f32	this tick's position, a float3: the transform +190h's translation (+30h), from the body while in the world (tick 0x303A8B..0x303A96), the hand's otherwise; deserialize loads it (0x3040B5)
 survarium::grenade_set	throw_power	0x2B8	f32	throw_power (ctor 0x309BB9): a throw's speed, times the thrower's modifier 27 (grenade_set_core::throw_grenade 0x30A2D5..0x30A312)
@@ -2009,6 +2013,15 @@ survarium::grenade_core	stack	0xC	ptr<survarium::grenade_set>	its stack, the thr
 survarium::select_profile_frame	value	0x4	u8	game_world::select_profile's argument by ESP at its start: the profile input's value (a kit 0..2 from the hud: movzx ecx,byte [eax+8] / push ecx at 0x233F1A; patch 180's Dead Man's Switch 80h)
 vostok::sound::proxy_slot	proxy	0x0	ptr<vostok::sound::sound_instance_proxy>	an intrusive_ptr<sound_instance_proxy> an emit fills: the new proxy with one reference, or 0 (emit_point_sound 0x65670, new_hud_sound_instance_proxy 0x65100)
 survarium::weapon_play_sound_frame	effect	0x24	ptr<survarium::weapon_sound_effect>	play_sound_callback's effect (its ECX, kept at [esp+24h] by 0x297E32; at 0x297F7E both paths' pushes are popped by their callees, the same ESP)
+survarium::weapon_play_sound_frame	first_person	0xF	u8	1 when the effect plays its first view's sound as a hud sound (its weapon's user is the local player and the camera mode 0 or 4, 0x297EAE), 0 for the third view's point sound (0x297EB9)
+survarium::weapon_sound_effect	gun	0x30	ptr<survarium::weapon>	its weapon, the client weapon (play_from_event 0x298214: +8 its user, +9FCh the delayed callbacks queue it adds to)
+survarium::weapon_sound_effect	handler_168	-0x168	u32	the word 168h before it: weapon_sound_events_handler_state<weapon_core_fire_state>'s vtable 0xA04EE4 when the effect is that fire state's (initialize 0x251760; rattle_026g.c FIRE_HANDLERS)
+survarium::weapon_sound_effect	handler_170	-0x170	u32	the word 170h before it: the double-barreled (0xA05150, initialize 0x2529D0) and pistol (0xA05248, 0x2533C0) fire states' sound handler vtable when the effect is theirs
+survarium::weapon_sound_call	event_time	0x8	u32	play_sound_callback 0x297E20's second argument at its entry: the sound event's time, bound by play_from_event (0x2981DD, its [ebp+0Ch])
+survarium::weapon_sound_call	now	0xC	u32	the third: the queue's time it is invoked at (add 0x24564B, 0x245847: the game clock's ms; process 0x2458DB: the time it drains to, weapon::draw's weapon+5A4h)
+survarium::weapon_sound_call	play	0x10	u8	the fourth: 1 to play; 0 from add's drop (0x2456C2: a chain past its cap, or patch 25's full queue), which returns at once (0x297E3E)
+survarium::weapon_sound_call_frame	event_time	0xC	u32	play_sound_callback's event time in its body, by its EBP (push ebp / mov ebp,esp at 0x297E20)
+survarium::weapon_sound_call_frame	now	0x10	u32	its invoke time, by its EBP
 survarium::weapon_sound_effect	weapon	0x30	ptr<survarium::weapon_core>	its weapon (on_sound_event 0x297C60, play_sound_callback 0x297E47: +594h its user's place)
 survarium::weapon_core	user	0x594	ptr<survarium::weapon_user>	its user: the holder's player + 110h (instant_fire calls its slot +4, 0x2E258D; on_sound_event and play_sound_callback read its place, 0x297C69, 0x297E50); deactivate leaves it (0x2E2EA4)
 survarium::weapon_user	place	0x4	u8	its player's place (player + 114h)
@@ -2878,7 +2891,9 @@ survarium::weapon_item	weapon	-0x10	obj<survarium::weapon>	the client weapon it 
 survarium::weapon	delayed	0x9FC	obj<survarium::delayed_callbacks>	its delayed_callbacks_queue<64>: the sounds (play_from_event 0x2981A0) and particle effects (0x24427D, 0x24453A) of its states' animation events still to play; add 0x2454A0 drains it by the game clock, weapon::draw by +5A4h (0x244E20); only ~weapon empties it (0x2438BC)
 survarium::delayed_callbacks	begin	0x0	ptr<survarium::delayed_callback>	its first item (0 before the first add)
 survarium::delayed_callbacks	end	0x4	ptr<survarium::delayed_callback>	past its last item (destroy_range 0x245C50 reads it; ~weapon sets it to begin, 0x2438D4)
+survarium::delayed_callbacks	limit	0x8	ptr<survarium::delayed_callback>	past its room, 64 items (push_back 0x245AD9 compares end with it; patch 25 drops a new sound when end reached it, 0x835A20)
 survarium::delayed_callback	size	0x38	size	one queued callback: its boost::function (+0 the manager table, low bit set for one copied bytewise; +8 its storage), +20h the next of its chain, +24h the event's time, +28h when it is due, +2Ch its spacing, +30h its key, +34h a chain link not yet its head
+survarium::delayed_callback	functor	0x0	u32	its boost::function's manager table, 0 once it was invoked (process 0x2458FE) or destroyed (destroy_range 0x245C50): not 0 while it waits
 vostok::render::stage_visibility	context	0x4	ptr<vostok::render::renderer_context>	the frame's renderer context (execute_stage 0x1B6A6D, get_results_and_prepare_bounds_models 0x1B7A74 through its argument)
 vostok::render::scene_view	camera_surfaces	0x44A0	ptr<vostok::render::camera_surface>	the camera's surfaces in the frustum this frame, begin: frustum_culling fills it (scene::select_models mask 1, 0x1B790D), get_results_and_prepare_bounds_models gives each its hi-Z query index in this order from 0 (0x1B7A8D..0x1B7AC0, models first in occlusion_culling 0x1B79DF), filter_and_sort_models leaves out the occluded (0x1B8F41)
 vostok::render::scene_view	camera_surfaces_end	0x44A4	ptr<vostok::render::camera_surface>	its end

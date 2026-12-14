@@ -139,6 +139,8 @@ pub mod artefact_courier;
 pub mod technical_skills;
 pub mod technical_sharp_ears;
 pub mod weapon_death;
+// patch 393: the shot sound log (SKHID_SHOT_SOUND_LOG)
+pub mod shot_sound_log;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
 pub mod technical_smoke;
