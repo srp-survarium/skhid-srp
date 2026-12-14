@@ -1,0 +1,107 @@
+// ssao_filter_upsample.ps for Survarium 0.26g, reconstructed from the shipped blobs: the ambient
+// occlusion's 3 x 3 filter to full resolution where the temporal one is not drawn (post-process quality
+// below High or r_ssao_use_temporal_filtering off, 0x17D908; renderer-026g.md 5.6).
+// Permutation ______S_..._ : S = CONFIG_TNORMAL, the SSDO filtered with it (AO quality 3 and r_ssdo).
+// Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SSDO=S
+// SSDO 0 is the stock program, byte for byte. SSDO 1 differs from it where no tap counts: the stock
+// one wrote the SSDO 0 / 0.001 there, a direction (-1,-1,-1) that the SSDO factor of the sun and
+// lights, (0.5 + saturate(0.5 - 0.5 (dot(to_light, s.xyz) + s.w)))^6, makes 1/64 to 11.4 times their
+// light.
+#ifndef SSDO
+#define SSDO 1
+#endif
+
+cbuffer static_globals
+{
+	float4x4	m_P;
+	float4x4	m_VP;
+	float3x4	m_V;
+	float3x4	m_V2W;
+	float4		screen_res;
+	float4		atmosphere_parameters0;
+	float4		atmosphere_parameters1;
+	float4		atmosphere_parameters2;
+	float4		atmosphere_parameters3;
+	float4		near_far_invn_invf;
+	float3		eye_position;
+	float3		eye_direction;
+	float3		to_sun_direction;
+	float3		to_sun_direction_view_space;
+	float3		sun_color;
+	float		cascaded_shadow_map_pixel_size;
+	float		scene_time;
+}
+
+uniform sampler		s_linear;
+uniform sampler		s_position;
+
+Texture2D			t_position;
+Texture2D			t_ssao_accumulator;
+#if SSDO
+Texture2D			t_ssdo_accumulator;
+#endif
+Texture2D			t_frame_depth_downsampled;
+
+// Half-resolution texels around the pixel.
+static const float2 taps[9] = {
+	float2( 1,  1), float2( 1,  0), float2( 1, -1),
+	float2( 0,  1), float2( 0, -1),
+	float2(-1,  1), float2(-1,  0), float2(-1, -1),
+	float2( 0,  0)
+};
+
+struct pixel_shader_input
+{
+	float4	position	: SV_POSITION;
+	float2	uv			: TEXCOORD0;
+};
+
+struct filtered
+{
+	float4	ssao		: SV_Target0;
+#if SSDO
+	float4	ssdo		: SV_Target1;
+#endif
+};
+
+filtered main( pixel_shader_input I )
+{
+	float	z			= t_position.SampleLevel( s_position, I.uv, 0 ).x;
+	float2	half_size	= screen_res.xy * 0.5f;
+#if SSDO
+	float4	ssdo		= 0;
+#endif
+	float	weight		= 0;
+	float4	ssao		= 0;
+	[loop] for ( int i = 0; i < 9; ++i )
+	{
+		float2	uv			= taps[i] / half_size + I.uv;
+		float4	tap_ssao	= t_ssao_accumulator.SampleLevel( s_linear, uv, 0 );
+#if SSDO
+		float4	tap_ssdo	= t_ssdo_accumulator.SampleLevel( s_linear, uv, 0 );
+#endif
+		float	tap_z		= t_frame_depth_downsampled.SampleLevel( s_linear, uv, 0 ).x;
+		// A tap nearer than the pixel by 1 % of its depth or more counts for nothing.
+		float	w			= 1 - saturate( ( z * 0.01f - tap_z * 0.01f ) / ( tap_z * 0.0001f ) );
+		weight				+= w;
+		ssao				+= tap_ssao * w;
+#if SSDO
+		ssdo				+= tap_ssdo * w;
+#endif
+	}
+
+	filtered O;
+	if ( ssao.x == weight )
+		O.ssao	= t_ssao_accumulator.SampleLevel( s_linear, I.uv, 0 );
+	else
+		O.ssao	= max( ssao / max( weight, 0.001f ), 0 );
+#if SSDO
+	// A pixel behind all nine taps (grass seen through grass, a far wall past a rail) takes the
+	// SSDO at itself, as the occlusion above does.
+	if ( weight > 0 )
+		O.ssdo	= ssdo / weight;
+	else
+		O.ssdo	= t_ssdo_accumulator.SampleLevel( s_linear, I.uv, 0 );
+#endif
+	return O;
+}
