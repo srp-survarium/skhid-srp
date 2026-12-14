@@ -28,7 +28,7 @@ pub const LETHAL: f32 = 1000.0;
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut hit) = DealingHit::at(ctx)
         && hit.kind() == Some(HitType::Blunt)
-        && hit.by_another()
+        && hit.attacker().is_some()
     {
         hit.set_damage(LETHAL);
     }
