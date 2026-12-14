@@ -73,7 +73,6 @@ order = 1
 [[hook]]
 site = "weapon_view.world_tick"
 handler = "on_view_frame"
-order = 0
 
 [[hook]]
 site = "weapon_view.camera"
