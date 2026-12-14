@@ -7167,11 +7167,18 @@ wet surfaces").
   and adds 0.11e's halo and masked lens ghosts before exposure.
 - Motion blur uses one full-resolution 0.11e velocity gather when enabled. The engine's
   motion scale, object mask, pause and off switches apply. See `../docs/notes/v011-weather.md`.
+- The god rays: 0.11e draws them once a frame and adds them in its post blend; 0.26g draws them at the end of
+  both atmosphere stages and adds them over the frame each time, and its post blend adds them again (the sky
+  had them three times, the ground twice), fading them by (1 - d)^p from the sun where 0.11e fades by
+  exp(-20 d^p). On a marked scene whose profile names 0.11e's post the sky stage draws none, the geometry stage
+  draws the mask and the rays with 0.11e's program (`god_rays_v011w`, the twin of effect_god_rays's technique 1,
+  from `../shaders/v011w/god_rays.ps`, pack `v011e-radar-fog@20`) and no apply: the post blend adds them once.
 
 **The patch** (the Rust patch `v011w_render`, `rust/patches/src/v011w_render.rs`, the stage's side in
 `vostok/render_stage.rs`, the twins' rounds in `vostok/effect_compile.rs`, shared with patch 130;
-65 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
-constant, set once its program is bound), `atmosphere.god_rays` (the additive pass; after patch 130's),
+78 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
+constant, set once its program is bound), `atmosphere.god_rays` (the additive pass, and no rays for the sky stage; after patch 130's),
+`atmosphere.god_rays_rays`, `atmosphere.god_rays_apply`, `god_rays.compiled`, `god_rays.pass_1` (0.11e's god rays, once),
 `scattering.compiled`, `scattering.tables_pass`, `scattering.sky_pass` (the twins), `atmosphere.tables_due`,
 `atmosphere.tables_apply`, `atmosphere.tables_constants`, `atmosphere.sky_apply` (the tables and the sky), `post_blend_00/10/11.compiled`
 and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_constants` (the post),

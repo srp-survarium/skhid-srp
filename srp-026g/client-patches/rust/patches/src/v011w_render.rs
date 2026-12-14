@@ -57,6 +57,8 @@ const CLOUDS_ALPHA_BLEND_PS: &CStr = c"atmosphere_clouds_alpha_blend_v011w";
 const CLOUDS_MODULATE_PS: &CStr = c"atmosphere_clouds_modulate_v011w";
 /// 0.11e's gamma copy (pow(x, 1/(2.2 gamma)), 0.26g's copy_image.vs inputs).
 const COPY_PS: &CStr = c"copy_image_v011w_026g";
+/// 0.11e's god rays (its falloff exp(-20 d^p) from the sun; 0.26g's inputs, a linear result).
+const GOD_RAYS_PS: &CStr = c"god_rays_v011w";
 
 /// The key of a material's effect config (`material/forward/effect`) whose
 /// volume cones are 0.11e's; only its presence counts.
@@ -315,6 +317,13 @@ enum Look {
 }
 
 impl Look {
+    /// Whether the frame's post is 0.11e's (the profile's filmic curve): its god
+    /// rays are then 0.11e's, drawn once a frame and added by the post blend
+    /// alone.
+    fn post_v011w(self) -> bool {
+        matches!(self, Look::V011w(Profile { post: Post::Filmic(_), .. }))
+    }
+
     fn programs(self) -> Programs {
         match self {
             Look::Native => Programs::Native,
@@ -380,6 +389,7 @@ enum Twins {
     Skylight,
     Clouds,
     Copy,
+    GodRays,
 }
 
 static ROUNDS_NOW: Lock<Rounds<Twins>> = Lock::new(Rounds::new());
@@ -494,18 +504,64 @@ pub fn on_geometry_fog_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The god rays' entry: in the geometry stage, after the multiplicative
-/// pass, the additive one.
-pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if render_stage::god_rays_stage(ctx) == Some(AtmosphereStage::Geometry) {
-        let action = FOG.with(ctx.thread(), |fog| {
-            let (next, action) = fog.step(FogEvent::GodRays);
-            *fog = next;
-            action
-        });
-        if let FogAction::Add(Distance(metres)) = action {
-            render_stage::draw_fog_add(ctx, metres);
+/// pass, the additive one; on the 0.11 weather's scene with 0.11e's post, no
+/// rays for the sky stage (the geometry stage draws them once a frame, as
+/// 0.11e does, and the post blend adds them).
+pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGodRaysExit> {
+    match render_stage::god_rays_stage(ctx) {
+        Some(AtmosphereStage::Geometry) => {
+            let action = FOG.with(ctx.thread(), |fog| {
+                let (next, action) = fog.step(FogEvent::GodRays);
+                *fog = next;
+                action
+            });
+            if let FogAction::Add(Distance(metres)) = action {
+                render_stage::draw_fog_add(ctx, metres);
+            }
+            Flow::Continue
         }
+        Some(AtmosphereStage::Sky) if look(ctx, StageSite::GodRays).post_v011w() => {
+            Flow::Exit(vostok::V011WRenderOnGodRaysExit::Skipped)
+        }
+        Some(AtmosphereStage::Sky) | None => Flow::Continue,
     }
+}
+
+/// The rays' pass: 0.11e's on the 0.11 weather's scene with 0.11e's post.
+pub fn on_god_rays_rays(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGodRaysRaysExit> {
+    if look(ctx, StageSite::GodRaysRays).post_v011w() {
+        render_stage::set_god_rays_technique(ctx, render_stage::GOD_RAYS_V011W);
+        return Flow::Exit(vostok::V011WRenderOnGodRaysRaysExit::Applied);
+    }
+    Flow::Continue
+}
+
+/// The rays' apply over the frame: none on the 0.11 weather's scene with
+/// 0.11e's post, whose blend adds them (0.11e adds them there only).
+pub fn on_god_rays_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGodRaysApplyExit> {
+    if look(ctx, StageSite::GodRaysApply).post_v011w() {
+        return Flow::Exit(vostok::V011WRenderOnGodRaysApplyExit::Skipped);
+    }
+    Flow::Continue
+}
+
+/// effect_god_rays::compile's end: the first time back to technique 0, for
+/// the twins (3, 4, 5); the second time its return.
+pub fn on_god_rays_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGodRaysCompiledExit> {
+    use vostok::V011WRenderOnGodRaysCompiledExit as Exit;
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::GodRaysEnd);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::GodRays)) {
+        End::Return => Flow::Continue,
+        End::Twins => Flow::Exit(match effect_compile::pass(ctx, CompileSite::GodRaysEnd) {
+            Pass::Building => Exit::Begin,
+            Pass::Caching => Exit::Cached,
+        }),
+    }
+}
+
+/// Its technique 1 (the rays) begins its pass: the twin's with 0.11e's.
+pub fn on_god_rays_pass_1(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::GodRaysPass1, PassSite::GodRays, Twins::GodRays, GOD_RAYS_PS);
     Flow::Continue
 }
 

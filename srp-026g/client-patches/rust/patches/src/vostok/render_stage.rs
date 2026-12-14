@@ -59,6 +59,10 @@ pub enum StageSite {
     DropsApply,
     /// `atmosphere.god_rays`.
     GodRays,
+    /// `atmosphere.god_rays_rays`.
+    GodRaysRays,
+    /// `atmosphere.god_rays_apply`.
+    GodRaysApply,
     /// `atmosphere.geometry_fog`.
     GeometryFog,
     /// `atmosphere.geometry_fog_applied`.
@@ -120,6 +124,8 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::DropScales => raw::site::rain_drop_scales::stage(ctx)?.context(),
             StageSite::DropsApply => raw::site::rain_drops_apply::stage(ctx)?.context(),
             StageSite::GodRays => raw::site::atmosphere_god_rays::frame(ctx)?.stage()?.context(),
+            StageSite::GodRaysRays => raw::site::atmosphere_god_rays_rays::stage(ctx)?.context(),
+            StageSite::GodRaysApply => raw::site::atmosphere_god_rays_apply::stage(ctx)?.context(),
             StageSite::GeometryFog => raw::site::atmosphere_geometry_fog::stage(ctx)?.context(),
             StageSite::GeometryFogApplied => raw::site::atmosphere_geometry_fog_applied::stage(ctx)?.context(),
             StageSite::TablesDue => raw::site::atmosphere_tables_due::stage(ctx)?.context(),
@@ -555,6 +561,24 @@ pub fn motion_into_present(ctx: &mut Context<'_>) {
 /// effect_copy_image's twin of its technique 0 (the gamma copy): 0 copy,
 /// 1 copy_image_simple, then the two again, 2 with 0.11e's program.
 pub const COPY_V011W: Technique = Technique::new(2);
+
+/// 0.11e's god rays (patch v011w_render): technique 4 of effect_god_rays, the
+/// twin of its technique 1 (the rays) with `god_rays_v011w`.
+pub const GOD_RAYS_V011W: Technique = Technique::new(4);
+
+/// Sets the technique the god-rays pass draws its rays with
+/// (`atmosphere.god_rays_rays`; the caller takes its `applied` exit).
+pub fn set_god_rays_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EBX is the atmosphere stage executing its god-rays
+    // pass, on the render thread; +54h its effect_god_rays, the
+    // constructor's; +5620h the technique apply_pass reads next.
+    unsafe {
+        let effect = raw::site::atmosphere_god_rays_rays::stage(ctx)
+            .and_then(|stage| stage.god_rays_effect())
+            .expect("the stage's god-rays effect");
+        effect.technique().write(technique.0);
+    }
+}
 
 /// Sets the technique the post stage's gamma copy applies
 /// (`postprocess.copy_apply`; the caller takes its `applied` exit).

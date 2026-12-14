@@ -31,6 +31,22 @@ site = "atmosphere.god_rays"
 handler = "on_god_rays"
 order = 2
 
+# The god rays: once a frame (the sky stage draws none, the geometry stage no apply over the frame; the post
+# blend adds them, as 0.11e's), with 0.11e's falloff: effect_god_rays compiles twins of its three techniques
+# (4: the rays with god_rays_v011w), the rays' pass applies 4 on the marked scene whose profile names 0.11e's post.
+[[hook]]
+site = "atmosphere.god_rays_rays"
+handler = "on_god_rays_rays"
+[[hook]]
+site = "atmosphere.god_rays_apply"
+handler = "on_god_rays_apply"
+[[hook]]
+site = "god_rays.compiled"
+handler = "on_god_rays_compiled"
+[[hook]]
+site = "god_rays.pass_1"
+handler = "on_god_rays_pass_1"
+
 # The scattering tables and the sky: effect_atmospheric_scattering's twins of techniques 0 and 1
 # (0.11e's pixel shaders), applied on the marked scene; the tables remade when the look changes.
 [[hook]]

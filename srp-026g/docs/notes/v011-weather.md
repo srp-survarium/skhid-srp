@@ -908,6 +908,58 @@ denser on its smoother, brighter puddle (its mean luma there 80, the port's 73):
 lighting (the probes' reflection on the decal), not the wet pass, which is 0.11e's program. Whole frames
 move by under 0.2 of 255 against 0.11e (the rings are random in phase); the views under a roof do not change.
 
+## The sun of each weather and the god rays (2026-12-14)
+
+The owner: "i feel in 0.11 vostok sun was different on all 3 weathers", "sun rays (not even godrays) are a
+bit too hard and sky is a bit too white", "I remember evening being a bit less bright". Read from 0.11e's
+`projects/level_03{,_evn,_rain}/client_project.lua` (the light `environment_and_lights/sun`) and its post
+materials `post_process/level_03_{day,evn,rain}`, against rev97's projects (`v011w_level_03/day_5`,
+`_evn/evening_5`, `_rain/rain_5`):
+
+| | Day | Evening | Rain |
+| --- | --- | --- | --- |
+| 0.11e sun: colour, intensity | (0.918, 0.722, 0.522), 1.29 | (0.973, 0.573, 0.322), 0.75 | (0.973, 0.973, 1), 0.07 |
+| 0.11e sun: rotation, to the sun | (2.481, 0.880, 3.138): 38.0° up, azimuth 219.7 | (2.830, 0.286, -3.121): 17.5° up, 253.3 | as the day |
+| linear sun, colour^2.2 x intensity | (1.07, 0.63, 0.31) | (0.70, 0.22, 0.06) | (0.065, 0.065, 0.07) |
+| ours (sun_color, sun_intensity, sun_angle, sun_position_azimut) | the same | the same | the same |
+
+Each weather has its own sun, 0.11e's, and both builds light with colour^2.2 x intensity (0.11e's sun.ps
+`convert_to_linear_space(light_color)*light_intensity`; 0.26g's loader raises `sun_color` to 2.2 and the
+composition takes it times the intensity); the composition is 0.11e's sun equation. So are the rest of each
+weather's numbers: the sky's to-sun intensity (the sun's, both builds), the four scattering multipliers, the
+inscatter distance, the skylight, probe multipliers, clouds, ambient occlusion, bloom, lens flares, grain,
+the filmic curve and dark desaturation (`srp_renderer_v011w`, from the same materials), the grading
+textures (the same bytes) and the exposure (0.26g's luminance chain is 0.11e's: the mean of the luminance
++ 0.001 over 256x256 reductions, adapted linearly; the post clamps it to [0.09, 0.4] as 0.11e).
+
+**The god rays were not 0.11e's.** 0.11e draws them once a frame in its post stage (stage_postprocess::execute
+0x607160) and its post blend adds them; 0.26g draws them at the end of both atmosphere stages and adds
+them over generic0 each time (`god_rays_apply.ps`, blend ONE, ONE; renderer-026g.md section 8), and its post
+blend adds the same target again (`t_light_scattering_result`, the twin's too). On the 0.11 weathers the
+sky had them three times, the ground twice. And 0.26g's `god_rays.ps` fades them by (1 - d)^p at screen
+distance d from the sun where 0.11e's fades by exp(-20 d^p) (p the weather's attenuation: 3, 2.2, 1). The
+added light, the segment toward the sun all sky, ours (three times) against 0.11e's:
+
+| d | Day | Evening | Rain |
+| --- | --- | --- | --- |
+| 0.1 | 0.233 / 0.117 | 0.854 / 0.321 | 0.240 / 0.015 |
+| 0.3 | 0.063 / 0.039 | 0.330 / 0.056 | 0.153 / 0.0002 |
+| 0.5 | 0.015 / 0.003 | 0.108 / 0.002 | 0.086 / 0 |
+
+(the sky's own luminance, 5° to 80° up: 0.08 to 0.44 by day, 0.11 to 0.43 in the evening, 0.19 to 0.53 in rain). Exe patch
+350 now draws them as 0.11e on a 0.11 weather's scene whose profile names 0.11e's post: the sky stage draws
+none (`atmosphere.god_rays`'s `skipped`), the geometry stage draws the mask and the rays with technique 4,
+a twin of technique 1 effect_god_rays compiles with `god_rays_v011w` (0.11e's program for 0.26g's inputs,
+`shaders/v011w/god_rays.ps`, pack `v011e-radar-fog@20`), and no apply (`atmosphere.god_rays_apply`'s
+`skipped`): the post blend adds them once. 0.26g's `engine/sun_rays` holds 0.11e's squared (green and blue
+exactly, red within 0.08), so the twin reads it as 0.26g's program does where 0.11e squares its own.
+
+**Left as they are**: 0.26g's sky dome vertex shader, which the sky twin keeps, has no +77.5 km lift of
+0.11e's `atmosphere.vs` (the dome, 1000 km across, the same mesh and uv in both): 0.11e's horizon ring
+shows at 4.4° above the horizon and each table row a little higher; computed over the three weathers' tables,
+the port's sky is 1 to 5 % brighter, its saturation the same. The sun's shadow is 0.26g's (patch 341's tent
+filter, 7, 5, 3 and 3 texels across the cascades) where 0.11e's sun.ps filters with a turned 16-tap disc.
+
 ## Rain stage boundary
 
 The same stock executable verifies the existing rain-stage ABI rows:
