@@ -535,9 +535,7 @@ impl Tactics {
                 #[cfg(test)]
                 let _asker = path::slowest::Scope::label("Tactics carrier way_round");
                 let round = path::way_exists(
-                    grid,
-                    &tactics.base.regions,
-                    &tactics.base.hot,
+                    tactics.ground(),
                     start,
                     self.home,
                     |node| tactics.route_floor_open(node, t, self.side, false, from, &self.filter, &legs),

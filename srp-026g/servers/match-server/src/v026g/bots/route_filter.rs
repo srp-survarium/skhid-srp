@@ -701,16 +701,17 @@ mod tests {
             let weight = |n| filter.weight(grid, n);
             let mut iters = usize::MAX;
             crate::v026g::bots::path::plan_start(
-                grid,
-                &regions,
-                &hot,
+                crate::v026g::bots::path::Ground { grid, regions: &regions, hot: &hot },
                 na,
                 nb,
                 |n| filter.floor_open(grid, n),
                 |r| filter.region_open(r),
-                filter.reach(),
-                filter.weighs().then_some(&weight as &dyn Fn(NodeId) -> f32),
-                filter.walks(),
+                crate::v026g::bots::path::Limits {
+                    reach: filter.reach(),
+                    weight: filter.weighs().then_some(&weight as &dyn Fn(NodeId) -> f32),
+                    shut: filter.walks(),
+                    failing: None,
+                },
                 &mut iters,
             )
             .ok()

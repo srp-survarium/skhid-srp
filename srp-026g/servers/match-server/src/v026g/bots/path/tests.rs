@@ -70,14 +70,15 @@ fn a_sliced_search_with_its_floor_test_kept_is_the_plain_search() {
     // Sliced: 200 floors a slice.
     let mut iters = 200;
     let hot = mapdata::grid::HotIndex::for_grid(grid);
-    let mut sliced = plan_start(grid, &regions, &hot, from, to, allowed, |_| true, mapdata::Reach::FULL, None, None, &mut iters);
+    let ground = Ground { grid, regions: &regions, hot: &hot };
+    let mut sliced = plan_start(ground, from, to, allowed, |_| true, Limits::FULL, &mut iters);
     let mut slices = 1;
     let route = loop {
         match sliced {
             Ok(route) => break route,
             Err(mut planning) => {
                 let mut iters = 200;
-                match planning.resume(grid, &regions, &hot, allowed, |_| true, &|_| 1.0, &mut iters) {
+                match planning.resume(ground, allowed, |_| true, &|_| 1.0, &mut iters) {
                     Some(route) => break route,
                     None => sliced = Err(planning),
                 }

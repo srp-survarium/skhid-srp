@@ -510,9 +510,7 @@ impl Tactics {
             Some(mut search) => {
                 let before = *iters;
                 let ended = search.planning.resume(
-                    &self.world.grid,
-                    regions,
-                    &self.base.hot,
+                    self.ground(),
                     floor_ok,
                     region_ok,
                     &|_| 1.0,
@@ -545,8 +543,7 @@ impl Tactics {
                     #[cfg(test)]
                     never_open_counts::count(never_open_counts::PROVEN, 1);
                     let route = path::plan_start_proven_no_way(
-                        &self.world.grid,
-                        regions,
+                        self.ground(),
                         start,
                         goal,
                         floor_ok,
@@ -561,16 +558,12 @@ impl Tactics {
                 }
                 let before = *iters;
                 match path::plan_start(
-                    &self.world.grid,
-                    regions,
-                    &self.base.hot,
+                    self.ground(),
                     start,
                     goal,
                     floor_ok,
                     region_ok,
-                    mapdata::Reach::FULL,
-                    None,
-                    None,
+                    path::Limits::FULL,
                     iters,
                 ) {
                     Ok(route) => {
@@ -695,8 +688,7 @@ impl Tactics {
             let at = grid.position(start);
             let legs = self.band_legs(start, goal);
             return path::plan_start_proven_no_way(
-                grid,
-                &self.base.regions,
+                self.ground(),
                 start,
                 goal,
                 |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
@@ -732,8 +724,7 @@ impl Tactics {
             let at = grid.position(start);
             let legs = self.band_legs(start, goal);
             return path::plan_start_proven_no_way(
-                grid,
-                &self.base.regions,
+                self.ground(),
                 start,
                 goal,
                 |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
@@ -790,21 +781,21 @@ impl Tactics {
         if let Some(key) = key {
             let mut kept = self.soft_noways.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(known) = kept.known(key, allowed) {
-                return Ok(path::plan_start_known(grid, &self.base.regions, start, goal, allowed, region_ok, filter.reach(), known));
+                return Ok(path::plan_start_known(self.ground(), start, goal, allowed, region_ok, filter.reach(), known));
             }
         }
         let (started, exhausted) = path::plan_start_keeping(
-            grid,
-            &self.base.regions,
-            &self.base.hot,
+            self.ground(),
             start,
             goal,
             allowed,
             region_ok,
-            filter.reach(),
-            weighs.then_some(&weight as &dyn Fn(NodeId) -> f32),
-            filter.walks(),
-            filter.failing(),
+            path::Limits {
+                reach: filter.reach(),
+                weight: weighs.then_some(&weight as &dyn Fn(NodeId) -> f32),
+                shut: filter.walks(),
+                failing: filter.failing(),
+            },
             iters,
         );
         if let (Some(key), Some(exhausted)) = (key, exhausted) {
@@ -893,9 +884,7 @@ impl Tactics {
         let weight = |node| filter.weight(grid, node);
         let legs = self.band_legs(start, goal);
         let ended = planning.resume(
-            grid,
-            &self.base.regions,
-            &self.base.hot,
+            self.ground(),
             |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
             |region| self.route_region_open(region, time, side, objective, at, filter, &legs),
             &weight,
@@ -962,16 +951,12 @@ impl Tactics {
         }
         let at = self.world.grid.position(start);
         path::plan_start(
-            &self.world.grid,
-            &self.base.regions,
-            &self.base.hot,
+            self.ground(),
             start,
             goal,
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
-            reach,
-            weight,
-            walks,
+            path::Limits { reach, weight, shut: walks, failing: None },
             iters,
         )
     }
@@ -1017,9 +1002,7 @@ impl Tactics {
         }
         let at = self.world.grid.position(start);
         planning.resume(
-            &self.world.grid,
-            &self.base.regions,
-            &self.base.hot,
+            self.ground(),
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
             weight,

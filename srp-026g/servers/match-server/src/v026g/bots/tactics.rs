@@ -659,6 +659,11 @@ impl Tactics {
         &self.base.regions
     }
 
+    /// The ground the routes are searched on.
+    pub(super) fn ground(&self) -> super::path::Ground<'_> {
+        super::path::Ground { grid: &self.world.grid, regions: &self.base.regions, hot: &self.base.hot }
+    }
+
     /// The start and goal floor nodes for [`Self::route`] and [`Self::route_for`].
     pub(crate) fn route_endpoints(&self, from: Vec3, to: Vec3) -> Option<(NodeId, NodeId)> {
         let grid = &self.world.grid;

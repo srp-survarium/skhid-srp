@@ -39,7 +39,7 @@ pub use links::{DROP_LINK_MIN_M, DropRecord, SPRINT_FLIGHT_MPS};
 #[cfg(test)]
 pub use planning::peek_end_since_mark;
 pub use planning::{
-    DROPPED_NOTE_MS, Dropped, EndsKept, Exhausted, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends, mark_no_exit, plan,
+    DROPPED_NOTE_MS, Dropped, EndsKept, Exhausted, Ground, Limits, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends, mark_no_exit, plan,
     plan_in, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_where, plan_where_reaching, way_exists,
 };
 pub use presses::{
