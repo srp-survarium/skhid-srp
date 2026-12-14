@@ -1,3 +1,26 @@
+//! The press of a route jump ([`Motor::jump_key`], [`Motor::press_key`]): its gates in their order, and the jump's tries with
+//! their waits and line-up holds.
+
+use mapdata::Vec3;
+use mapdata::grid::{SPRINT_JUMP_LOW_M, STANDING_JUMP_M};
+
+use super::super::body::is_up;
+use super::super::kin::TICK_S;
+use super::super::path::{AfterLanding, GapPress, Leap, PressAim, Route, SprintPress, WalkPress};
+use super::{Motor, Pose, SprintBlock};
+use super::forecast::{CastKeys, CastState};
+use super::jump_ahead::{AT_RUN_UP_M, Ahead, Approach, FLOWN_RUN_UP_HEIGHT_M, FlownWindow};
+use super::landing::{AfterHeld, HeldWalk, LandingFrom, LandingWatch, Stay, StayLanding, UP_M};
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::super::link_time;
+#[cfg(test)]
+use super::counters::{
+    band_jumps, flown_presses, late_presses, lifts, low_presses, press_waits, sprint_gaps, sprint_jumps, walk_reach,
+};
+#[cfg(test)]
+use super::jump_ahead::Lining;
+
 /// A jump not yet up its ledge is pressed again no sooner than this,
 /// seconds (the game's jump is over 0.8 s after the press,
 /// `body::JUMP_AIR_MS`).
@@ -6,7 +29,7 @@ pub const JUMP_AGAIN_S: f32 = 1.0;
 /// A sprint jump is pressed at this ground speed at least, m/s (a sprint is 5.0-5.1 m/s). The client's own bar is
 /// lower: the walk cap, 3.5 m/s times (1 + the movement modifiers), 3.32-3.70 (PROVEN, `get_move_direction` and the
 /// speed test at 0x33705A, the sprint-jump RE §1.2); this is the margin above it for the speed the body reckons.
-const SPRINT_PRESS_SPEED_MS: f32 = 4.0;
+pub(super) const SPRINT_PRESS_SPEED_MS: f32 = 4.0;
 /// The highest rise a jump pressed without the sprint jump was taken to reach, metres, under `Feel::band_from_grid` off: its
 /// apex 1.0 and a settle onto the top, +1.08-1.09. The 8f woodbox rows (PROVEN: a +1.00 box mounted 12 of 12, a +1.36 face
 /// 0 of 12, from a stand or a walk) read +1.06-1.08 on the top in every row, but the press row itself reads +0.07
@@ -26,7 +49,7 @@ const BAND_PRESS_ALIGN_DEG: f32 = 30.0;
 
 /// Whether a body moving with `velocity` (x, z) is carried along the jump's `way` (a unit vector) fast enough for a
 /// sprint-band press: its speed along the way is the press speed or more, and within [`BAND_PRESS_ALIGN_DEG`] of the way.
-fn press_aligned(velocity: [f32; 2], way: [f32; 2]) -> bool {
+pub(super) fn press_aligned(velocity: [f32; 2], way: [f32; 2]) -> bool {
     let along = velocity[0] * way[0] + velocity[1] * way[1];
     along >= SPRINT_PRESS_SPEED_MS && along >= velocity[0].hypot(velocity[1]) * BAND_PRESS_ALIGN_DEG.to_radians().cos()
 }
@@ -54,11 +77,11 @@ const BAND_HOLD_S: f32 = 3.0;
 /// A body this near a band jump's take-off along its way, metres, and under [`STILL_MS`], is standing at its face.
 const BAND_FACE_M: f32 = 0.6;
 /// A body slower than this, m/s, is standing.
-const STILL_MS: f32 = 0.3;
+pub(super) const STILL_MS: f32 = 0.3;
 
 /// After a press the body is kept walking on the jump's line this long,
 /// seconds: the jump's 0.8 s and a tick.
-const CARRY_S: f32 = 0.85;
+pub(super) const CARRY_S: f32 = 0.85;
 
 /// A jump is pressed at most this many times while it does not get the body
 /// up; then the motor gives up on it ([`Walked::JumpFailed`]). In the
@@ -79,7 +102,7 @@ const LINE_HOLD_GAP_S: f32 = 1.0;
 /// The press's own state (its band hold, its lift, the carry after it) is kept over a route planned again to the jump within
 /// this, seconds. The TRIES at a link are kept for the match ([`LinkTries`], A387): a link retried more than 10 s apart was
 /// never counted failed (owner-5 R3: one bot pressed a Mamayev Kurgan link 14 times in 190 s).
-pub(super) const TRY_KEPT_S: f32 = 10.0;
+pub(in crate::v026g::bots) const TRY_KEPT_S: f32 = 10.0;
 /// A world that shows the body at most this far from the take-off of the
 /// jump it last pressed, on its floor, and not up, has it still under that
 /// jump: the route is looked at from that jump's leg again, metres.
@@ -89,27 +112,27 @@ const UNDER_JUMP_M: f32 = 1.5;
 /// waypoints), the presses made at it and the tick of the last, and
 /// whether the next press waits for the run-up ([`RUN_UP_M`]).
 #[derive(Clone, Copy, Debug)]
-struct JumpTry {
-    take_off: Vec3,
-    landing: Vec3,
-    tries: u32,
-    pressed: Option<u32>,
-    back: bool,
+pub(super) struct JumpTry {
+    pub(super) take_off: Vec3,
+    pub(super) landing: Vec3,
+    pub(super) tries: u32,
+    pub(super) pressed: Option<u32>,
+    pub(super) back: bool,
     /// Its outcome is in the bench's counts ([`counts`]).
     #[cfg(test)]
-    counted: bool,
+    pub(super) counted: bool,
     /// A sprint jump's outcome is counted ([`sprint_jumps`]).
-    sprint_counted: bool,
+    pub(super) sprint_counted: bool,
     /// A sprint-band jump's own state ([`BandTry`]).
-    band: BandTry,
+    pub(super) band: BandTry,
     /// This try was backed off from once for a walk that would not carry the jump to its landing ([`Feel::walk_jump_reach`]).
-    faced: bool,
+    pub(super) faced: bool,
     /// [A386] A slow press's walk-up from a stand ([`WalkPress::Slow`]).
-    walk_up: WalkUp,
+    pub(super) walk_up: WalkUp,
     /// [loops] The wait at the press point under way, if any ([`PressWait`]).
-    wait: Option<PressWait>,
+    pub(super) wait: Option<PressWait>,
     /// [T1] The try's line-up hold under way, if any ([`LineHold`]).
-    hold: Option<LineHold>,
+    pub(super) hold: Option<LineHold>,
 }
 
 /// [T1] A try's hold at its route jump: from the first line-up tick of try `tries` that pressed nothing (motor tick `since`), its
@@ -119,7 +142,7 @@ struct JumpTry {
 /// lined at its due press: the 887 final round's NotDue(NotLined) and SprintGapNotSprinted holds spent none (S209 40 s at one
 /// take-off, S187 23 s; 76 failing starts in 62 spots held one try over 6 s), with the stuck watch paused for the line-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LineHold {
+pub(super) struct LineHold {
     since: u32,
     last: u32,
     tries: u32,
@@ -130,7 +153,7 @@ struct LineHold {
 /// fails ([`JumpEnd::Failed`], its landing shut to the searches) instead of being waited at forever (the owner's 3 matches on
 /// the final build: 300 of 507 stuck lines and 30 of 40 loop places were waits at slow presses that spent no try).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PressWait {
+pub(super) struct PressWait {
     since: u32,
     tries: u32,
 }
@@ -139,7 +162,7 @@ struct PressWait {
 /// tests that refused, in its order), for the suite's notes ([`Motor::bench_link_text`]). Decides nothing.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum PressHeld {
+pub(super) enum PressHeld {
     /// The body cannot jump now ([`Pose::no_jump`]).
     NoJump,
     /// A route jump is carried through its clip ([`Motor::carrying`]).
@@ -170,12 +193,12 @@ enum PressHeld {
 /// how far before the take-off the press was first held so, the ticks each term held it (not lined, not going, not walking,
 /// not facing its way, resting), from which motor tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct DueHeld {
-    take_off: Vec3,
-    lead: f32,
-    first_before: f32,
-    since: u32,
-    ticks: [u32; DUE_GATES.len()],
+pub(super) struct DueHeld {
+    pub(super) take_off: Vec3,
+    pub(super) lead: f32,
+    pub(super) first_before: f32,
+    pub(super) since: u32,
+    pub(super) ticks: [u32; DUE_GATES.len()],
 }
 
 /// [due hold] The due test's terms other than the lead, in the order the test reads them ([`DueHeld::ticks`]).
@@ -183,7 +206,7 @@ const DUE_GATES: [&str; 5] = ["not lined", "not going", "not walking", "not faci
 
 impl DueHeld {
     /// The log line of the press that ends the hold: pressed `before` m before the take-off at `speed` m/s, motor tick `now`.
-    fn line(&self, before: f32, speed: f32, now: u32) -> String {
+    pub(super) fn line(&self, before: f32, speed: f32, now: u32) -> String {
         let gates: Vec<String> = DUE_GATES.iter().zip(self.ticks).filter(|&(_, n)| n > 0).map(|(g, n)| format!("{g} {n}")).collect();
         format!(
             "nav: gap press due at its lead {:.2} m held {} ticks ({}) from {:.2} m before its take-off {}; pressed at {:.2} m, {:.2} m/s",
@@ -191,7 +214,7 @@ impl DueHeld {
             now.saturating_sub(self.since),
             gates.join(", "),
             self.first_before,
-            super::nav_log::at(self.take_off),
+            super::super::nav_log::at(self.take_off),
             before,
             speed
         )
@@ -201,7 +224,7 @@ impl DueHeld {
 /// [spot suite] TEST ONLY: the term of [`Motor::jump_key`]'s due test that held the press ([`PressHeld::NotDue`]).
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DueTerm {
+pub(super) enum DueTerm {
     NotLined,
     NotGoing,
     NotWalking,
@@ -213,7 +236,7 @@ enum DueTerm {
 /// [A386] Where a slow press's walk-up is (A385-FORMAT §1 `Kind::Slow`: the body comes to rest at the run-up point, then walks
 /// `steps` steps and presses on the last).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum WalkUp {
+pub(super) enum WalkUp {
     /// Coming to the run-up point, or standing there until the body is at rest ([`STILL_MS`]).
     #[default]
     ToRest,
@@ -223,7 +246,7 @@ enum WalkUp {
 
 /// Where a sprint-band ledge jump stands as to the speed the client asks of it ([`Feel::band_jump_gate`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum BandTry {
+pub(super) enum BandTry {
     /// Walked up to; no arrival short of the speed yet.
     #[default]
     Approaching,
@@ -235,7 +258,7 @@ enum BandTry {
 }
 
 impl BandTry {
-    fn refused(self) -> u32 {
+    pub(super) fn refused(self) -> u32 {
         match self {
             Self::Approaching => 0,
             Self::BackedOff { refused, .. } | Self::Held { refused, .. } => refused,
@@ -243,7 +266,7 @@ impl BandTry {
     }
 
     /// The tick of the last arrival backed off from or held off at its start.
-    fn last(self) -> Option<u32> {
+    pub(super) fn last(self) -> Option<u32> {
         match self {
             Self::Approaching => None,
             Self::BackedOff { at, .. } => Some(at),
@@ -254,25 +277,25 @@ impl BandTry {
 
 /// A sprint-band press followed for [`BAND_UP_S`]: the tick, the landing it is for and the take-off.
 #[derive(Clone, Copy, Debug)]
-struct BandWatch {
+pub(super) struct BandWatch {
     at: u32,
-    landing: Vec3,
+    pub(super) landing: Vec3,
     /// The feet and the take-off at the press, the speed and the sprint key then (the trace of #673).
     #[cfg(test)]
-    from: Vec3,
+    pub(super) from: Vec3,
     #[cfg(test)]
-    take_off: Vec3,
+    pub(super) take_off: Vec3,
     #[cfg(test)]
-    speed: f32,
+    pub(super) speed: f32,
     #[cfg(test)]
-    sprint: bool,
+    pub(super) sprint: bool,
 }
 
 /// A sprint-band jump given up: its take-off and the tick.
 #[derive(Clone, Copy, Debug)]
-struct GaveUp {
-    take_off: Vec3,
-    at: u32,
+pub(super) struct GaveUp {
+    pub(super) take_off: Vec3,
+    pub(super) at: u32,
 }
 
 /// A press of a route jump, for the trace: the jump's take-off and landing,
@@ -369,14 +392,14 @@ impl SprintGate {
 /// `before` metres before it now and going `speed` m/s along the way: the key moves the body on the step after this tick's
 /// (`kin::StepInput::Previous`: the step from input N's tick moves with input N-1's keys, PROVEN), so the jump's step 0 starts
 /// a step's travel (`speed` x [`TICK_S`]) further on, and the press is the tick whose step 0 starts nearest `lead`.
-pub(super) fn press_due(before: f32, lead: f32, speed: f32) -> bool {
+pub(in crate::v026g::bots) fn press_due(before: f32, lead: f32, speed: f32) -> bool {
     let step = speed.max(0.0) * TICK_S;
     before - step <= lead + 0.5 * step
 }
 
 /// [A386] Why a press now is not the one the grid flew for a gap or rim link, if it is not (A385-FORMAT §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FlownOff {
+pub(super) enum FlownOff {
     /// The feet more than [`FLOWN_RUN_UP_HEIGHT_M`] off the take-off's height: no flight of the link starts there.
     Height,
     /// A slow press (`jump::Kind::Slow(k)`) at a speed along the way at or over the walk-up's step k + 1 ((k + 1) / 6 of the
@@ -396,7 +419,7 @@ enum FlownOff {
 
 /// [A386] Whether this press of `ahead`'s link is off the flown one ([`FlownOff`]); None for a press as flown, and for a link
 /// with no flown press (a ledge, an unflown gap link).
-fn flown_press_off(ahead: &Ahead, pose: &Pose, along: f32) -> Option<FlownOff> {
+pub(super) fn flown_press_off(ahead: &Ahead, pose: &Pose, along: f32) -> Option<FlownOff> {
     if !ahead.leap.flown() {
         return None;
     }
@@ -425,7 +448,7 @@ fn flown_press_off(ahead: &Ahead, pose: &Pose, along: f32) -> Option<FlownOff> {
 /// lands from: the stored window's span ([`mapdata::grid::gap::TakeoffWindow::lead_m`], the run of landing lead neighbours through
 /// the press's own) on each side where it has width; on a side where it has none (the 0.1 m neighbour there does not land: a
 /// knife edge the grid does not price yet) today's [`FlownWindow::LEAD_M`]. No window (unflown): today's either side.
-fn lead_off(at: f32, lead: f32, window: Option<mapdata::grid::gap::TakeoffWindow>) -> bool {
+pub(super) fn lead_off(at: f32, lead: f32, window: Option<mapdata::grid::gap::TakeoffWindow>) -> bool {
     let (least, most) = window.map_or((lead, lead), |w| w.lead_m);
     let earlier = if most > lead + LEAD_WIDTH_EPS_M { most - lead } else { FlownWindow::LEAD_M };
     let later = if least < lead - LEAD_WIDTH_EPS_M { lead - least } else { FlownWindow::LEAD_M };
@@ -441,7 +464,7 @@ const LEAD_WIDTH_EPS_M: f32 = 0.005;
 /// `above` the take-off's height, m; `along` the speed along the way, m/s; `turn` off the way's heading, rad; `lead` the flown lead,
 /// m. The key acts a step later ([`press_due`]), so the jump's first step starts a step's travel on.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn cap_press_off(
+pub(in crate::v026g::bots) fn cap_press_off(
     before: f32,
     side: f32,
     above: f32,
@@ -465,7 +488,7 @@ pub(super) fn cap_press_off(
 
 /// [A386] Why a flown press at the walk cap is off its window ([`cap_press_off`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum CapPressOff {
+pub(in crate::v026g::bots) enum CapPressOff {
     /// The feet more than [`FLOWN_RUN_UP_HEIGHT_M`] off the take-off's height.
     Height,
     /// The feet farther than [`FlownWindow::SIDE_M`] off the line.
@@ -485,6 +508,7 @@ pub enum JumpBy {
     Hop,
 }
 
+impl Motor {
     /// [body physics S3] The bench's missed-jump note: the route jump being made (take-off, landing, tries, pressed), if any.
     #[cfg(test)]
     pub(crate) fn bench_jump_try(&self) -> Option<(Vec3, Vec3, u32, bool)> {
@@ -557,7 +581,7 @@ pub enum JumpBy {
     }
 
     #[cfg(test)]
-    fn update_link_why(&mut self, jump: Option<Ahead>, pose: &Pose, lined: bool) {
+    pub(super) fn update_link_why(&mut self, jump: Option<Ahead>, pose: &Pose, lined: bool) {
         self.timing.link_why = if jump.is_none() {
             link_time::Why::Unknown
         } else if matches!(pose.sprint_block, Some(SprintBlock::Aiming | SprintBlock::Busy | SprintBlock::Reloading | SprintBlock::Staggered)) {
@@ -587,7 +611,7 @@ pub enum JumpBy {
     /// take-off, under a take-off out of reach, against another body. After [`PRESS_WAIT_S`] the try is spent, and after
     /// [`JUMP_TRIES`] the link fails ([`JumpEnd::Failed`]), shut to the body's searches and told to the match
     /// (`Stuck::failed_jump`).
-    fn jump_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose) -> u32 {
+    pub(super) fn jump_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose) -> u32 {
         let keys = self.press_key(ahead, still, pose);
         // [press forecast] The forecast's own deadline covers a body at its lock; one walked to the line by the approach (not
         // locked: off the line, under the take-off's height) keeps the try's wait, as before.
@@ -607,7 +631,7 @@ pub enum JumpBy {
             {
                 self.forecast.cast_line = Some(format!(
                     "{}press forecast: try {} spent by the try's wait (still {PRESS_WAIT_S:.1} s, not locked) at ({:.2}, {:.2}, {:.2}){}{}; take-off ({:.2}, {:.2}, {:.2}) landing ({:.2}, {:.2}, {:.2})",
-                    super::nav_log::PREFIX,
+                    super::super::nav_log::PREFIX,
                     spent_try,
                     pose.feet.x,
                     pose.feet.y,
@@ -660,7 +684,7 @@ pub enum JumpBy {
             bench!(self.timing.links.backed_off());
             self.route_jump.line_hold_line = Some(format!(
                 "{}jump try {} spent by its line-up hold ({LINE_HOLD_S:.1} s, no press) at ({:.2}, {:.2}, {:.2}), speed {:.1} m/s; take-off ({:.2}, {:.2}, {:.2}) landing ({:.2}, {:.2}, {:.2})",
-                super::nav_log::PREFIX,
+                super::super::nav_log::PREFIX,
                 spent_try,
                 pose.feet.x,
                 pose.feet.y,
@@ -1100,12 +1124,12 @@ pub enum JumpBy {
     /// [A386] The client plays no sprint jump now, whatever the run: `base_player::can_sprint` 0x2DBF40 refuses the sprint
     /// ([`Pose::sprint_block`]: ADS aiming, firing, a reload, a stagger, the bar, a battery), or the motor's bar is spent
     /// ([`Self::tired`]). Hip-looking off the course (`walk_aiming`) without a sprint block does not refuse sprint jumps.
-    fn sprint_refused(&self, pose: &Pose) -> bool {
+    pub(super) fn sprint_refused(&self, pose: &Pose) -> bool {
         pose.sprint_block.is_some() || self.bar.tired
     }
 
     /// The route jump's try as it now is, its tries kept for the link ([`LinkTries`]).
-    fn keep_try(&mut self, jump: JumpTry) {
+    pub(super) fn keep_try(&mut self, jump: JumpTry) {
         self.route_jump.link_tries.set(jump.take_off, jump.landing, jump.tries);
         self.route_jump.jump_try = Some(jump);
     }
@@ -1121,7 +1145,7 @@ pub enum JumpBy {
         }
     }
 
-    fn follow_band_press(&mut self, feet: Vec3) {
+    pub(super) fn follow_band_press(&mut self, feet: Vec3) {
         let Some(watch) = self.route_jump.band_watch else {
             return;
         };
@@ -1138,7 +1162,7 @@ pub enum JumpBy {
         }
     }
 
-    fn under_jump(&self, route: &mut Route, feet: Vec3) {
+    pub(super) fn under_jump(&self, route: &mut Route, feet: Vec3) {
         let Some(jump) = self.route_jump.jump_try else {
             return;
         };
@@ -1157,6 +1181,7 @@ pub enum JumpBy {
             route.back_to(k - 1);
         }
     }
+}
 
 /// Whether feet are up a jump from `take_off` to `landing`: within
 /// [`UP_NEAR_M`] of the landing across, and under its floor by at most
@@ -1166,14 +1191,14 @@ pub enum JumpBy {
 /// [A387] The presses at each route jump no world has shown up yet, for the match: a link is the same within 0.3 m at both
 /// ends (as a [`JumpTry`] is). A link retried after any time counts on, and [`JUMP_TRIES`] of them make it failed.
 #[derive(Clone, Debug, Default)]
-struct LinkTries(Vec<(Vec3, Vec3, u32)>);
+pub(super) struct LinkTries(Vec<(Vec3, Vec3, u32)>);
 
 impl LinkTries {
-    fn of(&self, take_off: Vec3, landing: Vec3) -> u32 {
+    pub(super) fn of(&self, take_off: Vec3, landing: Vec3) -> u32 {
         self.0.iter().find(|&&(a, b, _)| (a - take_off).length() < 0.3 && (b - landing).length() < 0.3).map_or(0, |&(_, _, n)| n)
     }
 
-    fn set(&mut self, take_off: Vec3, landing: Vec3, tries: u32) {
+    pub(super) fn set(&mut self, take_off: Vec3, landing: Vec3, tries: u32) {
         match self.0.iter_mut().find(|(a, b, _)| (*a - take_off).length() < 0.3 && (*b - landing).length() < 0.3) {
             Some(link) => link.2 = tries,
             None if tries > 0 => self.0.push((take_off, landing, tries)),
@@ -1191,7 +1216,7 @@ impl LinkTries {
 /// the take-off holds it while the clip's rise (`SHORT_F`'s root) is under the top. Reached: the feet within [`LANDING_SLACK_M`] of
 /// the landing.
 pub fn walk_jump_lands(speed: f32, before: f32, span: f32, rise: f32) -> bool {
-    use super::jump_arc::{AIR_CONTROL_MS, Clip, Direction, TAKEOFF_FRAME};
+    use super::super::jump_arc::{AIR_CONTROL_MS, Clip, Direction, TAKEOFF_FRAME};
     let clip = Clip::Short(Direction::Forward);
     let step_ms = TICK_S * 1000.0;
     let steps = (clip.air_end_ms() / step_ms).round() as u32;

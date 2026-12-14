@@ -1,3 +1,16 @@
+//! The hop of a body caught on rising ground ([`Motor::hop_key`]).
+
+use mapdata::Vec3;
+
+use super::super::kin::TICK_S;
+use super::super::path::Route;
+use super::Motor;
+use super::press::JumpBy;
+use super::walk::LOW_AHEAD_M;
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::counters::hop_off_drops;
+
 /// The hop's trail keeps this many walking ticks (4 s: more than a
 /// world's period while a bot walks) …
 const HOP_TRAIL_TICKS: usize = 80;
@@ -13,6 +26,7 @@ const HOP_SIDE_M: f32 = 1.0;
 /// grid cell.
 const HOP_CLIMB_STEP_M: f32 = 0.25;
 
+impl Motor {
     /// [fix-lip] The log line of the last hop kept off the route's drop, once.
     pub fn take_hop_line(&mut self) -> Option<String> {
         self.hops.hop_line.take()
@@ -41,7 +55,7 @@ const HOP_CLIMB_STEP_M: f32 = 0.25;
     /// [`Feel::hop_look_m`] behind: a world may put the body back behind a
     /// corner the route has it past ([`Route::progress`] never goes back).
     /// Keeps the trail.
-    fn hop_key(
+    pub(super) fn hop_key(
         &mut self,
         route: &Route,
         s: f32,
@@ -100,7 +114,7 @@ const HOP_CLIMB_STEP_M: f32 = 0.25;
             bench!(hop_off_drops::climbed());
             self.hops.hop_line = Some(format!(
                 "{}hop over a rise before the route's drop: feet ({:.2}, {:.2}, {:.2}), its take-off {:.2} m on along the route",
-                super::nav_log::PREFIX,
+                super::super::nav_log::PREFIX,
                 feet.x,
                 feet.y,
                 feet.z,
@@ -111,7 +125,7 @@ const HOP_CLIMB_STEP_M: f32 = 0.25;
             bench!(hop_off_drops::kept());
             self.hops.hop_line = Some(format!(
                 "{}hop kept off the route's drop: feet ({:.2}, {:.2}, {:.2}), its take-off {:.2} m on along the route",
-                super::nav_log::PREFIX,
+                super::super::nav_log::PREFIX,
                 feet.x,
                 feet.y,
                 feet.z,
@@ -216,3 +230,4 @@ const HOP_CLIMB_STEP_M: f32 = 0.25;
         }
         within(rise)
     }
+}
