@@ -28,7 +28,8 @@ as every list above this one leaves it, copied):
 - Blackout (`blackout/<config>`): the version's Protective device config, as blackout-mode-1 makes the live
   day's (srp_variant blackout, the mode's name).
 
-The versions keep their own Protective device and Team Deathmatch points (0.11e's). Freeze Tag, Artifact
+The versions' own team points (0.11e's) stay here; make_fixes.py (v011w-skhid-fixes-1, after every list that
+makes their modes) gives Protective device, Research and Artifact Hunt the live day's. Freeze Tag, Artifact
 Hunt, Catch the Artifact and Arms Race follow from these by scripts/mode-maps/make.py, as for every map.
 """
 import argparse
