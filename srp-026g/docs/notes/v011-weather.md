@@ -80,9 +80,10 @@ already uses 250, so the three Research configs use 704–706.
   other 16 axial taps too; at each discontinuity it samples the opposite side to estimate the
   missing depth. At quality 2 and 3 it draws ssao_accumulation_hq.ps: 24 samples in the
   hemisphere over the G-buffer normal, turned by the rotation texture, each occluded only by a
-  surface within half its depth in front of it. The port draws the first with 16 taps at
-  quality 1 and the second at 2 and 3, as 0.11e does (`v011w/ssao_accumulation_hq.ps`, written
-  from 0.11e's blob, byte-identical when compiled for it). Until 2026-12-14 it drew the first
+  surface within half its depth in front of it. The port draws the second at every quality
+  (`v011w/ssao_accumulation_hq.ps`, written from 0.11e's blob, byte-identical when compiled for
+  it): at quality 1 the first drew a hard band under the ceiling that slid with the camera ("The
+  shade on the walls" below), which 0.11e draws there too. Until 2026-12-14 it drew the first
   at every quality, with 32 taps at 2 and 3: on a flat wall it counts a neighbour at the same
   depth as 0.6 occluded and one a few per cent nearer as fully occluded, and its curve is not
   monotonic, so next to a window or a door frame the wall came out lighter in a band ending in a
@@ -511,8 +512,8 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   lists that made the live day's projects what they are cover the versions by the same rule except for grain and ambient occlusion, which the filmic profile handles. This includes,
   after every list that makes their modes, the breakable lamps, the sitting skeleton's cap, the kitchen ware
   and the wading water (`breakable-lamps-v011w-1.json`, `skeleton-cap-v011w-1.json`,
-  `kitchen-ware-v011w-1.json`, `water-steps-v011w-1.json`, each by its generator). The vignette stays 0.11e's
-  1 (`no-vignette-1.json` does not name them) until the owner says. The lamp cones are their own, as 0.11e draws them
+  `kitchen-ware-v011w-1.json`, `water-steps-v011w-1.json`, each by its generator). The vignette is off, as on
+  every match map (`no-vignette-1.json`, "The shade on the walls" below). The lamp cones are their own, as 0.11e draws them
   (`v011w-cones-1.json`, "The lamp cones" below).
 - **The live day's layout, but Team Deathmatch's spawns** (the owner, 2026-12-14: "spawns on our new 0.11 maps should
   be like in redux", "on tdm current spawns are fine", "on batteries the redux ones are needed", "there is also refill
@@ -992,6 +993,37 @@ The wedge beside the shaft is gone and the shaft is 0.11e's narrow dusty one; it
 40 px lower than 0.11e's. Not traced: 0.26g's `vertex_base` turns the tangent frame with the normalised
 columns of the world-view matrix, 0.11e's with its rows as they are, so on the cone's (1.7, 1.162, 1.7) scale
 the two frames differ a little. The live day keeps 0.26g's cones (its material has neither key).
+
+## The shade on the walls (2026-12-14)
+
+The owner, in the checkpoint's ground-floor room by the stairs (pos 9.1 0.9 27.3 on the day's map 512, then
+6.1 to 8.4 0.9 26.8 to 27.5 on the rain's Research, 706): "there is some baked shadow which looks wrong",
+then "there is shadow from the roof", "it moves with camera", "which makes the image unstable", "we should
+have already fixed that on London". Three things darken those walls; headless captures at his poses, 2560x1440,
+his settings (ambient occlusion 1, lighting 1, shadows 1, post-process 2):
+
+- **The dark lower half of the walls is their paint.** `tiled/stucco/stucco_07_7`, the room's walls
+  (`level/03/kpp`), is a whitewashed wall over a dark grey dado with a straight top edge; the port's file is
+  0.11e's byte for byte and the model's UVs are 0.11e's. With the ambient occlusion off the edge is as sharp,
+  at the same height on the wall from every pose. 0.11e draws it so; nothing changed.
+- **The shadow from the roof is the ambient occlusion at quality 1.** 0.11e's ring program (above) compares
+  depths at four rings of fixed pixel steps scaled by the depth, so a wall pixel within a ring's reach of the
+  nearer ceiling or floor on the screen counts it as an occluder: a hard band along the wall's top and bottom
+  edges whose width on the wall follows the camera, and a lighter frame along the screen's edges. On the rain,
+  light with the occlusion against without it down a column across the left wall's top edge (40-pixel steps
+  from the screen's top): the ceiling 1.01, 0.89, 0.77, 0.58, the wall 0.54, 0.76, 0.81, 0.92, the rest of
+  the wall about 0.95; with the hemisphere program (quality 2) 0.96, 0.91, 0.81, 0.76, then 0.73, 0.91, 0.94,
+  0.99, the rest 1.00, and no frame. Patch 240 draws the hemisphere at quality
+  1 too (0.11e draws the ring program there).
+- **The vignette.** `vignette_effect_power` 1 (0.11e's), which 0.11e's post draws as (1 - r^2)^((1 + power) /
+  10): the same walls 4.5 % darker in the picture's corners, 2 % at the middle of its top edge, than with 0.
+  `no-vignette-1.json` takes it out as it did on London and the other ports (renderer-026g.md 10).
+
+Since revision 97 none of the room's inputs changed: its probe (`environment_probe(33)`, a box of 0.11e's
+size and multiplier), lights, decals and wall material are the pack's of then, and of today's renderer
+changes (#3988's god rays, #3976's temporal AA, #3965 and #3981's hi-Z, #3949's SSDO filter) none draws a
+shade fixed to the screen there: the god rays add light, the v0.11 weathers' temporal AA is 0.11e's own
+program, hi-Z culls, and SSDO needs ambient occlusion 3.
 
 ## Rain stage boundary
 

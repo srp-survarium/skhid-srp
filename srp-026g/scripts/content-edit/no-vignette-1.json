@@ -1,5 +1,5 @@
 {
- "_about": "The post-process vignette off on every map that has one (the owner, London v0.42 evening, 2026-12-10: \"those are shadows on top disappearing\", \"as I start looking down\"). complex_post_process_blend.ps darkens the picture by the environment's vignette_effect_power towards the screen's edges and corners (renderer-026g.md 10), a shade fixed to the screen: the same wall is darker at the top of the picture than at its centre, so it lightens as the view turns towards it. Captured at the owner's place (map 297, the same world points in looks 0 to 20 degrees down): their displayed light followed exp(-1.8 r^2), r their distance from the screen's centre in texture units: at the middle of the top edge about a third darker than at the centre; with the power at 0 the same within 1 %. Every stock 0.26g map has 0 (249 environments); the ports and London's weathers had 0.21 to 2.56. The lobby keeps its own. Visual only.",
+ "_about": "The post-process vignette off on every map that has one (the owner, London v0.42 evening, 2026-12-10: \"those are shadows on top disappearing\", \"as I start looking down\"). complex_post_process_blend.ps darkens the picture by the environment's vignette_effect_power towards the screen's edges and corners (renderer-026g.md 10), a shade fixed to the screen: the same wall is darker at the top of the picture than at its centre, so it lightens as the view turns towards it. Captured at the owner's place (map 297, the same world points in looks 0 to 20 degrees down): their displayed light followed exp(-1.8 r^2), r their distance from the screen's centre in texture units: at the middle of the top edge about a third darker than at the centre; with the power at 0 the same within 1 %. Every stock 0.26g map has 0 (249 environments); the ports and London's weathers had 0.21 to 2.56, Vostok Radar Station (v0.11)'s day, evening and rain 0.11e's 1 (the owner, 2026-12-14, on its rain: \"shadow from the roof\", \"it moves with camera\", \"we should have already fixed that on London\"; there 0.11e's own post draws it as (1 - r^2)^((1 + power) / 10), r from the centre in texture units: the corners about 4.5 % darker, the middle of the top edge 2 %). The lobby keeps its own. Visual only.",
  "set": [
   {
    "file": "projects/level_09/evening_2/client_project",
@@ -160,6 +160,96 @@
   {
    "file": "projects/v011e_level_04/day_ah/client_project",
    "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03/day_2/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03/day_5/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03/day_ah/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_2/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_5/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_ah/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_2/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_5/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_ah/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
    "from": 1,
    "to": 0
   },

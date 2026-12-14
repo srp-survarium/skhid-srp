@@ -81,7 +81,8 @@ light variants above are local builds.
 `../scripts/v011-weather/make_composition_pack.py` emits this family at all stock composition keys.
 The shader mask and files ship together. The 0.26g adapters for composition, environment probes,
 ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and the three post variants use the target
-engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1);
+engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1; shipped in
+pack v011e-radar-fog@20, drawn by no exe since patch 240 draws `ssao_accumulation_hq` at quality 1 too);
 `ssao_accumulation_hq` is the program 0.11e draws at quality 2 and 3, written from its blob (no source survives).
 `god_rays` is 0.11e's god rays at post-process quality 3, written from its blob for 0.26g's inputs only (its
 falloff exp(-20 d^p), 0.26g's pre-squared `engine/sun_rays`, a linear result).

@@ -872,9 +872,9 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
-On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (0.11e's ring program,
-16 taps) or 5 at 2 and 3 (0.11e's hemisphere program, ssao_accumulation_hq), as 0.11e's stage
-does. Both use the full depth and the original rotation sampler.
+On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 or 5 at 2 and 3, both
+0.11e's hemisphere program (ssao_accumulation_hq, which 0.11e's stage draws at 2 and 3; its ring
+program at quality 1 left a band under the ceiling that slid with the camera, `v011-weather.md`). Both use the full depth and the original rotation sampler.
 At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
 Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
 102/255, which decodes to exactly 1. This includes the disabled path. No other clear
@@ -1402,7 +1402,7 @@ at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial bl
 branch. There is no separate gamma pass: the encode is in the sharpen / copy shaders.
 
 **The vignette is a shade fixed to the screen.** Its `w` is the environment's
-`vignette_effect_power`: 0 in all 249 stock environments, 0.21 to 2.56 in the 53 of the ported maps
+`vignette_effect_power`: 0 in all 249 stock environments, 0.21 to 2.56 in the 68 of the ported maps
 and London's weathers (the lobby 3). A world point is darker the further it is from the screen's
 centre, so the same wall lightens or darkens as the view turns. London (v0.42) evening (2, map
 297), the owner's corridor, the same points seen level and 12 degrees down: their displayed light

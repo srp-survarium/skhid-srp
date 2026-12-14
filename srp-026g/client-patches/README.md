@@ -7172,8 +7172,9 @@ wet surfaces").
   probe covers.
 - Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
   selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
-- Patch 240 selects 0.11e's ambient occlusion for this scene: its 16-tap ring program at quality 1,
-  its hemisphere program (ssao_accumulation_hq) at 2 and 3, as 0.11e's stage does. The probes and
+- Patch 240 selects 0.11e's ambient occlusion for this scene: its hemisphere program
+  (ssao_accumulation_hq), which 0.11e's stage draws at 2 and 3, at every quality (its ring program
+  at quality 1 drew a band under the ceiling that slid with the camera). The probes and
   skylight decode its visibility scale. Quality zero clears to the neutral value.
 - The filmic post gathers bright pixels from the full frame, sums five blurred levels,
   and adds 0.11e's halo and masked lens ghosts before exposure.
@@ -8429,9 +8430,10 @@ contact program does the same (Cologne's shed grass, 14 % of its light). Renderi
 match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
 captures. Not run in a game with a player.
 
-For patch 350 the same compiler appends the two 0.11e techniques after the contact pair:
-`ssao_accumulation_low_v011w` (0.11e's ring program, 16 taps) for quality 1 and
-`ssao_accumulation_hq_v011w` (0.11e's quality 2 and 3 program) for 2 and 3.
+For patch 350 the same compiler appends two 0.11e techniques after the contact pair, both
+`ssao_accumulation_hq_v011w` (0.11e's quality 2 and 3 program): at quality 1 0.11e's ring
+program darkened a wall in a hard band under the ceiling that slid with the camera
+(`../docs/notes/v011-weather.md`, "The shade on the walls").
 Only the scene of a marked Vostok project selects 4 or 5. The lobby, native levels and other
 ports retain their existing selection. The stage still skips accumulation at quality 0.
 At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs
