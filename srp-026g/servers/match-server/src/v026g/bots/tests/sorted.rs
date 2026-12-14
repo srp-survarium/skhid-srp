@@ -45,17 +45,31 @@ fn unsorted(source: &str) -> Vec<(String, usize)> {
 fn the_lists_of_modules_are_in_order() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
     for file in [
+        "body.rs",
         "commander.rs",
         "drive.rs",
         "drive/route_search.rs",
         "fixed/mod.rs",
+        "know.rs",
+        "maps.rs",
         "mod.rs",
+        "motor.rs",
+        "path.rs",
+        "plays/collect.rs",
         "plays/mod.rs",
+        "reflex.rs",
+        "root/mod.rs",
+        "smoke.rs",
+        "stuck.rs",
+        "tactics.rs",
         "tests/bench.rs",
         "tests/mod.rs",
         "tests/tallies/owner/mod.rs",
         "think.rs",
+        "threat.rs",
+        "traps.rs",
         "tuning/mod.rs",
+        "view.rs",
     ] {
         let source = std::fs::read_to_string(root.join(file)).unwrap();
         let wrong = unsorted(&source);

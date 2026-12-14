@@ -4,7 +4,10 @@
 //! looking at his spot. It never aims or shoots: the reflex fires on sight. The job ends it (his death, a failure, the spot no
 //! longer held), not the play.
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::breach::{self, BreachRole, Phase};
 use crate::v026g::bots::threat::Role;
 
@@ -13,12 +16,12 @@ pub const JOB_KEY: u32 = 3_000_000;
 /// A crosser goes above this health: the play's own gate (as a flanker's).
 const JOB_HEALTH: f32 = 0.4;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // At a point within this, metres.
-    ("reach_m", 1.0),
-    // A play this old is given up, seconds (the job's own times end it first: gather 8, go 6, hold 10).
-    ("give_up_s", 45.0),
-];
+super::num::numbers! { Breach {
+    /// At a point within this, metres.
+    REACH_M = 1.0,
+    /// A play this old is given up, seconds (the job's own times end it first: gather 8, go 6, hold 10).
+    GIVE_UP_S = 45.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -27,6 +30,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Breach,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The crosser's job: its Breach and its number there, while the job runs.
 fn crosser<'a>(cx: &Ctx<'a>) -> Option<(&'a breach::Breach, usize)> {
@@ -92,9 +108,9 @@ pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
 }
 
 pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Breach, name);
+    let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("crossed too long");
     }
@@ -104,7 +120,7 @@ pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
     let c = b.crossers[k];
     // His spot, at his chest.
     let him = b.at + Vec3::new(0.0, 1.3, 0.0);
-    let reach = num("reach_m");
+    let reach = num(n::REACH_M);
     let flush_active = cx
         .team
         .orders.threat

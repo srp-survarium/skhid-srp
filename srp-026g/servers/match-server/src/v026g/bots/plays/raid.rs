@@ -19,7 +19,10 @@
 //! carrier's `Collect` (the alarm band) brings it home, and the partner
 //! (play 25) and escorts (play 3) come along.
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
@@ -41,27 +44,27 @@ const RAID_DIVERSIFY_TOP_K: usize = 3;
 /// Maximum effective-cost ratio over the best route to stay in the top-k diversification pool.
 const RAID_DIVERSIFY_BAND: f32 = 1.45;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("reach_m", 2.0),
-    ("sneak_m", 5.0),
-    ("use_every_s", 1.2),
-    // At the container the eye steps in to this from the use box's
-    // middle (the use reaches 2 m).
-    ("use_near_m", 1.6),
-    ("tries", 4.0),
-    // Not in the first this many seconds of the match (the batteries are
-    // out on the map then, not in containers).
-    ("after_s", 120.0),
-    // A team this far behind late in the match (`Input::BehindLate`)
-    // sends a second raider (two slots).
-    ("pair_behind", 0.5),
-    ("give_up_s", 90.0),
-    // A running raid is left once this many enemies are known within
-    // `guard_m` of their container (a take needs fewer than two within
-    // 25 m); 2 within 15 m or 3 within 15 m measured no better.
-    ("guarded", 3.0),
-    ("guard_m", 25.0),
-];
+super::num::numbers! { Raid {
+    REACH_M = 2.0,
+    SNEAK_M = 5.0,
+    USE_EVERY_S = 1.2,
+    /// At the container the eye steps in to this from the use box's
+    /// middle (the use reaches 2 m).
+    USE_NEAR_M = 1.6,
+    TRIES = 4.0,
+    /// Not in the first this many seconds of the match (the batteries are
+    /// out on the map then, not in containers).
+    AFTER_S = 120.0,
+    /// A team this far behind late in the match (`Input::BehindLate`)
+    /// sends a second raider (two slots).
+    PAIR_BEHIND = 0.5,
+    GIVE_UP_S = 90.0,
+    /// A running raid is left once this many enemies are known within
+    /// `guard_m` of their container (a take needs fewer than two within
+    /// 25 m); 2 within 15 m or 3 within 15 m measured no better.
+    GUARDED = 3.0,
+    GUARD_M = 25.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -87,6 +90,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Raid,
+    family: Family::Sneak,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: true,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// [A296 items 4 and 5] What the switches did (the bench's tally): raids offered early by `mods.behind_open` (before the play's
 /// own `after_s`), regroup stops by `mods.raid_regroup`, those a mate came to, those that waited the whole `wait_s`.
@@ -166,7 +182,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let target = TargetRef::Container(theirs.id);
     let push_taker = is_push_taker(cx, target);
     // An active Push taker bypasses `after_s` so early deficits can mount a container push.
-    if !push_taker && elapsed < cx.num(PlayKind::Raid, "after_s") {
+    if !push_taker && elapsed < cx.num(n::AFTER_S) {
         return;
     }
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
@@ -175,7 +191,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let call = cx.tuning.mods.raid_regroup.is_some() && cx.sig.score_gap <= -1.0;
     // [fix-team push, second taker] The push's two takers on their container: one a slot.
     let push_pair = cx.push_takers(target) >= 2;
-    if (call || push_pair || cx.sig.behind_late() >= cx.num(PlayKind::Raid, "pair_behind")) && theirs.batteries >= 1 {
+    if (call || push_pair || cx.sig.behind_late() >= cx.num(n::PAIR_BEHIND)) && theirs.batteries >= 1 {
         out.extend(raid_candidate(cx, target, 0x100 | u32::from(theirs.id)));
     }
 }
@@ -209,9 +225,9 @@ fn raid_candidate(cx: &Ctx, target: TargetRef, slot: u32) -> Option<Candidate> {
             let near = if push_grouped {
                 0.0
             } else {
-                net.unwrap_or_else(|| cx.enemies_near(at, cx.num(PlayKind::Raid, "guard_m")) as f32)
+                net.unwrap_or_else(|| cx.enemies_near(at, cx.num(n::GUARD_M)) as f32)
             };
-            near < cx.num(PlayKind::Raid, "guarded")
+            near < cx.num(n::GUARDED)
         });
     if committed {
         let given: &[(Input, f32)] = if push_grouped {
@@ -711,12 +727,12 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Raid, name);
+    let num = |number| cx.num(number);
     if cx.me.carrying.is_some() {
         return Step::Done("took one; home with it");
     }
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("took too long");
     }
@@ -758,7 +774,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     }
     // [fix-team `mods.raid_approach`] Its chosen approach first; at its gather point the push gather, regroup (or in).
     if let State::Via { points, next, priced, route } = state {
-        let reach = num("reach_m");
+        let reach = num(n::REACH_M);
         while *next < points.len() {
             let p = points[*next];
             if cx.me.feet.distance_xz(p) <= reach {
@@ -875,7 +891,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     match state {
         State::Approach | State::GoIn => {
             let d = cx.me.feet.distance_xz(at);
-            if d <= num("reach_m") {
+            if d <= num(n::REACH_M) {
                 *state = State::Take {
                     tries: 0,
                     last_use: 0,
@@ -883,14 +899,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)).into_base());
             }
-            let pace = if !push_committed && d < num("sneak_m") {
+            let pace = if !push_committed && d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 cx.pace_toward(at)
             };
             Step::Continue(
                 Intent::to(at, pace)
-                    .within(num("reach_m") * 0.7)
+                    .within(num(n::REACH_M) * 0.7)
                     .into_base(),
             )
         }
@@ -898,12 +914,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             Step::Continue(Intent::stay().crouched().looking(Look::At(at)))
         }
         State::Take { tries, last_use, arrived } => {
-            if *tries >= num("tries") as u8 {
+            if *tries >= num(n::TRIES) as u8 {
                 return Step::Failed("took nothing: blocked");
             }
             let (mut intent, ready) =
-                container_steal_intent(cx, target, at, num("use_near_m"), arrived);
-            if ready && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+                container_steal_intent(cx, target, at, num(n::USE_NEAR_M), arrived);
+            if ready && cx.now >= *last_use + (num(n::USE_EVERY_S) * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);

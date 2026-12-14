@@ -22,31 +22,33 @@
 //! `collect` the best play for the nearest bot). Two bots a station at
 //! most (two slots).
 
-use super::{Candidate, Ctx, Intent, Look, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::objective::ObjectiveClock;
 use crate::v026g::bots::tactics::SpotQuery;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("spot_min_m", 6.0),
-    ("spot_max_m", 20.0),
-    // Offered this long before the battery is due, seconds.
-    ("ahead_s", 25.0),
-    // Kept on this long past the mark's give with no battery come, seconds.
-    ("after_s", 4.0),
-    // Once the mark has passed (the battery overdue), a new wait only at a station this near, m: a player does not
-    // start a long walk for a battery that may come any second, he waits near one or does something else.
-    ("overdue_near_m", 25.0),
-    ("give_up_s", 60.0),
-    // At its spot when its battery came: this long to see whether the battery is at its station, seconds (the message
-    // names no place; the sight of it takes a moment).
-    ("look_s", 2.0),
-    // A battery come to its station: it covers the take from its spot at most this long, seconds.
-    ("cover_s", 10.0),
-    // On its way when the battery came, it covers the take from this near its station, m (farther, the take is over before
-    // it gets there).
-    ("cover_from_m", 40.0),
-];
+super::num::numbers! { Station {
+    SPOT_MIN_M = 6.0,
+    SPOT_MAX_M = 20.0,
+    /// Offered this long before the battery is due, seconds.
+    AHEAD_S = 25.0,
+    /// Kept on this long past the mark's give with no battery come, seconds.
+    AFTER_S = 4.0,
+    /// Once the mark has passed (the battery overdue), a new wait only at a station this near, m: a player does not
+    /// start a long walk for a battery that may come any second, he waits near one or does something else.
+    OVERDUE_NEAR_M = 25.0,
+    GIVE_UP_S = 60.0,
+    /// At its spot when its battery came: this long to see whether the battery is at its station, seconds (the message
+    /// names no place; the sight of it takes a moment).
+    LOOK_S = 2.0,
+    /// A battery come to its station: it covers the take from its spot at most this long, seconds.
+    COVER_S = 10.0,
+    /// On its way when the battery came, it covers the take from this near its station, m (farther, the take is over before
+    /// it gets there).
+    COVER_FROM_M = 40.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -60,6 +62,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Station,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The next battery's mark: its match ms, and seconds until it and its give; `None` outside mode 3, before the rule
 /// started or once every battery came.
@@ -82,7 +97,7 @@ fn in_play(cx: &Ctx, station: usize) -> bool {
 /// no message. The play ends there (`step`) and is not offered again until the clock moves (`candidates`): offered, every
 /// bot near a station would take it and end it at once, tick after tick.
 fn late(cx: &Ctx, due: f32, give: f32) -> bool {
-    due < -(give + cx.num(PlayKind::Station, "after_s"))
+    due < -(give + cx.num(n::AFTER_S))
 }
 
 /// The batteries the team knew lying when a wait last looked, before its battery's message (by battery number, the first
@@ -105,7 +120,7 @@ impl KnownLying {
 /// A battery the team knows lying within the spots' reach of `station` (`spot_max_m`) that it did not know lying `before`
 /// the message: the battery that came, at this station.
 fn lying_by(cx: &Ctx, station: Vec3, before: KnownLying) -> Option<usize> {
-    let reach = cx.num(PlayKind::Station, "spot_max_m");
+    let reach = cx.num(n::SPOT_MAX_M);
     (0..cx.view.batteries.len())
         .filter(|&battery| !before.has(battery))
         .find(|&battery| cx.battery_lying(battery).is_some_and(|at| at.distance_xz(station) <= reach))
@@ -114,7 +129,7 @@ fn lying_by(cx: &Ctx, station: Vec3, before: KnownLying) -> Option<usize> {
 /// Whether the team knows a battery lying out of `station`'s reach that it did not know lying `before` the message: the
 /// battery that came, at another station.
 fn came_elsewhere(cx: &Ctx, station: Vec3, before: KnownLying) -> bool {
-    let reach = cx.num(PlayKind::Station, "spot_max_m");
+    let reach = cx.num(n::SPOT_MAX_M);
     (0..cx.view.batteries.len())
         .filter(|&battery| !before.has(battery))
         .any(|battery| cx.battery_lying(battery).is_some_and(|at| at.distance_xz(station) > reach))
@@ -173,7 +188,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // the battery came to its station, and covers the take if it did).
     let due = match due(cx) {
         Some((_, due, give)) => {
-            if late(cx, due, give) || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
+            if late(cx, due, give) || (!running && due > cx.num(n::AHEAD_S)) {
                 return;
             }
             Some(due)
@@ -182,7 +197,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         None => return,
     };
     let overdue_far = |at: Vec3| {
-        !running && due.is_some_and(|due| due < 0.0) && cx.me.feet.distance_xz(at) > cx.num(PlayKind::Station, "overdue_near_m")
+        !running && due.is_some_and(|due| due < 0.0) && cx.me.feet.distance_xz(at) > cx.num(n::OVERDUE_NEAR_M)
     };
     for (index, at) in cx.tactics.world.map.stations.iter().map(|s| s.position).enumerate() {
         if !in_play(cx, index)
@@ -234,8 +249,8 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         side: cx.bot.side,
         ..SpotQuery::ring(
             station,
-            cx.num(PlayKind::Station, "spot_min_m"),
-            cx.num(PlayKind::Station, "spot_max_m"),
+            cx.num(n::SPOT_MIN_M),
+            cx.num(n::SPOT_MAX_M),
         )
     };
     let spots = cx.tactics.spots(&query, cx.now, 3, rng);
@@ -252,7 +267,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         return Step::Failed("no such station");
     };
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (cx.num(PlayKind::Station, "give_up_s") * 1000.0) as u32
+        && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Done("waited long enough");
     }
@@ -261,7 +276,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             // The battery it goes to look for is known by its station (a mate saw it, or it does): it covers the take from
             // its spot, or, too far to, is done. Known at another station: done.
             if let Some(battery) = lying_by(cx, station, before) {
-                if cx.me.feet.distance_xz(station) > cx.num(PlayKind::Station, "cover_from_m") {
+                if cx.me.feet.distance_xz(station) > cx.num(n::COVER_FROM_M) {
                     return Step::Done("the battery came and is seen");
                 }
                 *state = State::Covering { spot, battery, since: cx.now, take: Take::Lying };
@@ -278,13 +293,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         }
         State::Glancing { spot, since, before } => return glance(state, station, spot, since, before, cx),
         State::Covering { spot, battery, since, take } => {
-            if cx.now >= since + (cx.num(PlayKind::Station, "cover_s") * 1000.0) as u32 {
+            if cx.now >= since + (cx.num(n::COVER_S) * 1000.0) as u32 {
                 return Step::Done("covered the take");
             }
             if fight_came(cx, since) {
                 return Step::Done("an enemy came");
             }
-            let reach = cx.num(PlayKind::Station, "spot_max_m");
+            let reach = cx.num(n::SPOT_MAX_M);
             if let Some(carrier) = mate_carrying(cx, battery) {
                 if carrier.distance_xz(station) > reach {
                     return Step::Done("the take left the station");
@@ -345,7 +360,7 @@ fn glance(state: &mut State, station: Vec3, spot: Vec3, since: u32, before: Know
     if came_elsewhere(cx, station, before) {
         return Step::Done("the battery came");
     }
-    if cx.now >= since + (cx.num(PlayKind::Station, "look_s") * 1000.0) as u32 {
+    if cx.now >= since + (cx.num(n::LOOK_S) * 1000.0) as u32 {
         return Step::Done("the battery came elsewhere");
     }
     *state = State::Glancing { spot, since, before };

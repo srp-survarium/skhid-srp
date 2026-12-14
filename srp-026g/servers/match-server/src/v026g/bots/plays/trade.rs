@@ -12,8 +12,8 @@
 //! enemy is known near the spot: going there walks into his lane.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef,
-    Tuning, Vec3, considerations, default_tuning,
+    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step,
+    TargetRef, Tuning, Vec3, considerations, default_tuning,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
@@ -21,26 +21,26 @@ use crate::v026g::bots::nav_log;
 use crate::v026g::bots::tactics::SpotQuery;
 use crate::v026g::bots::tuning::GroupUp;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // A death this recent is traded, seconds.
-    ("fresh_s", 3.0),
-    // The trade lasts this long, seconds.
-    ("trade_min_s", 2.5),
-    ("trade_max_s", 3.5),
-    // Past this from the spot, no trade, metres.
-    ("max_m", 50.0),
-    // A bot at an objective play (a battery's work) trades only a death
-    // this near it: the killer is near it too, metres.
-    ("objective_m", 20.0),
-    // A known enemy this near the spot is the killer, metres.
-    ("killer_m", 30.0),
-    // It runs at the spot until this near, then walks, metres.
-    ("walk_m", 15.0),
-    ("reach_m", 3.0),
-    // The partner's "shot from there" callout at most this long before
-    // his death (or after it): no trade, seconds.
-    ("shot_from_s", 10.0),
-];
+super::num::numbers! { Trade {
+    /// A death this recent is traded, seconds.
+    FRESH_S = 3.0,
+    /// The trade lasts this long, seconds.
+    TRADE_MIN_S = 2.5,
+    TRADE_MAX_S = 3.5,
+    /// Past this from the spot, no trade, metres.
+    MAX_M = 50.0,
+    /// A bot at an objective play (a battery's work) trades only a death
+    /// this near it: the killer is near it too, metres.
+    OBJECTIVE_M = 20.0,
+    /// A known enemy this near the spot is the killer, metres.
+    KILLER_M = 30.0,
+    /// It runs at the spot until this near, then walks, metres.
+    WALK_M = 15.0,
+    REACH_M = 3.0,
+    /// The partner's "shot from there" callout at most this long before
+    /// his death (or after it): no trade, seconds.
+    SHOT_FROM_S = 10.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -63,6 +63,19 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Trade,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
+
 /// How near the partner's death must be to the bot for it to trade it,
 /// metres: `max_m`; at a battery's work (an objective play) `objective_m`,
 /// so it keeps at the battery unless the killer is near it too (match
@@ -76,13 +89,13 @@ fn reach(tuning: &Tuning, current: Option<PlayKind>) -> f32 {
             .map_or_else(|| default_tuning(kind).rank, |play| play.rank);
         kind != PlayKind::Trade && rank == Rank::Objective
     });
-    tuning.number(PlayKind::Trade, if busy { "objective_m" } else { "max_m" })
+    tuning.number(if busy { n::OBJECTIVE_M } else { n::MAX_M })
 }
 
 /// Where and when the partner died lately, as far as the team knows.
 fn partner_death(cx: &Ctx) -> Option<(Vec3, u32)> {
     let partner = cx.bot.partner?;
-    let fresh = (cx.num(PlayKind::Trade, "fresh_s") * 1000.0) as u32;
+    let fresh = (cx.num(n::FRESH_S) * 1000.0) as u32;
     let feed = cx
         .view
         .deaths
@@ -107,13 +120,13 @@ fn shot_from_afar(cx: &Ctx, at: Vec3, time: u32) -> bool {
     let Some(partner) = cx.bot.partner else {
         return false;
     };
-    let window = (cx.num(PlayKind::Trade, "shot_from_s") * 1000.0) as u32;
+    let window = (cx.num(n::SHOT_FROM_S) * 1000.0) as u32;
     let called = cx
         .team
         .calls.shots_from
         .iter()
         .any(|shot| shot.by == partner && shot.time <= cx.now && shot.time + window >= time);
-    let killer_m = cx.num(PlayKind::Trade, "killer_m");
+    let killer_m = cx.num(n::KILLER_M);
     called
         && !cx
             .memory
@@ -182,7 +195,7 @@ fn has_partner_death_near(cx: &Ctx, at: Vec3) -> bool {
     let Some(partner) = cx.bot.partner else {
         return false;
     };
-    let window = ((cx.num(PlayKind::Trade, "fresh_s") + cx.num(PlayKind::Trade, "trade_max_s")) * 1000.0) as u32;
+    let window = ((cx.num(n::FRESH_S) + cx.num(n::TRADE_MAX_S)) * 1000.0) as u32;
     let feed = cx.view.deaths.iter().filter(|d| d.place == partner).map(|d| (d.at, d.time));
     let danger = cx.team.combat.danger.iter().filter(|d| d.victim == partner).map(|d| (d.at, d.time));
     feed.chain(danger)
@@ -376,8 +389,8 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         return start_cover(cx, &rules, mate);
     }
     let s = rng.range(
-        cx.num(PlayKind::Trade, "trade_min_s"),
-        cx.num(PlayKind::Trade, "trade_max_s"),
+        cx.num(n::TRADE_MIN_S),
+        cx.num(n::TRADE_MAX_S),
     );
     // [A396] Too far to reach the killer in the trade's time: from a spot that sees his known place,
     // else where it stands, its view on him.
@@ -413,7 +426,7 @@ fn killer_near(cx: &Ctx, spot: Vec3) -> Option<Vec3> {
     cx.memory
         .tracks()
         .iter()
-        .filter(|t| t.at.distance_xz(spot) <= cx.num(PlayKind::Trade, "killer_m"))
+        .filter(|t| t.at.distance_xz(spot) <= cx.num(n::KILLER_M))
         .min_by(|a, b| a.at.distance_xz(spot).total_cmp(&b.at.distance_xz(spot)))
         .map(|t| t.at)
 }
@@ -655,7 +668,7 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
     }
     let look = Look::At(cx.known_place(*enemy).unwrap_or(*spot));
     let d = cx.me.feet.distance_xz(*spot);
-    let reach = cx.num(PlayKind::Trade, "reach_m");
+    let reach = cx.num(n::REACH_M);
     if d <= reach {
         if fighting {
             count(Count::CoverHeld);
@@ -668,7 +681,7 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Trade, name);
+    let num = |number| cx.num(number);
     let (until, from) = match state {
         State::Trade { until, from } => (*until, *from),
         State::Cover { .. } => return step_cover(state, cx),
@@ -742,20 +755,20 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let look = Look::At(look_at);
             let d = cx.me.feet.distance_xz(*spot);
-            if d <= num("reach_m") {
+            if d <= num(n::REACH_M) {
                 return Step::Continue(Intent::stay().looking(look));
             }
             let rush = cx.vulnerable_near(look_at) || cx.flushed_near(look_at);
             let pace = if rush {
                 Pace::Run
-            } else if d > num("walk_m") {
+            } else if d > num(n::WALK_M) {
                 Pace::Cruise
             } else {
                 Pace::Walk
             };
             return Step::Continue(
                 Intent::to(*spot, pace)
-                    .within(num("reach_m") * 0.7)
+                    .within(num(n::REACH_M) * 0.7)
                     .looking(look),
             );
         }
@@ -773,18 +786,18 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     let killer = killer_near(cx, body);
     let look = Look::At(killer.unwrap_or(body));
     let d = cx.me.feet.distance_xz(spot);
-    if d <= num("reach_m") {
+    if d <= num(n::REACH_M) {
         return Step::Continue(Intent::stay().looking(look));
     }
     let rush = cx.vulnerable_near(killer.unwrap_or(body));
-    let pace = if d > num("walk_m") || rush {
+    let pace = if d > num(n::WALK_M) || rush {
         Pace::Run
     } else {
         Pace::Walk
     };
     Step::Continue(
         Intent::to(spot, pace)
-            .within(num("reach_m") * 0.7)
+            .within(num(n::REACH_M) * 0.7)
             .looking(look),
     )
 }

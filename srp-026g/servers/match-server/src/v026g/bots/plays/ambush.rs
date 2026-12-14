@@ -25,43 +25,43 @@
 //! allowed throughout.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track, Vec3,
-    considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track,
+    Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SpotQuery;
 use crate::v026g::bots::view::BatteryState;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // An enemy this near a battery (it the nearest free one to him) heads
-    // to it.
-    ("enemy_max_m", 80.0),
-    // Only an enemy the team sensed itself (seen, heard, told by a
-    // teammate) this lately, and since his last spawn, heads anywhere: not
-    // a radar's mark, a ghost of a dead one or an old place.
-    ("enemy_fresh_s", 6.0),
-    // A teammate this near the battery covers it.
-    ("cover_m", 20.0),
-    // The bot's path to the battery at most this times his.
-    ("first_ratio", 1.0),
-    // A walk is the ground distance times this (as `Ctx::path_dist`).
-    ("path_factor", 1.25),
-    ("hide_min_m", 10.0),
-    ("hide_max_m", 25.0),
-    ("spot_samples", 64.0),
-    // Picked at random among this many of the best spots.
-    ("spot_pick", 3.0),
-    // The last metres to the spot are walked, not sprinted (a sprint is
-    // heard).
-    ("quiet_m", 15.0),
-    ("reach_m", 1.5),
-    ("give_up_min_s", 30.0),
-    ("give_up_max_s", 40.0),
-    // After his pickup, watched this long more.
-    ("after_pickup_min_s", 2.0),
-    ("after_pickup_max_s", 4.0),
-];
+super::num::numbers! { Ambush {
+    /// An enemy this near a battery (it the nearest free one to him) heads
+    /// to it.
+    ENEMY_MAX_M = 80.0,
+    /// Only an enemy the team sensed itself (seen, heard, told by a
+    /// teammate) this lately, and since his last spawn, heads anywhere: not
+    /// a radar's mark, a ghost of a dead one or an old place.
+    ENEMY_FRESH_S = 6.0,
+    /// A teammate this near the battery covers it.
+    COVER_M = 20.0,
+    /// The bot's path to the battery at most this times his.
+    FIRST_RATIO = 1.0,
+    /// A walk is the ground distance times this (as `Ctx::path_dist`).
+    PATH_FACTOR = 1.25,
+    HIDE_MIN_M = 10.0,
+    HIDE_MAX_M = 25.0,
+    SPOT_SAMPLES = 64.0,
+    /// Picked at random among this many of the best spots.
+    SPOT_PICK = 3.0,
+    /// The last metres to the spot are walked, not sprinted (a sprint is
+    /// heard).
+    QUIET_M = 15.0,
+    REACH_M = 1.5,
+    GIVE_UP_MIN_S = 30.0,
+    GIVE_UP_MAX_S = 40.0,
+    /// After his pickup, watched this long more.
+    AFTER_PICKUP_MIN_S = 2.0,
+    AFTER_PICKUP_MAX_S = 4.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -89,13 +89,26 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Ambush,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
+
 impl Ctx<'_> {
     /// The known enemy heading to the free battery at `at`: within
     /// `enemy_max_m` of it, it the nearest free battery to him; the
     /// nearest such.
     fn ambush_enemy(&self, at: Vec3) -> Option<Track> {
-        let far = self.num(PlayKind::Ambush, "enemy_max_m");
-        let fresh = (self.num(PlayKind::Ambush, "enemy_fresh_s") * 1000.0) as u32;
+        let far = self.num(n::ENEMY_MAX_M);
+        let fresh = (self.num(n::ENEMY_FRESH_S) * 1000.0) as u32;
         let free: Vec<Vec3> = (0..self.view.batteries.len())
             .filter_map(|b| self.battery_lying(b))
             .collect();
@@ -121,15 +134,15 @@ impl Ctx<'_> {
     /// Whether an ambush at the free battery at `at` is worth it: an enemy
     /// heads to it, no friend covers it, and the bot is there first.
     fn ambush_worth(&self, at: Vec3) -> bool {
-        let num = |name| self.num(PlayKind::Ambush, name);
-        if self.friends_near(at, num("cover_m")) > 0 {
+        let num = |number| self.num(number);
+        if self.friends_near(at, num(n::COVER_M)) > 0 {
             return false;
         }
         let Some(enemy) = self.ambush_enemy(at) else {
             return false;
         };
-        let his = enemy.at.distance_xz(at) * num("path_factor");
-        self.path_dist(at) <= his * num("first_ratio")
+        let his = enemy.at.distance_xz(at) * num(n::PATH_FACTOR);
+        self.path_dist(at) <= his * num(n::FIRST_RATIO)
     }
 }
 
@@ -177,7 +190,7 @@ pub enum State {
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let num = |name| cx.num(PlayKind::Ambush, name);
+    let num = |number| cx.num(number);
     let Some(pickup) = cx.point_of(target) else {
         return State::NoSpot;
     };
@@ -186,25 +199,25 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         sight_to: Some(pickup),
         unseen_by: enemy.map(|t| t.at),
         side: cx.bot.side,
-        samples: num("spot_samples") as usize,
-        ..SpotQuery::ring(pickup, num("hide_min_m"), num("hide_max_m"))
+        samples: num(n::SPOT_SAMPLES) as usize,
+        ..SpotQuery::ring(pickup, num(n::HIDE_MIN_M), num(n::HIDE_MAX_M))
     };
     let his = enemy.map_or(f32::INFINITY, |t| {
-        t.at.distance_xz(pickup) * num("path_factor")
+        t.at.distance_xz(pickup) * num(n::PATH_FACTOR)
     });
     // Spots it reaches before he reaches the battery.
     let spots: Vec<Vec3> = cx
         .tactics
-        .spots(&query, cx.now, num("spot_pick") as usize, rng)
+        .spots(&query, cx.now, num(n::SPOT_PICK) as usize, rng)
         .into_iter()
         .map(|spot| spot.at)
-        .filter(|&at| cx.path_dist(at) <= his * num("first_ratio"))
+        .filter(|&at| cx.path_dist(at) <= his * num(n::FIRST_RATIO))
         .collect();
     if spots.is_empty() {
         return State::NoSpot;
     }
     let spot = spots[rng.below(spots.len())];
-    let give_up = rng.range(num("give_up_min_s"), num("give_up_max_s"));
+    let give_up = rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S));
     State::Going {
         spot,
         pickup,
@@ -213,7 +226,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Ambush, name);
+    let num = |number| cx.num(number);
     let TargetRef::Battery(battery) = target else {
         return Step::Failed("no battery");
     };
@@ -237,7 +250,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let ours = |p: Place| cx.view.place(p).is_some_and(|p| p.team == cx.me.team);
             match lying {
                 Some(BatteryState::Carried(carrier)) if !carrier.is_some_and(ours) => {
-                    let more = rng.range(num("after_pickup_min_s"), num("after_pickup_max_s"));
+                    let more = rng.range(num(n::AFTER_PICKUP_MIN_S), num(n::AFTER_PICKUP_MAX_S));
                     *state = State::Taken {
                         pickup,
                         until: (cx.now + (more * 1000.0) as u32).min(until),
@@ -257,7 +270,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         } => {
             let (spot, pickup, until) = (*spot, *pickup, *until);
             let d = cx.me.feet.distance_xz(spot);
-            if d <= num("reach_m") {
+            if d <= num(n::REACH_M) {
                 *state = State::Holding {
                     spot,
                     pickup,
@@ -265,19 +278,19 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 };
                 return Step::Continue(watch(pickup));
             }
-            let pace = if d < num("quiet_m") {
+            let pace = if d < num(n::QUIET_M) {
                 Pace::Walk
             } else {
                 cx.pace_toward(spot)
             };
-            Step::Continue(Intent::to(spot, pace).within(num("reach_m") * 0.7))
+            Step::Continue(Intent::to(spot, pace).within(num(n::REACH_M) * 0.7))
         }
         State::Holding { spot, pickup, .. } => {
             // Pushed off the spot: back to it.
-            if cx.me.feet.distance_xz(*spot) > num("reach_m") * 2.0 {
+            if cx.me.feet.distance_xz(*spot) > num(n::REACH_M) * 2.0 {
                 return Step::Continue(
                     Intent::to(*spot, Pace::Walk)
-                        .within(num("reach_m") * 0.7)
+                        .within(num(n::REACH_M) * 0.7)
                         .looking(Look::At(*pickup)),
                 );
             }

@@ -99,18 +99,12 @@ pub struct Helper {
     pub max_m: f32,
 }
 
-/// Whether `kind` is an angle hold eligible for trailing idle-hold support pivots (`Crossfire`, `HoldExit`, `Cut`).
-pub fn pivotable_hold(kind: super::plays::PlayKind) -> bool {
-    use super::plays::PlayKind;
-    matches!(kind, PlayKind::Crossfire | PlayKind::HoldExit | PlayKind::Cut)
-}
-
 /// Whether a bot holding `kind` may pivot to answer a nearby mate's fight under `threat.support`:
 /// trailing (`behind > 0.3`), running `Crossfire`/`HoldExit`/`Cut`, and has not seen an enemy for
 /// at least [`IDLE_HOLD_QUIET_MS`] (`None` means never seen an enemy this life).
 pub fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, last_seen_age_ms: Option<u32>) -> bool {
     behind > IDLE_HOLD_BEHIND_MIN
-        && pivotable_hold(kind)
+        && kind.takes_post()
         && last_seen_age_ms.is_none_or(|age| age >= IDLE_HOLD_QUIET_MS)
 }
 
@@ -247,14 +241,6 @@ pub fn attackers(
         .collect()
 }
 
-/// Whether a bot on this play holds an angle (a lane, an exit, a cut, an ambush, a container), which it keeps when a mate
-/// fights with `answer = nearest_mover`: the v2 bench's covers took ~28 % of the ON team's bot-time and its Crossfire and HoldExit
-/// kills of the hunter fell 69 -> 39 and 34 -> 27 (trace 72149578, 64 pairs). A Trade on a mate (a cover running) is no hold.
-pub fn holds(kind: super::plays::PlayKind) -> bool {
-    use super::plays::PlayKind;
-    matches!(kind, PlayKind::Crossfire | PlayKind::HoldExit | PlayKind::Cut | PlayKind::Ambush | PlayKind::GuardLead)
-}
-
 /// The walk from `from` to `to`, m (Breach's `walk_m`): the regions' way between their floors, at least the straight line; the
 /// straight line where `from` has no floor under it; `None` where `to` has no floor or no way reaches it. The v3 bench's
 /// "stood with a goal and no route" rose 10 % with the covers (Trade 15,407 of those ticks): a cover spot must be walkable.
@@ -382,8 +368,8 @@ mod tests {
     #[test]
     fn a_bot_holding_an_angle_keeps_it() {
         use crate::v026g::bots::plays::PlayKind;
-        assert!(holds(PlayKind::Crossfire) && holds(PlayKind::HoldExit) && holds(PlayKind::Cut));
-        assert!(!holds(PlayKind::Roam) && !holds(PlayKind::Trade) && !holds(PlayKind::Buddy));
+        assert!(PlayKind::Crossfire.holds_angle() && PlayKind::HoldExit.holds_angle() && PlayKind::Cut.holds_angle());
+        assert!(!PlayKind::Roam.holds_angle() && !PlayKind::Trade.holds_angle() && !PlayKind::Buddy.holds_angle());
     }
 
     #[test]

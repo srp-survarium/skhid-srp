@@ -62,15 +62,14 @@ pub const SETTLE_MS: u32 = 8_000;
 /// are the mate's place: two of them on one mate stood on one spot (12 of 24
 /// standing pairs of nine live matches were PairUp and PairUp).
 fn keeps_apart(kind: PlayKind) -> bool {
-    matches!(
-        kind,
-        PlayKind::Crossfire
-            | PlayKind::Cut
-            | PlayKind::HoldExit
-            | PlayKind::GuardLead
-            | PlayKind::PairUp
-            | PlayKind::Buddy
-    )
+    match kind {
+        PlayKind::Crossfire | PlayKind::Cut | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::PairUp
+        | PlayKind::Buddy => true,
+        PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
+        | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::LateDenial
+        | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Resupply
+        | PlayKind::Breach | PlayKind::TrapSpot => false,
+    }
 }
 
 /// What a bot remembers of giving way: since when a claim of a lower place
@@ -765,7 +764,7 @@ pub fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<V
 
 /// [NV5] The point the drive walks to and searches for a goal drawn at `at` (a point a play makes up: a waypoint off a straight
 /// line at the bot's own height, a spot round a known place): the floor the drive plans to for it ([`path::goal_floor`]), moved
-/// inward off a lip as the drive moves every goal before its search ([`path::off_lip`], `drive.rs`). A play that hands the drive
+/// inward off a lip as the drive moves every goal before its search ([`path::off_lip`], `drive/arrival.rs`). A play that hands the drive
 /// this point gets its no-way proof at the play's own goal (`Bot::no_way_to` holds the searched point), so [`goal_shut`]
 /// leaves a shut goal at once. None: no floor near it, no way to it either.
 ///
@@ -793,11 +792,6 @@ pub fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now
             && no_way_near(no_way_to, at, now))
 }
 
-/// [posts apart] The position plays: each of their walkers takes its own spot round a point (Crossfire's choke, HoldExit's exit,
-/// Cut's cut point). Fable task D §3.4 (bench v73 A): their pairs are 38 % of the co-arrivals and come in 45 deg or more apart 24 %
-/// of the time; Crossfire's own `apart_deg` read only Crossfire's halves on the same choke, HoldExit and Cut none.
-pub const POSTS: [PlayKind; 3] = [PlayKind::Crossfire, PlayKind::HoldExit, PlayKind::Cut];
-
 /// The degrees round `centre` between the ground directions to `a` and to `b` (0-180).
 pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (u, v) = ([a.x - centre.x, a.z - centre.z], [b.x - centre.x, b.z - centre.z]);
@@ -808,10 +802,10 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     ((u[0] * v[0] + u[1] * v[1]) / (lu * lv)).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
-/// [posts apart] The spots the teammates (not this bot) running a position play ([`POSTS`], `TeamKnowledge::posts`) claim within
-/// Crossfire's `partner_m` of `centre`: (place, spot).
+/// [posts apart] The spots the teammates (not this bot) running a position play ([`PlayKind::takes_post`],
+/// `TeamKnowledge::posts`) claim within Crossfire's `partner_m` of `centre`: (place, spot).
 pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
-    let near = cx.num(PlayKind::Crossfire, "partner_m");
+    let near = cx.num(super::crossfire::n::PARTNER_M);
     cx.team
         .running.posts
         .iter()
@@ -829,7 +823,7 @@ pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>)
     if posts.is_empty() || fine.is_empty() {
         return fine;
     }
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(super::crossfire::n::APART_DEG);
     let kept: Vec<Vec3> = fine.iter().copied().filter(|&at| posts.iter().all(|&(_, o)| degrees_round(centre, at, o) >= apart)).collect();
     let line = format!(
         "{}posts apart: {kind:?} round ({:.1}, {:.1}): {} of {} fine spots {apart:.0} deg off {} teammates' posts{}",
@@ -850,7 +844,7 @@ pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>)
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::tactics::Tactics;
+    use crate::v026g::bots::tactics::{Access, Tactics};
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::view::Mode;
 
@@ -1200,7 +1194,7 @@ mod tests {
             let _ = crate::v026g::bots::path::last_end();
             let mut iters = usize::MAX;
             let goal = crate::v026g::bots::path::goal_floor(grid, at).unwrap();
-            match s.tactics.start_route(start, goal, s.view.clock, Some(0), false, &crate::v026g::bots::route_filter::RouteFilter::open(), &mut iters) {
+            match s.tactics.start_route(start, goal, Access { time: s.view.clock, side: Some(0), objective: false }, &crate::v026g::bots::route_filter::RouteFilter::open(), &mut iters) {
                 Ok(route) => (route.is_some(), crate::v026g::bots::path::last_end()),
                 Err(_) => panic!("an unbounded search ends"),
             }

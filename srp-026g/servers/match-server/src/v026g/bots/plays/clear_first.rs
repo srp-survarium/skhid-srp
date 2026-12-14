@@ -103,7 +103,7 @@ fn known_spot(held: &HeldBattery) -> Option<(Vec3, u32)> {
 
 /// Why `who`'s hold ended for the bot: his death, a reload, a sight, else his spot faded.
 fn end_of(cx: &Ctx, who: Place) -> End {
-    let reload_ms = (cx.num(PlayKind::Collect, "reload_cover_s") * 1000.0) as u32;
+    let reload_ms = (cx.num(super::collect::n::RELOAD_COVER_S) * 1000.0) as u32;
     if cx.view.place(who).is_none_or(|p| !p.alive) {
         End::Dead
     } else if cx.reloading(who, reload_ms) {
@@ -157,7 +157,7 @@ pub fn clear_first(
     // walk in): a wait there stands in the zone's hit; the take's own forecast and give-up decide.
     let gated = cx.me.carrying.is_none()
         && !intent.zone_ok
-        && !matches!(kind, PlayKind::Heal | PlayKind::Retreat | PlayKind::Breach)
+        && !(kind.keeps_alive() || kind == PlayKind::Breach)
         && breach::role_in(&cx.team.orders.breaches, cx.me.place).is_none();
     let on_job_for = |who: Place| {
         cx.team.orders.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
@@ -274,8 +274,8 @@ fn own_battery(cx: &Ctx, kind: PlayKind) -> Option<usize> {
 /// [`Ctx::held_battery`] for one battery: lying within the take's `exposed_m` of the bot, with the take's own threat by it
 /// ([`Ctx::take_threat`] with Collect's numbers). None with `take.known_threats` off.
 fn held_at(cx: &Ctx, battery: usize) -> Option<HeldBattery> {
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let (exposed_m, reload_ms, cover_m) = (num("exposed_m"), (num("reload_cover_s") * 1000.0) as u32, num("cover_m"));
+    let num = |number| cx.num(number);
+    let (exposed_m, reload_ms, cover_m) = (num(super::collect::n::EXPOSED_M), (num(super::collect::n::RELOAD_COVER_S) * 1000.0) as u32, num(super::collect::n::COVER_M));
     let at = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= exposed_m)?;
     cx.take_threat(Some(at), exposed_m, reload_ms, cover_m).map(|threat| HeldBattery { battery, at, threat })
 }
@@ -288,8 +288,8 @@ fn stand_for(cx: &Ctx, spot: Vec3, rng: &mut Rng) -> Stand {
     if !cx.tactics.sees(Ctx::standing_eye(spot), cx.me.eye()) {
         return Stand::Here;
     }
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let (near_m, exposed_m) = (num("hold_near_m"), num("exposed_m"));
+    let num = |number| cx.num(number);
+    let (near_m, exposed_m) = (num(super::collect::n::HOLD_NEAR_M), num(super::collect::n::EXPOSED_M));
     let from = cx.me.feet.distance_xz(spot).max(near_m);
     let query = SpotQuery {
         unseen_by: Some(spot),

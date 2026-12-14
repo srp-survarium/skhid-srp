@@ -19,39 +19,41 @@
 //!   health is back at `safe_at` with no enemy seen within `safe_seen_s`
 //!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SPAWN_AREA_M;
 use crate::v026g::drive::key;
 use mapdata::ZoneKind;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("below", 0.35),
-    ("under_fire_s", 2.0),
-    ("edge_m", 3.0),
-    ("clear_m", 15.0),
-    ("detour_m", 15.0),
-    ("arrive_m", 2.0),
-    ("zone_m", 3.0),
-    ("stay_min_s", 5.0),
-    ("stay_max_s", 8.0),
-    ("give_up_s", 45.0),
-    // [Safe again] Own health at or over which a running Retreat ends with no enemy near, medkits or not (`safe_again`).
-    // The body and head pools mend 0.03 a second up to half and the pain pool 0.10 a second to full, all 8 s after their
-    // last hit (the client's `regeneration_*`, survarium `damage.rs`): a bot with no medkit never mends to the 0.75 of
-    // `HEALED_EXIT_HEALTH`, and before this ended only at its resupply (live 2026-12-04: 88 such Retreats, P50 27.3 s,
-    // no hit taken in the last P50 25.6 s). Humans at own health 0.35-0.50 with the body at or under half (where it
-    // mends to) fire by the next world as often as at 0.50-0.75 and more than at full (15.7 % / 11.9-14.7 % / 8.9 %), and
-    // go 10 m+ toward their spawn in 15 s no more than at any low health (11.4 % / 11.5-14.1 % under 0.35); HvH
-    // extracts, `human_fire_by_health_v1.py`. Over `below` (entry 0.35), so an end here is no new entry.
-    ("safe_at", 0.45),
-    // [Safe again] No enemy seen within this, s, for that end: a bot mended to `safe_at` in sight of an enemy keeps
-    // falling back.
-    ("safe_seen_s", 5.0),
-    // USE held this long on the box, ms: the client's 3000 plus a margin.
-    ("hold_ms", 3200.0),
-];
+super::num::numbers! { Retreat {
+    BELOW = 0.35,
+    UNDER_FIRE_S = 2.0,
+    EDGE_M = 3.0,
+    CLEAR_M = 15.0,
+    DETOUR_M = 15.0,
+    ARRIVE_M = 2.0,
+    ZONE_M = 3.0,
+    STAY_MIN_S = 5.0,
+    STAY_MAX_S = 8.0,
+    GIVE_UP_S = 45.0,
+    /// [Safe again] Own health at or over which a running Retreat ends with no enemy near, medkits or not (`safe_again`).
+    /// The body and head pools mend 0.03 a second up to half and the pain pool 0.10 a second to full, all 8 s after their
+    /// last hit (the client's `regeneration_*`, survarium `damage.rs`): a bot with no medkit never mends to the 0.75 of
+    /// `HEALED_EXIT_HEALTH`, and before this ended only at its resupply (live 2026-12-04: 88 such Retreats, P50 27.3 s,
+    /// no hit taken in the last P50 25.6 s). Humans at own health 0.35-0.50 with the body at or under half (where it
+    /// mends to) fire by the next world as often as at 0.50-0.75 and more than at full (15.7 % / 11.9-14.7 % / 8.9 %), and
+    /// go 10 m+ toward their spawn in 15 s no more than at any low health (11.4 % / 11.5-14.1 % under 0.35); HvH
+    /// extracts, `human_fire_by_health_v1.py`. Over `below` (entry 0.35), so an end here is no new entry.
+    SAFE_AT = 0.45,
+    /// [Safe again] No enemy seen within this, s, for that end: a bot mended to `safe_at` in sight of an enemy keeps
+    /// falling back.
+    SAFE_SEEN_S = 5.0,
+    /// USE held this long on the box, ms: the client's 3000 plus a margin.
+    HOLD_MS = 3200.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -68,21 +70,30 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
-fn num(cx: &Ctx, name: &str) -> f32 {
-    cx.num(PlayKind::Retreat, name)
-}
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Retreat,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: true,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Whether the resupply zone `index` is used by its box's stands: the
 /// Resupply play's switch is on (`resupply::NUMBERS` "on", off by default)
 /// and the box has stands. Else Retreat goes to the zone's pivot and holds
 /// USE with its chest inside the box, as before the play.
 fn on_stands(cx: &Ctx, index: usize) -> bool {
-    cx.num(PlayKind::Resupply, "on") > 0.0 && !cx.zone_stands(index).is_empty()
+    cx.num(super::resupply::n::ON) > 0.0 && !cx.zone_stands(index).is_empty()
 }
 
 /// Under fire: an enemy seen now, or seen or heard within `under_fire_s`.
 pub fn under_fire(cx: &Ctx) -> bool {
-    let within = (num(cx, "under_fire_s") * 1000.0) as u32;
+    let within = (cx.num(n::UNDER_FIRE_S) * 1000.0) as u32;
     !cx.memory.all_seen(cx.now, cx.view.clock).is_empty()
         || cx
             .memory
@@ -95,8 +106,8 @@ pub fn under_fire(cx: &Ctx) -> bool {
 /// not [`under_fire`], and no enemy seen within `safe_seen_s` (a track's `last_seen`, which a later heard or told report
 /// does not move). `step` asks it on the way and at a spawn edge, not while staying in a resupply zone.
 pub fn safe_again(cx: &Ctx) -> bool {
-    let seen_within = (num(cx, "safe_seen_s") * 1000.0) as u32;
-    cx.health() >= num(cx, "safe_at")
+    let seen_within = (cx.num(n::SAFE_SEEN_S) * 1000.0) as u32;
+    cx.health() >= cx.num(n::SAFE_AT)
         && !under_fire(cx)
         && !cx
             .memory
@@ -122,7 +133,7 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// Batteries) or while executing `Push::Commit` within 25 m of the push target with `health >= 0.20`.
 /// Never overrides survival when `!can_respawn` in TDM.
 pub(crate) fn entry_below(cx: &Ctx) -> f32 {
-    let base = num(cx, "below");
+    let base = cx.num(n::BELOW);
     let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
     if !can_respawn {
         return base;
@@ -153,7 +164,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         && (cx.health() >= below
             || (super::heal::medkits_left(cx) > 0 && !under_fire(cx)))
     {
-        if cx.health() < num(cx, "below") && cx.health() >= below {
+        if cx.health() < cx.num(n::BELOW) && cx.health() >= below {
             log::trace!(
                 "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
                 cx.me.place,
@@ -184,7 +195,7 @@ pub fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
         .enumerate()
         .filter(|(_, z)| z.kind == ZoneKind::Resupply && z.team == side)
         .map(|(index, z)| {
-            let at = if cx.num(PlayKind::Resupply, "on") > 0.0 {
+            let at = if cx.num(super::resupply::n::ON) > 0.0 {
                 cx.nearest_zone_stand(index, &[])
                     .map_or(z.position, |stand| stand.feet)
             } else {
@@ -211,7 +222,7 @@ pub fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
                 .total_cmp(&b.position.distance_xz(cx.me.feet))
         })?
         .position;
-    let edge = SPAWN_AREA_M + num(cx, "edge_m");
+    let edge = SPAWN_AREA_M + cx.num(n::EDGE_M);
     let (dx, dz) = (cx.me.feet.x - spawn.x, cx.me.feet.z - spawn.z);
     let d = dx.hypot(dz);
     let at = if d <= edge {
@@ -251,10 +262,10 @@ fn detour(cx: &Ctx, goal: Vec3) -> Option<Vec3> {
                 .contains(&along)
                 .then_some((across.abs(), across.signum(), along))
         })
-        .filter(|(off, _, _)| *off < num(cx, "clear_m"))
+        .filter(|(off, _, _)| *off < cx.num(n::CLEAR_M))
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
     let (_, side, along) = near;
-    let mut offset = num(cx, "detour_m");
+    let mut offset = cx.num(n::DETOUR_M);
     while offset >= 3.0 {
         // Beside him on the way, off to the other side.
         let via = Vec3::new(
@@ -326,7 +337,7 @@ fn in_zone(cx: &Ctx, index: usize) -> bool {
     }
     let chest = cx.me.feet + Vec3::new(0.0, 0.9, 0.0);
     if zone.shapes.is_empty() {
-        cx.me.feet.distance_xz(zone.position) <= num(cx, "zone_m")
+        cx.me.feet.distance_xz(zone.position) <= cx.num(n::ZONE_M)
     } else {
         zone.shapes.iter().any(|shape| shape.contains(chest))
     }
@@ -334,7 +345,7 @@ fn in_zone(cx: &Ctx, index: usize) -> bool {
 
 pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num(cx, "give_up_s") * 1000.0) as u32
+        && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("took too long");
     }
@@ -364,7 +375,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
     }
     let carrying = cx.me.carrying.is_some();
     let going = |at: Vec3| {
-        let intent = Intent::to(at, Pace::Run).within(num(cx, "arrive_m") * 0.75);
+        let intent = Intent::to(at, Pace::Run).within(cx.num(n::ARRIVE_M) * 0.75);
         if carrying {
             Intent {
                 pace: Pace::Walk,
@@ -389,11 +400,11 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             // A box with stands: there is where the ray meets the box (the
             // stand itself at the latest), not near the stand.
             let stands = zone.is_some_and(|zone| on_stands(cx, zone));
-            let arrive = if stands { 0.2 } else { num(cx, "arrive_m") };
+            let arrive = if stands { 0.2 } else { cx.num(n::ARRIVE_M) };
             let there = cx.me.feet.distance_xz(goal) <= arrive
                 || zone.is_some_and(|zone| in_zone(cx, zone));
             if there {
-                let stay = rng.range(num(cx, "stay_min_s"), num(cx, "stay_max_s"));
+                let stay = rng.range(cx.num(n::STAY_MIN_S), cx.num(n::STAY_MAX_S));
                 *state = State::Staying {
                     until: cx.now + (stay * 1000.0) as u32,
                     zone,
@@ -437,7 +448,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
                         }
                     }
                     Press::Holding(from) => {
-                        if cx.now >= from + num(cx, "hold_ms") as u32 {
+                        if cx.now >= from + cx.num(n::HOLD_MS) as u32 {
                             intent.resupplied = Some(index);
                             *press = Press::Given;
                         } else {
@@ -632,7 +643,7 @@ mod tests {
             .entry(PlayKind::Resupply)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Resupply))
             .numbers
-            .insert("on".into(), 1.0);
+            .insert(super::super::resupply::n::ON.name().into(), 1.0);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0)).health = 0.3;
         s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
         let steps = s.run(0, PlayKind::Retreat, TargetRef::None, 200, 100, 4.0);
@@ -802,11 +813,11 @@ mod tests {
         let mut tuning = crate::v026g::bots::tuning::Tuning::default();
         assert!(tuning.validate().is_ok());
         let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
-        retreat.numbers.insert("safe_at".into(), 0.35);
+        retreat.numbers.insert(n::SAFE_AT.name().into(), 0.35);
         let err = tuning.validate().unwrap_err();
         assert!(err.contains("safe_at"), "{err}");
         let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
-        retreat.numbers.insert("below".into(), 0.30);
+        retreat.numbers.insert(n::BELOW.name().into(), 0.30);
         assert!(tuning.validate().is_ok());
     }
 

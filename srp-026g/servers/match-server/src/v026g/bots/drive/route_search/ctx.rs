@@ -1,5 +1,5 @@
 use super::super::super::search::Grant;
-use super::super::ctx::RoutePlan;
+use super::super::ctx::{DriveTick, RoutePlan};
 use super::super::{
     Bot, Intent, MatchView, NodeId, PlaceView, REPLAN_MOVED_M, RouteFilter, RouteStart, Tactics, Tuning, Vec3, crossing, lane_draw,
     path, threat, traps,
@@ -83,14 +83,11 @@ pub(super) struct SearchCtx<'a> {
 
 impl<'a> SearchCtx<'a> {
     /// A granted search begins: its counts and tag, and the cover its route is planned against.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "each is a field of the context it opens")]
     pub(super) fn open(
         bot: &'a mut Bot,
-        me: &'a PlaceView,
+        tick: DriveTick<'a>,
         view: &'a MatchView,
-        tactics: &'a Tactics,
-        tuning: &'a Tuning,
-        time: u32,
         lanes: &'a mut lane_draw::TeamLanes,
         here: Option<NodeId>,
         intent: Intent,
@@ -99,6 +96,7 @@ impl<'a> SearchCtx<'a> {
         route_from: RouteStart,
         grant: Grant<'a>,
     ) -> Self {
+        let DriveTick { me, tactics, tuning, time } = tick;
         let RoutePlan { at, crossing, aborted, shut, threat_ahead, .. } = plan;
         // A search granted (`Searching`, the one owner of the drive's
         // budget): the floors it may spend, booked when it drops.

@@ -1,4 +1,4 @@
-use super::{BatteryState, Bot, Due, Note, PlayKind, Vec3, key, know, reflex, signals};
+use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
 const LANE_OPEN_LOOK_M: f32 = 20.0;
@@ -587,12 +587,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if sprinting || !view.objective().has_items() {
             return None;
         }
-        let assigned_steal = bot.playing.assignment.as_ref().is_some_and(|a| {
-            matches!(
-                a.kind,
-                PlayKind::Raid | PlayKind::Sneak | PlayKind::LateDenial
-            )
-        });
+        let assigned_steal = bot.playing.assignment.as_ref().is_some_and(|a| a.kind.attacks_container());
         if !assigned_steal {
             return None;
         }
@@ -653,7 +648,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // loose ([`smoke::OverOwnBase`]: refused when its cloud would hold one against a shooter within `exposed_m` of it);
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
     // frag, the wait, the team's job).
-    let exposed_m = tuning.number(PlayKind::Collect, "exposed_m");
+    let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
     let own: Vec<(smoke::OwnSpot, Vec3)> = view
         .container_of(bot.team)
         .map(|c| (smoke::OwnSpot::Container, c.at))

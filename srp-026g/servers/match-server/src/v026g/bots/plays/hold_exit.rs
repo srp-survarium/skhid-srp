@@ -16,57 +16,68 @@
 //!   spot is at least `moved_min_m` from where the bot stands.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The spot: this far from the exit, metres.
-    ("spot_min_m", 15.0),
-    ("spot_max_m", 30.0),
-    // Higher ground: weight per metre above the exit.
-    ("prefer_high", 0.5),
-    // Spots on the storeys over the anchor are looked at up to this many metres
-    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
-    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
-    ("up_m", 8.0),
-    // At least this far from every enemy spawn point, metres.
-    ("base_min_m", 30.0),
-    // A new spot is at least this far from where the bot stands, metres.
-    ("moved_min_m", 10.0),
-    // Drawn among this many of the best spots.
-    ("pick_of", 3.0),
-    ("reach_m", 2.0),
-    ("sneak_m", 10.0),
-    // Team Deathmatch: held this long, seconds (the long holds there:
-    // enemy third K/D x1.6).
-    ("hold_tdm_min_s", 60.0),
-    ("hold_tdm_max_s", 120.0),
-    // The battery modes: held this long, seconds (holding brings little
-    // there; a brief hold on the way).
-    ("hold_batteries_min_s", 10.0),
-    ("hold_batteries_max_s", 20.0),
-    // The score times this by mode.
-    ("weight_tdm", 1.0),
-    ("weight_batteries", 0.6),
-    // Timed batteries: holding in the enemy third brought nothing there
-    // (0.00 batteries a life, against 0.60 for those who kept moving).
-    ("weight_timed", 0.3),
-    // Moved on after this many kills (drawn between, whole).
-    ("kills_min", 1.0),
-    ("kills_max", 2.0),
-    // Not at its spot after this, it gives up, seconds.
-    ("give_up_s", 60.0),
-    ("samples", 64.0),
-    // An exit's spots (in sight of it, out of the spawn areas, far from
-    // the enemy's spawns) are looked for once and kept this long for the
-    // whole team, seconds: the play is offered only where one is fine for
-    // the bot, as the commander polls each second. The sight rays cast once
-    // a minute an exit, and a hazard on a spot is still checked at each
-    // poll (`fine_spots`).
-    ("spots_keep_s", 60.0),
-];
+super::num::numbers! { HoldExit {
+    /// The spot: this far from the exit, metres.
+    SPOT_MIN_M = 15.0,
+    SPOT_MAX_M = 30.0,
+    /// Higher ground: weight per metre above the exit.
+    PREFER_HIGH = 0.5,
+    /// Spots on the storeys over the anchor are looked at up to this many metres
+    /// over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    /// a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    UP_M = 8.0,
+    /// At least this far from every enemy spawn point, metres.
+    BASE_MIN_M = 30.0,
+    /// A new spot is at least this far from where the bot stands, metres.
+    MOVED_MIN_M = 10.0,
+    /// Drawn among this many of the best spots.
+    PICK_OF = 3.0,
+    REACH_M = 2.0,
+    SNEAK_M = 10.0,
+    /// Team Deathmatch: held this long, seconds (the long holds there:
+    /// enemy third K/D x1.6).
+    HOLD_TDM_MIN_S = 60.0,
+    HOLD_TDM_MAX_S = 120.0,
+    /// The battery modes: held this long, seconds (holding brings little
+    /// there; a brief hold on the way).
+    HOLD_BATTERIES_MIN_S = 10.0,
+    HOLD_BATTERIES_MAX_S = 20.0,
+    /// The score times this by mode.
+    WEIGHT_TDM = 1.0,
+    WEIGHT_BATTERIES = 0.6,
+    /// Timed batteries: holding in the enemy third brought nothing there
+    /// (0.00 batteries a life, against 0.60 for those who kept moving).
+    WEIGHT_TIMED = 0.3,
+    /// Moved on after this many kills (drawn between, whole).
+    KILLS_MIN = 1.0,
+    KILLS_MAX = 2.0,
+    /// Not at its spot after this, it gives up, seconds.
+    GIVE_UP_S = 60.0,
+    SAMPLES = 64.0,
+    /// An exit's spots (in sight of it, out of the spawn areas, far from
+    /// the enemy's spawns) are looked for once and kept this long for the
+    /// whole team, seconds: the play is offered only where one is fine for
+    /// the bot, as the commander polls each second. The sight rays cast once
+    /// a minute an exit, and a hazard on a spot is still checked at each
+    /// poll (`fine_spots`).
+    SPOTS_KEEP_S = 60.0,
+}}
+
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+    tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+};
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -85,6 +96,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::HoldExit,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: true,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Slot key base for own-side `Camp | High` route vantage anchors (distinct from enemy exit indices).
 const CAMP_HIGH_SLOT_BASE: u32 = 10_000;
@@ -106,7 +130,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
-    if cx.num(PlayKind::HoldExit, cx.view.objective().weight_key()) <= 0.0 {
+    if cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0 {
         return;
     }
     let running = match cx.bot.current {
@@ -126,7 +150,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
         out.extend(
             cx.candidate(PlayKind::HoldExit, target, Some(index as u32))
-                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+                .and_then(|c| weighed(cx, c)),
         );
     }
     let other_holders = cx
@@ -156,7 +180,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
         out.extend(
             cx.candidate(PlayKind::HoldExit, target, Some(CAMP_HIGH_SLOT_BASE + idx as u32))
-                .and_then(|c| weighed(cx, PlayKind::HoldExit, c))
+                .and_then(|c| weighed(cx, c))
                 .and_then(weigh_camp_high),
         );
     }
@@ -179,8 +203,8 @@ pub enum State {
 
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`): the players' research favours the play in one mode.
-fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(kind, cx.view.objective().weight_key());
+fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -195,9 +219,9 @@ fn weigh_camp_high(mut c: Candidate) -> Option<Candidate> {
 /// sight of it, outside every spawn area and `base_min_m` from the enemy's
 /// spawns; found once for the side and kept `spots_keep_s`.
 fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
-    let num = |name| cx.num(PlayKind::HoldExit, name);
+    let num = |number| cx.num(number);
     let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.side, exit);
-    let keep = (num("spots_keep_s") * 1000.0) as u32;
+    let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let enemy = cx.bot.side.and_then(|side| cx.enemy_side(side));
         let spawns: Vec<Vec3> = cx
@@ -211,12 +235,12 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
             .collect();
         let query = SpotQuery {
             sight_to: Some(exit),
-            prefer_high: num("prefer_high"),
-            up_m: num("up_m"),
+            prefer_high: num(n::PREFER_HIGH),
+            up_m: num(n::UP_M),
             side: cx.bot.side,
-            samples: num("samples") as usize,
+            samples: num(n::SAMPLES) as usize,
             exposure: Some(cx.tuning.cover.hold_exposure),
-            ..SpotQuery::ring(exit, num("spot_min_m"), num("spot_max_m"))
+            ..SpotQuery::ring(exit, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
         };
         let mut rng = Rng::new(key ^ u64::from(cx.now));
         cx.tactics
@@ -227,7 +251,7 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
                 !cx.tactics.in_spawn_area(*at, None)
                     && spawns
                         .iter()
-                        .all(|s| s.distance_xz(*at) >= num("base_min_m"))
+                        .all(|s| s.distance_xz(*at) >= num(n::BASE_MIN_M))
             })
             .collect()
     })
@@ -237,7 +261,7 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
 /// has a way to ([`Ctx::reachable`], no search lately proved none),
 /// `moved_min_m` from where it stands.
 fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
-    let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
+    let moved = cx.num(n::MOVED_MIN_M);
     spots_by(cx, exit).iter().copied().filter(|at| fine(cx, *at, exit, moved)).collect()
 }
 
@@ -253,7 +277,7 @@ fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
 /// [fine any] Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
 /// `exposed_climb`) before storey spots, stopping at the first that passes.
 fn has_fine_spot(cx: &Ctx, exit: Vec3) -> bool {
-    let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
+    let moved = cx.num(n::MOVED_MIN_M);
     let spots = spots_by(cx, exit);
     goals::any_fine_spot(&spots, exit, |at| fine(cx, at, exit, moved))
 }
@@ -261,7 +285,7 @@ fn has_fine_spot(cx: &Ctx, exit: Vec3) -> bool {
 /// A spot to hold `exit` from: one of the best `pick_of` fine ones.
 fn pick(cx: &Ctx, exit: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let fine = goals::perch_first(cx, exit, rng, goals::apart_from_posts(cx, PlayKind::HoldExit, exit, fine_spots(cx, exit)));
-    let n = fine.len().min(cx.num(PlayKind::HoldExit, "pick_of").max(1.0) as usize);
+    let n = fine.len().min(cx.num(n::PICK_OF).max(1.0) as usize);
     (n > 0).then(|| fine[rng.below(n)])
 }
 
@@ -273,7 +297,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::HoldExit, name);
+    let num = |number| cx.num(number);
     let Some(exit) = cx.point_of(target) else {
         return Step::Failed("no such exit");
     };
@@ -285,20 +309,18 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             goals::repick_if_shut(cx, spot, || pick(cx, exit, rng));
             let spot = *spot;
             if let Some((_, _, started)) = cx.bot.current
-                && cx.now > started + (num("give_up_s") * 1000.0) as u32
+                && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
             {
                 return Step::Failed("could not reach its spot");
             }
             let d = cx.me.feet.distance_xz(spot);
-            if d <= num("reach_m") {
-                let (lo, hi) = {
-                    let keys = cx.view.objective().hold_keys();
-                    (num(keys.min_s), num(keys.max_s))
-                };
+            if d <= num(n::REACH_M) {
+                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
-                    .range(num("kills_min"), num("kills_max") + 1.0)
+                    .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)
                     .floor()
-                    .clamp(num("kills_min"), num("kills_max"))
+                    .clamp(num(n::KILLS_MIN), num(n::KILLS_MAX))
                     .max(1.0) as u32;
                 *state = State::Hold {
                     until: cx.now + (rng.range(lo, hi) * 1000.0) as u32,
@@ -307,12 +329,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(exit)));
             }
-            let pace = if d < num("sneak_m") {
+            let pace = if d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 cx.pace_toward(spot)
             };
-            Step::Continue(Intent::to(spot, pace).within(num("reach_m") * 0.7))
+            Step::Continue(Intent::to(spot, pace).within(num(n::REACH_M) * 0.7))
         }
         State::Hold {
             until,
@@ -373,7 +395,7 @@ mod tests {
             .entry(PlayKind::HoldExit)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::HoldExit))
             .numbers
-            .insert("base_min_m".into(), 10_000.0);
+            .insert(n::BASE_MIN_M.name().into(), 10_000.0);
         assert!(holds(&s).is_empty());
         s.current = Some((PlayKind::HoldExit, TargetRef::Exit(0), s.view.clock));
         let out = holds(&s);
@@ -546,7 +568,7 @@ mod tests {
         let base_raw = s
             .cx(0)
             .candidate(PlayKind::HoldExit, emitted.target, Some(CAMP_HIGH_SLOT_BASE))
-            .and_then(|c| weighed(&s.cx(0), PlayKind::HoldExit, c))
+            .and_then(|c| weighed(&s.cx(0), c))
             .expect("raw candidate");
         assert!(
             (emitted.score.get() - base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,

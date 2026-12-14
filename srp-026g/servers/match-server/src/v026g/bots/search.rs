@@ -1,3 +1,4 @@
+use super::tactics::Access;
 use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter, Vec3, crossing, path};
 
 /// A goal no way was found to is not planned to again for this long, ms.
@@ -556,6 +557,7 @@ impl Bots {
         };
         let floors = &mut grant.floors;
         let (time, side, objective) = (pending.time, pending.side, pending.objective);
+        let access = Access { time, side, objective };
         let mut filter = pending.filter.clone();
         let start = pending.ends.0;
         let body = pending.body.clone();
@@ -571,9 +573,7 @@ impl Bots {
                 tactics,
                 &mut pending.planning,
                 start,
-                time,
-                side,
-                objective,
+                access,
                 &body,
                 &filter,
                 floors,
@@ -582,9 +582,7 @@ impl Bots {
             tactics.resume_route(
                 &mut pending.planning,
                 pending.ends,
-                time,
-                side,
-                objective,
+                access,
                 &filter,
                 floors,
             )
@@ -625,9 +623,7 @@ impl Bots {
                 second.plain,
                 route,
                 &body,
-                time,
-                side,
-                objective,
+                access,
                 &filter,
             );
             // [bot traps] The plain search's end, from the poll it ended in, stays the proof of a no-way.
@@ -638,7 +634,7 @@ impl Bots {
             // None round the spots it got stuck at: through them.
             if route.is_none() && filter.has_soft() {
                 let through = filter.without_soft();
-                let found = tactics.start_route(from, to, time, side, objective, &through, floors);
+                let found = tactics.start_route(from, to, access, &through, floors);
                 pending.absorb_falls_closed();
                 match found {
                     Ok(found) => {
@@ -657,7 +653,7 @@ impl Bots {
             if route.is_none()
                 && let Some(unshut) = pending.unshut.take()
             {
-                let found = tactics.start_route(from, to, time, side, objective, &unshut, floors);
+                let found = tactics.start_route(from, to, access, &unshut, floors);
                 pending.absorb_falls_closed();
                 bench!(super::stuck::drop_shuts::count(match found {
                     Ok(Some(_)) => super::stuck::drop_shuts::UNSHUT_FOUND,
@@ -695,7 +691,7 @@ impl Bots {
             let mut past_shuts = false;
             if !(route.is_some() && long_kept)
                 && (crossing::wanted(tactics, route.as_ref(), from, to, side, objective, &body) || {
-                    past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, time, side, objective, &filter, held_off);
+                    past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, access, &filter, held_off);
                     past_shuts
                 })
             {
@@ -706,7 +702,7 @@ impl Bots {
                 // [bot traps] The plain search's end stays the proof of a no-way: a crossing found and refused is not it.
                 let plain_ends = path::ends_kept();
                 let found = crossing::start(
-                    tactics, from, to, time, side, objective, &body, &filter, floors,
+                    tactics, from, to, access, &body, &filter, floors,
                 );
                 pending.absorb_falls_closed();
                 match found {
@@ -721,9 +717,7 @@ impl Bots {
                             route,
                             crossing_route,
                             &body,
-                            time,
-                            side,
-                            objective,
+                            access,
                             &filter,
                         );
                         past_shuts_taken = past_shuts && route.is_some();
@@ -990,7 +984,7 @@ mod queue_tests {
         // Force multi-poll by starting with a 1-floor budget.
         let mut tiny = 1usize;
         let planning = tactics
-            .start_route(from, to, 1_000, Some(0), false, &closed, &mut tiny)
+            .start_route(from, to, Access { time: 1_000, side: Some(0), objective: false }, &closed, &mut tiny)
             .expect_err("1-floor budget leaves search pending");
 
         let tuning = std::sync::Arc::new(super::super::tuning::Tuning::default());
@@ -1044,7 +1038,7 @@ mod queue_tests {
             .tactics
             .as_ref()
             .unwrap()
-            .start_route(from, to, 2_000, Some(0), false, &closed, &mut tiny2)
+            .start_route(from, to, Access { time: 2_000, side: Some(0), objective: false }, &closed, &mut tiny2)
             .expect_err("1-floor budget leaves search pending");
         bots.features.searching.new_poll(10_000, [1, 0]);
         {
@@ -1177,7 +1171,7 @@ mod queue_tests {
             .tactics
             .as_ref()
             .unwrap()
-            .start_route(s_from, s_to, 1_000, Some(0), false, &RouteFilter::open(), &mut tiny)
+            .start_route(s_from, s_to, Access { time: 1_000, side: Some(0), objective: false }, &RouteFilter::open(), &mut tiny)
             .expect_err("1-floor budget leaves small search pending");
         small_bots.features.searching.new_poll(10_000, [1, 0]);
         {
@@ -1228,7 +1222,7 @@ mod queue_tests {
             .tactics
             .as_ref()
             .unwrap()
-            .start_route(drop_from, l_to, 2_000, Some(0), false, &l_filter, &mut tiny_l)
+            .start_route(drop_from, l_to, Access { time: 2_000, side: Some(0), objective: false }, &l_filter, &mut tiny_l)
             .expect_err("1-floor budget leaves large search pending");
         let initial_closed = mapdata::take_falls_closed();
         large_bots.features.searching.new_poll(10_000, [1, 0]);

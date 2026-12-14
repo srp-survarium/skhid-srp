@@ -314,59 +314,42 @@ pub fn look_order(
     order
 }
 
-/// The percepts of the bot `me` at `now`, the sounds since `since`.
-/// `order` gives the enemies to look at first ([`look_order`]).
-#[allow(clippy::too_many_arguments)]
+/// What a bot looks by: itself, the match, the bullet mesh, the smoke over it ([`Veil::Clear`]: none), and how far its senses reach.
+#[derive(Clone, Copy)]
+pub struct LookFrom<'a> {
+    pub me: &'a PlaceView,
+    pub view: &'a MatchView,
+    pub sight: &'a RayTree,
+    pub veil: Veil<'a>,
+    pub tuning: &'a SenseTuning,
+}
+
+/// The percepts of the bot alone ([`sense_looks_through`]).
 #[cfg(test)]
 pub fn sense(
-    me: &PlaceView,
-    view: &MatchView,
-    sight: &RayTree,
-    tuning: &SenseTuning,
+    from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> Vec<Percept> {
-    sense_looks(me, view, sight, tuning, cheats, since, order, rays, rng).0
+    sense_looks_through(from, cheats, since, order, rays, rng).0
 }
 
-/// [`sense`], and with the percepts what each enemy looked at came to: seen,
-/// or failed (past the sight's range, outside the view, dead, or no part
-/// showing). An enemy of the bot's own team is not looked at. The rays are
-/// counted in `rays.exempt`, not taken from it.
-#[allow(clippy::too_many_arguments)]
-#[cfg(test)]
-pub fn sense_looks(
-    me: &PlaceView,
-    view: &MatchView,
-    sight: &RayTree,
-    tuning: &SenseTuning,
-    cheats: &CheatTuning,
-    since: u32,
-    order: &[Place],
-    rays: &mut RayBudget,
-    rng: &mut Rng,
-) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
-    sense_looks_through(me, view, sight, Veil::Clear, tuning, cheats, since, order, rays, rng)
-}
-
-/// [`sense_looks`] through `veil`: an enemy whose parts are behind smoke is not seen (`smoke.rs`), and a look
-/// that found him so is [`Miss::Smoke`]. With [`Veil::Clear`] it is [`sense_looks`], ray for ray.
-#[allow(clippy::too_many_arguments)]
+/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
+/// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
+/// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
+/// look that found him so is [`Miss::Smoke`]. The rays are counted in `rays.exempt`, not taken from it.
 pub fn sense_looks_through(
-    me: &PlaceView,
-    view: &MatchView,
-    sight: &RayTree,
-    veil: Veil<'_>,
-    tuning: &SenseTuning,
+    from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
+    let LookFrom { me, view, sight, veil, tuning } = *from;
     let mut out = Vec::new();
     let mut looks = Vec::new();
     if !me.alive {
@@ -569,22 +552,6 @@ enum BatteryLook {
     Spawner(usize, Vec3),
 }
 
-/// [`sense_batteries`] on the bullet mesh alone (tests).
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub fn sense_batteries_clear(
-    me: &PlaceView,
-    view: &MatchView,
-    sight: &RayTree,
-    spawners: &[mapdata::BatterySpawner],
-    tuning: &SenseTuning,
-    team: &mut TeamKnowledge,
-    worth: impl Fn(usize) -> bool,
-    rays: &mut RayBudget,
-) {
-    sense_batteries(me, view, sight, Veil::Clear, spawners, tuning, team, worth, rays);
-}
-
 /// With the battery cheat off: what the bot `me` sees of the batteries for
 /// its team (`player_bots_behaviour.md` §2: "a battery a bot sees becomes
 /// known to its team"). A battery lying in the view, within
@@ -604,19 +571,15 @@ pub fn sense_batteries_clear(
 /// `worth(spawner)` says which spawners are worth a look.
 /// Through `veil`: a battery, or a spawner's spot seen empty, behind smoke is not seen (`smoke.rs`, no ray cast for
 /// a line it hides).
-#[allow(clippy::too_many_arguments)]
 pub fn sense_batteries(
-    me: &PlaceView,
-    view: &MatchView,
-    sight: &RayTree,
-    veil: Veil<'_>,
+    from: &LookFrom<'_>,
     spawners: &[mapdata::BatterySpawner],
-    tuning: &SenseTuning,
     team: &mut TeamKnowledge,
     worth: impl Fn(usize) -> bool,
     rays: &mut RayBudget,
 ) {
     use super::view::BatteryState;
+    let LookFrom { me, view, sight, veil, tuning } = *from;
     if !me.alive {
         return;
     }
@@ -820,10 +783,7 @@ mod tests {
         let sight = RayTree::build(&[]);
         let mut rays = RayBudget::new(10);
         let percepts = sense(
-            &me,
-            &view,
-            &sight,
-            &off().sense,
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &off().sense },
             &off().cheats,
             500,
             &[1, 2],
@@ -838,10 +798,7 @@ mod tests {
         // and nothing is starved.
         let mut none = RayBudget::new(0);
         let percepts = sense(
-            &me,
-            &view,
-            &sight,
-            &refreshed(),
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &refreshed() },
             &off().cheats,
             500,
             &[1, 2],
@@ -868,10 +825,7 @@ mod tests {
             };
             let view = view(vec![me.clone(), victim], vec![snap]);
             sense(
-                &me,
-                &view,
-                &RayTree::build(&[]),
-                &tuning,
+                &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
                 &CheatTuning::default(),
                 500,
                 &[1],
@@ -898,10 +852,7 @@ mod tests {
         let view = view(vec![me.clone(), close, farther], vec![]);
         let seen = |sight: &RayTree, tuning: &SenseTuning| -> Vec<Place> {
             sense(
-                &me,
-                &view,
-                sight,
-                tuning,
+                &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning },
                 &CheatTuning::default(),
                 500,
                 &[1, 2],
@@ -959,10 +910,7 @@ mod tests {
             ..off().sense
         };
         let percepts = sense(
-            &me,
-            &view,
-            &RayTree::build(&[]),
-            &tuning,
+            &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &off().cheats,
             500,
             &[1, 2, 3, 4],
@@ -978,13 +926,10 @@ mod tests {
         assert!(percepts[0].at.distance_xz(Vec3::new(0.5, 0.0, -4.0)) <= 4.0 * tuning.heard_error * 1.5);
         // Off (0): nothing.
         let percepts = sense(
-            &me,
-            &view,
-            &RayTree::build(&[]),
-            &SenseTuning {
+            &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &SenseTuning {
                 step_m: 0.0,
                 ..tuning
-            },
+            } },
             &off().cheats,
             500,
             &[1, 2, 3, 4],
@@ -1007,10 +952,7 @@ mod tests {
             ..CheatTuning::default()
         };
         sense(
-            &me,
-            view,
-            &RayTree::build(&[]),
-            &tuning,
+            &LookFrom { me: &me, view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &cheats,
             500,
             who,
@@ -1079,7 +1021,14 @@ mod tests {
         let cheats = CheatTuning { hearing: 1.25, ..CheatTuning::default() };
         let mut rays = RayBudget::new(10);
         let me = place(0, 0, Vec3::ZERO, 0.0);
-        sense(&me, &view, &RayTree::build(&[]), &tuning, &cheats, 500, &[1, 2, 3, 4, 5, 6], &mut rays, &mut Rng::new(1));
+        sense(
+            &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
+            &cheats,
+            500,
+            &[1, 2, 3, 4, 5, 6],
+            &mut rays,
+            &mut Rng::new(1),
+        );
         let game = rays.heard_by_team;
         assert_eq!(
             game[0],
@@ -1134,7 +1083,14 @@ mod tests {
                 hearing: 1.25,
                 ..CheatTuning::default()
             };
-            !sense(&me, &view, &RayTree::build(&[]), &tuning, &cheats, 500, &[1], &mut RayBudget::new(10), &mut Rng::new(1))
+            !sense(
+                &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
+                &cheats,
+                500,
+                &[1],
+                &mut RayBudget::new(10),
+                &mut Rng::new(1),
+            )
                 .is_empty()
         };
         assert!(heard(150.0, Some(150.0), 140.0));
@@ -1196,12 +1152,9 @@ mod tests {
         let tuning = SenseTuning::default();
         let mut rays = RayBudget::new(100);
         let sight = wall();
-        sense_batteries_clear(
-            &me,
-            &view,
-            &sight,
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
             &spawners,
-            &tuning,
             &mut team,
             |_| true,
             &mut rays,
@@ -1236,12 +1189,9 @@ mod tests {
         // The next think: battery 1 and spawner 1 lie behind the wall,
         // battery 2 behind the bot. The battery is tried at its three
         // heights, the spot at one.
-        sense_batteries_clear(
-            &me,
-            &view,
-            &sight,
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
             &spawners,
-            &tuning,
             &mut team,
             |i| i == 1,
             &mut rays,
@@ -1250,12 +1200,9 @@ mod tests {
         assert!(team.battery(1).is_none() && team.battery(2).is_none());
         assert_eq!(team.spawner_seen(1), None);
         // Without the wall both are seen.
-        sense_batteries_clear(
-            &me,
-            &view,
-            &RayTree::build(&[]),
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &spawners,
-            &tuning,
             &mut team,
             |i| i == 1,
             &mut rays,
@@ -1293,12 +1240,9 @@ mod tests {
         ));
         let mut team = TeamKnowledge::default();
         let mut rays = RayBudget::new(100);
-        sense_batteries_clear(
-            &me,
-            &view,
-            &sight,
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &SenseTuning::default() },
             &[],
-            &SenseTuning::default(),
             &mut team,
             |_| true,
             &mut rays,
@@ -1307,12 +1251,9 @@ mod tests {
         assert_eq!(rays.left, 98, "the top, then the middle");
         // Taken since: the spot, seen empty by its middle, is forgotten.
         view.batteries = vec![BatteryState::Carried(None)];
-        sense_batteries_clear(
-            &me,
-            &view,
-            &sight,
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &SenseTuning::default() },
             &[],
-            &SenseTuning::default(),
             &mut team,
             |_| true,
             &mut rays,
@@ -1347,13 +1288,25 @@ mod tests {
         let mut rays = RayBudget::new(100);
         let sight = RayTree::build(&[]);
         let tuning = SenseTuning::default();
-        sense_batteries_clear(&me, &view, &sight, &[], &tuning, &mut team, |_| true, &mut rays);
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| true,
+            &mut rays,
+        );
         assert_eq!(rays.left, 100);
         assert_eq!(team.battery(0).map(|k| k.at), Some(known));
         // Taken and dropped 0.7 m on: seen there, the team's spot follows.
         let moved = Vec3::new(0.7, 0.1, 10.0);
         view.batteries = vec![BatteryState::Free(moved)];
-        sense_batteries_clear(&me, &view, &sight, &[], &tuning, &mut team, |_| true, &mut rays);
+        sense_batteries(
+            &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| true,
+            &mut rays,
+        );
         assert_eq!(team.battery(0).map(|k| k.at), Some(moved));
         // From a take's stand a metre off it, no ray is needed.
         let mut team = TeamKnowledge::default();
@@ -1367,7 +1320,13 @@ mod tests {
         );
         let stand = place(0, 0, Vec3::new(0.0, 0.0, 9.0), 0.0);
         let mut none = RayBudget::new(0);
-        sense_batteries_clear(&stand, &view, &sight, &[], &tuning, &mut team, |_| true, &mut none);
+        sense_batteries(
+            &LookFrom { me: &stand, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| true,
+            &mut none,
+        );
         assert_eq!(team.battery(0).map(|k| k.at), Some(moved));
     }
 
@@ -1395,7 +1354,13 @@ mod tests {
         let near_wall = RayTree::from_corners([[a, b, c], [a, c, d], [c, b, a], [d, c, a]]);
         let mut team = TeamKnowledge::default();
         let mut rays = RayBudget::new(100);
-        sense_batteries_clear(&me, &v, &near_wall, &[], &tuning, &mut team, |_| true, &mut rays);
+        sense_batteries(
+            &LookFrom { me: &me, view: &v, sight: &near_wall, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| true,
+            &mut rays,
+        );
         assert!(team.battery(0).is_none(), "near battery behind wall must not be seen");
         assert_eq!(rays.left, 100, "near checks are exempt from RayBudget");
         assert_eq!(rays.exempt, BATTERY_HEIGHTS.len() as u32);
@@ -1415,7 +1380,7 @@ mod tests {
         let veil = v.smoke.veil(v.clock, &smoke_tuning);
         let mut team = TeamKnowledge::default();
         let mut rays = RayBudget::new(100);
-        sense_batteries(&me, &v, &open, veil, &[], &tuning, &mut team, |_| true, &mut rays);
+        sense_batteries(&LookFrom { me: &me, view: &v, sight: &open, veil, tuning: &tuning }, &[], &mut team, |_| true, &mut rays);
         assert!(team.battery(0).is_none(), "near battery behind smoke must not be seen");
         assert_eq!(rays.left, 100);
         assert_eq!(rays.exempt, 0);
@@ -1423,7 +1388,13 @@ mod tests {
         // Clear unsmoked near battery is seen even with an empty RayBudget.
         let mut team = TeamKnowledge::default();
         let mut empty_budget = RayBudget::new(0);
-        sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| true, &mut empty_budget);
+        sense_batteries(
+            &LookFrom { me: &me, view: &v, sight: &open, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| true,
+            &mut empty_budget,
+        );
         assert!(team.battery(0).is_some(), "clear near battery is seen");
         assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
     }
@@ -1458,7 +1429,13 @@ mod tests {
         let mut team = TeamKnowledge::default();
         team.add_look(spot);
         let mut rays = RayBudget::new(100);
-        sense_batteries_clear(&me, &v, &near_wall, &[], &tuning, &mut team, |_| false, &mut rays);
+        sense_batteries(
+            &LookFrom { me: &me, view: &v, sight: &near_wall, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| false,
+            &mut rays,
+        );
         assert_eq!(team.loose.looks.len(), 1, "near look spot behind wall must not be erased");
         assert_eq!(rays.left, 100, "near look-spot checks are exempt from RayBudget");
         assert_eq!(rays.exempt, BATTERY_HEIGHTS.len() as u32);
@@ -1479,7 +1456,7 @@ mod tests {
         let mut team = TeamKnowledge::default();
         team.add_look(spot);
         let mut rays = RayBudget::new(100);
-        sense_batteries(&me, &v, &open, veil, &[], &tuning, &mut team, |_| false, &mut rays);
+        sense_batteries(&LookFrom { me: &me, view: &v, sight: &open, veil, tuning: &tuning }, &[], &mut team, |_| false, &mut rays);
         assert_eq!(team.loose.looks.len(), 1, "near look spot behind smoke must not be erased");
         assert_eq!(rays.left, 100);
         assert_eq!(rays.exempt, 0);
@@ -1488,7 +1465,13 @@ mod tests {
         let mut team = TeamKnowledge::default();
         team.add_look(spot);
         let mut empty_budget = RayBudget::new(0);
-        sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| false, &mut empty_budget);
+        sense_batteries(
+            &LookFrom { me: &me, view: &v, sight: &open, veil: Veil::Clear, tuning: &tuning },
+            &[],
+            &mut team,
+            |_| false,
+            &mut empty_budget,
+        );
         assert!(team.loose.looks.is_empty(), "clear near look spot must be erased");
         assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
     }
@@ -1576,11 +1559,7 @@ mod tests {
             let veil = view.smoke.veil(view.clock, smoke);
             let mut rays = RayBudget::new(10);
             let (percepts, looks) = sense_looks_through(
-                &me,
-                view,
-                &open,
-                veil,
-                tuning,
+                &LookFrom { me: &me, view, sight: &open, veil, tuning },
                 &off().cheats,
                 500,
                 &[1],
@@ -1678,7 +1657,13 @@ mod tests {
             let thinks_left = (due.len() - k) as u32;
             rays.allow(fair.then(|| fair_share(rays.left, thinks_left, think_most(3))).flatten());
             let (me, spawners) = (&places[p], &[]);
-            sense_batteries_clear(me, &view, &sight, spawners, &tuning, &mut team, |_| false, &mut rays);
+            sense_batteries(
+                &LookFrom { me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &tuning },
+                spawners,
+                &mut team,
+                |_| false,
+                &mut rays,
+            );
             rays.allow(None);
             used.push(before - rays.left);
         }
@@ -1738,11 +1723,8 @@ mod tests {
         for left in [400, 0] {
             let mut rays = RayBudget::new(left);
             rays.allow(Some(0));
-            let (percepts, looks) = sense_looks(
-                &me,
-                &view,
-                &wall(),
-                &refreshed(),
+            let (percepts, looks) = sense_looks_through(
+                &LookFrom { me: &me, view: &view, sight: &wall(), veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
                 0,
                 &order,
@@ -1756,11 +1738,8 @@ mod tests {
         }
         // ... and the same in the open: a ray each.
         let mut rays = RayBudget::new(0);
-        let (percepts, _) = sense_looks(
-            &me,
-            &view,
-            &RayTree::build(&[]),
-            &refreshed(),
+        let (percepts, _) = sense_looks_through(
+            &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &refreshed() },
             &CheatTuning::default(),
             0,
             &order,
@@ -1803,11 +1782,8 @@ mod tests {
         ];
         let view = view(places, vec![]);
         let look = |sight: &RayTree, left: u32| {
-            sense_looks(
-                &me,
-                &view,
-                sight,
-                &refreshed(),
+            sense_looks_through(
+                &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
                 0,
                 &[1, 2, 3, 4, 5],
@@ -1849,7 +1825,14 @@ mod tests {
             let enemy = place(1, 1, Vec3::new(0.0, 0.0, -dist), 0.0);
             let sound = Sound { from: 1, kind: SoundKind::PinPull, at: enemy.feet, time: 100, reach_m: Some(30.0) };
             let v = view(vec![me.clone(), enemy], vec![sound]);
-            let heard = !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty();
+            let heard = !sense(
+                &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
+                &cheats,
+                0,
+                &[1],
+                &mut RayBudget::new(100),
+                &mut Rng::new(1),
+            ).is_empty();
             assert_eq!(heard, expect, "dist={dist}");
         }
     }
@@ -1881,7 +1864,14 @@ mod tests {
                 reach_m: Some(20.0),
             };
             let v = view(vec![me.clone(), enemy], vec![sound]);
-            !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty()
+            !sense(
+                &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
+                &cheats,
+                0,
+                &[1],
+                &mut RayBudget::new(100),
+                &mut Rng::new(1),
+            ).is_empty()
         };
 
         // 17 m * (1 - 0.15) = 14.45 m: at 15.0 m a quiet-steps enemy's sprint/jump is unheard, while q=0 is heard.
@@ -1903,7 +1893,14 @@ mod tests {
                 ..place(1, 1, Vec3::new(0.0, 0.0, -dist), 0.0)
             };
             let v = view(vec![me.clone(), enemy], vec![]);
-            !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty()
+            !sense(
+                &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
+                &cheats,
+                0,
+                &[1],
+                &mut RayBudget::new(100),
+                &mut Rng::new(1),
+            ).is_empty()
         };
         // Upright step_m = 17 m -> 14.45 m.
         assert!(heard_step(15.0, false, 0.0));
@@ -1960,11 +1957,7 @@ mod tests {
 
         // Open world in smoke: close-fix fallback recovers sight and reports authoritative fix_feet.
         let (percepts, looks) = sense_looks_through(
-            &me,
-            &v,
-            &empty,
-            veil,
-            &tuning,
+            &LookFrom { me: &me, view: &v, sight: &empty, veil, tuning: &tuning },
             &cheats,
             0,
             &[1],
@@ -1983,11 +1976,7 @@ mod tests {
             [Vec3::new(-5.0, 0.0, 0.4), Vec3::new(5.0, 4.0, 0.4), Vec3::new(-5.0, 4.0, 0.4)],
         ]);
         let (walled, walled_looks) = sense_looks_through(
-            &me,
-            &v,
-            &wall_between,
-            veil,
-            &tuning,
+            &LookFrom { me: &me, view: &v, sight: &wall_between, veil, tuning: &tuning },
             &cheats,
             0,
             &[1],
@@ -2017,11 +2006,7 @@ mod tests {
         let mut v_apart = view(vec![me_apart.clone(), enemy_apart], vec![]);
         v_apart.clock = full;
         let (apart, apart_looks) = sense_looks_through(
-            &me_apart,
-            &v_apart,
-            &empty,
-            veil,
-            &tuning,
+            &LookFrom { me: &me_apart, view: &v_apart, sight: &empty, veil, tuning: &tuning },
             &cheats,
             0,
             &[1],

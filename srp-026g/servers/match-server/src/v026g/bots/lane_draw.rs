@@ -394,16 +394,14 @@ const SPLIT_L2_BOOST: f32 = 2.0;
 /// Whether `play` is a grouped push/follow play that should stay with teammates rather than
 /// receiving an anti-herding split boost onto L2.
 pub fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
-    matches!(
-        play,
-        Some(
-            super::plays::PlayKind::Breach
-                | super::plays::PlayKind::Escort
-                | super::plays::PlayKind::CoverHuman
-                | super::plays::PlayKind::Buddy
-                | super::plays::PlayKind::PairUp
-        )
-    )
+    use super::plays::PlayKind;
+    play.is_some_and(|kind| match kind {
+        PlayKind::Breach | PlayKind::Escort | PlayKind::CoverHuman | PlayKind::Buddy | PlayKind::PairUp => true,
+        PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Sneak | PlayKind::Flank
+        | PlayKind::Crossfire | PlayKind::Retreat | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
+        | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Cut
+        | PlayKind::Resupply | PlayKind::TrapSpot => false,
+    })
 }
 
 /// The lane forced by teammates now on the walk's lanes ([`Mates::now`]): when L1 is empty
@@ -511,10 +509,11 @@ pub enum Replan {
 
 impl super::features::Feature for LaneHold {
     fn new_life(&mut self, _life: &super::features::Life) {
-        self.held = None;
-        self.pincer = None;
-        self.refused = None;
-        self.ended = None;
+        let Self { held, pincer, refused, ended } = self;
+        *held = None;
+        *pincer = None;
+        *refused = None;
+        *ended = None;
     }
 }
 
@@ -806,7 +805,7 @@ impl TeamLanes {
     /// The teammates (not `who`) on each of two lanes (their own stretches) of a walk to `goal`: now, each living one of `bodies`
     /// whose walk's claim goes to a goal within `away_m` of `goal`, on the lane its claim walks ([`walks`]); died, each claim whose
     /// walker died within `keep_ms` of `time`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one ask of the claims: the walk, its two lanes and the clock go no further together")]
     pub fn mates_on(&self, who: Place, goal: Vec3, stretches: [&[Vec3]; 2], away_m: f32, time: u32, keep_ms: u32, bodies: &[Place]) -> Mates {
         let mut mates = Mates::default();
         for &mate in bodies.iter().filter(|&&mate| mate != who) {
@@ -897,7 +896,7 @@ impl Walk<'_> {
 /// A new walk's lane ([module](self)): L1 and L2 on the regions, one taken, held for the walk, claimed for the team and logged
 /// (a walk not over `set.long_m` on the regions, or with no way there: L1 held, no line). The room the floors' search keeps to:
 /// L2's when taken, else none (the plain search).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the new walk is one argument already (`Walk`); the bot, what it sees and the team's lanes are each their own")]
 pub(super) fn draw(
     bot: &mut super::Bot,
     me: &super::view::PlaceView,
@@ -939,8 +938,8 @@ pub(super) fn draw(
         }
         return None;
     };
-    let num = |name| tuning.number(super::plays::PlayKind::Roam, name);
-    let (death, keep_ms) = (num("death_factor"), (num("fresh_s") * 1000.0) as u32);
+    let num = |number| tuning.number(number);
+    let (death, keep_ms) = (num(super::plays::roam::n::DEATH_FACTOR), (num(super::plays::roam::n::FRESH_S) * 1000.0) as u32);
     // [plateau] The second way off a first: the plateau method's ([`plateau_way`]), its cost between the ends and the regions it
     // keeps out of (all but its room); the plateaus counted and its via, for the line.
     let mut plateaus = (0, None);
@@ -1021,7 +1020,7 @@ pub(super) fn draw(
 /// ([`shut_flank`]) within the lane draw's caps on its own L1 (`first`, `c1`: the band on its cost, no more leaps), and the two
 /// arrivals within the cap of each other: held as its L2 for the walk, claimed, the two paired, logged. None (the draw goes on)
 /// with no teammate, or with a refusal logged: a goal with no flank lane within the caps is remembered (not tried again for it).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "`draw`'s own arguments and its first lane, for its one call")]
 fn flank(
     bot: &mut super::Bot,
     me: &super::view::PlaceView,

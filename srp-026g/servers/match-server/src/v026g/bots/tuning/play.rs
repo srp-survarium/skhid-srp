@@ -6,8 +6,8 @@ use super::{BTreeMap, Check, Consideration, Deserialize, PlayKind, Rank, Seriali
 pub struct PlayTuning {
     pub rank: Rank,
     pub considerations: Vec<Consideration>,
-    /// The play's own numbers by name (`plays::<play>::NUMBERS` lists the
-    /// names and defaults; another name is refused).
+    /// The play's own numbers by name ([`plays::Num::name`]; `plays::<play>::NUMBERS`
+    /// lists them with their defaults, another name is refused).
     #[serde(default)]
     pub numbers: BTreeMap<String, f32>,
 }
@@ -20,6 +20,16 @@ pub struct PlaysTuning(pub BTreeMap<PlayKind, PlayTuning>);
 impl Default for PlaysTuning {
     fn default() -> Self {
         Self(PlayKind::ALL.iter().map(|&kind| (kind, plays::default_tuning(kind))).collect())
+    }
+}
+
+impl PlaysTuning {
+    /// A play's number: the one given here, else the play's default.
+    pub fn number(&self, number: plays::Num) -> f32 {
+        self.0
+            .get(&number.kind())
+            .and_then(|play| play.numbers.get(number.name()).copied())
+            .unwrap_or(number.default_value())
     }
 }
 
@@ -43,22 +53,14 @@ impl Check for PlaysTuning {
         for (kind, play) in &self.0 {
             for name in play.numbers.keys() {
                 check(
-                    plays::numbers(*kind).iter().any(|(known, _)| known == name),
+                    plays::num::named(*kind, name).is_some(),
                     &format!("plays.{kind:?}.numbers.{name}: unknown"),
                 )?;
             }
         }
         // [Safe again] A Retreat ended at `safe_at` must be no new entry (under `below`; the urgent entry is lower still),
         // or a bot would end it and take it again every think.
-        let retreat = |name: &str| {
-            self.0
-                .get(&PlayKind::Retreat)
-                .and_then(|play| play.numbers.get(name).copied())
-                .or_else(|| plays::numbers(PlayKind::Retreat).iter().find(|(known, _)| *known == name).map(|&(_, v)| v))
-        };
-        if let (Some(safe_at), Some(below)) = (retreat("safe_at"), retreat("below")) {
-            check(safe_at > below, &format!("plays.Retreat.numbers.safe_at: {safe_at} not over below {below}"))?;
-        }
-        Ok(())
+        let (safe_at, below) = (self.number(plays::retreat::n::SAFE_AT), self.number(plays::retreat::n::BELOW));
+        check(safe_at > below, &format!("plays.Retreat.numbers.safe_at: {safe_at} not over below {below}"))
     }
 }

@@ -1296,6 +1296,13 @@ decisions and the whole bench output but its timings are the same). The notes ab
 | `Searching`, `SearchMemory`, `Pending`, `near_any`, `Bots::go_on_searching`, `long_kept`, `SEARCHES_PER_POLL`, the `NO_WAY_*` constants | `search.rs` |
 | `goal_shut` | `plays/goals.rs` (beside `no_way_near`) |
 
+### Bots split step 3 (2026-12-14): the big files' parts in folders of their names
+
+`mod.rs` (its methods, now in `bots/root/`), `maps.rs`, `body.rs`, `motor.rs`, `reflex.rs`, `stuck.rs`, `smoke.rs`, `traps.rs`, `path.rs`, `drive.rs`,
+`view.rs`, `know.rs`, `tactics.rs`, `threat.rs` and `plays/collect.rs` were cut by subject, with no change of behaviour. Where the notes here and in the other
+`player_bots*.md` name an item of `motor.rs`, look in `motor.rs` and `motor/`, and so for the rest. The codemap of `bots/ARCHITECTURE.md` says what each part
+holds.
+
 ### Bots split step 2c: where the tuning code lives now
 
 `bots/tuning.rs` became the folder `bots/tuning/`; every public name is re-exported from `tuning` (`tuning::SenseTuning` and the rest are unchanged),

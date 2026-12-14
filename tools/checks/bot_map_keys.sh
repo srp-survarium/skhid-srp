@@ -20,13 +20,14 @@
 #   - otherwise (an *_ALGO moved with it, or the digest's rules changed): re-record, so the record
 #     stays current and the PR's diff shows the change.
 # `mapdata-srchash srp-026g --diff <other srp-026g>` names the items that moved a digest.
-# The tactics' builders: SRC_TACTICS, a digest of match-server's bots/tactics.rs and bots/hazards.rs with
-# their comment lines left out (a text digest: mapdata-srchash does not read match-server), beside
-# TACTICS_ALGO. SRC_TACTICS moved and TACTICS_ALGO did not: FAIL, as for the grid. release/build-bot-maps
+# The tactics' builders: SRC_TACTICS, a digest of match-server's bots/tactics.rs, every file under bots/tactics/ but the
+# tests (tests.rs, *_tests.rs), and bots/hazards.rs, with their comment lines left out (a text digest: mapdata-srchash does
+# not read match-server), beside TACTICS_ALGO. A file added under bots/tactics/ is in it by itself.
+# SRC_TACTICS moved and TACTICS_ALGO did not: FAIL, as for the grid. release/build-bot-maps
 # builds every tactics file again (it reuses grids only), but a release ships the files release/bot-data.tsv
 # lists, checked by name only (release/release.sh step 2): with no name moved and no new build-bot-maps
 # run, a tactics change with no bump would ship the old tactics. Code the tactics call in other files is
-# not in it. The digest takes the two files whole, the code the server runs on built tactics too: the
+# not in it. The digest takes the files whole, the code the server runs on built tactics too: the
 # files mix it with the build, and a text digest cannot tell them apart. A match-time edit costs a
 # re-record with its reason in the PR; a narrower digest that missed build code would let old tactics ship.
 #
@@ -41,7 +42,13 @@ set -euo pipefail
 root=${BOT_MAP_KEYS_ROOT:-$(git rev-parse --show-toplevel)}
 record=$root/srp-026g/crates/mapdata/built-keys.tsv
 lib=$root/srp-026g/crates/mapdata/src/lib.rs
-tactics_files=("$root/srp-026g/servers/match-server/src/v026g/bots/tactics.rs" "$root/srp-026g/servers/match-server/src/v026g/bots/hazards.rs")
+bots=$root/srp-026g/servers/match-server/src/v026g/bots
+# tactics.rs first (TACTICS_ALGO stands in it), then its parts by name.
+tactics_files=("$bots/tactics.rs")
+while IFS= read -r part; do tactics_files+=("$bots/tactics/$part"); done < <(
+    cd "$bots/tactics" && find . -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' | sed 's,^\./,,' | LC_ALL=C sort)
+((${#tactics_files[@]} > 1)) || { echo "bot-map-keys: no parts of tactics.rs under $bots/tactics"; exit 1; }
+tactics_files+=("$bots/hazards.rs")
 mode=check
 case ${1:-} in
 --record) mode=record ;;
@@ -79,7 +86,7 @@ current >"$work/now.tsv"
 if [[ $mode == record ]]; then
     {
         echo "# The bot maps' builders as the built files' keys last recorded them: mapdata-srchash's SRC_GRID and"
-        echo "# SRC_SIGHT, and SRC_TACTICS (match-server's bots/tactics.rs and hazards.rs, comments left out), beside every"
+        echo "# SRC_SIGHT, and SRC_TACTICS (match-server's bots/tactics.rs, tactics/ and hazards.rs, no comments), beside every"
         echo "# *_ALGO number of src/lib.rs and TACTICS_ALGO. tools/check bot-map-keys fails when a digest moved and no"
         echo "# *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record"
         cat "$work/now.tsv"

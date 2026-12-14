@@ -42,7 +42,7 @@ pub(crate) fn soak_tuned(
 
 /// [`soak_tuned`] with the stand-in's shots tested against `volume` (the soaks keep the old disc; the bench sets
 /// its own, [`HitVolume::bench`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 pub(crate) fn soak_volume(
     per_team: usize,
     win: u32,

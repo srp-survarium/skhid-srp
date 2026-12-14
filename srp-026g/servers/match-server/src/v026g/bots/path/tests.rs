@@ -1,3 +1,11 @@
+use mapdata::WalkGrid;
+use mapdata::grid::controlled::PullWalk;
+use mapdata::regions::Regions;
+
+use super::floors::{GOAL_REACH_M, GOAL_RISE_M};
+use super::planning::{END_SINCE_MARK, FloorTests, LAST_END, finish};
+use super::pull::{PULL_WALK_LEG_M, pull, pull_straight, straight_by_places};
+use super::unverified_legs::VERIFY_LEGS_AHEAD;
 use super::*;
 
 /// [walk lane] A route over a Walk link walked on a side line goes onto that line at the link's foot and walks it to the
@@ -62,14 +70,15 @@ fn a_sliced_search_with_its_floor_test_kept_is_the_plain_search() {
     // Sliced: 200 floors a slice.
     let mut iters = 200;
     let hot = mapdata::grid::HotIndex::for_grid(grid);
-    let mut sliced = plan_start(grid, &regions, &hot, from, to, allowed, |_| true, mapdata::Reach::FULL, None, None, &mut iters);
+    let ground = Ground { grid, regions: &regions, hot: &hot };
+    let mut sliced = plan_start(ground, from, to, allowed, |_| true, Limits::FULL, &mut iters);
     let mut slices = 1;
     let route = loop {
         match sliced {
             Ok(route) => break route,
             Err(mut planning) => {
                 let mut iters = 200;
-                match planning.resume(grid, &regions, &hot, allowed, |_| true, &|_| 1.0, &mut iters) {
+                match planning.resume(ground, allowed, |_| true, &|_| 1.0, &mut iters) {
                     Some(route) => break route,
                     None => sliced = Err(planning),
                 }
@@ -500,9 +509,7 @@ fn pulled_legs_under_low_ceilings_on_a_real_map() {
         1,
         1,
         var("SRP_A304_BUILT").map(std::path::PathBuf::from),
-        tuning.grid.clone(),
-        tuning.needs_wall_clearance(),
-        tuning.needs_open_sides(),
+        crate::v026g::bots::maps::GridRules::of(&tuning),
         crate::v026g::bots::maps::AtLoad::Build,
     );
     let world = loop {

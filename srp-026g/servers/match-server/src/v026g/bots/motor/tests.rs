@@ -1,3 +1,24 @@
+use mapdata::grid::{SPRINT_JUMP_LOW_M, STANDING_JUMP_M};
+use super::super::body::{Estimate, LinkLearned, PressOutcome, WalkIn, is_up};
+use super::super::encode::Decision;
+use super::super::kin::{wrap, yaw_of};
+use super::super::path::{AfterLanding, GapPress, Leap, PressAim, Route, RouteHeight, SprintPress, WalkPress};
+use super::super::press_plan::CastGait;
+use super::counters::slow_rests;
+use super::forecast::{CastLink, CastState, CastWatch, IMPOSSIBLE_RISE_M, Sizing, WatchPhase};
+use super::jump_ahead::{
+    Ahead, Approach, FlownWindow, LEDGE_STAND_LEAD_M, LINE_UP_FROM_M, LINE_UP_GO, RUN_UP_M, SPRINT_PASS_ZONE,
+    SPRINT_RUN_UP_M, STRAIGHT_JUMP_M, aimed_line, let_go_travel_m, rest_in_window,
+};
+use super::keys::{KEY_BAND_RAD, KEY_HOLD_OPEN_TICKS, KEY_HOLD_TICKS, KeyHold};
+use super::landing::{LandingFrom, LandingWatch, StayLanding};
+use super::press::{
+    DueHeld, FlownOff, JUMP_AGAIN_S, NO_PRESS_TRIES, PRESS_WAIT_S, SPRINT_PRESS_SPEED_MS, SprintGate, WalkUp,
+    flown_press_off, lead_off, press_aligned, walk_jump_lands,
+};
+use super::steer::{Aim, LaneAim, MIN_AHEAD_M, STEP_AIM_PAST_M};
+use super::walk::unit;
+use crate::v026g::drive::key;
 use super::*;
 use crate::v026g::bots::kin::Kinematics;
 
@@ -334,7 +355,7 @@ fn climb_ledge_hurt(
 }
 
 /// [`climb_ledge_hurt`] with the motor's `feel`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn climb_ledge_feel(
     route: &mut Route,
     ledge: &Ledge,
@@ -349,7 +370,7 @@ fn climb_ledge_feel(
 }
 
 /// [`climb_ledge_feel`] with the pose's `urgent` flag (a fight or a rush).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn climb_ledge_urgent(
     route: &mut Route,
     ledge: &Ledge,

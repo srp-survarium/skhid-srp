@@ -3,7 +3,21 @@ const FIXTURE: Spend = Spend { share: 0.5, left: 0.4 };
 use mapdata::{Rotation, Shape, ShapeKind, Vec3, Zone, ZoneKind};
 
 use super::*;
-use super::super::Go;
+use super::super::{Go, Place, memo};
+use super::crossing::routed_crossing_via;
+use super::stand::{
+    RING_USE_M, SUNK_ACROSS_M, SUNK_MIN_M, USE_NEAR_M, UseFrom, ring_stands, sunk_take, take_approach_within,
+    take_flat_m, take_pitch_limits, use_from, view_ray_meets,
+};
+use super::take::FAILED_KEEP_MS;
+use super::take_block::NO_WAY_HOME_KEPT;
+use super::ways::{APPROACH_DETOUR, APPROACH_GOAL_M, APPROACH_MAX_WP, is_forward_approach};
+use crate::v026g::bots::crossing::START_HEALTH;
+use crate::v026g::bots::tactics::Access;
+use crate::v026g::bots::tactics::CROSS_MPS;
+use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneTake};
+use crate::v026g::bots::view;
+use crate::v026g::bots::zone_cost::{Budget, Cost};
 
 /// [owner-5] `Crossing::refusal` is the fits' own tests: none exactly when the crossing fits (plain, and by
 /// `take.zone_take` ahead or behind), and a routed crossing under the start health names that first.
@@ -959,7 +973,7 @@ fn looks_after_a_dropped_theft_share_one_slot_and_end_in_time() {
         .entry(PlayKind::Collect)
         .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
         .numbers
-        .insert("theft_look_weight".into(), 0.0);
+        .insert(n::THEFT_LOOK_WEIGHT.name().into(), 0.0);
     let mut out = Vec::new();
     candidates(&s.cx(0), &mut out);
     assert!(!out.iter().any(|c| matches!(c.target, TargetRef::Point(_))));
@@ -1370,9 +1384,7 @@ fn dry_way_spawners_on_the_real_maps() {
                         &s.tactics,
                         from,
                         to,
-                        0,
-                        Some(i32::from(team)),
-                        false,
+                        Access { time: 0, side: Some(i32::from(team)), objective: false },
                         &crate::v026g::bots::crossing::tests::fixture(1.0),
                         &crate::v026g::bots::route_filter::RouteFilter::open(),
                         &mut floors,
@@ -1845,9 +1857,7 @@ fn spawner_26_walk_in_on_the_real_map() {
                 &s.tactics,
                 to,
                 home,
-                0,
-                Some(i32::from(team)),
-                false,
+                Access { time: 0, side: Some(i32::from(team)), objective: false },
                 &crate::v026g::bots::crossing::tests::fixture(1.0),
                 &crate::v026g::bots::route_filter::RouteFilter::open(),
                 &mut floors,
@@ -1881,9 +1891,7 @@ fn spawner_26_walk_in_on_the_real_map() {
                 &s.tactics,
                 from,
                 to,
-                0,
-                Some(i32::from(team)),
-                false,
+                Access { time: 0, side: Some(i32::from(team)), objective: false },
                 &crate::v026g::bots::crossing::tests::fixture(1.0),
                 &crate::v026g::bots::route_filter::RouteFilter::open(),
                 &mut floors,
@@ -3054,7 +3062,7 @@ fn a_carrier_goes_home_by_a_human_route_clear_of_known_danger() {
             .entry(PlayKind::Collect)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
             .numbers
-            .insert("home_danger_m".into(), 6.0);
+            .insert(n::HOME_DANGER_M.name().into(), 6.0);
         s.tactics.set_routes(vec![HumanRoute {
             team: 0,
             lives: 20,
@@ -3130,7 +3138,7 @@ fn way_home_widens_reach_and_detour_for_steal_flank_escape_routes() {
             .entry(PlayKind::Collect)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
             .numbers
-            .insert("home_danger_m".into(), 6.0);
+            .insert(n::HOME_DANGER_M.name().into(), 6.0);
         s.tactics.set_routes(vec![HumanRoute {
             team: 0,
             lives: 20,

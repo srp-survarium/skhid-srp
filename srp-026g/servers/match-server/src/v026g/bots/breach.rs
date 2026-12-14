@@ -182,7 +182,7 @@ pub struct Breach {
 
 impl Breach {
     /// A new job: the crossers start for their gather points, the longer walk `walk_ms` at the walk cap.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "the job it opens: each is a field of it, or of its rules")]
     pub fn open(
         line: &HeldLine,
         objective: bool,
@@ -396,7 +396,7 @@ const COVER_KEEP_MS: u32 = 20_000;
 /// bearing from his spot, the pair with the shortest walk for the crossers; a gather point for each in the gather band round
 /// its cover point, out of his sight (no bullet line from his spot) and out of the lanes, the nearest walk from the crosser
 /// ([`walk_m`]; a point no walk reaches is none), that walk within [`BreachRules::walk_max_m`] (else [`NoPlan::TooFar`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one planner with one caller: the map, the spot, the lanes and the crossers")]
 pub fn plan(
     tactics: &Tactics,
     line: &HeldLine,
@@ -727,7 +727,7 @@ pub const START_MS: u32 = super::threat::JOB_START_MS;
 /// held, has no job of either kind and whose shooter has none, gets one when two free crossers out of a fight stand out of every held line
 /// within `threat::JOB_NEAR_M`, the team's cap allows its bots (off the objective; a spot covering an objective area is
 /// objective work, §13, and goes first), and `may_try` (the spot memory) lets it. `plan` finds its points.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one commander step: the team's jobs, the lines, and the two tests it is handed")]
 pub fn tick(
     breaches: &mut Vec<Breach>,
     due: &mut Vec<Due>,

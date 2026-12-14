@@ -207,7 +207,7 @@ impl Kind {
 }
 
 /// [A274] Where the bot's first threat after the hit pointed (`Reflex::last_hit`: a hit with a shooter sensed sets the threat
-/// on the nearest enemy it sensed firing lately, `reflex.rs` `threats`): none in the window (no shooter sensed), the shooter
+/// on the nearest enemy it sensed firing lately, `reflex/target.rs` `threats`): none in the window (no shooter sensed), the shooter
 /// (sensed within [`THREAT_MATCH_M`] of where he stood), or another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ThreatOn {

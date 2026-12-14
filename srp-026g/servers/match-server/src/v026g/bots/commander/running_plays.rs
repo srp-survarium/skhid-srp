@@ -57,7 +57,7 @@ impl CommanderPass<'_> {
             .iter()
             .flatten()
             .filter(|b| b.team == team)
-            .filter_map(|b| b.playing.assignment.as_ref().filter(|a| plays::goals::POSTS.contains(&a.kind)).map(|a| (b.place, a.kind)))
+            .filter_map(|b| b.playing.assignment.as_ref().filter(|a| a.kind.takes_post()).map(|a| (b.place, a.kind)))
             .collect();
         self.teams[usize::from(team)].knowledge.running.posts = posts;
         let raiders = self

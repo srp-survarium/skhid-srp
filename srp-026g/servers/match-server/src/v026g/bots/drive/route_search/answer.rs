@@ -1,5 +1,6 @@
+use super::super::ctx::DriveTick;
 use super::super::{
-    Bot, Intent, PlaceView, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, crossing, door_route, lane_draw,
+    Bot, Intent, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, crossing, door_route, lane_draw,
     stranded_leg, traps,
 };
 
@@ -30,17 +31,8 @@ pub(super) fn within_lane_cap(
 }
 
 /// The answer of its search that went on over several polls: its route is walked, or its no-way may be proven.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk(
-    bot: &mut Bot,
-    me: &PlaceView,
-    tactics: &Tactics,
-    tuning: &Tuning,
-    time: u32,
-    intent: Intent,
-    needs_stand: bool,
-    found: crossing::Found,
-) {
+pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, intent: Intent, needs_stand: bool, found: crossing::Found) {
+    let DriveTick { me, tactics, tuning, time } = tick;
     let crossing::Found { goal, route, crossed, was_unshut, trap_links_shut } = found;
     // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
     // to its own reach (`traps::FALLBACK_REACH_M`).

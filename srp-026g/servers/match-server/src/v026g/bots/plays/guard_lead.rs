@@ -34,56 +34,56 @@
 //! the commander's role budget, CG-13, decides it).
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use mapdata::UseStand;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::SpotQuery;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("spot_min_m", 12.0),
-    ("spot_max_m", 20.0),
-    ("spot_samples", 64.0),
-    // Picked at random among this many of the best spots.
-    ("spot_pick", 4.0),
-    // Spots higher than the container weigh this much more per metre.
-    ("prefer_high", 0.3),
-    // Spots on the storeys over the anchor are looked at up to this many metres
-    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
-    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
-    ("up_m", 8.0),
-    // Not within this of a teammate.
-    ("apart_m", 5.0),
-    // The approach watched: this far from the container toward theirs.
-    ("approach_m", 15.0),
-    // The look turns between the container and the approach this often.
-    ("glance_min_s", 3.0),
-    ("glance_max_s", 7.0),
-    // Another spot this often, at least `move_apart_m` from the last.
-    ("move_min_s", 35.0),
-    ("move_max_s", 60.0),
-    ("move_apart_m", 6.0),
-    ("reach_m", 1.5),
-    // A theft this recent keeps guards off (the alarm goes first).
-    ("theft_recent_s", 30.0),
-    // The container holder (CG-1, CG-12). GUESS (2026-10-25) each:
-    // an enemy known this near our container turns the need on;
-    ("holder_near_m", 20.0),
-    // the thieves' lane cells looked at, within this of the container;
-    ("holder_lane_m", 30.0),
-    // its spots within this of the way a thief comes, seen from the box;
-    ("holder_face_deg", 60.0),
-    // the need off this long ends the hold;
-    ("holder_off_s", 20.0),
-    // quiet window (seconds) after the last theft before holder_need decays off when no enemy is near;
-    ("holder_quiet_s", 75.0),
-    // F6: above 0 (on by default), a holder's spot must also see a body at the container's use
-    // stand nearest the way a thief comes, not only the box: 43-49 % of the spots that see the
-    // box do not see the stand (`boxprobe ringsee`, Vector Laboratory). Where no spot does, the
-    // box rule stays (`stand_sight::counts`).
-    ("stand_sight", 1.0),
-];
+super::num::numbers! { GuardLead {
+    SPOT_MIN_M = 12.0,
+    SPOT_MAX_M = 20.0,
+    SPOT_SAMPLES = 64.0,
+    /// Picked at random among this many of the best spots.
+    SPOT_PICK = 4.0,
+    /// Spots higher than the container weigh this much more per metre.
+    PREFER_HIGH = 0.3,
+    /// Spots on the storeys over the anchor are looked at up to this many metres
+    /// over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    /// a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    UP_M = 8.0,
+    /// Not within this of a teammate.
+    APART_M = 5.0,
+    /// The approach watched: this far from the container toward theirs.
+    APPROACH_M = 15.0,
+    /// The look turns between the container and the approach this often.
+    GLANCE_MIN_S = 3.0,
+    GLANCE_MAX_S = 7.0,
+    /// Another spot this often, at least `move_apart_m` from the last.
+    MOVE_MIN_S = 35.0,
+    MOVE_MAX_S = 60.0,
+    MOVE_APART_M = 6.0,
+    REACH_M = 1.5,
+    /// A theft this recent keeps guards off (the alarm goes first).
+    THEFT_RECENT_S = 30.0,
+    /// The container holder (CG-1, CG-12). GUESS (2026-10-25) each:
+    /// an enemy known this near our container turns the need on;
+    HOLDER_NEAR_M = 20.0,
+    /// the thieves' lane cells looked at, within this of the container;
+    HOLDER_LANE_M = 30.0,
+    /// its spots within this of the way a thief comes, seen from the box;
+    HOLDER_FACE_DEG = 60.0,
+    /// the need off this long ends the hold;
+    HOLDER_OFF_S = 20.0,
+    /// quiet window (seconds) after the last theft before holder_need decays off when no enemy is near;
+    HOLDER_QUIET_S = 75.0,
+    /// F6: above 0 (on by default), a holder's spot must also see a body at the container's use
+    /// stand nearest the way a thief comes, not only the box: 43-49 % of the spots that see the
+    /// box do not see the stand (`boxprobe ringsee`, Vector Laboratory). Where no spot does, the
+    /// box rule stays (`stand_sight::counts`).
+    STAND_SIGHT = 1.0,
+}}
 
 /// A holder's spots checked against the thief's stand at most per pick (two rays each).
 const STAND_CHECKS: usize = 24;
@@ -160,6 +160,19 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::GuardLead,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
@@ -169,7 +182,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     out.extend(holder_candidate(cx, ours.id, ours.at));
     if cx.sig.score_gap <= 0.0
-        || cx.sig.since_theft_s < cx.num(PlayKind::GuardLead, "theft_recent_s")
+        || cx.sig.since_theft_s < cx.num(n::THEFT_RECENT_S)
     {
         return;
     }
@@ -203,7 +216,7 @@ fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
         return None;
     }
     let thefts = cx.team.stolen.thefts_match as usize;
-    let quiet_ms = (cx.num(PlayKind::GuardLead, "holder_quiet_s") * 1000.0) as u32;
+    let quiet_ms = (cx.num(n::HOLDER_QUIET_S) * 1000.0) as u32;
     // `TeamKnowledge::thefts` keeps the last 60 s; `last_theft_ms` extends through
     // `holder_quiet_s` without locking a holder for the entire rest of the match.
     let recent_theft = !cx.team.stolen.thefts.is_empty()
@@ -211,7 +224,7 @@ fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
             .team
             .stolen.last_theft_ms
             .is_some_and(|at| cx.now.saturating_sub(at) <= quiet_ms);
-    let near = cx.enemies_near(container, cx.num(PlayKind::GuardLead, "holder_near_m")) > 0;
+    let near = cx.enemies_near(container, cx.num(n::HOLDER_NEAR_M)) > 0;
     (recent_theft || near)
         .then(|| HOLDER_STAKES[ours.batteries.min(3)] * HOLDER_THEFTS[thefts.min(2)])
 }
@@ -280,19 +293,19 @@ impl Ctx<'_> {
         face: Option<Vec3>,
         rng: &mut Rng,
     ) -> Option<Vec3> {
-        let num = |name| self.num(PlayKind::GuardLead, name);
+        let num = |number| self.num(number);
         let query = SpotQuery {
             sight_to: Some(container),
             // The container's box is solid in the sight tree: a sight line
             // to it ends on its faces.
             sight_body: self.tactics.container_body(container),
-            prefer_high: num("prefer_high"),
-            up_m: num("up_m"),
+            prefer_high: num(n::PREFER_HIGH),
+            up_m: num(n::UP_M),
             side: self.bot.side,
-            samples: num("spot_samples") as usize,
-            ..SpotQuery::ring(container, num("spot_min_m"), num("spot_max_m"))
+            samples: num(n::SPOT_SAMPLES) as usize,
+            ..SpotQuery::ring(container, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
         };
-        let pick = num("spot_pick") as usize;
+        let pick = num(n::SPOT_PICK) as usize;
         // Ask up to `query.samples` so unreachable high ledges (`WayTo::Never`) cannot crowd out
         // reachable ground spots when `prefer_high` ranks ledges first.
         let ask = query.samples;
@@ -302,9 +315,9 @@ impl Ctx<'_> {
             .into_iter()
             .map(|spot| spot.at)
             .filter(|&at| self.reachable_spot(at))
-            .filter(|&at| self.friends_near(at, num("apart_m")) == 0)
+            .filter(|&at| self.friends_near(at, num(n::APART_M)) == 0)
             .filter(|&at| !self.spot_taken(at, super::goals::APART_M))
-            .filter(|&at| last.is_none_or(|last| last.distance_xz(at) >= num("move_apart_m")))
+            .filter(|&at| last.is_none_or(|last| last.distance_xz(at) >= num(n::MOVE_APART_M)))
             .collect();
         // The holder's: those facing the way a thief comes. None facing: any
         // spot for the first, else the one it has (`None`).
@@ -312,7 +325,7 @@ impl Ctx<'_> {
             face.is_none_or(|face| {
                 let yaw = |p: Vec3| (p.z - container.z).atan2(p.x - container.x);
                 let off = (yaw(at) - yaw(face)).rem_euclid(std::f32::consts::TAU);
-                off.min(std::f32::consts::TAU - off) <= num("holder_face_deg").to_radians()
+                off.min(std::f32::consts::TAU - off) <= num(n::HOLDER_FACE_DEG).to_radians()
             })
         };
         let pool: Vec<Vec3> = if found.iter().any(|&at| facing(at)) {
@@ -323,7 +336,7 @@ impl Ctx<'_> {
             found
         };
         let stand = face
-            .filter(|_| num("stand_sight") > 0.0)
+            .filter(|_| num(n::STAND_SIGHT) > 0.0)
             .and_then(|face| self.thief_stand(container, face));
         let spots: Vec<Vec3> = match stand {
             Some(stand) => {
@@ -383,7 +396,7 @@ impl Ctx<'_> {
     /// The way a thief comes to our container: the best of the thieves'
     /// lanes near it, else toward the enemy container.
     fn holder_approach(&self, container: Vec3) -> Vec3 {
-        let within = self.num(PlayKind::GuardLead, "holder_lane_m");
+        let within = self.num(n::HOLDER_LANE_M);
         self.team
             .enemies.humans
             .thief_lane(container, within, self.now)
@@ -403,14 +416,13 @@ impl Ctx<'_> {
             return container;
         };
         let d = container.distance_xz(theirs).max(0.1);
-        let m = self.num(PlayKind::GuardLead, "approach_m").min(d);
+        let m = self.num(n::APPROACH_M).min(d);
         container + (theirs - container) * (m / d)
     }
 }
 
-fn draw_ms(cx: &Ctx, rng: &mut Rng, lo: &str, hi: &str) -> u32 {
-    let num = |name| cx.num(PlayKind::GuardLead, name);
-    (rng.range(num(lo), num(hi)) * 1000.0) as u32
+fn draw_ms(cx: &Ctx, rng: &mut Rng, lo: Num, hi: Num) -> u32 {
+    (rng.range(cx.num(lo), cx.num(hi)) * 1000.0) as u32
 }
 
 /// A guard's start. Its rules are the slot's: a holder's slot is a holder
@@ -429,7 +441,7 @@ pub fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) 
     match cx.guard_spot(container, None, face(cx, hold, container), rng) {
         Some(spot) => State::Going {
             spot,
-            move_at: cx.now + draw_ms(cx, rng, "move_min_s", "move_max_s"),
+            move_at: cx.now + draw_ms(cx, rng, n::MOVE_MIN_S, n::MOVE_MAX_S),
             hold,
         },
         None => State::NoSpot,
@@ -443,7 +455,7 @@ fn face(cx: &Ctx, hold: Hold, container: Vec3) -> Option<Vec3> {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::GuardLead, name);
+    let num = |number| cx.num(number);
     let Some(container) = cx.point_of(target) else {
         return Step::Failed("no container of ours");
     };
@@ -475,7 +487,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 *off_since = None;
             } else {
                 let since = *off_since.get_or_insert(cx.now);
-                if cx.now >= since + (num("holder_off_s") * 1000.0) as u32 {
+                if cx.now >= since + (num(n::HOLDER_OFF_S) * 1000.0) as u32 {
                     log::debug!(
                         "guard_lead: bot {} ends holder after quiet/no-need window at {} ms",
                         cx.me.place,
@@ -492,7 +504,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         && cx.now >= move_at
     {
         let next = cx.guard_spot(container, Some(spot), face(cx, hold, container), rng);
-        let move_at = cx.now + draw_ms(cx, rng, "move_min_s", "move_max_s");
+        let move_at = cx.now + draw_ms(cx, rng, n::MOVE_MIN_S, n::MOVE_MAX_S);
         *state = State::Going {
             spot: next.unwrap_or(spot),
             move_at,
@@ -502,17 +514,17 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     match *state {
         State::NoSpot => Step::Failed("no spot with a sight line"),
         State::Going { spot, move_at, .. } => {
-            if cx.me.feet.distance_xz(spot) <= num("reach_m") {
+            if cx.me.feet.distance_xz(spot) <= num(n::REACH_M) {
                 *state = State::Holding {
                     spot,
                     move_at,
                     at_container: true,
-                    glance_at: cx.now + draw_ms(cx, rng, "glance_min_s", "glance_max_s"),
+                    glance_at: cx.now + draw_ms(cx, rng, n::GLANCE_MIN_S, n::GLANCE_MAX_S),
                     hold,
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(container)));
             }
-            Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(num("reach_m") * 0.7))
+            Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(num(n::REACH_M) * 0.7))
         }
         State::Holding {
             spot,
@@ -523,7 +535,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         } => {
             if cx.now >= glance_at {
                 at_container = !at_container;
-                glance_at = cx.now + draw_ms(cx, rng, "glance_min_s", "glance_max_s");
+                glance_at = cx.now + draw_ms(cx, rng, n::GLANCE_MIN_S, n::GLANCE_MAX_S);
                 *state = State::Holding {
                     spot,
                     move_at,
@@ -537,8 +549,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             } else {
                 face(cx, hold, container).unwrap_or_else(|| cx.guard_approach(container))
             };
-            let intent = if cx.me.feet.distance_xz(spot) > num("reach_m") * 2.0 {
-                Intent::to(spot, Pace::Walk).within(num("reach_m") * 0.7)
+            let intent = if cx.me.feet.distance_xz(spot) > num(n::REACH_M) * 2.0 {
+                Intent::to(spot, Pace::Walk).within(num(n::REACH_M) * 0.7)
             } else {
                 Intent::stay()
             };
@@ -799,7 +811,7 @@ mod tests {
                 .entry(PlayKind::GuardLead)
                 .or_insert_with(|| default_tuning(PlayKind::GuardLead))
                 .numbers
-                .insert("stand_sight".into(), on);
+                .insert(n::STAND_SIGHT.name().into(), on);
             let cx = s.cx(0);
             let approach = cx.holder_approach(OURS);
             let stand = cx.thief_stand(OURS, approach).expect("a stand");
@@ -818,7 +830,7 @@ mod tests {
         assert!(off_blind > 0, "the wall hides the stand from some spots the box rule takes");
         assert_eq!(on_blind, 0, "every spot the rule takes sees the stand");
         assert!(
-            holder_scene().cx(0).num(PlayKind::GuardLead, "stand_sight") > 0.0,
+            holder_scene().cx(0).num(n::STAND_SIGHT) > 0.0,
             "stand_sight should be enabled by default"
         );
     }

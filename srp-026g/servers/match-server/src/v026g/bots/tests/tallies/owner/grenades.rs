@@ -814,7 +814,7 @@ impl GrenadeCounts {
         had
     }
 
-    /// A throw the bot weighed and did not make, by the reason it noted (`reflex.rs`, `Refuse::why`).
+    /// A throw the bot weighed and did not make, by the reason it noted (`reflex/grenade_arc.rs`, `Refuse::why`).
     pub(super) fn grenade_refused(&mut self, why: &str) {
         let at = if why.contains("thrower's blast") {
             0

@@ -1,0 +1,305 @@
+//! The carry home: the forecast of it asked before a battery is taken (`carry_forecast`), the wait of a carrier whose way
+//! home is shut (`Strand`), the stand at our container and how a carry ended. The ways it walks are `ways.rs`.
+
+use mapdata::{UsePose, UseStand};
+
+use super::super::{Ctx, TargetRef, Vec3};
+use super::crossing::CROSS_TAKE_S;
+use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
+use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
+use crate::v026g::bots::view;
+
+/// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
+/// gets there (`hazards::arrival`), at the body's forward walk (a carrier walks, `Kinematics::walk`), its waits within the
+/// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no container of ours, or
+/// no way searched and `search` false.
+///
+/// [pit carry] From a stand inside zones that never switch off (its way walks out of them, `Tactics::carrier_pit`), the carry
+/// is priced for this bot as a crossing is, under its armour by the client's hit rule
+/// ([`crate::v026g::bots::zone_cost::WalkPrice`], the zones' hits from the game data), the zones that never switch off only:
+/// the take's time at the stand ([`CROSS_TAKE_S`]) and every floor of those zones along the whole way the forecast went over
+/// (at the crossing's walk, [`CROSS_MPS`], in [`CROSS_STEP_M`] steps), wherever the way crosses them. At the fetch
+/// (`search`) before the walk in, the walk in is priced too (the same floors at the zone take's sprint, `ZoneTake::in_mps`, as
+/// a crossing's leg in) and the walk is begun only with each pool it takes from at [`START_HEALTH`] or more (the crossings'
+/// start gate). Once begun (the feet on this stand's own pit; or `walk_in`: this play's fetch stood on that pit with its price
+/// passed, kept in `State::Fetch`), the fetch (asked every think on the walk in) prices only what is left: its line from its feet to the
+/// stand, the take and the walk out, with no start gate, so a bot that began the walk in is not turned back by what the walk
+/// in has cost it, on the pit's floors or on a dry gap between them. At the take, the take and the walk out. Each must leave
+/// [`Ctx::zone_give_up_left`] in every pool it takes from. Also whether only the rest was priced (for the forecast's line). A carry it does not bear is refused at the stand for this bot
+/// alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the zone line
+/// saying why.
+pub(super) fn carry_forecast(
+    cx: &Ctx,
+    stand: Vec3,
+    search: bool,
+    walk_in: &mut WalkIn,
+) -> Option<(crate::v026g::bots::carrier_home::Forecast, bool)> {
+    use crate::v026g::bots::carrier_home::Forecast;
+    let home = cx.view.container_of(cx.me.team)?.at;
+    let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
+    let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
+    let (forecast, way) = cx.tactics.carrier_forecast_way(
+        &HomeCarry { stand, home, taken, side: cx.bot.side, speed: cx.tuning.kin.walk[0], max_hold_ms },
+        search,
+    )?;
+    if forecast.refused() {
+        return Some((forecast, false));
+    }
+    let tactics = cx.tactics;
+    let (grid, hazards) = (&tactics.world.grid, &tactics.hazards);
+    let pit = tactics
+        .carrier_key(stand, home, cx.bot.side)
+        .filter(|key| tactics.pit_stand(key.stand, key.side))
+        .zip(way);
+    let Some((key, way)) = pit else {
+        return Some((forecast, false));
+    };
+    let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
+    // Only the zones that never switch off: those that switch shut the way's floors by the schedule (the forecast above said
+    // they are off as the carrier gets there). Each at its hit at the floor, as the motor's crossing price (`line_hurt`).
+    let fixed = |node: mapdata::NodeId| {
+        move |zone: &crate::v026g::bots::hazards::Hazard| match (zone.switches(), hurt.by_intensity)
+        {
+            (true, _) => 0.0,
+            (false, true) => zone.intensity_at(grid.position(node)),
+            (false, false) => 1.0,
+        }
+    };
+    let mut at_stand = crate::v026g::bots::zone_cost::WalkPrice::default();
+    hazards.walk_step(&mut at_stand, key.stand, armour, CROSS_TAKE_S, fixed(key.stand));
+    // The whole way: a way that leaves those zones and enters them again (a dry gap between two of their floors) pays both.
+    // Each leg's floors at the crossing's walk, in its steps.
+    let price = |walk: &mut crate::v026g::bots::zone_cost::WalkPrice, a: Vec3, b: Vec3| {
+        let steps = ((b - a).length() / CROSS_STEP_M).ceil().max(1.0) as usize;
+        let seconds = (b - a).length() / steps as f32 / CROSS_MPS;
+        for i in 0..steps {
+            let p = a + (b - a) * ((i as f32 + 0.5) / steps as f32);
+            if let Some(node) = grid.locate(p, 1.5) {
+                hazards.walk_step(walk, node, armour, seconds, fixed(node));
+            }
+        }
+    };
+    let mut along = crate::v026g::bots::zone_cost::WalkPrice::default();
+    for leg in way.windows(2) {
+        price(&mut along, leg[0], leg[1]);
+    }
+    let (take_out, walk) = (at_stand.total() + along.total(), along.total());
+    let budget = cx.budget();
+    let give_up = cx.zone_give_up_left();
+    // The walk in under way: the feet on this stand's own pit, or this play's fetch stood on it (its price passed there). A dry
+    // gap on the walk in after the pit, or another zone's floor, does not start it over; dry floor before the pit is not begun,
+    // so the start gate is asked again on every think until the feet reach the pit.
+    let on_pit = grid.locate(cx.me.feet, 1.5).is_some_and(|node| tactics.carrier_pit_has(key, node));
+    let begun = *walk_in == Some(key.stand) || on_pit;
+    let rest = search && begun;
+    let refusal = if rest {
+        let mut rest = crate::v026g::bots::zone_cost::WalkPrice::default();
+        price(&mut rest, cx.me.feet, stand);
+        let cost = rest.total() * (CROSS_MPS / cx.tuning.take.zone_take.in_mps) + take_out;
+        (!budget.reserve.leaves(cost, give_up)).then(|| {
+            format!(
+                "its carrier's rest of the walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                budget.reserve.taken(cost)
+            )
+        })
+    } else if search {
+        let cost = walk * (CROSS_MPS / cx.tuning.take.zone_take.in_mps) + take_out;
+        budget
+            .reserve
+            .start_refusal(cost, START_HEALTH)
+            .map(|gate| format!("its carrier's walk in and out of the zones on all match round its stand: {gate}"))
+            .or_else(|| {
+                (!budget.reserve.leaves(cost, give_up)).then(|| {
+                    format!(
+                        "its carrier's walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                        budget.reserve.taken(cost)
+                    )
+                })
+            })
+    } else {
+        (!budget.reserve.leaves(take_out, give_up)).then(|| {
+            format!(
+                "its carrier's take and walk out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                budget.reserve.taken(take_out)
+            )
+        })
+    };
+    tactics.count_pit_carry(cx.me.place, key.stand, cx.now, !search, refusal.is_some());
+    let Some(term) = refusal else {
+        if search && on_pit {
+            *walk_in = Some(key.stand);
+        }
+        return Some((forecast, rest));
+    };
+    let key = crate::v026g::bots::nav_log::key((
+        "zone pit",
+        (stand.x * 4.0) as i32,
+        (stand.z * 4.0) as i32,
+        cx.now / 10_000,
+    ));
+    cx.lines.push(
+        crate::v026g::bots::nav_log::Kind::Zone,
+        Some(key),
+        crate::v026g::bots::nav_log::zone_line(stand, &term),
+    );
+    Some((
+        Forecast::Refuse {
+            at: Some(stand),
+            reached: taken,
+            opens: None,
+            why: crate::v026g::bots::carrier_home::RefuseWhy::Pools,
+        },
+        rest,
+    ))
+}
+
+/// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose pit this play's fetch stood on with its
+/// price passed (the start gate passed before, [`carry_forecast`]). While it holds, the fetch prices only the rest of the way,
+/// with no start gate.
+pub type WalkIn = Option<mapdata::NodeId>;
+
+/// [bot traps] The line of a forecast for the battery at `at` taken from `stand`, asked `when` (the fetch, the take): one a
+/// battery, verdict and 10 s.
+pub(super) fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots::carrier_home::Forecast, when: &str) {
+    use crate::v026g::bots::carrier_home::Forecast;
+    let what = if forecast.refused() { format!("left at the {when}") } else { format!("taken at the {when}") };
+    let kind = match forecast {
+        Forecast::Open { detour: false, .. } => "open",
+        Forecast::Open { detour: true, .. } => "round",
+        Forecast::Hold { .. } => "hold",
+        Forecast::Refuse { .. } => "refuse",
+    };
+    let key = crate::v026g::bots::nav_log::key(("carrier home", (at.x * 4.0) as i32, (at.z * 4.0) as i32, kind, when, cx.now / 10_000));
+    let line = crate::v026g::bots::carrier_home::line(&what, at, stand, forecast, cx.now);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    cx.lines.push_as(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line, crate::v026g::bots::NoteKind::Decision);
+}
+
+/// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
+pub const NO_WAY_HOME_FROM_IT: &str = "no way home from it for its carrier";
+
+/// How long a carrier whose way home is shut waits after the time the schedule gave for its gate to open, ms, before it counts the gate missed: a search
+/// at the gate's time still fails (the schedule's margin, the zone floors' pass time, a span that moved).
+const GATE_GRACE_MS: u32 = 4_000;
+
+/// Why a stranded carrier waits, and when its wait ends: the wait is the state's own (a time, never a flag beside it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Strand {
+    /// No way home, and nothing says one comes: waits to `until`, then lets go of the battery.
+    NoWay { until: u32 },
+    /// Zones that switch shut the way, and the schedule opens them all at `opens`: waits for it.
+    Gate { opens: u32 },
+    /// A gate that stayed shut at its time (`GATE_GRACE_MS` on): the bound of a no-way from then, to `until`.
+    Missed { until: u32 },
+}
+
+/// [bot traps] The forecast of the carry `cx`'s bot is on, from where it stands now, its waits at most `max_hold_ms`.
+pub(super) fn forecast_from_here(cx: &Ctx, home: Vec3, max_hold_ms: u32) -> Option<crate::v026g::bots::carrier_home::Forecast> {
+    let (stand, taken) = (cx.me.feet, cx.now);
+    cx.tactics.carrier_forecast(&HomeCarry { stand, home, taken, side: cx.bot.side, speed: cx.tuning.kin.walk[0], max_hold_ms }, true)
+}
+
+/// Cached diagnostics from [`Strand::of_with_why`] so the `carrier home:` log line does not repeat `gate_walk` or `carrier_forecast`.
+type StrandWhy = (Result<u32, crate::v026g::bots::tactics::NoGate>, Option<crate::v026g::bots::carrier_home::Forecast>);
+
+impl Strand {
+    /// The wait of a carrier at `now` standing at a way home every search fails: what it waits as next, or `None` to let go. A gate whose time and grace are
+    /// past with the searches still failing is missed, and the bound of a no-way runs from then.
+    pub(super) fn next(self, now: u32, wait_ms: u32) -> Option<Self> {
+        match self {
+            Self::NoWay { until } | Self::Missed { until } if now >= until => None,
+            Self::Gate { opens } if now >= opens.saturating_add(GATE_GRACE_MS) => Some(Self::Missed { until: now.saturating_add(wait_ms) }),
+            wait => Some(wait),
+        }
+    }
+
+    /// The wait of a carrier that finds every search for the way home failed at `cx.now`: a gate when only zones that switch shut it and the schedule opens
+    /// them within `home_gate_max_ms` ([`Tactics::gate_walk`], one search), else the bound. Returns the cached `(gate_walk, carrier_forecast)` results
+    /// whenever `home_gate_max_ms` was enabled and no gate was found, avoiding duplicate whole-grid searches when formatting the log line.
+    pub(super) fn of_with_why(cx: &Ctx, home: Vec3, wait_ms: u32) -> (Self, Option<StrandWhy>) {
+        use crate::v026g::bots::carrier_home::Forecast;
+        let Some(max) = cx.tuning.unstick.home_gate_max_ms else {
+            return (Self::NoWay { until: cx.now.saturating_add(wait_ms) }, None);
+        };
+        // [bot traps] The carrier's own forecast from where it stands (its reach, the schedule as it gets to each floor):
+        // a zone on its way that the schedule opens within the wait is its gate.
+        // A carrier standing at the zone itself holds wherever the drive walks it off the zone's floors (the forecast's
+        // dry floor before the shut one is the take's rule, not the carrier's).
+        let own = forecast_from_here(cx, home, max);
+        if let Some(Forecast::Hold { opens, .. } | Forecast::Refuse { opens: Some(opens), .. }) = own
+            && opens.saturating_sub(cx.now) <= max
+        {
+            return (Self::Gate { opens }, None);
+        }
+        let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+        if let Ok(opens) = walk
+            && opens > cx.now
+            && opens.saturating_sub(cx.now) <= max
+        {
+            return (Self::Gate { opens }, None);
+        }
+        (Self::NoWay { until: cx.now.saturating_add(wait_ms) }, Some((walk, own)))
+    }
+}
+
+/// Whether the searches for the way home fail, for the stranded state. With the gate wait on (`home_gate_max_ms`) a search must have failed within
+/// [`super::goals::NO_WAY_FRESH_MS`]: a proof is kept [`crate::v026g::bots::search::NO_WAY_KEEP_MS`] after its last search whether or not a way was found since, and
+/// a carrier whose gate has opened would count as stranded for that long and wait for the gate again at once. With it off, the proof as long as it is kept
+/// (`Ctx::no_way_lately`), the rule of the bound alone.
+pub(super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
+    if cx.tuning.unstick.home_gate_max_ms.is_some() {
+        cx.no_way_failing(home)
+    } else {
+        cx.no_way_lately(home)
+    }
+}
+
+/// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:
+/// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::OWN_TRAP_CLEAR_M`] of every own
+/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`NoWayMemory`).
+pub(super) fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
+    use crate::v026g::bots::traps;
+    let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
+    if !traps::near_own_trap(&discs, home, traps::OWN_TRAP_CLEAR_M + 0.5) {
+        return None;
+    }
+    let container = cx.view.container_of(cx.me.team)?.id;
+    cx.use_stands(container)
+        .iter()
+        .filter(|stand| {
+            stand.fits(UsePose::Standing)
+                && !traps::near_own_trap(&discs, stand.feet, traps::OWN_TRAP_CLEAR_M)
+                && !cx.no_way_lately(stand.feet)
+                && !cx.no_way_failing(stand.feet)
+                && !cx.no_way_backing_off(stand.feet)
+                && cx.tactics.fine_goal(stand.feet, cx.now, cx.bot.side)
+        })
+        .min_by(|a, b| {
+            cx.path_dist(a.feet)
+                .total_cmp(&cx.path_dist(b.feet))
+                .then(a.feet.x.total_cmp(&b.feet.x))
+                .then(a.feet.z.total_cmp(&b.feet.z))
+        })
+        .copied()
+}
+
+/// The damage-zone fixes' tally of a carrier's wait (`n` more of `ev`, under its team).
+#[cfg(test)]
+pub(super) fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u64) {
+    use crate::v026g::bots::hazards::damage_zone_fixes::{asked_by, count_by};
+    asked_by(cx.me.team, || count_by(ev, n));
+}
+
+/// Why a carry ended with the bot no longer carrying: `home` if the battery
+/// is in a container; else the view believes another carries it (its uses
+/// at the container put nothing in, `view::Carry`), or it lies dropped.
+pub(super) fn carry_ended(cx: &Ctx, target: TargetRef, home: &'static str) -> &'static str {
+    match target {
+        TargetRef::Battery(b) => match cx.view.batteries.get(b) {
+            Some(view::BatteryState::Carried(_)) => "someone else carries it",
+            Some(view::BatteryState::Free(_)) => "dropped it",
+            _ => home,
+        },
+        _ => home,
+    }
+}

@@ -1,4 +1,26 @@
 use super::*;
+use mapdata::WalkGrid;
+
+use super::aim::{
+    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
+};
+use super::camper_job::{LEFT_PLAY_GRACE_MS, out_of_his_sight};
+use super::guard::{GuardDisc, guard_max_stop_m};
+use super::habit::{Aim, Ended, Facts, Out, Press, Refusal, Tick, gate, step};
+use super::keep_off::{field_of, keep_off, keep_off_open};
+use super::look::OverHeard;
+use super::own_route::{CUT_SHORT_M, CUT_STEP_M, goal_in_disc, keeps_clear, route_points, step_out};
+use super::plan::{Pass, on_the_pass, passed_points, sensed_lately};
+use super::spot::{
+    SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
+};
+use crate::v026g::bots::know::{HumanLanes, Track};
+use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::tactics::Access;
+use crate::v026g::bots::trap_clear::{CLEAR_SLACK_M, INSIDE_FLOOR_M, off_route_m};
+use crate::v026g::bots::tuning::{PressClear, TrapTuning};
+use crate::v026g::bots::view::PlaceView;
+use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::tuning::Check;
 use crate::v026g::bots::view::Mode;
@@ -512,12 +534,12 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, grid, 0.0, keep.hard_m));
     // At the clearance: no way.
-    assert!(s.tactics.route_nodes(from, to, 0, Some(0), false, &filter(&bot, Vec::new(), Some(from))).is_none(), "no way at 1.47 m");
+    assert!(s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter(&bot, Vec::new(), Some(from))).is_none(), "no way at 1.47 m");
     // The fallback: a way, refused at the clearance and kept at the fallback's reach.
     let narrow = fallback_field(&mut bot, grid);
     let way = s
         .tactics
-        .route_nodes(from, to, 0, Some(0), false, &filter_within(&bot, &narrow, Vec::new(), Some(from)))
+        .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter_within(&bot, &narrow, Vec::new(), Some(from)))
         .expect("a way past the trap at the guard's contact");
     assert!(own_trap_route(&mut bot, feet, Some(way.clone()), 1_000, &s.tactics, false).is_none(), "the clearance refuses it");
     assert_eq!(bot.features.traps.taken_at_contact, None, "a leg on the trap's floor is no floor crossing");
@@ -727,7 +749,7 @@ fn a_body_by_its_own_trap_always_finds_a_way_out() {
     let filter = super::filter(&bot, Vec::new(), Some(start));
     for goal in [Vec3::new(35.0, 0.0, 10.0), Vec3::new(15.0, 0.0, 10.0), Vec3::new(25.0, 0.0, 16.0), Vec3::new(25.0, 0.0, 4.0)] {
         let to = grid.locate(goal, 1.5).unwrap();
-        let way = s.tactics.route_nodes(start, to, 0, Some(0), false, &filter).unwrap_or_else(|| panic!("a way out to {goal:?}"));
+        let way = s.tactics.route_nodes(start, to, Access { time: 0, side: Some(0), objective: false }, &filter).unwrap_or_else(|| panic!("a way out to {goal:?}"));
         assert!(own_trap_route(&mut bot, feet, Some(way), 1_000, &s.tactics, false).is_some(), "kept to {goal:?}");
     }
 }
@@ -811,7 +833,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     let shut = field.clone();
     let filter = RouteFilter::open().with_floors(move |n| shut.open(n));
     let (from, to) = (grid.locate(Vec3::new(15.0, 0.0, 10.0), 1.5).unwrap(), grid.locate(Vec3::new(35.0, 0.0, 10.0), 1.5).unwrap());
-    let way = s.tactics.route_nodes(from, to, 0, Some(0), false, &filter).expect("a way round the trap");
+    let way = s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter).expect("a way round the trap");
     let feet = grid.position(from);
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
@@ -913,7 +935,11 @@ fn the_own_trap_guard_keeps_every_mover_out_of_contact() {
     let walking = [fx * 3.5, fz * 3.5];
     let guard = |velocity: [f32; 2], keys: u32, discs: &[Vec3], jumping: bool| {
         let discs: Vec<GuardDisc> = discs.iter().map(|&d| d.into()).collect();
-        own_trap_guard(|k| forecast(&kin, feet, velocity, yaw, 0.0, k, GUARD_HOLD_TICKS), |_| true, feet, velocity, yaw, 0.0, keys, &discs, jumping)
+        own_trap_guard(
+            &GuardWalk { feet, velocity, yaw, turn: 0.0, keys, discs: &discs, jumping },
+            |k| forecast(&kin, feet, velocity, yaw, 0.0, k, GUARD_HOLD_TICKS),
+            |_| true,
+        )
     };
     // The walk on toward a trap ahead: refused (no move key from rest, the brake at a walk). From rest two ticks of a key and a
     // stop carry the body about 0.3 m, at a walk about 0.9 m: the guard stops it short.
@@ -1744,18 +1770,12 @@ fn guard_max_stop_m_bounds_actual_forecast_travel_and_rejects_far_traps() {
     let calls = std::cell::Cell::new(0u32);
     let far_disc = GuardDisc { at: Vec3::new(4.5, 0.0, 0.0), contact: OWN_TRAP_CONTACT_M };
     let res = own_trap_guard(
+        &GuardWalk { feet, velocity: [0.0, 0.0], yaw: 0.0, turn: 0.0, keys: 0, discs: &[far_disc], jumping: false },
         |k| {
             calls.set(calls.get() + 1);
             forecast(&kin, feet, [0.0, 0.0], 0.0, 0.0, k, GUARD_HOLD_TICKS)
         },
         |_| true,
-        feet,
-        [0.0, 0.0],
-        0.0,
-        0.0,
-        0,
-        &[far_disc],
-        false,
     );
     assert_eq!(res, OwnTrapGuard::Clear);
     assert_eq!(calls.get(), 0, "standing bot with trap at 4.5 m must not invoke path_of");

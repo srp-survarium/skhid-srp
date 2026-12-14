@@ -474,17 +474,35 @@ impl React {
 
     /// A new life: a pass in the making ends with it, the rolls are forgotten.
     pub fn new_life(&mut self) {
-        self.reaction = Reaction::Idle;
-        self.private.clear();
-        self.field = Arc::default();
-        self.jumped.clear();
-        self.blocked.clear();
-        self.blocked_field = Arc::default();
-        self.tried.clear();
-        self.tried_defuse.clear();
-        self.seen.clear();
-        self.passing = None;
-        self.prev = None;
+        let Self {
+            seen,
+            passing,
+            prev,
+            // Counted over all its lives.
+            counts: _,
+            reaction,
+            // Set anew when a reaction begins, as `registered` is.
+            target_armed: _,
+            tried,
+            registered: _,
+            private,
+            field,
+            jumped,
+            blocked,
+            blocked_field,
+            tried_defuse,
+        } = self;
+        *reaction = Reaction::Idle;
+        private.clear();
+        *field = Arc::default();
+        jumped.clear();
+        blocked.clear();
+        *blocked_field = Arc::default();
+        tried.clear();
+        tried_defuse.clear();
+        seen.clear();
+        *passing = None;
+        *prev = None;
     }
 
     /// Forget the rolls of traps the world no longer shows, and close a

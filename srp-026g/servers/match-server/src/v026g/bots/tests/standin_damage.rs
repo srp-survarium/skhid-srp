@@ -514,7 +514,7 @@ pub(crate) fn wound_leg(target: &mut Body, leg: usize, amount: f32, hit_box: &st
 /// the hit takes from the target's bar: the weapon's `stamina_damage` times the round's `k_stamina_damage` for each
 /// pellet or bullet that lands (none for a flat hit). [Gap 8] `scale`: what the target's protection leaves of the damage (`1 - factor`, `hit_body_part` 0x2E5080;
 /// 1 unprotected; `standin_protection.rs`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one hit of the stand-in's weapon, from the tests' owners of each")]
 pub(crate) fn hit(
     model: &Model,
     target: &mut Body,

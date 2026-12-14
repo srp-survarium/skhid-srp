@@ -28,6 +28,7 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3, World};
 
 use super::super::body::{self, BodyTrack, Fix};
+use super::super::drive::RimWalk;
 use super::super::legs::LegDamage;
 use super::bench::bench_tuning;
 
@@ -146,9 +147,7 @@ fn drift_on_a_real_match() {
                 1,
                 1,
                 built.map(std::path::PathBuf::from),
-                tuning.grid.clone(),
-                tuning.needs_wall_clearance(),
-                tuning.needs_open_sides(),
+                super::super::maps::GridRules::of(&tuning),
                 crate::v026g::bots::maps::AtLoad::Build,
             );
             loop {
@@ -490,7 +489,7 @@ fn drift_on_a_real_match() {
                             };
                             let client = e.client.is_some().then(|| (e.clone(), copy.level()));
                             let rel = super::super::kin::wrap(turn.0 - e.yaw);
-                            match super::super::drive::lip_guard_with(g, &kin, &me, rel, rec_keys, &[], 2, false, e.kept.clone(), body::RECKONING_M, client) {
+                            match super::super::drive::lip_guard_with(&RimWalk { kept: e.kept.clone(), client, ..RimWalk::from_view(g, &kin, &me, rel, rec_keys, &[], 2) }, false) {
                                 super::super::drive::LipGuard::Swapped(to) | super::super::drive::LipGuard::Braked(to) => to,
                                 _ => rec_keys,
                             }
@@ -563,7 +562,7 @@ fn drift_on_a_real_match() {
                 let client = e.client.is_some().then(|| (e.clone(), track.level()));
                 let rel = super::super::kin::wrap(turn.0 - e.yaw);
                 let margin = body::RECKONING_M;
-                let ask = |k: u32| super::super::drive::lip_guard_with(g, &kin, &me, rel, k, &[], 2, true, e.kept.clone(), margin, client.clone());
+                let ask = |k: u32| super::super::drive::lip_guard_with(&RimWalk { kept: e.kept.clone(), margin, client: client.clone(), ..RimWalk::from_view(g, &kin, &me, rel, k, &[], 2) }, true);
                 let node = g.locate(e.feet, 1.5);
                 if let Some(route) = &a_route {
                     let mut r = route.clone();

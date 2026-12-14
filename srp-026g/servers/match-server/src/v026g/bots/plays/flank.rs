@@ -16,10 +16,11 @@
 //! starts the count again.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
-    considerations,
+    Candidate, Ctx, Explain, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
+    Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::kin;
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::SpotQuery;
@@ -41,43 +42,46 @@ pub const JOB_KEY: u32 = 1_000_000;
 /// A flanker of a job goes above this health: the play's own gate.
 const JOB_HEALTH: f32 = 0.4;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // He counts as still under this, m/s.
-    ("still_speed", 0.5),
-    // Seen holding at least this long, seconds.
-    ("held_s", 1.5),
-    // Only an enemy this near is read, metres.
-    ("max_m", 70.0),
-    // The flank spot: this far from him, metres.
-    ("spot_min_m", 15.0),
-    ("spot_max_m", 30.0),
-    // The flank spot lies at least this far off his facing, degrees.
-    ("off_facing_deg", 70.0),
-    // The flanks are looked for this much farther round, degrees.
-    ("flank_extra_deg", 25.0),
-    // The way point: this far from the spot, hidden from him, metres.
-    ("via_min_m", 6.0),
-    ("via_max_m", 15.0),
-    // Crouched for the last metres to the spot.
-    ("sneak_m", 10.0),
-    ("reach_m", 2.0),
-    // At the spot: watching him this long, seconds.
-    ("peek_min_s", 3.0),
-    ("peek_max_s", 6.0),
-    // No flank spot: waiting this long, seconds.
-    ("wait_min_s", 4.0),
-    ("wait_max_s", 8.0),
-    ("give_up_s", 35.0),
-    // The score times this by mode: Team Deathmatch is a fight for the
-    // map, the battery modes a race for batteries.
-    ("weight_tdm", 1.0),
-    ("weight_batteries", 0.8),
-    // Timed batteries: as the plain ones until a bench says otherwise (it was
-    // `weight_batteries` there).
-    ("weight_timed", 0.8),
-    // Spot samples per query.
-    ("samples", 64.0),
-];
+super::num::numbers! { Flank {
+    /// He counts as still under this, m/s.
+    STILL_SPEED = 0.5,
+    /// Seen holding at least this long, seconds.
+    HELD_S = 1.5,
+    /// Only an enemy this near is read, metres.
+    MAX_M = 70.0,
+    /// The flank spot: this far from him, metres.
+    SPOT_MIN_M = 15.0,
+    SPOT_MAX_M = 30.0,
+    /// The flank spot lies at least this far off his facing, degrees.
+    OFF_FACING_DEG = 70.0,
+    /// The flanks are looked for this much farther round, degrees.
+    FLANK_EXTRA_DEG = 25.0,
+    /// The way point: this far from the spot, hidden from him, metres.
+    VIA_MIN_M = 6.0,
+    VIA_MAX_M = 15.0,
+    /// Crouched for the last metres to the spot.
+    SNEAK_M = 10.0,
+    REACH_M = 2.0,
+    /// At the spot: watching him this long, seconds.
+    PEEK_MIN_S = 3.0,
+    PEEK_MAX_S = 6.0,
+    /// No flank spot: waiting this long, seconds.
+    WAIT_MIN_S = 4.0,
+    WAIT_MAX_S = 8.0,
+    GIVE_UP_S = 35.0,
+    /// The score times this by mode: Team Deathmatch is a fight for the
+    /// map, the battery modes a race for batteries.
+    WEIGHT_TDM = 1.0,
+    WEIGHT_BATTERIES = 0.8,
+    /// Timed batteries: as the plain ones until a bench says otherwise (it was
+    /// `weight_batteries` there).
+    WEIGHT_TIMED = 0.8,
+    /// Spot samples per query.
+    SAMPLES = 64.0,
+}}
+
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -96,33 +100,46 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Flank,
+    family: Family::Sneak,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
+
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
-fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(kind, cx.view.objective().weight_key());
+fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
 
 /// Whether the enemy at `who` is seen holding an angle now.
 fn holding(cx: &Ctx, who: Place) -> bool {
-    let num = |name| cx.num(PlayKind::Flank, name);
+    let num = |number| cx.num(number);
     let Some(seen) = cx.memory.seen(who, cx.now, cx.view.clock) else {
         return false;
     };
     let Some(p) = cx.view.place(who).filter(|p| p.alive) else {
         return false;
     };
-    let held_ms = (num("held_s") * 1000.0) as u32;
+    let held_ms = (num(n::HELD_S) * 1000.0) as u32;
     let long = seen
         .track()
         .sight_since
         .is_some_and(|since| cx.now >= since + held_ms);
     long && p.keys & key::CROUCH != 0
         && p.keys & key::AIM != 0
-        && p.speed() < num("still_speed")
-        && seen.at().distance_xz(cx.me.feet) <= num("max_m")
+        && p.speed() < num(n::STILL_SPEED)
+        && seen.at().distance_xz(cx.me.feet) <= num(n::MAX_M)
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
@@ -170,7 +187,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         if running || holding(cx, track.who) {
             out.extend(
                 cx.candidate(PlayKind::Flank, target, Some(track.who as u32))
-                    .and_then(|c| weighed(cx, PlayKind::Flank, c)),
+                    .and_then(|c| weighed(cx, c)),
             );
         }
     }
@@ -215,8 +232,8 @@ fn degrees_between(a: [f32; 2], b: [f32; 2]) -> f32 {
 
 fn wait(cx: &Ctx, rng: &mut Rng) -> State {
     let s = rng.range(
-        cx.num(PlayKind::Flank, "wait_min_s"),
-        cx.num(PlayKind::Flank, "wait_max_s"),
+        cx.num(n::WAIT_MIN_S),
+        cx.num(n::WAIT_MAX_S),
     );
     State::Wait {
         until: cx.now + (s * 1000.0) as u32,
@@ -338,8 +355,8 @@ fn flank_spots(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, rng: &mut Rng) -
 
 /// The query round a flank's centre `centre` on him at `him`, for a job's held spot `job` or a seen holder (none).
 fn flank_query(cx: &Ctx, him: Vec3, centre: Vec3, job: Option<&crate::v026g::bots::threat::HeldLine>) -> SpotQuery {
-    let num = |name| cx.num(PlayKind::Flank, name);
-    let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
+    let num = |number| cx.num(number);
+    let (lo, hi) = (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M));
     // [fix-team D5] A job's flank spots on the ground round him, not only at his height.
     let column = if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 };
     SpotQuery {
@@ -348,20 +365,20 @@ fn flank_query(cx: &Ctx, him: Vec3, centre: Vec3, job: Option<&crate::v026g::bot
         down_m: 0.0,
         column_m: column,
         side: cx.bot.side,
-        samples: num("samples") as usize / 2,
+        samples: num(n::SAMPLES) as usize / 2,
         ..SpotQuery::ring(centre, 0.0, (hi - lo) * 0.5 + 2.0)
     }
 }
 
 /// [`flank_spots`] for a job's held spot `job` (its query, [`flank_query`]) or a seen holder (none).
 fn flank_spots_of(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, job: Option<&crate::v026g::bots::threat::HeldLine>, rng: &mut Rng) -> Vec<Vec3> {
-    let num = |name| cx.num(PlayKind::Flank, name);
+    let num = |number| cx.num(number);
     // Looked for on both flanks: round a point off his facing by
     // `off_facing_deg` and a bit more, at the band's middle distance (the
     // spot query samples a full ring; centred on a flank, few samples fall
     // in his face).
-    let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
-    let bearing = (num("off_facing_deg") + num("flank_extra_deg")).min(170.0);
+    let (lo, hi) = (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M));
+    let bearing = (num(n::OFF_FACING_DEG) + num(n::FLANK_EXTRA_DEG)).min(170.0);
     let mut found: Vec<Vec3> = Vec::new();
     for sign in [1.0_f32, -1.0] {
         let yaw = yaw + sign * bearing.to_radians();
@@ -381,7 +398,7 @@ fn flank_spots_of(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, job: Option<&
         .filter(|at| {
             let d = at.distance_xz(him);
             (lo..=hi).contains(&d)
-                && degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num("off_facing_deg")
+                && degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num(n::OFF_FACING_DEG)
                 && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
                 && !cx.tactics.in_spawn_area(*at, None)
         })
@@ -426,11 +443,11 @@ thread_local! {
 /// samples out, in its order, or none sampled. Its own rng (the play's draws are not touched).
 #[cfg(test)]
 fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key: super::super::tactics::SpotKey) -> &'static str {
-    let num = |name| cx.num(PlayKind::Flank, name);
+    let num = |number| cx.num(number);
     let (him, facing) = (line.at, line.facing_dir());
     let yaw = kin::yaw_of(facing);
-    let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
-    let bearing = (num("off_facing_deg") + num("flank_extra_deg")).min(170.0);
+    let (lo, hi) = (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M));
+    let bearing = (num(n::OFF_FACING_DEG) + num(n::FLANK_EXTRA_DEG)).min(170.0);
     let mut rng = Rng::new(key ^ 0x5eed);
     let mut fails: Vec<&'static str> = Vec::new();
     let mut queries = Vec::new();
@@ -445,7 +462,7 @@ fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key:
             let d = at.distance_xz(him);
             fails.push(if !(lo..=hi).contains(&d) {
                 "out_of_band"
-            } else if degrees_between(facing, [at.x - him.x, at.z - him.z]) < num("off_facing_deg") {
+            } else if degrees_between(facing, [at.x - him.x, at.z - him.z]) < num(n::OFF_FACING_DEG) {
                 "in_his_facing"
             } else if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
                 "not_fine_goal"
@@ -494,7 +511,7 @@ fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<
     if direct < 10.0 {
         return None;
     }
-    let off_min = cx.num(PlayKind::Flank, "off_facing_deg");
+    let off_min = cx.num(n::OFF_FACING_DEG);
     let my_off = degrees_between(facing, [me.x - him.x, me.z - him.z]);
     let his_eye = crate::v026g::bots::view::still_eye(him, false);
     let max_detour = direct * 1.45 + 10.0;
@@ -533,9 +550,9 @@ fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<
 /// the `SpotQuery` ring around `him` yielded no reachable firing spot.
 fn route_flank_anchor(cx: &Ctx, him: Vec3, facing: [f32; 2]) -> Option<Vec3> {
     let side = cx.bot.side?;
-    let num = |name| cx.num(PlayKind::Flank, name);
-    let (lo, hi) = (num("spot_min_m") * 0.8, num("spot_max_m") * 1.35);
-    let off_min = num("off_facing_deg");
+    let num = |number| cx.num(number);
+    let (lo, hi) = (num(n::SPOT_MIN_M) * 0.8, num(n::SPOT_MAX_M) * 1.35);
+    let off_min = num(n::OFF_FACING_DEG);
     let me = cx.me.feet;
     let max_walk = me.distance_xz(him) * 1.5 + 15.0;
     let his_eye = crate::v026g::bots::view::still_eye(him, false);
@@ -567,7 +584,7 @@ fn route_flank_anchor(cx: &Ctx, him: Vec3, facing: [f32; 2]) -> Option<Vec3> {
 /// bearing within a reasonable detour, falling back to the `SpotQuery`
 /// ring); none, a route anchor or a wait.
 fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -> State {
-    let num = |name| cx.num(PlayKind::Flank, name);
+    let num = |number| cx.num(number);
     // The nearest of the good ones this bot can go to ([bot traps] the side's kept list is the side's, the test each bot's
     // own): a flank is quick.
     let spot = spots
@@ -610,8 +627,8 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
         unseen_by: Some(him),
         column_m: crate::v026g::bots::threat::JOB_LEVELS_M,
         side: cx.bot.side,
-        samples: num("samples") as usize,
-        ..SpotQuery::ring(spot, num("via_min_m"), num("via_max_m"))
+        samples: num(n::SAMPLES) as usize,
+        ..SpotQuery::ring(spot, num(n::VIA_MIN_M), num(n::VIA_MAX_M))
     };
     let via = cx
         .tactics
@@ -619,7 +636,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
         .into_iter()
         .map(|s| s.at)
         .filter(|at| {
-            degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num("off_facing_deg")
+            degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num(n::OFF_FACING_DEG)
                 && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
         })
         .min_by(|a, b| {
@@ -647,13 +664,13 @@ pub fn flanking(place: Place, now: u32) -> bool {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Flank, name);
+    let num = |number| cx.num(number);
     #[cfg(test)]
     if matches!(target, TargetRef::ThreatSpot(_)) {
         FLANKING.with(|m| m.borrow_mut().insert(cx.me.place, cx.now));
     }
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("flanked too long");
     }
@@ -677,11 +694,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         && let TargetRef::Place(who) = target
         && cx.memory.seen(who, cx.now, cx.view.clock).is_some()
         && let Some(p) = cx.view.place(who)
-        && (p.speed() >= num("still_speed") * 2.0 || p.keys & key::CROUCH == 0)
+        && (p.speed() >= num(n::STILL_SPEED) * 2.0 || p.keys & key::CROUCH == 0)
     {
         return Step::Done("he left his angle");
     }
-    let reach = num("reach_m");
+    let reach = num(n::REACH_M);
     let rush = cx.vulnerable_near(him) || (strike_at.is_some() && cx.flushed_near(him));
     match state {
         State::NoSpot => Step::Failed("no flank spot round the held spot"),
@@ -701,7 +718,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let s = rng.range(num("peek_min_s"), num("peek_max_s"));
+                let s = rng.range(num(n::PEEK_MIN_S), num(n::PEEK_MAX_S));
                 *state = State::Peek {
                     until: cx.now + (s * 1000.0) as u32,
                 };
@@ -709,13 +726,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let pace = if rush {
                 Pace::Run
-            } else if d < num("sneak_m") {
+            } else if d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 Pace::Walk
             };
             let mut intent = Intent::to(spot, pace).within(reach * 0.7);
-            if !rush && d < num("sneak_m") {
+            if !rush && d < num(n::SNEAK_M) {
                 intent = intent.looking(Look::At(him));
             }
             Step::Continue(intent)

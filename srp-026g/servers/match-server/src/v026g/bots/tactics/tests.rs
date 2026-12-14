@@ -1,3 +1,19 @@
+use super::super::path::{self, Route};
+use super::super::rng::Rng;
+use super::super::route_filter::RouteFilter;
+use super::super::tuning::Exposure;
+use super::super::view::still_eye;
+use super::carrier::CARRIER_PIT_FLOORS;
+use super::carrier::CARRIER_PIT_WALK_M;
+use super::route_search::ROUTE_ALL_MATCH_KEPT_TEAM;
+use super::spots::EXPOSURE_POINTS;
+use super::spots::HIGH_CREDIT_M;
+use super::spots::spots_keep_staggered;
+use super::walk_up::WALK_UP_MAX_FLOORS;
+use super::way_out::ESCAPE_PLAN_ITERS;
+use super::way_out::EscapeScratch;
+use super::way_out::STEP_OUT_CANDIDATES;
+use super::way_out::mild;
 use super::*;
 use mapdata::{MapData, RayTree, Spawn, WalkGrid};
 
@@ -119,7 +135,7 @@ fn a_kept_soft_no_way_is_the_fresh_search_on_every_start_and_after_a_switch() {
     let goal = grid.locate(goal_at, 0.3).unwrap();
     let answer = |t: &Tactics, start: NodeId, time: u32| {
         let mut iters = usize::MAX;
-        let route = t.start_route(start, goal, time, Some(0), false, &filter, &mut iters).ok().expect("ends within its floors");
+        let route = t.start_route(start, goal, Access { time, side: Some(0), objective: false }, &filter, &mut iters).ok().expect("ends within its floors");
         (route.map(|r| format!("{r:?}")), path::last_end())
     };
     let switch = kept.hazards.next_switch(grid.locate(zone_b, 0.3).unwrap()).unwrap();
@@ -406,9 +422,7 @@ fn routes_keep_out_of_the_other_sides_spawn_area_unless_bound_for_its_container(
         .route_for(
             Vec3::new(5.0, 0.0, 10.0),
             Vec3::new(72.0, 0.0, 12.0),
-            0,
-            Some(0),
-            true,
+            Access { time: 0, side: Some(0), objective: true },
         )
         .unwrap();
     assert!(into.end().distance_xz(Vec3::new(72.0, 0.0, 12.0)) < 1.0);
@@ -805,6 +819,11 @@ fn hits_along(tactics: &Tactics, route: &Route) -> Vec<f32> {
     hits
 }
 
+/// A step out of a blast of 10.5 m at `rest`, at the match's start.
+fn blast_ask(from: NodeId, rest: Vec3, reach_m: f32, filter: &RouteFilter) -> StepOut<'_> {
+    StepOut { from, rest, radius: 10.5, reach_m, access: Access { time: 0, side: Some(0), objective: false }, filter }
+}
+
 /// A step out of a grenade's blast: the nearest floor whose chest is 10.5 m from the
 /// rest point; the floor as far as it gets when none is in reach (and none when it already
 /// stands at the best of it); its own floor from outside.
@@ -817,24 +836,24 @@ fn a_step_out_of_a_blast_goes_to_the_nearest_floor_outside_or_as_far_as_it_gets(
     let open = RouteFilter::open();
     let from = grid.locate(Vec3::new(23.0, 0.0, 20.0), 1.0).unwrap();
     let out = tactics
-        .step_out(from, rest, 10.5, 20.0, 0, Some(0), false, &open)
+        .step_out(&blast_ask(from, rest, 20.0, &open))
         .expect("a floor outside");
     let chest = Vec3::new(0.0, 1.3, 0.0);
     let reach = (out + chest - rest).length();
     assert!((10.5..12.0).contains(&reach), "the nearest outside, not far past: {out:?} {reach}");
     // A walk of 3 m only: no floor outside; the farthest in reach, about 3 m on from 3 m.
     let near = tactics
-        .step_out(from, rest, 10.5, 3.0, 0, Some(0), false, &open)
+        .step_out(&blast_ask(from, rest, 3.0, &open))
         .expect("as far as it gets");
     let went = near.distance_xz(grid.position(from));
     assert!((2.0..3.2).contains(&went), "{near:?} {went}");
     assert!((near + chest - rest).length() > 3.0 + 1.5);
     // With no reach at all it stays where it is: none.
-    assert_eq!(tactics.step_out(from, rest, 10.5, 0.0, 0, Some(0), false, &open), None);
+    assert_eq!(tactics.step_out(&blast_ask(from, rest, 0.0, &open)), None);
     // Standing outside already, its own floor.
     let outside = grid.locate(Vec3::new(33.0, 0.0, 20.0), 1.0).unwrap();
     let stay = tactics
-        .step_out(outside, rest, 10.5, 20.0, 0, Some(0), false, &open)
+        .step_out(&blast_ask(outside, rest, 20.0, &open))
         .unwrap();
     assert_eq!(stay, grid.position(outside));
 }
@@ -850,28 +869,28 @@ fn a_step_out_by_route_is_the_nearest_floor_whose_route_fits_the_reach() {
     let rest = Vec3::new(20.0, 0.0, 20.0);
     let open = RouteFilter::open();
     let from = grid.locate(Vec3::new(23.0, 0.0, 20.0), 1.0).unwrap();
-    let plain = tactics.step_out(from, rest, 10.5, 20.0, 0, Some(0), false, &open).unwrap();
-    let (routed, pick) = tactics.step_out_routes(from, rest, 10.5, 20.0, 20.0, 0, Some(0), false, &open).unwrap();
+    let plain = tactics.step_out(&blast_ask(from, rest, 20.0, &open)).unwrap();
+    let (routed, pick) = tactics.step_out_routes(&blast_ask(from, rest, 20.0, &open), 20.0).unwrap();
     assert_eq!((routed, pick), (plain, StepOutPick::Nearest));
     // Too short for any floor outside: the farthest in reach, as step_out gives it.
-    let near = tactics.step_out(from, rest, 10.5, 3.0, 0, Some(0), false, &open).unwrap();
-    let (routed, pick) = tactics.step_out_routes(from, rest, 10.5, 3.0, 3.0, 0, Some(0), false, &open).unwrap();
+    let near = tactics.step_out(&blast_ask(from, rest, 3.0, &open)).unwrap();
+    let (routed, pick) = tactics.step_out_routes(&blast_ask(from, rest, 3.0, &open), 3.0).unwrap();
     assert_eq!((routed, pick), (near, StepOutPick::Farthest));
     // A reach of 1 m by route but 3 m at the most: none outside, the farthest floor within the 3 m, as far as it gets.
-    let (far, pick) = tactics.step_out_routes(from, rest, 10.5, 1.0, 3.0, 0, Some(0), false, &open).unwrap();
+    let (far, pick) = tactics.step_out_routes(&blast_ask(from, rest, 1.0, &open), 3.0).unwrap();
     assert_eq!((far, pick), (near, StepOutPick::Farthest));
     // Standing outside already: its own floor.
     let outside = grid.locate(Vec3::new(33.0, 0.0, 20.0), 1.0).unwrap();
-    let (stay, pick) = tactics.step_out_routes(outside, rest, 10.5, 20.0, 20.0, 0, Some(0), false, &open).unwrap();
+    let (stay, pick) = tactics.step_out_routes(&blast_ask(outside, rest, 20.0, &open), 20.0).unwrap();
     assert_eq!((stay, pick), (grid.position(outside), StepOutPick::Nearest));
     // The planned route of the floor found is within the reach asked.
     let to = grid.locate(routed_floor(&tactics, from, rest), 1.0).unwrap();
-    assert!(tactics.route_nodes(from, to, 0, Some(0), false, &open).unwrap().length() <= 3.0 + 1.0);
+    assert!(tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &open).unwrap().length() <= 3.0 + 1.0);
 }
 
 /// The floor [`Tactics::step_out_routes`] gives for a reach of 3 m from `from`.
 fn routed_floor(tactics: &Tactics, from: NodeId, rest: Vec3) -> Vec3 {
-    tactics.step_out_routes(from, rest, 10.5, 3.0, 3.0, 0, Some(0), false, &RouteFilter::open()).unwrap().0
+    tactics.step_out_routes(&blast_ask(from, rest, 3.0, &RouteFilter::open()), 3.0).unwrap().0
 }
 
 /// [A195] `Tactics::spot_exposure` counts the 30-degree sectors the enemy's route points 20-60 m off can see a spot from, not
@@ -1001,7 +1020,7 @@ fn a_way_out_of_a_mild_zone_does_not_cross_a_strong_one() {
     let inside = grid.locate(Vec3::new(17.0, 0.0, 10.0), 1.0).unwrap();
     assert!(!tactics.allowed(inside, 0, Some(0), false));
     let out = tactics
-        .escape(inside, None, 0, Some(0), false, &RouteFilter::open())
+        .escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
         .unwrap();
     let end = out.point_at(out.length());
     assert!(end.x < 20.0, "not east through the strong zone: {end:?}");
@@ -1038,7 +1057,7 @@ fn a_way_out_of_a_zone_wider_than_the_search_ends_clear_of_it() {
         let inside = grid.locate(start, 1.0).unwrap();
         assert!(!tactics.allowed(inside, 0, Some(0), false), "{start:?}");
         let (out, end) = tactics
-            .escape_way(inside, None, 0, Some(0), false, &RouteFilter::open())
+            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
             .expect("a way out");
         // A searched way out ends ESCAPE_MIN_M on with every neighbour out, and the next search from where the body
         // arrives goes on; the field's way is the same from anywhere near, so it must end clear.
@@ -1075,16 +1094,16 @@ fn a_way_out_of_zones_never_ends_on_a_dry_island_and_a_body_on_one_walks_off_it(
     assert!(tactics.allowed(island, 0, Some(0), false) && !tactics.allowed(in_ring, 0, Some(0), false));
     assert!(tactics.dry_island(island) && !tactics.dry_island(outside));
     // No route leaves the island.
-    assert!(tactics.route_nodes(island, outside, 0, Some(0), false, &RouteFilter::open()).is_none());
+    assert!(tactics.route_nodes(island, outside, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).is_none());
     let end_of = |tactics: &Tactics, from: NodeId| {
-        let out = tactics.escape(from, None, 0, Some(0), false, &RouteFilter::open()).unwrap();
+        let out = tactics.escape(from, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).unwrap();
         grid.locate(out.point_at(out.length()), 0.3).unwrap()
     };
     assert!(tactics.on_island(island) && !tactics.on_island(outside));
     for from in [in_ring, island] {
         let end = end_of(&tactics, from);
         assert!(!tactics.dry_island(end) && tactics.allowed(end, 0, Some(0), false), "{:?}", grid.position(end));
-        assert!(tactics.route_nodes(end, outside, 0, Some(0), false, &RouteFilter::open()).is_some());
+        assert!(tactics.route_nodes(end, outside, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).is_some());
     }
     let exit = tactics.zone_exit(on_island, 0).expect("the island is walked off");
     assert!(matches!(exit, ZoneExit::Out { .. }), "{exit:?}");
@@ -1122,7 +1141,7 @@ fn a_goal_the_regions_rule_out_is_known_before_the_search() {
     let search = |goal: NodeId| {
         let _ = path::last_end();
         let mut iters = usize::MAX;
-        match tactics.start_route(start, goal, 0, Some(0), false, &RouteFilter::open(), &mut iters) {
+        match tactics.start_route(start, goal, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), &mut iters) {
             Ok(route) => (route.is_some(), path::last_end()),
             Err(_) => panic!("an unbounded search ends"),
         }
@@ -1167,7 +1186,7 @@ fn a_goal_on_a_zones_band_is_reached_by_the_bands_shortest_walk_in() {
     let start = grid.locate(Vec3::new(5.0, 0.0, 20.0), 0.3).unwrap();
     let margin = Tactics::new(world.clone(), 1.0);
     assert!(!margin.stand_allowed(goal, 0, None, false) && margin.band_way(goal, BandEnd::In).is_none());
-    assert!(margin.route_nodes(start, goal, 0, None, false, &RouteFilter::open()).is_none(), "the margin refuses it");
+    assert!(margin.route_nodes(start, goal, Access { time: 0, side: None, objective: false }, &RouteFilter::open()).is_none(), "the margin refuses it");
     let capsule = Tactics::new(world.clone(), Marking::Capsule { band: 1.0, uses: crate::v026g::bots::hazards::CapsuleUse::Both });
     assert!(capsule.stand_allowed(goal, 0, None, false) && !capsule.allowed(goal, 0, None, false));
     let way = capsule.band_way(goal, BandEnd::In).expect("a goal on the band");
@@ -1183,7 +1202,7 @@ fn a_goal_on_a_zones_band_is_reached_by_the_bands_shortest_walk_in() {
     assert_eq!(way_out.len(), way.len(), "a flat band: out the way it is in");
     for (from, to, way) in [(start, goal, &way), (goal, start, &way_out)] {
         let on_way = |p: Vec3| way.iter().any(|&n| grid.position(n).distance_xz(p) <= 0.5);
-        let route = capsule.route_nodes(from, to, 0, None, false, &RouteFilter::open()).expect("a way to and from the band");
+        let route = capsule.route_nodes(from, to, Access { time: 0, side: None, objective: false }, &RouteFilter::open()).expect("a way to and from the band");
         let mut s = 0.0;
         while s <= route.length() {
             let p = route.floor_point(s);
@@ -1218,7 +1237,7 @@ fn a_body_shut_in_by_a_stronger_zone_still_walks_out_the_cheapest_way() {
     let grid = &world.grid;
     let inside = grid.locate(Vec3::new(12.0, 0.0, 10.0), 1.0).unwrap();
     let out = tactics
-        .escape(inside, None, 0, Some(0), false, &RouteFilter::open())
+        .escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
         .expect("a way out, over the ring");
     let end = out.point_at(out.length());
     let end_node = grid.locate(end, 0.5).unwrap();
@@ -1256,10 +1275,10 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
     let to = grid.locate(goal, 1.0).unwrap();
     assert!(
         tactics
-            .route_nodes(inside, to, 0, Some(0), false, &RouteFilter::open())
+            .route_nodes(inside, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
             .is_none()
     );
-    let out = tactics.escape(inside, None, 0, Some(0), false, &RouteFilter::open()).unwrap();
+    let out = tactics.escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).unwrap();
     let end = out.point_at(out.length());
     let end_node = grid.locate(end, 0.3).unwrap();
     assert!(tactics.allowed(end_node, 0, Some(0), false));
@@ -1269,7 +1288,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
     // for the way out and by the route to it.
     let shut = [Vec3::new(end.x, end_node_y(&tactics, end_node), end.z)];
     let other = tactics
-        .escape(inside, None, 0, Some(0), false, &RouteFilter::shutting_landings(shut.iter().map(|&at| crate::v026g::bots::stuck::Shut::jump(at)).collect()))
+        .escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::shutting_landings(shut.iter().map(|&at| crate::v026g::bots::stuck::Shut::jump(at)).collect()))
         .unwrap();
     let end2 = other.point_at(other.length());
     assert!(end2.distance_xz(end) >= 0.35, "{end2:?} against {end:?}");
@@ -1281,7 +1300,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
     // From there the goal has a way.
     assert!(
         tactics
-            .route_nodes(end_node, to, 0, Some(0), false, &RouteFilter::open())
+            .route_nodes(end_node, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
             .is_some()
     );
 }
@@ -1324,7 +1343,7 @@ fn a_carriers_route_takes_no_jump_above_the_standing_jump() {
         let grid = &world.grid;
         let from = grid.locate(Vec3::new(7.0, 0.0, 7.0), 0.5).unwrap();
         let to = grid.locate(Vec3::new(12.0, rise, 7.0), 0.3).unwrap();
-        tactics.route_nodes(from, to, 0, Some(0), false, filter)
+        tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, filter)
     };
     let carrier = RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M));
     assert!(route(1.0, &RouteFilter::open()).is_some(), "the walker jumps onto 1.0 m");
@@ -1583,9 +1602,9 @@ fn a_short_way_in_behind_two_long_ones_is_found_in_the_first_pass() {
 fn a_carriers_forecast_needs_a_way_over_the_floors_open_all_match() {
     use crate::v026g::bots::carrier_home::Forecast;
     let ask = |tactics: &Tactics, stand: Vec3, home: Vec3| {
-        let unasked = tactics.carrier_forecast(stand, home, 0, Some(0), 2.0, 90_000, false);
-        let asked = tactics.carrier_forecast(stand, home, 0, Some(0), 2.0, 90_000, true);
-        let kept = tactics.carrier_forecast(stand, home, 0, Some(0), 2.0, 90_000, false);
+        let unasked = tactics.carrier_forecast(&HomeCarry { stand, home, taken: 0, side: Some(0), speed: 2.0, max_hold_ms: 90_000 }, false);
+        let asked = tactics.carrier_forecast(&HomeCarry { stand, home, taken: 0, side: Some(0), speed: 2.0, max_hold_ms: 90_000 }, true);
+        let kept = tactics.carrier_forecast(&HomeCarry { stand, home, taken: 0, side: Some(0), speed: 2.0, max_hold_ms: 90_000 }, false);
         assert_eq!(asked, kept);
         (unasked, asked)
     };
@@ -1656,7 +1675,7 @@ fn a_carrier_walks_out_of_the_zone_on_all_match_its_stand_lies_in() {
         way[out]
     );
     assert!(way[out..].iter().all(|p| !inside(p)), "never in again");
-    let forecast = tactics.carrier_forecast(stand, home, 0, Some(0), 2.0, 90_000, false);
+    let forecast = tactics.carrier_forecast(&HomeCarry { stand, home, taken: 0, side: Some(0), speed: 2.0, max_hold_ms: 90_000 }, false);
     assert!(
         matches!(forecast, Some(Forecast::Open { detour: false, .. })),
         "{forecast:?}"
@@ -2084,7 +2103,7 @@ fn a_body_in_a_live_field_walks_out_and_not_through_a_second() {
     assert!(!tactics.hazards.set_of(inside).is_none());
     assert_ne!(tactics.hazards.set_of(inside), tactics.hazards.set_of(second));
     let out = tactics
-        .escape(inside, None, 0, Some(0), false, &RouteFilter::open())
+        .escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
         .expect("a way out");
     let end = out.point_at(out.length());
     let end_node = grid.locate(end, 0.5).unwrap();
@@ -2111,7 +2130,7 @@ fn a_body_deep_in_a_wide_live_field_still_gets_out() {
     let inside = grid.locate(Vec3::new(30.0, 0.0, 20.0), 1.0).unwrap();
     assert!(tactics.exit_of(inside, Some(0), false).is_some_and(|n| tactics.hazards.set_of(n).is_none()));
     let out = tactics
-        .escape(inside, None, 0, Some(0), false, &RouteFilter::open())
+        .escape(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
         .expect("a way out");
     let end_node = grid.locate(out.point_at(out.length()), 0.5).unwrap();
     assert!(tactics.allowed(end_node, 0, Some(0), false));
@@ -2127,13 +2146,13 @@ fn a_step_out_of_a_blast_avoids_a_live_field() {
     let rest = Vec3::new(20.0, 0.0, 20.0);
     let from = grid.locate(Vec3::new(23.0, 0.0, 20.0), 1.0).unwrap();
     let open = RouteFilter::open();
-    let plain = tactics.step_out(from, rest, 10.5, 20.0, 0, Some(0), false, &open).unwrap();
+    let plain = tactics.step_out(&blast_ask(from, rest, 20.0, &open)).unwrap();
     let c = tactics.world.clone();
     // A field right on where the step would end.
     tactics.hazards.set_fields(&[live_field(1, plain, 2.5, LIVE_ON)], &c.grid, 0);
     let plain_node = grid.locate(plain, 0.5).unwrap();
     assert!(!tactics.allowed(plain_node, 0, Some(0), false), "the plain step now ends on the field");
-    let out = tactics.step_out(from, rest, 10.5, 20.0, 0, Some(0), false, &open).unwrap();
+    let out = tactics.step_out(&blast_ask(from, rest, 20.0, &open)).unwrap();
     let node = grid.locate(out, 0.5).unwrap();
     assert!(tactics.allowed(node, 0, Some(0), false), "not onto the field: {out:?}");
     assert!(out.distance_xz(plain) > 2.0, "{out:?} against {plain:?}");
@@ -2251,8 +2270,8 @@ fn bounded_escape_and_route_helpers_respect_iter_cap() {
     let to = grid.locate(Vec3::new(55.0, 0.0, 30.0), 1.5).unwrap();
     assert!(tactics.plan_escape_bounded(from, to, |_| true, ESCAPE_PLAN_ITERS).is_some());
     assert!(tactics.plan_escape_bounded(from, to, |_| true, 1).is_none(), "tiny iter cap stops early");
-    assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 16_000).is_some());
-    assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 1).is_none());
+    assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 16_000).is_some());
+    assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 1).is_none());
 }
 
 #[test]
@@ -2270,7 +2289,7 @@ fn step_out_scan_does_not_expand_through_active_zone_and_drops_unreachable_outsi
     let rest = Vec3::new(21.0, 0.0, 20.0);
     let open = RouteFilter::open();
     // With the active zone wall at x = 26..34, step_out_scan must not expand through the wall to x > 34.
-    let scan = tactics.step_out_scan(from, rest, 10.5, 20.0, 0, Some(0), false, &open, STEP_OUT_CANDIDATES, false);
+    let scan = tactics.step_out_scan(&blast_ask(from, rest, 20.0, &open), STEP_OUT_CANDIDATES, false);
     assert!(
         scan.outside.iter().all(|&n| grid.position(n).x < 26.5),
         "step_out_scan expanded through active zone wall: {:?}",
@@ -2279,7 +2298,7 @@ fn step_out_scan_does_not_expand_through_active_zone_and_drops_unreachable_outsi
     // When reach_m is tiny so no outside node's route fits AND no farthest gain exists, step_out_routes returns None
     // instead of handing back an already-rejected unreachable outside[0].
     let near_rest = Vec3::new(22.5, 0.0, 20.0);
-    let res = tactics.step_out_routes(from, near_rest, 2.0, 0.1, 0.1, 0, Some(0), false, &open);
+    let res = tactics.step_out_routes(&StepOut { radius: 2.0, ..blast_ask(from, near_rest, 0.1, &open) }, 0.1);
     assert!(res.is_none(), "must not fall back to rejected unreachable outside[0]: {res:?}");
 }
 
@@ -2292,7 +2311,7 @@ fn route_shut_ahead_detects_live_anomaly_field_without_baked_zones() {
     let from = grid.locate(Vec3::new(15.0, 0.0, 20.0), 1.0).unwrap();
     let to = grid.locate(Vec3::new(35.0, 0.0, 20.0), 1.0).unwrap();
     let mut route = tactics
-        .route_nodes(from, to, 0, Some(0), false, &RouteFilter::open())
+        .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
         .expect("plain route before live field");
     assert!(!tactics.route_shut_ahead(&mut route, Vec3::new(15.0, 0.0, 20.0), 0, false, None));
     // Spawn a damaging live anomaly field directly on the route ahead at x = 22.
@@ -2536,7 +2555,7 @@ fn spots_excludes_near_lethal_zone_while_routes_cross_sole_bridge() {
     let bfrom = bridge_world.grid.locate(Vec3::new(10.0, 0.0, 20.0), 0.4).unwrap();
     let bto = bridge_world.grid.locate(Vec3::new(30.0, 0.0, 20.0), 0.4).unwrap();
     assert!(
-        bridge_tactics.route_nodes(bfrom, bto, 0, Some(0), false, &RouteFilter::open()).is_some(),
+        bridge_tactics.route_nodes(bfrom, bto, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).is_some(),
         "sole bridge flagged near_lethal_zone must remain traversable"
     );
 }

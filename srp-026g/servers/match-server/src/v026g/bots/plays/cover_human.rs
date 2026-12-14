@@ -14,35 +14,35 @@
 //! facing and his stance (the HUD and plain sight of a friend).
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
-    considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step,
+    TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // Kept this far from him, metres.
-    ("follow_min_m", 5.0),
-    ("follow_max_m", 10.0),
-    // Off his back by this, either side, degrees.
-    ("side_min_deg", 20.0),
-    ("side_max_deg", 70.0),
-    // Farther than this from him it hurries (runs where it may), metres.
-    ("catch_up_m", 20.0),
-    // A human this far is not followed, metres.
-    ("max_m", 120.0),
-    // The watched direction off his facing is drawn again this often.
-    ("turn_min_s", 4.0),
-    ("turn_max_s", 9.0),
-    // A point this far out along the watched direction is looked at.
-    ("look_m", 20.0),
-    // Covered this long, then the commander picks again, seconds.
-    ("cover_min_s", 60.0),
-    ("cover_max_s", 120.0),
-    // A support weight this high offers it in the fight band.
-    ("support_band", 1.3),
-];
+super::num::numbers! { CoverHuman {
+    /// Kept this far from him, metres.
+    FOLLOW_MIN_M = 5.0,
+    FOLLOW_MAX_M = 10.0,
+    /// Off his back by this, either side, degrees.
+    SIDE_MIN_DEG = 20.0,
+    SIDE_MAX_DEG = 70.0,
+    /// Farther than this from him it hurries (runs where it may), metres.
+    CATCH_UP_M = 20.0,
+    /// A human this far is not followed, metres.
+    MAX_M = 120.0,
+    /// The watched direction off his facing is drawn again this often.
+    TURN_MIN_S = 4.0,
+    TURN_MAX_S = 9.0,
+    /// A point this far out along the watched direction is looked at.
+    LOOK_M = 20.0,
+    /// Covered this long, then the commander picks again, seconds.
+    COVER_MIN_S = 60.0,
+    COVER_MAX_S = 120.0,
+    /// A support weight this high offers it in the fight band.
+    SUPPORT_BAND = 1.3,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -72,6 +72,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::CoverHuman,
+    family: Family::Support,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The human teammate at `place`, alive and out of every spawn area.
 fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
@@ -119,8 +132,8 @@ pub fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    let far = cx.num(PlayKind::CoverHuman, "max_m");
-    let support = cx.bot.personality.support >= cx.num(PlayKind::CoverHuman, "support_band");
+    let far = cx.num(n::MAX_M);
+    let support = cx.bot.personality.support >= cx.num(n::SUPPORT_BAND);
     for p in cx.view.team(cx.me.team) {
         if human(cx, p.place).is_some() && p.feet.distance_xz(cx.me.feet) <= far {
             let Some(mut candidate) = cx.candidate(
@@ -194,14 +207,14 @@ fn forward_yaw_of(cx: &Ctx, him: &PlaceView, is_push_escort: bool) -> f32 {
 }
 
 fn follow_state(cx: &Ctx, is_push_escort: bool, rng: &mut Rng, until: Option<u32>) -> State {
-    let num = |name| cx.num(PlayKind::CoverHuman, name);
-    let side = rng.range(num("side_min_deg"), num("side_max_deg"));
+    let num = |number| cx.num(number);
+    let side = rng.range(num(n::SIDE_MIN_DEG), num(n::SIDE_MAX_DEG));
     State::Follow {
-        keep_m: rng.range(num("follow_min_m"), num("follow_max_m")),
+        keep_m: rng.range(num(n::FOLLOW_MIN_M), num(n::FOLLOW_MAX_M)),
         side_deg: if rng.unit() < 0.5 { -side } else { side },
         watch_deg: if is_push_escort { draw_push_watch(rng) } else { draw_watch(rng) },
-        turn_at: cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32,
-        until: until.unwrap_or_else(|| cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32),
+        turn_at: cx.now + (rng.range(num(n::TURN_MIN_S), num(n::TURN_MAX_S)) * 1000.0) as u32,
+        until: until.unwrap_or_else(|| cx.now + (rng.range(num(n::COVER_MIN_S), num(n::COVER_MAX_S)) * 1000.0) as u32),
     }
 }
 
@@ -332,8 +345,8 @@ fn try_push_clear(cx: &Ctx, him: &PlaceView, until: u32) -> Option<State> {
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    let num = |name| cx.num(PlayKind::CoverHuman, name);
-    let until = cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32;
+    let num = |number| cx.num(number);
+    let until = cx.now + (rng.range(num(n::COVER_MIN_S), num(n::COVER_MAX_S)) * 1000.0) as u32;
     let is_push_escort = matches!(target, TargetRef::Place(place) if human(cx, place).is_none() && push_taker(cx, place).is_some());
     if is_push_escort
         && let TargetRef::Place(place) = target
@@ -425,7 +438,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 }
 
 fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::CoverHuman, name);
+    let num = |number| cx.num(number);
     let State::Follow {
         keep_m,
         side_deg,
@@ -445,7 +458,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
         } else {
             draw_watch(rng)
         };
-        *turn_at = cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32;
+        *turn_at = cx.now + (rng.range(num(n::TURN_MIN_S), num(n::TURN_MAX_S)) * 1000.0) as u32;
     }
     let forward_yaw = if is_push_escort {
         cx.team
@@ -465,11 +478,11 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     let look = Look::At(step_along(
         cx.me.eye(),
         forward_yaw + watch_deg.to_radians(),
-        num("look_m"),
+        num(n::LOOK_M),
     ));
     let d = cx.me.feet.distance_xz(him.feet);
     // In the band: stay, matching his stance.
-    if d >= num("follow_min_m") - 0.5 && d <= num("follow_max_m") {
+    if d >= num(n::FOLLOW_MIN_M) - 0.5 && d <= num(n::FOLLOW_MAX_M) {
         let mut intent = Intent::stay().looking(look);
         if him.crouched() {
             intent = intent.crouched();
@@ -516,7 +529,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
                 .is_some_and(|t| cx.flushed_near(t.at())));
     let pace = if push_rush {
         Pace::Run
-    } else if d > num("catch_up_m") {
+    } else if d > num(n::CATCH_UP_M) {
         cx.pace_toward(goal)
     } else if him.crouched() {
         Pace::Sneak
@@ -525,7 +538,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     };
     let within = if goal == him.feet { *keep_m } else { 1.5 };
     let mut intent = Intent::to(goal, pace).within(within);
-    if d <= num("catch_up_m") {
+    if d <= num(n::CATCH_UP_M) {
         intent = intent.looking(look);
     }
     if into_base {

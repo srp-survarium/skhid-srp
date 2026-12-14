@@ -42,7 +42,7 @@ impl CommanderPass<'_> {
             .filter(|l| l.kills >= 2)
             .map(|l| l.shooter)
             .collect();
-        let top_rule = plays::pair_up::TopRule::of(|name| tuning.number(plays::PlayKind::PairUp, name));
+        let top_rule = plays::pair_up::TopRule::of(|number| tuning.number(number));
         if let Some(top) = top_rule.top(
             view.places
                 .iter()

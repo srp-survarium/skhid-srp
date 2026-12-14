@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 use super::super::{Arc, corridor_keeps_plain_exposure, stuck, threat, traps};
 #[cfg(test)]
 use super::super::{known_enemies, path};
@@ -42,27 +43,16 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             let regions = tactics.regions();
             let free = threat::free_regions(&bot.dangers.threat, tactics, n0, n1);
             let start = grid.position(n0);
+            let lanes = threat::LaneMap { grid, regions, covered: &bot.dangers.threat, free: &free };
             let room = threat::costed_corridor(
-                grid,
-                regions,
+                &lanes,
                 regions.of(n0),
                 regions.of(n1),
-                &bot.dangers.threat,
-                &free,
                 tuning.threat.lane_cost,
                 |r| tactics.region_allowed_from(r, time, side, objective, start),
             );
             if let Some(room) = room {
-                if corridor_keeps_plain_exposure(
-                    grid,
-                    regions,
-                    plain,
-                    bot.motor.heights(),
-                    &seen,
-                    &bot.dangers.threat,
-                    &free,
-                    &room,
-                ) {
+                if corridor_keeps_plain_exposure(&lanes, plain, bot.motor.heights(), &seen, &room) {
                     log::trace!(
                         "k1 whole_route skipped: corridor keeps plain route's exposed regions (bot {})",
                         bot.place
@@ -90,7 +80,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                 let mut mine = cap;
                 #[cfg(test)]
                 let _k1 = path::tag::Scope::new(path::tag::K1);
-                let way = tactics.start_route(n0, n1, time, side, objective, &avoid, &mut mine);
+                let way = tactics.start_route(n0, n1, Access { time, side, objective }, &avoid, &mut mine);
                 overdraft.spend(floors, cap - mine);
                 let mut kept_m = seen.metres;
                 match way {

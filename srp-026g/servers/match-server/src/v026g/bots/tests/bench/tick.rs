@@ -244,7 +244,7 @@ pub(super) fn attacking(bots: &Bots, place: Place) -> bool {
     bots.bots[place]
         .as_ref()
         .and_then(|b| b.playing.assignment.as_ref())
-        .is_some_and(|a| super::super::team::attack(a.kind))
+        .is_some_and(|a| a.kind.attacks_container())
 }
 
 /// Whether `place`'s bot holds its team's container.

@@ -37,9 +37,11 @@
 //!   Moved on after 1-2 kills.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 
@@ -53,43 +55,52 @@ const CUT_FLANK_ROLES: &[RouteRole] = &[
 /// Minimum normalized weight for reserved flank/perimeter/steal/sneak cut corridors.
 const CUT_FLANK_WEIGHT_FLOOR: f32 = 0.25;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The cut point: this share of the way from their base to ours.
-    ("cut_progress", 0.6),
-    ("spot_min_m", 12.0),
-    ("spot_max_m", 28.0),
-    // Off the route's line by at least this, degrees.
-    ("side_deg", 35.0),
-    ("prefer_high", 0.5),
-    // Spots on the storeys over the anchor are looked at up to this many metres
-    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
-    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
-    ("up_m", 8.0),
-    ("pick_of", 3.0),
-    ("reach_m", 2.0),
-    ("sneak_m", 10.0),
-    ("hold_tdm_min_s", 30.0),
-    ("hold_tdm_max_s", 60.0),
-    ("hold_batteries_min_s", 10.0),
-    ("hold_batteries_max_s", 20.0),
-    ("weight_tdm", 1.0),
-    ("weight_batteries", 0.6),
-    ("weight_timed", 0.5),
-    ("kills_min", 1.0),
-    ("kills_max", 2.0),
-    ("give_up_s", 60.0),
-    ("samples", 64.0),
-    // A cut's spots are looked for once and kept this long for the side,
-    // seconds: the sight rays cast once a minute a cut, and a hazard on a
-    // spot is still checked at each poll.
-    ("spots_keep_s", 60.0),
-    // Cut points this near are one cut (the better way's), metres; and
-    // at most this many ways are cut. GUESS: a cut's spot ring is 12-28 m,
-    // so two points 10 m apart are held from the same spots; 4 is the old
-    // table's most ways a side.
-    ("merge_m", 10.0),
-    ("most_cuts", 6.0),
-];
+super::num::numbers! { Cut {
+    /// The cut point: this share of the way from their base to ours.
+    CUT_PROGRESS = 0.6,
+    SPOT_MIN_M = 12.0,
+    SPOT_MAX_M = 28.0,
+    /// Off the route's line by at least this, degrees.
+    SIDE_DEG = 35.0,
+    PREFER_HIGH = 0.5,
+    /// Spots on the storeys over the anchor are looked at up to this many metres
+    /// over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    /// a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    UP_M = 8.0,
+    PICK_OF = 3.0,
+    REACH_M = 2.0,
+    SNEAK_M = 10.0,
+    HOLD_TDM_MIN_S = 30.0,
+    HOLD_TDM_MAX_S = 60.0,
+    HOLD_BATTERIES_MIN_S = 10.0,
+    HOLD_BATTERIES_MAX_S = 20.0,
+    WEIGHT_TDM = 1.0,
+    WEIGHT_BATTERIES = 0.6,
+    WEIGHT_TIMED = 0.5,
+    KILLS_MIN = 1.0,
+    KILLS_MAX = 2.0,
+    GIVE_UP_S = 60.0,
+    SAMPLES = 64.0,
+    /// A cut's spots are looked for once and kept this long for the side,
+    /// seconds: the sight rays cast once a minute a cut, and a hazard on a
+    /// spot is still checked at each poll.
+    SPOTS_KEEP_S = 60.0,
+    /// Cut points this near are one cut (the better way's), metres; and
+    /// at most this many ways are cut. GUESS: a cut's spot ring is 12-28 m,
+    /// so two points 10 m apart are held from the same spots; 4 is the old
+    /// table's most ways a side.
+    MERGE_M = 10.0,
+    MOST_CUTS = 6.0,
+}}
+
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+    tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+};
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -107,6 +118,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Cut,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: true,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The spawn centre of a side.
 fn centre(tactics: &crate::v026g::bots::tactics::Tactics, side: i32) -> Option<Vec3> {
@@ -205,9 +229,9 @@ fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
     let Some(side) = cx.bot.side else {
         return std::sync::Arc::new(Vec::new());
     };
-    let min = cx.num(PlayKind::Cut, "cut_progress");
-    let merge = cx.num(PlayKind::Cut, "merge_m");
-    let most_f = cx.num(PlayKind::Cut, "most_cuts");
+    let min = cx.num(n::CUT_PROGRESS);
+    let merge = cx.num(n::MERGE_M);
+    let most_f = cx.num(n::MOST_CUTS);
     let key = (side, min.to_bits(), merge.to_bits(), most_f.to_bits());
     cx.memo.cuts(cx.tactics, cx.now, key, || {
         let Some(enemy) = cx.enemy_side(side) else {
@@ -284,7 +308,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
-    let weight = cx.num(PlayKind::Cut, cx.view.objective().weight_key());
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     if weight <= 0.0 {
         return;
     }
@@ -341,11 +365,11 @@ pub enum State {
 /// outside every spawn area; found once for the side and kept
 /// `spots_keep_s`.
 fn spots_by(cx: &Ctx, at: Vec3, from: Vec3, try_: u32) -> std::sync::Arc<Vec<Vec3>> {
-    let num = |name| cx.num(PlayKind::Cut, name);
+    let num = |number| cx.num(number);
     // Their way's direction at the cut.
     let (wx, wz) = (at.x - from.x, at.z - from.z);
     let wl = wx.hypot(wz).max(0.01);
-    let side_cos = num("side_deg").to_radians().cos();
+    let side_cos = num(n::SIDE_DEG).to_radians().cos();
     // Along their way: 1 straight ahead of them (our side), -1 back where
     // they come from.
     let along = |spot: &Vec3| {
@@ -355,19 +379,19 @@ fn spots_by(cx: &Ctx, at: Vec3, from: Vec3, try_: u32) -> std::sync::Arc<Vec<Vec
     // A side angle first; then straight down their way (still not on their
     // side); then a wider ring.
     let (min_m, max_m, most) = match try_ {
-        0 => (num("spot_min_m"), num("spot_max_m"), side_cos),
-        1 => (num("spot_min_m"), num("spot_max_m"), 1.0),
-        _ => (num("spot_min_m") * 0.6, num("spot_max_m") * 1.5, 1.0),
+        0 => (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M), side_cos),
+        1 => (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M), 1.0),
+        _ => (num(n::SPOT_MIN_M) * 0.6, num(n::SPOT_MAX_M) * 1.5, 1.0),
     };
     let key = Tactics::spot_key(PlayKind::Cut as u32 + 64 * try_, cx.bot.side, at);
-    let keep = (num("spots_keep_s") * 1000.0) as u32;
+    let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let query = SpotQuery {
             sight_to: Some(at),
-            prefer_high: num("prefer_high"),
-            up_m: num("up_m"),
+            prefer_high: num(n::PREFER_HIGH),
+            up_m: num(n::UP_M),
             side: cx.bot.side,
-            samples: num("samples") as usize,
+            samples: num(n::SAMPLES) as usize,
             ..SpotQuery::ring(at, min_m, max_m)
         };
         let mut rng = Rng::new(key ^ u64::from(cx.now));
@@ -415,7 +439,7 @@ fn has_fine_spot(cx: &Ctx, at: Vec3, from: Vec3) -> bool {
 fn pick(cx: &Ctx, at: Vec3, from: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let fine = super::goals::apart_from_posts(cx, PlayKind::Cut, at, fine_spots(cx, at, from));
     let fine = super::goals::perch_first(cx, at, rng, fine);
-    let n = fine.len().min(cx.num(PlayKind::Cut, "pick_of").max(1.0) as usize);
+    let n = fine.len().min(cx.num(n::PICK_OF).max(1.0) as usize);
     (n > 0).then(|| fine[rng.below(n)])
 }
 
@@ -434,7 +458,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Cut, name);
+    let num = |number| cx.num(number);
     let Some(at) = cx.point_of(target) else {
         return Step::Failed("no cut point");
     };
@@ -446,20 +470,18 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             goals::repick_if_shut(cx, spot, || pick(cx, at, *from, rng));
             let (spot, from) = (*spot, *from);
             if let Some((_, _, started)) = cx.bot.current
-                && cx.now > started + (num("give_up_s") * 1000.0) as u32
+                && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
             {
                 return Step::Failed("could not reach its spot");
             }
             let d = cx.me.feet.distance_xz(spot);
-            if d <= num("reach_m") {
-                let (lo, hi) = {
-                    let keys = cx.view.objective().hold_keys();
-                    (num(keys.min_s), num(keys.max_s))
-                };
+            if d <= num(n::REACH_M) {
+                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
-                    .range(num("kills_min"), num("kills_max") + 1.0)
+                    .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)
                     .floor()
-                    .clamp(num("kills_min"), num("kills_max"))
+                    .clamp(num(n::KILLS_MIN), num(n::KILLS_MAX))
                     .max(1.0) as u32;
                 *state = State::Hold {
                     from,
@@ -469,12 +491,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(from)));
             }
-            let pace = if d < num("sneak_m") {
+            let pace = if d < num(n::SNEAK_M) {
                 Pace::Sneak
             } else {
                 cx.pace_toward(spot)
             };
-            Step::Continue(Intent::to(spot, pace).within(num("reach_m") * 0.7))
+            Step::Continue(Intent::to(spot, pace).within(num(n::REACH_M) * 0.7))
         }
         State::Hold {
             from,
@@ -647,7 +669,7 @@ mod tests {
             .entry(PlayKind::Cut)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Cut))
             .numbers
-            .insert("most_cuts".into(), 2.0);
+            .insert(n::MOST_CUTS.name().into(), 2.0);
         assert_eq!(ways(&s), vec![1, 2]);
         let cuts = cuts(&s.cx(0));
         assert!((cuts[0].3 - 1.0).abs() < 1e-6);
@@ -799,7 +821,7 @@ mod tests {
             .entry(PlayKind::Cut)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Cut))
             .numbers
-            .insert("merge_m".into(), 5.0);
+            .insert(n::MERGE_M.name().into(), 5.0);
         let route = |lives: u32, z: f32, roles: Vec<RouteRole>| HumanRoute {
             team: 1,
             lives,

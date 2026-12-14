@@ -3,19 +3,21 @@
 //! (`traps::think`, with the job's own gate). It never aims or shoots: the reflex fires on sight. The team ends it (the trap
 //! down, the point's time over, the bot let go), not the play.
 
-use super::{Candidate, Ctx, Intent, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+};
 
 /// The slot keys of the camper trap jobs start here: one a held spot.
 pub const JOB_KEY: u32 = 4_000_000;
 /// A job's bot goes above this health (a flanker's gate).
 const JOB_HEALTH: f32 = 0.4;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // At its point within this, metres: the habit then plans the trap there (its look lands about 1.3 m out).
-    ("reach_m", 1.0),
-    // A play this old is given up, seconds (the team lets the bot go after `camper_job.give_up_s` first).
-    ("give_up_s", 60.0),
-];
+super::num::numbers! { TrapSpot {
+    /// At its point within this, metres: the habit then plans the trap there (its look lands about 1.3 m out).
+    REACH_M = 1.0,
+    /// A play this old is given up, seconds (the team lets the bot go after `camper_job.give_up_s` first).
+    GIVE_UP_S = 60.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -24,6 +26,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::TrapSpot,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.tuning.traps.camper_job.is_none() {
@@ -46,16 +61,16 @@ pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
 }
 
 pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::TrapSpot, name);
+    let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Failed("trapped too long");
     }
     let Some(point) = crate::v026g::bots::traps::camper_point(cx.team, cx.me.place).filter(|p| target == TargetRef::ThreatSpot(p.spot)) else {
         return Step::Done("the camper trap job ended");
     };
-    let reach = num("reach_m");
+    let reach = num(n::REACH_M);
     if cx.me.feet.distance_xz(point.at) <= reach {
         // On the point: the habit looks down and presses; the body stays, crouched, the pose the point was found out of his
         // sight for (`traps::way_in`).

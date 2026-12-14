@@ -22,13 +22,16 @@
 //! its aggression is held low by the commander (`Bots::commander`).
 
 use super::{
-    Candidate, Ctx, Intent, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::know::Track;
 use crate::v026g::bots::nav_log;
 
-/// `near_m`: inside this of the place it hunts it walks (quiet), farther it runs.
-pub const NUMBERS: &[(&str, f32)] = &[("near_m", 25.0)];
+super::num::numbers! { Hunt {
+    /// `near_m`: inside this of the place it hunts it walks (quiet), farther it runs.
+    NEAR_M = 25.0,
+}}
 
 /// The radius of a search round a place known this well or better, metres: a sight's or a sound's place is a body's
 /// few steps off by the time the bot is there.
@@ -58,6 +61,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Hunt,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Whether the enemies of `cx`'s bot can no longer respawn in a Team
 /// Deathmatch.
@@ -225,7 +241,7 @@ fn spot_line(cx: &Ctx, what: &str, k: usize, n: usize, at: Vec3) {
 /// The walk to a look spot or a known place: quiet within `near_m` (the enemy may be round the next corner), a run farther;
 /// the enemy's spawn area open.
 fn walk_to(cx: &Ctx, at: Vec3) -> Step {
-    let pace = if cx.me.feet.distance_xz(at) < cx.num(PlayKind::Hunt, "near_m") {
+    let pace = if cx.me.feet.distance_xz(at) < cx.num(n::NEAR_M) {
         Pace::Walk
     } else {
         Pace::Run

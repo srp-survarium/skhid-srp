@@ -271,11 +271,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
     let (percepts, looks) = sense::sense_looks_through(
-        me,
-        view,
-        &tactics.world.sight,
-        veil,
-        &tuning.sense,
+        &sense::LookFrom { me, view, sight: &tactics.world.sight, veil, tuning: &tuning.sense },
         &tuning.cheats,
         bot.sensing.heard_until,
         &order,
@@ -507,7 +503,7 @@ pub(super) fn share(
                 _ => None,
             }
         })
-        && me.feet.distance_xz(at) <= tuning.number(PlayKind::Collect, "fall_near_m")
+        && me.feet.distance_xz(at) <= tuning.number(plays::collect::n::FALL_NEAR_M)
         && me.feet.y < at.y - plays::collect::BELOW_STAND_M
         && tracker
             .body(bot.place)
@@ -547,12 +543,14 @@ pub(super) fn sense_batteries(
             })
             .collect();
         sense::sense_batteries(
-            me,
-            view,
-            &tactics.world.sight,
-            view.smoke.veil(view.clock, &tuning.smoke),
+            &sense::LookFrom {
+                me,
+                view,
+                sight: &tactics.world.sight,
+                veil: view.smoke.veil(view.clock, &tuning.smoke),
+                tuning: &tuning.sense,
+            },
             &tactics.world.map.battery_spawners,
-            &tuning.sense,
             &mut state.knowledge,
             |index| worth[index],
             rays,
@@ -1249,7 +1247,7 @@ pub(super) fn decide(
 
 /// [take.team_memory] A Collect play of `target` ended `end`: the team's memory of the battery hears it
 /// (`collect::TeamTakes::play_ended`) and, when it sets the battery aside for the team, the bot says so.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a play's end told to the team: three owners changed, and what ended")]
 fn take_ended(
     tuning: &Tuning,
     state: &mut TeamState,

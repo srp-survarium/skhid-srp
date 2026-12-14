@@ -1,3 +1,13 @@
+use mapdata::LinkKind;
+use survarium::v026g::match_msgs::TICK_MS;
+use super::super::jump_arc::JumpArc;
+use super::super::kin::{Kinematics, SpeedBonuses};
+use super::super::legs::LegDamage;
+use super::advance::{StepWorld, advance, client_steps, fall_step, put_down};
+use super::press::{PRESS_FALL_STEPS, PressToken};
+use super::slide::{WalkOffs, slide_supported_by};
+use super::stop::REST_PUT_OVER_M;
+use super::track::StandsBy;
 use super::*;
 use crate::v026g::drive::key;
 use mapdata::{Body, Triangle, WalkerBehaviour};
@@ -824,10 +834,7 @@ fn a_jump_arc_and_a_fall_do_not_overlap() {
     let pressed = advance(
         falling,
         Tick { time: at.time + TICK_MS, keys: key::JUMP, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false },
-        &kin,
-        1.0,
-        Some(&grid),
-        None,
+        &StepWorld::forecast(&kin, 1.0, &grid),
         Role::Reckoning,
         false,
     );
@@ -1707,7 +1714,7 @@ fn a_client_press_forecast_is_the_reckonings_own_steps() {
     assert!(at.client.is_some(), "the client's body");
     let world = PressWorld { kin: &kin, level: 1.0, grid: &grid };
     let tick = |at: &Estimate, keys: u32| Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
-    let step = |at: Estimate, keys: u32| advance(at, tick(&at, keys), &kin, 1.0, Some(&grid), None, Role::Reckoning, false);
+    let step = |at: Estimate, keys: u32| advance(at, tick(&at, keys), &StepWorld::forecast(&kin, 1.0, &grid), Role::Reckoning, false);
     let mut landed = 0;
     for press_in in 0..20 {
         let outcome = press_forecast(&at, &gap_plan(key::FORWARD, press_in), &world);
@@ -1764,7 +1771,7 @@ fn a_client_press_reads_the_step_before_the_press_ticks_own() {
         client_steps(&mut at, t.legs_broken, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
         assert!(at.client.is_some_and(|c| c.flying()), "{before} m/s: the press is flown");
         for _ in 0..30 {
-            at = advance(at, tick(&at, key::FORWARD), &kin, 1.0, Some(&grid), None, Role::Reckoning, false);
+            at = advance(at, tick(&at, key::FORWARD), &StepWorld::forecast(&kin, 1.0, &grid), Role::Reckoning, false);
         }
         at.feet
     };
@@ -1824,7 +1831,7 @@ fn stop_path_fixpoint_matches_full_step_by_step_forecast() {
         let mut naive = vec![cur.feet];
         for k in 0..kin.blend_ticks + hold + 2 {
             let held = if k < hold { keys } else { keys & !MOVE_KEYS };
-            cur = advance(cur, Tick { time: cur.time + TICK_MS, keys: held, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &kin, 1.0, Some(&grid), None, Role::Forecast, false);
+            cur = advance(cur, Tick { time: cur.time + TICK_MS, keys: held, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &StepWorld::forecast(&kin, 1.0, &grid), Role::Forecast, false);
             naive.push(cur.feet);
         }
         assert_eq!(fast.len(), naive.len(), "keys={keys:#x}");

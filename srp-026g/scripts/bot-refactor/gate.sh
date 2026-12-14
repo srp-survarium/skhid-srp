@@ -4,7 +4,7 @@
 #      removed from or moved across a #[cfg(test)] / #[cfg(not(test))] boundary;
 #   1b. the bot maps' keys (tools/checks/bot_map_keys.sh, with a mapdata-srchash built here): the record
 #      (crates/mapdata/built-keys.tsv) still matches the tree's source digests, so a move inside mapdata or
-#      bots/tactics.rs / hazards.rs that changes a digest re-records it in the same PR;
+#      bots/tactics.rs, tactics/ or hazards.rs that changes a digest re-records it in the same PR;
 #   2. the server's own build: clippy --release of the match-server lib and bins WITHOUT cfg(test) (the decision
 #      digests prove only the test build), and a check of the lib's tests with the test-only features
 #      (client-test, jump-test) that no other step compiles;

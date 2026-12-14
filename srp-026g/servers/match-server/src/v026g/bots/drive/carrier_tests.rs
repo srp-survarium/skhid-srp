@@ -1,3 +1,6 @@
+use super::lip::LipAsk;
+use super::lip_keys::guard_keys;
+use super::route_rules::OFF_SPIN_AGE_MS;
 use super::*;
 
 /// [A331] A battery carrier's keys lose SPRINT and nothing else; a body that carries nothing keeps them.
@@ -64,11 +67,13 @@ fn lip_ask_ignores_pitch_and_kick_changes() {
     est_a.pitch = 0.2;
     est_a.kick = 0.05;
     let est_b = body::Estimate { pitch: -0.3, kick: 0.0, ..est_a };
-    let ask_a = LipAsk::of(&me_a, 0.0, key::FORWARD, 2, true, None, body::RECKONING_M, Some((est_a, 1.0)));
-    let ask_b = LipAsk::of(&me_b, 0.0, key::FORWARD, 2, true, None, body::RECKONING_M, Some((est_b, 1.0)));
+    let (world, kin) = (tests::slab(), kin::Kinematics::default());
+    let ask = |me: &PlaceView, est| LipAsk::of(&RimWalk { client: Some((est, 1.0)), ..RimWalk::from_view(&world.grid, &kin, me, 0.0, key::FORWARD, &[], 2) }, true);
+    let ask_a = ask(&me_a, est_a);
+    let ask_b = ask(&me_b, est_b);
     assert_eq!(ask_a, ask_b, "aim pitch and recoil kick must not bust LipMemo");
     me_a.yaw = 0.6;
-    let ask_c = LipAsk::of(&me_a, 0.0, key::FORWARD, 2, true, None, body::RECKONING_M, Some((est_a, 1.0)));
+    let ask_c = ask(&me_a, est_a);
     assert_ne!(ask_a, ask_c, "yaw change must still invalidate LipMemo");
 }
 
@@ -105,14 +110,15 @@ fn corridor_keeps_plain_exposure_skips_only_when_no_bypass_exists() {
     });
     let seen = threat::exposure(&plain, path::RouteHeight::Chord, |p| covered.exposed_at(grid, p), &[grid.position(a), grid.position(b)]);
     let all_open = vec![true; regions.len()];
+    let lanes = threat::LaneMap { grid, regions: &regions, covered: &covered, free: &[] };
     assert!(
-        corridor_keeps_plain_exposure(grid, &regions, &plain, path::RouteHeight::Chord, &seen, &covered, &[], &all_open),
+        corridor_keeps_plain_exposure(&lanes, &plain, path::RouteHeight::Chord, &seen, &all_open),
         "when room still includes all exposed covered regions of plain, fine search is futile"
     );
     let mut bypassed = all_open;
     bypassed[mid_r as usize] = false;
     assert!(
-        !corridor_keeps_plain_exposure(grid, &regions, &plain, path::RouteHeight::Chord, &seen, &covered, &[], &bypassed),
+        !corridor_keeps_plain_exposure(&lanes, &plain, path::RouteHeight::Chord, &seen, &bypassed),
         "when room excludes any covered region of plain, fine search must run"
     );
 }
@@ -372,14 +378,9 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     let mut route_prog = RouteProgressCache::default();
     let _ = drive_tick_inner(
         &mut bot,
-        &me,
+        DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 10_000 },
         &view,
-        &tactics,
-        &tuning,
-        10_000,
-        &mut searching,
-        &mut press,
-        &mut lanes,
+        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -440,14 +441,9 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     let mut route_prog = RouteProgressCache::default();
     let decision = drive_tick_inner(
         &mut bot,
-        &me,
+        DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 2_050 },
         &view,
-        &tactics,
-        &tuning,
-        2_050,
-        &mut searching,
-        &mut press,
-        &mut lanes,
+        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -480,14 +476,9 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
         threat_view.world_time = t;
         let _ = drive_tick_inner(
             &mut bot2,
-            &me,
+            DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: t },
             &threat_view,
-            &tactics,
-            &tuning,
-            t,
-            &mut searching,
-            &mut press,
-            &mut lanes,
+            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut route_prog,
         );

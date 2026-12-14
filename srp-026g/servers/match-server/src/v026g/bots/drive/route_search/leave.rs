@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
+use super::super::super::tactics::Access;
 use super::super::{Pending, door_route, path, stranded_leg, traps};
 
 /// A search past this poll's floors is left under way, the crossing's or the plain one's; the bot walks the way it has so far.
@@ -45,7 +46,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         let filter = std::mem::take(if round { filter } else { hard });
         let within = fallback_within(bot, fallback, at);
         if let Some(partial) =
-            traps::own_trap_route_within(bot, me.feet, tactics.partial_route(&planning, ends, time, side, objective, &filter), time, tactics, objective, within)
+            traps::own_trap_route_within(bot, me.feet, tactics.partial_route(&planning, ends, Access { time, side, objective }, &filter), time, tactics, objective, within)
         {
             bench!(bot.bench.plain_meanwhile());
             let partial = if needs_stand { stranded_leg(partial, me.feet) } else { partial };

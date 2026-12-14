@@ -37,10 +37,6 @@ fn name(kind: PlayKind, target: TargetRef) -> String {
     }
 }
 
-fn held(kind: PlayKind) -> bool {
-    matches!(kind, PlayKind::Crossfire | PlayKind::Cut | PlayKind::HoldExit)
-}
-
 fn age_bucket(age_ms: u32) -> &'static str {
     match age_ms / 1000 {
         0..=2 => "a<3s",
@@ -73,20 +69,20 @@ fn add(key: String, value: f64) {
 
 /// A hold play ended itself (or no way to its goal).
 pub fn ended(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
-    if held(kind) {
+    if kind.takes_post() {
         add(format!("end {} {} {why} @{}", name(kind, target), age_bucket(age_ms), dist_bucket(dist)), 0.0);
     }
 }
 
 /// A running hold play was not among the bot's candidates at a commander pass.
 pub fn dropped(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
-    if held(kind) {
+    if kind.takes_post() {
         add(format!("drop {} {} {why} @{}", name(kind, target), age_bucket(age_ms), dist_bucket(dist)), 0.0);
     }
 }
 
 /// The commander handed a bot running a hold play another play.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a trace line with one caller: what it writes")]
 pub fn switched(
     kind: PlayKind,
     target: TargetRef,
@@ -98,7 +94,7 @@ pub fn switched(
     reason: &str,
     dist: Option<f32>,
 ) {
-    if !held(kind) {
+    if !kind.takes_post() {
         return;
     }
     let (inc, delta) = match incumbent {

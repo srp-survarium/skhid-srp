@@ -1,4 +1,4 @@
-//! How a bot takes a battery from the floor (`plays/collect.rs`, the Take): A281 (a battery under a tree root on Mamayev Kurgan, 7 failed
+//! How a bot takes a battery from the floor (`plays/collect/take.rs`, the Take): A281 (a battery under a tree root on Mamayev Kurgan, 7 failed
 //! takes in the owner's match 0x24ddea92) and A282 (Collect plays ended "no way to its goal" at two zone batteries, 84 in two matches).
 //! Each part is off by default (the old take) until its by-side bench decides, but `pitch` (view scale) and `drop_impossible` (the owner's
 //! correctness fixes); `traces-20261028/fx-zones-a281-blocked-pickup.md` and

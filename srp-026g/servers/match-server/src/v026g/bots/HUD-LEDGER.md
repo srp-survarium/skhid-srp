@@ -48,7 +48,7 @@ Who killed whom. Blackout hides it.
 - `MatchView::deaths` (place and time) → `facts.rs` (a killer's kill count rising marks the killer) → the dead-percept
   filter (`know.rs`, `think.rs`, `reflex.rs`), Trade, `view.rs`.
 - `threat.kills`, `threat.deaths` (`facts.rs`) → the breach, the commander's threat spots, `concede`.
-- `HumanLanes::shown_kills` (`know.rs`, `learn_humans_as`) → `thief_lane`.
+- `HumanLanes::shown_kills` (`know/lanes.rs`; `learn_humans_as` in `know.rs`) → `thief_lane`.
 - The enemy respawn guess (a feed death plus the plain respawn delay: `view.rs`) → `MatchSignals` (`alive_theirs`,
   `enemies_dead`) → the push's wipe window, `tdm_strike.rs`.
 - The bot-versus-human duel booking (`facts.rs`) → `skill.duel`.

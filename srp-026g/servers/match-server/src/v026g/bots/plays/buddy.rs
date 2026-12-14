@@ -34,44 +34,46 @@
 //! against 47 % looking only and 36 % before) but its moves churned the
 //! plays (A->B->A flips +8 %, beyond the noise).
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // Stand this far from the leader, metres.
-    ("close_m", 9.0),
-    // Farther than this, run to him, metres.
-    ("keep_m", 18.0),
-    // The leader waits for a follower farther than this, metres...
-    ("wait_m", 25.0),
-    // ...but not for one this far (just respawned at home), metres.
-    ("wait_max_m", 90.0),
-    // The leader waits at most this long a run, seconds.
-    ("wait_s", 6.0),
-    // The follower does not follow a leader in a spawn area, or less than
-    // `leader_settle_s` into a life, while it is farther than `rejoin_m`
-    // from him: metres, seconds (human yardstick: 90 % of lives are out of
-    // the 20 m area by 20 s, and a human's nearest mate is farther than 40 m
-    // 13 % of the time, `push-record.md` R1).
-    ("rejoin_m", 40.0),
-    ("leader_settle_s", 20.0),
-    ("give_up_s", 90.0),
-    // Near him: the direction it watches, off his facing, is drawn again
-    // this often, seconds. GUESS, cover_human's.
-    ("turn_min_s", 4.0),
-    ("turn_max_s", 9.0),
-    // A point this far out along the watched direction is looked at,
-    // metres (cover_human's).
-    ("look_m", 20.0),
-    // A known enemy this near him and more than `front_deg` off his facing
-    // is watched instead, metres. GUESS: the fights' ranges (median kill at
-    // 19 m, few past 60).
-    ("threat_m", 60.0),
-    // What he covers himself: within this of his facing, degrees. GUESS.
-    ("front_deg", 60.0),
-];
+super::num::numbers! { Buddy {
+    /// Stand this far from the leader, metres.
+    CLOSE_M = 9.0,
+    /// Farther than this, run to him, metres.
+    KEEP_M = 18.0,
+    /// The leader waits for a follower farther than this, metres...
+    WAIT_M = 25.0,
+    /// ...but not for one this far (just respawned at home), metres.
+    WAIT_MAX_M = 90.0,
+    /// The leader waits at most this long a run, seconds.
+    WAIT_S = 6.0,
+    /// The follower does not follow a leader in a spawn area, or less than
+    /// `leader_settle_s` into a life, while it is farther than `rejoin_m`
+    /// from him: metres, seconds (human yardstick: 90 % of lives are out of
+    /// the 20 m area by 20 s, and a human's nearest mate is farther than 40 m
+    /// 13 % of the time, `push-record.md` R1).
+    REJOIN_M = 40.0,
+    LEADER_SETTLE_S = 20.0,
+    GIVE_UP_S = 90.0,
+    /// Near him: the direction it watches, off his facing, is drawn again
+    /// this often, seconds. GUESS, cover_human's.
+    TURN_MIN_S = 4.0,
+    TURN_MAX_S = 9.0,
+    /// A point this far out along the watched direction is looked at,
+    /// metres (cover_human's).
+    LOOK_M = 20.0,
+    /// A known enemy this near him and more than `front_deg` off his facing
+    /// is watched instead, metres. GUESS: the fights' ranges (median kill at
+    /// 19 m, few past 60).
+    THREAT_M = 60.0,
+    /// What he covers himself: within this of his facing, degrees. GUESS.
+    FRONT_DEG = 60.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -90,6 +92,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Buddy,
+    family: Family::Support,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The bot's partner, alive, when the bot follows him (the higher place
 /// of the pair follows).
@@ -116,10 +131,10 @@ pub fn leader<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
 /// condition, and `roam::candidates` offers no Roam while a leader is alive,
 /// so the follower always followed.
 fn just_respawned(cx: &Ctx, leader: &PlaceView) -> bool {
-    let num = |name| cx.num(PlayKind::Buddy, name);
-    let just = cx.me.feet.distance_xz(leader.feet) > num("rejoin_m")
+    let num = |number| cx.num(number);
+    let just = cx.me.feet.distance_xz(leader.feet) > num(n::REJOIN_M)
         && (cx.tactics.in_spawn_area(leader.feet, None)
-            || cx.now.saturating_sub(leader.spawned) < (num("leader_settle_s") * 1000.0) as u32);
+            || cx.now.saturating_sub(leader.spawned) < (num(n::LEADER_SETTLE_S) * 1000.0) as u32);
     #[cfg(test)]
     if just {
         super::super::pair_counts::respawned();
@@ -134,13 +149,13 @@ pub fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     if partner < cx.me.place || !cx.bot.paired {
         return None;
     }
-    let num = |name| cx.num(PlayKind::Buddy, name);
+    let num = |number| cx.num(number);
     cx.view
         .place(partner)
         .filter(|p| p.present && p.alive && p.team == cx.me.team)
         .filter(|p| {
             let d = p.feet.distance_xz(cx.me.feet);
-            d > num("wait_m") && d < num("wait_max_m")
+            d > num(n::WAIT_M) && d < num(n::WAIT_MAX_M)
         })
 }
 
@@ -178,8 +193,8 @@ fn draw_watch(rng: &mut Rng) -> f32 {
 
 /// When the watched direction is drawn again.
 fn next_turn(cx: &Ctx, rng: &mut Rng) -> u32 {
-    let num = |name| cx.num(PlayKind::Buddy, name);
-    cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32
+    let num = |number| cx.num(number);
+    cx.now + (rng.range(num(n::TURN_MIN_S), num(n::TURN_MAX_S)) * 1000.0) as u32
 }
 
 pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -204,14 +219,14 @@ fn off_facing(him: &PlaceView, at: Vec3) -> f32 {
 /// Where it looks near him: the known enemy nearest him off his facing,
 /// else the drawn direction.
 fn watch(cx: &Ctx, him: &PlaceView, watch_deg: f32) -> Look {
-    let num = |name| cx.num(PlayKind::Buddy, name);
+    let num = |number| cx.num(number);
     let threat = cx
         .memory
         .tracks()
         .iter()
         .filter(|t| {
-            t.at.distance_xz(him.feet) <= num("threat_m")
-                && off_facing(him, t.at) > num("front_deg")
+            t.at.distance_xz(him.feet) <= num(n::THREAT_M)
+                && off_facing(him, t.at) > num(n::FRONT_DEG)
         })
         .min_by(|a, b| {
             a.at.distance_xz(him.feet)
@@ -219,14 +234,14 @@ fn watch(cx: &Ctx, him: &PlaceView, watch_deg: f32) -> Look {
         })
         .map(|t| t.at);
     Look::At(threat.unwrap_or_else(|| {
-        step_along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num("look_m"))
+        step_along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num(n::LOOK_M))
     }))
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Buddy, name);
+    let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Done("kept with him long enough");
     }
@@ -247,7 +262,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         return Step::Done("the partner just respawned at home");
     }
     let d = cx.me.feet.distance_xz(him.feet);
-    let close = num("close_m");
+    let close = num(n::CLOSE_M);
     if d <= close * 1.4 {
         let State::Follow { watch_deg, turn_at, .. } = state;
         if cx.now >= *turn_at {
@@ -280,7 +295,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     } else {
         at
     };
-    let pace = if d > num("keep_m") {
+    let pace = if d > num(n::KEEP_M) {
         cx.pace_toward(at)
     } else {
         Pace::Walk
@@ -454,7 +469,6 @@ mod tests {
         // The field's spawns are at x = 5 and 75 (areas of 20 m): the
         // leader stands mid-field, 63 m from the follower.
         let mut s = Scenario::field(Mode::Batteries);
-        s.number(PlayKind::Buddy, "respawn_rule", 1.0);
         s.bot(0, 0, Vec3::new(50.0, 0.0, 38.0));
         s.bot(2, 0, Vec3::new(6.0, 0.0, 4.0));
         s.partner = Some(0);

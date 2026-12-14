@@ -375,20 +375,8 @@ impl Tuning {
     }
 
     /// A play's number: the file's, else the play's default.
-    pub fn number(&self, kind: PlayKind, name: &str) -> f32 {
-        self.plays
-            .get(&kind)
-            .and_then(|play| play.numbers.get(name).copied())
-            .or_else(|| {
-                plays::numbers(kind)
-                    .iter()
-                    .find(|(known, _)| *known == name)
-                    .map(|(_, value)| *value)
-            })
-            .unwrap_or_else(|| {
-                debug_assert!(false, "{kind:?} has no number {name}");
-                0.0
-            })
+    pub fn number(&self, number: plays::Num) -> f32 {
+        self.plays.number(number)
     }
 }
 
@@ -688,8 +676,8 @@ mod tests {
         // A number a default tuning names is the table's own.
         for kind in PlayKind::ALL.iter() {
             for (name, value) in &on.plays[kind].numbers {
-                let table = plays::numbers(*kind).iter().find(|(known, _)| known == name);
-                assert_eq!(table.map(|(_, table)| table), Some(value), "{kind:?}.{name}");
+                let table = plays::num::named(*kind, name);
+                assert_eq!(table.map(plays::Num::default_value), Some(*value), "{kind:?}.{name}");
             }
         }
     }
@@ -700,7 +688,7 @@ mod tests {
     fn the_file_is_a_merge_patch_over_the_defaults() {
         let defaults = Tuning::default();
         let kept = Tuning::parse(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
-        assert_eq!(kept.number(PlayKind::Roam, "look_min_s"), 5.0);
+        assert_eq!(kept.number(plays::roam::n::LOOK_MIN_S), 5.0);
         assert_eq!(kept.plays[&PlayKind::Roam].rank, defaults.plays[&PlayKind::Roam].rank);
         assert_eq!(kept.plays[&PlayKind::Roam].considerations, defaults.plays[&PlayKind::Roam].considerations);
         assert_eq!(kept.plays[&PlayKind::Buddy], defaults.plays[&PlayKind::Buddy]);
@@ -757,7 +745,7 @@ mod tests {
             LoadedTuning::from_file(&path)
         };
         let ok = loaded(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
-        assert_eq!(ok.tuning().number(PlayKind::Roam, "look_min_s"), 5.0);
+        assert_eq!(ok.tuning().number(plays::roam::n::LOOK_MIN_S), 5.0);
         assert!(ok.data_line().contains("bots.json sha256:"), "{}", ok.data_line());
         assert_ne!(ok, LoadedTuning::default());
         assert_eq!(loaded("{}").unwrap().tuning().hash(), LoadedTuning::default().tuning().hash());
@@ -814,7 +802,7 @@ mod tests {
             let on = defaults.pointer(&pointer).cloned().or_else(|| {
                 let (play, name) = pointer.strip_prefix("/plays/")?.split_once("/numbers/")?;
                 let kind: PlayKind = serde_json::from_value(play.into()).ok()?;
-                plays::numbers(kind).iter().find(|(known, _)| *known == name).map(|(_, value)| (*value).into())
+                plays::num::named(kind, name).map(|number| number.default_value().into())
             });
             assert!(on.as_ref().is_some_and(|on| on != off), "{pointer} is {on:?} by default, the patch says {off}");
         }

@@ -235,10 +235,12 @@ impl BlockTally {
                     super::friends::blocking(
                         &measure_place_view(game, place),
                         &view,
-                        &dirs,
-                        distance,
-                        t.spread(me.gun, super::friends::Sights::of(false, me.keys, false)),
-                        0.0,
+                        &super::friends::Shot {
+                            dirs: &dirs,
+                            distance,
+                            spread: t.spread(me.gun, super::friends::Sights::of(false, me.keys, false)),
+                            ahead_s: 0.0,
+                        },
                         t,
                     )
                     .is_some_and(|b| b.who == held.who)
@@ -442,7 +444,12 @@ impl BlockTally {
                 .map_or(60.0, |target| game.bodies[target].feet.distance_xz(a.feet));
             let spread = t.spread(a.gun, super::friends::Sights::of(false, a.keys, false));
             let held_on = |me: PlaceView, him: PlaceView, dir: Vec3| {
-                super::friends::blocking(&me, &view(vec![me.clone(), him]), &[dir], distance, spread, 0.0, &t)
+                super::friends::blocking(
+                    &me,
+                    &view(vec![me.clone(), him]),
+                    &super::friends::Shot { dirs: &[dir], distance, spread, ahead_s: 0.0 },
+                    &t,
+                )
                     .is_some_and(|blocked| blocked.who == victim)
             };
             let held = |me: PlaceView, him: PlaceView| held_on(me, him, dir);

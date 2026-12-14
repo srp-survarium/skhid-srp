@@ -705,7 +705,12 @@ impl HeldMods {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ModBank(pub ModCounts);
 
-impl super::features::Feature for ModBank {}
+impl super::features::Feature for ModBank {
+    fn new_life(&mut self, _life: &super::features::Life) {
+        // The bank of all its lives.
+        let Self(_) = self;
+    }
+}
 
 /// The least a reload's speed factor is, so that a pile of modifiers never
 /// divides by 0.

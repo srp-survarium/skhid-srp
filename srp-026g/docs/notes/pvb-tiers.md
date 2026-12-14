@@ -3,7 +3,7 @@
 The owner's decisions of 2026-10-23. Code: `survarium::v026g::loadouts` (`BotTier`, `TIER_4_5`,
 `TIER_9_10`, `TIER_13_15`, `RusherKit`, `bot_kits`, `bot_of`), the lobby's `pvb.rs` and `play::launch` /
 `play::server_bot`, the match server's `bots::guns` (`GUNS`, `Arms`), `bots::recoil` (`KICKS`),
-`bots/mod.rs` (`Bot::pick_kit`, `Bot::new_life`, `Bots::with_tiers`) and `game::driven`. Tags as in
+`bots/root/` (`bot.rs`: `Bot::pick_kit`, `Bot::new_life`; `setup.rs`: `Bots::with_tiers`) and `game::driven`. Tags as in
 the other notes: PROVEN (code or data read), LIKELY, GUESS.
 
 ## 1. Every level may play against bots

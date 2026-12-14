@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
                 .asked
                 .iter()
                 .filter_map(|(place, _, current)| {
-                    let a = current.as_ref().filter(|a| team::attack(a.kind))?;
+                    let a = current.as_ref().filter(|a| a.kind.attacks_container())?;
                     Some((*place, view.place(*place).filter(|p| p.alive)?.feet, container_at(a.target)?))
                 })
                 .collect();
@@ -42,7 +42,7 @@ impl CommanderPass<'_> {
                 };
                 let before = candidates.len();
                 candidates.retain(|c| {
-                    let Some(target) = container_at(c.target).filter(|_| team::attack(c.kind)) else {
+                    let Some(target) = container_at(c.target).filter(|_| c.kind.attacks_container()) else {
                         return true;
                     };
                     if tuning.mods.push.is_some()
