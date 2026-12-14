@@ -965,6 +965,9 @@ pub(crate) fn real_bot_cost() {
         run::audits(&map);
         for &per_team in &run.sizes {
             let mut m = MatchBench::open(&run, &map, per_team);
+            // The stand-in players count in the bots' modules too: one scope over the match and its report.
+            let counts = m.bots.counts();
+            let _counting = counts.enter();
             play(&mut m);
             report::report(&mut m);
         }

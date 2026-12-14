@@ -63,6 +63,17 @@ fn the_lists_of_modules_are_in_order() {
     }
 }
 
+/// The match-end counters (`counters::counters!`): the report's lines come in the rows' order.
+#[test]
+fn the_match_end_counters_are_in_order() {
+    use super::super::counters::{REGISTRY, ROWS};
+    let rows = ROWS.iter().enumerate().map(|(at, row)| (Some((*row).to_owned()), at + 1));
+    let wrong = out_of_order(rows);
+    assert!(wrong.is_empty(), "counters.rs: a counter out of alphabetical order at (name, row) {wrong:?}");
+    let mut rows = ROWS.iter();
+    assert!(REGISTRY.iter().all(|(name, _)| rows.any(|row| row == name)), "the report's lines are not in the rows' order");
+}
+
 #[test]
 fn the_check_sees_a_module_out_of_place() {
     let source = "mod b;\n#[cfg(test)]\nmod c;\nmod a;\n\nmod z;\n// a comment starts a list\nmod y;\npub mod z;\nmod zz;\n";

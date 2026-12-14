@@ -118,41 +118,50 @@ pub enum WorldJump {
 }
 
 /// [Gap 10] The reckoned jumps a world's selector refused ([`WorldJump::NotJumping`] a tick or more after the press, so the client
-/// refused the press or left the jump early), and the worlds whose selector was in a jump with no reckoned one, on this server (the
-/// match-end line). Decides nothing.
+/// refused the press or left the jump early), and the worlds whose selector was in a jump with no reckoned one (the match-end
+/// line). Decides nothing.
 pub(crate) mod world_jumps {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts};
 
-    static DROPPED: AtomicU64 = AtomicU64::new(0);
-    static UNSEEN: AtomicU64 = AtomicU64::new(0);
-    static STARTED: AtomicU64 = AtomicU64::new(0);
-    static CLIPS: AtomicU64 = AtomicU64::new(0);
-    static CLIPS_CHANGED: AtomicU64 = AtomicU64::new(0);
+    parts! {
+        dropped: Count,
+        unseen: Count,
+        started: Count,
+        clips: Count,
+        clips_changed: Count,
+    }
 
     /// A reckoned jump that took the world's clip, and whether it differed from the keys' guess.
     pub(crate) fn clip(changed: bool) {
-        CLIPS.fetch_add(1, Relaxed);
-        if changed {
-            CLIPS_CHANGED.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.world_jumps.clips.add(1);
+            if changed {
+                c.world_jumps.clips_changed.add(1);
+            }
+        });
     }
 
     pub(crate) fn dropped() {
-        DROPPED.fetch_add(1, Relaxed);
+        here(|c| c.world_jumps.dropped.add(1));
     }
 
     /// A world before the jump's landing where the reckoning had none, and whether the press was found and the jump started.
     pub(crate) fn unseen(started: bool) {
-        UNSEEN.fetch_add(1, Relaxed);
-        if started {
-            STARTED.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.world_jumps.unseen.add(1);
+            if started {
+                c.world_jumps.started.add(1);
+            }
+        });
     }
 
     /// (dropped, unseen, of them started, the world's clip taken, of them differing from the keys') since the last call, and zero
     /// again.
     pub(crate) fn take() -> (u64, u64, u64, u64, u64) {
-        (DROPPED.swap(0, Relaxed), UNSEEN.swap(0, Relaxed), STARTED.swap(0, Relaxed), CLIPS.swap(0, Relaxed), CLIPS_CHANGED.swap(0, Relaxed))
+        here(|c| {
+            let Parts { dropped, unseen, started, clips, clips_changed } = &c.world_jumps;
+            (dropped.take(), unseen.take(), started.take(), clips.take(), clips_changed.take())
+        })
     }
 }
 

@@ -156,7 +156,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `trace.rs`: the decision trace: one JSON line per bot when its play changes and every `trace_every_ms`.
 - `switch_log.rs`: the data files and environment switches the bots run on, for the logs.
-- `counters.rs`: the registry of the counters the match-end report prints (`Bots::drift_report`). Most are the process's: they count every match on the server since the last match end, and their lines say so.
+- `counters.rs`: the counters of the match-end report (`Bots::drift_report`), one row each in `counters!`, and how a count finds its match: the thread's open `Scope`.
 - `polls.rs`: what a match's polls and the bots' sight came to, for the match-end log line.
 - `accuracy.rs`: the bots' shooting accuracy by bot, weapon class and skill band.
 - `hit_share.rs`: the match's hit share by who fired.
@@ -164,7 +164,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `nav_log.rs`: the bots' falls and route jumps as lines of the server's log.
 - `nav_drift.rs`: a bot's drift between its reckoning and the world, with a likely cause.
 - `key_sources.rs`: which stage of the drive tick set each change of the walk and crouch keys.
-- `link_time.rs`: what a jump link costs in time against cruising.
+- `link_time.rs`: test builds only: what a jump link costs in time against cruising.
 - `contact.rs`: a walking body pressing into a jamb or a wall face, counted.
 - `route_end.rs`: why a bot's route ended and how old it was (`Bot::end_route`, `Bot::set_route`).
 - `bench_cpu.rs`: test builds only: the bench's split of a poll's thread CPU by part.
@@ -248,7 +248,7 @@ shot's clip end (`Sent`), the carry of a route jump (`Carry`), the legs' gate (`
 - **Prove it with identical decision digests**: every bench cell (map, mode, size, seed) prints the same `decisions` line
   before and after. Also: the same test count and a clean clippy.
 - **The digest proves the test build, not the server.** Production files hold about 1,100 `#[cfg(test)]` attributes and
-  90 `bench!` hooks. So a refactor also passes a non-test `cargo check --release` and clippy of
+  220 `bench!` hooks. So a refactor also passes a non-test `cargo check --release` and clippy of
   the lib, and it adds, removes or moves no line across a `#[cfg(test)]` or `#[cfg(not(test))]` boundary, a hook's included.
 - **The RNG draw order and the candidate order are behaviour.** Bodies move verbatim. Walk orders are fixed: explicit
   lists, never `inventory` or `linkme` for anything ordered or anything that draws random numbers (those are fine for
@@ -437,12 +437,15 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
 
 ### Add a match-end counter
 
-1. The count lives with the code that counts: on the bot (`bot.measured`) where it is one bot's, else a static with a `take`
-   that reads it and starts it again. A static counts for every match on the server, so its line says "since the last match
-   end (every match on this server)".
-2. In `counters.rs`: a reader `fn <name>(bots: &Bots, lines: &mut Vec<String>)` that pushes the line, and its entry in
-   `REGISTRY`. The entries are in the order the report prints them; a new one goes next to the counters it is read with.
-3. No decision reads a counter. `Bots::drift_report` does not change.
+1. One bot's count lives on the bot (`bot.measured`). The match's is one row of `counters!` in `counters.rs`, in the order of
+   the rows' names (`tests/sorted.rs`); the report prints its lines in that order. A plain one is the whole change:
+   `steady_creeps: [Count; 2] = "steady creeps" ["ticks", "unparks"],` prints `steady creeps in this match: ticks 12, unparks 3`.
+   A line with other words has a reader in `counters.rs` (`=> my_reader`), and a counter of many parts its `parts!` in the
+   module that counts.
+2. Where the thing happens: `counters::here(|c| c.steady_creeps[0].add(1))`. `here` finds the match by the scope open on the
+   thread. `Game::receive`, `Game::poll` and `Game::close` open it, and the bench over a whole match: a count made outside them (a map's
+   build on its own thread) is in no report. Work handed to another thread enters the match's scope there (`MatchCounts::enter`).
+3. No decision reads a counter. A count only the bench reads is not one of these: "Add a bench counter or a tally" below.
 
 ### Add a bench hook
 

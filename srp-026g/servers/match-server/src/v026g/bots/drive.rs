@@ -880,24 +880,23 @@ fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
     Decision { keys, turn: (turn, decision.turn.1) }
 }
 
-/// [F42] The bots' steady creep ticks and the ticks that let the move go to leave the on-site state, on this server (the match-end
-/// line). Decides nothing.
+/// [F42] The bots' steady creep ticks and the ticks that let the move go to leave the on-site state (the match-end line).
+/// Decides nothing.
 pub(crate) mod steady_creeps {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static TICKS: AtomicU64 = AtomicU64::new(0);
-    static UNPARKS: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::{here, take_all};
 
     pub(crate) fn count(unpark: bool) {
-        TICKS.fetch_add(1, Relaxed);
-        if unpark {
-            UNPARKS.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.steady_creeps[0].add(1);
+            if unpark {
+                c.steady_creeps[1].add(1);
+            }
+        });
     }
 
     /// (ticks, unparks) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64) {
-        (TICKS.swap(0, Relaxed), UNPARKS.swap(0, Relaxed))
+        here(|c| take_all(&c.steady_creeps)).into()
     }
 }
 
@@ -2223,19 +2222,12 @@ pub mod riser_counts {
 }
 
 /// [A386] The flown riser presses due but held back as off the window the grid flew them over ([`motor::cap_press_off`]): off the
-/// height, the line, the heading, the lead; on this server (the match-end line). Decides nothing.
+/// height, the line, the heading, the lead (the match-end line). Decides nothing.
 pub(crate) mod riser_window {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    use super::super::counters::here;
 
     pub(super) fn off(why: super::motor::CapPressOff) {
-        COUNTS[why as usize].fetch_add(1, Relaxed);
-    }
-
-    /// (height, side, turn, lead) since the last call, and zero again.
-    pub(crate) fn take() -> [u64; 4] {
-        std::array::from_fn(|k| COUNTS[k].swap(0, Relaxed))
+        here(|c| c.riser_window[why as usize].add(1));
     }
 }
 
@@ -2513,20 +2505,12 @@ fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
     bot.reckoning.reckoned.filter(|(at, _)| at.client.is_some())
 }
 
-/// [lip client] The lip guard's forecasts by the body they started from, on this server since the last match end (the match-end line).
+/// [lip client] The lip guard's forecasts by the body they started from: the client's, or the view (the match-end line).
 pub(crate) mod lip_client {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static CLIENT: AtomicU64 = AtomicU64::new(0);
-    static VIEW: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     pub(crate) fn count(client: bool) {
-        if client { &CLIENT } else { &VIEW }.fetch_add(1, Relaxed);
-    }
-
-    /// (from the client's body, from the view) since the last call, and zero again.
-    pub(crate) fn take() -> (u64, u64) {
-        (CLIENT.swap(0, Relaxed), VIEW.swap(0, Relaxed))
+        here(|c| c.lip_client[if client { 0 } else { 1 }].add(1));
     }
 }
 
@@ -2589,19 +2573,17 @@ struct LipOutcome {
     has_sides: bool,
 }
 
-/// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list), every match on this server
-/// since the last match end (the match-end line).
+/// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list; the match-end
+/// line).
 pub(super) mod lip_repeats {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static SKIPPED: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     pub(crate) fn skipped() {
-        SKIPPED.fetch_add(1, Ordering::Relaxed);
+        here(|c| c.lip_repeats.add(1));
     }
 
     pub(crate) fn take() -> u64 {
-        SKIPPED.swap(0, Ordering::Relaxed)
+        here(|c| c.lip_repeats.take())
     }
 }
 

@@ -225,9 +225,9 @@ impl Precise {
     }
 }
 
-/// [S5] What the precise mode did since the last match end (decide nothing): one count a slot.
+/// [S5] What the precise mode did in the match (decide nothing): one count a slot.
 pub mod counts {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy, Debug)]
     pub enum Slot {
@@ -262,16 +262,15 @@ pub mod counts {
         "walked_on_past_rest",
         "steering_below_top",
     ];
-    static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     pub fn add(slot: Slot) {
-        COUNTS[slot as usize].fetch_add(1, Relaxed);
+        here(|c| c.precise[slot as usize].add(1));
     }
 
     /// The match-end line's text after its prefix, and the counts zero again.
     pub fn line() -> String {
-        let parts: Vec<String> = NAMES.iter().zip(&COUNTS).map(|(name, c)| format!("{name} {}", c.swap(0, Relaxed))).collect();
-        format!("precise tops (S5) since the last match end: {}", parts.join(" "))
+        let parts: Vec<String> = NAMES.iter().zip(here(|c| take_all(&c.precise))).map(|(name, n)| format!("{name} {n}")).collect();
+        format!("precise tops (S5) in this match: {}", parts.join(" "))
     }
 }
 
