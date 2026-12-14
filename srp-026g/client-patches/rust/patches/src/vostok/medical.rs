@@ -1,7 +1,7 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
 use super::types::Place;
-use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
+use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}, melee::DealingHit};
 use super::log::{self, Piece};
 use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use super::sound::{Emitter, Voice};
@@ -891,28 +891,15 @@ pub fn wound(ctx: &mut Context<'_>) {
     // SAFETY: generated typed register at this declared pool-hit site.
     refresh_pool(ctx.thread(), unsafe { raw::site::medical_wound::pool(ctx) });
 }
+/// Brothers in Arms (`medical.hit`, after the hand kill): a hit a teammate dealt, whatever it is (a
+/// bullet, the gun's stock, a grenade, a trap, a Sponge), does what the victim's skill leaves of it.
+/// The teammate is the hit's attacker, the place its kill would be credited to.
 pub fn hit(ctx: &mut Context<'_>) {
-    use raw::site::medical_hit as site;
-    // SAFETY: native model, hit and stack-local amount live for this hook.
-    unsafe {
-        let Some(at) = site::model(ctx).and_then(|m| m.owner()) else {
-            return;
-        };
-        let Some(owner) = site::hit(ctx).and_then(|h| h.owner()) else {
-            return;
-        };
-        let Ok(place) = u8::try_from(*owner.place()) else {
-            return;
-        };
-        let Some(frame) = site::frame(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        if let Some(source) = player.at_place(ctx.thread(), place)
-            && player.ally(source.0)
-        {
-            *frame.amount() = player.skills().allied_damage(*frame.amount());
-        }
+    let Some(mut hit) = DealingHit::at(ctx) else { return };
+    let Some(attacker) = hit.attacker() else { return };
+    let victim = Player::new(ctx.thread(), hit.victim());
+    if victim.at_place(ctx.thread(), attacker.get()).is_some_and(|player| victim.ally(player.get())) {
+        hit.set_damage(victim.skills().allied_damage(hit.damage()));
     }
 }
 pub fn protect(ctx: &mut Context<'_>) {

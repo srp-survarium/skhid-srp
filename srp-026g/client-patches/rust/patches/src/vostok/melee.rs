@@ -8,6 +8,7 @@
 
 use super::context::Context;
 use super::drug::HitType;
+use super::types::Place;
 use super::world::read;
 use crate::raw;
 
@@ -15,12 +16,9 @@ use crate::raw;
 pub struct DealingHit {
     kind: Option<HitType>,
     victim: raw::Player,
-    by_another: bool,
+    attacker: Option<Place>,
     frame: raw::MedicalDamageFrame,
 }
-
-/// hit_info's attacker for none (hit_info::hit_info's stack+8).
-const NO_PLACE: u8 = 0xFF;
 
 impl DealingHit {
     pub fn at(ctx: &Context<'_>) -> Option<DealingHit> {
@@ -32,9 +30,10 @@ impl DealingHit {
         unsafe {
             let (hit, frame) = (site::hit(ctx)?, site::frame(ctx)?);
             let victim = site::model(ctx)?.owner()?;
-            let attacker = read(hit.attacker());
-            let by_another = attacker != NO_PLACE && attacker != read(victim.place());
-            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, by_another, frame })
+            // 0FFh, no attacker, is past the places.
+            let own = read(victim.place());
+            let attacker = Place::new(u32::from(read(hit.attacker()))).filter(|at| at.get() != own);
+            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, attacker, frame })
         }
     }
 
@@ -42,10 +41,13 @@ impl DealingHit {
         self.kind
     }
 
-    /// The hit has an attacker, another player than the victim (a fall's
-    /// attacker is the victim).
-    pub fn by_another(&self) -> bool {
-        self.by_another
+    /// The other player who dealt it, at his place: the hit's attacker (+44h,
+    /// the place kill credit and the kill feed name; hit_info::hit_info
+    /// 0x32BA52 stores the attacker object's +4 byte there). None for a hit
+    /// with no attacker (0FFh: a damage zone's own) and for the victim's own
+    /// (a fall, his own grenade).
+    pub fn attacker(&self) -> Option<Place> {
+        self.attacker
     }
 
     /// The player it hits.
