@@ -3,24 +3,30 @@
 //! weight, its skill of the artefact tree, the rules of carrying several (docs/notes/artefacts.md,
 //! exe patches 54 and 109), and what each activation leaves of its power (the wear rule,
 //! [`ArtefactWear`]; docs/notes/artefacts.md "Wear from activation"): each kind's numbers after
-//! 0 to [`ACTIVATIONS`] activations. Made from the server's own game data
-//! ([`survarium::v026g::artefacts`], the skills tree), so it is the release's. The names
-//! are the game's: its pickup hint names each artefact.
+//! 0 to [`ACTIVATIONS`] activations, and how fast the Pilgrim container gives it back. Each rate
+//! is shown with how long it takes: a heal to full, a cloud to kill, a cooldown to the next press.
+//! Made from the server's own game data ([`survarium::v026g::artefacts`], the body, the drugs,
+//! the items' built-in modifiers, the skills tree), so it is the release's. The names are the
+//! game's: its pickup hint names each artefact.
 
 use std::fmt::Write;
 
+use binary_config_parser::tree::ConfigValue;
+use mapdata::project::Damage as ZoneDamage;
 use srp_validate::world::{Artefact as Kind, ArtefactWear, WearRate};
 use survarium::v026g::armour::BodyPart;
 use survarium::v026g::artefacts::{
-    self, Affine, ArtefactConfig, Effects, Modifier, Pool, Reduction,
+    self, Affine, ArtefactConfig, Cloud, Effects, Modifier, Pool, Reduction, Regeneration, Volume,
 };
+use survarium::v026g::damage;
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::loadouts;
 use survarium::v026g::localization;
 use survarium::v026g::skills::SkillsTree;
 
 use crate::icons::IconSet;
 use crate::modifiers::{self, number};
-use crate::{Lang, equipment, escape, skills};
+use crate::{Lang, equipment, escape, formulas, skills};
 
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/artefacts";
@@ -80,6 +86,101 @@ const ACTIVATIONS: u16 = 10;
 
 /// The Artifact-master's name key (`artefact_booster`, item 344): its holder's copies keep 90 %.
 const ARTEFACT_MASTER: &str = "st_artefact_booster_name";
+
+/// The kit modifier of the Pilgrim container's restoration (exe patch 109; artefacts.md
+/// "Restoration"): the share of full power a holder's resting copies get back a second.
+const RESTORE: &str = "srp_artefact_restore_modifier";
+
+/// The drug the Sponge's toxin heal is measured against.
+const ANTITOXIN: &str = "antitoxin";
+
+/// Health as the page shows it (the game's 1.0 is 100 HP).
+fn health(lang: Lang, value: f32) -> String {
+    modifiers::with_unit(&number(value * 100.0), &lang.tc("unit", "HP"))
+}
+
+/// Health a second (the game's 1.0 is 100 HP).
+fn health_rate(lang: Lang, value: f32) -> String {
+    modifiers::with_unit(&number(value * 100.0), &lang.tc("unit", "HP/s"))
+}
+
+fn metres(lang: Lang, value: f32) -> String {
+    modifiers::with_unit(&number(value), &lang.tc("unit", "m"))
+}
+
+/// A time: seconds, or whole minutes and seconds from a minute on.
+fn time(lang: Lang, seconds: f32) -> String {
+    let s = lang.tc("unit", "s");
+    if seconds < 60.0 {
+        return modifiers::with_unit(&number(seconds), &s);
+    }
+    let whole = seconds.round() as u32;
+    let minutes = modifiers::with_unit(&(whole / 60).to_string(), &lang.tc("unit", "min"));
+    match whole % 60 {
+        0 => minutes,
+        rest => format!("{minutes} {}", modifiers::with_unit(&rest.to_string(), &s)),
+    }
+}
+
+/// The Sponge's toxin heal as its pool runs it: the pool's own speed, delay and limit
+/// (`human_hit_params`), each `(x + add) x mul` of the Sponge's (exe patch 59 links its passive
+/// as a Lifebone's, callback 0x312590): health a second, the delay after a hit, and the seconds
+/// from empty to its limit. None for a body without the pool or a pool it does not heal.
+fn toxin_heal(toxins: &Regeneration) -> Option<(f32, f32, f32)> {
+    let pool = damage::human().part(toxins.pool.key())?;
+    let at = |own: f32, Affine { add, mul }: Affine| (own + add) * mul;
+    let rate = at(pool.regeneration_speed, toxins.speed);
+    let delay = at(pool.regeneration_timeout, toxins.delay).max(0.0);
+    let limit = at(pool.regeneration_threshold, toxins.limit).min(1.0);
+    (rate > 0.0 && limit > 0.0).then(|| (rate, delay, pool.health * limit / rate))
+}
+
+/// The antitoxin's heal of `pool` a second (its `influences` over its active time,
+/// docs/notes/medicines.md) and its name.
+fn antitoxin(lang: Lang, pool: Pool) -> Option<(String, f32)> {
+    let (id, _, config) = formulas::drug(ANTITOXIN)?;
+    let data = config.get("data")?;
+    let seconds = data.get("activity_time_sec")?.as_f32()?;
+    let amount: f32 = data
+        .get("influences")?
+        .children()
+        .into_iter()
+        .filter(|row| row.get("body_part").and_then(ConfigValue::as_str) == Some(pool.key()))
+        .filter_map(|row| row.get("amount")?.as_f32())
+        .sum();
+    (seconds > 0.0 && amount > 0.0).then(|| (modifiers::item_name(lang, id), amount / seconds))
+}
+
+/// The cloud as a map's damage zone of the same keys, whose rule its rate is
+/// (`damage_zone_core::hit_objects` 0x319AF0).
+fn zone(cloud: &Cloud) -> ZoneDamage {
+    ZoneDamage {
+        max_hit: cloud.max_hit,
+        armor_piercing: cloud.armor_piercing,
+        interval_ms: cloud.interval_ms,
+        continuous: cloud.continuous,
+        parts: u8::try_from(cloud.pools.len()).unwrap_or(u8::MAX),
+        part_names: cloud
+            .pools
+            .iter()
+            .map(|pool| pool.key().to_owned())
+            .collect(),
+        hit_curve: cloud.hit_curve.clone(),
+    }
+}
+
+/// The Pilgrim container's restoration: the first item in the game whose built-in [`RESTORE`]
+/// gives power back, and that share of full power a second.
+fn restoration() -> Option<(u16, f32)> {
+    Dictionary::shared()
+        .items
+        .iter()
+        .filter(|item| item.retired_for.is_none())
+        .find_map(|item| {
+            let share = loadouts::default_modifier(item.dict_id, RESTORE);
+            (share > 0.0).then_some((item.dict_id, share))
+        })
+}
 
 /// What a kind's effect lines are for.
 #[derive(Clone, Copy, PartialEq)]
@@ -178,6 +279,7 @@ fn pool_name(lang: Lang, pool: Pool) -> String {
         Pool::Pain => lang.t("Pain"),
         Pool::LeftHand | Pool::RightHand => lang.t("Hands"),
         Pool::LeftLeg | Pool::RightLeg => lang.t("Legs"),
+        Pool::Infection => lang.t("Infection"),
     }
 }
 
@@ -210,13 +312,88 @@ fn onyx_lines(lang: Lang, view: View, reduction: Reduction) -> Vec<Line> {
 /// table only what wears, at that power (what it is against and the injuries cured stay).
 fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
     match effects {
-        Effects::Sponge | Effects::Rattle => {
-            let (passive, active) = match effects {
-                Effects::Sponge => ("st_sponge_pickup_hint", "st_sponge_activation_hint"),
-                _ => ("st_rattle_pickup_hint", "st_rattle_activation_hint"),
+        // Thrown once, it never wears: every view is the card's.
+        Effects::Sponge {
+            toxins,
+            burst,
+            cloud,
+        } => {
+            let mut carried = Vec::new();
+            if let Some((rate, delay, full)) = toxin_heal(toxins) {
+                carried.push((
+                    format!(
+                        "{} ({})",
+                        lang.t("Regeneration"),
+                        pool_name(lang, toxins.pool)
+                    ),
+                    format!("+{}", health_rate(lang, rate)),
+                ));
+                if delay > 0.0 {
+                    carried.push((lang.t("Regeneration delay"), time(lang, delay)));
+                }
+                carried.push((lang.t("Full in"), time(lang, full)));
+                if let Some((name, drug)) = antitoxin(lang, toxins.pool) {
+                    carried.push((
+                        lang.tf("{item} speed", &[("item", &name)]),
+                        format!("×{}", number(rate / drug)),
+                    ));
+                }
+            }
+            let body = damage::human();
+            let mut fired = Vec::new();
+            // The pools its blast takes from (`splash_affected_bodies`), as the grenade's card.
+            let hit: Vec<Pool> = burst
+                .affected
+                .iter()
+                .filter_map(|&index| Pool::parse(&body.parts.get(index)?.name))
+                .collect();
+            let amount = if burst.max_damage == burst.min_damage {
+                health(lang, burst.max_damage)
+            } else {
+                format!(
+                    "{}–{}",
+                    number(burst.max_damage * 100.0),
+                    health(lang, burst.min_damage)
+                )
             };
-            let hint = |key| vec![(modifiers::text(lang, key), String::new())];
-            (hint(passive), hint(active))
+            fired.push((
+                format!("{} ({})", lang.t("Burst"), pool_names(lang, &hit)),
+                format!("{amount} · {}", metres(lang, burst.radius)),
+            ));
+            let rate = zone(cloud).part_rate_at(0.0);
+            fired.push((
+                format!("{} ({})", lang.t("Cloud"), pool_names(lang, &cloud.pools)),
+                health_rate(lang, rate),
+            ));
+            // Standing in its middle: the first pool it empties that kills.
+            let kills = cloud
+                .pools
+                .iter()
+                .filter_map(|pool| body.part(pool.key()))
+                .filter(|part| part.lethal && rate > 0.0)
+                .map(|part| part.health / rate)
+                .min_by(f32::total_cmp);
+            if let Some(seconds) = kills {
+                fired.push((lang.t("Kills in"), time(lang, seconds)));
+            }
+            fired.push((lang.t("Cloud radius"), metres(lang, cloud.radius)));
+            fired.push((lang.t("Cloud height"), metres(lang, cloud.height)));
+            // Its burst uses it up (crates/sponge: the spent item is consumed).
+            fired.push((lang.t("Uses"), "1".to_owned()));
+            (carried, fired)
+        }
+        // What a copy takes off a sound: (1 - its factor) x its power (rattle_026g.c `worn`).
+        Effects::Rattle { steps, active } => {
+            let cut = |Volume(factor): Volume| {
+                view.percent(-(1.0 - factor.clamp(0.0, 1.0)) * view.power())
+            };
+            (
+                vec![(lang.t("Step volume"), cut(*steps))],
+                vec![
+                    (lang.t("Step volume"), cut(active.steps)),
+                    (lang.t("Shot volume"), cut(active.shots)),
+                ],
+            )
         }
         Effects::Spring {
             speed,
@@ -461,12 +638,28 @@ fn wear_section(lang: Lang) -> String {
         "Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.",
         &[("booster", &booster)],
     );
+    // The Pilgrim container's restoration: its rate, and from no power to full.
+    let restore = restoration().map(|(id, share)| (modifiers::item_name(lang, id), share));
+    let restore_text = restore.as_ref().map_or_else(String::new, |(item, share)| {
+        format!(
+            "<p class=wear-text>{}</p>",
+            escape(&lang.tf(
+                "{item}: +{rate} of full power a second, from none to full in {time}.",
+                &[
+                    ("item", item),
+                    ("rate", &format!("{}%", number(share * 100.0))),
+                    ("time", &time(lang, 1.0 / share)),
+                ],
+            ))
+        )
+    });
 
     // Each kind's table, closed until its name opens it, as the stats' Maps board opens a map's
     // modes (`stats-opener`, the site's style); the finer points in notes under it.
     let mut kinds = String::new();
     for artefact in artefacts::all() {
-        if matches!(artefact.kind, Kind::Sponge | Kind::Rattle) {
+        // Thrown once, the Sponge never wears.
+        if artefact.kind == Kind::Sponge {
             continue;
         }
         let rows: Vec<(u16, Vec<Line>, Vec<Line>)> = (0..=ACTIVATIONS)
@@ -494,6 +687,16 @@ fn wear_section(lang: Lang) -> String {
             for (_, value) in carried.iter().chain(fired) {
                 let _ = write!(body, "<td>{}</td>", escape(value));
             }
+            // The Pilgrim's line back to full (the quick slot shows it climb).
+            if let Some((_, share)) = &restore {
+                let missing = 1.0 - power(*uses);
+                let back = if missing > 0.0 {
+                    time(lang, missing / share)
+                } else {
+                    "—".to_owned()
+                };
+                let _ = write!(body, "<td>{}</td>", escape(&back));
+            }
             body.push_str("</tr>");
         }
         let mut notes = vec![lang.t("Only the copies a press fires wear.")];
@@ -506,11 +709,13 @@ fn wear_section(lang: Lang) -> String {
         if matches!(&artefact.effects, Effects::Lifebone { cures, .. } if !cures.is_empty()) {
             notes.push(lang.t("It still cures injuries on every activation."));
         }
+        // The tree's kinds' skills share a copy at its power (the Rattle's is Keeper's gift).
+        let tree_kind = matches!(artefact.kind, Kind::Spring | Kind::Onyx | Kind::Lifebone);
         let skills: Vec<String> = [own_skill(artefact.kind), RESONANCE, CASCADE]
             .into_iter()
             .filter_map(|id| skill_name(lang, id))
             .collect();
-        if !skills.is_empty() {
+        if tree_kind && !skills.is_empty() {
             notes.push(lang.tf(
                 "Its skills work at its power: {skills}.",
                 &[("skills", &skills.join(", "))],
@@ -520,11 +725,17 @@ fn wear_section(lang: Lang) -> String {
             .iter()
             .map(|note| format!("<p class=wiki-note>{}</p>", escape(note)))
             .collect();
+        let restore_head = restore.as_ref().map_or_else(String::new, |(item, _)| {
+            format!(
+                "<th rowspan=2>{}</th>",
+                escape(&lang.tf("Back to full ({item})", &[("item", item)]))
+            )
+        });
         let _ = write!(
             kinds,
             "<details class=wear-kind id=\"wear-{}\"><summary class=stats-opener>{}</summary>\
              <div class=table-scroll><table class=\"artefact-table wear-table\"><thead>\
-             <tr><th rowspan=2>{}</th><th rowspan=2>{}</th><th colspan={}>{}</th><th colspan={}>{}</th></tr>\
+             <tr><th rowspan=2>{}</th><th rowspan=2>{}</th><th colspan={}>{}</th><th colspan={}>{}</th>{restore_head}</tr>\
              <tr>{}{}</tr></thead><tbody>{body}</tbody></table></div>{notes}</details>",
             anchor(artefact.kind),
             escape(&name(lang, artefact)),
@@ -541,7 +752,7 @@ fn wear_section(lang: Lang) -> String {
 
     format!(
         "<section class=\"modifiers artefact-wear\" id=wear><h2>{}</h2><p class=wear-text>{}</p>\
-         {steps}<div class=wear-kinds>{kinds}</div></section>",
+         {restore_text}{steps}<div class=wear-kinds>{kinds}</div></section>",
         escape(&lang.t("Power per activation")),
         escape(&text),
     )
@@ -552,6 +763,22 @@ pub(crate) fn body(lang: Lang) -> String {
     let code = lang.code();
     let seconds = modifiers::text(lang, "st_item_props_sec");
     let kg = modifiers::text(lang, "st_item_props_kg");
+    // A kind's cooldown starts when its active ends: a press every active time + cooldown. The
+    // Sponge is thrown once.
+    let cooldown = |artefact: &ArtefactConfig| match artefact.effects {
+        Effects::Sponge { .. } => "—".to_owned(),
+        _ => format!(
+            "{}<br><small>{}</small>",
+            escape(&modifiers::with_unit(
+                &number(artefact.cooldown_s),
+                &seconds
+            )),
+            escape(&lang.tf(
+                "every {time}",
+                &[("time", &time(lang, artefact.active_s + artefact.cooldown_s))],
+            )),
+        ),
+    };
     let all = artefacts::all();
 
     let mut rows = String::new();
@@ -578,7 +805,7 @@ pub(crate) fn body(lang: Lang) -> String {
             list(&carried),
             list(&fired),
             escape(&modifiers::with_unit(&number(artefact.active_s), &seconds)),
-            escape(&modifiers::with_unit(&number(artefact.cooldown_s), &seconds)),
+            cooldown(artefact),
             escape(&modifiers::with_unit(&number(artefact.weight), &kg)),
         );
     }
@@ -598,9 +825,10 @@ pub(crate) fn body(lang: Lang) -> String {
     let rules = [
         lang.t("Carried in a container: passive. A death leaves them in that kit."),
         lang.t("A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling."),
-        lang.t("Copies of a kind add up (Onyx's passive multiplies); at most 4 count."),
-        lang.t("Spring's and Larkspur's actives add to the passive; Onyx's replaces it."),
+        lang.t("Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count."),
+        lang.t("Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it."),
         lang.t("Onyx fired together: one reduction, 1 s longer per extra copy."),
+        lang.t("Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud."),
     ];
     let rules: String = rules
         .iter()
@@ -672,7 +900,7 @@ mod tests {
         // Each kind's numbers as its config has them.
         for artefact in artefacts::all() {
             let shown = match &artefact.effects {
-                Effects::Sponge | Effects::Rattle => Vec::new(),
+                Effects::Sponge { .. } | Effects::Rattle { .. } => Vec::new(),
                 Effects::Onyx {
                     passive, active, ..
                 } => vec![
@@ -786,7 +1014,7 @@ mod tests {
                 );
             };
             match &artefact.effects {
-                Effects::Sponge | Effects::Rattle => continue,
+                Effects::Sponge { .. } | Effects::Rattle { .. } => continue,
                 Effects::Spring { speed, active, .. } => {
                     has("Movement speed", one(speed.0));
                     has("Movement speed", one(active.speed.0));

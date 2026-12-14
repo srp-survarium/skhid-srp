@@ -914,8 +914,23 @@ Regenerates up to	Palautuu enintään
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Säiliössä: passiivi. Kuoleman jälkeen ne jäävät siihen varustukseen.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Näppäin aktivoi jokaisen valmiin saman lajin kappaleen ja käynnistää uudelleen vielä latautuvien latausajan.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin passiivi kertautuu); enintään 4 lasketaan.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin korvaa sen.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin ja Helistimen passiivi kertautuu); enintään 4 lasketaan.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin ja Helistimen korvaa sen.
+Full in	Täyteen
+{item} speed	Nopeus: {item}
+Burst	Räjähdys
+Cloud	Pilvi
+Kills in	Tappaa ajassa
+Cloud radius	Pilven säde
+Cloud height	Pilven korkeus
+Uses	Käyttökerrat
+Step volume	Askelten äänenvoimakkuus
+Shot volume	Laukausten äänenvoimakkuus
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} täydestä voimasta sekunnissa, nollasta täyteen {time}.
+Back to full ({item})	Täyteen ({item})
+every {time}	{time} välein
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Sieni: heitettynä se puhkeaa ensimmäiseen pelaajaan, johon osuu; uusi kierros poistaa sen pilven.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Yhdessä aktivoidut Onyksit: yksi vähennys, 1 s pidempään jokaista lisäkappaletta kohden.
 Power per activation	Voima aktivointien jälkeen
 Activations	Aktivoinnit
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Palautuu {limit} asti
 {name} (skill): up to {limit}	{name} (taito): {limit} asti
 no sprint, no jump for {time}	ei sprinttiä eikä hyppyä {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Muut kuulevat askeleesi ja alastulosi (1 − alla oleva summa) etäisyydeltä; laukaukset ennallaan
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: äänenvoimakkuus, ei etäisyys: askeleet × {carried} kannettuna; askeleet × {steps} ja laukaukset × {shots} aktiivisena; kappaleet kertautuvat
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Esimerkki: {item} ({quiet}) ja kannettu {rattle}: kuuluu {reach} etäisyydeltä, äänenvoimakkuus {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Askeleet: {reach} etäisyydestä, äänenvoimakkuus {steps}; laukaukset: äänenvoimakkuus {shots}
+{name} (artefact)	{name} (artefakti)

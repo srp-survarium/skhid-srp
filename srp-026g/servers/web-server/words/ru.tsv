@@ -914,8 +914,23 @@ Regenerates up to	Восстанавливается до
 HP	ОЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	В контейнере: пассив. После смерти они остаются в том комплекте.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавиша активирует все готовые копии своего вида и заново запускает перезарядку тех, что ещё перезаряжаются.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Копии одного вида складываются (пассив Оникса перемножается); действуют не больше 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Активация Пружины и Живокоста добавляется к пассиву; Оникса — заменяет его.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копии одного вида складываются (пассив Оникса и Погремушки перемножается); действуют не больше 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Активация Пружины и Живокоста добавляется к пассиву; Оникса и Погремушки — заменяет его.
+Full in	Полностью за
+{item} speed	Скорость: {item}
+Burst	Взрыв
+Cloud	Облако
+Kills in	Убивает за
+Cloud radius	Радиус облака
+Cloud height	Высота облака
+Uses	Использований
+Step volume	Громкость шагов
+Shot volume	Громкость выстрелов
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} полной силы в секунду, с нуля до полной за {time}.
+Back to full ({item})	До полной ({item})
+every {time}	каждые {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Мочалка: брошенная, взрывается на первом игроке, которого коснётся; новый раунд убирает её облако.
+min	мин	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Ониксы, активированные вместе: одно уменьшение, на 1 с дольше за каждую лишнюю копию.
 Power per activation	Сила после активаций
 Activations	Активации
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Регенерирует до {limit}
 {name} (skill): up to {limit}	{name} (навык): до {limit}
 no sprint, no jump for {time}	без спринта и прыжков {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	шире разброс; обе: без прицеливания, гранат и двуручного оружия
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Другие слышат ваши шаги и приземления с (1 − сумма ниже) расстояния; выстрелы как прежде
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: громкость, не расстояние: шаги × {carried} в слоте; шаги × {steps} и выстрелы × {shots} во время действия; копии перемножаются
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Пример: {item} ({quiet}) и {rattle} в слоте: слышно с {reach} расстояния, громкость {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Шаги: {reach} расстояния, громкость {steps}; выстрелы: громкость {shots}
+{name} (artefact)	{name} (артефакт)

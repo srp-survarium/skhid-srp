@@ -914,8 +914,23 @@ Regenerates up to	Obnavlja se do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	U kontejneru: pasiv. Posle smrti ostaju u tom kompletu.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Taster aktivira svaku spremnu kopiju svoje vrste i ponovo pokreće hlađenje onih koje se još hlade.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopije iste vrste se sabiraju (pasiv Oniksa se množi); računaju se najviše 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktivacija Federa i Živokosta dodaje se pasivu; Oniksova ga zamenjuje.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopije iste vrste se sabiraju (pasiv Oniksa i Zvečke se množi); računaju se najviše 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktivacija Federa i Živokosta dodaje se pasivu; Oniksova i Zvečkina ga zamenjuje.
+Full in	Puno za
+{item} speed	Brzina: {item}
+Burst	Eksplozija
+Cloud	Oblak
+Kills in	Ubija za
+Cloud radius	Poluprečnik oblaka
+Cloud height	Visina oblaka
+Uses	Upotrebe
+Step volume	Jačina koraka
+Shot volume	Jačina pucnjeva
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pune snage u sekundi, od nule do pune za {time}.
+Back to full ({item})	Do pune ({item})
+every {time}	svakih {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Sunđer: bačen, prska na prvom igraču kog dodirne; nova runda uklanja njegov oblak.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Oniksi aktivirani zajedno: jedno smanjenje, 1 s duže za svaku dodatnu kopiju.
 Power per activation	Snaga po aktivacijama
 Activations	Aktivacije
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Regeneriše se do {limit}
 {name} (skill): up to {limit}	{name} (veština): do {limit}
 no sprint, no jump for {time}	bez sprinta i skoka {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	veće rasipanje; obe: bez nišanjenja, granata i dvoručnog oružja
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Drugi čuju vaše korake i doskoke sa (1 − zbir ispod) udaljenosti; pucnji kao pre
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: jačina, ne udaljenost: koraci × {carried} u slotu; koraci × {steps} i pucnji × {shots} dok je aktivna; kopije se množe
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Primer: {item} ({quiet}) i {rattle} u slotu: čuje se sa {reach} udaljenosti, jačina {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Koraci: {reach} udaljenosti, jačina {steps}; pucnji: jačina {shots}
+{name} (artefact)	{name} (artefakt)

@@ -585,9 +585,15 @@ impl SplashParams {
         name: &'static str,
         config: &ConfigValue,
     ) -> Result<Option<Self>, ConfigError> {
-        let Some(data) = config.get("data") else {
-            return Ok(None);
-        };
+        match config.get("data") {
+            Some(data) => Self::from_table(name, data),
+            None => Ok(None),
+        }
+    }
+
+    /// From the table that holds the `splash_*` keys (a grenade's `data`, the Sponge's
+    /// `data/active`); `None` for one with no `splash_radius`.
+    pub fn from_table(name: &'static str, data: &ConfigValue) -> Result<Option<Self>, ConfigError> {
         if data.get("splash_radius").is_none() {
             return Ok(None);
         }

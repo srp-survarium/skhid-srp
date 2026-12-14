@@ -3,8 +3,8 @@
 //! (`docs/notes/damage_model.md`, `pierce_line.md`, `stagger_and_legs.md`,
 //! `stamina_and_modifiers.md`, `medicines.md`; the damage calculator's `engine.js`). The numbers
 //! come from the server's game data: the body's pools and routes (`human_hit_params`), the
-//! player's stamina and stagger (`default.player`), Spring's active, the drugs' protection and the
-//! overdose; the rules around them are the exe's and its patches'.
+//! player's stamina and stagger (`default.player`), Spring's active, the Rattle's sound factors,
+//! the drugs' protection and the overdose; the rules around them are the exe's and its patches'.
 
 use std::fmt::Write;
 
@@ -15,7 +15,7 @@ use session::v026g::{matchmaking, pay};
 
 use binary_config_parser::tree::ConfigValue;
 use survarium::v026g::armour_sets::ArmourSets;
-use survarium::v026g::artefacts::{self as artefact_data, Effects};
+use survarium::v026g::artefacts::{self as artefact_data, Effects, RattleActive, Volume};
 use survarium::v026g::damage::{self, BodyPart};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params;
@@ -62,7 +62,7 @@ const SLOW_WEAPON: &str = "ak_74m";
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
 /// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
-const SOURCES: [&str; 21] = [
+const SOURCES: [&str; 22] = [
     "respawn_time",
     "fall_damage",
     "aim_time",
@@ -84,7 +84,12 @@ const SOURCES: [&str; 21] = [
     "max_carried_weight_ultimate",
     "anomaly_damage",
     "toxic_damage",
+    "srp_quiet_steps",
 ];
+
+/// The kit modifier of quiet steps (exe patch 259; docs/notes/footsteps.md "Quiet steps"): a
+/// walker whose kit's sum is q is heard 1 - q as far.
+const QUIET_STEPS: &str = "srp_quiet_steps_modifier";
 
 /// The skills the formulas name (their names are the game's).
 const METABOLISM: u16 = 311;
@@ -259,7 +264,7 @@ fn thresholds(name: &str) -> Vec<Threshold> {
 }
 
 /// A drug's protection (`data/damage_protection`): its pool, hit type, coefficient and threshold.
-struct Protection {
+pub(crate) struct Protection {
     pool: String,
     hit_type: String,
     coefficient: f32,
@@ -268,7 +273,7 @@ struct Protection {
 }
 
 /// The drug item `name` of the dictionary: its id, its protections and its config.
-fn drug(name: &str) -> Option<(u16, Vec<Protection>, ConfigValue)> {
+pub(crate) fn drug(name: &str) -> Option<(u16, Vec<Protection>, ConfigValue)> {
     let item = Dictionary::shared().item_named(name)?;
     let config = ConfigValue::parse(game_data::shared().file(&item.cfg_name)?).ok()?;
     let protections = config
@@ -1603,6 +1608,32 @@ fn roll_glyph(path: &str) -> Option<String> {
         .and_then(|m| icons::url(IconSet::Modifier, &m.shown.icon.to_string()))
 }
 
+/// The Rattle of the game data, if it has one: its config, carried factor of its carrier's steps,
+/// and its active's.
+fn rattle() -> Option<(&'static artefact_data::ArtefactConfig, Volume, RattleActive)> {
+    artefact_data::all().iter().find_map(|a| match &a.effects {
+        Effects::Rattle { steps, active } => Some((a, *steps, *active)),
+        _ => None,
+    })
+}
+
+/// The quiet steps card's worked example: the item with the most quiet steps built in, and that
+/// value.
+fn quietest() -> Option<(u16, f32)> {
+    Dictionary::shared()
+        .items
+        .iter()
+        .filter(|item| in_game(item.dict_id))
+        .map(|item| {
+            (
+                item.dict_id,
+                loadouts::default_modifier(item.dict_id, QUIET_STEPS),
+            )
+        })
+        .filter(|(_, value)| *value > 0.0 && *value < 1.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
 /// the cards toggle, the stagger, the player's stamina and weight, the regenerating pools, the
 /// drugs, and the names of the skills and items the controls name.
@@ -1731,6 +1762,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         )),
         _ => None,
     });
+    let rattle = rattle();
     let body = damage::human();
     let mut pools: Vec<Value> = Vec::new();
     for part in body
@@ -1801,6 +1833,13 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "mod": spring.map_or(0.0, |s| s.1),
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
         },
+        // The Rattle's factors of its carrier's steps and shots: carried, active.
+        "rattle": rattle.map(|(a, steps, active)| json!({
+            "name": artefacts::name(lang, a),
+            "icon": item_icon(a.dict_id),
+            "steps": [steps.0, active.steps.0],
+            "shots": [1.0, active.shots.0],
+        })),
         "unflinching": UNFLINCHING_STEP,
         "metabolism": damage::METABOLISM_MS as f32 / 1000.0,
         "ranks": {
@@ -1882,6 +1921,45 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     });
     // Data, not markup: no `<` of a name ends the element.
     value.to_string().replace('<', "\\u003c")
+}
+
+/// How quiet a player is: quiet steps carry his steps less far (exe patch 259: each listener plays
+/// them 1 / (1 - q) times as far away), the Rattle lowers the volume of his steps and shots (exe
+/// patch 59: each copy's factor, multiplied), the two together; one worked example.
+fn quiet_steps_card(lang: Lang) -> String {
+    let mut lines = vec![lang.t(
+        "Others hear your steps and landings at (1 − the sum below) of the distance; shots as before",
+    )];
+    let rattle = rattle();
+    if let Some((a, steps, active)) = rattle {
+        lines.push(lang.tf(
+            "{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply",
+            &[
+                ("rattle", &artefacts::name(lang, a)),
+                ("carried", &number(steps.0)),
+                ("steps", &number(active.steps.0)),
+                ("shots", &number(active.shots.0)),
+            ],
+        ));
+    }
+    if let (Some((id, quiet)), Some((a, steps, _))) = (quietest(), rattle) {
+        lines.push(lang.tf(
+            "Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume",
+            &[
+                ("item", &modifiers::item_name(lang, id)),
+                ("quiet", &signed_percent(quiet)),
+                ("rattle", &artefacts::name(lang, a)),
+                ("reach", &percent(1.0 - quiet)),
+                ("volume", &percent(steps.0)),
+            ],
+        ));
+    }
+    card(
+        &modifiers::text(lang, "st_srp_quiet_steps"),
+        &lines,
+        "",
+        Some("steps"),
+    )
 }
 
 /// The page's body in `lang`.
@@ -2017,6 +2095,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             ),
             None,
         ),
+        quiet_steps_card(lang),
         card(
             &lang.t("Weight"),
             &[

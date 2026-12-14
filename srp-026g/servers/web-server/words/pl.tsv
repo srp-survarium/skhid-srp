@@ -914,8 +914,23 @@ Regenerates up to	Regeneruje do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	W pojemniku: pasyw. Po śmierci zostają w tym zestawie.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klawisz aktywuje każdą gotową kopię swojego rodzaju i od nowa uruchamia odnowienie tych, które jeszcze się odnawiają.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu się mnoży); liczą się najwyżej 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu — zastępuje go.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i Grzechotki się mnoży); liczą się najwyżej 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu i Grzechotki — zastępuje go.
+Full in	Do pełna w
+{item} speed	Szybkość: {item}
+Burst	Wybuch
+Cloud	Chmura
+Kills in	Zabija w
+Cloud radius	Promień chmury
+Cloud height	Wysokość chmury
+Uses	Użycia
+Step volume	Głośność kroków
+Shot volume	Głośność strzałów
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pełnej mocy na sekundę, od zera do pełna w {time}.
+Back to full ({item})	Do pełna ({item})
+every {time}	co {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Myjka: rzucona wybucha na pierwszym graczu, którego dotknie; nowa runda usuwa jej chmurę.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Onyksy aktywowane razem: jedno zmniejszenie, o 1 s dłużej za każdą dodatkową kopię.
 Power per activation	Siła po aktywacjach
 Activations	Aktywacje
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Regeneruje się do {limit}
 {name} (skill): up to {limit}	{name} (umiejętność): do {limit}
 no sprint, no jump for {time}	bez sprintu i skoku przez {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Inni słyszą twoje kroki i lądowania z (1 − suma poniżej) odległości; strzały jak dotąd
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: głośność, nie odległość: kroki × {carried} w slocie; kroki × {steps} i strzały × {shots}, gdy aktywna; kopie się mnożą
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Przykład: {item} ({quiet}) i {rattle} w slocie: słychać z {reach} odległości, głośność {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Kroki: {reach} odległości, głośność {steps}; strzały: głośność {shots}
+{name} (artefact)	{name} (artefakt)

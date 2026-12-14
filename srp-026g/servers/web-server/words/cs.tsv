@@ -914,8 +914,23 @@ Regenerates up to	Obnovuje se do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	V kontejneru: pasiv. Po smrti zůstanou v té sadě.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klávesa aktivuje každou připravenou kopii svého druhu a znovu spustí dobu obnovy těch, které se ještě obnovují.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu se násobí); počítají se nejvýše 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktivace Pružiny a Ostrožky se přičítá k pasivu; aktivace Onyxu ho nahrazuje.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopie jednoho druhu se sčítají (pasiv Onyxu a Chrastítka se násobí); počítají se nejvýše 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktivace Pružiny a Ostrožky se přičítá k pasivu; aktivace Onyxu a Chrastítka ho nahrazuje.
+Full in	Plné za
+{item} speed	Rychlost: {item}
+Burst	Výbuch
+Cloud	Mrak
+Kills in	Zabije za
+Cloud radius	Poloměr mraku
+Cloud height	Výška mraku
+Uses	Použití
+Step volume	Hlasitost kroků
+Shot volume	Hlasitost výstřelů
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} plné síly za sekundu, z nuly na plnou za {time}.
+Back to full ({item})	Na plnou ({item})
+every {time}	každých {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Houba: hozená vybuchne na prvním hráči, kterého se dotkne; nové kolo smaže její mrak.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Onyxy aktivované společně: jedno snížení, o 1 s déle za každou další kopii.
 Power per activation	Síla po aktivacích
 Activations	Aktivace
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Regeneruje se do {limit}
 {name} (skill): up to {limit}	{name} (dovednost): do {limit}
 no sprint, no jump for {time}	bez sprintu a skoku na {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Ostatní slyší vaše kroky a dopady z (1 − součet níže) vzdálenosti; výstřely jako dřív
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: hlasitost, ne vzdálenost: kroky × {carried} nošené; kroky × {steps} a výstřely × {shots} aktivní; kopie se násobí
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Příklad: {item} ({quiet}) a nošené {rattle}: slyšet z {reach} vzdálenosti, hlasitost {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Kroky: {reach} vzdálenosti, hlasitost {steps}; výstřely: hlasitost {shots}
+{name} (artefact)	{name} (artefakt)

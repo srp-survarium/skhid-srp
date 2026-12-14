@@ -28,7 +28,12 @@ site's opener (`.stats-opener`, the stats' Maps board's "Modes (n) ▾"), and th
 finer points as notes under the table. A table holds what wears: the config's numbers at the power
 of `srp_validate::world::ArtefactWear` (the rule's own code), as the patch scales
 them (`at_power`, `spring_value`, `heal_amount`). Active time, cooldown, weight
-and the injuries cured do not wear and are left out of those tables.
+and the injuries cured do not wear and are left out of those tables. Each rate has
+its time beside it, computed from the same data: the cooldown's cycle (active time
+plus cooldown), the Sponge's toxin heal to full (and against the antitoxin's), its
+cloud's time to kill, and each power's way back to full with the Pilgrim container
+(its built-in `srp_artefact_restore_modifier`). The Sponge is thrown once and has no
+table; the Rattle's takes off its factor's share at each power (`rattle_026g.c`).
 
 The camouflages and decals (`/wiki/camouflages`, `/wiki/decals`) have no build step but their
 icons: the web server makes them from its game data (`servers/web-server/src/cosmetics.rs`), every
