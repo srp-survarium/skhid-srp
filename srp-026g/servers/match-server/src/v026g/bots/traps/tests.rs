@@ -1,4 +1,25 @@
 use super::*;
+use mapdata::WalkGrid;
+
+use super::aim::{
+    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
+};
+use super::camper_job::{LEFT_PLAY_GRACE_MS, out_of_his_sight};
+use super::guard::{GuardDisc, guard_max_stop_m};
+use super::habit::{Aim, Ended, Facts, Out, Press, Refusal, Tick, gate, step};
+use super::keep_off::{field_of, keep_off, keep_off_open};
+use super::look::OverHeard;
+use super::own_route::{CUT_SHORT_M, CUT_STEP_M, goal_in_disc, keeps_clear, route_points, step_out};
+use super::plan::{Pass, on_the_pass, passed_points, sensed_lately};
+use super::spot::{
+    SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
+};
+use crate::v026g::bots::know::{HumanLanes, Track};
+use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::trap_clear::{CLEAR_SLACK_M, INSIDE_FLOOR_M, off_route_m};
+use crate::v026g::bots::tuning::{PressClear, TrapTuning};
+use crate::v026g::bots::view::PlaceView;
+use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::tuning::Check;
 use crate::v026g::bots::view::Mode;

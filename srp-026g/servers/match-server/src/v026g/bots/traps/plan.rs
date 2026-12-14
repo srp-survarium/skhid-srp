@@ -1,8 +1,31 @@
+//! A think of the habit ([`think`]): the gate's facts, the spot, the pass rule ([`on_the_pass`]), the trap in passing.
+
+use mapdata::Vec3;
+
+use super::super::{Bot, TeamState};
+use super::super::know::Track;
+use super::super::plays::PlayKind;
+use super::super::think::Due;
+use super::super::tuning::TrapTuning;
+use super::super::view::PlaceView;
+use super::tally;
+use super::aim::{press_look, wanted_m};
+use super::camper_job::camper_point;
+use super::habit::{Facts, Refusal, gate, urgent};
+use super::keep_off::{fresh_shut, keep_off, keep_off_open, knows_a_new_trap, take_fields};
+use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, nearest_lane, presence};
+#[cfg(test)]
+use super::counts::{camper, defeated, gates, onpass, passes, placing, probe};
+#[cfg(test)]
+use super::habit::{State, turn};
+#[cfg(test)]
+use super::spot::{choose, forward_share, homes_of};
+
 /// A bot slower than this is standing, metres a second.
 const STANDING_MS: f32 = 0.5;
 
 /// A think: whether this bot starts to put a trap down.
-pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::Note>) {
+pub(in crate::v026g::bots) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
@@ -84,7 +107,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         now: due.now,
         play: bot.playing.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
         carrying: me.carrying.is_some(),
-        health: super::pools::own_health(bot.features.stock.pools, me.health),
+        health: super::super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
             !bot.memory.all_seen(due.now, due.view.clock).is_empty()
         } else if !passing.is_empty() {
@@ -111,7 +134,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         if refusal == Refusal::Enemy
             && job.is_some()
             && let Some(point) = state.knowledge.trapping.camper_traps.iter_mut().find(
-                |c| matches!(c.state, super::know::CamperTrapState::Sent { placer, .. } if placer == bot.place),
+                |c| matches!(c.state, super::super::know::CamperTrapState::Sent { placer, .. } if placer == bot.place),
             )
         {
             let seen = bot.memory.all_seen(due.now, due.view.clock);
@@ -196,7 +219,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .knowledge
         .trapping.traps
         .standing()
-        .filter(|trap| matches!(trap.phase, super::trap_know::Phase::Promised { .. }))
+        .filter(|trap| matches!(trap.phase, super::super::trap_know::Phase::Promised { .. }))
         .map(|trap| trap.at)
         .collect();
     let containers: Vec<Vec3> = due
@@ -477,7 +500,7 @@ pub fn on_the_pass(here: Option<f32>, ahead: &[f32], gain: f32) -> Pass {
 /// Whether an enemy is seen now, sensed lately, or known near.
 /// [bot traps T1, D1] A passing bot lays the team's trap on a camper point only with no enemy within this, metres (seen or
 /// known): the trap-job design's decision D1.
-const PASS_ENEMY_M: f32 = 15.0;
+pub(super) const PASS_ENEMY_M: f32 = 15.0;
 
 /// [bot traps T1] Whether an enemy seen or known is within `m` of `feet`.
 fn enemy_within(bot: &Bot, feet: Vec3, now: u32, clock: u32, m: f32) -> bool {
@@ -488,8 +511,8 @@ fn enemy_within(bot: &Bot, feet: Vec3, now: u32, clock: u32, m: f32) -> bool {
 /// [bot traps T1] The team's open camper points (no trap on them, no bot sent) that the bot's route ahead passes: within the
 /// job's at-the-point distance (`within_m` + the trap's `reach_m` + 1 m, as a sent bot's) of a point of the route's next
 /// `route_ahead_m`, a storey at most apart. A distance test of at most 13 route points against the team's few points; no search.
-fn passed_points(bot: &Bot, me: &PlaceView, t: &TrapTuning, knowledge: &super::know::TeamKnowledge) -> Vec<Vec3> {
-    use super::know::CamperTrapState;
+pub(super) fn passed_points(bot: &Bot, me: &PlaceView, t: &TrapTuning, knowledge: &super::super::know::TeamKnowledge) -> Vec<Vec3> {
+    use super::super::know::CamperTrapState;
     let Some(j) = t.camper_job else {
         return Vec::new();
     };
@@ -507,14 +530,14 @@ fn enemy_near(bot: &Bot, due: &Due) -> bool {
 }
 
 /// [`enemy_near`] for a bot at `feet` at `now` (the view's clock `clock`): the gate's own check, at a think or a tick.
-pub(super) fn enemy_near_at(bot: &Bot, feet: Vec3, now: u32, clock: u32, t: &TrapTuning) -> bool {
+pub(in crate::v026g::bots) fn enemy_near_at(bot: &Bot, feet: Vec3, now: u32, clock: u32, t: &TrapTuning) -> bool {
     let quiet = (t.enemy_quiet_s * 1000.0) as u32;
     !bot.memory.all_seen(now, clock).is_empty()
         || bot.memory.tracks().iter().any(|track| sensed_lately(t, track, feet, now, quiet) || track.at.distance_xz(feet) < t.enemy_near_m)
 }
 
 /// The gate's "sensed lately": within `enemy_quiet_s` and within `sensed_near.within_m` (A292 S2).
-fn sensed_lately(t: &TrapTuning, track: &Track, feet: Vec3, now: u32, quiet: u32) -> bool {
+pub(super) fn sensed_lately(t: &TrapTuning, track: &Track, feet: Vec3, now: u32, quiet: u32) -> bool {
     now < track.time + quiet && track.at.distance_xz(feet) < t.sensed_near.within_m
 }
 
@@ -536,7 +559,7 @@ fn enemy_near_kind(bot: &Bot, due: &Due) -> Option<tally::EnemyNear> {
 
 /// The points of the route ahead, a metre apart, and whether a jump lies
 /// within `jump_ahead_m`.
-fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec3>, bool) {
+pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec3>, bool) {
     let Some((route, _)) = bot.routing.route.as_ref() else {
         return (Vec::new(), false);
     };
@@ -554,6 +577,6 @@ fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec3>, bool) {
 }
 
 /// Whether the bot stays where it is: its play holds it and it is slow. Its spot then need not lie off the route.
-fn is_staying(bot: &Bot, me: &PlaceView) -> bool {
-    matches!(bot.playing.intent.go, super::plays::Go::Stay) && me.speed() < STANDING_MS
+pub(super) fn is_staying(bot: &Bot, me: &PlaceView) -> bool {
+    matches!(bot.playing.intent.go, super::super::plays::Go::Stay) && me.speed() < STANDING_MS
 }

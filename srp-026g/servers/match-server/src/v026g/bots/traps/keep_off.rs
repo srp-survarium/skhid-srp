@@ -1,3 +1,21 @@
+//! The floors a bot keeps off for its team's traps: the fields, the searches' filters, the check of the route ahead ([`keep_off`]),
+//! and the narrow fallback's field.
+
+use std::sync::Arc;
+
+use mapdata::{NodeId, Vec3, WalkGrid};
+
+use super::super::{Bot, TeamState};
+use super::super::route_end::RouteEnd;
+use super::super::route_filter::RouteFilter;
+use super::super::think::Due;
+use super::super::trap_clear::{OWN_TRAP_CONTACT_M, off_route_m};
+use super::super::trap_know::TrapField;
+use super::super::tuning::TrapTuning;
+use super::BotState;
+use super::guard::PROMISE_MARGIN_M;
+use super::own_route::{own_trap_note, route_keeps_clear, route_points};
+
 /// How far from a trap's centre a foot point catches it, metres: 565 of 566
 /// catches in the recordings had the foot within 0.6 m (PROVEN; the sensor
 /// is 0.25 m and a foot reaches the rest).
@@ -13,7 +31,7 @@ impl TeamState {
     /// The team's field again if its list changed; whether it did.
     /// [keep_off] With `keep_off` the field shuts its floors within `hard_m` ([`OWN_TRAP_CLEAR_M`]), else within [`FIELD_M`].
     /// [#2081] No narrower fallback field: a search's route is checked by the same clearance ([`own_trap_route`]).
-    pub(super) fn refresh_traps(&mut self, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::tuning::KeepOff>) -> bool {
+    pub(in crate::v026g::bots) fn refresh_traps(&mut self, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) -> bool {
         let version = self.knowledge.trapping.traps.version();
         if version == self.features.traps.field_version {
             return false;
@@ -25,7 +43,7 @@ impl TeamState {
 }
 
 /// The field of the standing traps of `list` ([`TeamState::refresh_traps`]).
-fn field_of(list: &super::trap_know::TrapList, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::tuning::KeepOff>) -> Arc<TrapField> {
+pub(super) fn field_of(list: &super::super::trap_know::TrapList, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) -> Arc<TrapField> {
     match keep_off {
         Some(k) => {
             let mut field = TrapField::of_ringed_within(list, grid, ring_m, k.hard_m);
@@ -45,7 +63,7 @@ pub struct MineFields {
 
 /// [G61] The trap fields `bot` keeps off: its team's ([`TeamState::refresh_traps`]), and with them the traps only it knows
 /// ([`BotState::mine`]) while one of those stands, built once for each version of the two lists.
-pub(super) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::tuning::KeepOff>) {
+pub(in crate::v026g::bots) fn take_fields(bot: &mut Bot, state: &TeamState, grid: &WalkGrid, ring_m: f32, keep_off: Option<super::super::tuning::KeepOff>) {
     let traps = &mut bot.features.traps;
     if traps.mine.standing_count() == 0 {
         traps.mine_fields = None;
@@ -103,7 +121,7 @@ fn near_a_disc(field: &TrapField, feet: Vec3) -> bool {
 
 /// Whether the route of the bot, within [`KEEP_OFF_M`] ahead of `feet`, breaks the clearance from a disc of `field`
 /// ([`keeps_clear`], the rule its search's route was checked by).
-pub(super) fn route_hits(bot: &Bot, field: &TrapField, feet: Vec3) -> bool {
+pub(in crate::v026g::bots) fn route_hits(bot: &Bot, field: &TrapField, feet: Vec3) -> bool {
     route_hits_within(bot, field, feet, field.reach().max(FIELD_M))
 }
 
@@ -133,7 +151,7 @@ pub struct FallbackRoute {
 }
 
 /// [#2081] Whether the bot walks the route the fallback search gave.
-pub(super) fn on_fallback(bot: &Bot) -> bool {
+pub(in crate::v026g::bots) fn on_fallback(bot: &Bot) -> bool {
     match (bot.features.traps.fallback, bot.routing.route.as_ref()) {
         (Some(m), Some((route, _))) => route.end().distance_xz(m.end) < 0.01 && (route.end().y - m.end.y).abs() < 0.01 && (route.length() - m.length).abs() < 0.01,
         _ => false,
@@ -141,7 +159,7 @@ pub(super) fn on_fallback(bot: &Bot) -> bool {
 }
 
 /// [#2081] The team's own traps' field at [`FALLBACK_REACH_M`] for the fallback search, built again only when the field changes.
-pub(super) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
+pub(in crate::v026g::bots) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
     let field = bot.features.traps.field.clone();
     if let Some((of, narrow)) = &bot.features.traps.fallback_field
         && Arc::ptr_eq(of, &field)
@@ -154,13 +172,13 @@ pub(super) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
 }
 
 /// [#2081] [`filter`] with `field`'s floors as the team's (the fallback search's narrow field).
-pub(super) fn filter_within(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(in crate::v026g::bots) fn filter_within(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_of(bot, field, landings, start)
 }
 
 /// [#2081] Marks the route the bot just took as the fallback search's, with a note: its length, the nearest own trap from its start
 /// and its goal.
-pub(super) fn mark_fallback(bot: &mut Bot, now: u32) {
+pub(in crate::v026g::bots) fn mark_fallback(bot: &mut Bot, now: u32) {
     let Some((route, goal)) = bot.routing.route.as_ref() else {
         bot.features.traps.fallback = None;
         return;
@@ -197,7 +215,7 @@ fn route_within(bot: &Bot, field: &TrapField, feet: Vec3, reach: f32) -> bool {
 /// `filter` with the floors of the traps the bot noticed kept out as a
 /// preference (soft): a way round them where that is not much longer, else
 /// over them. Not the floor the body stands on (`start`).
-pub(super) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> RouteFilter {
+pub(in crate::v026g::bots) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> RouteFilter {
     let noticed = bot.features.traps.react.field().clone();
     let team = bot.features.traps.field.clone();
     if noticed.is_empty() && !team.has_ring() {
@@ -209,21 +227,21 @@ pub(super) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> R
 /// The hard part of a search's filter: the landings it gave up shut, and the
 /// floors of the team's traps shut, but for the floor the body stands on
 /// (`start`: a trap let go of a metre off must not shut the way out).
-pub(super) fn filter(bot: &Bot, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(in crate::v026g::bots) fn filter(bot: &Bot, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_state(&bot.features.traps, landings, start)
 }
 
 /// [`filter`] reading directly from [`BotState`] (for callers borrowing other disjoint `Bot` fields, such as `BlastAround`).
-pub(super) fn filter_state(state: &BotState, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+pub(in crate::v026g::bots) fn filter_state(state: &BotState, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_state_of(state, &state.field, landings, start)
 }
 
 /// [`filter`] with the team's traps of `field`.
-fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     filter_state_of(&bot.features.traps, field, landings, start)
 }
 
-fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     // [shut links] The off-mesh links the field's discs shut, apart from the walk steps a caller shuts (`shutting_walks`); a disc
     // whose reach holds the body's floor keeps its links open (as one holding the goal's, `RouteFilter::with_trap_goal`).
     let filter = RouteFilter::shutting_landings(landings).shutting_trap_links(field.links());
@@ -244,7 +262,7 @@ fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super
 /// [keep_off] At a think, the floors of the wider field the bot may still take: for each trap within `hard_m` of its feet, the shut
 /// floors farther from that trap than the feet (+0.1 m), so a placer by its own trap walks out of the disc and nobody inside it is cut
 /// off; none without `keep_off`.
-fn keep_off_open(bot: &mut Bot, due: &Due, t: &TrapTuning) {
+pub(super) fn keep_off_open(bot: &mut Bot, due: &Due, t: &TrapTuning) {
     let k = t.keep_off;
     let feet = due.me.feet;
     let grid = &due.tactics.world.grid;
@@ -267,7 +285,7 @@ fn keep_off_open(bot: &mut Bot, due: &Due, t: &TrapTuning) {
 
 /// [A309] At a think, the floors the placer of a fresh trap may not take (`TrapTuning::fresh_ring`): within `ring_m` of the trap and
 /// nearer it than its feet are now, so every way it takes leads away from the trap; none once the time is over.
-fn fresh_shut(bot: &mut Bot, due: &Due, ring_m: f32) {
+pub(super) fn fresh_shut(bot: &mut Bot, due: &Due, ring_m: f32) {
     let Some((at, until)) = bot.features.traps.fresh else {
         return;
     };
@@ -294,13 +312,13 @@ fn fresh_shut(bot: &mut Bot, due: &Due, ring_m: f32) {
 
 /// [#2081] Whether a standing trap of the team is missing from `bot`'s field and the bot is its placer or sees its placer's body now
 /// (`aimpoint::body_shows`, the sense's body parts from its eye).
-fn knows_a_new_trap(bot: &Bot, due: &Due, state: &TeamState) -> bool {
+pub(super) fn knows_a_new_trap(bot: &Bot, due: &Due, state: &TeamState) -> bool {
     let mine = bot.features.traps.field.discs();
     state.knowledge.trapping.traps.standing().filter(|k| !mine.iter().any(|d| d.distance_xz(k.at) < 0.05)).any(|k| {
         k.by == bot.place
             || due
                 .view
                 .place(k.by)
-                .is_some_and(|p| p.alive && super::aimpoint::body_shows(&due.tactics.world.sight, due.me.eye(), p.feet, p.crouched()))
+                .is_some_and(|p| p.alive && super::super::aimpoint::body_shows(&due.tactics.world.sight, due.me.eye(), p.feet, p.crouched()))
     })
 }

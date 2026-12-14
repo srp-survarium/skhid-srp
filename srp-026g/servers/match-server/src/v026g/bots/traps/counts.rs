@@ -1,3 +1,15 @@
+//! The bench's counts of the trap code, one module a subject. No decision reads them.
+
+use super::super::{Bot, TeamState};
+use super::super::think::Due;
+use super::super::trap_clear::off_route_m;
+use super::super::tuning::TrapTuning;
+use super::super::view::PlaceView;
+use super::NearMove;
+use super::habit::{Refusal, State, Why};
+use super::keep_off::{FIELD_M, route_hits};
+use super::look::{OverHeard, TrapLegs, halts_for_look};
+
 /// [A324] The bench's counts of the camper trap jobs, by team: points noted (a K2 job's spot, a battery hold, a killed holder's
 /// place), points kept for his return, dropped, places with no way in out of his sight, ticks with an open point and no free bot,
 /// bots sent, let go (by why) and traps put down by a sent bot; the sent bots' thinks by outcome and the job gate's refusals by
@@ -126,10 +138,10 @@ pub mod camper {
 
     /// A sent bot died: its team, place, the time, its point's kind, where it died (metres to its point, to his place, and whether
     /// a body standing there shows from his eye), and the point's holder.
-    pub fn died(team: u8, placer: usize, now: u32, kind: super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
+    pub fn died(team: u8, placer: usize, now: u32, kind: super::super::super::know::CamperTrapKind, at: Option<(f32, f32, bool)>, holder: usize) {
         let kind = match kind {
-            super::super::know::CamperTrapKind::Job => "job",
-            super::super::know::CamperTrapKind::Battery => "battery",
+            super::super::super::know::CamperTrapKind::Job => "job",
+            super::super::super::know::CamperTrapKind::Battery => "battery",
         };
         let at = at.map_or("-".to_string(), |(p, h, seen)| format!("{p:.1}/{h:.1}/{}", if seen { "seen" } else { "hidden" }));
         if let Ok(mut d) = DEATHS.lock() {
@@ -355,7 +367,7 @@ pub mod placing {
     }
 
     /// The nearest alive enemy body to `feet` in `view`, metres.
-    pub fn truth(view: &super::super::view::MatchView, team: u8, feet: mapdata::Vec3) -> Option<f32> {
+    pub fn truth(view: &super::super::super::view::MatchView, team: u8, feet: mapdata::Vec3) -> Option<f32> {
         view.places.iter().filter(|p| p.alive && p.team != team).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
     }
 }
@@ -373,7 +385,7 @@ pub mod called {
     pub enum Why {
         Target(f32),
         Threat,
-        Other(super::super::reflex::last_look::Kind),
+        Other(super::super::super::reflex::last_look::Kind),
     }
 
     impl Why {
@@ -382,10 +394,10 @@ pub mod called {
                 let at = bot.memory.tracks().iter().find(|t| t.who == who).map(|t| t.at);
                 return Self::Target(at.map_or(f32::INFINITY, |at| at.distance_xz(me.feet)));
             }
-            if bot.reflex.gates().bits & super::super::reflex::gate::THREAT != 0 {
+            if bot.reflex.gates().bits & super::super::super::reflex::gate::THREAT != 0 {
                 Self::Threat
             } else {
-                Self::Other(super::super::reflex::last_look::get())
+                Self::Other(super::super::super::reflex::last_look::get())
             }
         }
     }
@@ -395,7 +407,7 @@ pub mod called {
     static N: [[AtomicU64; 11]; 2] = [const { [const { AtomicU64::new(0) }; 11] }; 2];
 
     pub fn count(why: Option<Why>, job: bool) {
-        use super::super::reflex::last_look::Kind;
+        use super::super::super::reflex::last_look::Kind;
         let k = match why {
             Some(Why::Target(m)) if m < 15.0 => 0,
             Some(Why::Target(m)) if m < 40.0 => 1,

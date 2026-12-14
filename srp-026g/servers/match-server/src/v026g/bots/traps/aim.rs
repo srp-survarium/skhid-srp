@@ -1,3 +1,17 @@
+//! The look that puts a trap down: how steep it is ([`press_look`]), where the trap then lands ([`landing`], [`client_landing`]), and
+//! whether a press at this tick is right ([`aim_of`]).
+
+use mapdata::Vec3;
+
+use super::super::{Bot, kin};
+use super::super::trap_clear::off_route_m;
+use super::super::tuning::{PressClear, TrapTuning};
+use super::super::view::PlaceView;
+use super::habit::{Aim, Press, State, Why};
+use super::keep_off::TRIGGER_M;
+use super::plan::{is_staying, route_ahead};
+use super::spot::AVOID_M;
+
 /// How far the view looks down, radians, positive (the habit's own sign: the bots' view pitch is negative looking down,
 /// [`Down::of_view`] and [`Down::view`] are the only conversions).
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -30,7 +44,7 @@ pub const PRESS_SLACK: f32 = 0.04;
 /// The least of the head ray's 2.0 m left over, metres: a pose that changes
 /// between the plan and the press (the crouched eye rises 0.1 m when the body
 /// moves) must still meet the floor.
-const RAY_MARGIN_M: f32 = 0.1;
+pub(super) const RAY_MARGIN_M: f32 = 0.1;
 
 /// The landing the look aims for lies this far past the least the tuning asks
 /// of it, metres, so that the sway of a walking body does not undo it.
@@ -38,14 +52,14 @@ const LANDING_MARGIN_M: f32 = 0.1;
 
 /// From the press tick to the tick that lets go of the key, seconds: the key is down one input and up the next
 /// (50 ms ticks, the body two inputs on from the bot's reckoning).
-const RELEASE_LEAD_S: f32 = 0.1;
+pub(super) const RELEASE_LEAD_S: f32 = 0.1;
 
 /// The head ray that puts a trap down is this long, metres (PROVEN: 2.0 m
 /// from the head along the view, `try_to_place_trap` 0x305EA0).
 pub const PLACE_RAY_M: f32 = 2.0;
 
 /// The unit vector of a yaw on the ground.
-fn dir(yaw: f32) -> [f32; 2] {
+pub(super) fn dir(yaw: f32) -> [f32; 2] {
     kin::forward(yaw)
 }
 
@@ -110,7 +124,7 @@ const ITEM_AHEAD_CROUCHED_M: [f32; 11] = [0.117, 0.108, 0.098, 0.086, 0.073, 0.0
 /// radians, up positive; the client's unit by `PitchScale::Client`), straight between the rows; a look up as level.
 pub(crate) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
     let rows = if crouched { &ITEM_AHEAD_CROUCHED_M } else { &ITEM_AHEAD_STANDING_M };
-    let units = super::pitch::Pitch::of_elevation(view_pitch).units().clamp(-1.0, 0.0);
+    let units = super::super::pitch::Pitch::of_elevation(view_pitch).units().clamp(-1.0, 0.0);
     let at = (units + 1.0) * 10.0;
     let i = (at.floor() as usize).min(rows.len() - 2);
     let f = at - i as f32;
@@ -123,12 +137,12 @@ pub(crate) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
 pub(crate) fn item_eye(feet: Vec3, yaw: f32, crouched: bool, speed: f32, view_pitch: f32) -> Vec3 {
     let d = dir(yaw);
     let ahead = item_ahead_m(crouched, view_pitch);
-    feet + Vec3::new(d[0] * ahead, super::view::eye_height(crouched, speed, view_pitch), d[1] * ahead)
+    feet + Vec3::new(d[0] * ahead, super::super::view::eye_height(crouched, speed, view_pitch), d[1] * ahead)
 }
 
 /// The eye a body at `feet` has with the view `yaw`, `view_pitch` (up positive), crouched or standing ([`item_eye`]), the
 /// crouched one at the height of holding still (`view::eye_height`): the lower, so a trap lands at least as far as counted on.
-fn eye_for(feet: Vec3, yaw: f32, crouched: bool, view_pitch: f32) -> Vec3 {
+pub(super) fn eye_for(feet: Vec3, yaw: f32, crouched: bool, view_pitch: f32) -> Vec3 {
     item_eye(feet, yaw, crouched, 0.0, view_pitch)
 }
 
@@ -161,7 +175,7 @@ pub fn press_look(crouched: bool, run_m: f32, drop_m: f32) -> Option<PressLook> 
     const STEP: f32 = 0.01;
     let mut down = STEEPEST.0;
     while down > 0.2 {
-        let rise = super::view::eye_height(crouched, 0.0, -down) + drop_m;
+        let rise = super::super::view::eye_height(crouched, 0.0, -down) + drop_m;
         if rise < 0.05 {
             return None;
         }
@@ -218,7 +232,7 @@ pub fn press_of(
 /// What the habit waits for this tick: the steepness of the look and whether a press would land right, from the
 /// pose the bot has (it may have changed since the plan: the walk, a crouch). Worked out only while looking and
 /// pressing; with `press_landing_m` off always the steepest look and no condition.
-fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Option<&mapdata::RayTree>) -> Aim {
+pub(super) fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Option<&mapdata::RayTree>) -> Aim {
     let wanted = wanted_m(t, t.press_landing_m);
     match bot.features.traps.habit.state() {
         State::Looking { spot, .. } => {
@@ -285,7 +299,7 @@ fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Optio
 /// its velocity over `sweep_s`, and the route it walks (`route`: its points ahead, a metre apart, from its progress; empty for a
 /// bot that stays) for as far as it gets in that time, by `clear_m`. A walker turning with its route took its own trap 0.9 s after
 /// a press 1.21 m clear of its straight line (the A324 by-side check). Always with the switch off.
-fn clears_own_path(clear: Option<PressClear>, feet: Vec3, velocity: [f32; 2], at: Vec3, route: impl FnOnce() -> Vec<Vec3>) -> bool {
+pub(super) fn clears_own_path(clear: Option<PressClear>, feet: Vec3, velocity: [f32; 2], at: Vec3, route: impl FnOnce() -> Vec<Vec3>) -> bool {
     let Some(c) = clear else {
         return true;
     };
@@ -303,7 +317,7 @@ fn clears_own_path(clear: Option<PressClear>, feet: Vec3, velocity: [f32; 2], at
 
 /// [A292 S4a] How near `at` comes to the body's own path over the next `sweep_s` (its feet moved by its velocity), metres on
 /// the ground.
-fn swept_m(feet: Vec3, velocity: [f32; 2], sweep_s: f32, at: Vec3) -> f32 {
+pub(super) fn swept_m(feet: Vec3, velocity: [f32; 2], sweep_s: f32, at: Vec3) -> f32 {
     let end = Vec3::new(feet.x + velocity[0] * sweep_s, feet.y, feet.z + velocity[1] * sweep_s);
     off_route_m(&[feet, end], at)
 }

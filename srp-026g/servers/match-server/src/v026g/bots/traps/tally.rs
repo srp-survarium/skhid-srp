@@ -1,4 +1,4 @@
-use super::{Ended, Refusal, Why};
+use super::habit::{Ended, Refusal, Why};
 
 /// Every log note of the habit starts so ("trap: plans ...", "trap: puts ...", "trap: gave up ..."): made from what the bot
 /// already decided, they leave the bench's decision digest as it was (`tests/tallies/decisions.rs`, as `nav_log::PREFIX`).

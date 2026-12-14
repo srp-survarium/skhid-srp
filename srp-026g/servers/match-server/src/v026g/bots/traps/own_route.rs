@@ -1,3 +1,19 @@
+//! The check of a search's route against the team's own traps ([`own_trap_route_checked`]): kept, cut short, replaced by a step out of a
+//! disc, or refused.
+
+use mapdata::{Vec3, WalkGrid};
+
+use super::super::Bot;
+use super::super::trap_clear::{
+    CLEAR_SLACK_M, INSIDE_FLOOR_M, OTHER_FLOOR_M, OWN_TRAP_CONTACT_M, clearance_for, clearance_leaving, clearance_need,
+    off_route_m,
+};
+use super::super::trap_know::TrapField;
+use super::tally;
+use super::keep_off::{FALLBACK_REACH_M, FIELD_M};
+#[cfg(test)]
+use super::counts::{keep_off_counts, own_trap_counts};
+
 /// [#2081] The one clearance from the team's own known traps, metres: the searches' shut discs (`TrapTuning::keep_off`'s
 /// `hard_m` default), their check of the route they return ([`own_trap_route`]), [`keep_off`]'s check of the route ahead and the
 /// fight's side step ([`step_keeps_clear`]) all read it, through the field's own reach ([`TrapField::reach`]), so a route the search
@@ -59,7 +75,7 @@ pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Opti
 /// The polyline of `route` from its progress at `feet`, `ahead` metres of it (all of it with `f32::MAX`): the point there, the
 /// route's own waypoints after it, and the point `ahead` on. Its legs are the route's legs, each at its own floor's height (points
 /// sampled along it would join two legs of different floors: a jump above a trap read as a pass on its floor).
-fn route_points(route: &super::path::Route, feet: Vec3, ahead: f32) -> Vec<Vec3> {
+pub(super) fn route_points(route: &super::super::path::Route, feet: Vec3, ahead: f32) -> Vec<Vec3> {
     // A copy: the motor's own progress along the route is not touched.
     let mut copy = route.clone();
     let (s, _) = copy.progress(feet);
@@ -86,11 +102,11 @@ const STEP_OUT_PAST_M: f32 = 0.3;
 pub const OWN_TRAP_NO_WAY_MS: u32 = 2_500;
 
 /// Outcome of checking a search's route against the team's own traps ([`own_trap_route_checked`]).
-pub(super) enum OwnTrapRoute {
+pub(in crate::v026g::bots) enum OwnTrapRoute {
     /// The search produced no route to check.
     NoRoute,
     /// A route cleared the own-trap check (kept as-is, cut short, accepted at contact, or replaced by a step out).
-    Keep(super::path::Route),
+    Keep(super::super::path::Route),
     /// A found route was refused by an own trap.
     Refused {
         /// Whether the route still clears the guard's contact ([`FALLBACK_REACH_M`]) on a plain check
@@ -100,14 +116,14 @@ pub(super) enum OwnTrapRoute {
 }
 
 impl OwnTrapRoute {
-    pub(super) fn from_plain(route: Option<super::path::Route>) -> Self {
+    pub(in crate::v026g::bots) fn from_plain(route: Option<super::super::path::Route>) -> Self {
         match route {
             Some(route) => Self::Keep(route),
             None => Self::NoRoute,
         }
     }
 
-    pub(super) fn into_route(self) -> Option<super::path::Route> {
+    pub(in crate::v026g::bots) fn into_route(self) -> Option<super::super::path::Route> {
         match self {
             Self::Keep(route) => Some(route),
             Self::NoRoute | Self::Refused { .. } => None,
@@ -118,38 +134,38 @@ impl OwnTrapRoute {
 /// [#2081] The route a search gave `bot`, if it keeps the clearance from its team's own traps ([`keeps_clear`] over all of it);
 /// else none, with a note: the search's way is never one [`keep_off`] would drop at the next think. A body inside a disc whose
 /// way is refused steps straight out of it first ([`step_out`]), as a player steps off his own trap, and searches from there.
-pub(super) fn own_trap_route(
+pub(in crate::v026g::bots) fn own_trap_route(
     bot: &mut Bot,
     feet: Vec3,
-    route: Option<super::path::Route>,
+    route: Option<super::super::path::Route>,
     now: u32,
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     objective: bool,
-) -> Option<super::path::Route> {
+) -> Option<super::super::path::Route> {
     own_trap_route_within(bot, feet, route, now, tactics, objective, None)
 }
 
 /// [#2081] [`own_trap_route`] for a route the contact-only fallback search gave (`within` [`FALLBACK_REACH_M`]): held to that reach.
-pub(super) fn own_trap_route_within(
+pub(in crate::v026g::bots) fn own_trap_route_within(
     bot: &mut Bot,
     feet: Vec3,
-    route: Option<super::path::Route>,
+    route: Option<super::super::path::Route>,
     now: u32,
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     objective: bool,
     within: Option<f32>,
-) -> Option<super::path::Route> {
+) -> Option<super::super::path::Route> {
     own_trap_route_checked(bot, feet, route, now, tactics, objective, within).into_route()
 }
 
 /// Like [`own_trap_route_within`], distinguishing a search that produced no route from a found route
 /// refused by an own trap so the caller can apply per-bot refusal backoff without team-wide blacklisting.
-pub(super) fn own_trap_route_checked(
+pub(in crate::v026g::bots) fn own_trap_route_checked(
     bot: &mut Bot,
     feet: Vec3,
-    route: Option<super::path::Route>,
+    route: Option<super::super::path::Route>,
     now: u32,
-    tactics: &super::tactics::Tactics,
+    tactics: &super::super::tactics::Tactics,
     objective: bool,
     within: Option<f32>,
 ) -> OwnTrapRoute {
@@ -324,8 +340,8 @@ pub struct RefusedWay {
 
 impl RefusedWay {
     /// Whether this run is of the way to `end`: its end within a replan's move (`drive::REPLAN_MOVED_M`) and on its floor.
-    fn is_to(&self, end: Vec3) -> bool {
-        self.end.distance_xz(end) <= super::drive::REPLAN_MOVED_M && (self.end.y - end.y).abs() < OTHER_FLOOR_M
+    pub(super) fn is_to(&self, end: Vec3) -> bool {
+        self.end.distance_xz(end) <= super::super::drive::REPLAN_MOVED_M && (self.end.y - end.y).abs() < OTHER_FLOOR_M
     }
 }
 
@@ -369,7 +385,7 @@ pub fn near_own_trap(discs: &[Vec3], at: Vec3, radius_m: f32) -> bool {
 /// the least [`clearance_for`] asks of a goal at any reach from the guard's contact ([`FALLBACK_REACH_M`]) to the clearance. Its
 /// distance with it. The bench's v117 batt-m7-s7 (a7e1f5ba6): a carrier's way home ending 0.61 m from a team trap, inside its
 /// contact ([`OWN_TRAP_CONTACT_M`]), refused 150 times over 76 s.
-fn goal_in_disc(discs: &[Vec3], end: Vec3) -> Option<(Vec3, f32)> {
+pub(super) fn goal_in_disc(discs: &[Vec3], end: Vec3) -> Option<(Vec3, f32)> {
     discs
         .iter()
         .filter(|d| (d.y - end.y).abs() < OTHER_FLOOR_M)
@@ -387,13 +403,13 @@ pub const CUT_SHORT_M: f32 = INSIDE_FLOOR_M + CLEAR_SLACK_M;
 const CUT_MAX_M: f32 = 1.5;
 
 /// [bot traps] The step along a way [`cut_short`] walks back from its end, metres.
-const CUT_STEP_M: f32 = 0.05;
+pub(super) const CUT_STEP_M: f32 = 0.05;
 
 /// [bot traps] `route` cut at its last point within [`CUT_MAX_M`] of its end that is [`CUT_SHORT_M`] or more from every own
 /// trap of `discs` on that point's floor and where it may end ([`super::path::Route::cut_at`]: one of its waypoints, or a point
 /// of a flat leg on a floor of its height); none when there is none. The bench's v117 batt-m7-s7 fix arm: the way home's last
 /// leg a drop of 1.73 m onto the trap's floor, where a cut inside the leg ended in the air.
-fn cut_short(route: &super::path::Route, discs: &[Vec3], grid: &WalkGrid) -> Option<super::path::Route> {
+fn cut_short(route: &super::super::path::Route, discs: &[Vec3], grid: &WalkGrid) -> Option<super::super::path::Route> {
     let length = route.length();
     let clear = |p: Vec3| discs.iter().all(|d| (d.y - p.y).abs() >= OTHER_FLOOR_M || d.distance_xz(p) >= CUT_SHORT_M);
     let mut along = Vec::with_capacity(route.points().len());
@@ -409,7 +425,7 @@ fn cut_short(route: &super::path::Route, discs: &[Vec3], grid: &WalkGrid) -> Opt
     at.sort_by(|a, b| b.total_cmp(a));
     at.into_iter().filter(|&s| clear(route.point_at(s))).find_map(|s| {
         let p = route.point_at(s);
-        let node = grid.locate(p, 1.5).filter(|&n| (grid.position(n).y - p.y).abs() < super::path::CUT_FLAT_M);
+        let node = grid.locate(p, 1.5).filter(|&n| (grid.position(n).y - p.y).abs() < super::super::path::CUT_FLAT_M);
         route.cut_at(s, node)
     })
 }
@@ -421,8 +437,8 @@ const STEP_OUT_TURNS_DEG: [f32; 5] = [0.0, 30.0, -30.0, 60.0, -60.0];
 /// [`STEP_OUT_PAST_M`] from it: straight away, else 30 or 60 degrees off that ([`STEP_OUT_TURNS_DEG`]), the first whose end is a
 /// floor of the feet's level, whose ground is clear for a step (`clear`) and which keeps the clearance from every disc. A two-point
 /// route; none outside every disc or with no way out.
-fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &WalkGrid) -> Option<super::path::Route> {
-    use super::path::{Route, Waypoint};
+pub(super) fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &WalkGrid) -> Option<super::super::path::Route> {
+    use super::super::path::{Route, Waypoint};
     let reach = field.reach().max(FIELD_M);
     let disc = field
         .discs()
@@ -430,7 +446,7 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
         .filter(|d| d.distance_xz(feet) < reach && (d.y - feet.y).abs() < OTHER_FLOOR_M)
         .min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)))?;
     let away = (feet.z - disc.z).atan2(feet.x - disc.x);
-    let min_step = super::tactics::ARRIVE_M + 0.15;
+    let min_step = super::super::tactics::ARRIVE_M + 0.15;
     let out_r = (reach + STEP_OUT_PAST_M).max(disc.distance_xz(feet) + min_step);
     let from = grid.locate(feet, 1.5)?;
     let point = |at: Vec3, node| Waypoint { at, node, jump: None, low: false };
@@ -440,7 +456,7 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
         let to = grid.locate(want, 0.6)?;
         let end = grid.position(to);
         ((end.y - feet.y).abs() < 1.0
-            && end.distance_xz(feet) > super::tactics::ARRIVE_M + 0.05
+            && end.distance_xz(feet) > super::super::tactics::ARRIVE_M + 0.05
             && clear(end)
             && keeps_clear(&[feet, end], field.discs(), feet, reach))
             .then(|| Route::new(vec![point(feet, from), point(end, to)]))
@@ -449,7 +465,7 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
 
 /// [#2081] A note of a refusal or a re-route for an own trap, at most one a second a bot (a side step is asked every tick); the
 /// bench counts every one.
-pub(super) fn own_trap_note(bot: &mut Bot, now: u32, what: String) {
+pub(in crate::v026g::bots) fn own_trap_note(bot: &mut Bot, now: u32, what: String) {
     #[cfg(test)]
     own_trap_counts::count(&what);
     if bot.features.traps.own_trap_noted.is_some_and(|t| now < t.saturating_add(1_000)) {

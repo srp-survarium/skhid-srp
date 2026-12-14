@@ -1,3 +1,12 @@
+//! The habit of one bot: its states and their one transition ([`step`]), the gate that lets it plan ([`gate`]), and the kit, the
+//! pocket and the counts it keeps ([`Habit`]).
+
+use mapdata::Vec3;
+
+use super::super::plays::PlayKind;
+use super::super::tuning::TrapTuning;
+use super::aim::{Down, PRESS_SLACK, STEEPEST};
+
 /// What a bot carries: how many, and the key that puts one down (its quick
 /// use bit: `key::QUICK[n]`, the trap's rank among the filled pockets,
 /// boosters not counted).
@@ -144,7 +153,7 @@ pub struct Out {
 }
 
 /// The shortest turn from `a` to `b`, radians.
-fn turn(a: f32, b: f32) -> f32 {
+pub(super) fn turn(a: f32, b: f32) -> f32 {
     let d = (b - a).rem_euclid(std::f32::consts::TAU);
     if d > std::f32::consts::PI {
         d - std::f32::consts::TAU
@@ -341,12 +350,12 @@ pub fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 pub struct Habit {
     kit: Option<TrapKit>,
     /// Traps left in the pocket this life.
-    left: u8,
+    pub(super) left: u8,
     /// [Gap 11] When it last let go of one this life (the tick's time); `None`: not yet. A world made before
     /// `stock::PRESS_LAG_MS` after it is no word on that trap ([`Habit::read`]).
-    counted: Option<u32>,
+    pub(super) counted: Option<u32>,
     placed_life: u8,
-    state: State,
+    pub(super) state: State,
     /// Traps let go of in all its lives, and lives that ended while it was placing one (looking or pressing).
     placed_total: u32,
     died_placing: u32,
@@ -528,7 +537,7 @@ impl Habit {
     /// the count changed; `None`: held, or no trap carried.
     pub fn read(&mut self, time: u32, in_hand: u16) -> Option<bool> {
         self.kit?;
-        if self.counted.is_some_and(|at| time < at.saturating_add(super::stock::PRESS_LAG_MS)) {
+        if self.counted.is_some_and(|at| time < at.saturating_add(super::super::stock::PRESS_LAG_MS)) {
             return None;
         }
         let left = in_hand.min(u16::from(u8::MAX)) as u8;
