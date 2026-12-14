@@ -1,17 +1,14 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::{Decision, apart, key, motor, side_step, traps};
+use super::{Decision, apart, key, side_step, traps};
 
 /// A step away from a teammate inside the body.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, over, using, tight, jump_line, ref mut decision, .. } = *ctx;
     // [spacing.apart] A teammate inside the body (no collision between teammates): a step away from him, over the ground the fight's own test finds clear. Not while the reflex
     // strafes or fires, nor while a use is held, nor with a side key already down.
-    #[cfg(test)]
-    {
-        bot.bench.bench_apart = 0;
-    }
+    bench!(bot.bench.apart_begun());
     // Whether the side step was taken this tick (the queue's abreast order waits only where the two do not part sideways).
     let mut stepped = false;
     {
@@ -25,7 +22,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 || bot.reflex.throwing_or_smoking()
                 || decision.keys & (key::LEFT | key::RIGHT) != 0;
             if jump_line && !held_off {
-                motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
+                bench!(super::motor::straight_jumps::add(super::motor::straight_jumps::Slot::ApartAdded));
             }
             if !held_off && bot.motor.steering.precise.holds_line() {
                 super::super::precise::counts::add(super::super::precise::counts::Slot::Apart);
@@ -46,25 +43,18 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if clear {
                 decision.keys = keys;
             }
-            // The other side, when this one is refused: in the bench for the count of the refused steps whose other side was clear.
-            #[cfg(test)]
-            let other_clear = !held_off && !clear && {
-                let other = away.other_key();
-                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, tactics.clear_step_sees_lip);
-                tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, false)
-                    && traps::step_keeps_clear(&own, me.feet, other_to)
-                    && traps::step_keeps_clear(&noticed, me.feet, other_to)
-            };
             stepped = clear;
-            #[cfg(test)]
-            if stepped {
-                bot.bench.bench_keys_from = 2;
-            }
-            #[cfg(test)]
-            {
-                // A refused step (2) whose other side is clear is 5: the bot is against a wall on the side away from him, not in a corridor.
-                bot.bench.bench_apart = if held_off { 3 } else if clear { 1 } else if other_clear { 5 } else { 2 };
-            }
+            bench!(super::bench_hooks::stepped_apart(
+                &mut bot.bench,
+                me,
+                tactics,
+                held_off,
+                clear,
+                decision.keys,
+                away,
+                [&own, &noticed],
+                (time, bot.side, intent.objective),
+            ));
         }
     }
     bot.keying.key_tick.after(super::super::key_sources::Stage::Apart, decision.keys);

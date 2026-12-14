@@ -1,15 +1,14 @@
 use std::ops::ControlFlow;
 
-use super::ctx::{DriveCtx, LiftKeys, LIFT_WANTS};
+use super::ctx::DriveCtx;
 use super::{
-    Decision, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, motor, riser_counts, riser_gait,
+    Decision, HoldWhy, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, riser_gait,
     trap_react,
 };
 
 /// Lining up, the quick slots, the tick's jump (the route's, a hop, a trap, a riser), and the jump key held.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
-    let DriveCtx { ref mut bot, ref me, tactics, tuning, time, walking_aimed, lift, ref mut decision, .. } = *ctx;
-    let LiftKeys { face: lift_face, asked: lift_asked, stepped: lift_stepped, guarded: lift_guarded, paced: lift_paced, fired: lift_fired, overridden: lift_overridden } = lift;
+    let DriveCtx { ref mut bot, ref me, tactics, tuning, time, ref mut decision, .. } = *ctx;
     // Lining up for a jump of its route, and in it: standing (a crouched
     // body seldom jumps: 9 route jumps of 12 pressed crouched did in the
     // owner's matches, 6 unstick jumps of 23, against 149 of 159 standing;
@@ -54,11 +53,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if let Some(at) = route_goal
                 && goal_is_on_landing(top, at)
             {
-                bot.routing.no_way = Some((at, time + hold_ms));
-                #[cfg(test)]
-                {
-                    bot.bench.bench_no_way_why = "riser refused";
-                }
+                bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::RiserRefused);
                 log::debug!(
                     "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
                     me.place,
@@ -69,34 +64,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 );
             }
             bot.end_route(RouteEnd::JumpRefused, time);
-            riser_counts::note(5);
+            bench!(super::riser_counts::note(5));
             by
         }
         _ => by,
     };
     bot.keying.key_tick.after(super::super::key_sources::Stage::Riser, decision.keys);
-    if lift_face {
-        let stage = if walking_aimed {
-            motor::lifts::Keys::AimedWalk
-        } else if !lift_asked {
-            motor::lifts::Keys::MotorOff
-        } else if !lift_stepped {
-            motor::lifts::Keys::SideStep
-        } else if !lift_guarded {
-            motor::lifts::Keys::LipGuard
-        } else if !lift_paced {
-            motor::lifts::Keys::PaceOrStance
-        } else if !lift_fired {
-            motor::lifts::Keys::Fire
-        } else if !lift_overridden {
-            motor::lifts::Keys::OverrideKeys
-        } else if decision.keys & LIFT_WANTS != LIFT_WANTS {
-            motor::lifts::Keys::Lining
-        } else {
-            motor::lifts::Keys::Held
-        };
-        motor::lifts::keys(stage);
-    }
     decision.keys = jumping(bot, decision.keys, by, me.feet, time);
     bot.keying.key_tick.after(super::super::key_sources::Stage::Jump, decision.keys);
     ControlFlow::Continue(())

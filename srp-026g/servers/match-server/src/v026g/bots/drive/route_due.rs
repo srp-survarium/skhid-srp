@@ -91,8 +91,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             bot.features.threat.asked = None;
         }
     }
-    #[cfg(test)]
-    let mut ahead = None;
     // [A342c] A new cue asks for one look, A3's switch off.
     let cue_due = std::mem::take(&mut bot.features.threat.cue_due) && tuning.threat.replan_on_cue;
     let threat_ahead = !replan
@@ -106,10 +104,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let exposed = bot.routing.route.as_mut().is_some_and(|(route, _)| {
                 let (walked, _) = route_prog.of(route, me.feet);
                 let m = threat::exposure_from(route, walked, heights, |p| covered.exposed_at(grid, p), &[me.feet, at]).metres;
-                #[cfg(test)]
-                {
-                    ahead = Some((m, route.length() - walked));
-                }
+                bench!(bot.bench.way_exposed(m, route.length() - walked));
                 m > threat::EXPOSED_M
             });
             if !exposed {
@@ -118,20 +113,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             }
             exposed
         };
-    #[cfg(test)]
-    if replan || threat_ahead {
-        bot.bench.bench_replan = if threat_ahead {
-            "threat_ahead"
-        } else if shut {
-            "zone_shut"
-        } else if aborted {
-            "crossing_aborted"
-        } else if bot.routing.route.is_none() {
-            "no_route"
-        } else {
-            "goal_moved"
-        };
-    }
+    bench!(bot.bench.replanned(replan, threat_ahead, shut, aborted, bot.routing.route.is_none()));
     let replan = replan || threat_ahead;
     // [N1] A search from mid-air plans from the floor the body is over, or from none ("its start on no floor"), and its
     // "no way" is proof for the plays: the 887 final round's no-way knock-ons after a fall or a drift (S095, S338 searched
@@ -151,15 +133,13 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             Some(since) => time.wrapping_sub(since) < IN_FLIGHT_HOLD_MS,
             None => {
                 bot.routing.in_flight_since = Some(time);
-                #[cfg(test)]
-                in_flight_counts::hold();
+                bench!(in_flight_counts::hold());
                 bot.logs.nav_log.push(super::super::nav_log::Kind::Fall, time, super::super::nav_log::in_flight_line(me.feet, at, IN_FLIGHT_HOLD_MS));
                 true
             }
         };
     if replan && !flying && bot.reckoning.reckoned_kept.as_ref().is_some_and(body::KeptBody::airborne) {
-        #[cfg(test)]
-        in_flight_counts::kept_only();
+        bench!(in_flight_counts::kept_only());
         bot.logs.nav_log.push_once(
             super::super::nav_log::Kind::InAir,
             u64::from(time / IN_FLIGHT_HOLD_MS),
@@ -168,7 +148,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         );
     }
     // A goal with no way lately: not searched again every tick.
-    let no_way = bot.routing.no_way.is_some_and(|(goal, until)| {
+    let no_way = bot.routing.no_ways.held().is_some_and(|(goal, until)| {
         time < until
             && goal.distance_xz(at) <= REPLAN_MOVED_M
             && (goal.y - at.y).abs() <= super::super::plays::goals::NO_WAY_UP_M
@@ -179,8 +159,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         aborted,
         shut,
         threat_ahead,
-        #[cfg(test)]
-        ahead,
         replan,
         in_flight,
         no_way,

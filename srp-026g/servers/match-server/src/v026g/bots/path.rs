@@ -372,6 +372,7 @@ pub enum RouteHeight {
 }
 
 mod wall_clear;
+#[cfg(test)]
 pub use wall_clear::counts as wall_clear_counts;
 
 #[derive(Clone, Debug)]
@@ -752,6 +753,7 @@ pub fn off_lip(grid: &WalkGrid, at: Vec3) -> Option<Vec3> {
 }
 
 /// The rest points moved off a lip ([`off_lip`]) so far, for the bench's count.
+#[cfg(test)]
 pub mod rests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -788,6 +790,7 @@ pub fn stranded_floor(grid: &WalkGrid, feet: Vec3) -> Option<NodeId> {
 }
 
 /// The bots' plans from a stand on no floor ([`stranded_floor`]), for the bench's count.
+#[cfg(test)]
 pub mod stranded {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1402,8 +1405,10 @@ impl Planning {
     }
 }
 
-/// [owner-5] How the last route search on this thread ended without a way, for the log's "no way" line only
-/// (`nav_log::Kind::Route`): read at once by the caller that ran the search ([`last_end`]), never by a decision.
+/// [owner-5] How the last route search on this thread ended without a way: read at once by the caller that ran the search
+/// ([`last_end`]), for the log's "no way" line (`nav_log::Kind::Route`). [bot traps] And by a decision: an end that is
+/// [`Self::exhaustive`] puts the goal on cool-down (`unreachable::note` after a search that ended in the poll's queue, and
+/// `unreachable::after_drive` by [`end_since_mark`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchEnd {
     /// A way was found.
@@ -1813,77 +1818,71 @@ pub const VERIFY_LEGS_AHEAD: usize = 2;
 /// 0.41 m (p90).
 pub const RELAY_FROM_BODY_M: f32 = 0.5;
 
-/// [pull unknown] The unverified legs' outcomes since the last call ([`take_unverified`]): kept (by a pull), walked (tested,
+/// [pull unknown] The unverified legs' outcomes (the match-end lines): kept (by a pull), walked (tested,
 /// the client walks it), failed ahead (tested before the body was on it), failed on it (late), and passed untested (the body
 /// got past its end before the budget let it be tested).
 pub mod unverified {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts};
 
-    static WALKED: AtomicU64 = AtomicU64::new(0);
-    static FAILED_AHEAD: AtomicU64 = AtomicU64::new(0);
-    static FAILED_ON_LEG: AtomicU64 = AtomicU64::new(0);
-    static PASSED: AtomicU64 = AtomicU64::new(0);
-    static KEPT: AtomicU64 = AtomicU64::new(0);
-    static RELAID_AHEAD: AtomicU64 = AtomicU64::new(0);
-    static RELAID_UNDER: AtomicU64 = AtomicU64::new(0);
-    static RELAY_NONE: AtomicU64 = AtomicU64::new(0);
+    /// The places in the match's `unverified_legs`, as its line has them.
+    const KEPT: usize = 0;
+    const WALKED: usize = 1;
+    const FAILED_AHEAD: usize = 2;
+    const FAILED_ON_LEG: usize = 3;
+    const PASSED: usize = 4;
+    /// The places in its `unverified_relaid`.
+    const RELAID_AHEAD: usize = 0;
+    const RELAID_UNDER: usize = 1;
+    const RELAY_NONE: usize = 2;
 
     /// A failing leg laid again in place ([`super::Route::relaid_leg`]): ahead of the body or under it; or none could be.
     pub fn relaid(under_body: bool) {
-        if under_body { &RELAID_UNDER } else { &RELAID_AHEAD }.fetch_add(1, Relaxed);
+        here(|c| c.unverified_relaid[if under_body { RELAID_UNDER } else { RELAID_AHEAD }].add(1));
     }
     pub fn relay_none() {
-        RELAY_NONE.fetch_add(1, Relaxed);
-    }
-    /// The relays' counts, set back to 0: laid again ahead, laid again under the body, none (the old handling).
-    pub fn take_relays() -> [u64; 3] {
-        [&RELAID_AHEAD, &RELAID_UNDER, &RELAY_NONE].map(|c| c.swap(0, Relaxed))
+        here(|c| c.unverified_relaid[RELAY_NONE].add(1));
     }
 
     pub(super) fn kept() {
-        KEPT.fetch_add(1, Relaxed);
+        here(|c| c.unverified_legs[KEPT].add(1));
     }
     pub(super) fn walked() {
-        WALKED.fetch_add(1, Relaxed);
+        here(|c| c.unverified_legs[WALKED].add(1));
     }
     pub(super) fn failed(on_leg: bool) {
-        if on_leg { &FAILED_ON_LEG } else { &FAILED_AHEAD }.fetch_add(1, Relaxed);
+        here(|c| c.unverified_legs[if on_leg { FAILED_ON_LEG } else { FAILED_AHEAD }].add(1));
     }
     pub(super) fn passed() {
-        PASSED.fetch_add(1, Relaxed);
+        here(|c| c.unverified_legs[PASSED].add(1));
     }
 
-    /// The counts, set back to 0: kept, walked, failed ahead, failed on the leg, passed untested.
-    pub fn take() -> [u64; 5] {
-        [&KEPT, &WALKED, &FAILED_AHEAD, &FAILED_ON_LEG, &PASSED].map(|c| c.swap(0, Relaxed))
+    // The match's `unverified_carried`.
+    parts! {
+        splice: Count,
+        cut: Count,
+        jump_stand: Count,
     }
-
-    static CARRIED_SPLICE: AtomicU64 = AtomicU64::new(0);
-    static CUT_SPLICE: AtomicU64 = AtomicU64::new(0);
-    static CARRIED_JUMP_STAND: AtomicU64 = AtomicU64::new(0);
 
     /// Legs carried into a route made from another: through a splice
     /// ([`super::Route::spliced`]: a threat detour or a relay, the route's own legs on both sides and the detour's), a jump or a
     /// stand put on it ([`super::Route::then_jump`], [`super::Route::from_stand`]); and the route's own legs a splice replaced
     /// with its stretch (the detour's legs in their place).
     pub(super) fn carried_splice(n: usize) {
-        CARRIED_SPLICE.fetch_add(n as u64, Relaxed);
+        here(|c| c.unverified_carried.splice.add(n as u64));
     }
     pub(super) fn cut_splice(n: usize) {
-        CUT_SPLICE.fetch_add(n as u64, Relaxed);
+        here(|c| c.unverified_carried.cut.add(n as u64));
     }
     pub(super) fn carried_jump_stand(n: usize) {
-        CARRIED_JUMP_STAND.fetch_add(n as u64, Relaxed);
+        here(|c| c.unverified_carried.jump_stand.add(n as u64));
     }
     /// Those counts, set back to 0: carried through door gates (always 0), through a splice, through a jump or a stand; cut with a
     /// spliced stretch.
     pub fn take_carried() -> [u64; 4] {
-        [
-            0,
-            CARRIED_SPLICE.swap(0, Relaxed),
-            CARRIED_JUMP_STAND.swap(0, Relaxed),
-            CUT_SPLICE.swap(0, Relaxed),
-        ]
+        here(|c| {
+            let Parts { splice, cut, jump_stand } = &c.unverified_carried;
+            [0, splice.take(), jump_stand.take(), cut.take()]
+        })
     }
 }
 

@@ -446,7 +446,7 @@ pub(crate) struct Body {
     pub(crate) zone_prev_off: bool,
     /// Its feet height at each tick of the last second, by the tick mod 20 (how far it came down into a zone).
     pub(crate) zone_ys: [f32; 20],
-    /// Its bot's motives at its last tick (`Bot::bench_why`).
+    /// Its bot's motives at its last tick (`Probe::why`).
     pub(crate) why_now: u16,
     /// Its drugs, and the pools the fields above lack ([`standin_heal`]).
     pub(crate) heal: standin_heal::Heal,

@@ -101,6 +101,25 @@ mod plain;"""
         self.assertEqual(s.test_mods, {"bench_rows"})
         self.assertEqual(s.prod_mods, {"plain"})
 
+    def test_a_bench_hook_is_gated_to_its_closing_bracket(self):
+        src = """fn run(bot: &mut Bot) {
+    let keys = 1;
+    bench!(bot.bench.keys(keys, "a ) in a string"));
+    bench!(hooks::seen(
+        &mut bot.bench,
+        keys,
+    ));
+    bot.send(keys);
+    workbench(keys);
+}"""
+        c = contexts(src)
+        self.assertEqual(c["let keys = 1;"], P)
+        self.assertEqual(c['bench!(bot.bench.keys(keys, "a ) in a string"));'], T)
+        self.assertEqual(c["&mut bot.bench,"], T)
+        self.assertEqual(c["));"], T)
+        self.assertEqual(c["bot.send(keys);"], P)
+        self.assertEqual(c["workbench(keys);"], P)
+
     def test_cfg_macro_and_strings_and_feature_cfgs(self):
         src = """fn f() {
     let probe_other = cfg!(test);
@@ -112,7 +131,11 @@ mod plain;"""
 #[cfg(feature = "client-test")]
 fn feature_gated() {}
 #[cfg_attr(test, allow(dead_code))]
-fn lint_only() {}"""
+fn lint_only() {}
+#[cfg(any(test, feature = "x"))]
+fn probed() {}
+#[cfg(not(any(test, feature = "x")))]
+fn served() {}"""
         c = contexts(src)
         self.assertEqual(c["let probe_other = cfg!(test);"], T)
         self.assertEqual(c['let s = "#[cfg(test)] { not code";'], P)
@@ -122,6 +145,8 @@ fn lint_only() {}"""
         self.assertEqual(c["fn feature_gated() {}"], P)
         self.assertEqual(c["#[cfg_attr(test, allow(dead_code))]"], T)
         self.assertEqual(c["fn lint_only() {}"], P)
+        self.assertEqual(c["fn probed() {}"], T)
+        self.assertEqual(c["fn served() {}"], N)
 
     def test_a_raw_string_ends_at_its_own_quote(self):
         # Far into a file, a raw string with brackets in it: the module goes on past it (the end was searched from

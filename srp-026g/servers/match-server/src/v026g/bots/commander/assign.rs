@@ -151,10 +151,10 @@ impl CommanderPass<'_> {
                     pools: bot.features.stock.pools,
                     zone_armour: &bot.features.crossing.armour,
                     no_way_to: &no_way,
-                    no_way: bot.routing.no_way,
+                    no_way: bot.routing.no_ways.held(),
                     set_aside: &bot.features.memory.set_aside,
                     failed_stands: &bot.features.memory.failed_stands,
-                    world_feet: bot.playing.world_feet,
+                    world_feet: bot.reckoning.world_feet,
                     use_pressed: bot.playing.use_pressed,
                     dry: bot.reflex.dry(),
                     hit: bot.reflex.last_hit(),
@@ -274,8 +274,7 @@ impl CommanderPass<'_> {
             // [stale intent] Its think is due at once: the poll's thinks run after the commander and before the ticks, so
             // its first drive tick on the new play goes for the new play's goal (`Bot::intent_is_current`).
             bot.clocks.next_think = bot.clocks.next_think.min(now);
-            #[cfg(test)]
-            super::super::intent_counts::count(super::super::intent_counts::GIVEN);
+            bench!(super::super::intent_counts::count(super::super::intent_counts::GIVEN));
             let knowledge = &mut self.teams[usize::from(team)].knowledge;
             match (claim, bot.side) {
                 (Some((route, drawn)), Some(side)) => {

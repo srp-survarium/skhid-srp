@@ -4256,11 +4256,11 @@ pub mod passes {
             let mut route = route.clone();
             let off = route.progress(feet).1;
             if off.is_finite() {
-                let mover = if bot.bench.bench_keys_from == 2 {
+                let mover = if bot.bench.keys_from == 2 {
                     super::tight::APART
-                } else if bot.bench.bench_stepped == 2 {
+                } else if bot.bench.stepped == 2 {
                     super::tight::WEAVE
-                } else if bot.bench.bench_stepped == 1 {
+                } else if bot.bench.stepped == 1 {
                     super::tight::SIDE
                 } else if due.me.speed() > super::tight::SPRINT_MPS {
                     super::tight::SPRINT
@@ -4275,9 +4275,9 @@ pub mod passes {
             let m = super::NearMove {
                 t: due.now,
                 d,
-                keys_from: bot.bench.bench_keys_from,
-                apart: bot.bench.bench_apart,
-                stepped: bot.bench.bench_stepped,
+                keys_from: bot.bench.keys_from,
+                apart: bot.bench.apart,
+                stepped: bot.bench.stepped,
                 route: bot.routing.route.is_some(),
                 stay: matches!(bot.playing.intent.go, crate::v026g::bots::plays::Go::Stay),
                 hold: bot.playing.intent.hold != 0,
@@ -5024,8 +5024,8 @@ pub struct BotState {
 }
 
 /// [#2081 v6 measure] One think of a bot within 2 m of a standing own trap: when, how near, and what moved its legs at its last
-/// tick (`Bot::bench_keys_from`: 0 the walk or stand, 1 the fight's side step, 2 the step apart from a mate; `bench_apart`,
-/// `bench_stepped` as the drive set them), whether it had a route, an order to stay, a hold, and its speed.
+/// tick (`Probe::keys_from`: 0 the walk or stand, 1 the fight's side step, 2 the step apart from a mate; `Probe::apart`,
+/// `Probe::stepped` as the drive set them), whether it had a route, an order to stay, a hold, and its speed.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub struct NearMove {

@@ -1324,7 +1324,7 @@ impl SightsUp {
         let target = at + Vec3::new(0.0, SIGHTS_CHEST_M, 0.0);
         let until = sensed.saturating_add(fresh_ms);
         if sees(eye, target) {
-            sights_up_counts::picked(sights_up_counts::Pick::Eye);
+            bench!(sights_up_counts::picked(sights_up_counts::Pick::Eye));
             return Some(SightsUp { at, sensed, until, from: SightsFrom::Eye });
         }
         let up = eye.y - feet.y;
@@ -1337,12 +1337,12 @@ impl SightsUp {
                 break;
             }
             if sees(corner + Vec3::new(0.0, up, 0.0), target) {
-                sights_up_counts::picked(sights_up_counts::Pick::Corner);
+                bench!(sights_up_counts::picked(sights_up_counts::Pick::Corner));
                 return Some(SightsUp { at, sensed, until, from: SightsFrom::Corner });
             }
             last = corner;
         }
-        sights_up_counts::picked(sights_up_counts::Pick::NotInSight);
+        bench!(sights_up_counts::picked(sights_up_counts::Pick::NotInSight));
         None
     }
 }
@@ -1362,6 +1362,7 @@ pub enum SightsYield {
 
 /// [fix-move] The sights-up counts: thinks that picked an enemy by where his place is in sight from, or found it in sight of
 /// neither; ticks aimed by that pick; ticks it yielded by the reason.
+#[cfg(test)]
 pub mod sights_up_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -7800,8 +7801,8 @@ impl Reflex {
             // [fix-move, owner-16 rows 1-3] A riser, a sprint climb or a route jump close ahead: no look of its own and no aim key,
             // so the walk faces its way and may sprint (an aimed walk never sprints, `Motor::walk_aiming`, and the client refuses
             // the sprint while the sights are up or coming down, `can_sprint` 0x2E3A10). A human lowers the sights to run up a ledge.
-            if let Some(why) = self.sights_up.sights_yield {
-                sights_up_counts::yielded(why);
+            if let Some(_why) = self.sights_up.sights_yield {
+                bench!(sights_up_counts::yielded(_why));
                 self.aim.aim_since = None;
                 return Override { keys: reload & !key::AIM, legs, ..Override::default() };
             }
@@ -7844,7 +7845,7 @@ impl Reflex {
                     {
                         // [A393, fix-move] The enemy heard or told of, at the last corner: walked aimed at his bearing.
                         Some(SightsUp { at, sensed, from, .. }) => {
-                            sights_up_counts::aimed(from);
+                            bench!(sights_up_counts::aimed(from));
                             if self.sights_up.sights_up_last.is_none_or(|last| now > last.saturating_add(1_000)) {
                                 self.notes.debug_notes.push(format!(
                                     "sights up at a heard or told enemy {:.1} m off at ({:.1}, {:.1}), in sight from {}",
@@ -8699,8 +8700,8 @@ fn ray_stops(
 ) -> Option<super::aimpoint::Blocked> {
     use super::aimpoint::Blocked;
     match blocked {
-        Some(ray @ (Blocked::View(_) | Blocked::Aim(_))) if holding && aimed.sees_body() => {
-            burst_rays::held(ray);
+        Some(_ray @ (Blocked::View(_) | Blocked::Aim(_))) if holding && aimed.sees_body() => {
+            bench!(burst_rays::held(_ray));
             None
         }
         other => other,
@@ -8708,6 +8709,7 @@ fn ray_stops(
 }
 
 /// [D8] The ticks a burst under way was held through a closed ray with a part of its target in sight ([`ray_stops`]).
+#[cfg(test)]
 pub mod burst_rays {
     use std::sync::atomic::{AtomicU64, Ordering};
 

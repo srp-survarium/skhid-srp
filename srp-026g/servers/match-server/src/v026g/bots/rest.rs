@@ -54,7 +54,7 @@ impl RestWatch {
                 *self = Self::Still { since: time, last: time, counted: false };
                 None
             }
-            Self::Still { since, last, counted } => {
+            Self::Still { since, last: _last, counted } => {
                 if time < since + STILL_MS {
                     return None;
                 }
@@ -63,14 +63,15 @@ impl RestWatch {
                     *self = Self::Still { since, last: time, counted };
                     return None;
                 }
-                stops::seconds(time.saturating_sub(last));
+                bench!(stops::seconds(time.saturating_sub(_last)));
+                #[cfg(test)]
                 if !counted {
                     stops::rest();
                 }
                 *self = Self::Still { since, last: time, counted: true };
                 let to = path::off_lip(grid, feet).filter(|_| act)?;
                 *self = Self::Stepping { to, until: time + STEP_MS };
-                path::rests::count();
+                bench!(path::rests::count());
                 Some(to)
             }
         }
@@ -79,6 +80,7 @@ impl RestWatch {
 
 /// The bench's counts of the rests on a lip (still 0.5 s or more on a lip or within the body's radius of one): the
 /// rests, and the milliseconds spent in them.
+#[cfg(test)]
 pub mod stops {
     use std::sync::atomic::{AtomicU64, Ordering};
 

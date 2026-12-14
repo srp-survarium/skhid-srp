@@ -68,7 +68,7 @@ const SPOTS: [Spot; 2] = [
 struct Run {
     /// The clock the feet were first on the landing (0.6 m across, 0.5 m in height), ms.
     landed: Option<u32>,
-    /// The lip guard's verdicts that swapped or braked the keys with the feet it judged (the bot's own, `Bot::bench_guard_at`) on the
+    /// The lip guard's verdicts that swapped or braked the keys with the feet it judged (the bot's own, `Probe::guard_at`) on the
     /// drop's top within 2 m of its take-off, on the line ([`body::RECKONING_M`]) of a route that takes this drop.
     braked: u32,
     /// The same verdicts with those feet off that line: reported, not asserted (a body the stand-in put back on a lip node while
@@ -132,8 +132,8 @@ fn run(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, until: u3
         // The guard's verdict of this tick, judged on the bot's own feet (its reckoning, not the stand-in's body), taken once: the
         // bot drives every other tick and an unstick replay skips the guard, so it is cleared once read.
         if let Some(bot) = bots.bots[0].as_mut() {
-            let (guarded, judged) = (matches!(bot.bench.bench_guard, 2 | 3), bot.bench.bench_guard_at.1);
-            bot.bench.bench_guard = 0;
+            let (guarded, judged) = (matches!(bot.bench.guard, 2 | 3), bot.bench.guard_at.1);
+            bot.bench.guard = 0;
             if guarded && judged.distance_xz(take_off) <= 2.0 && (judged.y - take_off.y).abs() <= 0.6 {
                 // `progress` moves the route's cursor: asked only here, of the feet the bot itself asked it of this tick.
                 let on_the_drop = bot.routing.route.as_mut().is_some_and(|(route, _)| {

@@ -5,16 +5,11 @@ use super::{Decision, Gates, Go, Pace, traps};
 
 /// The reflex's legs, when it takes them from the play (a push, a break of sight, a re-peek).
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
-    #[cfg(any(test, feature = "client-test"))]
-    let wished_legs = ctx.wished_legs;
     let DriveCtx { ref mut bot, over, using, trap_legs, ref mut intent, .. } = *ctx;
-    #[cfg(test)]
-    {
-        bot.bench.bench_legs = over.legs.is_some() && !using;
-    }
+    bench!(bot.bench.legs_taken(over.legs.is_some() && !using));
     #[cfg(any(test, feature = "client-test"))]
-    {
-        bot.bench.bench_legs_why = wished_legs.filter(|_| !using).map(|legs| legs.why);
+    if using {
+        bot.legs_seen = None;
     }
     // The bench's stand-in camper and a script keep to their spots; [A292 S4a] so does a placer just after its trap's press (the
     // reflex's own legs, a side step or a peek, would walk it onto the trap: they took 11 of 158 traps' placers in a bench).

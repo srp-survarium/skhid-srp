@@ -122,7 +122,7 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
     // The left side is refused, the right clear; and the reverse.
     let only = |clear: u32| move |_: u32, strafe: u32| strafe == clear;
     let choose = |keys, strafe, away, sees, slides, ask: &dyn Fn(u32, u32) -> bool| {
-        choose_step(keys, strafe, away, sees, slides, false, ask)
+        choose_step(keys, strafe, away, sees, slides, ask)
     };
     for (keys, strafe) in [
         (left, left),
@@ -135,30 +135,30 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
         let (own, ask_other) = (only(strafe), only(other));
         // Its own side clear: taken.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &own).0,
+            choose(keys, strafe, false, true, true, &own),
             Step::Own(keys)
         );
         // Refused, the other clear: slides with the switch, stands without it or with the lip switch off.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &ask_other).0,
+            choose(keys, strafe, false, true, true, &ask_other),
             Step::Slid(flipped)
         );
         assert_eq!(
-            choose(keys, strafe, false, true, false, &ask_other).0,
+            choose(keys, strafe, false, true, false, &ask_other),
             Step::Stand
         );
         assert_eq!(
-            choose(keys, strafe, false, false, true, &ask_other).0,
+            choose(keys, strafe, false, false, true, &ask_other),
             Step::Stand
         );
         // The step away from a teammate is never turned over.
         assert_eq!(
-            choose(keys, strafe, true, true, true, &ask_other).0,
+            choose(keys, strafe, true, true, true, &ask_other),
             Step::Stand
         );
         // Both refused: it stands.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &|_, _| false).0,
+            choose(keys, strafe, false, true, true, &|_, _| false),
             Step::Stand
         );
         // The weave keeps its walk key: only the side key changes.
@@ -168,16 +168,13 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
         );
     }
     // The other side is asked for the counts when the switch is off (nothing changes), and only then.
-    let counted = choose_step(left, left, false, true, false, true, only(right));
-    assert_eq!(counted, (Step::Stand, Some(true)));
-    assert_eq!(
-        choose_step(left, left, false, true, false, false, only(right)),
-        (Step::Stand, None)
-    );
-    assert_eq!(
-        choose_step(left, left, true, true, false, true, only(right)),
-        (Step::Stand, None)
-    );
+    let counted = |step, away, sees| bench_hooks::other_side_clear(step, left, left, away, sees, only(right));
+    assert_eq!(choose_step(left, left, false, true, false, only(right)), Step::Stand);
+    assert_eq!(counted(Step::Stand, false, true), Some(true));
+    assert_eq!(counted(Step::Stand, false, false), None);
+    assert_eq!(choose_step(left, left, true, true, false, only(right)), Step::Stand);
+    assert_eq!(counted(Step::Stand, true, true), None);
+    assert_eq!(counted(Step::Own(left), false, true), None);
 }
 
 /// Standing to throw a smoke or hold for a cloud keeps the route; any other stand drops it.
@@ -751,7 +748,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     bot.lips.lip_hold.swapped(key::LEFT, 1_000);
     bot.jumping.jump_air = JumpAir::Carried { at: 1_000 };
-    bot.routing.no_way = Some((feet, 5_000));
+    bot.routing.no_ways.hold(feet, 1_000, 4_000, HoldWhy::OffSpin);
     bot.routing.no_ways.mark_no_way(feet, 5_000);
     bot.walking.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
     bot.walking.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
@@ -761,7 +758,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     assert_eq!(bot.lips.lip_watch, LipWatch::default());
     assert_eq!(bot.jumping.jump_air, JumpAir::default());
     assert!(matches!(bot.walking.held, Held::Free));
-    assert!(bot.routing.no_way.is_none());
+    assert!(bot.routing.no_ways.held().is_none());
     assert!(bot.routing.no_ways.proven_no_ways().is_empty());
     assert_eq!(bot.walking.queue_hold, apart::QueueHold::Free);
     assert_eq!(bot.walking.lane, apart::Lane::Centre);
@@ -801,7 +798,7 @@ fn the_guard_leaves_a_straight_line_up_only() {
     let guarded = |bot: &mut Bot, keys: u32| {
         let mut decision = Decision { keys, turn: (0.0, 0.0) };
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
-        (decision.keys, bot.bench.bench_guard)
+        (decision.keys, bot.bench.guard)
     };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.motor.test_line_up();
@@ -821,7 +818,7 @@ fn the_guard_leaves_a_straight_line_up_only() {
     bot.motor.test_line_up();
     let mut decision = Decision { keys: key::FORWARD | key::RIGHT, turn: (0.0, 0.0) };
     guard_keys(&mut bot, &mut decision, &up, &tactics, &tuning, 1_000);
-    assert_eq!((decision.keys, bot.bench.bench_guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
+    assert_eq!((decision.keys, bot.bench.guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
 }
 
 /// [press forecast] The guard leaves a forecast press in its flight (`Motor::press_flight`): the same walk at the same rim, out
@@ -1159,7 +1156,7 @@ fn tighter_within_m_syncs_exact_end_with_arrival_of() {
 }
 
 /// [NAV-4] When `from == to` (`there == true`) on a walkable floor while `feet.distance_xz(at) > within_m`,
-/// `drive_tick_inner` micro-steps via `Motor::step_to` instead of setting `bot.no_way` and standing idle.
+/// `drive_tick_inner` micro-steps via `Motor::step_to` instead of holding the goal off and standing idle.
 #[test]
 fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     let world = slab();
@@ -1201,7 +1198,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         &threat::Picture::default(),
         &mut route_prog,
     );
-    assert_eq!(bot.routing.no_way, None, "same-floor clear goal must not set bot.no_way");
+    assert_eq!(bot.routing.no_ways.held(), None, "same-floor clear goal must not be held off");
     assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
 
     // Off-grid goal (no floor under goal): must NOT micro-step.
@@ -1464,7 +1461,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert_eq!(bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
     assert!(bot.routing.no_ways.proven_no_ways().is_empty(), "must not poison team-wide no_way_to");
     assert!(bot.routing.no_ways.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
     assert_eq!(bot.routing.no_ways.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
@@ -1482,7 +1479,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(contact_bot.routing.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
+    assert_eq!(contact_bot.routing.no_ways.held(), Some((goal, now + traps::REFUSED_HOLD_MS)));
     assert!(contact_bot.routing.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
     // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
@@ -1508,7 +1505,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(carrier_bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert_eq!(carrier_bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
     assert!(carrier_bot.routing.no_ways.proven_no_ways().is_empty());
     assert!(carrier_bot.routing.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
 }

@@ -192,7 +192,7 @@ struct Rec {
     /// The bot's target is a living enemy farther than the top of its
     /// weapon's preferred band ([`target_past_band`]).
     past_band: bool,
-    /// The bot's tick as the FWDREL probe reads it: `Bot::bench_walk`, `Bot::bench_why`, and whether it had a route.
+    /// The bot's tick as the FWDREL probe reads it: `Probe::walk`, `Probe::why`, and whether it had a route.
     walk: u8,
     why: u16,
     has_route: bool,
@@ -201,7 +201,7 @@ struct Rec {
     stepped: u8,
     apart: u8,
     guard: u8,
-    /// The lip guard's watch ([`LipWatchKind`]) and why it said the keys fall (`Bot::bench_guard_why`): the stuck episodes' print.
+    /// The lip guard's watch ([`LipWatchKind`]) and why it said the keys fall (`Probe::guard_why`): the stuck episodes' print.
     watch: LipWatchKind,
     guard_why: u8,
     /// [body physics S3] On a sample (once a second): the bot's reckoned feet, its route's next point, the motor's route jump try.

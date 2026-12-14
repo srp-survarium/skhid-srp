@@ -532,8 +532,8 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             .collect(),
         end: game.bodies[0].feet,
         world,
-        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench.bench_asked.total),
-        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench.bench_shut_in),
+        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench.asked.total),
+        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench.shut_in),
     }
 }
 

@@ -2,8 +2,6 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{Decision, EscapeWhy, Gates, Pace, ZoneSet, crossing, escape_legs, key, zone_way_out};
-#[cfg(test)]
-use super::why;
 
 /// With no goal to walk, out of a zone that is on or about to be.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -43,25 +41,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         if let Some(react) = react {
             bot.keying.press &= !react.keys;
         }
-        #[cfg(test)]
-        super::super::hazards::damage_zone_fixes::asked_by(bot.team, || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut));
+        bench!(super::super::hazards::damage_zone_fixes::asked_by(bot.team, || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut)));
     }
     intent.straight = Gates::straight(intent.straight, zone_out.is_some());
     let goal = goal.or(zone_out);
-    #[cfg(test)]
-    {
-        bot.bench.bench_why = 0;
-        for (on, bit) in [
-            (bot.bench.bench_legs, why::LEGS),
-            (zone_out.is_some(), why::ZONE_OUT),
-            (intent.zone_ok, why::ZONE_OK),
-            (intent.straight, why::STRAIGHT),
-        ] {
-            if on {
-                bot.bench.bench_why |= bit;
-            }
-        }
-    }
+    bench!(bot.bench.zone_seen(zone_out.is_some(), intent.zone_ok, intent.straight));
     ctx.zone_out = zone_out;
     ctx.goal = goal;
     ControlFlow::Continue(())

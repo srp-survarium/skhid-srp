@@ -397,46 +397,43 @@ impl WorldGates {
 }
 
 /// [register #24] The worlds that showed the aim refused (AIM held, the gun not aimed), and those that changed a reckoned body's
-/// hold, on this server (the match-end line). Decides nothing.
+/// hold (the match-end line). Decides nothing.
 pub(crate) mod world_aim_refusals {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static SEEN: AtomicU64 = AtomicU64::new(0);
-    static CHANGED: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::{here, take_all};
 
     pub(crate) fn seen(refused: bool, changed: bool) {
-        if refused {
-            SEEN.fetch_add(1, Relaxed);
-        }
-        if changed {
-            CHANGED.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.world_aim_refusals[0].add(u64::from(refused));
+            c.world_aim_refusals[1].add(u64::from(changed));
+        });
     }
 
     /// (refused worlds, changes) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64) {
-        (SEEN.swap(0, Relaxed), CHANGED.swap(0, Relaxed))
+        here(|c| take_all(&c.world_aim_refusals)).into()
     }
 }
 
-/// [Gap 5] The worlds whose hands refused the sprint, by why (busy, melee, aim), and those that changed a reckoned body's gates, on
-/// this server (the match-end line). Decides nothing.
+/// [Gap 5] The worlds whose hands refused the sprint, by why (busy, melee, aim), and those that changed a reckoned body's gates
+/// (the match-end line). Decides nothing.
 pub(crate) mod world_refusals {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts, take_all};
 
-    static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-    static CHANGED: AtomicU64 = AtomicU64::new(0);
+    parts! {
+        by_why: [Count; 3],
+        changed: Count,
+    }
 
     pub(crate) fn seen(why: super::SprintRefusal, changed: bool) {
-        COUNTS[why as usize].fetch_add(1, Relaxed);
-        if changed {
-            CHANGED.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.world_refusals.by_why[why as usize].add(1);
+            c.world_refusals.changed.add(u64::from(changed));
+        });
     }
 
     /// ([busy, melee, aim], changed) since the last call, and zero again.
     pub(crate) fn take() -> ([u64; 3], u64) {
-        (std::array::from_fn(|k| COUNTS[k].swap(0, Relaxed)), CHANGED.swap(0, Relaxed))
+        here(|c| (take_all(&c.world_refusals.by_why), c.world_refusals.changed.take()))
     }
 }
 
@@ -474,35 +471,40 @@ impl Stagger {
 }
 
 /// [A388 (e) gap 5] The worlds that showed a body reloading with its clip's end read, and those that changed its reckoned
-/// body's gates, on this server (the match-end line). Decides nothing.
+/// body's gates (the match-end line). Decides nothing.
 pub(crate) mod world_reloads {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::super::counters::{Count, here, parts};
 
-    static READ: AtomicU64 = AtomicU64::new(0);
-    static CHANGED: AtomicU64 = AtomicU64::new(0);
-    static NOT_READ: AtomicU64 = AtomicU64::new(0);
-    static TUBE: AtomicU64 = AtomicU64::new(0);
+    parts! {
+        read: Count,
+        changed: Count,
+        not_read: Count,
+        tube: Count,
+    }
 
     pub(crate) fn read(changed: bool) {
-        READ.fetch_add(1, Relaxed);
-        if changed {
-            CHANGED.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.world_reloads.read.add(1);
+            c.world_reloads.changed.add(u64::from(changed));
+        });
     }
 
     /// A world showing a body in a tube's reload loop (held to the next world, [`super::OwnGates::world_tube_reload`]).
     pub(crate) fn tube() {
-        TUBE.fetch_add(1, Relaxed);
+        here(|c| c.world_reloads.tube.add(1));
     }
 
     /// A body reloading in a world whose reload's end is not read (a cancelled clip, no clip in the tree).
     pub(crate) fn not_read() {
-        NOT_READ.fetch_add(1, Relaxed);
+        here(|c| c.world_reloads.not_read.add(1));
     }
 
     /// (read, changed, not read, tube) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64, u64, u64) {
-        (READ.swap(0, Relaxed), CHANGED.swap(0, Relaxed), NOT_READ.swap(0, Relaxed), TUBE.swap(0, Relaxed))
+        here(|c| {
+            let Parts { read, changed, not_read, tube } = &c.world_reloads;
+            (read.take(), changed.take(), not_read.take(), tube.take())
+        })
     }
 }
 

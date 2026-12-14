@@ -10,8 +10,8 @@ and the digest would not see it. This check reads both sides of a diff and refus
 Every line of a changed Rust file gets one context:
   P   production: compiled in both builds
   T   gated to the test build inside production code (`#[cfg(test)]` on an item, field, statement or
-      arm, `cfg!(test)` on the line)
-  N   gated to the non-test build (`#[cfg(not(test))]`, `cfg!(not(test))`)
+      arm, `cfg!(test)` on the line, a `bench!(..)` call: `bots/mod.rs` drops it from every other build)
+  N   gated to the non-test build (`#[cfg(not(test))]`, `cfg!(not(test))`, `#[cfg(not(any(test, ..)))]`)
   TM  test code: a `#[cfg(test)]` module, or a file whose `mod` line is (`mod tests;`), or a file under a
       `tests/` folder or named `tests.rs`
 A line is its text with the indentation and the ends' spaces cut; blank lines and comment-only lines
@@ -150,6 +150,11 @@ def _matching(toks: list[Tok], i: int) -> int:
     return len(toks) - 1
 
 
+def _kind_of(predicate: str) -> str:
+    """Which build a cfg predicate that names `test` is for; its text without spaces."""
+    return NOT_TEST if "not(test)" in predicate or "not(any(test," in predicate else TEST
+
+
 def _cfg_kind(attr: list[Tok]) -> str | None:
     """TEST or NOT_TEST when the attribute (the tokens inside `#[...]`) gates on the test build."""
     if not attr or attr[0].kind != "id" or attr[0].text not in ("cfg", "cfg_attr"):
@@ -159,8 +164,7 @@ def _cfg_kind(attr: list[Tok]) -> str | None:
         return None
     if attr[0].text == "cfg_attr":
         return "attr"
-    texts = "".join(t.text for t in attr)
-    return NOT_TEST if "not(test)" in texts else TEST
+    return _kind_of("".join(t.text for t in attr))
 
 
 def _item_end(toks: list[Tok], i: int) -> int:
@@ -287,7 +291,7 @@ def scan(src: str, base: str = PROD) -> FileScan:
             close = _matching(toks, i + 2)
             inner = "".join(x.text for x in toks[i + 3 : close])
             if "test" in [x.text for x in toks[i + 3 : close] if x.kind == "id"]:
-                kind = NOT_TEST if "not(test)" in inner else TEST
+                kind = _kind_of(inner)
                 mark(t.line, t.line, kind)
                 # `if cfg!(test) { .. } else { .. }`: the first block is the cfg's build only, the `else` block the other's.
                 if i > 0 and toks[i - 1].text == "if" and close + 1 < len(toks) and toks[close + 1].text == "{":
@@ -297,6 +301,11 @@ def scan(src: str, base: str = PROD) -> FileScan:
                         other = TEST if kind == NOT_TEST else NOT_TEST
                         else_end = _matching(toks, body_end + 2)
                         mark(toks[body_end + 2].line, toks[else_end].line, other)
+            i = close + 1
+            continue
+        if t.text == "bench" and i + 2 < len(toks) and toks[i + 1].text == "!" and toks[i + 2].text == "(":
+            close = _matching(toks, i + 2)
+            mark(t.line, toks[close].line, TEST)
             i = close + 1
             continue
         if t.text == "mod" and i + 2 < len(toks) and toks[i + 1].kind == "id" and toks[i + 2].text == ";":

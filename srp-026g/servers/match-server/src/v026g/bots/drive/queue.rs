@@ -9,10 +9,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // [spacing.queue] A212: a teammate just ahead on the bot's way is not walked into (`apart::queue`, Reynolds' queuing): the sprint is dropped inside `gap_m`, forward too
     // inside `stop_m`. Not on a jump of the route (a sprint jump needs its run-up), not while the fight holds the keys, not in an escape. It only lets keys go: the lip guard
     // below still has the last word.
-    #[cfg(test)]
-    {
-        bot.bench.bench_queue = apart::QueueUse::Idle;
-    }
+    bench!(bot.bench.queued(apart::QueueUse::Idle));
     {
         let queue = tuning.spacing.queue;
         let (next_hold, give) = apart::queue_step(
@@ -29,7 +26,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             },
         );
         if give != apart::Give::None {
-            let used = if bot.motor.lining_up() || bot.motor.jumped().is_some() {
+            let _used = if bot.motor.lining_up() || bot.motor.jumped().is_some() {
                 bot.walking.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedJump
             } else if intent.hold != 0 || over.strafe != 0 || over.fire || using {
@@ -53,12 +50,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     apart::Give::None => apart::QueueUse::Idle,
                 }
             };
-            #[cfg(test)]
-            {
-                bot.bench.bench_queue = used;
-            }
-            #[cfg(not(test))]
-            let _ = used;
+            bench!(bot.bench.queued(_used));
         } else {
             bot.walking.queue_hold = next_hold;
         }

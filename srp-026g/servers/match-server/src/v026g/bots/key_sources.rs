@@ -14,11 +14,12 @@
 //! chatter and each one-tick crouch is a trace record too ([`Trail::sent`]).
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
+
+use super::counters::{Count, here, parts, take_all};
 
 /// The walk keys.
 pub const WALK: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
@@ -275,43 +276,47 @@ impl Trail {
     }
 }
 
-/// The walk set's changes since the last match end, by the owner before and after, not firing.
-static CHANGES: [AtomicU64; STAGES * STAGES] = [const { AtomicU64::new(0) }; STAGES * STAGES];
-/// The changes with the trigger held.
-static CHANGES_FIRING: AtomicU64 = AtomicU64::new(0);
-/// Chatters not firing, and for each stage those it owned a set in.
-static CHATTERS: AtomicU64 = AtomicU64::new(0);
-static CHATTER_BY: [AtomicU64; STAGES] = [const { AtomicU64::new(0) }; STAGES];
-static CHATTERS_FIRING: AtomicU64 = AtomicU64::new(0);
-/// One-tick crouches by the stage that set the key.
-static BLIPS: [AtomicU64; STAGES] = [const { AtomicU64::new(0) }; STAGES];
-/// The motor's pick: sets changed after the hold (the nearest set moved on), at once (the way swung over
-/// `motor::KEY_FORCE_RAD`), and picks begun with no set held.
-static PICKS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+parts! {
+    /// The walk set's changes, by the owner before and after, not firing.
+    changes: [Count; STAGES * STAGES],
+    /// The changes with the trigger held.
+    changes_firing: Count,
+    /// Chatters not firing, and for each stage those it owned a set in.
+    chatters: Count,
+    chatter_by: [Count; STAGES],
+    chatters_firing: Count,
+    /// One-tick crouches by the stage that set the key.
+    blips: [Count; STAGES],
+    /// The motor's pick: sets changed after the hold (the nearest set moved on), at once (the way swung over
+    /// `motor::KEY_FORCE_RAD`), and picks begun with no set held.
+    picks: [Count; 3],
+}
 
 fn count_change(before: Stage, after: Stage, firing: bool) {
-    if firing {
-        CHANGES_FIRING.fetch_add(1, Relaxed);
-    } else {
-        CHANGES[before as usize * STAGES + after as usize].fetch_add(1, Relaxed);
-    }
+    here(|c| {
+        if firing {
+            c.key_sources.changes_firing.add(1);
+        } else {
+            c.key_sources.changes[before as usize * STAGES + after as usize].add(1);
+        }
+    });
 }
 
 fn count_chatter(owners: &[bool; STAGES], firing: bool) {
-    if firing {
-        CHATTERS_FIRING.fetch_add(1, Relaxed);
-        return;
-    }
-    CHATTERS.fetch_add(1, Relaxed);
-    for (stage, owned) in owners.iter().enumerate() {
-        if *owned {
-            CHATTER_BY[stage].fetch_add(1, Relaxed);
+    here(|c| {
+        if firing {
+            c.key_sources.chatters_firing.add(1);
+            return;
         }
-    }
+        c.key_sources.chatters.add(1);
+        for (count, owned) in c.key_sources.chatter_by.iter().zip(owners) {
+            count.add(u64::from(*owned));
+        }
+    });
 }
 
 fn count_blip(by: Stage) {
-    BLIPS[by as usize].fetch_add(1, Relaxed);
+    here(|c| c.key_sources.blips[by as usize].add(1));
 }
 
 /// How the motor's pick changed its set ([`pick`]).
@@ -327,12 +332,16 @@ pub enum Pick {
 
 /// A change of the motor's picked set.
 pub fn pick(how: Pick) {
-    PICKS[how as usize].fetch_add(1, Relaxed);
+    here(|c| c.key_sources.picks[how as usize].add(1));
 }
 
 /// The match-end lines, and the counts zero again.
 pub fn lines() -> Vec<String> {
-    let changes: Vec<u64> = CHANGES.iter().map(|count| count.swap(0, Relaxed)).collect();
+    here(|c| lines_of(&c.key_sources))
+}
+
+fn lines_of(counts: &Parts) -> Vec<String> {
+    let changes = take_all(&counts.changes);
     let total: u64 = changes.iter().sum();
     let mut pairs: Vec<(u64, usize)> = changes.iter().copied().enumerate().filter(|&(_, n)| n > 0).map(|(i, n)| (n, i)).collect();
     pairs.sort_by(|a, b| b.cmp(a));
@@ -343,34 +352,34 @@ pub fn lines() -> Vec<String> {
             if before == after { format!("{} {n}", before.word()) } else { format!("{}>{} {n}", before.word(), after.word()) }
         })
         .collect();
-    let firing = CHANGES_FIRING.swap(0, Relaxed);
-    let chatters = CHATTERS.swap(0, Relaxed);
+    let firing = counts.changes_firing.take();
+    let chatters = counts.chatters.take();
     let chatter_by: Vec<String> = Stage::ALL
         .iter()
         .filter_map(|stage| {
-            let n = CHATTER_BY[*stage as usize].swap(0, Relaxed);
+            let n = counts.chatter_by[*stage as usize].take();
             (n > 0).then(|| format!("{} {n}", stage.word()))
         })
         .collect();
-    let chatters_firing = CHATTERS_FIRING.swap(0, Relaxed);
+    let chatters_firing = counts.chatters_firing.take();
     let blips: Vec<String> = Stage::ALL
         .iter()
         .filter_map(|stage| {
-            let n = BLIPS[*stage as usize].swap(0, Relaxed);
+            let n = counts.blips[*stage as usize].take();
             (n > 0).then(|| format!("{} {n}", stage.word()))
         })
         .collect();
-    let [after_hold, forced, fresh] = [0, 1, 2].map(|i| PICKS[i].swap(0, Relaxed));
+    let [after_hold, forced, fresh] = take_all(&counts.picks);
     vec![
         format!(
-            "walk key changes since the last match end (every match on this server), not firing: {total}, by owner before>after: {}; firing: {firing}; the motor's pick changed its set {after_hold} after the hold, {forced} at once (the way swung), {fresh} with none held",
+            "walk key changes in this match, not firing: {total}, by owner before>after: {}; firing: {firing}; the motor's pick changed its set {after_hold} after the hold, {forced} at once (the way swung), {fresh} with none held",
             pairs.join(", ")
         ),
         format!(
-            "walk key chatters ({CHATTER_CHANGES}+ changes in {CHATTER_MS} ms) since the last match end (every match on this server), not firing: {chatters}, a stage owning a set in it: {}; firing: {chatters_firing}",
+            "walk key chatters ({CHATTER_CHANGES}+ changes in {CHATTER_MS} ms) in this match, not firing: {chatters}, a stage owning a set in it: {}; firing: {chatters_firing}",
             chatter_by.join(", ")
         ),
-        format!("crouch keys held one tick since the last match end (every match on this server), by the stage that set it: {}", blips.join(", ")),
+        format!("crouch keys held one tick in this match, by the stage that set it: {}", blips.join(", ")),
     ]
 }
 

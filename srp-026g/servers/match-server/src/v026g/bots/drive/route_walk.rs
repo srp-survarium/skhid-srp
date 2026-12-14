@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{
-    Decision, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
+    Decision, HoldWhy, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
     escape, exact_end_radius, goal_is_on_landing, motor, path,
 };
 #[cfg(test)]
@@ -125,10 +125,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 super::super::precise::Precise::Guard => super::super::precise::counts::add(super::super::precise::counts::Slot::Guard),
                 super::super::precise::Precise::Off => {}
             }
-            #[cfg(test)]
-            {
-                bot.bench.bench_walk = if aim.is_some() { 2 } else { 1 };
-            }
+            bench!(bot.bench.walked(aim.is_some()));
             let walks_the_route = aim.is_none();
             // [press forecast] The body model the motor asks when to press a route jump (`motor::PressFlyer`).
             // On a pocket escape's final try (`left == 1`), bypass the forecast for a pocket-only blind-jump last resort.
@@ -156,10 +153,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 }
                 None => bot.motor.walk_with(route, &pose, OFF_ROUTE_M, clear, None, Some(&mut flyer)),
             };
-            #[cfg(test)]
-            {
-                bot.bench.bench_lane = bot.motor.steering.lane_use;
-            }
+            bench!(bot.bench.lane_used(bot.motor.steering.lane_use));
             // [T1] A try its line-up hold spent (one line a try).
             if let Some(line) = bot.motor.take_line_hold_line() {
                 bot.logs.nav_log.push(super::super::nav_log::Kind::Press, time, line);
@@ -263,11 +257,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));
                     bot.logs.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);
                     if goal_on_landing {
-                        bot.routing.no_way = Some((at, time + super::super::stuck::JUMP_SHUT_MS));
-                        #[cfg(test)]
-                        {
-                            bot.bench.bench_no_way_why = "jump failed";
-                        }
+                        bot.routing.no_ways.hold(at, time, super::super::stuck::JUMP_SHUT_MS, HoldWhy::JumpFailed);
                         bot.routing.no_ways.prove_no_way(at, time);
                         let verdict = format!(
                             "its route's jump from {} failed {} tries with the goal on its landing (a goal's floor is never shut): given up for {:.0} s",
@@ -293,11 +283,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let hold_ms = tuning.think.think_ms.1;
                     bot.stuck.refused_jump(time, landing, hold_ms);
                     if goal_is_on_landing(landing, at) {
-                        bot.routing.no_way = Some((at, time + hold_ms));
-                        #[cfg(test)]
-                        {
-                            bot.bench.bench_no_way_why = "jump refused";
-                        }
+                        bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::JumpRefused);
                         log::debug!(
                             "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
                             me.place,
@@ -312,11 +298,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     && bot.routing.off_spin.record_off(me.feet, time.saturating_sub(bot.routing.route_set_ms))
                 {
                     let hold_ms = tuning.think.think_ms.1;
-                    bot.routing.no_way = Some((at, time + hold_ms));
-                    #[cfg(test)]
-                    {
-                        bot.bench.bench_no_way_why = "off spin";
-                    }
+                    bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::OffSpin);
                     log::debug!(
                         "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
                         me.place,

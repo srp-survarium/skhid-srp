@@ -18,10 +18,7 @@ impl TickCtx<'_> {
             .and_then(|test| test.drive(bot, time, view));
         #[cfg(not(feature = "jump-test"))]
         let scripted: Option<Decision> = None;
-        #[cfg(test)]
-        {
-            bot.bench.bench_go = None;
-        }
+        bench!(bot.bench.goes(None));
         let tactics = self.tactics.as_ref();
         match (scripted, estimate, me, tactics) {
             (Some(scripted), ..) => {
@@ -39,8 +36,7 @@ impl TickCtx<'_> {
                     ..me.clone()
                 };
                 {
-                    #[cfg(test)]
-                    path::take_last_no_route();
+                    bench!(path::take_last_no_route());
                     bot.reckoning.reckoned_creep = at.creep;
                     bot.reckoning.reckoned_kept = at.kept;
                     bot.reckoning.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));
@@ -67,10 +63,7 @@ impl TickCtx<'_> {
                     unreachable::after_drive(bot, &me, tactics, path::end_since_mark(), time);
                     #[cfg(test)]
                     drive_span.end(super::super::bench_cpu::Part::Drive);
-                    #[cfg(test)]
-                    if let Some(life) = bot.bench.bench_life.as_mut() {
-                        life.drove(time, path::take_last_no_route());
-                    }
+                    bench!(bot.bench.life_drove(time));
                     decision
                 }
             }

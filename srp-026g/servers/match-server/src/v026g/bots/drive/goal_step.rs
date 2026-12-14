@@ -2,8 +2,6 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{Decision, RouteEnd, REPLAN_MOVED_M, can_there_step, replan_moved_m};
-#[cfg(test)]
-use super::why;
 
 /// A goal in a line or a step away, or none: the motor's decision at once. Else the walk's [`RoutePlan`] begins.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -36,10 +34,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 }
                 _ => at,
             };
-            #[cfg(test)]
-            if at != asked {
-                bot.bench.bench_why |= why::WALK_ON;
-            }
+            bench!(bot.bench.walks_on(at != asked));
             // [pull unknown] A route cut back before a leg that failed ahead (`Bot::leg_cut`): planned again now, walked meanwhile.
             let replan_m = replan_moved_m(me.feet.distance_xz(at));
             let replan = bot.routing.leg_cut.is_some()
@@ -59,7 +54,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     stop_m
                 );
                 bot.end_route(RouteEnd::Straight, time);
-                bot.routing.no_way = None;
+                bot.routing.no_ways.release_hold();
                 *decision = bot.motor.step_to(&pose, at, aim);
             } else {
                 *plan = Some(RoutePlan::to(at, replan));

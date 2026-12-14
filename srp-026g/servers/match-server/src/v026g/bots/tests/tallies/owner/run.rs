@@ -22,8 +22,8 @@ pub(super) struct Doing {
     pub(super) walk: u8,
     pub(super) why: u16,
     pub(super) has_route: bool,
-    /// The motor's own keys, the side step, the step apart and the lip guard of the tick (`Bot::bench_motor_keys`,
-    /// `bench_stepped`, `bench_apart`, `bench_guard`): where a side key came from (A198).
+    /// The motor's own keys, the side step, the step apart and the lip guard of the tick (`Probe::motor_keys`,
+    /// `Probe::stepped`, `Probe::apart`, `Probe::guard`): where a side key came from (A198).
     pub(super) motor_keys: u32,
     pub(super) stepped: u8,
     pub(super) apart: u8,
@@ -56,15 +56,15 @@ impl Doing {
             },
             jump: watch.map(|w| (w.by, w.route.map(|r| (r.take_off, r.landing)))),
             cover: bot.reflex.cover_state(),
-            walk: bot.bench.bench_walk,
-            why: bot.bench.bench_why,
+            walk: bot.bench.walk,
+            why: bot.bench.why,
             has_route: bot.routing.route.is_some(),
-            motor_keys: bot.bench.bench_motor_keys,
-            stepped: bot.bench.bench_stepped,
-            apart: bot.bench.bench_apart,
-            guard: bot.bench.bench_guard,
+            motor_keys: bot.bench.motor_keys,
+            stepped: bot.bench.stepped,
+            apart: bot.bench.apart,
+            guard: bot.bench.guard,
             watch: LipWatchKind::of(&bot.lips.lip_watch),
-            guard_why: bot.bench.bench_guard_why,
+            guard_why: bot.bench.guard_why,
             reckoned: sample.then(|| bot.reckoning.reckoned.as_ref().map(|(at, _)| at.feet)).flatten(),
             next: sample
                 .then(|| {

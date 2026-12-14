@@ -126,6 +126,7 @@ const _: () = assert!(
 
 use super::afk::{self, Watch};
 use super::battery_cap;
+use super::bots::MatchCounts;
 use super::kill_cap;
 use super::against_humans;
 use super::record::{AcceptedWorld, Recorder, Recording};
@@ -1560,12 +1561,14 @@ impl Game {
     /// The match is dropped without having ended by itself (everyone left,
     /// or nobody came): its result, unless it gave one already.
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         // A desync capture on its way is written with what came.
         self.finish_capture();
         self.end_rejoin_window("the match was dropped", now);
         if let Some(walkers) = self.walkers.take() {
-            // Drain server-wide match-end bot counters so a deserted/closed match does not
-            // leak telemetry into the next match, and release Maps::at_once immediately.
+            // The report's one server-wide total (`mapdata`'s skipped casts) starts again, as at a match's end; the match's own
+            // counts go with its bots, and Maps::at_once is released immediately.
             let _ = walkers.bots.drift_report();
             log::debug!("Match {:#x}: dropped bot walkers on close", self.id);
         }
@@ -1975,6 +1978,8 @@ impl Game {
 
     /// A datagram from the client at roster place `index`.
     pub fn receive(&mut self, index: usize, datagram: &[u8], now: Instant) {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         if self.peers.get(index).is_some_and(Option::is_some) {
             self.record_in(index, datagram, now);
         }
@@ -6210,6 +6215,12 @@ impl Game {
         self.finished_at = Some(now);
     }
 
+    /// The counts of this match's bots, entered by every call that reaches them ([`Self::receive`], [`Self::poll`],
+    /// [`Self::close`]), so that what they count on this thread meanwhile is this match's.
+    fn bot_counts(&self) -> Option<MatchCounts> {
+        self.walkers.as_ref().map(|walkers| walkers.bots.counts())
+    }
+
     /// Whether this match runs server-driven map-walking bots (`Walkers`).
     pub(crate) fn has_walkers(&self) -> bool {
         self.walkers.is_some()
@@ -6217,6 +6228,8 @@ impl Game {
 
     /// Advance the match, and return the datagrams to send.
     pub fn poll(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
+        let counts = self.bot_counts();
+        let _counting = counts.as_ref().map(|counts| counts.enter());
         for peer in self.peers.iter_mut().flatten() {
             if peer.stage == Stage::Gone { peer.executable.cancel(); peer.code.cancel(); } else { peer.executable.expire(now); peer.code.expire(now); }
         }

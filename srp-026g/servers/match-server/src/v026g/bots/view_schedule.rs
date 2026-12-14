@@ -76,6 +76,7 @@ impl View {
 }
 
 /// The schedule's counts: glances begun, glances ended at their most, looks held back on the course.
+#[cfg(test)]
 pub mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 

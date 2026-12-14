@@ -5,7 +5,7 @@ use super::{
     Decision, Pace, goal_is_on_landing, key, motor, slow_pace, sprint_link_pace, tick_sprint_block, traps, urgent,
 };
 #[cfg(test)]
-use super::{search, sprint_link_counts, why};
+use super::sprint_link_counts;
 
 /// The walk's pace and gait, settled before the motor: a sprint link ahead, a fight, the keys that stop a sprint.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -13,20 +13,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if plan.is_none() {
         return ControlFlow::Continue(());
     }
-    // The bench's: a drive tick walked on a search's way so far.
-    #[cfg(test)]
-    if bot.bench.bench_on_partial && bot.routing.route.is_some() {
-        search::queue::add(bot.team, search::queue::PARTIAL_TICKS, 1);
-        bot.bench.bench_partial_at = Some(time);
-    }
-    #[cfg(test)]
-    {
-        bot.bench.bench_why |= if bot.routing.route.is_some() {
-            bot.bench.bench_route
-        } else {
-            why::NONE
-        };
-    }
+    bench!(bot.bench.on_route(bot.team, bot.routing.route.is_some(), time));
     // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
     // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
     // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read
@@ -41,8 +28,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     {
         let (s, _) = route.progress_peek(me.feet);
         let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
-        #[cfg(test)]
-        sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind));
+        bench!(sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind)));
         *intent = sprint_link_pace(*intent, ahead);
     }
     // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),

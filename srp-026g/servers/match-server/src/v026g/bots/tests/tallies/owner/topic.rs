@@ -170,7 +170,7 @@ pub(super) struct BotNow {
     /// Its assignment, and its tracks (who, source, time).
     pub(super) aim: Option<(crate::v026g::bots::plays::PlayKind, crate::v026g::bots::plays::TargetRef)>,
     pub(super) tracks: Vec<(Place, crate::v026g::bots::know::Source, u32)>,
-    /// Why the reflex has its legs ([`Bot::bench_legs_why`]).
+    /// Why the reflex has its legs ([`Bot::legs_seen`]).
     pub(super) legs: Option<crate::v026g::bots::reflex::LegsWhy>,
 }
 

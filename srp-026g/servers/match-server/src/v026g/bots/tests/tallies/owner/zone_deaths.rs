@@ -1,16 +1,16 @@
 //! Who dies of the damage zones, and how the stretch in the zone began (register #27, zone entry): the spells of a match by the team
 //! of the body, with the flags that tell the causes apart (`ZoneSpell`): a floor only a crouched body fits (the restored floors of
 //! the exact erosion), the zone came on under the body, the zones never switch (no schedule to read), a zone the bots' marks miss, and
-//! the motives of the bot over the spell (`Bot::bench_why`). Keys are `zd_<name>`, and `zd_by_team` with the same under "0" and "1",
+//! the motives of the bot over the spell (`Probe::why`). Keys are `zd_<name>`, and `zd_by_team` with the same under "0" and "1",
 //! so that a head-to-head run reads the ON team's counts as the ON team's.
 //!
 //! A death counts in the pool that ran out; a spell that ended otherwise (the body left, or an enemy killed it in the zone) is a spell.
 
 use super::*;
-use crate::v026g::bots::why;
+use crate::v026g::bots::bench_probe::why;
 use crate::v026g::bots::tests::{ZoneNote, ZoneSpell};
 
-/// The motives of `Bot::bench_why`, by bit, as the keys name them.
+/// The motives of `Probe::why`, by bit, as the keys name them.
 const WHY: [(u16, &str); 11] = [
     (why::PLAIN, "plain"),
     (why::ESCAPE, "escape"),
@@ -34,7 +34,7 @@ const ROUTE_DROP_M: f32 = 2.0;
 /// The landings of the planned drops of each bot's route, kept when they change: (tick, landings).
 pub(super) struct ZoneDeaths {
     drops: Vec<Vec<(u32, Vec<Vec3>)>>,
-    /// The lip guard's state (`Bot::bench_guard`: 0 clear, 1 safe, 2 swapped, 3 braked or doomed, 5 a jump) of each bot, kept when it changes: (tick, state).
+    /// The lip guard's state (`Probe::guard`: 0 clear, 1 safe, 2 swapped, 3 braked or doomed, 5 a jump) of each bot, kept when it changes: (tick, state).
     guards: Vec<Vec<(u32, u8)>>,
 }
 
@@ -167,8 +167,8 @@ impl Topic for ZoneDeaths {
             route.points().windows(2).filter(|w| w[0].at.y - w[1].at.y >= ROUTE_DROP_M).map(|w| w[1].at).collect()
         });
         let guards = &mut self.guards[place];
-        if guards.last().is_none_or(|&(_, state)| state != bot.bench.bench_guard) {
-            guards.push((tick, bot.bench.bench_guard));
+        if guards.last().is_none_or(|&(_, state)| state != bot.bench.guard) {
+            guards.push((tick, bot.bench.guard));
         }
         let history = &mut self.drops[place];
         if history.last().is_none_or(|(_, last)| *last != landings) {
@@ -198,7 +198,7 @@ impl Topic for ZoneDeaths {
     }
 }
 
-/// What the bot was doing before a spell began (from the run's per-tick record): its play, motives (`Bot::bench_why`), route and keys at the spell's start and
+/// What the bot was doing before a spell began (from the run's per-tick record): its play, motives (`Probe::why`), route and keys at the spell's start and
 /// 1 and 2 s before it, and when it left the upper floor (the last tick its feet were within 0.5 m of the height it dropped from) and in what state.
 fn before(run: &Run, note: &ZoneNote) -> String {
     let Some(recs) = run.recs.get(note.place).filter(|recs| !recs.is_empty()) else {

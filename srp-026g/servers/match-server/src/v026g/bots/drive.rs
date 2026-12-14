@@ -1,5 +1,7 @@
 mod apart_step;
 mod arrival;
+#[cfg(test)]
+mod bench_hooks;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;
@@ -31,14 +33,15 @@ use super::pitch::Pitch;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::tactics::StepOutPick;
+use super::unreachable::HoldWhy;
 use super::{
-    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NO_WAY_RETRY_MS, NodeId, Pace,
+    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NodeId, Pace,
     Pending, PlaceView, PlayKind, Pose, Route, RouteEnd, RouteFilter, RoutePress, Searching, Stuck, Tactics, Tuning,
     Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
     lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
 };
 #[cfg(test)]
-use super::{UnstickKind, arc, search, smoke, team, view, why};
+use super::{UnstickKind, arc, search, smoke, team, view};
 
 /// The own eye is led at most this far past its last decided tick
 /// (`CombatTuning::lead_own`): a tick, or two after a skipped one.
@@ -334,7 +337,7 @@ fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate
     }
 }
 
-/// Applies the result of [`traps::own_trap_route_checked`] to `bot.no_way` (and per-bot
+/// Applies the result of [`traps::own_trap_route_checked`] to the bot's held goal (`NoWayMemory::held`; and per-bot
 /// `bot.no_ways.unreachable` on non-objective plays when fallback contact clearance fails), returning
 /// `(route, own_trap_refused)`.
 fn apply_own_trap_checked(
@@ -348,24 +351,16 @@ fn apply_own_trap_checked(
 ) -> (Option<path::Route>, bool) {
     match checked {
         traps::OwnTrapRoute::Keep(route) => {
-            bot.routing.no_way = None;
+            bot.routing.no_ways.release_hold();
             (Some(route), false)
         }
         traps::OwnTrapRoute::NoRoute => {
-            bot.routing.no_way = Some((goal, time + NO_WAY_RETRY_MS));
-            #[cfg(test)]
-            {
-                bot.bench.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
-            }
+            bot.routing.no_ways.hold_failed_search(goal, time);
             (None, false)
         }
         traps::OwnTrapRoute::Refused { keeps_contact } => {
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
-            bot.routing.no_way = Some((goal, time + retry_ms));
-            #[cfg(test)]
-            {
-                bot.bench.bench_no_way_why = "own trap";
-            }
+            bot.routing.no_ways.hold(goal, time, retry_ms, HoldWhy::OwnTrap);
             let is_objective = objective
                 || me.carrying.is_some()
                 || bot.playing.assignment.as_ref().is_some_and(|a| {
@@ -528,7 +523,7 @@ fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::WalkGrid) ->
 
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
 fn stranded_leg(route: Route, feet: Vec3) -> Route {
-    path::stranded::count();
+    bench!(path::stranded::count());
     route.from_stand(feet)
 }
 
@@ -716,38 +711,37 @@ pub(super) enum Step {
 /// The fight's side step with its ground test `ask(keys, strafe)` (`Tactics::clear_step_for` over the move of
 /// `keys`): the reflex's own side `strafe` if clear; refused with `sees_lip` on and the step its own (not
 /// `away` from a teammate, which is never turned to the other side: that would step into him), the other
-/// side if `slides` and clear, else [`Step::Stand`]. The other side is also asked for the bench's counts
-/// (`probe_other`) when `slides` is off; its answer comes back (`None`: not asked).
+/// side if `slides` and clear, else [`Step::Stand`].
 pub(super) fn choose_step(
     keys: u32,
     strafe: u32,
     away: bool,
     sees_lip: bool,
     slides: bool,
-    probe_other: bool,
     ask: impl Fn(u32, u32) -> bool,
-) -> (Step, Option<bool>) {
+) -> Step {
     if ask(keys, strafe) {
-        return (Step::Own(keys), None);
+        return Step::Own(keys);
     }
-    if !sees_lip || away || !(slides || probe_other) {
-        return (Step::Stand, None);
+    if !sees_lip || away || !slides {
+        return Step::Stand;
     }
+    let (flipped, other) = other_side(keys, strafe);
+    if ask(flipped, other) {
+        Step::Slid(flipped)
+    } else {
+        Step::Stand
+    }
+}
+
+/// The side step's keys turned to the other side, and that side's key.
+fn other_side(keys: u32, strafe: u32) -> (u32, u32) {
     let other = if strafe == key::LEFT {
         key::RIGHT
     } else {
         key::LEFT
     };
-    let flipped = (keys & !(key::LEFT | key::RIGHT)) | other;
-    let other_clear = ask(flipped, other);
-    (
-        if slides && other_clear {
-            Step::Slid(flipped)
-        } else {
-            Step::Stand
-        },
-        Some(other_clear),
-    )
+    ((keys & !(key::LEFT | key::RIGHT)) | other, other)
 }
 
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with
@@ -790,8 +784,7 @@ pub(super) fn drive_tick(
     }
     let mut route_prog = RouteProgressCache::default();
     let mut decision = drive_tick_inner(bot, me, view, tactics, tuning, time, searching, press, lanes, threat, &mut route_prog);
-    #[cfg(test)]
-    super::intent_counts::set_stale(false);
+    bench!(super::intent_counts::set_stale(false));
     // [lane draw] Its walk's claim follows its held lane and ends with the walk; a teammate's under way whose walker is dead
     // died now (`lane_draw::TeamLanes::walking`).
     if tuning.spacing.lane_draw.is_some() {
@@ -887,24 +880,23 @@ fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
     Decision { keys, turn: (turn, decision.turn.1) }
 }
 
-/// [F42] The bots' steady creep ticks and the ticks that let the move go to leave the on-site state, on this server (the match-end
-/// line). Decides nothing.
+/// [F42] The bots' steady creep ticks and the ticks that let the move go to leave the on-site state (the match-end line).
+/// Decides nothing.
 pub(crate) mod steady_creeps {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static TICKS: AtomicU64 = AtomicU64::new(0);
-    static UNPARKS: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::{here, take_all};
 
     pub(crate) fn count(unpark: bool) {
-        TICKS.fetch_add(1, Relaxed);
-        if unpark {
-            UNPARKS.fetch_add(1, Relaxed);
-        }
+        here(|c| {
+            c.steady_creeps[0].add(1);
+            if unpark {
+                c.steady_creeps[1].add(1);
+            }
+        });
     }
 
     /// (ticks, unparks) since the last call, and zero again.
     pub(crate) fn take() -> (u64, u64) {
-        (TICKS.swap(0, Relaxed), UNPARKS.swap(0, Relaxed))
+        here(|c| take_all(&c.steady_creeps)).into()
     }
 }
 
@@ -1038,8 +1030,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Some(HeldDone { hold, end }) = done else {
         return;
     };
-    #[cfg(test)]
-    held_counts::count(&hold, end);
+    bench!(held_counts::count(&hold, end));
     let ms = hold.ticks * survarium::v026g::match_msgs::TICK_MS;
     let route = hold.leg.map_or_else(
         || ", no route".to_owned(),
@@ -1172,8 +1163,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     };
     bot.walking.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
     bot.end_route(RouteEnd::NoProgress, time);
-    #[cfg(test)]
-    held_counts::failed();
+    bench!(held_counts::failed());
 }
 
 /// [held fail-fast] The walk steps a body held at `feet` pushes across on its way to `next`: the grid's Walk links out of the floors
@@ -1370,7 +1360,7 @@ impl Arrival {
 const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
 
 /// Maximum horizontal distance at which a body already on the goal's floor (`from == to`) micro-steps via `Motor::step_to`
-/// instead of setting `bot.no_way` and standing idle.
+/// instead of holding the goal off (`NoWayMemory::hold`) and standing idle.
 const THERE_STEP_MAX_M: f32 = 1.0;
 
 /// Arrival radius for `Motor::exact_end` given `intent` and route goal `route_at`:
@@ -1390,7 +1380,7 @@ fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f3
 }
 
 /// Horizontal distance past which a body already on the goal's floor (`from == to`) should micro-step toward `at`
-/// instead of setting `bot.no_way` and idling.
+/// instead of holding the goal off (`NoWayMemory::hold`) and idling.
 fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
     let Go::To { at: goal_at, within_m } = intent.go else {
         return None;
@@ -1445,7 +1435,8 @@ fn unshut_route_filter(
 }
 
 /// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
-/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of setting `bot.no_way`.
+/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of holding
+/// the goal off (`NoWayMemory::hold`).
 fn can_there_step(
     intent: &Intent,
     at: Vec3,
@@ -1811,6 +1802,7 @@ const CROUCH_JUMP_HOLD_TICKS: u32 = 2;
 /// [F3] The client's own refusals of a jump press, counted (exactness S5: of 6,069 lone presses, 1,557 did nothing: in a jump
 /// 204, crouched 311, the bar 580, a leg wound 166): presses dropped in the air or the landing of the bot's last jump, and
 /// presses from a crouch held on through the crouch's release.
+#[cfg(test)]
 pub mod press_gate {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1821,7 +1813,6 @@ pub mod press_gate {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    #[cfg(test)]
     pub fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
@@ -1837,7 +1828,7 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
     let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::body::JUMP_AIR_MS);
     let by = match by.filter(|_| bot.jumping.jump_hold == 0) {
         Some(_) if airborne => {
-            press_gate::note(1);
+            bench!(press_gate::note(1));
             None
         }
         by => by,
@@ -1855,10 +1846,10 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
         if crouched {
             bot.jumping.jump_hold = bot.jumping.jump_hold.max(CROUCH_JUMP_HOLD_TICKS);
             bot.jumping.jump_crouch = true;
-            press_gate::note(2);
+            bench!(press_gate::note(2));
         } else {
             bot.jumping.jump_crouch = false;
-            press_gate::note(0);
+            bench!(press_gate::note(0));
         }
         bot.jump_followed(time, Some(feet), "jumped again");
         bot.reflex.jumped(by);
@@ -2070,7 +2061,7 @@ fn riser_gait(
     let held_ms = bot.jumping.riser_face.map_or(0, |face| face.held_ms(time));
     if may_sprint && held_ms < RISER_LIFT_WAIT_MS {
         *keys |= key::SPRINT;
-        riser_counts::note(0);
+        bench!(riser_counts::note(0));
         return None;
     }
     let why = match block {
@@ -2078,7 +2069,7 @@ fn riser_gait(
         Some(block) => format!("sprint refused: {block:?}"),
         None if !leg_free => "sprint refused: a leg wound".to_string(),
         None if may_sprint => {
-            riser_counts::note(6);
+            bench!(riser_counts::note(6));
             format!("the sprint held at its face {held_ms} ms, not lifted")
         }
         None => format!("sprint refused: keys {held:#x} held"),
@@ -2147,20 +2138,20 @@ fn riser_gait(
             }
         }
         path::RiserPress::Flown(_) => {
-            riser_counts::note(3);
+            bench!(riser_counts::note(3));
             return refused("its flown press not one it makes here");
         }
         path::RiserPress::NoPress => {
-            riser_counts::note(4);
+            bench!(riser_counts::note(4));
             return refused("no press flown");
         }
     };
     let again = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + RISER_JUMP_AGAIN_MS);
     if !may_jump {
-        riser_counts::note(2);
+        bench!(riser_counts::note(2));
         refused("no jump now")
     } else if near && !again && bot.jumping.jump_hold == 0 {
-        riser_counts::note(1);
+        bench!(riser_counts::note(1));
         let press = match riser.press {
             path::RiserPress::Flown(path::Leap::Gap(path::GapPress { lead, .. })) => format!("its flown walking press at {:.2} m", lead.metres()),
             _ => "the jump at its face".to_string(),
@@ -2215,6 +2206,7 @@ fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYield> {
 /// neither; [A386] ticks at one whose flown press the body cannot make here (slow, or the sprint jump), ticks at one no flown
 /// press gets up; [fix-move] risers refused and planned again without ([`RiserStep::Refused`]); [fix-move S284] ticks at a face whose
 /// sprint was held there past [`super::RISER_LIFT_WAIT_MS`] and is given up ([`super::RiserFace`]).
+#[cfg(test)]
 pub mod riser_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2224,26 +2216,18 @@ pub mod riser_counts {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    #[cfg(test)]
     pub fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
 /// [A386] The flown riser presses due but held back as off the window the grid flew them over ([`motor::cap_press_off`]): off the
-/// height, the line, the heading, the lead; on this server (the match-end line). Decides nothing.
+/// height, the line, the heading, the lead (the match-end line). Decides nothing.
 pub(crate) mod riser_window {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    use super::super::counters::here;
 
     pub(super) fn off(why: super::motor::CapPressOff) {
-        COUNTS[why as usize].fetch_add(1, Relaxed);
-    }
-
-    /// (height, side, turn, lead) since the last call, and zero again.
-    pub(crate) fn take() -> [u64; 4] {
-        std::array::from_fn(|k| COUNTS[k].swap(0, Relaxed))
+        here(|c| c.riser_window[why as usize].add(1));
     }
 }
 
@@ -2252,6 +2236,7 @@ const PLANNED_DROP_M: f32 = 6.0;
 
 /// [drop give-ups] The ticks the lip guard left a body to its route's own walk-off at release (`guard_keys`).
 /// [fix-lip] The ticks the lip guard left a route jump's flight after its carry ([`JumpAir`]).
+#[cfg(test)]
 pub mod jump_air_left {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2262,12 +2247,12 @@ pub mod jump_air_left {
     }
 
     /// The ticks left so far.
-    #[cfg(test)]
     pub fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
 }
 
+#[cfg(test)]
 pub mod walk_off_guards {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2278,7 +2263,6 @@ pub mod walk_off_guards {
     }
 
     /// The ticks left so far.
-    #[cfg(test)]
     pub fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
@@ -2330,7 +2314,7 @@ const LIP_RESUME_M: f32 = 0.5;
 
 #[cfg(test)]
 thread_local! {
-    /// The bench's reason for the lip guard's last verdict that the keys fall (`Bot::bench_guard_why`): 1 the walk from the reckoned
+    /// The bench's reason for the lip guard's last verdict that the keys fall (`Probe::guard_why`): 1 the walk from the reckoned
     /// feet falls, 2 only the same walk a reckoning's error to a side falls ([`Feel::lip_guard_full`]'s sides), plus 2 when the lip
     /// was seen only on the floors about the reckoned feet (3, 4).
     static GUARD_WHY: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
@@ -2399,8 +2383,7 @@ impl LipWatch {
                 if feet.distance_xz(at) < LIP_RESUME_M && keys & MOVE == held & MOVE {
                     return (self, LipMay::Glide);
                 }
-                #[cfg(test)]
-                motor::counts::lip_gap(6);
+                bench!(motor::counts::lip_gap(6));
                 0
             }
             Self::Off(until) if time < until => return (self, LipMay::No),
@@ -2412,8 +2395,7 @@ impl LipWatch {
             LipGuard::Doomed | LipGuard::Safe | LipGuard::Clear => score.saturating_sub(1),
         };
         if score >= LIP_GIVE_UP {
-            #[cfg(test)]
-            motor::counts::lip_gap(5);
+            bench!(motor::counts::lip_gap(5));
             (Self::GaveUp { feet, keys }, LipMay::Glide)
         } else {
             (Self::Watching(score), LipMay::Keys)
@@ -2523,20 +2505,12 @@ fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
     bot.reckoning.reckoned.filter(|(at, _)| at.client.is_some())
 }
 
-/// [lip client] The lip guard's forecasts by the body they started from, on this server since the last match end (the match-end line).
+/// [lip client] The lip guard's forecasts by the body they started from: the client's, or the view (the match-end line).
 pub(crate) mod lip_client {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-    static CLIENT: AtomicU64 = AtomicU64::new(0);
-    static VIEW: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     pub(crate) fn count(client: bool) {
-        if client { &CLIENT } else { &VIEW }.fetch_add(1, Relaxed);
-    }
-
-    /// (from the client's body, from the view) since the last call, and zero again.
-    pub(crate) fn take() -> (u64, u64) {
-        (CLIENT.swap(0, Relaxed), VIEW.swap(0, Relaxed))
+        here(|c| c.lip_client[if client { 0 } else { 1 }].add(1));
     }
 }
 
@@ -2599,19 +2573,17 @@ struct LipOutcome {
     has_sides: bool,
 }
 
-/// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list), every match on this server
-/// since the last match end (the match-end line).
+/// [M2] The lip guard's key sets not played again within one ask (a repeat of the replacement list; the match-end
+/// line).
 pub(super) mod lip_repeats {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static SKIPPED: AtomicU64 = AtomicU64::new(0);
+    use super::super::counters::here;
 
     pub(crate) fn skipped() {
-        SKIPPED.fetch_add(1, Ordering::Relaxed);
+        here(|c| c.lip_repeats.add(1));
     }
 
     pub(crate) fn take() -> u64 {
-        SKIPPED.swap(0, Ordering::Relaxed)
+        here(|c| c.lip_repeats.take())
     }
 }
 
@@ -2839,8 +2811,7 @@ fn lip_guard_detail(
             if sides_only {
                 motor::counts::lip_gap(4);
             }
-            #[cfg(test)]
-            GUARD_WHY.set(1 + u8::from(sides_only) + 2 * u8::from(about));
+            bench!(GUARD_WHY.set(1 + u8::from(sides_only) + 2 * u8::from(about)));
             let brake = (speed > 0.5).then(|| {
                 let relative = kin::wrap(kin::yaw_of([-me.velocity[0], -me.velocity[1]]) - (me.yaw + turn));
                 (keys & !MOVE) | motor::keys_toward(relative)
@@ -3270,10 +3241,7 @@ fn guard_keys_at(
     time: u32,
     route_prog: &mut RouteProgressCache,
 ) {
-    #[cfg(test)]
-    {
-        bot.bench.bench_guard = 0;
-    }
+    bench!(bot.bench.guard_begun());
     // Off (the default): nothing is looked at.
     if bot.motor.feel.lip_guard_ticks == 0 {
         return;
@@ -3315,10 +3283,7 @@ fn guard_keys_at(
             "walk-off let go"
         };
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", rule, None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [fix-lip] A route jump carried through its clip (`jump_carry`, `Feel::carry_jumps`): the carry has the last word on the tick's
@@ -3327,16 +3292,13 @@ fn guard_keys_at(
     // give-up watch (`LipWatch`) a held tick for each tick of the flight, which could leave the guard given up after the landing.
     if bot.motor.route_jump.carrying {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "carried jump", None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [fix-lip] Flown on after the carry, not yet on the ground: the guard leaves it as it left the carry (`JumpAir`). The first such
     // tick of a flight writes a line.
     if let JumpAir::After { .. } = bot.jumping.jump_air {
-        jump_air_left::left();
+        bench!(jump_air_left::left());
         if matches!(was, JumpAir::Carried { .. }) {
             let speed = me.velocity[0].hypot(me.velocity[1]);
             bot.logs.nav_log.push(
@@ -3352,10 +3314,7 @@ fn guard_keys_at(
             );
         }
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "a route jump's flight after its carry", None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [drop give-ups] The route's own drop, from the stop forecast's reach before its take-off to its landing: the body goes over
@@ -3422,11 +3381,8 @@ fn guard_keys_at(
     let own_walk_off = own_drop == OwnDrop::Own;
     if own_walk_off {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "the route's own walk-off", None);
-        walk_off_guards::left();
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(walk_off_guards::left());
+        bench!(bot.bench.guard_left());
         return;
     }
     let full = true;
@@ -3528,8 +3484,7 @@ fn guard_keys_at(
                 }
                 // Given up: only the glide of a tick with no move key is still asked.
                 LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                    #[cfg(test)]
-                    motor::counts::lip_gap(7);
+                    bench!(motor::counts::lip_gap(7));
                     (guard, false)
                 }
                 // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
@@ -3631,41 +3586,17 @@ fn guard_keys_at(
         let line = format!("{}, margin {margin:.2} m", super::nav_log::guard_line(verdict, me.feet, decision.keys, to, speed, edge));
         bot.logs.nav_log.push(super::nav_log::Kind::Guard, time, line);
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_guard_at = (me.velocity, me.feet);
-        bot.bench.bench_guard = match guard {
-            LipGuard::Clear => 0,
-            LipGuard::Safe => 1,
-            LipGuard::Swapped(_) => 2,
-            LipGuard::Braked(_) | LipGuard::Doomed => 3,
-        };
-        bot.bench.bench_guard_why = if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed) { GUARD_WHY.get() } else { 0 };
-        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) && bot.bench.bench_guard_dbg < 6 && std::env::var_os("SRP_GUARD_DEBUG").is_some() {
-            bot.bench.bench_guard_dbg += 1;
-            let route = bot.routing.route.as_ref().map(|(r, goal)| (r.length(), r.points().len(), goal.to_array()));
-            eprintln!("GUARDDBG t={time} place={} guard={guard:?} keys={:#x} feet={:?} v={:?} planned={planned:?} route={route:?} intent={:?}", bot.place, decision.keys, me.feet.to_array(), me.velocity, bot.playing.intent.go);
-        }
-        match guard {
-            LipGuard::Swapped(_) => motor::counts::lip_guard(true),
-            LipGuard::Braked(_) | LipGuard::Doomed => motor::counts::lip_guard(false),
-            _ => {}
-        }
-        // A269c: what made the keys the guard changed, on what floors.
-        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) {
-            const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-            let from = match (bot.bench.bench_keys_from, bot.bench.bench_walk) {
-                (1, _) => motor::counts::GuardFrom::SideStep,
-                (2, _) => motor::counts::GuardFrom::Apart,
-                _ if decision.keys & MOVE == 0 => motor::counts::GuardFrom::Glide,
-                (_, 2) => motor::counts::GuardFrom::RouteAimed,
-                (_, 1) if bot.bench.bench_lane == apart::LaneUse::Applied => motor::counts::GuardFrom::RouteLane,
-                (_, 1) => motor::counts::GuardFrom::Route,
-                _ => motor::counts::GuardFrom::Keys,
-            };
-            motor::counts::guard_from(from, GUARD_FLOOR.get());
-        }
-    }
+    bench!(bench_hooks::guarded(
+        &mut bot.bench,
+        me,
+        guard,
+        &planned,
+        decision.keys,
+        bot.routing.route.as_ref(),
+        bot.playing.intent.go,
+        bot.place,
+        time,
+    ));
     // [keys] The swap is held its ticks (`LipHold`).
     if let LipGuard::Swapped(to) = guard {
         bot.lips.lip_hold.swapped(to, time);
