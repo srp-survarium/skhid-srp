@@ -1,3 +1,10 @@
+//! What the team knows of each enemy human over the whole match ([`HumanLanes`]): the cells he was known in, halved with time, his thefts
+//! and where he killed one of us.
+
+use mapdata::Vec3;
+
+use super::super::view::Place;
+
 /// A lane cell's side (CG-12's memory of each enemy human), m.
 pub const LANE_CELL_M: f32 = 6.0;
 /// A lane cell's count halves in this, ms: what he did minutes ago still

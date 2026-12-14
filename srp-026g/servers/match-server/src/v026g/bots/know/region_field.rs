@@ -1,3 +1,11 @@
+//! The danger of the map's regions to a side ([`RegionField`]): stamped by losses, heavy hits and known enemies, fading with time,
+//! and each side's presence there.
+
+use mapdata::Vec3;
+
+use super::Loss;
+use super::super::view::Place;
+
 /// Half-life of per-region combat danger decay, seconds.
 pub const REGION_DANGER_HALF_LIFE_S: f32 = 20.0;
 const REGION_TRACK_WINDOW_MS: u32 = 12_000;
@@ -65,7 +73,7 @@ impl RegionField {
     /// losses, heavy hits, and fresh enemy `Track::own` contacts with 1-hop neighbor bleed.
     pub fn update(
         &mut self,
-        tactics: &super::tactics::Tactics,
+        tactics: &super::super::tactics::Tactics,
         now: u32,
         friendlies: &[Vec3],
         tracks: &[(Place, Vec3, u32)],

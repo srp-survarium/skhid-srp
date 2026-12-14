@@ -11,10 +11,21 @@
 //! - an enemy not sensed for a while becomes a last known position that
 //!   fades, then is dropped.
 
+mod lanes;
+mod memory;
+mod region_field;
+
 use mapdata::Vec3;
 
-use super::tuning::{CheatTuning, SenseTuning};
 use super::view::{BatteryState, MatchView, Place};
+
+pub use lanes::{HumanLanes, LANE_CELL_M};
+pub use memory::{
+    CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
+};
+#[cfg(test)]
+pub use memory::SIGHT_HOLD_MS;
+use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
 /// make).
