@@ -1,16 +1,17 @@
 //! A stage of the commander pass (`commander.rs`): the threat spots with the jobs and Breaches on them, and the suspended plays whose bot died.
 
 use super::super::{
-    Arc, Bot, Ctx, MatchView, Note, Place, Tactics, Tuning, Vec3, breach, know, objective, plays, reflex, threat,
+    Arc, Bot, Ctx, MatchView, Note, Place, Tactics, Vec3, breach, know, objective, plays, reflex, threat,
     traps, tuning, view,
 };
-use super::{CommanderPass, TeamState, assign_breach_throw_first, bot_facts, job_busy};
+#[cfg(test)]
+use super::super::Tuning;
+use super::{CommanderPass, FragCx, assign_breach_throw_first, bot_facts, job_busy};
 
 impl CommanderPass<'_> {
     /// The threat spots with the jobs and Breaches on them, and the suspended plays whose bot died.
     pub(super) fn stage_threats(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
-        let notes = &mut *self.notes;
+        let Self { team, view, .. } = *self;
         // Where a shooter kills from, and the regions his line covers (K1).
         {
             // The bench's stand-in camper's place (`SRP_BENCH_CAMPER`); none live.
@@ -18,20 +19,7 @@ impl CommanderPass<'_> {
             let camper = self.bench_camper.as_ref().map(|c| c.place());
             #[cfg(not(test))]
             let camper = None;
-            threat_tick(
-                tactics,
-                self.bots,
-                &mut self.teams[usize::from(team)],
-                team,
-                view,
-                now,
-                tuning,
-                self.mode.objective(),
-                camper,
-                notes,
-                &self.features.weapons,
-                self.memo,
-            );
+            threat_tick(self, camper);
         }
         // [fix-team 2] A suspended play goes with its bot's life.
         self.teams[usize::from(team)].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
@@ -47,14 +35,13 @@ type BreachGo = (u32, Vec3, [Option<Place>; 3]);
 /// the area, a failure counts); a note per event. `lines`: the holds (the spots a job opens on) and every held line; `in_fight`: its
 /// bots in a fight (no crossers). Returns
 /// [A391] the Breaches that went this tick (their bots), for the throw first.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "`threat_tick`'s own locals, for its one call")]
 fn breach_tick(
     tactics: &Tactics,
     threat: &mut threat::TeamThreat,
     team: u8,
     view: &MatchView,
     now: u32,
-    _tuning: &Tuning,
     rules: &breach::BreachRules,
     lines: (&[threat::HeldLine], &[threat::HeldLine]),
     mates: &[threat::Mate],
@@ -134,21 +121,12 @@ fn breach_tick(
 /// empty, a held spot cast at, the regions his line covers told to the
 /// team's bots when they changed, a note per spot event (F4), and the
 /// team's jobs on held spots (K2) with what the plays read of them.
-#[allow(clippy::too_many_arguments)]
-fn threat_tick(
-    tactics: &Tactics,
-    bots: &mut [Option<Bot>],
-    state: &mut TeamState,
-    team: u8,
-    view: &MatchView,
-    now: u32,
-    tuning: &Tuning,
-    objective: objective::ObjectiveMap,
-    camper: Option<Place>,
-    notes: &mut Vec<Note>,
-    weapons: &[Option<reflex::WeaponKind>],
-    memo: &plays::memo::Memo,
-) {
+fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
+    let CommanderPass { team, now, view, tactics, tuning, memo, mode, .. } = *pass;
+    let objective = mode.objective();
+    let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
+    let state = &mut pass.teams[usize::from(team)];
+    let weapons = &pass.features.weapons;
     let rules = threat::SpotRules::of(&tuning.threat);
     let kept = Kept::of(&tuning.threat);
     let enemies_dead = state.signals.enemies_dead;
@@ -542,7 +520,7 @@ fn threat_tick(
             let held_b: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
             let flushed_zones = state.knowledge.combat.flushed_zones;
             let went =
-                breach_tick(tactics, threat, team, view, now, tuning, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, flushed_zones, notes);
+                breach_tick(tactics, threat, team, view, now, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, flushed_zones, notes);
             // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
             for spot in std::mem::take(&mut threat.battery_refused_now) {
                 if let Some(line) = battery_lines.iter().find(|l| l.id == spot) {
@@ -557,12 +535,9 @@ fn threat_tick(
                 let target_at = holds_b.iter().find(|l| l.id == spot).map_or(spot_at, |l| l.at);
                 if let Some(place) = assign_breach_throw_first(
                     bots,
-                    view,
+                    FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now },
                     holders,
                     target_at,
-                    &state.knowledge,
-                    &tuning.aim.combat,
-                    now,
                     now.saturating_add(rules.go_ms),
                 ) {
                     threat.breach_counts.throws_asked += 1;
