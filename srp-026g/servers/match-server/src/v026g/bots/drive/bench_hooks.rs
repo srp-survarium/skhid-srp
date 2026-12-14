@@ -3,10 +3,10 @@
 use super::super::bench_probe::Probe;
 use super::super::trap_know::TrapField;
 use super::super::view::Place;
-use super::{GUARD_FLOOR, GUARD_WHY, Go, LipGuard, PlaceView, Route, Step, Tactics, Vec3, apart, key, motor, other_side, reflex, side_step, traps};
+use super::{GUARD_FLOOR, GUARD_WHY, Go, LipGuard, RimWalk, PlaceView, Route, Step, Tactics, Vec3, apart, key, motor, other_side, reflex, side_step, traps};
 
 /// The fight's side step as it was taken or refused; refused, whether the other side was clear ([`other_side_clear`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a bench hook with one caller: what it counts")]
 pub(super) fn side_stepped(
     probe: &mut Probe,
     me: &PlaceView,
@@ -60,7 +60,7 @@ pub(super) fn other_side_clear(
 
 /// The step apart from a teammate as it was held off, taken (`clear`) or refused; refused, whether the other side was clear of the
 /// ground's test and of the `fields` of traps, at (time, side, objective).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a bench hook with one caller: what it counts")]
 pub(super) fn stepped_apart(
     probe: &mut Probe,
     me: &PlaceView,
@@ -83,18 +83,16 @@ pub(super) fn stepped_apart(
 }
 
 /// The lip guard's verdict on the tick's `keys`, why, and what had made the keys it changed.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn guarded(
     probe: &mut Probe,
-    me: &PlaceView,
+    walk: &RimWalk<'_>,
     guard: LipGuard,
-    planned: &[Vec3],
-    keys: u32,
     route: Option<&(Route, Vec3)>,
     go: Go,
     place: Place,
     time: u32,
 ) {
+    let RimWalk { me, planned, keys, .. } = *walk;
     probe.guard_at = (me.velocity, me.feet);
     probe.guard = match guard {
         LipGuard::Clear => 0,

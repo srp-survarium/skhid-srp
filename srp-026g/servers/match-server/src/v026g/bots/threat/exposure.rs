@@ -134,6 +134,15 @@ pub fn free_regions(covered: &Covered, tactics: &Tactics, from: mapdata::NodeId,
     free
 }
 
+/// The regions his lanes are weighed on: the covered ones, and those of them that are `free` ([`free_regions`]).
+#[derive(Clone, Copy)]
+pub struct LaneMap<'a> {
+    pub grid: &'a mapdata::WalkGrid,
+    pub regions: &'a mapdata::regions::Regions,
+    pub covered: &'a Covered,
+    pub free: &'a [u32],
+}
+
 // The room of the cheapest way from region `from` to `to` (A*, A2): a walk
 /// into a covered region (`covered`, but those in `free`) costs
 /// `1 + lane_cost` times its length (the whole route weighed, Valve's and
@@ -141,19 +150,10 @@ pub fn free_regions(covered: &Covered, tactics: &Tactics, from: mapdata::NodeId,
 /// the goal). The room is the way's regions and those next to it that are
 /// not covered: by region, whether the floors' search may go there. None
 /// with no way.
-#[allow(clippy::too_many_arguments)]
-pub fn costed_corridor(
-    grid: &mapdata::WalkGrid,
-    regions: &mapdata::regions::Regions,
-    from: u32,
-    to: u32,
-    covered: &Covered,
-    free: &[u32],
-    lane_cost: f32,
-    region_ok: impl Fn(u32) -> bool,
-) -> Option<Vec<bool>> {
+pub fn costed_corridor(lanes: &LaneMap<'_>, from: u32, to: u32, lane_cost: f32, region_ok: impl Fn(u32) -> bool) -> Option<Vec<bool>> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
+    let LaneMap { grid, regions, covered, free } = *lanes;
     let n = regions.len();
     if from as usize >= n || to as usize >= n {
         return None;

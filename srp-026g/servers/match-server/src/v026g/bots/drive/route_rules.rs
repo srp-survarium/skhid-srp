@@ -397,17 +397,14 @@ pub(super) fn apply_leg_relay(
 /// Whether K1 `costed_corridor`'s `room` still routes through all exposed covered regions of `plain`
 /// (and covers every waypoint and exposed-span region of `plain`): when true, the coarse region search
 /// found no way round the lane, so running the fine-grid whole-route search is futile.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn corridor_keeps_plain_exposure(
-    grid: &mapdata::WalkGrid,
-    regions: &mapdata::regions::Regions,
+    lanes: &threat::LaneMap<'_>,
     plain: &path::Route,
     heights: path::RouteHeight,
     seen: &threat::Exposure,
-    covered: &threat::Covered,
-    free: &[u32],
     room: &[bool],
 ) -> bool {
+    let threat::LaneMap { grid, regions, covered, free } = *lanes;
     let in_lane = |r: u32| covered.region(r) && !free.contains(&r);
     let in_room = |r: u32| room.get(r as usize).copied().unwrap_or(false);
     let mut saw_covered = false;

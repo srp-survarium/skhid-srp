@@ -814,14 +814,15 @@ fn the_costed_corridor_goes_round_covered_regions_when_they_cost() {
     assert!(!lane.is_empty());
     let of = regions.clone();
     let covered = Covered::build(lane.clone(), regions.len(), std::sync::Arc::new(move |n| of.of(n)));
-    let room = |cost| costed_corridor(grid, &regions, regions.of(a), regions.of(b), &covered, &[], cost, |_| true).unwrap();
+    let lanes = |free| LaneMap { grid, regions: &regions, covered: &covered, free };
+    let room = |cost| costed_corridor(&lanes(&[]), regions.of(a), regions.of(b), cost, |_| true).unwrap();
     let through = room(0.0);
     let round = room(100.0);
     assert!(lane.iter().any(|&r| through[r as usize]), "free to go through, it does");
     assert!(lane.iter().all(|&r| !round[r as usize]), "costly: round them");
     assert!(round[regions.of(a) as usize] && round[regions.of(b) as usize]);
     // A free region is no cost.
-    let freed = costed_corridor(grid, &regions, regions.of(a), regions.of(b), &covered, &lane, 100.0, |_| true).unwrap();
+    let freed = costed_corridor(&lanes(&lane), regions.of(a), regions.of(b), 100.0, |_| true).unwrap();
     assert!(lane.iter().any(|&r| freed[r as usize]));
     // A route kept to that room never steps into the lane.
     let filter = crate::v026g::bots::route_filter::RouteFilter::open()

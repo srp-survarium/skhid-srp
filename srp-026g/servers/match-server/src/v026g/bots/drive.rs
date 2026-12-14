@@ -58,6 +58,7 @@ use gait::{
     apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, slow_pace, sprint_block, sprint_link_pace,
     tick_sprint_block, urgent,
 };
+pub(super) use ctx::{DriveShared, DriveTick};
 pub(super) use gait::pace_gate;
 #[cfg(test)]
 pub(crate) use gait::sprint_link_counts;
@@ -72,7 +73,7 @@ pub(super) use lip::{LIP_GLIDE_MPS, LipMemo, LipWatch, lip_repeats};
 #[cfg(test)]
 use lip::{GUARD_FLOOR, GUARD_WHY};
 #[cfg(test)]
-pub(super) use lip::{GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, LipGuard, gave_up_landing, lip_guard_with};
+pub(super) use lip::{GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, LipGuard, RimWalk, gave_up_landing, lip_guard_with};
 use lip_keys::{floor_kind_of, guard_keys_at, lip_held};
 pub(super) use lip_keys::{JumpAir, LipHold};
 #[cfg(test)]
@@ -133,19 +134,8 @@ pub(super) const USE_LOOK_M: f32 = 2.5;
 
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with
 /// `think.stamina` the motor is told the bar and a jump the bar cannot pay is not pressed.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn drive_tick(
-    bot: &mut Bot,
-    me: &PlaceView,
-    view: &MatchView,
-    tactics: &Tactics,
-    tuning: &Tuning,
-    time: u32,
-    searching: &mut Searching,
-    press: &mut body::PressMatch,
-    lanes: &mut lane_draw::TeamLanes,
-    threat: &threat::Picture,
-) -> Decision {
+pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, shared: &mut DriveShared<'_>, threat: &threat::Picture) -> Decision {
+    let DriveTick { me, tactics, tuning, time } = tick;
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
     bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying.is_some(), reloading);
@@ -170,16 +160,16 @@ pub(super) fn drive_tick(
         set_stale(stale);
     }
     let mut route_prog = RouteProgressCache::default();
-    let mut decision = drive_tick_inner(bot, me, view, tactics, tuning, time, searching, press, lanes, threat, &mut route_prog);
+    let mut decision = drive_tick_inner(bot, tick, view, shared, threat, &mut route_prog);
     bench!(super::intent_counts::set_stale(false));
     // [lane draw] Its walk's claim follows its held lane and ends with the walk; a teammate's under way whose walker is dead
     // died now (`lane_draw::TeamLanes::walking`).
     if tuning.spacing.lane_draw.is_some() {
         let keep_ms = (tuning.number(plays::PlayKind::Roam, "fresh_s") * 1000.0) as u32;
         let team = me.team;
-        lanes.walking(bot.place, bot.features.lane.walking(), time, keep_ms, |p| view.team(team).any(|mate| mate.place == p));
+        shared.lanes.walking(bot.place, bot.features.lane.walking(), time, keep_ms, |p| view.team(team).any(|mate| mate.place == p));
         // [pincer] Its route's facts for a teammate's pincer, and its own pincer's phases (`pincer`).
-        pincer_tick(bot, me, view, tactics, tuning, lanes, time, &mut route_prog);
+        pincer_tick(bot, tick, view, shared.lanes, &mut route_prog);
     }
     // [keys] The unstick replay's keys skip the stages (`key_sources`).
     bot.keying.key_tick.begun_or(super::key_sources::Stage::Unstick, decision.keys);
@@ -270,21 +260,15 @@ const STAGES: &[Stage] = &[
     jump_keys::run,
 ];
 
-#[allow(clippy::too_many_arguments)]
 fn drive_tick_inner(
     bot: &mut Bot,
-    me: &PlaceView,
+    tick: DriveTick<'_>,
     view: &MatchView,
-    tactics: &Tactics,
-    tuning: &Tuning,
-    time: u32,
-    searching: &mut Searching,
-    press: &mut body::PressMatch,
-    lanes: &mut lane_draw::TeamLanes,
+    shared: &mut DriveShared<'_>,
     threat: &threat::Picture,
     route_prog: &mut RouteProgressCache,
 ) -> Decision {
-    let mut ctx = ctx::DriveCtx::open(bot, me, view, tactics, tuning, time, searching, press, lanes, threat, route_prog);
+    let mut ctx = ctx::DriveCtx::open(bot, tick, view, shared, threat, route_prog);
     for stage in STAGES {
         if let ControlFlow::Break(decision) = stage(&mut ctx) {
             return decision;

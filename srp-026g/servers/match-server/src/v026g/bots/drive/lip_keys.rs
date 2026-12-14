@@ -1,13 +1,16 @@
 //! The lip guard on the tick's keys ([`guard_keys_at`]): the route's own drops and jumps it leaves alone ([`OwnDrop`], [`JumpAir`]), and a
 //! swap held its ticks ([`LipHold`]).
 
+use super::ctx::DriveTick;
 use super::jumps::take_off_near;
 use super::lip::{
     GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, GaveUpFall, LIP_RESUME_M, LipAsk, LipGuard, LipMay, LipOutcome, LipWatch,
-    client_estimate, fall_after_give_up_of, gave_up_landing, lip_guard_detail, lip_guard_with_node,
+    RimWalk, client_estimate, fall_after_give_up_of, gave_up_landing, lip_guard_detail, lip_guard_with,
 };
 use super::route_rules::RouteProgressCache;
-use super::super::{Bot, Decision, NodeId, PlaceView, Tactics, Tuning, Vec3, body, key, kin, motor};
+use super::super::{Bot, Decision, NodeId, Vec3, body, key, kin, motor};
+#[cfg(test)]
+use super::super::{PlaceView, Tactics, Tuning};
 #[cfg(test)]
 use super::bench_hooks;
 
@@ -176,20 +179,17 @@ const LINE_UP_LEVEL_M: f32 = 0.35;
 pub(super) fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &Tactics, tuning: &Tuning, time: u32) {
     let here = tactics.world.grid.locate(me.feet, 1.5);
     let mut route_prog = RouteProgressCache::default();
-    guard_keys_at(bot, decision, me, here, tactics, tuning, time, &mut route_prog);
+    guard_keys_at(bot, decision, DriveTick { me, tactics, tuning, time }, here, &mut route_prog);
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn guard_keys_at(
     bot: &mut Bot,
     decision: &mut Decision,
-    me: &PlaceView,
+    tick: DriveTick<'_>,
     here: Option<NodeId>,
-    tactics: &Tactics,
-    tuning: &Tuning,
-    time: u32,
     route_prog: &mut RouteProgressCache,
 ) {
+    let DriveTick { me, tactics, tuning, time } = tick;
     bench!(bot.bench.guard_begun());
     // Off (the default): nothing is looked at.
     if bot.motor.feel.lip_guard_ticks == 0 {
@@ -231,7 +231,7 @@ pub(super) fn guard_keys_at(
         } else {
             "walk-off let go"
         };
-        take_off_note(bot, me, here, tactics, tuning, decision, time, "left", rule, None);
+        take_off_note(bot, tick, here, decision, "left", rule, None);
         bench!(bot.bench.guard_left());
         return;
     }
@@ -240,7 +240,7 @@ pub(super) fn guard_keys_at(
     // changed no key the client got. It only wrote a "braked" line (the spot suite counted it as the start's error) and fed the
     // give-up watch (`LipWatch`) a held tick for each tick of the flight, which could leave the guard given up after the landing.
     if bot.motor.route_jump.carrying {
-        take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "carried jump", None);
+        take_off_note(bot, tick, here, decision, "left", "carried jump", None);
         bench!(bot.bench.guard_left());
         return;
     }
@@ -262,7 +262,7 @@ pub(super) fn guard_keys_at(
                 ),
             );
         }
-        take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "a route jump's flight after its carry", None);
+        take_off_note(bot, tick, here, decision, "left", "a route jump's flight after its carry", None);
         bench!(bot.bench.guard_left());
         return;
     }
@@ -329,7 +329,7 @@ pub(super) fn guard_keys_at(
     );
     let own_walk_off = own_drop == OwnDrop::Own;
     if own_walk_off {
-        take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "the route's own walk-off", None);
+        take_off_note(bot, tick, here, decision, "left", "the route's own walk-off", None);
         bench!(walk_off_guards::left());
         bench!(bot.bench.guard_left());
         return;
@@ -382,40 +382,34 @@ pub(super) fn guard_keys_at(
             GaveUpFall::OnTheWay | GaveUpFall::Up => (LipGuard::Clear, false),
         }
     };
+    let walk = RimWalk {
+        grid: &tactics.world.grid,
+        kin: &tuning.kin,
+        me,
+        node: here,
+        turn: decision.turn.0,
+        keys: decision.keys,
+        planned: &planned,
+        hold,
+        kept,
+        margin,
+        client,
+    };
     // [gave-up fall] The keys of a given-up guard changed because their own forecast falls (`fall_after_give_up`), for the note.
     let (guard, gave_up_fall) = if gave_up_move {
-        let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, false, kept, margin, client);
+        let ask = LipAsk::of(&walk, false);
         let plain = bot
             .lips.lip_memo
-            .answer(ask, &planned, || {
-                lip_guard_detail(&tactics.world.grid, &tuning.kin, me, here, decision.turn.0, decision.keys, &planned, hold, false, kept, margin, client)
-            })
+            .answer(ask, &planned, || lip_guard_detail(&walk, false))
             .guard;
-        let fall = fall_after_give_up_of(
-            plain,
-            &tactics.world.grid,
-            &tuning.kin,
-            me,
-            here,
-            decision.turn.0,
-            decision.keys,
-            &planned,
-            hold,
-            kept,
-            margin,
-            client,
-            own_drop_path.as_deref(),
-            on_way,
-        );
+        let fall = fall_after_give_up_of(plain, &walk, own_drop_path.as_deref(), on_way);
         finish_gave_up(fall)
     } else {
         let outcome = if matches!(bot.lips.lip_watch, LipWatch::Off(until) if time < until) {
             LipOutcome { guard: LipGuard::Clear, plain_falls: false, has_sides: false }
         } else {
-            let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
-            bot.lips.lip_memo.answer(ask, &planned, || {
-                lip_guard_detail(&tactics.world.grid, &tuning.kin, me, here, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client)
-            })
+            let ask = LipAsk::of(&walk, full);
+            bot.lips.lip_memo.answer(ask, &planned, || lip_guard_detail(&walk, full))
         };
         let guard = outcome.guard;
         if full {
@@ -442,22 +436,7 @@ pub(super) fn guard_keys_at(
                     let fall = if !outcome.plain_falls {
                         GaveUpFall::Up
                     } else if !outcome.has_sides {
-                        fall_after_give_up_of(
-                            guard,
-                            &tactics.world.grid,
-                            &tuning.kin,
-                            me,
-                            here,
-                            decision.turn.0,
-                            decision.keys,
-                            &planned,
-                            hold,
-                            kept,
-                            margin,
-                            client,
-                            own_drop_path.as_deref(),
-                            on_way,
-                        )
+                        fall_after_give_up_of(guard, &walk, own_drop_path.as_deref(), on_way)
                     } else {
                         let grid = &tactics.world.grid;
                         let owned_path;
@@ -474,23 +453,8 @@ pub(super) fn guard_keys_at(
                         if speed > 0.5 && path.last().is_some_and(|&end| on_way(gave_up_landing(grid, end))) {
                             GaveUpFall::OnTheWay
                         } else {
-                            let plain = lip_guard_with_node(grid, &tuning.kin, me, here, decision.turn.0, decision.keys, &planned, hold, false, kept, margin, client);
-                            fall_after_give_up_of(
-                                plain,
-                                grid,
-                                &tuning.kin,
-                                me,
-                                here,
-                                decision.turn.0,
-                                decision.keys,
-                                &planned,
-                                hold,
-                                kept,
-                                margin,
-                                client,
-                                Some(path),
-                                on_way,
-                            )
+                            let plain = lip_guard_with(&walk, false);
+                            fall_after_give_up_of(plain, &walk, Some(path), on_way)
                         }
                     };
                     finish_gave_up(fall)
@@ -537,10 +501,8 @@ pub(super) fn guard_keys_at(
     }
     bench!(bench_hooks::guarded(
         &mut bot.bench,
-        me,
+        &walk,
         guard,
-        &planned,
-        decision.keys,
         bot.routing.route.as_ref(),
         bot.playing.intent.go,
         bot.place,
@@ -553,7 +515,7 @@ pub(super) fn guard_keys_at(
     if let LipGuard::Swapped(to) | LipGuard::Braked(to) = guard {
         let verdict = if matches!(guard, LipGuard::Braked(_)) { "braked" } else { "swapped" };
         let rule = format!("the stop forecast falls, margin {margin:.2} m; the route's own drop: {}", own_drop.word());
-        take_off_note(bot, me, here, tactics, tuning, decision, time, verdict, &rule, Some(to));
+        take_off_note(bot, tick, here, decision, verdict, &rule, Some(to));
         decision.keys = to;
     }
 }
@@ -591,9 +553,9 @@ impl OwnDrop {
 /// (made only when the line is due: at most one a bot per [`super::nav_log::EVERY_MS`], [`super::nav_log::MAX_PER_KIND`] a match;
 /// played with no planned landing, so it shows where the keys would take the body). `to`: the keys the guard put instead.
 /// Decision-neutral.
-#[allow(clippy::too_many_arguments)]
-fn take_off_note(bot: &mut Bot, me: &PlaceView, here: Option<NodeId>, tactics: &Tactics, tuning: &Tuning, decision: &Decision, time: u32, verdict: &str, rule: &str, to: Option<u32>) {
+fn take_off_note(bot: &mut Bot, tick: DriveTick<'_>, here: Option<NodeId>, decision: &Decision, verdict: &str, rule: &str, to: Option<u32>) {
     use super::super::nav_log::Kind;
+    let DriveTick { me, tactics, tuning, time } = tick;
     let Some((link, take_off, records)) =
         bot.routing.route.as_ref().and_then(|(route, _)| take_off_near(route, me.feet).map(|(link, take_off)| (link, take_off, route.record_counts())))
     else {

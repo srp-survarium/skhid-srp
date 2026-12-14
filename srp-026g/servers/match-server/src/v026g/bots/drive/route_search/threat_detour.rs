@@ -42,27 +42,16 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             let regions = tactics.regions();
             let free = threat::free_regions(&bot.dangers.threat, tactics, n0, n1);
             let start = grid.position(n0);
+            let lanes = threat::LaneMap { grid, regions, covered: &bot.dangers.threat, free: &free };
             let room = threat::costed_corridor(
-                grid,
-                regions,
+                &lanes,
                 regions.of(n0),
                 regions.of(n1),
-                &bot.dangers.threat,
-                &free,
                 tuning.threat.lane_cost,
                 |r| tactics.region_allowed_from(r, time, side, objective, start),
             );
             if let Some(room) = room {
-                if corridor_keeps_plain_exposure(
-                    grid,
-                    regions,
-                    plain,
-                    bot.motor.heights(),
-                    &seen,
-                    &bot.dangers.threat,
-                    &free,
-                    &room,
-                ) {
+                if corridor_keeps_plain_exposure(&lanes, plain, bot.motor.heights(), &seen, &room) {
                     log::trace!(
                         "k1 whole_route skipped: corridor keeps plain route's exposed regions (bot {})",
                         bot.place
