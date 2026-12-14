@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 #[cfg(test)]
 use super::super::{stuck, traps};
 
@@ -32,7 +33,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         && let (Some(unshut), Some((from, to))) = (unshut.as_ref(), ends)
     {
         unshut_ran = true;
-        let found = tactics.start_route(from, to, time, side, objective, unshut, floors);
+        let found = tactics.start_route(from, to, Access { time, side, objective }, unshut, floors);
         bench!(stuck::drop_shuts::count(match found {
             Ok(Some(_)) => stuck::drop_shuts::UNSHUT_FOUND,
             Ok(None) => stuck::drop_shuts::UNSHUT_NONE,

@@ -7,7 +7,7 @@ use super::*;
 use crate::v026g::bots::crossing;
 use crate::v026g::bots::path;
 use crate::v026g::bots::route_filter::RouteFilter;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Access, Tactics};
 
 #[test]
 #[ignore = "a measurement; needs SRP_MAPDATA_DIR"]
@@ -28,7 +28,7 @@ fn chemical_plant_neck_stage_by_stage() {
     let side = Some(1);
     println!("start floor allowed {}, marked {}, fixed_at {}", tactics.allowed(from, 0, side, false), tactics.hazards.marked_at(from), tactics.hazards.fixed_at(from));
     // 1. the plain floor search
-    let plain = tactics.route_nodes(from, to, 0, side, false, &RouteFilter::open());
+    let plain = tactics.route_nodes(from, to, Access { time: 0, side, objective: false }, &RouteFilter::open());
     println!("1 plain floor search: {}", plain.as_ref().map_or("NO WAY".to_owned(), |r| format!("a route of {:.1} m", r.length())));
     // the same with every floor open: the way there is
     let open = path::plan_where(grid, from, to, |_| true);
@@ -79,7 +79,7 @@ fn chemical_plant_neck_stage_by_stage() {
     println!("3 only_across_fixed {across}; wanted {}", crossing::wanted(&tactics, None, from, to, side, false, &crossing::tests::fixture(1.0)));
     // 4. the crossing search
     let mut floors = usize::MAX;
-    let crossed = crossing::start(&tactics, from, to, 0, side, false, &crossing::tests::fixture(1.0), &RouteFilter::open(), &mut floors);
+    let crossed = crossing::start(&tactics, from, to, Access { time: 0, side, objective: false }, &crossing::tests::fixture(1.0), &RouteFilter::open(), &mut floors);
     println!("4 crossing search: {}", match crossed { Ok(Some(r)) => format!("a route of {:.1} m", r.length()), Ok(None) => "NO WAY".to_owned(), Err(_) => "unfinished".to_owned() });
     println!("  floors expanded: {}", usize::MAX - floors);
 }
@@ -115,10 +115,10 @@ fn vostok_carriers_stage_by_stage() {
         for a in starts {
             let from = grid.locate(a, 1.5).expect("start floor");
             for time in [0u32, 40_000, 80_000, 120_000] {
-                let plain = tactics.route_nodes(from, to, time, side, false, &RouteFilter::open());
+                let plain = tactics.route_nodes(from, to, Access { time, side, objective: false }, &RouteFilter::open());
                 let open = path::plan_where(grid, from, to, |n| tactics.spawn_ok(n, side, false));
                 let mut floors = usize::MAX;
-                let crossed = crossing::start(&tactics, from, to, time, side, false, &crossing::tests::fixture(1.0), &RouteFilter::open(), &mut floors);
+                let crossed = crossing::start(&tactics, from, to, Access { time, side, objective: false }, &crossing::tests::fixture(1.0), &RouteFilter::open(), &mut floors);
                 let shut = open.as_ref().map_or(0, |r| r.points().iter().filter(|w| !tactics.allowed(w.node, time, side, false)).count());
                 println!(
                     "from ({:.1},{:.1},{:.1}) t {time}: plain {}; open-but-spawns {}, its corners shut at t: {shut}; crossing {}; wanted {}",

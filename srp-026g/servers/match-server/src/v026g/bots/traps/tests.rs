@@ -16,6 +16,7 @@ use super::spot::{
 };
 use crate::v026g::bots::know::{HumanLanes, Track};
 use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::tactics::Access;
 use crate::v026g::bots::trap_clear::{CLEAR_SLACK_M, INSIDE_FLOOR_M, off_route_m};
 use crate::v026g::bots::tuning::{PressClear, TrapTuning};
 use crate::v026g::bots::view::PlaceView;
@@ -533,12 +534,12 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, grid, 0.0, keep.hard_m));
     // At the clearance: no way.
-    assert!(s.tactics.route_nodes(from, to, 0, Some(0), false, &filter(&bot, Vec::new(), Some(from))).is_none(), "no way at 1.47 m");
+    assert!(s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter(&bot, Vec::new(), Some(from))).is_none(), "no way at 1.47 m");
     // The fallback: a way, refused at the clearance and kept at the fallback's reach.
     let narrow = fallback_field(&mut bot, grid);
     let way = s
         .tactics
-        .route_nodes(from, to, 0, Some(0), false, &filter_within(&bot, &narrow, Vec::new(), Some(from)))
+        .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter_within(&bot, &narrow, Vec::new(), Some(from)))
         .expect("a way past the trap at the guard's contact");
     assert!(own_trap_route(&mut bot, feet, Some(way.clone()), 1_000, &s.tactics, false).is_none(), "the clearance refuses it");
     assert_eq!(bot.features.traps.taken_at_contact, None, "a leg on the trap's floor is no floor crossing");
@@ -748,7 +749,7 @@ fn a_body_by_its_own_trap_always_finds_a_way_out() {
     let filter = super::filter(&bot, Vec::new(), Some(start));
     for goal in [Vec3::new(35.0, 0.0, 10.0), Vec3::new(15.0, 0.0, 10.0), Vec3::new(25.0, 0.0, 16.0), Vec3::new(25.0, 0.0, 4.0)] {
         let to = grid.locate(goal, 1.5).unwrap();
-        let way = s.tactics.route_nodes(start, to, 0, Some(0), false, &filter).unwrap_or_else(|| panic!("a way out to {goal:?}"));
+        let way = s.tactics.route_nodes(start, to, Access { time: 0, side: Some(0), objective: false }, &filter).unwrap_or_else(|| panic!("a way out to {goal:?}"));
         assert!(own_trap_route(&mut bot, feet, Some(way), 1_000, &s.tactics, false).is_some(), "kept to {goal:?}");
     }
 }
@@ -832,7 +833,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     let shut = field.clone();
     let filter = RouteFilter::open().with_floors(move |n| shut.open(n));
     let (from, to) = (grid.locate(Vec3::new(15.0, 0.0, 10.0), 1.5).unwrap(), grid.locate(Vec3::new(35.0, 0.0, 10.0), 1.5).unwrap());
-    let way = s.tactics.route_nodes(from, to, 0, Some(0), false, &filter).expect("a way round the trap");
+    let way = s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter).expect("a way round the trap");
     let feet = grid.position(from);
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
     let mut bot = Bot::new(1, 0, 0, None, &tuning);

@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 use super::super::{Arc, corridor_keeps_plain_exposure, stuck, threat, traps};
 #[cfg(test)]
 use super::super::{known_enemies, path};
@@ -90,7 +91,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                 let mut mine = cap;
                 #[cfg(test)]
                 let _k1 = path::tag::Scope::new(path::tag::K1);
-                let way = tactics.start_route(n0, n1, time, side, objective, &avoid, &mut mine);
+                let way = tactics.start_route(n0, n1, Access { time, side, objective }, &avoid, &mut mine);
                 overdraft.spend(floors, cap - mine);
                 let mut kept_m = seen.metres;
                 match way {

@@ -8,7 +8,7 @@ use mapdata::Vec3;
 use super::super::path::Route;
 use super::super::path;
 use super::super::route_filter::RouteFilter;
-use super::{EXIT_CLEAR_M, Tactics};
+use super::{Access, EXIT_CLEAR_M, Tactics};
 
 /// A way out of a zone is looked for over at most this many floors.
 const ESCAPE_FLOORS: usize = 20_000;
@@ -23,6 +23,20 @@ const STEP_OUT_FLOORS: usize = 12_000;
 const STEP_OUT_GAIN_M: f32 = 0.5;
 /// How many floors outside a blast [`Tactics::step_out_routes`] plans a route to, at most.
 pub(super) const STEP_OUT_CANDIDATES: usize = 6;
+/// A step out of a grenade's blast as it is asked for ([`Tactics::step_out`]).
+#[derive(Clone, Copy)]
+pub struct StepOut<'a> {
+    /// The floor the body stands on.
+    pub from: NodeId,
+    /// Where the grenade comes to rest, and how far from it its blast reaches, metres.
+    pub rest: Vec3,
+    pub radius: f32,
+    /// How far the body may walk, metres.
+    pub reach_m: f32,
+    pub access: Access,
+    pub filter: &'a RouteFilter,
+}
+
 /// What [`Tactics::step_out_scan`] found.
 pub(super) struct StepOutScan {
     /// The floors outside the radius, in the order found.
@@ -117,12 +131,10 @@ impl Tactics {
         &self,
         from: NodeId,
         goal: Option<Vec3>,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
     ) -> Option<Route> {
-        self.escape_way(from, goal, time, side, objective, filter).map(|(route, _)| route)
+        self.escape_way(from, goal, access, filter).map(|(route, _)| route)
     }
 
     /// [`Self::escape`] and how its way out was found ([`EscapeEnd`]). [zone exit clear] A search that stops at
@@ -132,11 +144,10 @@ impl Tactics {
         &self,
         from: NodeId,
         goal: Option<Vec3>,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
     ) -> Option<(Route, EscapeEnd)> {
+        let Access { time, side, objective } = access;
         let grid = &self.world.grid;
         let shut = |n: NodeId| !filter.hard_open(grid, n);
         let ok = |n: NodeId| self.allowed(n, time, side, objective);
@@ -242,7 +253,7 @@ impl Tactics {
             .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), ESCAPE_PLAN_ITERS));
         #[cfg(test)]
         if let Some(route) = &route {
-            self.count_escape_route(route, from, time, side, objective);
+            self.count_escape_route(route, from, access);
         }
         route.map(|route| (route, end))
     }
@@ -288,38 +299,15 @@ impl Tactics {
     /// One breadth-first search like [`Self::escape`]'s, over the floors
     /// within the reach only: about 10,000 at most, once for each body that
     /// steps out of each grenade.
-    #[allow(clippy::too_many_arguments)]
-    pub fn step_out(
-        &self,
-        from: NodeId,
-        rest: Vec3,
-        radius: f32,
-        reach_m: f32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        filter: &RouteFilter,
-    ) -> Option<Vec3> {
-        self.step_out_where(from, rest, radius, reach_m, time, side, objective, filter, false)
+    pub fn step_out(&self, ask: &StepOut<'_>) -> Option<Vec3> {
+        self.step_out_where(ask, false)
     }
 
     /// [`Self::step_out`], with `never_nearer`: a floor nearer `rest` than where the body stands (by more than
     /// [`STEP_OUT_GAIN_M`]) is not walked over, so the way found never leads toward the blast and back out of it.
-    #[allow(clippy::too_many_arguments)]
-    pub fn step_out_where(
-        &self,
-        from: NodeId,
-        rest: Vec3,
-        radius: f32,
-        reach_m: f32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        filter: &RouteFilter,
-        never_nearer: bool,
-    ) -> Option<Vec3> {
+    pub fn step_out_where(&self, ask: &StepOut<'_>, never_nearer: bool) -> Option<Vec3> {
         let grid = &self.world.grid;
-        let scan = self.step_out_scan(from, rest, radius, reach_m, time, side, objective, filter, 1, never_nearer);
+        let scan = self.step_out_scan(ask, 1, never_nearer);
         match scan.outside.first() {
             Some(&node) => Some(grid.position(node)),
             None => scan.farthest.filter(|&(_, far)| far > scan.start_far + STEP_OUT_GAIN_M).map(|(node, _)| grid.position(node)),
@@ -332,25 +320,14 @@ impl Tactics {
     /// most the time could allow, at the sprint), as [`Self::step_out`] gives it: a body that cannot get out of the blast still
     /// goes as far from it as it gets, the damage falling with the distance. The link distance is a lower bound of a walk, not the walk: a floor a drop below, round a
     /// wall or by stairs is further than it counts.
-    #[allow(clippy::too_many_arguments)]
-    pub fn step_out_routes(
-        &self,
-        from: NodeId,
-        rest: Vec3,
-        radius: f32,
-        reach_m: f32,
-        far_m: f32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        filter: &RouteFilter,
-    ) -> Option<(Vec3, StepOutPick)> {
+    pub fn step_out_routes(&self, ask: &StepOut<'_>, far_m: f32) -> Option<(Vec3, StepOutPick)> {
+        let &StepOut { from, reach_m, access, filter, .. } = ask;
         let grid = &self.world.grid;
-        let scan = self.step_out_scan(from, rest, radius, reach_m.max(far_m), time, side, objective, filter, STEP_OUT_CANDIDATES, false);
+        let scan = self.step_out_scan(&StepOut { reach_m: reach_m.max(far_m), ..*ask }, STEP_OUT_CANDIDATES, false);
         for (k, &node) in scan.outside.iter().enumerate() {
             let fits = node == from
                 || self
-                    .route_nodes(from, node, time, side, objective, filter)
+                    .route_nodes(from, node, access, filter)
                     .is_some_and(|route| route.length() <= reach_m);
             if fits {
                 return Some((grid.position(node), if k == 0 { StepOutPick::Nearest } else { StepOutPick::Later }));
@@ -363,21 +340,10 @@ impl Tactics {
 
     /// The breadth-first search of [`Self::step_out`] over the floors within `reach_m` of walking: the floors outside `radius`
     /// (chest to `rest`) it finds, in order, up to `want` of them, and the floor in reach farthest from `rest`.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn step_out_scan(
-        &self,
-        from: NodeId,
-        rest: Vec3,
-        radius: f32,
-        reach_m: f32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        filter: &RouteFilter,
-        want: usize,
-        never_nearer: bool,
-    ) -> StepOutScan {
+    pub(super) fn step_out_scan(&self, ask: &StepOut<'_>, want: usize, never_nearer: bool) -> StepOutScan {
         use super::super::view::CHEST;
+        let &StepOut { from, rest, radius, reach_m, access, filter } = ask;
+        let Access { time, side, objective } = access;
         let grid = &self.world.grid;
         let up = Vec3::new(0.0, CHEST, 0.0);
         let far = |n: NodeId| (grid.position(n) + up - rest).length();
@@ -429,10 +395,9 @@ impl Tactics {
         &self,
         route: &Route,
         from: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
     ) {
+        let Access { time, side, objective } = access;
         let grid = &self.world.grid;
         let start_hit = self.hazards.hit_per_s(from).min(ESCAPE_HIT_CAP);
         let bad = |n: NodeId| {

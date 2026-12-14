@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 use super::super::{REPLAN_MOVED_M, crossing, lane_draw, path, stuck};
 
 /// The way out of a floor it may not stay on, or the plain search: round the stuck spots and the traps it noticed, else through
@@ -12,6 +13,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         ref hard, ref mut filter, avoiding, ends, there, escaping, ref lane_room, ref mut plain_filter,
         ..
     } = *ctx;
+    let access = Access { time, side, objective };
     // Left under way past this poll's floors: whether round the
     // spots, and the search.
     let mut left = None;
@@ -20,7 +22,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         let body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
         let spent = bot.stuck.spent_landings();
         let (route, line) = ends.map_or((None, None), |(from, _)| {
-            crossing::escape_borne(tactics, from, Some(at), time, side, objective, hard, &body, &spent)
+            crossing::escape_borne(tactics, from, Some(at), access, hard, &body, &spent)
         });
         if let Some((line, note)) = line {
             bot.logs.nav_log.push_as(super::super::super::nav_log::Kind::Route, time, line, note);
@@ -53,14 +55,12 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         // fallback's search, below, at once (`traps::BotState::fallback_first`).
         None
     } else if let Some((from, to)) = ends {
-        match tactics.start_route(from, to, time, side, objective, filter, floors) {
+        match tactics.start_route(from, to, access, filter, floors) {
             Ok(None) if avoiding => {
                 match tactics.start_route(
                     from,
                     to,
-                    time,
-                    side,
-                    objective,
+                    access,
                     hard,
                     floors,
                 ) {
@@ -84,9 +84,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                 let through = tactics.start_route(
                     from,
                     to,
-                    time,
-                    side,
-                    objective,
+                    access,
                     hard,
                     floors,
                 );
@@ -126,7 +124,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         bot.features.lane.drop_lane();
         lane_dropped = true;
         *filter = plain;
-        match tactics.start_route(from, to, time, side, objective, filter, floors) {
+        match tactics.start_route(from, to, access, filter, floors) {
             Ok(found) => route = found,
             Err(planning) => left = Some((true, planning)),
         }
