@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Regenerálódik eddig: {limit}
 {name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
 no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
 wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Mások a lépteidet és földet éréseidet a távolság (1 − alábbi összeg) részéről hallják; a lövések ugyanúgy
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: hangerő, nem távolság: léptek × {carried} felszerelve; léptek × {steps} és lövések × {shots} aktívan; a példányok szorzódnak
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Példa: {item} ({quiet}) és felszerelt {rattle}: a távolság {reach} részéről hallható, hangerő {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Léptek: a távolság {reach}, hangerő {steps}; lövések: hangerő {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Mások a lépteidet {walk} távolságig hallják járáskor, {sprint} sprintkor, {crouch} guggolva
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Halk léptek (alábbi összeg): (1 − összeg) × ennyiig hallható; az alábbi görbe ugyanígy zsugorodik
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: minden hordott példány {quiet} halk léptet ad, legfeljebb {most}; aktívan: léptek {steps}, lövések {shots}
+not heard	nem hallható
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Példa: {item} ({quiet}) és felszerelt {rattle} ({rattle_quiet}): a járás {reach} távolságig hallható {normal} helyett
+Quiet steps {parts} = {sum}	Halk léptek {parts} = {sum}
+Heard up to {reach} (normal {normal})	{reach} távolságig hallható (alapból {normal})
+Not heard	Nem hallható
+Shot	Lövés
+Sound	Hang
 {name} (artefact)	{name} (artefaktum)

@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Palautuu {limit} asti
 {name} (skill): up to {limit}	{name} (taito): {limit} asti
 no sprint, no jump for {time}	ei sprinttiä eikä hyppyä {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Muut kuulevat askeleesi ja alastulosi (1 − alla oleva summa) etäisyydeltä; laukaukset ennallaan
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: äänenvoimakkuus, ei etäisyys: askeleet × {carried} kannettuna; askeleet × {steps} ja laukaukset × {shots} aktiivisena; kappaleet kertautuvat
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Esimerkki: {item} ({quiet}) ja kannettu {rattle}: kuuluu {reach} etäisyydeltä, äänenvoimakkuus {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Askeleet: {reach} etäisyydestä, äänenvoimakkuus {steps}; laukaukset: äänenvoimakkuus {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Muut kuulevat askeleesi {walk} asti kävellen, {sprint} sprintaten, {crouch} kyykyssä
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Hiljaiset askeleet (alla oleva summa): kuuluu (1 − summa) × siitä; alla oleva käyrä kutistuu samoin
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} hiljaisia askelia jokaisesta kannetusta, enintään {most}; aktiivisena: askeleet {steps}, laukaukset {shots}
+not heard	ei kuulu
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Esimerkki: {item} ({quiet}) ja kannettu {rattle} ({rattle_quiet}): kävely kuuluu {reach} asti, ei {normal}
+Quiet steps {parts} = {sum}	Hiljaiset askeleet {parts} = {sum}
+Heard up to {reach} (normal {normal})	Kuuluu {reach} asti (tavallisesti {normal})
+Not heard	Ei kuulu
+Shot	Laukaus
+Sound	Ääni
 {name} (artefact)	{name} (artefakti)

@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Regeneruje se do {limit}
 {name} (skill): up to {limit}	{name} (dovednost): do {limit}
 no sprint, no jump for {time}	bez sprintu a skoku na {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Ostatní slyší vaše kroky a dopady z (1 − součet níže) vzdálenosti; výstřely jako dřív
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: hlasitost, ne vzdálenost: kroky × {carried} nošené; kroky × {steps} a výstřely × {shots} aktivní; kopie se násobí
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Příklad: {item} ({quiet}) a nošené {rattle}: slyšet z {reach} vzdálenosti, hlasitost {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Kroky: {reach} vzdálenosti, hlasitost {steps}; výstřely: hlasitost {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Ostatní slyší vaše kroky do {walk} při chůzi, {sprint} při sprintu, {crouch} v přikrčení
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Tiché kroky (součet níže): slyšet do (1 − součet) × toho; křivka níže se zmenší stejně
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} tichých kroků za každý kus u sebe, nejvýše {most}; aktivní: kroky {steps}, výstřely {shots}
+not heard	neslyšet
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Příklad: {item} ({quiet}) a {rattle} u sebe ({rattle_quiet}): chůzi je slyšet do {reach} místo {normal}
+Quiet steps {parts} = {sum}	Tiché kroky {parts} = {sum}
+Heard up to {reach} (normal {normal})	Slyšet do {reach} (běžně {normal})
+Not heard	Neslyšet
+Shot	Výstřel
+Sound	Zvuk
 {name} (artefact)	{name} (artefakt)

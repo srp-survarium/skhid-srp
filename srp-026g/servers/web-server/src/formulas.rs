@@ -3,10 +3,13 @@
 //! (`docs/notes/damage_model.md`, `pierce_line.md`, `stagger_and_legs.md`,
 //! `stamina_and_modifiers.md`, `medicines.md`; the damage calculator's `engine.js`). The numbers
 //! come from the server's game data: the body's pools and routes (`human_hit_params`), the
-//! player's stamina and stagger (`default.player`), Spring's active, the Rattle's sound factors,
-//! the drugs' protection and the overdose; the rules around them are the exe's and its patches'.
+//! player's stamina and stagger (`default.player`), Spring's active, the Rattle's quiet steps and
+//! active, how far the steps and shots are heard (the sounds' distance curves), the drugs'
+//! protection and the overdose; the rules around them are the exe's and its patches'.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::sync::OnceLock;
 
 use serde_json::{Map, Value, json};
 use session::v026g::level_stats::{self, LevelStats};
@@ -25,6 +28,7 @@ use survarium::v026g::localization;
 use survarium::v026g::maps::{self, GameMode};
 use survarium::v026g::modifications::{self, Modifications};
 use survarium::v026g::skills::{self as skills_tree, SkillsTree};
+use survarium::v026g::sounds::{self, Gait, Sound};
 use survarium::v026g::twist::LobbyMode;
 use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
 
@@ -90,6 +94,14 @@ const SOURCES: [&str; 22] = [
 /// The kit modifier of quiet steps (exe patch 259; docs/notes/footsteps.md "Quiet steps"): a
 /// walker whose kit's sum is q is heard 1 - q as far.
 const QUIET_STEPS: &str = "srp_quiet_steps_modifier";
+/// The Rattles whose quiet steps count: a carrier's first 4 (exe patch 259, as every artefact's
+/// count: docs/notes/artefacts.md "At most 4 copies of a kind count").
+const RATTLES_COUNTED: usize = 4;
+/// The points of a sound's level the steps card draws, and how far past its reach they go.
+const LEVEL_STEPS: usize = 120;
+const LEVEL_PAST: f64 = 1.2;
+/// The least level drawn: a gain of 0 is drawn there.
+const LEVEL_FLOOR_DB: f32 = -60.0;
 
 /// The skills the formulas name (their names are the game's).
 const METABOLISM: u16 = 311;
@@ -1685,6 +1697,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 w.reload_time
             },
             "rounds": rounds,
+            "shot": levels().shot_of.get(&w.dict_id),
         }));
     }
     weapons.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -1836,14 +1849,22 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "mod": spring.map_or(0.0, |s| s.1),
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
         },
-        // The Rattle's factors of its carrier's steps and shots: carried, active.
+        // The Rattle: each carried copy's quiet steps, of the first `most`; its active's factors of
+        // its carrier's steps and shots.
         "rattle": rattle.map(|(a, quiet, active)| json!({
             "name": artefacts::name(lang, a),
             "icon": item_icon(a.dict_id),
             "quiet": quiet,
-            "steps": [1.0, active.steps.0],
-            "shots": [1.0, active.shots.0],
+            "most": RATTLES_COUNTED,
+            "steps": active.steps.0,
+            "shots": active.shots.0,
         })),
+        // How far the steps of each gait and the shots are heard, and their levels.
+        "sounds": {
+            "cut": level_db(sounds::CUT),
+            "steps": levels().steps.iter().map(|(_, heard)| heard.json()).collect::<Vec<_>>(),
+            "shots": levels().shots.iter().map(Heard::json).collect::<Vec<_>>(),
+        },
         "unflinching": UNFLINCHING_STEP,
         "metabolism": damage::METABOLISM_MS as f32 / 1000.0,
         "ranks": {
@@ -1927,34 +1948,133 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     value.to_string().replace('<', "\\u003c")
 }
 
-/// How quiet a player is: quiet steps carry his steps less far (exe patch 259: each listener plays
-/// them 1 / (1 - q) times as far away), the Rattle lowers the volume of his steps and shots (exe
-/// patch 59: each copy's factor, multiplied), the two together; one worked example.
+/// A sound's level in dB: 20 log10 of its gain, [`LEVEL_FLOOR_DB`] at the least.
+fn level_db(gain: f32) -> f32 {
+    if gain > 0.0 {
+        (20.0 * gain.log10()).max(LEVEL_FLOOR_DB)
+    } else {
+        LEVEL_FLOOR_DB
+    }
+}
+
+/// A sound on the steps card: how far it is heard outdoors ([`sounds::OUTDOORS`]), to a tenth of a
+/// metre, and its level to a tenth of a dB every `step_m` metres from 0 to [`LEVEL_PAST`] times
+/// that.
+#[derive(Clone, Debug, PartialEq)]
+struct Heard {
+    reach_m: f64,
+    step_m: f64,
+    db: Vec<f64>,
+}
+
+impl Heard {
+    fn of(sound: &Sound) -> Self {
+        let reach_m = sound.reach_m(sounds::OUTDOORS);
+        assert!(reach_m.is_finite(), "a sound heard at any distance, which no graph ends");
+        let tenth = |x: f64| (x * 10.0).round() / 10.0 + 0.0;
+        let reach_m = tenth(f64::from(reach_m));
+        let step_m = (reach_m.max(1.0) * LEVEL_PAST / LEVEL_STEPS as f64 * 1e4).round() / 1e4;
+        let db = (0..=LEVEL_STEPS)
+            .map(|i| tenth(f64::from(level_db(sound.gain((i as f64 * step_m) as f32, sounds::OUTDOORS)))))
+            .collect();
+        Self { reach_m, step_m, db }
+    }
+
+    fn json(&self) -> Value {
+        json!({ "reach": self.reach_m, "step": self.step_m, "db": self.db })
+    }
+}
+
+/// The steps card's sounds, of the server's game data: each gait's step ([`sounds::steps`]), each
+/// weapon's shot (its third view's), the weapons with one shot sharing it.
+struct Levels {
+    steps: Vec<(Gait, Heard)>,
+    shots: Vec<Heard>,
+    /// A weapon's shot in `shots`, by its dictionary id.
+    shot_of: BTreeMap<u16, usize>,
+}
+
+impl Levels {
+    fn step(&self, gait: Gait) -> &Heard {
+        &self.steps.iter().find(|(g, _)| *g == gait).expect("every gait's step").1
+    }
+}
+
+fn levels() -> &'static Levels {
+    static SHARED: OnceLock<Levels> = OnceLock::new();
+    SHARED.get_or_init(|| {
+        let data = game_data::shared();
+        let mut reader = sounds::Reader::new(data);
+        let mut shots: Vec<Heard> = Vec::new();
+        let mut shot_of = BTreeMap::new();
+        for w in weapons::all().iter().filter(|w| in_game(w.dict_id)) {
+            let path = &Dictionary::shared().item(w.dict_id).expect("a weapon of the dictionary").cfg_name;
+            let config = game_data::config(data, path)
+                .and_then(|c| c.ok_or_else(|| game_data::GameDataError(format!("no {path}"))))
+                .expect("a weapon's config");
+            let heard = Heard::of(&reader.shot(&config).expect("a weapon's shot reads"));
+            let at = shots.iter().position(|h| *h == heard).unwrap_or_else(|| {
+                shots.push(heard);
+                shots.len() - 1
+            });
+            shot_of.insert(w.dict_id, at);
+        }
+        Levels {
+            steps: sounds::steps().iter().map(|(gait, sound)| (*gait, Heard::of(sound))).collect(),
+            shots,
+            shot_of,
+        }
+    })
+}
+
+/// Metres to a tenth.
+fn metres(lang: Lang, value: f32) -> String {
+    let text = format!("{value:.1}");
+    modifiers::with_unit(text.trim_end_matches('0').trim_end_matches('.'), &lang.tc("unit", "m"))
+}
+
+/// How far the others hear a player: each gait's step outdoors (the game's distance curves:
+/// `survarium::v026g::sounds`); quiet steps play a step 1 / (1 - q) times as far from each
+/// listener (exe patch 259), q the kit's sum and each carried Rattle's (of his first
+/// [`RATTLES_COUNTED`]); an active Rattle's factors of his steps and shots (exe patch 59); one
+/// worked example.
 fn quiet_steps_card(lang: Lang) -> String {
-    let mut lines = vec![lang.t(
-        "Others hear your steps and landings at (1 − the sum below) of the distance; shots as before",
-    )];
+    let reach = |gait| levels().step(gait).reach_m as f32;
+    let mut lines = vec![
+        lang.tf(
+            "Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching",
+            &[
+                ("walk", &metres(lang, reach(Gait::Walk))),
+                ("sprint", &metres(lang, reach(Gait::Sprint))),
+                ("crouch", &metres(lang, reach(Gait::Crouch))),
+            ],
+        ),
+        lang.t("Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way"),
+    ];
     let rattle = rattle();
-    if let Some((a, _, active)) = rattle {
+    if let Some((a, quiet, active)) = rattle {
+        let factor = |f: f32| if f > 0.0 { format!("× {}", number(f)) } else { lang.t("not heard") };
         lines.push(lang.tf(
-            "{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply",
+            "{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}",
             &[
                 ("rattle", &artefacts::name(lang, a)),
-                ("carried", &number(1.0)),
-                ("steps", &number(active.steps.0)),
-                ("shots", &number(active.shots.0)),
+                ("quiet", &signed_percent(quiet)),
+                ("most", &RATTLES_COUNTED.to_string()),
+                ("steps", &factor(active.steps.0)),
+                ("shots", &factor(active.shots.0)),
             ],
         ));
     }
     if let (Some((id, quiet)), Some((a, rattle_quiet, _))) = (quietest(), rattle) {
         lines.push(lang.tf(
-            "Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume",
+            "Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}",
             &[
                 ("item", &modifiers::item_name(lang, id)),
                 ("quiet", &signed_percent(quiet)),
                 ("rattle", &artefacts::name(lang, a)),
-                ("reach", &percent(1.0 - quiet - rattle_quiet)),
-                ("volume", &percent(1.0)),
+                ("rattle_quiet", &signed_percent(rattle_quiet)),
+                ("reach", &metres(lang, reach(Gait::Walk) * (1.0 - quiet - rattle_quiet))),
+                ("normal", &metres(lang, reach(Gait::Walk))),
             ],
         ));
     }

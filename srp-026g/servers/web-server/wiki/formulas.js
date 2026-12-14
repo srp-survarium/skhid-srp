@@ -607,19 +607,66 @@ CARDS.sway = box => {
   paint();
 };
 
-// Steps: heard × (1 − the kit's quiet steps) as far (a sum of 1 or more: as the stock, exe patch
-// 259); the Rattle's volume (none, carried, active) on top.
+// A sound's level in dB against metres (DATA.sounds: `db` every `step` metres): the normal one
+// dashed, `yours` over it (null: not heard), the cut where a sound stops playing, and a dot where
+// each curve meets it.
+function levelChart(heard, yours) {
+  const W = 240, H = 112, x0 = 34, x1 = 232, y0 = 92, y1 = 12, top = 0, floor = -50;
+  const xMax = heard.step * (heard.db.length - 1), cut = DATA.sounds.cut;
+  const X = x => x0 + (x / xMax) * (x1 - x0), Y = db => y0 - ((Math.max(floor, db) - floor) / (top - floor)) * (y0 - y1);
+  const path = points => points.map(([x, db], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(db).toFixed(1)}`).join("");
+  const dot = reach => (reach > 0 ? `<circle class="sim-shot" cx="${X(reach).toFixed(1)}" cy="${Y(cut).toFixed(1)}" r="3"/>` : "");
+  const normal = heard.db.map((db, i) => [i * heard.step, db]);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="sim-grid" d="M${x0} ${y0}H${x1}M${x0} ${y0}V${y1}"/>`;
+  svg += `<path class="sim-cursor" d="M${x0} ${Y(cut).toFixed(1)}H${x1}"/>`;
+  svg += `<path class="sim-curve series-1" d="${path(normal)}"/>${dot(heard.reach)}`;
+  if (yours) svg += `<path class="sim-curve" d="${path(yours.points)}"/>${dot(yours.reach)}`;
+  const label = db => (db < 0 ? "−" : "") + num(Math.abs(db), 0) + (db === 0 ? " dB" : "");
+  for (const db of [0, -20, cut]) svg += `<text x="${x0 - 4}" y="${(Y(db) + 3).toFixed(1)}" text-anchor="end">${label(db)}</text>`;
+  svg += `<text x="${x0}" y="${H - 6}">0</text><text x="${x1}" y="${H - 6}" text-anchor="end">${num(xMax, 0)} ${M}</text></svg>`;
+  const box = el("div", { class: "fx-chart" });
+  box.innerHTML = svg;
+  return box;
+}
+
+// Steps and shots: how far the others hear them, outdoors (DATA.sounds, from the game's distance
+// curves). Quiet steps (the kit's sum, and each carried Rattle's of the first `most`) play a step
+// as a normal one 1 / (1 − q) times as far: heard (1 − q) as far, its curve (1 − q) as wide (a sum
+// of 1 or more: as the stock, exe patch 259). An active Rattle multiplies its carrier's steps and
+// shots (0: not heard, exe patch 59).
 CARDS.steps = box => {
-  const r = DATA.rattle, state = { quiet: 0, rattle: 0 };
-  const out = el("p", { class: "fx-result" });
+  const r = DATA.rattle, sounds = DATA.sounds;
+  const state = { ...startGun(), kit: 0, rattles: 0, active: false, sound: 0 };
+  const out = el("div", { class: "fx-out" });
+  const gunRow = gunPicker(state, () => paint(), false);
   const paint = () => {
-    const reach = state.quiet > 0 && state.quiet < 1 ? 1 - state.quiet : 1;
-    const steps = state.rattle ? r.steps[state.rattle - 1] : 1, shots = state.rattle ? r.shots[state.rattle - 1] : 1;
-    out.textContent = Tf("Steps: {reach} of the distance, {steps} volume; shots: {shots} volume", { reach: pct(reach), steps: pct(steps), shots: pct(shots) });
+    const shot = state.sound === sounds.steps.length;
+    gunRow.hidden = !shot;
+    const heard = shot ? sounds.shots[DATA.weapons.find(w => w.key === state.weapon)?.shot] : sounds.steps[state.sound];
+    if (!heard) { fill(out); return; }
+    const share = r ? state.rattles * r.quiet : 0, q = shot ? 0 : state.kit + share;
+    const k = q > 0 && q < 1 ? 1 - q : 1;
+    const factor = state.active ? (shot ? r.shots : r.steps) : 1;
+    // An active Rattle's factor lowers the curve; it is heard to where the lowered curve meets the cut.
+    const lowered = factor > 0 ? 20 * Math.log10(factor) : null;
+    let yours = null;
+    if (lowered !== null) {
+      const points = heard.db.map((db, i) => [i * heard.step * k, db + lowered]);
+      const last = points.filter(([, db]) => db > sounds.cut).pop();
+      yours = { points, reach: lowered === 0 ? heard.reach * k : last?.[0] ?? 0 };
+    }
+    const m = x => `${num(x)} ${M}`;
+    const parts = [state.kit > 0 ? pct(state.kit) : null, state.rattles ? `${state.rattles} × ${pct(r.quiet)} ${r.name}` : null].filter(Boolean);
+    fill(out, levelChart(heard, yours),
+      !shot && parts.length > 1 ? el("p", { class: "fx-chain", text: Tf("Quiet steps {parts} = {sum}", { parts: parts.join(" + "), sum: pct(q) }) }) : null,
+      el("p", { class: "fx-result", text: yours && yours.reach > 0 ? Tf("Heard up to {reach} (normal {normal})", { reach: m(yours.reach), normal: m(heard.reach) }) : T("Not heard") }));
   };
-  box.append(sources("srp_quiet_steps", v => { state.quiet = v; paint(); }),
-    r ? row([icon(r.icon), Tf("{name} (artefact)", { name: r.name })], chips([0, 1, 2], ["0", T("carried"), T("active")], 0, v => { state.rattle = v; paint(); })) : null,
-    out);
+  const names = [T("Walking"), T("Sprinting"), T("Crouching"), T("Shot")];
+  box.append(sources("srp_quiet_steps", v => { state.kit = v; paint(); }),
+    r ? row([icon(r.icon), Tf("{name} (artefact)", { name: r.name })], chips([...Array(r.most + 1).keys(), "active"], [...[...Array(r.most + 1).keys()].map(String), T("active")], 0,
+      v => { state.active = v === "active"; state.rattles = state.active ? 0 : v; paint(); })) : null,
+    row(T("Sound"), chips(names.map((_, i) => i), names, 0, v => { state.sound = v; paint(); })),
+    gunRow, out);
   paint();
 };
 

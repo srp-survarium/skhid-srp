@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Regeneruje się do {limit}
 {name} (skill): up to {limit}	{name} (umiejętność): do {limit}
 no sprint, no jump for {time}	bez sprintu i skoku przez {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Inni słyszą twoje kroki i lądowania z (1 − suma poniżej) odległości; strzały jak dotąd
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: głośność, nie odległość: kroki × {carried} w slocie; kroki × {steps} i strzały × {shots}, gdy aktywna; kopie się mnożą
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Przykład: {item} ({quiet}) i {rattle} w slocie: słychać z {reach} odległości, głośność {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Kroki: {reach} odległości, głośność {steps}; strzały: głośność {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Inni słyszą twoje kroki do {walk} przy chodzie, {sprint} przy sprincie, {crouch} w kucki
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Ciche kroki (suma poniżej): słychać do (1 − suma) × tego; krzywa poniżej kurczy się tak samo
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} cichych kroków za każdy noszony egzemplarz, najwyżej {most}; aktywny: kroki {steps}, strzały {shots}
+not heard	niesłyszalne
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Przykład: {item} ({quiet}) i noszony {rattle} ({rattle_quiet}): chód słychać do {reach} zamiast {normal}
+Quiet steps {parts} = {sum}	Ciche kroki {parts} = {sum}
+Heard up to {reach} (normal {normal})	Słychać do {reach} (zwykle {normal})
+Not heard	Niesłyszalne
+Shot	Strzał
+Sound	Dźwięk
 {name} (artefact)	{name} (artefakt)

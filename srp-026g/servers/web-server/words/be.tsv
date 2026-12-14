@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Рэгенеруе да {limit}
 {name} (skill): up to {limit}	{name} (навык): да {limit}
 no sprint, no jump for {time}	без спрынту і скачкоў {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	шырэйшы роскід; абедзве: без прыцэльвання, гранат і двухручнай зброі
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Іншыя чуюць вашы крокі і прызямленні з (1 − сума ніжэй) адлегласці; стрэлы як раней
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: гучнасць, не адлегласць: крокі × {carried} у слоце; крокі × {steps} і стрэлы × {shots} падчас дзеяння; копіі памнажаюцца
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Прыклад: {item} ({quiet}) і {rattle} у слоце: чуваць з {reach} адлегласці, гучнасць {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Крокі: {reach} адлегласці, гучнасць {steps}; стрэлы: гучнасць {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Іншыя чуюць вашы крокі да {walk} пры хадзе, {sprint} пры спрынце, {crouch} у прысядзе
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Ціхія крокі (сума ніжэй): чуваць да (1 − сума) × гэтага; крывая ніжэй сціскаецца гэтак жа
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} ціхіх крокаў за кожны асобнік пры сабе, не больш за {most}; актывацыя: крокі {steps}, стрэлы {shots}
+not heard	не чуваць
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Прыклад: {item} ({quiet}) і {rattle} пры сабе ({rattle_quiet}): хаду чуваць да {reach} замест {normal}
+Quiet steps {parts} = {sum}	Ціхія крокі {parts} = {sum}
+Heard up to {reach} (normal {normal})	Чуваць да {reach} (звычайна {normal})
+Not heard	Не чуваць
+Shot	Стрэл
+Sound	Гук
 {name} (artefact)	{name} (артэфакт)

@@ -1308,8 +1308,14 @@ Regenerates up to {limit}	Regeneriert bis {limit}
 {name} (skill): up to {limit}	{name} (Fähigkeit): bis {limit}
 no sprint, no jump for {time}	kein Sprint, kein Sprung für {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	breitere Streuung; beide: kein Zielen, keine Granaten, keine Zweihandwaffen
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Andere hören deine Schritte und Landungen auf (1 − die Summe unten) der Entfernung; Schüsse wie zuvor
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: Lautstärke, nicht Entfernung: Schritte × {carried} getragen; Schritte × {steps} und Schüsse × {shots} aktiv; Kopien multiplizieren sich
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Beispiel: {item} ({quiet}) und getragene {rattle}: hörbar auf {reach} der Entfernung, Lautstärke {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Schritte: {reach} der Entfernung, Lautstärke {steps}; Schüsse: Lautstärke {shots}
+Others hear your steps up to {walk} walking, {sprint} sprinting, {crouch} crouching	Andere hören deine Schritte bis {walk} beim Gehen, {sprint} beim Sprinten, {crouch} in der Hocke
+Quiet steps (the sum below): heard up to (1 − the sum) × that; the curve below shrinks the same way	Leise Schritte (die Summe unten): hörbar bis (1 − die Summe) × davon; die Kurve unten schrumpft ebenso
+{rattle}: {quiet} quiet steps for each carried, at most {most}; active: steps {steps}, shots {shots}	{rattle}: {quiet} leise Schritte je getragene Kopie, höchstens {most}; aktiv: Schritte {steps}, Schüsse {shots}
+not heard	nicht hörbar
+Example: {item} ({quiet}) and a carried {rattle} ({rattle_quiet}): walking heard up to {reach} instead of {normal}	Beispiel: {item} ({quiet}) und getragene {rattle} ({rattle_quiet}): Gehen hörbar bis {reach} statt {normal}
+Quiet steps {parts} = {sum}	Leise Schritte {parts} = {sum}
+Heard up to {reach} (normal {normal})	Hörbar bis {reach} (normal {normal})
+Not heard	Nicht hörbar
+Shot	Schuss
+Sound	Geräusch
 {name} (artefact)	{name} (Artefakt)
