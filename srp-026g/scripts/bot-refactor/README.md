@@ -22,6 +22,8 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   dev shell's toolchain may not be the one the base was kept clean with); a clippy failure its findings do not explain
   (a crate that did not build, a killed compiler) always fails. `SRP_COMPILE_LOCK` and `SRP_MIN_AVAIL_MB` make every
   cargo call wait for a shared compile lock and free memory.
+- `ratchet.py`: refuses a branch that grows a file of `bots/` over 3,000 production lines, or a function that was split
+  into stages, past its size at the merge-base with main and a small allowance (`tools/check bot-ratchet`).
 - `cfg_boundary.py`: refuses a diff that adds, removes or moves a line across a `#[cfg(test)]` /
   `#[cfg(not(test))]` boundary (its header says how a line's context is found). `--allow-gated` reports without
   failing, for the step whose job is to move the bench hooks.
