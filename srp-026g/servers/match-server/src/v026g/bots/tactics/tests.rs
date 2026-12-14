@@ -635,10 +635,8 @@ fn a_side_step_toward_a_lip_slides_to_the_other_side() {
             false,
             tactics.clear_step_sees_lip,
             slides,
-            false,
             ask,
         )
-        .0
     };
     let from = Vec3::new(54.2, 2.0, 33.0);
     for walk in [0, key::FORWARD] {
@@ -669,7 +667,7 @@ fn a_side_step_toward_a_lip_slides_to_the_other_side() {
     };
     assert!(!ask_along(key::LEFT, key::LEFT) && !ask_along(key::RIGHT, key::RIGHT));
     assert_eq!(
-        choose_step(key::LEFT, key::LEFT, false, true, true, false, ask_along).0,
+        choose_step(key::LEFT, key::LEFT, false, true, true, ask_along),
         Step::Stand
     );
 }

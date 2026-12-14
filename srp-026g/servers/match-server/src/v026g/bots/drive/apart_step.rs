@@ -43,17 +43,18 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if clear {
                 decision.keys = keys;
             }
-            // The other side, when this one is refused: in the bench for the count of the refused steps whose other side was clear.
-            #[cfg(test)]
-            let other_clear = !held_off && !clear && {
-                let other = away.other_key();
-                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, tactics.clear_step_sees_lip);
-                tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, false)
-                    && traps::step_keeps_clear(&own, me.feet, other_to)
-                    && traps::step_keeps_clear(&noticed, me.feet, other_to)
-            };
             stepped = clear;
-            bench!(bot.bench.step_apart(held_off, clear, other_clear));
+            bench!(super::bench_hooks::stepped_apart(
+                &mut bot.bench,
+                me,
+                tactics,
+                held_off,
+                clear,
+                decision.keys,
+                away,
+                [&own, &noticed],
+                (time, bot.side, intent.objective),
+            ));
         }
     }
     bot.keying.key_tick.after(super::super::key_sources::Stage::Apart, decision.keys);

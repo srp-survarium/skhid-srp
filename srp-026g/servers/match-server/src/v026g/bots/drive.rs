@@ -711,38 +711,37 @@ pub(super) enum Step {
 /// The fight's side step with its ground test `ask(keys, strafe)` (`Tactics::clear_step_for` over the move of
 /// `keys`): the reflex's own side `strafe` if clear; refused with `sees_lip` on and the step its own (not
 /// `away` from a teammate, which is never turned to the other side: that would step into him), the other
-/// side if `slides` and clear, else [`Step::Stand`]. The other side is also asked for the bench's counts
-/// (`probe_other`) when `slides` is off; its answer comes back (`None`: not asked).
+/// side if `slides` and clear, else [`Step::Stand`].
 pub(super) fn choose_step(
     keys: u32,
     strafe: u32,
     away: bool,
     sees_lip: bool,
     slides: bool,
-    probe_other: bool,
     ask: impl Fn(u32, u32) -> bool,
-) -> (Step, Option<bool>) {
+) -> Step {
     if ask(keys, strafe) {
-        return (Step::Own(keys), None);
+        return Step::Own(keys);
     }
-    if !sees_lip || away || !(slides || probe_other) {
-        return (Step::Stand, None);
+    if !sees_lip || away || !slides {
+        return Step::Stand;
     }
+    let (flipped, other) = other_side(keys, strafe);
+    if ask(flipped, other) {
+        Step::Slid(flipped)
+    } else {
+        Step::Stand
+    }
+}
+
+/// The side step's keys turned to the other side, and that side's key.
+fn other_side(keys: u32, strafe: u32) -> (u32, u32) {
     let other = if strafe == key::LEFT {
         key::RIGHT
     } else {
         key::LEFT
     };
-    let flipped = (keys & !(key::LEFT | key::RIGHT)) | other;
-    let other_clear = ask(flipped, other);
-    (
-        if slides && other_clear {
-            Step::Slid(flipped)
-        } else {
-            Step::Stand
-        },
-        Some(other_clear),
-    )
+    ((keys & !(key::LEFT | key::RIGHT)) | other, other)
 }
 
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with

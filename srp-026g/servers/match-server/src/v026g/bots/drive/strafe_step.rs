@@ -49,37 +49,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             }
             ground && own_clear && noticed_clear
         };
-        let (step, other_clear) = choose_step(
-            keys,
-            over.strafe,
-            over.strafe_away,
-            tactics.clear_step_sees_lip,
-            false,
-            cfg!(test),
-            ask,
-        );
-        #[cfg(test)]
-        {
-            let clear = matches!(step, Step::Own(_));
-            motor::counts::side_step(clear);
-            bot.bench.stepped = match (clear, aiming_still) {
-                (true, true) => 1,
-                (true, false) => 2,
-                (false, _) => 3,
-            };
-            if let Some(other_clear) = other_clear {
-                let grid = &tactics.world.grid;
-                let in_band = grid
-                    .locate(me.feet, 1.0)
-                    .is_some_and(|node| grid.near_lip(node));
-                motor::counts::slide_asked(other_clear, !aiming_still, in_band);
-            }
-            if matches!(step, Step::Slid(_)) {
-                motor::counts::slid();
-            }
-        }
-        #[cfg(not(test))]
-        let _ = other_clear;
+        let step = choose_step(keys, over.strafe, over.strafe_away, tactics.clear_step_sees_lip, false, ask);
+        // It asks of the other side too, with the same `ask`: a trap it meets there is noted below, as the bench counts it.
+        bench!(super::bench_hooks::side_stepped(&mut bot.bench, me, tactics, step, aiming_still, keys, &over, ask));
         if refused_own.get() {
             traps::own_trap_note(bot, time, format!("a side step refused: it ends nearer an own trap than {:.2} m", own.reach().max(traps::FIELD_M)));
         }
