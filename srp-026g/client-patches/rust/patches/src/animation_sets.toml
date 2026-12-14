@@ -1,0 +1,31 @@
+# Patch 391: a set's 0.21 sibling (animation_sets.rs; docs/notes/weapon-handling-021.md,
+# "The second set for 0.21 players"). A user_animations set config's srp_animation_set_021
+# names its sibling: asked for in the set's own query, kept with the set, registered with it.
+# Only the decisions: which sites, and the handlers.
+name = "animation_sets"
+patch = 391
+
+# the set's cook sizes its requests: one more for a sibling
+[[hook]]
+site = "animation_sets.room"
+handler = "on_room"
+
+# its requests pushed: the sibling's after its clips
+[[hook]]
+site = "animation_sets.ask"
+handler = "on_ask"
+
+# the set made: a pair when its query brought a sibling
+[[hook]]
+site = "animation_sets.made"
+handler = "on_made"
+
+# the set destroyed: its sibling's reference given back
+[[hook]]
+site = "animation_sets.unmade"
+handler = "on_unmade"
+
+# a set's pairs registered: the other set of its pair's too, in the same batch
+[[hook]]
+site = "animation_sets.register"
+handler = "on_register"

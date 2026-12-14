@@ -3135,3 +3135,8 @@ va	status	ref_021d	name
 0x0019da50	observed		vostok::render::spot_light_effect<1,0>::compile
 0x0019de90	observed		vostok::render::spot_light_effect<1,1>::compile
 0x00018bd0	reviewed		vostok::engine::engine_world::get_user_data_directory
+0x002ceef0	observed		survarium::weapon_user_animations_container_cook::translate_query [descriptive]
+0x002ceff0	observed		survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]
+0x002cf9a0	observed		survarium::weapon_user_animations_container::weapon_user_animations_container [descriptive]
+0x002cfa10	observed		survarium::weapon_user_animations_container::`scalar deleting destructor' [descriptive]
+0x002cfbc0	observed		survarium::weapon_user_animations_container::~weapon_user_animations_container [descriptive]
