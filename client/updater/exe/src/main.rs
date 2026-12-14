@@ -50,6 +50,7 @@ mod win;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 use std::sync::mpsc;
 
 use updater_logic::disk;
@@ -401,7 +402,7 @@ impl Session {
         self.send(ToLauncher::Progress {
             done: 0,
             total: 0,
-            speed: 0,
+            speed: None,
             eta: 0,
         });
     }
@@ -415,10 +416,11 @@ impl Session {
     }
 
     /// Reports bytes done of a total, four times a second at most (always
-    /// at the end). `false` when told to stop. The launcher shows the time
-    /// left of a download as `(total - done) / speed` (and the message's
-    /// own while it installs): a download of several patches reports over
-    /// them all for it to be their time (`patches.rs`, `progress::Step`).
+    /// at the end). `false` when told to stop. The launcher's downloading
+    /// line says what is left, `total - done`, and the speed while bytes
+    /// still come: the report at the end has none. A download of several
+    /// patches reports over them all (`patches.rs`, `progress::Step`); an
+    /// install's time left is the message's own.
     fn progress(&mut self, done: u64, total: u64) -> bool {
         let now = win::ticks();
         // Every report counts: the first one starts the measure (a file
@@ -432,7 +434,7 @@ impl Session {
         self.send(ToLauncher::Progress {
             done,
             total,
-            speed,
+            speed: NonZeroU64::new(speed).filter(|_| done < total),
             eta,
         });
         self.pump()

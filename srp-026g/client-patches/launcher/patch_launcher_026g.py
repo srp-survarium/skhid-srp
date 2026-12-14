@@ -276,6 +276,16 @@ PATCHES = [
     (0x1ACEC, "8b93a4000000", "8b9370010000", "launcher_form: CREATE ACCOUNT's picture, 170h"),
     (0x3A781, "05de010000", "05" + struct.pack("<I", STATUS_WIDTH).hex(),
      "the status bar's rect: its width ends before OFFLINE"),
+    # 22. The downloading line (updater state 9) is two texts: "... left" at
+    # its left, where "Estimated time < ..." was (no time any more), and
+    # "Speed ..." at its right while the progress message has a speed (0:
+    # none; the updater sends none once a download's bytes are all in).
+    (0x16AA9, "0f86db000000", "0f8658000000", "refresh_status: no total, to the speed's test (0x16B07)"),
+    (0x16AF7, "8d842438050000", "8d842438000000", "refresh_status: \"... left\" is the line's left text"),
+    (0x16B04, "8b86942b00008b8e902b000083c40c85c0770485c9760e",
+     "83c40c8b86902b00000b86942b00000f8413040000eb6f",
+     "refresh_status: add esp,0Ch / mov eax,[esi+2B90h] / or eax,[esi+2B94h] / jz 0x16F2C (no speed text) "
+     "/ jmp 0x16B8A (\"Speed ...\"): no time left"),
 ]
 
 # (operand VA, original dword, new dword, what): relocated `push <string>`
