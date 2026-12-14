@@ -168,6 +168,7 @@ pub mod pace;
 pub mod pair_counts;
 mod polls;
 pub mod rays;
+mod root;
 #[cfg(test)]
 pub mod route_twins;
 mod search;
@@ -178,13 +179,10 @@ use std::sync::Arc;
 use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
-use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotRole;
+#[cfg(test)]
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::PlayerInput;
-use survarium::v026g::match_msgs::traps::PlacedTrap;
-use survarium::v026g::match_msgs::traps::TrapState;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
@@ -209,7 +207,6 @@ use drive::weave;
 use encode::Decision;
 use encode::Encoder;
 use features::BotFeatures;
-use features::Life;
 use features::MatchFeatures;
 use features::TeamFeatures;
 use know::DangerSpot;
@@ -239,7 +236,6 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 use plays::goals::goal_shut;
-use pools::Pools;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
@@ -455,9 +451,6 @@ pub struct Bot {
     pub(crate) legs_seen: Option<reflex::LegsWhy>,
     /// What each feature keeps of it ([`features`]).
     features: BotFeatures,
-}
-
-impl Bot {
 }
 
 thread_local! {
@@ -1032,9 +1025,6 @@ impl Bots {
 /// route, a search that found none) holds nothing back.
 fn walks_crossing(bot: &Bot) -> Option<Vec3> {
     bot.features.crossing.goal.filter(|_| bot.routing.route.is_some())
-}
-
-impl Bot {
 }
 
 /// [stale intent] The bench's counts of drive ticks run on an intent made for the play before the one the commander gave last:

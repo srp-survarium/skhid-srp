@@ -1,3 +1,37 @@
+//! What the match tells its bots before it begins and when a body changes what it carries: the places, the tiers, the gear by
+//! place (speeds, pockets, weapons, armour), and the map's layers given before the map itself.
+
+#[cfg(test)]
+use std::sync::Arc;
+
+use survarium::v026g::loadouts::BotEquipment;
+use survarium::v026g::loadouts::BotTier;
+
+use super::super::cheats::CheatClock;
+use super::super::commander::TeamState;
+use super::super::counters::MatchCounts;
+use super::super::features::MatchFeatures;
+use super::super::features::TeamFeatures;
+use super::super::know::TeamKnowledge;
+use super::super::layers::MapLayers;
+use super::super::objective::Mode;
+use super::super::search::SearchMemory;
+use super::super::signals::MatchSignals;
+use super::super::signals::Mods;
+use super::super::signals::Skill;
+use super::super::trace::Trace;
+use super::super::tuning::Tuning;
+use super::super::view::Place;
+use super::super::view::Tracker;
+use super::super::{Bot, Bots, accuracy, foliage, grass, hit_share, kin, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+#[cfg(feature = "client-test")]
+use super::super::client_tests;
+#[cfg(feature = "jump-test")]
+use super::super::jump_test;
+#[cfg(test)]
+use super::super::tests;
+
+impl Bots {
     /// `teams[place]`, `driven[place]` (a bot's place), `roles[place]` (a
     /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
@@ -292,3 +326,4 @@
     pub fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
         self.tracker.set_stations_in_play(in_play);
     }
+}

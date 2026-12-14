@@ -1,4 +1,36 @@
-    fn new(match_id: u32, place: Place, team: u8, role: Option<&str>, tuning: &Tuning) -> Self {
+//! One bot's own state: made ([`Bot::new`]), given its kits, armed and worn, its ammunition and the next kit, its play's end,
+//! the arming of an unstick replay, and what a new life starts from.
+
+use crate::v026g::drive::key;
+use mapdata::Vec3;
+use survarium::v026g::loadouts::BotEquipment;
+use survarium::v026g::loadouts::BotRole;
+use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::loadouts::RusherKits;
+
+use super::super::control::Driver;
+use super::super::encode::Encoder;
+use super::super::features::BotFeatures;
+use super::super::features::Life;
+use super::super::know::Memory;
+use super::super::motor::Motor;
+#[cfg(test)]
+use super::super::plays::Go;
+use super::super::plays::Intent;
+use super::super::plays::PlayKind;
+use super::super::reflex::Reflex;
+use super::super::rng::Rng;
+use super::super::route_end::RouteEnd;
+use super::super::stuck::Stuck;
+use super::super::tactics::Tactics;
+use super::super::tuning::Tuning;
+use super::super::view::Place;
+use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
+#[cfg(test)]
+use super::super::{bench_probe, hold_trace, tests};
+
+impl Bot {
+    pub(in crate::v026g::bots) fn new(match_id: u32, place: Place, team: u8, role: Option<&str>, tuning: &Tuning) -> Self {
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -74,7 +106,7 @@
 
     /// The kits of a bot of `role` (a personality's name) with `equipment`,
     /// each with its whole storage; none for no role.
-    fn kits_of(role: Option<&str>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
+    pub(in crate::v026g::bots) fn kits_of(role: Option<&str>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
         role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role))
             .map(|role| guns::Arms::kits_of(equipment, role))
             .unwrap_or_default()
@@ -85,7 +117,7 @@
 
     /// Its kits are those of `equipment` (its role's): each full, the first
     /// in hand. For a bot made before its life begins.
-    fn arm(&mut self, equipment: BotEquipment) {
+    pub(in crate::v026g::bots) fn arm(&mut self, equipment: BotEquipment) {
         // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
         let _kit = tests::team_kit_scope(self.team);
@@ -128,7 +160,7 @@
     /// ammo become that kit's, as at a spawn in it (0x2FCB70: the slot's rounds, at most what the storage has). The kit it
     /// counted on keeps its storage whole (this life fired none of it). Whether it moved: not for its present kit, nor
     /// for a kit it has no arms of.
-    fn wear(&mut self, kit: usize) -> bool {
+    pub(in crate::v026g::bots) fn wear(&mut self, kit: usize) -> bool {
         if kit == self.gear.kit {
             return false;
         }
@@ -192,7 +224,7 @@
     /// A resupply zone's top-up came: the rounds go from the kit's storage
     /// to the stack (what the kit has for the match is the same), and how
     /// many.
-    fn top_up(&mut self) -> u32 {
+    pub(in crate::v026g::bots) fn top_up(&mut self) -> u32 {
         let take = self.ammo().missing();
         if take > 0 {
             self.reflex.top_up(take);
@@ -203,7 +235,7 @@
 
     /// The rounds kit `i` has left for the match: the present kit's
     /// storage less what this life fired.
-    fn kit_left(&self, i: usize) -> u32 {
+    pub(in crate::v026g::bots) fn kit_left(&self, i: usize) -> u32 {
         let Some(&(_, left)) = self.gear.kits.get(i) else {
             return 0;
         };
@@ -224,7 +256,7 @@
     /// made again while it stands, so the choice does not go back and
     /// forth. Its index, and the rounds left in the present kit and in
     /// it.
-    fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
+    pub(in crate::v026g::bots) fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
         let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.gear.kits[i].0.primary.0.magazine;
         if self.gear.kits.len() < 2 || !low(self, self.gear.kit) {
             return None;
@@ -247,11 +279,11 @@
         Some((best, present, self.kit_left(best)))
     }
 
-    fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
+    pub(in crate::v026g::bots) fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
         notes.push(Note::decision(self.place, time, text));
     }
 
-    fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
+    pub(in crate::v026g::bots) fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
         &tuning.personalities[self.personality.min(tuning.personalities.len() - 1)]
     }
 
@@ -260,7 +292,7 @@
     /// personality's name as a role (the tests' bots, whose place has none).
     /// With `weapon_class_by_data` on, the kind of the weapon it holds, by
     /// the game data's class (it follows a change of kit).
-    fn weapon(
+    pub(in crate::v026g::bots) fn weapon(
         &self,
         weapons: &[Option<reflex::WeaponKind>],
         tuning: &Tuning,
@@ -269,7 +301,7 @@
     }
 
     /// [`Self::weapon`] with the choice made: `by_data` or not.
-    fn weapon_by(
+    pub(in crate::v026g::bots) fn weapon_by(
         &self,
         weapons: &[Option<reflex::WeaponKind>],
         tuning: &Tuning,
@@ -293,7 +325,7 @@
     /// the next poll and the run was dropped within the second (Crossfire
     /// to Crossfire 88-93 % of the time in the owner's matches 4-7 of
     /// 2026-10-24, Cut to Cut 70-89 %).
-    fn give_way(&mut self, next: PlayKind, now: u32) {
+    pub(in crate::v026g::bots) fn give_way(&mut self, next: PlayKind, now: u32) {
         if let Some(running) = self.playing.running.take()
             && running.kind() != next
         {
@@ -304,7 +336,7 @@
     }
 
     /// Its play ended: remembered, and the commander asked again.
-    fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
+    pub(in crate::v026g::bots) fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
         #[cfg(test)]
         if let Some(a) = self.playing.assignment.as_ref() {
             let dist = match self.playing.intent.go {
@@ -329,7 +361,7 @@
 
     /// Arms an unstick replay. Refuses `keys == 0` or `ticks == 0` so a failed escape lookup
     /// never freezes the bot or suppresses combat via `reflex.skipped_tick`.
-    pub(super) fn arm_unstick(&mut self, keys: u32, ticks: u32, start: Vec3, kind: UnstickKind) -> bool {
+    pub(in crate::v026g::bots) fn arm_unstick(&mut self, keys: u32, ticks: u32, start: Vec3, kind: UnstickKind) -> bool {
         if keys == 0 || ticks == 0 {
             log::debug!(
                 "bot {} skipped zero-key unstick arm (keys={:#x}, ticks={ticks}) at ({:.2}, {:.2}, {:.2})",
@@ -348,7 +380,7 @@
 
     /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
     /// `ticks`.
-    pub(super) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
+    pub(in crate::v026g::bots) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
         self.freeing.unstick = Some(Unstick {
             keys: stuck::HOP_KEYS | key::JUMP,
             ticks,
@@ -359,7 +391,7 @@
     }
 
     /// [NV1] Arm the ladder's step: the hop along `hop`'s yaw, with its turn's ticks, where there is one; else the keys.
-    fn arm_step(&mut self, keys: u32, hop: Option<(f32, u32)>, ticks: u32, start: Vec3, kind: UnstickKind) {
+    pub(in crate::v026g::bots) fn arm_step(&mut self, keys: u32, hop: Option<(f32, u32)>, ticks: u32, start: Vec3, kind: UnstickKind) {
         match hop {
             Some((yaw, turn_ticks)) => self.arm_hop(yaw, turn_ticks, ticks, start, kind),
             None => {
@@ -372,7 +404,7 @@
     /// only at a spawn, play 23). The radio needs no key: it shortens the
     /// respawn by being carried (owner's word; being checked in the
     /// client's code).
-    fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
+    pub(in crate::v026g::bots) fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
         }
@@ -414,7 +446,7 @@
     }
 
     /// The map came after its first spawn: its side from where that life began. Whether it was read now.
-    fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
+    pub(in crate::v026g::bots) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
         if self.side.is_some() {
             return false;
         }
@@ -422,11 +454,12 @@
         self.side.is_some()
     }
     /// Puts `intent` in place, made for the play it has now.
-    pub(super) fn set_intent(&mut self, intent: Intent) {
+    pub(in crate::v026g::bots) fn set_intent(&mut self, intent: Intent) {
         self.playing.set_intent(intent);
     }
 
     /// Whether its intent was made for the play it has now: not when the commander has given it a play since.
-    pub(super) fn intent_is_current(&self) -> bool {
+    pub(in crate::v026g::bots) fn intent_is_current(&self) -> bool {
         self.playing.intent_for == self.playing.plays_given
     }
+}

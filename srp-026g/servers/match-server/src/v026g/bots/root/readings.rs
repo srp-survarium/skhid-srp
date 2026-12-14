@@ -1,3 +1,12 @@
+//! A trusted world's word on one place: its hurts, hands, legs and protection, its kit, gun and pockets, its pools and drugs,
+//! and the hits its statistics show. The word on where the body is goes through [`Bots::fixed`] (`fixed/`).
+
+use super::super::motor::Hurt;
+use super::super::pools::Pools;
+use super::super::view::Place;
+use super::super::{Bots, FallSave, Note, accuracy, body, guns, hands, hit_share, legs, pockets, protection, reflex, sprint_gates, stamina, stock};
+
+impl Bots {
     /// A trusted world's word on one place's hurts (with its body's,
     /// [`Self::fixed`]): what its jumps may do ([`Hurt::may_jump`]).
     pub fn hurt(&mut self, place: Place, hurt: Hurt) {
@@ -382,3 +391,4 @@
             bot.features.stock.pantry.read(time, readings);
         }
     }
+}

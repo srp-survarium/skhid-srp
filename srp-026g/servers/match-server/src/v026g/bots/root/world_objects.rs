@@ -1,3 +1,20 @@
+//! A trusted world's objects section: the anomalies and their fields, the launched grenades, and the bear traps with what they
+//! caught.
+
+use std::sync::Arc;
+
+use mapdata::Vec3;
+use survarium::v026g::match_msgs::traps::PlacedTrap;
+use survarium::v026g::match_msgs::traps::TrapState;
+
+use super::super::view::Clock;
+#[cfg(test)]
+use super::super::view::Place;
+use super::super::{Bots, artefact_know, field_source, trap_know, trap_react, traps};
+#[cfg(test)]
+use super::super::{live_zones, plays};
+
+impl Bots {
     /// A trusted world's objects section: the anomalies' states put right.
     /// Returns (cores read, cores missed).
     pub fn anomalies_from_world(&mut self, objects: &[u8], time: u32) -> (usize, usize) {
@@ -279,7 +296,7 @@
     /// sensor's reach ([`traps::OWN_TRAP_CONTACT_M`], 0.67 m: the sensor's radius, the capsule's and the move margin; `booby_trap_core::on_enter`
     /// 0x304BD0 sets it off on the nearest body in the sensor, any team) as the world shows it. [#2081] Was any broken-legged body
     /// of the team within 8 m, which counted a mate hit in the legs near an enemy's catch.
-    fn count_own_traps(&mut self, time: u32, went_off: &[(u8, Vec3)]) {
+    pub(in crate::v026g::bots) fn count_own_traps(&mut self, time: u32, went_off: &[(u8, Vec3)]) {
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let clock = Clock {
             clock: time,
@@ -389,3 +406,4 @@
             }
         }
     }
+}
