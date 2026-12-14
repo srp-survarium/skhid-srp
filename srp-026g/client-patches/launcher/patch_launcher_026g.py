@@ -150,10 +150,13 @@ OFFLINE_HOOKS = [
 ]
 # 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
 # (launcher state 6, PLAY on) are launcher state 4, which draws the
-# download's bar, PLAY left on (launcher_values_026g.asm, "The bots' data
-# under PLAY"). Its entry follows OFFLINE's; no relocation is under it.
+# download, PLAY left on; at every refresh the bar's window of each form is
+# shown in launcher states 2 to 4 and hidden in the others
+# (launcher_values_026g.asm, "The bots' data under PLAY"). Their entries
+# follow OFFLINE's; no relocation is under them.
 DOWNLOAD_HOOKS = [
     (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
+    (0x16F67, "e821450000", "call", "refresh_status: the bar's window shown in states 2 to 4, else hidden"),
 ]
 # 21. The launcher's own log is made in the game's `logs` folder, not in
 # <Documents>\<product>: get_user_data_folder (0x11000), its one source
@@ -286,6 +289,9 @@ PATCHES = [
      "83c40c8b86902b00000b86942b00000f8413040000eb6f",
      "refresh_status: add esp,0Ch / mov eax,[esi+2B90h] / or eax,[esi+2B94h] / jz 0x16F2C (no speed text) "
      "/ jmp 0x16B8A (\"Speed ...\"): no time left"),
+    # 20. The bar's window is DOWNLOAD_HOOKS' `status_texts`' alone: state 6's
+    # one line no longer hides it itself.
+    (0x1B4E6, "53ff", "eb0b", "set_status_texts: jmp 0x1B4F3, past ShowWindow(the bar, SW_HIDE)"),
 ]
 
 # (operand VA, original dword, new dword, what): relocated `push <string>`
@@ -710,7 +716,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites, its caption in {len(CAPTIONS)} string "
                   "tables), "
-                  f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
+                  f"a download after PLAY drawn with its bar, PLAY on ({len(DOWNLOAD_HOOKS)} sites), "
                   f"its own log in game\\logs ({len(LOG_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")

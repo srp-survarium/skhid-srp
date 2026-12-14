@@ -49,7 +49,7 @@
 1415F is_running_from_temp
 141BE launcher::launcher
 14539 launcher::~launcher
-145A5 launcher::set_state
+145A5 launcher::set_state                         # ecx = the launcher, eax = the state (+2DD4h); 6: SetThreadExecutionState(ES_CONTINUOUS); then refresh_status
 145C5 launcher::check_hardware
 146C6 launcher::check_os_version
 1472A launcher::run_as_copy
@@ -73,7 +73,7 @@
 166F1 launcher::run_delegated_command_line
 1679F launcher::on_launcher_window_closing
 167BF launcher::on_new_form_ready
-16811 launcher::refresh_status                      # esi = the launcher; 0x1687C: load_string(id, buffer, 128) for states 6 (0x87) and 7 (0xB2), cdecl, result unused (patch 16 hooks the call)
+16811 launcher::refresh_status                      # esi = the launcher; 0x1687C: load_string(id, buffer, 128) for states 6 (0x87) and 7 (0xB2), cdecl, result unused (patch 16 hooks the call); 0x16F2C..0x16FDD: for the form (+2DC4h) and the one being made (+2DC8h): set_status_texts (0x16F67; one line when the state is 6), then the status bar's value (form+4F8h, 0..0FFFFh) and InvalidateRect
 16FE3 launcher::on_form_input
 17027 launcher::create_instance_mutex
 1707C launcher::close_instance_mutex
@@ -101,7 +101,7 @@
 1B1BB launcher_form::~launcher_form
 1B408 launcher_form::on_browser_loaded
 1B44F launcher_form::on_browser_error
-1B48D launcher_form::set_status_texts
+1B48D launcher_form::set_status_texts            # edi = the form; (left, middle, right text, one line), ret 10h; one line: ShowWindow(the status bar form+4ECh, SW_HIDE) (0x1B4E6, the only ShowWindow of the bar) and the first text alone
 1B5E9 launcher_form::set_play_button_active
 1B6FD launcher_form::handle_window_message
 1B7FF launcher_form::close_window
@@ -118,7 +118,11 @@
 1BD16 launcher_form::facebook_click
 1BD29 launcher_form::twitter_click
 1BD3C launcher_form::vk_click
-1BF61 status_bar::status_bar
+1BF61 status_bar::status_bar                     # a visible child window (WS_CHILD | WS_VISIBLE); +8, +0Ch its two pictures (left, done); value +10h (word) 0FFFFh; ret 14h
+1C096 status_bar::paint                          # WM_PAINT: BitBlt of +118h (done) over width * value / 0FFFFh, of +114h (left) over the rest
+1C139 status_bar::window_procedure               # WM_PAINT -> 0x1C096; 7Eh, 311h: both pictures made anew; WM_NCHITTEST: HTTRANSPARENT while +134h
+1C1A1 status_bar::make_done_picture              # edi = the bar: +118h freed, made anew while value != 0 (its window's DC and size), drawn by 0x1C2C4 from +0Ch
+1C20D status_bar::make_left_picture              # edi = the bar: +114h freed, made anew while value != 0FFFFh, drawn by 0x1C27D from +8
 1C35F settings_window::torrent_checkbox_rect # box centred with string 0D3h beside; label at box+25, +1 (0x482FC)
 1C49E settings_window::settings_window
 1CBB1 settings_window::close_window
