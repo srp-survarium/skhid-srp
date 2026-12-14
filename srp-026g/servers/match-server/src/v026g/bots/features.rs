@@ -7,8 +7,8 @@
 //! ([`Feature::new_life`], a no-op unless the state has something to reset); `Bot::new`, `Bots::new` and
 //! `Bot::new_life` do not change. Fields are read by name, `bot.features.crossing.goal`.
 //!
-//! Not every state is here: a state moves into a feature when a change next touches it. What is still a field of
-//! `Bot`, `Bots` or `TeamState` is the core (identity, the plays, the motor, the knowledge) or waits its turn.
+//! Not every state is here: what several parts of a bot read together is in its sub-states (`bot_state.rs`), and a
+//! field of `Bots` or `TeamState` is the core (identity, the plays, the knowledge) or waits its turn.
 //!
 //! A macro (`macro_rules`, no more) rather than a list of boxed states: a state is read in the hot path by
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.

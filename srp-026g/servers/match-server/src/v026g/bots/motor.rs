@@ -33,6 +33,8 @@
 //!
 //! The numbers are [`Feel`]'s: tuning, not game data.
 
+mod state;
+
 use std::collections::VecDeque;
 use std::f32::consts::PI;
 
@@ -49,6 +51,10 @@ use super::rng::Rng;
 use super::tactics::ARRIVE_M;
 use super::tuning::{Metres, Positive, Span};
 use crate::v026g::drive::key;
+use state::{
+    DropWatch, GaitState, HopMemory, KeyPick, LandingState, LinkTiming, PressForecast, RouteJump, SprintBar,
+    TickDecision, ViewTurn, WalkSteering,
+};
 
 /// The look ahead is not shortened below this, metres.
 const MIN_AHEAD_M: f32 = 0.5;
@@ -794,201 +800,6 @@ pub struct Motor {
     hops: HopMemory,
     /// The timing of a jump link ([`link_time`]).
     timing: LinkTiming,
-}
-
-/// What this tick decides and the tick itself: set anew as each tick begins ([`Motor::next_tick`]).
-#[derive(Clone, Debug)]
-struct TickDecision {
-    /// Whether this tick's walk lines up for a jump of the route, and for which kind (the caller lets go of crouch
-    /// then: a crouched body does not jump).
-    lining: Lining,
-    /// The route jump this tick's decision pressed, if any.
-    pressed: Option<RoutePress>,
-    /// The ticks decided so far (each decision is a tick).
-    clock: u32,
-    /// The jump this tick's decision pressed, if any.
-    jump: Option<JumpBy>,
-    /// This tick's route jump being lined up for: how far before its take-off along its way the feet are ([`Motor::on_jump_line`]).
-    jump_line: Option<f32>,
-}
-
-/// How the view turns: its speed, its sway, the look round while standing, and what this tick asks of the turn.
-#[derive(Clone, Debug)]
-pub struct ViewTurn {
-    /// The view's turning speed now (yaw, pitch), radians a second.
-    rate: (f32, f32),
-    /// The sway's phase and the time, seconds, for it.
-    phase: f32,
-    t: f32,
-    /// Standing: the heading looked at, and ticks till the next look.
-    look: Option<(f32, u32)>,
-    /// The turn's time constant for this tick when not the feel's (the
-    /// reflex aims faster or slower by skill).
-    pub turn_time: Option<f32>,
-    /// [A416] The bot's skill, 0 to 1, for the turn cap ([`Feel::max_turn_speed_top`]); set by the driver each tick.
-    pub skill: f32,
-    /// The aim's turn rate this tick, yaw and pitch, radians a second (the
-    /// reflex's, at a seen target: `CombatTuning::turn_feed`): a turn onto
-    /// the aim follows it ([`Motor::aim_toward`]).
-    pub track: Option<(f32, f32)>,
-}
-
-/// Whether the body walks or sprints, and the ticks faced the way for a sprint.
-#[derive(Clone, Debug)]
-struct GaitState {
-    walking: bool,
-    sprinting: bool,
-    /// Ticks faced the way well enough to sprint.
-    facing_ticks: u32,
-}
-
-/// The stamina bar the sprint goes by ([`Motor::sprint_by_the_bar`]).
-#[derive(Clone, Debug)]
-pub struct SprintBar {
-    /// The bar as the bot reckons it ([`stamina`]), when `think.stamina` is on: the sprint is let go of at an empty
-    /// bar and for a jump the bar could not pay.
-    pub gauge: Option<super::stamina::Gauge>,
-    /// Tired: the sprint was let go of at the empty bar and is not taken up again before the bar is back over
-    /// [`stamina::CLEAR_ABOVE`](super::stamina::CLEAR_ABOVE).
-    tired: bool,
-    /// The bar this life's sprint is let go of at and taken up again over (`pace.reserve`, drawn at each spawn, [`Motor::reserve_for_life`]);
-    /// none: [`STAMINA_TIRED_AT`] and [`stamina::CLEAR_ABOVE`](super::stamina::CLEAR_ABOVE).
-    reserve: Option<(f32, f32)>,
-    /// The sprint was let go of at the reserve this tick (the pace counts' cause of a burst's end).
-    released_by_bar: bool,
-    /// The take-off of the sprint segment that was short of the bar when first seen ([`stamina::counts`]).
-    short_for: Option<Vec3>,
-}
-
-/// The walk keys' eight-way pick ([`Motor::pick_keys`]).
-#[derive(Clone, Debug)]
-struct KeyPick {
-    /// The walk key set held ([`Motor::pick_keys`]).
-    key_hold: Option<KeyHold>,
-    /// [keys] The motor's tick of its last eight-way pick (the debug trace `key_sources`).
-    picked_at: Option<u32>,
-}
-
-/// Where a walk of the route steers: what the caller asks of it this tick, and what it did.
-#[derive(Clone, Debug)]
-pub struct WalkSteering {
-    /// [T3] The route end the feet stand over by more than [`ARRIVE_OVER_M`], within its reach across, and how far over: not
-    /// arrived at, walked on ([`Motor::take_over_end`]).
-    over_end: Option<(Vec3, f32)>,
-    /// What this tick's lane did to the steering point ([`LaneAim`], A175): the bench counts it by reason.
-    pub lane_use: super::apart::LaneUse,
-    /// This tick's route ends at an exact spot the play asked for (a goal
-    /// within 0: Collect's walk to its stand): it is not arrived at from over
-    /// it ([`ARRIVE_ABOVE_M`]), and it is walked to within this many metres
-    /// (the play's own, else [`Feel::arrive_m`]). Cleared each tick before the
-    /// walk sets it.
-    pub exact_end: Option<f32>,
-    /// This tick's walk looks no further ahead on the route than this, m (set by the caller each tick: on a
-    /// lip's floors, where a line to a point further on cuts a corner over the rim).
-    pub ahead_cap: Option<f32>,
-    /// [S5] This tick's mode on a thin top ([`super::precise::Precise`], set by the caller each tick).
-    pub precise: super::precise::Precise,
-    /// [S5] The thin top's line the walk last steered on, kept while the feet stay within its moving bar (set by the caller with
-    /// [`Self::precise`], [`super::precise::Precise::kept`]).
-    pub precise_kept: Option<super::precise::Line>,
-    /// [F5] The last walk tick's steering and its motor tick, for the key trace ([`Motor::steer`]).
-    steer: Option<(u32, super::key_sources::Steer)>,
-}
-
-/// The route's planned drops: the look-ahead cut to a landing, the edge crossed, the sprint let go of before one, the walk-off.
-#[derive(Clone, Debug)]
-struct DropWatch {
-    /// Walk ticks in a row whose look-ahead was cut to a drop's landing ([`Feel::drop_aim`]).
-    drop_aim_run: u32,
-    /// The route's progress at the last walk, for the edge of a drop crossed since ([`Route::left_drop_edge`]).
-    last_s: Option<f32>,
-    /// A planned drop's edge crossed at a sprint (`Feel::drop_walk` on, so one safe at a sprint): the tick of the
-    /// motor's clock and the feet's height there, till a fall of [`DROP_SPRINTED_WATCH_S`] has shown whether it was a
-    /// hard one.
-    sprinted_drop: Option<(u32, f32)>,
-    /// A release of the sprint before a planned drop that is on (the trace of #671).
-    release: Option<Release>,
-    /// [A1b] The walk-off at release under way ([`super::walk_off`]).
-    walk_off: super::walk_off::WalkOff,
-    /// [A1b] The log line of the last let-go that ended, for the driver ([`Motor::take_walk_off_line`]).
-    walk_off_line: Option<String>,
-}
-
-/// What follows a landing: the press or take-off watched for it, and the landing let go on.
-#[derive(Clone, Debug)]
-struct LandingState {
-    /// The landing being watched: from the last press of a route jump or the last take-off of a planned drop.
-    last_press: Option<LandingWatch>,
-    /// [item 10] The log line of the last held sprint's walk that ended ([`Motor::take_held_line`]).
-    held_line: Option<String>,
-    /// [A386] A gap or rim link's landing let go on ([`Stay`]).
-    stay: Stay,
-}
-
-/// The route jump being made: its tries, its sprint band, what holds its press.
-#[derive(Clone, Debug)]
-pub struct RouteJump {
-    /// The route jump being made ([`Motor::jump_ahead`]).
-    jump_try: Option<JumpTry>,
-    /// [A387] The presses at each route jump that no world has shown up yet, for the match.
-    link_tries: LinkTries,
-    /// The last sprint-band jump given up: a pick of it again soon is counted.
-    band_gave_up: Option<GaveUp>,
-    /// The sprint-band press being followed for the strict got-up count ([`band_jumps::Slot::StrictUp`]).
-    band_watch: Option<BandWatch>,
-    /// [due hold] A flown gap or rim press that was due by its lead and held by another gate of the due test ([`DueHeld`]):
-    /// counted until it is pressed, then its log line ([`Motor::take_due_line`]). Logging only.
-    due_held: Option<DueHeld>,
-    /// [due hold] The log line of the last such press ([`Motor::take_due_line`]).
-    due_line: Option<String>,
-    /// [T1] The log line of the last try a line-up hold spent ([`Motor::take_line_hold_line`]).
-    line_hold_line: Option<String>,
-    /// [2d] A route jump is carried through its clip now (`jump_carry`, set by the driver each tick): no jump is pressed.
-    pub carrying: bool,
-    /// [spot suite] TEST ONLY: what held the route jump's press last, and the motor's tick ([`PressHeld`]).
-    #[cfg(test)]
-    bench_held: Option<(u32, PressHeld)>,
-}
-
-/// [press forecast] The forecast press of the route jump under way ([`PressFlyer`]), its watch and its keys.
-#[derive(Clone, Debug)]
-struct PressForecast {
-    /// [press forecast] The forecast press of the route jump under way ([`PressFlyer`]).
-    cast: Option<PressCast>,
-    /// [press forecast] The log line of its last press or spent try ([`Motor::take_cast_line`]).
-    cast_line: Option<String>,
-    /// [press forecast] The last forecast press, followed for its line ([`Motor::cast_watch_tick`]).
-    cast_watch: Option<CastWatch>,
-    /// [press forecast] What the last forecast press's watch makes of this tick ([`Motor::cast_watch_tick`]).
-    watch_now: WatchNow,
-    /// [press forecast] A world ended a press's hold showing the body up on the landing, here, for the driver
-    /// ([`Motor::take_held_up`]).
-    held_up: Option<Vec3>,
-    /// [press forecast] This tick's keys by the forecast press, if it decided them ([`Motor::press_stops`]).
-    cast_keys: Option<CastKeys>,
-}
-
-/// The hop's memory ([`Motor::hop_key`]).
-#[derive(Clone, Debug)]
-struct HopMemory {
-    /// [fix-lip] The log line of the last hop kept off the route's drop ([`Motor::take_hop_line`]).
-    hop_line: Option<String>,
-    /// The hop's memory ([`Motor::hop_key`]): the feet at the last walking
-    /// ticks, with their tick, the newest last (the floors the reckoning
-    /// walked: `body` keeps it on the walk grid) …
-    trail: VecDeque<(u32, Vec3)>,
-    /// … the way the keys took the body at the newest (unit, map x/z) …
-    way: [f32; 2],
-    /// … and the tick of the last hop.
-    hopped: Option<u32>,
-}
-
-/// The timing of a jump link ([`link_time`]).
-#[derive(Clone, Debug)]
-struct LinkTiming {
-    /// The link being timed ([`link_time`]), and what the last tick's walk was doing with the body in its approach.
-    links: super::link_time::Watch,
-    link_why: link_time::Why,
 }
 
 /// The walk key set held: its sector (45 degrees apart, 0 forward, positive
