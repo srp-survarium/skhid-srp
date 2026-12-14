@@ -968,6 +968,7 @@ players_list() {
     fi
     {
         printf '%s\n' "$(all_patches)" | sed 's/ /\t/;s/ /\t/;s/ /\t/'
+        # shellcheck disable=SC2001 # a prefix on every line of a many-line value: ${//} has no per-line anchor
         if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out\t/' <<<"$BASE_LEAVE"; fi
     } >"$1"
     printf '%s\n' "$1"
@@ -984,6 +985,7 @@ base_file_text() {
     jq -cn --arg row "$BASE_ROW" '$row | split(" ") | {sha256: .[1], size: (.[2] | tonumber), urls: .[3:]}'
     patches_json "$(LIST=$BASE_FROM offered_of_list "")"
     sizes_json "$BASE_FROM"
+    # shellcheck disable=SC2001 # a prefix on every line of a many-line value: ${//} has no per-line anchor
     if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out /' <<<"$BASE_LEAVE"; fi
 }
 
