@@ -284,7 +284,7 @@ fn valid_clear_spot(cx: &Ctx, spot: Vec3, into_base: bool) -> bool {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one play's ask: the taker, the escort's place in his group, and the clock")]
 fn push_clear_spot(
     cx: &Ctx,
     him_feet: Vec3,

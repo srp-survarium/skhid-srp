@@ -342,7 +342,7 @@ pub struct Wish {
 /// the time): none for a carrier (the client most likely ignores the key with a battery in the hands:
 /// `process_quick_slots` 0x2D8DA0, so a press would be counted as used and heal nothing), when
 /// no need reaches `start_need`, or while the item is active.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the body's facts and the kit, each from another owner")]
 pub fn wish(
     pools: Option<Pools>,
     health: f32,

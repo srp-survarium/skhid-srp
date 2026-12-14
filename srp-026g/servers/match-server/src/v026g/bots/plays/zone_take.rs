@@ -213,7 +213,7 @@ fn others(cx: &Ctx, core: EnergyCore, entry: Vec3, stand: Vec3) -> (usize, f32) 
 
 /// The forecast of the plan left from floor `along` of `way` in: the rest of the way in at `gait`, `stand_s` at the stand,
 /// the container's use, the whole way back out at a carrier's pace (`out_from`: the floor the way out starts from).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one plan as the take has it now: the way, how far along it, and how it goes on")]
 fn forecast_rest(
     cx: &Ctx,
     core: EnergyCore,
@@ -286,7 +286,7 @@ fn judge(cx: &Ctx, f: &Forecast, spend_left: f32, spend_share: f32) -> Result<Ru
 }
 
 /// The event line of a decision or a take's turn.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a log line: what it writes")]
 fn line(cx: &Ctx, at: Vec3, core: EnergyCore, what: &str, entry: Vec3, way_m: f32, gait: Gait, n_others: usize, f: &Forecast) -> String {
     let budget = cx.budget();
     let r = &budget.reserve;
