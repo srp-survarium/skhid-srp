@@ -7,6 +7,7 @@
 #            of the main checkout (private/: not in the diff, but in the key), e.g. a toolchain pin,
 #            or with globs its files (`{main}/private/world-corpus/**`)
 #   command  bash, run from the repo root; $CHECK_WORK is a new folder (kept when the check fails),
+#            $CHECK_BASE the commit the changes are read from (--base, else the merge-base with origin/main),
 #            python3 and $PYTHON are tools/check's Python; the dev shell is `nix develop ./srp-026g`
 #            (srp-069d, a workspace of its own: `nix develop ./srp-069d`)
 #   notes    optional

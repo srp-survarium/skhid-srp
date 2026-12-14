@@ -10,7 +10,8 @@ A line counts when it is not blank and not a comment. Production lines are those
 module, no `#[cfg(test)]` line.
 
   ratchet.py [--base REV] [--head REV]
-    --base   default: the merge-base of the head and origin/main
+    --base   default: $CHECK_BASE (tools/check sets it: on an integration branch run `tools/check --base origin/<branch>
+             bot-ratchet`, so that a PR answers for its own lines only), else origin/main; the merge-base with it counts
     --head   default: WORKTREE, the working tree
 Exit 0 when the rules hold, 1 when they do not, 2 on a usage or git error.
 """
@@ -74,10 +75,18 @@ def rust_files(root: str, rev: str, bots: str) -> list[str]:
     return sorted({p for p in out.split("\n") if p.endswith(".rs")})
 
 
+def moved_from(root: str, base: str, head: str, bots: str) -> dict[str, str]:
+    """new path -> old path of each file under `bots` that git calls a rename (a moved file is held to its old size)."""
+    revs = [base] if head == "WORKTREE" else [base, head]
+    out = git(root, "diff", "-M", "-l0", "--diff-filter=R", "--name-status", "-z", *revs, "--", bots).split("\0")
+    return {out[i + 2]: out[i + 1] for i in range(0, len(out) - 2, 3)}
+
+
 def check(root: str, base: str, head: str, bots: str = BOTS, split: list[tuple[str, str]] | None = None) -> tuple[list[str], list[str]]:
     """(what is refused, what is only said)."""
     before, after = cb.Tree(base, root), cb.Tree(head, root)
     refused, said = [], []
+    old = moved_from(root, base, head, bots)
     for path in rust_files(root, head, bots):
         src = after.read(path)
         # The raw count bounds the production count: most files stop here, unread on the base side.
@@ -86,7 +95,7 @@ def check(root: str, base: str, head: str, bots: str = BOTS, split: list[tuple[s
         now = production_lines(after, path)
         if now <= FILE_LIMIT + FILE_SLACK:
             continue
-        was = production_lines(before, path)
+        was = production_lines(before, old.get(path, path))
         most = max(was, FILE_LIMIT) + FILE_SLACK
         line = f"{path}: {now} production lines, {was} at the merge-base (at most {most})"
         if now > most:
@@ -115,7 +124,7 @@ def main() -> int:
     args = ap.parse_args()
     root = git(".", "rev-parse", "--show-toplevel").strip()
     tip = "HEAD" if args.head == "WORKTREE" else args.head
-    base = git(root, "merge-base", tip, args.base or "origin/main").strip()
+    base = git(root, "merge-base", tip, args.base or os.environ.get("CHECK_BASE") or "origin/main").strip()
     refused, said = check(root, base, args.head)
     for line in said:
         print(f"  {line}")

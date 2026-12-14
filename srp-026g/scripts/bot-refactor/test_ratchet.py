@@ -59,6 +59,13 @@ class Ratchet(unittest.TestCase):
         self.put(drive=body(10), fresh=body(ratchet.FILE_LIMIT + ratchet.FILE_SLACK + 1))
         self.assertEqual(len(self.refused()), 1)
 
+    def test_a_moved_file_keeps_its_old_size(self):
+        self.commit(drive=body(10), motor=body(4_000))
+        self.git("mv", "bots/motor.rs", "bots/engine.rs")
+        self.assertEqual(self.refused(), [])
+        self.put(engine=body(4_001 + ratchet.FILE_SLACK))
+        self.assertEqual(len(self.refused()), 1)
+
     def test_test_code_and_comments_do_not_count(self):
         self.commit(drive=body(2_900))
         self.put(drive=body(2_900, gated=3_000) + "// more\n" * 500)

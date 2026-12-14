@@ -338,8 +338,8 @@ fn steady_creeps(_: &Bots, lines: &mut Vec<String>) {
     ));
 }
 
-/// Two lines of one read (`body::creep_steps::take`).
-/// [F42] The reckoned steps of bodies with both legs broken by their crouch selector state.
+/// [F42] The reckoned steps of bodies with both legs broken by their crouch selector state: two lines of one read
+/// (`body::creep_steps::take`).
 fn creep_steps(_: &Bots, lines: &mut Vec<String>) {
     let (on_site, run, unknown, worlds, stagger, said) = body::creep_steps::take();
     lines.push(format!(
@@ -363,10 +363,11 @@ fn world_reloads(_: &Bots, lines: &mut Vec<String>) {
     ));
 }
 
-/// Two lines in every build, and the bench's third: the third prints the first's read again, with the take-off rests' between
-/// them, so the three are one reader.
 /// [A388] The kept controllers' CPU: their steps on this server since the last match's end (every match on it), and the
 /// time a step took.
+///
+/// Two lines in every build, and the bench's third: the third prints the first's read again, with the take-off rests' between
+/// them, so the three are one reader.
 fn kept_steps(_: &Bots, lines: &mut Vec<String>) {
     let reckoning = body::kept_clock::take(body::kept_clock::Of::Reckoning);
     let forecast = body::kept_clock::take(body::kept_clock::Of::Forecast);
