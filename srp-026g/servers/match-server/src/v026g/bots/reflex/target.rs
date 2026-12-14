@@ -14,7 +14,7 @@ use super::super::tactics::Tactics;
 use super::super::tuning::{AimTuning, CombatTuning};
 use super::super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
 use super::super::worth::{Worth, WorthStats};
-use super::{Reflex, Situation};
+use super::{Reflex, Situation, ThinkView};
 use super::cover::anti_preaim_duration_ms;
 use super::fire::presses_more;
 use super::gates::LOST_MS;
@@ -148,7 +148,7 @@ impl Reflex {
     /// else the nearest in range, a wounded one counting nearer (with the
     /// view), but not over a nearer one who has the bot in his sights
     /// ([`Self::in_his_sights`]); or a sound to turn to.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "a think's and a tick's calls, each with what it has of the situation")]
     pub(super) fn choose(
         &mut self,
         me: &PlaceView,
@@ -562,14 +562,8 @@ impl Reflex {
     }
 
     /// No target: a glance at a teammate's "shot from there" callout along its direction, outside the view.
-    pub(super) fn glances(
-        &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        _memory: &Memory,
-        now: u32,
-        c: &CombatTuning,
-    ) {
+    pub(super) fn glances(&mut self, look: ThinkView<'_, '_>, c: &CombatTuning) {
+        let ThinkView { me, sit, now, .. } = look;
         if self.looks.glance.is_some_and(|(_, until)| now >= until) {
             self.looks.glance = None;
         }

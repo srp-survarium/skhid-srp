@@ -3,11 +3,11 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::super::know::{Memory, Source};
+use super::super::know::Source;
 use super::super::rng::Rng;
 use super::super::tuning::CombatTuning;
-use super::super::view::{Place, PlaceView, SoundKind};
-use super::{Reflex, Situation};
+use super::super::view::{Place, SoundKind};
+use super::{Reflex, ThinkView};
 use super::cover::Cover;
 
 /// Paired urgency finish pressure bounds (when global `worth.push_m` is `0.0`).
@@ -102,16 +102,9 @@ impl Reflex {
     /// Play 5 + fair audio/visual vulnerability rush (`SoundKind::Reload | Switch | PinPull | Use` and
     /// `TeamKnowledge::vulnerable` cues): at a vulnerable enemy within fair audible/visual range,
     /// sprinting beyond `8 m` and never into a `kills >= 2` `HeldLine`.
-    pub(super) fn punish(
-        &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
-        c: &CombatTuning,
-        rng: &mut Rng,
-    ) {
+    pub(super) fn punish(&mut self, look: ThinkView<'_, '_>, c: &CombatTuning, rng: &mut Rng) {
         use super::super::know::{VULN_HEARD_MAX_M, VULN_SEEN_MAX_M, VulnerableKind};
+        let ThinkView { me, sit, memory, now } = look;
         const PUNISH_HEALTH_MIN: f32 = 0.45;
         const PUNISH_HELD_NEAR_M: f32 = 8.0;
         const PUNISH_HELD_KILLS: usize = 2;
@@ -256,7 +249,8 @@ impl Reflex {
     /// (`18 m`, `4_000 ms`) when `behind_late >= 0.4` or `in_push_commit`, a living teammate is within
     /// `20 m`, the team can respawn, the target is wounded (`health <= 0.55` via fair `Wounds`), and
     /// the target is not inside a proven `HeldLine` (`kills >= 2`).
-    pub(super) fn finish(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning) {
+    pub(super) fn finish(&mut self, look: ThinkView<'_, '_>, c: &CombatTuning) {
+        let ThinkView { me, sit, memory, now } = look;
         let w = &c.worth;
         // The push is the legs' state ([`LegsWhy::Finish`]): it ends with its time, or with a target.
         if let Some((victim, until)) = self.pushing()

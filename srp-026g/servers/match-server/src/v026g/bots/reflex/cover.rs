@@ -4,13 +4,13 @@ use mapdata::Vec3;
 
 use super::super::geom::yaw_to;
 use super::super::kin::{forward, wrap};
-use super::super::know::{Memory, Source};
+use super::super::know::Source;
 use super::super::plays::heal::Wish as HealWish;
 use super::super::rng::Rng;
 use super::super::tactics::SpotQuery;
 use super::super::tuning::CombatTuning;
 use super::super::view::{Place, PlaceView, still_eye};
-use super::{CombatTempo, Override, Reflex, Situation};
+use super::{CombatTempo, Override, Reflex, Situation, ThinkView};
 use super::stats::hit_marks;
 
 /// Fast cover dwell during a committed push/strike or paired duel on the same target: halves the
@@ -182,19 +182,16 @@ impl Reflex {
     /// (`hit`: from the hit's threat, if it has one), then back at another
     /// angle if `repeek`. Hit from a marker's direction alone: to a spot
     /// with cover that way, and only the wait.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn break_sight(
         &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
+        look: ThinkView<'_, '_>,
         hit: bool,
         repeek: bool,
         hide_m: (f32, f32),
         c: &CombatTuning,
         rng: &mut Rng,
     ) -> Sought {
+        let ThinkView { me, sit, memory, now } = look;
         if matches!(self.maneuver.cover, Cover::Hiding { .. }) {
             return Sought::Hiding;
         }
@@ -314,7 +311,8 @@ impl Reflex {
 
     /// [reload in cover] At a think: the known enemy whose place has a line of fire to the bot, and a tactical reload due in
     /// such a line sent to cover ([`CombatTuning::reload_in_cover`]).
-    pub(super) fn reload_in_cover(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning, rng: &mut Rng) {
+    pub(super) fn reload_in_cover(&mut self, look: ThinkView<'_, '_>, c: &CombatTuning, rng: &mut Rng) {
+        let ThinkView { me, sit, memory, now } = look;
         self.cover_reload.known_line = None;
         let Some(tactics) = sit.tactics else {
             return;
@@ -530,18 +528,8 @@ impl Reflex {
     /// search, [`Self::break_sight`]); not with a known enemy within the
     /// wish's `enemy_m`, not a carrier, not while it already hides, and
     /// gone if the think came too late to use the delay.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn heal_cover(
-        &mut self,
-        wish: HealWish,
-        pressed_at: u32,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
-        c: &CombatTuning,
-        rng: &mut Rng,
-    ) {
+    pub(super) fn heal_cover(&mut self, wish: HealWish, pressed_at: u32, look: ThinkView<'_, '_>, c: &CombatTuning, rng: &mut Rng) {
+        let ThinkView { me, memory, now, .. } = look;
         let enemy_m = memory
             .tracks()
             .iter()
@@ -572,7 +560,7 @@ impl Reflex {
             return;
         }
         let sought =
-            self.break_sight(me, sit, memory, now, false, false, (c.hide_m.0, wish.reach_m), c, rng);
+            self.break_sight(look, false, false, (c.hide_m.0, wish.reach_m), c, rng);
         note.why = match sought {
             Sought::Began => HealWhy::Walked,
             Sought::Hiding => HealWhy::Hiding,

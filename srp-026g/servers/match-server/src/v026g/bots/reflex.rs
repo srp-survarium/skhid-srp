@@ -122,7 +122,6 @@ use super::worth::Known;
 use aim::{SightsFrom, bearing_rate, hip_cone_fits, lead, off_by, zoom_error_factor};
 use cover::{Cover, ReloadCover};
 use fire::{FRIEND_NOTE_MS, SPRAY_FIRING_MS, blocked_gate, presses_more, ray_stops};
-use grenade::RollView;
 use matchup::PoolsHit;
 use state::{
     ReflexAim, ReflexBrokenHands, ReflexBurst, ReflexCoverReload, ReflexEngage, ReflexFootwork, ReflexGating,
@@ -300,6 +299,24 @@ pub struct Situation<'a> {
     pub hit_source: HitSource,
     /// Fair match-tempo cues (push commit, paired duel, behind-late urgency).
     pub tempo: CombatTempo,
+}
+
+/// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
+#[derive(Clone, Copy)]
+struct ThinkView<'a, 'b> {
+    me: &'a PlaceView,
+    sit: &'a Situation<'b>,
+    memory: &'a Memory,
+    now: u32,
+}
+
+/// What a tick looks at: the bot, the match, its memory of the enemies, the time.
+#[derive(Clone, Copy)]
+struct TickView<'a> {
+    me: &'a PlaceView,
+    view: &'a MatchView,
+    memory: &'a Memory,
+    now: u32,
 }
 
 /// No armour on any box ([`Situation::of`]).
@@ -526,7 +543,7 @@ impl Reflex {
     }
 
     /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a think's inputs go as one `ThinkView`")]
     pub fn think_with(
         &mut self,
         me: &PlaceView,
@@ -538,6 +555,7 @@ impl Reflex {
         rng: &mut Rng,
     ) {
         let c = &aim.combat;
+        let look = ThinkView { me, sit, memory, now };
         self.new_life(me);
         self.moment.tempo = sit.tempo;
         let health_drop = self
@@ -586,7 +604,7 @@ impl Reflex {
             }
         }
         self.choose(me, Some(sit.view), sit.tactics, sit.team, memory, now, aim, skill, rng);
-        self.glances(me, sit, memory, now, c);
+        self.glances(look, c);
         if self.engage.target.is_some() || hit {
             self.maneuver.duel_until = now + c.duel_ms;
         }
@@ -594,12 +612,12 @@ impl Reflex {
         self.watch_enemies(sit.view, memory, now, c);
         // Dry (nothing to fire): no push at an enemy's reload.
         if !self.dry() {
-            self.punish(me, sit, memory, now, c, rng);
+            self.punish(look, c, rng);
         }
         if !memory.all_seen(now, sit.view.clock).is_empty() {
             self.engage.last_seen = now;
         }
-        self.finish(me, sit, memory, now, c);
+        self.finish(look, c);
         if let Some(push) = self.maneuver.push
             && sit.tactics.is_some_and(|t| !t.fine_goal(push.toward, now, sit.side))
         {
@@ -611,28 +629,22 @@ impl Reflex {
             if self.engage.target.is_some() {
                 self.step_aside(now, c, rng);
             }
-            self.break_sight(me, sit, memory, now, true, true, c.hide_m, c, rng);
+            self.break_sight(look, true, true, c.hide_m, c, rng);
         }
         if let Some((wish, at)) = self.heal.heal_walk.take() {
-            self.heal_cover(wish, at, me, sit, memory, now, c, rng);
+            self.heal_cover(wish, at, look, c, rng);
         }
         // The magazine out with a target seen: out of sight to reload, else
         // reload where it stands. (Out of ammo too, it takes the pistol
         // where it stands: [`Self::reload`].)
         let empty = self.hands().held().needs_reload();
         if empty && self.engage.target.is_some() && !self.cover_reload.reload_here {
-            self.break_sight(me, sit, memory, now, false, true, c.hide_m, c, rng);
+            self.break_sight(look, false, true, c.hide_m, c, rng);
             self.cover_reload.reload_here = !matches!(self.maneuver.cover, Cover::Hiding { .. });
         }
-        self.reload_in_cover(me, sit, memory, now, c, rng);
+        self.reload_in_cover(look, c, rng);
         self.cover_steps(me, sit, now, c, rng);
-        self.matchup(me, sit, memory, now, aim, rng);
-        let look = RollView {
-            me,
-            sit,
-            memory,
-            now,
-        };
+        self.matchup(look, aim, rng);
         self.grenade_roll(look, aim, skill, rng);
     }
 
@@ -692,7 +704,7 @@ impl Reflex {
     /// `fire_allowed`: the play's word (a carrier cannot shoot). The sights
     /// are let down while a round-by-round reload loads
     /// ([`Self::keep_loop_going`]).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a tick's inputs go as one `TickView`")]
     pub fn tick(
         &mut self,
         me: &PlaceView,
@@ -704,7 +716,7 @@ impl Reflex {
         skill: f32,
         rng: &mut Rng,
     ) -> Override {
-        let mut over = self.combat_tick(me, view, memory, now, fire_allowed, aim, skill, rng);
+        let mut over = self.combat_tick(TickView { me, view, memory, now }, fire_allowed, aim, skill, rng);
         self.keep_loop_going(&mut over, now, &aim.combat);
         self.heal_press(&mut over, me, now);
         self.hands_gate(&mut over, now);
@@ -716,18 +728,8 @@ impl Reflex {
     }
 
     /// [`Self::tick`] with the sights as the branches below ask for them.
-    #[allow(clippy::too_many_arguments)]
-    fn combat_tick(
-        &mut self,
-        me: &PlaceView,
-        view: &MatchView,
-        memory: &Memory,
-        now: u32,
-        fire_allowed: bool,
-        aim: &AimTuning,
-        skill: f32,
-        rng: &mut Rng,
-    ) -> Override {
+    fn combat_tick(&mut self, look: TickView<'_>, fire_allowed: bool, aim: &AimTuning, skill: f32, rng: &mut Rng) -> Override {
+        let TickView { me, view, memory, now } = look;
         let c = &aim.combat;
         self.new_life(me);
         self.moment.carrying = me.carrying.is_some();
@@ -755,7 +757,7 @@ impl Reflex {
         let floor = aim.angle(aim.error_deg, skill, class).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.grenades.throw
-            && let Some(over) = self.throwing(throw, me, view, memory, now, c, settle_s, skill)
+            && let Some(over) = self.throwing(throw, look, c, settle_s, skill)
         {
             return over;
         }
