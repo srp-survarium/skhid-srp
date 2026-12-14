@@ -4292,7 +4292,6 @@ st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Ча�
 st_srp_graphics_preset_hint	Змяняе адразу некалькі налад графікі.\n+ Чым вышэйшая якасць, тым больш дакладныя асвятленне і цені.\n- Частата кадраў можа знізіцца. Толькі мінімум зніжае дэталізацыю.\nРаздзяляльнасць, маштаб рэндэрынгу і згладжванне захоўваюцца.
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
-st_srp_handling_021_option	Анімацыі 0.21
 st_srp_hide_quests_option	Схаваць заданні
 st_srp_hide_scores_option	Схаваць ачкі гульцоў
 st_srp_hit_markers_all	Усе хітмаркеры
