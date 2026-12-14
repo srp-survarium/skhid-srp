@@ -37,6 +37,15 @@ the build:
   references as before; a 0.26 player's and the lobby's fresh gun are written
   nothing; a melee state destroyed with the hits in gives the gun's own back
   (0x2557E0); the original: every pair, compare and byte revision 96's.
+- the game's own registry (its constructor 0x1F6430, register_animation
+  0x2EF130 run, not recorded): a kit's registration of a 0.26 set with a
+  sibling (0x3388A0) and of a gun's melee state (0x24B920) takes one pool
+  entry a distinct pair (numbered here in their order: the late join's append
+  sorts them by name, unchanged); every pair a
+  0.26 player's and a 0.21 player's states make (animations_pair 0x296F60) is
+  found by the id lookup (0x2D6590) with an id of its own, never 0FFFFh: the
+  sibling's and the hits' entries are made by the stock path from the same two
+  handles as the lookup's key (the entry's constructor 0x2EEFE0).
 """
 import struct
 import sys
@@ -64,6 +73,8 @@ SPRINT_PAIR, JUMP_PAIR, HIT_PAIR = 0x2DEFA0, 0x336AC0, 0x3300E0
 MELEE_END, MELEE_COMPARED = 0x30DB60, 0x30DB92
 MELEE_GONE, MELEE_GONE_END = 0x2557E0, 0x2557E5
 MELEE_STATE_VTABLE = 0xA05438
+REGISTRY, REGISTRY_MADE, LOOKUP, PAIR = 0x2247D00, 0x1F6430, 0x2D6590, 0x296F60
+MELEE_REGISTER = 0x24B920
 SLOTS, SET_CLASS, CLIP_CLASS = 290, 0x7A, 0x31
 GAME = {EAX: 0x0A0A0A0A, ECX: 0x0C0C0C0C, EDX: 0x0D0D0D0D, EBX: 0x0B0B0B0B, ESI: 0x05050505, EDI: 0x0E0E0E0E}
 SIBLING_PATH = "gameplay/items/weapons/common/rifles_021.user_animations"
@@ -108,7 +119,7 @@ def config_bytes(tree, at):
 
 
 class Machine:
-    def __init__(self, data):
+    def __init__(self, data, registry=False):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -120,7 +131,8 @@ class Machine:
         self.word(THREAD_SLOT, THREAD)
         self.free = MEMORY
         self.registered, self.released = [], []
-        emu.hook_add(UC_HOOK_CODE, self.stub, begin=REGISTER_ANIMATION, end=REGISTER_ANIMATION)
+        if not registry:                         # the game's own registry runs: register_animation is not recorded
+            emu.hook_add(UC_HOOK_CODE, self.stub, begin=REGISTER_ANIMATION, end=REGISTER_ANIMATION)
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=RELEASE, end=RELEASE)
         emu.hook_add(UC_HOOK_CODE, self.stub, begin=HIT_SELECTOR, end=HIT_SELECTOR)
         self.rebuilt = []
@@ -133,7 +145,7 @@ class Machine:
 
     def block(self, size):
         at = self.free
-        self.free += (size + 0xFFF) & ~0xFFF
+        self.free += (size + 0xF) & ~0xF
         return at
 
     def stub(self, emu, address, _size, _user):
@@ -298,6 +310,43 @@ class Machine:
         self.word(sp, SENTINEL)
         self.word(sp + 4, state)
         self.run(MELEE_GONE, MELEE_GONE_END, sp, {})
+    def registry(self):
+        """The game's registry, fresh from its constructor."""
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        regs = self.run(REGISTRY_MADE, SENTINEL, sp, {})
+        assert regs[EAX] == REGISTRY and self.read(REGISTRY + 0x24) == 0
+        return REGISTRY
+
+    def register_melee(self, state):
+        """A gun's melee state registered (0x24B920: ECX the state, [esp+4] the registry)."""
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, REGISTRY)
+        self.run(MELEE_REGISTER, SENTINEL, sp, {ECX: state})
+
+    def number(self):
+        """The entries taken from the pool (+30h, 1Ch each, +24h of them) numbered in the order taken, each
+        id at its +8: the late join's append numbers them by their names instead (append_animations_026g.h),
+        which this check does not change; the lookup finds an entry by its two resources."""
+        taken = self.read(REGISTRY + 0x24)
+        for k in range(taken):
+            self.emu.mem_write(REGISTRY + 0x30 + 0x1C * k + 8, struct.pack("<H", k))
+        return taken
+
+    def id_of(self, first, second):
+        """The id the lookup gives the pair a state makes of two handles (animations_pair, then 0x2D6590)."""
+        handles, key = self.block(8), self.block(8)
+        self.word(handles, first)
+        self.word(handles + 4, second)
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, handles + 4)
+        self.run(PAIR, SENTINEL, sp, {EAX: handles, ESI: key})
+        self.word(sp, SENTINEL)
+        self.word(sp + 4, REGISTRY)
+        regs = self.run(LOOKUP, SENTINEL, sp, {EAX: key})
+        return regs[EAX] & 0xFFFF
 
     def unmade(self, at):
         self.released = []
@@ -433,6 +482,33 @@ def main():
         expect([m.read(c + 0xDC) for c in gone_kick] == [7 - ours] * 4,
                f"{name}: a melee state destroyed with a sibling's hits in gives the gun's own back" if ours
                else f"{name}: a destroyed melee state's kick untouched by us")
+        # the game's own registry: every pair found with an id of its own
+        r = Machine(data, registry=True)
+        r.registry()
+        deaths = 2
+        v026, v021 = r.made_set(deaths), r.made_set(deaths)
+        punch = [r.clip(5) for _ in range(4)]
+        if ours:
+            r.made(v021, deaths, [("managed", clip) for clip in punch])
+            r.made(v026, deaths, [("unmanaged", v021)])
+        state, kick = r.block(0x200), [r.clip(7) for _ in range(4)]   # a gun's melee state: its kick
+        for i, clip in enumerate(kick):
+            r.word(state + 0x144 + 4 * i, clip)
+        r.register(v026, REGISTRY)
+        r.register_melee(state)
+        taken = r.number()
+        kit_026 = r.walk(v026) + [(kick[0], kick[1]), (kick[2], kick[3])]
+        kit_021 = r.walk(v021) + [(punch[0], punch[1]), (punch[2], punch[3])]
+        ids_026 = [r.id_of(*pair) for pair in kit_026]
+        ids_021 = [r.id_of(*pair) for pair in kit_021]
+        expect(taken == len(kit_026) + len(kit_021) * ours,
+               f"{name}: the registry's pool takes one entry a distinct pair ({taken} of 800h)")
+        expect(0xFFFF not in ids_026 and len(set(ids_026)) == len(kit_026),
+               f"{name}: every pair a 0.26 player's states make is found, with an id of its own")
+        expect((0xFFFF not in ids_021 and len(set(ids_021 + ids_026)) == len(kit_021) + len(kit_026)) if ours
+               else set(ids_021) == {0xFFFF},
+               f"{name}: every pair a 0.21 player's states make (the sibling's slots, death lists and hits) is "
+               "found, with an id of its own" if ours else f"{name}: no 0.21 pair is registered")
     print(f"{checks} checks")
 
 
