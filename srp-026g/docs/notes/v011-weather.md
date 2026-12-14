@@ -74,10 +74,21 @@ already uses 250, so the three Research configs use 704–706.
   multiplier before the mode copies, at object 18 by day and 16 in evening and
   rain. The later edits insert two objects before the sphere. Disabling this
   sphere raised rainy hospital error from 11.43 to 43.47 in the flare trial.
-- The 0.11e ambient occlusion shader samples four expanding rings. Quality 1
-  uses the 16 diagonal taps, qualities 2 and 3 include the other 16 axial taps.
-  At each discontinuity the pass samples the opposite side to estimate the
-  missing depth. Keep the environment saturation and radius from the weather
+- 0.11e draws one of two ambient occlusion programs (its stage_ambient_occlusion::execute,
+  `tools/re-kit/v011e/README.txt`). At quality 0 and 1, ssao_accumulation.ps samples four
+  expanding rings in screen space, 16 diagonal taps or, at post-process quality 2 and 3, the
+  other 16 axial taps too; at each discontinuity it samples the opposite side to estimate the
+  missing depth. At quality 2 and 3 it draws ssao_accumulation_hq.ps: 24 samples in the
+  hemisphere over the G-buffer normal, turned by the rotation texture, each occluded only by a
+  surface within half its depth in front of it. The port draws the first with 16 taps at
+  quality 1 and the second at 2 and 3, as 0.11e does (`v011w/ssao_accumulation_hq.ps`, written
+  from 0.11e's blob, byte-identical when compiled for it). Until 2026-12-14 it drew the first
+  at every quality, with 32 taps at 2 and 3: on a flat wall it counts a neighbour at the same
+  depth as 0.6 occluded and one a few per cent nearer as fully occluded, and its curve is not
+  monotonic, so next to a window or a door frame the wall came out lighter in a band ending in a
+  straight edge, at the reach of its last ring, and the floor's boards drew hard-edged patches
+  (the owner, map 515: "shadows are broken", "they are somehow getting past the object", "it
+  does extend shadows too much"). Keep the environment saturation and radius from the weather
   pack (1.5 and 1.5 for day and rain, 1.3 and 1 for evening). These projects
   no longer pass through the contact shader's saturation override.
   The original stores visibility in units of 2.5. Probes use the saturated
@@ -85,6 +96,21 @@ already uses 250, so the three Research configs use 704–706.
   then the native apply pass multiplies the filtered sample once. The disabled
   clear is 102/255, giving visibility 1. The 0.26g filters and history still
   operate on their own R8 targets.
+- The 32-tap ring program also drew bright horizontal lines across glass bricks,
+  fixed to the screen (the owner, 2026-12-14, map 515, eye -29.624 6.927
+  -33.884, yaw 13.6, pitch 12.7). The pass is half resolution: each pixel's
+  centre, where it reads its own depth, is the corner of four full-resolution
+  texels, and which of them a point sample there takes changes from row to row
+  (at 2560x1440 on the owner's card, bands every 90 rows). See-through glass
+  (`use_olta`) keeps the glass on odd rows and the room behind it on even
+  rows, so on those rows the window got the glass's occlusion instead of the
+  room's. Proven by captures at that spot (rev97, quality 2): reading the
+  block's top-left texel removed the lines and nothing else (the line rows
+  5.7 levels darker, the rest of the frame as a second capture of the same
+  build), reading the glass's row brightened every brick to about its look
+  with the AO off. The hemisphere program drawn at 2 and 3 since draws none
+  there, with or without that texel choice (no difference beyond the film
+  grain), and quality 1 none either.
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
@@ -127,9 +153,9 @@ already uses 250, so the three Research configs use 704–706.
 
 `scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
 The reference client uses high motion blur. Set `r_motion_blur_quality` to 3
-on 0.26g too. The alpha capture uses 32 AO taps. The repeatable comparison
-sets `r_ambient_occlusion_quality` to 2 for that path. Set it to 1 to reproduce
-the default-quality run. Set `r_antialiasing_method` to 2. The 0.11e camera
+on 0.26g too. The reference profile's ambient occlusion is 0.11e's quality 1 at post-process
+quality 3 (the 32-tap ring program); the port's quality 1 draws 16 of those taps. For the same
+program on both, set `r_ambient_occlusion_quality` to 3 on both (the hemisphere program). Set `r_antialiasing_method` to 2. The 0.11e camera
 log precedes projection jitter. The GPU sun pass has projection offsets
 −0.0003906 and +0.0006945, a quarter pixel per axis at 1280×720. The filmic
 scene uses the two opposite offsets and previous input frame, with 0.26g's
