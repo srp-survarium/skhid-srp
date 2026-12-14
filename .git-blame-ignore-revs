@@ -1,0 +1,13 @@
+# Commits that only renamed: `git blame` looks through them to the change before.
+# GitHub reads this file by itself; for your own git: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# One full commit id a line, as it is on main. Only commits a script made (no edit by hand in them) belong here.
+
+# The bots' field accesses go through the sub-states (srp-026g/scripts/bot-refactor/split_fields.py).
+# Motor
+7003ae4c34dcc7960dc854ae8fd24c9263157fee
+# TeamKnowledge
+cf7826c78beadb6a1552dadd99598fff4d8cd830
+# Reflex
+5d30763c896cb7ecdabbf00f8c5284d84fcdf907
+# Bot
+9e33da0d8478f9926536235557b96834e846e6b1
