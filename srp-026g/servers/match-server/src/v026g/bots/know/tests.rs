@@ -1,3 +1,6 @@
+use super::lanes::LANE_HALF_LIFE_MS;
+use super::memory::{DeadPercept, dead_percept};
+use super::region_field::REGION_DANGER_HALF_LIFE_S;
 use super::*;
 
 /// A throw claim holds against the teammates' rolls, not the thrower's

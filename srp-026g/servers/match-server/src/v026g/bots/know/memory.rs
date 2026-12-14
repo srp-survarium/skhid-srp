@@ -1,3 +1,11 @@
+//! What one bot knows of each enemy ([`Memory`]): the percepts of its senses with their source ([`Source`]), the track made of them, and how
+//! long a sight holds ([`SightWindow`]).
+
+use mapdata::Vec3;
+
+use super::super::tuning::{CheatTuning, SenseTuning};
+use super::super::view::{MatchView, Place};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CheatKind {
     Thief,
@@ -79,7 +87,7 @@ pub const SIGHT_UNTESTED_MS: u32 = 450;
 pub const SIGHT_GRACE_MS: u32 = 250;
 
 // The default grace covers the look gap and a tick.
-const _: () = assert!(SIGHT_GRACE_MS >= super::aimpoint::LOOK_AGAIN_MS + 50);
+const _: () = assert!(SIGHT_GRACE_MS >= super::super::aimpoint::LOOK_AGAIN_MS + 50);
 
 /// The default of `CheatTuning::sight_hold_ms`, ms: the most a sight that is
 /// not the target's goes on with no test (the target is looked at every
