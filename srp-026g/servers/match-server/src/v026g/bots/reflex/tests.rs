@@ -253,7 +253,7 @@ fn a_shot_held_or_fired_near_a_teammate_is_noted_with_where_it_had_him() {
         let view = view_of(vec![me.clone(), enemy.clone(), body(2, 0, mate, 0.0)]);
         let mut memory = Memory::default();
         let mut reflex = Reflex {
-            tracing: true,
+            notes: ReflexNote { tracing: true, ..ReflexNote::default() },
             ..Reflex::default()
         };
         let mut rng = Rng::new(9);
@@ -310,8 +310,8 @@ fn the_fire_gates_name_what_held_the_shot_and_change_none() {
         let sight = |time| percept(1, Vec3::new(0.0, 0.0, z), time, Source::Seen);
         let mut memory = Memory::default();
         let mut reflex = Reflex {
-            tracing: true,
-            gate_tally: tally,
+            notes: ReflexNote { tracing: true, ..ReflexNote::default() },
+            gating: ReflexGating { gate_tally: tally, ..ReflexGating::default() },
             ..Reflex::default()
         };
         let mut aim = aim.clone();
@@ -1429,7 +1429,7 @@ fn a_burst_realised_length_is_first_to_last_press() {
 #[test]
 fn a_fired_burst_is_one_trace_record_when_it_ends() {
     let json = |v: serde_json::Value| v;
-    let mut reflex = Reflex { tracing: true, ..Reflex::default() };
+    let mut reflex = Reflex { notes: ReflexNote { tracing: true, ..ReflexNote::default() }, ..Reflex::default() };
     let mut rounds = 0u32;
     for now in [1_000, 1_050, 1_100, 1_150] {
         reflex.burst_fired(now, 7, (3, 31.44, "seen", now == 1_100), WeaponClass::Rifle);
@@ -3811,7 +3811,7 @@ fn a_pincer_hold_stands_at_its_stage_and_ends_on_a_release_a_hit_a_fight_or_its_
     assert_eq!(reflex.take_pincer_end(), None, "once");
     assert!(reflex.pincer_holding(&me, &memory, 3_050, 0.1).is_none());
     for (end, at) in [(PincerEnd::Hit, 1_500), (PincerEnd::Fight, 1_500), (PincerEnd::Cap, 11_600)] {
-        let mut reflex = Reflex { hit_at: Some(900), ..Reflex::default() };
+        let mut reflex = Reflex { hits: ReflexHit { hit_at: Some(900), ..ReflexHit::default() }, ..Reflex::default() };
         reflex.hold_for_pincer(stage, look, 1_000, 10_600);
         assert!(reflex.pincer_holding(&me, &memory, 1_050, 0.1).is_some(), "a hit before the hold does not end it");
         match end {
@@ -5377,14 +5377,17 @@ fn a_wall_the_shooters_bullet_goes_through_is_no_cover_from_a_hit() {
             let sit = Situation { tactics: Some(&tactics), side: Some(0), cover: Some(rule), ..Situation::of(&view) };
             let memory = Memory::default();
             let mut reflex = Reflex {
-                duel_until: 5_000,
-                threat: Some(Threat {
-                    at: step_along(start, truth, aim.combat.hit_look_m),
-                    error_m: 0.0,
-                    until: 5_000,
-                    hit: true,
-                    bearing: Some(truth),
-                }),
+                maneuver: ReflexManeuver { duel_until: 5_000, ..ReflexManeuver::default() },
+                looks: ReflexLook {
+                    threat: Some(Threat {
+                        at: step_along(start, truth, aim.combat.hit_look_m),
+                        error_m: 0.0,
+                        until: 5_000,
+                        hit: true,
+                        bearing: Some(truth),
+                    }),
+                    ..ReflexLook::default()
+                },
                 ..Reflex::default()
             };
             let mut rng = Rng::new(50 + seed);
@@ -6123,7 +6126,7 @@ fn a_nearer_enemy_who_hit_the_bot_lately_is_taken_before_a_hurt_one() {
         let combat = CombatTuning { threat_ms, ..CombatTuning::default() };
         let aim = AimTuning { combat, ..AimTuning::default() };
         // Hit at 0 ms, before the first think.
-        let reflex = Reflex { latest_hit: Some(LatestHit { who: 1, at: 0 }), ..Reflex::default() };
+        let reflex = Reflex { hits: ReflexHit { latest_hit: Some(LatestHit { who: 1, at: 0 }), ..ReflexHit::default() }, ..Reflex::default() };
         reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex)
     };
     // The think that takes the target (he is noticed some thinks after he is first seen).
@@ -6158,7 +6161,7 @@ fn a_graze_after_a_kept_hit_still_counts_as_his_latest_hit() {
     let hit = |at: u32, share: f32| HitBy { who: 1, at, from, at_m: 12.0, share: Some(share) };
     let blast = hit(0, 1.0);
     let graze = hit(900, min_share / 2.0);
-    let mut reflex = Reflex { hit_by: Some(blast), ..Reflex::default() };
+    let mut reflex = Reflex { hits: ReflexHit { hit_by: Some(blast), ..ReflexHit::default() }, ..Reflex::default() };
     assert_eq!(reflex.keep_hit(None, 0, min_share), Some(blast));
     reflex.hit_by = Some(graze);
     assert_eq!(reflex.keep_hit(Some(blast), 900, min_share), Some(graze));
@@ -6175,7 +6178,7 @@ fn a_graze_after_a_kept_hit_still_counts_as_his_latest_hit() {
                     the nearer 1 hit me 0.4 s ago, 12 m away; 1 hit me 0.4 s ago, 12 m away against 18 m";
     assert!(notes.iter().any(|n| n == said), "{notes:?}");
     // By the kept hit alone (no latest hit), the blast is 1.3 s old at that think: the hurt one is taken.
-    assert_eq!(seeing(Reflex { latest_hit: None, ..reflex }).target(), Some(2));
+    assert_eq!(seeing(Reflex { hits: ReflexHit { latest_hit: None, ..reflex.hits }, ..reflex }).target(), Some(2));
 }
 
 /// [FT2] The hurt enemy keeps his worth when he has the bot in his own sights: he hit it 0.5 s before the think
@@ -6191,7 +6194,7 @@ fn a_hurt_enemy_who_hit_the_bot_keeps_his_worth_over_a_nearer_one_who_faces_it()
     let near = body(1, 1, near_at, wrap(yaw_to(near_at, Vec3::ZERO) + 40f32.to_radians()));
     let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
     let seeing = |reflex: Reflex| reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex);
-    let hit = Reflex { latest_hit: Some(LatestHit { who: 2, at: 800 }), ..Reflex::default() };
+    let hit = Reflex { hits: ReflexHit { latest_hit: Some(LatestHit { who: 2, at: 800 }), ..ReflexHit::default() }, ..Reflex::default() };
     let mut reflex = seeing(hit.clone());
     assert_eq!((reflex.target(), reflex.since), (Some(2), 1_300));
     assert_eq!((reflex.worth_stats().held_off, reflex.worth_stats().hurt), (0, 1));
@@ -7647,7 +7650,7 @@ fn throw_first_at_relaxes_far_combat_block_and_respects_hit_or_close_guards() {
     let close_enemy = body(1, 1, close_at, std::f32::consts::PI);
 
     // 1. Live seen enemy >= 12 m away + throw_first_at order + no recent hit -> starts PlaceSource::Order throw!
-    let mut r = Reflex { target: Some(1), ..Default::default() };
+    let mut r = Reflex { engage: ReflexEngage { target: Some(1), ..Default::default() }, ..Default::default() };
     r.throw_first_at(far_at, 8_000);
     let mut mem_far = Memory::default();
     sense(&mut mem_far, &[percept(1, far_at, 1_400, Source::Seen)], 1_400);
@@ -7661,13 +7664,13 @@ fn throw_first_at_relaxes_far_combat_block_and_respects_hit_or_close_guards() {
     assert!(r.has_active_frag_execute(1_800, aim.combat.grenade_claim_ms));
 
     // 2. Taking damage within the last 1_000 ms vetoes throwing under fire even with throw_first_at.
-    let mut r_hit = Reflex { target: Some(1), hit_at: Some(1_500), ..Default::default() };
+    let mut r_hit = Reflex { engage: ReflexEngage { target: Some(1), ..Default::default() }, hits: ReflexHit { hit_at: Some(1_500), ..Default::default() }, ..Default::default() };
     r_hit.throw_first_at(far_at, 8_000);
     r_hit.think_with(&me, &sit_far, &mem_far, 1_800, &aim, 0.5, &mut Rng::new(7));
     assert!(r_hit.throw.is_none(), "recent damage (< 1 s) must block throw even with throw_first_at");
 
     // 3. Close target (< 12 m) vetoes throwing during active combat.
-    let mut r_close = Reflex { target: Some(1), ..Default::default() };
+    let mut r_close = Reflex { engage: ReflexEngage { target: Some(1), ..Default::default() }, ..Default::default() };
     r_close.throw_first_at(close_at, 8_000);
     let mut mem_close = Memory::default();
     sense(&mut mem_close, &[percept(1, close_at, 1_400, Source::Seen)], 1_400);
@@ -7797,7 +7800,7 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
         tempo: CombatTempo { target_vulnerable: true, ..Default::default() },
         ..Situation::of(&view)
     };
-    let mut r_low = Reflex { duel_until: 5_000, target: Some(1), ..Default::default() };
+    let mut r_low = Reflex { maneuver: ReflexManeuver { duel_until: 5_000, ..Default::default() }, engage: ReflexEngage { target: Some(1), ..Default::default() }, ..Default::default() };
     if r_low.break_sight(&low_hp, &sit, &memory, 2_000, false, true, c.hide_m, &c, &mut Rng::new(7)) == Sought::Began
         && let Cover::Hiding { wait_ms, .. } = r_low.cover
     {
