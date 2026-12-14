@@ -1,5 +1,12 @@
+//! [map keys] Built files put under new names when only their keys moved: the plan, the checks and the rename.
+
+use std::path::Path;
+use std::path::PathBuf;
+
+use super::Maps;
+
 /// [map keys] The key a built file's name carries (`grid-<key>.bin`, [`mapdata::built`]) and its kind's magic.
-fn key_of_name(name: &str) -> Result<(u64, &'static [u8; 8]), String> {
+pub(super) fn key_of_name(name: &str) -> Result<(u64, &'static [u8; 8]), String> {
     let (kind, rest) = name.split_once('-').ok_or_else(|| format!("{name}: not a built file's name"))?;
     let magic = match kind {
         "grid" => mapdata::built::GRID_MAGIC,

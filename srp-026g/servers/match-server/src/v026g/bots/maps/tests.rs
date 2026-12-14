@@ -1,7 +1,9 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use mapdata::{Library, Placement, Spawn, Vec3, WalkerBehaviour};
+use mapdata::{Library, MapData, Placement, Spawn, Vec3, WalkerBehaviour};
 
+use super::prebuilt::groups_by_shared_name;
+use super::relabel::key_of_name;
 use super::*;
 
 /// A 20 × 20 m floor that walkers and bullets both meet, with a spawn
