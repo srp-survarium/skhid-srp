@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use super::ctx::{DriveCtx, LIFT_WANTS};
+use super::ctx::DriveCtx;
 use super::{Decision, guard_keys_at, lip_held, lip_ok_of, traps};
 
 /// The lip guard and the own-trap guard over the move keys.
@@ -10,7 +10,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // body over the rim (the walk's own diagonal, a side step, the eight-way keys of a walk that aims) is let
     // go for one that stops on the floor, unless the route drops there. Every unplanned fall of the bench was
     // off a lip (`WalkGrid::near_lip`), with the body's keys pushing it over or its glide carrying it.
-    let lift_stepped = decision.keys & LIFT_WANTS == LIFT_WANTS;
     lip_held(bot, decision, time);
     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
     #[cfg(test)]
@@ -26,8 +25,5 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         decision.keys = keys;
     }
     bot.keying.key_tick.after(super::super::key_sources::Stage::OwnTrap, decision.keys);
-    let lift_guarded = decision.keys & LIFT_WANTS == LIFT_WANTS;
-    ctx.lift.stepped = lift_stepped;
-    ctx.lift.guarded = lift_guarded;
     ControlFlow::Continue(())
 }

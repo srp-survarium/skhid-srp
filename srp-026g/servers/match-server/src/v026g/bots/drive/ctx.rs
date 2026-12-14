@@ -1,6 +1,6 @@
 use super::{
     Arrival, Bot, Decision, Go, Intent, MatchView, NodeId, PlaceView, Pose, RouteProgressCache, Searching, Tactics, Tuning, Vec3,
-    body, floor_kind_of, key, kin, lane_draw, motor, path, reflex, sprint_block, threat, trap_react, traps,
+    body, floor_kind_of, kin, lane_draw, motor, path, reflex, sprint_block, threat, trap_react, traps,
 };
 use super::super::pitch::Pitch;
 #[cfg(any(test, feature = "client-test"))]
@@ -66,7 +66,6 @@ pub(super) struct DriveCtx<'a> {
     pub(super) walking_aimed: bool,
     /// The tick's keys and turn: the motor's, then each later stage's changes.
     pub(super) decision: Decision,
-    pub(super) lift: LiftKeys,
     /// [`super::strafe_step`]: on a fallback route by a team trap (`traps::walks_tight`).
     pub(super) tight: bool,
     pub(super) jump_line: bool,
@@ -110,21 +109,6 @@ impl RoutePlan {
             no_route: path::NoRoute::Searched,
         }
     }
-}
-
-/// The keys a lift at its face asks held.
-pub(super) const LIFT_WANTS: u32 = key::SPRINT | key::FORWARD;
-
-/// Whether the motor had a lift at its face, and which stages left [`LIFT_WANTS`] held (`motor::lifts::keys`).
-#[derive(Clone, Copy, Default)]
-pub(super) struct LiftKeys {
-    pub(super) face: bool,
-    pub(super) asked: bool,
-    pub(super) stepped: bool,
-    pub(super) guarded: bool,
-    pub(super) paced: bool,
-    pub(super) fired: bool,
-    pub(super) overridden: bool,
 }
 
 /// The yaw and the elevation from `eye` to `p`.
@@ -233,7 +217,6 @@ impl<'a> DriveCtx<'a> {
             aiming_still: false,
             walking_aimed: false,
             decision: Decision::default(),
-            lift: LiftKeys::default(),
             tight: false,
             jump_line: false,
             stepped: false,
