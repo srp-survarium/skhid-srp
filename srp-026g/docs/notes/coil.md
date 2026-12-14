@@ -95,14 +95,16 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## What players see
 
-- The model: 0.26g's artefact_coil, its crystal glowing as 0.26g's Larkspur does (the owner,
-  2026-12-14: "coil is too bright"). 0.26g's crystal material (item/artefacts_glow_crystal, which
-  no 0.26g item showed) emits over the whole crystal at 100 x (0.07, 0.09, 0.33): luminance 10.2,
-  twice Larkspur's brightest spot, and the room around lit blue. The pack's copy
-  (item/artefact_coil_crystal, coil@3) emits at 16: the model's mean emitted luminance 0.47,
-  Larkspur's 0.46 (the one stock artefact whose model glows, through its emissive map; the
-  Rattle's map is dark where its model lies, Onyx's and the Sponge's emit nothing, Spring's has its
-  emission off). Its blue is kept, the icon's.
+- The model: 0.26g's artefact_coil, its crystal in the icon's deep cobalt, lit and shaded as its
+  body is, with a faint glow (the owner, 2026-12-14: "coil is too bright", then "I think coil blue
+  can be darker, similar to the icon"). 0.26g's crystal material (item/artefacts_glow_crystal,
+  which no 0.26g item showed) is the body's item/artefacts with a near-white sheen (fuzziness x10,
+  power 1) and an emission of 100 x (0.07, 0.09, 0.33) over the whole crystal: luminance 10.2, twice
+  Larkspur's brightest spot, pale and flat, and the room lit blue. coil@3 took the emission to 16
+  (still pale: the sheen and the glow over the shading). The pack's copy (item/artefact_coil_crystal,
+  coil@5) has the sheen off and emits the icon's crystal blue (its lobby cell's blue pixels' mean,
+  sRGB (45.5, 87.4, 166.4), linear (0.023, 0.095, 0.391)) x 1: luminance 0.10, under the lit
+  diffuse, whose texture there is blue already (sRGB (50, 120, 186) on average).
 - The activator: the Coil's glow on his body, in both views: Lifebone's mist in a static violet
   (0.62, 0.44, 0.80; no other kind's colour), no brighter than Lifebone's green by luminance (0.51,
   the green's 0.57) or by its strongest channel (0.80, the green's 0.80). It was (0.70, 0.40, 1.00)
@@ -157,7 +159,7 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 - Exe: patch 59 (the Coil's cook and object), patch 109 (the Interference in `power`, the
   disabling, the registry's room).
-- Content: pack coil@4 (item 760, its config, its crystal's material, its glow), artefacts.tsv
+- Content: pack coil@5 (item 760, its config, its crystal's material, its glow), artefacts.tsv
   and items.tsv rows, artefact-keeper-1.json with the Coil's 20; the hud movie (the grey slot).
 - Changes what a match computes: the `next` row of `simulation_changes.tsv`.
 - The site: its wiki entry from its config.
