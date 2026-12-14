@@ -141,6 +141,8 @@ pub mod technical_sharp_ears;
 pub mod weapon_death;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
+// patch 394: an off-screen player's gun plays its waiting sounds on time
+pub mod offscreen_sounds;
 pub mod technical_smoke;
 
 pub mod hand_kill;
