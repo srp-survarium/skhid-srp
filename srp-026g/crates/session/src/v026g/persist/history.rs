@@ -2,7 +2,8 @@
 //! every finished match ([`MatchRecord`], made by
 //! [`crate::v026g::rewards::Results::settle`]) and its players, with the
 //! counted public matches' totals by player and by clan added up as each is
-//! written. [`MatchHistory`] reads them for the site, on read-only
+//! written, and what the humans of a match against the server's bots did
+//! to each other. [`MatchHistory`] reads them for the site, on read-only
 //! connections of its own: only public matches are ever served.
 
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ use crate::LockExt;
 use crate::persist::PersistError;
 use crate::v026g::account::level_at;
 use crate::v026g::clans::{self, status};
+use crate::v026g::level_stats::AgainstHumans;
 use crate::v026g::replays::ReplayId;
 
 /// The schema step that adds the history. A database of before has no
@@ -361,6 +363,25 @@ pub(super) const PLAY_MIGRATION: &str = "
     ALTER TABLE g26_match_players ADD COLUMN whole INTEGER CHECK (whole IN (0, 1));
     CREATE INDEX g26_matches_bot_runs ON g26_matches (id)
         WHERE kind = 'vs_bots' AND played_ms IS NOT NULL;
+    ";
+
+/// The schema step that keeps what the humans of a public match against the
+/// server's bots did to each other ([`PlayerRecord::against_humans`]), which
+/// the totals add up. A match of before has none: nothing kept says who its
+/// kills were of.
+pub(super) const AGAINST_HUMANS_MIGRATION: &str = "
+    -- One row a player of a match against bots who killed a human in it or
+    -- died at one's hand: those kills and deaths alone.
+    CREATE TABLE g26_match_humans (
+        match_id      INTEGER NOT NULL REFERENCES g26_matches(id) ON DELETE CASCADE,
+        account_id    INTEGER NOT NULL,
+        kills         INTEGER NOT NULL,
+        headshots     INTEGER NOT NULL,
+        melee_kills   INTEGER NOT NULL,
+        grenade_kills INTEGER NOT NULL,
+        deaths        INTEGER NOT NULL,
+        PRIMARY KEY (match_id, account_id)
+    ) WITHOUT ROWID;
     ";
 
 /// How a played match came to its end (the match server's `MatchEnd` of a
@@ -1017,6 +1038,10 @@ pub struct PlayerRecord {
     /// In the match from play's start to its end without a break; kept
     /// with the match's [`Play`] only.
     pub whole: bool,
+    /// Of a match against the server's bots: what it did to the other
+    /// humans in it, which the totals count of that match with its time in
+    /// it (`rewards::PlayerResult::against_humans`). `None` of any other.
+    pub against_humans: Option<AgainstHumans>,
 }
 
 /// What a match was, whoever played it.
@@ -1407,9 +1432,10 @@ pub enum ClanKey<'a> {
     Tag(&'a str),
 }
 
-/// Writes a match and adds a counted public one to the totals, in one
-/// transaction. A match of a replay id kept already is not written again:
-/// a failed write is retried.
+/// Writes a match and adds a counted public one to the totals, or of one
+/// against the server's bots what its humans did to each other
+/// ([`add_against_humans`]), in one transaction. A match of a replay id
+/// kept already is not written again: a failed write is retried.
 pub(super) fn record(
     connection: &mut Connection,
     record: &MatchRecord,
@@ -1495,13 +1521,30 @@ pub(super) fn record(
         )?;
         record_kits(&transaction, match_id, player)?;
         record_weapons(&transaction, match_id, player)?;
+        if let Some(fights) = player.against_humans {
+            transaction.execute(
+                "INSERT INTO g26_match_humans (match_id, account_id, kills, headshots,
+                     melee_kills, grenade_kills, deaths)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    match_id,
+                    player.account_id,
+                    fights.kills,
+                    fights.headshots,
+                    fights.melee_kills,
+                    fights.grenade_kills,
+                    fights.deaths,
+                ],
+            )?;
+        }
     }
-    match record.kind.eligibility() {
-        None => {}
-        Some(Eligibility::Counted) => add_counted(&transaction, &record.players)?,
+    match record.kind {
+        MatchKind::Private => {}
+        MatchKind::VsBots => add_against_humans(&transaction, &record.players)?,
+        MatchKind::Public(Eligibility::Counted) => add_counted(&transaction, &record.players)?,
         // A public match that does not count still names its players (a row
         // of zeros): the site names whoever has a public match.
-        Some(
+        MatchKind::Public(
             Eligibility::WithBots
             | Eligibility::FewPlayers
             | Eligibility::Short
@@ -1549,6 +1592,38 @@ fn add_counted(transaction: &Transaction, players: &[PlayerRecord]) -> Result<()
         if totals.wins > 0 && totals.losses > 0 {
             (totals.wins, totals.losses) = (0, 0);
         }
+        add_totals(transaction, "g26_clan_totals", "clan_id", clan_id, &totals)?;
+    }
+    Ok(())
+}
+
+/// Adds what the humans of a match against the server's bots did to each
+/// other to their totals and their clans' ([`Totals::against_humans`]): no
+/// match, win, loss or score, which its bots shaped. A player who killed no
+/// human there and died at no human's hand adds nothing.
+fn add_against_humans(
+    transaction: &Transaction,
+    players: &[PlayerRecord],
+) -> Result<(), PersistError> {
+    let mut clans: BTreeMap<u32, Totals> = BTreeMap::new();
+    for player in players {
+        let Some(fights) = player.against_humans else {
+            continue;
+        };
+        let own = Totals::against_humans(fights, player.line.played_ms);
+        add_totals(
+            transaction,
+            "g26_player_totals",
+            "account_id",
+            player.account_id,
+            &own,
+        )?;
+        if let Some(clan_id) = player.clan_id {
+            let clan = clans.entry(clan_id).or_default();
+            *clan = clan.plus(&own);
+        }
+    }
+    for (clan_id, totals) in clans {
         add_totals(transaction, "g26_clan_totals", "clan_id", clan_id, &totals)?;
     }
     Ok(())
@@ -1836,6 +1911,7 @@ fn players_of(
                 kits: kits.remove(&account_id).unwrap_or_default(),
                 weapons: weapons.remove(&account_id).unwrap_or_default(),
                 whole: row.get::<_, Option<bool>>(2)?.unwrap_or(false),
+                against_humans: None,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -1858,31 +1934,59 @@ impl Totals {
         }
     }
 
+    /// What a player of a match against the server's bots did to its other
+    /// humans, in its `played_ms` there: kills, deaths and the kinds of
+    /// kill, and the time; no match, win, loss or score.
+    fn against_humans(fights: AgainstHumans, played_ms: u32) -> Self {
+        Self {
+            kills: u64::from(fights.kills),
+            deaths: u64::from(fights.deaths),
+            counters: Counters {
+                headshots: u64::from(fights.headshots),
+                melee_kills: u64::from(fights.melee_kills),
+                grenade_kills: u64::from(fights.grenade_kills),
+                ..Counters::default()
+            },
+            played_ms: u64::from(played_ms),
+            ..Self::default()
+        }
+    }
+
     /// A clan's one match with another member's line of it added: still
     /// one match, won if any member won it and lost if any lost it (both:
     /// [`record`] counts neither), the rest added up.
     fn with_member(&self, member: &Self) -> Self {
-        let (own, more) = (&self.counters, &member.counters);
         Self {
             matches: 1,
             wins: self.wins.max(member.wins),
             losses: self.losses.max(member.losses),
-            score: self.score + member.score,
-            kills: self.kills + member.kills,
-            deaths: self.deaths + member.deaths,
+            ..self.plus(member)
+        }
+    }
+
+    /// Both added up.
+    fn plus(&self, more: &Self) -> Self {
+        let (own, theirs) = (&self.counters, &more.counters);
+        Self {
+            matches: self.matches + more.matches,
+            wins: self.wins + more.wins,
+            losses: self.losses + more.losses,
+            score: self.score + more.score,
+            kills: self.kills + more.kills,
+            deaths: self.deaths + more.deaths,
             counters: Counters {
-                assists: own.assists + more.assists,
-                headshots: own.headshots + more.headshots,
-                grenade_kills: own.grenade_kills + more.grenade_kills,
-                melee_kills: own.melee_kills + more.melee_kills,
-                batteries: own.batteries + more.batteries,
-                capture_hundredths: own.capture_hundredths + more.capture_hundredths,
-                artefacts: own.artefacts + more.artefacts,
-                shots: own.shots + more.shots,
-                hits: own.hits + more.hits,
+                assists: own.assists + theirs.assists,
+                headshots: own.headshots + theirs.headshots,
+                grenade_kills: own.grenade_kills + theirs.grenade_kills,
+                melee_kills: own.melee_kills + theirs.melee_kills,
+                batteries: own.batteries + theirs.batteries,
+                capture_hundredths: own.capture_hundredths + theirs.capture_hundredths,
+                artefacts: own.artefacts + theirs.artefacts,
+                shots: own.shots + theirs.shots,
+                hits: own.hits + theirs.hits,
             },
-            played_ms: self.played_ms + member.played_ms,
-            earned: self.earned.plus(member.earned),
+            played_ms: self.played_ms + more.played_ms,
+            earned: self.earned.plus(more.earned),
         }
     }
 }
@@ -2799,7 +2903,7 @@ impl MatchHistory {
             .collect::<Vec<_>>()
             .join(", ");
         let (players, totals) = connection.query_row(
-            &format!("SELECT COUNT(*), {columns} FROM g26_player_totals t WHERE t.matches > 0"),
+            &format!("SELECT SUM(t.matches > 0), {columns} FROM g26_player_totals t"),
             [],
             |row| Ok((u64_at(row, 0)?, totals_at(row, 1)?)),
         )?;
@@ -3326,6 +3430,7 @@ mod tests {
                     ],
                     weapons: weapons(10, 80),
                     whole: false,
+                    against_humans: None,
                 },
                 PlayerRecord {
                     account_id: 11,
@@ -3334,6 +3439,7 @@ mod tests {
                     kits: vec![kit(1, 6, &[(7, AK)])],
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 },
             ],
         }
@@ -4148,6 +4254,7 @@ mod tests {
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -4309,6 +4416,67 @@ mod tests {
         assert_eq!(players[0].line, line(0, 1, 300, 14, 6));
         assert_eq!(players[1].line.team, 1);
         assert!(history.player(99).unwrap().is_none());
+    }
+
+    /// A match against the server's bots adds to its players' totals and
+    /// their clans' what its humans did to each other, with their time in it:
+    /// Alice killed Bob twice (once by a headshot), whatever her lines say of
+    /// its bots. No match, win, loss or score. One without it adds nothing.
+    #[test]
+    fn a_match_against_bots_adds_up_what_its_humans_did_to_each_other() {
+        let dir = TempDir::new("against-humans");
+        let (mut repository, history) = repository(&dir);
+        let none = record(MatchKind::VsBots, 500);
+        repository.record_match(&none).unwrap();
+        assert_eq!(history.player(10).unwrap(), None, "nothing counted: nobody named");
+        let mut fought = record(MatchKind::VsBots, 1000);
+        fought.players[0].against_humans = Some(AgainstHumans {
+            kills: 2,
+            headshots: 1,
+            ..AgainstHumans::default()
+        });
+        fought.players[1].against_humans = Some(AgainstHumans {
+            deaths: 2,
+            ..AgainstHumans::default()
+        });
+        repository.record_match(&fought).unwrap();
+
+        let alice = Totals {
+            kills: 2,
+            counters: Counters {
+                headshots: 1,
+                ..Counters::default()
+            },
+            played_ms: 600_000,
+            ..Totals::default()
+        };
+        assert_eq!(history.player(10).unwrap().unwrap().totals, alice);
+        let bob = Totals {
+            deaths: 2,
+            played_ms: 600_000,
+            ..Totals::default()
+        };
+        assert_eq!(history.player(11).unwrap().unwrap().totals, bob);
+        let clan = history.clan(ClanKey::Id(7)).unwrap().unwrap().clan.totals;
+        assert_eq!(clan, alice);
+        let kept: (u32, u32, u32) = Connection::open(dir.db())
+            .unwrap()
+            .query_row(
+                "SELECT kills, headshots, deaths FROM g26_match_humans WHERE account_id = 10",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, (2, 1, 0));
+
+        // A counted public match adds itself as before.
+        repository.record_match(&record(PUBLIC, 2000)).unwrap();
+        let alice = history.player(10).unwrap().unwrap().totals;
+        assert_eq!(
+            (alice.matches, alice.wins, alice.kills, alice.deaths, alice.played_ms),
+            (1, 1, 16, 6, 1_200_000)
+        );
+        assert_eq!(history.all_time().unwrap().totals.kills, 16 + 6);
     }
 
     #[test]
@@ -4736,6 +4904,7 @@ mod tests {
             kits: Vec::new(),
             weapons: BTreeMap::new(),
             whole: false,
+            against_humans: None,
         };
         let with = |winner, players: Vec<PlayerRecord>| {
             let mut played = record(PUBLIC, 100);
@@ -4750,6 +4919,7 @@ mod tests {
             kits: Vec::new(),
             weapons: BTreeMap::new(),
             whole: false,
+            against_humans: None,
         };
         for played in [
             // Three members on the winning team: one match, one win.

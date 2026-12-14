@@ -150,6 +150,7 @@ impl NotePlayer {
             weapons: Vec::new(),
             held: None,
             climb: None,
+            against_humans: None,
         }
     }
 }
@@ -686,6 +687,7 @@ mod tests {
                     weapons: Vec::new(),
                     held: None,
                     climb: None,
+                    against_humans: None,
                 }
             };
         let result = registry::MatchResult {

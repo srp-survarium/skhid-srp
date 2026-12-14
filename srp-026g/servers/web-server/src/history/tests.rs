@@ -187,6 +187,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 )],
                 weapons: weapons(),
                 whole: false,
+                against_humans: None,
             },
             PlayerRecord {
                 account_id: bob,
@@ -205,6 +206,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 kits: vec![kit(1, &[(7, "uzi")])],
                 weapons: BTreeMap::new(),
                 whole: false,
+                against_humans: None,
             },
         ],
     }
@@ -1357,6 +1359,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits,
                     weapons,
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1480,6 +1483,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1563,6 +1567,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
                     whole: false,
+                    against_humans: None,
                 }
             })
             .collect();
@@ -1656,6 +1661,7 @@ fn preview_bot_runs(
                     weapons: BTreeMap::new(),
                     // The 31st joined late.
                     whole: !(i == 30 && nth == 0),
+                    against_humans: None,
                 }
             })
             .collect();
