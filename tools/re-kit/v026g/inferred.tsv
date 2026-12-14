@@ -4203,3 +4203,5 @@ va	status	ref_021d	name
 0x00330890	inferred-medium		survarium::hit_animations_selector::on_hit
 0x00242ae0	inferred-high		survarium::replay_network_client::attach_to_player
 0x002e1050	inferred-medium		survarium::weapon_core::state_transition_time [descriptive]
+0x0030d5f0	inferred-high		survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations
+0x00330090	inferred-high		survarium::weapon_core::register_recoil_animations [descriptive]

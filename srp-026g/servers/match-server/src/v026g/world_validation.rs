@@ -8,7 +8,7 @@ use super::registry::Formed;
 use srp_validate::{
     KITS, MAX_PLAYERS, Part, Refusal,
     world::{
-        self, Affect, CarriedBattery, Context, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Objects, PlayerState,
+        self, Affect, CarriedBattery, Clips, Context, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Objects, PlayerState,
         Profile, Stamina, WeaponState,
     },
 };
@@ -281,7 +281,8 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
             };
             match read {
                 Ok(()) => return Ok(Checked { places: kept }),
-                // Another count of installed places changes the game objects only.
+                // Another count of installed places changes the game objects (and registers fewer clip pairs: a
+                // clip past the most installed is past every count).
                 Err(refusal) if refusal.part == Part::Objects => {
                     first.get_or_insert(refusal);
                 }
@@ -296,7 +297,8 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
 
 /// The contexts a world of `roster`'s match at `time` is read with, given
 /// to `read`: one for each count of late joiners its game may have
-/// installed, the most first. They differ in the game objects only.
+/// installed, the most first. They differ in the game objects and in the
+/// clip pairs registered (each place's kits register theirs).
 ///
 /// The world's game objects begin with the grenades and traps of every
 /// place its game has bound, the newest first (`world::objects`): the
@@ -352,6 +354,13 @@ pub fn with_contexts<R>(
                 .collect()
         })
         .collect();
+    // The pairs each count of installed places has registered: a world's clip ids index them.
+    let by_places = survarium::v026g::animation_registry::shared().clips_by_places(
+        map,
+        &roster.profiles[..known],
+        roster.ladder.as_ref(),
+    );
+    let clips: Vec<Clips> = bounds.iter().map(|&bound| by_places[bound]).collect();
     let objects: Vec<Objects> = held
         .iter()
         .map(|held| Objects {
@@ -361,7 +370,8 @@ pub fn with_contexts<R>(
         .collect();
     let contexts: Vec<Context> = objects
         .iter()
-        .map(|objects| Context {
+        .zip(clips)
+        .map(|(objects, clips)| Context {
             time,
             places,
             game_mode: map.mode.rules().number(),
@@ -379,6 +389,7 @@ pub fn with_contexts<R>(
             artefact_hunt: map.artefact_hunt,
             // The mode config's goal and batteries, as the game's rule reads them.
             catch_the_battery: map.catch_battery.map(|params| params.limits()),
+            clips: Some(clips),
         })
         .collect();
     read(&contexts)

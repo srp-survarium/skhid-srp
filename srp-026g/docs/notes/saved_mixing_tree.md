@@ -29,7 +29,7 @@ each field MEANS. See also `outside_a_world.md`, `weapon_fire.md`, `walk_blend.m
 | 2 bits, time | state +8Ch..+97h | the next weight event (100h a weight transition ends; 102h the node ends at weight 0) and its ms (+90h) |
 | not saved | state +A0h | the event the tick takes next: the earlier of +80h and +90h, rebuilt at the load (0x3B17E0) |
 | 12 floats | | the body's transform |
-| 10 bits + 1 bit an interval | interval +8 | **the clip** (its id in the match's registry) and which of its intervals |
+| 10 bits + 1 bit an interval | interval +8 | **the clip** (its id in the match's registry, below its count: `animation-ids.md`) and which of its intervals |
 | 5 bits | node +40h | **the time group**: 0 the gait, 1 the shake, 2 show and hide, 3 idle, 4 reload (and one round of a tube reload), 5 a tube reload's start and finish, 6 fire, 7 chamber, 8, 9, 10 a grenade's pull, hold and throw, 11 melee, none the on-site clip and the recoil |
 | 2 bits | node +44h | the weight group (legs, upper body) |
 | 1 bit | node +5Dh | the node animates the item's model, not the body |

@@ -494,6 +494,14 @@ animated blocks of the 20,668 worlds in `private/live-worlds-*` pass, none near
 the expression-node cap (which is above the 32768 a `T` <= 65535 tree can
 hold, so a valid stream is never refused for it).
 
+An interval's clip id (`read(10)` in each node record, 0x3A8F76) is the rank of its
+pair among the pairs the match's animations registry numbered (`animation-ids.md`,
+"The registry's count"): an index, bounded by its table. `animation_validate` keeps
+the highest id of a tree, and the world check holds every world's below the match's
+numbered pairs (`Frame::clips_within`, `Refusal::ClipPastRegistry`): the server with
+the count its game data and the match's kits give
+(`survarium::v026g::animation_registry`), the game with its own registry's (patch 87).
+
 **A revision-50 game wrote a floats index of U (2026-11-07; refused again
 since the release after exe patch 118's, below).** 174 uploads of
 `rec026g_20261106-211841_03439962` (place 12's block, in place 0's uploads from

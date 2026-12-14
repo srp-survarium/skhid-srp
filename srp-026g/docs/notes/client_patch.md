@@ -4063,6 +4063,11 @@ with Unicorn from the game's code (`check_world_check_026g.py`). Not run in a ga
   closed.
 - **The leave:** `close_current_match` 0x27A790 (thiscall, the reason, `ret 4`; engine row
   `engine_close_current_match`) with reason 2, as match.md section 25 has it.
+- **The clip ids** (2026-12-14): a world that names a clip is held to the pairs this game's
+  registry numbered (`pvp_match` +19238h, the ids' vector at +E044h..+E048h, numbered at
+  +10050h; `WorldLoad::registered_clips`), after `weapon_pickup::before_world_load` registered
+  the guns it names (an Arms Race ladder gun, patch 279). A world past them is refused as any
+  other, its log line naming the clip and the count (`animation-ids.md`, "The registry's count").
 
 ### World round trip: a resync always converges (every patch)
 
