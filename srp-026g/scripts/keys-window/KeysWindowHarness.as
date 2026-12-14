@@ -463,7 +463,7 @@ package
             require(settings.btn_accept.enabled, "the change is pending for Apply");
         }
 
-        // A press of the free key Z with a selector: it asks, its answer (Use Medikit, 4Eh) given to the exe.
+        // A press of the free key B with a selector: it asks, its answer (Use Medikit, 4Eh) given to the exe.
         private function pressKey():void
         {
             Object(windowClass()).selector = function(asked:Object, answer:Function):void {
@@ -471,24 +471,24 @@ package
                 answer(0x4E);
             };
             calls = [];
-            body.getChildByName(WINDOW + "_key_kZ").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+            body.getChildByName(WINDOW + "_key_kB").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
             Object(windowClass()).selector = null;
-            require(request != null && request.key == "kZ" && request.code == 0x2C && request.keyName == textOf("kZ")
+            require(request != null && request.key == "kB" && request.code == 0x30 && request.keyName == textOf("kB")
                 && request.actions.length == 0 && request.rows.length == rows.length - 7 && request.kinds.length == 5,
-                "the selector asked with Z, its code and text, no rows, the match's rows (not the lobby's or the chat's), the kinds");
-            require(calls.indexOf("srp_bind_key 78 44") != -1, "its answer given to the exe: " + calls);
+                "the selector asked with B, its code and text, no rows, the match's rows (not the lobby's or the chat's), the kinds");
+            require(calls.indexOf("srp_bind_key 78 48") != -1, "its answer given to the exe: " + calls);
         }
 
         private function checkPicked():void
         {
-            var z:* = body.getChildByName(WINDOW + "_key_kZ");
-            require(texts_of(z).some(function(f:TextField, i:int, a:Array):Boolean { return f.text.indexOf(rowOfAction(0x4E).label) != -1; }),
-                "Z shows the action the selector picked");
+            var b:* = body.getChildByName(WINDOW + "_key_kB");
+            require(texts_of(b).some(function(f:TextField, i:int, a:Array):Boolean { return f.text.indexOf(rowOfAction(0x4E).label) != -1; }),
+                "B shows the action the selector picked");
             var row:* = body.getChildByName(WINDOW + "_row_78");
-            require(texts_of(row).some(function(f:TextField, i:int, a:Array):Boolean { return f.text == textOf("kZ"); }), "its row shows Z");
+            require(texts_of(row).some(function(f:TextField, i:int, a:Array):Boolean { return f.text == textOf("kB"); }), "its row shows B");
         }
 
-        // A press of Z again, the selector answering UNBIND: Z's rows lose it.
+        // A press of B again, the selector answering UNBIND: B's rows lose it.
         private function clearKey():void
         {
             Object(windowClass()).selector = function(asked:Object, answer:Function):void {
@@ -496,17 +496,17 @@ package
                 answer(Object(windowClass()).UNBIND);
             };
             calls = [];
-            body.getChildByName(WINDOW + "_key_kZ").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+            body.getChildByName(WINDOW + "_key_kB").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
             Object(windowClass()).selector = null;
-            require(request.actions.length == 1 && request.actions[0] == rowOfAction(0x4E), "the selector asked with Z's row");
-            require(calls.indexOf("srp_unbind_key 44") != -1, "UNBIND given to the exe: " + calls);
+            require(request.actions.length == 1 && request.actions[0] == rowOfAction(0x4E), "the selector asked with B's row");
+            require(calls.indexOf("srp_unbind_key 48") != -1, "UNBIND given to the exe: " + calls);
         }
 
         private function checkCleared():void
         {
-            var z:* = body.getChildByName(WINDOW + "_key_kZ");
-            require(!texts_of(z).some(function(f:TextField, i:int, a:Array):Boolean { return f.text.indexOf(rowOfAction(0x4E).label) != -1; }),
-                "Z free again");
+            var b:* = body.getChildByName(WINDOW + "_key_kB");
+            require(!texts_of(b).some(function(f:TextField, i:int, a:Array):Boolean { return f.text.indexOf(rowOfAction(0x4E).label) != -1; }),
+                "B free again");
         }
 
         // Item 5's hold on G, Next grenade's own key: both rows' key greyed, Item 5's own (7) not.
