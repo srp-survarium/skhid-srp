@@ -95,7 +95,7 @@ pub(crate) mod unverified {
 
     /// Legs carried into a route made from another: through a splice
     /// ([`super::Route::spliced`]: a threat detour or a relay, the route's own legs on both sides and the detour's), a jump or a
-    /// stand put on it ([`super::Route::then_jump`], [`super::Route::from_stand`]); and the route's own legs a splice replaced
+    /// stand put on it ([`super::Route::then_jump`], [`super::Route::starting_at_stand`]); and the route's own legs a splice replaced
     /// with its stretch (the detour's legs in their place).
     pub(crate) fn carried_splice(n: usize) {
         here(|c| c.unverified_carried.splice.add(n as u64));

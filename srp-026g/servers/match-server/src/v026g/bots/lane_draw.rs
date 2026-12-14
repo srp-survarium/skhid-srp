@@ -143,7 +143,7 @@ impl RegionWay {
     }
 
     /// Metres of its links into regions `covered` gives true for.
-    fn into_covered(&self, covered: impl Fn(u32) -> bool) -> f32 {
+    fn metres_into(&self, covered: impl Fn(u32) -> bool) -> f32 {
         self.regions.iter().filter(|&&(r, _)| covered(r)).map(|&(_, step)| step).sum()
     }
 }
@@ -966,7 +966,7 @@ pub(super) fn draw(
     }
     // Metres of a way's links into the regions the team's held shooters see (none known: 0).
     let exposed = |way: &RegionWay| {
-        if !bot.dangers.threat.is_empty() { way.into_covered(|r| bot.dangers.threat.region(r)) } else { 0.0 }
+        if !bot.dangers.threat.is_empty() { way.metres_into(|r| bot.dangers.threat.region(r)) } else { 0.0 }
     };
     let leaps1 = first.leaps(tactics);
     let second = second.and_then(|(way, c2, shut)| {

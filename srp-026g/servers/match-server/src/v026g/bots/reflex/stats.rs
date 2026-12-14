@@ -440,10 +440,10 @@ pub(crate) mod hit_marks {
         ShotUnconfirmed,
         /// [A274] `hit_shooter` marked, a hit with a shooter sensed: the marker had a seen enemy along it, none (looked along
         /// it), none and a seen target kept; and the marker's enemy was not the nearest one sensed firing (the pick changed).
-        MarkSeen,
-        MarkLook,
-        MarkKept,
-        MarkNotNearest,
+        ShooterSeen,
+        ShooterLook,
+        ShooterKept,
+        ShooterNotNearest,
     }
 
     /// The marks in order, and their names in the tally.
@@ -468,10 +468,10 @@ pub(crate) mod hit_marks {
         (Mark::ShotNotShown, "shot_not_shown"),
         (Mark::ShotConfirmed, "shot_confirmed"),
         (Mark::ShotUnconfirmed, "shot_unconfirmed"),
-        (Mark::MarkSeen, "mark_seen"),
-        (Mark::MarkLook, "mark_look"),
-        (Mark::MarkKept, "mark_kept"),
-        (Mark::MarkNotNearest, "mark_not_nearest"),
+        (Mark::ShooterSeen, "mark_seen"),
+        (Mark::ShooterLook, "mark_look"),
+        (Mark::ShooterKept, "mark_kept"),
+        (Mark::ShooterNotNearest, "mark_not_nearest"),
     ];
 
     #[cfg(test)]

@@ -521,7 +521,7 @@ mod tests {
         let grid = grid_of(&tris);
         let low = waypoint(&grid, 4.625, 5.125);
         let route = Route::new(vec![waypoint(&grid, 1.125, 2.125), low, waypoint(&grid, 1.125, 8.125)])
-            .from_stand(Vec3::new(1.125, 3.0, 2.125));
+            .starting_at_stand(Vec3::new(1.125, 3.0, 2.125));
         assert!(route.is_stranded());
         let cleared = route.wall_cleared(&grid);
         assert_ne!(cleared.points()[2].at, low.at, "wall_cleared rebuilt the route");

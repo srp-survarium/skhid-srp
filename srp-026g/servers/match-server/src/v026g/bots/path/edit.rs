@@ -225,7 +225,7 @@ impl Route {
     /// The route of a body that stands where the grid has no floor (on the top of an object): its own place
     /// first, then the route from the floor it lands on. The first leg is a drop at its start, so the body
     /// walking off the edge is on the route (a body may be [`FALL_BACK_M`] along it above the floor).
-    pub(crate) fn from_stand(self, feet: Vec3) -> Self {
+    pub(crate) fn starting_at_stand(self, feet: Vec3) -> Self {
         let Some(first) = self.points.first().copied() else {
             return self;
         };

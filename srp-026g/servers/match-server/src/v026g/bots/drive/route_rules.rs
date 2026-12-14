@@ -149,7 +149,7 @@ pub(super) fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::W
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
 pub(super) fn stranded_leg(route: Route, feet: Vec3) -> Route {
     bench!(path::stranded::count());
-    route.from_stand(feet)
+    route.starting_at_stand(feet)
 }
 
 /// Where a body's route search starts ([`route_start`]).

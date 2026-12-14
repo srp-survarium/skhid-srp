@@ -128,7 +128,7 @@ pub struct Route {
     /// [pull unknown] The search's floors of each unverified leg, start to end, with the kind of the link into each
     /// ([`UnverifiedLeg::floors`] is its range): what a failing leg is laid again from ([`Route::relaid_leg`]).
     leg_paths: Vec<(NodeId, LinkKind)>,
-    /// True when the route starts with a synthetic drop leg from a stranded stand (`Route::from_stand`).
+    /// True when the route starts with a synthetic drop leg from a stranded stand (`Route::starting_at_stand`).
     stranded: bool,
 }
 

@@ -43,7 +43,7 @@ const FALL_BACK_M: f32 = 3.0;
 const FELL_FROM_M: f32 = 3.0;
 
 impl Route {
-    /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::from_stand`]).
+    /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::starting_at_stand`]).
     pub(crate) fn is_stranded(&self) -> bool {
         self.stranded
     }
@@ -88,7 +88,7 @@ impl Route {
 
     /// Where the floors behind the body at `s` on `segment` that count for it start: [`FALL_BACK_M`] back,
     /// not past the landing of the last drop at or before the segment's start (a waypoint a lip's
-    /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::from_stand`]),
+    /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::starting_at_stand`]),
     /// the synthetic `k = 1` drop from `feet` to the landing floor is skipped so the body can walk along
     /// segment 1 up to [`FALL_BACK_M`] to step off the prop edge, while real drops (`k >= 2`) stay bounded.
     pub(super) fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
