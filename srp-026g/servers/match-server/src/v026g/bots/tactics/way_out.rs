@@ -258,16 +258,12 @@ impl Tactics {
     ) -> Option<Route> {
         let mut iters = max_iters;
         match path::plan_start(
-            &self.world.grid,
-            &self.base.regions,
-            &self.base.hot,
+            self.ground(),
             from,
             to,
             allowed,
             |_| true,
-            mapdata::Reach::FULL,
-            None,
-            None,
+            path::Limits::FULL,
             &mut iters,
         ) {
             Ok(route) => route,

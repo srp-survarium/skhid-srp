@@ -203,7 +203,6 @@ pub(super) fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId
 /// marks its own). `verdict`: whether the client's walk tick walks a pulled leg (`WalkGrid::pull_walk_verdict`; a test gives its own).
 /// `shut_step`: [held fail-fast] whether the step `a` -> `b` is shut to the search (`mapdata::regions::ShutWalks`): a straight leg
 /// never crosses one.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn pull_straight(
     grid: &WalkGrid,
     path: mapdata::Path,
@@ -216,7 +215,6 @@ pub(super) fn pull_straight(
     pull_straight_with(grid, path, allowed, walk_crouched, &|_, a, b| verdict(a, b), shut_step, checked)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn pull_straight_with(
     grid: &WalkGrid,
     path: mapdata::Path,

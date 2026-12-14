@@ -47,6 +47,32 @@ impl Dropped {
     }
 }
 
+/// The ground a route is searched on ([`plan_start`], [`Planning::resume`]): the grid, its regions, and its links as the search
+/// reads them.
+#[derive(Clone, Copy)]
+pub struct Ground<'a> {
+    pub grid: &'a WalkGrid,
+    pub regions: &'a Regions,
+    pub hot: &'a mapdata::grid::HotIndex,
+}
+
+/// What a search may take and what it costs, over the floors let through ([`plan_start`]).
+pub struct Limits<'a> {
+    /// What the body takes of the grid's own links ([`mapdata::Reach`]).
+    pub reach: mapdata::Reach,
+    /// A cost on each floor (at least 1, [`mapdata::SlicedSearch::step`]); none, the plain search.
+    pub weight: Option<&'a dyn Fn(NodeId) -> f32>,
+    /// The walk steps shut to it one way ([`mapdata::regions::ShutWalks`]); none, or an empty set, none shut.
+    pub shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
+    /// Once-failed match dead-link landings (`DeadLinks::failing_landings`), for the links' bias.
+    pub failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
+}
+
+impl Limits<'_> {
+    /// The plain search of a body that takes every link of the grid.
+    pub const FULL: Self = Self { reach: mapdata::Reach::FULL, weight: None, shut: None, failing: None };
+}
+
 /// The route from one floor to another, if there is one.
 pub fn plan(grid: &WalkGrid, from: NodeId, to: NodeId) -> Option<Route> {
     plan_where(grid, from, to, |_| true)
@@ -86,16 +112,14 @@ pub fn plan_where_reaching(
 /// the grid, not the whole of it. `region_ok` shuts a region whose floors
 /// `allowed` shuts (the tactics' labels make them agree).
 pub fn plan_in(
-    grid: &WalkGrid,
-    regions: &Regions,
-    hot: &mapdata::grid::HotIndex,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
     region_ok: impl Fn(u32) -> bool,
 ) -> Option<Route> {
     let mut iters = usize::MAX;
-    match plan_start(grid, regions, hot, from, to, allowed, region_ok, mapdata::Reach::FULL, None, None, &mut iters) {
+    match plan_start(ground, from, to, allowed, region_ok, Limits::FULL, &mut iters) {
         Ok(route) => route,
         Err(_) => unreachable!("an unbounded search ends"),
     }
@@ -129,48 +153,39 @@ pub struct Planning {
     slices: u64,
 }
 
-/// [`plan_in`] for a body that may take less than the grid's own links (`reach`, [`mapdata::Reach`]), for at most `iters` floors expanded (taken off it): the
+/// [`plan_in`] for a body that may take less than the grid's own links ([`Limits`]), for at most `iters` floors expanded (taken off it): the
 /// route, or none, once the search ends within them; else the search,
 /// to go on with the same `allowed`, `region_ok` and `weight`. A search
-/// that ends within them gives what [`plan_in`] gives. `weight`: a cost on
-/// each floor (at least 1, [`mapdata::SlicedSearch::step`]); none, the
-/// plain search.
+/// that ends within them gives what [`plan_in`] gives.
 // The Err is the search under way, which the bot keeps: not an error to box.
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::result_large_err)]
 pub fn plan_start(
-    grid: &WalkGrid,
-    regions: &Regions,
-    hot: &mapdata::grid::HotIndex,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
     region_ok: impl Fn(u32) -> bool,
-    reach: mapdata::Reach,
-    weight: Option<&dyn Fn(NodeId) -> f32>,
-    shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
+    limits: Limits<'_>,
     iters: &mut usize,
 ) -> Result<Option<Route>, Planning> {
-    plan_start_keeping(grid, regions, hot, from, to, allowed, region_ok, reach, weight, shut, None, iters).0
+    plan_start_keeping(ground, from, to, allowed, region_ok, limits, iters).0
 }
 
-/// [`plan_start`], with its [`Exhausted`] when the search ended within this slice over the whole grid with no way. `shut`: the
-/// walk steps shut to it one way ([`mapdata::regions::ShutWalks`]; none, or an empty set, the search as it was). A search with steps shut keeps no
+/// [`plan_start`], with its [`Exhausted`] when the search ended within this slice over the whole grid with no way. A search
+/// with steps shut ([`Limits::shut`]) keeps no
 /// [`Exhausted`]: its floor tests do not say what its shut steps took out.
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::result_large_err)]
 pub fn plan_start_keeping(
-    grid: &WalkGrid,
-    regions: &Regions,
-    hot: &mapdata::grid::HotIndex,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
     region_ok: impl Fn(u32) -> bool,
-    reach: mapdata::Reach,
-    weight: Option<&dyn Fn(NodeId) -> f32>,
-    shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
-    failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
+    limits: Limits<'_>,
     iters: &mut usize,
 ) -> (Result<Option<Route>, Planning>, Option<Exhausted>) {
+    let Ground { grid, regions, .. } = ground;
+    let Limits { reach, weight, shut, failing } = limits;
     let shut = shut.filter(|shut| !shut.shut_walks_none());
     let failing = failing.filter(|f| !f.is_empty());
     #[cfg(test)]
@@ -201,7 +216,7 @@ pub fn plan_start_keeping(
                 #[cfg(test)]
                 slices: 0,
             };
-            match planning.resume(grid, regions, hot, allowed, region_ok, weight.unwrap_or(&|_| 1.0), iters) {
+            match planning.resume(ground, allowed, region_ok, weight.unwrap_or(&|_| 1.0), iters) {
                 Some(route) => {
                     let exhausted = planning.take_exhausted();
                     (Ok(route), exhausted)
@@ -233,10 +248,8 @@ fn answered_before_search(
 /// regions' checks before a floor is searched run as [`plan_start`] runs them (their answer, as theirs); past them the
 /// search would be the one that ended, floor for floor, so it ends the same: no way over the allowed floors, with no floor
 /// searched. The caller holds that the floor test gives every floor `known` tested the same answer ([`Exhausted::holds`]).
-#[allow(clippy::too_many_arguments)]
 pub fn plan_start_known(
-    grid: &WalkGrid,
-    regions: &Regions,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
@@ -244,6 +257,7 @@ pub fn plan_start_known(
     reach: mapdata::Reach,
     known: &Exhausted,
 ) -> Option<Route> {
+    let Ground { grid, regions, .. } = ground;
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
         Err((found, _stage)) => {
             #[cfg(test)]
@@ -287,14 +301,14 @@ impl Exhausted {
 /// floor is searched run as [`plan_start`] runs them (their answer, as theirs); past them the search would expand floors until
 /// none is left and end with no way over the allowed floors, so it ends so here, with no floor searched.
 pub fn plan_start_proven_no_way(
-    grid: &WalkGrid,
-    regions: &Regions,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
     region_ok: impl Fn(u32) -> bool,
     reach: mapdata::Reach,
 ) -> Option<Route> {
+    let Ground { grid, regions, .. } = ground;
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
         Err((found, _stage)) => answered_before_search(grid, found, allowed, None, None),
         Ok(_) => finish(grid, Search::NoWay, allowed, None, None),
@@ -306,11 +320,8 @@ pub fn plan_start_proven_no_way(
 /// share: a check that pulled its route changed other bots' routes), and no end is left for the log's line ([`last_end`]).
 /// The plain search (no weight): a weight changes which way is found, never whether one is. Counted as a search for the
 /// bench.
-#[allow(clippy::too_many_arguments)]
 pub fn way_exists(
-    grid: &WalkGrid,
-    regions: &Regions,
-    hot: &mapdata::grid::HotIndex,
+    ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
     allowed: impl Fn(NodeId) -> bool,
@@ -318,6 +329,7 @@ pub fn way_exists(
     reach: mapdata::Reach,
     shut: Option<&mapdata::regions::ShutWalks>,
 ) -> bool {
+    let Ground { grid, regions, hot } = ground;
     #[cfg(test)]
     let (started, started_cpu) = (std::time::Instant::now(), super::super::cpu_time::thread());
     let (found, _stage, _expanded) =
@@ -508,17 +520,15 @@ impl Planning {
     /// route, or none, once the search ends; `None` while it goes on.
     /// `weight`: the filter's (`RouteFilter::weight`), read only by a search
     /// that started weighed, so a plain search stays plain whatever it is.
-    #[allow(clippy::too_many_arguments)]
     pub fn resume(
         &mut self,
-        grid: &WalkGrid,
-        regions: &Regions,
-        hot: &mapdata::grid::HotIndex,
+        ground: Ground<'_>,
         allowed: impl Fn(NodeId) -> bool,
         region_ok: impl Fn(u32) -> bool,
         weight: &dyn Fn(NodeId) -> f32,
         iters: &mut usize,
     ) -> Option<Option<Route>> {
+        let Ground { grid, regions, hot } = ground;
         let weight = self.weighted.then_some(weight);
         #[cfg(test)]
         let (started, started_cpu) = (std::time::Instant::now(), super::super::cpu_time::thread());
