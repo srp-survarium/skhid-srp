@@ -8,7 +8,7 @@ use mapdata::WalkGrid;
 
 use super::super::hazards::Activity;
 use super::super::route_filter::RouteFilter;
-use super::{BandEnd, BandLegs, Tactics};
+use super::{Access, BandEnd, BandLegs, Tactics};
 
 /// The past-fixed-zones regions and the zones they were made for
 /// ([`Tactics::past_fixed_zones`]).
@@ -787,7 +787,7 @@ impl Tactics {
         let filter = RouteFilter::open();
         let at = grid.position(start);
         let legs = self.band_legs(start, goal);
-        if !grid.entered_from(goal, |b| b == start || self.route_floor_open(b, time, side, objective, at, &filter, &legs)) {
+        if !grid.entered_from(goal, |b| b == start || self.route_floor_open(b, Access { time, side, objective }, at, &filter, &legs)) {
             return Some(RuledOut::Entry);
         }
         let regions = &self.base.regions;
@@ -806,7 +806,7 @@ impl Tactics {
         let has = |set: &[u64], r: u32| set[r as usize / 64] >> (r % 64) & 1 == 1;
         let joined = if legs.ways[1].as_ref().is_some_and(|way| !way.is_empty()) {
             // A goal on the band: its leg in opens its regions too, so this walk is its own.
-            let open = self.open_regions_from(rf, |r| self.route_region_open(r, time, side, objective, at, &filter, &legs));
+            let open = self.open_regions_from(rf, |r| self.route_region_open(r, Access { time, side, objective }, at, &filter, &legs));
             has(&open, rt) || regions.into(rt).iter().any(|&u| has(&open, u))
         } else {
             let open = self.open_from(start, time, side, objective);
@@ -853,7 +853,7 @@ impl Tactics {
         let legs = BandLegs { ways: [self.band_way(start, BandEnd::Out), None] };
         let regions = &self.base.regions;
         let set = Arc::new(self.open_regions_from(regions.of(start), |r| {
-            self.route_region_open(r, time, side, objective, at, &filter, &legs)
+            self.route_region_open(r, Access { time, side, objective }, at, &filter, &legs)
         }));
         let mut kept = self.open_from.lock().unwrap_or_else(|e| e.into_inner());
         if kept.len() >= OPEN_FROM_KEPT {

@@ -3,7 +3,7 @@
 use super::*;
 
 use crate::v026g::bots::route_filter::RouteFilter;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Access, Tactics};
 
 /// A bot with a route whose body the worlds show standing with the walk key held: the notes of fixes at `times` (ms).
 fn notes_of(times: &[u32], beside_m: Option<f32>) -> Vec<(u32, String)> {
@@ -25,7 +25,7 @@ fn notes_of(times: &[u32], beside_m: Option<f32>) -> Vec<(u32, String)> {
     let tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     let from = world.grid.locate(at, 1.0).expect("a floor");
     let goal = world.grid.locate(Vec3::new(24.0, 0.0, 30.0), 3.0).expect("a floor");
-    let route = tactics.route_nodes(from, goal, 0, Some(0), false, &RouteFilter::open()).expect("a route");
+    let route = tactics.route_nodes(from, goal, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).expect("a route");
     if let Some(Some(bot)) = bots.bots.get_mut(0) {
         bot.routing.route = Some((route, world.grid.position(goal)));
     }

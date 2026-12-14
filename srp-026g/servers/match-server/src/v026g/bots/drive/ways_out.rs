@@ -4,7 +4,7 @@
 use super::super::{
     Bot, EscapeWhy, Pace, PlaceView, Stuck, Tactics, Vec3, crossing, grenade_threat, key, reflex, stuck, traps,
 };
-use super::super::tactics::StepOutPick;
+use super::super::tactics::{Access, StepOut, StepOutPick};
 
 /// What the reflex's wish loses while the legs escape ([`Pace::Escape`]): the sights (the client takes no sprint aimed), the crouch and
 /// the side steps always; the key of a grenade, a reload or a weapon switch is its own and stays.
@@ -68,22 +68,12 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
     ) -> Option<(Vec3, StepOutPick)> {
         let from = self.tactics.world.grid.locate(me.feet, 1.5)?;
         let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from)).with_trap_ends(me.feet, None);
+        let access = Access { time: self.time, side: self.side, objective: self.objective };
+        let ask = StepOut { from, rest: blast.rest, radius: blast.radius, reach_m, access, filter: &hard };
         if routed {
-            self.tactics.step_out_routes(
-                from,
-                blast.rest,
-                blast.radius,
-                reach_m,
-                far_m,
-                self.time,
-                self.side,
-                self.objective,
-                &hard,
-            )
+            self.tactics.step_out_routes(&ask, far_m)
         } else {
-            self.tactics
-                .step_out(from, blast.rest, blast.radius, reach_m, self.time, self.side, self.objective, &hard)
-                .map(|to| (to, StepOutPick::Nearest))
+            self.tactics.step_out(&ask).map(|to| (to, StepOutPick::Nearest))
         }
     }
 }
@@ -118,7 +108,7 @@ pub(super) fn zone_way_out(
     // [shut links] From the feet: a trap link the route check takes from there stays open.
     let hard = traps::filter(bot, landings, Some(from)).with_trap_ends(feet, None);
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
-    let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
+    let (out, line) = crossing::escape_borne(tactics, from, None, Access { time, side: bot.side, objective }, &hard, body, &bot.stuck.spent_landings());
     if let Some((line, note)) = line {
         bot.logs.nav_log.push_as(super::super::nav_log::Kind::Route, time, line, note);
     }

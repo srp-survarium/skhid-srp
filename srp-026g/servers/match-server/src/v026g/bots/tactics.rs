@@ -33,6 +33,7 @@ use base::ExitField;
 use base::ExitFields;
 use base::walk_from_spawns;
 use carrier::CarrierPitsKept;
+pub use carrier::HomeCarry;
 pub use lines::WalkRoute;
 pub use lines::ZoneExit;
 #[cfg(test)]
@@ -58,6 +59,7 @@ pub use route_search::AllMatchAsk;
 use route_search::AllMatchSearch;
 pub use route_search::BandEnd;
 pub use route_search::BandLegs;
+pub use route_search::CrossFloors;
 use route_search::BandWay;
 pub use route_search::NoGate;
 pub use route_search::REGION_WALK_FACTOR;
@@ -90,6 +92,7 @@ use walk_up::WalkUpKey;
 #[cfg(test)]
 pub(crate) use walk_up::walk_up_counts;
 pub use way_out::EscapeEnd;
+pub use way_out::StepOut;
 pub use way_out::StepOutPick;
 pub(crate) use way_out::clear_escape_scratch;
 #[cfg(test)]
@@ -186,6 +189,17 @@ pub struct TacticsBase {
     /// [map tables] [`Tactics::walk_estimate`]'s distances by goal region, kept for the map: they depend on its regions alone,
     /// so every match on it reads the same table for a goal. The most recent [`WALKS_MOST`].
     walks: std::sync::Mutex<WalkCache>,
+}
+
+/// Who asks for a way, and when: what opens a floor or shuts it ([`Tactics::allowed`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Access {
+    /// The match's clock, ms: which zones are on.
+    pub time: u32,
+    /// The body's map side: the other side's spawn area is shut to it.
+    pub side: Option<i32>,
+    /// Bound for their base: that area is open.
+    pub objective: bool,
 }
 
 /// [`Tactics::spawn_ok`] on the spawn areas' bits a floor (`TacticsBase::spawn_areas`): no spawn area of another side than

@@ -37,7 +37,7 @@ impl RoutedRule {
     }
 }
 use crate::v026g::bots::hazards::Hazards;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Access, Tactics};
 use crate::v026g::bots::zone_cost::ZoneArmour;
 
 /// Answers one question keeps at most; past them it starts afresh (a
@@ -1011,7 +1011,7 @@ impl Memo {
             }
         }
         let route = tactics
-            .route_nodes_bounded(start, goal, time, side, false, &crate::v026g::bots::RouteFilter::open(), MEMO_ROUTE_ITERS)
+            .route_nodes_bounded(start, goal, Access { time, side, objective: false }, &crate::v026g::bots::RouteFilter::open(), MEMO_ROUTE_ITERS)
             .map(std::sync::Arc::new);
         let mut kept = self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner);
         if kept.now == time && kept.version == version && kept.made_for.iter().copied().eq(stamp) {

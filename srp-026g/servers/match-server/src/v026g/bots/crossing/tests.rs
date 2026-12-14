@@ -64,15 +64,15 @@ fn plan(tactics: &Tactics, from: Vec3, to: Vec3, health: f32) -> (Option<Route>,
     let body = &fixture(health);
     let grid = &tactics.world.grid;
     let (a, b) = (grid.locate(from, 1.5).unwrap(), grid.locate(to, 1.5).unwrap());
-    let plain = tactics.route_nodes(a, b, 0, Some(0), false, &RouteFilter::open());
+    let plain = tactics.route_nodes(a, b, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     if !wanted(tactics, plain.as_ref(), a, b, Some(0), false, body) {
         return (plain, false);
     }
     let mut iters = usize::MAX;
-    let Ok(crossed) = start(tactics, a, b, 0, Some(0), false, body, &RouteFilter::open(), &mut iters) else {
+    let Ok(crossed) = start(tactics, a, b, Access { time: 0, side: Some(0), objective: false }, body, &RouteFilter::open(), &mut iters) else {
         panic!("an unbounded search ends");
     };
-    let (route, crossing, _, _) = choose(tactics, a, plain, crossed, body, 0, Some(0), false, &RouteFilter::open());
+    let (route, crossing, _, _) = choose(tactics, a, plain, crossed, body, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     (route, crossing)
 }
 
@@ -120,7 +120,7 @@ fn a_crossing_keeps_off_a_landing_the_body_gave_up_on_an_ordinary_floor() {
     assert!(weak.hazards.allowed(b, 0), "the goal is an ordinary floor");
     let cross = |filter: &RouteFilter| {
         let mut iters = usize::MAX;
-        match start(&weak, a, b, 0, Some(0), false, &fixture(1.0), filter, &mut iters) {
+        match start(&weak, a, b, Access { time: 0, side: Some(0), objective: false }, &fixture(1.0), filter, &mut iters) {
             Ok(route) => route,
             Err(_) => panic!("an unbounded search ends"),
         }
@@ -157,11 +157,11 @@ fn a_goal_on_a_zone_floor_asks_the_crossings_search_from_the_dry_floor_by_it() {
     let (edge, goal) = (Vec3::new(36.25, 0.0, 32.5), Vec3::new(38.75, 0.0, 32.5));
     let (from, to) = (grid.locate(edge, 1.5).unwrap(), grid.locate(goal, 1.5).unwrap());
     assert!(weak.hazards.only_fixed_at(to) && !weak.hazards.fixed_at(from), "a dry edge, the goal on the zone's floor");
-    let plain = weak.route_nodes(from, to, 0, Some(0), false, &RouteFilter::open());
+    let plain = weak.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(plain.is_none(), "the plain search refuses the goal's floor");
     assert!(wanted(&weak, None, from, to, Some(0), false, &fixture(1.0)));
     let mut iters = usize::MAX;
-    let Ok(crossed) = start(&weak, from, to, 0, Some(0), false, &fixture(1.0), &RouteFilter::open(), &mut iters) else {
+    let Ok(crossed) = start(&weak, from, to, Access { time: 0, side: Some(0), objective: false }, &fixture(1.0), &RouteFilter::open(), &mut iters) else {
         panic!("an unbounded search ends");
     };
     let crossed = crossed.expect("the crossing's search finds the way in");
@@ -212,25 +212,25 @@ fn a_no_way_with_shut_landings_held_asks_the_crossings_search() {
     let (a, b) = (grid.locate(WEST, 1.5).unwrap(), grid.locate(EAST, 1.5).unwrap());
     // A landing shut far off (a jump it gave up elsewhere): held, but the body is not ringed.
     let far = RouteFilter::shutting_landings(vec![super::super::stuck::Shut::jump(Vec3::new(60.0, 0.0, 5.0))]);
-    assert!(!wanted_past_shuts(&weak, None, a, b, 0, Some(0), false, &far, false), "not ringed: no search");
+    assert!(!wanted_past_shuts(&weak, None, a, b, Access { time: 0, side: Some(0), objective: false }, &far, false), "not ringed: no search");
     // In the patch the weak zone rings, holding a landing it gave up (anywhere): asked.
     let ringed = tactics(0.0, 0.04);
     let rg = &ringed.world.grid;
     let inside = rg.locate(Vec3::new(20.0, 0.0, 10.0), 1.5).unwrap();
     let goal = rg.locate(EAST, 1.5).unwrap();
     let open = RouteFilter::open();
-    assert!(ringed.ringed_for(inside, 0, Some(0), false, ring_floors(), |n| open.hard_open(rg, n)), "the patch is ringed");
+    assert!(ringed.ringed_for(inside, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |n| open.hard_open(rg, n)), "the patch is ringed");
     let held = RouteFilter::shutting_landings(vec![super::super::stuck::Shut::jump(Vec3::new(60.0, 0.0, 5.0))]);
-    assert!(wanted_past_shuts(&ringed, None, inside, goal, 0, Some(0), false, &held, false));
-    assert!(!wanted_past_shuts(&ringed, None, inside, goal, 0, Some(0), false, &open, false), "no shut held");
-    assert!(!wanted_past_shuts(&ringed, None, inside, goal, 0, Some(0), false, &held, true), "held off");
+    assert!(wanted_past_shuts(&ringed, None, inside, goal, Access { time: 0, side: Some(0), objective: false }, &held, false));
+    assert!(!wanted_past_shuts(&ringed, None, inside, goal, Access { time: 0, side: Some(0), objective: false }, &open, false), "no shut held");
+    assert!(!wanted_past_shuts(&ringed, None, inside, goal, Access { time: 0, side: Some(0), objective: false }, &held, true), "held off");
     let plain = tactics(0.0, 0.0);
     let pg = &plain.world.grid;
     let (pa, pb) = (pg.locate(WEST, 1.5).unwrap(), pg.locate(EAST, 1.5).unwrap());
-    let route = plain.route_nodes(pa, pb, 0, Some(0), false, &RouteFilter::open());
+    let route = plain.route_nodes(pa, pb, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(route.is_some());
-    assert!(!wanted_past_shuts(&ringed, route.as_ref(), inside, goal, 0, Some(0), false, &held, false), "a plain way is kept");
-    assert!(!wanted_past_shuts(&plain, None, pa, pb, 0, Some(0), false, &held, false), "no zone on all match");
+    assert!(!wanted_past_shuts(&ringed, route.as_ref(), inside, goal, Access { time: 0, side: Some(0), objective: false }, &held, false), "a plain way is kept");
+    assert!(!wanted_past_shuts(&plain, None, pa, pb, Access { time: 0, side: Some(0), objective: false }, &held, false), "no zone on all match");
     // An ask that took nothing holds the next ones off for LONG_RETRY_MS.
     let mut state = BotState::default();
     assert!(!past_shuts_held_off(&state, 1_000));
@@ -246,7 +246,7 @@ fn a_crossing_past_shut_landings_is_kept_until_its_route_ends() {
     let plain = tactics(0.0, 0.0);
     let grid = &plain.world.grid;
     let (a, b) = (grid.locate(WEST, 1.5).unwrap(), grid.locate(EAST, 1.5).unwrap());
-    let route = plain.route_nodes(a, b, 0, Some(0), false, &RouteFilter::open()).expect("a route");
+    let route = plain.route_nodes(a, b, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open()).expect("a route");
     let mut state = BotState::default();
     let line = past_shuts_taken(&mut state, &route, EAST, 0.9, WEST, 2, 1_000);
     assert!(line.contains("2 shut landings held") && line.contains("health 0.900 at its start"), "{line}");
@@ -266,7 +266,7 @@ fn a_plain_route_is_kept_and_no_crossing_is_searched_where_no_zone_is_on_all_mat
     let plain = tactics(0.0, 0.0);
     let grid = &plain.world.grid;
     let (a, b) = (grid.locate(WEST, 1.5).unwrap(), grid.locate(EAST, 1.5).unwrap());
-    let route = plain.route_nodes(a, b, 0, Some(0), false, &RouteFilter::open());
+    let route = plain.route_nodes(a, b, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(route.is_some());
     assert!(!wanted(&plain, route.as_ref(), a, b, Some(0), false, &fixture(1.0)));
 }
@@ -281,7 +281,7 @@ fn a_bot_ringed_by_a_weak_zone_on_all_match_walks_out_toward_its_goal() {
     let inside = Vec3::new(20.0, 0.0, 10.0);
     let grid = &ringed.world.grid;
     let from = grid.locate(inside, 1.5).unwrap();
-    assert!(ringed.ringed(from, 0, Some(0), false, ring_floors()));
+    assert!(ringed.ringed(from, Access { time: 0, side: Some(0), objective: false }, ring_floors()));
     let (route, crossing) = plan(&ringed, inside, EAST, 1.0);
     assert!(crossing);
     let route = route.expect("a crossing");
@@ -297,7 +297,7 @@ fn a_bot_ringed_by_a_weak_zone_on_all_match_walks_out_toward_its_goal() {
     assert!(plan(&ringed, inside, EAST, 0.26).0.is_none());
     // Off the patch the field is no ring.
     let west = grid.locate(WEST, 1.5).unwrap();
-    assert!(!ringed.ringed(west, 0, Some(0), false, ring_floors()));
+    assert!(!ringed.ringed(west, Access { time: 0, side: Some(0), objective: false }, ring_floors()));
 }
 
 /// [no-way crossing] A patch the weak zone rings on three sides, its fourth (north) a strip of landings the body gave up:
@@ -315,7 +315,7 @@ fn a_weak_body_walks_out_of_a_ring_its_shut_landings_close() {
     let grid = &three.world.grid;
     let inside = Vec3::new(20.0, 0.0, 10.0);
     let from = grid.locate(inside, 1.5).unwrap();
-    assert!(!three.ringed(from, 0, Some(0), false, ring_floors()), "open north");
+    assert!(!three.ringed(from, Access { time: 0, side: Some(0), objective: false }, ring_floors()), "open north");
     let mut strip = Vec::new();
     for i in 0..=48 {
         for z in [13.5, 13.75, 14.0] {
@@ -323,16 +323,16 @@ fn a_weak_body_walks_out_of_a_ring_its_shut_landings_close() {
         }
     }
     let hard = RouteFilter::shutting_landings(strip);
-    assert!(three.ringed_for(from, 0, Some(0), false, ring_floors(), |n| hard.hard_open(grid, n)), "ringed for the body");
+    assert!(three.ringed_for(from, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |n| hard.hard_open(grid, n)), "ringed for the body");
     let goal = grid.locate(EAST, 1.5).unwrap();
     let weak = fixture(0.41);
     let mut iters = usize::MAX;
-    let crossed = start(&three, from, goal, 0, Some(0), false, &fixture(1.0), &hard, &mut iters)
+    let crossed = start(&three, from, goal, Access { time: 0, side: Some(0), objective: false }, &fixture(1.0), &hard, &mut iters)
         .ok()
         .flatten()
         .expect("the crossing over the ring");
     let before = past_shuts::counts()[past_shuts::RING_WALK];
-    let (route, crossing, _, line) = choose(&three, from, None, Some(crossed.clone()), &weak, 0, Some(0), false, &hard);
+    let (route, crossing, _, line) = choose(&three, from, None, Some(crossed.clone()), &weak, Access { time: 0, side: Some(0), objective: false }, &hard);
     let out = route.expect("a walk out of the ring");
     assert!(crossing);
     assert!(line.is_some_and(|l| l.contains("a ring its shut landings close")));
@@ -343,7 +343,7 @@ fn a_weak_body_walks_out_of_a_ring_its_shut_landings_close() {
         "the walk keeps off the landings it gave up"
     );
     // No landing shut: the grid's ring alone, which the open north is not: no walk, as before.
-    let (route, _, _, _) = choose(&three, from, None, Some(crossed), &weak, 0, Some(0), false, &RouteFilter::open());
+    let (route, _, _, _) = choose(&three, from, None, Some(crossed), &weak, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(route.is_none());
 }
 
@@ -357,7 +357,7 @@ fn escape_borne_skips_duplicate_escape_when_landings_unchanged() {
     // Low-health body where the kept escape does not leave give_up_left, triggering the fallback path.
     let low = fixture(0.30);
     let before = path::searches().searches;
-    let (route_open, line_open) = escape_borne(&tactics, from, None, 0, Some(0), false, &RouteFilter::open(), &low, &[]);
+    let (route_open, line_open) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), &low, &[]);
     let searches_open = path::searches().searches - before;
     assert!(route_open.is_some());
     assert!(line_open.is_none());
@@ -370,7 +370,7 @@ fn escape_borne_skips_duplicate_escape_when_landings_unchanged() {
         lasts: super::super::stuck::Lasts::Until(u32::MAX),
     }]);
     let before = path::searches().searches;
-    let (route_refused, _) = escape_borne(&tactics, from, None, 0, Some(0), false, &refused, &low, &[]);
+    let (route_refused, _) = escape_borne(&tactics, from, None, Access { time: 0, side: Some(0), objective: false }, &refused, &low, &[]);
     let searches_refused = path::searches().searches - before;
     assert!(route_refused.is_some());
     assert_eq!(searches_refused, 1, "unchanged Refused-only filter must not re-run escape_way");
@@ -390,25 +390,25 @@ fn choose_skips_start_health_when_already_inside_fixed_zone() {
 
     let below_start = fixture(START_HEALTH - 0.05);
     let mut iters = usize::MAX;
-    let dry_route = start(&weak, dry_from, goal, 0, Some(0), false, &fixture(1.0), &RouteFilter::open(), &mut iters)
+    let dry_route = start(&weak, dry_from, goal, Access { time: 0, side: Some(0), objective: false }, &fixture(1.0), &RouteFilter::open(), &mut iters)
         .ok()
         .flatten()
         .expect("route from dry edge");
-    let (dry_chosen, _, _, _) = choose(&weak, dry_from, None, Some(dry_route), &below_start, 0, Some(0), false, &RouteFilter::open());
+    let (dry_chosen, _, _, _) = choose(&weak, dry_from, None, Some(dry_route), &below_start, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(dry_chosen.is_none(), "dry-floor entry under START_HEALTH must still be refused");
 
     let mut iters = usize::MAX;
-    let in_zone_route = start(&weak, in_zone_from, goal, 0, Some(0), false, &fixture(1.0), &RouteFilter::open(), &mut iters)
+    let in_zone_route = start(&weak, in_zone_from, goal, Access { time: 0, side: Some(0), objective: false }, &fixture(1.0), &RouteFilter::open(), &mut iters)
         .ok()
         .flatten()
         .expect("short route inside zone");
     let (in_chosen, in_crossed, _, _) =
-        choose(&weak, in_zone_from, None, Some(in_zone_route.clone()), &below_start, 0, Some(0), false, &RouteFilter::open());
+        choose(&weak, in_zone_from, None, Some(in_zone_route.clone()), &below_start, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(in_chosen.is_some() && in_crossed, "in-zone borne finish must not be blocked by START_HEALTH");
 
     // Still refuses when `body.bears(cost)` fails (e.g. health below `left = 0.40`).
     let too_low = fixture(0.35);
-    let (low_chosen, _, _, _) = choose(&weak, in_zone_from, None, Some(in_zone_route), &too_low, 0, Some(0), false, &RouteFilter::open());
+    let (low_chosen, _, _, _) = choose(&weak, in_zone_from, None, Some(in_zone_route), &too_low, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(low_chosen.is_none(), "in-zone crossing must still respect body.bears");
 }
 
@@ -457,7 +457,7 @@ fn battery_crossing_uses_intensity_weighted_route_and_cost_while_general_keeps_r
 
     // General crossing (`battery_hurt = None`): unweighted search through the core, priced at `|_| 1.0`.
     let mut iters = usize::MAX;
-    let gen_route = start(&tactics, from, to, 0, Some(0), false, &general_body, &RouteFilter::open(), &mut iters)
+    let gen_route = start(&tactics, from, to, Access { time: 0, side: Some(0), objective: false }, &general_body, &RouteFilter::open(), &mut iters)
         .ok()
         .flatten()
         .expect("general route");
@@ -467,13 +467,13 @@ fn battery_crossing_uses_intensity_weighted_route_and_cost_while_general_keeps_r
         raw_cost,
         "non-battery hurt_for must stay bit-for-bit identical to crossing::hurt"
     );
-    let (gen_chosen, _, _, _) = choose(&tactics, from, None, Some(gen_route.clone()), &general_body, 0, Some(0), false, &RouteFilter::open());
+    let (gen_chosen, _, _, _) = choose(&tactics, from, None, Some(gen_route.clone()), &general_body, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(gen_chosen.is_none(), "general raw-priced route through core ({raw_cost:?}) must be refused");
 
     // Battery crossing (`battery_hurt = Some(rule)`): dose-weighted search arcs along the cheap fringe
     // and intensity-weighted `hurt_for` admits it.
     let mut iters = usize::MAX;
-    let bat_route = start(&tactics, from, to, 0, Some(0), false, &battery_body, &RouteFilter::open(), &mut iters)
+    let bat_route = start(&tactics, from, to, Access { time: 0, side: Some(0), objective: false }, &battery_body, &RouteFilter::open(), &mut iters)
         .ok()
         .flatten()
         .expect("battery fringe route");
@@ -491,7 +491,7 @@ fn battery_crossing_uses_intensity_weighted_route_and_cost_while_general_keeps_r
         gen_route.length()
     );
     let (bat_chosen, bat_crossed, _, _) =
-        choose(&tactics, from, None, Some(bat_route.clone()), &battery_body, 0, Some(0), false, &RouteFilter::open());
+        choose(&tactics, from, None, Some(bat_route.clone()), &battery_body, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open());
     assert!(bat_chosen.is_some() && bat_crossed, "battery crossing must be borne ({bat_cost:?})");
     assert!(still_borne(&tactics, &bat_route, 0.0, &battery_body));
 }

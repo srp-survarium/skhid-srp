@@ -503,6 +503,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::route_filter::RouteFilter;
+    use crate::v026g::bots::tactics::Access;
     use crate::v026g::bots::view::Mode;
     use std::sync::Arc;
 
@@ -617,11 +618,11 @@ pub(crate) mod tests {
         let filter = RouteFilter::open().with_floors(move |node| rule.open(node));
         let plain = s
             .tactics
-            .route_nodes(from, to, 0, Some(0), false, &RouteFilter::open())
+            .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
             .expect("a route");
         let around = s
             .tactics
-            .route_nodes(from, to, 0, Some(0), false, &filter)
+            .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter)
             .expect("a route round it");
         let points = |r: &crate::v026g::bots::path::Route| {
             r.points().iter().map(|p| p.at).collect::<Vec<_>>()
@@ -680,11 +681,11 @@ pub(crate) mod tests {
         let points = |r: &crate::v026g::bots::path::Route| r.points().iter().map(|p| p.at).collect::<Vec<_>>();
         let through = s
             .tactics
-            .route_nodes(from, to, 0, Some(0), false, &hard_filter)
+            .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &hard_filter)
             .expect("a route");
         let round = s
             .tactics
-            .route_nodes(from, to, 0, Some(0), false, &soft_filter)
+            .route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &soft_filter)
             .expect("a route");
         assert!(
             off_route_m(&points(&round), trap) > off_route_m(&points(&through), trap) - 1e-3,
@@ -869,7 +870,7 @@ pub(crate) mod tests {
         let to = grid.locate(Vec3::new(35.0, 0.0, 10.0), 1.0).unwrap();
         let rule = Arc::new(wide);
         let filter = RouteFilter::open().with_floors(move |node| rule.open(node));
-        let round = s.tactics.route_nodes(from, to, 0, Some(0), false, &filter).expect("a route");
+        let round = s.tactics.route_nodes(from, to, Access { time: 0, side: Some(0), objective: false }, &filter).expect("a route");
         let points: Vec<Vec3> = round.points().iter().map(|p| p.at).collect();
         assert!(off_route_m(&points, trap) >= 1.3 - 0.3, "{:?}", points);
     }

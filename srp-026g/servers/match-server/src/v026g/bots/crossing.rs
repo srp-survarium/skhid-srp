@@ -43,7 +43,7 @@ use super::features::{Feature, Life};
 use super::path::{self, Route};
 use super::route_filter::RouteFilter;
 use super::stuck;
-use super::tactics::{CROSS_MPS, Tactics};
+use super::tactics::{Access, CROSS_MPS, CrossFloors, Tactics};
 use super::zone_cost::{Budget, Cost, ZoneArmour};
 
 /// A patch walled by zones on all match is at most this, m² (in floors,
@@ -203,7 +203,6 @@ pub fn crossable(tactics: &Tactics, node: NodeId, body: &CrossBody) -> bool {
 ///   switches, a floor apart) is not searched again;
 /// - or a way much longer than the line (`stuck::may_be_long`) while the
 ///   line crosses a floor a bot of `health` may cross.
-#[allow(clippy::too_many_arguments)]
 pub fn wanted(
     tactics: &Tactics,
     plain: Option<&Route>,
@@ -247,15 +246,12 @@ pub fn wanted(
 /// by zones on all match): asked for every no-way with a shut held, it cost the bench a third more floors searched (the
 /// gate of 2026-11-23: 849 asks, 531 of them on Vostok Radar Station's batteries, none found there), for 61 crossings
 /// taken. And not while `held_off` (an ask that took nothing, [`past_shuts_held_off`]).
-#[allow(clippy::too_many_arguments)]
 pub fn wanted_past_shuts(
     tactics: &Tactics,
     plain: Option<&Route>,
     from: NodeId,
     to: NodeId,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     hard: &RouteFilter,
     held_off: bool,
 ) -> bool {
@@ -268,7 +264,7 @@ pub fn wanted_past_shuts(
     if !asked {
         return false;
     }
-    let ringed = tactics.ringed_for(from, time, side, objective, ring_floors(), |n| hard.hard_open(grid, n));
+    let ringed = tactics.ringed_for(from, access, ring_floors(), |n| hard.hard_open(grid, n));
     #[cfg(test)]
     if !ringed {
         past_shuts::count(past_shuts::NOT_RINGED);
@@ -436,15 +432,12 @@ fn battery_dose_weight(tactics: &Tactics, node: NodeId, armour: Option<&ZoneArmo
 /// `health` ([`Tactics::start_crossing`] with [`crossable`]), counted. It
 /// keeps off the hard part of `filter` (the landings of jumps the body gave
 /// up), not its spots.
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::result_large_err)]
 pub fn start(
     tactics: &Tactics,
     from: NodeId,
     to: NodeId,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     body: &CrossBody,
     filter: &RouteFilter,
     floors: &mut usize,
@@ -452,80 +445,37 @@ pub fn start(
     count(Count::Searched);
     #[cfg(test)]
     let before = path::searches().expanded;
-    let route = if let Some(rule) = body.battery_hurt {
-        let weight = |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule);
-        tactics.start_crossing_weighted(
-            from,
-            to,
-            time,
-            side,
-            objective,
-            |n| filter.hard_open(&tactics.world.grid, n),
-            |n| crossable(tactics, n, body),
-            Some(&weight),
-            filter.reach(),
-            filter.walks(),
-            floors,
-        )
-    } else {
-        tactics.start_crossing(
-            from,
-            to,
-            time,
-            side,
-            objective,
-            |n| filter.hard_open(&tactics.world.grid, n),
-            |n| crossable(tactics, n, body),
-            filter.reach(),
-            filter.walks(),
-            floors,
-        )
+    let weight = body.battery_hurt.map(|rule| move |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule));
+    let cross = CrossFloors {
+        filter,
+        crossable: |n| crossable(tactics, n, body),
+        weight: weight.as_ref().map(|weight| weight as &dyn Fn(NodeId) -> f32),
     };
+    let route = tactics.start_crossing(from, to, access, &cross, floors);
     #[cfg(test)]
     expanded(path::searches().expanded - before);
     route
 }
 
 /// A crossing's search ([`start`]) goes on.
-#[allow(clippy::too_many_arguments)]
 pub fn resume(
     tactics: &Tactics,
     planning: &mut path::Planning,
     from: NodeId,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     body: &CrossBody,
     filter: &RouteFilter,
     floors: &mut usize,
 ) -> Option<Option<Route>> {
     #[cfg(test)]
     let before = path::searches().expanded;
-    let route = if let Some(rule) = body.battery_hurt {
-        let weight = |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule);
-        tactics.resume_crossing_weighted(
-            planning,
-            from,
-            time,
-            side,
-            objective,
-            |n| filter.hard_open(&tactics.world.grid, n),
-            |n| crossable(tactics, n, body),
-            &weight,
-            floors,
-        )
-    } else {
-        tactics.resume_crossing(
-            planning,
-            from,
-            time,
-            side,
-            objective,
-            |n| filter.hard_open(&tactics.world.grid, n),
-            |n| crossable(tactics, n, body),
-            floors,
-        )
+    let weight = body.battery_hurt.map(|rule| move |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule));
+    let cross = CrossFloors {
+        filter,
+        crossable: |n| crossable(tactics, n, body),
+        weight: weight.as_ref().map(|weight| weight as &dyn Fn(NodeId) -> f32),
     };
+    let route = tactics.resume_crossing(planning, from, access, &cross, floors);
     #[cfg(test)]
     expanded(path::searches().expanded - before);
     route
@@ -562,14 +512,11 @@ pub fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBo
 /// give-up, or when the first is none, or when neither does and it leaves more in its tightest pool
 /// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral), and
 /// [S3] what that line is to the decision digest: the exit field's line alone has no `nav: ` and is hashed.
-#[allow(clippy::too_many_arguments)]
 pub fn escape_borne(
     tactics: &Tactics,
     from: NodeId,
     goal: Option<Vec3>,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     hard: &RouteFilter,
     body: &CrossBody,
     spent: &[mapdata::Vec3],
@@ -581,7 +528,7 @@ pub fn escape_borne(
         (Some(field), None) => Some((field.to_string(), NoteKind::Decision)),
         (None, line) => line.map(|line| (line, NoteKind::Log)),
     };
-    let kept = tactics.escape_way(from, goal, time, side, objective, hard);
+    let kept = tactics.escape_way(from, goal, access, hard);
     let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());
     if let Some((route, end)) = kept.as_ref().filter(|(route, _)| body.leaves(cost(route))) {
         return (Some(route.clone()), field(*end, None));
@@ -599,7 +546,7 @@ pub fn escape_borne(
             None => (None, None),
         };
     };
-    let any = tactics.escape_way(from, goal, time, side, objective, &opened);
+    let any = tactics.escape_way(from, goal, access, &opened);
     match any {
         Some((any, end))
             if body.leaves(cost(&any))
@@ -622,16 +569,13 @@ pub fn escape_borne(
 /// plain search's answer, `crossed` the crossing's. The fourth: the log's line when a crossing found was not taken for its
 /// price or its length ([`priced_line`]; written, never read back by a decision). [no-way crossing] `hard`: the filter the
 /// crossing was searched with; the landings it shuts are the body's for the walk out of a ring ([`out_of_ring`]).
-#[allow(clippy::too_many_arguments)]
 pub fn choose(
     tactics: &Tactics,
     from: NodeId,
     plain: Option<Route>,
     crossed: Option<Route>,
     body: &CrossBody,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     hard: &RouteFilter,
 ) -> (Option<Route>, bool, bool, Option<String>) {
     let Some(crossed) = crossed else {
@@ -665,7 +609,7 @@ pub fn choose(
             });
             (Some(crossed), cost.most() > 0.0, false, line)
         }
-        _ => match out_of_ring(tactics, from, &crossed, body, time, side, objective, hard) {
+        _ => match out_of_ring(tactics, from, &crossed, body, access, hard) {
             Some((out, by_shuts)) => {
                 count(Count::RingWalk);
                 // [no-way crossing] A ring only its shut landings close (`Tactics::ringed_for`): said in the line, counted.
@@ -720,23 +664,21 @@ pub fn priced_line(what: &str, why: &str, cost: Cost, body: &CrossBody, metres: 
 /// are gap jumps the body gave up, so `ringed` said no and a body under the crossing's start gate got no walk out (#2556's
 /// crossing takes it out at full health). With no landing shut it is `ringed` and the open search, as before. The second:
 /// whether only those landings make the ring.
-#[allow(clippy::too_many_arguments)]
 fn out_of_ring(
     tactics: &Tactics,
     from: NodeId,
     crossed: &Route,
     body: &CrossBody,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
+    access: Access,
     hard: &RouteFilter,
 ) -> Option<(Route, bool)> {
     let grid = &tactics.world.grid;
     let shuts = RouteFilter::shutting_landings(hard.landings().to_vec());
-    if !tactics.ringed_for(from, time, side, objective, ring_floors(), |n| shuts.hard_open(grid, n)) {
+    if !tactics.ringed_for(from, access, ring_floors(), |n| shuts.hard_open(grid, n)) {
         return None;
     }
-    let by_shuts = !hard.landings().is_empty() && !tactics.ringed(from, time, side, objective, ring_floors());
+    let by_shuts = !hard.landings().is_empty() && !tactics.ringed(from, access, ring_floors());
+    let Access { time, side, objective } = access;
     let ok = |n: NodeId| tactics.allowed(n, time, side, objective);
     let mut in_zone = false;
     let mut s = 0.0;
@@ -760,7 +702,7 @@ fn out_of_ring(
     // A few metres: bounded so an obstructed exit cannot flood the whole grid in one poll.
     const RING_ESCAPE_ITERS: usize = 16_000;
     let mut iters = RING_ESCAPE_ITERS;
-    start(tactics, from, exit, time, side, objective, body, &shuts, &mut iters)
+    start(tactics, from, exit, access, body, &shuts, &mut iters)
         .ok()
         .flatten()
         .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), RING_ESCAPE_ITERS))
