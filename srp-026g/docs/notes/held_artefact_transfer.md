@@ -122,6 +122,12 @@ targets the right wrist at `(0.10, -0.14, 0.34)` m, preserves limb lengths,
 and limits reach to 96 percent extension. Authored curves provide relaxed
 finger curl and lower/raise motion.
 
+The raised fingers' knuckle spread and roll (X, Y) are 0.69d's open right
+hand: the last frame of `key_objects/.../1st_view/.../hide`, the hand that
+has let go of the battery (0.26g's `hidetest` has the same hand). Their curl
+(Z) is the authored cup. Scaling the battery grip's spread instead (before
+2026-12-14) laid the four fingers side by side, pressed together.
+
 The held hand is never still (`Life` in `pose.rs`): the wrist target breathes
 up to 7 mm up and down every 4.2 s and drifts a few millimetres on slower,
 unrelated periods; the palm tips about 3 degrees a quarter breath behind;
