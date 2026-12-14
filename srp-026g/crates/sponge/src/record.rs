@@ -12,7 +12,7 @@
 //! u8   m_zone_owner           the thrower's place (< 20), FFh nobody
 //! u8   m_throw_state_holds    0 or 1
 //! exploded with its cloud on: the damage zone's own record (damage_zone_core's
-//! serializable +130h, 0x3193F0), then f32 x 16, the explosion's transform
+//! serializable +130h, 0x3193F0), then f32 x 16, the cloud's transform
 //! ```
 //!
 //! The game state (artefact_base's m_state, read before) says which: 0..5
@@ -47,7 +47,7 @@ pub enum Saved {
     Held { base: u8 },
     InHand(Armed),
     InAir(Armed, Motion),
-    /// The zone's record and the explosion's transform follow.
+    /// The zone's record and the cloud's transform follow.
     Cloud(Cloud),
     Spent,
 }
@@ -86,8 +86,8 @@ impl Field {
     }
 }
 
-/// The explosion's transform after the zone's record (0.28 wrote its
-/// geometry's, which is the explosion's).
+/// The cloud's transform after the zone's record: its geometry's (as 0.28
+/// wrote it), upright on the floor below the burst.
 pub fn cloud_transform(value: [f32; 16]) -> Field {
     Field::Matrix { name: "m_damage_zone->get_collision_geometry(0)->transform()", line: 0x4F, value }
 }
@@ -276,7 +276,7 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
     Ok((saved, r.at))
 }
 
-/// The explosion's transform after a cloud's zone record: 64 bytes.
+/// The cloud's transform after a cloud's zone record: 64 bytes.
 pub fn parse_cloud_transform(bytes: &[u8]) -> Result<([f32; 16], usize), Fault> {
     let mut r = Reader { bytes, at: 0 };
     let transform = r.floats::<16>("m_damage_zone->get_collision_geometry(0)->transform()")?;
