@@ -7,7 +7,8 @@
 //! ([`Feature::new_life`], a no-op unless the state has something to reset); `Bot::new`, `Bots::new` and
 //! `Bot::new_life` do not change. Fields are read by name, `bot.features.crossing.goal`.
 //!
-//! Not every state is here: what several parts of a bot read together is in its sub-states (`bot_state.rs`), and a
+//! Not every state is here: what several parts of a bot read together is in its sub-states (`bot_state.rs`, each with
+//! its own start and its own reset at a new life, beside its struct: a new field there is a change of that file only), and a
 //! field of `Bots` or `TeamState` is the core (identity, the plays, the knowledge) or waits its turn.
 //!
 //! A macro (`macro_rules`, no more) rather than a list of boxed states: a state is read in the hot path by
