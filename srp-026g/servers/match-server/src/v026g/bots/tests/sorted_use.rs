@@ -17,6 +17,7 @@ fn broken(source: &str) -> Vec<(usize, String)> {
         let path = line
             .strip_prefix("pub(crate) ")
             .or_else(|| line.strip_prefix("pub(super) "))
+            .or_else(|| line.strip_prefix("pub(in ").and_then(|rest| rest.split_once(") ")).map(|(_, rest)| rest))
             .or_else(|| line.strip_prefix("pub "))
             .unwrap_or(line)
             .strip_prefix("use ")

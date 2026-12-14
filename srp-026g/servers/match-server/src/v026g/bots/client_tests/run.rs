@@ -35,13 +35,14 @@ const RESPAWN_JUMP_M: f32 = 12.0;
 
 /// A step with the tries left.
 #[derive(Clone, Debug)]
-pub struct Todo {
-    pub step: Step,
-    pub next_try: u8,
+pub(super) struct Todo {
+    pub(super) step: Step,
+    pub(super) next_try: u8,
 }
 
 impl Todo {
-    pub fn new(step: Step) -> Self {
+    #[cfg(test)]
+    pub(super) fn new(step: Step) -> Self {
         Self { step, next_try: 1 }
     }
 }
@@ -51,15 +52,15 @@ impl Todo {
 /// where it came from (`LoadedTuning::data_line`: `tuning=defaults`, or the file and the digest of its bytes, which is what a
 /// bench folder records), so a row can be matched to a bench run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Provenance {
-    pub sha: String,
-    pub tuning: u32,
-    pub tuning_source: String,
+pub(super) struct Provenance {
+    pub(super) sha: String,
+    pub(super) tuning: u32,
+    pub(super) tuning_source: String,
 }
 
 /// Why a try has no verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum VoidWhy {
+pub(super) enum VoidWhy {
     /// The owner did not reach the start in time.
     NeverStarted,
     /// The match lacks the bots a setup names.
@@ -73,7 +74,7 @@ pub enum VoidWhy {
 }
 
 impl VoidWhy {
-    pub fn text(&self) -> String {
+    fn text(&self) -> String {
         match self {
             VoidWhy::NeverStarted => "never_started".into(),
             VoidWhy::MissingBots(who) => format!("missing_bots({who})"),
@@ -86,7 +87,7 @@ impl VoidWhy {
 
 /// The verdict of a try.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Outcome {
+pub(super) enum Outcome {
     Pass,
     /// The bars it missed.
     Fail(String),
@@ -96,7 +97,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    pub fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         match self {
             Outcome::Pass => "PASS".into(),
             Outcome::Fail(why) => format!("FAIL({why})"),
@@ -106,30 +107,30 @@ impl Outcome {
     }
 
     /// Whether the try is used up. A try the owner or the match cut short is run again, in this match or the next.
-    pub fn counts(&self) -> bool {
+    pub(super) fn counts(&self) -> bool {
         !matches!(self, Outcome::Void(VoidWhy::OwnerGone | VoidWhy::MatchEnded))
     }
 }
 
 /// One result row: a try.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Row {
-    pub match_id: u32,
-    pub provenance: Provenance,
-    pub step: &'static str,
-    pub package: &'static str,
-    pub try_no: u8,
-    pub tries: u8,
-    pub outcome: Outcome,
-    pub ended_by: &'static str,
-    pub start: At,
-    pub end: At,
-    pub values: Vec<(&'static str, Option<f64>)>,
+pub(super) struct Row {
+    pub(super) match_id: u32,
+    pub(super) provenance: Provenance,
+    pub(super) step: &'static str,
+    pub(super) package: &'static str,
+    pub(super) try_no: u8,
+    pub(super) tries: u8,
+    pub(super) outcome: Outcome,
+    pub(super) ended_by: &'static str,
+    pub(super) start: At,
+    pub(super) end: At,
+    pub(super) values: Vec<(&'static str, Option<f64>)>,
 }
 
 /// What the runner asks for.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Action {
+pub(super) enum Action {
     /// A line for the owner.
     Tell(String),
     /// A log line (`CLIENT_TEST ...`).
@@ -139,7 +140,7 @@ pub enum Action {
 
 /// What a scripted bot's body does now.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Act {
+pub(super) enum Act {
     /// Stands where it is, crouched or not.
     Stand { crouch: bool },
     /// Stands where it is looking at `look`.
@@ -152,9 +153,9 @@ pub enum Act {
 
 /// What a scripted bot does now, and what of it the script leaves to the bot.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drive {
-    pub act: Act,
-    pub grip: Grip,
+pub(crate) struct Drive {
+    pub(super) act: Act,
+    pub(super) grip: Grip,
 }
 
 /// Where a throw is.
@@ -554,7 +555,7 @@ enum Phase {
 
 /// The runner of one match.
 #[derive(Debug)]
-pub struct Runner {
+pub(super) struct Runner {
     match_id: u32,
     provenance: Provenance,
     played: Group,
@@ -569,7 +570,7 @@ pub struct Runner {
 }
 
 impl Runner {
-    pub fn new(match_id: u32, provenance: Provenance, played: Group, todo: Vec<Todo>, next_group: Option<Group>) -> Self {
+    pub(super) fn new(match_id: u32, provenance: Provenance, played: Group, todo: Vec<Todo>, next_group: Option<Group>) -> Self {
         Self {
             match_id,
             provenance,
@@ -582,12 +583,8 @@ impl Runner {
         }
     }
 
-    pub fn is_finished(&self) -> bool {
-        matches!(self.phase, Phase::Finished)
-    }
-
     /// What the bot at `place` is scripted to do now, if anything.
-    pub fn drive(&self, place: Place) -> Option<Drive> {
+    pub(super) fn drive(&self, place: Place) -> Option<Drive> {
         match &self.phase {
             Phase::Armed(armed) => armed.crew.drive(place),
             Phase::Running(running) => running.crew.drive(place),
@@ -596,7 +593,7 @@ impl Runner {
     }
 
     /// The match is over: a try under way is void (and not used up).
-    pub fn finish(&mut self) -> Vec<Action> {
+    pub(super) fn finish(&mut self) -> Vec<Action> {
         let mut acts = Vec::new();
         if let Phase::Running(running) = std::mem::take(&mut self.phase) {
             let row = self.row(&running, Outcome::Void(VoidWhy::MatchEnded), "match_end", self.last);
@@ -607,7 +604,7 @@ impl Runner {
         acts
     }
 
-    pub fn tick(&mut self, frame: &Frame) -> Vec<Action> {
+    pub(super) fn tick(&mut self, frame: &Frame) -> Vec<Action> {
         let mut acts = Vec::new();
         self.last = frame.clock;
         self.phase = match std::mem::take(&mut self.phase) {
@@ -869,7 +866,7 @@ fn round(v: f64) -> String {
 }
 
 /// The log line of an ended try.
-pub fn end_line(row: &Row) -> String {
+fn end_line(row: &Row) -> String {
     format!("CLIENT_TEST step {} END {} (try {}/{}, by {})", row.step, row.outcome.text(), row.try_no, row.tries, row.ended_by)
 }
 

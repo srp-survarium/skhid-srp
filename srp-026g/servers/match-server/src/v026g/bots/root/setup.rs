@@ -36,7 +36,7 @@ impl Bots {
     /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
-    pub fn new(
+    pub(crate) fn new(
         match_id: u32,
         mode: survarium::v026g::maps::RuleMode,
         level: u8,
@@ -52,7 +52,7 @@ impl Bots {
 
     /// [`Self::new`] with the tuning each team plays by (the bench's one-sided runs give team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
-    pub fn new_with(
+    pub(crate) fn new_with(
         match_id: u32,
         mode: Mode,
         level: u8,
@@ -139,14 +139,14 @@ impl Bots {
     /// The map's battery containers' teams by container id, as the
     /// server's game data has them (`MapMode::container_teams`): they win
     /// over the built map's, which may be of other data.
-    pub fn with_container_teams(mut self, teams: Option<[u8; 2]>) -> Self {
+    pub(crate) fn with_container_teams(mut self, teams: Option<[u8; 2]>) -> Self {
         self.container_teams = teams;
         self
     }
 
     /// [A241] Whether the clients sway the bots' aimed automatic shots ([`recoil::ClientSway`]): the live server's do; without
     /// it none, and the bots' counter holds.
-    pub fn with_client_sway(mut self, sway: recoil::ClientSway) -> Self {
+    pub(crate) fn with_client_sway(mut self, sway: recoil::ClientSway) -> Self {
         for bot in self.bots.iter_mut().flatten() {
             bot.gear.client_sway = sway;
         }
@@ -156,7 +156,7 @@ impl Bots {
     /// The bots' tier (the equipment band of the kits the lobby gave
     /// them): each team's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
-    pub fn with_tier(mut self, tier: BotTier) -> Self {
+    fn with_tier(mut self, tier: BotTier) -> Self {
         for (team, state) in (0u8..).zip(&mut self.teams) {
             state.skill = Skill::new(&self.tunings.of(team).skill, tier);
         }
@@ -172,7 +172,7 @@ impl Bots {
     /// (`Bots::new` gives the lowest tier's), and the skill starts at the
     /// highest tier among them ([`Bots::with_tier`]; the lobby gives a
     /// match's bots one tier). Before play.
-    pub fn with_tiers(mut self, equipments: &[Option<BotEquipment>]) -> Self {
+    pub(crate) fn with_tiers(mut self, equipments: &[Option<BotEquipment>]) -> Self {
         for (bot, equipment) in self.bots.iter_mut().zip(equipments) {
             if let (Some(bot), Some(equipment)) = (bot.as_mut(), equipment) {
                 bot.arm(*equipment);
@@ -192,40 +192,40 @@ impl Bots {
     /// The speed level each place's profile gives, by place
     /// (`survarium::v026g::bot_skills::profile_movement_level`): the bodies
     /// move at it until a world shows a life's own.
-    pub fn set_speed_levels(&mut self, levels: &[Option<f32>]) {
+    pub(crate) fn set_speed_levels(&mut self, levels: &[Option<f32>]) {
         self.tracker.set_prior_levels(levels);
     }
 
     /// [A331] `place`'s kit in use's computed speed factors, for each weapon it could have in hands, the primary's first
     /// (`survarium::v026g::bot_skills::profile_movement_candidates`; `BodyTrack::set_speed_candidates`).
-    pub fn set_speed_candidates(&mut self, place: Place, candidates: Vec<f32>) {
+    pub(crate) fn set_speed_candidates(&mut self, place: Place, candidates: Vec<f32>) {
         self.tracker.set_speed_candidates(place, candidates);
     }
 
     /// `place`'s active kit empty-hands speed factor (`KitSpeeds::none`; [`BodyTrack::set_none_speed_level`]).
-    pub fn set_none_speed_level(&mut self, place: Place, level: Option<f32>) {
+    pub(crate) fn set_none_speed_level(&mut self, place: Place, level: Option<f32>) {
         self.tracker.set_none_speed_level(place, level);
     }
 
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `place`'s active kit.
-    pub fn set_speed_bonuses(&mut self, place: Place, bonuses: kin::SpeedBonuses) {
+    pub(crate) fn set_speed_bonuses(&mut self, place: Place, bonuses: kin::SpeedBonuses) {
         self.tracker.set_speed_bonuses(place, bonuses);
     }
 
     /// Active kit's `srp_quiet_steps_modifier` (`#2937`), clamped `0.0..=0.5`.
-    pub fn set_quiet_steps(&mut self, place: Place, quiet_steps: f32) {
+    pub(crate) fn set_quiet_steps(&mut self, place: Place, quiet_steps: f32) {
         self.tracker.set_quiet_steps(place, quiet_steps);
     }
 
     /// What every place's throw keys throw, for the live list
     /// ([`live_grenades`]).
-    pub fn set_throws(&mut self, throws: Vec<live_grenades::Throws>) {
+    pub(crate) fn set_throws(&mut self, throws: Vec<live_grenades::Throws>) {
         self.tracker.set_throws(throws);
     }
 
     /// Every bot's drugs as its own profile has them ([`stock::Pantry::of_profile`]): the store the profile was built
     /// with is the prior of the count, until a world says.
-    pub fn set_pantries(&mut self, pantries: Vec<stock::Pantry>) {
+    pub(crate) fn set_pantries(&mut self, pantries: Vec<stock::Pantry>) {
         for (place, pantry) in pantries.into_iter().enumerate() {
             if let Some(Some(bot)) = self.bots.get_mut(place) {
                 bot.features.stock.pantry = pantry;
@@ -235,25 +235,25 @@ impl Bots {
 
     /// Every place's weapon 1's shot reach (H1c, [`shot_reach`]), where
     /// known: the sense hears a shot that far when `SenseTuning::shots` says.
-    pub fn set_shot_reach(&mut self, reach: Vec<Option<f32>>) {
+    pub(crate) fn set_shot_reach(&mut self, reach: Vec<Option<f32>>) {
         self.tracker.set_shot_reach(reach);
     }
 
     /// What a bot wears against a zone's hits (F2, `zone_cost.rs`), from its kit; it is read when
     /// `HazardTuning::zone_pools` says.
-    pub fn set_zone_armour(&mut self, place: Place, armour: zone_cost::ZoneArmour) {
+    pub(crate) fn set_zone_armour(&mut self, place: Place, armour: zone_cost::ZoneArmour) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
             bot.features.crossing.armour = std::sync::Arc::new(armour);
         }
     }
 
     /// Every place's weapon 1 kind (the matchup, play 11).
-    pub fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
+    pub(crate) fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
         self.features.weapons = weapons;
     }
 
     /// [Gap 6] The kind of the weapon a world shows in one place's hands.
-    pub fn set_weapon(&mut self, place: Place, weapon: Option<reflex::WeaponKind>) {
+    pub(crate) fn set_weapon(&mut self, place: Place, weapon: Option<reflex::WeaponKind>) {
         if self.features.weapons.len() <= place {
             self.features.weapons.resize(place + 1, None);
         }
@@ -261,22 +261,22 @@ impl Bots {
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
-    pub fn set_plain_respawn_ms(&mut self, ms: u32) {
+    pub(crate) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.tracker.set_plain_respawn_ms(ms);
     }
 
     /// [Gap 6] How far a shot of the weapon a world shows in one place's hands is heard.
-    pub fn set_shot_reach_of(&mut self, place: Place, reach: Option<f32>) {
+    pub(crate) fn set_shot_reach_of(&mut self, place: Place, reach: Option<f32>) {
         self.tracker.set_shot_reach_of(place, reach);
     }
 
     /// [FT1] Every place's weapon 1 and its ammunition (`reflex::EnemyShot`), by place.
-    pub fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
+    pub(crate) fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
         self.features.shots = shots;
     }
 
     /// [FT1] The weapon a world shows in one place's hands and its ammunition.
-    pub fn set_enemy_shot_of(&mut self, place: Place, shot: Option<reflex::EnemyShot>) {
+    pub(crate) fn set_enemy_shot_of(&mut self, place: Place, shot: Option<reflex::EnemyShot>) {
         if self.features.shots.len() <= place {
             self.features.shots.resize(place + 1, None);
         }
@@ -285,7 +285,7 @@ impl Bots {
 
     /// [crossing prewarm] Every armour a place's kits wear against zones (the profile's kits, in order): a bot changes kit only
     /// among these (`Bot::pick_kit`), so its crossings are asked with one of them or its present armour.
-    pub fn set_kit_armours(&mut self, place: Place, armours: Vec<zone_cost::ZoneArmour>) {
+    pub(crate) fn set_kit_armours(&mut self, place: Place, armours: Vec<zone_cost::ZoneArmour>) {
         if self.kit_armours.len() <= place {
             self.kit_armours.resize(place + 1, Vec::new());
         }
@@ -294,36 +294,36 @@ impl Bots {
 
     /// The human routes of the match's map and mode (play 17), from
     /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
-    pub fn set_routes(&mut self, table: &routes::RouteTable) {
+    pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
         self.layers.routes = table.for_map(self.level, self.mode.rules());
         self.layers.perches = table.perches_for(self.level);
         self.layers.perch_share = table.perch_share(self.level, self.mode.objective().score());
     }
 
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].
-    pub fn set_foliage(&mut self, foliage: foliage::Foliage) {
+    pub(crate) fn set_foliage(&mut self, foliage: foliage::Foliage) {
         self.layers.foliage = foliage;
     }
 
     /// The map's grass (`bot-grass.json`); before [`Self::map_ready`].
-    pub fn set_grass(&mut self, grass: grass::Grass) {
+    pub(crate) fn set_grass(&mut self, grass: grass::Grass) {
         self.layers.grass = grass;
     }
 
     /// A place added to the match (a late joiner: never a bot).
-    pub fn push_place(&mut self, team: u8) {
+    pub(crate) fn push_place(&mut self, team: u8) {
         self.bots.push(None);
         self.tracker.push_place(team);
     }
 
     /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
-    pub fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
+    pub(crate) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
         self.tracker.set_spawn_protection_ms(by_team);
     }
 
     /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from
     /// the match id: `mapdata::stations::draw`).
-    pub fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
+    pub(crate) fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
         self.tracker.set_stations_in_play(in_play);
     }
 }

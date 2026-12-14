@@ -2,17 +2,17 @@ use super::habit::{Ended, Refusal, Why};
 
 /// Every log note of the habit starts so ("trap: plans ...", "trap: puts ...", "trap: gave up ..."): made from what the bot
 /// already decided, they leave the bench's decision digest as it was (`tests/tallies/decisions.rs`, as `nav_log::PREFIX`).
-pub const PREFIX: &str = "trap: ";
+pub(crate) const PREFIX: &str = "trap: ";
 use crate::v026g::bots::plays::PlayKind;
 
 /// [S3] A bot's trap line (its text begins with [`PREFIX`]) as a log-only note ([`crate::v026g::bots::NoteKind::Log`]).
-pub fn note(place: usize, time: u32, text: String) -> crate::v026g::bots::Note {
+pub(crate) fn note(place: usize, time: u32, text: String) -> crate::v026g::bots::Note {
     crate::v026g::bots::Note::log(place, time, text)
 }
 
 /// Why one of the eight candidate spots round the bot was refused ([`super::choose`]), in the order it is tested.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Candidate {
+pub(super) enum Candidate {
     /// Not level, no room to stand, a lip, a fall near, or not open all round (`good_floor`).
     Floor,
     /// No look of the pose lands there (the landing rule).
@@ -40,7 +40,7 @@ pub enum Candidate {
 }
 
 impl Candidate {
-    pub const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::Floor,
         Self::NoLook,
         Self::Spawn,
@@ -55,7 +55,7 @@ impl Candidate {
         Self::ShutsIn,
     ];
 
-    pub const fn index(self) -> usize {
+    pub(super) const fn index(self) -> usize {
         match self {
             Self::Floor => 0,
             Self::NoLook => 1,
@@ -72,7 +72,7 @@ impl Candidate {
         }
     }
 
-    pub const fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
             Self::Floor => "floor",
             Self::NoLook => "no look",
@@ -92,7 +92,7 @@ impl Candidate {
 
 /// Which part of the enemy-near gate stopped a think ([`super::Refusal::Enemy`]), the first that holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EnemyNear {
+pub(super) enum EnemyNear {
     /// An enemy seen now.
     Seen,
     /// An enemy sensed within `enemy_quiet_s`.
@@ -102,9 +102,9 @@ pub enum EnemyNear {
 }
 
 impl EnemyNear {
-    pub const ALL: [Self; 3] = [Self::Seen, Self::Sensed, Self::Known];
+    const ALL: [Self; 3] = [Self::Seen, Self::Sensed, Self::Known];
 
-    pub const fn index(self) -> usize {
+    const fn index(self) -> usize {
         match self {
             Self::Seen => 0,
             Self::Sensed => 1,
@@ -112,7 +112,7 @@ impl EnemyNear {
         }
     }
 
-    pub const fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
             Self::Seen => "seen",
             Self::Sensed => "sensed lately",
@@ -190,7 +190,7 @@ impl Gate {
 
 /// One bot's counts (or a team's sum).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tally {
+pub(super) struct Tally {
     /// Thinks of a bot with a trap left: the cheap part's refusals (`life spent`, `busy`) and the thinks that went on.
     spent: u32,
     busy: u32,
@@ -224,7 +224,7 @@ pub struct Tally {
 impl Tally {
     /// A think stopped by the cheap part ([`super::Habit::may_plan`]): only `life spent` and `busy` are counted (a bot
     /// with no trap or with the habit off has nothing to count).
-    pub fn may_not(&mut self, refusal: Refusal) {
+    pub(super) fn may_not(&mut self, refusal: Refusal) {
         match refusal {
             Refusal::LifeSpent => self.spent += 1,
             Refusal::Busy => self.busy += 1,
@@ -233,11 +233,11 @@ impl Tally {
         }
     }
 
-    pub fn think(&mut self) {
+    pub(super) fn think(&mut self) {
         self.thinks += 1;
     }
 
-    pub fn refused(&mut self, refusal: Refusal, enemy: Option<EnemyNear>) {
+    pub(super) fn refused(&mut self, refusal: Refusal, enemy: Option<EnemyNear>) {
         let Some(gate) = Gate::of(refusal) else {
             return;
         };
@@ -253,32 +253,28 @@ impl Tally {
         }
     }
 
-    pub fn chance(&mut self) {
+    pub(super) fn chance(&mut self) {
         self.chance += 1;
     }
 
-    pub fn jump(&mut self) {
+    pub(super) fn jump(&mut self) {
         self.gate[Gate::Jump.index()] += 1;
     }
 
-    pub fn no_look(&mut self) {
+    pub(super) fn no_look(&mut self) {
         self.no_look += 1;
     }
 
-    pub fn stayer(&mut self) {
-        self.stayer += 1;
-    }
-
-    pub fn waited_wish(&mut self) {
+    pub(super) fn waited_wish(&mut self) {
         self.waited_wish += 1;
     }
 
-    pub fn waited_pass(&mut self) {
+    pub(super) fn waited_pass(&mut self) {
         self.waited_pass += 1;
     }
 
     /// A search ran ([`super::choose`]): its refused candidates, and whether it found a spot.
-    pub fn searched(&mut self, refused: &[u32; Candidate::ALL.len()], found: bool) {
+    pub(super) fn searched(&mut self, refused: &[u32; Candidate::ALL.len()], found: bool) {
         self.searched += 1;
         for (sum, n) in self.candidates.iter_mut().zip(refused) {
             *sum += n;
@@ -288,12 +284,12 @@ impl Tally {
         }
     }
 
-    pub fn planned(&mut self) {
+    pub(super) fn planned(&mut self) {
         self.planned += 1;
     }
 
     /// A look ended: let go of (on a floor or in the air), called away, or given up.
-    pub fn ended(&mut self, ended: Ended, landed: bool) {
+    pub(super) fn ended(&mut self, ended: Ended, landed: bool) {
         match ended {
             Ended::Placed if landed => self.pressed += 1,
             Ended::Placed => self.pressed_air += 1,
@@ -303,7 +299,7 @@ impl Tally {
         }
     }
 
-    pub fn add(&mut self, other: &Self) {
+    pub(super) fn add(&mut self, other: &Self) {
         self.spent += other.spent;
         self.busy += other.busy;
         self.skill += other.skill;
@@ -341,7 +337,7 @@ impl Tally {
     }
 
     /// The log text of the counts.
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let gate = Gate::ALL
             .iter()
             .map(|g| format!("{} {}", g.name(), self.gate[g.index()]))

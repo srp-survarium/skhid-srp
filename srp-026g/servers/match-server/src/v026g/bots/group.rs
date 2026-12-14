@@ -19,7 +19,7 @@ use super::view::Place;
 
 /// The team's fights now from each living bot's reflex target, `(mate, enemy)`: a fight that goes on keeps the time it began
 /// (from `before`), a new one begins `now`.
-pub fn fighting(targets: &[(Place, Place)], before: &[Fighting], now: u32) -> Vec<Fighting> {
+pub(super) fn fighting(targets: &[(Place, Place)], before: &[Fighting], now: u32) -> Vec<Fighting> {
     targets
         .iter()
         .map(|&(mate, enemy)| {
@@ -40,7 +40,7 @@ fn apart_deg(a: f32, b: f32) -> f32 {
 
 /// Why a spot does not cover a mate's fight (the counters' classes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotCover {
+pub(super) enum NotCover {
     /// Seen from the enemy, on the mate's bearing (a file behind or before him).
     InFile,
     /// Within `dead_m` of a teammate's death of the last `dead_s`.
@@ -64,7 +64,7 @@ fn lateral(enemy: Vec3, toward: Vec3, spot: Vec3) -> f32 {
 /// bearing at least `bearing_min_deg` off his, or at least `lateral_m` to the side of it: a far enemy sees a 15 m offset under
 /// 30 degrees), not on a fresh teammate death, not in the lane a fresh death came from (on that death's line from the enemy by
 /// the same test, no farther out than it). The sight line itself is the spot query's.
-pub fn cover_ok(spot: Vec3, mate: Vec3, enemy: Vec3, losses: &[Loss], now: u32, rules: &GroupUp) -> Result<(), NotCover> {
+pub(super) fn cover_ok(spot: Vec3, mate: Vec3, enemy: Vec3, losses: &[Loss], now: u32, rules: &GroupUp) -> Result<(), NotCover> {
     let on_line = |toward: Vec3| {
         apart_deg(angle_zx(enemy, spot), angle_zx(enemy, toward)) < rules.bearing_min_deg
             && lateral(enemy, toward, spot) < rules.lateral_m.get()
@@ -85,24 +85,24 @@ pub fn cover_ok(spot: Vec3, mate: Vec3, enemy: Vec3, losses: &[Loss], now: u32, 
 }
 
 /// Minimum `MatchSignals::behind()` share required to allow idle angle holders to pivot onto a mate's fight.
-pub const IDLE_HOLD_BEHIND_MIN: f32 = 0.3;
+const IDLE_HOLD_BEHIND_MIN: f32 = 0.3;
 /// Maximum distance (m) from a fighting mate at which a quiet angle holder may pivot (refrag distance).
-pub const IDLE_HOLD_PIVOT_M: f32 = 18.0;
+pub(super) const IDLE_HOLD_PIVOT_M: f32 = 18.0;
 /// Minimum quiet time (ms) since last seeing an enemy before an angle holder may pivot off its angle.
-pub const IDLE_HOLD_QUIET_MS: u32 = 8_000;
+const IDLE_HOLD_QUIET_MS: u32 = 8_000;
 
 /// A candidate helper for [`answerers_by_reach`] / [`answer_each_by_reach`], with its own reach bound.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Helper {
-    pub place: Place,
-    pub at: Vec3,
-    pub max_m: f32,
+pub(super) struct Helper {
+    pub(super) place: Place,
+    pub(super) at: Vec3,
+    pub(super) max_m: f32,
 }
 
 /// Whether a bot holding `kind` may pivot to answer a nearby mate's fight under `threat.support`:
 /// trailing (`behind > 0.3`), running `Crossfire`/`HoldExit`/`Cut`, and has not seen an enemy for
 /// at least [`IDLE_HOLD_QUIET_MS`] (`None` means never seen an enemy this life).
-pub fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, last_seen_age_ms: Option<u32>) -> bool {
+pub(super) fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, last_seen_age_ms: Option<u32>) -> bool {
     behind > IDLE_HOLD_BEHIND_MIN
         && kind.takes_post()
         && last_seen_age_ms.is_none_or(|age| age >= IDLE_HOLD_QUIET_MS)
@@ -110,14 +110,15 @@ pub fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, last_seen_
 
 /// Who answers which fight: each fighting mate `(mate, at)` gets the nearest free bot `(place, at)` within `answer_m`, the
 /// nearest pairs first, each free bot once. Every bot of the team works it out from the same view, so they agree.
-pub fn answerers(fights: &[(Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place)> {
+#[cfg(test)]
+fn answerers(fights: &[(Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place)> {
     let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
     answerers_by_reach(fights, &helpers)
 }
 
 /// [`answerers`] where each helper carries its own maximum answer distance (`max_m`), e.g. `30 m` for free
 /// movers and `18 m` for trailing quiet angle holders.
-pub fn answerers_by_reach(fights: &[(Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place)> {
+pub(super) fn answerers_by_reach(fights: &[(Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place)> {
     let mut pairs: Vec<(f32, Place, Place)> = Vec::new();
     for &(mate, at) in fights {
         for helper in free {
@@ -139,13 +140,14 @@ pub fn answerers_by_reach(fights: &[(Place, Vec3)], free: &[Helper]) -> Vec<(Pla
 
 /// [fix-team `threat.support_attackers`] Each fight (mate, enemy, the mate's feet), in the order given (the most dangerous
 /// first), the nearest free bot within `answer_m` not given one already: up to one helper per attacker.
-pub fn answer_each(fights: &[(Place, Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place, Place)> {
+#[cfg(test)]
+fn answer_each(fights: &[(Place, Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place, Place)> {
     let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
     answer_each_by_reach(fights, &helpers)
 }
 
 /// [`answer_each`] with per-helper reach limits (`Helper::max_m`).
-pub fn answer_each_by_reach(fights: &[(Place, Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place, Place)> {
+pub(super) fn answer_each_by_reach(fights: &[(Place, Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place, Place)> {
     let mut out: Vec<(Place, Place, Place)> = Vec::new();
     for &(mate, enemy, at) in fights {
         if out.iter().any(|&(m, e, _)| m == mate && e == enemy) {
@@ -165,30 +167,30 @@ pub fn answer_each_by_reach(fights: &[(Place, Place, Vec3)], free: &[Helper]) ->
 
 /// [fix-team `threat.support_attackers`] What [`attackers`] reads of the time and the rules.
 #[derive(Clone, Copy, Debug)]
-pub struct Senses {
-    pub now: u32,
+pub(super) struct Senses {
+    pub(super) now: u32,
     /// How recent a hit, a shot or a sense is, ms.
-    pub window_ms: u32,
+    pub(super) window_ms: u32,
     /// The view's full width, degrees (`sense.view_deg`): an attacker inside it is faced.
-    pub view_deg: f32,
+    pub(super) view_deg: f32,
     /// A shooter whose facing is within this of the mate fires at him, degrees (`aim.combat.hit_match_deg`).
-    pub aim_deg: f32,
+    pub(super) aim_deg: f32,
 }
 
 /// [fix-team `threat.support_attackers`] One of a mate's attackers: who, the hits the mate took from him, whether the mate
 /// faces him, and how far he is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Attacker {
-    pub enemy: Place,
-    pub hits: u8,
-    pub faced: bool,
-    pub distance_m: f32,
+pub(super) struct Attacker {
+    pub(super) enemy: Place,
+    hits: u8,
+    faced: bool,
+    distance_m: f32,
 }
 
 impl Attacker {
     /// The most dangerous first: one the mate does not face (a flanker, one behind him), then the one that hit him, then the
     /// nearest.
-    pub fn rank(&self, other: &Self) -> std::cmp::Ordering {
+    pub(super) fn rank(&self, other: &Self) -> std::cmp::Ordering {
         self.faced.cmp(&other.faced).then(other.hits.cmp(&self.hits)).then(self.distance_m.total_cmp(&other.distance_m))
     }
 }
@@ -196,7 +198,7 @@ impl Attacker {
 /// [fix-team `threat.support_attackers`] The enemies attacking the mate `me`, by its own senses within the window: the one
 /// its reflex fights (`target`), the one its last hit came from (the nearest of its own fresh tracks to where the hit put
 /// the shooter), and each it saw fire with his facing on it. Where each is: its own fresh sense, else its memory.
-pub fn attackers(
+pub(super) fn attackers(
     me: &super::view::PlaceView,
     target: Option<Place>,
     hit: Option<super::concede::Hit>,
@@ -241,22 +243,10 @@ pub fn attackers(
         .collect()
 }
 
-/// The walk from `from` to `to`, m (Breach's `walk_m`): the regions' way between their floors, at least the straight line; the
-/// straight line where `from` has no floor under it; `None` where `to` has no floor or no way reaches it. The v3 bench's
-/// "stood with a goal and no route" rose 10 % with the covers (Trade 15,407 of those ticks): a cover spot must be walkable.
-pub fn walk_m(tactics: &super::tactics::Tactics, from: Vec3, to: Vec3) -> Option<f32> {
-    let grid = &tactics.world.grid;
-    let straight = from.distance_xz(to);
-    let goal = super::path::goal_floor(grid, to)?;
-    match grid.locate(from, 1.5) {
-        Some(start) => tactics.walk_estimate(start, goal).map(|walk| walk.max(straight)),
-        None => Some(straight),
-    }
-}
-
 /// What the switch did (the bench's count; nothing live): the topic `group` prints them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Count {
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
+pub(super) enum Count {
     /// A cover of the partner's fight was taken (a spot found).
     CoverTaken,
     /// A poll at the cover spot while the mate still fights (one per bot and poll).
@@ -290,7 +280,8 @@ pub enum Count {
 }
 
 /// The counts' order.
-pub const COUNTS: [Count; 14] = [
+#[cfg(test)]
+pub(super) const COUNTS: [Count; 14] = [
     Count::CoverTaken,
     Count::CoverHeld,
     Count::CoverFar,
@@ -314,7 +305,7 @@ thread_local! {
 
 /// `c` happened once (the bench's count; nothing live).
 #[cfg(test)]
-pub fn count(c: Count) {
+pub(super) fn count(c: Count) {
     COUNTED.with(|cell| {
         let mut all = cell.get();
         all[c as usize] += 1;
@@ -323,11 +314,11 @@ pub fn count(c: Count) {
 }
 
 #[cfg(not(test))]
-pub fn count(_: Count) {}
+pub(super) fn count(_: Count) {}
 
 /// The counts so far, by [`COUNTS`] order.
 #[cfg(test)]
-pub fn counted() -> [u64; COUNTS.len()] {
+pub(super) fn counted() -> [u64; COUNTS.len()] {
     COUNTED.with(|cell| cell.get())
 }
 

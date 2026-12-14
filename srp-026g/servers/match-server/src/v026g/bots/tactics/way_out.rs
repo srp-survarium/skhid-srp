@@ -25,16 +25,16 @@ const STEP_OUT_GAIN_M: f32 = 0.5;
 pub(super) const STEP_OUT_CANDIDATES: usize = 6;
 /// A step out of a grenade's blast as it is asked for ([`Tactics::step_out`]).
 #[derive(Clone, Copy)]
-pub struct StepOut<'a> {
+pub(crate) struct StepOut<'a> {
     /// The floor the body stands on.
-    pub from: NodeId,
+    pub(crate) from: NodeId,
     /// Where the grenade comes to rest, and how far from it its blast reaches, metres.
-    pub rest: Vec3,
-    pub radius: f32,
+    pub(crate) rest: Vec3,
+    pub(crate) radius: f32,
     /// How far the body may walk, metres.
-    pub reach_m: f32,
-    pub access: Access,
-    pub filter: &'a RouteFilter,
+    pub(crate) reach_m: f32,
+    pub(crate) access: Access,
+    pub(crate) filter: &'a RouteFilter,
 }
 
 /// What [`Tactics::step_out_scan`] found.
@@ -49,7 +49,7 @@ pub(super) struct StepOutScan {
 
 /// Which floor [`Tactics::step_out_routes`] gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StepOutPick {
+pub(crate) enum StepOutPick {
     /// The nearest floor outside the radius by link distance, its route within reach.
     Nearest,
     /// A later one: the nearer floors' routes were longer than the reach.
@@ -127,7 +127,8 @@ impl Tactics {
     /// `filter`: its hard part (the landings of jumps and drops the body gave up,
     /// [`super::super::stuck::Stuck::shut_landings`]): neither the search nor the
     /// route to the way out goes over what it shuts.
-    pub fn escape(
+    #[cfg(test)]
+    pub(super) fn escape(
         &self,
         from: NodeId,
         goal: Option<Vec3>,
@@ -140,7 +141,7 @@ impl Tactics {
     /// [`Self::escape`] and how its way out was found ([`EscapeEnd`]). [zone exit clear] A search that stops at
     /// [`ESCAPE_FLOORS`] with no way out (a zone wider than it reaches: Cologne's batteries zone marks 466,125 floors) takes
     /// the exit field's way ([`Self::exit_of`]) at once: the search with the ceiling lifted reaches no farther.
-    pub fn escape_way(
+    pub(crate) fn escape_way(
         &self,
         from: NodeId,
         goal: Option<Vec3>,
@@ -299,13 +300,13 @@ impl Tactics {
     /// One breadth-first search like [`Self::escape`]'s, over the floors
     /// within the reach only: about 10,000 at most, once for each body that
     /// steps out of each grenade.
-    pub fn step_out(&self, ask: &StepOut<'_>) -> Option<Vec3> {
+    pub(crate) fn step_out(&self, ask: &StepOut<'_>) -> Option<Vec3> {
         self.step_out_where(ask, false)
     }
 
     /// [`Self::step_out`], with `never_nearer`: a floor nearer `rest` than where the body stands (by more than
     /// [`STEP_OUT_GAIN_M`]) is not walked over, so the way found never leads toward the blast and back out of it.
-    pub fn step_out_where(&self, ask: &StepOut<'_>, never_nearer: bool) -> Option<Vec3> {
+    fn step_out_where(&self, ask: &StepOut<'_>, never_nearer: bool) -> Option<Vec3> {
         let grid = &self.world.grid;
         let scan = self.step_out_scan(ask, 1, never_nearer);
         match scan.outside.first() {
@@ -320,7 +321,7 @@ impl Tactics {
     /// most the time could allow, at the sprint), as [`Self::step_out`] gives it: a body that cannot get out of the blast still
     /// goes as far from it as it gets, the damage falling with the distance. The link distance is a lower bound of a walk, not the walk: a floor a drop below, round a
     /// wall or by stairs is further than it counts.
-    pub fn step_out_routes(&self, ask: &StepOut<'_>, far_m: f32) -> Option<(Vec3, StepOutPick)> {
+    pub(crate) fn step_out_routes(&self, ask: &StepOut<'_>, far_m: f32) -> Option<(Vec3, StepOutPick)> {
         let &StepOut { from, reach_m, access, filter, .. } = ask;
         let grid = &self.world.grid;
         let scan = self.step_out_scan(&StepOut { reach_m: reach_m.max(far_m), ..*ask }, STEP_OUT_CANDIDATES, false);
@@ -427,7 +428,7 @@ impl Tactics {
     /// into a big zone, 73 escapes found nothing and it stood 37 s).
     /// [zone exit clear] The floor it leads to is clear by [`EXIT_CLEAR_M`] of the zones' floors and of the spawn areas a
     /// body of `side` may not enter ([`Self::spawn_ok`]), where the zone has one: an end any route may have.
-    pub fn exit_of(&self, from: NodeId, side: Option<i32>, objective: bool) -> Option<NodeId> {
+    pub(super) fn exit_of(&self, from: NodeId, side: Option<i32>, objective: bool) -> Option<NodeId> {
         // The field is made of the baked marks alone; a floor only a live field marks has its own way out.
         if self.hazards.set_of(from).baked() == 0 {
             return self.live_exit_of(from, side, objective);
@@ -503,7 +504,7 @@ impl Tactics {
 
 /// [zone exit clear] How [`Tactics::escape_way`] found its way out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EscapeEnd {
+pub(crate) enum EscapeEnd {
     /// The breadth-first search's way out.
     Searched,
     /// The exit field's ([`Tactics::exit_of`]): the search stopped at [`ESCAPE_FLOORS`] with none.
@@ -514,7 +515,7 @@ pub enum EscapeEnd {
 
 impl EscapeEnd {
     /// The nav log's words for a way out from the exit field; none for a searched one.
-    pub fn field_line(self) -> Option<&'static str> {
+    pub(crate) fn field_line(self) -> Option<&'static str> {
         match self {
             Self::Searched => None,
             Self::FieldPastSearch => Some("zone way out from the exit field: the zone is wider than the search reaches"),
@@ -608,13 +609,13 @@ impl EscapeScratch {
 /// ways out it found, of them not the nearest (on toward the goal), and
 /// none found in its search.
 #[cfg(test)]
-pub mod escapes {
+pub(crate) mod escapes {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
     /// [zone exit clear] A way out taken from the exit field: past the search's reach, or none found within it.
-    pub fn count_field(end: super::EscapeEnd) {
+    pub(super) fn count_field(end: super::EscapeEnd) {
         let k = match end {
             super::EscapeEnd::Searched => return,
             super::EscapeEnd::FieldPastSearch => 5,
@@ -625,12 +626,12 @@ pub mod escapes {
 
     /// A way out passed a stronger zone than its start's, or dropped onto a
     /// floor a zone marks.
-    pub fn count_route(crossed: bool, dropped: bool) {
+    pub(super) fn count_route(crossed: bool, dropped: bool) {
         COUNTS[3].fetch_add(u64::from(crossed), Ordering::Relaxed);
         COUNTS[4].fetch_add(u64::from(dropped), Ordering::Relaxed);
     }
 
-    pub fn count(found: bool, on: bool) {
+    pub(super) fn count(found: bool, on: bool) {
         let k = if !found { 2 } else { usize::from(on) };
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
@@ -638,7 +639,7 @@ pub mod escapes {
     /// (back the nearest way, on toward the goal, none in the search, over
     /// a stronger zone, a drop onto a zone's floor, the exit field's way past the search's reach, the exit field's way with
     /// none found in the search).
-    pub fn counts() -> [u64; 7] {
+    pub(crate) fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -647,17 +648,17 @@ pub mod escapes {
 /// (the grid owner topic's `islands`): route plans a body made from a dry island floor (it walked off it), and the ways out of
 /// zones a dry island would have ended ([`Tactics::escape`], once a search).
 #[cfg(test)]
-pub mod islands {
+pub(crate) mod islands {
     use std::cell::Cell;
 
-    pub const PLANS: usize = 0;
-    pub const OUTS_SKIPPED: usize = 1;
+    pub(crate) const PLANS: usize = 0;
+    pub(super) const OUTS_SKIPPED: usize = 1;
 
     thread_local! {
         static COUNTS: Cell<[u64; 2]> = const { Cell::new([0; 2]) };
     }
 
-    pub fn count(k: usize) {
+    pub(crate) fn count(k: usize) {
         COUNTS.with(|counts| {
             let mut now = counts.get();
             now[k] += 1;
@@ -665,7 +666,7 @@ pub mod islands {
         });
     }
 
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         COUNTS.with(Cell::get)
     }
 }

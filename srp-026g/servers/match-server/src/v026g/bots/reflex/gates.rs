@@ -11,66 +11,66 @@ use super::{Override, Reflex};
 /// (the bot's: getting unstuck, the play, a jump held, a use) first, then
 /// the reflex's in the order its fire step tests them. Nothing decides by
 /// them; the bench's gate tally and the trace read them.
-pub mod gate {
+pub(crate) mod gate {
     /// Getting unstuck had the keys: the reflex did not run.
-    pub const UNSTICK: u32 = 1 << 0;
+    pub(crate) const UNSTICK: u32 = 1 << 0;
     /// The play allows no fire (a carrier, a put-in).
-    pub const PLAY: u32 = 1 << 1;
+    pub(crate) const PLAY: u32 = 1 << 1;
     /// A jump held (`JUMP_HOLD_MS`), by the jump's source.
-    pub const JUMP_ROUTE: u32 = 1 << 2;
-    pub const JUMP_HOP: u32 = 1 << 3;
-    pub const JUMP_UNSTICK: u32 = 1 << 4;
-    pub const JUMP_OTHER: u32 = 1 << 5;
+    pub(crate) const JUMP_ROUTE: u32 = 1 << 2;
+    pub(crate) const JUMP_HOP: u32 = 1 << 3;
+    pub(crate) const JUMP_UNSTICK: u32 = 1 << 4;
+    pub(crate) const JUMP_OTHER: u32 = 1 << 5;
     /// A use in reach had the view: the reflex's shot given back.
-    pub const USING: u32 = 1 << 6;
+    pub(crate) const USING: u32 = 1 << 6;
     /// A grenade throw had the look and the hands.
-    pub const THROW: u32 = 1 << 7;
+    pub(crate) const THROW: u32 = 1 << 7;
     /// A threat's look (a hit's shooter, a near shot).
-    pub const THREAT: u32 = 1 << 8;
+    pub(crate) const THREAT: u32 = 1 << 8;
     /// No seen target.
-    pub const NO_TARGET: u32 = 1 << 9;
+    pub(crate) const NO_TARGET: u32 = 1 << 9;
     /// The view farther off than `within_deg`.
-    pub const WITHIN: u32 = 1 << 10;
+    pub(crate) const WITHIN: u32 = 1 << 10;
     /// The reaction after noticing (`first_shot_at`).
-    pub const REACTION: u32 = 1 << 11;
+    pub(crate) const REACTION: u32 = 1 << 11;
     /// A reload, or the switch to the pistol, under way.
-    pub const RELOAD: u32 = 1 << 12;
-    pub const SWITCH: u32 = 1 << 13;
+    pub(crate) const RELOAD: u32 = 1 << 12;
+    pub(crate) const SWITCH: u32 = 1 << 13;
     /// No round in the weapon.
-    pub const ROUNDS: u32 = 1 << 14;
+    pub(crate) const ROUNDS: u32 = 1 << 14;
     /// Farther than the weapon's range.
-    pub const RANGE: u32 = 1 << 15;
+    pub(crate) const RANGE: u32 = 1 << 15;
     /// The hip cone does not fit and the sights are not up: running (no
     /// aim while it runs), or the aim-in under way.
-    pub const RUNNING: u32 = 1 << 16;
-    pub const AIMING_IN: u32 = 1 << 17;
+    pub(crate) const RUNNING: u32 = 1 << 16;
+    pub(crate) const AIMING_IN: u32 = 1 << 17;
     /// A teammate in the line of fire.
-    pub const FRIEND: u32 = 1 << 18;
+    pub(crate) const FRIEND: u32 = 1 << 18;
     /// `clear_shot`: no part of him shows; the view's ray hits the world;
     /// the aim's ray does.
-    pub const HIDDEN: u32 = 1 << 19;
-    pub const VIEW_RAY: u32 = 1 << 20;
-    pub const AIM_RAY: u32 = 1 << 21;
+    pub(crate) const HIDDEN: u32 = 1 << 19;
+    pub(crate) const VIEW_RAY: u32 = 1 << 20;
+    pub(crate) const AIM_RAY: u32 = 1 << 21;
     /// Every gate passed, an automatic weapon between its bursts.
-    pub const PAUSE: u32 = 1 << 22;
+    pub(crate) const PAUSE: u32 = 1 << 22;
     /// Every gate passed, the trigger did not take it (a weapon of a round a
     /// press between its presses).
-    pub const TRIGGER: u32 = 1 << 23;
+    pub(crate) const TRIGGER: u32 = 1 << 23;
     /// The tick cut a burst short (a gate failed before `burst_until`).
-    pub const CUT: u32 = 1 << 24;
+    pub(crate) const CUT: u32 = 1 << 24;
     /// [measure] The restarts, in place of the gate they split:
     /// `NO_TARGET` with its last target lost within [`super::LOST_MS`]
     /// ([`super::Gates::target`] is him); `REACTION` at a target taken again
     /// within that of losing it; `AIMING_IN` at a target whose sights were
     /// up before.
-    pub const LOST: u32 = 1 << 25;
-    pub const REACTION_AGAIN: u32 = 1 << 26;
-    pub const AIMING_AGAIN: u32 = 1 << 27;
+    pub(crate) const LOST: u32 = 1 << 25;
+    pub(crate) const REACTION_AGAIN: u32 = 1 << 26;
+    pub(crate) const AIMING_AGAIN: u32 = 1 << 27;
     /// The shot waits for the aim to settle ([`super::Settle::WanderAndPolicy`]).
-    pub const SETTLING: u32 = 1 << 28;
+    pub(crate) const SETTLING: u32 = 1 << 28;
 
     /// The gates' names, in their order.
-    pub const NAMES: [(u32, &str); 29] = [
+    pub(crate) const NAMES: [(u32, &str); 29] = [
         (UNSTICK, "unstick"),
         (PLAY, "play"),
         (JUMP_ROUTE, "jump_route"),
@@ -103,7 +103,7 @@ pub mod gate {
     ];
 
     /// The names of `bits`, in order.
-    pub fn names(bits: u32) -> Vec<&'static str> {
+    pub(crate) fn names(bits: u32) -> Vec<&'static str> {
         NAMES
             .iter()
             .filter(|(bit, _)| bits & bit != 0)
@@ -115,33 +115,33 @@ pub mod gate {
 /// [measure] One tick's fire gates ([`gate`]): the tick, the gates that
 /// failed, and the target the reflex aimed at.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Gates {
-    pub at: u32,
-    pub bits: u32,
-    pub target: Option<Place>,
+pub(crate) struct Gates {
+    pub(crate) at: u32,
+    pub(crate) bits: u32,
+    pub(crate) target: Option<Place>,
 }
 
 /// [measure] A target lost this long ago, ms, counts as lost a moment
 /// ([`gate::LOST`], [`gate::REACTION_AGAIN`]).
-pub const LOST_MS: u32 = 1000;
+pub(crate) const LOST_MS: u32 = 1000;
 
 /// [measure] A gate trace note per bot and target at most this often, ms.
-pub const GATE_NOTE_MS: u32 = 1000;
+const GATE_NOTE_MS: u32 = 1000;
 /// [measure] ... once its view has been this long on a seen target, within
 /// `fire_within_deg` + [`GATE_NOTE_SLACK_DEG`], with no shot, ms.
-pub const GATE_NOTE_AFTER_MS: u32 = 300;
-pub const GATE_NOTE_SLACK_DEG: f32 = 2.0;
+const GATE_NOTE_AFTER_MS: u32 = 300;
+const GATE_NOTE_SLACK_DEG: f32 = 2.0;
 
 impl Reflex {
     /// [measure] The fire gates of the last tick it ran or was kept from
     /// running ([`gate`]).
-    pub fn gates(&self) -> Gates {
+    pub(crate) fn gates(&self) -> Gates {
         self.gating.gates
     }
 
     /// [measure] The gate trace note made since the last call (with
     /// `tracing`), if any.
-    pub fn take_gate_note(&mut self) -> Option<serde_json::Value> {
+    pub(crate) fn take_gate_note(&mut self) -> Option<serde_json::Value> {
         self.gating.gate_note.take()
     }
 
@@ -157,7 +157,7 @@ impl Reflex {
         &mut self.gating.gates
     }
 
-    pub fn outer_gates(&mut self, now: u32, play_off: bool, jump_held: bool) {
+    pub(crate) fn outer_gates(&mut self, now: u32, play_off: bool, jump_held: bool) {
         let jump = self.jump_gate();
         let g = self.gate_tick(now);
         if play_off {
@@ -169,18 +169,18 @@ impl Reflex {
     }
 
     /// [measure] Getting unstuck had the keys at `now`: no tick ran.
-    pub fn skipped_tick(&mut self, now: u32) {
+    pub(crate) fn skipped_tick(&mut self, now: u32) {
         self.gate_tick(now).bits |= gate::UNSTICK;
     }
 
     /// [measure] A use in reach took the view at `now`: the shot given back.
-    pub fn gate_using(&mut self, now: u32) {
+    pub(crate) fn gate_using(&mut self, now: u32) {
         self.gate_tick(now).bits |= gate::USING;
     }
 
     /// [measure] A jump pressed (`by`: "route", "hop", "unstick") starts a
     /// hold: its source, for the hold's ticks.
-    pub fn jumped(&mut self, by: &str) {
+    pub(crate) fn jumped(&mut self, by: &str) {
         self.gating.jump_by = match by {
             "route" => gate::JUMP_ROUTE,
             "hop" => gate::JUMP_HOP,
@@ -199,20 +199,20 @@ impl Reflex {
     }
 
     /// [measure] The jump held took this tick's trigger at `now`.
-    pub fn gate_jump(&mut self, now: u32) {
+    pub(crate) fn gate_jump(&mut self, now: u32) {
         let jump = self.jump_gate();
         self.gate_tick(now).bits |= jump;
     }
 
     /// [Gap 8] The enemies that cannot be hurt and until when (`Bots::share_protection`).
-    pub fn set_protected(&mut self, protected: Vec<(Place, u32)>) {
+    pub(crate) fn set_protected(&mut self, protected: Vec<(Place, u32)>) {
         self.protection.protected = protected;
     }
 
     /// [patch 179] [measure] Its protected enemies that truly fired in their life (`Bots::share_protection`, the bench's
     /// count only).
     #[cfg(test)]
-    pub fn set_shooters(&mut self, shooters: Vec<Place>) {
+    pub(crate) fn set_shooters(&mut self, shooters: Vec<Place>) {
         self.protection.shooters = shooters;
     }
 
@@ -222,12 +222,13 @@ impl Reflex {
     }
 
     /// [Gap 8] [measure] Ticks a shot was held off a protected target.
-    pub fn protected_held(&self) -> u32 {
+    #[cfg(test)]
+    pub(super) fn protected_held(&self) -> u32 {
         self.protection.protected_held
     }
 
     /// [Gap 7] Its hands as a trusted world shows them.
-    pub fn set_hands(&mut self, hands: super::super::hands::Hands) {
+    pub(crate) fn set_hands(&mut self, hands: super::super::hands::Hands) {
         self.broken_hands.hands_world = hands;
     }
 
@@ -242,7 +243,8 @@ impl Reflex {
     }
 
     /// [Gap 7] [measure] Ticks its keys were gated by broken hands.
-    pub fn hands_gated(&self) -> u32 {
+    #[cfg(test)]
+    pub(super) fn hands_gated(&self) -> u32 {
         self.broken_hands.hands_gated
     }
 

@@ -26,13 +26,13 @@ use crate::v026g::bots::view::Place;
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RoutedRule {
-    pub hurt: HurtTest,
+pub(crate) struct RoutedRule {
+    pub(super) hurt: HurtTest,
 }
 
 impl RoutedRule {
     /// The rule of `tuning` for a body of `radius` metres.
-    pub fn of(tuning: &crate::v026g::bots::tuning::HazardTuning, radius: f32) -> Self {
+    pub(crate) fn of(tuning: &crate::v026g::bots::tuning::HazardTuning, radius: f32) -> Self {
         Self { hurt: HurtTest::of(tuning, radius) }
     }
 }
@@ -58,7 +58,7 @@ fn zones_stamp(hazards: &Hazards) -> impl Iterator<Item = u64> + Clone + '_ {
 
 /// One question's answers by key, and the stamp ([`zones_stamp`]) they
 /// were made for: another stamp drops them all.
-pub struct QueryMemo<K, V> {
+struct QueryMemo<K, V> {
     kept: Mutex<Kept<K, V>>,
 }
 
@@ -81,7 +81,7 @@ impl<K, V> Default for QueryMemo<K, V> {
 impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
     /// The answer for `key` under `stamp`: the kept one, else `ask`'s,
     /// kept. `ask` runs with nothing locked.
-    pub fn get(
+    fn get(
         &self,
         stamp: impl Iterator<Item = u64> + Clone,
         key: K,
@@ -106,7 +106,7 @@ impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
     }
 
     /// [entry slices] The kept answer for `key` under `stamp`, if there is one; another stamp drops them all, as [`Self::get`].
-    pub fn peek(&self, stamp: impl Iterator<Item = u64> + Clone, key: &K) -> Option<V> {
+    fn peek(&self, stamp: impl Iterator<Item = u64> + Clone, key: &K) -> Option<V> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if !kept.made_for.iter().copied().eq(stamp.clone()) {
             kept.answers.clear();
@@ -117,7 +117,7 @@ impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
     }
 
     /// [entry slices] `answer` kept for `key` under `stamp`, as [`Self::get`] keeps its ask's.
-    pub fn insert(&self, stamp: impl Iterator<Item = u64> + Clone, key: K, answer: V) {
+    fn insert(&self, stamp: impl Iterator<Item = u64> + Clone, key: K, answer: V) {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if !kept.made_for.iter().copied().eq(stamp.clone()) {
             kept.answers.clear();
@@ -131,7 +131,7 @@ impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
 
     /// [sliced load] Every kept answer, for the tests.
     #[cfg(test)]
-    pub(crate) fn all(&self) -> Vec<(K, V)>
+    fn all(&self) -> Vec<(K, V)>
     where
         K: Clone,
     {
@@ -140,7 +140,8 @@ impl<K: Eq + Hash, V: Clone> QueryMemo<K, V> {
     }
 
     /// Answers kept.
-    pub fn kept(&self) -> usize {
+    #[cfg(test)]
+    fn kept(&self) -> usize {
         self.kept
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -174,7 +175,7 @@ const POST_KEEP_MS: u32 = 2_000;
 /// The plays' kept answers for one match on one map (`Bots` makes it anew
 /// with the tactics).
 #[derive(Default)]
-pub struct Memo {
+pub(crate) struct Memo {
     crossings: QueryMemo<CrossingKey, Option<Crossing>>,
     /// [entry slices] [`crossing_to`]'s answers by the crossing's question: asked again while a routed crossing's search is
     /// pending, they are not worked out again.
@@ -224,7 +225,7 @@ pub struct Memo {
 /// (`trade::start`) of one commander pass, or of the next, read the same search, so the take gets the spot the offer was made
 /// on; a bot still answering the fight 2 s later is asked again (the mate, the enemy and the bot have moved, and a spot may
 /// have turned up). The commander asks every half second, so this is one search in four passes at most.
-pub const COVER_KEEP_MS: u32 = 2_000;
+pub(super) const COVER_KEEP_MS: u32 = 2_000;
 
 /// [PL1] A cover Trade's spot search kept ([`Memo::cover`]): whose (the bot, the mate, the enemy), when it was made, its answer.
 struct KeptCover {
@@ -283,7 +284,7 @@ struct BotTakeBlocks {
 
 /// RAII guard activating [`Memo`]'s per-bot `take_block` deduplication across `collect` -> `ambush` -> `take_blocks`.
 /// Always clears the scope on drop so stale per-bot results can never leak across bots or ticks.
-pub struct BotTakeScope<'a>(&'a Memo);
+pub(crate) struct BotTakeScope<'a>(&'a Memo);
 
 impl Drop for BotTakeScope<'_> {
     fn drop(&mut self) {
@@ -302,11 +303,11 @@ type SharedEntryKey = (mapdata::NodeId, mapdata::NodeId, i32, HurtTest);
 /// [entry slices] Floors an entry search may pop a poll, all the poll's searches together (`zone_search::PopBudget`): a count,
 /// not a clock, so runs repeat. A pop is about 0.35 us on this PC (batt-m1-s7's entry searches: 111,000 pops in 37-44 ms), so
 /// the budget is about 4-5 ms a poll, with a search's sources (about 2 ms) laid at its first ask.
-pub const ENTRY_POPS_A_POLL: u64 = 12_000;
+pub(crate) const ENTRY_POPS_A_POLL: u64 = 12_000;
 
 /// [entry slices] What an entry search's ask gets ([`Memo::entry_ask`]): a way (or none), or not yet.
 #[derive(Clone, Debug, PartialEq)]
-pub enum EntryAsk {
+pub(super) enum EntryAsk {
     Way(Option<std::sync::Arc<Vec<mapdata::NodeId>>>),
     Pending,
 }
@@ -341,14 +342,14 @@ struct PendingEntry {
 /// that ran over more than one poll, their runs, the searches dropped as the zones changed under them, and the polls their askers
 /// waited (all, and the longest).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SliceCounts {
-    pub bound: u32,
+pub(crate) struct SliceCounts {
+    pub(crate) bound: u32,
     /// Searches under way dropped because the hazards' version moved (begun again at the next ask).
-    pub restarts: u32,
-    pub sliced: u32,
-    pub runs: u32,
-    pub waited_polls: u64,
-    pub longest_wait: u64,
+    pub(crate) restarts: u32,
+    pub(crate) sliced: u32,
+    pub(crate) runs: u32,
+    pub(crate) waited_polls: u64,
+    pub(crate) longest_wait: u64,
 }
 
 /// [entry steps] A search's kept sources and steps and what it read the zones as: the hazards' version
@@ -369,11 +370,11 @@ pub(crate) mod entry_steps_counts {
         made: Count,
     }
 
-    pub(crate) fn reused() {
+    pub(super) fn reused() {
         here(|c| c.crossing_steps.reused.add(1));
     }
 
-    pub(crate) fn made() {
+    pub(super) fn made() {
         here(|c| c.crossing_steps.made.add(1));
     }
 
@@ -390,11 +391,11 @@ const ENTRY_STEPS_KEPT: usize = 2;
 /// [core ways] Floors an energy core's way-in search may pop a poll, all the poll's searches together
 /// (`zone_search::PopBudget`): a count, not a clock, so runs repeat. On batt-m2-s14 a way in is a 23-34 ms search; this is about
 /// 4-5 ms of it a poll (the same budget as the routed entry searches').
-pub const WAY_POPS_A_POLL: u64 = ENTRY_POPS_A_POLL;
+pub(crate) const WAY_POPS_A_POLL: u64 = ENTRY_POPS_A_POLL;
 
 /// [core ways] What an energy core's way-in ask gets ([`Memo::zone_way_ask`]): a way (or none), or not yet.
 #[derive(Clone, Debug, PartialEq)]
-pub enum ZoneWayAsk {
+pub(crate) enum ZoneWayAsk {
     Way(Option<std::sync::Arc<Vec<mapdata::NodeId>>>),
     Pending,
 }
@@ -434,22 +435,22 @@ struct PendingWay {
 
 /// [core ways] The match's counts, for its end line.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ZoneWayCounts {
+pub(crate) struct ZoneWayCounts {
     /// Made at map load (stands times sides), and its time.
-    pub prewarmed: u32,
-    pub prewarm_ms: f32,
+    pub(crate) prewarmed: u32,
+    pub(crate) prewarm_ms: f32,
     /// Asks in play, of them answered by a kept way, ways dropped as the live fields in their box changed, searches begun in
     /// play, of them over more than one poll, their runs, searches begun again as the fields changed under them, and the polls
     /// their askers waited (all, and the longest).
-    pub asks: u32,
-    pub kept_answers: u32,
-    pub dropped: u32,
-    pub searches: u32,
-    pub sliced: u32,
-    pub runs: u32,
-    pub restarts: u32,
-    pub waited_polls: u64,
-    pub longest_wait: u64,
+    pub(crate) asks: u32,
+    pub(crate) kept_answers: u32,
+    pub(crate) dropped: u32,
+    pub(crate) searches: u32,
+    pub(crate) sliced: u32,
+    pub(crate) runs: u32,
+    pub(crate) restarts: u32,
+    pub(crate) waited_polls: u64,
+    pub(crate) longest_wait: u64,
 }
 
 /// [core ways] The live fields of `stand`'s way-in box now.
@@ -460,16 +461,16 @@ fn way_fields(tactics: &Tactics, stand: mapdata::NodeId) -> Vec<crate::v026g::bo
 
 /// [crossing prewarm] What [`Memo::prewarm_entries`] made, for the map's log line.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct EntryPrewarm {
+pub(super) struct EntryPrewarm {
     /// The battery spawners' stands that need a crossing.
-    pub stands: usize,
+    pub(super) stands: usize,
     /// The (armour, rule) pairs asked, and the map's sides.
-    pub asks: usize,
-    pub sides: usize,
+    asks: usize,
+    sides: usize,
     /// Entry searches made, and of them ways found.
-    pub searches: usize,
-    pub found: usize,
-    pub ms: f32,
+    pub(super) searches: usize,
+    found: usize,
+    ms: f32,
 }
 
 /// [entry slices] Whether the way a search under `searched`'s key found answers another armour's ask (`asked`).
@@ -487,7 +488,7 @@ impl Memo {
     /// the search's own way is the least, `zone_search::entry_price`); else the search, begun with this armour's price or joined
     /// where another armour's is under way, run with what is left of the poll's pops ([`ENTRY_POPS_A_POLL`]): not yet, if they
     /// run out first. Before the first poll (the load, a test) the search runs to its end at once, as before.
-    pub fn entry_ask(
+    pub(super) fn entry_ask(
         &self,
         tactics: &Tactics,
         from: mapdata::NodeId,
@@ -586,7 +587,7 @@ impl Memo {
 
     /// [entry slices] A new poll: its pops ([`ENTRY_POPS_A_POLL`]), and the entry searches under way run with them, the oldest
     /// first, so each is answered by itself while nobody asks (the commander asks at its passes only).
-    pub fn new_poll(&self, tactics: Option<&Tactics>, pops: u64) {
+    pub(crate) fn new_poll(&self, tactics: Option<&Tactics>, pops: u64) {
         let mut slices = self.slices.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         slices.poll += 1;
         slices.budget = Some(pops);
@@ -609,7 +610,7 @@ impl Memo {
     }
 
     /// [entry slices] The match's slice counts.
-    pub fn slice_counts(&self) -> SliceCounts {
+    pub(crate) fn slice_counts(&self) -> SliceCounts {
         self.slices.lock().unwrap_or_else(std::sync::PoisonError::into_inner).counts
     }
 
@@ -670,7 +671,7 @@ impl Memo {
     }
 
     /// [crossing prewarm] [`Self::entry`]'s asks in play and the searches made then (the rest were kept from the load).
-    pub fn entry_counts(&self) -> (u32, u32) {
+    pub(crate) fn entry_counts(&self) -> (u32, u32) {
         use std::sync::atomic::Ordering;
         (self.entry_asks.load(Ordering::Relaxed), self.entry_searches.load(Ordering::Relaxed))
     }
@@ -682,7 +683,7 @@ impl Memo {
     /// it asks the same floors, side, armour and rule: its first commander pass reads the kept way (Vostok batteries: 0.45-0.56 s
     /// at 2 s, the first pass's entry searches). Another ask still searches, as before: the answers are the search's either way.
     #[cfg(test)]
-    pub fn prewarm_entries(&self, tactics: &Tactics, asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)]) -> EntryPrewarm {
+    pub(super) fn prewarm_entries(&self, tactics: &Tactics, asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)]) -> EntryPrewarm {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
         let mut sides: Vec<i32> = Vec::new();
@@ -731,7 +732,7 @@ impl Memo {
     /// when the board's version moved): the answer a search gives now. [core ways] Not kept, the search begins (or goes on) with
     /// what is left of the poll's pops ([`WAY_POPS_A_POLL`]): not yet, if they run out first; before the first poll (the map's
     /// load, a test) it runs to its end.
-    pub fn zone_way_ask(
+    pub(crate) fn zone_way_ask(
         &self,
         tactics: &Tactics,
         core: crate::v026g::bots::anomalies::EnergyCore,
@@ -851,7 +852,7 @@ impl Memo {
     /// map's sides, worked out now (off the match's ticks; `zone_take::decide`'s question for a battery where its spawner put
     /// it): stands and sides asked, and the time.
     #[cfg(test)]
-    pub fn prewarm_zone_ways(&self, tactics: &Tactics) -> (usize, f32) {
+    pub(crate) fn prewarm_zone_ways(&self, tactics: &Tactics) -> (usize, f32) {
         let started = std::time::Instant::now();
         let grid = &tactics.world.grid;
         let mut sides: Vec<i32> = Vec::new();
@@ -881,7 +882,7 @@ impl Memo {
     }
 
     /// [core ways] A new poll: its pops ([`WAY_POPS_A_POLL`]), and the way-in searches under way run with them, the oldest first.
-    pub fn new_poll_ways(&self, tactics: Option<&Tactics>, pops: u64) {
+    pub(crate) fn new_poll_ways(&self, tactics: Option<&Tactics>, pops: u64) {
         let mut guard = self.zone_ways.lock().unwrap_or_else(PoisonError::into_inner);
         let ways: &mut ZoneWays = &mut guard;
         ways.poll += 1;
@@ -903,13 +904,14 @@ impl Memo {
     }
 
     /// [core ways] The match's counts.
-    pub fn zone_way_counts(&self) -> ZoneWayCounts {
+    pub(crate) fn zone_way_counts(&self) -> ZoneWayCounts {
         self.zone_ways.lock().unwrap_or_else(PoisonError::into_inner).counts
     }
 
     /// [`crossing_to`], kept: the same answer, worked out once a match for
     /// each stand, side and stop while the zones stay what they are.
-    pub fn crossing(
+    #[cfg(test)]
+    fn crossing(
         &self,
         tactics: &Tactics,
         to: Vec3,
@@ -923,7 +925,7 @@ impl Memo {
 
     /// [entry slices] [`Self::crossing`], or not yet: its routed crossing's entry search is under way ([`Self::entry_ask`]).
     /// No answer is kept while it is.
-    pub fn crossing_ask(
+    pub(super) fn crossing_ask(
         &self,
         tactics: &Tactics,
         to: Vec3,
@@ -987,7 +989,7 @@ impl Memo {
     /// Per-tick memoized bounded [`Tactics::route`]: shares the exact route across teammates asking the same
     /// `(start_node, goal_node, side)` at the same match `time` and hazards state (e.g. up to 8 bots in
     /// `intercept_meet_by` and `commander::push_escape` during one commander pass), capped at [`MEMO_ROUTE_ITERS`].
-    pub fn route(
+    pub(crate) fn route(
         &self,
         tactics: &Tactics,
         from: Vec3,
@@ -1024,19 +1026,19 @@ impl Memo {
     }
 
     #[cfg(test)]
-    pub fn tick_routes_len(&self) -> usize {
+    pub(super) fn tick_routes_len(&self) -> usize {
         self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner).entries.len()
     }
 
     /// Memoized [`Ctx::shut_all_match`]: depends only on the map and fixed zones (`zones_stamp`),
     /// so each spawner is evaluated once per match instead of once per bot per tick.
-    pub fn shut_all_match(&self, tactics: &Tactics, at: Vec3, ask: impl FnOnce() -> bool) -> bool {
+    pub(super) fn shut_all_match(&self, tactics: &Tactics, at: Vec3, ask: impl FnOnce() -> bool) -> bool {
         let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
         self.shut_all_match.get(zones_stamp(&tactics.hazards), key, ask)
     }
 
     /// Per-tick memoized `cut::cuts` for `(side, cut_progress, merge_m, most_cuts)`.
-    pub fn cuts(
+    pub(super) fn cuts(
         &self,
         tactics: &Tactics,
         now: u32,
@@ -1076,7 +1078,7 @@ impl Memo {
     }
 
     /// Per-tick memoized `goals::camp_high_anchors` for `side`.
-    pub fn camp_high_anchors(
+    pub(super) fn camp_high_anchors(
         &self,
         tactics: &Tactics,
         now: u32,
@@ -1117,7 +1119,7 @@ impl Memo {
 
     /// Begins a per-bot `take_block` deduplication scope for `place` at `now`.
     /// Cleared automatically when the returned [`BotTakeScope`] drops.
-    pub fn bot_take_scope(&self, place: crate::v026g::bots::view::Place, now: u32) -> BotTakeScope<'_> {
+    pub(crate) fn bot_take_scope(&self, place: crate::v026g::bots::view::Place, now: u32) -> BotTakeScope<'_> {
         *self.bot_take_blocks.lock().unwrap_or_else(PoisonError::into_inner) = Some(BotTakeBlocks {
             place,
             now,
@@ -1128,7 +1130,7 @@ impl Memo {
 
     /// Deduplicates [`Ctx::take_block`] within an active [`BotTakeScope`] for `(place, now)`.
     /// Outside a scope (or when the answer is a pending sliced search), computes directly without caching.
-    pub fn take_block_for(
+    pub(super) fn take_block_for(
         &self,
         place: crate::v026g::bots::view::Place,
         now: u32,
@@ -1168,7 +1170,7 @@ impl Memo {
     /// An escort's post off the line (`escort::ring_post`), kept by the carrier's floor and the post asked for, for
     /// [`POST_KEEP_MS`]: the ring search (up to 80 floors and sight rays) runs when the carrier moves to another floor,
     /// not at every think of every escort.
-    pub fn escort_post(
+    pub(super) fn escort_post(
         &self,
         tactics: &Tactics,
         from: Vec3,
@@ -1190,7 +1192,7 @@ impl Memo {
     /// [PL1] The spot `bot` covers `mate`'s fight with `enemy` from (`trade::cover_spot`): the search made for the three within
     /// [`COVER_KEEP_MS`] before `now`, else `ask`'s (run with nothing locked), kept. The spot search (48 samples with a sight
     /// ray each) runs once per bot, mate and enemy and keep, not at every commander pass that offers the cover.
-    pub fn cover(
+    pub(super) fn cover(
         &self,
         bot: Place,
         mate: Place,
@@ -1215,18 +1217,18 @@ impl Memo {
     }
 
     /// [PL1] The kept search for `bot`, `mate` and `enemy` dropped ([`Memo::cover`]): its spot no longer covers the fight.
-    pub fn forget_cover(&self, bot: Place, mate: Place, enemy: Place) {
+    pub(super) fn forget_cover(&self, bot: Place, mate: Place, enemy: Place) {
         self.covers.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| k.key != (bot, mate, enemy));
     }
 
     /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
-    pub fn count_cover(&self, team: u8, count: impl FnOnce(&mut CoverCounts)) {
+    pub(super) fn count_cover(&self, team: u8, count: impl FnOnce(&mut CoverCounts)) {
         let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
         count(&mut counts[usize::from(team.min(1))]);
     }
 
     /// [PL1] The cover Trades' counts so far, by team.
-    pub fn cover_counts(&self) -> [CoverCounts; 2] {
+    pub(super) fn cover_counts(&self) -> [CoverCounts; 2] {
         *self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1235,7 +1237,7 @@ impl Memo {
     /// (12 ways round it, rings from 4 m out), kept while the zones stay what they are. [C6] A floor of the margin's band no zone
     /// lists a standing body on (`Hazards::band_stand`) is out of every zone too: the margin alone marked the floors round 21
     /// spawners on 7 maps, 12 of them where the client lists no zone at the spawner at all, and the search dropped them.
-    pub fn zone_look(&self, tactics: &Tactics, item: Vec3, within_m: f32) -> Option<Vec3> {
+    pub(super) fn zone_look(&self, tactics: &Tactics, item: Vec3, within_m: f32) -> Option<Vec3> {
         let key = (item.x.to_bits(), item.y.to_bits(), item.z.to_bits());
         self.zone_looks.get(zones_stamp(&tactics.hazards), key, || {
             let grid = &tactics.world.grid;
@@ -1274,7 +1276,7 @@ impl Memo {
     /// The stands of every container of the map, worked out at the first
     /// ask ([`UseStands::build`]: the game's use test, a few milliseconds a
     /// map) with the use ray of `tactics` ([`Tactics::use_ray_m`]).
-    pub fn use_stands(&self, tactics: &Tactics) -> &UseStands {
+    pub(crate) fn use_stands(&self, tactics: &Tactics) -> &UseStands {
         self.stands.get_or_init(|| {
             let ray_m = tactics.use_ray_m;
             log_stands_rule(ray_m);
@@ -1285,12 +1287,13 @@ impl Memo {
 
     /// Whether the use stands are worked out ([`Self::use_stands`] asked once): the load's prewarm test.
     #[cfg(test)]
-    pub fn use_stands_built(&self) -> bool {
+    pub(crate) fn use_stands_built(&self) -> bool {
         self.stands.get().is_some()
     }
 
     /// Crossings kept.
-    pub fn crossings_kept(&self) -> usize {
+    #[cfg(test)]
+    fn crossings_kept(&self) -> usize {
         self.crossings.kept()
     }
 }
@@ -1298,26 +1301,26 @@ impl Memo {
 /// [sliced load] Floors the use stands' build may look at a poll (`mapdata::stands::UseStandsBuild::run`): a count, not a
 /// clock, so runs repeat. The whole build took 100-101 ms here for 5,577 floors (batt-m2) and 7,428 (batt-m1), so about
 /// 3.4-4.5 ms a poll.
-pub const USE_FLOORS_A_POLL: u64 = 250;
+const USE_FLOORS_A_POLL: u64 = 250;
 
 /// [sliced load] The straight-walk checks the crossing entries' part may make a poll (`collect::crossing_to`, one for each
 /// stand, side and (armour, rule) before a search is asked): batt-m1's 32 took 24.5 ms here at once, about 3 ms a poll.
-pub const STRAIGHTS_A_POLL: u64 = 4;
+const STRAIGHTS_A_POLL: u64 = 4;
 
 /// [sliced load] What the load may do in one poll, of each kind: floors its way-in searches pop, floors the use stands' build
 /// looks at, floors its entry searches pop, straight walks its entries' part checks.
 #[derive(Clone, Copy, Debug)]
-pub struct LoadBudget {
-    pub way_pops: u64,
-    pub stand_floors: u64,
-    pub entry_pops: u64,
-    pub straight_checks: u64,
+pub(crate) struct LoadBudget {
+    pub(crate) way_pops: u64,
+    pub(crate) stand_floors: u64,
+    pub(crate) entry_pops: u64,
+    pub(crate) straight_checks: u64,
 }
 
 impl LoadBudget {
     /// A server poll's: the in-play searches' budgets ([`WAY_POPS_A_POLL`], [`ENTRY_POPS_A_POLL`]), [`USE_FLOORS_A_POLL`] and
     /// [`STRAIGHTS_A_POLL`].
-    pub const POLL: Self = Self {
+    pub(crate) const POLL: Self = Self {
         way_pops: WAY_POPS_A_POLL,
         stand_floors: USE_FLOORS_A_POLL,
         entry_pops: ENTRY_POPS_A_POLL,
@@ -1326,7 +1329,7 @@ impl LoadBudget {
 }
 
 /// The eye heights the use stands are made for: the game's measured ones (standing, crouched).
-pub fn stand_eyes() -> ([f32; 2], [f32; 2]) {
+pub(crate) fn stand_eyes() -> ([f32; 2], [f32; 2]) {
     (EYE_STANDING, EYE_CROUCHED)
 }
 
@@ -1391,31 +1394,31 @@ struct EntryWork<'a> {
 
 /// [sliced load] What a map's load made and what it took, for its lines.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct LoadCounts {
+pub(crate) struct LoadCounts {
     /// Polls it ran in, the most one of them took (and the part it ran) and all of them, ms (the wall clock).
-    pub polls: u32,
-    pub most_ms: f32,
-    pub most_in: &'static str,
+    pub(crate) polls: u32,
+    most_ms: f32,
+    most_in: &'static str,
     /// [CPU] The thread's CPU of the poll that took the most of it (and its part) and of all of them, ms (`cpu_time::thread`;
     /// TEST ONLY: the bench reads it, the server keeps the wall clock alone).
     #[cfg(test)]
-    pub most_cpu_ms: f32,
+    most_cpu_ms: f32,
     #[cfg(test)]
-    pub most_cpu_in: &'static str,
+    most_cpu_in: &'static str,
     #[cfg(test)]
-    pub cpu_ms: f32,
-    pub work_ms: f32,
+    cpu_ms: f32,
+    work_ms: f32,
     /// The match clock of its first and its last poll.
-    pub from_ms: Option<u32>,
-    pub to_ms: u32,
+    from_ms: Option<u32>,
+    to_ms: u32,
     /// The energy cores' ways in asked (stands times sides), and their time.
-    pub core_ways: usize,
-    pub core_ways_ms: f32,
+    pub(crate) core_ways: usize,
+    core_ways_ms: f32,
     /// The use stands: floors looked at, and their time.
-    pub stand_floors: u64,
-    pub stands_ms: f32,
+    pub(crate) stand_floors: u64,
+    stands_ms: f32,
     /// The routed crossings' entries.
-    pub entries: EntryPrewarm,
+    pub(super) entries: EntryPrewarm,
 }
 
 /// [sliced load] What the routed crossings' entries are searched for: each of the map's sides with each (armour, rule).
@@ -1428,7 +1431,7 @@ struct EntryAsks {
 /// crossings' entries), run in parts by the polls before the bots enter ([`Self::run`]) with a budget of each kind a poll, or
 /// whole. Its searches read the hazards as they were when it began, as the load read them when it made them at once, so its
 /// answers are those: the same parts in the same order, each search the whole one in slices.
-pub struct MapLoad {
+pub(crate) struct MapLoad {
     /// The hazards when it began: its searches read these, not the match's own, which go on with the clock and the worlds.
     hazards: Hazards,
     asked: EntryAsks,
@@ -1442,7 +1445,7 @@ impl MapLoad {
     /// The load of `tactics` (its anomalies attached): the energy cores' ways in for each battery spawner whose stand lies in a
     /// core's switching zones and each of the map's sides; the use stands with `eyes` and the use ray `ray_m`; the routed
     /// crossings' entries for each (armour, rule) in `asks`.
-    pub fn begin(
+    pub(crate) fn begin(
         tactics: &Tactics,
         asks: Vec<(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)>,
         eyes: ([f32; 2], [f32; 2]),
@@ -1479,13 +1482,14 @@ impl MapLoad {
     }
 
     /// What it made and took so far.
-    pub fn counts(&self) -> &LoadCounts {
+    #[cfg(test)]
+    fn counts(&self) -> &LoadCounts {
         &self.counts
     }
 
     /// Runs the load at the match clock `clock` (its poll): with `budget` of each kind ([`LoadBudget::POLL`] a server poll's; a
     /// part that ends leaves the next to the next poll), or with none to its end. Whether it is done.
-    pub fn run(&mut self, memo: &Memo, tactics: &mut Tactics, budget: Option<LoadBudget>, clock: u32) -> bool {
+    pub(crate) fn run(&mut self, memo: &Memo, tactics: &mut Tactics, budget: Option<LoadBudget>, clock: u32) -> bool {
         let started = std::time::Instant::now();
         self.counts.polls += 1;
         self.counts.from_ms.get_or_insert(clock);
@@ -1718,7 +1722,7 @@ impl MapLoad {
 
     /// The parts of the load line, as the load's line gave them: the cores' ways in (when there were any), the use stands, the
     /// crossing entries (when a stand needed one).
-    pub fn parts_line(&self, tactics: &Tactics) -> String {
+    pub(crate) fn parts_line(&self, tactics: &Tactics) -> String {
         let c = &self.counts;
         let mut line = String::new();
         if c.core_ways > 0 {
@@ -1743,7 +1747,7 @@ impl MapLoad {
     }
 
     /// The line of a load in polls, once it is done (in test builds with its thread CPU, after the wall times).
-    pub fn done_line(&self, tactics: &Tactics) -> String {
+    pub(crate) fn done_line(&self, tactics: &Tactics) -> String {
         let c = &self.counts;
         #[cfg(test)]
         let cpu = format!(" (thread CPU: the most in one poll {:.1} ms ({}), {:.1} ms in all)", c.most_cpu_ms, c.most_cpu_in, c.cpu_ms);
@@ -1832,7 +1836,7 @@ impl Memo {
     /// the use stands, the entries.
     #[cfg(test)]
     #[allow(clippy::type_complexity)]
-    pub(crate) fn load_kept(
+    fn load_kept(
         &self,
     ) -> (
         Vec<(LoadWay, Option<std::sync::Arc<Vec<mapdata::NodeId>>>, Vec<crate::v026g::bots::live_zones::WorldField>, u64)>,
@@ -1852,14 +1856,14 @@ impl Ctx<'_> {
     /// The stands of container `container` (its id): floors from which the
     /// game's use ray meets its box, nearest the box first. One list for a
     /// put-in, a theft and the holder's sight.
-    pub fn use_stands(&self, container: u8) -> &[UseStand] {
+    pub(super) fn use_stands(&self, container: u8) -> &[UseStand] {
         self.memo.use_stands(self.tactics).of(container)
     }
 
     /// The stand of `container` in `pose` the bot reaches soonest
     /// (`path_dist`), if there is one, leaving out the floors in `passed`
     /// (stands it stood on and could not press from).
-    pub fn nearest_use_stand(
+    pub(super) fn nearest_use_stand(
         &self,
         container: u8,
         pose: UsePose,
@@ -1881,7 +1885,7 @@ impl Ctx<'_> {
     /// the game's rule (a point of the box), if one can: the press test for
     /// the moment of the press. Out of reach of the box (its farthest
     /// corner and the ray) no ray is cast.
-    pub fn use_press(&self, eye: Vec3, container: u8) -> Option<Vec3> {
+    pub(super) fn use_press(&self, eye: Vec3, container: u8) -> Option<Vec3> {
         let shape = self
             .tactics
             .world
@@ -1896,7 +1900,7 @@ impl Ctx<'_> {
 
     /// [`Ctx::use_press`] against the box of the resupply zone at `zone`
     /// (an index of `MapData::zones`).
-    pub fn zone_press(&self, eye: Vec3, zone: usize) -> Option<Vec3> {
+    pub(super) fn zone_press(&self, eye: Vec3, zone: usize) -> Option<Vec3> {
         let shape = self.tactics.world.map.zones.get(zone)?.shapes.first()?;
         self.press_on(eye, shape)
     }
@@ -1910,13 +1914,13 @@ impl Ctx<'_> {
 
     /// The stands of the resupply zone at `zone`: floors from which the
     /// game's use ray meets its box, nearest the box first.
-    pub fn zone_stands(&self, zone: usize) -> &[UseStand] {
+    pub(super) fn zone_stands(&self, zone: usize) -> &[UseStand] {
         self.memo.use_stands(self.tactics).of_zone(zone)
     }
 
     /// The stand of the resupply zone at `zone` the bot reaches soonest
     /// (`path_dist`), standing, leaving out the floors in `passed`.
-    pub fn nearest_zone_stand(&self, zone: usize, passed: &[Vec3]) -> Option<UseStand> {
+    pub(super) fn nearest_zone_stand(&self, zone: usize, passed: &[Vec3]) -> Option<UseStand> {
         self.zone_stands(zone)
             .iter()
             .filter(|stand| stand.fits(UsePose::Standing) && !passed.contains(&stand.feet))
@@ -1931,14 +1935,15 @@ impl Ctx<'_> {
 
     /// Whether the game's use ray from `eye` can meet the box of
     /// `container` ([`Ctx::use_press`]).
-    pub fn use_press_ok(&self, eye: Vec3, container: u8) -> bool {
+    #[cfg(test)]
+    fn use_press_ok(&self, eye: Vec3, container: u8) -> bool {
         self.use_press(eye, container).is_some()
     }
 }
 
 /// A storey, metres: floors this far apart are on different levels (the
 /// grid's `locate` window; a ramp or a ledge is under it).
-pub const STOREY_GAP_M: f32 = 2.5;
+pub(crate) const STOREY_GAP_M: f32 = 2.5;
 
 impl Ctx<'_> {
     /// The walk to `at` when the bot and `at` are a storey or more apart
@@ -1948,7 +1953,7 @@ impl Ctx<'_> {
     /// looked near to everyone under it: 105 plays on School's battery 3,
     /// 58 % of the Collect time in the match). `None` on one level, or
     /// without a floor under either end: the straight guess stands.
-    pub fn storey_walk_dist(&self, at: Vec3) -> Option<f32> {
+    pub(super) fn storey_walk_dist(&self, at: Vec3) -> Option<f32> {
         let grid = &self.tactics.world.grid;
         let from = grid.locate(self.me.feet, 1.5)?;
         let to = crate::v026g::bots::path::goal_floor(grid, at)?;

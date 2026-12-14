@@ -11,7 +11,8 @@ use mapdata::{NodeId, Vec3, WalkGrid};
 /// [#2081] The feet off the route of a body walking it within `traps::TIGHT_ZONE_M` of a standing own trap, P90 and P50, metres: the
 /// bench's 1,735 thinks of the walk mover (no weave, side step, step apart or sprint) in 16 plain matches (m8, Rudnya TDM and
 /// Batteries, 600 s; the matches' quantiles weighted by their samples; P95 0.58, P99 0.83, max 1.32).
-pub const TIGHT_WALK_P90_M: f32 = 0.47;
+#[expect(dead_code, reason = "the measured walk the docs of the own-trap guard name")]
+const TIGHT_WALK_P90_M: f32 = 0.47;
 const TIGHT_WALK_P50_M: f32 = 0.18;
 
 /// The slack of the clearance test, metres: a leg between two open floors of the walk grid (`mapdata::CELL` 0.25 m apart, a
@@ -25,7 +26,7 @@ pub(super) const OTHER_FLOOR_M: f32 = 1.0;
 /// 0.25 m (`booby_trap_core::on_enter` 0x304BD0, `docs/notes/thrown_and_placed.md`) + the body capsule's radius 0.38 m (`mapdata`
 /// `grid/controlled.rs`: startup.cfg's stand size 0.76 x 1.8) + the controller's 0.04 m move margin (`mapdata` `controller/tick.rs`).
 /// Which shape the sensor tests is not proven; the 0.6 m of a foot point seen live (565 of 566 samples) lies inside it.
-pub const OWN_TRAP_CONTACT_M: f32 = 0.67;
+pub(super) const OWN_TRAP_CONTACT_M: f32 = 0.67;
 
 /// [#2081] The nearest a way from inside a disc ever comes to the trap, metres: the contact and the tight walk's median drift.
 pub(super) const INSIDE_FLOOR_M: f32 = OWN_TRAP_CONTACT_M + TIGHT_WALK_P50_M;
@@ -52,14 +53,14 @@ pub(super) fn clearance_need(disc: Vec3, from: Option<Vec3>, goal: Option<Vec3>,
 
 /// [shut links] Whether the leg from `a` to `b` passes the disc at `disc` nearer than `need` with an end on its floor (within
 /// [`OTHER_FLOOR_M`] of its height): `traps::route_keeps_clear`'s test of a leg whose ends are both `need` or more from the disc.
-pub fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
+fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
     let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
     (near(a) || near(b)) && off_route_m(&[a, b], disc) < need
 }
 
 /// The ground distance from `at` to the polyline through `points`; far if
 /// there are none.
-pub fn off_route_m(points: &[Vec3], at: Vec3) -> f32 {
+pub(super) fn off_route_m(points: &[Vec3], at: Vec3) -> f32 {
     let mut best = f32::MAX;
     for pair in points.windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -91,7 +92,7 @@ pub fn off_route_m(points: &[Vec3], at: Vec3) -> f32 {
 /// guard's spot 1.2-1.4 m from its trap), so [`Self::for_ends`] shuts a disc's link only where it passes nearer than the check's
 /// own need for those ends ([`clearance_need`]): the search keeps off exactly the links the check would refuse.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TrapLinks {
+pub(super) struct TrapLinks {
     /// The discs that shut any link (ends outside them).
     discs: Vec<DiscLinks>,
     /// Every disc's links: what a search whose ends lie outside every disc keeps off. None: no link shut.
@@ -144,18 +145,18 @@ impl TrapLinks {
     }
 
     /// Whether no link is shut.
-    pub fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.all.is_none()
     }
 
     /// Every disc's links, for ends outside every disc (none: no link shut).
-    pub fn all(&self) -> Option<&ShutWalks> {
+    pub(super) fn all(&self) -> Option<&ShutWalks> {
         self.all.as_deref()
     }
 
     /// The links a search keeps off for a body with its feet at `feet` going to `goal` (none: not known, as outside every disc):
     /// each disc's links that pass it nearer than the route check's need for those ends ([`clearance_need`]). None: none.
-    pub fn for_ends(&self, feet: Option<Vec3>, goal: Option<Vec3>) -> Option<Arc<ShutWalks>> {
+    pub(super) fn for_ends(&self, feet: Option<Vec3>, goal: Option<Vec3>) -> Option<Arc<ShutWalks>> {
         let full = |disc: &DiscLinks| disc.reach - CLEAR_SLACK_M;
         let need = |disc: &DiscLinks| clearance_need(disc.at, feet, goal, disc.reach);
         if self.discs.iter().all(|disc| need(disc) >= full(disc)) {
@@ -165,7 +166,8 @@ impl TrapLinks {
     }
 
     /// Both sets: a link shut by either.
-    pub fn and(&self, other: &Self) -> Self {
+    #[cfg(test)]
+    pub(super) fn and(&self, other: &Self) -> Self {
         Self::of(self.discs.iter().chain(&other.discs).cloned().collect())
     }
 }

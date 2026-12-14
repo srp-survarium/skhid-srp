@@ -49,7 +49,7 @@ use super::Tuning;
 use crate::v026g::bots::switch_log::bytes_sha;
 
 /// Where the admin page's changes are kept.
-pub const CHANGES_ENV: &str = "SRP_BOT_ADMIN_TUNING";
+const CHANGES_ENV: &str = "SRP_BOT_ADMIN_TUNING";
 /// The changes the page shows, the newest first.
 const AUDIT_SHOWN: usize = 50;
 
@@ -859,14 +859,14 @@ impl Eq for LiveTuning {}
 impl LiveTuning {
     /// `SRP_BOT_TUNING` (one the server cannot use is the error, [`LoadedTuning::from_env`]) and the page's changes
     /// kept at `SRP_BOT_ADMIN_TUNING`.
-    pub fn from_env() -> Result<Self, String> {
+    pub(crate) fn from_env() -> Result<Self, String> {
         let file = LoadedTuning::from_env()?;
         let changes_file = std::env::var_os(CHANGES_ENV).filter(|path| !path.is_empty()).map(PathBuf::from);
         Ok(Self::new(file, changes_file))
     }
 
     /// The tuning `file` with the changes kept at `changes_file`, if they can be used.
-    pub fn new(file: LoadedTuning, changes_file: Option<PathBuf>) -> Self {
+    fn new(file: LoadedTuning, changes_file: Option<PathBuf>) -> Self {
         let read = match &changes_file {
             Some(path) => read_changes(path).and_then(|changes| Ok((combine(&file, &changes)?, changes))),
             None => Ok((file.clone(), Changes::new())),
@@ -897,7 +897,7 @@ impl LiveTuning {
 
     /// The tuning for the match that starts now: the file read again (a change taken if it can be used, else the last
     /// good kept), with the page's changes.
-    pub fn for_match(&self) -> LoadedTuning {
+    pub(crate) fn for_match(&self) -> LoadedTuning {
         let mut state = self.state.locked();
         if let Some((path, _)) = self.start.file() {
             match std::fs::read(path) {

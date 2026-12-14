@@ -20,7 +20,7 @@ use super::super::plays::PlayKind;
 
 /// [`trap_calm`]'s one exception: the reflex's look the trap look took the view over.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum OverHeard {
+pub(crate) enum OverHeard {
     /// A glance (`reflex::Override::glance`), at a place this far off, metres.
     Glance { m: f32 },
     /// The sights-up aim at an enemy only heard or told of (`Override::heard_aim`): this far off, sensed this long ago.
@@ -29,18 +29,18 @@ pub enum OverHeard {
 
 /// The facts of a tick the trap look's calm is judged on (`drive/trap_habit.rs`).
 #[derive(Clone, Copy, Debug)]
-pub struct CalmFacts<'a> {
-    pub over: &'a super::super::reflex::Override,
+pub(crate) struct CalmFacts<'a> {
+    pub(crate) over: &'a super::super::reflex::Override,
     /// The reflex's target (a seen enemy it aims at or keeps).
-    pub target: bool,
+    pub(crate) target: bool,
     /// A threat look this tick (`reflex::gate::THREAT`: a hit's shooter, a near shot).
-    pub threat: bool,
+    pub(crate) threat: bool,
     /// A use within its reach has the view.
-    pub using: bool,
+    pub(crate) using: bool,
     /// The trap gate's own enemy-near check ([`enemy_near_at`]).
-    pub enemy_near: bool,
-    pub feet: Vec3,
-    pub now: u32,
+    pub(crate) enemy_near: bool,
+    pub(crate) feet: Vec3,
+    pub(crate) now: u32,
 }
 
 /// [traps.look_over_heard] Whether nothing calls the trap look away this tick, and the reflex look it took the view over if
@@ -50,7 +50,7 @@ pub struct CalmFacts<'a> {
 /// `enemy_near_m`); a seen target, a threat look, fire, legs or a use still win at once. Root cause (the plain bench, 8 matches,
 /// 392 looks called away): the sights-up aim 294 (75 %), a glance 85 (22 %), a seen target 10, a threat look 1; the gate had
 /// passed, so the plan and the reflex disagreed on "an enemy near".
-pub fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
+pub(crate) fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
     let over = f.over;
     // Defer 1 tick whenever another quick-slot key (e.g. heal consumable) is already being pressed.
     let others = !over.fire
@@ -76,7 +76,7 @@ pub fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
 /// is doing anything. `calm` is false when an enemy is seen or the reflex
 /// aims at one; `crouch` is the crouch the play asks of this tick's input.
 #[allow(clippy::too_many_arguments, reason = "one tick of the habit, from the drive's one stage")]
-pub(in crate::v026g::bots) fn drive(
+pub(crate) fn drive(
     bot: &mut Bot,
     me: &PlaceView,
     now: u32,
@@ -302,18 +302,18 @@ pub(in crate::v026g::bots) fn drive(
 
 /// What the habit asks of a drive tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) struct TrapDrive {
-    pub look: Option<LookAt>,
-    pub key: u32,
+pub(crate) struct TrapDrive {
+    pub(crate) look: Option<LookAt>,
+    pub(crate) key: u32,
     /// The crouch key as it was at the press, held to the release (with the landing rule).
-    pub crouch: Option<bool>,
+    pub(crate) crouch: Option<bool>,
     /// What the legs do this tick.
-    pub legs: TrapLegs,
+    pub(crate) legs: TrapLegs,
 }
 
 /// What a trap's look and press ask of the legs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::v026g::bots) enum TrapLegs {
+pub(crate) enum TrapLegs {
     /// The play's walk.
     Walk,
     /// [halt look] They stay for the look and its press, the route kept (`TrapTuning::halt_look`).
@@ -322,7 +322,7 @@ pub(in crate::v026g::bots) enum TrapLegs {
 
 impl TrapLegs {
     /// The legs stay (no walk, the reflex's own legs wait too).
-    pub fn stay(self) -> bool {
+    pub(crate) fn stay(self) -> bool {
         !matches!(self, Self::Walk)
     }
 }
@@ -335,7 +335,7 @@ pub(super) fn halts_for_look(_t: &TrapTuning, state: State, calm: bool, staying:
 
 /// Where the view is turned.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) enum LookAt {
+pub(crate) enum LookAt {
     /// At a point (the habit as it was): the caller turns to it from its own eye.
     Point(Vec3),
     /// To these angles (the view's yaw and pitch): the aim itself.

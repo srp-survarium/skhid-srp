@@ -21,11 +21,11 @@ use mapdata::regions::Regions;
 use mapdata::{NodeId, Spawn, Vec3, WalkGrid};
 
 /// What a region's number is where no walk leads to one of the sides.
-pub const UNKNOWN: f32 = 0.5;
+pub(super) const UNKNOWN: f32 = 0.5;
 
 /// The progress of every region of a map.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Progress {
+pub(super) struct Progress {
     /// The team whose spawns are `p` = 0 (the lowest); `None` when the
     /// map has fewer than two teams.
     low: Option<i32>,
@@ -47,7 +47,7 @@ fn teams(spawns: &[Spawn]) -> Option<(i32, i32)> {
 
 impl Progress {
     /// The table of `regions` of `grid` for a map with `spawns`.
-    pub fn build(grid: &WalkGrid, regions: &Regions, spawns: &[Spawn]) -> Self {
+    pub(super) fn build(grid: &WalkGrid, regions: &Regions, spawns: &[Spawn]) -> Self {
         let Some((a, b)) = teams(spawns) else {
             return Self {
                 low: None,
@@ -78,7 +78,7 @@ impl Progress {
 
     /// Region `r`'s progress for the bot of `side`: 0 at its own spawns, 1 at
     /// the enemy's. [`UNKNOWN`] for a side the map does not have.
-    pub fn of_region(&self, r: u32, side: i32) -> f32 {
+    pub(super) fn of_region(&self, r: u32, side: i32) -> f32 {
         let p = self.p.get(r as usize).copied().unwrap_or(UNKNOWN);
         match self.low {
             Some(low) if side == low => p,
@@ -88,7 +88,7 @@ impl Progress {
     }
 
     /// The progress at `point` for `side`; [`UNKNOWN`] off the grid.
-    pub fn at(&self, grid: &WalkGrid, regions: &Regions, point: Vec3, side: i32) -> f32 {
+    pub(super) fn at(&self, grid: &WalkGrid, regions: &Regions, point: Vec3, side: i32) -> f32 {
         grid.locate(point, 1.5)
             .map_or(UNKNOWN, |node| self.of_region(regions.of(node), side))
     }

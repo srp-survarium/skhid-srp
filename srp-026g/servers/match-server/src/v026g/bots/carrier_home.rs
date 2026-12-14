@@ -39,29 +39,29 @@ const STEP_M: f32 = 1.0;
 
 /// Static ways kept at most, a map: the oldest goes first. [carrier ahead] Shared by the map's matches (64 a match before): a
 /// way is a few KB of points (batt-m3's 100 ways: 328 KB), so at most about 1 MB a map.
-pub const KEPT: usize = 256;
+const KEPT: usize = 256;
 
 /// What a static way holds for: the take's stand floor, the home container's floor, the carrier's side, the zones that
 /// never switch off ([`fixed_key`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Key {
-    pub stand: NodeId,
-    pub home: NodeId,
-    pub side: Option<i32>,
-    pub fixed: u64,
+pub(crate) struct Key {
+    pub(super) stand: NodeId,
+    pub(super) home: NodeId,
+    pub(super) side: Option<i32>,
+    pub(super) fixed: u64,
 }
 
 /// The set of zones that never switch off (`Hazards::fixed_zones`), as a key.
-pub fn fixed_key(fixed: &[bool]) -> u64 {
+pub(super) fn fixed_key(fixed: &[bool]) -> u64 {
     super::nav_log::key(fixed)
 }
 
 /// A carrier's way home over the floors open all match: its points, the stand first (none: no such way).
-pub type Way = Option<Arc<Vec<Vec3>>>;
+pub(super) type Way = Option<Arc<Vec<Vec3>>>;
 
 /// Who made a kept way: a think's own search, or [carrier ahead] the queue ahead of the ask (`carrier_ahead.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin {
+pub(super) enum Origin {
     Think,
     Ahead,
 }
@@ -70,19 +70,19 @@ pub enum Origin {
 /// (the key holds all the search reads: the floors, the side, the zones that never switch off): the latest [`KEPT`], the
 /// oldest out first, each with who made it.
 #[derive(Clone, Debug, Default)]
-pub struct Ways(Vec<(Key, Way, Origin)>);
+pub(super) struct Ways(Vec<(Key, Way, Origin)>);
 
 impl Ways {
     /// The way kept for `key` and who made it, if one was searched.
-    pub fn get(&self, key: Key) -> Option<(Way, Origin)> {
+    pub(super) fn get(&self, key: Key) -> Option<(Way, Origin)> {
         self.0.iter().find(|(k, _, _)| *k == key).map(|(_, way, origin)| (way.clone(), *origin))
     }
 
-    pub fn has(&self, key: Key) -> bool {
+    pub(super) fn has(&self, key: Key) -> bool {
         self.0.iter().any(|(k, _, _)| *k == key)
     }
 
-    pub fn put(&mut self, key: Key, way: Way, origin: Origin) {
+    pub(super) fn put(&mut self, key: Key, way: Way, origin: Origin) {
         self.0.retain(|(k, _, _)| *k != key);
         if self.0.len() >= KEPT {
             self.0.remove(0);
@@ -91,21 +91,20 @@ impl Ways {
     }
 
     /// The ways kept, and the bytes their points hold.
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
         self.0.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn bytes(&self) -> usize {
+    #[cfg(test)]
+    pub(super) fn bytes(&self) -> usize {
         self.0.iter().map(|(_, way, _)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>())).sum()
     }
 
     /// [carrier ahead] The fields in which `key` differs from the kept key nearest it (the most fields the same), by name (the
     /// misses' trace).
-    pub fn nearest_differs(&self, key: Key) -> Vec<&'static str> {
+    #[cfg(test)]
+    pub(super) fn nearest_differs(&self, key: Key) -> Vec<&'static str> {
         let differ = |k: &Key| {
             let mut d = Vec::new();
             if k.stand != key.stand {
@@ -130,20 +129,20 @@ impl Ways {
 /// by one made ahead, or none kept (searched then when the ask may search); the thinks' own searches; the first
 /// [`MISSES_TRACED`] keys missed.
 #[derive(Clone, Debug, Default)]
-pub struct Asks {
-    pub kept: u64,
-    pub ahead: u64,
-    pub missed: u64,
-    pub searched: u64,
-    pub missed_keys: Vec<Key>,
+pub(crate) struct Asks {
+    pub(super) kept: u64,
+    pub(super) ahead: u64,
+    pub(super) missed: u64,
+    pub(super) searched: u64,
+    pub(super) missed_keys: Vec<Key>,
 }
 
 /// [carrier ahead] Missed keys kept for the line.
-pub const MISSES_TRACED: usize = 8;
+const MISSES_TRACED: usize = 8;
 
 impl Asks {
     /// An ask's find.
-    pub fn count(&mut self, key: Key, found: Option<Origin>) {
+    pub(super) fn count(&mut self, key: Key, found: Option<Origin>) {
         match found {
             Some(Origin::Think) => self.kept += 1,
             Some(Origin::Ahead) => self.ahead += 1,
@@ -160,7 +159,7 @@ impl Asks {
 /// [carrier ahead] [CPU] The carriers' static-way searches' thread CPU on this thread so far, ns: the thinks' searches and the
 /// queue's slices (TEST ONLY: the bench's named costs, `bench_cpu::named_ns`, and its line).
 #[cfg(test)]
-pub mod cpu {
+pub(super) mod cpu {
     use std::cell::Cell;
 
     thread_local! {
@@ -168,45 +167,45 @@ pub mod cpu {
         static AHEAD_NS: Cell<u64> = const { Cell::new(0) };
     }
 
-    pub fn add_think(ns: u64) {
+    pub(crate) fn add_think(ns: u64) {
         THINKS_NS.with(|c| c.set(c.get() + ns));
     }
 
-    pub fn add_ahead(ns: u64) {
+    pub(crate) fn add_ahead(ns: u64) {
         AHEAD_NS.with(|c| c.set(c.get() + ns));
     }
 
     /// (the thinks' searches, the queue's slices), ns.
-    pub fn ns() -> (u64, u64) {
+    pub(crate) fn ns() -> (u64, u64) {
         (THINKS_NS.with(Cell::get), AHEAD_NS.with(Cell::get))
     }
 }
 
 /// How long a search for a way round a shut floor is kept, ms: the cool-down a failed search's goal gets (`unreachable.rs`,
 /// measured on the battery cells: 5 s spared 287 of 290 repeated exhaustive failures).
-pub const ROUND_KEEP_MS: u32 = 5_000;
+const ROUND_KEEP_MS: u32 = 5_000;
 
 /// What a search for a way round holds for: its start floor, the home floor, the side, the zone board
 /// (`Hazards::version`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RoundKey {
-    pub from: NodeId,
-    pub home: NodeId,
-    pub side: Option<i32>,
-    pub hazards: u64,
+pub(super) struct RoundKey {
+    pub(super) from: NodeId,
+    pub(super) home: NodeId,
+    pub(super) side: Option<i32>,
+    pub(super) hazards: u64,
 }
 
 /// The searches for a way round, each with the time it was asked for, kept [`ROUND_KEEP_MS`].
 #[derive(Clone, Debug, Default)]
-pub struct Rounds(Vec<(RoundKey, bool, u32)>);
+pub(super) struct Rounds(Vec<(RoundKey, bool, u32)>);
 
 impl Rounds {
     /// The answer for `key` asked within [`ROUND_KEEP_MS`] of `t`, if any.
-    pub fn get(&self, key: RoundKey, t: u32) -> Option<bool> {
+    pub(super) fn get(&self, key: RoundKey, t: u32) -> Option<bool> {
         self.0.iter().find(|(k, _, at)| *k == key && t.abs_diff(*at) < ROUND_KEEP_MS).map(|&(_, round, _)| round)
     }
 
-    pub fn put(&mut self, key: RoundKey, round: bool, t: u32) {
+    pub(super) fn put(&mut self, key: RoundKey, round: bool, t: u32) {
         self.0.retain(|(k, _, _)| *k != key);
         if self.0.len() >= KEPT {
             self.0.remove(0);
@@ -217,7 +216,7 @@ impl Rounds {
 
 /// The forecast of a carry.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Forecast {
+pub(crate) enum Forecast {
     /// Every floor of the way is open as the carrier passes it: home at `home_at`. Also when a zone shuts it and the drive's
     /// search finds a way round (`detour`): the forecast ends there (`home_at`: that time).
     Open { home_at: u32, detour: bool },
@@ -233,7 +232,7 @@ pub enum Forecast {
 
 /// Why a carry is refused ([`Forecast::Refuse`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RefuseWhy {
+pub(crate) enum RefuseWhy {
     /// No way home in the carry's window, for any carrier of the side: the floors and the zones' schedule.
     Way,
     /// [pit carry] The walk out of the zones that never switch off round its stand costs this bot's pools more than they
@@ -243,17 +242,17 @@ pub enum RefuseWhy {
 }
 
 impl Forecast {
-    pub fn refused(&self) -> bool {
+    pub(super) fn refused(&self) -> bool {
         matches!(self, Self::Refuse { .. })
     }
 
     /// Refused for this bot alone ([`RefuseWhy::Pools`]), not for its side's carriers.
-    pub fn personal(&self) -> bool {
+    pub(super) fn personal(&self) -> bool {
         matches!(self, Self::Refuse { why: RefuseWhy::Pools, .. })
     }
 
     /// The log's words, times from `now`.
-    pub fn words(&self, now: u32) -> String {
+    pub(super) fn words(&self, now: u32) -> String {
         let s = |t: u32| f64::from(t.saturating_sub(now)) / 1_000.0;
         match *self {
             Self::Open { home_at, detour: false } => format!("open all the way, home in {:.1} s", s(home_at)),
@@ -283,7 +282,7 @@ impl Forecast {
 }
 
 /// What the forecast asks of the floors and the schedule.
-pub trait Floors {
+pub(super) trait Floors {
     /// The floor at `p`.
     fn node(&self, p: Vec3) -> Option<NodeId>;
     /// Whether a body may be on `node` at `t` (`Hazards::allowed`).
@@ -298,7 +297,7 @@ pub trait Floors {
 
 /// The carry along `way` (its points, the stand first, home last) from `taken` at `speed` m/s: each floor in [`STEP_M`] steps
 /// as the carrier gets there, holds of at most `max_hold_ms` in all.
-pub fn forecast(way: &[Vec3], taken: u32, speed: f32, max_hold_ms: u32, floors: &impl Floors) -> Forecast {
+pub(super) fn forecast(way: &[Vec3], taken: u32, speed: f32, max_hold_ms: u32, floors: &impl Floors) -> Forecast {
     let speed = speed.max(0.1);
     let mut t = f64::from(taken);
     let mut held = 0u32;
@@ -345,7 +344,7 @@ pub fn forecast(way: &[Vec3], taken: u32, speed: f32, max_hold_ms: u32, floors: 
 }
 
 /// The event line of a fetch's forecast for the battery at `at` taken from `stand` (`what`: taken or left).
-pub fn line(what: &str, at: Vec3, stand: Vec3, forecast: &Forecast, now: u32) -> String {
+pub(super) fn line(what: &str, at: Vec3, stand: Vec3, forecast: &Forecast, now: u32) -> String {
     format!(
         "carrier home: battery at {} {what} (stand {}): {} at {:.1} s",
         super::nav_log::at(at),

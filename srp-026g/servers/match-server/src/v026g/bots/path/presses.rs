@@ -4,7 +4,7 @@ use mapdata::Vec3;
 
 /// How a route's jump is pressed.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Leap {
+pub(crate) enum Leap {
     /// Up a jump link: the motor presses as it walks over the take-off.
     Ledge,
     /// Up a jump link above the grid body's standing jump (`Body::max_jump`): a sprint jump, run up to at a sprint. The
@@ -22,7 +22,7 @@ pub enum Leap {
 /// [A386] How a link's short jump is pressed, as the grid flew it (A385-FORMAT §1): at the walk cap, or `steps` steps into a
 /// walk-up from a stand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WalkPress {
+pub(crate) enum WalkPress {
     /// From the walk at the body's walk cap (`mapdata::controller::jump::Kind::Walk`).
     Cap,
     /// From a stand, pressed on the walk-up's step `steps` (0: a standing jump; `jump::Kind::Slow`, `gap::Takeoff::Slow`).
@@ -32,41 +32,41 @@ pub enum WalkPress {
 /// [A386] A gap or rim link's short jump as the grid flew it: where the body is at the press (`lead` before the take-off's
 /// centre, along the link's way), how it got there ([`WalkPress`]), and how robust the press is ([`mapdata::Share`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GapPress {
-    pub lead: mapdata::PressLead,
-    pub walk: WalkPress,
-    pub share: mapdata::Share,
+pub(crate) struct GapPress {
+    pub(crate) lead: mapdata::PressLead,
+    pub(crate) walk: WalkPress,
+    pub(crate) share: mapdata::Share,
     /// [A386 R83/R94] Where the press is aimed off the link's line ([`PressAim`]).
-    pub aim: PressAim,
+    pub(crate) aim: PressAim,
     /// [retarget] The grid way the press was flown along (`mapdata::grid::gap::OffLink::way`); None: the link's own line, from
     /// the take-off to the landing ([`Leap::press_way`]).
-    pub way: Option<mapdata::grid::GridWay>,
+    pub(crate) way: Option<mapdata::grid::GridWay>,
 }
 
 /// [A386 R83/R94] A press aimed off its link's line, as the grid flew it: the builder's [`mapdata::grid::Aim`] (`R83-FORMAT.md`,
 /// the off-link record's byte 9): the press point `side_m` to the link's way's right of the straight one, the heading turned
 /// `turn_rad` counter-clockwise seen from above (`controller::jump::press_point`, `neighbour_flights`'s heading). Straight for
 /// every link of a file before it.
-pub type PressAim = mapdata::grid::Aim;
+pub(crate) type PressAim = mapdata::grid::Aim;
 
 /// [A386] A sprint link's jump as the grid flew it: its lead and share, and the link's best walking press (at the walk cap)
 /// onto the same floor for a body the client refuses the sprint (A385-FORMAT §5): None where no walking press lands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SprintPress {
-    pub lead: mapdata::PressLead,
-    pub share: mapdata::Share,
-    pub walk: Option<GapPress>,
+pub(crate) struct SprintPress {
+    pub(crate) lead: mapdata::PressLead,
+    pub(crate) share: mapdata::Share,
+    pub(crate) walk: Option<GapPress>,
     /// [A386 R83/R94] Where the press is aimed off the link's line ([`PressAim`]).
-    pub aim: PressAim,
+    pub(crate) aim: PressAim,
     /// [item 10] What the keys do once the jump has landed, as the grid flew it ([`AfterLanding`]).
-    pub after: AfterLanding,
+    pub(crate) after: AfterLanding,
     /// [retarget] The grid way the press was flown along, as [`GapPress::way`].
-    pub way: Option<mapdata::grid::GridWay>,
+    pub(crate) way: Option<mapdata::grid::GridWay>,
 }
 
 /// [item 10] The keys after a sprint link's landing, as the grid flew it (`mapdata::controller::jump::Kind::SprintHeld`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterLanding {
+pub(crate) enum AfterLanding {
     /// Let go at the landing (A385-FORMAT §1 "stays"; `Takeoff::Sprint`).
     LetGo,
     /// The forward key held on this many ground steps after the landing, at the walk cap, then let go (`Takeoff::SprintHeld`,
@@ -77,15 +77,15 @@ pub enum AfterLanding {
 /// [C2 riser] A route's Walk link up a riser ([`Route::riser_ahead`]): its top, its take-off, and [A386] how the grid flew its
 /// jump (A385 rule (d), `WalkGrid::riser`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RiserUp {
-    pub top: Vec3,
-    pub take_off: Vec3,
-    pub press: RiserPress,
+pub(crate) struct RiserUp {
+    pub(crate) top: Vec3,
+    pub(crate) take_off: Vec3,
+    pub(crate) press: RiserPress,
 }
 
 /// [A386] How the grid flew a riser's jump (`mapdata::grid::Riser`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RiserPress {
+pub(crate) enum RiserPress {
     /// The grid has no flown risers (built without `rim_jumps`): the jump at the face, as before A385.
     Unflown,
     /// The press that gets up it ([`Leap::Gap`] or [`Leap::SprintGap`]).
@@ -120,7 +120,7 @@ impl RiserPress {
 impl Leap {
     /// [F1b, F3] The take-off window the grid stored for this press (`mapdata::grid::gap::Share::window`: the neighbourhood flights
     /// that land on the link's own top); None for a ledge, an unflown press, or one whose own press does not land.
-    pub fn window(self) -> Option<mapdata::grid::gap::TakeoffWindow> {
+    pub(crate) fn window(self) -> Option<mapdata::grid::gap::TakeoffWindow> {
         use mapdata::grid::gap::Takeoff;
         match self {
             Leap::Gap(GapPress { lead, walk, share, aim, .. }) => {
@@ -142,7 +142,7 @@ impl Leap {
     }
 
     /// [A386 R83/R94] Where the press is aimed off the link's line ([`PressAim::STRAIGHT`] for a ledge).
-    pub fn aim(self) -> PressAim {
+    pub(crate) fn aim(self) -> PressAim {
         match self {
             Leap::Gap(GapPress { aim, .. }) | Leap::SprintGap(SprintPress { aim, .. }) => aim,
             Leap::Ledge | Leap::SprintLedge => PressAim::STRAIGHT,
@@ -150,7 +150,7 @@ impl Leap {
     }
 
     /// [A386] Whether the grid flew this press (a gap or rim link with a share, A385-FORMAT §2).
-    pub fn flown(self) -> bool {
+    pub(crate) fn flown(self) -> bool {
         match self {
             Leap::Gap(GapPress { share, .. }) | Leap::SprintGap(SprintPress { share, .. }) => share.flown().is_some(),
             Leap::Ledge | Leap::SprintLedge => false,
@@ -164,7 +164,7 @@ impl Leap {
     /// and keeps the link to the floor the flight rests on, which can lie off that way (Vector Laboratory day_2: 4,327 of 15,045
     /// pressed links 1 deg or more off it, 1,938 of them 15-22.5 deg); the press point and heading are on the way
     /// (`controller::jump::press_point`). None where the take-off and landing are one point across and no way is stored.
-    pub fn press_way(self, take_off: Vec3, landing: Vec3) -> Option<[f32; 2]> {
+    pub(crate) fn press_way(self, take_off: Vec3, landing: Vec3) -> Option<[f32; 2]> {
         let stored = match self {
             Leap::Gap(GapPress { way, .. }) | Leap::SprintGap(SprintPress { way, .. }) => way,
             Leap::Ledge | Leap::SprintLedge => None,
@@ -183,14 +183,14 @@ impl Leap {
     }
 
     /// [A386] A gap link's press, from the grid's link (`gap::OffLink`): None for a walk-off (no key).
-    pub fn of_link(link: &mapdata::grid::gap::OffLink) -> Option<Self> {
+    pub(crate) fn of_link(link: &mapdata::grid::gap::OffLink) -> Option<Self> {
         Self::of_press(link.press, link.share, link.walk, link.aim, link.way)
     }
 
     /// [A386] A flown press with its share (and a sprint press's walking one): None for a walk-off (no key).
     /// `aim`: the link's press aimed off its line, a sprint link's walking press too (the builder flies every press of an aimed
     /// sweep with the aim, `rim.rs` `best_press_with`: the walking press's lead and share are the aimed flights').
-    pub fn of_press(
+    fn of_press(
         press: mapdata::grid::gap::Takeoff,
         share: mapdata::Share,
         walk: Option<(mapdata::PressLead, mapdata::Share)>,
@@ -228,13 +228,13 @@ impl Leap {
 /// [A1b, F2/F3] A drop link walked off with its let-go (`walk_off.rs`): walked from its take-off along its way, crouched when
 /// `crouched`, and the walk key let go where its script says ([`LetGo`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WalkOffRelease {
-    pub take_off: Vec3,
-    pub landing: Vec3,
-    pub let_go: LetGo,
-    pub crouched: bool,
+pub(crate) struct WalkOffRelease {
+    pub(crate) take_off: Vec3,
+    pub(crate) landing: Vec3,
+    pub(crate) let_go: LetGo,
+    pub(crate) crouched: bool,
     /// [retarget] The line it is walked and let go along ([`DropLine`]).
-    pub line: DropLine,
+    pub(crate) line: DropLine,
 }
 
 /// [retarget] The line a drop is walked off along, as the builder flew it: the line from the take-off to the landing, or the
@@ -242,7 +242,7 @@ pub struct WalkOffRelease {
 /// (`mapdata::grid::gap::OffLink::way`, #2229: Vector Laboratory day_2, 353 of 1,478 releases 1 deg or more off the line to
 /// the landing). A release's `at` ([`LetGo::At`]) is measured along it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DropLine {
+pub(crate) enum DropLine {
     /// From the take-off to the landing (a `Drop` link, a link no grid way flew, a file before #2229).
     ToLanding,
     /// The grid way it was walked along, flat and unit.
@@ -251,7 +251,7 @@ pub enum DropLine {
 
 impl DropLine {
     /// The line of an off-link drop from `take_off` to `landing`: its stored grid way, if any.
-    pub fn of_link(link: &mapdata::grid::gap::OffLink) -> Self {
+    pub(super) fn of_link(link: &mapdata::grid::gap::OffLink) -> Self {
         link.way.map_or(Self::ToLanding, |way| {
             let (x, z) = way.unit();
             Self::Flown([x, z])
@@ -259,7 +259,7 @@ impl DropLine {
     }
 
     /// The line's way, flat and unit (the take-off to the landing for [`Self::ToLanding`]; None where they are one point across).
-    pub fn way(self, take_off: Vec3, landing: Vec3) -> Option<[f32; 2]> {
+    pub(crate) fn way(self, take_off: Vec3, landing: Vec3) -> Option<[f32; 2]> {
         match self {
             Self::Flown(way) => Some(way),
             Self::ToLanding => {
@@ -273,7 +273,7 @@ impl DropLine {
 
 /// [F2/F3] Where a drop's walk key goes, as the grid flew it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LetGo {
+pub(crate) enum LetGo {
     /// [A1b] `mapdata::grid::gap::Takeoff::Release`: once the body's centre is this far along the way past the take-off, m.
     At(f32),
     /// [F2] A drop walked off (a `Drop` link, or a gap drop `Takeoff::WalkOff` / `WalkOffCrouched`): forward held over the edge and through the fall,

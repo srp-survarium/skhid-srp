@@ -189,7 +189,7 @@ fn crouched_moving_eye(feet: Vec3) -> Vec3 {
 /// the parts of `aimpoint::Part::SIGHT_ORDER`, `sense.rs`), both ways: no part of the crouched bot shows from his eye
 /// (`lane_ahead::camper_eye`, a held spot's), and no part of him shows from the bot's crouched moving eye (`view::eye_height`:
 /// 1.14 m, the higher of the crouched eyes; the still one 1.04 m). On the bullet mesh, without smoke.
-pub fn out_of_his_sight(sight: &mapdata::RayTree, held: Vec3, feet: Vec3) -> bool {
+pub(super) fn out_of_his_sight(sight: &mapdata::RayTree, held: Vec3, feet: Vec3) -> bool {
     let his_eye = super::super::lane_ahead::camper_eye(held);
     !super::super::aimpoint::body_shows(sight, his_eye, feet, true) && !super::super::aimpoint::body_shows(sight, crouched_moving_eye(feet), held, false)
 }
@@ -214,7 +214,7 @@ pub(super) const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 /// not see ([`way_in_ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
 /// `give_up_s` is let go. Every decision is a note.
 #[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
-pub(in crate::v026g::bots) fn camper_tick(
+pub(crate) fn camper_tick(
     bots: &[Option<Bot>],
     knowledge: &mut super::super::know::TeamKnowledge,
     view: &super::super::view::MatchView,

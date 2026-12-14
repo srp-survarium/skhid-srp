@@ -16,14 +16,14 @@
 //! (`Look::Use`) or a body not walking anywhere takes its look at once, as before.
 
 /// The longest glance off the course while walking, ms: the live humans' P90 glance length (human-steering 2.3, 88,794 glances).
-pub const GLANCE_MOST_MS: u32 = 1_600;
+const GLANCE_MOST_MS: u32 = 1_600;
 /// The least time on the course between two glances while walking, ms: the humans' mean start-to-start gap (60,000 / 14.1 a
 /// running minute = 4,255 ms) less their P50 glance (600 ms).
-pub const COURSE_LEAST_MS: u32 = 3_655;
+const COURSE_LEAST_MS: u32 = 3_655;
 
 /// Where the walking body's view is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum View {
+pub(super) enum View {
     /// On the course (the route's way), a glance allowed from `ready_at` (ms).
     Course { ready_at: u32 },
     /// Off it at a look of its own until `until` (ms).
@@ -35,18 +35,18 @@ pub enum View {
 
 /// What the tick asks of the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ask {
+pub(super) struct Ask {
     /// The reflex or the play gives a look this tick.
-    pub look: bool,
+    pub(super) look: bool,
     /// A threat (a target seen, its own shot, the aim key held) or a use takes the look at once.
-    pub urgent: bool,
+    pub(super) urgent: bool,
     /// The body walks to a goal (a route ahead).
-    pub walking: bool,
+    pub(super) walking: bool,
 }
 
 /// What the tick does with the look it was given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Take {
+pub(super) enum Take {
     /// The look is taken.
     Look,
     /// The view stays on the course (the walk's own).
@@ -55,7 +55,7 @@ pub enum Take {
 
 impl View {
     /// The tick at `now`: the next state and whether the look is taken.
-    pub fn step(self, ask: Ask, now: u32) -> (View, Take) {
+    pub(super) fn step(self, ask: Ask, now: u32) -> (View, Take) {
         if ask.urgent || !ask.walking {
             // A glance that a threat or a stop cut keeps its gap: the next one waits as after any glance.
             let next = match self {
@@ -77,21 +77,21 @@ impl View {
 
 /// The schedule's counts: glances begun, glances ended at their most, looks held back on the course.
 #[cfg(test)]
-pub mod counts {
+pub(super) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    pub const BEGUN: usize = 0;
-    pub const CUT: usize = 1;
-    pub const HELD: usize = 2;
+    pub(crate) const BEGUN: usize = 0;
+    pub(crate) const CUT: usize = 1;
+    pub(crate) const HELD: usize = 2;
 
-    pub fn add(kind: usize) {
+    pub(crate) fn add(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Glances begun, cut at [`super::GLANCE_MOST_MS`], look ticks held on the course.
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

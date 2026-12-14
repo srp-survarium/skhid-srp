@@ -7,7 +7,7 @@ use mapdata::controller::tick::{Controller, StepNotes, TickInput};
 use mapdata::WalkGrid;
 
 /// A grid with the client's walker (`WalkGrid::has_client_walker`), as the shared model's world.
-pub(crate) struct GridWalker<'g>(pub(crate) &'g WalkGrid);
+pub(crate) struct GridWalker<'g>(pub(super) &'g WalkGrid);
 
 impl client_body::Walker for GridWalker<'_> {
     fn step(&self, c: &mut Controller, input: TickInput) -> StepNotes {

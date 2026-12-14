@@ -29,20 +29,20 @@ type Entries = Vec<(String, String)>;
 
 /// The switches of a tuning, sorted by what they are.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct SwitchReport {
+pub(crate) struct SwitchReport {
     /// Booleans that are true, and options that are set (`name=value`).
-    pub on: Entries,
+    on: Entries,
     /// Booleans that are false, and options that are none.
-    pub off: Entries,
+    off: Entries,
     /// Enums, written as text (`name=value`).
-    pub values: Entries,
+    values: Entries,
     /// Numbers and lists that differ from the defaults.
-    pub changed: Entries,
+    changed: Entries,
 }
 
 impl Tuning {
     /// The state of every switch of this tuning, against the tuning with the owner's options off ([`Tuning::all_off`]).
-    pub fn switch_report(&self) -> SwitchReport {
+    pub(crate) fn switch_report(&self) -> SwitchReport {
         let value = serde_json::to_value(self).expect("a tuning is JSON");
         let default = serde_json::to_value(Tuning::all_off()).expect("a tuning is JSON");
         let mut report = SwitchReport::default();
@@ -77,7 +77,7 @@ fn whole(v: &Value) -> String {
 impl SwitchReport {
     /// The lines of the report: the ON lines, then OFF, values and changed numbers, one per section in each, each with its
     /// fixed prefix.
-    pub fn lines(&self) -> Vec<String> {
+    pub(crate) fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (prefix, entries) in
             [("switches ON", &self.on), ("switches OFF", &self.off), ("switch values", &self.values), ("changed numbers", &self.changed)]
@@ -91,7 +91,8 @@ impl SwitchReport {
 impl SwitchReport {
     /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON mods: aggression_gap.invert`), in
     /// the same order; a kind with no entries is its one `none` line. Joined back per kind and section, they are the lines.
-    pub fn golden_lines(&self) -> Vec<String> {
+    #[cfg(test)]
+    fn golden_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (prefix, entries) in
             [("switches ON", &self.on), ("switches OFF", &self.off), ("switch values", &self.values), ("changed numbers", &self.changed)]

@@ -23,7 +23,7 @@ use crate::v026g::drive::key;
 const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
 
 /// A body under this ground speed, m/s, is still: the motor's own let-go after a flown landing (`motor/press.rs` `STILL_MS`).
-pub const STILL_MS: f32 = 0.3;
+const STILL_MS: f32 = 0.3;
 
 /// Minimum forward progress along the drop line, m, before `LetGo::At` may release: prevents early key-cuts while
 /// clearly behind the take-off (e.g. after a lip-guard slowdown on `at = 0.00 m` links).
@@ -35,7 +35,7 @@ const RELEASE_STILL_ON_TOP_TICKS: u8 = 4;
 
 /// Where the motor is in a walk-off at release.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum WalkOff {
+pub(super) enum WalkOff {
     /// No release link under way.
     #[default]
     Idle,
@@ -51,24 +51,24 @@ pub enum WalkOff {
 
 /// One tick's facts for [`step`].
 #[derive(Clone, Copy, Debug)]
-pub struct Input {
+pub(super) struct Input {
     /// The release link whose leg the body is on and how far along the leg, m (`Route::walk_off_at`).
-    pub on_leg: Option<(WalkOffRelease, f32)>,
+    pub(super) on_leg: Option<(WalkOffRelease, f32)>,
     /// [F2] The body stands on the ground (not in a jump or a fall).
-    pub standing: bool,
-    pub feet: Vec3,
-    pub footing: Footing,
+    pub(super) standing: bool,
+    pub(super) feet: Vec3,
+    pub(super) footing: Footing,
     /// Ground speed, m/s.
-    pub speed: f32,
+    pub(super) speed: f32,
     /// Planar velocity (x, z), m/s.
-    pub velocity: [f32; 2],
+    pub(super) velocity: [f32; 2],
     /// The motor's tick.
-    pub clock: u32,
+    pub(super) clock: u32,
 }
 
 /// How a let-go ended, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum End {
+enum End {
     /// Down and still on the link's landing (the grid's arrival: [`ARRIVE_FLAT_M`] across, [`ARRIVE_HEIGHT_M`] in height).
     Landed(Vec3),
     /// Down and still somewhere else.
@@ -80,31 +80,31 @@ pub enum End {
 /// A let-go that ended, for its log line: where it began (the body `along` m past the take-off, its feet `from`), how long it
 /// took, and how it ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ended {
-    pub link: WalkOffRelease,
-    pub from: Vec3,
-    pub along: f32,
+pub(super) struct Ended {
+    link: WalkOffRelease,
+    from: Vec3,
+    along: f32,
     /// The body's step at the let-go, m (its speed x [`TICK_S`]): its last full step ends about `along + step`.
-    pub step: f32,
-    pub after_ms: u32,
-    pub end: End,
+    step: f32,
+    after_ms: u32,
+    end: End,
 }
 
 /// What a tick of [`step`] does to the keys, and the let-go it ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Effect {
+pub(super) struct Effect {
     /// Hold the crouch key.
-    pub crouch: bool,
+    crouch: bool,
     /// Let every move key go.
-    pub let_go: bool,
-    pub ended: Option<Ended>,
+    let_go: bool,
+    pub(super) ended: Option<Ended>,
 }
 
 impl Effect {
     const ROUTE: Self = Self { crouch: false, let_go: false, ended: None };
 
     /// The route's `keys` with this tick's.
-    pub fn keys(self, keys: u32) -> u32 {
+    pub(super) fn keys(self, keys: u32) -> u32 {
         let keys = if self.let_go { keys & !MOVE } else { keys };
         if self.crouch { keys | key::CROUCH } else { keys }
     }
@@ -145,7 +145,7 @@ fn lets_go_now(link: WalkOffRelease, along: f32, input: Input) -> Option<f32> {
 }
 
 /// The transition: total over the states and the tick's facts.
-pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
+pub(super) fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
     let held = |link: WalkOffRelease| Effect { crouch: link.crouched, ..Effect::ROUTE };
     let let_go = |link: WalkOffRelease| Effect { crouch: link.crouched, let_go: true, ended: None };
     let begin = |link: WalkOffRelease, along: f32, step_m: f32| {
@@ -207,7 +207,7 @@ pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
 /// The log line of an ended let-go, its start, its end and its time in one (two lines of a kind within `nav_log::EVERY_MS`
 /// would hold the second back): `nav: release walk-off from (..) to (..) at +X.XX m crouched|standing: let go at +Y.YY m (..),
 /// step S.SSS m, last full step to +Z.ZZ m (D.DD from the release), after N ms landed|overshot|timed out (..)`. A let-go of the same link again shows as another line (or its held count).
-pub fn line(ended: Ended) -> String {
+pub(super) fn line(ended: Ended) -> String {
     let Ended { link, from, along, step, after_ms, end } = ended;
     let p = |v: Vec3| format!("({:.2} {:.2} {:.2})", v.x, v.y, v.z);
     let (word, feet) = match end {

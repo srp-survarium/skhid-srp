@@ -57,23 +57,25 @@ use super::tuning::{GridTuning, Tuning};
 
 use build_map::BuildFail;
 pub use build_map::Made;
-pub use build_map::PLAYER_SPOTS_ENV;
 pub use build_map::Source;
 use build_map::build;
 use build_map::grid_key;
 use build_map::log_removed_floors;
 use build_map::read_map;
-pub use prebuilt::Prebuilt;
+pub(super) use prebuilt::Prebuilt;
 pub use prebuilt::ReuseCount;
 pub use prebuilt::Reused;
-pub use prebuilt::prebuild;
-pub use prebuilt::prebuild_at_once;
+#[cfg(test)]
+use prebuilt::prebuild;
+pub(super) use prebuilt::prebuild_at_once;
 pub use prebuilt::reuse_built;
 pub use relabel::FolderAt;
 pub use relabel::Relabel;
-pub use relabel::RelabelMap;
+#[cfg(test)]
+use relabel::RelabelMap;
 pub use relabel::Relabelled;
-pub use relabel::relabel_built;
+#[cfg(test)]
+use relabel::relabel_built;
 pub use relabel::relabel_checked;
 pub use relabel::relabel_plan;
 
@@ -107,11 +109,11 @@ fn lower_loader_priority() {
 }
 
 /// The folder under `SRP_MAPDATA_DIR` of the built grids and trees.
-pub const BUILT_DIR: &str = "built";
+pub(crate) const BUILT_DIR: &str = "built";
 
 /// Where one project's map stands.
 #[derive(Clone)]
-pub enum MapState {
+pub(crate) enum MapState {
     /// No world for this project: no directory set, no file, or the load
     /// failed. The reason is for the log.
     Absent(String),
@@ -129,7 +131,7 @@ pub enum MapState {
 
 /// [A197] Why a map's built file could not be read, on a store that builds nothing at load.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unbuilt {
+pub(crate) enum Unbuilt {
     /// No built folder (`SRP_MAPDATA_BUILT=off`) for this file.
     NoFolder { file: String },
     /// The file is not there (its name is its key): a release without it, a key that changed, or removed; `others` says
@@ -152,7 +154,7 @@ impl fmt::Display for Unbuilt {
 impl Unbuilt {
     /// What a match that asked for the map knows of it, the lobby having found its files there before the Play
     /// (`lobby_server::v026g::pvb::MapFiles`): only facts.
-    pub fn after_the_lobby(&self) -> &'static str {
+    pub(crate) fn after_the_lobby(&self) -> &'static str {
         match self {
             Self::Missing { .. } => "files removed after the lobby check",
             Self::Refused { .. } => "a built file the lobby found there was refused",
@@ -174,10 +176,10 @@ pub enum AtLoad {
 
 impl AtLoad {
     /// The environment setting a server builds at load with.
-    pub const ENV: &str = "SRP_BOT_MAPS_BUILD_AT_LOAD";
+    pub(crate) const ENV: &str = "SRP_BOT_MAPS_BUILD_AT_LOAD";
 
     /// From [`Self::ENV`]'s value: `on` builds; unset, empty or `off` refuses; anything else is an error.
-    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+    pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value.map(str::trim) {
             None | Some("") => Ok(Self::Refuse),
             Some(v) if v.eq_ignore_ascii_case("off") => Ok(Self::Refuse),
@@ -204,10 +206,10 @@ impl GridMemo {
     /// The mode's setting ([`Mode::parse`]: `off`, `use`, `verify=<share 0..1>`, `write-only`).
     pub const MODE_ENV: &str = "SRP_GRID_MEMO";
     /// The memo's folder, kept from build to build.
-    pub const DIR_ENV: &str = "SRP_GRID_MEMO_DIR";
+    const DIR_ENV: &str = "SRP_GRID_MEMO_DIR";
 
     /// The memo in `dir`; none for [`Mode::Off`].
-    pub fn new(mode: Mode, dir: PathBuf) -> Option<Self> {
+    fn new(mode: Mode, dir: PathBuf) -> Option<Self> {
         (mode != Mode::Off).then_some(Self { mode, dir })
     }
 
@@ -305,17 +307,17 @@ mod stage {
     }
 
     /// The build thread begins `step`.
-    pub fn set(step: &'static str) {
+    pub(super) fn set(step: &'static str) {
         put(Some(step), "");
     }
 
     /// It is in `detail` of its step (reading, building or writing a built file).
-    pub fn detail(detail: &'static str) {
+    pub(super) fn detail(detail: &'static str) {
         put(None, detail);
     }
 
     /// The step a thread was last in, the detail and how long ago it began it.
-    pub fn of(id: ThreadId) -> Option<(&'static str, &'static str, Duration)> {
+    pub(super) fn of(id: ThreadId) -> Option<(&'static str, &'static str, Duration)> {
         let now = NOW.lock().unwrap_or_else(|p| p.into_inner());
         now.as_ref()?.get(&id).map(|(step, detail, since)| (*step, *detail, since.elapsed()))
     }
@@ -324,26 +326,26 @@ mod stage {
 #[cfg(not(test))]
 mod stage {
     #[inline(always)]
-    pub fn set(_step: &'static str) {}
+    pub(super) fn set(_step: &'static str) {}
 
     #[inline(always)]
-    pub fn detail(_detail: &'static str) {}
+    pub(super) fn detail(_detail: &'static str) {}
 }
 
 /// What a store's grids are made with, from the server's tuning (`SRP_BOT_TUNING`, read once at its start), which every match of
 /// the server runs on: a grid is the map's, shared by every match on it.
 #[derive(Clone)]
-pub struct GridRules {
+pub(crate) struct GridRules {
     /// The grids' body.
-    pub tuning: GridTuning,
+    tuning: GridTuning,
     /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`]).
-    pub wall_clearance: bool,
+    wall_clearance: bool,
     /// The support their table of open sides is made for, if they get one ([`Tuning::needs_open_sides`]).
-    pub open_sides: Option<f32>,
+    open_sides: Option<f32>,
 }
 
 impl GridRules {
-    pub fn of(tuning: &Tuning) -> Self {
+    pub(crate) fn of(tuning: &Tuning) -> Self {
         Self { tuning: tuning.grid.clone(), wall_clearance: tuning.needs_wall_clearance(), open_sides: tuning.needs_open_sides() }
     }
 }
@@ -410,7 +412,7 @@ impl Maps {
     /// A store loading from `dir`; `None`: every project is absent. Its grids are the code defaults': for tests; the
     /// server's store is [`Maps::configured`] with the loaded tuning's.
     #[cfg(test)]
-    pub fn new(dir: Option<PathBuf>) -> Arc<Self> {
+    pub(crate) fn new(dir: Option<PathBuf>) -> Arc<Self> {
         let built = dir.as_ref().map(|dir| dir.join(BUILT_DIR));
         Self::configured(dir, KEEP, AT_ONCE, built, GridTuning::default())
     }
@@ -418,14 +420,15 @@ impl Maps {
     /// As [`Maps::new`], keeping `keep` maps (at least one), with no bound
     /// on the maps in memory at once.
     #[cfg(test)]
-    pub fn with_keep(dir: Option<PathBuf>, keep: usize) -> Arc<Self> {
+    fn with_keep(dir: Option<PathBuf>, keep: usize) -> Arc<Self> {
         let built = dir.as_ref().map(|dir| dir.join(BUILT_DIR));
         Self::configured(dir, keep, usize::MAX, built, GridTuning::default())
     }
 
     /// As [`Maps::with_keep`], at most `at_once` maps in memory (at least
     /// one), the built files in `built` (none: built at each load), the grids made as `grid` says.
-    pub fn configured(
+    #[cfg(test)]
+    pub(super) fn configured(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
@@ -438,7 +441,8 @@ impl Maps {
 
     /// [`Maps::configured`], with the grids' tables `rules` asks for (the server derives them from its tuning: [`GridRules::of`]),
     /// and doing `at_load` when a built file is not there.
-    pub fn configured_for(
+    #[cfg(test)]
+    pub(super) fn configured_for(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
@@ -451,7 +455,7 @@ impl Maps {
 
     /// [`Maps::configured_for`] whose grid builds take their jobs from `grid_memo` where it has them ([`GridMemo`]): the
     /// pre-build's store (`srp-build-maps`). Its grids are the full build's, byte for byte (`mapdata::grid::memo`).
-    pub fn configured_with_memo(
+    pub(crate) fn configured_with_memo(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
@@ -475,7 +479,7 @@ impl Maps {
         })
     }
 
-    pub fn dir(&self) -> Option<&Path> {
+    pub(crate) fn dir(&self) -> Option<&Path> {
         self.dir.as_deref()
     }
 
@@ -498,7 +502,7 @@ impl Maps {
     /// [map keys] The names [`Self::built_file_names`] gave before the builder's source left the grid key: 026g-rev86's
     /// formula ([`World::map_grid_key_algo2`] with `src_grid`, the source digest of the build that made the files), for this
     /// store's inputs, tuning and rules. Only for [`relabel_plan`], which takes `src_grid` only when it is this binary's.
-    pub fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
+    fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
         let body = self.rules.tuning.body();
@@ -515,7 +519,7 @@ impl Maps {
     /// [map keys] `project`'s grid and sight tree read from `built` as the server reads them (by the keys this store
     /// computes, each file checked by its key and its own digest, index by index), nothing built: their digests. The tactics
     /// are not read: a relabel leaves them to the build ([`relabel_checked`]).
-    pub fn read_built_grid_sight(&self, project: &str, built: &Path) -> Result<[u64; 2], String> {
+    fn read_built_grid_sight(&self, project: &str, built: &Path) -> Result<[u64; 2], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
         let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.rules.tuning);
@@ -528,12 +532,12 @@ impl Maps {
     }
 
     /// How `project`'s map was made by the build that made it, once one has.
-    pub fn made(&self, project: &str) -> Option<Made> {
+    fn made(&self, project: &str) -> Option<Made> {
         lock(&self.cache).made.get(project).copied()
     }
 
     /// What the build of `project`'s grid took from the job memo, once one built it with the memo ([`GridMemo`]).
-    pub fn memo_run(&self, project: &str) -> Option<MemoRun> {
+    fn memo_run(&self, project: &str) -> Option<MemoRun> {
         lock(&self.cache).memo.get(project).cloned()
     }
 
@@ -545,20 +549,20 @@ impl Maps {
 
     /// [maps in parallel] The bytes of `project`'s map file (0 with none): how long its build takes beside the others'
     /// ([`prebuild_at_once`] starts the largest first).
-    pub fn map_file_bytes(&self, project: &str) -> u64 {
+    fn map_file_bytes(&self, project: &str) -> u64 {
         let path = self.dir.as_ref().map(|dir| dir.join(mapdata::format::file_name(project)));
         path.and_then(|path| path.metadata().ok()).map_or(0, |file| file.len())
     }
 
     /// Starts building `project`'s map (`level_01/day_4`) unless it is
     /// built, being built or known to be absent.
-    pub fn request(&self, project: &str) {
+    pub(crate) fn request(&self, project: &str) {
         self.get(project);
     }
 
     /// Where `project`'s map stands; starts building it as
     /// [`Maps::request`] does. Never blocks on a build.
-    pub fn get(&self, project: &str) -> MapState {
+    pub(crate) fn get(&self, project: &str) -> MapState {
         let Some(dir) = &self.dir else {
             return MapState::Absent("SRP_MAPDATA_DIR is not set".into());
         };
@@ -777,7 +781,7 @@ impl Cache {
 
 /// [A197] The ERROR line of a map whose built file is not there on a store that builds nothing at load: once when found,
 /// and once by each match that asks for the map (`game/driven.rs`).
-pub fn not_prebuilt_line(project: &str, reason: &Unbuilt) -> String {
+pub(crate) fn not_prebuilt_line(project: &str, reason: &Unbuilt) -> String {
     format!(
         "Bot map {project}: not pre-built: {reason}; nothing is built at load ({} is off): its bots run the stage 0 script",
         AtLoad::ENV
@@ -786,7 +790,7 @@ pub fn not_prebuilt_line(project: &str, reason: &Unbuilt) -> String {
 
 /// Bytes a built world holds: the grid, the sight tree and what is left of
 /// the map's meshes (the objectives are a few kB).
-pub fn world_bytes(world: &World) -> usize {
+fn world_bytes(world: &World) -> usize {
     let meshes: usize = world
         .map
         .libraries
@@ -839,4 +843,4 @@ impl PartialEq for Maps {
 impl Eq for Maps {}
 
 #[cfg(test)]
-pub(crate) mod tests;
+pub(super) mod tests;

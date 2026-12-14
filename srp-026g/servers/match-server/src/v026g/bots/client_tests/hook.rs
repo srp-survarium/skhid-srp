@@ -73,7 +73,7 @@ impl Bots {
 
     /// The end of a poll: the runner sees the match as it stands and what the bots said in it, and the bots it scripts are the
     /// script's from the next tick on (never a think late: this is where [`Bot::control`] is set).
-    pub(in crate::v026g::bots) fn client_tests_tick(&mut self, clock: &Clock, view: &MatchView, notes: &[Note]) {
+    pub(crate) fn client_tests_tick(&mut self, clock: &Clock, view: &MatchView, notes: &[Note]) {
         let Some(mut link) = self.client_tests.take() else {
             return;
         };
@@ -94,14 +94,14 @@ impl Bots {
     }
 
     /// The lines the runner has for the owner since the last call.
-    pub fn client_test_says(&mut self) -> Vec<String> {
+    pub(crate) fn client_test_says(&mut self) -> Vec<String> {
         self.client_tests.as_mut().map(Link::take_says).unwrap_or_default()
     }
 }
 
 /// A think of `bot`: when the runner scripts it, its intent is the script's and its play is skipped (true). Otherwise it
 /// plays as ever.
-pub fn script_bot(link: Option<&Link>, bot: &mut Bot, me: &PlaceView) -> bool {
+pub(crate) fn script_bot(link: Option<&Link>, bot: &mut Bot, me: &PlaceView) -> bool {
     let Some(drive) = link.and_then(|link| link.drive(bot.place)) else {
         return false;
     };

@@ -43,7 +43,7 @@
 //!   shuts, with why.
 //! - `approach`: the server's own camper-job way in to a place `<spot>` a body of map side `side` holds (`traps::approach_way`):
 //!   from the spawn of that side nearest the place (`traps/camper_job.rs`, the job's `nearest_home`), the regions' verdict, then
-//!   `Tactics::route_all_match` (the zones that switch counted off, those on all match shut, its search capped at 24,000
+//!   `Tactics::route_all_match_ask` (the zones that switch counted off, those on all match shut, its search capped at 24,000
 //!   floors; the cap's own debug line is shown). With "no route", the grid's plain way between the same floors and the floors
 //!   its search expanded, beside the cap. Needs the tactics, as `carrier`.
 //! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out

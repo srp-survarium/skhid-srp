@@ -38,46 +38,46 @@ use super::kin::{Local, TICK_S, to_world};
 use crate::v026g::drive::key;
 
 /// The clip's frames a second.
-pub(crate) const FPS: f32 = 30.0;
+const FPS: f32 = 30.0;
 /// The clips' last frame (24 frames, 0.80 s at time scale 1).
-pub const END_FRAME: f32 = 24.0;
+const END_FRAME: f32 = 24.0;
 /// The clip's `jump` event: the body leaves the ground (rifles; pistols at frame 3, whose root does not rise before frame 6 either).
-pub const TAKEOFF_FRAME: f32 = 6.0;
+pub(super) const TAKEOFF_FRAME: f32 = 6.0;
 /// [A364 P6] The game's air phase is this many steps, the first at the take-off frame (PROVEN: 20 of 20 traced jumps of the game's own
 /// bodies, `private/grid/rig/jump-census.txt`): the short jump reads its clip at frame 6 + 1.5 x (step - 1), so its twelfth and last air
 /// step is at frame 22.5, the root 0.35 m over the start (17 short jumps, the same 12 heights to four decimals). The clip's end (frame
 /// 24) is not played in the air ([`Clip::air_end_frame`]).
-pub const AIR_STEPS: u32 = 12;
+pub(super) const AIR_STEPS: u32 = 12;
 /// [A364 P6] In the air every clip advances this many frames a step: time scale 1, the sprint jump's too (PROVEN: 20 of 20 traced jumps,
 /// 3 sprint jumps among them, each fit to the stock clips' roots to 0.0000 m, `private/grid/rig/jump-fit-first.tsv`): the sprint clip's
 /// [`SPRINT_TIME_SCALE`] slows its floor part only (116 of 116 in the whole recording's trace, `private/grid/rig/jump-fit-jumps2.tsv`).
-pub const AIR_FRAMES_PER_STEP: f32 = FPS * TICK_S;
+const AIR_FRAMES_PER_STEP: f32 = FPS * TICK_S;
 /// [A364 P6] A sprint jump's first air step reads its clip this many frames past [`TAKEOFF_FRAME`] (a short jump's at it: 100 of 100).
 /// PROVEN per jump (16 sprint jumps, each fit to the clip's root to 0.0000 m, `private/grid/rig/jump-fit-jumps2.tsv`): 6.57-6.63 in 9 of
 /// 16 (6.60 in 5), the rest 6.93-7.44 once each; the median 6.615. LIKELY: the spread (0.87 frame, under one step) is where in the step
 /// the press or the prepare's end fell (6.57 and 7.44 both at 3.64 m/s: no tie to the walk speed); the model takes the common 0.6.
-pub const SPRINT_FIRST_AIR_PAST: f32 = 0.6;
+const SPRINT_FIRST_AIR_PAST: f32 = 0.6;
 /// The sprint jump clip's time scale (FINDINGS 3.3).
 const SPRINT_TIME_SCALE: f32 = 0.909;
 /// [A364] `jump_from_site_speed` (`jump_params`, player +0x308, 1 m/s): the least speed a short jump's carry counts, so a standing
 /// press with a direction key travels 1/S of its clip ([`Clip::carry`]). PROVEN (code 0x337280; standing jumps with a direction key
 /// move 0.8333 m/s forward, `private/grid/rig/notes-jump-state.md` 8.4).
-pub const JUMP_FROM_SITE_SPEED: f32 = 1.0;
+const JUMP_FROM_SITE_SPEED: f32 = 1.0;
 /// [A364] The direction clip's weight is at most this (0xA2D9D4), so the on-site clip always keeps 1 %.
 const CARRY_MAX: f32 = 0.99;
 /// `air_control_speed` (player +0x304, `default.player`), m/s.
-pub(crate) const AIR_CONTROL_MS: f32 = 1.0;
+pub(super) const AIR_CONTROL_MS: f32 = 1.0;
 /// How far over the arc's feet a floor's top may be and neither hold the body as a wall nor be missed coming down (the capsule's
 /// lower sphere on a lip), m. GUESS (the old reckoning's rise cap 1.09 m over the clip's 0.998 m apex, not a client read); the
 /// read that proves it: A325's rail and ledge rows (the capsule's edge rule, JUMP-FINDINGS 1).
-pub const CATCH_M: f32 = 0.1;
+const CATCH_M: f32 = 0.1;
 /// The walk cap, m/s: the speed at a press for the sprint jump, and the fastest a body on the floor in a jump moves (the
 /// sprint-jump RE 1.2, 3.2).
 const WALK_CAP_MS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 /// The sprint jump's prepare phase, ms: it lasts 2AC / (A + BC) < 2C = 80 ms (C the startup.cfg's `jump_prepare_interval_length`
 /// 0.040, the prepare's time scale at 0x3375A0, PROVEN), counted 52-81 ms from the press to the take-off clip
 /// (`private/grid/rig/notes-jump-state.md` 0). 75 ms is our choice in that counted range: the reckoning takes one prepare length.
-pub(crate) const PREPARE_MS: f32 = 75.0;
+pub(super) const PREPARE_MS: f32 = 75.0;
 /// The ground the prepare covers, m: the sprint's speed (`kin` F5 + rev 76, 5.2562 m/s, PROVEN) over [`PREPARE_MS`].
 const PREPARE_M: f32 = mapdata::controller::jump::SPRINT_MS * PREPARE_MS / 1000.0;
 /// The lowest and highest heights over the feet whose rays a wall holds a body in the air at, m (the stand-in's lowest and
@@ -105,7 +105,7 @@ const PERCH_STEP_M: f32 = 0.1;
 /// object's portable: srp-validate `SelectorState::StandJump`). Read once at the world's boundary (`driven.rs`); the
 /// reckoning's use is [`super::body`]'s. The controller's own `m_jumping` comes with the controller block (`Fix::controller`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WorldJump {
+pub(crate) enum WorldJump {
     /// The selector in any state but the stand jump.
     NotJumping,
     Jumping {
@@ -120,7 +120,7 @@ pub enum WorldJump {
 /// [Gap 10] The reckoned jumps a world's selector refused ([`WorldJump::NotJumping`] a tick or more after the press, so the client
 /// refused the press or left the jump early), and the worlds whose selector was in a jump with no reckoned one (the match-end
 /// line). Decides nothing.
-pub(crate) mod world_jumps {
+pub(super) mod world_jumps {
     use super::super::counters::{Count, here, parts};
 
     parts! {
@@ -132,7 +132,7 @@ pub(crate) mod world_jumps {
     }
 
     /// A reckoned jump that took the world's clip, and whether it differed from the keys' guess.
-    pub(crate) fn clip(changed: bool) {
+    pub(super) fn clip(changed: bool) {
         here(|c| {
             c.world_jumps.clips.add(1);
             if changed {
@@ -167,7 +167,7 @@ pub(crate) mod world_jumps {
 
 /// [Gap 10] A leg.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Leg {
+pub(crate) enum Leg {
     Left,
     Right,
 }
@@ -175,7 +175,7 @@ pub enum Leg {
 /// [Gap 10] The stand jump's sub-state (0x336E60; srp-validate `JumpStep` without what each saves): a sprint jump goes prepare,
 /// start, landing; any other a short start and a short landing. No sub-state saves a start time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JumpPhase {
+pub(crate) enum JumpPhase {
     Prepare,
     Start,
     Landing,
@@ -185,7 +185,7 @@ pub enum JumpPhase {
 
 impl WorldJump {
     /// From the held object's selector.
-    pub fn of(selector: srp_validate::world::SelectorState) -> Self {
+    pub(crate) fn of(selector: srp_validate::world::SelectorState) -> Self {
         use srp_validate::world::{JumpStep, SelectorState};
         let SelectorState::StandJump(jump) = selector else {
             return Self::NotJumping;
@@ -207,7 +207,7 @@ impl WorldJump {
 
 /// `get_move_direction` 0x2D6510: the keys' direction, forward and back cancelling, left and right cancelling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
+pub(super) enum Direction {
     None,
     Forward,
     ForwardRight,
@@ -220,7 +220,7 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub fn of(keys: u32) -> Self {
+    pub(super) fn of(keys: u32) -> Self {
         let f = i8::from(keys & key::FORWARD != 0) - i8::from(keys & key::BACK != 0);
         let r = i8::from(keys & key::RIGHT != 0) - i8::from(keys & key::LEFT != 0);
         match (f, r) {
@@ -267,7 +267,7 @@ impl Direction {
 
 /// The jump the client plays for a press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Clip {
+pub(super) enum Clip {
     /// A short jump (codes 1, 5-12) in the keys' direction.
     Short(Direction),
     /// A sprint jump (codes 2-4): forward, forward-right or forward-left.
@@ -276,7 +276,7 @@ pub enum Clip {
 
 impl Clip {
     /// The jump of a press with `keys`, the body moving at `speed` m/s.
-    pub fn of(keys: u32, speed: f32) -> Self {
+    pub(super) fn of(keys: u32, speed: f32) -> Self {
         let direction = Direction::of(keys);
         let sprint = keys & (key::FORWARD | key::SPRINT) == (key::FORWARD | key::SPRINT)
             && keys & (key::BACK | key::FIRE | key::CROUCH | key::AIM) == 0
@@ -288,7 +288,7 @@ impl Clip {
     /// [Gap 10] The clip of the jump type a world's selector saves (`m_jump_type`, written once at the jump's `initialize` 0x337040,
     /// the clips chosen from it: the exe review of gap 10): 1 on site, 2-4 the sprint jumps forward and the two front diagonals,
     /// 5, 6 and 12 their short twins, 7-11 the other directions. None for `NoJump` (never saved in the jump).
-    pub fn of_world(kind: srp_validate::world::JumpType) -> Option<Self> {
+    pub(super) fn of_world(kind: srp_validate::world::JumpType) -> Option<Self> {
         use srp_validate::world::JumpType as T;
         Some(match kind {
             T::NoJump => return None,
@@ -324,7 +324,7 @@ impl Clip {
         }
     }
 
-    pub(crate) fn time_scale(self) -> f32 {
+    fn time_scale(self) -> f32 {
         match self {
             Self::Short(_) => 1.0,
             Self::Sprint(_) => SPRINT_TIME_SCALE,
@@ -332,7 +332,7 @@ impl Clip {
     }
 
     /// The clip's root at `frame` (clamped to the clip): rise, ahead, to the right, m.
-    pub(crate) fn root(self, frame: f32) -> [f32; 3] {
+    pub(super) fn root(self, frame: f32) -> [f32; 3] {
         let table = self.table();
         let f = frame.clamp(0.0, END_FRAME);
         let i = (f.floor() as usize).min(table.len() - 2);
@@ -349,14 +349,14 @@ impl Clip {
 
     /// [S6] Where this clip leaves the body falling ([`mapdata::JumpEnd`]): its root over the start at the air phase's end, and
     /// [`Self::end_descent`].
-    pub fn jump_end(self) -> mapdata::JumpEnd {
+    fn jump_end(self) -> mapdata::JumpEnd {
         mapdata::JumpEnd { rise: self.root(self.air_end_frame())[0], descent: self.end_descent() }
     }
 
     /// The speed the body falls at when the clip ends in the air, m/s (down positive): `end_jump` 0x7F050 keeps only a downward
     /// vertical speed (velocity := up * min(velocity . up, 0)), and in the jump the air branch 0x7BF2C sets it to the root's vertical
     /// speed (up * walk.y / dt), so the fall starts at the root's descent over the clip's last tick (fx-gear-2's read).
-    pub(crate) fn end_descent(self) -> f32 {
+    pub(super) fn end_descent(self) -> f32 {
         let df = AIR_FRAMES_PER_STEP;
         let end = self.air_end_frame();
         ((self.root(end - df)[0] - self.root(end)[0]) / TICK_S).max(0.0)
@@ -368,7 +368,7 @@ impl Clip {
     /// forward 0.833 x v, at least 0.833 m/s with a direction key held, at most 3.30 m/s (PROVEN: 100 of 100 traced short jumps within
     /// 5 mm/s, `private/grid/rig/notes-jump-state.md` 2.5 and 8.4; the "press's walk, frozen" of #1657 was the same number only while
     /// the blend's speed is constant). A sprint jump moves its clip whole.
-    pub fn carry(self, speed: f32) -> f32 {
+    pub(super) fn carry(self, speed: f32) -> f32 {
         match self {
             Self::Short(direction) => (speed.max(JUMP_FROM_SITE_SPEED) / direction.on_site_landing()).min(CARRY_MAX),
             Self::Sprint(_) => 1.0,
@@ -377,12 +377,12 @@ impl Clip {
 
     /// [A364 P6] The frame of the last air step ([`AIR_STEPS`] from [`Clip::first_air_frame`], [`AIR_FRAMES_PER_STEP`] apart): 22.5 for
     /// the short jumps, 23.1 for the sprint jumps (PROVEN: 116 of 116 traced jumps).
-    pub fn air_end_frame(self) -> f32 {
+    pub(super) fn air_end_frame(self) -> f32 {
         self.first_air_frame() + (AIR_STEPS - 1) as f32 * AIR_FRAMES_PER_STEP
     }
 
     /// [A364 P6] The frame the first air step reads: [`TAKEOFF_FRAME`], a sprint jump's [`SPRINT_FIRST_AIR_PAST`] later.
-    pub fn first_air_frame(self) -> f32 {
+    fn first_air_frame(self) -> f32 {
         match self {
             Self::Short(_) => TAKEOFF_FRAME,
             Self::Sprint(_) => TAKEOFF_FRAME + SPRINT_FIRST_AIR_PAST,
@@ -391,7 +391,7 @@ impl Clip {
 
     /// [A364 P6] The clip's frame `t` ms after it starts (after a sprint jump's prepare): at the clip's time scale on the floor up to
     /// the take-off frame, then [`AIR_FRAMES_PER_STEP`] a step (time scale 1) in the air.
-    pub fn frame_after(self, t: f32) -> f32 {
+    pub(super) fn frame_after(self, t: f32) -> f32 {
         let t = t.max(0.0);
         let floor = t / 1000.0 * FPS * self.time_scale();
         if floor < TAKEOFF_FRAME {
@@ -406,12 +406,12 @@ impl Clip {
     }
 
     /// [A364 P6] When the last air step is made, ms after the clip starts (after a sprint jump's prepare).
-    pub fn air_end_ms(self) -> f32 {
+    pub(super) fn air_end_ms(self) -> f32 {
         self.takeoff_ms() + (AIR_STEPS - 1) as f32 * TICK_S * 1000.0
     }
 
     /// The air control in the body's frame, m/s: the keys' direction at 1 m/s, none for forward alone in a sprint jump.
-    pub(crate) fn air_control(self, keys: u32) -> Local {
+    pub(super) fn air_control(self, keys: u32) -> Local {
         let direction = Direction::of(keys);
         if matches!(self, Self::Sprint(_)) && direction == Direction::Forward {
             return [0.0, 0.0];
@@ -424,7 +424,7 @@ impl Clip {
 /// [S6] Where a route's jumps leave the body falling, for the search's fall gate ([`mapdata::JumpEnds`]): a gap's walking
 /// press is a short jump forward, a sprint press the sprint jump forward (its left leg's clip, the one the reckoning plays;
 /// the right leg's ends higher, a longer fall: the gate's count is the least).
-pub fn jump_ends() -> mapdata::JumpEnds {
+pub(super) fn jump_ends() -> mapdata::JumpEnds {
     mapdata::JumpEnds { short: Clip::Short(Direction::Forward).jump_end(), sprint: Clip::Sprint(Direction::Forward).jump_end() }
 }
 
@@ -443,7 +443,7 @@ fn clip_ms(time: u32, pressed: u32) -> f32 {
 /// floor before the take-off at the walk cap at most, in the air after it, a step a wall holds caught up once clear (the chase
 /// rule, FINDINGS 5); down on the highest floor under the feet on the way down or at the clip's end, else a fall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct JumpArc {
+pub(super) struct JumpArc {
     pressed: u32,
     clip: Clip,
     /// The feet and the yaw at the press: the clip's root is counted from them.
@@ -470,7 +470,7 @@ enum Phase {
 
 /// What a step of the arc did.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ArcStep {
+pub(super) enum ArcStep {
     /// Before the take-off: the body walks this far on the ground (map frame, m).
     Ground([f32; 2]),
     /// In the air at the feet given.
@@ -481,7 +481,7 @@ pub enum ArcStep {
 
 impl JumpArc {
     /// A jump pressed at `pressed` with `keys`, the body walking at `walk` (map frame, m/s), its feet at `from` and its yaw `yaw`.
-    pub fn pressed(pressed: u32, keys: u32, walk: [f32; 2], from: Vec3, yaw: f32) -> Self {
+    pub(super) fn pressed(pressed: u32, keys: u32, walk: [f32; 2], from: Vec3, yaw: f32) -> Self {
         let speed = walk[0].hypot(walk[1]);
         Self { pressed, clip: Clip::of(keys, speed), from, yaw, speed, phase: Phase::Floor, air: [0.0, 0.0] }
     }
@@ -490,7 +490,7 @@ impl JumpArc {
     /// back from them, the floor it left the rise under them. None once the clip is over (a fall is the world's).
     /// [Gap 10] `world`: the clip of the jump the world's selector is in ([`Clip::of_world`]), which is the client's own choice and
     /// takes the place of the keys' guess.
-    pub fn seen(pressed: u32, keys: u32, walk: [f32; 2], time: u32, feet: Vec3, yaw: f32, world: Option<Clip>) -> Option<Self> {
+    pub(super) fn seen(pressed: u32, keys: u32, walk: [f32; 2], time: u32, feet: Vec3, yaw: f32, world: Option<Clip>) -> Option<Self> {
         let mut arc = Self::pressed(pressed, keys, walk, feet, yaw);
         if let Some(clip) = world {
             world_jumps::clip(clip != arc.clip);
@@ -510,12 +510,8 @@ impl JumpArc {
     }
 
     /// [Gap 10] The press's time, ms.
-    pub fn pressed_at(&self) -> u32 {
+    pub(super) fn pressed_at(&self) -> u32 {
         self.pressed
-    }
-
-    pub fn clip(&self) -> Clip {
-        self.clip
     }
 
     /// The clip's frame `ms` after the press and the root's travel by then (map frame, from the press's feet): the sprint jump's
@@ -544,7 +540,7 @@ impl JumpArc {
 
     /// The body at `t1` (ms), from `feet` at the tick before, its yaw `yaw` and keys `keys` now, over `grid` (its body's radius
     /// and height stand in for the capsule).
-    pub fn step(&mut self, grid: &WalkGrid, walls: Option<&RayTree>, feet: Vec3, yaw: f32, keys: u32, t1: u32) -> ArcStep {
+    pub(super) fn step(&mut self, grid: &WalkGrid, walls: Option<&RayTree>, feet: Vec3, yaw: f32, keys: u32, t1: u32) -> ArcStep {
         let dt = TICK_S;
         let body = grid.body();
         let (radius, height) = (body.radius, body.stand_height);
@@ -643,7 +639,7 @@ const AIR_END_EPS: f32 = 1e-3;
 
 /// The bench only: rays the arc has cast on the walker mesh (its cost per jumping tick, `tests/drift_replay.rs`).
 #[cfg(test)]
-pub static RAYS: AtomicU64 = AtomicU64::new(0);
+pub(super) static RAYS: AtomicU64 = AtomicU64::new(0);
 
 /// A ray on the walker mesh (counted for the bench).
 fn cast(walls: &RayTree, from: Vec3, dir: Vec3, reach: f32) -> Option<f32> {

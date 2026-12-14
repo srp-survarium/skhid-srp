@@ -36,68 +36,71 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
-use super::trap_clear::{TrapLinks, off_route_m};
+#[cfg(test)]
+use super::trap_clear::off_route_m;
+use super::trap_clear::TrapLinks;
 use super::traps::FIELD_M;
 use super::view::Place;
 
 /// A world's trap is the bot's promise if it lies this near, metres.
-pub const MATCH_M: f32 = 1.5;
+pub(super) const MATCH_M: f32 = 1.5;
 /// [A324] The client's placing reach, metres: the trap item's `max_deploy_distance` (`[set+0x284]`, `docs/notes/bear_traps.md`).
-pub const DEPLOY_M: f32 = 2.0;
+pub(super) const DEPLOY_M: f32 = 2.0;
 /// ... and was placed within this of the release, ms.
-pub const MATCH_MS: u32 = 2_000;
+const MATCH_MS: u32 = 2_000;
 /// A promise no world has shown this long after the release is dropped, ms.
-pub const CONFIRM_MS: u32 = 20_000;
+const CONFIRM_MS: u32 = 20_000;
 /// A trap a world keeps is the same one if it is this near, metres.
 const SAME_M: f32 = 0.3;
 /// A body of the team with a broken leg this near a trap of the team's that
 /// went off was probably its victim, metres.
-pub const CAUGHT_NEAR_M: f32 = 8.0;
+#[cfg(test)]
+pub(super) const CAUGHT_NEAR_M: f32 = 8.0;
 
 /// How the teams' own traps went off: the bench counter "own trap caught an
 /// own-team body".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OwnTrapCounts {
+pub(crate) struct OwnTrapCounts {
     /// Traps of the teams that went off (to *fired*).
-    pub fired: u32,
+    pub(super) fired: u32,
     /// Of them, those with a broken-legged body of the same team near (a
     /// proxy: bots only).
-    pub own_team_caught: u32,
+    pub(super) own_team_caught: u32,
 }
 
 /// What the snap sound keeps (`Bots::hear_snaps`): the armed traps the last world showed, and the snaps given to
 /// the ears.
 #[derive(Clone, Debug, Default)]
-pub struct Snaps {
-    pub armed: Vec<Vec3>,
-    pub heard: u32,
+pub(super) struct Snaps {
+    pub(super) armed: Vec<Vec3>,
+    pub(super) heard: u32,
 }
 
 /// [A302] What the match log keeps of the traps (`Bots::traps_from_world`): the armed traps the last world showed, whatever the
 /// tuning, and the traps that went off since the log last took them. Counts and log lines only: no bot reads it.
 #[derive(Clone, Debug, Default)]
-pub struct WentOffLog {
-    pub armed: Vec<Vec3>,
-    pub went_off: Vec<WentOff>,
+pub(super) struct WentOffLog {
+    pub(super) armed: Vec<Vec3>,
+    pub(super) went_off: Vec<WentOff>,
 }
 
 /// [A302] A trap the last world showed armed that this one shows fired.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WentOff {
+pub(crate) struct WentOff {
     /// The world's time, ms.
-    pub time: u32,
-    pub at: Vec3,
+    pub(crate) time: u32,
+    pub(crate) at: Vec3,
     /// When it was placed (the world's), ms.
-    pub placed_ms: u32,
+    pub(crate) placed_ms: u32,
     /// The body nearest it as the bots' view shows it (within 3 m), if any.
-    pub under: Option<Place>,
+    pub(crate) under: Option<Place>,
     /// Whose it was, if a team of bots knows it: the team and the placer.
-    pub by: Option<(u8, Place)>,
+    pub(crate) by: Option<(u8, Place)>,
 }
 
 /// Where a team's trap is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
+pub(super) enum Phase {
     /// The bot let go at `released`; no world has shown it yet.
     Promised {
         released: u32,
@@ -109,53 +112,53 @@ pub enum Phase {
 
 /// A trap of the team.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KnownTrap {
-    pub at: Vec3,
+pub(super) struct KnownTrap {
+    pub(super) at: Vec3,
     /// The match ms it was placed at (the world's), else the release.
-    pub placed_ms: u32,
-    pub by: Place,
-    pub phase: Phase,
+    pub(super) placed_ms: u32,
+    pub(super) by: Place,
+    pub(super) phase: Phase,
 }
 
 impl KnownTrap {
     /// It can still catch a body: promised or armed.
-    pub fn standing(&self) -> bool {
+    fn standing(&self) -> bool {
         matches!(self.phase, Phase::Promised { .. } | Phase::Armed)
     }
 }
 
 /// The team's traps, and how its guesses fared.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TrapList {
+pub(super) struct TrapList {
     traps: Vec<KnownTrap>,
     version: u64,
     /// Promises a world confirmed, and promises dropped unconfirmed.
-    pub confirmed: u32,
-    pub missed: u32,
+    pub(super) confirmed: u32,
+    missed: u32,
 }
 
 impl TrapList {
-    pub fn all(&self) -> &[KnownTrap] {
+    pub(super) fn all(&self) -> &[KnownTrap] {
         &self.traps
     }
 
     /// Changes whenever the list does: the field is built again for it.
-    pub fn version(&self) -> u64 {
+    pub(super) fn version(&self) -> u64 {
         self.version
     }
 
     /// The traps that can still catch a body.
-    pub fn standing(&self) -> impl Iterator<Item = &KnownTrap> {
+    pub(super) fn standing(&self) -> impl Iterator<Item = &KnownTrap> {
         self.traps.iter().filter(|trap| trap.standing())
     }
 
-    pub fn standing_count(&self) -> usize {
+    pub(super) fn standing_count(&self) -> usize {
         self.standing().count()
     }
 
     /// This list with `more`'s traps after its own: a placer's view of its team's traps and the ones only it knows. Its version is
     /// the sum of the two, so it changes whenever either does.
-    pub fn with(&self, more: &TrapList) -> TrapList {
+    pub(super) fn with(&self, more: &TrapList) -> TrapList {
         TrapList {
             traps: self.traps.iter().chain(&more.traps).copied().collect(),
             version: self.version + more.version,
@@ -165,7 +168,7 @@ impl TrapList {
     }
 
     /// `by` let go of a trap at `at` at `released`.
-    pub fn promise(&mut self, by: Place, at: Vec3, released: u32) {
+    pub(super) fn promise(&mut self, by: Place, at: Vec3, released: u32) {
         self.traps.push(KnownTrap {
             at,
             placed_ms: released,
@@ -177,7 +180,7 @@ impl TrapList {
 
     /// A world of `world_ms` showed `found`. Returns where the team's traps
     /// went off since the last world (to *fired*).
-    pub fn sync(&mut self, world_ms: u32, found: &[PlacedTrap], match_m: f32) -> Vec<Vec3> {
+    pub(super) fn sync(&mut self, world_ms: u32, found: &[PlacedTrap], match_m: f32) -> Vec<Vec3> {
         let mut fired = Vec::new();
         let mut used = vec![false; found.len()];
         let mut changed = false;
@@ -266,7 +269,7 @@ fn phase_of(state: TrapState) -> Phase {
 
 /// The floors a team's bots keep off, and the discs they are round.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TrapField {
+pub(super) struct TrapField {
     discs: Vec<Vec3>,
     /// Sorted.
     shut: Vec<NodeId>,
@@ -288,17 +291,19 @@ impl TrapField {
     /// The field of the standing traps in `list`: the floors whose centre is
     /// within [`FIELD_M`] of a trap, at about its height; a leg between
     /// two open floors is tested by [`Self::hits`] against the same.
-    pub fn of(list: &TrapList, grid: &WalkGrid) -> Self {
+    #[cfg(test)]
+    pub(super) fn of(list: &TrapList, grid: &WalkGrid) -> Self {
         Self::round(list.standing().map(|trap| trap.at).collect(), grid)
     }
 
     /// The field of traps at `discs`.
-    pub fn round(discs: Vec<Vec3>, grid: &WalkGrid) -> Self {
+    #[cfg(test)]
+    pub(super) fn round(discs: Vec<Vec3>, grid: &WalkGrid) -> Self {
         Self::round_within(discs, grid, FIELD_M)
     }
 
     /// [keep_off] The field of traps at `discs` with its floors shut within `reach` of each.
-    pub fn round_within(discs: Vec<Vec3>, grid: &WalkGrid, reach: f32) -> Self {
+    pub(super) fn round_within(discs: Vec<Vec3>, grid: &WalkGrid, reach: f32) -> Self {
         let mut shut: Vec<NodeId> = discs
             .iter()
             .flat_map(|disc| {
@@ -331,18 +336,18 @@ impl TrapField {
 
     /// [shut links] This field with the off-mesh links its discs shut ([`Self::links`]): for a field the route searches keep off
     /// (the team's, the fallback's narrow one), not for the fields only read for their floors.
-    pub fn shutting_links(mut self, grid: &WalkGrid) -> Self {
+    pub(super) fn shutting_links(mut self, grid: &WalkGrid) -> Self {
         self.links = Arc::new(TrapLinks::crossing(&self.discs, grid, self.reach, &self.shut));
         self
     }
 
     /// The field of the standing traps in `list` with the ring of `ring_m` metres (0: none) round them.
-    pub fn of_ringed(list: &TrapList, grid: &WalkGrid, ring_m: f32) -> Self {
+    pub(super) fn of_ringed(list: &TrapList, grid: &WalkGrid, ring_m: f32) -> Self {
         Self::of_ringed_within(list, grid, ring_m, FIELD_M)
     }
 
     /// [keep_off] [`Self::of_ringed`] with the floors shut within `reach` of each trap (the ring outside that).
-    pub fn of_ringed_within(list: &TrapList, grid: &WalkGrid, ring_m: f32, reach: f32) -> Self {
+    pub(super) fn of_ringed_within(list: &TrapList, grid: &WalkGrid, ring_m: f32, reach: f32) -> Self {
         let mut field = Self::round_within(list.standing().map(|trap| trap.at).collect(), grid, reach).shutting_links(grid);
         field.stamp = list.version();
 
@@ -372,7 +377,7 @@ impl TrapField {
     /// [#2081] Shuts the floors within `wide` of each trap of `list` that is only promised, beyond what the field shut: a promised
     /// trap lies off the promise by up to `traps::PROMISE_MARGIN_M` (the press's landing against the world's trap), so its floors are
     /// shut that much farther until a world confirms it (the route check keeps the field's `reach`).
-    pub fn shut_promised_within(&mut self, list: &TrapList, grid: &WalkGrid, wide: f32) {
+    pub(super) fn shut_promised_within(&mut self, list: &TrapList, grid: &WalkGrid, wide: f32) {
         let mut more: Vec<NodeId> = list
             .standing()
             .filter(|trap| matches!(trap.phase, Phase::Promised { .. }))
@@ -395,51 +400,52 @@ impl TrapField {
     }
 
     /// Whether a search may use `node` without a preference against it: false on the ring.
-    pub fn ring_open(&self, node: NodeId) -> bool {
+    pub(super) fn ring_open(&self, node: NodeId) -> bool {
         self.ring.binary_search(&node).is_err()
     }
 
     /// Whether there is a ring round some trap.
-    pub fn has_ring(&self) -> bool {
+    pub(super) fn has_ring(&self) -> bool {
         !self.ring.is_empty()
     }
 
-    pub fn ring_m(&self) -> f32 {
+    pub(super) fn ring_m(&self) -> f32 {
         self.ring_m
     }
 
-    pub fn stamp(&self) -> u64 {
+    pub(super) fn stamp(&self) -> u64 {
         self.stamp
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.discs.is_empty()
     }
 
-    pub fn discs(&self) -> &[Vec3] {
+    pub(super) fn discs(&self) -> &[Vec3] {
         &self.discs
     }
 
     /// Whether a search may use `node`.
-    pub fn open(&self, node: NodeId) -> bool {
+    pub(super) fn open(&self, node: NodeId) -> bool {
         self.shut.binary_search(&node).is_err()
     }
 
     /// Whether the polyline through `points` runs over a disc.
-    pub fn hits(&self, points: &[Vec3]) -> bool {
+    #[cfg(test)]
+    fn hits(&self, points: &[Vec3]) -> bool {
         self.discs
             .iter()
             .any(|disc| off_route_m(points, *disc) < self.reach - 0.05)
     }
 
     /// [keep_off] How far round a disc its floors are shut, metres.
-    pub fn reach(&self) -> f32 {
+    pub(super) fn reach(&self) -> f32 {
         self.reach
     }
 
     /// [shut links] The off-mesh links the field's discs shut, by disc ([`TrapLinks`]); a search takes them through its filter
     /// (`RouteFilter::shutting_trap_links`).
-    pub fn links(&self) -> &Arc<TrapLinks> {
+    pub(super) fn links(&self) -> &Arc<TrapLinks> {
         &self.links
     }
 }
@@ -447,17 +453,17 @@ impl TrapField {
 /// [#2081] The bench's promise -> world offsets: how far the trap a world confirms lies from the team's promise (the press's own
 /// landing), metres, and how long after the release the world showed it, ms.
 #[cfg(test)]
-pub mod landing_offsets {
+pub(super) mod landing_offsets {
     use std::sync::Mutex;
 
     static SAMPLES: Mutex<Vec<(f32, u32)>> = Mutex::new(Vec::new());
 
-    pub fn add(off_m: f32, after_ms: u32) {
+    pub(super) fn add(off_m: f32, after_ms: u32) {
         SAMPLES.lock().unwrap().push((off_m, after_ms));
     }
 
     /// The bench's line: n, the offsets' P50/P90/P95/P99/max, and the delay's P50/P90/max.
-    pub fn line() -> String {
+    pub(crate) fn line() -> String {
         let s = SAMPLES.lock().unwrap();
         let mut off: Vec<f32> = s.iter().map(|x| x.0).collect();
         let mut ms: Vec<u32> = s.iter().map(|x| x.1).collect();
@@ -482,24 +488,24 @@ pub mod landing_offsets {
 
 /// A team's trap state, by feature ([`super::features`]).
 #[derive(Default)]
-pub struct TeamTraps {
+pub(super) struct TeamTraps {
     /// The floors of the traps its bots put down, and the list's version it was built for.
-    pub field: std::sync::Arc<TrapField>,
-    pub field_version: u64,
+    pub(super) field: std::sync::Arc<TrapField>,
+    pub(super) field_version: u64,
     /// The armed traps the last world showed, for the bots' notice (`trap_react.rs`); empty while the switch is off.
-    pub world_traps: std::sync::Arc<Vec<survarium::v026g::match_msgs::traps::PlacedTrap>>,
+    pub(super) world_traps: std::sync::Arc<Vec<survarium::v026g::match_msgs::traps::PlacedTrap>>,
     /// Bots that began shooting a trap lately: which, who, when (`trap_react.rs`, the count of double shooters).
-    pub shooters: Vec<(super::trap_react::TrapKey, Place, u32)>,
+    pub(super) shooters: Vec<(super::trap_react::TrapKey, Place, u32)>,
     /// [A292 S1] The lanes of every enemy the team sensed, for the trap habit's score when `TrapTuning::lanes` is `enemies`
     /// (`traps::learn_enemy_lanes`); empty otherwise.
-    pub lanes: super::know::HumanLanes,
+    pub(super) lanes: super::know::HumanLanes,
     /// [fix-team PvB traps] Whether an enemy human is in the match, as the commander's last tick saw it (`TrapLanes::source`);
     /// none before its first tick.
-    pub faces_humans: Option<bool>,
+    pub(super) faces_humans: Option<bool>,
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::route_filter::RouteFilter;

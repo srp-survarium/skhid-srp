@@ -19,47 +19,47 @@ use super::threat::{Busy, HeldLine, Holder, Job, Mate, Role};
 use super::view::Place;
 
 /// The crossers of a Breach: two (humans' group push; with the pinner, the three bots a spot at most, §4).
-pub const CROSSERS: usize = 2;
+pub(super) const CROSSERS: usize = 2;
 
 /// A team runs this many Breaches at once at most (three bots each).
-pub const BREACHES_MAX: usize = 1;
+const BREACHES_MAX: usize = 1;
 
 /// A spot whose Flank failed may get a Breach within this, ms; then it is no longer due (the try is stale).
-pub const DUE_MS: u32 = 20_000;
+pub(super) const DUE_MS: u32 = 20_000;
 
 /// A crosser within this of its gather point is there, m, and within this of its cover point.
-pub const AT_GATHER_M: f32 = 2.0;
-pub const AT_COVER_M: f32 = 1.5;
+pub(super) const AT_GATHER_M: f32 = 2.0;
+pub(super) const AT_COVER_M: f32 = 1.5;
 
 /// A Breach's numbers, parsed once from `ThreatTuning::breach` (`tuning::Breach::rules`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BreachRules {
-    pub gather_ms: u32,
+pub(super) struct BreachRules {
+    pub(super) gather_ms: u32,
     /// A crosser's walk to its gather point, m at most.
-    pub walk_max_m: f32,
-    pub go_ms: u32,
-    pub hold_ms: u32,
-    pub trade_ms: u32,
+    pub(super) walk_max_m: f32,
+    pub(super) go_ms: u32,
+    pub(super) hold_ms: u32,
+    pub(super) trade_ms: u32,
     /// The cover points' distance apart, m: at least, at most.
-    pub apart_m: (f32, f32),
-    pub bearing_min_deg: f32,
+    pub(super) apart_m: (f32, f32),
+    pub(super) bearing_min_deg: f32,
     /// The cover points' distance from his spot, and a gather point's from its cover point, m.
-    pub cover_m: (f32, f32),
-    pub gather_m: (f32, f32),
+    pub(super) cover_m: (f32, f32),
+    pub(super) gather_m: (f32, f32),
 }
 
 /// A crosser: its bot, where it gathers (out of his lanes and his sight) and the cover point it goes to (out of his lanes, his
 /// spot in sight), both picked when the job opened.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Crosser {
-    pub holder: Holder,
-    pub gather: Vec3,
-    pub cover: Vec3,
+pub(super) struct Crosser {
+    pub(super) holder: Holder,
+    pub(super) gather: Vec3,
+    pub(super) cover: Vec3,
 }
 
 /// How a Breach ended well, or at least not as a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Done {
+pub(super) enum Done {
     /// Its shooter died: by one of the job's bots, or by someone else.
     ShooterDied { by_job: bool },
     /// The spot is no longer held for another reason (faded, cleared, unsensed): nothing to breach.
@@ -68,7 +68,7 @@ pub enum Done {
 
 /// A Breach's phase: what each phase needs and nothing else.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase {
+pub(super) enum Phase {
     /// The crossers walk to their gather points and wait there, until `until` (the longer walk at the walk cap, and
     /// [`BreachRules::gather_ms`] more).
     Gather { until: u32 },
@@ -81,11 +81,11 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub fn ended(&self) -> bool {
+    pub(super) fn ended(&self) -> bool {
         matches!(self, Phase::Done { .. } | Phase::Failed { .. })
     }
 
-    pub fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str {
         match self {
             Phase::Gather { .. } => "gather",
             Phase::Go { .. } => "go",
@@ -98,7 +98,7 @@ impl Phase {
 
 /// A crosser's bot this tick, as the team sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CrosserNow {
+pub(super) enum CrosserNow {
     /// Dead: its role is lost, a death.
     Down,
     /// Alive, but no longer free (a carrier, dry) or it did not take the play: its role is lost, no death.
@@ -117,7 +117,7 @@ impl CrosserNow {
 
 /// The pinner's bot this tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PinnerNow {
+enum PinnerNow {
     Down,
     Gone,
     Up,
@@ -125,7 +125,7 @@ pub enum PinnerNow {
 
 /// The spot's shooter as the team sees it this tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shooter {
+enum Shooter {
     /// The spot is held.
     Holds,
     /// The kill feed shows him dead since the job opened; `by_job` when the killer is one of its bots.
@@ -136,21 +136,21 @@ pub enum Shooter {
 
 /// What [`Breach::step`] reads: the team's view of the job this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Facts {
-    pub crossers: [CrosserNow; CROSSERS],
+struct Facts {
+    crossers: [CrosserNow; CROSSERS],
     /// The pinner, if the job has one.
-    pub pinner: Option<PinnerNow>,
-    pub shooter: Shooter,
+    pinner: Option<PinnerNow>,
+    shooter: Shooter,
     /// The team's objective state is worse than when the job opened (§16).
-    pub objective_worse: bool,
+    objective_worse: bool,
     /// The target held spot is currently in a post-frag flush window (`HeldLine::is_flushed`):
     /// release `Gather -> Go` immediately when a crosser is ready so the team swings on the displaced camper.
-    pub flushed: bool,
+    flushed: bool,
 }
 
 /// One change, for the notes and the counts.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Step {
+pub(super) enum Step {
     /// Both crossers gathered after `waited_ms`: the go.
     Went { waited_ms: u32 },
     /// The crossers came to their cover points (or the go's time ran) after `took_ms`.
@@ -164,26 +164,26 @@ pub enum Step {
 
 /// The Breach job on spot `spot` (its shooter's place `shooter`).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Breach {
-    pub spot: u32,
-    pub shooter: Place,
+pub(super) struct Breach {
+    pub(super) spot: u32,
+    pub(super) shooter: Place,
     /// Where his spot was when the job opened.
-    pub at: Vec3,
+    pub(super) at: Vec3,
     /// Its lanes cover an objective area: objective work, outside the team's cap (§4, §13).
-    pub objective: bool,
-    pub since: u32,
+    pub(super) objective: bool,
+    pub(super) since: u32,
     /// The pinner, while it has one.
-    pub pinner: Option<Holder>,
-    pub crossers: [Crosser; CROSSERS],
+    pub(super) pinner: Option<Holder>,
+    pub(super) crossers: [Crosser; CROSSERS],
     /// The team's points (batteries home) and the enemy's when it opened, in the battery modes (§16).
-    pub points_at_open: Option<[u32; 2]>,
-    pub phase: Phase,
+    pub(super) points_at_open: Option<[u32; 2]>,
+    pub(super) phase: Phase,
 }
 
 impl Breach {
     /// A new job: the crossers start for their gather points, the longer walk `walk_ms` at the walk cap.
     #[allow(clippy::too_many_arguments, reason = "the job it opens: each is a field of it, or of its rules")]
-    pub fn open(
+    fn open(
         line: &HeldLine,
         objective: bool,
         pinner: Option<Holder>,
@@ -207,7 +207,7 @@ impl Breach {
     }
 
     /// The job's role of `place`, if it has one.
-    pub fn role_of(&self, place: Place) -> Option<BreachRole> {
+    pub(super) fn role_of(&self, place: Place) -> Option<BreachRole> {
         if self.pinner.is_some_and(|p| p.place == place) {
             return Some(BreachRole::Pinner);
         }
@@ -215,18 +215,18 @@ impl Breach {
     }
 
     /// The bots it holds.
-    pub fn places(&self) -> impl Iterator<Item = Place> + '_ {
+    pub(super) fn places(&self) -> impl Iterator<Item = Place> + '_ {
         self.pinner.iter().map(|p| p.place).chain(self.crossers.iter().map(|c| c.holder.place))
     }
 
     /// Where its try came from: the middle of its cover points (the spot memory's bearing, `geom::compass_deg`).
-    pub fn from(&self) -> Vec3 {
+    pub(super) fn from(&self) -> Vec3 {
         let [a, b] = [self.crossers[0].cover, self.crossers[1].cover];
         Vec3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
     }
 
     /// The transition: the phase from what the team sees at `now`, and what changed. An ended job stays ended.
-    pub fn step(&mut self, facts: &Facts, now: u32, rules: &BreachRules) -> Vec<Step> {
+    fn step(&mut self, facts: &Facts, now: u32, rules: &BreachRules) -> Vec<Step> {
         let mut steps = Vec::new();
         if !self.phase.ended()
             && let Some(p) = facts.pinner.filter(|p| *p != PinnerNow::Up)
@@ -325,7 +325,7 @@ impl Breach {
 
 /// The Flank job a Breach just opened on `spot` takes over, if any: the job on that spot, or, for a battery's held line
 /// ([take.clear_first], `threat::BATTERY_LINE_ID`), its shooter's job wherever it is (one job a shooter).
-pub fn taken_over(jobs: &[super::threat::Job], spot: u32, breaches: &[Breach]) -> Option<usize> {
+pub(super) fn taken_over(jobs: &[super::threat::Job], spot: u32, breaches: &[Breach]) -> Option<usize> {
     let battery_shooter =
         (spot >= super::threat::BATTERY_LINE_ID).then(|| breaches.iter().find(|b| b.spot == spot).map(|b| b.shooter)).flatten();
     jobs.iter().position(|j| j.spot == spot || Some(j.shooter) == battery_shooter)
@@ -333,7 +333,7 @@ pub fn taken_over(jobs: &[super::threat::Job], spot: u32, breaches: &[Breach]) -
 
 /// [take.clear_first] The holds a Flank job may open on: none of a shooter a running Breach on a battery's held line works
 /// (it took his Flank over, and his kill spot's rest, `threat::JOB_REST_MS`, is shorter than a Breach may run).
-pub fn flank_holds(holds: &mut Vec<HeldLine>, breaches: &[Breach]) {
+pub(super) fn flank_holds(holds: &mut Vec<HeldLine>, breaches: &[Breach]) {
     holds.retain(|l| {
         !breaches.iter().any(|b| b.spot >= super::threat::BATTERY_LINE_ID && b.shooter == l.shooter && !b.phase.ended())
     });
@@ -341,7 +341,7 @@ pub fn flank_holds(holds: &mut Vec<HeldLine>, breaches: &[Breach]) {
 
 /// A role of a Breach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BreachRole {
+pub(super) enum BreachRole {
     /// Holds him from Crossfire's spot, out of his lanes.
     Pinner,
     /// Crosser 0 or 1.
@@ -350,7 +350,7 @@ pub enum BreachRole {
 
 impl BreachRole {
     /// The team's role kind (the spot memory's and the mates' `playing`).
-    pub fn role(self) -> Role {
+    pub(super) fn role(self) -> Role {
         match self {
             BreachRole::Pinner => Role::Pinner,
             BreachRole::Crosser(_) => Role::Crosser,
@@ -359,21 +359,21 @@ impl BreachRole {
 }
 
 /// This bot's Breach and its role among the team's `breaches`.
-pub fn role_in(breaches: &[Breach], place: Place) -> Option<(&Breach, BreachRole)> {
+pub(super) fn role_in(breaches: &[Breach], place: Place) -> Option<(&Breach, BreachRole)> {
     breaches.iter().find_map(|b| b.role_of(place).map(|role| (b, role)))
 }
 
 /// A crosser's two points, and its walk to the first, m.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Plan {
-    pub gather: Vec3,
-    pub cover: Vec3,
-    pub walk_m: f32,
+pub(super) struct Plan {
+    gather: Vec3,
+    cover: Vec3,
+    walk_m: f32,
 }
 
 /// Why no Breach could be planned on a spot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoPlan {
+pub(super) enum NoPlan {
     /// No point sees his spot from the cover band out of every held lane.
     NoCover,
     /// Cover points, but no two the rules' distance and bearings apart.
@@ -397,7 +397,7 @@ const COVER_KEEP_MS: u32 = 20_000;
 /// its cover point, out of his sight (no bullet line from his spot) and out of the lanes, the nearest walk from the crosser
 /// ([`walk_m`]; a point no walk reaches is none), that walk within [`BreachRules::walk_max_m`] (else [`NoPlan::TooFar`]).
 #[allow(clippy::too_many_arguments, reason = "one planner with one caller: the map, the spot, the lanes and the crossers")]
-pub fn plan(
+pub(super) fn plan(
     tactics: &Tactics,
     line: &HeldLine,
     lanes: &[HeldLine],
@@ -540,11 +540,11 @@ const WALK_FLOOR_M: f32 = 1.5;
 
 /// A crosser's walk to its gather point is timed at the client's walk cap, m/s (`plays::crossfire::WALK_M_S`, PROVEN); it
 /// sprints where it may, so this is the slowest it goes upright.
-pub const WALK_M_S: f32 = super::plays::crossfire::WALK_M_S;
+const WALK_M_S: f32 = super::plays::crossfire::WALK_M_S;
 
 /// Why a held spot is due a Breach.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DueKind {
+enum DueKind {
     /// Its Flank failed (its flanker down, its time run, nobody to hold it, or no flank spot).
     #[default]
     FlankFailed,
@@ -555,66 +555,66 @@ pub enum DueKind {
 }
 
 /// Backoff (ms) before retrying a transiently blocked `Due` spot (`NoCrossers` / `TooFar`).
-pub const DUE_RETRY_MS: u32 = 2_500;
+const DUE_RETRY_MS: u32 = 2_500;
 
 /// A held spot due a Breach until `until`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Due {
-    pub spot: u32,
-    pub until: u32,
-    pub next_try: u32,
-    pub kind: DueKind,
+pub(super) struct Due {
+    pub(super) spot: u32,
+    until: u32,
+    next_try: u32,
+    kind: DueKind,
 }
 
 impl Due {
-    pub fn flank(spot: u32, until: u32) -> Self {
+    pub(super) fn flank(spot: u32, until: u32) -> Self {
         Self { spot, until, next_try: 0, kind: DueKind::FlankFailed }
     }
 
-    pub fn spawn_exit(spot: u32, until: u32) -> Self {
+    pub(super) fn spawn_exit(spot: u32, until: u32) -> Self {
         Self { spot, until, next_try: 0, kind: DueKind::SpawnExit }
     }
 
-    pub fn battery(spot: u32, until: u32) -> Self {
+    pub(super) fn battery(spot: u32, until: u32) -> Self {
         Self { spot, until, next_try: 0, kind: DueKind::Battery }
     }
 }
 
 /// An enemy the team killed lately, as the kill feed showed: the victim and the team's killer if one was told.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Kill {
-    pub victim: Place,
-    pub killer: Option<Place>,
-    pub time: u32,
+pub(super) struct Kill {
+    pub(super) victim: Place,
+    pub(super) killer: Option<Place>,
+    pub(super) time: u32,
 }
 
 /// The team as [`tick`] reads it.
-pub struct Team<'a> {
+pub(super) struct Team<'a> {
     /// The team's living bots that may take a role (`Mate::free`), with the job play each runs.
-    pub mates: &'a [Mate],
+    pub(super) mates: &'a [Mate],
     /// Its players, bots and humans (the cap's count, `threat::JOB_SHARE`).
-    pub size: usize,
-    pub objective_areas: &'a [Vec3],
+    pub(super) size: usize,
+    pub(super) objective_areas: &'a [Vec3],
     /// The Flank jobs (K2): their spots, shooters and bots are not the Breach's.
-    pub flank_jobs: &'a [Job],
+    pub(super) flank_jobs: &'a [Job],
     /// The enemies it killed lately (the kill feed).
-    pub kills: &'a [Kill],
+    pub(super) kills: &'a [Kill],
     /// Its points and the enemy's in the battery modes ([`Breach::points_at_open`]).
-    pub points: Option<[u32; 2]>,
+    pub(super) points: Option<[u32; 2]>,
     /// Its bots in a fight now ([`IN_FIGHT_MS`]): none is made a crosser.
-    pub in_fight: &'a [Place],
+    pub(super) in_fight: &'a [Place],
     /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` from [`super::know::TeamKnowledge::flushed_zones`].
-    pub flushed_zones: [(Vec3, u32, u32); 4],
+    pub(super) flushed_zones: [(Vec3, u32, u32); 4],
 }
 
 /// A bot is in a fight while its reflex has a target, and this long after a bullet hit it, ms: a crosser picked in a fight died
 /// before the go 9 times in 25, one picked out of it 7 in 47 (traces d-g1, d-w1, dw-s2A/s3B/s4A, the 3 s before the pick; LIKELY,
 /// z ~2). GUESS: the traces' window.
-pub const IN_FIGHT_MS: u32 = 3_000;
+pub(super) const IN_FIGHT_MS: u32 = 3_000;
 
 /// What a tick of the team's Breaches did, for the notes and the counts.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Event {
+pub(super) enum Event {
     /// A Breach opened on `spot`, with a pinner or not; its crossers and their walks to their gather points (m), and the
     /// time the gather has (ms).
     Opened { spot: u32, pinner: bool, objective: bool, crossers: [(Place, f32); CROSSERS], gather_ms: u32 },
@@ -638,7 +638,7 @@ pub enum Event {
 
 impl Event {
     /// Its note line.
-    pub fn note(&self) -> String {
+    pub(super) fn note(&self) -> String {
         match *self {
             Event::Opened { spot, pinner, objective, crossers: [(a, wa), (b, wb)], gather_ms } => format!(
                 "breach on threat spot {spot} opened ({}{}): crossers {a} ({wa:.0} m to its gather point) and {b} ({wb:.0} m), {:.1} s to gather",
@@ -668,30 +668,30 @@ impl Event {
 
 /// Why a due spot got no Breach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotOpened {
+pub(super) enum NotOpened {
     Plan(NoPlan),
     /// Fewer than [`CROSSERS`] bots could cross; the team's bots near the spot, and why the others could not.
     NoCrossers(Refused),
     Cap,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Conceded,
-    LikeTheLast,
 }
 
 /// The team's living bots within `threat::JOB_NEAR_M` of a due spot that got no Breach for want of crossers
 /// ([`NotOpened::NoCrossers`]): how many could cross, and why each of the others could not (the first reason that held, in
 /// this order: not free, holding another role, in a fight, in his lanes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Refused {
+pub(super) struct Refused {
     /// Could cross (fewer than [`CROSSERS`]).
-    pub free: u8,
+    free: u8,
     /// Not free, by kind ([`Busy::ALL`]'s order).
-    pub busy: [u8; Busy::ALL.len()],
+    busy: [u8; Busy::ALL.len()],
     /// Holding a role of a Flank job or of another Breach.
-    pub role: u8,
+    role: u8,
     /// In a fight ([`IN_FIGHT_MS`]).
-    pub fight: u8,
+    fight: u8,
     /// Standing in one of the held lanes.
-    pub lane: u8,
+    lane: u8,
 }
 
 impl std::fmt::Display for Refused {
@@ -714,13 +714,13 @@ impl std::fmt::Display for Refused {
 
 /// What finds a Breach's points on a held spot for crossers at their feet ([`plan`] with the map, or a test's stand-in);
 /// the third argument is `allow_own_spawn` (`true` for a spawn-exit breach).
-pub type Planner<'a> = dyn FnMut(&HeldLine, [Vec3; CROSSERS], bool) -> Result<[Plan; CROSSERS], NoPlan> + 'a;
+type Planner<'a> = dyn FnMut(&HeldLine, [Vec3; CROSSERS], bool) -> Result<[Plan; CROSSERS], NoPlan> + 'a;
 
 /// Whether the spot memory lets a Breach be tried on a held spot from a point (its cover points' middle).
-pub type MayTry<'a> = dyn Fn(&HeldLine, Vec3) -> Result<(), NotOpened> + 'a;
+type MayTry<'a> = dyn Fn(&HeldLine, Vec3) -> Result<(), NotOpened> + 'a;
 
 /// Holding a role: alive, free, and its play taken within this of the role, ms (`threat::JOB_START_MS`).
-pub const START_MS: u32 = super::threat::JOB_START_MS;
+const START_MS: u32 = super::threat::JOB_START_MS;
 
 /// The team's Breaches at `now`: each running one stepped by what the team sees (its bots in `team.mates`, the kill feed,
 /// the held lines `held`, the objective points), ended ones dropped; then a due spot (`due`, the Flank's failures) that is
@@ -728,7 +728,7 @@ pub const START_MS: u32 = super::threat::JOB_START_MS;
 /// within `threat::JOB_NEAR_M`, the team's cap allows its bots (off the objective; a spot covering an objective area is
 /// objective work, §13, and goes first), and `may_try` (the spot memory) lets it. `plan` finds its points.
 #[allow(clippy::too_many_arguments, reason = "one commander step: the team's jobs, the lines, and the two tests it is handed")]
-pub fn tick(
+pub(super) fn tick(
     breaches: &mut Vec<Breach>,
     due: &mut Vec<Due>,
     holds: &[HeldLine],
@@ -939,11 +939,11 @@ pub fn tick(
 
 /// The bench's counts of the Breach, by team (`tests/tallies/owner/breach.rs`).
 #[cfg(test)]
-pub mod tally {
+pub(super) mod tally {
     use super::{Event, NoPlan, NotOpened, Step};
     use crate::v026g::bots::concede::{Abort, Failed};
 
-    pub const NAMES: [&str; 28] = [
+    pub(crate) const NAMES: [&str; 28] = [
         "due",
         "opened",
         "opened_with_pinner",
@@ -973,19 +973,19 @@ pub mod tally {
         "failed_no_crossers",
         "failed_time",
     ];
-    pub const PINNER_LOST: usize = NAMES.len();
-    pub const CROSSER_DOWNS: usize = NAMES.len() + 1;
+    pub(crate) const PINNER_LOST: usize = NAMES.len();
+    pub(crate) const CROSSER_DOWNS: usize = NAMES.len() + 1;
     /// Thinks an objective player waited out of a held lane for the team's Breach (§13, §14).
-    pub const OBJECTIVE_WAITS: usize = NAMES.len() + 2;
+    pub(crate) const OBJECTIVE_WAITS: usize = NAMES.len() + 2;
     /// Frags a Breach's bots let go at a held spot while in the job (A170's held-spot rule: the Breach has no throw of its own).
-    pub const FRAGS_AT_SPOT: usize = NAMES.len() + 3;
+    pub(crate) const FRAGS_AT_SPOT: usize = NAMES.len() + 3;
     /// [take.clear_first] The planner's runs ([`super::plan`]) and their time, µs.
-    pub const PLAN_RUNS: usize = NAMES.len() + 4;
-    pub const PLAN_US: usize = NAMES.len() + 5;
-    pub const ALL: usize = NAMES.len() + 6;
+    pub(crate) const PLAN_RUNS: usize = NAMES.len() + 4;
+    pub(crate) const PLAN_US: usize = NAMES.len() + 5;
+    pub(crate) const ALL: usize = NAMES.len() + 6;
 
     /// One run of the planner, `took` long.
-    pub fn planned(team: u8, took: std::time::Duration) {
+    pub(crate) fn planned(team: u8, took: std::time::Duration) {
         add(team, PLAN_RUNS, 1);
         add(team, PLAN_US, took.as_micros() as u64);
     }
@@ -995,7 +995,7 @@ pub mod tally {
         static COUNTS: std::cell::Cell<[[u64; ALL]; 2]> = const { std::cell::Cell::new([[0; ALL]; 2]) };
     }
 
-    pub fn add(team: u8, i: usize, n: u64) {
+    pub(crate) fn add(team: u8, i: usize, n: u64) {
         COUNTS.with(|cell| {
             let mut all = cell.get();
             all[usize::from(team & 1)][i] += n;
@@ -1003,7 +1003,7 @@ pub mod tally {
         });
     }
 
-    pub fn counted() -> [[u64; ALL]; 2] {
+    pub(crate) fn counted() -> [[u64; ALL]; 2] {
         COUNTS.with(|cell| cell.get())
     }
 
@@ -1014,7 +1014,7 @@ pub mod tally {
 
     /// The team's Breach bots and their frags at held spots this life (`GrenadeStats::thrown_at_spots`) at a tick: the rise since
     /// the last tick of each bot that was in a job then too is counted; a new life (fewer than before) counts from 0.
-    pub fn frags(team: u8, now: &[(usize, u32)]) {
+    pub(crate) fn frags(team: u8, now: &[(usize, u32)]) {
         let t = usize::from(team & 1);
         let rise: u64 = FRAGS.with(|f| {
             let before = &f.borrow()[t];
@@ -1034,12 +1034,12 @@ pub mod tally {
     }
 
     /// One spot made due.
-    pub fn due(team: u8) {
+    pub(crate) fn due(team: u8) {
         add(team, idx("due"), 1);
     }
 
     /// An event of [`super::tick`].
-    pub fn event(team: u8, event: &Event) {
+    pub(crate) fn event(team: u8, event: &Event) {
         let one = |name: &str| add(team, idx(name), 1);
         match *event {
             Event::Opened { pinner, objective, .. } => {
@@ -1059,7 +1059,6 @@ pub mod tally {
                 NotOpened::NoCrossers(_) => "no_crossers",
                 NotOpened::Cap => "cap",
                 NotOpened::Conceded => "conceded",
-                NotOpened::LikeTheLast => "like_the_last",
             }),
             Event::Stepped { step, first_death, .. } => match step {
                 Step::Went { waited_ms } => {

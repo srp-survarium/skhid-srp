@@ -158,7 +158,7 @@ fn owner_near(frame: &Frame, at: Spot, r_m: f32) -> bool {
 /// The ramp to Vostok Radar Station's edge and the top past it, looped: a bot walks up and back down.
 const VOSTOK_LANE: &[Spot] = &[VOSTOK_FOOT, VOSTOK_TOP];
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let walk_bot = |lane: &'static [Spot]| Script::Walk { lane, gait: Gait::Walk, looped: true };
     vec![
         // A198 gate 1: the owner walks into the edge, no jump.

@@ -130,24 +130,31 @@ use state::{
     ReflexThrough, ReflexWait, ReflexWorth,
 };
 
-pub use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
-pub use cover::{HealNote, HealWhy};
-pub use gates::{Gates, LOST_MS, gate};
-pub use grenade::Retreat;
-pub use gun::{ReloadNote, ReloadWhy};
-pub use legs::{Legs, LegsWhy};
-pub use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
-pub use smoke::PincerEnd;
-pub use stats::{BurstStats, EmptyReloads, GrenadeStats, OutrangedStats, StrafeStats, ThroughStats, hit_marks};
-pub use tables::{BurstPause, BurstRow, HUMAN_SMOKE_HOLD_MS, HeldGroups, HeldPoint, HoldDraw, HumanBursts, WaitRow};
+pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
 #[cfg(test)]
-pub use aim::sights_up_counts;
+pub(super) use cover::{HealNote, HealWhy};
+#[cfg(any(test, feature = "client-test"))]
+pub(super) use gates::Gates;
+pub(super) use gates::{LOST_MS, gate};
 #[cfg(test)]
-pub use stats::burst_rays;
+pub(super) use gun::{ReloadNote, ReloadWhy};
+pub(super) use legs::{Legs, LegsWhy};
+pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
+pub(super) use smoke::PincerEnd;
+#[cfg(test)]
+pub(super) use stats::{StrafeStats, ThroughStats, hit_marks};
+pub(super) use stats::{BurstStats, EmptyReloads, GrenadeStats, OutrangedStats};
+#[cfg(test)]
+pub(super) use tables::{HeldGroups, HeldPoint};
+pub(super) use tables::{BurstPause, BurstRow, HUMAN_SMOKE_HOLD_MS, HoldDraw, HumanBursts, WaitRow};
+#[cfg(test)]
+pub(super) use aim::sights_up_counts;
+#[cfg(test)]
+pub(super) use stats::burst_rays;
 
 /// A weapon's kind as the matchup (play 11) reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum WeaponKind {
+pub(crate) enum WeaponKind {
     Pistol,
     Smg,
     Shotgun,
@@ -158,7 +165,7 @@ pub enum WeaponKind {
 impl WeaponKind {
     /// A server bot's weapon 1 by its role (`survarium::v026g::loadouts::
     /// BotRole::name`): the Uzi, the AK-74U, the TOZ-34, the Mosin.
-    pub fn of_role(role: &str) -> Option<Self> {
+    pub(crate) fn of_role(role: &str) -> Option<Self> {
         Some(match role {
             "flanker" => Self::Smg,
             "support" => Self::Rifle,
@@ -175,7 +182,7 @@ impl WeaponKind {
     /// first). A kind this code does not know (a patch's new `wpn_*`
     /// type) takes its category's: [`Self::of_category`], so a new weapon
     /// has a band and is not one without a kind.
-    pub fn of_item(kind: &str, category: u8) -> Option<Self> {
+    pub(crate) fn of_item(kind: &str, category: u8) -> Option<Self> {
         Self::by_type(kind, category).or_else(|| Self::of_category(category))
     }
 
@@ -197,7 +204,7 @@ impl WeaponKind {
     /// The kind of a weapon of class `class`: the matchup's five kinds. A
     /// machine gun takes the rifles' band; the marksman and bolt classes the
     /// snipers'.
-    pub fn of_class(class: WeaponClass) -> Self {
+    pub(crate) fn of_class(class: WeaponClass) -> Self {
         match class {
             WeaponClass::Pistol => Self::Pistol,
             WeaponClass::Smg => Self::Smg,
@@ -210,7 +217,7 @@ impl WeaponKind {
     /// The kind of this weapon came from its category, because its type is
     /// none this code knows ([`Self::of_item`]'s fallback): 0 of the 83 weapons
     /// of the live data. The count of these is the fallback's activity.
-    pub fn by_fallback(kind: &str, category: u8) -> bool {
+    pub(crate) fn by_fallback(kind: &str, category: u8) -> bool {
         Self::by_type(kind, category).is_none() && Self::of_category(category).is_some()
     }
 
@@ -219,7 +226,7 @@ impl WeaponKind {
     /// category's weapons have (the 83 weapons of the live data: 8 rifles,
     /// 13 snipers, 14 shotguns, 15 SMGs, 16 machine guns taking a rifle's
     /// band, 17 pistols). `None` for a category that holds no weapons.
-    pub fn of_category(category: u8) -> Option<Self> {
+    pub(super) fn of_category(category: u8) -> Option<Self> {
         Some(match category {
             RIFLE_CATEGORY | MG_CATEGORY => Self::Rifle,
             SNIPER_CATEGORY => Self::Sniper,
@@ -236,7 +243,7 @@ impl WeaponKind {
 /// zone/anomaly/fall/bleed damage), or unfiltered (unit tests or worlds with
 /// no statistics, where a drop in `me.health` counts as a hit).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum HitSource {
+pub(super) enum HitSource {
     /// No `HitKind` reading is available: fall back to raw `me.health` drops.
     #[default]
     HealthFallback,
@@ -248,57 +255,53 @@ pub enum HitSource {
 /// Strictly fair match-tempo cues passed from the team commander/HUD to the combat reflex.
 /// Defaults to neutral/zero so existing reflex behaviour and unit tests stay unchanged.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct CombatTempo {
+pub(super) struct CombatTempo {
     /// True while this bot is actively executing a `Push::Commit` or `TdmStrike::Commit`.
-    pub in_push_commit: bool,
+    pub(super) in_push_commit: bool,
     /// True while a living teammate is fighting the same target (via team `fighting` callouts).
-    pub mate_fighting_same: bool,
+    pub(super) mate_fighting_same: bool,
     /// True while the current target is a `HeldLine` shooter in a post-frag flush window.
-    pub target_flushed: bool,
+    pub(super) target_flushed: bool,
     /// True while the current target has an active fair [`super::know::VulnerableCue`].
-    pub target_vulnerable: bool,
+    pub(super) target_vulnerable: bool,
     /// Enemy player pinned by this bot while teammates flank/push (O(1) role cue for `suppress_edge`).
-    pub pinning_target: Option<Place>,
+    pub(super) pinning_target: Option<Place>,
     /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
-    pub behind_late: f32,
+    pub(super) behind_late: f32,
     /// Remaining match time in seconds (from HUD).
-    pub time_left_s: f32,
+    pub(super) time_left_s: f32,
 }
 
 /// What the reflex reads at a think besides the bot and its memory.
 #[derive(Clone, Copy)]
-pub struct Situation<'a> {
-    pub view: &'a MatchView,
+pub(super) struct Situation<'a> {
+    pub(super) view: &'a MatchView,
     /// The map's spots (play 7); none before the map is ready.
-    pub tactics: Option<&'a Tactics>,
+    pub(super) tactics: Option<&'a Tactics>,
     /// The team's danger spots (play 21).
-    pub team: Option<&'a TeamKnowledge>,
+    pub(super) team: Option<&'a TeamKnowledge>,
     /// The bot's map side (spots off their spawn area).
-    pub side: Option<i32>,
+    pub(super) side: Option<i32>,
     /// Its trade partner (play 21).
-    pub partner: Option<Place>,
+    pub(super) partner: Option<Place>,
     /// Its own weapon 1's kind (play 11).
-    pub weapon: Option<WeaponKind>,
+    pub(super) weapon: Option<WeaponKind>,
     /// Every place's weapon 1 kind, by place, where known (play 11).
-    pub weapons: &'a [Option<WeaponKind>],
+    pub(super) weapons: &'a [Option<WeaponKind>],
     /// [FT1] Every place's weapon in hands and its ammunition, by place, where known ([`EnemyShot`]): what share of his
     /// full shot a hit took.
-    pub shots: &'a [Option<EnemyShot>],
+    pub(super) shots: &'a [Option<EnemyShot>],
     /// [FT1] The bot's own health pools from its last world, where known; none: the body pool alone (`PlaceView::health`).
-    pub pools: Option<super::pools::Pools>,
+    pub(super) pools: Option<super::pools::Pools>,
     /// [FT1] The bot's own `ranged` armour on a hit box, by the box's name (its kit in use's worn items).
-    pub armour: &'a dyn Fn(&str) -> f32,
-    /// [G3] The way out of a grenade's blast the bot will take, when the
-    /// avoidance is on (`grenade_avoid`); none: no throw is made inside the
-    /// floor.
-    pub retreat: Option<Retreat>,
+    pub(super) armour: &'a dyn Fn(&str) -> f32,
     /// What the bot's danger tests of cover go by (`Tuning::cover.rule()`): the hide spot is out of the enemy's
     /// fire, not only out of his sight.
-    pub cover: Option<super::tuning::CoverRule>,
+    pub(super) cover: Option<super::tuning::CoverRule>,
     /// `[Gap 14]` Combat-hit telemetry source for `hit` / `hit_at`.
-    pub hit_source: HitSource,
+    pub(super) hit_source: HitSource,
     /// Fair match-tempo cues (push commit, paired duel, behind-late urgency).
-    pub tempo: CombatTempo,
+    pub(super) tempo: CombatTempo,
 }
 
 /// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
@@ -320,13 +323,15 @@ struct TickView<'a> {
 }
 
 /// No armour on any box ([`Situation::of`]).
+#[cfg(test)]
 fn no_armour(_: &str) -> f32 {
     0.0
 }
 
 impl<'a> Situation<'a> {
     /// The view alone: no map, no team, no weapons.
-    pub fn of(view: &'a MatchView) -> Self {
+    #[cfg(test)]
+    pub(super) fn of(view: &'a MatchView) -> Self {
         Self {
             view,
             tactics: None,
@@ -338,7 +343,6 @@ impl<'a> Situation<'a> {
             shots: &[],
             pools: None,
             armour: &no_armour,
-            retreat: None,
             cover: None,
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),
@@ -349,11 +353,11 @@ impl<'a> Situation<'a> {
 /// [A324 measure] The kind of the reflex's last override on this thread (a bot's reflex tick runs just before its drive's): read by
 /// the trap habit's count of looks called away (`traps::called`). Decisions are not touched.
 #[cfg(test)]
-pub mod last_look {
+pub(super) mod last_look {
     use std::cell::Cell;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Kind {
+    pub(crate) enum Kind {
         /// No look, no legs, no fire hold.
         None,
         /// A glance (`Override::glance`: a heard shot, a callout's place, a heard enemy, a threat not made by a hit).
@@ -371,7 +375,7 @@ pub mod last_look {
         static LAST: Cell<Kind> = const { Cell::new(Kind::None) };
     }
 
-    pub fn set(over: &super::Override) {
+    pub(super) fn set(over: &super::Override) {
         let kind = match over.look_at {
             Some(_) if over.glance => Kind::Glance,
             Some(_) if over.keys & super::key::AIM != 0 => Kind::Aimed,
@@ -382,59 +386,59 @@ pub mod last_look {
         LAST.with(|c| c.set(kind));
     }
 
-    pub fn get() -> Kind {
+    pub(crate) fn get() -> Kind {
         LAST.with(|c| c.get())
     }
 }
 
 /// What the reflex wants of the motor this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Override {
+pub(super) struct Override {
     /// Look at this point (the aim, with its error), instead of the play's
     /// look.
-    pub look_at: Option<Vec3>,
+    pub(super) look_at: Option<Vec3>,
     /// The yaw and pitch error added to the aim, radians.
-    pub error: (f32, f32),
+    pub(super) error: (f32, f32),
     /// Added to the tick's pitch turn as it is: the predicted rise of the
     /// view by the kick taken back (`recoil_pull`), radians.
-    pub pull: f32,
+    pub(super) pull: f32,
     /// Hold fire this tick.
-    pub fire: bool,
+    pub(super) fire: bool,
     /// The turn's time constant while aiming, seconds.
-    pub turn_time_s: Option<f32>,
+    pub(super) turn_time_s: Option<f32>,
     /// Keys the reflex presses or holds this tick, OR'd into the decision:
     /// `SPOT` for one tick, `GRENADE` each tick until the throw starts,
     /// `AIM` while it watches a partner's death spot.
-    pub keys: u32,
+    pub(super) keys: u32,
     /// The legs instead of the play's (`None`: the play's).
-    pub legs: Option<Legs>,
+    pub(super) legs: Option<Legs>,
     /// Play 11: the distance band to the target it prefers, metres (a hint
     /// for the plays; the reflex steps into it itself with `legs`).
-    pub band_m: Option<(f32, f32)>,
+    pub(super) band_m: Option<(f32, f32)>,
     /// The side step (`key::LEFT` or `key::RIGHT`, or 0) the legs take
     /// while the bot stands to aim at a seen target; the caller presses it
     /// only where the ground that side is clear.
-    pub strafe: u32,
+    pub(super) strafe: u32,
     /// `strafe` is the step away from a teammate in the line of fire
     /// (`friend.away`), not the reflex's own run: the caller never turns it
     /// to the other side (that would step into him).
-    pub strafe_away: bool,
+    pub(super) strafe_away: bool,
     /// `look_at` is a glance at a heard shot (play 6, or a threat not
     /// made by a hit), not an aim: the caller keeps the play's look when
     /// the play uses something or carries (a glance there broke the use
     /// and slowed the carrier: the bench lost a third of its deliveries
     /// once play 6 ran again).
-    pub glance: bool,
+    pub(super) glance: bool,
     /// The look's turn rate, yaw and pitch, radians a second, while it aims
     /// at a seen target (`turn_feed`): the motor's turn follows it.
-    pub track: Option<(f32, f32)>,
+    pub(super) track: Option<(f32, f32)>,
     /// [A393, `traps.look_over_heard`] `look_at` is the sights-up aim at an enemy only heard or told of: his track's place and
     /// when it was sensed.
-    pub heard_aim: Option<(Vec3, u32)>,
+    pub(super) heard_aim: Option<(Vec3, u32)>,
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Reflex {
+pub(super) struct Reflex {
     /// Whom it fights: the target, when it took or lost him, when an enemy was last seen.
     engage: ReflexEngage,
     /// What the enemies it knows of are worth shooting first.
@@ -472,7 +476,7 @@ pub struct Reflex {
     /// The fragmentation grenades: the throw under way, the rolls, the orders and the claims.
     grenades: ReflexGrenade,
     /// The heal habit.
-    pub heal: ReflexHeal,
+    pub(super) heal: ReflexHeal,
     /// What it carries and the gun ledger: its rounds, the reload or switch under way, the worlds laid against it.
     gun: ReflexGun,
     /// [reload in cover] Where it reloads.
@@ -482,16 +486,16 @@ pub struct Reflex {
     /// [recoil] The mirror of the client's weapon: the kick and the shots it counts.
     mirror: ReflexMirror,
     /// [measure] The fire gates and their notes.
-    pub gating: ReflexGating,
+    pub(super) gating: ReflexGating,
     /// Its notes for the traces.
-    pub notes: ReflexNote,
+    pub(super) notes: ReflexNote,
     /// The life and the tick it is at, and what it was told of the match then.
     moment: ReflexMoment,
 }
 
 impl Reflex {
     /// A reflex for a bot carrying `arms` (`None`: [`Arms::fallback`]).
-    pub fn armed(arms: Option<&'static Arms>) -> Self {
+    pub(super) fn armed(arms: Option<&'static Arms>) -> Self {
         static BORN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
         Self {
             gun: ReflexGun { arms, ..ReflexGun::default() },
@@ -508,12 +512,12 @@ impl Reflex {
 
     /// A reflex for a bot carrying `arms` with `carried` rounds of weapon
     /// 1 left in its kit.
-    pub fn armed_carrying(arms: Option<&'static Arms>, carried: u32) -> Self {
+    pub(super) fn armed_carrying(arms: Option<&'static Arms>, carried: u32) -> Self {
         let armed = Self::armed(arms);
         Self { gun: ReflexGun { carried: Some(carried), ..armed.gun }, ..armed }
     }
 
-    pub fn arms(&self) -> Option<&'static Arms> {
+    pub(super) fn arms(&self) -> Option<&'static Arms> {
         self.gun.arms
     }
 
@@ -523,13 +527,14 @@ impl Reflex {
     }
 
     /// [A393] The debug lines since the last think (the think logs them at debug level with the bot's place).
-    pub fn take_debug_notes(&mut self) -> Vec<String> {
+    pub(super) fn take_debug_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notes.debug_notes)
     }
 
     /// At a think, with the view alone: the target and the turn to a sound
     /// (the first form; [`Self::think_with`] does everything).
-    pub fn think(
+    #[cfg(test)]
+    pub(super) fn think(
         &mut self,
         me: &PlaceView,
         memory: &Memory,
@@ -544,7 +549,7 @@ impl Reflex {
 
     /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21.
     #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a think's inputs go as one `ThinkView`")]
-    pub fn think_with(
+    pub(super) fn think_with(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
@@ -650,7 +655,7 @@ impl Reflex {
 
     /// [bench] The mirror's kick after the last tick's turn, before its shots, and the shots it counted ([`Self::sent`]).
     #[cfg(test)]
-    pub(crate) fn seen(&self) -> (f32, u8) {
+    pub(super) fn seen(&self) -> (f32, u8) {
         self.mirror.seen
     }
 
@@ -705,7 +710,7 @@ impl Reflex {
     /// are let down while a round-by-round reload loads
     /// ([`Self::keep_loop_going`]).
     #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a tick's inputs go as one `TickView`")]
-    pub fn tick(
+    pub(super) fn tick(
         &mut self,
         me: &PlaceView,
         view: &MatchView,

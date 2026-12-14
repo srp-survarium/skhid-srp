@@ -22,10 +22,10 @@ use super::stats::burst_rays;
 
 /// [friends] A shot fired or held near a teammate is traced at most this
 /// often, ms ...
-pub const FRIEND_NOTE_MS: u32 = 100;
+pub(super) const FRIEND_NOTE_MS: u32 = 100;
 /// ... when the teammate nearest to blocking it was within this of the
 /// margin, metres ([`super::super::friends::Near::room`]).
-pub const FRIEND_NOTE_ROOM_M: f32 = 1.0;
+const FRIEND_NOTE_ROOM_M: f32 = 1.0;
 
 /// Fire at a target this lately is still going, ms: a spray at the smoke he went into may go on
 /// (`SmokeTuning::spray_ms`). GUESS: longer than the pause between two bursts of the best players (`aim.pause_ms`).
@@ -129,7 +129,8 @@ pub(super) fn blocked_gate(blocked: super::super::aimpoint::Blocked) -> u32 {
 
 impl Reflex {
     /// [friends] The teammate it held fire for at its last tick, if any.
-    pub fn held_for(&self) -> Option<super::super::friends::Held> {
+    #[cfg(test)]
+    pub(crate) fn held_for(&self) -> Option<super::super::friends::Held> {
         self.shots.held_for
     }
 
@@ -137,12 +138,12 @@ impl Reflex {
     /// with the teammate nearest to the line as the bot had him
     /// ([`super::super::friends::closest`]), if he was within
     /// [`FRIEND_NOTE_ROOM_M`] of blocking it.
-    pub fn take_friend_note(&mut self) -> Option<serde_json::Value> {
+    pub(crate) fn take_friend_note(&mut self) -> Option<serde_json::Value> {
         self.notes.friend_note.take()
     }
 
     /// Recent enemy place this reflex directly fired on within `within_ms` of `now`.
-    pub fn last_fire_target(&self, now: u32, within_ms: u32) -> Option<Place> {
+    pub(crate) fn last_fire_target(&self, now: u32, within_ms: u32) -> Option<Place> {
         self.shots.last_fire
             .filter(|&(_, at)| now.saturating_sub(at) <= within_ms)
             .map(|(who, _)| who)
@@ -152,7 +153,7 @@ impl Reflex {
     /// world's time `hit_ms` (the bot decides up to the encoder's lead ahead of the world, so a shot that far past it
     /// still counts): the hit marker of its own bullet. When it did, the time of the shot and the share of a body's
     /// pool the nominal damage of the weapon it fires is ([`Gun::bullet_damage`]).
-    pub fn shot_landed(&self, victim: Place, hit_ms: u32, window_ms: u32) -> Option<(u32, f32)> {
+    pub(crate) fn shot_landed(&self, victim: Place, hit_ms: u32, window_ms: u32) -> Option<(u32, f32)> {
         let lead = (super::super::encode::LEAD_TICKS + 1) * survarium::v026g::match_msgs::TICK_MS;
         self.shots.last_fired
             .filter(|&(who, at)| who == victim && at <= hit_ms.saturating_add(lead) && hit_ms.saturating_sub(at) <= window_ms)
@@ -173,7 +174,7 @@ impl Reflex {
 
     /// A test's cover rule, as a think's `Situation::cover` gives it.
     #[cfg(test)]
-    pub fn set_cover_rule(&mut self, rule: Option<super::super::tuning::CoverRule>) {
+    pub(crate) fn set_cover_rule(&mut self, rule: Option<super::super::tuning::CoverRule>) {
         self.through.cover_rule = rule;
     }
 
@@ -254,7 +255,7 @@ impl Reflex {
     /// `weapon_core::can_jump` 0x2E3A70): the rounds it counted this tick
     /// are given back, a burst held starts again, and a weapon of a round a
     /// press may press again.
-    pub fn hold_fire(&mut self, now: u32) {
+    pub(crate) fn hold_fire(&mut self, now: u32) {
         self.shots.held_ms = 0;
         self.shots.press_until = self.shots.press_until.min(now);
         let (at, shots) = std::mem::take(&mut self.shots.fired);

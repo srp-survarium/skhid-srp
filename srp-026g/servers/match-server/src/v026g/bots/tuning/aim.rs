@@ -4,46 +4,46 @@ use crate::v026g::bots::guns::WeaponClass;
 /// The aim at skill 0 (weakest) and 1 (best); `skill` mixes them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct AimTuning {
+pub(crate) struct AimTuning {
     /// The aim's error when it settles, degrees: a floor drawn every tick.
-    pub error_deg: (f32, f32),
+    pub(crate) error_deg: (f32, f32),
     /// The aim's slow wander about a tracked target: its spread (standard
     /// deviation, yaw; the pitch's is half), degrees, and how fast it
     /// comes back, seconds (a mean-reverting walk).
-    pub wander_deg: (f32, f32),
-    pub wander_s: f32,
+    pub(crate) wander_deg: (f32, f32),
+    pub(crate) wander_s: f32,
     /// With `combat.settle` on ([`super::super::aim_settle`]): the wander's spread after a long time on the target, degrees,
     /// and the time constant of its settling, seconds. GUESS: skill 1 settles to nothing in a second, skill 0 to half of its
     /// wander in 3 s.
-    pub settled_wander_deg: (f32, f32),
-    pub settle_tau_s: (f32, f32),
+    pub(crate) settled_wander_deg: (f32, f32),
+    pub(crate) settle_tau_s: (f32, f32),
     /// The time to bring the view onto a target, seconds (the motor's
     /// turn time while aiming).
-    pub settle_s: (f32, f32),
+    pub(crate) settle_s: (f32, f32),
     /// The noticing delay times this.
-    pub notice: (f32, f32),
+    pub(crate) notice: (f32, f32),
     /// Fire only within this of the target's direction, degrees.
-    pub fire_within_deg: f32,
+    pub(crate) fire_within_deg: f32,
     /// Bursts of an automatic weapon whose class has no rows in
     /// `combat.fire` (`FireTuning::smg`, `rifle`): held, ms; and the pause
     /// after any burst, ms (the best players, 6+ matches of 2026-10-16..22:
     /// 150 / 300-350 / 600-800 ms, `player_bots_weapons.md` §3).
-    pub burst_ms: (u32, u32),
-    pub pause_ms: (u32, u32),
+    pub(crate) burst_ms: (u32, u32),
+    pub(crate) pause_ms: (u32, u32),
     /// Farther than this a bot does not shoot, metres; with a bolt action
     /// `combat.fire.bolt_range_m`.
-    pub range_m: f32,
+    pub(crate) range_m: f32,
     /// From noticing an enemy to the first shot, ms (drawn ±15 % per
     /// target).
-    pub reaction_ms: (f32, f32),
+    pub(crate) reaction_ms: (f32, f32),
     /// [A243] Each gun class's factors on the aim's angles at skill 0 and at
     /// skill 1: each class has its own bar (the owner, 2026-11-01).
-    pub class_aim: ClassAim,
+    pub(crate) class_aim: ClassAim,
     /// The reflex's other numbers (plays 5, 7, 11, 19, 20, 21, reloads),
     /// the same at every skill.
-    pub combat: super::CombatTuning,
+    pub(crate) combat: super::CombatTuning,
     /// No shot through a teammate ([`super::super::friends`]).
-    pub friends: super::FriendlyFireTuning,
+    pub(crate) friends: super::FriendlyFireTuning,
 }
 
 impl Default for AimTuning {
@@ -84,14 +84,14 @@ impl Default for AimTuning {
 impl AimTuning {
     /// An aim angle (`range`: at skill 0, at skill 1) at `skill` with a gun of
     /// `class`: the geometric mix times the class's factor.
-    pub fn angle(&self, range: (f32, f32), skill: f32, class: WeaponClass) -> f32 {
+    pub(crate) fn angle(&self, range: (f32, f32), skill: f32, class: WeaponClass) -> f32 {
         mix_geometric(range, skill) * self.class_factor(skill, class)
     }
 
     /// The class's factor at `skill` ([`ClassAim`], mixed geometrically on each half). It also scales a scoped gun's settle
     /// bound (`CombatTuning::settle_k`): the shot waits until the error it expects fits that bound, so a factor on the angles
     /// alone would only lengthen the wait; on both, it is the error at the shot that the factor scales, for every class.
-    pub fn class_factor(&self, skill: f32, class: WeaponClass) -> f32 {
+    pub(crate) fn class_factor(&self, skill: f32, class: WeaponClass) -> f32 {
         mix_halves_geometric(self.class_aim.of(class), skill)
     }
 }
@@ -100,7 +100,7 @@ impl AimTuning {
 /// (`a0 * (a1 / a0)^skill`), so the middle skills aim tighter than a straight
 /// line and the hit rate runs nearer the owner's straight line of hit rates;
 /// an end at 0 falls back to a straight line.
-pub(crate) fn mix_geometric(range: (f32, f32), skill: f32) -> f32 {
+fn mix_geometric(range: (f32, f32), skill: f32) -> f32 {
     if range.0 > 0.0 && range.1 > 0.0 {
         range.0 * (range.1 / range.0).powf(skill.clamp(0.0, 1.0))
     } else {
@@ -110,7 +110,7 @@ pub(crate) fn mix_geometric(range: (f32, f32), skill: f32) -> f32 {
 
 /// A value given at skill 0, 0.5 and 1: the geometric mix on each half. A middle on the curve between the ends
 /// (`sqrt(low * high)`) gives the same values as [`mix_geometric`] of the ends.
-pub(crate) fn mix_halves_geometric((low, middle, high): (f32, f32, f32), skill: f32) -> f32 {
+fn mix_halves_geometric((low, middle, high): (f32, f32, f32), skill: f32) -> f32 {
     let skill = skill.clamp(0.0, 1.0);
     if skill <= 0.5 {
         mix_geometric((low, middle), skill * 2.0)
@@ -143,14 +143,14 @@ pub(crate) fn mix_halves_geometric((low, middle, high): (f32, f32, f32), skill: 
 /// 4.5: 40.1 / 35.4 / 32.4 / 26.9 %) puts 1.4 in the bar.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ClassAim {
-    pub pistol: (f32, f32, f32),
-    pub smg: (f32, f32, f32),
-    pub rifle: (f32, f32, f32),
-    pub mg: (f32, f32, f32),
-    pub shotgun: (f32, f32, f32),
-    pub marksman: (f32, f32, f32),
-    pub bolt: (f32, f32, f32),
+pub(crate) struct ClassAim {
+    pistol: (f32, f32, f32),
+    pub(super) smg: (f32, f32, f32),
+    pub(super) rifle: (f32, f32, f32),
+    pub(super) mg: (f32, f32, f32),
+    shotgun: (f32, f32, f32),
+    pub(super) marksman: (f32, f32, f32),
+    pub(super) bolt: (f32, f32, f32),
 }
 
 impl Default for ClassAim {
@@ -173,13 +173,14 @@ impl Default for ClassAim {
 
 impl ClassAim {
     /// Every class on the shared numbers (before A243).
-    pub fn same() -> Self {
+    #[cfg(test)]
+    pub(crate) fn same() -> Self {
         let same = (1.0, 1.0, 1.0);
         Self { pistol: same, smg: same, rifle: same, mg: same, shotgun: same, marksman: same, bolt: same }
     }
 
     /// The class's factors, to change.
-    pub fn of_mut(&mut self, class: WeaponClass) -> &mut (f32, f32, f32) {
+    pub(super) fn of_mut(&mut self, class: WeaponClass) -> &mut (f32, f32, f32) {
         match class {
             WeaponClass::Pistol => &mut self.pistol,
             WeaponClass::Smg => &mut self.smg,
@@ -191,7 +192,7 @@ impl ClassAim {
         }
     }
 
-    pub fn of(&self, class: WeaponClass) -> (f32, f32, f32) {
+    pub(super) fn of(&self, class: WeaponClass) -> (f32, f32, f32) {
         match class {
             WeaponClass::Pistol => self.pistol,
             WeaponClass::Smg => self.smg,
@@ -215,22 +216,22 @@ impl ClassAim {
 /// points beyond the ones here, not new code (A267: the page sets up to the points' reach, over the bar too).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct AimCalibration {
+pub(crate) struct AimCalibration {
     /// Where the numbers come from, as the page shows it.
-    pub source: String,
-    pub pistol: TypeCalibration,
-    pub smg: TypeCalibration,
-    pub rifle: TypeCalibration,
-    pub mg: TypeCalibration,
-    pub shotgun: TypeCalibration,
-    pub marksman: TypeCalibration,
-    pub bolt: TypeCalibration,
+    pub(super) source: String,
+    pistol: TypeCalibration,
+    smg: TypeCalibration,
+    rifle: TypeCalibration,
+    mg: TypeCalibration,
+    shotgun: TypeCalibration,
+    marksman: TypeCalibration,
+    bolt: TypeCalibration,
 }
 
 /// [A267] Whose numbers a gun type's calibration holds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum TypeCalibration {
+pub(super) enum TypeCalibration {
     /// None: the page shows the type's factors only.
     NotMeasured,
     /// A pool's (the automatics'), until the type's own are measured: the page uses them and says so.
@@ -241,7 +242,7 @@ pub enum TypeCalibration {
 
 impl TypeCalibration {
     /// Its numbers, its own or the pool's.
-    pub fn numbers(&self) -> Option<&ClassCalibration> {
+    fn numbers(&self) -> Option<&ClassCalibration> {
         match self {
             TypeCalibration::NotMeasured => None,
             TypeCalibration::Pooled(numbers) | TypeCalibration::Own(numbers) => Some(numbers),
@@ -382,12 +383,12 @@ impl Check for AimCalibration {
 
 impl AimCalibration {
     /// The numbers of `class`'s guns, their own or the pool's; `None`: not measured.
-    pub fn of(&self, class: WeaponClass) -> Option<&ClassCalibration> {
+    pub(super) fn of(&self, class: WeaponClass) -> Option<&ClassCalibration> {
         self.type_of(class).numbers()
     }
 
     /// Whose numbers `class`'s guns have.
-    pub fn type_of(&self, class: WeaponClass) -> &TypeCalibration {
+    pub(super) fn type_of(&self, class: WeaponClass) -> &TypeCalibration {
         match class {
             WeaponClass::Pistol => &self.pistol,
             WeaponClass::Smg => &self.smg,
@@ -410,16 +411,16 @@ impl AimCalibration {
 /// ladder was measured with ([`ClassCalibration::line`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ClassCalibration {
+pub(super) struct ClassCalibration {
     /// The owner's bar at skill 1, % (from, to; from 0: "up to"): where the owner wants the class, shown beside the
     /// page's limits; a target may go over it, and a default line may sit off it (A267: the page says so).
-    pub bar: (f32, f32),
+    bar: (f32, f32),
     /// The skill-1 sweep: the factor at skill 1 -> the rate at skill 1.
-    pub points: Calibration,
+    pub(super) points: Calibration,
     /// The line measured at `ladder_factors` with the geometric curve: (skill, rate %), the skill rising from 0 to 1.
-    pub ladder: Vec<(f32, f32)>,
+    pub(super) ladder: Vec<(f32, f32)>,
     /// The class factors (skill 0, 0.5, 1) the ladder was measured with.
-    pub ladder_factors: (f32, f32, f32),
+    ladder_factors: (f32, f32, f32),
 }
 
 impl ClassCalibration {
@@ -441,18 +442,18 @@ impl ClassCalibration {
     }
 
     /// The rate at skill 1 with the skill-1 factor `high`; `None` outside the sweep.
-    pub fn at_skill_1(&self, high: f32) -> Option<f32> {
+    pub(super) fn at_skill_1(&self, high: f32) -> Option<f32> {
         Some(self.points.rate_at(high)? + self.offset())
     }
 
     /// The skill-1 factor whose rate at skill 1 is `rate` (the inverse of [`ClassCalibration::at_skill_1`]; on a flat
     /// stretch of the sweep, its first factor); `None` outside the sweep.
-    pub fn factor_for(&self, rate: f32) -> Option<f32> {
+    pub(super) fn factor_for(&self, rate: f32) -> Option<f32> {
         self.points.factor_for(rate - self.offset())
     }
 
     /// The owner's bar as the page says it: `18–20`, `20`, `up to 25` (%).
-    pub fn bar_text(&self) -> String {
+    pub(super) fn bar_text(&self) -> String {
         match self.bar {
             (0.0, to) => format!("up to {to}"),
             (from, to) if from == to => format!("{to}"),
@@ -462,7 +463,7 @@ impl ClassCalibration {
 
     /// Where `rate` at skill 1 (as the page shows it, to a tenth) sits against the bar: `Some("above")`, `Some("under")`,
     /// or `None` (on it).
-    pub fn against_bar(&self, rate: f32) -> Option<&'static str> {
+    pub(super) fn against_bar(&self, rate: f32) -> Option<&'static str> {
         let shown = (rate * 10.0).round() / 10.0;
         let (from, to) = self.bar;
         if shown > to {
@@ -475,14 +476,14 @@ impl ClassCalibration {
     }
 
     /// The rates at skill 1 the sweep reaches: (lowest, highest).
-    pub fn rates(&self) -> Option<(f32, f32)> {
+    pub(super) fn rates(&self) -> Option<(f32, f32)> {
         let (low, high) = self.points.rates()?;
         Some((low + self.offset(), high + self.offset()))
     }
 
     /// The class's line with `factors` (skill 0, 0.5, 1): `None` unless the ladder was measured with those
     /// skill-0 and 0.5 factors and the skill-1 factor is within the sweep.
-    pub fn line(&self, (low, middle, high): (f32, f32, f32)) -> Option<Line<'_>> {
+    pub(super) fn line(&self, (low, middle, high): (f32, f32, f32)) -> Option<Line<'_>> {
         let same = |a: f32, b: f32| (a - b).abs() <= 1e-5;
         let (ladder_low, ladder_middle, _) = self.ladder_factors;
         if !same(low, ladder_low) || !same(middle, ladder_middle) {
@@ -514,7 +515,7 @@ impl ClassCalibration {
 
 /// A class's expected line at its factors ([`ClassCalibration::line`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Line<'a> {
+pub(super) struct Line<'a> {
     calibration: &'a ClassCalibration,
     /// The skill-1 rate less the ladder's end.
     shift: f32,
@@ -522,7 +523,7 @@ pub struct Line<'a> {
 
 impl Line<'_> {
     /// The expected rate at `skill` (0 to 1), %.
-    pub fn at(&self, skill: f32) -> f32 {
+    pub(super) fn at(&self, skill: f32) -> f32 {
         let weight = (2.0 * skill - 1.0).clamp(0.0, 1.0);
         self.calibration.on_ladder(skill) + weight * self.shift
     }
@@ -532,11 +533,11 @@ impl Line<'_> {
 /// falling from the first point to the last ([`Calibration::is_ordered`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Calibration(pub Vec<(f32, f32)>);
+pub(super) struct Calibration(pub(super) Vec<(f32, f32)>);
 
 impl Calibration {
     /// The rate at `factor`, on the straight lines between the points; `None` outside them.
-    pub fn rate_at(&self, factor: f32) -> Option<f32> {
+    fn rate_at(&self, factor: f32) -> Option<f32> {
         self.0.windows(2).find_map(|pair| {
             let ((f0, r0), (f1, r1)) = (pair[0], pair[1]);
             (f0..=f1).contains(&factor).then(|| r0 + (r1 - r0) * (factor - f0) / (f1 - f0))
@@ -545,7 +546,7 @@ impl Calibration {
 
     /// The smallest factor whose rate is `rate`: the inverse of [`Calibration::rate_at`] (on a flat stretch, its first
     /// point); `None` outside the points' rates.
-    pub fn factor_for(&self, rate: f32) -> Option<f32> {
+    fn factor_for(&self, rate: f32) -> Option<f32> {
         self.0.windows(2).find_map(|pair| {
             let ((f0, r0), (f1, r1)) = (pair[0], pair[1]);
             if !(r1..=r0).contains(&rate) {
@@ -559,7 +560,7 @@ impl Calibration {
     }
 
     /// The rates the points span: the last point's and the first's.
-    pub fn rates(&self) -> Option<(f32, f32)> {
+    fn rates(&self) -> Option<(f32, f32)> {
         Some((self.0.last()?.1, self.0.first()?.1))
     }
 
@@ -577,13 +578,13 @@ impl Calibration {
 /// Self-balancing (play 23): the bots' K/D against humans keeps them fun.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SkillTuning {
+pub(crate) struct SkillTuning {
     /// The start and the floor of a tier with no row in `tiers`.
-    pub start: f32,
-    pub min: f32,
+    pub(crate) start: f32,
+    pub(crate) min: f32,
     /// The top of the scale: no tier's ceiling is over it, and a tier with
     /// no row in `tiers` has it as its ceiling.
-    pub max: f32,
+    pub(crate) max: f32,
     /// [A244] By the bots' tier ([`BotTier`]), its bracket: where a team's
     /// skill starts, and the floor and the ceiling the self-balancing keeps
     /// it between (the owner, 2026-11-01: players of level 0-5 skill 0.0-0.6
@@ -592,56 +593,56 @@ pub struct SkillTuning {
     /// so a ceiling caps how well a tier's bots shoot. Before A244 (and
     /// `all_off/skill.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
     /// 13-15 from 0.85, floor 0.65; one ceiling, `max`, for every tier.
-    pub tiers: BTreeMap<BotTier, TierSkill>,
+    pub(crate) tiers: BTreeMap<BotTier, TierSkill>,
     /// One step's size before damping (`step / min(steps, 10)`).
-    pub step: f32,
+    pub(crate) step: f32,
     /// The dead band of K/D against humans.
-    pub kd_low: f32,
-    pub kd_high: f32,
+    pub(crate) kd_low: f32,
+    pub(crate) kd_high: f32,
     /// How often it is looked at, and over how long, seconds.
-    pub every_s: u32,
-    pub window_s: u32,
+    pub(crate) every_s: u32,
+    pub(crate) window_s: u32,
     /// Fewer kills and deaths than this in the window say nothing.
-    pub min_events: u32,
+    pub(crate) min_events: u32,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
     /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
     /// row's floor at skill 0, a little more above it up to its top at `top_at`. `None`: every tactic as today at every skill.
-    pub tactics: Option<SkillTactics>,
+    pub(crate) tactics: Option<SkillTactics>,
 }
 
 /// [fix-team 5] One advanced tactic's share by skill ([`crate::v026g::bots::signals::tactic_share`]): `floor` at skill 0,
 /// 1 at [`SkillTactics::today`], `top` at [`SkillTactics::top_at`].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TacticRow {
-    pub floor: f32,
-    pub top: f32,
+pub(crate) struct TacticRow {
+    pub(crate) floor: f32,
+    pub(crate) top: f32,
 }
 
 /// [fix-team 5] The advanced tactics a bot's skill scales (§6.4 T1-T8). The rows are the design's starting values: no source
 /// gives them, the bench sets them (a `top` over 1 stays only where the tactic's own outcome improves at 0.6-0.9).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SkillTactics {
+pub(crate) struct SkillTactics {
     /// The skill where every share is 1 (today's play): the High tier's start.
-    pub today: f32,
+    today: f32,
     /// The skill where every share reaches its `top`: the highest bracket ceiling.
-    pub top_at: f32,
+    top_at: f32,
     /// T1, a flank of its own (play 8 on an enemy, not a job role).
-    pub flank: TacticRow,
+    flank: TacticRow,
     /// T2, a crossfire of its own (play 9, not a job's pin).
-    pub crossfire: TacticRow,
+    crossfire: TacticRow,
     /// T3, a cut and an ambush (plays 26 and 1): an angle held on the enemy's way.
-    pub cut: TacticRow,
+    cut: TacticRow,
     /// T4, a sneak (play 4).
-    pub sneak: TacticRow,
+    sneak: TacticRow,
     /// T6, a smoke for itself (across a lane, against a sniper, a Breach thrower's): the share of lives that throw one.
-    pub smoke: TacticRow,
+    pub(crate) smoke: TacticRow,
     /// T7, a frag at a held spot (A170): the throw's chance times the share.
-    pub frags: TacticRow,
+    frags: TacticRow,
     /// T8, traps on the enemy's lanes (the trap habit): the share of lives that plan them.
-    pub traps: TacticRow,
+    traps: TacticRow,
 }
 
 impl Default for SkillTactics {
@@ -663,7 +664,7 @@ impl Default for SkillTactics {
 
 /// [fix-team 5] An advanced tactic ([`SkillTactics`]'s rows; discriminants kept stable for `signals::life_uses` hashes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tactic {
+pub(crate) enum Tactic {
     Flank = 0,
     Crossfire = 1,
     Cut = 2,
@@ -675,7 +676,7 @@ pub enum Tactic {
 
 impl SkillTactics {
     /// The row of `tactic`.
-    pub fn row(&self, tactic: Tactic) -> TacticRow {
+    fn row(&self, tactic: Tactic) -> TacticRow {
         match tactic {
             Tactic::Flank => self.flank,
             Tactic::Crossfire => self.crossfire,
@@ -688,7 +689,7 @@ impl SkillTactics {
     }
 
     /// The share of `tactic` at `skill`.
-    pub fn share(&self, tactic: Tactic, skill: f32) -> f32 {
+    pub(crate) fn share(&self, tactic: Tactic, skill: f32) -> f32 {
         crate::v026g::bots::signals::tactic_share(skill, self.today, self.top_at, self.row(tactic))
     }
 
@@ -725,7 +726,7 @@ impl SkillTuning {
     /// A team of bots of `tier`'s bracket: the tier's row, else `start`,
     /// `min` and `max`; the ceiling at most `max`, the floor at most the
     /// ceiling, the start between them.
-    pub fn of_tier(&self, tier: BotTier) -> TierSkill {
+    pub(crate) fn of_tier(&self, tier: BotTier) -> TierSkill {
         let row = self.tiers.get(&tier).copied().unwrap_or(TierSkill {
             start: self.start,
             min: self.min,
@@ -745,10 +746,10 @@ impl SkillTuning {
 /// ceiling (A244).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TierSkill {
-    pub start: f32,
-    pub min: f32,
-    pub max: f32,
+pub(crate) struct TierSkill {
+    pub(crate) start: f32,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
 }
 
 impl Check for SkillTuning {

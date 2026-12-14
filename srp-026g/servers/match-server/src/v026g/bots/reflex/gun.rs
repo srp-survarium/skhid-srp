@@ -2,9 +2,9 @@
 //! kick.
 
 use crate::v026g::drive::key;
-use super::super::guns::{
-    Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, LoopEnd, ModCounts, Reload, ReloadClip,
-};
+#[cfg(test)]
+use super::super::guns::LoopEnd;
+use super::super::guns::{Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, ModCounts, Reload, ReloadClip};
 use super::super::recoil::hold_of;
 use super::super::tuning::CombatTuning;
 use super::super::view::PlaceView;
@@ -16,7 +16,7 @@ use super::stats::EmptyReloads;
 
 /// [measure] Why a reload started ([`Reflex::reload_note`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReloadWhy {
+pub(crate) enum ReloadWhy {
     /// The magazine out with a target seen: out of sight first, or where
     /// it stands.
     EmptyInView,
@@ -29,17 +29,17 @@ pub enum ReloadWhy {
 /// [Gap 3] The ticks of gun ledger a reflex keeps for the worlds to come ([`Reflex::gun_world`]): 20 s of 50 ms ticks,
 /// several world intervals (`DEFAULT_PVB_WORLD_MS` 2,000) and their uploads. A memory bound of the server's, no client
 /// value: a world older than it is not read (counted, [`GunReads::unkept`]).
-pub const KEPT_TICKS: usize = 400;
+const KEPT_TICKS: usize = 400;
 
 /// [measure] The last reload: when it started and is done, why, and the
 /// rounds left of the magazine.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ReloadNote {
-    pub at: u32,
-    pub until: u32,
-    pub why: ReloadWhy,
-    pub left: u32,
-    pub magazine: u32,
+pub(crate) struct ReloadNote {
+    pub(crate) at: u32,
+    pub(crate) until: u32,
+    pub(crate) why: ReloadWhy,
+    pub(crate) left: u32,
+    pub(crate) magazine: u32,
 }
 
 impl Reflex {
@@ -47,7 +47,7 @@ impl Reflex {
     /// that kit's, with `carried` rounds of its ammo, as at a spawn in it. What the ledger counted of the other kit's
     /// weapon goes (its rounds, a reload or a switch under way, the shots' clocks, the kept ticks); the rest of the life
     /// (targets, sights, plays, memory) stays.
-    pub fn rearm(&mut self, arms: &'static Arms, carried: u32) {
+    pub(crate) fn rearm(&mut self, arms: &'static Arms, carried: u32) {
         self.gun.arms = Some(arms);
         self.gun.carried = Some(carried);
         self.gun.hands = None;
@@ -66,7 +66,7 @@ impl Reflex {
     }
 
     /// The rounds of weapon 1 its kit has left, in it and to load.
-    pub fn left(&self) -> u32 {
+    pub(crate) fn left(&self) -> u32 {
         match &self.gun.hands {
             Some(hands) => hands.primary.rounds + hands.primary.spare,
             None => self
@@ -77,14 +77,14 @@ impl Reflex {
 
     /// A resupply zone's top-up: `rounds` more of weapon 1's ammo in the
     /// stack (the magazine is not touched; the reload habit loads it).
-    pub fn top_up(&mut self, rounds: u32) {
+    pub(crate) fn top_up(&mut self, rounds: u32) {
         match &mut self.gun.hands {
             Some(hands) => hands.primary.spare += rounds,
             None => self.gun.carried = Some(self.left() + rounds),
         }
     }
 
-    pub fn dry(&self) -> bool {
+    pub(crate) fn dry(&self) -> bool {
         match &self.gun.hands {
             Some(hands) => hands.primary.dry() && hands.pistol.is_none_or(|p| p.dry()),
             None => {
@@ -99,7 +99,7 @@ impl Reflex {
     }
 
     /// The weapon in hand (weapon 1 before the life's first use).
-    pub fn held_gun(&self) -> &'static Gun {
+    pub(crate) fn held_gun(&self) -> &'static Gun {
         match &self.gun.hands {
             Some(hands) => hands.held().gun,
             None => self.gun.arms.unwrap_or_else(Arms::fallback).primary.0,
@@ -107,7 +107,7 @@ impl Reflex {
     }
 
     /// This life's weapons, from its arms at the first use.
-    pub fn hands(&mut self) -> &mut Hands {
+    pub(crate) fn hands(&mut self) -> &mut Hands {
         let arms = self.gun.arms.unwrap_or_else(Arms::fallback);
         let carried = self.gun.carried.unwrap_or(arms.primary.1);
         self.gun.hands.get_or_insert_with(|| {
@@ -119,18 +119,19 @@ impl Reflex {
     }
 
     /// [measure] What the weapon mods did to this life's reloads.
-    pub fn mod_counts(&self) -> ModCounts {
+    pub(crate) fn mod_counts(&self) -> ModCounts {
         self.gun.mod_counts
     }
 
     /// [measure] The last reload started, if any.
-    pub fn reload_note(&self) -> Option<ReloadNote> {
+    pub(crate) fn reload_note(&self) -> Option<ReloadNote> {
         self.gun.reload_note
     }
 
     /// [measure] The end of the last round-by-round reload's loop, if any: the
     /// rounds the client put in, of those it was to.
-    pub fn loop_end(&self) -> Option<LoopEnd> {
+    #[cfg(test)]
+    pub(crate) fn loop_end(&self) -> Option<LoopEnd> {
         self.gun.loop_end
     }
 
@@ -139,7 +140,7 @@ impl Reflex {
     /// the kick as the last tick left it, pitch units: the view the bot
     /// aims from is its base pitch and that; this tick's rise is taken
     /// back by [`Override::pull`].
-    pub fn weapon_tick(&mut self, me: &PlaceView, now: u32) -> f32 {
+    pub(crate) fn weapon_tick(&mut self, me: &PlaceView, now: u32) -> f32 {
         self.new_life(me);
         self.in_hand();
         let before = self.mirror.recoil.y();
@@ -151,12 +152,12 @@ impl Reflex {
 
     /// [recoil] The kick the view had when the tick's decision was made (pitch units): the one
     /// [`Self::weapon_tick`] returned.
-    pub fn kick_before(&self) -> f32 {
+    pub(crate) fn kick_before(&self) -> f32 {
         self.mirror.kick_before
     }
 
     /// [recoil] The weapon's kick now, pitch units.
-    pub fn kick(&self) -> f32 {
+    pub(crate) fn kick(&self) -> f32 {
         self.mirror.recoil.y()
     }
 
@@ -164,7 +165,7 @@ impl Reflex {
     /// halves say it): returns the part of a downward turn the kick takes
     /// (the base pitch moves by `pitch` and that); then the tick's shots by
     /// its `keys`.
-    pub fn sent(&mut self, now: u32, keys: u32, pitch: f32) -> f32 {
+    pub(crate) fn sent(&mut self, now: u32, keys: u32, pitch: f32) -> f32 {
         if keys & key::SPRINT != 0 {
             self.footwork.sprinted_at = Some(now);
         }
@@ -219,7 +220,7 @@ impl Reflex {
     }
 
     /// [recoil] Whether the mirror counts the shots the weapon can fire ([`CombatTuning::mirror_gated`]), for the next [`Self::sent`].
-    pub fn gate_mirror(&mut self, on: bool) {
+    pub(crate) fn gate_mirror(&mut self, on: bool) {
         self.mirror.gated = on;
     }
 
@@ -318,7 +319,7 @@ impl Reflex {
     /// rounds and the key starts its reload now. A jump in the keys (`can_reload` 0x2E3DA0 refuses it, [`EmptyReloads`])
     /// leaves the reload to the habit's key later. Starting the count a part of a tick after the client errs on the late
     /// side: no shot goes into the client's reload.
-    pub fn keys_sent(&mut self, now: u32, keys: u32) -> u32 {
+    pub(crate) fn keys_sent(&mut self, now: u32, keys: u32) -> u32 {
         let sent = self.empty_reload_sent(now, keys);
         self.gun.held_keys = sent & (key::AIM | key::FIRE) != 0;
         self.keep_ledger(now);
@@ -381,12 +382,12 @@ impl Reflex {
     }
 
     /// [A277] [measure] This life's reloads at an emptying shot's clip end.
-    pub fn empty_reloads(&self) -> EmptyReloads {
+    pub(crate) fn empty_reloads(&self) -> EmptyReloads {
         self.gun.empty_reloads
     }
 
     /// [Gap 3] [measure] What the worlds did to this life's gun ledger.
-    pub fn gun_reads(&self) -> GunReads {
+    pub(crate) fn gun_reads(&self) -> GunReads {
         self.gun.gun_reads
     }
 
@@ -430,7 +431,7 @@ impl Reflex {
     /// - any other state has a clip under way (a shot may have left or not): nothing is read.
     ///
     /// The ledger's present is its last kept tick (a world reaches the bots between ticks).
-    pub fn gun_world(&mut self, world: GunWorld) {
+    pub(crate) fn gun_world(&mut self, world: GunWorld) {
         if world.state == GunAt::Busy || self.hands().pistol_out {
             return;
         }
@@ -455,7 +456,7 @@ impl Reflex {
     /// magazine reload (303, or [3B (a)] the empty-clip reload 314: both proven, `settle-tree` 3.3 and the knot count of
     /// [`ReloadClip`]) the ledger counts under way since the world or before ends at the clip's end (the gate, the note,
     /// the kept ticks). Returns the ledger's end before and after when it moved, for the log.
-    pub fn reload_clip(&mut self, at: u32, clip: ReloadClip) -> Option<(u32, u32)> {
+    pub(crate) fn reload_clip(&mut self, at: u32, clip: ReloadClip) -> Option<(u32, u32)> {
         let end = match clip {
             ReloadClip::Ends(end) | ReloadClip::Foretold(end) => end,
             ReloadClip::Cancelled => {

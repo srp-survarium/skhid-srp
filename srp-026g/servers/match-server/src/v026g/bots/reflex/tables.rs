@@ -13,7 +13,7 @@ use super::super::signals::mix;
 /// press + 900, whatever the hold), the rest a cook. The top 1 % is left out: held past 2,621 ms (38 of the 5,959 past
 /// 3,500 ms, the grenade going off in the hand). The bots' own, 500-800 ms drawn evenly, launched 100-400 ms later than a
 /// human's tap.
-pub const HUMAN_FRAG_HOLD_MS: [(f32, u32); 16] = [
+const HUMAN_FRAG_HOLD_MS: [(f32, u32); 16] = [
     (0.0, 50),
     (0.05, 100),
     (0.1, 100),
@@ -34,7 +34,7 @@ pub const HUMAN_FRAG_HOLD_MS: [(f32, u32); 16] = [
 
 /// [hold] The live humans' median smoke-key hold, ms: the smoke throws of the same recordings, 1,457 throws (P10 100, P90
 /// 250).
-pub const HUMAN_SMOKE_HOLD_MS: u32 = 150;
+pub(crate) const HUMAN_SMOKE_HOLD_MS: u32 = 150;
 
 /// [hold] A frag's key hold, drawn as the humans hold it: the inverse of their distribution, linear between its knots
 /// `(share, ms)`. The shares rise from 0; the last may be under 1, the draw then staying under it (the top left out); the
@@ -42,7 +42,7 @@ pub const HUMAN_SMOKE_HOLD_MS: u32 = 150;
 /// load.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<(f32, u32)>", into = "Vec<(f32, u32)>")]
-pub struct HoldDraw(Vec<(f32, u32)>);
+pub(crate) struct HoldDraw(Vec<(f32, u32)>);
 
 impl TryFrom<Vec<(f32, u32)>> for HoldDraw {
     type Error = String;
@@ -61,7 +61,7 @@ impl From<HoldDraw> for Vec<(f32, u32)> {
 impl HoldDraw {
     /// The knots, if they are a distribution's: two at least, the first share 0, the last at most 1, the shares rising and
     /// the holds not falling.
-    pub fn new(knots: Vec<(f32, u32)>) -> Result<Self, String> {
+    pub(super) fn new(knots: Vec<(f32, u32)>) -> Result<Self, String> {
         let ends = knots.first().is_some_and(|k| k.0 == 0.0) && knots.last().is_some_and(|k| k.0 <= 1.0);
         let rising = knots.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1);
         if knots.len() >= 2 && ends && rising {
@@ -72,12 +72,12 @@ impl HoldDraw {
     }
 
     /// The live humans' ([`HUMAN_FRAG_HOLD_MS`]).
-    pub fn humans() -> Self {
+    pub(crate) fn humans() -> Self {
         Self::new(HUMAN_FRAG_HOLD_MS.to_vec()).expect("the humans' knots are a distribution's")
     }
 
     /// A hold drawn: a share drawn under the last knot's, the hold between the two knots around it.
-    pub fn draw(&self, rng: &mut Rng) -> u32 {
+    pub(super) fn draw(&self, rng: &mut Rng) -> u32 {
         log_hold_model(self);
         let top = self.0[self.0.len() - 1].0;
         let u = rng.unit() * top;
@@ -108,28 +108,28 @@ fn log_hold_model(draw: &HoldDraw) {
 /// `tap_chance`, else a hold drawn in `hold_ms`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct BurstRow {
-    pub up_to_m: f32,
-    pub tap_chance: f32,
-    pub hold_ms: (u32, u32),
+pub(crate) struct BurstRow {
+    pub(crate) up_to_m: f32,
+    pub(crate) tap_chance: f32,
+    pub(crate) hold_ms: (u32, u32),
 }
 
 /// A row of a one-round weapon's wait after its cycle: up to `up_to_m`,
 /// drawn in `extra_ms`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct WaitRow {
-    pub up_to_m: f32,
-    pub extra_ms: (u32, u32),
+pub(crate) struct WaitRow {
+    pub(crate) up_to_m: f32,
+    pub(crate) extra_ms: (u32, u32),
 }
 
 /// A row of the best players' pause between two bursts at the same target (register C2): from `from_m` on, the quartiles of the
 /// pause, ms (`q1`, median, `q3`; `player_bots_weapons.md` and `fact-fire-human-rule.md` §1, rifle and SMG in the owner's bands).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PauseRow {
-    pub from_m: f32,
-    pub q: [u32; 3],
+pub(crate) struct PauseRow {
+    pub(crate) from_m: f32,
+    pub(crate) q: [u32; 3],
 }
 
 /// The best players' pause between two bursts (register C2, `FireTuning::burst_pause`): drawn through their quartiles for the
@@ -137,16 +137,16 @@ pub struct PauseRow {
 /// `Default` and [`Self::players`] are the players' numbers, so `{"burst_pause": {}}` turns it on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct BurstPause {
-    pub floor_ms: u32,
-    pub top_ms: u32,
-    pub smg: Vec<PauseRow>,
-    pub rifle: Vec<PauseRow>,
+pub(crate) struct BurstPause {
+    pub(crate) floor_ms: u32,
+    pub(crate) top_ms: u32,
+    pub(crate) smg: Vec<PauseRow>,
+    pub(crate) rifle: Vec<PauseRow>,
 }
 
 impl BurstPause {
     /// The best players' pause: 20-40 m is their 15-30 m row, 40+ their 30+ m row (their bands end at 5 / 15 / 30 m).
-    pub fn players() -> Self {
+    pub(crate) fn players() -> Self {
         Self {
             floor_ms: 100,
             top_ms: 700,
@@ -167,21 +167,21 @@ impl Default for BurstPause {
 /// so the top tenth is read through its tail, not as a line to the group's single longest burst, then 100 %.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct HeldPoint {
-    pub at_m: f32,
-    pub q: [u32; 13],
+pub(crate) struct HeldPoint {
+    pub(crate) at_m: f32,
+    pub(crate) q: [u32; 13],
 }
 
 /// [range-fire] The shares of the bursts at or under each of a [`HeldPoint`]'s `q`.
-pub const HELD_SHARES: [f32; 13] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99, 1.0];
+const HELD_SHARES: [f32; 13] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99, 1.0];
 
 /// [range-fire] The bursts of two groups of live accounts with one weapon class, by distance ([`HumanBursts`]): `typical` is
 /// the median group by hit rate (skill 0), `best` the top tenth (skill 1). Each list is in rising `at_m`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct HeldGroups {
-    pub typical: Vec<HeldPoint>,
-    pub best: Vec<HeldPoint>,
+pub(crate) struct HeldGroups {
+    pub(crate) typical: Vec<HeldPoint>,
+    pub(crate) best: Vec<HeldPoint>,
 }
 
 /// [range-fire] **Switch (default on).** An automatic SMG's or rifle's burst drawn from the live humans' held ms of a burst
@@ -205,9 +205,9 @@ pub struct HeldGroups {
 /// at 11+); the humans hold shorter there (rifle 40+ m median held 450 ms, the top tenth 250 ms).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct HumanBursts {
-    pub smg: HeldGroups,
-    pub rifle: HeldGroups,
+pub(crate) struct HumanBursts {
+    pub(crate) smg: HeldGroups,
+    pub(crate) rifle: HeldGroups,
 }
 
 impl HumanBursts {
@@ -222,7 +222,7 @@ impl HumanBursts {
     /// biased sample, and the current one holds a position, so neither is proven there and the bots change least:
     /// current for the SMG median 0-10 m and the rifle 0-10, 10-20 m and top 20-40 m; linear for the SMG top 0-10, both
     /// 10-20 m and top 40+ m (`pick_cells.py`, the other set beside each in the PR).
-    pub fn humans() -> Self {
+    pub(crate) fn humans() -> Self {
         let p = |at_m, q| HeldPoint { at_m, q };
         Self {
             rifle: HeldGroups {
@@ -266,7 +266,7 @@ impl HumanBursts {
 
     /// The quantiles ([`HELD_SHARES`]) of a burst's held ms at `distance` metres and `skill` (0 the median group, 1 the top
     /// tenth), never falling: each group's linear in distance between its points, then mixed by the skill one by one.
-    pub fn deciles(&self, class: AutoClass, distance: f32, skill: f32) -> [f32; 13] {
+    pub(super) fn deciles(&self, class: AutoClass, distance: f32, skill: f32) -> [f32; 13] {
         let groups = self.groups(class);
         let (typical, best) = (at_distance(&groups.typical, distance), at_distance(&groups.best, distance));
         std::array::from_fn(|k| mix((typical[k], best[k]), skill))
@@ -274,7 +274,7 @@ impl HumanBursts {
 
     /// A burst's held ms at `distance` and `skill` for the uniform draw `u`: the mixed quantiles read at `u`, linear between
     /// the two shares around it.
-    pub fn held_ms(&self, class: AutoClass, distance: f32, skill: f32, u: f32) -> f32 {
+    pub(super) fn held_ms(&self, class: AutoClass, distance: f32, skill: f32, u: f32) -> f32 {
         let q = self.deciles(class, distance, skill);
         let u = u.clamp(0.0, 1.0);
         let k = HELD_SHARES[1..].iter().position(|&share| u <= share).unwrap_or(HELD_SHARES.len() - 2);
@@ -284,7 +284,7 @@ impl HumanBursts {
 
     /// Each list has a point, its points in strictly rising `at_m` (finite, not negative), each point's deciles above 0 and
     /// never falling.
-    pub fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         let list = |points: &[HeldPoint]| {
             !points.is_empty()
                 && points.iter().all(|p| p.at_m.is_finite() && p.at_m >= 0.0 && p.q[0] > 0 && p.q.windows(2).all(|w| w[0] <= w[1]))

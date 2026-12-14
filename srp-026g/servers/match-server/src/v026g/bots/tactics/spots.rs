@@ -26,11 +26,11 @@ const WALK_UP_MARGIN_M: f32 = 20.0;
 /// A use reaches this far from the eye, metres: the client's ray is
 /// `usable_objects_detection_distance`, 2.0 (PROVEN), and must hit the
 /// object's own shape; 0.2 is kept for the aim and the body's sway.
-pub const USE_REACH_M: f32 = 1.8;
+pub(crate) const USE_REACH_M: f32 = 1.8;
 /// Client use reach onto a battery's inner ball (`USE_RAY_CLIENT_M + BATTERY_INNER_M`
 /// less 0.03 m margin): matches `mapdata::objective::battery_reach` so jump-free
 /// ground stands beside elevated props are admitted consistently with `Contract`.
-pub const BATTERY_USE_REACH_M: f32 =
+pub(crate) const BATTERY_USE_REACH_M: f32 =
     mapdata::stands::USE_RAY_CLIENT_M + mapdata::objective::BATTERY_INNER_M - 0.03;
 /// Cap on cached 12-bit sector masks in [`ExposureCache`] per match (~1.5 MB worst case).
 const SPOT_EXPOSURE_CACHE_MAX: usize = 65_536;
@@ -48,72 +48,77 @@ pub(super) struct ExposureCache {
 
 /// What [`Tactics::line_of_fire`] finds: whether the line is open to fire and the share of the bullet's damage that reaches its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Fire {
-    pub open: bool,
-    pub share: f32,
+pub(super) struct Fire {
+    open: bool,
+    pub(super) share: f32,
 }
 
 /// The verdicts of [`Tactics::shot_reaches`] and the lines it opened where the solid mesh had shut them.
 #[derive(Debug, Default)]
-pub struct CoverTally {
+pub(crate) struct CoverTally {
     /// Asked with the cover tuning off (answered as sight).
-    pub plain: std::sync::atomic::AtomicU64,
+    pub(crate) plain: std::sync::atomic::AtomicU64,
     /// A clear line.
-    pub open_clear: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    pub(crate) open_clear: std::sync::atomic::AtomicU64,
     /// Open through cover the solid mesh counts as a wall (`opened`): over the tuning's share reached.
-    pub open_through: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    pub(crate) open_through: std::sync::atomic::AtomicU64,
     /// Shut: some of the damage reached, no more than the tuning's share.
-    pub shut_partial: std::sync::atomic::AtomicU64,
+    pub(crate) shut_partial: std::sync::atomic::AtomicU64,
     /// Shut: the bullet stopped.
-    pub shut_stopped: std::sync::atomic::AtomicU64,
+    pub(crate) shut_stopped: std::sync::atomic::AtomicU64,
     /// The wall share's trace (client patch 175, `damage::wall_share`): the tests whose bullet crossed one face or
     /// more and was not stopped, and the share of the damage they kept (thousandths) summed: as the test left it, so a
     /// shut line's is where it gave up (at most the tuning's share).
-    pub walled: std::sync::atomic::AtomicU64,
-    pub walled_share_milli: std::sync::atomic::AtomicU64,
+    pub(crate) walled: std::sync::atomic::AtomicU64,
+    pub(crate) walled_share_milli: std::sync::atomic::AtomicU64,
     /// The first [`COVER_EVENTS`] of `open_through`, drained by the bench's event file.
+    #[cfg(test)]
     events: std::sync::Mutex<Vec<CoverEvent>>,
     /// Hiding-spot queries weighed by the share that reaches (`CoverRule::spot_cost`) that found a spot.
-    pub spot_weighed: std::sync::atomic::AtomicU64,
+    pub(crate) spot_weighed: std::sync::atomic::AtomicU64,
     /// Of those, the ones where the weighed best is not the spot the filter alone would have given first (the
     /// nearest by the base score that passes).
-    pub spot_changed: std::sync::atomic::AtomicU64,
+    pub(crate) spot_changed: std::sync::atomic::AtomicU64,
     /// The share (thousandths) that reaches the first spot the filter alone would have given, summed over `spot_weighed`.
-    pub spot_share_filter_milli: std::sync::atomic::AtomicU64,
+    pub(crate) spot_share_filter_milli: std::sync::atomic::AtomicU64,
     /// The share (thousandths) that reaches the spot given, summed over `spot_weighed`.
-    pub spot_share_weighed_milli: std::sync::atomic::AtomicU64,
+    pub(crate) spot_share_weighed_milli: std::sync::atomic::AtomicU64,
     /// [A195] Spot lists ranked with an [`Exposure`] term; those whose best is not the best by height and nearness; the
     /// bearings (other than the anchor's) of the best by height and nearness, and of the best given, summed over the lists.
-    pub exposure_lists: std::sync::atomic::AtomicU64,
-    pub exposure_changed: std::sync::atomic::AtomicU64,
-    pub exposure_other_filter: std::sync::atomic::AtomicU64,
-    pub exposure_other_weighed: std::sync::atomic::AtomicU64,
+    pub(crate) exposure_lists: std::sync::atomic::AtomicU64,
+    pub(crate) exposure_changed: std::sync::atomic::AtomicU64,
+    pub(crate) exposure_other_filter: std::sync::atomic::AtomicU64,
+    pub(crate) exposure_other_weighed: std::sync::atomic::AtomicU64,
     spot_events: std::sync::Mutex<Vec<SpotEvent>>,
     /// All of them, drained or not.
-    pub events_seen: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    pub(crate) events_seen: std::sync::atomic::AtomicU64,
     /// Those kept for the logs, drained or not ([`COVER_EVENTS`] at most).
     #[cfg(test)]
     events_kept: std::sync::atomic::AtomicU64,
 }
 
 /// A line the pierce opened: one note per event (`from` shoots at `to`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CoverEvent {
-    pub from: Vec3,
-    pub to: Vec3,
+pub(crate) struct CoverEvent {
+    pub(crate) from: Vec3,
+    pub(crate) to: Vec3,
     /// The share of the damage that reaches, and the front faces it crossed.
-    pub share: f32,
-    pub crossed: u32,
+    pub(crate) share: f32,
+    pub(crate) crossed: u32,
 }
 
 /// A hiding spot the weighing changed: the spot the filter alone gives and the one given, and the share of the bullet
 /// that reaches each (`around` is where the bot stands, `from` the enemy).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpotEvent {
-    pub around: Vec3,
-    pub from: Vec3,
-    pub filter: (Vec3, f32),
-    pub weighed: (Vec3, f32),
+pub(crate) struct SpotEvent {
+    pub(crate) around: Vec3,
+    pub(crate) from: Vec3,
+    pub(crate) filter: (Vec3, f32),
+    pub(crate) weighed: (Vec3, f32),
 }
 
 /// Events kept for the logs per match.
@@ -125,19 +130,21 @@ const SPOT_EVENTS: usize = 300;
 
 impl CoverTally {
     /// The events not yet drained.
-    pub fn drain_events(&self) -> Vec<CoverEvent> {
+    #[cfg(test)]
+    pub(crate) fn drain_events(&self) -> Vec<CoverEvent> {
         std::mem::take(&mut *self.events.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The changed hiding spots not yet drained.
-    pub fn drain_spot_events(&self) -> Vec<SpotEvent> {
+    #[cfg(test)]
+    pub(crate) fn drain_spot_events(&self) -> Vec<SpotEvent> {
         std::mem::take(&mut *self.spot_events.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
 
 /// A key for [`Tactics::spots_kept`]: full `u32` tag (never truncated to 8 bits), side, and 4 m cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpotKey {
+pub(crate) struct SpotKey {
     tag: u32,
     side: u8,
     cell: [u16; 3],
@@ -160,10 +167,10 @@ impl std::ops::BitXor<u64> for SpotKey {
 pub(super) type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
 
 /// Maximum cold [`Tactics::spots_kept`] builds permitted per commander tick.
-pub const SPOTS_KEPT_COLD_CAP_PER_TICK: usize = 4;
+pub(crate) const SPOTS_KEPT_COLD_CAP_PER_TICK: usize = 4;
 
 /// Scoped RAII guard for [`Tactics::spots_cold_cap_scope`]; restores the previous cap on drop.
-pub struct SpotsColdScope<'a> {
+pub(crate) struct SpotsColdScope<'a> {
     tactics: &'a Tactics,
     prev: Option<usize>,
 }
@@ -180,59 +187,59 @@ pub(super) const EXPOSURE_POINTS: usize = 160;
 /// [fix-team D5] One sample of a spot query, as [`Tactics::spots_samples`] judges it.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
-pub struct SpotSample {
-    pub stage: &'static str,
+pub(crate) struct SpotSample {
+    pub(crate) stage: &'static str,
     /// The floor judged (a stage of a floor).
-    pub at: Option<Vec3>,
+    pub(crate) at: Option<Vec3>,
     /// A probe with no floor at the anchor's height: the nearest floor's height over the anchor in the probe's column.
-    pub column: Option<f32>,
+    pub(crate) column: Option<f32>,
 }
 
 /// What a spot is for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpotQuery {
-    pub around: Vec3,
-    pub min_m: f32,
-    pub max_m: f32,
+pub(crate) struct SpotQuery {
+    pub(crate) around: Vec3,
+    pub(crate) min_m: f32,
+    pub(crate) max_m: f32,
     /// The spot must see this point (from crouched eyes).
-    pub sight_to: Option<Vec3>,
+    pub(crate) sight_to: Option<Vec3>,
     /// The solid `sight_to` lies in (a container's box): a sight line that
     /// ends on it sees it ([`Tactics::sees_body`]).
-    pub sight_body: Option<Shape>,
+    pub(crate) sight_body: Option<Shape>,
     /// The spot must be out of this point's sight (no clear line on the bullet mesh): will he see me there, so will he
     /// fire. Ambush spots, the way point of a flank.
-    pub unseen_by: Option<Vec3>,
+    pub(crate) unseen_by: Option<Vec3>,
     /// The spot must be out of the fire of this point: no line a bullet of [`Self::cover`] reaches the spot by
     /// (crates, cars and thin walls are no cover). Hide spots, heal cover.
-    pub out_of_fire_of: Option<Vec3>,
+    pub(crate) out_of_fire_of: Option<Vec3>,
     /// The bullet [`Self::out_of_fire_of`] means (the bot's `Tuning::cover.rule()`); none: every surface is cover.
-    pub cover: Option<CoverRule>,
+    pub(crate) cover: Option<CoverRule>,
     /// Prefer spots higher than `around` (by this weight per metre, up to
     /// [`HIGH_CREDIT_M`] of height).
-    pub prefer_high: f32,
+    pub(crate) prefer_high: f32,
     /// Also look at the floors of the storeys above the one the ring is
     /// on, up to this many metres over `around` (0: only the floor the
     /// grid's [`WalkGrid::locate`] finds, which lies at most 2 m above it).
     /// Only with a `sight_to`: a spot up there must see the point.
-    pub up_m: f32,
+    pub(crate) up_m: f32,
     /// Also look at the floors of the storeys under the ring's, down to this many metres under `around` (0: none).
     /// Only with a `sight_to`, as `up_m`.
-    pub down_m: f32,
+    pub(crate) down_m: f32,
     /// [fix-team D5] A probe with no floor at the anchor's height (the grid's `locate`: 1.5 m under to 2 m over it) takes
     /// its column's floor nearest that height within this many metres over or under it (0: none). The ground round a held
     /// spot is not at the camper's height: of a job flank's samples round 135 real held spots on Rudnya, 51.5 % had no
     /// floor at it and every one of them a floor within 8 m in its column.
-    pub column_m: f32,
+    pub(crate) column_m: f32,
     /// The bot's map side: the other side's spawn area is out.
-    pub side: Option<i32>,
+    pub(crate) side: Option<i32>,
     /// Candidates sampled before the rays.
-    pub samples: usize,
+    pub(crate) samples: usize,
     /// Prefer spots the enemy's way does not see from many bearings ([`Exposure`]); none: the order is by height and nearness.
-    pub exposure: Option<Exposure>,
+    pub(crate) exposure: Option<Exposure>,
 }
 
 impl SpotQuery {
-    pub fn ring(around: Vec3, min_m: f32, max_m: f32) -> Self {
+    pub(crate) fn ring(around: Vec3, min_m: f32, max_m: f32) -> Self {
         Self {
             around,
             min_m,
@@ -255,10 +262,10 @@ impl SpotQuery {
 
 /// A spot found, with its score (higher is better).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spot {
-    pub at: Vec3,
-    pub node: NodeId,
-    pub score: f32,
+pub(crate) struct Spot {
+    pub(crate) at: Vec3,
+    pub(super) node: NodeId,
+    pub(super) score: f32,
 }
 
 impl Tactics {
@@ -283,7 +290,7 @@ impl Tactics {
     /// and clear line (`mapdata::objective::battery_reach`), excluding `at`'s own floor node and
     /// sibling cells on the same elevated surface. Used when `at`'s prop-top floor is unreachable
     /// or its access jump is shut in `DeadLinks` / `no_way_lately`.
-    pub fn stand_to_take_alt(&self, at: Vec3, allowed: impl Fn(Vec3) -> bool) -> Option<Vec3> {
+    pub(crate) fn stand_to_take_alt(&self, at: Vec3, allowed: impl Fn(Vec3) -> bool) -> Option<Vec3> {
         let own = self.world.grid.locate(at, LOCATE_M);
         self.stand_to_take_beside(at, own, allowed)
     }
@@ -320,7 +327,7 @@ impl Tactics {
     }
 
     /// Whether `b` is seen from `a` (points at the eyes).
-    pub fn sees(&self, a: Vec3, b: Vec3) -> bool {
+    pub(crate) fn sees(&self, a: Vec3, b: Vec3) -> bool {
         super::super::rays::visible(&self.world.sight, a, b)
     }
 
@@ -329,19 +336,19 @@ impl Tactics {
     /// `cover` rule a surface that lets the bullet through is not cover (the client's rule,
     /// `RayTree::damage_share`): the line is open when the share of the damage that reaches `b` is over the rule's.
     /// Without one, as [`Self::sees`].
-    pub fn shot_reaches(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> bool {
+    pub(crate) fn shot_reaches(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> bool {
         self.line_of_fire(cover, a, b).open
     }
 
     /// [`Self::shot_reaches`] with the share of the damage that reaches `b` (1 for a clear line and 0 for a shut one
     /// when there is no rule).
-    pub fn line_of_fire(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> Fire {
+    fn line_of_fire(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> Fire {
         self.fire_line(cover, a, b, false)
     }
 
     /// [`Self::line_of_fire`] with the flight followed to its end: the share of a shut line is what really reaches
     /// (the plain one gives up as soon as the share is under the rule's, so a shut line's share is only an upper bound).
-    pub fn line_of_fire_exact(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> Fire {
+    pub(super) fn line_of_fire_exact(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3) -> Fire {
         self.fire_line(cover, a, b, true)
     }
 
@@ -391,7 +398,7 @@ impl Tactics {
     /// as a container's box), shows from `a`: the ray toward it hits
     /// nothing, or first hits `body` itself. [`Self::sees`] never sees a
     /// point inside a solid: the box's own faces block the ray.
-    pub fn sees_body(&self, a: Vec3, b: Vec3, body: &Shape) -> bool {
+    pub(crate) fn sees_body(&self, a: Vec3, b: Vec3, body: &Shape) -> bool {
         let d = b - a;
         let length = d.length();
         if !length.is_finite() {
@@ -408,7 +415,7 @@ impl Tactics {
     /// The use box of the map's container used at `at` (its
     /// [`mapdata::Container::use_point`], as the view has it), if the map
     /// has one: the container's solid body for [`Self::sees_body`].
-    pub fn container_body(&self, at: Vec3) -> Option<Shape> {
+    pub(crate) fn container_body(&self, at: Vec3) -> Option<Shape> {
         self.world
             .map
             .containers
@@ -421,14 +428,14 @@ impl Tactics {
     /// of its samples. A probe with no floor near the anchor's height is split by whether a floor lies under or over
     /// it within 30 m (`floor_off_height`) or none at all (`no_floor`).
     #[cfg(test)]
-    pub fn spots_why(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> &'static str {
+    pub(crate) fn spots_why(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> &'static str {
         super::super::threat::most_failed(&self.spots_stages(query, time, rng))
     }
 
     /// [`Self::spots_why`]'s stage of each sample (a probe with no floor: one; a probe with floors: one a floor), in
     /// the query's order: the first test of [`Self::spots`] that left it out, `other_filter` for one that passed them all.
     #[cfg(test)]
-    pub fn spots_stages(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> Vec<&'static str> {
+    fn spots_stages(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> Vec<&'static str> {
         self.spots_samples(query, time, rng).into_iter().map(|s| s.stage).collect()
     }
 
@@ -436,7 +443,7 @@ impl Tactics {
     /// anchor's height, the height over the anchor of the nearest floor in the probe's column (1 m round it; none: no floor
     /// there at any height).
     #[cfg(test)]
-    pub fn spots_samples(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> Vec<SpotSample> {
+    pub(crate) fn spots_samples(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> Vec<SpotSample> {
         let grid = &self.world.grid;
         let past_fixed = self.past_fixed_regions();
         let mut fails: Vec<SpotSample> = Vec::new();
@@ -502,7 +509,7 @@ impl Tactics {
     }
 
     /// The best spots for `query`, best first, at most `n`.
-    pub fn spots(&self, query: &SpotQuery, time: u32, n: usize, rng: &mut Rng) -> Vec<Spot> {
+    pub(crate) fn spots(&self, query: &SpotQuery, time: u32, n: usize, rng: &mut Rng) -> Vec<Spot> {
         #[cfg(test)]
         super::super::bench_work::add(super::super::bench_work::Work::Spots, 1);
         let grid = &self.world.grid;
@@ -724,7 +731,7 @@ impl Tactics {
     /// [A195] Enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
     #[cfg(test)]
     #[allow(dead_code)]
-    pub(crate) fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
+    fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
         self.exposure_approach_arc(side).as_ref().clone()
     }
 
@@ -811,14 +818,15 @@ impl Tactics {
     /// [A195] The sectors (30 degrees) of `approach` seen from `spot`, not counting those within `exposure.anchor_deg` of the
     /// bearing to `anchor`: a clear line from the spot's crouched eye to the standing eye of a point `near_m` to `far_m` off.
     /// At most [`EXPOSURE_POINTS`] points are cast to (every k-th of those in range).
-    pub fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
+    #[cfg(test)]
+    pub(super) fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
         let want = Self::exposure_want_mask(spot, anchor, exposure.anchor_deg);
         self.spot_exposure_sector_mask(spot, approach, exposure, want).count_ones() as u8
     }
 
     /// Limits cold [`Self::spots_kept`] builds to `max_builds` while the returned guard lives.
     /// Cache hits do not consume budget; cold keys beyond the cap return an uncached empty list.
-    pub fn spots_cold_cap_scope(&self, max_builds: usize) -> SpotsColdScope<'_> {
+    pub(crate) fn spots_cold_cap_scope(&self, max_builds: usize) -> SpotsColdScope<'_> {
         let prev = self
             .spots_cold_left
             .lock()
@@ -849,7 +857,7 @@ impl Tactics {
     /// on the same boundary) for every bot that asks: a play that offers itself only
     /// where it has a spot (HoldExit, Crossfire) looks at each poll, and
     /// [`Self::spots`]'s sight rays are too dear for that.
-    pub fn spots_kept(
+    pub(crate) fn spots_kept(
         &self,
         key: SpotKey,
         now: u32,
@@ -862,7 +870,7 @@ impl Tactics {
     /// As [`Self::spots_kept`], but exempt from the per-commander-tick cold cap (for callers that
     /// already bound themselves to at most one call per tick, e.g. `breach::plan`, where returning
     /// an empty list would be misread as `NoCover`).
-    pub fn spots_kept_uncapped(
+    pub(crate) fn spots_kept_uncapped(
         &self,
         key: SpotKey,
         now: u32,
@@ -899,7 +907,7 @@ impl Tactics {
 
     /// A key for [`Self::spots_kept`]: the play's full `u32` `tag`, the side and the
     /// point the spots are round, to `KEY_GRID_M`.
-    pub fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> SpotKey {
+    pub(crate) fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> SpotKey {
         const KEY_GRID_M: f32 = 4.0;
         let cell = |v: f32| (v / KEY_GRID_M).round() as i32 as u16;
         SpotKey {

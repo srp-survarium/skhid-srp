@@ -10,56 +10,56 @@ use crate::v026g::bots::rng::Rng;
 /// uploaded worlds).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct FireTuning {
+pub(crate) struct FireTuning {
     /// Submachine guns' bursts by distance: held long to 35 m (top
     /// players' holds 600-800 ms median, taps 9-21 %), more taps at 35-60
     /// m (36 %) and most beyond (65 %): the matches after weapon balance 1
     /// (revision 21, 2026-10-18), which cut the SR-2M's and the PP-2000's
     /// rate of fire; before it they held to 60 m.
-    pub smg: Vec<BurstRow>,
+    smg: Vec<BurstRow>,
     /// Rifles' and machine guns' bursts: held to 35 m (700 ms, taps 15-19
     /// %), then a third taps at 35-60 m and most beyond 60 m (36 %, 61 %;
     /// median 500 and 150 ms).
-    pub rifle: Vec<BurstRow>,
+    pub(crate) rifle: Vec<BurstRow>,
     /// The pause after a burst is drawn from the best players' quartiles for the target's distance (inverse CDF through the floor,
     /// `q1`, the median, `q3` and the top) instead of `aim.pause_ms`'s flat draw, at the distances the rows cover.
-    pub burst_pause: BurstPause,
+    pub(crate) burst_pause: BurstPause,
     /// [range-fire] A burst's length drawn from the live humans' bursts by class, distance and skill ([`HumanBursts`]).
-    pub burst_human: HumanBursts,
+    pub(crate) burst_human: HumanBursts,
     /// A tap's hold, ms.
-    pub tap_ms: (u32, u32),
+    tap_ms: (u32, u32),
     /// A one-round weapon without a bolt (marksman rifles, pistols,
     /// semi-automatic shotguns): pressed again this long after its cycle,
     /// by distance (top players: +30 ms within 20 m, +100 at 20-35, +200
     /// at 35-60, +500 beyond, medians).
-    pub semi_wait: Vec<WaitRow>,
+    semi_wait: Vec<WaitRow>,
     /// A bolt action: after the shot and the bolt, the sights brought
     /// back on him before the next press, ms (top players: 0.6 / 1.1 /
     /// 1.9 s past the config's cycle; nobody presses within 0.4 s of it).
-    pub bolt_reaim_ms: (u32, u32),
+    pub(crate) bolt_reaim_ms: (u32, u32),
     /// A bolt action that side-steps between shots stands still this long
     /// before its next press, ms (a choice: the press is aimed).
-    pub bolt_still_ms: u32,
+    pub(crate) bolt_still_ms: u32,
     /// Two barrels: the second press this long after the cycle, ms (top
     /// players: 300-350 ms press to press against a 250 ms cycle).
-    pub barrels_wait_ms: (u32, u32),
+    barrels_wait_ms: (u32, u32),
     /// A bolt action fires out to this, metres (top players hit at 52 /
     /// 80 / 96 m with the SV-98); any other weapon to `AimTuning::range_m`.
-    pub bolt_range_m: f32,
+    pub(crate) bolt_range_m: f32,
     /// Crouched to fire at a target, drawn per target (share of the top
     /// players' fire ticks crouched): automatic weapons 16 %, machine guns
     /// (category 16) 36 %, marksman rifles (one round a press, category 8
     /// or 13) 32 %, pistols and shotguns 10-18 %.
-    pub crouch_auto: f32,
-    pub crouch_machine_gun: f32,
-    pub crouch_marksman: f32,
-    pub crouch_other: f32,
+    pub(crate) crouch_auto: f32,
+    pub(crate) crouch_machine_gun: f32,
+    pub(crate) crouch_marksman: f32,
+    pub(crate) crouch_other: f32,
     /// Side-steps while it fires at a target, drawn per target, with a bolt
     /// action or a marksman rifle (top players: a side key on 51 % of their
     /// fire ticks with either; 75-84 % with automatic weapons, which always
     /// side-step).
-    pub strafe_bolt: f32,
-    pub strafe_marksman: f32,
+    pub(crate) strafe_bolt: f32,
+    pub(crate) strafe_marksman: f32,
 }
 
 impl Default for FireTuning {
@@ -114,18 +114,18 @@ fn marksman(gun: &Gun) -> bool {
 
 impl FireTuning {
     /// The class of `gun` the bots go by (from the game data).
-    pub fn class_of(&self, gun: &Gun) -> WeaponClass {
+    pub(crate) fn class_of(&self, gun: &Gun) -> WeaponClass {
         gun.class_for(true)
     }
 
     /// The bursts' table `gun` takes: the data class'.
-    pub fn auto_class(&self, gun: &Gun, _legacy: AutoClass) -> AutoClass {
+    pub(crate) fn auto_class(&self, gun: &Gun, _legacy: AutoClass) -> AutoClass {
         gun.class.auto_class()
     }
 
     /// An automatic weapon's next burst at `distance` metres, ms: a tap or
     /// a hold.
-    pub fn burst_ms(
+    pub(crate) fn burst_ms(
         &self,
         class: AutoClass,
         distance: f32,
@@ -152,7 +152,7 @@ impl FireTuning {
     /// The pause after an automatic weapon's burst at `distance` metres, ms, from the best players' quartiles (`burst_pause`), or none
     /// (off, or a distance no row covers: the flat `aim.pause_ms`). Inverse CDF, linear between the floor (0), `q1` (.25), the median
     /// (.5), `q3` (.75) and the top (1).
-    pub fn pause_ms(&self, class: AutoClass, distance: f32, rng: &mut Rng) -> Option<u32> {
+    pub(crate) fn pause_ms(&self, class: AutoClass, distance: f32, rng: &mut Rng) -> Option<u32> {
         let pause = &self.burst_pause;
         let rows = match class {
             AutoClass::Smg => &pause.smg,
@@ -174,7 +174,7 @@ impl FireTuning {
 
     /// A one-round weapon's wait after its cycle before the next press at
     /// `distance` metres, ms.
-    pub fn wait_ms(&self, gun: &Gun, distance: f32, rng: &mut Rng) -> u32 {
+    pub(crate) fn wait_ms(&self, gun: &Gun, distance: f32, rng: &mut Rng) -> u32 {
         let draw =
             |range: (u32, u32), rng: &mut Rng| rng.range(range.0 as f32, range.1 as f32) as u32;
         match gun.handling {
@@ -192,7 +192,7 @@ impl FireTuning {
 
     /// The chance it crouches to fire at a target with `gun`
     /// (`sniper` for a bolt action).
-    pub fn crouch_chance(&self, gun: &Gun, sniper: f32) -> f32 {
+    pub(crate) fn crouch_chance(&self, gun: &Gun, sniper: f32) -> f32 {
         match gun.handling {
             Handling::Bolt => sniper,
             Handling::Burst(_) if self.class_of(gun) == WeaponClass::MachineGun => {
@@ -205,7 +205,7 @@ impl FireTuning {
     }
 
     /// The chance it side-steps while it fires at a target with `gun`.
-    pub fn strafe_chance(&self, gun: &Gun) -> f32 {
+    pub(crate) fn strafe_chance(&self, gun: &Gun) -> f32 {
         match gun.handling {
             Handling::Bolt => self.strafe_bolt,
             _ if marksman(gun) => self.strafe_marksman,

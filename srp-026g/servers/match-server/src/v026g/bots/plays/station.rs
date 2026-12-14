@@ -50,7 +50,7 @@ super::num::numbers! { Station {
     COVER_FROM_M = 40.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -64,7 +64,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Station,
     family: Family::None,
     seeks_fight: false,
@@ -104,7 +104,7 @@ fn late(cx: &Ctx, due: f32, give: f32) -> bool {
 /// 64): a battery lying now and not among them is the one that came. An old battery lying by this station or another is
 /// none of the news.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct KnownLying(u64);
+pub(crate) struct KnownLying(u64);
 
 impl KnownLying {
     /// The batteries the team knows lying now ([`Ctx::battery_lying`]).
@@ -169,7 +169,7 @@ fn watch_point(cx: &Ctx, station: Vec3, spot: Vec3) -> Vec3 {
     station + away * (15.0 / length)
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
     if cx.me.carrying.is_some() {
         return;
@@ -219,7 +219,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// Where it waits, and the mark of the battery it waits for (match ms): a later mark means that battery came.
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Going { spot: Vec3, mark: u32, before: KnownLying },
     Waiting { spot: Vec3, mark: u32, before: KnownLying },
     /// Its battery came while it was on its way: on to the spot to see whether the battery is at this station. The
@@ -236,12 +236,12 @@ pub enum State {
 
 /// The battery a waiter covers: lying by the station, or carried by a mate.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Take {
+pub(crate) enum Take {
     Lying,
     Carried,
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let station = cx.point_of(target).unwrap_or(cx.me.feet);
     let query = SpotQuery {
         sight_to: Some(station),
@@ -262,7 +262,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     State::Going { spot, mark: due(cx).map_or(0, |(mark, _, _)| mark), before: KnownLying::now(cx) }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let Some(station) = cx.point_of(target) else {
         return Step::Failed("no such station");
     };

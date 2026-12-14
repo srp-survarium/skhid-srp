@@ -28,24 +28,23 @@ use super::zone_cost::{Cost, WalkPrice, ZoneArmour};
 use super::zone_search::{ByFloor, PopBudget};
 
 /// The body's forward speed on a walk of the plan, m/s: the run's 3.71 forward (`kin::Kinematics::walk`, rev 76).
-pub const RUN_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
+pub(super) const RUN_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 /// A sprint's, m/s (`kin::Kinematics::sprint`, rev 76: 5.2562).
-pub const SPRINT_MPS: f32 = mapdata::controller::jump::SPRINT_MS;
+pub(super) const SPRINT_MPS: f32 = mapdata::controller::jump::SPRINT_MS;
 /// A carrier's share of the run (`kin::CarrierSprint`: it walks at the run's 3.5 x F x 0.95, the battery's own
 /// `can_sprint` refusing the sprint, PROVEN).
-pub const CARRIER_SHARE: f32 = 0.95;
+pub(super) const CARRIER_SHARE: f32 = 0.95;
 
 /// How far across from a battery's stand its way in may run, m: a box this far each way (the Chemical Plant's fruit
 /// stands lie 10-30 m inside the cloud's edge).
-pub const WAY_WITHIN_M: f32 = 45.0;
+pub(super) const WAY_WITHIN_M: f32 = 45.0;
 
 /// The forecast's step, s: the anomaly tick (`anomalies::TICK_MS`).
-pub const STEP_S: f32 = super::anomalies::TICK_MS as f32 / 1000.0;
+const STEP_S: f32 = super::anomalies::TICK_MS as f32 / 1000.0;
 
 /// How the body moves on a walk of the plan: which of the core's rises it adds ([`Rise`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pace {
-    Walk,
+pub(super) enum Pace {
     Run,
     Sprint,
 }
@@ -53,7 +52,6 @@ pub enum Pace {
 impl Pace {
     fn rise(self, rise: Rise) -> f32 {
         match self {
-            Self::Walk => rise.walk,
             Self::Run => rise.run,
             Self::Sprint => rise.sprint,
         }
@@ -62,7 +60,7 @@ impl Pace {
 
 /// One part of a take's plan.
 #[derive(Clone, Copy, Debug)]
-pub enum Part<'a> {
+pub(super) enum Part<'a> {
     /// Walking the floors `nodes` in order at `mps`, moving at `pace`.
     Walk { nodes: &'a [NodeId], mps: f32, pace: Pace },
     /// Standing on `node` for `seconds` (the take).
@@ -73,32 +71,32 @@ pub enum Part<'a> {
 
 /// What the forecast found.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Forecast {
+pub(super) struct Forecast {
     /// The plan's time moving and standing, s.
-    pub moving_s: f32,
-    pub standing_s: f32,
+    pub(super) moving_s: f32,
+    pub(super) standing_s: f32,
     /// The core's energy at the start, its highest on the plan and at the end.
-    pub energy_start: f32,
-    pub energy_peak: f32,
-    pub energy_end: f32,
+    energy_start: f32,
+    pub(super) energy_peak: f32,
+    pub(super) energy_end: f32,
     /// The highest state the energy picks on the plan (the worlds' numbering: highest threshold first, so the least
     /// number), and its threshold.
-    pub peak_state: Option<usize>,
-    pub peak_threshold: Option<f32>,
+    peak_state: Option<usize>,
+    pub(super) peak_threshold: Option<f32>,
     /// Whether a zone of the core that switches ([`Hazard::switches`]: its threshold out of reach of a body's own rise in
     /// [`super::hazards::ENERGY_REACH_S`]) is on on a floor of the plan while the body is on that floor, and for how long, s:
     /// rule (a) asks for none. The core's low states' zones, on whenever a body moves there, are priced all the same.
-    pub switch_on: bool,
-    pub on_s: f32,
+    pub(super) switch_on: bool,
+    pub(super) on_s: f32,
     /// The plan's loss in the pools.
-    pub cost: Cost,
+    pub(super) cost: Cost,
 }
 
 /// The forecast of `parts` from the core's energy now (`core`), at `time` (match ms; the other zones' activity), under
 /// `armour`, each zone at the intensity of the floor's place in it where `rule` asks.
 /// `others_per_s`: what the other bodies known to move in the core's zones add a second, all the plan long.
 #[allow(clippy::too_many_arguments, reason = "the plays' forecast: the map, the core, the plan and the body, each from another owner")]
-pub fn forecast(
+pub(super) fn forecast(
     hazards: &Hazards,
     grid: &WalkGrid,
     core: EnergyCore,
@@ -202,7 +200,8 @@ pub fn forecast(
 /// not another side's spawn area), from a dry floor next to a marked one within `within_m` across that the side reaches (no
 /// zone marks it, a way leads to it past the zones on all match, in the piece of the grid of the side's spawn). The
 /// shortest such way: the least time inside.
-pub fn way_in(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Option<Vec<NodeId>> {
+#[cfg(test)]
+pub(super) fn way_in(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Option<Vec<NodeId>> {
     match WayInSearch::begin(tactics, core, side, stand, within_m).run(tactics, core, &mut PopBudget::Unbounded) {
         WayStep::Done(way) => way,
         WayStep::Pending => unreachable!("an unbounded search ends"),
@@ -210,13 +209,13 @@ pub fn way_in(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, wit
 }
 
 /// [core ways] The box [`way_in`]'s search keeps to round `stand` (min x, min z, max x, max z): every floor it reads is in it.
-pub fn way_box(grid: &WalkGrid, stand: NodeId, within_m: f32) -> [f32; 4] {
+pub(super) fn way_box(grid: &WalkGrid, stand: NodeId, within_m: f32) -> [f32; 4] {
     let at = grid.position(stand);
     [at.x - within_m, at.z - within_m, at.x + within_m, at.z + within_m]
 }
 
 /// [core ways] The energy core whose zone that switches marks the floor `stand`, if one does (`zone_take`'s test, on the tactics).
-pub fn core_of(tactics: &Tactics, stand: NodeId) -> Option<EnergyCore<'_>> {
+pub(super) fn core_of(tactics: &Tactics, stand: NodeId) -> Option<EnergyCore<'_>> {
     let hazards = &tactics.hazards;
     let anomalies = hazards.anomalies()?;
     hazards.zones_at(stand).filter(|zone| zone.switches()).find_map(|zone| anomalies.energy_core(zone.zone))
@@ -224,7 +223,7 @@ pub fn core_of(tactics: &Tactics, stand: NodeId) -> Option<EnergyCore<'_>> {
 
 /// [core ways] Where a [`WayInSearch`] stands after a run: [`way_in`]'s answer, or not yet (its pops ran out first).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WayStep {
+pub(super) enum WayStep {
     Done(Option<Vec<NodeId>>),
     Pending,
 }
@@ -232,7 +231,7 @@ pub enum WayStep {
 /// [core ways] [`way_in`]'s search kept between runs: [`Self::begin`] lays its sources, each [`Self::run`] pops floors until the
 /// stand, the heap's end or the pops' end. The pops are the whole search's in its order, whatever the slices, so a search run in
 /// slices finds the way one run at once finds, floor for floor, while the board stays what it was in its box.
-pub struct WayInSearch {
+pub(super) struct WayInSearch {
     state: WayState,
 }
 
@@ -265,7 +264,7 @@ impl WayInSearch {
     /// [`way_in`]'s search for side `side` into `core`'s zones to `stand` within `within_m` across: no way at once where the side
     /// has no spawn floor or the stand is not walked onto, else its sources laid (the box's dry floors next to a marked one that
     /// the side reaches, at length 0).
-    pub fn begin(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Self {
+    pub(super) fn begin(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Self {
         let grid = &tactics.world.grid;
         let hazards = &tactics.hazards;
         let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|spawn| grid.locate(spawn.position, 3.0)) else {
@@ -299,7 +298,7 @@ impl WayInSearch {
     }
 
     /// Pops floors while `pops` lasts (`core`: the search's own): the way, none, or not yet.
-    pub fn run(&mut self, tactics: &Tactics, core: EnergyCore, pops: &mut PopBudget) -> WayStep {
+    pub(super) fn run(&mut self, tactics: &Tactics, core: EnergyCore, pops: &mut PopBudget) -> WayStep {
         let WayState::Running(running) = &mut self.state else {
             return WayStep::Done(None);
         };
@@ -349,7 +348,7 @@ impl WayInSearch {
 }
 
 /// The length of `way` over the grid, m.
-pub fn way_m(grid: &WalkGrid, way: &[NodeId]) -> f32 {
+pub(super) fn way_m(grid: &WalkGrid, way: &[NodeId]) -> f32 {
     way.windows(2).map(|w| (grid.position(w[1]) - grid.position(w[0])).length()).sum()
 }
 

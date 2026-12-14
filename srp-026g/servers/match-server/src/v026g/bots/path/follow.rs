@@ -14,7 +14,7 @@ use super::counts::{below_walk, past_drop};
 /// fell 2.9 m off a walkway its route went on along, 0.7 m off its spot
 /// on the ground plane, and pushed into the wall under it for 273 s
 /// (`docs/notes/player_bots_stuck.md` §8).
-pub const OFF_ROUTE_HEIGHT_M: f32 = 1.5;
+pub(crate) const OFF_ROUTE_HEIGHT_M: f32 = 1.5;
 
 /// A body this far under the floor a walked leg passes over where it is
 /// along it is not on that leg, metres: a walk goes up and down no more than
@@ -24,9 +24,9 @@ pub const OFF_ROUTE_HEIGHT_M: f32 = 1.5;
 /// route, kept on it by [`OFF_ROUTE_HEIGHT_M`], pushed 4-5 s at a waypoint
 /// 1.1 m up it had no link to). A leg that is a jump keeps
 /// [`OFF_ROUTE_HEIGHT_M`]: its floor rises by the jump's height along it.
-pub const OFF_WALK_BELOW_M: f32 = 0.9;
+pub(crate) const OFF_WALK_BELOW_M: f32 = 0.9;
 /// A door gate ([`Route::gate_within`]) is reached when the body is within this many metres of it along the route.
-pub const GATE_REACHED_M: f32 = 0.25;
+const GATE_REACHED_M: f32 = 0.25;
 
 /// A body above its route's floor by more than [`OFF_ROUTE_HEIGHT_M`] is
 /// still on it if the route was that high within this far back along it
@@ -34,24 +34,24 @@ pub const GATE_REACHED_M: f32 = 0.25;
 /// walks off a 3 m ledge at a run (3.3 m/s) falls for 0.8 s and comes down
 /// about 2.6 m on; the bench's falls off the route went up 0.73 +- 0.16 a
 /// match when a planned drop was called off the route in the air.
-pub const FALL_BACK_M: f32 = 3.0;
+const FALL_BACK_M: f32 = 3.0;
 
 /// A body under its route's floor is taken to have fallen off it there
 /// ([`Route::fell_from`]) within this far of it across, metres. GUESS: a
 /// body that walks off a 3 m ledge comes down about 2.6 m on
 /// ([`FALL_BACK_M`]); farther, it came some other way.
-pub const FELL_FROM_M: f32 = 3.0;
+const FELL_FROM_M: f32 = 3.0;
 
 impl Route {
-    /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::from_stand`]).
-    pub fn is_stranded(&self) -> bool {
+    /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::starting_at_stand`]).
+    pub(crate) fn is_stranded(&self) -> bool {
         self.stranded
     }
 
     /// The distance along the route to the first door gate ([`Route::door_centred`]) that the body at `s` metres along it
     /// has not reached and that is within `ahead` metres of it, if there is one: the walk steers at the gate, not past it,
     /// so the body goes through the middle of the doorway.
-    pub fn gate_within(&self, s: f32, ahead: f32) -> Option<f32> {
+    pub(crate) fn gate_within(&self, s: f32, ahead: f32) -> Option<f32> {
         self.points
             .iter()
             .zip(&self.along)
@@ -62,7 +62,7 @@ impl Route {
 
     /// [C2 riser] The nearest riser top of the route ([`Route::risers`]) within `within` m (flat) of `feet` that is still
     /// over them by half a metre (not yet climbed).
-    pub fn riser_ahead(&self, feet: Vec3, within: f32) -> Option<RiserUp> {
+    pub(crate) fn riser_ahead(&self, feet: Vec3, within: f32) -> Option<RiserUp> {
         self.risers
             .iter()
             .filter(|r| r.top.y - feet.y > 0.5 && r.top.distance_xz(feet) <= within)
@@ -72,7 +72,7 @@ impl Route {
 
     /// [S7] The nearest crouched climb of the route ([`Route::crouch_climbs`]) whose take-off is within `within` m (flat) of
     /// `feet` and whose top is still over them by more than [`mapdata::grid::controlled::CUT_RISE_M`], as (take-off, top).
-    pub fn crouch_climb_ahead(&self, feet: Vec3, within: f32) -> Option<(Vec3, Vec3)> {
+    pub(crate) fn crouch_climb_ahead(&self, feet: Vec3, within: f32) -> Option<(Vec3, Vec3)> {
         self.crouch_climbs
             .iter()
             .filter(|(from, top)| top.y - feet.y > mapdata::grid::controlled::CUT_RISE_M && from.distance_xz(feet) <= within)
@@ -81,13 +81,14 @@ impl Route {
     }
 
     /// The door gates of this route ([`Route::door_centred`]): the corners put at the middle of a doorway.
-    pub fn gates(&self) -> &[Vec3] {
+    #[cfg(test)]
+    pub(crate) fn gates(&self) -> &[Vec3] {
         &self.gates
     }
 
     /// Where the floors behind the body at `s` on `segment` that count for it start: [`FALL_BACK_M`] back,
     /// not past the landing of the last drop at or before the segment's start (a waypoint a lip's
-    /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::from_stand`]),
+    /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::starting_at_stand`]),
     /// the synthetic `k = 1` drop from `feet` to the landing floor is skipped so the body can walk along
     /// segment 1 up to [`FALL_BACK_M`] to step off the prop edge, while real drops (`k >= 2`) stay bounded.
     pub(super) fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
@@ -110,7 +111,7 @@ impl Route {
     }
 
     /// The point `s` metres along the route at the given height.
-    pub fn at(&self, s: f32, height: RouteHeight) -> Vec3 {
+    pub(crate) fn at(&self, s: f32, height: RouteHeight) -> Vec3 {
         match height {
             RouteHeight::Chord => self.point_at(s),
             RouteHeight::Floor => self.floor_point(s),
@@ -118,7 +119,7 @@ impl Route {
     }
 
     /// The point `s` metres along the route on its floor.
-    pub fn floor_point(&self, s: f32) -> Vec3 {
+    pub(crate) fn floor_point(&self, s: f32) -> Vec3 {
         let at = self.point_at(s);
         Vec3::new(at.x, self.floor_at(s), at.z)
     }
@@ -127,7 +128,7 @@ impl Route {
     /// route's floor over it on the segment the body was last on or the
     /// next, more than [`OFF_ROUTE_HEIGHT_M`] over the feet and within
     /// [`FELL_FROM_M`] of them across (the nearest such).
-    pub fn fell_from(&self, feet: Vec3) -> Option<Vec3> {
+    pub(crate) fn fell_from(&self, feet: Vec3) -> Option<Vec3> {
         let last = self.points.len().checked_sub(2)?;
         (self.segment..=(self.segment + 1).min(last))
             .filter_map(|segment| {
@@ -174,7 +175,7 @@ impl Route {
     /// [route shut] The jump or drop leg whose flight the point `s` metres along lies in (past its take-off, short of its
     /// landing): its landing's index `k` (`points()[k - 1]` the take-off). A jump leg is one its landing is reached by a
     /// [`Leap`]; a drop leg one [`Self::drop_into`] knows by the links. None on a walked leg.
-    pub fn flight_leg(&self, s: f32) -> Option<usize> {
+    pub(crate) fn flight_leg(&self, s: f32) -> Option<usize> {
         let k = self.along.partition_point(|&a| a <= s);
         if k == 0 || k >= self.points.len() || s <= self.along[k - 1] {
             return None;
@@ -186,7 +187,7 @@ impl Route {
         self.along.last().copied().unwrap_or(0.0)
     }
 
-    pub fn end(&self) -> Vec3 {
+    pub(crate) fn end(&self) -> Vec3 {
         self.points.last().map_or(Vec3::ZERO, |point| point.at)
     }
 
@@ -200,7 +201,7 @@ impl Route {
     /// and under every floor of the route [`FALL_BACK_M`] back (a body
     /// falling down the route's own drop is on it); with none left it is
     /// off the route (infinitely far).
-    pub fn progress(&mut self, feet: Vec3) -> (f32, f32) {
+    pub(crate) fn progress(&mut self, feet: Vec3) -> (f32, f32) {
         let (s, off, segment) = self.progress_at(feet, true);
         self.segment = segment;
         (s, off)
@@ -208,14 +209,14 @@ impl Route {
 
     /// [`Self::progress`] without advancing the route's segment cursor: avoids cloning the route for
     /// read-only progress checks.
-    pub fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
+    pub(crate) fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
         let (s, off, _) = self.progress_at(feet, true);
         (s, off)
     }
 
     /// [sprint link] [`Self::progress_readonly`] that the bench's `past_drop` and `below_walk` rows do not count: a look ahead
     /// by the drive before the motor's own read, which those rows count (`drive::sprint_link_pace`).
-    pub fn progress_peek(&self, feet: Vec3) -> (f32, f32) {
+    pub(crate) fn progress_peek(&self, feet: Vec3) -> (f32, f32) {
         let (s, off, _) = self.progress_at(feet, false);
         (s, off)
     }
@@ -270,12 +271,12 @@ impl Route {
     }
 
     /// How far along the route the body was last found: the start of its segment ([`Self::progress`]), metres.
-    pub fn walked(&self) -> f32 {
+    pub(crate) fn walked(&self) -> f32 {
         self.along.get(self.segment).copied().unwrap_or(0.0)
     }
 
     /// The point `s` metres along the route (the end past it).
-    pub fn point_at(&self, s: f32) -> Vec3 {
+    pub(crate) fn point_at(&self, s: f32) -> Vec3 {
         if s <= 0.0 || self.points.len() < 2 {
             return self.points.first().map_or(Vec3::ZERO, |point| point.at);
         }
@@ -295,13 +296,13 @@ impl Route {
 
     /// Whether the route's next point is a lip's height ([`mapdata::grid::LIP_DROP_M`]) or more under `feet`: the body
     /// has a drop down ahead of it (the route's own, or one the route was planned past from a reckoning already down).
-    pub fn heads_down_from(&self, feet: Vec3) -> bool {
+    pub(crate) fn heads_down_from(&self, feet: Vec3) -> bool {
         self.points.get(self.segment + 1).is_some_and(|next| feet.y - next.at.y >= mapdata::grid::LIP_DROP_M)
     }
 
     /// From `s` on: the distance to the next corner that turns by more than
     /// `angle` radians (or to the end), and that corner's waypoint index.
-    pub fn straight_ahead(&self, s: f32, angle: f32) -> (f32, Option<usize>) {
+    pub(crate) fn straight_ahead(&self, s: f32, angle: f32) -> (f32, Option<usize>) {
         let first = self.along.partition_point(|&a| a <= s);
         for k in first..self.points.len().saturating_sub(1) {
             if self.points[k + 1].jump.is_some() || self.turn_at(k) > angle {
@@ -313,7 +314,8 @@ impl Route {
 
     /// From `s` on: the distance to the next corner whose turn through `merge_m` ([`Route::turn_through`]) is more than
     /// `angle` radians, or that leads to a jump (or to the end), and that corner's waypoint index (`Feel::sprint_turns`).
-    pub fn sharp_ahead(&self, s: f32, angle: f32, merge_m: f32) -> (f32, Option<usize>) {
+    #[cfg(test)]
+    pub(crate) fn sharp_ahead(&self, s: f32, angle: f32, merge_m: f32) -> (f32, Option<usize>) {
         let first = self.along.partition_point(|&a| a <= s);
         for k in first..self.points.len().saturating_sub(1) {
             if self.points[k + 1].jump.is_some() || self.turn_through(k, merge_m) > angle {
@@ -326,7 +328,8 @@ impl Route {
     /// How far the way turns at waypoint `k`, radians: the most any leg starting within `merge_m` metres after it turns
     /// from the leg into it, so corners that close together (a doorway's centre and the corner after it) are one turn.
     /// [`Route::turn_at`] for the corner alone.
-    pub fn turn_through(&self, k: usize, merge_m: f32) -> f32 {
+    #[cfg(test)]
+    pub(crate) fn turn_through(&self, k: usize, merge_m: f32) -> f32 {
         if k == 0 || k + 1 >= self.points.len() {
             return 0.0;
         }
@@ -355,19 +358,19 @@ impl Route {
     /// it was): a world showed it still under the jump that segment leads
     /// up, which the reckoning had it up ([`Route::progress`] never goes
     /// back by itself).
-    pub fn back_to(&mut self, segment: usize) {
+    pub(crate) fn back_to(&mut self, segment: usize) {
         self.segment = self.segment.min(segment);
     }
 
     /// The segment the body was last found on ([`Route::progress`]).
-    pub fn segment(&self) -> usize {
+    pub(crate) fn segment(&self) -> usize {
         self.segment
     }
 
     /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across the route
     /// within `ahead_m` forward of `feet` starting at leg `from` (clamping the final leg at `ahead_m`),
     /// and no more than `drop` under that leg's height there (a floor the route walks to, not one under it).
-    pub fn ends_on_way(&self, from: usize, feet: Vec3, end: Vec3, ahead_m: f32, line_m: f32, drop: f32) -> bool {
+    pub(crate) fn ends_on_way(&self, from: usize, feet: Vec3, end: Vec3, ahead_m: f32, line_m: f32, drop: f32) -> bool {
         let last = self.points.len().saturating_sub(1);
         let mut walked = 0.0f32;
         for k in from..last {
@@ -411,7 +414,7 @@ impl Route {
     /// top, so the bot walked into the face crouched with forward held (keys 0x101), the client's capsule crouched, and it never
     /// sprinted nor pressed: 55 stuck lines, 15 bots in 14 local matches (recording 1bbc905a, player 15, 662-684 s); the
     /// spot suite's three starts at that face on 1afba01c2 stuck there 3, 2 and 5 times.
-    pub fn low_ahead(&self, s: f32, within: f32) -> bool {
+    pub(crate) fn low_ahead(&self, s: f32, within: f32) -> bool {
         let first = self.along.partition_point(|&a| a <= s).max(1);
         (first..self.points.len())
             .take_while(|&k| self.along[k - 1] <= s + within)
@@ -420,7 +423,7 @@ impl Route {
     }
 
     /// How much the route turns at waypoint `k`, radians (0 at the ends).
-    pub fn turn_at(&self, k: usize) -> f32 {
+    pub(crate) fn turn_at(&self, k: usize) -> f32 {
         if k == 0 || k + 1 >= self.points.len() {
             return 0.0;
         }

@@ -93,37 +93,37 @@ const CHEST_M: f32 = 1.0;
 /// How the holder's stand-sight picks went (the bench's tally): picks with the rule on, those
 /// that kept spots seeing the stand, and those that found none and fell back to the box rule.
 #[cfg(test)]
-pub mod stand_sight {
+pub(crate) mod stand_sight {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
-    pub fn count(kept: bool) {
+    pub(super) fn count(kept: bool) {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
         COUNTS[if kept { 1 } else { 2 }].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         [0, 1, 2].map(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
 /// The container holder's slot key: `HOLDER_SLOT` plus the container's id
 /// (the end-game guards' keys are twice the id and the next).
-pub const HOLDER_SLOT: u32 = 0x100;
+const HOLDER_SLOT: u32 = 0x100;
 
 /// The holder's need by the batteries at stake in our container (0, 1, 2,
 /// 3 or more). GUESS (2026-10-25).
-pub const HOLDER_STAKES: [f32; 4] = [0.0, 0.5, 0.75, 1.0];
+const HOLDER_STAKES: [f32; 4] = [0.0, 0.5, 0.75, 1.0];
 
 /// The holder's need by the batteries of ours taken this match (0, 1, 2 or
 /// more): with none, only an enemy by the container or a fresh theft turns
 /// it on. GUESS (2026-10-25).
-pub const HOLDER_THEFTS: [f32; 3] = [0.6, 0.85, 1.0];
+const HOLDER_THEFTS: [f32; 3] = [0.6, 0.85, 1.0];
 
 /// Whether a slot is the container holder's (not one of the end-game
 /// guards').
-pub fn is_holder_slot(slot: SlotKey) -> bool {
+pub(crate) fn is_holder_slot(slot: SlotKey) -> bool {
     slot.kind == PlayKind::GuardLead && slot.key >= HOLDER_SLOT
 }
 
@@ -131,13 +131,14 @@ pub fn is_holder_slot(slot: SlotKey) -> bool {
 /// a [`HOLDER_SLOT`] key (the end-game guards' keys are below it). Pure,
 /// for the commander's role budget (CG-13, at most one holder), which sees
 /// only candidates and assignments.
-pub fn is_holder(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>) -> bool {
+#[cfg(test)]
+fn is_holder(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>) -> bool {
     kind == PlayKind::GuardLead
         && matches!(target, TargetRef::Container(_))
         && slot.is_some_and(is_holder_slot)
 }
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -161,7 +162,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::GuardLead,
     family: Family::Hold,
     seeks_fight: true,
@@ -173,7 +174,7 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
@@ -259,7 +260,7 @@ fn holder_candidate(cx: &Ctx, id: u8, at: Vec3) -> Option<Candidate> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     NoSpot,
     Going {
         spot: Vec3,
@@ -279,7 +280,7 @@ pub enum State {
 /// holder's (decided at its start: the need on then), and since when the
 /// holder's need is off.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Hold {
+pub(crate) enum Hold {
     EndGame,
     Holder { off_since: Option<u32> },
 }
@@ -429,7 +430,7 @@ fn draw_ms(cx: &Ctx, rng: &mut Rng, lo: Num, hi: Num) -> u32 {
 /// whatever the need is at this instant (its own end is the need off for
 /// `holder_off_s`), and an end-game guard's slot is never one (the need
 /// turning on after it was given the play does not change its end).
-pub fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) -> State {
     let Some(container) = cx.point_of(target) else {
         return State::NoSpot;
     };
@@ -454,7 +455,7 @@ fn face(cx: &Ctx, hold: Hold, container: Vec3) -> Option<Vec3> {
     matches!(hold, Hold::Holder { .. }).then(|| cx.holder_approach(container))
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let Some(container) = cx.point_of(target) else {
         return Step::Failed("no container of ours");

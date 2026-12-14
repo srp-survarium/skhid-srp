@@ -14,14 +14,14 @@ pub struct KitTuning {
     /// owner kept the radio's place at its measured cost (#801: +0.33 s dead a death, 0 radio respawns against 562 in 96
     /// pairs, batteries delivered -1.9 %; "Keep smoke in radio slot"). The smoke is thrown with its own QUICK key, and the
     /// frag roll is capped by the frags the kit holds (#738), so no frag's target gets a smoke.
-    pub smoke: KitSmoke,
+    pub(crate) smoke: KitSmoke,
     /// [frags] How many frags the kits carry, by role (the owner's kit; the old kit gives every role two): `off`, the support
     /// carries one; `support_two`, the support two (25 % of the lives, 0.50 units a life); `support_and_camper`, the support two
     /// and the camper one in the bandages' pocket (40 % of the lives, 0.65 units a life). Live players carry a frag in 37.5 % of
     /// their lives, 1.72 units when they do, 0.645 units a life (`traces-20261028/frag-share-humans.md`, 39,547 lives). The
     /// owner, 2026-10-29: "Measure, then match". It only gives the grenade habit more to throw: the bots throw 1.8 frags
     /// per 100 lives, the players 20.5, and the gap per carrying life (under 8 per 100 against 54.5) is the habit's, not the kit's.
-    pub frags: KitFrags,
+    pub(crate) frags: KitFrags,
     /// [medkit] The medkit in the first pocket (A311): `medikit`, the Medikit (the owner's kit of 2026-10-26); `military`, the
     /// military medkit, in every tier (item level 6; the owner, 2026-11-07: "yes low tier can carry it"). Both wait 2 s; the
     /// military medkit heals body 0.6 over 1 s (done 3 s after the press), the Medikit 1.0 over 3 s (done at 5 s)
@@ -35,7 +35,7 @@ pub struct KitTuning {
     /// often), full health 3-9 s after a press 90.0 -> 91.1 %. The first 16-pair read (team 0's kills -7.8 %) was one-sided:
     /// both bot teams carry the kit, and pooled it was neutral. Where the game data has no military medkit (0.26g's own
     /// archive, the tests' data) the kit keeps the Medikit (`KitMedkit::item`).
-    pub medkit: KitMedkit,
+    medkit: KitMedkit,
 }
 
 impl Default for KitTuning {

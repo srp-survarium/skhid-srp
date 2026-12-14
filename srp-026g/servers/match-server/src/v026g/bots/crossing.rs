@@ -61,8 +61,8 @@ pub(super) const CROSS_STEP_M: f32 = 0.5;
 /// crossing searches kept the plain route, on maps whose zones are too
 /// wide to cross (Vostok Radar Station, Tarakanovsky Fort, School) nearly
 /// all. GUESS: half a play's goal kept (`NO_WAY_KEEP_MS`), a room.
-pub const LONG_RETRY_MS: u32 = 10_000;
-pub const LONG_RETRY_M: f32 = 10.0;
+pub(super) const LONG_RETRY_MS: u32 = 10_000;
+pub(super) const LONG_RETRY_M: f32 = 10.0;
 
 /// [`RING_M2`] in floors of the grid.
 fn ring_floors() -> usize {
@@ -72,13 +72,12 @@ fn ring_floors() -> usize {
 /// A crossing's search under way (`mod.rs` `Pending`): the plain search's
 /// answer, taken if the crossing is not, and the body it is weighed for.
 #[derive(Debug)]
-pub struct Second {
-    pub plain: Option<Route>,
-    pub body: CrossBody,
+pub(super) struct Second {
+    pub(super) plain: Option<Route>,
     /// [no-way crossing] Asked by [`wanted_past_shuts`].
-    pub past_shuts: bool,
+    pub(super) past_shuts: bool,
     /// [bot traps] How the plain search ended, put back once the crossing is chosen ([`path::EndsKept`]).
-    pub plain_ends: super::path::EndsKept,
+    pub(super) plain_ends: super::path::EndsKept,
 }
 
 /// [zone price] The body a crossing is weighed for: its zone budget (`zone_cost::Budget`: the pools that kill and the
@@ -86,22 +85,22 @@ pub struct Second {
 /// each pool at most, leaving `left`) and where a walk inside gives up (`give_up_left`): with `take.zone_take` the
 /// battery's class's (`ZoneSpend::spend`, the live humans' rows: `take.zone_take`'s, else the default rows).
 #[derive(Clone, Debug, PartialEq)]
-pub struct CrossBody {
-    pub budget: Budget,
-    pub share: f32,
-    pub left: f32,
-    pub give_up_left: f32,
+pub(super) struct CrossBody {
+    budget: Budget,
+    share: f32,
+    left: f32,
+    give_up_left: f32,
     /// Intensity pricing rule for `Collect` battery crossings (`Intent::zone_ok` only):
     /// `None` on all general non-battery crossings, preserving exact `|_| 1.0` `hurt`
     /// and unweighted crossing searches.
-    pub battery_hurt: Option<super::hazards::HurtTest>,
+    battery_hurt: Option<super::hazards::HurtTest>,
 }
 
 impl CrossBody {
     /// The body a crossing's search alone is made for (`collect::routed_crossing_to`: from the spawn, at full health, the
     /// raw hit): [`crossable`] reads only its give-up, the default rows' ([`ZoneSpend`](super::tuning::ZoneSpend)); its
     /// share and reserve are the last batteries' row, the most generous of a take's.
-    pub fn searched() -> Self {
+    pub(super) fn searched() -> Self {
         let rows = super::tuning::ZoneSpend::default();
         let spend = rows.spend(super::tuning::ZoneErrand::Take { outside: 0 });
         Self {
@@ -116,7 +115,7 @@ impl CrossBody {
     /// `me`'s body now, by `tuning`'s rule: its zone budget (`Budget::of_bot`: its pools `pools` and its armour
     /// `armour` with `hazard.zone_pools` routed), and `take.zone_take`'s spend for `me`'s zone errand
     /// (`collect::zone_errand`).
-    pub fn of(
+    pub(super) fn of(
         tuning: &super::tuning::Tuning,
         view: &super::view::MatchView,
         me: &super::view::PlaceView,
@@ -136,34 +135,34 @@ impl CrossBody {
     }
 
     /// Attaches intensity-weighted pricing strictly for `Collect` battery crossings (`Intent::zone_ok`).
-    pub fn with_battery_hurt(mut self, hurt: super::hazards::HurtTest) -> Self {
+    pub(super) fn with_battery_hurt(mut self, hurt: super::hazards::HurtTest) -> Self {
         self.battery_hurt = Some(hurt);
         self
     }
 
     /// The body pool (the health the old rules read).
-    pub fn health(&self) -> f32 {
+    pub(super) fn health(&self) -> f32 {
         self.budget.health()
     }
 
     /// The armour a zone's hit is worked out with (`None`: the raw hit in the body pool).
-    pub fn armour(&self) -> Option<&ZoneArmour> {
+    fn armour(&self) -> Option<&ZoneArmour> {
         self.budget.armour.as_deref()
     }
 
     /// Whether a walk that costs `cost` is borne: at most `share` of each pool, leaving `left` (`Reserve::bears`).
-    pub fn bears(&self, cost: Cost) -> bool {
+    pub(super) fn bears(&self, cost: Cost) -> bool {
         self.budget.reserve.bears(cost, self.share, self.left)
     }
 
     /// Whether a walk that costs `cost` still leaves `give_up_left` in each pool it takes from (`Reserve::leaves`).
-    pub fn leaves(&self, cost: Cost) -> bool {
+    fn leaves(&self, cost: Cost) -> bool {
         self.budget.reserve.leaves(cost, self.give_up_left)
     }
 
     /// [A390] The least a walk that costs `cost` leaves in the pools [`Self::leaves`] reads: the body pool, and each other pool
     /// it takes from (its reserve less its cost).
-    pub fn tightest_left(&self, cost: Cost) -> f32 {
+    fn tightest_left(&self, cost: Cost) -> f32 {
         let r = &self.budget.reserve;
         [(r.head, cost.head), (r.infection, cost.infection), (r.pain, cost.pain)]
             .into_iter()
@@ -181,7 +180,7 @@ impl CrossBody {
 /// shut, and so does the margin's band round them (the gate is the zone's full hit, not what a body there loses,
 /// `Hazards::hurt_per_s`: a drift into a lethal zone is not crossed for); whether a route over the floors let through
 /// is taken is [`choose`]'s.
-pub fn crossable(tactics: &Tactics, node: NodeId, body: &CrossBody) -> bool {
+pub(super) fn crossable(tactics: &Tactics, node: NodeId, body: &CrossBody) -> bool {
     let hazards = &tactics.hazards;
     hazards.only_fixed_at(node) && {
         let thinnest = 2.0 * hazards.margin.max(CROSS_STEP_M);
@@ -203,7 +202,7 @@ pub fn crossable(tactics: &Tactics, node: NodeId, body: &CrossBody) -> bool {
 ///   switches, a floor apart) is not searched again;
 /// - or a way much longer than the line (`stuck::may_be_long`) while the
 ///   line crosses a floor a bot of `health` may cross.
-pub fn wanted(
+pub(super) fn wanted(
     tactics: &Tactics,
     plain: Option<&Route>,
     from: NodeId,
@@ -246,7 +245,7 @@ pub fn wanted(
 /// by zones on all match): asked for every no-way with a shut held, it cost the bench a third more floors searched (the
 /// gate of 2026-11-23: 849 asks, 531 of them on Vostok Radar Station's batteries, none found there), for 61 crossings
 /// taken. And not while `held_off` (an ask that took nothing, [`past_shuts_held_off`]).
-pub fn wanted_past_shuts(
+pub(super) fn wanted_past_shuts(
     tactics: &Tactics,
     plain: Option<&Route>,
     from: NodeId,
@@ -274,19 +273,19 @@ pub fn wanted_past_shuts(
 
 /// [no-way crossing] Whether [`wanted_past_shuts`]'s asks are held off in `state` at `time` (an ask that took nothing,
 /// [`past_shuts_took_nothing`]).
-pub fn past_shuts_held_off(state: &BotState, time: u32) -> bool {
+pub(super) fn past_shuts_held_off(state: &BotState, time: u32) -> bool {
     state.past_shuts_held_off.is_some_and(|until| time < until)
 }
 
 /// [no-way crossing] An ask of [`wanted_past_shuts`] took nothing at `time` (no crossing found, or none borne): none again for
 /// [`LONG_RETRY_MS`], the long crossing's own pause.
-pub fn past_shuts_took_nothing(state: &mut BotState, time: u32) {
+pub(super) fn past_shuts_took_nothing(state: &mut BotState, time: u32) {
     state.past_shuts_held_off = Some(time + LONG_RETRY_MS);
 }
 
 /// [no-way crossing] A crossing route `route` to `goal` taken by [`wanted_past_shuts`]'s search for a body of `health` at
 /// `time` from `from`, with `held` shut landings: kept in `state` for its end ([`past_shuts_ended`]), and its log line.
-pub fn past_shuts_taken(state: &mut BotState, route: &Route, goal: Vec3, health: f32, from: Vec3, held: usize, time: u32) -> String {
+pub(super) fn past_shuts_taken(state: &mut BotState, route: &Route, goal: Vec3, health: f32, from: Vec3, held: usize, time: u32) -> String {
     #[cfg(test)]
     past_shuts::count(past_shuts::TAKEN);
     state.past_shuts = Some(PastShuts { since: time, health, goal });
@@ -302,7 +301,7 @@ pub fn past_shuts_taken(state: &mut BotState, route: &Route, goal: Vec3, health:
 
 /// [no-way crossing] The end of a crossing [`past_shuts_taken`] kept: the bot's route (its goal `route_goal`) is done or
 /// another. Its log line, with the health at its start and now (`health`) and the feet (`feet`).
-pub fn past_shuts_ended(state: &mut BotState, route_goal: Option<Vec3>, health: f32, feet: Vec3, time: u32) -> Option<String> {
+pub(super) fn past_shuts_ended(state: &mut BotState, route_goal: Option<Vec3>, health: f32, feet: Vec3, time: u32) -> Option<String> {
     let past = state.past_shuts?;
     if route_goal.is_some_and(|goal| goal.distance_xz(past.goal) <= 0.1 && (goal.y - past.goal.y).abs() <= 0.1) {
         return None;
@@ -322,24 +321,24 @@ pub fn past_shuts_ended(state: &mut BotState, route_goal: Option<Vec3>, health: 
 /// [no-way crossing] The bench's counts of [`wanted_past_shuts`]'s crossings: asked, found, taken, ended; the no-ways with a
 /// shut held whose body was not ringed for itself.
 #[cfg(test)]
-pub mod past_shuts {
+pub(super) mod past_shuts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const ASKED: usize = 0;
-    pub const FOUND: usize = 1;
-    pub const TAKEN: usize = 2;
-    pub const ENDED: usize = 3;
-    pub const NOT_RINGED: usize = 4;
+    pub(crate) const ASKED: usize = 0;
+    pub(crate) const FOUND: usize = 1;
+    pub(super) const TAKEN: usize = 2;
+    pub(super) const ENDED: usize = 3;
+    pub(super) const NOT_RINGED: usize = 4;
     /// A walk out of a ring only its shut landings close (`out_of_ring`).
-    pub const RING_WALK: usize = 5;
+    pub(super) const RING_WALK: usize = 5;
 
     static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 
-    pub fn count(kind: usize) {
+    pub(crate) fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 6] {
+    pub(crate) fn counts() -> [u64; 6] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -364,7 +363,7 @@ fn line_crosses(tactics: &Tactics, a: Vec3, b: Vec3, body: &CrossBody) -> bool {
 /// are weighed pool-blind (the body's health), so a band priced at the drift's share let the bench's bots into zones
 /// they died in (Vector Laboratory, zone deaths 10 -> 15, `hurt_by_shape` alone); only a battery's crossing
 /// (`collect`) takes the shape's pricing.
-pub fn hurt(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, armour: Option<&ZoneArmour>) -> Cost {
+pub(super) fn hurt(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, armour: Option<&ZoneArmour>) -> Cost {
     let grid = &tactics.world.grid;
     let d = (to_m - from_m).max(0.0);
     let n = (d / CROSS_STEP_M).ceil().max(1.0) as usize;
@@ -412,7 +411,7 @@ fn hurt_with(
 
 /// Walk cost of `route` for `body`: uses `hurt` (full `|_| 1.0` hit) on all general crossings,
 /// and intensity-weighted `hurt_with` strictly when `body.battery_hurt` is set (`Collect` battery crossings).
-pub fn hurt_for(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, body: &CrossBody) -> Cost {
+pub(super) fn hurt_for(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, body: &CrossBody) -> Cost {
     match body.battery_hurt {
         None => hurt(tactics, route, from_m, to_m, body.armour()),
         Some(rule) => hurt_with(tactics, route, from_m, to_m, body.armour(), rule),
@@ -433,7 +432,7 @@ fn battery_dose_weight(tactics: &Tactics, node: NodeId, armour: Option<&ZoneArmo
 /// keeps off the hard part of `filter` (the landings of jumps the body gave
 /// up), not its spots.
 #[allow(clippy::result_large_err)]
-pub fn start(
+pub(super) fn start(
     tactics: &Tactics,
     from: NodeId,
     to: NodeId,
@@ -458,7 +457,7 @@ pub fn start(
 }
 
 /// A crossing's search ([`start`]) goes on.
-pub fn resume(
+pub(super) fn resume(
     tactics: &Tactics,
     planning: &mut path::Planning,
     from: NodeId,
@@ -491,7 +490,7 @@ pub fn resume(
 /// `hazard.zone_pools` routed a toxic or radiation zone costs the infection pool, not the body, and a body pool it never
 /// touches no longer refuses it (the body is still asked by `bears`, its reserve kept). With the raw model the cost is
 /// the body's, and the gate is the body's as before.
-pub const START_HEALTH: f32 = 0.7;
+pub(super) const START_HEALTH: f32 = 0.7;
 
 /// Whether a crossing walked `walked` m along `route` still leaves a bot
 /// of `health` its give-up (`CrossBody::give_up_left`) over the rest of its zones at
@@ -501,7 +500,7 @@ pub const START_HEALTH: f32 = 0.7;
 /// without it, on Mamayev Kurgan's batteries, 116 stretches in zones left a
 /// bot under 0.6 health (10 before crossings), and bots died 10 s into a
 /// zone of 0.25 a second.
-pub fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBody) -> bool {
+pub(super) fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBody) -> bool {
     body.leaves(hurt_for(tactics, route, walked, route.length(), body))
 }
 
@@ -512,7 +511,7 @@ pub fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBo
 /// give-up, or when the first is none, or when neither does and it leaves more in its tightest pool
 /// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral), and
 /// [S3] what that line is to the decision digest: the exit field's line alone has no `nav: ` and is hashed.
-pub fn escape_borne(
+pub(super) fn escape_borne(
     tactics: &Tactics,
     from: NodeId,
     goal: Option<Vec3>,
@@ -569,7 +568,7 @@ pub fn escape_borne(
 /// plain search's answer, `crossed` the crossing's. The fourth: the log's line when a crossing found was not taken for its
 /// price or its length ([`priced_line`]; written, never read back by a decision). [no-way crossing] `hard`: the filter the
 /// crossing was searched with; the landings it shuts are the body's for the walk out of a ring ([`out_of_ring`]).
-pub fn choose(
+pub(super) fn choose(
     tactics: &Tactics,
     from: NodeId,
     plain: Option<Route>,
@@ -632,7 +631,7 @@ pub fn choose(
 
 /// The log's line of a crossing not taken or given up (`what`, `why`): its priced cost in the pools that kill, against
 /// the body's reserve and spend ([`CrossBody`]), and its length. Decision-neutral.
-pub fn priced_line(what: &str, why: &str, cost: Cost, body: &CrossBody, metres: f32) -> String {
+pub(super) fn priced_line(what: &str, why: &str, cost: Cost, body: &CrossBody, metres: f32) -> String {
     let r = &body.budget.reserve;
     format!(
         "{}{what} ({why}): {metres:.1} m, cost body {:.3} head {:.3} infection {:.3} pain {:.3} against reserve body {:.3} \
@@ -711,7 +710,7 @@ fn out_of_ring(
 
 /// What became of the crossings' searches, for the bench's counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Count {
+pub(super) enum Count {
     /// A crossing's search was made (started).
     Searched,
     /// Its route was taken to the goal.
@@ -721,6 +720,7 @@ pub enum Count {
     /// None, or one not borne or not worth it: the plain answer stands.
     Refused,
     /// Floors the searches expanded ([`expanded`]).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Floors,
     /// A search wanted for a long plain route (not for none).
     Long,
@@ -740,13 +740,13 @@ thread_local! {
 
 /// Whether the last count was a ring's walk out (the bench's `why`).
 #[cfg(test)]
-pub fn last_ring() -> bool {
+pub(super) fn last_ring() -> bool {
     LAST.with(|l| l.get()) == Some(Count::RingWalk)
 }
 
 /// A crossing's search counted ([`Count`]).
 #[cfg(test)]
-pub fn count(what: Count) {
+pub(super) fn count(what: Count) {
     LAST.with(|l| l.set(Some(what)));
     COUNTS.with(|c| {
         let mut n = c.get();
@@ -756,11 +756,11 @@ pub fn count(what: Count) {
 }
 
 #[cfg(not(test))]
-pub fn count(_: Count) {}
+pub(super) fn count(_: Count) {}
 
 /// Floors the crossings' searches expanded, counted after each slice.
 #[cfg(test)]
-pub fn expanded(floors: u64) {
+fn expanded(floors: u64) {
     COUNTS.with(|c| {
         let mut n = c.get();
         n[Count::Floors as usize] += floors;
@@ -768,57 +768,58 @@ pub fn expanded(floors: u64) {
     });
 }
 
+#[cfg(test)]
 #[cfg(not(test))]
-pub fn expanded(_: u64) {}
+fn expanded(_: u64) {}
 
 /// The counts so far, by [`Count`]: searched, taken, ring walks, refused,
 /// floors expanded, wanted for a long route, stopped on the way.
 #[cfg(test)]
-pub fn counts() -> [u64; 7] {
+pub(super) fn counts() -> [u64; 7] {
     COUNTS.with(|c| c.get())
 }
 
 /// The finished answer of a multi-poll route search (`search::Pending`), handed to its bot on the next tick.
-pub struct Found {
-    pub goal: Vec3,
-    pub route: Option<Route>,
-    pub crossed: bool,
+pub(super) struct Found {
+    pub(super) goal: Vec3,
+    pub(super) route: Option<Route>,
+    pub(super) crossed: bool,
     /// Whether the search finished on the unshut filter (drops/walks opened again), making `route: None` proof for the plays.
-    pub was_unshut: bool,
+    pub(super) was_unshut: bool,
     /// [shut links] Whether the search it finished on, with no way, reached a link the own traps' links shut to it
     /// (`RouteFilter::met_trap_links`):
     /// `route: None` is then no proof, and the next search for the goal is the narrow fallback's (`traps::BotState::fallback_first`).
-    pub trap_links_shut: bool,
+    pub(super) trap_links_shut: bool,
 }
 
 /// A bot's crossing state, by feature ([`super::features`]): the answer of its route search that went on over
 /// several polls ([`Pending`]) and the goal and the plain route it kept.
 #[derive(Default)]
-pub struct BotState {
+pub(super) struct BotState {
     /// The goal, the route or none, whether the route is a crossing, and whether it ran unshut. Taken at its next tick,
     /// and used if it still heads there.
-    pub found: Option<Found>,
+    pub(super) found: Option<Found>,
     /// The goal its route crosses zones on all match to: while it heads there, those zones' floors are not
     /// escaped from nor shut its route ahead.
-    pub goal: Option<Vec3>,
+    pub(super) goal: Option<Vec3>,
     /// A goal a crossing's search for a long plain route kept the plain one to, and until when such a search is
     /// not made again to a goal near it (`LONG_RETRY_MS`).
-    pub long_kept: Option<(Vec3, u32)>,
+    pub(super) long_kept: Option<(Vec3, u32)>,
     /// The armour it wears against a zone's hits (`zone_cost.rs`), set at the match's start from its kit; it
     /// outlasts a life.
-    pub armour: std::sync::Arc<super::zone_cost::ZoneArmour>,
+    pub(super) armour: std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// [no-way crossing] A crossing past its shut landings under way ([`past_shuts_taken`]).
-    pub past_shuts: Option<PastShuts>,
+    past_shuts: Option<PastShuts>,
     /// [no-way crossing] Until when [`wanted_past_shuts`] is not asked ([`past_shuts_took_nothing`]).
-    pub past_shuts_held_off: Option<u32>,
+    past_shuts_held_off: Option<u32>,
 }
 
 /// [no-way crossing] A crossing [`past_shuts_taken`] kept: when, the health then, and its goal.
 #[derive(Clone, Copy, Debug)]
-pub struct PastShuts {
-    pub since: u32,
-    pub health: f32,
-    pub goal: Vec3,
+struct PastShuts {
+    since: u32,
+    health: f32,
+    goal: Vec3,
 }
 
 impl Feature for BotState {
@@ -841,4 +842,4 @@ impl Feature for BotState {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+pub(super) mod tests;

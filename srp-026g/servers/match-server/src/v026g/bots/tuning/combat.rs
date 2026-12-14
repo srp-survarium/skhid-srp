@@ -10,83 +10,83 @@ use crate::v026g::bots::reflex::{
 /// to `recoil_pull`): play 23 changes only aim and reaction.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct CombatTuning {
+pub(crate) struct CombatTuning {
     /// Play 10: between seen targets, one at no health counts this much
     /// nearer (half health, half of it), metres.
-    pub wounded_bonus_m: f32,
+    pub(crate) wounded_bonus_m: f32,
     /// A duel lasts this long after the last target or hit, ms.
-    pub duel_ms: u32,
+    pub(crate) duel_ms: u32,
     /// Play 5: a reload or switch seen within `punish_m`, or heard within
     /// `punish_heard_m` (the sense's reload range × the hearing cheat),
     /// at most `punish_window_ms` old, sends the legs at the enemy for
     /// `punish_ms`, with this chance.
-    pub punish_m: f32,
-    pub punish_heard_m: f32,
-    pub punish_window_ms: u32,
-    pub punish_ms: u32,
-    pub punish_chance: f32,
+    pub(crate) punish_m: f32,
+    pub(crate) punish_heard_m: f32,
+    pub(crate) punish_window_ms: u32,
+    pub(crate) punish_ms: u32,
+    pub(crate) punish_chance: f32,
     /// Play 7: a health drop of at least this since the last think is a
     /// hit.
-    pub hit_drop: f32,
+    pub(crate) hit_drop: f32,
     /// A hiding spot this far from the bot, metres.
-    pub hide_m: (f32, f32),
+    pub(crate) hide_m: (f32, f32),
     /// Waited there, ms (drawn).
-    pub hide_wait_ms: (u32, u32),
+    pub(crate) hide_wait_ms: (u32, u32),
     /// Not there by this, ms: given up.
-    pub hide_give_up_ms: u32,
+    pub(crate) hide_give_up_ms: u32,
     /// The re-peek spot this far from the hiding spot, metres.
-    pub peek_m: (f32, f32),
+    pub(crate) peek_m: (f32, f32),
     /// Another angle than the last peek's: its bearing from the enemy
     /// differs by `repeek_min_deg`, or it lies `repeek_min_m` from it.
-    pub repeek_min_deg: f32,
-    pub repeek_min_m: f32,
+    pub(crate) repeek_min_deg: f32,
+    pub(crate) repeek_min_m: f32,
     /// Going to it at most this long, ms.
-    pub peek_ms: u32,
+    pub(crate) peek_ms: u32,
     /// Play 11: the distance band each weapon wants, metres. The SMG's, the
     /// rifle's, the sniper's and the shotgun's from where the top players
     /// fight with them (matches of 6+ players, 2026-10-16..22: SMG 17/26/38
     /// m, rifle 21/33/45, bolt action 45/65/85, shotgun 12/19/27, the
     /// quartiles; `docs/notes/player_bots_weapons.md`).
-    pub band_pistol: (f32, f32),
-    pub band_smg: (f32, f32),
-    pub band_shotgun: (f32, f32),
-    pub band_rifle: (f32, f32),
-    pub band_sniper: (f32, f32),
+    pub(crate) band_pistol: (f32, f32),
+    pub(crate) band_smg: (f32, f32),
+    pub(crate) band_shotgun: (f32, f32),
+    pub(crate) band_rifle: (f32, f32),
+    pub(crate) band_sniper: (f32, f32),
     /// Keep an enemy shotgun at least this far; close on an enemy sniper
     /// to at most this, metres.
-    pub keep_from_shotgun_m: f32,
-    pub close_on_sniper_m: f32,
+    pub(crate) keep_from_shotgun_m: f32,
+    pub(crate) close_on_sniper_m: f32,
     /// Out of the band by more than this, it steps `band_step_m` back in.
-    pub band_slack_m: f32,
-    pub band_step_m: f32,
+    pub(crate) band_slack_m: f32,
+    pub(crate) band_step_m: f32,
     /// Play 19: the bots' own spacing of spots, ms (the stock game's 3 s
     /// cooldown; client patch 38 has none); the same enemy is spotted
     /// again only after `spot_again_ms`; spotted once the view is within
     /// `spot_within_deg` of him; with this chance per new enemy.
-    pub spot_cooldown_ms: u32,
-    pub spot_again_ms: u32,
-    pub spot_within_deg: f32,
-    pub spot_chance: f32,
+    pub(crate) spot_cooldown_ms: u32,
+    pub(crate) spot_again_ms: u32,
+    pub(crate) spot_within_deg: f32,
+    pub(crate) spot_chance: f32,
     /// Play 20: grenades in the kit per life (`loadouts::BOT_GRENADE`).
-    pub grenades: u8,
+    pub(crate) grenades: u8,
     /// A throw is weighed this often while nothing is seen, and made with
     /// this chance.
-    pub grenade_roll_ms: u32,
-    pub grenade_chance: f32,
+    pub(crate) grenade_roll_ms: u32,
+    pub(crate) grenade_chance: f32,
     /// At a place this far, metres. The least is the landing's floor too:
     /// the RGD-5's blast reaches 10 m (`splash_radius`, PROVEN) and the
     /// thrower is to stand 2 m outside it. The most is under the longest
     /// throw ([`arc::max_range`], about 30 m from the eye). The throw is
     /// aimed at the place ([`arc::pitch_for`]), and not made where no pitch
     /// lands it.
-    pub grenade_m: (f32, f32),
+    pub(crate) grenade_m: (f32, f32),
     /// The key's hold once the view is on the throw, ms: drawn as the live humans hold it ([`HoldDraw`]), at the roll, and
     /// the throw planned with it (its launch, [`arc::launch_after_ms`]).
-    pub grenade_hold: HoldDraw,
+    pub(crate) grenade_hold: HoldDraw,
     /// A smoke's key hold, ms: the live humans' median ([`HUMAN_SMOKE_HOLD_MS`]; no draw, the smoke's plan is made with
     /// it).
-    pub smoke_hold_ms: u32,
-    pub grenade_within_deg: f32,
+    pub(crate) smoke_hold_ms: u32,
+    pub(crate) grenade_within_deg: f32,
     /// Not with a teammate's feet this near where the grenade may land and go
     /// off, metres: its landing zone by the usual spread
     /// ([`arc::Spread::Usual`], [`arc::Landing::blast_distance`]): the slide
@@ -111,7 +111,7 @@ pub struct CombatTuning {
     /// health is the rule's own line, as the live record asks for one: the
     /// bots' frags killed more teammates (470) than enemies (367) in 4,286
     /// (`thrown_and_placed.md`).
-    pub grenade_friend_m: f32,
+    pub(crate) grenade_friend_m: f32,
     /// How far ahead a teammate's velocity is followed, s: to the blast,
     /// 4 s after the press (`ttl_ms`, PROVEN: 80 of 82 recorded blasts at
     /// the press + 4000 ms), where the bots know a teammate by his place
@@ -119,15 +119,15 @@ pub struct CombatTuning {
     /// counts, as he may stop on it. GUESS: a straight walk of 4 s is a
     /// cautious reading (it was 1.5 s, when the blast was thought to follow
     /// the let-go by 4 s).
-    pub grenade_lead_s: f32,
+    pub(crate) grenade_lead_s: f32,
     /// The look is held, and the legs stand, this long after the launch,
     /// ms. GUESS: the fit's error and a tick more.
-    pub grenade_look_after_ms: u32,
+    pub(crate) grenade_look_after_ms: u32,
     /// The first contact is at least this far from the thrower, metres
     /// (his chest; or the rest point). The blast's 10 m (PROVEN) and 2 m
     /// more (GUESS: the hand's place, the guessed 0.3 m under the eye, and
     /// the view's error are metres of range).
-    pub grenade_land_m: f32,
+    pub(crate) grenade_land_m: f32,
     /// A first contact on a steep wall ([`arc::Contact::is_wall`]) beyond
     /// `grenade_land_m` and nearer than this to the thrower: not thrown,
     /// metres (a wall or a ceiling within `grenade_land_m` is the
@@ -137,12 +137,12 @@ pub struct CombatTuning {
     /// hand and edge errors. In the smoke it decided none of 19 refused
     /// places (17 were the thrower's blast, 1 the place, 1 a floor);
     /// `grenade_wall_m=0` turns it off for a paired bench.
-    pub grenade_wall_m: f32,
+    pub(crate) grenade_wall_m: f32,
     /// The first contact farther than this from the place the throw is at:
     /// not thrown, metres (the arc met something on its way). GUESS: the
     /// blast's lethal reach is 2.4 m and its 10 m splash is wide, the
     /// roll's median is 2 m.
-    pub grenade_off_m: f32,
+    pub(crate) grenade_off_m: f32,
     /// How many places a roll weighs, nearest first, before it gives the
     /// throw up: the first that passes every check is thrown at, none that
     /// fails is loosened. One arc trace a weighing. GUESS: the places are
@@ -150,21 +150,21 @@ pub struct CombatTuning {
     /// behind a wall or a ceiling near the thrower (18 of 31 in a smoke);
     /// YaPB tries up to 12 predicted places for the same reason. 1: the
     /// nearest only.
-    pub grenade_places: u32,
+    pub(crate) grenade_places: u32,
     /// ... sensed no longer ago than this, ms: 4 s. H, LIKELY: of the
     /// aimed human throws whose aimed-at enemy had been seen in the
     /// previous 5 s, 90 % saw him within 3 s (record 9); Half-Life 2's
     /// Combine soldiers flush up to 3 s. Swept: 3 s and 6 s arms.
-    pub grenade_track_ms: u32,
+    pub(crate) grenade_track_ms: u32,
     /// ... no nearer than this, ms: 500. G: `Memory::seen` takes 400 ms, so
     /// a sensed place younger than that is a sight, not a place. Not
     /// swept: it only separates a target from a place by a tick or two.
-    pub grenade_track_gap_ms: u32,
+    pub(crate) grenade_track_gap_ms: u32,
     /// ... with an error of at most this, metres: 8. G: inside the blast's
     /// 10 m (C, PROVEN); a track's error grows 0.5 m a step once it fades
     /// (`Memory::update`). Swept: 5 m and 12 m arms (the bench's
     /// `places` and refusals by source say what it admits).
-    pub grenade_track_error_m: f32,
+    pub(crate) grenade_track_error_m: f32,
     /// ... within 3 m of a held angle or a camp is that place already:
     /// `camp_m`, the camp's own radius (C: the existing 3 m).
     ///
@@ -174,45 +174,45 @@ pub struct CombatTuning {
     /// 8-30 m, 0.067-0.087 a 4 s roll with a place always at hand; kept at
     /// the top because a bot has a place only part of the time. Swept:
     /// 0.04 and 0.15 arms.
-    pub grenade_track_chance: f32,
+    pub(crate) grenade_track_chance: f32,
     /// [A170] A grenade at a held threat spot (`threat::HeldLine`): chance at a roll.
-    pub grenade_at_held: f32,
+    pub(crate) grenade_at_held: f32,
     /// ... the landing within this of the place, metres: 5. G: the blast
     /// is linear, 0.68 of a body's health at 5 m, 0.30 at 8 m, lethal
     /// within 2.4 m (C, PROVEN); the flat arc's own limit is `grenade_off_m`
     /// 8 (the existing one). The recordings have no per-throw target, so
     /// there is no human figure. Swept: 8 m and 3 m arms.
-    pub grenade_search_off_m: f32,
+    pub(crate) grenade_search_off_m: f32,
     /// ... at most this many traces a place: 64. G, a CPU cap: the full
     /// pitch x yaw scan took ~10 ms (release, the analysis probe); 64 is
     /// ~3 ms. Swept: 32 and 128 arms, with ms/s and poll tails paired.
-    pub grenade_search_traces: u32,
+    pub(crate) grenade_search_traces: u32,
     /// ... 8 m: C, PROVEN: the blast's damage at 8 m is 0.3 of a body's
     /// health (linear to 10 m). G for the exact value; swept: 5 m and 12 m.
-    pub grenade_claim_m: f32,
+    pub(crate) grenade_claim_m: f32,
     /// ... 6 s: C, PROVEN: the fuse is 4 s from the press; G: 2 s for the
     /// flush that follows. Swept: 4 s and 10 s.
-    pub grenade_claim_ms: u32,
+    pub(crate) grenade_claim_ms: u32,
     /// The view not on the throw by this, ms: given up.
-    pub grenade_give_up_ms: u32,
+    pub(crate) grenade_give_up_ms: u32,
     /// After a throw, the legs go at the place from/until this, ms.
-    pub grenade_push_ms: (u32, u32),
+    pub(crate) grenade_push_ms: (u32, u32),
     /// ... and this long after the blast, ms. GUESS: the blast's own
     /// moment and a tick.
-    pub grenade_push_after_ms: u32,
+    pub(crate) grenade_push_after_ms: u32,
     /// An enemy seen crouched, aiming and slower than this (m/s) holds an
     /// angle; remembered this long, ms.
-    pub held_speed: f32,
-    pub held_memory_ms: u32,
+    pub(crate) held_speed: f32,
+    pub(crate) held_memory_ms: u32,
     /// An enemy sensed this long within `camp_m` (plus the sense's error)
     /// of one place camps there, ms.
-    pub camp_ms: u32,
-    pub camp_m: f32,
+    pub(crate) camp_ms: u32,
+    pub(crate) camp_m: f32,
     /// Play 21: the partner's death spot is looked at this long, ms.
-    pub trade_ms: u32,
+    pub(crate) trade_ms: u32,
     /// ... if it lies within this, metres (farther, the bot could do
     /// nothing there; a shot heard, play 6, comes first).
-    pub trade_m: f32,
+    pub(crate) trade_m: f32,
     /// A tactical reload: no enemy seen for `reload_idle_ms` and at least
     /// this share of the magazine fired (one round at least). The reload
     /// of an empty weapon needs no number: its rounds are counted
@@ -221,69 +221,69 @@ pub struct CombatTuning {
     /// seen); its time is the weapon's. The top players reload soon after
     /// a burst (41 % of their SMG bursts within 3 s, a median 300 ms after;
     /// 1.6 reloads a minute against 1.0 of the others).
-    pub reload_idle_ms: u32,
-    pub reload_some_share: f32,
+    pub(crate) reload_idle_ms: u32,
+    pub(crate) reload_some_share: f32,
     /// A weapon that fires one round a press: the trigger held this long,
     /// ms, and never past half its shot (so it is up before the fire state
     /// is over, [`super::guns`]); the next press after the weapon's cycle
     /// and `press_gap_ms` more.
-    pub press_ms: u32,
-    pub press_gap_ms: u32,
+    pub(crate) press_ms: u32,
+    pub(crate) press_gap_ms: u32,
     /// The kick ([`super::recoil`]): while it aims at a target, this share
     /// of the view's rise its weapon's kick will give it this tick (or of
     /// the fall as the kick comes back) is taken back by the tick's turn,
     /// as the best players pull the mouse down against it; any weapon.
-    pub recoil_pull: f32,
-    pub recoil_pull_low: f32,
+    pub(crate) recoil_pull: f32,
+    pub(crate) recoil_pull_low: f32,
     /// Aiming down the sights at a seen target: always from `ads_near_m`
     /// on, nearer with this chance (drawn per target); with a bolt action
     /// always.
-    pub ads_near_m: f32,
-    pub ads_near_chance: f32,
-    pub aim_in_margin_ms: u32,
-    pub hip_cone_share: f32,
-    pub aim_carry_ms: u32,
+    pub(crate) ads_near_m: f32,
+    pub(crate) ads_near_chance: f32,
+    pub(crate) aim_in_margin_ms: u32,
+    pub(crate) hip_cone_share: f32,
+    pub(crate) aim_carry_ms: u32,
     /// The players' range by weapon class, metres: no bot shoots farther
     /// than the players land hits.
-    pub range_floor_rifle_m: f32,
-    pub range_floor_smg_m: f32,
-    pub range_floor_shotgun_m: f32,
-    pub range_floor_pistol_m: f32,
-    pub range_floor_mg_m: f32,
-    pub range_floor_marksman_m: f32,
-    pub range_floor_bolt_m: f32,
-    pub body_half_m: f32,
+    pub(crate) range_floor_rifle_m: f32,
+    pub(crate) range_floor_smg_m: f32,
+    pub(crate) range_floor_shotgun_m: f32,
+    pub(crate) range_floor_pistol_m: f32,
+    pub(crate) range_floor_mg_m: f32,
+    pub(crate) range_floor_marksman_m: f32,
+    pub(crate) range_floor_bolt_m: f32,
+    pub(crate) body_half_m: f32,
     /// Standing to aim at a seen target, the legs step side to side: runs
     /// of `strafe_run_ms` one way then the other, a still moment of
     /// `strafe_still_ms` between with `strafe_still_chance`; a hit turns
     /// the step at once.
-    pub strafe_run_ms: (u32, u32),
-    pub strafe_still_chance: f32,
-    pub strafe_still_ms: (u32, u32),
+    pub(crate) strafe_run_ms: (u32, u32),
+    pub(crate) strafe_still_chance: f32,
+    pub(crate) strafe_still_ms: (u32, u32),
     /// With a bolt-action weapon, it crouches to fire at a target with
     /// this chance (drawn per target); other weapons: `fire.crouch_*`.
-    pub sniper_crouch_chance: f32,
+    pub(crate) sniper_crouch_chance: f32,
     /// How each kind of weapon is fired ([`FireTuning`]).
-    pub fire: FireTuning,
+    pub(crate) fire: FireTuning,
     /// What a seen enemy is worth shooting first beyond his distance, and the push on a hurt one who broke
     /// sight ([`super::worth`]).
-    pub worth: super::worth::WorthTuning,
+    pub(crate) worth: super::worth::WorthTuning,
     /// The target kept while seen gives way to another seen enemy nearer
     /// than `switch_share` of its distance, or nearer than
     /// `switch_near_m` and `switch_margin_m` nearer than it.
-    pub switch_share: f32,
-    pub switch_near_m: f32,
-    pub switch_margin_m: f32,
+    pub(crate) switch_share: f32,
+    pub(crate) switch_near_m: f32,
+    pub(crate) switch_margin_m: f32,
     /// [A393] Sights up at the last corner ([`SightsUpWindow`]).
-    pub sights_up: SightsUpWindow,
+    pub(crate) sights_up: SightsUpWindow,
     /// [fx-grid aim gates] The client's gates on the sights ([`ClientGate`]).
-    pub gate_from_client: ClientGate,
+    pub(crate) gate_from_client: ClientGate,
     /// The lead's most, ms (a view older than that is not led on).
-    pub lead_most_ms: u32,
+    pub(crate) lead_most_ms: u32,
     /// The settle policy's number (`settle_k` at skill 1, `settle_k_low` at skill 0) and cap.
-    pub settle_k: f32,
-    pub settle_k_low: f32,
-    pub settle_max_wait_ms: u32,
+    pub(crate) settle_k: f32,
+    pub(crate) settle_k_low: f32,
+    pub(crate) settle_max_wait_ms: u32,
     /// The turn to a threat, even with a target: hit, at the nearest enemy
     /// it sensed firing in the last `threat_shot_ms` (seen, or heard: where
     /// it heard him); not hit, at a shot heard within `threat_heard_m`
@@ -293,62 +293,62 @@ pub struct CombatTuning {
     /// place's error) of the threat is the shooter and its target. Only
     /// what a player gets: its own sight and hearing (no damage record of
     /// the world names the shooter).
-    pub threat_shot_ms: u32,
-    pub threat_heard_m: f32,
-    pub threat_off_deg: f32,
-    pub threat_ms: u32,
-    pub threat_again_ms: u32,
-    pub threat_match_m: f32,
+    pub(crate) threat_shot_ms: u32,
+    pub(crate) threat_heard_m: f32,
+    pub(crate) threat_off_deg: f32,
+    pub(crate) threat_ms: u32,
+    pub(crate) threat_again_ms: u32,
+    pub(crate) threat_match_m: f32,
     /// Play 6 (no target): a heard shot is looked at `sound_ms`, and no
     /// other before `sound_again_ms` more.
-    pub sound_ms: u32,
-    pub sound_again_ms: u32,
+    pub(crate) sound_ms: u32,
+    pub(crate) sound_again_ms: u32,
     /// A glance at a fresh heard track of any sound (a sprint, a jump, a
     /// reload, a use: match 0x15aa5b99, a bot aimed at a bot 80 m away
     /// with the owner sprinting up 4-11 m behind it) within
     /// `glance_heard_m`, from outside the view, nearer than
     /// `glance_heard_share` of the target's distance (any, with no
     /// target): a threat not made by a hit, looked at `glance_ms`.
-    pub glance_heard_m: f32,
-    pub glance_heard_share: f32,
+    pub(crate) glance_heard_m: f32,
+    pub(crate) glance_heard_share: f32,
     /// No target: a teammate's "shot from there" callout (`hit_told_m`) at most
     /// `glance_told_fresh_ms` old, from outside the view, is glanced at for
     /// `glance_ms`, at most once every `glance_told_every_ms`.
-    pub glance_told_fresh_ms: u32,
-    pub glance_told_every_ms: u32,
-    pub glance_ms: u32,
+    pub(crate) glance_told_fresh_ms: u32,
+    pub(crate) glance_told_every_ms: u32,
+    pub(crate) glance_ms: u32,
     /// `hit_shot_ms` is how long after a hit the trigger's range is the ceiling,
     /// not the weapon class's ([`Self::range_by_weapon`]).
-    pub hit_bearing_error_deg: f32,
-    pub hit_shot_ms: u32,
-    pub hit_aim_deg: f32,
+    pub(crate) hit_bearing_error_deg: f32,
+    pub(crate) hit_shot_ms: u32,
+    pub(crate) hit_aim_deg: f32,
     /// A seen enemy within this of the marker's direction is the shooter.
-    pub hit_match_deg: f32,
+    pub(crate) hit_match_deg: f32,
     /// Cover from the marker's direction: a spot whose rays from the standing
     /// eyes along it meet cover within `hit_cover_m`, metres.
-    pub hit_cover_m: f32,
+    pub(crate) hit_cover_m: f32,
     /// Fire through cover (P4b; the owner, 2026-10-28: "yes, but capped").
-    pub fire_through_ms: u32,
-    pub fire_through_share: f32,
-    pub fire_through_gap_ms: u32,
+    pub(crate) fire_through_ms: u32,
+    pub(crate) fire_through_share: f32,
+    pub(crate) fire_through_gap_ms: u32,
     /// The look along the marker's direction is at a point this far,
     /// metres (a fixed one: no distance is known).
-    pub hit_look_m: f32,
+    pub(crate) hit_look_m: f32,
     /// A teammate's "shot from there" callout made within this of the bot,
     /// metres, is glanced along once (no target), while
     /// `glance_told_fresh_ms` old.
-    pub hit_told_m: f32,
+    pub(crate) hit_told_m: f32,
     /// A hide with no re-peek (from a marker's direction, or outranged)
     /// waits this long there, ms (drawn).
-    pub still_wait_ms: (u32, u32),
-    pub outranged_aimed_deg: f32,
+    pub(crate) still_wait_ms: (u32, u32),
+    pub(crate) outranged_aimed_deg: f32,
     /// [FT1] A hit from beyond the reach players of the bot's weapon class land hits at ([`CombatTuning::hit_reach_m`])
     /// outranges it ([`OutrangedFact::HitMe`]) when it took at least this share of
     /// the shooter's full shot at that distance through the bot's armour on the box it met ([`EnemyShot::share_of`]). One
     /// third: a shotgun's blast is 10 pellets in the game data, so a third is four of them landed, a blast that reaches;
     /// one or two pellets at the cone's edge is a graze the bot closes on. A rifle's or a bolt's single bullet is its whole
     /// shot (1).
-    pub outranged_hit_share: f32,
+    pub(crate) outranged_hit_share: f32,
 }
 
 impl Default for CombatTuning {
@@ -483,7 +483,7 @@ impl Default for CombatTuning {
 
 impl CombatTuning {
     /// [PR C] The players' floor of a weapon class ([`Gun::class`]).
-    pub fn range_floor_m(&self, class: &str) -> f32 {
+    pub(crate) fn range_floor_m(&self, class: &str) -> f32 {
         match class {
             "smg" => self.range_floor_smg_m,
             "shotgun" => self.range_floor_shotgun_m,
@@ -496,18 +496,18 @@ impl CombatTuning {
     }
 
     /// [PR C] The trigger's range with `gun` in hand, under the ceiling `ceiling_m`.
-    pub fn fire_range_m(&self, gun: &Gun, ceiling_m: f32) -> f32 {
+    pub(crate) fn fire_range_m(&self, gun: &Gun, ceiling_m: f32) -> f32 {
         self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m)
     }
 
     /// [FT1] The distance an enemy's hit must come from to outrange a bot with `gun` in hand ([`OutrangedFact::HitMe`]):
     /// the reach players of its weapon class land hits at ([`players_hit_reach_m`]), or `range_m` (its trigger's range now)
     /// where that is longer or the class has no measured reach.
-    pub fn hit_reach_m(&self, gun: &Gun, range_m: f32) -> f32 {
+    pub(crate) fn hit_reach_m(&self, gun: &Gun, range_m: f32) -> f32 {
         players_hit_reach_m(self.fire.class_of(gun)).map_or(range_m, |reach_m| reach_m.max(range_m))
     }
 
-    pub fn band(&self, kind: WeaponKind) -> (f32, f32) {
+    pub(crate) fn band(&self, kind: WeaponKind) -> (f32, f32) {
         match kind {
             WeaponKind::Pistol => self.band_pistol,
             WeaponKind::Smg => self.band_smg,

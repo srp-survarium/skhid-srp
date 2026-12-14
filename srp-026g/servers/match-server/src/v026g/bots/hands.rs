@@ -16,21 +16,21 @@
 
 /// [`super::legs::end_held`] / [`super::legs::end_listed`] for a hand: a wound's end as the client's tick keeps it, from a
 /// world of `now` that lists it with its saved `end` and its part's `last_hit` (0: none).
-pub fn end_listed(end: u32, last_hit: u32, delay_ms: u32, now: u32) -> u32 {
+pub(crate) fn end_listed(end: u32, last_hit: u32, delay_ms: u32, now: u32) -> u32 {
     let held = if last_hit != 0 && delay_ms > 0 { end.max(last_hit.saturating_add(delay_ms)) } else { end };
     if held > now { held } else { u32::MAX }
 }
 
 /// A hand's regeneration delay for a body whose Metabolism starts it `sooner_ms` sooner: the game data's hand
 /// `regeneration_timeout` less it, not under 0 (as [`super::legs::regeneration_delay_ms`] for a leg).
-pub fn regeneration_delay_ms(sooner_ms: u32) -> u32 {
+pub(super) fn regeneration_delay_ms(sooner_ms: u32) -> u32 {
     let timeout_s = survarium::v026g::damage::human().part("right_hand").map_or(0.0, |part| part.regeneration_timeout);
     ((timeout_s * 1000.0).round() as u32).saturating_sub(sooner_ms)
 }
 
 /// What a body's hands let its weapon do, from a world's hand wounds: until when both are broken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Hands {
+pub(crate) enum Hands {
     /// Fewer than two parts hold a `hand_damage` affect.
     #[default]
     Free,
@@ -40,7 +40,7 @@ pub enum Hands {
 
 impl Hands {
     /// From a world at `now`: the parts' `hand_damage` ends ([`end_listed`]; an end at or before `now` is over).
-    pub fn of(ends: &[u32], now: u32) -> Self {
+    pub(crate) fn of(ends: &[u32], now: u32) -> Self {
         let mut live: Vec<u32> = ends.iter().copied().filter(|&end| end > now).collect();
         live.sort_unstable();
         match live.as_slice() {
@@ -50,13 +50,13 @@ impl Hands {
     }
 
     /// Both hands broken at `time`.
-    pub fn broken(self, time: u32) -> bool {
+    pub(super) fn broken(self, time: u32) -> bool {
         matches!(self, Self::Broken { until } if time < until)
     }
 }
 
 /// Whether the weapon item `item` (a weapon config's name) is two-handed: its config's `parameters.double_handed`.
-pub fn double_handed(item: &str) -> bool {
+pub(super) fn double_handed(item: &str) -> bool {
     survarium::v026g::dictionary::Dictionary::shared()
         .item_named(item)
         .and_then(|entry| survarium::v026g::item_params::item_params(entry.dict_id))

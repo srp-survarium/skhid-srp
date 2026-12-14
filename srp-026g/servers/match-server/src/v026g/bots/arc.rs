@@ -58,71 +58,71 @@ use mapdata::{RayTree, Vec3};
 use super::kin;
 
 /// Gravity, m/s² (`setGravity(0, -10, 0)`, 0x74E3D..0x74E62). PROVEN.
-pub const GRAVITY: f32 = 10.0;
+const GRAVITY: f32 = 10.0;
 /// One physics step, seconds: Bullet's fixed step (0xA2DBB4), three to the
 /// game's 50 ms tick. PROVEN.
-pub const STEP_S: f32 = 1.0 / 60.0;
+const STEP_S: f32 = 1.0 / 60.0;
 /// The capsule's radius, metres: the grenade's centre is this far from the
 /// surface it lies on (`create_bt_primitive` type 3, 0x303900). PROVEN.
-pub const RADIUS_M: f32 = 0.05;
+pub(super) const RADIUS_M: f32 = 0.05;
 /// The two bodies' combined friction on the level, 0.5 × 0.5 (0x8E870;
 /// Bullet multiplies them in `addContactPoint`, 0xAE310). PROVEN.
-pub const FRICTION: f32 = 0.25;
+const FRICTION: f32 = 0.25;
 /// The throw state's pull-pin stage, ms: `grenade_swing`, 12 frames at rate 1.0, 400 ms by the mixer's clock. Its idle
 /// stage then waits for the key's release: it is ready once the inventory's grenade slot (+17Ch) is no longer this
 /// grenade's (0x310450), which `want_throw` 0x309DC0 sets to the grenade's slot on the press and to 17h (none) on the
 /// release. PROVEN (`docs/notes/thrown_and_placed.md`, 8a64c4e61; 0x310450 and 0x309DC0 re-read 2026-11-15).
-pub const PULL_PIN_MS: u32 = 400;
+pub(super) const PULL_PIN_MS: u32 = 400;
 /// From the throw stage's start (the release, or the pull-pin's end when the key was let go sooner) to the flight's
 /// start, ms: the throw clip's `shoot` event (frame 16, 533 ms; 0x3104E7 -> 0x310680 -> `launch_grenade` 0x30A250) falls
 /// in the tick that ends at +550, whose physics step then flies the new body that tick's 50 ms, so the flight starts at
 /// +500 on the 50 ms grid. PROVEN: a key held 600 ms or more launches 500 ms after the release (140 throws, the median
 /// 500.00), a tap 900 ms after the press (88 throws, P10 to P90 900 to 950) (`thrown_and_placed.md`).
-pub const RELEASE_TO_LAUNCH_MS: u32 = 500;
+pub(super) const RELEASE_TO_LAUNCH_MS: u32 = 500;
 /// The earliest launch after the press, ms (a tap, [`launch_after_ms`] of 0): the most flight a fuse leaves.
-pub const TAP_LAUNCH_MS: u32 = PULL_PIN_MS + RELEASE_TO_LAUNCH_MS;
+pub(super) const TAP_LAUNCH_MS: u32 = PULL_PIN_MS + RELEASE_TO_LAUNCH_MS;
 /// Where the grenade leaves the hand, metres: over the feet standing and crouched, behind the throw line and to its
 /// right. PROVEN: measured on 147 throwers standing still at the throw's event, the right hand's bone
 /// (`hand_transform` 0x309F00; `thrown_and_placed.md`, 8a64c4e61). The old start, 0.3 m under the eye, was about 0.55 m
 /// too low.
-pub const RELEASE_UP_M: (f32, f32) = (1.73, 1.29);
-pub const RELEASE_BACK_M: f32 = 0.13;
-pub const RELEASE_RIGHT_M: f32 = 0.21;
+pub(super) const RELEASE_UP_M: (f32, f32) = (1.73, 1.29);
+const RELEASE_BACK_M: f32 = 0.13;
+pub(super) const RELEASE_RIGHT_M: f32 = 0.21;
 /// The lowest elevation the game lets the view have, radians: 67.48 degrees down, the pitch unit's -1 (PROVEN,
 /// `mapdata::stands::VIEW_DOWN_DEG`; it was taken as -1 radian, -57.3 degrees).
-pub const PITCH_LOW: f32 = -mapdata::stands::VIEW_DOWN_RAD;
+const PITCH_LOW: f32 = -mapdata::stands::VIEW_DOWN_RAD;
 /// The highest elevation the game lets the view have, radians: 60.0 degrees up, the pitch unit's 1 (PROVEN,
 /// `mapdata::stands::VIEW_UP_DEG`; it was taken as 1 radian, 57.3 degrees).
-pub const PITCH_HIGH: f32 = mapdata::stands::VIEW_UP_RAD;
+pub(super) const PITCH_HIGH: f32 = mapdata::stands::VIEW_UP_RAD;
 
 /// A surface whose normal leans less than this from level (its `y` under
 /// it) is a wall: the grenade falls at its foot. LIKELY (20 of the 45
 /// recorded first contacts were walls, with a median roll of 1.2 m).
-pub const WALL_NORMAL_Y: f32 = 0.5;
+const WALL_NORMAL_Y: f32 = 0.5;
 /// How far past the first contact the grenade lies, metres, on a floor or a
 /// slope: the median of the recorded blasts (+1.6 to +3.8 m by the three
 /// ways of finding the contact). LIKELY.
-pub const ROLL_M: f32 = 2.0;
+const ROLL_M: f32 = 2.0;
 /// The 80th percentile of the roll, metres: the reach of the mates' check
 /// (recorded +7 to +8.5 m). LIKELY.
-pub const ROLL_P80_M: f32 = 8.0;
+const ROLL_P80_M: f32 = 8.0;
 /// The worst credible roll, metres (recorded up to +16 on a flat model,
 /// +24 on the mesh). LIKELY.
-pub const ROLL_WORST_M: f32 = 16.0;
+const ROLL_WORST_M: f32 = 16.0;
 /// The time a downhill roll runs, seconds (2.2 s are left between the
 /// landing and the blast). LIKELY.
-pub const ROLL_S: f32 = 2.0;
+const ROLL_S: f32 = 2.0;
 /// The body's motion threshold for the swept test, metres a step (`m_ccdMotionThreshold` +104h, set at 0x303A0B):
 /// a step that moves more than this is swept. PROVEN (`grenade_ccd.md`).
-pub const CCD_MOTION_M: f32 = 0.03;
+const CCD_MOTION_M: f32 = 0.03;
 /// The speed a swept hit leaves the body at most, m/s: the threshold over the step, 0.03 / (1 / 60) = 1.8
 /// (`integrateTransforms` 0x9CA78..0x9CB60 scales the linear velocity down to it). PROVEN (`thrown_and_placed.md`).
-pub const CCD_SPEED_CAP: f32 = CCD_MOTION_M / STEP_S;
+const CCD_SPEED_CAP: f32 = CCD_MOTION_M / STEP_S;
 /// The sweep's result filter, metres: a hit whose step moves this much or less along the hit's normal is dropped, so
 /// the step is not cut and the speed not capped (`(to - from) . normal >= -[cb+64h]`, 0x9C6B0's test at
 /// 0x9C6DD..0x9C72D; the value the collision world's +38h, 0.04, set by its constructor at 0x9FCC5..0x9FCE7). A touch
 /// at 0.04 x 60 = 2.4 m/s or less into the surface is not capped. PROVEN (exe review of #2050).
-pub const SWEEP_FILTER_M: f32 = 0.04;
+const SWEEP_FILTER_M: f32 = 0.04;
 /// Where the client's grenade went off against the flown rest, along the throw's heading, metres: 911 recorded frag
 /// flights flown by [`Flight::rest_at_blast`]'s rule from a sighting in the air, against the last sighting before the
 /// blast (3D error P50 0.54 m, P80 4.34, P90 8.72; the old roll's P50 2.13 m). Along the heading: P10 1.24 m short of
@@ -130,14 +130,14 @@ pub const SWEEP_FILTER_M: f32 = 0.04;
 /// across it P90 1.82 m (a body's reach covers it). 142 of the 911 had fallen through the floor (the stock CCD, before
 /// exe patch 105). PROVEN (counted: the flights of `thrown_and_placed.md` flown again by this rule, the S7 tool's `fly`
 /// with the sweep's filter and the capped step's stop; its errors split along and across the heading).
-pub const REST_BEHIND_M: f32 = 1.24;
-pub const REST_AHEAD_M: f32 = 3.95;
-pub const REST_AHEAD_WORST_M: f32 = 8.92;
+const REST_BEHIND_M: f32 = 1.24;
+const REST_AHEAD_M: f32 = 3.95;
+const REST_AHEAD_WORST_M: f32 = 8.92;
 /// Across the throw's heading, the same flights' error's 90th percentile, metres: the spread's landing zone is widened
 /// by it on either side, across the heading only (`Spread::Usual`, `Spread::Worst`). PROVEN (counted with the rest of
 /// the spread, `thrown_and_placed.md`). Of the 911 flights 223 (24.5 %) fell outside the usual zone in some direction:
 /// 92 short of it, 93 past it, 92 wider.
-pub const REST_ACROSS_M: f32 = 1.82;
+const REST_ACROSS_M: f32 = 1.82;
 
 /// How far past a step's end the ground is asked: the capsule touches when
 /// its centre is [`RADIUS_M`] from the surface, which a ray of the centre's
@@ -145,17 +145,17 @@ pub const REST_ACROSS_M: f32 = 1.82;
 const SKIN_M: f32 = 4.0 * RADIUS_M;
 /// A hit of a ray on the ground.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hit {
+pub(super) struct Hit {
     /// The distance along the ray, metres.
-    pub t: f32,
+    pub(super) t: f32,
     /// The surface's unit normal, on the side the ray came from.
-    pub normal: Vec3,
+    pub(super) normal: Vec3,
 }
 
 /// What a grenade can hit: the first surface a ray meets. The bullet mesh
 /// ([`Mesh`]) for the game's own ground; [`Floor`] for a level plane; a
 /// closure `(from, dir, max_t) -> Option<Hit>` for anything else.
-pub trait Ground {
+pub(super) trait Ground {
     /// The first hit of the ray from `from` along the unit `dir` within
     /// `max_t` metres.
     fn cast(&self, from: Vec3, dir: Vec3, max_t: f32) -> Option<Hit>;
@@ -169,8 +169,8 @@ impl<F: Fn(Vec3, Vec3, f32) -> Option<Hit>> Ground for F {
 
 /// A level plane at height `y`, solid from above only.
 #[derive(Clone, Copy, Debug)]
-pub struct Floor {
-    pub y: f32,
+pub(super) struct Floor {
+    pub(super) y: f32,
 }
 
 impl Ground for Floor {
@@ -192,7 +192,7 @@ impl Ground for Floor {
 /// players. PROVEN (exe review of #2057). The normal is the hit triangle's
 /// own ([`RayTree::ray_hit`]).
 #[derive(Clone, Copy)]
-pub struct Mesh<'a>(pub &'a RayTree);
+pub(super) struct Mesh<'a>(pub(super) &'a RayTree);
 
 impl Ground for Mesh<'_> {
     fn cast(&self, from: Vec3, dir: Vec3, max_t: f32) -> Option<Hit> {
@@ -215,17 +215,17 @@ impl Ground for Mesh<'_> {
 ///   (`splash_max_damage`, `splash_min_damage`; the client's amount falls linearly between them,
 ///   `bullet_manager::explode` 0x339736..0x339750). PROVEN.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Grenade {
-    pub speed: f32,
-    pub fuse_s: f32,
-    pub splash_m: f32,
-    pub most: f32,
-    pub least: f32,
+pub(crate) struct Grenade {
+    pub(super) speed: f32,
+    pub(super) fuse_s: f32,
+    pub(super) splash_m: f32,
+    pub(super) most: f32,
+    pub(super) least: f32,
 }
 
 impl Grenade {
     /// From a grenade's config numbers.
-    pub fn of(params: &survarium::v026g::weapons::GrenadeParams) -> Self {
+    fn of(params: &survarium::v026g::weapons::GrenadeParams) -> Self {
         Self {
             speed: params.throw_power,
             fuse_s: params.ttl_ms as f32 / 1000.0,
@@ -239,7 +239,7 @@ impl Grenade {
     /// metres: the client's linear law, `least + (most - least) (R - d) / R` (0x339736..0x339750), solved for
     /// `amount`. Zero for a blast that never does that much (a smoke), the whole reach for one that does it to the
     /// edge.
-    pub fn reach_of_m(&self, amount: f32) -> f32 {
+    fn reach_of_m(&self, amount: f32) -> f32 {
         if self.most <= amount {
             0.0
         } else if self.least >= amount {
@@ -251,25 +251,25 @@ impl Grenade {
 
     /// [`Self::reach_of_m`] of half a body's health: 6.4 m for the RGD-5 (10 m, 1.3 to 0.05), where both leg
     /// pools (0.5) empty too.
-    pub fn half_health_m(&self) -> f32 {
+    pub(super) fn half_health_m(&self) -> f32 {
         self.reach_of_m(0.5)
     }
 
     /// The fuse from the press, ms.
-    pub fn fuse_ms(&self) -> u32 {
+    pub(super) fn fuse_ms(&self) -> u32 {
         (self.fuse_s * 1000.0).round() as u32
     }
 
     /// What is left of the fuse at a launch `launch_ms` after the press ([`launch_after_ms`]): a grenade still in the air
     /// at this time goes off there.
-    pub fn flight_s(&self, launch_ms: u32) -> f32 {
+    fn flight_s(&self, launch_ms: u32) -> f32 {
         self.fuse_s - launch_ms as f32 / 1000.0
     }
 
     /// The grenade of the bots' kit (`loadouts::BOT_GRENADE`) in the game data, read once. A game
     /// data without it has bots without grenades (`reflex` throws only what the kit holds); the
     /// 0.26g RGD-5's numbers stand in, said once.
-    pub fn bots() -> &'static Grenade {
+    pub(super) fn bots() -> &'static Grenade {
         static SHARED: std::sync::OnceLock<Grenade> = std::sync::OnceLock::new();
         SHARED.get_or_init(|| {
             let name = survarium::v026g::loadouts::BOT_GRENADE.name;
@@ -292,7 +292,7 @@ impl Grenade {
     /// Every fragmentation grenade of the game data by item name (a blast that hurts,
     /// `GrenadeParams::is_frag`), read once: what a human's pocket can hold that the live list
     /// tracks.
-    pub fn frags() -> &'static [(&'static str, Grenade)] {
+    fn frags() -> &'static [(&'static str, Grenade)] {
         static SHARED: std::sync::OnceLock<Vec<(&'static str, Grenade)>> = std::sync::OnceLock::new();
         SHARED.get_or_init(|| {
             survarium::v026g::weapons::grenades()
@@ -304,7 +304,7 @@ impl Grenade {
     }
 
     /// The fragmentation grenade item `name`.
-    pub fn named(name: &str) -> Option<&'static Grenade> {
+    pub(super) fn named(name: &str) -> Option<&'static Grenade> {
         Self::frags()
             .iter()
             .find(|(frag, _)| *frag == name)
@@ -312,19 +312,20 @@ impl Grenade {
     }
 
     /// The velocity of a throw along the view (yaw, pitch at the launch).
-    pub fn throw_velocity(&self, yaw: f32, pitch: f32) -> Vec3 {
+    fn throw_velocity(&self, yaw: f32, pitch: f32) -> Vec3 {
         view_forward(yaw, pitch) * self.speed
     }
 
     /// How far from the launch point a throw at `pitch` lands on a level ground `drop_m` under the
     /// launch point (negative: a ledge above it), metres on the ground; none when it never comes
     /// down to it within [`Self::flight_s`] of a tap ([`TAP_LAUNCH_MS`]).
-    pub fn level_range(&self, pitch: f32, drop_m: f32) -> Option<f32> {
+    #[cfg(test)]
+    fn level_range(&self, pitch: f32, drop_m: f32) -> Option<f32> {
         self.level_range_after(pitch, drop_m, TAP_LAUNCH_MS)
     }
 
     /// [`Self::level_range`] for a launch `launch_ms` after the press.
-    pub fn level_range_after(&self, pitch: f32, drop_m: f32, launch_ms: u32) -> Option<f32> {
+    fn level_range_after(&self, pitch: f32, drop_m: f32, launch_ms: u32) -> Option<f32> {
         let flight = Flight::new_by(*self, Vec3::new(0.0, drop_m, 0.0), self.throw_velocity(0.0, pitch));
         let contact = flight.first_contact(&Floor { y: 0.0 }, self.flight_s(launch_ms))?;
         Some(contact.point.z)
@@ -332,19 +333,20 @@ impl Grenade {
 
     /// The pitch of the longest throw from `drop_m` over a level ground, radians:
     /// `tan θ = v / √(v² + 2 g h)`. None when the ground is above what the throw can reach.
-    pub fn max_pitch(&self, drop_m: f32) -> Option<f32> {
+    fn max_pitch(&self, drop_m: f32) -> Option<f32> {
         let k = self.speed * self.speed + 2.0 * GRAVITY * drop_m;
         (k > 0.0).then(|| (self.speed / k.sqrt()).atan())
     }
 
     /// The farthest a throw lands from `drop_m` over a level ground (about 30 m from an eye 1.6 m
     /// up for the RGD-5), metres.
-    pub fn max_range(&self, drop_m: f32) -> Option<f32> {
+    #[cfg(test)]
+    fn max_range(&self, drop_m: f32) -> Option<f32> {
         self.max_range_after(drop_m, TAP_LAUNCH_MS)
     }
 
     /// [`Self::max_range`] for a launch `launch_ms` after the press.
-    pub fn max_range_after(&self, drop_m: f32, launch_ms: u32) -> Option<f32> {
+    fn max_range_after(&self, drop_m: f32, launch_ms: u32) -> Option<f32> {
         self.level_range_after(self.max_pitch(drop_m)?, drop_m, launch_ms)
     }
 
@@ -353,12 +355,13 @@ impl Grenade {
     /// use before a fuse). None beyond [`Self::max_range`], nearer than a throw at [`PITCH_LOW`]
     /// down lands, and where the longest throw would outlast [`Self::flight_s`]. Solved on the same
     /// steps as [`Flight`], so `level_range(pitch_for(d, h)?, h)` is `d`.
-    pub fn pitch_for(&self, range_m: f32, drop_m: f32) -> Option<f32> {
+    #[cfg(test)]
+    fn pitch_for(&self, range_m: f32, drop_m: f32) -> Option<f32> {
         self.pitch_for_after(range_m, drop_m, TAP_LAUNCH_MS)
     }
 
     /// [`Self::pitch_for`] for a launch `launch_ms` after the press.
-    pub fn pitch_for_after(&self, range_m: f32, drop_m: f32, launch_ms: u32) -> Option<f32> {
+    pub(super) fn pitch_for_after(&self, range_m: f32, drop_m: f32, launch_ms: u32) -> Option<f32> {
         let top = self.max_pitch(drop_m)?;
         if self.level_range_after(top, drop_m, launch_ms)? < range_m {
             return None;
@@ -394,7 +397,7 @@ fn log_view_limits() {
 }
 
 /// The unit direction of the view, `pitch` up.
-pub fn view_forward(yaw: f32, pitch: f32) -> Vec3 {
+pub(super) fn view_forward(yaw: f32, pitch: f32) -> Vec3 {
     let [x, z] = kin::forward(yaw);
     let (sin, cos) = pitch.sin_cos();
     Vec3::new(x * cos, sin, z * cos)
@@ -403,19 +406,19 @@ pub fn view_forward(yaw: f32, pitch: f32) -> Vec3 {
 /// Scales a grenade throw animation stage ([`PULL_PIN_MS`] or [`RELEASE_TO_LAUNCH_MS`]) by a kit's
 /// `srp_grenade_throw_time_modifier` (`#2999`, mods `1420..1424`): playback rate is `1 / (1 + m)`,
 /// so duration in ms scales by `* (1 + m)` (clamped at 0.5 minimum). Idle cooking and fuse are unchanged.
-pub fn throw_stage_ms(base_ms: u32, throw_time_modifier: f32) -> u32 {
+fn throw_stage_ms(base_ms: u32, throw_time_modifier: f32) -> u32 {
     (base_ms as f32 * (1.0 + throw_time_modifier).max(0.5)).round() as u32
 }
 
 /// The match time a grenade pressed at `press` and let go at `release` leaves the hand ([`PULL_PIN_MS`],
 /// [`RELEASE_TO_LAUNCH_MS`]); the times are the match's 50 ms ticks, so the launch is one too.
-pub fn launch_at(press: u32, release: u32) -> u32 {
+pub(super) fn launch_at(press: u32, release: u32) -> u32 {
     launch_at_with(press, release, 0.0)
 }
 
 /// [`launch_at`] with a kit's `srp_grenade_throw_time_modifier` (`#2999`): both pull-pin and
 /// release-to-launch durations scale by `* (1.0 + m).max(0.5)`, while idle cooking and fuse are untouched.
-pub fn launch_at_with(press: u32, release: u32, throw_time_modifier: f32) -> u32 {
+pub(super) fn launch_at_with(press: u32, release: u32, throw_time_modifier: f32) -> u32 {
     log_throw_model();
     let pull = throw_stage_ms(PULL_PIN_MS, throw_time_modifier);
     let release_to_launch = throw_stage_ms(RELEASE_TO_LAUNCH_MS, throw_time_modifier);
@@ -436,16 +439,16 @@ fn log_throw_model() {
 }
 
 /// From the press to the launch, ms, for a key held `hold_ms`.
-pub fn launch_after_ms(hold_ms: u32) -> u32 {
+pub(super) fn launch_after_ms(hold_ms: u32) -> u32 {
     launch_at(0, hold_ms)
 }
 
 /// How far along the start of a throw the early-flight clearance probe checks for nearby
 /// doorframes, pillars, and low lintels, metres (farther windows/doorways are left to the centre
 /// arc so valid long-range window throws are preserved).
-pub const EARLY_CLEAR_M: f32 = 3.5;
+const EARLY_CLEAR_M: f32 = 3.5;
 /// Lateral and vertical clearance offset for the early-flight probe, metres.
-pub const EARLY_CLEAR_OFFSET_M: f32 = 0.08;
+const EARLY_CLEAR_OFFSET_M: f32 = 0.08;
 /// Stop the early-flight clearance probe this far before the first contact so offset rays do not
 /// falsely clip the intended landing surface itself, metres.
 const EARLY_CLEAR_CONTACT_MARGIN_M: f32 = 0.35;
@@ -453,7 +456,7 @@ const EARLY_CLEAR_CONTACT_MARGIN_M: f32 = 0.35;
 /// Whether the short segment from the thrower's `eye` to the hand's `release` point is free of
 /// walls, pillars, and doorframes (padded by [`RADIUS_M`] past `release` so a hand pressed into a
 /// wall face is rejected).
-pub fn eye_to_release_clear(eye: Vec3, release: Vec3, ground: &(impl Ground + ?Sized)) -> bool {
+fn eye_to_release_clear(eye: Vec3, release: Vec3, ground: &(impl Ground + ?Sized)) -> bool {
     let d = release - eye;
     let len = d.length();
     if len <= 1e-5 {
@@ -464,7 +467,7 @@ pub fn eye_to_release_clear(eye: Vec3, release: Vec3, ground: &(impl Ground + ?S
 
 /// Where a grenade leaves the hand of a thrower at `feet`, standing or `crouched`, throwing along `yaw`
 /// ([`RELEASE_UP_M`], [`RELEASE_BACK_M`], [`RELEASE_RIGHT_M`]).
-pub fn release_point(feet: Vec3, crouched: bool, yaw: f32) -> Vec3 {
+fn release_point(feet: Vec3, crouched: bool, yaw: f32) -> Vec3 {
     log_throw_model();
     let up = if crouched { RELEASE_UP_M.1 } else { RELEASE_UP_M.0 };
     let [fx, fz] = kin::forward(yaw);
@@ -475,31 +478,31 @@ pub fn release_point(feet: Vec3, crouched: bool, yaw: f32) -> Vec3 {
 /// A thrower as a throw's arc needs him: his feet, his stance, and how long after the press his grenade leaves the
 /// hand ([`launch_after_ms`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Thrower {
-    pub feet: Vec3,
-    pub crouched: bool,
-    pub launch_ms: u32,
+pub(super) struct Thrower {
+    pub(super) feet: Vec3,
+    pub(super) crouched: bool,
+    pub(super) launch_ms: u32,
 }
 
 impl Thrower {
     /// The thrower's still eye height over [`Self::feet`] for this stance.
-    pub fn eye(&self) -> Vec3 {
+    pub(super) fn eye(&self) -> Vec3 {
         super::view::still_eye(self.feet, self.crouched)
     }
 
     /// The release point of a throw along `yaw` ([`release_point`]).
-    pub fn release(&self, yaw: f32) -> Vec3 {
+    fn release(&self, yaw: f32) -> Vec3 {
         release_point(self.feet, self.crouched, yaw)
     }
 
     /// The release point's height (it does not turn with the yaw).
-    pub fn release_y(&self) -> f32 {
+    pub(super) fn release_y(&self) -> f32 {
         self.release(0.0).y
     }
 
     /// The yaw that throws over `at` and the release point it leaves from: the line from the release point along the
     /// yaw meets `at` on the ground (the release point turns with the yaw, so two passes from the bearing of the feet).
-    pub fn aim(&self, at: Vec3) -> (f32, Vec3) {
+    pub(super) fn aim(&self, at: Vec3) -> (f32, Vec3) {
         let bearing = |from: Vec3| kin::yaw_of([at.x - from.x, at.z - from.z]);
         let mut yaw = bearing(self.feet);
         for _ in 0..2 {
@@ -509,14 +512,14 @@ impl Thrower {
     }
 
     /// [`Grenade::pitch_for_after`] of `grenade` to `at` from this thrower's release point, with the yaw ([`Self::aim`]).
-    pub fn pitch_for(&self, grenade: &Grenade, at: Vec3) -> Option<(f32, f32)> {
+    pub(super) fn pitch_for(&self, grenade: &Grenade, at: Vec3) -> Option<(f32, f32)> {
         let (yaw, release) = self.aim(at);
         let pitch = grenade.pitch_for_after(release.distance_xz(at), release.y - at.y, self.launch_ms)?;
         Some((yaw, pitch))
     }
 
     /// [`Grenade::max_range_after`] of `grenade` over a ground at `ground_y`.
-    pub fn max_range(&self, grenade: &Grenade, ground_y: f32) -> Option<f32> {
+    pub(super) fn max_range(&self, grenade: &Grenade, ground_y: f32) -> Option<f32> {
         grenade.max_range_after(self.release_y() - ground_y, self.launch_ms)
     }
 }
@@ -525,23 +528,24 @@ impl Thrower {
 /// steps of [`STEP_S`], the velocity changed by gravity and then the body
 /// moved by it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Flight {
-    pub start: Vec3,
-    pub velocity: Vec3,
+pub(super) struct Flight {
+    pub(super) start: Vec3,
+    pub(super) velocity: Vec3,
     /// The grenade that flies: its fuse bounds the flight, its blast is the landing's.
-    pub grenade: Grenade,
+    pub(super) grenade: Grenade,
     /// How long it flies before the fuse ends it, seconds ([`Grenade::flight_s`] of its launch).
-    pub max_s: f32,
+    pub(super) max_s: f32,
 }
 
 impl Flight {
     /// A flight of the bots' grenade ([`Grenade::bots`]).
-    pub fn new(start: Vec3, velocity: Vec3) -> Self {
+    #[cfg(test)]
+    fn new(start: Vec3, velocity: Vec3) -> Self {
         Self::new_by(*Grenade::bots(), start, velocity)
     }
 
     /// A flight of `grenade`, launched by a tap ([`TAP_LAUNCH_MS`]: the most flight its fuse leaves).
-    pub fn new_by(grenade: Grenade, start: Vec3, velocity: Vec3) -> Self {
+    fn new_by(grenade: Grenade, start: Vec3, velocity: Vec3) -> Self {
         Self {
             start,
             velocity,
@@ -552,12 +556,12 @@ impl Flight {
 
     /// The throw of a view (`yaw`, `pitch` at the launch) by `thrower`, from his release point, of the bots' grenade
     /// ([`Grenade::bots`]).
-    pub fn thrown(thrower: &Thrower, yaw: f32, pitch: f32) -> Self {
+    pub(super) fn thrown(thrower: &Thrower, yaw: f32, pitch: f32) -> Self {
         Self::thrown_by(*Grenade::bots(), thrower, yaw, pitch)
     }
 
     /// [`Self::thrown`] of `grenade`.
-    pub fn thrown_by(grenade: Grenade, thrower: &Thrower, yaw: f32, pitch: f32) -> Self {
+    pub(super) fn thrown_by(grenade: Grenade, thrower: &Thrower, yaw: f32, pitch: f32) -> Self {
         Self {
             start: thrower.release(yaw),
             velocity: grenade.throw_velocity(yaw, pitch),
@@ -567,7 +571,7 @@ impl Flight {
     }
 
     /// Where the body is after `step` steps.
-    pub fn point(&self, step: u32) -> Vec3 {
+    fn point(&self, step: u32) -> Vec3 {
         let n = step as f32;
         let fall = 0.5 * GRAVITY * STEP_S * STEP_S * n * (n + 1.0);
         let t = n * STEP_S;
@@ -579,7 +583,7 @@ impl Flight {
     }
 
     /// The velocity after `step` steps.
-    pub fn velocity_after(&self, step: u32) -> Vec3 {
+    fn velocity_after(&self, step: u32) -> Vec3 {
         let mut v = self.velocity;
         v.y -= GRAVITY * STEP_S * step as f32;
         v
@@ -587,7 +591,7 @@ impl Flight {
 
     /// Where the body is `t` seconds after the launch: on the steps' line
     /// between two steps.
-    pub fn position_at(&self, t: f32) -> Vec3 {
+    pub(super) fn position_at(&self, t: f32) -> Vec3 {
         let steps = (t / STEP_S).max(0.0);
         let n = steps.floor();
         let from = self.point(n as u32);
@@ -596,7 +600,8 @@ impl Flight {
     }
 
     /// The body after each step from the start on, without end.
-    pub fn points(&self) -> impl Iterator<Item = Vec3> + '_ {
+    #[cfg(test)]
+    fn points(&self) -> impl Iterator<Item = Vec3> + '_ {
         (0..).map(|step| self.point(step))
     }
 
@@ -604,7 +609,7 @@ impl Flight {
     /// the launch ([`Self::max_s`] for a throw that must land before
     /// the blast), or none. Each step's line is asked of the ground; the point
     /// is the centre of the body when it is [`RADIUS_M`] from the surface.
-    pub fn first_contact(&self, ground: &(impl Ground + ?Sized), max_s: f32) -> Option<Contact> {
+    pub(super) fn first_contact(&self, ground: &(impl Ground + ?Sized), max_s: f32) -> Option<Contact> {
         let steps = (max_s / STEP_S).ceil() as u32;
         let mut from = self.start;
         for step in 0..steps {
@@ -634,7 +639,7 @@ impl Flight {
     /// doorframes, and pillars by [`EARLY_CLEAR_OFFSET_M`] laterally and vertically, using two
     /// parabolic chord segments per offset (at most 12 short rays, only intended to run after the
     /// centre arc has already passed).
-    pub fn early_flight_clear(&self, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
+    fn early_flight_clear(&self, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
         let speed = self.velocity.length();
         if speed <= 1e-3 {
             return true;
@@ -677,21 +682,21 @@ impl Flight {
 
     /// Combined hand-release (`eye -> start`) and early-flight wall-clearance check for candidate
     /// throw arcs that have already passed their centre-arc landing test.
-    pub fn clear_throw(&self, eye: Vec3, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
+    pub(super) fn clear_throw(&self, eye: Vec3, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
         eye_to_release_clear(eye, self.start, ground) && self.early_flight_clear(contact, ground)
     }
 
     /// Where it lands and where it rests: [`Self::first_contact`] within
     /// [`Self::max_s`], with its [`Landing`]: the rest flown to the blast
     /// ([`Self::rest_at_blast`]).
-    pub fn landing(&self, ground: &(impl Ground + ?Sized)) -> Option<Landing> {
+    pub(super) fn landing(&self, ground: &(impl Ground + ?Sized)) -> Option<Landing> {
         let contact = self.first_contact(ground, self.max_s)?;
         Some(self.landing_at(contact, ground))
     }
 
     /// [`Self::landing`] of the flight's own first contact `contact` (a caller that weighs the contact first flies the
     /// rest only when it needs it).
-    pub fn landing_at(&self, contact: Contact, ground: &(impl Ground + ?Sized)) -> Landing {
+    pub(super) fn landing_at(&self, contact: Contact, ground: &(impl Ground + ?Sized)) -> Landing {
         Landing::flown(contact, self.grenade.splash_m, self.rest_at_blast(ground))
     }
 
@@ -719,7 +724,7 @@ impl Flight {
     /// counted with this rule.
     ///
     /// A step that leaves a still body where it was is every later step too: the flight stops there.
-    pub fn rest_at_blast(&self, ground: &(impl Ground + ?Sized)) -> Vec3 {
+    pub(super) fn rest_at_blast(&self, ground: &(impl Ground + ?Sized)) -> Vec3 {
         /// The support's reach under the sphere, metres.
         const SUPPORT_M: f32 = 0.02;
         let down = Vec3::new(0.0, -1.0, 0.0);
@@ -797,26 +802,26 @@ fn touch(v: &mut Vec3, normal: Vec3) {
 
 /// The first touch of a flight on the ground.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Contact {
+pub(super) struct Contact {
     /// The grenade's centre, [`RADIUS_M`] off the surface along its normal.
-    pub point: Vec3,
+    pub(super) point: Vec3,
     /// The surface's unit normal.
-    pub normal: Vec3,
+    pub(super) normal: Vec3,
     /// The velocity coming in.
-    pub velocity: Vec3,
+    pub(super) velocity: Vec3,
     /// Seconds from the launch.
-    pub t: f32,
+    pub(super) t: f32,
 }
 
 impl Contact {
     /// Whether the surface is a wall ([`WALL_NORMAL_Y`]).
-    pub fn is_wall(&self) -> bool {
+    pub(super) fn is_wall(&self) -> bool {
         self.normal.y < WALL_NORMAL_Y
     }
 
     /// The unit direction of the velocity on the ground; none (zero) for a
     /// grenade falling straight.
-    pub fn heading(&self) -> Vec3 {
+    fn heading(&self) -> Vec3 {
         let flat = Vec3::new(self.velocity.x, 0.0, self.velocity.z);
         let length = flat.length();
         if length > 1e-6 {
@@ -834,7 +839,7 @@ impl Contact {
 ///   `a = 10 (sin θ − 0.25 cos θ)` for `t` = [`ROLL_S`], when the heading
 ///   goes downhill. A body holds where `tan θ ≤` [`FRICTION`] (14°), so
 ///   `a > 0` is the rule's "over 14°". LIKELY (data weak: 7 cases).
-pub fn roll_m(contact: &Contact) -> f32 {
+fn roll_m(contact: &Contact) -> f32 {
     if contact.is_wall() {
         return 0.0;
     }
@@ -851,7 +856,7 @@ pub fn roll_m(contact: &Contact) -> f32 {
 
 /// Which rule gave a [`Landing`]'s rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RestRule {
+pub(super) enum RestRule {
     /// The old one: [`roll_m`] past the contact along the heading; the blast may be anywhere from the contact to
     /// [`ROLL_P80_M`] (usual) or [`ROLL_WORST_M`] (worst) along it.
     Rolled,
@@ -863,41 +868,42 @@ pub enum RestRule {
 
 /// How far a check reaches past a landing's rest ([`Landing::blast_distance`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spread {
+pub(super) enum Spread {
     /// The contact and the rest only.
     Rest,
     /// The usual check: the 90th percentile past the rest (flown) or the roll's 80th (rolled).
     Usual,
     /// The worst case: the 95th percentile past the rest (flown) or the longest recorded roll (rolled).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it now: its switch is gone"))]
     Worst,
 }
 
 /// Where a throw lands and where it is likely to lie when it goes off.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Landing {
-    pub contact: Contact,
+pub(super) struct Landing {
+    pub(super) contact: Contact,
     /// [`Contact::heading`].
-    pub heading: Vec3,
+    pub(super) heading: Vec3,
     /// The expected blast, by [`Self::rule`].
-    pub rest: Vec3,
+    pub(super) rest: Vec3,
     /// The old rule's rest whatever the rule: the contact moved [`roll_m`] along the heading, at the contact's height
     /// (the logs compare the two).
-    pub rolled: Vec3,
-    pub rule: RestRule,
+    pub(super) rolled: Vec3,
+    pub(super) rule: RestRule,
     /// The blast's reach, metres ([`Grenade::splash_m`]).
-    pub splash_m: f32,
+    splash_m: f32,
 }
 
 impl Landing {
     /// The old rule's landing: the rest [`roll_m`] past the contact.
-    pub fn of(contact: Contact, splash_m: f32) -> Self {
+    fn of(contact: Contact, splash_m: f32) -> Self {
         let heading = contact.heading();
         let rolled = contact.point + heading * roll_m(&contact);
         Self { contact, heading, splash_m, rest: rolled, rolled, rule: RestRule::Rolled }
     }
 
     /// The client's landing: the rest flown to the blast ([`Flight::rest_at_blast`]).
-    pub fn flown(contact: Contact, splash_m: f32, rest: Vec3) -> Self {
+    pub(super) fn flown(contact: Contact, splash_m: f32, rest: Vec3) -> Self {
         Self { rest, rule: RestRule::Flown, ..Self::of(contact, splash_m) }
     }
 
@@ -911,7 +917,7 @@ impl Landing {
     ///   wall: a mate behind it is counted).
     ///
     /// `Rest`: the slide (flown), the contact and the rest (rolled), with no spread.
-    pub fn blast_distance(&self, at: Vec3, spread: Spread) -> f32 {
+    pub(super) fn blast_distance(&self, at: Vec3, spread: Spread) -> f32 {
         let to_rest = (at - self.rest).length();
         match self.rule {
             RestRule::Flown => {
@@ -947,14 +953,16 @@ impl Landing {
     /// Whether `at` (a mate's body: the chest is the nearer than the feet to
     /// a blast above the ground) is inside the splash of a blast anywhere
     /// the `spread` puts it ([`Self::blast_distance`]).
-    pub fn splashes(&self, at: Vec3, spread: Spread) -> bool {
+    #[cfg(test)]
+    fn splashes(&self, at: Vec3, spread: Spread) -> bool {
         self.blast_distance(at, spread) < self.splash_m
     }
 
     /// The places the blast is checked at for a walk out of it: the contact, the rest, and, along the heading, the
     /// usual and the worst spread's ends (from the rest by [`REST_AHEAD_M`] and [`REST_AHEAD_WORST_M`] when flown;
     /// from the contact by [`ROLL_P80_M`] and [`ROLL_WORST_M`] when rolled).
-    pub fn blast_points(&self) -> [Vec3; 4] {
+    #[cfg(test)]
+    fn blast_points(&self) -> [Vec3; 4] {
         let (from, usual, worst) = match self.rule {
             RestRule::Flown => (self.rest, REST_AHEAD_M, REST_AHEAD_WORST_M),
             RestRule::Rolled => (self.contact.point, ROLL_P80_M, ROLL_WORST_M),
@@ -966,14 +974,15 @@ impl Landing {
     /// contact or the rest point, the nearer. The roll moves the blast away
     /// from the thrower (restitution 0, nothing sends it back), so the
     /// contact decides; the minimum landing distance is the caller's rule.
-    pub fn thrower_distance(&self, at: Vec3) -> f32 {
+    pub(super) fn thrower_distance(&self, at: Vec3) -> f32 {
         (at - self.contact.point)
             .length()
             .min((at - self.rest).length())
     }
 
     /// Whether the thrower is inside the splash of the predicted blast.
-    pub fn splashes_thrower(&self, at: Vec3) -> bool {
+    #[cfg(test)]
+    fn splashes_thrower(&self, at: Vec3) -> bool {
         self.thrower_distance(at) < self.splash_m
     }
 }
@@ -991,22 +1000,26 @@ fn distance_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
 }
 
 /// [`Grenade::level_range`] of the bots' grenade.
-pub fn level_range(pitch: f32, drop_m: f32) -> Option<f32> {
+#[cfg(test)]
+fn level_range(pitch: f32, drop_m: f32) -> Option<f32> {
     Grenade::bots().level_range(pitch, drop_m)
 }
 
 /// [`Grenade::max_pitch`] of the bots' grenade.
-pub fn max_pitch(drop_m: f32) -> Option<f32> {
+#[cfg(test)]
+fn max_pitch(drop_m: f32) -> Option<f32> {
     Grenade::bots().max_pitch(drop_m)
 }
 
 /// [`Grenade::max_range`] of the bots' grenade.
-pub fn max_range(drop_m: f32) -> Option<f32> {
+#[cfg(test)]
+fn max_range(drop_m: f32) -> Option<f32> {
     Grenade::bots().max_range(drop_m)
 }
 
 /// [`Grenade::pitch_for`] of the bots' grenade.
-pub fn pitch_for(range_m: f32, drop_m: f32) -> Option<f32> {
+#[cfg(test)]
+pub(super) fn pitch_for(range_m: f32, drop_m: f32) -> Option<f32> {
     Grenade::bots().pitch_for(range_m, drop_m)
 }
 

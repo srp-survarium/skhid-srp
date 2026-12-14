@@ -16,18 +16,18 @@ use super::{SPOT_M, near};
 /// jump for longer: its tries at the link are kept for the match
 /// (`motor::LinkTries`, A387), so the last resort keeps the match's dead link over
 /// it shut ([`Stuck::last_resort`]).
-pub const JUMP_SHUT_MS: u32 = (super::super::motor::TRY_KEPT_S * 1000.0) as u32;
+pub(crate) const JUMP_SHUT_MS: u32 = (super::super::motor::TRY_KEPT_S * 1000.0) as u32;
 
 /// A floor within this of a shut landing is shut too (across), metres: the
 /// motor takes a jump 0.3 m from the one it gave up as the same one.
-pub const LANDING_SHUT_M: f32 = 0.35;
+pub(crate) const LANDING_SHUT_M: f32 = 0.35;
 
 /// … and within this up or down, metres.
-pub const LANDING_SHUT_UP_M: f32 = 0.3;
+pub(crate) const LANDING_SHUT_UP_M: f32 = 0.3;
 
 /// [unreached take-off] Where a body stands against a route jump's take-off when the jump is given up, from the grid alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Footing {
+pub(super) enum Footing {
     /// The grid floor under the feet is the take-off's.
     OnTakeOff,
     /// A floor the take-off is walked to from in a straight line ([`mapdata::WalkGrid::walks_straight`]) over no marked walk
@@ -41,7 +41,7 @@ pub enum Footing {
 impl Footing {
     /// The footing of a body on floor `on` against take-off `to`: `walks`, whether the take-off is a straight walk from `on` over
     /// no marked walk.
-    pub fn of(on: mapdata::NodeId, to: mapdata::NodeId, walks: bool) -> Self {
+    pub(super) fn of(on: mapdata::NodeId, to: mapdata::NodeId, walks: bool) -> Self {
         match (on == to, walks) {
             (true, _) => Self::OnTakeOff,
             (false, true) => Self::WalksOn,
@@ -55,7 +55,7 @@ impl Footing {
 /// the take-off's, nor one it walks to the take-off from in a straight line over no marked walk ([`Footing::Off`]). No floor
 /// under the feet, or none at the take-off, says nothing. v70's census of the one-link test before it: 256 of its 380 firings
 /// had the feet within 0.3 m of the take-off's height, 0.5-1 m back on its floor.
-pub fn take_off_unreached(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3) -> bool {
+pub(crate) fn take_off_unreached(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3) -> bool {
     let (Some(on), Some(to)) = (grid.locate(feet, 1.5), grid.locate(take_off, 1.5)) else {
         return false;
     };
@@ -69,7 +69,7 @@ pub fn take_off_unreached(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3) 
 
 /// What a landing was shut for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShutKind {
+pub(crate) enum ShutKind {
     /// A jump the motor gave up ([`Stuck::failed_jump`]).
     Jump,
     /// A ledge sibling of a jump the motor just gave up ([`Stuck::shut_jump_siblings`]): shut for this bot's search
@@ -84,15 +84,15 @@ pub enum ShutKind {
 
 /// A landing every search of a body keeps off, and for how long.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shut {
-    pub kind: ShutKind,
-    pub landing: Vec3,
-    pub lasts: Lasts,
+pub(crate) struct Shut {
+    pub(crate) kind: ShutKind,
+    pub(crate) landing: Vec3,
+    pub(crate) lasts: Lasts,
 }
 
 /// How long a landing is shut ([`Shut`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lasts {
+pub(crate) enum Lasts {
     /// The body's own, till this time, ms ([`Stuck::failed_jump`], [`Stuck::failed_drop`]).
     Until(u32),
     /// The match's dead link (`dead_links.rs`): for the rest of the match.
@@ -101,7 +101,7 @@ pub enum Lasts {
 
 impl Lasts {
     /// Whether it is shut at `time`.
-    pub fn at(self, time: u32) -> bool {
+    pub(crate) fn at(self, time: u32) -> bool {
         match self {
             Self::Until(until) => until > time,
             Self::Match => true,
@@ -120,17 +120,17 @@ impl Lasts {
 impl Shut {
     /// A jump's landing shut for good, for the tests.
     #[cfg(test)]
-    pub fn jump(landing: Vec3) -> Self {
+    pub(crate) fn jump(landing: Vec3) -> Self {
         Self { kind: ShutKind::Jump, landing, lasts: Lasts::Match }
     }
 
     /// The match's dead link's landing (`DeadLinks::shut`).
-    pub fn for_match(kind: ShutKind, landing: Vec3) -> Self {
+    pub(crate) fn for_match(kind: ShutKind, landing: Vec3) -> Self {
         Self { kind, landing, lasts: Lasts::Match }
     }
 
     /// Whether floor `point` is on the landing ([`on_landing`]).
-    pub fn covers(&self, point: Vec3) -> bool {
+    pub(crate) fn covers(&self, point: Vec3) -> bool {
         on_landing(self.landing, point)
     }
 }
@@ -148,7 +148,7 @@ fn lifted_from(shut: &Shut, feet: Vec3) -> bool {
 
 /// [jump loop v2] Whether `shut` is a jump's landing among `spent` (`Stuck::spent_landings`): [`Stuck::is_spent`] for a filter
 /// made apart from the body.
-pub fn spent_covers(spent: &[Vec3], shut: &Shut) -> bool {
+pub(crate) fn spent_covers(spent: &[Vec3], shut: &Shut) -> bool {
     shut.kind == ShutKind::Jump && spent.iter().any(|&at| on_landing(at, shut.landing))
 }
 
@@ -162,7 +162,7 @@ fn on_landing(landing: Vec3, point: Vec3) -> bool {
 /// `near_m` across and [`DROP_TOP_M`] up or down of the feet that goes [`mapdata::grid::LIP_DROP_M`] or more down.
 /// The drop the route took is among them, and those beside it that end on the same ground (a ledge's drops land
 /// side by side, a cell apart).
-pub fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec<Vec3> {
+pub(crate) fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec<Vec3> {
     let mut landings: Vec<Vec3> = Vec::new();
     for node in grid.floors_in([feet.x - near_m, feet.z - near_m, feet.x + near_m, feet.z + near_m]) {
         let top = grid.position(node);
@@ -183,11 +183,11 @@ pub fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32) -> Vec
 }
 
 /// A floor this far up or down of the feet is the one they stand on, for [`drops_off`], metres: a step.
-pub const DROP_TOP_M: f32 = 0.8;
+const DROP_TOP_M: f32 = 0.8;
 
 /// A drop shut off a top ([`drops_off`]) lands a lip's drop under its top, and the top is within [`DROP_TOP_M`] of the feet: a
 /// body at that top stands at least this high over the landing, metres ([`Stuck::shut_landings_from`]).
-pub const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
+const DROP_SHUT_BELOW_M: f32 = mapdata::grid::LIP_DROP_M - DROP_TOP_M;
 
 impl Stuck {
     /// A jump of its route from `at` (the take-off) that did not get the
@@ -201,7 +201,7 @@ impl Stuck {
     /// this body for [`JUMP_SHUT_MS`] ([`Self::shut_landings`]): the motor
     /// will not make that jump again before then, and a search that found
     /// no other way was handed the same route every tick.
-    pub fn failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
+    pub(crate) fn failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
         self.mark_failed_link(time, at, false);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
@@ -215,7 +215,7 @@ impl Stuck {
     /// Shuts the ledge siblings of a jump this bot just failed (`dead_links::ledge_siblings`) for [`JUMP_SHUT_MS`] on this
     /// bot alone, without marking them spent or reporting them to the match: prevents bouncing 0.7 m sideways onto a parallel
     /// jump on the same ledge while keeping [`Self::last_resort`] safety if no walk detour exists.
-    pub fn shut_jump_siblings(&mut self, time: u32, siblings: &[super::super::dead_links::FailedLink]) {
+    pub(crate) fn shut_jump_siblings(&mut self, time: u32, siblings: &[super::super::dead_links::FailedLink]) {
         for sibling in siblings {
             if !self.spent.iter().any(|&old| on_landing(old, sibling.landing)) {
                 self.shut(
@@ -233,14 +233,14 @@ impl Stuck {
     /// take-off (6.63, 6.58, 11.16), v65 C batt-m5-s4 place 7: the body slid off that narrow top onto the slope north of it
     /// ((6.6, 6.09, 11.6)), lined up from there up a slope no client walks, gave the jump up, and the next search handed back the
     /// same take-off (72 s there).
-    pub fn unreached_take_off(&mut self, time: u32, take_off: Vec3) {
+    pub(crate) fn unreached_take_off(&mut self, time: u32, take_off: Vec3) {
         self.shut(Shut { kind: ShutKind::Jump, landing: take_off, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
     }
 
     /// [A386] A sprint link the client refuses this body now (`motor::Walked::JumpRefused`): its `landing` is shut to this body's
     /// searches for `ms` (its longest think: the refusal is asked again at least that often), as a jump given up is, but the spot
     /// is no fall and the link is no failed one: the link is the client's when the sprint is.
-    pub fn refused_jump(&mut self, time: u32, landing: Vec3, ms: u32) {
+    pub(crate) fn refused_jump(&mut self, time: u32, landing: Vec3, ms: u32) {
         self.shut(Shut { kind: ShutKind::Refused, landing, lasts: Lasts::Until(time + ms) }, time);
     }
 
@@ -253,7 +253,7 @@ impl Stuck {
     ///
     /// `taken`: the drop its route went down (its take-off and landing waypoints), told to the match as a link it failed
     /// (`dead_links.rs`); the others beside it are shut for this body only.
-    pub fn failed_drop(&mut self, time: u32, at: Vec3, landings: &[Vec3], kept_ms: u32, taken: Option<(Vec3, Vec3)>) {
+    pub(crate) fn failed_drop(&mut self, time: u32, at: Vec3, landings: &[Vec3], kept_ms: u32, taken: Option<(Vec3, Vec3)>) {
         self.mark_failed_link(time, at, true);
         for &landing in landings {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
@@ -279,7 +279,7 @@ impl Stuck {
     }
 
     /// The links it failed since the match last heard, for `DeadLinks::learn`.
-    pub fn tell_failed_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
+    pub(crate) fn tell_failed_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
         std::mem::take(&mut self.failed_links)
     }
 
@@ -288,7 +288,7 @@ impl Stuck {
     /// jump shut to this body's searches is lifted, and the failure not yet told to the match is dropped. The link is told to
     /// the match as made ([`Self::tell_made_links`], `DeadLinks::made`). Gives whether a shut or a failure was taken back.
     /// The fall spot [`Self::failed_jump`] set stays (a cost, not a shut).
-    pub fn link_made(&mut self, take_off: Vec3, landing: Vec3) -> bool {
+    pub(crate) fn link_made(&mut self, take_off: Vec3, landing: Vec3) -> bool {
         let link = super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing };
         let before = (self.shut_landings.len(), self.failed_links.len());
         self.shut_landings
@@ -302,23 +302,23 @@ impl Stuck {
     }
 
     /// The route jumps a world showed it up since the match last heard, for `DeadLinks::made`.
-    pub fn tell_made_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
+    pub(crate) fn tell_made_links(&mut self) -> Vec<super::super::dead_links::FailedLink> {
         std::mem::take(&mut self.made_links)
     }
 
     /// The match's dead links (`DeadLinks::shut`; none while its team's `unstick.dead_links` is off): every search of this
     /// body keeps off them as off its own shut landings, for the match.
-    pub fn share_dead(&mut self, dead: Vec<Shut>) {
+    pub(crate) fn share_dead(&mut self, dead: Vec<Shut>) {
         self.dead = dead;
     }
 
     /// The match's once-failed landings (`DeadLinks::failing_landings`): soft-penalised via runtime `LinkBias`.
-    pub fn share_failing_landings(&mut self, landings: std::sync::Arc<[(f32, f32, f32)]>) {
+    pub(crate) fn share_failing_landings(&mut self, landings: std::sync::Arc<[(f32, f32, f32)]>) {
         self.failing_landings = (!landings.is_empty()).then_some(landings);
     }
 
     /// Shared once-failed landings for this body's route filters.
-    pub fn failing_landings(&self) -> Option<std::sync::Arc<[(f32, f32, f32)]>> {
+    pub(crate) fn failing_landings(&self) -> Option<std::sync::Arc<[(f32, f32, f32)]>> {
         self.failing_landings.clone()
     }
 
@@ -338,7 +338,7 @@ impl Stuck {
     /// them shut with no proof: the body's last resort gave none, its no-way proved nothing, and it searched the same goal every
     /// think (the confirm bench of 2026-11-23, its leave-one-out: no way 2,524 against 258 without it in batt-m3-s2, 3,242
     /// against 1,620 in tdm-m6-s2).
-    pub fn no_way_is_proof(&self, time: u32) -> bool {
+    pub(crate) fn no_way_is_proof(&self, time: u32) -> bool {
         let proof = !self
             .shut_landings(time)
             .any(|shut| matches!(shut.kind, ShutKind::Drop | ShutKind::JumpSibling) || (shut.lasts == Lasts::Match && !self.is_spent(&shut)));
@@ -352,18 +352,18 @@ impl Stuck {
     }
 
     /// [jump loop] Whether `shut` is a jump's landing this body's motor gave up ([`Self::spent`]): a route over it ends at once.
-    pub fn is_spent(&self, shut: &Shut) -> bool {
+    fn is_spent(&self, shut: &Shut) -> bool {
         shut.kind == ShutKind::Jump && self.spent.iter().any(|&at| on_landing(at, shut.landing))
     }
 
     /// [jump loop v2] The landings of the jumps this body's motor gave up ([`Self::spent`]), for a filter made apart from it
     /// (a zone's way out, `RouteFilter::landings_opened`).
-    pub fn spent_landings(&self) -> Vec<Vec3> {
+    pub(crate) fn spent_landings(&self) -> Vec<Vec3> {
         self.spent.clone()
     }
 
     /// The landings given up that every search keeps off at `time`: its own, then the match's dead links.
-    pub fn shut_landings(&self, time: u32) -> impl Iterator<Item = Shut> + '_ {
+    pub(crate) fn shut_landings(&self, time: u32) -> impl Iterator<Item = Shut> + '_ {
         self.shut_landings.iter().chain(&self.dead).copied().filter(move |shut| shut.lasts.at(time))
     }
 
@@ -376,7 +376,7 @@ impl Stuck {
     /// over it at once, with no press, and the route was handed to it again each time its own shut ended
     /// ([`JUMP_SHUT_MS`]). The combined checks of 2026-11-23 (level_06 TDM, seed 3, traced): two bots in one pit, every
     /// search "no way", 80 routes ended "jump failed" within 500 ms of being given, one bot every 10-13 s for 120 s.
-    pub fn last_resort(&self, landings: &[Shut]) -> Option<Vec<Shut>> {
+    pub(crate) fn last_resort(&self, landings: &[Shut]) -> Option<Vec<Shut>> {
         let lifted = |shut: &Shut| {
             matches!(shut.kind, ShutKind::Drop | ShutKind::JumpSibling) || (shut.lasts == Lasts::Match && !self.is_spent(shut))
         };
@@ -399,7 +399,7 @@ impl Stuck {
     /// feet 20.8 had it lifted, went up and onto it again, 50 s stuck in two episodes, and another bot 9 s). Only a body on the
     /// landing's own floor ([`Shut::covers`]) has it lifted, as A251's body stood on its own landings; where the dead drop is
     /// the only way, the last resort ([`Self::last_resort`]) takes it again.
-    pub fn shut_landings_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
+    pub(crate) fn shut_landings_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
         self.shut_landings(time).filter(move |shut| {
             let lifted = from_top && lifted_from(shut, feet);
             #[cfg(test)]
@@ -412,7 +412,7 @@ impl Stuck {
 
     /// [dead drops kept] The match's dead drops [`Self::shut_landings_from`] keeps shut for a search from `feet` that A251's
     /// lift took out before (a body at or under the landing's height, off the landing), for the bot's line (`drive/route_rules.rs`).
-    pub fn dead_drops_kept_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
+    pub(crate) fn dead_drops_kept_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
         self.dead
             .iter()
             .copied()
@@ -423,7 +423,7 @@ impl Stuck {
     /// ladder fired on it. Stuck again at the spot within [`drop_shuts::AGAIN_MS`], or off it (gone down, or
     /// [`SPOT_M`] away), or neither within [`drop_shuts::WATCH_MS`].
     #[cfg(test)]
-    pub fn watch_drop(&mut self, time: u32, feet: Vec3, stuck: bool) {
+    pub(crate) fn watch_drop(&mut self, time: u32, feet: Vec3, stuck: bool) {
         let Some((since, at)) = self.drop_watch else {
             return;
         };
@@ -442,7 +442,7 @@ impl Stuck {
 
     /// The bench's watch of a drop shut: the bot killed itself first.
     #[cfg(test)]
-    pub fn drop_watch_self_kill(&mut self) {
+    pub(crate) fn drop_watch_self_kill(&mut self) {
         if self.drop_watch.take().is_some() {
             drop_shuts::count(drop_shuts::SELF_KILL);
         }

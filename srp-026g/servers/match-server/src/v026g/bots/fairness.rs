@@ -13,11 +13,11 @@
 use super::know::{Source, Track};
 
 /// A track not sensed by the team's own senses within this long is not a basis for a decision, ms.
-pub const UNSEEN_MS: u32 = 15_000;
+pub(super) const UNSEEN_MS: u32 = 15_000;
 
 /// What a position read rested on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Basis {
+pub(super) enum Basis {
     Fresh,
     Stale,
     Hud,
@@ -25,11 +25,12 @@ pub enum Basis {
 }
 
 /// The kinds of basis.
-pub const BASES: usize = 4;
+#[cfg(test)]
+pub(super) const BASES: usize = 4;
 
 impl Basis {
     /// The basis of `track`'s position at `now` (the clock the track was stamped on).
-    pub fn of(track: &Track, now: u32) -> Self {
+    pub(super) fn of(track: &Track, now: u32) -> Self {
         match track.source {
             source if source.own() && now.saturating_sub(track.time) <= UNSEEN_MS => Self::Fresh,
             Source::Hud => Self::Hud,
@@ -41,24 +42,28 @@ impl Basis {
 
 /// Where a decision read an enemy's position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Site {
+pub(super) enum Site {
     /// Where one enemy is, as far as the bot may know (`Ctx::known_place`).
     Place,
     /// The known enemies near a point (`Ctx::enemies_near`).
     Near,
     /// The known threats, nearest first (`Ctx::threats`).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Threats,
     /// The place a push on a hurt enemy goes to (`Reflex::finish`).
     Push,
     /// A teammate's callout a bot holding a target glances at (`Reflex::flank_glance`).
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Glance,
 }
 
 /// The sites.
-pub const SITES: usize = 5;
+#[cfg(test)]
+pub(super) const SITES: usize = 5;
 
 /// The counts, by team, site and basis.
-pub type Counts = [[[u64; BASES]; SITES]; 2];
+#[cfg(test)]
+pub(super) type Counts = [[[u64; BASES]; SITES]; 2];
 
 #[cfg(test)]
 thread_local! {
@@ -68,9 +73,9 @@ thread_local! {
 /// [A192 diagnosis] The `Place` and `Near` reads by the play whose candidate was being scored (`Ctx::candidate_with`;
 /// the last slot: read outside a scoring, a play's step or the reflex): by team, site (0 place, 1 near), play, basis.
 #[cfg(test)]
-pub const BY_PLAY: usize = super::plays::PlayKind::ALL.len() + 1;
+const BY_PLAY: usize = super::plays::PlayKind::ALL.len() + 1;
 #[cfg(test)]
-pub type ByPlay = [[[[u64; BASES]; BY_PLAY]; 2]; 2];
+pub(super) type ByPlay = [[[[u64; BASES]; BY_PLAY]; 2]; 2];
 
 #[cfg(test)]
 thread_local! {
@@ -80,21 +85,21 @@ thread_local! {
 
 /// [A192 diagnosis] The candidate of `kind` is being scored now (None: no scoring).
 #[cfg(test)]
-pub fn scoring(kind: Option<super::plays::PlayKind>) {
+pub(super) fn scoring(kind: Option<super::plays::PlayKind>) {
     let slot = kind.and_then(|k| super::plays::PlayKind::ALL.iter().position(|&a| a == k)).unwrap_or(BY_PLAY - 1);
     SCORING.with(|s| s.set(slot));
 }
 
 /// [A192 diagnosis] The reads by play so far on this thread.
 #[cfg(test)]
-pub fn by_play() -> ByPlay {
+pub(super) fn by_play() -> ByPlay {
     BY_PLAY_COUNTS.with(std::cell::Cell::get)
 }
 
 /// A decision of a bot of `team` read `track`'s position at `now`.
 #[cfg(test)]
 #[inline(always)]
-pub fn read(team: u8, site: Site, track: &Track, now: u32) {
+pub(super) fn read(team: u8, site: Site, track: &Track, now: u32) {
     let basis = Basis::of(track, now);
     COUNTS.with(|c| {
         let mut counts = c.get();
@@ -116,11 +121,11 @@ pub fn read(team: u8, site: Site, track: &Track, now: u32) {
 
 #[cfg(not(test))]
 #[inline(always)]
-pub fn read(_: u8, _: Site, _: &Track, _: u32) {}
+pub(super) fn read(_: u8, _: Site, _: &Track, _: u32) {}
 
 /// The counts so far on this thread.
 #[cfg(test)]
-pub fn counts() -> Counts {
+pub(super) fn counts() -> Counts {
     COUNTS.with(std::cell::Cell::get)
 }
 

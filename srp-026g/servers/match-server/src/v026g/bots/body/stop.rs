@@ -80,27 +80,28 @@ pub(crate) fn rest_cache_len() -> usize {
 }
 
 /// A fall within this of a landing of the route's own drops (m) is planned.
-pub(in crate::v026g::bots) const PLANNED_LANDING_M: f32 = 1.0;
+pub(crate) const PLANNED_LANDING_M: f32 = 1.0;
 
 /// What the stop check [`stays_up`] plays the body over: its movement model and speed level, the grid, the
 /// landings of the route's own drops, and the ticks the keys count held.
 #[derive(Clone, Copy)]
-pub struct Stop<'a> {
-    pub kin: &'a Kinematics,
-    pub level: f32,
-    pub grid: &'a WalkGrid,
-    pub planned: &'a [Vec3],
-    pub hold: u32,
+pub(crate) struct Stop<'a> {
+    pub(crate) kin: &'a Kinematics,
+    pub(crate) level: f32,
+    pub(crate) grid: &'a WalkGrid,
+    pub(crate) planned: &'a [Vec3],
+    pub(crate) hold: u32,
     /// How far on along its way the same stop must not fall either (m): [`RECKONING_M`], or the lip guard's measured
     /// [`MeasuredError::margin_m`].
-    pub margin: f32,
+    pub(crate) margin: f32,
 }
 
 /// Whether the body `at` that holds `keys` for the next tick (turning `turn` radians) and then lets go keeps up: no
 /// step of its slide, over the blend to a stop, goes down a ledge of a lip's height ([`mapdata::grid::LIP_DROP_M`]) off
 /// the floor it stands on. A body does not stop at once (the blend of [`Kinematics::blend_ticks`]): a key
 /// pressed at a rim carries it a stride on, so the check plays the stop, not the step.
-pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
+#[cfg(test)]
+pub(crate) fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
     let up = stays_up_with(at, keys, turn, stop, Fixpoint::Ends);
     // [lip fixpoint] TEST ONLY with `SRP_BENCH_LIP_DUAL`: the same forecast played whole, the answers compared.
     #[cfg(test)]
@@ -123,7 +124,7 @@ enum Fixpoint {
 /// fall/margin checks depend only on the body's current state `(at.keys, at.yaw, ...)` and not on the
 /// tick's candidate `(keys, turn)`. Hoisting `k = 0` once per body avoids repeating it across all
 /// candidate key sets and lets callers fail-fast when `k = 0` already falls.
-pub struct StopStep0 {
+pub(crate) struct StopStep0 {
     before: Estimate,
     /// `None` when step `k = 0` already failed the fall or margin check (every `(keys, turn)` fails).
     stepped: Option<Moved>,
@@ -133,7 +134,7 @@ pub struct StopStep0 {
 
 impl StopStep0 {
     /// Plays step `k = 0` of `at`'s stop forecast once under `stop`.
-    pub fn of(at: &Estimate, stop: &Stop) -> Self {
+    pub(crate) fn of(at: &Estimate, stop: &Stop) -> Self {
         let _sweep_memo = mapdata::controller::sweep_memo::On::new();
         let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
         let before = at.landed(grid);
@@ -148,12 +149,12 @@ impl StopStep0 {
     }
 
     /// Whether step `k = 0` already failed: every candidate `(keys, turn)` returns `false`.
-    pub fn failed(&self) -> bool {
+    pub(crate) fn failed(&self) -> bool {
         self.stepped.is_none()
     }
 
     /// Continues the stop forecast from the hoisted `k = 0` step for candidate `(keys, turn)`.
-    pub fn stays_up(&self, keys: u32, turn: f32, stop: &Stop) -> bool {
+    pub(crate) fn stays_up(&self, keys: u32, turn: f32, stop: &Stop) -> bool {
         let up = self.stays_up_with(keys, turn, stop, Fixpoint::Ends);
         #[cfg(test)]
         if super::super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
@@ -278,6 +279,7 @@ fn stays_up_step_ok(at: &mut Estimate, top: f32, grid: &WalkGrid, planned: &[Vec
     true
 }
 
+#[cfg(test)]
 fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fixpoint) -> bool {
     // [bot CPU] The forecast's walk ticks remember their sweeps (`mapdata::controller::sweep_memo`, exact: each key holds every
     // bit its callback reads): a lip guard's bodies stand where the last poll's stood, and their sweeps come again bit for bit.
@@ -311,7 +313,7 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
 /// [#2081] The feet of [`stays_up`]'s stop forecast, tick by tick from the body `at` (landed on its floor): `keys` held for
 /// `stop.hold` ticks (turning `turn` radians the first), then let go, over the blend to a stop. The same steps as `stays_up` takes
 /// (its fall and margin tests aside): the own-trap guard (`traps::own_trap_guard`) reads where they lead.
-pub fn stop_path(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> Vec<Vec3> {
+pub(crate) fn stop_path(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> Vec<Vec3> {
     let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let Stop { kin, level, grid, hold, .. } = *stop;
     let over = StepWorld::forecast(kin, level, grid);

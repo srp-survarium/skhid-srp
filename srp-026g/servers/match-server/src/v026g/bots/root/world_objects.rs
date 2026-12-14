@@ -17,7 +17,7 @@ use super::super::{live_zones, plays};
 impl Bots {
     /// A trusted world's objects section: the anomalies' states put right.
     /// Returns (cores read, cores missed).
-    pub fn anomalies_from_world(&mut self, objects: &[u8], time: u32) -> (usize, usize) {
+    pub(crate) fn anomalies_from_world(&mut self, objects: &[u8], time: u32) -> (usize, usize) {
         // What the simulation said of the cores' artefacts, to count against the world
         // (`artefact_know`; none while it is off).
         let predicted = self.features.artefacts.as_ref().and_then(|_| {
@@ -42,16 +42,10 @@ impl Bots {
         read
     }
 
-    /// The artefact places of the map and how well the cores' artefacts are known
-    /// (`tuning.hazard.artefact_know`; none while it is off or before the map is ready).
-    pub fn artefact_know(&self) -> Option<&artefact_know::ArtefactKnow> {
-        self.features.artefacts.as_ref()
-    }
-
     /// The anomaly fields the cores show after a trusted world (`field_source::v1`) at match time `time`: the live
     /// zones of this match (`Tuning::live_zones`; off: nothing is read and nothing changes). Returns the fields the
     /// board holds.
-    pub fn fields_from_world(&mut self, time: u32) -> usize {
+    fn fields_from_world(&mut self, time: u32) -> usize {
         self.clocked_tactics().map_or(0, |tactics| {
             let fields = tactics
                 .hazards
@@ -65,7 +59,7 @@ impl Bots {
 
     /// The bench's source (`standin_fields`): the fields of a world as the generator lists them, with no world bytes.
     #[cfg(test)]
-    pub fn fields_given(&mut self, fields: &[live_zones::WorldField], time: u32) -> usize {
+    pub(crate) fn fields_given(&mut self, fields: &[live_zones::WorldField], time: u32) -> usize {
         self.clocked_tactics().map_or(0, |tactics| {
             tactics.hazards.set_fields(fields, &tactics.world.grid, time);
             tactics.hazards.live.fields().len()
@@ -75,7 +69,7 @@ impl Bots {
     /// The launched grenades of a trusted world's objects section (`match_msgs::grenades`): each smoke cloud whose
     /// grenade it shows is put where the grenade really is ([`view::Tracker::grenade_bodies`]). Returns how many it
     /// held.
-    pub fn grenades_from_world(&mut self, objects: &[u8], time: u32) -> usize {
+    pub(crate) fn grenades_from_world(&mut self, objects: &[u8], time: u32) -> usize {
         let found = survarium::v026g::match_msgs::grenades::find(objects, time);
         if !found.is_empty() {
             let world = self.tactics.as_ref().map(|t| t.world.clone());
@@ -117,7 +111,7 @@ impl Bots {
     /// appeared armed traps within deploy reach of a live human attributed to
     /// that human's team. Returns the traps the world shows (0 while no bot or
     /// human trap tracking is active).
-    pub fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
+    pub(crate) fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
         let own = self.teams.iter().any(|team| !team.knowledge.trapping.traps.all().is_empty());
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
@@ -283,12 +277,13 @@ impl Bots {
     }
 
     /// [A302] The traps that went off since the last call, for the match log.
-    pub fn take_traps_went_off(&mut self) -> Vec<trap_know::WentOff> {
+    pub(crate) fn take_traps_went_off(&mut self) -> Vec<trap_know::WentOff> {
         std::mem::take(&mut self.features.trap_log.went_off)
     }
 
     /// Snaps given to the bots' ears, for the bench.
-    pub fn snaps_heard(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn snaps_heard(&self) -> u32 {
         self.features.snaps.heard
     }
 
@@ -296,7 +291,7 @@ impl Bots {
     /// sensor's reach ([`traps::OWN_TRAP_CONTACT_M`], 0.67 m: the sensor's radius, the capsule's and the move margin; `booby_trap_core::on_enter`
     /// 0x304BD0 sets it off on the nearest body in the sensor, any team) as the world shows it. [#2081] Was any broken-legged body
     /// of the team within 8 m, which counted a mate hit in the legs near an enemy's catch.
-    pub(in crate::v026g::bots) fn count_own_traps(&mut self, time: u32, went_off: &[(u8, Vec3)]) {
+    pub(crate) fn count_own_traps(&mut self, time: u32, went_off: &[(u8, Vec3)]) {
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let clock = Clock {
             clock: time,

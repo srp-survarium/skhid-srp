@@ -22,16 +22,16 @@ use crate::v026g::drive::key;
 use super::counters::{Count, here, parts, take_all};
 
 /// The walk keys.
-pub const WALK: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
+const WALK: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 /// A chatter: this many changes of the walk set …
-pub const CHATTER_CHANGES: usize = 6;
+const CHATTER_CHANGES: usize = 6;
 /// … within this long, ms (the recording measure of the owner's matches, `h3_rec_measures_v3.py`).
-pub const CHATTER_MS: u32 = 2_000;
+const CHATTER_MS: u32 = 2_000;
 
 /// The drive tick's sources of keys, in the order they act.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum Stage {
+pub(super) enum Stage {
     /// The unstick replay's keys (`drive::unstick_replay`).
     Unstick,
     /// The motor's eight-way set nearest the way to go (`Motor::pick_keys`).
@@ -88,7 +88,7 @@ impl Stage {
         Stage::Legs,
     ];
 
-    pub fn word(self) -> &'static str {
+    fn word(self) -> &'static str {
         match self {
             Stage::Unstick => "unstick",
             Stage::MotorPick => "motor pick",
@@ -113,24 +113,24 @@ impl Stage {
 /// [F5] How the motor steered on a tick its walk keys came from (`Motor::steer`), for the chatter records: the way it wanted, the
 /// view, the point it steered at and the route there. A trace that decides nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Steer {
+pub(super) struct Steer {
     /// The heading the walk wanted (rad, the game's yaw), the view's yaw after the tick's turn, and the way off the view (rad).
-    pub heading: f32,
-    pub yaw: f32,
-    pub relative: f32,
+    pub(super) heading: f32,
+    pub(super) yaw: f32,
+    pub(super) relative: f32,
     /// The point steered at and its flat distance from the feet, m.
-    pub target: Vec3,
-    pub dist: f32,
+    pub(super) target: Vec3,
+    pub(super) dist: f32,
     /// The route's progress at the feet (m) and the leg it is on (`Route::segment`).
-    pub s: f32,
-    pub leg: usize,
+    pub(super) s: f32,
+    pub(super) leg: usize,
     /// Whether the motor walks (not stopped to turn on the spot, `Feel::stop_turn`), the walk aimed (the view the aim's, the keys
     /// by the way), and the walk on a jump's line.
-    pub walking: bool,
-    pub aimed: bool,
-    pub lined: bool,
+    pub(super) walking: bool,
+    pub(super) aimed: bool,
+    pub(super) lined: bool,
     /// Which motor branch chose `target` (e.g. `jump`, `flown_drop`, `precise_line`, `aim_clear_laned`, `aim_clear_step_cap`, `aim_clear`, `aim_unclear`).
-    pub source: &'static str,
+    pub(super) source: &'static str,
 }
 
 impl Steer {
@@ -154,7 +154,7 @@ impl Steer {
 
 /// One tick's keys as the stages pass them on.
 #[derive(Clone, Copy, Debug)]
-pub struct Tick {
+pub(super) struct Tick {
     /// The keys after the last stage noted, and the origin's; none before the origin is noted.
     at: Option<(u32, Stage)>,
     walk_by: Stage,
@@ -171,17 +171,17 @@ impl Default for Tick {
 
 impl Tick {
     /// The tick's keys as their origin made them.
-    pub fn begin(&mut self, origin: Stage, keys: u32) {
+    pub(super) fn begin(&mut self, origin: Stage, keys: u32) {
         *self = Self { at: Some((keys, origin)), walk_by: origin, crouch_by: origin, steer: None };
     }
 
     /// [F5] The motor's steering of this tick (`Motor::steer`): kept on each walk-set change of a chatter record.
-    pub fn steered(&mut self, steer: Option<Steer>) {
+    pub(super) fn steered(&mut self, steer: Option<Steer>) {
         self.steer = steer;
     }
 
     /// The keys after `stage`: it owns the walk set or the crouch key if it changed them.
-    pub fn after(&mut self, stage: Stage, keys: u32) {
+    pub(super) fn after(&mut self, stage: Stage, keys: u32) {
         let Some((before, origin)) = self.at else {
             return;
         };
@@ -195,7 +195,7 @@ impl Tick {
     }
 
     /// Begun (an origin noted) or begun now by `origin` with `keys`.
-    pub fn begun_or(&mut self, origin: Stage, keys: u32) {
+    pub(super) fn begun_or(&mut self, origin: Stage, keys: u32) {
         if self.at.is_none() {
             self.begin(origin, keys);
         }
@@ -204,7 +204,7 @@ impl Tick {
 
 /// One bot's sent keys over the ticks.
 #[derive(Clone, Debug)]
-pub struct Trail {
+pub(super) struct Trail {
     sent: u32,
     walk_by: Stage,
     /// The walk set's changes within [`CHATTER_MS`]: their time, their owners before and after, and the motor's steering then.
@@ -227,7 +227,7 @@ const NEXT_TICK_MS: u32 = 120;
 impl Trail {
     /// The keys sent this tick (`tick` the stages' owners): counted, and for a traced bot the records of a chatter or a one-tick
     /// crouch.
-    pub fn sent(&mut self, tick: &Tick, keys: u32, time: u32, firing: bool, place: usize, traced: Option<&mut Vec<serde_json::Value>>) {
+    pub(super) fn sent(&mut self, tick: &Tick, keys: u32, time: u32, firing: bool, place: usize, traced: Option<&mut Vec<serde_json::Value>>) {
         let next = self.last.is_some_and(|last| time.wrapping_sub(last) <= NEXT_TICK_MS);
         self.last = Some(time);
         if !next {
@@ -321,7 +321,7 @@ fn count_blip(by: Stage) {
 
 /// How the motor's pick changed its set ([`pick`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pick {
+pub(super) enum Pick {
     /// The nearest set moved on after the set was held its ticks.
     AfterHold,
     /// The way swung too far from the held set: let go at once.
@@ -331,12 +331,12 @@ pub enum Pick {
 }
 
 /// A change of the motor's picked set.
-pub fn pick(how: Pick) {
+pub(super) fn pick(how: Pick) {
     here(|c| c.key_sources.picks[how as usize].add(1));
 }
 
 /// The match-end lines, and the counts zero again.
-pub fn lines() -> Vec<String> {
+pub(super) fn lines() -> Vec<String> {
     here(|c| lines_of(&c.key_sources))
 }
 

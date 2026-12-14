@@ -84,11 +84,11 @@ const CELL_M: f32 = 15.0;
 /// (1.05, 1.10], ... (1.45, 1.50] (27,255 legs of 2,712 recordings in groups of 3+ legs by the lane test's 30 m Hausdorff;
 /// `lane-band-humans-v2.py` on `legs3-H.tsv`). Not monotone: the bin (1.20, 1.25] holds more legs (355) than (1.15, 1.20] (295),
 /// and (1.40, 1.45] (218) more than (1.35, 1.40] (190); the draw uses them as measured.
-pub const HUMAN_LEGS: [u32; 10] = [870, 658, 529, 295, 355, 260, 240, 190, 218, 162];
+const HUMAN_LEGS: [u32; 10] = [870, 658, 529, 295, 355, 260, 240, 190, 218, 162];
 
 /// The weight of a second lane `ratio` times L1's cost against L1's 1: its bin's humans' legs over the first bin's ([`HUMAN_LEGS`];
 /// at or under L1's cost the first bin's); none past the table.
-pub fn human_weight(ratio: f32) -> f32 {
+fn human_weight(ratio: f32) -> f32 {
     let bin = ((ratio - 1.0) / 0.05).ceil().max(1.0) as usize - 1;
     HUMAN_LEGS.get(bin).map_or(0.0, |&legs| legs as f32 / HUMAN_LEGS[0] as f32)
 }
@@ -96,21 +96,21 @@ pub fn human_weight(ratio: f32) -> f32 {
 /// Whether a route ending ends the walk, and with it the walk's lane ([`LaneHold`]): the walk got there, or its play or goal is
 /// gone. Every other ending (a replan, the body off the route, a failed or refused jump, no progress, a trap, an escape, the
 /// reckoning) is the same walk going on.
-pub fn ends_walk(why: RouteEnd) -> bool {
+fn ends_walk(why: RouteEnd) -> bool {
     matches!(why, RouteEnd::Arrived | RouteEnd::NewAssignment | RouteEnd::EndPlay | RouteEnd::NoGoal | RouteEnd::NoWay | RouteEnd::NewLife)
 }
 
 /// A way on the regions' graph: its regions in order, from the start's to the goal's, each with the cost of the link into it (the
 /// start's 0), and its cost.
 #[derive(Clone, Debug, PartialEq)]
-pub struct RegionWay {
-    pub regions: Vec<(u32, f32)>,
-    pub cost: f32,
+struct RegionWay {
+    regions: Vec<(u32, f32)>,
+    cost: f32,
 }
 
 impl RegionWay {
     /// The middles of its regions, in order.
-    pub fn points(&self, tactics: &Tactics) -> Vec<Vec3> {
+    fn points(&self, tactics: &Tactics) -> Vec<Vec3> {
         let (grid, regions) = (&tactics.world.grid, tactics.regions());
         self.regions.iter().map(|&(r, _)| grid.position(regions.middle(r))).collect()
     }
@@ -119,7 +119,7 @@ impl RegionWay {
     /// links (middle to middle) replaced by the legs from `from` to the second region's middle and from the last but one's to `to`, the
     /// links' kind penalties kept (one region: `from` to `to`; one link: its geometry `from` to `to`). The regions' cost counts the end
     /// regions' middles, up to half a block off the walk's ends at each; the floors' route starts and ends at the ends.
-    pub fn cost_between(&self, tactics: &Tactics, from: Vec3, to: Vec3) -> f32 {
+    fn cost_between(&self, tactics: &Tactics, from: Vec3, to: Vec3) -> f32 {
         let (grid, regions) = (&tactics.world.grid, tactics.regions());
         let at = |k: usize| grid.position(regions.middle(self.regions[k].0));
         let leg = |a: Vec3, b: Vec3| (b - a).length();
@@ -135,7 +135,7 @@ impl RegionWay {
     /// Its leap links: those whose cost is over the distance between the two regions' middles by half the smallest leap kind's
     /// penalty or more (a link's cost is that distance plus its kind's penalty, `mapdata::regions`: 0 for a walk, a drop's or a
     /// jump's otherwise).
-    pub fn leaps(&self, tactics: &Tactics) -> u32 {
+    fn leaps(&self, tactics: &Tactics) -> u32 {
         let (grid, regions) = (&tactics.world.grid, tactics.regions());
         let at = |r: u32| grid.position(regions.middle(r));
         let least = mapdata::grid::LinkKind::Drop.penalty() / 2.0;
@@ -143,14 +143,14 @@ impl RegionWay {
     }
 
     /// Metres of its links into regions `covered` gives true for.
-    pub fn into_covered(&self, covered: impl Fn(u32) -> bool) -> f32 {
+    fn metres_into(&self, covered: impl Fn(u32) -> bool) -> f32 {
         self.regions.iter().filter(|&&(r, _)| covered(r)).map(|&(_, step)| step).sum()
     }
 }
 
 /// The least-cost way between regions `from` and `to` (A*: the links' costs, the middles' distance as the estimate) through the
 /// regions `open` gives true for (the goal's always). None with no way.
-pub fn region_way(tactics: &Tactics, from: u32, to: u32, open: impl Fn(u32) -> bool) -> Option<RegionWay> {
+fn region_way(tactics: &Tactics, from: u32, to: u32, open: impl Fn(u32) -> bool) -> Option<RegionWay> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
     let (grid, regions) = (&tactics.world.grid, tactics.regions());
@@ -201,7 +201,7 @@ pub fn region_way(tactics: &Tactics, from: u32, to: u32, open: impl Fn(u32) -> b
 
 /// The lane test's distance, m: two legs within it of each other all the way are one lane (its 30 m one-sided Hausdorff,
 /// `lane-band-humans-v2.py`); [`HUMAN_LEGS`] was counted with it. A second lane is one only somewhere this far off L1.
-pub const LANE_TEST_M: f32 = 30.0;
+const LANE_TEST_M: f32 = 30.0;
 
 /// A full tree on the regions from `root` (Dijkstra, no goal; the links' costs as [`region_way`]'s), through the regions `open`
 /// gives true for: each region's cost, and its tree neighbour toward the root with the link's cost. `back`: over the links reversed
@@ -255,7 +255,7 @@ fn region_tree(tactics: &Tactics, root: u32, open: &dyn Fn(u32) -> bool, back: b
 /// has no more leap links than L1, and comes `away_m` ([`LANE_TEST_M`] in the draw) or more off L1's regions' middles somewhere
 /// (one-sided Hausdorff): through another passage, not a shifted copy of L1; its cost between the walk's `ends`. With the number of plateaus and the
 /// way's via region (its plateau's first). The band is the caller's (the cheapest kept is the cheapest within it, if any is).
-pub fn plateau_way(
+fn plateau_way(
     tactics: &Tactics,
     from: u32,
     to: u32,
@@ -311,7 +311,7 @@ pub fn plateau_way(
 }
 
 /// [plateau] The regions a held plateau lane keeps out of: all but its way's and those linked to them (its [`room`]).
-pub fn outside(tactics: &Tactics, way: &RegionWay) -> Arc<Vec<bool>> {
+fn outside(tactics: &Tactics, way: &RegionWay) -> Arc<Vec<bool>> {
     let regions = tactics.regions();
     let mut shut = vec![true; regions.len()];
     for &(r, _) in &way.regions {
@@ -326,7 +326,7 @@ pub fn outside(tactics: &Tactics, way: &RegionWay) -> Arc<Vec<bool>> {
 /// [pincer] The regions a flank lane keeps out of (by region): off the walk's start (`ends_m` or more from it), those within
 /// `away_m` of a point of the teammate's lane `mate`, and those its lane passes (each point's region); within `ends_m` of the goal
 /// only those its lane passes. The goal's own region never: the two lanes share only it at the end.
-pub fn shut_flank(tactics: &Tactics, mate: &[Vec3], ends: [Vec3; 2], goal_region: u32, set: &LaneDrawTuning) -> Arc<Vec<bool>> {
+fn shut_flank(tactics: &Tactics, mate: &[Vec3], ends: [Vec3; 2], goal_region: u32, set: &LaneDrawTuning) -> Arc<Vec<bool>> {
     let (away, ends_m) = (set.away_m.get(), set.ends_m.get());
     let (grid, regions) = (&tactics.world.grid, tactics.regions());
     let on_mate: std::collections::HashSet<u32> = mate.iter().filter_map(|&p| grid.locate(p, 3.0)).map(|n| regions.of(n)).collect();
@@ -347,7 +347,7 @@ pub fn shut_flank(tactics: &Tactics, mate: &[Vec3], ends: [Vec3; 2], goal_region
 
 /// The room of a way for the floors' search (by region): its regions and those linked to them that `open` gives true for and
 /// `shut` does not (as `threat::costed_corridor`'s room).
-pub fn room(tactics: &Tactics, way: &RegionWay, shut: &[bool], open: impl Fn(u32) -> bool) -> Arc<Vec<bool>> {
+fn room(tactics: &Tactics, way: &RegionWay, shut: &[bool], open: impl Fn(u32) -> bool) -> Arc<Vec<bool>> {
     let regions = tactics.regions();
     let mut room = vec![false; regions.len()];
     for &(r, _) in &way.regions {
@@ -381,9 +381,9 @@ fn walks(theirs: &[Vec3], stretches: [&[Vec3]; 2], away: f32) -> Option<usize> {
 /// The teammates on each of a walk's two lanes ([`TeamLanes::mates_on`]): those on it now (alive, walking it or standing on its own
 /// stretch), and those who died walking it lately (within Roam's `fresh_s` of their death).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mates {
-    pub now: [u32; 2],
-    pub died: [u32; 2],
+struct Mates {
+    now: [u32; 2],
+    died: [u32; 2],
 }
 
 /// Multiplier on L2's draw weight when at least one teammate is already covering L1
@@ -393,7 +393,7 @@ const SPLIT_L2_BOOST: f32 = 2.0;
 
 /// Whether `play` is a grouped push/follow play that should stay with teammates rather than
 /// receiving an anti-herding split boost onto L2.
-pub fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
+fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
     use super::plays::PlayKind;
     play.is_some_and(|kind| match kind {
         PlayKind::Breach | PlayKind::Escort | PlayKind::CoverHuman | PlayKind::Buddy | PlayKind::PairUp => true,
@@ -408,7 +408,7 @@ pub fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
 /// while teammates are on L2 (`mates.now[0] == 0 && mates.now[1] > 0`), cover L1 (`Some(false)`);
 /// otherwise return `None` so the draw runs (with a split boost toward L2 via [`draw_odds`]
 /// when L1 already has more teammates than L2).
-pub fn cover(mates: Mates) -> Option<bool> {
+fn cover(mates: Mates) -> Option<bool> {
     if mates.now[0] == 0 && mates.now[1] > 0 {
         Some(false)
     } else {
@@ -419,7 +419,8 @@ pub fn cover(mates: Mates) -> Option<bool> {
 /// The draw's odds of L2 (`ratio` its cost over L1's) with no teammate's cover to keep to: L1 weighs 1 and L2 the humans' weight of
 /// its bin ([`human_weight`]) within the cap `band`, nothing past it; each times Roam's `death` factor per teammate who died walking
 /// it lately (`died`).
-pub fn odds(ratio: f32, band: f32, died: [u32; 2], death: f32) -> f32 {
+#[cfg(test)]
+fn odds(ratio: f32, band: f32, died: [u32; 2], death: f32) -> f32 {
     let place = if ratio <= band { human_weight(ratio) } else { 0.0 };
     let weight = |lane: usize| death.powi(died[lane] as i32);
     let (w1, w2) = (weight(0), place * weight(1));
@@ -428,7 +429,7 @@ pub fn odds(ratio: f32, band: f32, died: [u32; 2], death: f32) -> f32 {
 
 /// L2 draw probability including the anti-herding split boost ([`SPLIT_L2_BOOST`]) when
 /// `split_boost` is true and L1 already has more living teammates than L2 (`mates.now[0] > mates.now[1]`).
-pub fn draw_odds(ratio: f32, band: f32, mates: Mates, death: f32, split_boost: bool) -> f32 {
+fn draw_odds(ratio: f32, band: f32, mates: Mates, death: f32, split_boost: bool) -> f32 {
     let place = if ratio <= band { human_weight(ratio) } else { 0.0 };
     let boost = if split_boost && mates.now[0] > mates.now[1] {
         SPLIT_L2_BOOST
@@ -441,7 +442,7 @@ pub fn draw_odds(ratio: f32, band: f32, mates: Mates, death: f32, split_boost: b
 }
 
 /// The life's number for a walk to `goal` (in [0, 1)): one per life and 15 m goal cell.
-pub fn number(life_key: u64, goal: Vec3) -> f32 {
+fn number(life_key: u64, goal: Vec3) -> f32 {
     let cell = |v: f32| (v / CELL_M).floor() as i32 as u32 as u64;
     let walk = ((cell(goal.x) << 32) ^ cell(goal.z)).wrapping_mul(0xD1B5_4A32_D192_ED03);
     super::rng::Rng::new(life_key ^ walk).unit()
@@ -450,7 +451,7 @@ pub fn number(life_key: u64, goal: Vec3) -> f32 {
 /// A bot's lane for its walk, held until the walk ends ([`ends_walk`]; a feature of the bot's, reset at a new life), and its
 /// pincer ([`super::pincer`]), if its walk is in one.
 #[derive(Clone, Debug, Default)]
-pub struct LaneHold {
+pub(super) struct LaneHold {
     held: Option<Held>,
     pincer: Option<super::pincer::Pincer>,
     /// [pincer] The goal cell a flank lane was last refused for (none within the caps): not tried again for a goal near it (a new
@@ -478,14 +479,14 @@ struct Second {
 /// The most an L2 route may ask, against L1 on the regions: its length at most `metres` (the band times L1's cost: the true
 /// cost's cap), its leaps ([`route_leaps`]) no more than L1's leap links (`leaps`, [`RegionWay::leaps`]). A route over either is not walked.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cap {
-    pub metres: f32,
-    pub leaps: u32,
+pub(super) struct Cap {
+    metres: f32,
+    leaps: u32,
 }
 
 impl Cap {
     /// Whether a route of `length` m making `jumps` leaps is over it.
-    pub fn over(&self, length: f32, jumps: u32) -> bool {
+    pub(super) fn over(&self, length: f32, jumps: u32) -> bool {
         length > self.metres || jumps > self.leaps
     }
 }
@@ -493,14 +494,14 @@ impl Cap {
 /// Where the floors' search of an L2 walk keeps to: the room of its way on the regions (`RouteFilter::keeping_to`), and its route's
 /// cap.
 #[derive(Clone, Debug)]
-pub struct Room {
-    pub regions: Arc<Vec<bool>>,
-    pub cap: Cap,
+pub(super) struct Room {
+    pub(super) regions: Arc<Vec<bool>>,
+    pub(super) cap: Cap,
 }
 
 /// What a replan does with the lane ([`LaneHold::replan`]).
 #[derive(Clone, Debug)]
-pub enum Replan {
+pub(super) enum Replan {
     /// A new walk: draw, if it is long.
     Draw,
     /// The walk's lane is held: L1 (the plain search), or L2 (its way kept out of these regions).
@@ -520,7 +521,7 @@ impl super::features::Feature for LaneHold {
 impl LaneHold {
     /// A replan for `goal`: a draw for a new walk; else the walk's held lane, its goal moved to `goal`. A replan for danger
     /// (`danger`) holds L1 for the walk and draws nothing.
-    pub fn replan(&mut self, goal: Vec3, danger: bool) -> Replan {
+    pub(super) fn replan(&mut self, goal: Vec3, danger: bool) -> Replan {
         match self.held.as_mut() {
             Some(held) => {
                 held.goal = goal;
@@ -538,13 +539,13 @@ impl LaneHold {
     }
 
     /// The walk to `goal` was drawn: L1 (`lane` none) or L2 (the regions it keeps out of, and its route's cap).
-    pub fn drawn(&mut self, goal: Vec3, lane: Option<(Arc<Vec<bool>>, Cap)>) {
+    fn drawn(&mut self, goal: Vec3, lane: Option<(Arc<Vec<bool>>, Cap)>) {
         self.held = Some(Held { goal, lane: lane.map(|(shut, cap)| Second { shut, cap }) });
     }
 
     /// The route ended for `why`: the walk's lane goes with the walk ([`ends_walk`]), and its pincer (one under way kept for its
     /// line, [`Self::take_ended`]). The stage is on the walk's route: the hold keeps the route, nothing ends there.
-    pub fn route_ended(&mut self, why: RouteEnd) {
+    pub(super) fn route_ended(&mut self, why: RouteEnd) {
         if ends_walk(why) {
             self.held = None;
             if let Some(p) = self.pincer.take().filter(|p| p.phase != super::pincer::Phase::In) {
@@ -554,69 +555,69 @@ impl LaneHold {
     }
 
     /// [pincer] The pincer under way its walk's end took, and why: once.
-    pub fn take_ended(&mut self) -> Option<(super::pincer::Pincer, RouteEnd)> {
+    pub(super) fn take_ended(&mut self) -> Option<(super::pincer::Pincer, RouteEnd)> {
         self.ended.take()
     }
 
     /// [pincer] No flank lane within the caps for its walk to `goal`.
-    pub fn pincer_refused(&mut self, goal: Vec3) {
+    fn pincer_refused(&mut self, goal: Vec3) {
         self.refused = Some(goal);
     }
 
     /// [pincer] Whether a pairing was refused for its walk to a goal within `away_m` of `goal`.
-    pub fn refused_for(&self, goal: Vec3, away_m: f32) -> bool {
+    fn refused_for(&self, goal: Vec3, away_m: f32) -> bool {
         self.refused.is_some_and(|r| r.distance_xz(goal) <= away_m)
     }
 
     /// Its walk's pincer, if any.
-    pub fn pincer(&self) -> Option<super::pincer::Pincer> {
+    pub(super) fn pincer(&self) -> Option<super::pincer::Pincer> {
         self.pincer
     }
 
     /// Its walk held is in the pincer `p` from now (its lane as drawn: the flank's, or its own).
-    pub fn start_pincer(&mut self, p: super::pincer::Pincer) {
+    pub(super) fn start_pincer(&mut self, p: super::pincer::Pincer) {
         if self.held.is_some() {
             self.pincer = Some(p);
         }
     }
 
     /// Its pincer's phase is `phase` from now.
-    pub fn pincer_phase(&mut self, phase: super::pincer::Phase) {
+    pub(super) fn pincer_phase(&mut self, phase: super::pincer::Phase) {
         if let Some(p) = self.pincer.as_mut() {
             p.phase = phase;
         }
     }
 
     /// [pincer] The goal of its held walk now, if any.
-    pub fn held_goal(&self) -> Option<Vec3> {
+    pub(super) fn held_goal(&self) -> Option<Vec3> {
         self.held.as_ref().map(|held| held.goal)
     }
 
     /// Whether it walks a held walk now, and on L2.
-    pub fn walking(&self) -> Option<bool> {
+    pub(super) fn walking(&self) -> Option<bool> {
         self.held.as_ref().map(|held| held.lane.is_some())
     }
 
     /// A held L2's room from where the bot is now: its route's cap from there.
-    pub fn capped(&mut self, cap: Cap) {
+    pub(super) fn capped(&mut self, cap: Cap) {
         if let Some(second) = self.held.as_mut().and_then(|held| held.lane.as_mut()) {
             second.cap = cap;
         }
     }
 
     /// The cap of a held L2's route (`length` m, `jumps` jumps, to a goal within `away_m` of the walk's) when the route is over it.
-    pub fn over_cap(&self, goal: Vec3, length: f32, jumps: u32, away_m: f32) -> Option<Cap> {
+    pub(super) fn over_cap(&self, goal: Vec3, length: f32, jumps: u32, away_m: f32) -> Option<Cap> {
         let held = self.held.as_ref().filter(|held| held.goal.distance_xz(goal) <= away_m)?;
         held.lane.as_ref().map(|second| second.cap).filter(|cap| cap.over(length, jumps))
     }
 
     /// Whether it holds L2 for a goal within `away_m` of `goal`.
-    pub fn second_for(&self, goal: Vec3, away_m: f32) -> bool {
+    pub(super) fn second_for(&self, goal: Vec3, away_m: f32) -> bool {
         self.held.as_ref().is_some_and(|held| held.lane.is_some() && held.goal.distance_xz(goal) <= away_m)
     }
 
     /// The held L2 had no way (a region link the body's reach refuses), or its route was over the cap: L1 for the walk from now.
-    pub fn drop_lane(&mut self) {
+    pub(super) fn drop_lane(&mut self) {
         if let Some(held) = self.held.as_mut() {
             held.lane = None;
         }
@@ -625,7 +626,7 @@ impl LaneHold {
 
 /// A team's lanes walked now, and walked by teammates who died on them lately (a feature of the team's).
 #[derive(Clone, Debug, Default)]
-pub struct TeamLanes {
+pub(super) struct TeamLanes {
     claims: Vec<Claim>,
     /// Active coordinated double-swing objectives (`Push::Commit` / `TdmStrike::Commit`) keyed by member place.
     swing: Vec<(Place, super::pincer::Objective)>,
@@ -654,23 +655,23 @@ struct Claim {
 
 /// [pincer] A walk's route as its walker publishes it for a teammate's pincer: the metres left to its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ahead {
-    pub to_end_m: f32,
+pub(super) struct Ahead {
+    pub(super) to_end_m: f32,
 }
 
 /// [pincer] A claim's pincer.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Paired {
-    pub mate: Place,
-    pub state: super::pincer::Shared,
+pub(super) struct Paired {
+    pub(super) mate: Place,
+    pub(super) state: super::pincer::Shared,
 }
 
 /// [pincer] What a walk knows of its claim for a pincer: its play, goal and objective.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WalkFor {
-    pub play: Option<super::plays::PlayKind>,
-    pub goal: Vec3,
-    pub objective: Option<super::pincer::Objective>,
+struct WalkFor {
+    play: Option<super::plays::PlayKind>,
+    goal: Vec3,
+    objective: Option<super::pincer::Objective>,
 }
 
 impl Claim {
@@ -683,7 +684,7 @@ impl TeamLanes {
     /// `who`'s walk at `time` (`walking`: a walk held, and whether on L2; none: no walk), with `alive` the team's living bodies: its
     /// claim follows the walk's lane, or goes with the walk; a claim under way whose walker is not alive died then; a death is kept
     /// `keep_ms`.
-    pub fn walking(&mut self, who: Place, walking: Option<bool>, time: u32, keep_ms: u32, alive: impl Fn(Place) -> bool) {
+    pub(super) fn walking(&mut self, who: Place, walking: Option<bool>, time: u32, keep_ms: u32, alive: impl Fn(Place) -> bool) {
         for claim in self.claims.iter_mut().filter(|c| c.died.is_none()) {
             if claim.who != who && !alive(claim.who) {
                 claim.died = Some(time);
@@ -701,7 +702,7 @@ impl TeamLanes {
     }
 
     /// `who` walks `lanes` (`second`: on L2) from now, for `walk` (its claim under way before is replaced).
-    pub fn claim(&mut self, who: Place, lanes: Arc<[Vec<Vec3>; 2]>, second: bool, walk: WalkFor) {
+    fn claim(&mut self, who: Place, lanes: Arc<[Vec<Vec3>; 2]>, second: bool, walk: WalkFor) {
         self.claims.retain(|c| c.who != who || c.died.is_some());
         self.claims.push(Claim {
             who,
@@ -726,7 +727,7 @@ impl TeamLanes {
     }
 
     /// [pincer] `who`'s walk's route facts (`ahead`, when it has a route), and whether its walker has a target, as it walks it.
-    pub fn publish(&mut self, who: Place, ahead: Option<Ahead>, fighting: bool) {
+    pub(super) fn publish(&mut self, who: Place, ahead: Option<Ahead>, fighting: bool) {
         if let Some(c) = self.live_mut(who) {
             c.ahead = ahead.or(c.ahead);
             c.fighting = fighting;
@@ -734,23 +735,23 @@ impl TeamLanes {
     }
 
     /// [pincer] Whether `who` has a claim under way.
-    pub fn claimed(&self, who: Place) -> bool {
+    pub(super) fn claimed(&self, who: Place) -> bool {
         self.live(who).is_some()
     }
 
     /// Update active coordinated double-swing objectives for members currently in `Push::Commit` or `TdmStrike::Commit`.
-    pub fn set_swing(&mut self, swing: impl IntoIterator<Item = (Place, super::pincer::Objective)>) {
+    pub(super) fn set_swing(&mut self, swing: impl IntoIterator<Item = (Place, super::pincer::Objective)>) {
         self.swing.clear();
         self.swing.extend(swing);
     }
 
     /// Coordinated double-swing objective for `who`, if currently active in `Push::Commit` or `TdmStrike::Commit`.
-    pub fn swing_of(&self, who: Place) -> Option<super::pincer::Objective> {
+    pub(super) fn swing_of(&self, who: Place) -> Option<super::pincer::Objective> {
         self.swing.iter().find(|&&(p, _)| p == who).map(|&(_, obj)| obj)
     }
 
     /// Pincer hold cap (ms) for `who`'s active claimed walk (`SWING_HOLD_CAP_MS` for `Strike`/`Push`, else `HOLD_CAP_MS`).
-    pub fn hold_cap_ms(&self, who: Place) -> u32 {
+    pub(super) fn hold_cap_ms(&self, who: Place) -> u32 {
         self.live(who)
             .and_then(|c| c.objective)
             .map_or(super::pincer::HOLD_CAP_MS, super::pincer::Objective::cap_ms)
@@ -758,7 +759,7 @@ impl TeamLanes {
 
     /// [pincer] A teammate's walk (not `who`'s) under way to the same objective as `objective` (`same`), of a pincer's play, in no
     /// pincer yet, its route published, its walker in no fight: its walker, goal, route facts and the lane it walks.
-    pub fn pincer_mate(&self, who: Place, same: impl Fn(super::pincer::Objective) -> bool) -> Option<(Place, Vec3, Ahead, Vec<Vec3>)> {
+    fn pincer_mate(&self, who: Place, same: impl Fn(super::pincer::Objective) -> bool) -> Option<(Place, Vec3, Ahead, Vec<Vec3>)> {
         self.claims
             .iter()
             .filter(|c| {
@@ -773,7 +774,7 @@ impl TeamLanes {
     }
 
     /// [pincer] `first` and `second` in one pincer, both walking to their stages. Both claims must be under way.
-    pub fn pair(&mut self, first: Place, second: Place) {
+    fn pair(&mut self, first: Place, second: Place) {
         use super::pincer::Shared;
         for (who, mate) in [(first, second), (second, first)] {
             if let Some(c) = self.live_mut(who) {
@@ -783,19 +784,19 @@ impl TeamLanes {
     }
 
     /// [pincer] `who`'s claim's pincer, if any.
-    pub fn paired(&self, who: Place) -> Option<Paired> {
+    pub(super) fn paired(&self, who: Place) -> Option<Paired> {
         self.live(who).and_then(|c| c.pincer)
     }
 
     /// [pincer] `who`'s pincer's state is `state` from now.
-    pub fn share(&mut self, who: Place, state: super::pincer::Shared) {
+    pub(super) fn share(&mut self, who: Place, state: super::pincer::Shared) {
         if let Some(p) = self.live_mut(who).and_then(|c| c.pincer.as_mut()) {
             p.state = state;
         }
     }
 
     /// [pincer] Where `who`'s teammate in its pincer is: its state, or gone (its claim ended, its walker dead, or no pincer).
-    pub fn mate_state(&self, who: Place) -> super::pincer::Shared {
+    pub(super) fn mate_state(&self, who: Place) -> super::pincer::Shared {
         use super::pincer::Shared;
         self.paired(who)
             .and_then(|p| self.live(p.mate).and_then(|c| c.pincer).filter(|q| q.mate == who))
@@ -806,7 +807,7 @@ impl TeamLanes {
     /// whose walk's claim goes to a goal within `away_m` of `goal`, on the lane its claim walks ([`walks`]); died, each claim whose
     /// walker died within `keep_ms` of `time`.
     #[allow(clippy::too_many_arguments, reason = "one ask of the claims: the walk, its two lanes and the clock go no further together")]
-    pub fn mates_on(&self, who: Place, goal: Vec3, stretches: [&[Vec3]; 2], away_m: f32, time: u32, keep_ms: u32, bodies: &[Place]) -> Mates {
+    fn mates_on(&self, who: Place, goal: Vec3, stretches: [&[Vec3]; 2], away_m: f32, time: u32, keep_ms: u32, bodies: &[Place]) -> Mates {
         let mut mates = Mates::default();
         for &mate in bodies.iter().filter(|&&mate| mate != who) {
             let claimed = self
@@ -832,7 +833,7 @@ impl TeamLanes {
 
 /// The draw's verdict on a long walk, for its line and the walk.
 #[derive(Clone, Debug)]
-pub enum Verdict {
+enum Verdict {
     /// No second lane: why (no room off the ends, no way, over the band, more exposed).
     One(&'static str),
     /// Two lanes: L2's cost, the teammates on each; the lane their cover gave (`cover`), or the odds of L2 and the number drawn;
@@ -846,13 +847,13 @@ const OVER_BAND: &str = "over the band";
 const MORE_EXPOSED: &str = "more exposed";
 
 /// [plateau] The draw line's tail: the plateaus found and the second lane's via region (none kept: `-`).
-pub fn plateau_note((plateaus, via): (usize, Option<Vec3>)) -> String {
+fn plateau_note((plateaus, via): (usize, Option<Vec3>)) -> String {
     let via = via.map_or("-".to_owned(), |v| format!("({:.1}, {:.1})", v.x, v.z));
     format!("; plateaus {plateaus}, via {via}")
 }
 
 /// The nav line of a drawn walk: `nav: lane draw: <play> to (x, z): C1 m, <verdict>`.
-pub fn line(play: impl std::fmt::Debug, goal: Vec3, c1: f32, verdict: &Verdict) -> String {
+fn line(play: impl std::fmt::Debug, goal: Vec3, c1: f32, verdict: &Verdict) -> String {
     let head = format!("{}lane draw: {play:?} to ({:.1}, {:.1}): C1 {c1:.1} m", super::nav_log::PREFIX, goal.x, goal.z);
     match verdict {
         Verdict::One(why) => format!("{head}, one lane ({why}), walks L1"),
@@ -877,14 +878,14 @@ pub fn line(play: impl std::fmt::Debug, goal: Vec3, c1: f32, verdict: &Verdict) 
 /// What the drive knows of a new walk, for [`draw`] and [`held_room`].
 pub(super) struct Walk<'a> {
     /// The start's and the goal's floors.
-    pub ends: (NodeId, NodeId),
-    pub goal: Vec3,
-    pub time: u32,
+    pub(super) ends: (NodeId, NodeId),
+    pub(super) goal: Vec3,
+    pub(super) time: u32,
     /// Whether a region is open to the plain search (`Tactics::region_allowed_from` and the filter's).
-    pub open: &'a dyn Fn(u32) -> bool,
+    pub(super) open: &'a dyn Fn(u32) -> bool,
     /// [pincer] The play and the objective it walks for.
-    pub play: Option<super::plays::PlayKind>,
-    pub objective: Option<super::pincer::Objective>,
+    pub(super) play: Option<super::plays::PlayKind>,
+    pub(super) objective: Option<super::pincer::Objective>,
 }
 
 impl Walk<'_> {
@@ -965,7 +966,7 @@ pub(super) fn draw(
     }
     // Metres of a way's links into the regions the team's held shooters see (none known: 0).
     let exposed = |way: &RegionWay| {
-        if !bot.dangers.threat.is_empty() { way.into_covered(|r| bot.dangers.threat.region(r)) } else { 0.0 }
+        if !bot.dangers.threat.is_empty() { way.metres_into(|r| bot.dangers.threat.region(r)) } else { 0.0 }
     };
     let leaps1 = first.leaps(tactics);
     let second = second.and_then(|(way, c2, shut)| {
@@ -1130,14 +1131,14 @@ pub(super) fn held_room(tactics: &Tactics, shut: &[bool], band: f32, walk: &Walk
 
 /// The leaps a floors' route makes: its legs that are one link of the grid's other than a walk (a jump, a gap's or a drop: the
 /// planner's route has a corner at each end of every such link, `path::pull`).
-pub fn route_leaps(route: &super::path::Route, grid: &mapdata::WalkGrid) -> u32 {
+pub(super) fn route_leaps(route: &super::path::Route, grid: &mapdata::WalkGrid) -> u32 {
     use mapdata::grid::LinkKind;
     route.points().windows(2).filter(|w| grid.links(w[0].node).any(|(to, kind)| to == w[1].node && kind != LinkKind::Walk)).count() as u32
 }
 
 /// The nav line of an L2 route over its cap: `nav: lane draw: L2 to (x, z) over its cap: L m against C m, J leaps against L1's K,
 /// walks L1`.
-pub fn over_cap_line(goal: Vec3, length: f32, jumps: u32, cap: Cap) -> String {
+pub(super) fn over_cap_line(goal: Vec3, length: f32, jumps: u32, cap: Cap) -> String {
     format!(
         "{}lane draw: L2 to ({:.1}, {:.1}) over its cap: {length:.1} m against {:.1} m, {jumps} leaps against L1's {}, walks L1",
         super::nav_log::PREFIX,

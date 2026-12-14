@@ -113,11 +113,15 @@ mod run;
 mod step;
 mod time;
 
-pub use frame::{Body, BotView, Counters, Frame, Heard, Mind, Owner, Sight, group_of};
-pub use hook::script_bot;
-pub use report::{Output, card, line_of};
-pub use run::{Act, Action, Drive, Outcome, Provenance, Row, Runner, Todo, VoidWhy};
-pub use step::*;
+#[cfg(test)]
+pub(super) use frame::{Heard, Mind, Owner};
+pub(super) use frame::{Body, BotView, Counters, Frame, group_of};
+pub(super) use hook::script_bot;
+use report::{Output, card};
+#[cfg(test)]
+use run::{Act, Todo};
+use run::{Drive, Provenance, Runner};
+pub(super) use step::*;
 
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -169,7 +173,7 @@ static LIVE: OnceLock<Live> = OnceLock::new();
 /// The server's start, once the bots' tuning is parsed (`tuning` is its hash): `SRP_CLIENT_TEST` read once. Unset or empty: no
 /// client test (Ok). Set on a live configuration, or naming a step that does not exist or cannot be run, or with a results
 /// folder that cannot be made: an error that stops the server.
-pub fn init(tuning: u32, tuning_source: String) -> Result<(), String> {
+pub(crate) fn init(tuning: u32, tuning_source: String) -> Result<(), String> {
     let Some(spec) = non_empty("SRP_CLIENT_TEST")? else {
         return Ok(());
     };
@@ -232,7 +236,7 @@ fn non_empty(name: &str) -> Result<Option<String>, String> {
 
 /// The reason a configuration is the live server's, if it is: the admin page is on, or the public address is not a local
 /// one. `get` reads the environment (a value that is not text reads as `?`, which is no local address).
-pub fn live_reason(get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+fn live_reason(get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let set = |name: &str| get(name).filter(|v| !v.trim().is_empty());
     if set("SRP_ADMIN_TOKEN").is_some() {
         return Some("SRP_ADMIN_TOKEN is set, the admin page is on".to_string());
@@ -253,7 +257,7 @@ fn local_host(host: &str) -> bool {
 
 /// Where the owner's lines go: the process that runs the lobby too (`srp`) sets it, with the account's chat link
 /// (`docs/notes/client_tests.md`). Not set: the lines are in the log and on the card only.
-pub type Say = Box<dyn Fn(u32, &str) + Send + Sync>;
+type Say = Box<dyn Fn(u32, &str) + Send + Sync>;
 
 static SAY: OnceLock<Say> = OnceLock::new();
 
@@ -262,7 +266,7 @@ pub fn set_say(say: Say) {
 }
 
 /// A line for the account's client, if a way to it is set.
-pub fn say(account_id: u32, text: &str) {
+pub(crate) fn say(account_id: u32, text: &str) {
     if let Some(say) = SAY.get() {
         say(account_id, text);
     }
@@ -270,7 +274,7 @@ pub fn say(account_id: u32, text: &str) {
 
 /// The runner of a match of group `played`, when the plan has steps left for it. When it has none, the log says which
 /// match the plan wants next.
-pub fn for_match(match_id: u32, played: Group) -> Option<Link> {
+pub(super) fn for_match(match_id: u32, played: Group) -> Option<Link> {
     let live = LIVE.get()?;
     let todo = live.plan.todo_for(played, &live.output);
     let next = live.plan.next_group(played, &live.output);
@@ -318,7 +322,7 @@ fn roles_for(roster: &[Seat], bot_teams: &[u8], mut roles: Vec<BotRole>) -> Vec<
 }
 
 /// A match's runner and where its words and rows go.
-pub struct Link {
+pub(super) struct Link {
     runner: Runner,
     output: Arc<Output>,
     says: Vec<String>,
@@ -327,7 +331,7 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn new(runner: Runner, output: Arc<Output>) -> Self {
+    fn new(runner: Runner, output: Arc<Output>) -> Self {
         Self {
             runner,
             output,
@@ -336,30 +340,31 @@ impl Link {
         }
     }
 
-    pub fn tick(&mut self, frame: &Frame) {
+    fn tick(&mut self, frame: &Frame) {
         let actions = self.runner.tick(frame);
         self.says.extend(self.output.apply(actions));
     }
 
-    pub fn drive(&self, place: crate::v026g::bots::view::Place) -> Option<Drive> {
+    fn drive(&self, place: crate::v026g::bots::view::Place) -> Option<Drive> {
         self.runner.drive(place)
     }
 
     /// A world's pools of a place that is no bot: the owner's.
-    pub fn note_pools(&mut self, pools: crate::v026g::bots::pools::Pools) {
+    pub(super) fn note_pools(&mut self, pools: crate::v026g::bots::pools::Pools) {
         self.owner_pools = Some(pools);
     }
 
-    pub fn owner_pools(&self) -> Option<crate::v026g::bots::pools::Pools> {
+    fn owner_pools(&self) -> Option<crate::v026g::bots::pools::Pools> {
         self.owner_pools
     }
 
     /// The lines for the owner since the last call.
-    pub fn take_says(&mut self) -> Vec<String> {
+    fn take_says(&mut self) -> Vec<String> {
         std::mem::take(&mut self.says)
     }
 
-    pub fn output(&self) -> &Output {
+    #[cfg(test)]
+    fn output(&self) -> &Output {
         &self.output
     }
 }

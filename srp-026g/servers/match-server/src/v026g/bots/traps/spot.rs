@@ -20,7 +20,7 @@ use super::counts::{defeated, gates};
 /// The metres round a trap's centre kept clear of the bot's own steps and of
 /// a mate's: the sensor reaches 0.6 m from a foot point (PROVEN) and a body
 /// has a margin.
-pub const AVOID_M: f32 = 0.9;
+pub(super) const AVOID_M: f32 = 0.9;
 
 /// The yaws tried round the bot: eight, 45 degrees apart.
 const YAWS: usize = 8;
@@ -29,49 +29,50 @@ const YAWS: usize = 8;
 const PRESENCE_M: f32 = 6.0;
 
 /// What the habit needs of the world to pick a spot.
-pub struct Search<'a> {
-    pub t: &'a TrapTuning,
+pub(super) struct Search<'a> {
+    pub(super) t: &'a TrapTuning,
     /// How far ahead of the feet the candidates lie, metres: where the head ray meets a level floor at the look
     /// the bot will press with ([`press_look`]).
-    pub reach_m: f32,
+    pub(super) reach_m: f32,
     /// With the landing rule: the pose the look is made in (crouched or not) and the distance it aims at, so that each
     /// candidate's own floor height gets its own look (a ramp or a stair moves the landing).
-    pub press: Option<(bool, f32)>,
+    pub(super) press: Option<(bool, f32)>,
     /// The view's yaw now: the spot that turns it least wins a tie.
-    pub view_yaw: f32,
-    pub grid: &'a WalkGrid,
-    pub now: u32,
+    pub(super) view_yaw: f32,
+    pub(super) grid: &'a WalkGrid,
+    pub(super) now: u32,
     /// Where the bot's feet will be when it presses, and its yaw of walk.
-    pub feet: Vec3,
-    pub staying: bool,
+    pub(super) feet: Vec3,
+    pub(super) staying: bool,
     /// Points of the route ahead, one a metre, `route_ahead_m` of them.
-    pub ahead: &'a [Vec3],
+    pub(super) ahead: &'a [Vec3],
     /// The bot's mates: place, feet and velocity (ground, m/s).
-    pub mates: &'a [(Vec3, [f32; 2])],
-    pub lanes: &'a HumanLanes,
+    pub(super) mates: &'a [(Vec3, [f32; 2])],
+    pub(super) lanes: &'a HumanLanes,
     /// Where the team's standing traps are.
-    pub own: &'a [Vec3],
+    pub(super) own: &'a [Vec3],
     /// [own way out] Those of `own` still only promised (their floors shut wider, [`PROMISE_MARGIN_M`]).
-    pub promised: &'a [Vec3],
+    pub(super) promised: &'a [Vec3],
     /// Base containers on the map: no trap within [`CONTAINER_KEEP_OUT_M`] on the same floor.
-    pub containers: &'a [Vec3],
+    pub(super) containers: &'a [Vec3],
     /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
-    pub spawners: &'a [Vec3],
+    pub(super) spawners: &'a [Vec3],
     /// [carrier ways] The team's carriers' ways home kept for the map ([`carrier_ways_of`]): no trap within [`OWN_TRAP_CLEAR_M`]
     /// of one on its floor ([`on_carrier_way`]).
-    pub carrier_ways: Option<&'a CarrierWays<'a>>,
+    pub(super) carrier_ways: Option<&'a CarrierWays<'a>>,
     /// Whether a point is in a spawn area.
-    pub in_spawn: &'a dyn Fn(Vec3) -> bool,
+    pub(super) in_spawn: &'a dyn Fn(Vec3) -> bool,
     /// [A145] The spots of killed holders this bot's route passes.
-    pub wish: Option<Wish<'a>>,
+    pub(super) wish: Option<Wish<'a>>,
     /// [A309] With `TrapTuning::forward`: its side's home and the enemy's (the spawns' centres, [`homes_of`]) and the least share
     /// of the way between them a spot must lie past ([`forward_share`]).
-    pub homes: Option<(Vec3, Vec3, f32)>,
+    pub(super) homes: Option<(Vec3, Vec3, f32)>,
 }
 
 /// [A309] The centres of the spawns of `side` and of the other sides, on the ground: what every player knows of a map. None when
 /// either has no spawn.
-pub fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(Vec3, Vec3)> {
+#[cfg(test)]
+pub(super) fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(Vec3, Vec3)> {
     let centre = |own: bool| {
         let points: Vec<Vec3> = map.spawns.iter().filter(|s| (Some(s.team) == side) == own).map(|s| s.position).collect();
         let n = points.len() as f32;
@@ -82,19 +83,19 @@ pub fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(V
 
 /// [A309] How far forward `at` lies on the way from `own` to `enemy`: `d_own / (d_own + d_enemy)` on the ground (0 at home, 1 at
 /// the enemy's).
-pub fn forward_share(own: Vec3, enemy: Vec3, at: Vec3) -> f32 {
+pub(super) fn forward_share(own: Vec3, enemy: Vec3, at: Vec3) -> f32 {
     let (a, b) = (at.distance_xz(own), at.distance_xz(enemy));
     if a + b <= 1e-3 { 0.5 } else { a / (a + b) }
 }
 
 /// [A145, A324] The bench's counts of the wished spot (a sent bot's camper job point): its thinks, waits and plans, and what refused the candidates by it.
 #[derive(Clone, Copy, Debug)]
-pub struct Wish<'a> {
-    pub spots: &'a [Vec3],
+pub(super) struct Wish<'a> {
+    pub(super) spots: &'a [Vec3],
     /// A candidate within this of one is wanted: it need not pass the lanes' `min_score`, it wins over any other, and a mate must
     /// be farther off than `friend_m` (now, in 2 s and in 4 s).
-    pub within_m: f32,
-    pub friend_m: f32,
+    pub(super) within_m: f32,
+    pub(super) friend_m: f32,
 }
 
 impl Wish<'_> {
@@ -105,12 +106,12 @@ impl Wish<'_> {
 
 /// A spot picked: the yaw to look along, the floor point, its score.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Chosen {
-    pub yaw: f32,
-    pub spot: Vec3,
-    pub score: f32,
+pub(super) struct Chosen {
+    pub(super) yaw: f32,
+    pub(super) spot: Vec3,
+    pub(super) score: f32,
     /// On the spot of a killed holder ([`Wish`]).
-    pub wished: bool,
+    pub(super) wished: bool,
 }
 
 /// What a wished candidate is worth over every other (the scores are under 1).
@@ -133,7 +134,7 @@ pub(super) fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
 /// [A292 S1] The team's own senses of every enemy into the trap habit's lane map (`TrapLanes::Enemies`), by the rule
 /// `TeamKnowledge::learn_humans_as` takes for the humans: its bots' own senses only (no callout), within a lane cell of error, the
 /// latest place of each enemy at each poll, at most one a second into his lane (`HumanLanes::knew`).
-pub(in crate::v026g::bots) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
+pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
     let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.team & 1 != team & 1);
     let mut latest: Vec<(super::super::view::Place, Vec3, u32, f32)> = Vec::new();
     for t in tracks {
@@ -190,7 +191,7 @@ fn friend_flow(mates: &[(Vec3, [f32; 2])], at: Vec3, friend_m: f32) -> usize {
 
 /// The score of a spot: presence less friend flow, both in the units of
 /// expected catches (`1 - exp(-x / scale)`).
-pub fn score(presence: f32, friends: usize, t: &TrapTuning) -> f32 {
+fn score(presence: f32, friends: usize, t: &TrapTuning) -> f32 {
     let e = 1.0 - (-presence / t.presence_scale).exp();
     e - t.w_friend * friends as f32 * 0.5
 }
@@ -226,10 +227,10 @@ pub(super) fn good_floor(grid: &WalkGrid, spot: Vec3, t: &TrapTuning) -> Option<
 }
 
 /// Minimum ground clearance of an own trap from any base container (same floor), metres.
-pub const CONTAINER_KEEP_OUT_M: f32 = 3.0;
+const CONTAINER_KEEP_OUT_M: f32 = 3.0;
 
 /// Minimum ground clearance of an own trap from any battery spawner (same floor), metres.
-pub const SPAWNER_KEEP_OUT_M: f32 = 2.0;
+pub(super) const SPAWNER_KEEP_OUT_M: f32 = 2.0;
 
 /// Vertical window for objective keep-out checks around containers and spawners, metres.
 const OBJECTIVE_FLOOR_M: f32 = 2.0;
@@ -239,7 +240,7 @@ const OBJECTIVE_FLOOR_M: f32 = 2.0;
 /// own searches keep. Own traps catch mates (`Kill::Mate`), so a carrier's search refuses every way past one: on level_07 two
 /// carriers stood 30 s in a pit with their batteries, its one way out (the ledge) shut by the trap a mate had put down there
 /// on its camper job's point, refusing every route home till they died.
-pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
+pub(super) fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
     way.windows(2).any(|leg| {
         (leg[0].y - spot.y).abs().min((leg[1].y - spot.y).abs()) < OTHER_FLOOR_M && off_route_m(leg, spot) < OWN_TRAP_CLEAR_M
     })
@@ -300,23 +301,24 @@ const WAY_OUT_M: f32 = 6.0;
 
 /// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
 /// think whose candidates all fail the rules before it reads none), once.
-pub struct CarrierWays<'a> {
+pub(super) struct CarrierWays<'a> {
     ways: std::cell::OnceCell<Vec<Arc<Vec<Vec3>>>>,
     make: Option<&'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>>,
 }
 
 impl<'a> CarrierWays<'a> {
     /// The ways `make` gives, made when first asked.
-    pub fn later(make: &'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>) -> Self {
+    pub(super) fn later(make: &'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>) -> Self {
         Self { ways: std::cell::OnceCell::new(), make: Some(make) }
     }
 
     /// The ways `ways`, known already.
-    pub fn known(ways: Vec<Arc<Vec<Vec3>>>) -> Self {
+    #[cfg(test)]
+    pub(super) fn known(ways: Vec<Arc<Vec<Vec3>>>) -> Self {
         Self { ways: std::cell::OnceCell::from(ways), make: None }
     }
 
-    pub fn get(&self) -> &[Arc<Vec<Vec3>>] {
+    fn get(&self) -> &[Arc<Vec<Vec3>>] {
         self.ways.get_or_init(|| self.make.map_or_else(Vec::new, |make| make()))
     }
 }
@@ -355,12 +357,13 @@ pub(super) fn carrier_ways_of(
 }
 
 /// The best spot of the eight round the bot, if one passes.
-pub fn choose(s: &Search) -> Option<Chosen> {
+#[cfg(test)]
+pub(super) fn choose(s: &Search) -> Option<Chosen> {
     choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
 }
 
 /// [`choose`], counting each refused candidate by [`tally::Candidate`] into `refused` (counts only: the pick is the same).
-pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len()]) -> Option<Chosen> {
+pub(super) fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len()]) -> Option<Chosen> {
     use tally::Candidate;
     let mut refuse = |c: Candidate| refused[c.index()] += 1;
     let t = s.t;

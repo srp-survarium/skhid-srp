@@ -17,7 +17,7 @@ use super::target::nearest_heard_or_told;
 
 /// The factor on the error angles with the sights `optic` at aim progress `progress` (0 not aimed, 1 aimed in): the
 /// camera's zoom `1 + (target - 1) x progress` (every sight's: scopes and iron sights).
-pub fn zoom_error_factor(optic: Optic, progress: f32) -> f32 {
+pub(super) fn zoom_error_factor(optic: Optic, progress: f32) -> f32 {
     let target = match optic {
         Optic::Scope { zoom } | Optic::Iron { zoom } => zoom,
     };
@@ -27,15 +27,15 @@ pub fn zoom_error_factor(optic: Optic, progress: f32) -> f32 {
 /// [`CombatTuning::gate_from_client`]: the client's gates on the sights, as fx-grid read them from the 0.26g exe.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ClientGate {
+pub(crate) struct ClientGate {
     /// After the input that ends the sprint (the aim, the fire, the sprint let go), no sights and no shot until the sprint
     /// lexeme's end event (weapon+0x5EC back to 6, 0x2E25C0), ms: its 0.3 s blend (0x336628, const 0x921804; 0x3B6A90 times
     /// the event at the transition's start + the blend), every weapon, no config key. PROVEN (fx-grid round 2).
-    pub sprint_out_ms: u32,
+    pub(crate) sprint_out_ms: u32,
     /// After a jump's press, no sights and no shot through its clips, ms: the take-off clip 800 ms and the landing 400 ms
     /// (the clips PROVEN, the total LIKELY, for a standing jump; a moving one GUESS 1.2-1.35 s; a sprint's jump also keeps
     /// the sprint's gate). fx-grid round 2.
-    pub jump_ms: u32,
+    pub(crate) jump_ms: u32,
 }
 
 impl Default for ClientGate {
@@ -49,13 +49,13 @@ impl Default for ClientGate {
 /// `traces-20261028/fix-move/scripts/live_aim_before_contact_v1.py`, 29,841 first shots after 5 s without one).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SightsUpWindow {
+pub(crate) struct SightsUpWindow {
     /// The enemy's place at most this far, m: 9 of 10 live humans' sights that were up at their first shot went up with the
     /// nearest enemy within 49.3 m (p90 of 22,489; p50 21.9 m). The bot's own weapon's shot reach still caps it.
-    pub max_m: f32,
+    pub(super) max_m: f32,
     /// A corner of the route ahead counts while it is within this long of the walk cap (`kin`: 3.5 m/s, PROVEN), ms: 9 of 10
     /// live humans' sights that were up at their first shot had gone up at most 1,558 ms before it (p50 435 ms).
-    pub lead_ms: u32,
+    lead_ms: u32,
 }
 
 impl Default for SightsUpWindow {
@@ -69,17 +69,17 @@ const SIGHTS_WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 impl SightsUpWindow {
     /// How far along the route a corner counts, m.
-    pub fn lead_m(self) -> f32 {
+    pub(super) fn lead_m(self) -> f32 {
         self.lead_ms as f32 / 1000.0 * SIGHTS_WALK_MPS
     }
 }
 
 /// [fix-move] At most this many corners of the route ahead are tested for a sight of the heard place, each think (a ray each).
-pub const SIGHTS_CORNERS: usize = 2;
+pub(crate) const SIGHTS_CORNERS: usize = 2;
 
 /// [A393, fix-move] Where the sights-up enemy's place is in sight from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SightsFrom {
+pub(crate) enum SightsFrom {
     /// The bot's eye now: he may show at once.
     Eye,
     /// A corner of the route within [`SightsUpWindow::lead_m`]: the last corner before he may show.
@@ -89,11 +89,11 @@ pub enum SightsFrom {
 /// [A393, fix-move] The sights-up enemy the think picked ([`SightsUp::pick`]): his track's place, when it was sensed, until when
 /// it counts (the memory's track lifetime), and where it is in sight from.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SightsUp {
-    pub at: Vec3,
-    pub sensed: u32,
-    pub until: u32,
-    pub from: SightsFrom,
+pub(crate) struct SightsUp {
+    pub(super) at: Vec3,
+    pub(super) sensed: u32,
+    pub(super) until: u32,
+    pub(super) from: SightsFrom,
 }
 
 impl SightsUp {
@@ -101,7 +101,7 @@ impl SightsUp {
     /// weapon's shot reach) of the eye's feet, when its place (at the chest's height) is in sight of the eye or of one of the
     /// first [`SIGHTS_CORNERS`] corners of the route ahead within the window's lead (at the eye's height over the corner).
     /// `sees(from, to)` is the sight ray (the caller's budget; a ray refused is no sight).
-    pub fn pick(
+    pub(crate) fn pick(
         memory: &Memory,
         eye: Vec3,
         feet: Vec3,
@@ -143,7 +143,7 @@ pub(super) const SIGHTS_CHEST_M: f32 = 1.3;
 /// [fix-move, owner-16 rows 1-3] Why the sights-up aim yields this tick ([`Reflex::set_sights_yield`], set by the driver from the
 /// route ahead): the view goes along the walk, no aim key, so the body may sprint where its way needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SightsYield {
+pub(crate) enum SightsYield {
     /// A riser or a sprint climb of the route ahead (`Route::riser_ahead`): sprinted into.
     Riser,
     /// A route jump ahead, or the motor lined up for one or in it.
@@ -153,11 +153,11 @@ pub enum SightsYield {
 /// [fix-move] The sights-up counts: thinks that picked an enemy by where his place is in sight from, or found it in sight of
 /// neither; ticks aimed by that pick; ticks it yielded by the reason.
 #[cfg(test)]
-pub mod sights_up_counts {
+pub(crate) mod sights_up_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Pick {
+    pub(super) enum Pick {
         Eye,
         Corner,
         NotInSight,
@@ -167,20 +167,20 @@ pub mod sights_up_counts {
     static AIMED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
     static YIELDS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn picked(pick: Pick) {
+    pub(super) fn picked(pick: Pick) {
         PICKS[pick as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn aimed(from: super::SightsFrom) {
+    pub(crate) fn aimed(from: super::SightsFrom) {
         AIMED[from as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn yielded(why: super::SightsYield) {
+    pub(crate) fn yielded(why: super::SightsYield) {
         YIELDS[why as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Picks [eye, corner, in sight of neither], aimed ticks [eye, corner], yielded ticks [riser, jump].
-    pub fn counts() -> ([u64; 3], [u64; 2], [u64; 2]) {
+    pub(crate) fn counts() -> ([u64; 3], [u64; 2], [u64; 2]) {
         let load = |a: &AtomicU64| a.load(Ordering::Relaxed);
         (PICKS.each_ref().map(load), AIMED.each_ref().map(load), YIELDS.each_ref().map(load))
     }
@@ -190,21 +190,21 @@ pub mod sights_up_counts {
 /// where it meant to aim (the gate's test, `off_by`: his chest moved by its aim error), the gate's bound that tick, and its aim
 /// error's size (the larger of its two angles), degrees. What the shot's view was off his chest is the bench's; these split it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FireAim {
-    pub at: u32,
-    pub distance: f32,
-    pub off_deg: f32,
-    pub within_deg: f32,
-    pub error_deg: f32,
+pub(crate) struct FireAim {
+    pub(crate) at: u32,
+    pub(crate) distance: f32,
+    pub(crate) off_deg: f32,
+    pub(crate) within_deg: f32,
+    pub(crate) error_deg: f32,
 }
 
 /// A target lost to its sight ending (not to his death): in which ping
 /// band of the target ([`super::super::polls::ping_band`]), and whether a burst
 /// was cut by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Lapse {
-    pub band: usize,
-    pub cut: bool,
+pub(crate) struct Lapse {
+    pub(crate) band: usize,
+    pub(crate) cut: bool,
 }
 
 /// How far the view of `me` is off looking at `point` (plus `error`),
@@ -291,7 +291,7 @@ impl Reflex {
     /// [`CombatTuning::gate_from_client`] When the client lets the sights come up by `gate`: the sprint's end and
     /// `sprint_out_ms`, a reload's or a switch's end (`busy_until`), and for a gun that chambers a round (a bolt, a pump)
     /// the chambering's end.
-    pub fn aim_open(&self, gate: ClientGate) -> u32 {
+    pub(super) fn aim_open(&self, gate: ClientGate) -> u32 {
         let sprint = self.footwork.sprinted_at.map_or(0, |at| at + gate.sprint_out_ms);
         let jump = self.footwork.jumped_at.map_or(0, |at| at + gate.jump_ms);
         let chambered = if self.held_gun().chamber_ms > 0 { self.mirror.ready_at.ceil() as u32 } else { 0 };
@@ -310,27 +310,28 @@ impl Reflex {
     }
 
     /// [measure] Its own numbers at its last shot, if any (A228).
-    pub fn fire_aim(&self) -> Option<FireAim> {
+    #[cfg(test)]
+    pub(crate) fn fire_aim(&self) -> Option<FireAim> {
         self.aim.fire_aim
     }
 
     /// [measure] [A241] Its ticks with the trigger held and the aim sway taken back, and the degrees taken back in all.
-    pub fn sway_taken(&self) -> (u32, f32) {
+    pub(crate) fn sway_taken(&self) -> (u32, f32) {
         self.aim.sway_taken
     }
 
     /// [A241] What its host says of the client's aim sway, each tick before [`Self::tick`].
-    pub fn set_client_sway(&mut self, sway: super::super::recoil::ClientSway) {
+    pub(crate) fn set_client_sway(&mut self, sway: super::super::recoil::ClientSway) {
         self.aim.client_sway = sway;
     }
 
     /// [A393, fix-move] The enemy the sights go up at, each think ([`SightsUp::pick`]; `None`: none at the last corner).
-    pub fn set_sights_up(&mut self, pick: Option<SightsUp>) {
+    pub(crate) fn set_sights_up(&mut self, pick: Option<SightsUp>) {
         self.sights_up.sights_up_pick = pick;
     }
 
     /// [fix-move] Why the sights-up aim yields this tick (the driver's, from the route ahead; `None`: it does not).
-    pub fn set_sights_yield(&mut self, why: Option<SightsYield>) {
+    pub(crate) fn set_sights_yield(&mut self, why: Option<SightsYield>) {
         self.sights_up.sights_yield = why;
     }
 
@@ -339,7 +340,7 @@ impl Reflex {
     /// to `memory` ([`Self::sight_tick`]). A reflex never told this (no
     /// map) aims at the chest and holds no shot for the world.
     #[cfg(test)]
-    pub fn look(
+    pub(crate) fn look(
         &mut self,
         me: &PlaceView,
         view: &MatchView,
@@ -357,7 +358,7 @@ impl Reflex {
     /// show, and a target just lost in one may be sprayed ([`super::super::aimpoint::Aim::Spray`],
     /// continuing fire only).
     #[allow(clippy::too_many_arguments, reason = "the tick's sight: each from another owner, and the memory it writes")]
-    pub fn look_through(
+    pub(crate) fn look_through(
         &mut self,
         me: &PlaceView,
         view: &MatchView,
@@ -435,7 +436,7 @@ impl Reflex {
     }
 
     /// [measure] The lapse of the last tick, if its target's sight ended.
-    pub fn take_lapse(&mut self) -> Option<Lapse> {
+    pub(crate) fn take_lapse(&mut self) -> Option<Lapse> {
         self.aim.lapse.take()
     }
 
@@ -447,7 +448,7 @@ impl Reflex {
     /// 0x2D8DA0), nor in a grenade throw. The cover walk it owes begins at
     /// the next think ([`Self::heal_cover`]).
     /// Clears the tracked ADS start time when an outer movement stage (such as `Pace::Escape`) strips `key::AIM`.
-    pub fn clear_aim(&mut self) {
+    pub(crate) fn clear_aim(&mut self) {
         self.aim.aim_since = None;
     }
 

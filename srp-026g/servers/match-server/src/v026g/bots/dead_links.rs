@@ -47,7 +47,7 @@ use super::stuck::{LANDING_SHUT_M, Shut, ShutKind};
 /// fail-fast] a walk the body was held at (its reckoning held with a walk key down, `drive::held_watch`). A jump's and a
 /// drop's are shut by their landing ([`Shut`]); a walk's by its step, one way (`mapdata::regions::ShutWalks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FailedKind {
+pub(super) enum FailedKind {
     Jump,
     Drop,
     Walk,
@@ -55,7 +55,7 @@ pub enum FailedKind {
 
 impl FailedKind {
     /// The landing shut of a jump's or a drop's ([`ShutKind`]); none for a walk's (its step is shut, not its landing).
-    pub fn landing_shut(self) -> Option<ShutKind> {
+    fn landing_shut(self) -> Option<ShutKind> {
         match self {
             Self::Jump => Some(ShutKind::Jump),
             Self::Drop => Some(ShutKind::Drop),
@@ -67,10 +67,10 @@ use super::tuning::DeadLinksTuning;
 
 /// A link a bot failed: what it was, where its take-off and its landing are ([`super::stuck::Stuck::tell_failed_links`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FailedLink {
-    pub kind: FailedKind,
-    pub take_off: Vec3,
-    pub landing: Vec3,
+pub(super) struct FailedLink {
+    pub(super) kind: FailedKind,
+    pub(super) take_off: Vec3,
+    pub(super) landing: Vec3,
 }
 
 impl FailedLink {
@@ -81,7 +81,7 @@ impl FailedLink {
     /// [held link] Two walks ([`FailedKind::Walk`], steps of the grid's lattice 0.25 m apart) are the same only as one step: both
     /// ends within [`WALK_SAME_M`]. Within [`LANDING_SHUT_M`] the diagonal step out of the same floor was the same walk as the
     /// straight one: its failures counted on the straight step's entry, which alone was shut, and it was never a sibling.
-    pub fn same(&self, other: &Self) -> bool {
+    pub(super) fn same(&self, other: &Self) -> bool {
         if self.kind == FailedKind::Walk && other.kind == FailedKind::Walk {
             return (self.take_off - other.take_off).length() < WALK_SAME_M && (self.landing - other.landing).length() < WALK_SAME_M;
         }
@@ -95,92 +95,92 @@ impl FailedLink {
 
 /// The start of the log's dead-link line (`commander.rs`): the log's, not a decision (the bench's decision digest leaves it
 /// out, as `nav_log`'s lines; it is written with the switch off too).
-pub const PREFIX: &str = "dead link on map ";
+pub(super) const PREFIX: &str = "dead link on map ";
 
 /// [S3] A dead-link line (its text begins with [`PREFIX`]) as a log-only note ([`super::NoteKind::Log`]).
-pub fn note(place: usize, time: u32, text: String) -> super::Note {
+pub(super) fn note(place: usize, time: u32, text: String) -> super::Note {
     super::Note::log(place, time, text)
 }
 
 /// Two take-offs this near across are one link's, metres: a stuck spot's reach (`stuck::SPOT_M`) is where the body was
 /// held, and the motor presses a jump up to a cell from its waypoint.
-pub const TAKE_OFF_M: f32 = 1.0;
+const TAKE_OFF_M: f32 = 1.0;
 
 /// Two take-offs or landings this near up or down are one link's, metres: under a step.
-pub const TAKE_OFF_UP_M: f32 = 0.3;
+const TAKE_OFF_UP_M: f32 = 0.3;
 
 /// [held link] Two walk steps are one when both their ends are this near, metres: under half the lattice's 0.25 m cell.
-pub const WALK_SAME_M: f32 = 0.1;
+const WALK_SAME_M: f32 = 0.1;
 
 /// [ledge siblings] A parallel link's take-off and landing this far across from the shut link's at most, metres: widens
 /// ledge grouping so 6-9 m ledges shut together instead of burning multiple dead-link cycles.
-pub const SIBLING_REACH_M: f32 = 5.0;
+const SIBLING_REACH_M: f32 = 5.0;
 
 /// [ledge siblings] A parallel link's way across (take-off to landing on the ground plane) is within 30 degrees of the shut
 /// link's: off the same edge, not round its corner.
-pub const SIBLING_ACROSS_COS: f32 = 0.866;
+const SIBLING_ACROSS_COS: f32 = 0.866;
 
 /// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
 /// long (the Vector Laboratory ledge's: 0.5 m each, off-mesh links up 1.6 m); the links of other lengths from one edge are other
 /// crossings (the 96-match bench of #2847, Batteries map 3: a gap's 0.71, 2.55 and 3.33 m jumps shut with its 1.41 m one, its
 /// searches up to 78 % more floors).
-pub const SIBLING_LENGTH_M: f32 = 0.5;
+const SIBLING_LENGTH_M: f32 = 0.5;
 
 /// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
-pub const SIBLINGS_MAX: usize = 16;
+const SIBLINGS_MAX: usize = 16;
 
 /// [held link] The walks ([`FailedKind::Walk`]) among the match's links at most, half of [`DEAD_LINKS_MAX`]: past it the oldest
 /// walk leaves, so walks never take the room of jumps' and drops' failures (`make_room`).
-pub const DEAD_WALKS_MAX: usize = DEAD_LINKS_MAX / 2;
+const DEAD_WALKS_MAX: usize = DEAD_LINKS_MAX / 2;
 
 /// [held link] The human ways the match keeps (two worlds of one life, [`DeadLinks::humans_seen`]), at most: past it the oldest
 /// leaves. A walk a kept way crossed is never shut ([`DeadLinks::learn`]).
-pub const HUMAN_WAYS_MAX: usize = 4_096;
+const HUMAN_WAYS_MAX: usize = 4_096;
 
 /// [held link] A human way counts when its two worlds are at most this far apart, ms (the crossings' rule, `MAX_DT`).
-pub const HUMAN_WAY_MS: u32 = 1_500;
+const HUMAN_WAY_MS: u32 = 1_500;
 
 /// [held link] ... and its speed across at most this, m/s: faster is a respawn or a teleport (the crossings' `MAX_SPEED`).
-pub const HUMAN_WAY_SPEED: f32 = 9.0;
+const HUMAN_WAY_SPEED: f32 = 9.0;
 
 /// [held link] A human way crosses a walk step when it passes the step's middle within this, flat, m: a human walks any line,
 /// and the lattice's steps are 0.25 m apart, so the steps beside the one taken are taken too.
-pub const HUMAN_WAY_M: f32 = 0.3;
+const HUMAN_WAY_M: f32 = 0.3;
 
 /// [held link] ... at the way's height there within this of the middle's, m: worlds 0.25-1 s apart up stairs and ramps.
-pub const HUMAN_WAY_UP_M: f32 = 0.6;
+const HUMAN_WAY_UP_M: f32 = 0.6;
 
 /// [human lane] A human way passing a walk step's middle within this, flat, m, is on the step itself; past it (within
 /// [`HUMAN_WAY_M`]) it is in a lane beside it ([`DeadLinks::made_walks`]). Under half the lattice's spacing (`mapdata::CELL`,
 /// 0.25 m), so no way is on the step of two neighbouring lanes at once: at `stuck::WALK_PASSED_M` (0.15 m) a way 0.10-0.15 m off
 /// was on the step into a post and on its neighbour's both.
-pub const HUMAN_ON_STEP_M: f32 = mapdata::CELL * 0.48;
+const HUMAN_ON_STEP_M: f32 = mapdata::CELL * 0.48;
 
 /// [held link] ... heading within 60 degrees of the step (a way that curves between its worlds is a chord of the curve).
-pub const HUMAN_WAY_COS: f32 = 0.5;
+const HUMAN_WAY_COS: f32 = 0.5;
 
 /// The active `Failing`/`Shut` links the match keeps, at most: a live `Shut` link is never evicted (links proven `Made` live
 /// in [`DeadLinks::made_first`], capped at [`MADE_FIRST_MAX`]); when full, the oldest stale 1-failure `Failing` link
 /// (unfailed for at least [`FAILING_STALE_MS`]) is evicted to make room. If all slots hold live entries, the new link is
 /// dropped and counted (`cap_drops`).
-pub const DEAD_LINKS_MAX: usize = 128;
+const DEAD_LINKS_MAX: usize = 128;
 
 /// The distinct links made before any failure (`made_first`, `[unstick.link_made]`) kept at most: past it the oldest
 /// entry is evicted FIFO and counted (`made_first_evictions`).
-pub const MADE_FIRST_MAX: usize = 512;
+const MADE_FIRST_MAX: usize = 512;
 
 /// A single-failure `Failing` entry older than this, ms, may be evicted when [`DEAD_LINKS_MAX`] is reached.
-pub const FAILING_STALE_MS: u32 = 60_000;
+const FAILING_STALE_MS: u32 = 60_000;
 
 /// [NV3] The failures a link on the map's list ([`MapDeadLinks`]) counts at a match's start: one, so its first failure in the
 /// match shuts it (with `unstick.dead_links.after` at its default of 2) and it is never shut before a failure in the match.
 /// Never more than `after - 1`.
-pub const CARRIED_FAILURES: u8 = 1;
+const CARRIED_FAILURES: u8 = 1;
 
 /// [NV3] The links the map's list keeps at most, the match's own cap ([`DEAD_LINKS_MAX`]) again; past it the one dead longest
 /// ago leaves. The lists are in memory: one for each map the server's store has made (`maps::Cache::dead_links`, at most 72
 /// maps of 128 entries).
-pub const MAP_DEAD_LINKS_MAX: usize = DEAD_LINKS_MAX;
+const MAP_DEAD_LINKS_MAX: usize = DEAD_LINKS_MAX;
 
 /// [NV3] The carried links a match-start line names at most ([`DeadLinks::attach_map`]); the rest are counted.
 const CARRIED_NAMED: usize = 8;
@@ -188,14 +188,14 @@ const CARRIED_NAMED: usize = 8;
 /// [NV3] A link the map's list holds: shut by its own failures in `matches` matches on the map since the list began, and made
 /// in none since.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KnownDead {
-    pub link: FailedLink,
-    pub matches: u32,
+pub(super) struct KnownDead {
+    pub(super) link: FailedLink,
+    pub(super) matches: u32,
 }
 
 /// [NV3] The map's dead links across its matches, oldest death first ([`DeadLinks::attach_map`]).
 #[derive(Debug, Default)]
-pub struct MapDeadLinks {
+pub(crate) struct MapDeadLinks {
     links: Vec<KnownDead>,
     /// The entries that left at [`MAP_DEAD_LINKS_MAX`].
     evictions: u32,
@@ -204,7 +204,7 @@ pub struct MapDeadLinks {
 /// [NV3] The map's list as the server's store keeps it for the map (`maps::Cache::dead_links`, by the tactics' key: a new map
 /// file, grid or marking starts an empty one), handed to each base made for it (`TacticsBase::dead_links`) and shared by its
 /// matches, however often the store drops and makes the base again.
-pub type MapList = Arc<Mutex<MapDeadLinks>>;
+pub(super) type MapList = Arc<Mutex<MapDeadLinks>>;
 
 impl MapDeadLinks {
     /// `link` was shut by its own failures in a match: it counts one match more, and moves to the newest end. Only jump links
@@ -240,7 +240,8 @@ impl MapDeadLinks {
     }
 
     /// The links on the list now.
-    pub fn known(&self) -> &[KnownDead] {
+    #[cfg(test)]
+    pub(super) fn known(&self) -> &[KnownDead] {
         &self.links
     }
 }
@@ -281,7 +282,7 @@ enum LinkState {
 
 /// The match's links failed, for every bot of the match ([`Self::learn`], [`Self::shut`]).
 #[derive(Clone, Debug, Default)]
-pub struct DeadLinks {
+pub(super) struct DeadLinks {
     links: Vec<Link>,
     /// [`unstick.link_made`] Links a world showed a body up: (the link, when, by whom). Both links made before any failure
     /// and previously failed/shut links (plus their `ledge_opened` siblings) live here so made links never occupy
@@ -309,29 +310,29 @@ pub struct DeadLinks {
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
 #[derive(Clone, Debug, PartialEq)]
-pub struct NewlyDead {
-    pub link: FailedLink,
-    pub by: Vec<usize>,
+pub(super) struct NewlyDead {
+    pub(super) link: FailedLink,
+    pub(super) by: Vec<usize>,
 }
 
 /// A link the match knew failed that a world showed a body up, for the log ([`DeadLinks::made`]).
 #[derive(Clone, Debug, PartialEq)]
-pub struct NewlyMade {
-    pub link: FailedLink,
+pub(super) struct NewlyMade {
+    pub(super) link: FailedLink,
     /// Its failures so far, by place.
-    pub failed_by: Vec<usize>,
+    pub(super) failed_by: Vec<usize>,
     /// It was shut for the match since then, ms: opened now.
-    pub was_shut: Option<u32>,
+    pub(super) was_shut: Option<u32>,
     /// [ledge siblings] The links of its ledge shut with it (its siblings, or the link that shut it and that one's other
     /// siblings), opened with it.
-    pub ledge_opened: Vec<FailedLink>,
+    pub(super) ledge_opened: Vec<FailedLink>,
 }
 
 impl DeadLinks {
     /// [NV3] The match has its map: it takes the map's list of links dead in earlier matches (each counts
     /// [`CARRIED_FAILURES`] at its first failure here) and writes its own deaths and made links to it from now on. Gives how
     /// many links the list held, for the match-start line. `label` names the map for the log (`map 6 (Batteries)`).
-    pub fn attach_map(&mut self, map: MapList, label: String) -> usize {
+    pub(super) fn attach_map(&mut self, map: MapList, label: String) -> usize {
         let known = map.lock().unwrap_or_else(PoisonError::into_inner).links.clone();
         let count = known.len();
         if count > 0 {
@@ -479,7 +480,7 @@ impl DeadLinks {
     /// [held link] A walk ([`FailedKind::Walk`]) counts once a bot: `tuning.after` different bots shut it, so one bot never shuts
     /// a walk for the match (its own give-ups shut it for itself, `Stuck::shut_walk_on_give_up`). A walk a kept human way crossed
     /// ([`Self::humans_seen`]) is made, never shut: a link humans use is taught, not cut.
-    pub fn learn(&mut self, time: u32, place: usize, failed: &[FailedLink], tuning: &DeadLinksTuning) -> Vec<NewlyDead> {
+    pub(super) fn learn(&mut self, time: u32, place: usize, failed: &[FailedLink], tuning: &DeadLinksTuning) -> Vec<NewlyDead> {
         let mut dead = Vec::new();
         for link in failed {
             if link.kind == FailedKind::Walk
@@ -538,7 +539,7 @@ impl DeadLinks {
     /// moved out of [`Self::links`] into [`Self::made_first`] (opened again if it was shut; no later failure shuts it), and
     /// returned for the log. A link the match never heard failed is kept in [`Self::made_first`] and gives none, as one already
     /// made.
-    pub fn made(&mut self, time: u32, place: usize, link: &FailedLink) -> Option<NewlyMade> {
+    pub(super) fn made(&mut self, time: u32, place: usize, link: &FailedLink) -> Option<NewlyMade> {
         // [human lane] Made on the step itself: not by a lane beside it only.
         if self.lane_made.iter().any(|lane| lane.same(link)) {
             self.lane_made.retain(|lane| !lane.same(link));
@@ -590,7 +591,7 @@ impl DeadLinks {
     /// made for the match, as a bot's body across it makes it ([`Self::made`]), and a walk it crossed is never shut later
     /// ([`Self::learn`]): a walk humans take is never kept shut, and the bots take it again. Gives the links made, with the place
     /// that made each, for the log.
-    pub fn humans_seen(&mut self, seen: &[(usize, u32, u32, Vec3)]) -> Vec<(usize, NewlyMade)> {
+    pub(super) fn humans_seen(&mut self, seen: &[(usize, u32, u32, Vec3)]) -> Vec<(usize, NewlyMade)> {
         let mut made = Vec::new();
         for &(place, life, at, feet) in seen {
             let before = match self.humans.iter_mut().find(|h| h.0 == place) {
@@ -654,7 +655,7 @@ impl DeadLinks {
     /// [ledge siblings] `of` was just shut for the match at `time` ([`Self::learn`]): its ledge's parallel links on `grid`
     /// ([`ledge_siblings`]) are shut with it, each marked with `of`, and returned for the log. A sibling made
     /// (`unstick.link_made`) stays open, one shut already stays as it is; past [`DEAD_LINKS_MAX`] a new one is not kept.
-    pub fn shut_siblings(&mut self, time: u32, of: &FailedLink, grid: &WalkGrid) -> Vec<FailedLink> {
+    pub(super) fn shut_siblings(&mut self, time: u32, of: &FailedLink, grid: &WalkGrid) -> Vec<FailedLink> {
         let mut shut = Vec::new();
         for sibling in ledge_siblings(grid, of) {
             match self.links.iter().position(|known| known.link.same(&sibling)) {
@@ -685,7 +686,7 @@ impl DeadLinks {
     }
 
     /// The landings of the links shut for the match, for every search of a bot ([`super::stuck::Stuck::share_dead`]).
-    pub fn shut(&self) -> Vec<Shut> {
+    pub(super) fn shut(&self) -> Vec<Shut> {
         self.links
             .iter()
             .filter(|link| matches!(link.state, LinkState::Shut { .. }))
@@ -695,7 +696,7 @@ impl DeadLinks {
 
     /// The landings of once-failed (`LinkState::Failing`) links for this match: `(x, y, z)`, used as a soft
     /// additive penalty in `LinkBias` so bots prefer clean detours before a second failure shuts the link.
-    pub fn failing_landings(&self) -> Vec<(f32, f32, f32)> {
+    pub(super) fn failing_landings(&self) -> Vec<(f32, f32, f32)> {
         self.links
             .iter()
             .filter(|link| link.state == LinkState::Failing)
@@ -708,7 +709,7 @@ impl DeadLinks {
 
     /// [held fail-fast] The steps of the walks shut for the match, one way, on `grid`: each walk link's take-off floor to its landing
     /// floor (a walk link's ends are its floors' places, `FailedLink`). Every search of a bot keeps off them (`Stuck::share_dead_walks`).
-    pub fn shut_walks(&self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
+    pub(super) fn shut_walks(&self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
         self.links
             .iter()
             .filter(|link| link.link.kind == FailedKind::Walk && matches!(link.state, LinkState::Shut { .. }))
@@ -721,7 +722,7 @@ impl DeadLinks {
     /// (`lane_made`): a human walking past a post 0.25 m off the step into it, the next lattice line, is no proof the step itself
     /// is walked, and lifting every bot's own shut of it put the bots there back on the 10 s give-up loop. Kept until `made_first`
     /// or `lane_made` changes (the commander asks every poll).
-    pub fn made_walks(&mut self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
+    pub(super) fn made_walks(&mut self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
         if let Some(cached) = &self.made_walks_cache {
             return cached.clone();
         }
@@ -751,7 +752,7 @@ impl DeadLinks {
     }
 
     /// The links shut for the match, as the log's list: each with when, its kind, its ends and its failures.
-    pub fn list(&self) -> String {
+    pub(super) fn list(&self) -> String {
         let shut: Vec<String> = self
             .links
             .iter()
@@ -790,23 +791,26 @@ impl DeadLinks {
     }
 
     /// How many links are shut for the match.
-    pub fn count(&self) -> usize {
+    #[cfg(test)]
+    fn count(&self) -> usize {
         self.links.iter().filter(|link| matches!(link.state, LinkState::Shut { .. })).count()
     }
 
     /// How many stale 1-failure entries were evicted at the cap, and how many new entries were dropped at saturation.
-    pub fn cap_stats(&self) -> (u32, u32) {
+    #[cfg(test)]
+    fn cap_stats(&self) -> (u32, u32) {
         (self.cap_evictions, self.cap_drops)
     }
 
     /// How many oldest `made_first` entries were evicted FIFO at [`MADE_FIRST_MAX`].
-    pub fn made_first_evictions(&self) -> u32 {
+    #[cfg(test)]
+    fn made_first_evictions(&self) -> u32 {
         self.made_first_evictions
     }
 }
 
 /// A link's kind and ends for the log: `Jump (x, y, z) -> (x, y, z)`.
-pub fn ends(link: &FailedLink) -> String {
+pub(super) fn ends(link: &FailedLink) -> String {
     let (a, b) = (link.take_off, link.landing);
     format!("{:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1})", link.kind, a.x, a.y, a.z, b.x, b.y, b.z)
 }
@@ -816,12 +820,12 @@ pub fn ends(link: &FailedLink) -> String {
 /// (`stuck::WALK_REACHED_M`), passing its middle within [`HUMAN_WAY_M`] flat at a height (the way's, between its two worlds)
 /// within [`HUMAN_WAY_UP_M`] of the middle's. Looser than a bot's own test (`stuck::walk_crossed`): worlds come 0.25-1 s apart, a
 /// human walks any line, up stairs and ramps and round curves.
-pub fn human_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
+fn human_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
     human_crossed_within(p, q, before, feet, HUMAN_WAY_M)
 }
 
 /// [human lane] [`human_crossed`] with the way passing the step's middle within `within_m` flat.
-pub fn human_crossed_within(p: Vec3, q: Vec3, before: Vec3, feet: Vec3, within_m: f32) -> bool {
+fn human_crossed_within(p: Vec3, q: Vec3, before: Vec3, feet: Vec3, within_m: f32) -> bool {
     let (sx, sz) = (q.x - p.x, q.z - p.z);
     let step = sx.hypot(sz);
     let (mx, mz) = (feet.x - before.x, feet.z - before.z);
@@ -849,7 +853,7 @@ pub fn human_crossed_within(p: Vec3, q: Vec3, before: Vec3, feet: Vec3, within_m
 ///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
 ///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
 ///   before it.
-pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
+pub(super) fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
     // [held link] A walk has none: the steps a held body pushes across are each told (`drive::crossing_steps`), and a fan round
     // the told one took in steps at right angles to the body's way (along the face that held it).
     if link.kind == FailedKind::Walk {
@@ -931,31 +935,31 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
 /// The bench's counts: the failed links told to the match, the links shut for it, and (`unstick.link_made`) the failing
 /// links a world showed made, and the shut ones opened so.
 #[cfg(test)]
-pub mod tally {
+pub(super) mod tally {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const TOLD: usize = 0;
-    pub const SHUT: usize = 1;
-    pub const MADE: usize = 2;
-    pub const OPENED: usize = 3;
+    pub(super) const TOLD: usize = 0;
+    pub(super) const SHUT: usize = 1;
+    pub(super) const MADE: usize = 2;
+    pub(super) const OPENED: usize = 3;
     /// [jump loop] A last resort that kept a dead link shut for a body whose motor gave the jump up (`Stuck::last_resort`).
-    pub const KEPT_SPENT: usize = 4;
+    pub(crate) const KEPT_SPENT: usize = 4;
     /// [jump loop v2] A no-way taken as proof with a dead link shut over a jump the body's motor gave up (`Stuck::no_way_is_proof`).
-    pub const PROOF_SPENT: usize = 5;
+    pub(crate) const PROOF_SPENT: usize = 5;
     /// [ledge siblings] A parallel link shut with a link shut for the match (`DeadLinks::shut_siblings`).
-    pub const SIBLINGS: usize = 6;
+    pub(super) const SIBLINGS: usize = 6;
     /// [held link] An entry evicted at the list's cap ([`super::DEAD_LINKS_MAX`], [`super::DEAD_WALKS_MAX`]).
-    pub const CAP_EVICTIONS: usize = 7;
+    pub(super) const CAP_EVICTIONS: usize = 7;
     /// [held link] A failure dropped at the full list.
-    pub const CAP_DROPS: usize = 8;
+    pub(super) const CAP_DROPS: usize = 8;
 
     static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
-    pub fn count(kind: usize) {
+    pub(crate) fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 9] {
+    pub(crate) fn counts() -> [u64; 9] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

@@ -97,7 +97,7 @@ super::num::numbers! { Intercept {
     CAMP_PAIR = 1.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -111,7 +111,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Intercept,
     family: Family::Push,
     seeks_fight: true,
@@ -427,7 +427,7 @@ impl Ctx<'_> {
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
         return;
     }
@@ -522,13 +522,13 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// What every step of a run keeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Run {
-    pub until: u32,
-    pub lead_s: f32,
+pub(crate) struct Run {
+    until: u32,
+    lead_s: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// To the meet, ahead of him on his way.
     Cut { meet: Vec3, planned: u32, run: Run },
     /// At the meet, watching his way.
@@ -545,7 +545,7 @@ impl State {
     }
 }
 
-pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |number| cx.num(number);
     let give_up = rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S));
     State::Chase {
@@ -558,7 +558,7 @@ pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let run = state.run();
     let Some(carry) = cx.intercept_carry(target) else {

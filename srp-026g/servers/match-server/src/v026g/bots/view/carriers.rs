@@ -85,24 +85,24 @@ pub(super) struct Carry {
     pub(super) carrier: Option<Place>,
     /// Who else may have it, likeliest first, and whether their own use
     /// met it (else only near it).
-    pub(super) others: Vec<(Place, bool)>,
+    others: Vec<(Place, bool)>,
     /// Who it is not with: their put-ins failed, or they died and it
     /// stayed carried.
-    pub(super) not_with: Vec<Place>,
+    not_with: Vec<Place>,
     /// The believed carrier's uses at his own container, ms.
-    pub(super) put_ins: Vec<u32>,
+    put_ins: Vec<u32>,
     /// Its believed carrier died, at the world's time.
-    pub(super) died: Option<u32>,
+    died: Option<u32>,
 }
 
 /// A candidate for a carrier: its cost, and its use's ray's miss and its
 /// distance.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Candidate {
-    pub(super) place: Place,
-    pub(super) cost: f32,
-    pub(super) miss: Option<f32>,
-    pub(super) distance: f32,
+    place: Place,
+    cost: f32,
+    miss: Option<f32>,
+    distance: f32,
 }
 
 impl Tracker {
@@ -133,7 +133,7 @@ impl Tracker {
 
     /// Who is believed to carry `battery` (a soak checks it against its
     /// stand-in's truth).
-    pub fn carrier(&self, battery: usize) -> Option<Place> {
+    pub(crate) fn carrier(&self, battery: usize) -> Option<Place> {
         self.carries.get(battery).and_then(|carry| carry.carrier)
     }
 

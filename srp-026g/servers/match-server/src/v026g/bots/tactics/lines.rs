@@ -37,7 +37,7 @@ const HELD_AHEAD_M: f32 = 15.0;
 const HELD_STEP_M: f32 = 0.5;
 /// [A395a] The route a body walking out of a zone's floors holds ([`Tactics::route_shut_ahead`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WalkRoute {
+pub(crate) enum WalkRoute {
     /// The route it held when its walk out began: planned for the zones as they were then.
     Held,
     /// One planned since, from inside the zone (its search's start there, [`Tactics::escape`]).
@@ -47,7 +47,7 @@ pub enum WalkRoute {
 /// How a body on floors routes keep off walks out of them ([`Tactics::zone_exit`]): the lines its walk tests may cross
 /// the refused floors of their first stretch, within `reach` metres ([`Tactics::clear_line_leaving`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ZoneExit {
+pub(crate) enum ZoneExit {
     /// Out of a zone's floors: on the floors the marking hurts (the margin's under `Marking::Margin`, the client's
     /// capsule's under `Marking::Capsule`), or a dry island. Its lines cross any refused floor within the reach.
     Out { reach: f32 },
@@ -58,7 +58,7 @@ pub enum ZoneExit {
 
 impl ZoneExit {
     /// How far the lines may cross the refused floors, metres.
-    pub fn reach(self) -> f32 {
+    pub(crate) fn reach(self) -> f32 {
         match self {
             Self::Out { reach } | Self::Band { reach } => reach,
         }
@@ -84,7 +84,7 @@ impl Tactics {
     /// Its walk would follow such a route on across the zone, each tick's lines within the reach of where the feet are
     /// then ([`Self::clear_line_leaving`]): 29 to 33 of the 42 bot-seconds on hurt floors after a walk out in a
     /// Mamayev Kurgan trace. Planned again from where it stands, it takes the way out.
-    pub fn route_shut_ahead(
+    pub(crate) fn route_shut_ahead(
         &self,
         route: &mut Route,
         feet: Vec3,
@@ -145,7 +145,7 @@ impl Tactics {
     /// Whether a step from `a` to `b` keeps off the zones' floors that are
     /// not open now ([`Hazards::allowed`]): walls and edges are not looked
     /// at (the stuck watch's keys are for those).
-    pub fn zone_free_step(&self, a: Vec3, b: Vec3, time: u32) -> bool {
+    pub(crate) fn zone_free_step(&self, a: Vec3, b: Vec3, time: u32) -> bool {
         let grid = &self.world.grid;
         (1..=3).all(|k| {
             let point = a + (b - a) * (k as f32 / 3.0);
@@ -158,7 +158,7 @@ impl Tactics {
     /// [`FLOOR_STEP_NEAR_M`] across, no more than a lip's drop ([`mapdata::grid::LIP_DROP_M`]) under `a`'s feet and no more
     /// than the client's step ([`WalkGrid::body`]'s) over them. An edge with a fall past it, or a wall a walk does not get
     /// up, fails it. The stuck recovery's keys (`UnstickTuning::escape_floor`).
-    pub fn floor_free_step(&self, a: Vec3, b: Vec3) -> bool {
+    pub(crate) fn floor_free_step(&self, a: Vec3, b: Vec3) -> bool {
         let grid = &self.world.grid;
         let step = grid.body().step;
         let n = (a.distance_xz(b) / 0.5).ceil().max(1.0) as u32;
@@ -178,7 +178,7 @@ impl Tactics {
     /// floor the spawns walk to and that walks back to the main area ([`WalkGrid::reached`],
     /// [`WalkGrid::returns`]), so the step off ends on ground the routes go on from. `None` for any other way. The stuck
     /// recovery's last tries at a lip (`Bots::fixed`).
-    pub fn drop_free_step(&self, a: Vec3, b: Vec3) -> Option<f32> {
+    pub(crate) fn drop_free_step(&self, a: Vec3, b: Vec3) -> Option<f32> {
         let grid = &self.world.grid;
         let (step, deepest) = (grid.body().step, a.y - grid.body().max_drop);
         let n = (a.distance_xz(b) / 0.5).ceil().max(1.0) as u32;
@@ -209,7 +209,7 @@ impl Tactics {
     /// ahead along `yaw` and within [`LEDGE_ASIDE_M`] to a side. The
     /// unstick's forward jump (`Bots::fixed`): a body held by a ledge it
     /// walks at gets up it, any other stop backs off with no jump.
-    pub fn ledge_ahead(&self, feet: Vec3, yaw: f32) -> Option<f32> {
+    pub(crate) fn ledge_ahead(&self, feet: Vec3, yaw: f32) -> Option<f32> {
         let grid = &self.world.grid;
         let [fx, fz] = super::super::kin::forward(yaw);
         let reach = LEDGE_FAR_M + LEDGE_ASIDE_M;
@@ -235,13 +235,8 @@ impl Tactics {
         .min_by(f32::total_cmp)
     }
 
-    /// Whether a body walks from `a` to `b` in a line, on allowed floors.
-    pub fn clear_line(&self, a: Vec3, b: Vec3, time: u32, side: Option<i32>) -> bool {
-        self.clear_line_for(a, b, time, side, false)
-    }
-
-    /// [`Self::clear_line`], into their base if `objective`.
-    pub fn clear_line_for(
+    /// Whether a body walks from `a` to `b` in a line, on allowed floors; into their base if `objective`.
+    pub(crate) fn clear_line_for(
         &self,
         a: Vec3,
         b: Vec3,
@@ -267,7 +262,7 @@ impl Tactics {
     /// (`HazardTuning::capsule_exits`) the walk out of a zone ([`ZoneExit::Out`]) starts only on the floors the client's
     /// damage zone lists a standing body on (`hazards::capsule_touches`); on the margin's band the body leaves the band
     /// over its floors and never a hurt one ([`ZoneExit::Band`]).
-    pub fn zone_exit(&self, feet: Vec3, time: u32) -> Option<ZoneExit> {
+    pub(crate) fn zone_exit(&self, feet: Vec3, time: u32) -> Option<ZoneExit> {
         let grid = &self.world.grid;
         let here = grid.locate(feet, 1.5)?;
         let island = self.island_test();
@@ -295,7 +290,7 @@ impl Tactics {
     /// [`Self::clear_step_for`] lets a body out of a lip's band: out, not across a zone's core or back in. From the
     /// margin's band ([`ZoneExit::Band`]) only floors a body may stand on ([`Hazards::stand_allowed`]): no floor the
     /// zone hurts. The spawn rule still holds.
-    pub fn clear_line_leaving(&self, a: Vec3, b: Vec3, time: u32, side: Option<i32>, objective: bool, exit: ZoneExit) -> bool {
+    pub(crate) fn clear_line_leaving(&self, a: Vec3, b: Vec3, time: u32, side: Option<i32>, objective: bool, exit: ZoneExit) -> bool {
         let grid = &self.world.grid;
         let Some((from, to)) = line_ends(grid, a, b) else {
             return false;
@@ -322,7 +317,7 @@ impl Tactics {
     /// as well as those on all match (the spawn rule still holds): the
     /// caller weighs every zone's damage (a battery's crossing, `collect`).
     /// No pocket or fall is checked either.
-    pub fn clear_line_through_zones(
+    pub(crate) fn clear_line_through_zones(
         &self,
         a: Vec3,
         b: Vec3,
@@ -357,7 +352,7 @@ impl Tactics {
     /// a step or weave in the last 0.5 s). Where no step is cleared the
     /// caller leaves the keys as they were (`drive_tick`: no weave, the
     /// body stands or walks straight).
-    pub fn clear_step_for(
+    pub(crate) fn clear_step_for(
         &self,
         a: Vec3,
         b: Vec3,
@@ -373,7 +368,7 @@ impl Tactics {
     /// body starts on one, as at a lip's band, and the way has a floor under it all along no more than a lip's drop down
     /// ([`Self::floor_free_step`]). Such an edge has no link, so the lip's band does not see it, and the client's capsule walks off
     /// it (`kin::Edge::ClientWalksOff`): a side step at it was the lip guard's to stop, a key change a tick (A269b).
-    pub fn clear_step_seeing(
+    pub(crate) fn clear_step_seeing(
         &self,
         a: Vec3,
         b: Vec3,
@@ -437,10 +432,10 @@ fn line_ends(grid: &WalkGrid, a: Vec3, b: Vec3) -> Option<(NodeId, NodeId)> {
 pub(crate) mod shut_flights {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static COUNT: AtomicU64 = AtomicU64::new(0);
-    pub fn count() {
+    pub(super) fn count() {
         COUNT.fetch_add(1, Relaxed);
     }
-    pub fn counts() -> [u64; 1] {
+    pub(crate) fn counts() -> [u64; 1] {
         [COUNT.load(Relaxed)]
     }
 }

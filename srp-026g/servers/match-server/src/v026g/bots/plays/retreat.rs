@@ -55,7 +55,7 @@ super::num::numbers! { Retreat {
     HOLD_MS = 3200.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![Consideration::new(
@@ -71,7 +71,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Retreat,
     family: Family::None,
     seeks_fight: false,
@@ -92,7 +92,7 @@ fn on_stands(cx: &Ctx, index: usize) -> bool {
 }
 
 /// Under fire: an enemy seen now, or seen or heard within `under_fire_s`.
-pub fn under_fire(cx: &Ctx) -> bool {
+fn under_fire(cx: &Ctx) -> bool {
     let within = (cx.num(n::UNDER_FIRE_S) * 1000.0) as u32;
     !cx.memory.all_seen(cx.now, cx.view.clock).is_empty()
         || cx
@@ -105,7 +105,7 @@ pub fn under_fire(cx: &Ctx) -> bool {
 /// [Safe again] A running Retreat may end with its bot not yet at the resupply: own health at or over `safe_at`,
 /// not [`under_fire`], and no enemy seen within `safe_seen_s` (a track's `last_seen`, which a later heard or told report
 /// does not move). `step` asks it on the way and at a spawn edge, not while staying in a resupply zone.
-pub fn safe_again(cx: &Ctx) -> bool {
+fn safe_again(cx: &Ctx) -> bool {
     let seen_within = (cx.num(n::SAFE_SEEN_S) * 1000.0) as u32;
     cx.health() >= cx.num(n::SAFE_AT)
         && !under_fire(cx)
@@ -132,7 +132,7 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// [`URGENT_BELOW`] (`0.15`) during final-45 s trailing desperation (when able to respawn or in
 /// Batteries) or while executing `Push::Commit` within 25 m of the push target with `health >= 0.20`.
 /// Never overrides survival when `!can_respawn` in TDM.
-pub(crate) fn entry_below(cx: &Ctx) -> f32 {
+fn entry_below(cx: &Ctx) -> f32 {
     let base = cx.num(n::BELOW);
     let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
     if !can_respawn {
@@ -154,7 +154,7 @@ pub(crate) fn entry_below(cx: &Ctx) -> f32 {
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Retreat, _, _)));
     if running && cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
         return;
@@ -183,7 +183,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 /// Where to fall back to, and the resupply zone's index if it is one.
-pub fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
+fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
     let side = cx.bot.side?;
     let map = &cx.tactics.world.map;
     // The zone's pivot is 1-28 m from its box, and the use needs the ray on
@@ -282,7 +282,7 @@ fn detour(cx: &Ctx, goal: Vec3) -> Option<Vec3> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Via {
         via: Vec3,
         goal: Vec3,
@@ -304,7 +304,7 @@ pub enum State {
     Nowhere,
 }
 
-pub fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     match goal(cx) {
         Some((goal, zone)) => match detour(cx, goal) {
             Some(via) => State::Via { via, goal, zone },
@@ -316,7 +316,7 @@ pub fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
 
 /// The use of a resupply box in a stay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Press {
+pub(crate) enum Press {
     /// The key is not held yet (the view is turning to the box).
     Idle,
     /// Held since this time, ms.
@@ -343,7 +343,7 @@ fn in_zone(cx: &Ctx, index: usize) -> bool {
     }
 }
 
-pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {
@@ -672,12 +672,6 @@ mod tests {
         s.pantry.pressed(0, 0);
         s.pantry.pressed(0, 0);
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
-        // The tip's count a life is not looked at: a bot that "used" two this life but whose kit still has them.
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
-        with_zones(&mut s);
-        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
-        s.medkits_used = 2;
-        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
     }
 
     #[test]

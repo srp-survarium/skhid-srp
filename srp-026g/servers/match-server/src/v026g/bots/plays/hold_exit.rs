@@ -71,15 +71,15 @@ super::num::numbers! { HoldExit {
 }}
 
 /// Its weight in each mode.
-pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
-pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
 };
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -98,7 +98,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::HoldExit,
     family: Family::Hold,
     seeks_fight: true,
@@ -122,7 +122,7 @@ const CAMP_HIGH_MIN_HOLD: f32 = 0.9;
 /// `Camp | High` overwatch candidates.
 const CAMP_HIGH_MAX_OTHER_HOLDERS: usize = 2;
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
         return;
     };
@@ -187,7 +187,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// No spot was found.
     NoSpot,
     Going {
@@ -289,14 +289,14 @@ fn pick(cx: &Ctx, exit: Vec3, rng: &mut Rng) -> Option<Vec3> {
     (n > 0).then(|| fine[rng.below(n)])
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     match cx.point_of(target).and_then(|exit| pick(cx, exit, rng)) {
         Some(spot) => State::Going { spot },
         None => State::NoSpot,
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let Some(exit) = cx.point_of(target) else {
         return Step::Failed("no such exit");

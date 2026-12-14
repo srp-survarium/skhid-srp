@@ -87,7 +87,7 @@ super::num::numbers! { Resupply {
     AGAIN_S = 60.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -108,7 +108,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Resupply,
     family: Family::None,
     seeks_fight: false,
@@ -160,7 +160,7 @@ fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
     out
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.num(n::ON) <= 0.0 || cx.me.carrying.is_some() {
         return;
     }
@@ -191,7 +191,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// Walking to a stand of the zone's box.
     Going {
         zone: usize,
@@ -214,7 +214,7 @@ pub enum State {
     Finished,
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     let zone = zones(cx)
         .into_iter()
         .find(|(index, ..)| {
@@ -237,7 +237,7 @@ pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if matches!(state, State::Finished) {
         return Step::Done("topped up");
     }
@@ -385,7 +385,7 @@ mod tests {
     }
 
     /// The play on (it ships off).
-    pub(super) fn switch_on(s: &mut Scenario) {
+    fn switch_on(s: &mut Scenario) {
         s.tuning
             .plays
             .entry(PlayKind::Resupply)

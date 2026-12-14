@@ -67,7 +67,7 @@ pub(super) enum Sought {
 
 /// Why a heal press did or did not owe a cover walk, for the bench's counts (nothing decides by it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HealWhy {
+pub(crate) enum HealWhy {
     Walked,
     /// The think came more than `HEAL_WALK_LATE_MS` after the press.
     Late,
@@ -87,13 +87,13 @@ pub enum HealWhy {
 
 /// The note of a heal press's walk: when the think made it, why, the nearest known enemy and the cover found.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HealNote {
-    pub at: u32,
-    pub why: HealWhy,
+pub(crate) struct HealNote {
+    pub(crate) at: u32,
+    pub(crate) why: HealWhy,
     /// The nearest known enemy (any track), m.
-    pub enemy_m: Option<f32>,
+    pub(crate) enemy_m: Option<f32>,
     /// The distance to the spot walked to, m.
-    pub cover_m: Option<f32>,
+    pub(crate) cover_m: Option<f32>,
 }
 
 /// [reload in cover] A tactical reload due while a known enemy has a line of fire to the bot
@@ -133,6 +133,7 @@ pub(super) enum Cover {
 
 /// A heal cover walk counts as on for this long after it begins, ms (the
 /// bench's situation bit).
+#[cfg(test)]
 const HEAL_WALKING_MS: u32 = 1_600;
 
 /// A heal press owes its cover walk only if the think comes within this, ms
@@ -149,7 +150,7 @@ pub(super) fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTunin
 impl Reflex {
     /// Where play 7 (the hide from an outranging enemy) is: "open", "hiding" (walking to the spot or waiting at it) or
     /// "peeking" (back at another angle). For the bench's tallies.
-    pub fn cover_state(&self) -> &'static str {
+    pub(crate) fn cover_state(&self) -> &'static str {
         match self.maneuver.cover {
             Cover::Open => "open",
             Cover::Hiding { .. } => "hiding",
@@ -168,13 +169,14 @@ impl Reflex {
     /// [measure] The bot's own gates before its tick: the play allows no
     /// fire; a jump is held (by the source [`Self::jumped`] noted).
     /// The heal habit's word for this tick (`None`: nothing to press).
-    pub fn set_heal(&mut self, wish: Option<HealWish>) {
+    pub(crate) fn set_heal(&mut self, wish: Option<HealWish>) {
         self.heal.heal_wish = wish;
     }
 
     /// A heal cover walk begun within the last 1.6 s of the last tick (the
     /// bench's situation bit).
-    pub fn heal_walking(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn heal_walking(&self) -> bool {
         matches!((self.heal.heal_walk_at, self.moment.last_tick), (Some(at), Some(now)) if now < at + HEAL_WALKING_MS)
     }
 
@@ -580,7 +582,8 @@ impl Reflex {
     }
 
     /// The last heal press's walk note (the bench reads it; nothing decides by it).
-    pub fn heal_note(&self) -> Option<HealNote> {
+    #[cfg(test)]
+    pub(crate) fn heal_note(&self) -> Option<HealNote> {
         self.heal.heal_note
     }
 }

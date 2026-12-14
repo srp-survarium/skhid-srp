@@ -28,14 +28,14 @@ use super::plays::Pace;
 use super::tuning::PaceTuning;
 
 /// The look-ahead is sampled this far apart along the path, metres.
-pub const SAMPLE_M: f32 = 4.0;
+const SAMPLE_M: f32 = 4.0;
 
 /// The most points sampled ahead (the look-ahead is capped at `MAX_AHEAD * SAMPLE_M` = 20 m).
-pub const MAX_AHEAD: usize = 5;
+pub(super) const MAX_AHEAD: usize = 5;
 
 /// How old the track that walked the bot is, for the counts: under 5 s, 5-10 s, over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Age {
+pub(super) enum Age {
     Fresh,
     Mid,
     Old,
@@ -49,24 +49,21 @@ impl Age {
             _ => Self::Old,
         }
     }
-
-    pub fn index(self) -> usize {
-        self as usize
-    }
 }
 
 /// What made the bot walk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Danger {
+pub(super) enum Danger {
     /// A track of the bot's memory: how old, and whether the radar cheat gave it.
     Track { age: Age, radar: bool },
     /// A teammate's death spot.
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     DeathSpot,
 }
 
 /// Where the danger was found: within the ring of the bot's feet, or of a point of the path ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Found {
+pub(super) enum Found {
     Feet,
     Path,
     /// The destination, within `goal_walk_m` of it.
@@ -75,7 +72,7 @@ pub enum Found {
 
 /// Why the gate walks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Walk {
+pub(super) enum Walk {
     /// A danger in the ring now.
     Ring { at: Found, by: Danger },
     /// The ring was left, but not [`PaceTuning::hold_ms`] ago.
@@ -84,7 +81,7 @@ pub enum Walk {
 
 /// The gate's answer for a tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Gate {
+pub(super) enum Gate {
     /// Not asked: the play did not hand `Cruise`, or the switch is off.
     #[default]
     Unasked,
@@ -105,7 +102,7 @@ enum Ring {
 /// Why the sprint a bot was holding ended this tick, for the counts: the gate walked it, the bar's reserve, or the map (a
 /// corner, a jump, an arrival, the facing: the motor's own rules).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Cause {
+pub(super) enum Cause {
     #[default]
     Map,
     Ring,
@@ -122,7 +119,7 @@ struct Look<'a> {
 
 /// One bot's gate.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PaceState {
+pub(super) struct PaceState {
     ring: Ring,
     last: Gate,
     cause: Cause,
@@ -131,41 +128,44 @@ pub struct PaceState {
 
 impl PaceState {
     /// A new life: no walk in progress.
-    pub fn new_life(&mut self) {
+    pub(super) fn new_life(&mut self) {
         self.ring = Ring::Clear;
         self.last = Gate::Unasked;
         self.cause = Cause::Map;
     }
 
     /// The gate's answer in the tick that was decided last.
-    pub fn last(&self) -> Gate {
+    #[cfg(test)]
+    pub(super) fn last(&self) -> Gate {
         self.last
     }
 
     /// The pace the play handed in the tick that was decided last (for the counts: how much of the walking was ever asked of the gate).
-    pub fn pace(&self) -> Option<Pace> {
+    #[cfg(test)]
+    pub(super) fn pace(&self) -> Option<Pace> {
         self.pace
     }
 
     /// What the play handed this tick.
-    pub fn saw(&mut self, pace: Pace) {
+    pub(super) fn saw(&mut self, pace: Pace) {
         self.pace = Some(pace);
     }
 
     /// Why a sprint ended in the tick that was decided last (read with `last`).
-    pub fn cause(&self) -> Cause {
+    #[cfg(test)]
+    pub(super) fn cause(&self) -> Cause {
         self.cause
     }
 
     /// Not asked this tick.
-    pub fn unasked(&mut self) {
+    pub(super) fn unasked(&mut self) {
         self.last = Gate::Unasked;
         self.cause = Cause::Map;
     }
 
     /// The tick's cause once the keys are known: the gate walked a sprint the motor held, the bar's reserve let it go, or
     /// neither.
-    pub fn caused(&mut self, stripped: bool, by_bar: bool) {
+    pub(super) fn caused(&mut self, stripped: bool, by_bar: bool) {
         self.cause = if stripped {
             Cause::Ring
         } else if by_bar {
@@ -176,7 +176,7 @@ impl PaceState {
     }
 
     /// Whether to run now: a known danger within the ring of the feet or of a point `ahead` on the path means a walk.
-    pub fn decide(&mut self, tuning: &PaceTuning, now: u32, feet: Vec3, ahead: &[Vec3], goal: Option<Vec3>, memory: &Memory) -> Gate {
+    pub(super) fn decide(&mut self, tuning: &PaceTuning, now: u32, feet: Vec3, ahead: &[Vec3], goal: Option<Vec3>, memory: &Memory) -> Gate {
         let (enter, leave) = (tuning.ring_m.get(), tuning.leave_m.get().max(tuning.ring_m.get()));
         let radius = match self.ring {
             Ring::Clear => enter,
@@ -231,7 +231,7 @@ impl PaceState {
 
 /// Up to [`MAX_AHEAD`] points `SAMPLE_M` apart on the route from where the body is, ending at the end of the route. The
 /// body's progress is found on it (a short search of the next segments).
-pub fn ahead_points(route: &mut Route, feet: Vec3, look_m: f32) -> ([Vec3; MAX_AHEAD], usize) {
+pub(super) fn ahead_points(route: &mut Route, feet: Vec3, look_m: f32) -> ([Vec3; MAX_AHEAD], usize) {
     let (s, _) = route.progress(feet);
     let n = ((look_m / SAMPLE_M).ceil() as usize).clamp(1, MAX_AHEAD);
     let mut points = [feet; MAX_AHEAD];
@@ -242,7 +242,7 @@ pub fn ahead_points(route: &mut Route, feet: Vec3, look_m: f32) -> ([Vec3; MAX_A
 }
 
 /// The same along the straight line from the feet to `to`, when there is no route.
-pub fn line_points(feet: Vec3, to: Vec3, look_m: f32) -> ([Vec3; MAX_AHEAD], usize) {
+pub(super) fn line_points(feet: Vec3, to: Vec3, look_m: f32) -> ([Vec3; MAX_AHEAD], usize) {
     let n = ((look_m / SAMPLE_M).ceil() as usize).clamp(1, MAX_AHEAD);
     let (dx, dz) = (to.x - feet.x, to.z - feet.z);
     let length = dx.hypot(dz);

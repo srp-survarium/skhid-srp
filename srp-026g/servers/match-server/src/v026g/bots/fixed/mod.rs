@@ -26,7 +26,7 @@ use super::view::Beside;
 use super::{Bots, Note, Place, Recovery, Vec3, World, body};
 
 /// A stage of [`Bots::fixed`]: it breaks where nothing after it may run.
-pub(super) type Stage = fn(&mut Bots, &mut WorldFix) -> ControlFlow<()>;
+type Stage = fn(&mut Bots, &mut WorldFix) -> ControlFlow<()>;
 
 /// The stages, in their order.
 pub(super) const STAGES: &[Stage] = &[
@@ -47,7 +47,7 @@ pub(super) const STAGES: &[Stage] = &[
 type DriftView = (Option<u32>, Option<f32>, Option<body::Interval>, Option<f32>);
 
 /// One world's word on one body, as the stages pass it on.
-pub(super) struct WorldFix {
+pub(crate) struct WorldFix {
     place: Place,
     /// The world's tick.
     time: u32,

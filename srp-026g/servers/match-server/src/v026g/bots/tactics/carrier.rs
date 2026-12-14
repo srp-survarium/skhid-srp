@@ -26,18 +26,18 @@ const CARRIER_PITS_KEPT: usize = 32;
 
 /// [bot traps] A carry home as it is forecast ([`Tactics::carrier_forecast`]).
 #[derive(Clone, Copy, Debug)]
-pub struct HomeCarry {
+pub(crate) struct HomeCarry {
     /// Where the battery is taken, and where it goes.
-    pub stand: Vec3,
-    pub home: Vec3,
+    pub(crate) stand: Vec3,
+    pub(crate) home: Vec3,
     /// When it is taken, the match's clock, ms.
-    pub taken: u32,
+    pub(crate) taken: u32,
     /// The carrier's map side.
-    pub side: Option<i32>,
+    pub(crate) side: Option<i32>,
     /// How fast it walks, m/s.
-    pub speed: f32,
+    pub(crate) speed: f32,
     /// How long it may wait for a zone to switch off, ms.
-    pub max_hold_ms: u32,
+    pub(crate) max_hold_ms: u32,
 }
 
 /// [pit carry] Where a carrier's static way starts ([`Tactics::carrier_static_way`]).
@@ -137,7 +137,7 @@ impl Tactics {
 
     /// [carrier ahead] The key [`Self::carrier_static_way`] keeps the way from `stand` to `home` for side `side` by: the floors
     /// under both ends, the side, the zones that never switch off. None with no floor at either end.
-    pub fn carrier_key(&self, stand: Vec3, home: Vec3, side: Option<i32>) -> Option<super::super::carrier_home::Key> {
+    pub(crate) fn carrier_key(&self, stand: Vec3, home: Vec3, side: Option<i32>) -> Option<super::super::carrier_home::Key> {
         let grid = &self.world.grid;
         Some(super::super::carrier_home::Key {
             stand: grid.locate(stand, 1.5)?,
@@ -157,7 +157,7 @@ impl Tactics {
     /// sides' spawn areas. The one test of the static way's search ([`Self::carrier_pit`]), the ways' counts, the forecast and
     /// the per-bot price (`plays::collect::carry_forecast`). A stand in another side's spawn area is no pit (no carrier walks
     /// out of there either way).
-    pub fn pit_stand(&self, stand: NodeId, side: Option<i32>) -> bool {
+    pub(crate) fn pit_stand(&self, stand: NodeId, side: Option<i32>) -> bool {
         self.hazards.fixed_at(stand) && self.spawn_ok(stand, side, false)
     }
 
@@ -209,7 +209,7 @@ impl Tactics {
 
     /// [pit carry] Counts a bot's carry from a stand in a pit priced by its pools (`plays::collect::carry_forecast`): at the
     /// take or the fetch, refused or not (only the takes are counted then).
-    pub fn count_pit_carry(&self, place: super::super::view::Place, stand: NodeId, now: u32, take: bool, refused: bool) {
+    pub(crate) fn count_pit_carry(&self, place: super::super::view::Place, stand: NodeId, now: u32, take: bool, refused: bool) {
         let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
         // Once a fetch or take: the same verdict asked again tick after tick (a take asks it every think in reach) is the same
         // one until the place asks another or none for `PIT_VERDICT_GAP_MS`.
@@ -255,7 +255,7 @@ impl Tactics {
 
     /// [pit carry] Whether `node` is a floor of `key`'s stand's pit as worked out for the match ([`Self::carrier_pit`]; false
     /// before it is worked out, and for a dry stand).
-    pub fn carrier_pit_has(&self, key: super::super::carrier_home::Key, node: NodeId) -> bool {
+    pub(crate) fn carrier_pit_has(&self, key: super::super::carrier_home::Key, node: NodeId) -> bool {
         matches!(self.carrier_start_known(key), Some(CarrierStart::Pit(pit)) if pit.binary_search(&node).is_ok())
     }
 
@@ -285,7 +285,7 @@ impl Tactics {
     ///
     /// A human carrier takes a battery standing in such zones and walks out of them. Before, a carrier's way had to start on a
     /// floor out of them, so the map kept no way home from any stand in them, and no bot of either team took such a battery.
-    pub fn carrier_pit(&self, stand: NodeId, side: Option<i32>) -> Option<Arc<[NodeId]>> {
+    pub(super) fn carrier_pit(&self, stand: NodeId, side: Option<i32>) -> Option<Arc<[NodeId]>> {
         if !self.pit_stand(stand, side) {
             return None;
         }
@@ -326,19 +326,19 @@ impl Tactics {
     }
 
     /// [carrier ahead] Whether a way is kept for `key` (a think's or the queue's).
-    pub fn carrier_way_kept(&self, key: super::super::carrier_home::Key) -> bool {
+    pub(crate) fn carrier_way_kept(&self, key: super::super::carrier_home::Key) -> bool {
         self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).has(key)
     }
 
     /// [carrier ahead] [`Self::carrier_static_way`]'s search for `key` set up in slices ([`mapdata::grid::SlicedSearch`], as
     /// [`WalkGrid::path_where_reaching`] sets it up): `Err` when it is answered at once.
-    pub fn carrier_search_begin(&self, key: super::super::carrier_home::Key) -> Result<mapdata::grid::SlicedSearch, mapdata::grid::Search> {
+    pub(crate) fn carrier_search_begin(&self, key: super::super::carrier_home::Key) -> Result<mapdata::grid::SlicedSearch, mapdata::grid::Search> {
         self.world.grid.start_search_reaching(key.stand, key.home, usize::MAX, Self::carrier_reach())
     }
 
     /// [carrier ahead] A slice of `key`'s search: at most `iters` floors popped (taken off it), its floors' test and weight
     /// those of [`Self::carrier_static_way`]'s search. The answer once it ends.
-    pub fn carrier_search_step(
+    pub(crate) fn carrier_search_step(
         &self,
         key: super::super::carrier_home::Key,
         search: &mut mapdata::grid::SlicedSearch,
@@ -390,7 +390,7 @@ impl Tactics {
 
     /// [carrier ahead] Keeps the queue's answer for `key` as [`Self::carrier_static_way`] keeps its own: the path's points, or
     /// no way. Not kept when the zones that never switch off are not those of the key now (the search read other floors).
-    pub fn keep_carrier_ahead(&self, key: super::super::carrier_home::Key, found: mapdata::grid::Search) {
+    pub(crate) fn keep_carrier_ahead(&self, key: super::super::carrier_home::Key, found: mapdata::grid::Search) {
         if super::super::carrier_home::fixed_key(&self.hazards.fixed_zones()) != key.fixed {
             return;
         }
@@ -404,12 +404,13 @@ impl Tactics {
 
     /// [carrier ahead] What the ways' asks found (the tests').
     #[cfg(test)]
-    pub fn carrier_way_counts(&self) -> super::super::carrier_home::Asks {
+    pub(crate) fn carrier_way_counts(&self) -> super::super::carrier_home::Asks {
         self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// [carrier ahead] The ways' line: the asks and what served them, the ways kept and their bytes.
-    pub fn carrier_ways_line(&self) -> String {
+    #[cfg(test)]
+    pub(crate) fn carrier_ways_line(&self) -> String {
         let c = self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let ways = self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner());
         let grid = &self.world.grid;
@@ -467,13 +468,13 @@ impl Tactics {
     /// a shut floor only). [pit carry] On a way from a stand in zones that never switch off, those zones shut none of its
     /// floors (the carrier stands in them already and its way crosses no others); the zones that switch and the live fields do.
     /// None when the static way is not kept and not searched, or with no floor at either end.
-    pub fn carrier_forecast(&self, carry: &HomeCarry, search: bool) -> Option<super::super::carrier_home::Forecast> {
+    pub(crate) fn carrier_forecast(&self, carry: &HomeCarry, search: bool) -> Option<super::super::carrier_home::Forecast> {
         self.carrier_forecast_way(carry, search).map(|(forecast, _)| forecast)
     }
 
     /// [pit carry] [`Self::carrier_forecast`] with the static way it went over (none when there is none): a price of the walk
     /// out reads the very way the forecast read, never a second read of the store.
-    pub fn carrier_forecast_way(
+    pub(crate) fn carrier_forecast_way(
         &self,
         carry: &HomeCarry,
         search: bool,

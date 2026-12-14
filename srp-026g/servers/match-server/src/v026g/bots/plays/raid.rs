@@ -66,7 +66,7 @@ super::num::numbers! { Raid {
     GUARD_M = 25.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
@@ -92,7 +92,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Raid,
     family: Family::Sneak,
     seeks_fight: false,
@@ -107,17 +107,20 @@ pub const PLAY: Play = Play {
 /// [A296 items 4 and 5] What the switches did (the bench's tally): raids offered early by `mods.behind_open` (before the play's
 /// own `after_s`), regroup stops by `mods.raid_regroup`, those a mate came to, those that waited the whole `wait_s`.
 /// [fix-team `mods.raid_approach`] ... and the approaches chosen among the human routes, or round the container.
-pub mod raid_counts {
+pub(crate) mod raid_counts {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[cfg(test)]
     static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
-    pub enum Count {
+    pub(super) enum Count {
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         EarlyOffered,
         RegroupStop,
+        #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
         RegroupMate,
+        #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
         RegroupTimedOut,
         ApproachRoute,
         ApproachRing,
@@ -130,15 +133,15 @@ pub mod raid_counts {
     }
 
     #[cfg(test)]
-    pub fn count(what: Count) {
+    pub(super) fn count(what: Count) {
         COUNTS[what as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     #[cfg(not(test))]
-    pub fn count(_: Count) {}
+    pub(super) fn count(_: Count) {}
 
     #[cfg(test)]
-    pub fn counts() -> [u64; 9] {
+    pub(crate) fn counts() -> [u64; 9] {
         [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -168,7 +171,7 @@ fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
         )
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
@@ -255,7 +258,7 @@ fn raid_candidate(cx: &Ctx, target: TargetRef, slot: u32) -> Option<Candidate> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     Approach,
     /// [fix-team `mods.raid_approach`] On its chosen approach: to `points[next]`, the last its gather point; there it regroups
     /// (`mods.raid_regroup`) or goes in. `priced`: when it was last priced ([fix-team `mods.raid_replan`]).
@@ -269,7 +272,7 @@ pub enum State {
     Take { tries: u8, last_use: u32, arrived: Option<u32> },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     match (cx.tuning.mods.raid_approach, cx.point_of(target)) {
         (Some(rule), Some(container)) => match approach(cx, container, &rule, rng) {
             Some((route, points)) => State::Via { points, next: 0, priced: cx.now, route },
@@ -726,7 +729,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
         })
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if cx.me.carrying.is_some() {
         return Step::Done("took one; home with it");

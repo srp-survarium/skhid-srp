@@ -19,11 +19,11 @@ thread_local! {
 }
 
 /// Where the bot being thought for stands (for [`ended`]'s distance).
-pub fn at(feet: Vec3) {
+pub(super) fn at(feet: Vec3) {
     FEET.with(|f| f.set(feet));
 }
 
-pub fn feet() -> Vec3 {
+pub(super) fn feet() -> Vec3 {
     FEET.with(|f| f.get())
 }
 
@@ -68,14 +68,14 @@ fn add(key: String, value: f64) {
 }
 
 /// A hold play ended itself (or no way to its goal).
-pub fn ended(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
+pub(super) fn ended(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
     if kind.takes_post() {
         add(format!("end {} {} {why} @{}", name(kind, target), age_bucket(age_ms), dist_bucket(dist)), 0.0);
     }
 }
 
 /// A running hold play was not among the bot's candidates at a commander pass.
-pub fn dropped(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
+pub(super) fn dropped(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: Option<f32>) {
     if kind.takes_post() {
         add(format!("drop {} {} {why} @{}", name(kind, target), age_bucket(age_ms), dist_bucket(dist)), 0.0);
     }
@@ -83,7 +83,7 @@ pub fn dropped(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: 
 
 /// The commander handed a bot running a hold play another play.
 #[allow(clippy::too_many_arguments, reason = "a trace line with one caller: what it writes")]
-pub fn switched(
+pub(super) fn switched(
     kind: PlayKind,
     target: TargetRef,
     age_ms: u32,
@@ -108,7 +108,7 @@ pub fn switched(
 }
 
 /// The counts so far: `key: [n, mean score gain of the replacer]`.
-pub fn line() -> String {
+pub(super) fn line() -> String {
     TRACE.with(|t| {
         let t = t.borrow();
         let rows: Vec<String> = t

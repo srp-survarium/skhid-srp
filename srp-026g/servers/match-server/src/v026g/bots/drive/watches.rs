@@ -81,7 +81,7 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
 /// [held watch] A hold this many decided ticks long (the reckoning held with a walk key down, `body::BodyTrack::held_run`) gets its
 /// log line and the bench's count: 200 ms (owner-20261128 REPORT §8f: "a note when the bot's own reckoning is held for 4 ticks with
 /// a walk key down").
-pub(super) const HELD_NOTE_TICKS: u32 = 4;
+const HELD_NOTE_TICKS: u32 = 4;
 
 /// [held fail-fast] A hold this many decided ticks long fails its leg at once ([`held_watch`], `Stuck::held_walk`): 400 ms. From the
 /// held watch's bench (16 matches, all 8 maps x Batteries/TDM, seed 7, b73f47759): of the holds that ended at 4-5 ticks 84 % moved
@@ -94,7 +94,7 @@ pub(super) const HELD_BREAK_MS: u32 = 500;
 
 /// [held watch] A hold of the bot's walk ([`held_watch`]): its reckoning held by the walk grid with a walk key down, tick after tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(in crate::v026g::bots) enum Held {
+pub(crate) enum Held {
     #[default]
     Free,
     Holding(Hold),
@@ -102,28 +102,28 @@ pub(in crate::v026g::bots) enum Held {
 
 /// [held watch] A hold under way, or one ended ([`HeldDone`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) struct Hold {
+pub(crate) struct Hold {
     /// Its first held tick, ms.
-    pub since: u32,
+    pub(super) since: u32,
     /// The last tick that saw it, ms.
-    pub last: u32,
+    pub(super) last: u32,
     /// Its held ticks.
-    pub ticks: u32,
+    pub(super) ticks: u32,
     /// The reckoned feet on its last held tick.
-    pub at: Vec3,
+    pub(super) at: Vec3,
     /// The keys it held.
-    pub keys: u32,
+    pub(super) keys: u32,
     /// The route's leg then: its corner before and the next one (their floors and the next's jump, for the line's link).
-    pub leg: Option<(super::super::path::Waypoint, super::super::path::Waypoint)>,
+    pub(super) leg: Option<(super::super::path::Waypoint, super::super::path::Waypoint)>,
     /// The motor's steer target and source branch when the hold ran (decides nothing; for the held line).
-    pub steer: Option<(Vec3, &'static str)>,
+    pub(super) steer: Option<(Vec3, &'static str)>,
     /// [held fail-fast] When its leg was failed (`Stuck::held_walk`), the fast try at the spot it was, and the walk steps shut.
-    pub failed: Option<(u32, u32, usize)>,
+    pub(super) failed: Option<(u32, u32, usize)>,
 }
 
 /// [held watch] How a hold ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::v026g::bots) enum HeldEnd {
+pub(crate) enum HeldEnd {
     /// The reckoning moved again with the same keys: the body got by (a corner, a slide that took).
     MovedOn,
     /// The keys changed (the bot let go, turned its walk, or the stuck ladder took over).
@@ -135,8 +135,8 @@ pub(in crate::v026g::bots) enum HeldEnd {
 /// [held watch] A hold of [`HELD_NOTE_TICKS`]+ ended, for its line and count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct HeldDone {
-    pub hold: Hold,
-    pub end: HeldEnd,
+    pub(super) hold: Hold,
+    pub(super) end: HeldEnd,
 }
 
 impl Held {
@@ -248,7 +248,7 @@ pub(super) fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::super::path:
 /// 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals. A waypoint before the end is not arrived at
 /// this near: the route goes on from it only once the body is past it (`Route::progress`), and a body held 0.39 m short of one
 /// with a wall between (REPORT 8d place 6, Vector Laboratory's base_a wall) pushes into the wall.
-pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
+const HELD_ARRIVED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] A walk step out of a floor under the held body heads within this of the way to the leg's next point (cos 45
 /// deg): one that pushes into the face, not one along it.
@@ -331,7 +331,7 @@ pub(super) fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32)
 /// its leg (-22.1, -2.1) -> (-21.9, -2.1) was told failed on the step (-22.4, -2.1) -> (-22.1, -2.1) behind it (the most aligned);
 /// 3.5 s later its back-off and return crossed that step, which made it for the match (`Stuck::walk_passed`,
 /// `DeadLinks::made`), and the step that held it was never told.
-pub(in crate::v026g::bots) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
+pub(crate) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
     let (wx, wz) = (next.x - feet.x, next.z - feet.z);
     let wl = wx.hypot(wz);
     if wl < 1e-3 {
@@ -390,21 +390,21 @@ pub(crate) mod held_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// The length classes' first ticks.
-    pub const FROM: [u32; 6] = [4, 6, 8, 12, 20, 40];
+    pub(crate) const FROM: [u32; 6] = [4, 6, 8, 12, 20, 40];
     /// 6 classes x 3 ends, then the held ticks, then the legs failed fast.
-    pub const TICKS: usize = 18;
-    pub const FAILED: usize = 19;
+    pub(crate) const TICKS: usize = 18;
+    pub(crate) const FAILED: usize = 19;
 
     static COUNTS: [AtomicU64; 20] = [const { AtomicU64::new(0) }; 20];
 
     /// The replays' own switch (`tests/held_spots.rs`): the fail-fast off, to compare the same place without it. No bench sets it.
-    pub static FAST_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    pub(crate) static FAST_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-    pub(in super::super::super) fn failed() {
+    pub(super) fn failed() {
         COUNTS[FAILED].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(in super::super::super) fn count(hold: &super::Hold, end: super::HeldEnd) {
+    pub(super) fn count(hold: &super::Hold, end: super::HeldEnd) {
         let class = FROM.iter().rposition(|&from| hold.ticks >= from).unwrap_or(0);
         let end = match end {
             super::HeldEnd::MovedOn => 0,
@@ -415,7 +415,7 @@ pub(crate) mod held_counts {
         COUNTS[TICKS].fetch_add(u64::from(hold.ticks), Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 20] {
+    pub(crate) fn counts() -> [u64; 20] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

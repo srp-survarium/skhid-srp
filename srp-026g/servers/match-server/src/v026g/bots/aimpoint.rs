@@ -57,15 +57,15 @@ use super::tuning::{CoverRule, SmokeTuning};
 use super::view::{MatchView, Place, PlaceView};
 
 /// A target's parts are looked at again after this, ms.
-pub const LOOK_AGAIN_MS: u32 = 100;
+pub(super) const LOOK_AGAIN_MS: u32 = 100;
 /// ... or sooner, when the bot's eye is this far from where it looked
 /// from, metres: a look is of the line from that eye (GUESS: a walker's
 /// 3 m/s is 0.15 m a tick, and the view's rays run from the eye now; the
 /// bots' own error at a shot was 0.15-0.3 m, `fact-own-eye.md` 5).
-pub const LOOK_EYE_MOVED_M: f32 = 0.15;
+const LOOK_EYE_MOVED_M: f32 = 0.15;
 /// The last part seen is looked at this long after the target is out of
 /// sight, ms.
-pub const PRE_AIM_MS: u32 = 1_500;
+const PRE_AIM_MS: u32 = 1_500;
 /// The view's line must be clear to this short of the part, metres (the
 /// body's own half width: what lies within it is the body's cover, and the
 /// line to the part says whether that hides it).
@@ -78,7 +78,7 @@ const AHEAD_MAX_MS: u32 = 300;
 /// 0.26g's player hit boxes at rest, standing and crouched, hip and aimed (tab-separated, its header says the
 /// columns): the shapes of `models/character/human/base/base_character_full.skinned_model/hit_targets` on
 /// `animations/skeletons/scavengers_01`, placed by the rifles' `on_site_idle` and `on_site_idle_look` clips (pitch 0).
-pub const HIT_BOXES: &str = include_str!("hitboxes-026g-idle.tsv");
+pub(super) const HIT_BOXES: &str = include_str!("hitboxes-026g-idle.tsv");
 
 /// The edges' offset across the line of sight from the chest point, metres. A level line through the chest point
 /// offset this far to either side meets one of the body's hit shapes from every yaw, standing and crouched (every 2
@@ -96,21 +96,21 @@ const EDGE_M: f32 = 0.18;
 /// `create_rotation_y`'s rows are (cos a, 0, sin a), (0, 1, 0), (-sin a, 0, cos a): the model's +z (its facing) is
 /// [`forward`]`(a)` on the ground, its +x (its right) `forward(a - pi/2)`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct BodyAt {
-    pub feet: Vec3,
-    pub crouched: bool,
-    pub yaw: f32,
+pub(super) struct BodyAt {
+    pub(super) feet: Vec3,
+    pub(super) crouched: bool,
+    pub(super) yaw: f32,
 }
 
 impl BodyAt {
     /// A place's body as the view has it.
-    pub fn of(body: &PlaceView) -> Self {
+    fn of(body: &PlaceView) -> Self {
         Self { feet: body.feet, crouched: body.crouched(), yaw: body.yaw }
     }
 
     /// A body at `feet` facing `eye` (tests and tallies that know no yaw of the body).
     #[cfg(test)]
-    pub fn facing(feet: Vec3, crouched: bool, eye: Vec3) -> Self {
+    pub(super) fn facing(feet: Vec3, crouched: bool, eye: Vec3) -> Self {
         Self { feet, crouched, yaw: yaw_of([eye.x - feet.x, eye.z - feet.z]) }
     }
 
@@ -198,7 +198,7 @@ impl PartPlaces {
 
 /// A point on a body that a bot may see and aim at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
+pub(super) enum Part {
     Head,
     /// The upper body hit box: the chest.
     Chest,
@@ -218,7 +218,7 @@ pub enum Part {
 impl Part {
     /// The aim's preference: centre mass first, then the chest's edges and
     /// the lower body, the legs, and the head only when nothing else shows.
-    pub const AIM_ORDER: [Part; 8] = [
+    pub(super) const AIM_ORDER: [Part; 8] = [
         Part::Chest,
         Part::Belly,
         Part::LeftEdge,
@@ -231,7 +231,7 @@ impl Part {
 
     /// The sight's order: the parts most often out of cover first; the
     /// pelvis, between the belly and the thighs, is left out.
-    pub const SIGHT_ORDER: [Part; 7] = [
+    pub(super) const SIGHT_ORDER: [Part; 7] = [
         Part::Chest,
         Part::Head,
         Part::Belly,
@@ -242,7 +242,8 @@ impl Part {
     ];
 
     /// Height of the point over the feet, standing or crouched, metres (a leg part: the mean of the two legs').
-    pub fn height(self, crouched: bool) -> f32 {
+    #[cfg(test)]
+    pub(super) fn height(self, crouched: bool) -> f32 {
         let p = PartPlaces::of_stance(crouched);
         match self {
             Part::Head => p.head.y,
@@ -255,13 +256,13 @@ impl Part {
     }
 
     /// The part of `body` as seen from `eye`.
-    pub fn point(self, body: &PlaceView, eye: Vec3) -> Vec3 {
+    fn point(self, body: &PlaceView, eye: Vec3) -> Vec3 {
         self.point_at(BodyAt::of(body), eye)
     }
 
     /// The part of `body` as seen from `eye`: its shape's centre turned by the body's yaw; a leg part the nearer leg
     /// to `eye`; an edge the chest point moved [`EDGE_M`] across the line of sight.
-    pub fn point_at(self, body: BodyAt, eye: Vec3) -> Vec3 {
+    pub(super) fn point_at(self, body: BodyAt, eye: Vec3) -> Vec3 {
         let p = PartPlaces::of_stance(body.crouched);
         let nearer = |legs: [Vec3; 2]| {
             let [right, left] = legs.map(|m| body.to_map(m));
@@ -301,19 +302,19 @@ thread_local! {
 /// The fallback aims so far on this thread: how many, and the mean distance of the point used from his true chest
 /// (0 with `aim_last_known` off: the point is his chest).
 #[cfg(test)]
-pub fn fallback_aims() -> (u64, f64) {
+pub(super) fn fallback_aims() -> (u64, f64) {
     FALLBACK.with(|f| f.get())
 }
 
 /// The rays this thread cast through this module so far.
 #[cfg(test)]
-pub fn rays_cast() -> u64 {
+pub(super) fn rays_cast() -> u64 {
     RAYS.with(|r| r.get())
 }
 
 /// A clear line from `from` to `to` on the bullet mesh, one ray (counted
 /// with the bots' sight and aim rays).
-pub fn sight_line(sight: &RayTree, from: Vec3, to: Vec3) -> bool {
+pub(super) fn sight_line(sight: &RayTree, from: Vec3, to: Vec3) -> bool {
     visible(sight, from, to)
 }
 
@@ -329,6 +330,7 @@ fn ray_cast(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
     super::rays::ray_cast(sight, from, dir, max_t)
 }
 
+#[cfg(test)]
 fn ray_hits(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> bool {
     #[cfg(test)]
     RAYS.with(|r| r.set(r.get() + 1));
@@ -339,7 +341,7 @@ fn ray_hits(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> bool {
 /// [`Part::SIGHT_ORDER`], stopping at the first that does; each ray first
 /// takes one from `budget` (none left: not seen).
 #[cfg(test)]
-pub fn any_part_visible(
+fn any_part_visible(
     eye: Vec3,
     body: &PlaceView,
     sight: &RayTree,
@@ -351,14 +353,14 @@ pub fn any_part_visible(
 /// [A324] Whether some part of a body at `feet` (crouched or standing, facing `eye`) shows from `eye` on the bullet mesh, the
 /// parts a bot's sight looks at ([`Part::SIGHT_ORDER`], `sense.rs`), stopping at the first that does. No budget and no smoke: a
 /// plan's test of a place, not a look.
-pub fn body_shows(sight: &RayTree, eye: Vec3, feet: Vec3, crouched: bool) -> bool {
+pub(super) fn body_shows(sight: &RayTree, eye: Vec3, feet: Vec3, crouched: bool) -> bool {
     let body = BodyAt { feet, crouched, yaw: super::kin::yaw_of([eye.x - feet.x, eye.z - feet.z]) };
     Part::SIGHT_ORDER.iter().any(|part| visible(sight, eye, part.point_at(body, eye)))
 }
 
 /// What a look at a body's parts came to, smoke read ([`look_parts`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PartsLook {
+pub(super) enum PartsLook {
     /// A part shows.
     Shows,
     /// None shows, and smoke hid one or more of them (the others were behind the world, or untested).
@@ -370,7 +372,7 @@ pub enum PartsLook {
 /// [`any_part_visible`] through `veil`: a part the smoke hides is not looked at (no ray, nothing taken from
 /// `budget`); the others as [`shows`] looks at them, in the same order with the same budget. With
 /// [`Veil::Clear`] the rays and the answer are [`any_part_visible`]'s.
-pub fn look_parts(
+pub(super) fn look_parts(
     eye: Vec3,
     body: &PlaceView,
     sight: &RayTree,
@@ -395,14 +397,14 @@ pub fn look_parts(
 /// [`any_part_visible`] for `body`, on the bullet mesh alone (tests and the bench's stand-in, which model a human's
 /// eyes; a bot's go through [`look_parts`]).
 #[cfg(test)]
-pub fn shows(eye: Vec3, body: BodyAt, sight: &RayTree, mut budget: impl FnMut() -> bool) -> bool {
+pub(super) fn shows(eye: Vec3, body: BodyAt, sight: &RayTree, mut budget: impl FnMut() -> bool) -> bool {
     Part::SIGHT_ORDER.iter().any(|part| budget() && visible(sight, eye, part.point_at(body, eye)))
 }
 
 /// The first part of `body` in [`Part::AIM_ORDER`] that shows from `eye`, on the bullet mesh alone (tests: a bot's
 /// aim goes through the smoke's veil, [`Sight::update`]).
 #[cfg(test)]
-pub fn aim_part(eye: Vec3, body: &PlaceView, sight: &RayTree) -> Option<Part> {
+fn aim_part(eye: Vec3, body: &PlaceView, sight: &RayTree) -> Option<Part> {
     aim_part_moving(eye, body, body.feet, sight, Veil::Clear).0
 }
 
@@ -486,19 +488,19 @@ struct Looked {
 /// What the target's parts looked like at a tick, for the sight (the
 /// tick's look, `reflex`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TargetLook {
+pub(super) struct TargetLook {
     /// Some part of him shows from the eyes; or none, smoke hiding one (the sight is lost to smoke); or none.
-    pub look: PartsLook,
+    pub(super) look: PartsLook,
     /// Looked at again at this tick (every [`LOOK_AGAIN_MS`]), not the last
     /// look's answer kept.
-    pub fresh: bool,
+    pub(super) fresh: bool,
 }
 
 /// [measure] What kept a shot from going clear ([`Sight::blocked`]): no
 /// part of the target shows; the view's ray, or the aim's, hits the world
 /// this far along, metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Blocked {
+pub(super) enum Blocked {
     Hidden,
     View(f32),
     Aim(f32),
@@ -506,7 +508,7 @@ pub enum Blocked {
 
 /// Where the aim goes this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Aim {
+pub(super) enum Aim {
     /// A part of the target shows: at it. Only this aim may lead him or feed his turn (his body is seen).
     Shows(Vec3),
     /// He went into smoke a moment ago (`SmokeTuning::spray_ms`): at the last part seen of him, where he was.
@@ -518,24 +520,24 @@ pub enum Aim {
 
 impl Aim {
     /// The point the view turns to.
-    pub fn point(self) -> Vec3 {
+    pub(super) fn point(self) -> Vec3 {
         match self {
             Aim::Shows(at) | Aim::Spray(at) | Aim::Hidden(at) => at,
         }
     }
 
     /// Whether a shot may go: a part shows, or a spray.
-    pub fn may_fire(self) -> bool {
+    pub(super) fn may_fire(self) -> bool {
         !matches!(self, Aim::Hidden(_))
     }
 
     /// Whether his body is seen now: the aim may lead him and follow his turn.
-    pub fn sees_body(self) -> bool {
+    pub(super) fn sees_body(self) -> bool {
         matches!(self, Aim::Shows(_))
     }
 
     /// This aim, with a spray into smoke refused unless the fire is `continuing`: then it is hidden.
-    pub fn sprayed(self, continuing: bool) -> Self {
+    pub(super) fn sprayed(self, continuing: bool) -> Self {
         match self {
             Aim::Spray(at) if !continuing => Aim::Hidden(at),
             aim => aim,
@@ -546,7 +548,7 @@ impl Aim {
 /// One bot's look at its target's parts, kept between ticks (the
 /// reflex's; [`super::reflex::Reflex::look`] fills it before each tick).
 #[derive(Clone, Default)]
-pub struct Sight {
+pub(super) struct Sight {
     /// The map, from the first look: without it (a reflex with no map) the
     /// aim is the chest and nothing holds a shot.
     world: Option<Arc<World>>,
@@ -587,7 +589,7 @@ impl std::fmt::Debug for Sight {
 impl Sight {
     /// [A302 camper calibration, bench only] The share of targets aimed at the head first (`SRP_BENCH_CAMPER_HEAD`).
     #[cfg(test)]
-    pub(crate) fn set_head_share(&mut self, share: Option<f32>) {
+    pub(super) fn set_head_share(&mut self, share: Option<f32>) {
         self.head_share = share;
     }
 
@@ -619,7 +621,7 @@ impl Sight {
     /// as the team's `smoke` tuning reads it ([`super::smoke::Clouds::veil`]),
     /// hides parts behind a cloud; a target lost to it within `spray_ms` of
     /// the last part seen of him opens the spray at that part ([`Aim::Spray`]).
-    pub fn update(
+    pub(super) fn update(
         &mut self,
         me: &PlaceView,
         target: Option<Place>,
@@ -737,7 +739,7 @@ impl Sight {
 
     /// The map's bullet mesh from the first look: what a thrown grenade
     /// meets ([`super::arc::Mesh`]); none for a reflex never told a map.
-    pub fn ground(&self) -> Option<Arc<RayTree>> {
+    pub(super) fn ground(&self) -> Option<Arc<RayTree>> {
         self.world.as_ref().map(|world| world.sight.clone())
     }
 
@@ -745,7 +747,7 @@ impl Sight {
     /// the part that shows; a spray at the last part seen while it is open;
     /// with no part showing, the last part seen (where he went), else
     /// `known` (where the memory has him: the caller's choice), hidden.
-    pub fn aim(&self, who: Place, body: Option<&PlaceView>, chest: Vec3, known: Vec3) -> Aim {
+    pub(super) fn aim(&self, who: Place, body: Option<&PlaceView>, chest: Vec3, known: Vec3) -> Aim {
         if self.world.is_none() {
             return Aim::Shows(chest);
         }
@@ -779,7 +781,8 @@ impl Sight {
     /// of the world, along the view of `me` now and along the view it turns
     /// to (`aim`'s point with `error`, yaw and pitch, radians), each up to
     /// the target. Always with no map; never when no part shows.
-    pub fn clear_shot(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> bool {
+    #[cfg(test)]
+    fn clear_shot(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> bool {
         let Some(world) = &self.world else {
             return true;
         };
@@ -812,7 +815,7 @@ impl Sight {
     /// [measure] What keeps [`Self::clear_shot`] from passing, if anything:
     /// no part shows, or which ray hits the world first and how far along
     /// it, metres (the same rays in the same order).
-    pub fn blocked(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> Option<Blocked> {
+    pub(super) fn blocked(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> Option<Blocked> {
         let Some(world) = &self.world else {
             return None;
         };
@@ -844,12 +847,12 @@ impl Sight {
     }
 
     /// [measure] How long ago its target's parts were last looked at, ms.
-    pub fn looked_ms(&self, now: u32) -> Option<u32> {
+    pub(super) fn looked_ms(&self, now: u32) -> Option<u32> {
         self.looked.map(|l| now.saturating_sub(l.at))
     }
 
     /// With no target: the last part seen, for [`PRE_AIM_MS`] after.
-    pub fn pre_aim(&self, now: u32) -> Option<Vec3> {
+    pub(super) fn pre_aim(&self, now: u32) -> Option<Vec3> {
         self.last_seen
             .filter(|(_, _, at)| now <= at + PRE_AIM_MS)
             .map(|(_, at, _)| at)
@@ -857,27 +860,27 @@ impl Sight {
 
     /// Who was last seen, his body then, and when, if it is within `within_ms` of `now` (fire through cover goes at the
     /// place he was: the shot is aimed low there, at a belly standing, where a body that ducked or stepped behind a crate is).
-    pub fn last_place(&self, now: u32, within_ms: u32) -> Option<(Place, BodyAt, u32)> {
+    pub(super) fn last_place(&self, now: u32, within_ms: u32) -> Option<(Place, BodyAt, u32)> {
         self.last_seen
             .filter(|(_, _, at)| now <= at + within_ms)
             .map(|(who, _, at)| (who, self.last_body, at))
     }
 
     /// Cached world point of the last part seen of an enemy target, within `within_ms` of `now` (0 raycasts).
-    pub fn last_seen_edge(&self, now: u32, within_ms: u32) -> Option<(Place, Vec3, u32)> {
+    pub(super) fn last_seen_edge(&self, now: u32, within_ms: u32) -> Option<(Place, Vec3, u32)> {
         self.last_seen.filter(|(_, _, at)| now <= at + within_ms)
     }
 
     /// The share of a bullet's damage that reaches `to` from the bot's eye (`from`), by the game's rule `rule`: the line followed
     /// through what a bullet pierces, giving up under `floor`; so a share under `floor` is only an upper bound. None: no map.
-    pub fn damage_share(&self, from: Vec3, to: Vec3, rule: CoverRule, floor: f32) -> Option<f32> {
+    pub(super) fn damage_share(&self, from: Vec3, to: Vec3, rule: CoverRule, floor: f32) -> Option<f32> {
         let world = self.world.as_ref()?;
         Some(super::rays::follow(&world.sight, from, to, rule.pierce, floor).share.value())
     }
 
     /// Whether the straight line from `from` to `to` is clear on the map's bullet mesh (one ray).
     /// Returns `true` when no map is attached (standalone tests without a world).
-    pub fn line_clear(&self, from: Vec3, to: Vec3) -> bool {
+    pub(super) fn line_clear(&self, from: Vec3, to: Vec3) -> bool {
         let Some(world) = &self.world else {
             return true;
         };

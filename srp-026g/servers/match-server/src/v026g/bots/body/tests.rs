@@ -64,7 +64,7 @@ fn a_broken_legs_crouch_flips_at_each_selector_event() {
 
 /// A flat floor from (x0, z0) to (x1, z1) at height y (as the mapdata
 /// crate's tests make one).
-pub fn floor(x0: f32, z0: f32, x1: f32, z1: f32, y: f32) -> [Triangle; 2] {
+pub(crate) fn floor(x0: f32, z0: f32, x1: f32, z1: f32, y: f32) -> [Triangle; 2] {
     let walker = WalkerBehaviour::BySlope;
     let (a, b, c, d) = (
         Vec3::new(x0, y, z0),
@@ -294,7 +294,7 @@ fn a_riser_over_the_step_still_needs_the_jump() {
 }
 
 /// A wall across x at `x` from z0 to z1, 3 m high.
-pub fn wall_x(x: f32, z0: f32, z1: f32) -> [Triangle; 2] {
+pub(crate) fn wall_x(x: f32, z0: f32, z1: f32) -> [Triangle; 2] {
     let walker = WalkerBehaviour::BySlope;
     let (a, b, c, d) = (
         Vec3::new(x, 0.0, z0),
@@ -316,7 +316,7 @@ pub fn wall_x(x: f32, z0: f32, z1: f32) -> [Triangle; 2] {
 
 /// A 40 x 40 m floor with a wall along x = 20 from z = 0 to z = 30:
 /// the way round is past z = 30.
-pub fn walled() -> WalkGrid {
+pub(crate) fn walled() -> WalkGrid {
     let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 40.0, 40.0, 0.0).to_vec();
     triangles.extend(wall_x(20.0, 0.0, 30.0));
     WalkGrid::build(&triangles, [0.0, 0.0, 40.0, 40.0], 0.25, Body::default())

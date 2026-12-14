@@ -18,25 +18,25 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 /// `Left::Amount`, `inventory_item::deserialize` 0x2FFF10) and in the item's storage (the profile item's
 /// `amount_in_storage`, `player_profile::serialize_dynamic` 0x2F7CC0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WorldStack {
-    pub in_hand: u16,
-    pub stored: u32,
+pub(super) struct WorldStack {
+    pub(super) in_hand: u16,
+    pub(super) stored: u32,
 }
 
 /// [Gap 11] The stacks a world shows in the pockets of the kit in use: by position in [`POCKET_SLOTS`], the item's
 /// dictionary name and its stack. Only a living body's whose items were read (`Supplies::alive`,
 /// `Supplies::inventory_read`): a dead one's stacks are back in storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WorldPockets {
+pub(crate) struct WorldPockets {
     /// The kit in use (`current_index`).
-    pub kit: usize,
-    pub slots: [Option<(&'static str, WorldStack)>; POCKET_SLOTS.len()],
+    pub(super) kit: usize,
+    pub(super) slots: [Option<(&'static str, WorldStack)>; POCKET_SLOTS.len()],
 }
 
 impl WorldPockets {
     /// The pockets of the kit in use in `supplies` (a world's typed walk, `Supplies::of_world`), by the profile's kit
     /// slots. `None` for a dead body, a world whose items were not read, or a kit the profile does not have.
-    pub fn of(supplies: &Supplies, profile: &MatchProfile) -> Option<Self> {
+    pub(crate) fn of(supplies: &Supplies, profile: &MatchProfile) -> Option<Self> {
         if !(supplies.alive && supplies.inventory_read) {
             return None;
         }
@@ -57,21 +57,21 @@ impl WorldPockets {
 }
 
 /// A kit's six pockets, by position in [`POCKET_SLOTS`].
-pub type KitSlots = [Option<ProfilePocket>; POCKET_SLOTS.len()];
+type KitSlots = [Option<ProfilePocket>; POCKET_SLOTS.len()];
 
 /// One filled pocket of a kit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ProfilePocket {
+pub(crate) struct ProfilePocket {
     /// The kit slot it is in (one of [`POCKET_SLOTS`]).
-    pub slot: u8,
+    pub(super) slot: u8,
     /// The dictionary's name of the item.
-    pub name: &'static str,
+    pub(super) name: &'static str,
     /// An equipped booster takes pocket space without receiving a quick key.
-    pub passive: bool,
+    pub(super) passive: bool,
     /// Units the slot starts a life with.
-    pub units: u16,
+    pub(crate) units: u16,
     /// The item's storage behind the slot, for a stack (a unit item has none).
-    pub stored: Option<u32>,
+    pub(crate) stored: Option<u32>,
 }
 
 /// The pockets (by position in [`POCKET_SLOTS`]) the quick-use keys number, in order: those `present` says hold an item.
@@ -82,13 +82,13 @@ pub struct ProfilePocket {
 /// fills at the spawn keeps its number for the whole life however many units are left; every caller passes "the profile
 /// fills the slot" (the heal count: [`quick_use_of`]; the live grenade list: `live_grenades::Pockets`). The client step P6-1
 /// settles the LIKELY link (`fx-gear-client-tests.md`).
-pub fn quick_use_order(present: impl Fn(usize) -> bool) -> impl Iterator<Item = usize> {
+pub(super) fn quick_use_order(present: impl Fn(usize) -> bool) -> impl Iterator<Item = usize> {
     (0..POCKET_SLOTS.len()).filter(move |&i| present(i))
 }
 
 /// The quick-use key (0 on) of the pocket in `slot` of `kit`, numbering the pockets the profile fills ([`quick_use_order`]
 /// with a pocket holding units at the spawn as present).
-pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
+pub(super) fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
     let at = POCKET_SLOTS.iter().position(|&s| s == slot)?;
     quick_use_order(|i| kit[i].is_some_and(|pocket| pocket.units > 0 && !pocket.passive)).position(|i| i == at)
 }
@@ -96,7 +96,7 @@ pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
 /// Maps each of the six quick-use keys (`key::QUICK[0..6]`) to the pocket index (`0..6` in [`POCKET_SLOTS`]) it
 /// activates under a kit's custom [`Order`] (`#2886`), accounting for artefact containers (a worn oxygen tank has no
 /// quick key, exe patch 254). Keys bound to an artefact container, or nothing, map to `None`.
-pub fn quick_key_pockets(
+pub(super) fn quick_key_pockets(
     order: Order,
     pockets: [Option<Pocketed>; KEYS],
     artefact_containers: usize,
@@ -121,13 +121,13 @@ pub fn quick_key_pockets(
 
 /// The pockets of every kit of a profile (the first kit's only, when asked).
 #[derive(Clone, Debug, PartialEq)]
-pub struct ProfilePockets {
+pub(crate) struct ProfilePockets {
     kits: Vec<KitSlots>,
 }
 
 impl ProfilePockets {
     /// The pockets of `profile`'s kits; `all_kits` off reads the first kit only. `None` for a profile with no kit.
-    pub fn of_profile(profile: &MatchProfile, all_kits: bool) -> Option<Self> {
+    pub(crate) fn of_profile(profile: &MatchProfile, all_kits: bool) -> Option<Self> {
         let dictionary = Dictionary::shared();
         let kits: Vec<KitSlots> = profile
             .kits
@@ -154,7 +154,7 @@ impl ProfilePockets {
     }
 
     /// The kits' pockets, in the profile's order.
-    pub fn kits(&self) -> &[KitSlots] {
+    pub(crate) fn kits(&self) -> &[KitSlots] {
         &self.kits
     }
 }

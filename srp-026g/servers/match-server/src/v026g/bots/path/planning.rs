@@ -13,11 +13,11 @@ use super::counts::{count, noway_memo, region_refusals, spent};
 /// moved on before the search over several polls came to an answer). GUESS:
 /// a carrier chasing a moving teammate drops one a second or so; one note in
 /// 5 s keeps the log readable and still shows it (`player_bots_stuck.md` §8).
-pub const DROPPED_NOTE_MS: u32 = 5_000;
+pub(crate) const DROPPED_NOTE_MS: u32 = 5_000;
 
 /// A bot's searches dropped since its last note of them.
 #[derive(Debug, Default)]
-pub struct Dropped {
+pub(crate) struct Dropped {
     count: u32,
     noted_at: Option<u32>,
     due: Option<String>,
@@ -27,7 +27,7 @@ impl Dropped {
     /// Its search under way to `old` was dropped at `time` for a goal at
     /// `new`: a note is due if none was made in the last
     /// [`DROPPED_NOTE_MS`].
-    pub fn dropped(&mut self, time: u32, old: Vec3, new: Vec3) {
+    pub(crate) fn dropped(&mut self, time: u32, old: Vec3, new: Vec3) {
         self.count += 1;
         if self.noted_at.is_some_and(|at| time < at + DROPPED_NOTE_MS) {
             return;
@@ -42,7 +42,7 @@ impl Dropped {
     }
 
     /// The note due, once.
-    pub fn take(&mut self) -> Option<String> {
+    pub(crate) fn take(&mut self) -> Option<String> {
         self.due.take()
     }
 }
@@ -50,38 +50,39 @@ impl Dropped {
 /// The ground a route is searched on ([`plan_start`], [`Planning::resume`]): the grid, its regions, and its links as the search
 /// reads them.
 #[derive(Clone, Copy)]
-pub struct Ground<'a> {
-    pub grid: &'a WalkGrid,
-    pub regions: &'a Regions,
-    pub hot: &'a mapdata::grid::HotIndex,
+pub(crate) struct Ground<'a> {
+    pub(crate) grid: &'a WalkGrid,
+    pub(crate) regions: &'a Regions,
+    pub(crate) hot: &'a mapdata::grid::HotIndex,
 }
 
 /// What a search may take and what it costs, over the floors let through ([`plan_start`]).
-pub struct Limits<'a> {
+pub(crate) struct Limits<'a> {
     /// What the body takes of the grid's own links ([`mapdata::Reach`]).
-    pub reach: mapdata::Reach,
+    pub(crate) reach: mapdata::Reach,
     /// A cost on each floor (at least 1, [`mapdata::SlicedSearch::step`]); none, the plain search.
-    pub weight: Option<&'a dyn Fn(NodeId) -> f32>,
+    pub(crate) weight: Option<&'a dyn Fn(NodeId) -> f32>,
     /// The walk steps shut to it one way ([`mapdata::regions::ShutWalks`]); none, or an empty set, none shut.
-    pub shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
+    pub(crate) shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
     /// Once-failed match dead-link landings (`DeadLinks::failing_landings`), for the links' bias.
-    pub failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
+    pub(crate) failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
 }
 
 impl Limits<'_> {
     /// The plain search of a body that takes every link of the grid.
-    pub const FULL: Self = Self { reach: mapdata::Reach::FULL, weight: None, shut: None, failing: None };
+    pub(crate) const FULL: Self = Self { reach: mapdata::Reach::FULL, weight: None, shut: None, failing: None };
 }
 
 /// The route from one floor to another, if there is one.
-pub fn plan(grid: &WalkGrid, from: NodeId, to: NodeId) -> Option<Route> {
+#[cfg(test)]
+pub(crate) fn plan(grid: &WalkGrid, from: NodeId, to: NodeId) -> Option<Route> {
     plan_where(grid, from, to, |_| true)
 }
 
 /// [`plan`] over the floors `allowed` lets through (an anomaly's, a spawn
 /// area's are not): the A* keeps off them, and so do the straight legs.
 /// The search covers the whole grid; [`plan_in`] goes by regions.
-pub fn plan_where(
+pub(crate) fn plan_where(
     grid: &WalkGrid,
     from: NodeId,
     to: NodeId,
@@ -91,7 +92,7 @@ pub fn plan_where(
 }
 
 /// [S6] [`plan_where`] for a body that may take less than the grid's own links (`reach`, [`mapdata::Reach`]).
-pub fn plan_where_reaching(
+pub(crate) fn plan_where_reaching(
     grid: &WalkGrid,
     from: NodeId,
     to: NodeId,
@@ -111,7 +112,8 @@ pub fn plan_where_reaching(
 /// with no way is known at once, and a way is searched in a corridor of
 /// the grid, not the whole of it. `region_ok` shuts a region whose floors
 /// `allowed` shuts (the tactics' labels make them agree).
-pub fn plan_in(
+#[cfg(test)]
+pub(crate) fn plan_in(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -127,7 +129,7 @@ pub fn plan_in(
 
 /// A [`plan_in`] under way ([`plan_start`]), as Detour's sliced path
 /// queries: it goes on in [`Planning::resume`].
-pub struct Planning {
+pub(crate) struct Planning {
     search: RouteSearch,
     /// Its floors are weighed (a cost search, `RouteFilter::weight`): its
     /// route is pulled straight over floors of weight 1 only ([`finish`]).
@@ -159,7 +161,7 @@ pub struct Planning {
 /// that ends within them gives what [`plan_in`] gives.
 // The Err is the search under way, which the bot keeps: not an error to box.
 #[allow(clippy::result_large_err)]
-pub fn plan_start(
+pub(crate) fn plan_start(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -175,7 +177,7 @@ pub fn plan_start(
 /// with steps shut ([`Limits::shut`]) keeps no
 /// [`Exhausted`]: its floor tests do not say what its shut steps took out.
 #[allow(clippy::result_large_err)]
-pub fn plan_start_keeping(
+pub(crate) fn plan_start_keeping(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -248,7 +250,7 @@ fn answered_before_search(
 /// regions' checks before a floor is searched run as [`plan_start`] runs them (their answer, as theirs); past them the
 /// search would be the one that ended, floor for floor, so it ends the same: no way over the allowed floors, with no floor
 /// searched. The caller holds that the floor test gives every floor `known` tested the same answer ([`Exhausted::holds`]).
-pub fn plan_start_known(
+pub(crate) fn plan_start_known(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -280,27 +282,23 @@ pub fn plan_start_known(
 /// it reached from its start are closed under its links and its test, and the goal is not among them: the same search
 /// (start, goal, reach, no weight) whose floor test gives each of these floors the same answer tests the same floors, expands
 /// the same ones, and ends the same ([`Self::holds`]).
-pub struct Exhausted {
+pub(crate) struct Exhausted {
     answers: Box<[(NodeId, bool)]>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the tests and the bench read it"))]
     floors: usize,
 }
 
 impl Exhausted {
     /// Whether `allowed` gives every floor this search tested the answer it gave.
-    pub fn holds(&self, allowed: impl Fn(NodeId) -> bool) -> bool {
+    pub(crate) fn holds(&self, allowed: impl Fn(NodeId) -> bool) -> bool {
         self.answers.iter().all(|&(node, open)| allowed(node) == open)
-    }
-
-    /// The floors the search expanded.
-    pub fn floors(&self) -> usize {
-        self.floors
     }
 }
 
 /// [bot CPU] A search's start whose way is proven not to exist (`Tactics::never_open_no_way`): the regions' checks before a
 /// floor is searched run as [`plan_start`] runs them (their answer, as theirs); past them the search would expand floors until
 /// none is left and end with no way over the allowed floors, so it ends so here, with no floor searched.
-pub fn plan_start_proven_no_way(
+pub(crate) fn plan_start_proven_no_way(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -320,7 +318,7 @@ pub fn plan_start_proven_no_way(
 /// share: a check that pulled its route changed other bots' routes), and no end is left for the log's line ([`last_end`]).
 /// The plain search (no weight): a weight changes which way is found, never whether one is. Counted as a search for the
 /// bench.
-pub fn way_exists(
+pub(crate) fn way_exists(
     ground: Ground<'_>,
     from: NodeId,
     to: NodeId,
@@ -520,7 +518,7 @@ impl Planning {
     /// route, or none, once the search ends; `None` while it goes on.
     /// `weight`: the filter's (`RouteFilter::weight`), read only by a search
     /// that started weighed, so a plain search stays plain whatever it is.
-    pub fn resume(
+    pub(crate) fn resume(
         &mut self,
         ground: Ground<'_>,
         allowed: impl Fn(NodeId) -> bool,
@@ -566,24 +564,19 @@ impl Planning {
 
     /// [shut links] Whether the search reached `node`: its floor test asked it and let it through (a floor a link into it
     /// was tried at; a search that ended with no way expanded every such floor).
-    pub fn reached(&self, node: NodeId) -> bool {
+    pub(crate) fn reached(&self, node: NodeId) -> bool {
         self.tested.open(node)
     }
 
     /// [bot CPU] The search's [`Exhausted`], once it ended over the whole grid with no way (taken).
-    pub fn take_exhausted(&mut self) -> Option<Exhausted> {
+    pub(crate) fn take_exhausted(&mut self) -> Option<Exhausted> {
         self.exhausted.take()
-    }
-
-    /// Floors expanded so far.
-    pub fn expanded(&self) -> usize {
-        self.search.expanded()
     }
 
     /// The way so far toward the goal, pulled straight, as Detour's
     /// partial paths: a body heads that way while the search goes on.
     /// None till a floor past the start was expanded.
-    pub fn partial(&self, grid: &WalkGrid, allowed: impl Fn(NodeId) -> bool) -> Option<Route> {
+    pub(crate) fn partial(&self, grid: &WalkGrid, allowed: impl Fn(NodeId) -> bool) -> Option<Route> {
         let path = self.search.partial(grid)?;
         (path.nodes.len() >= 2).then(|| pull(grid, path, allowed, self.shut.as_deref()))
     }
@@ -594,7 +587,7 @@ impl Planning {
 /// [`Self::exhaustive`] puts the goal on cool-down (`unreachable::note` after a search that ended in the poll's queue, and
 /// `unreachable::after_drive` by [`end_since_mark`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchEnd {
+pub(crate) enum SearchEnd {
     /// A way was found.
     Found,
     /// No way over the floors the filter lets through (the search ran out of floors).
@@ -619,13 +612,13 @@ impl SearchEnd {
 
     /// [bot traps] Every floor the search's filter lets through from its start was tried, or the regions answered at once: the
     /// same search from there ends the same.
-    pub fn exhaustive(self) -> bool {
+    pub(crate) fn exhaustive(self) -> bool {
         matches!(self, Self::NoWay | Self::Regions | Self::NoExit)
     }
 
     /// [goal check] A word for the bench's rows.
     #[cfg(test)]
-    pub fn short(self) -> &'static str {
+    pub(crate) fn short(self) -> &'static str {
         match self {
             Self::Found => "found",
             Self::NoWay => "no way",
@@ -635,7 +628,7 @@ impl SearchEnd {
         }
     }
 
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Found => "found",
             Self::NoWay => "no way over the allowed floors",
@@ -653,24 +646,24 @@ thread_local! {
 }
 
 /// [bot traps] Forgets the searches ended so far on this thread: [`end_since_mark`] reads only those that end after.
-pub fn mark_ends() {
+pub(crate) fn mark_ends() {
     END_SINCE_MARK.with(|e| e.set(None));
 }
 
 /// [bot traps] How the last route search that ended on this thread since [`mark_ends`] ended (none: none ended).
-pub fn end_since_mark() -> Option<SearchEnd> {
+pub(crate) fn end_since_mark() -> Option<SearchEnd> {
     END_SINCE_MARK.with(std::cell::Cell::take)
 }
 
 /// [`end_since_mark`] read and left in place, for the bench's rows: the decision still finds it.
 #[cfg(test)]
-pub fn peek_end_since_mark() -> Option<SearchEnd> {
+pub(crate) fn peek_end_since_mark() -> Option<SearchEnd> {
     END_SINCE_MARK.with(std::cell::Cell::get)
 }
 
 /// [bot traps] The escape found no way out of the floor the bot may not stand on ([`SearchEnd::NoExit`]): the drive's proof for
 /// [`end_since_mark`], as a search's end would be.
-pub fn mark_no_exit() {
+pub(crate) fn mark_no_exit() {
     END_SINCE_MARK.with(|e| e.set(Some(SearchEnd::NoExit)));
 }
 
@@ -679,26 +672,26 @@ pub fn mark_no_exit() {
 /// failure, which stays the proof of a no-way (the plain search's own end: exhaustive or not).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
-pub struct EndsKept {
+pub(crate) struct EndsKept {
     last: Option<SearchEnd>,
     marked: Option<SearchEnd>,
 }
 
 /// [bot traps] The ends so far, kept (read, not taken): [`EndsKept`].
-pub fn ends_kept() -> EndsKept {
+pub(crate) fn ends_kept() -> EndsKept {
     EndsKept { last: LAST_END.with(std::cell::Cell::get), marked: END_SINCE_MARK.with(std::cell::Cell::get) }
 }
 
 impl EndsKept {
     /// Puts the kept ends back: the searches since read as not run.
-    pub fn put_back(self) {
+    pub(crate) fn put_back(self) {
         LAST_END.with(|e| e.set(self.last));
         END_SINCE_MARK.with(|e| e.set(self.marked));
     }
 }
 
 /// [owner-5] How the last route search on this thread ended ([`SearchEnd`]), taken (the next read is the next search's).
-pub fn last_end() -> Option<SearchEnd> {
+pub(crate) fn last_end() -> Option<SearchEnd> {
     LAST_END.with(std::cell::Cell::take)
 }
 

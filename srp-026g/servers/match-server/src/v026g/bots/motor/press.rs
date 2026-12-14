@@ -24,7 +24,7 @@ use super::jump_ahead::Lining;
 /// A jump not yet up its ledge is pressed again no sooner than this,
 /// seconds (the game's jump is over 0.8 s after the press,
 /// `body::JUMP_AIR_MS`).
-pub const JUMP_AGAIN_S: f32 = 1.0;
+pub(super) const JUMP_AGAIN_S: f32 = 1.0;
 
 /// A sprint jump is pressed at this ground speed at least, m/s (a sprint is 5.0-5.1 m/s). The client's own bar is
 /// lower: the walk cap, 3.5 m/s times (1 + the movement modifiers), 3.32-3.70 (PROVEN, `get_move_direction` and the
@@ -36,10 +36,12 @@ pub(super) const SPRINT_PRESS_SPEED_MS: f32 = 4.0;
 /// before the clip's rise has begun (the jump event is at frame 7), so the +0.07 is an offset of the rows' height, not a
 /// settle (LIKELY): the walk jump's top is the clip's apex, [`mapdata::grid::STANDING_JUMP_M`] 0.998. With the switch on
 /// the motor reads the grid's label instead of this number.
-pub const WALK_JUMP_TOP_M: f32 = 1.09;
+#[cfg(test)]
+pub(crate) const WALK_JUMP_TOP_M: f32 = 1.09;
 /// The highest rise the sprint lift carries a body up, metres: the owner's sprint-step limit (2026-10-26), a margin under
 /// the client's ceiling (the J0 box +1.00 lifted 19 of 20, a +1.12 face failed about 1 in 4 at any run-in, PROVEN).
-pub const LIFT_MAX_RISE_M: f32 = 1.11;
+#[cfg(test)]
+pub(crate) const LIFT_MAX_RISE_M: f32 = 1.11;
 
 /// A sprint-band press needs the body's velocity within this of the jump's way, degrees, and its speed along that way
 /// at the press speed ([`SPRINT_PRESS_SPEED_MS`]): a body moving at 45 degrees to the way carries 3.5 m/s of 5 into the
@@ -88,21 +90,21 @@ pub(super) const CARRY_S: f32 = 0.85;
 /// owner's matches a jump that did not get up at once got up at the next
 /// press 29 times in 124, at the one after 15 times
 /// (`player_bots_stuck.md` §8.9).
-pub const JUMP_TRIES: u32 = 3;
+pub(crate) const JUMP_TRIES: u32 = 3;
 /// Cap on retries spent by non-pressing waits/holds (`PressWait` / `LineHold`) where the bot never even jumped,
 /// so a blocked line-up bails out and replans a detour faster while actual jumped misses still get [`JUMP_TRIES`].
-pub const NO_PRESS_TRIES: u32 = 2;
+pub(super) const NO_PRESS_TRIES: u32 = 2;
 /// [loops] How long a wait at a route jump's press point lasts before it spends a try ([`PressWait`]), s.
-pub const PRESS_WAIT_S: f32 = 2.8;
+pub(super) const PRESS_WAIT_S: f32 = 2.8;
 /// [T1] A try's line-up hold ([`LineHold`]) spends the try after this, seconds: past [`PRESS_WAIT_S`] and the line-up walk so
 /// no try a press point's wait would end comes to it first, while capping non-pressing stalls before detour replanning.
-pub const LINE_HOLD_S: f32 = 4.0;
+const LINE_HOLD_S: f32 = 4.0;
 /// [T1] A line-up hold not ticked for this long (the route left the jump, a press's flight) starts again, seconds.
 const LINE_HOLD_GAP_S: f32 = 1.0;
 /// The press's own state (its band hold, its lift, the carry after it) is kept over a route planned again to the jump within
 /// this, seconds. The TRIES at a link are kept for the match ([`LinkTries`], A387): a link retried more than 10 s apart was
 /// never counted failed (owner-5 R3: one bot pressed a Mamayev Kurgan link 14 times in 190 s).
-pub(in crate::v026g::bots) const TRY_KEPT_S: f32 = 10.0;
+pub(crate) const TRY_KEPT_S: f32 = 10.0;
 /// A world that shows the body at most this far from the take-off of the
 /// jump it last pressed, on its floor, and not up, has it still under that
 /// jump: the route is looked at from that jump's leg again, metres.
@@ -258,7 +260,7 @@ pub(super) enum BandTry {
 }
 
 impl BandTry {
-    pub(super) fn refused(self) -> u32 {
+    fn refused(self) -> u32 {
         match self {
             Self::Approaching => 0,
             Self::BackedOff { refused, .. } | Self::Held { refused, .. } => refused,
@@ -277,7 +279,7 @@ impl BandTry {
 
 /// A sprint-band press followed for [`BAND_UP_S`]: the tick, the landing it is for and the take-off.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct BandWatch {
+pub(crate) struct BandWatch {
     at: u32,
     pub(super) landing: Vec3,
     /// The feet and the take-off at the press, the speed and the sprint key then (the trace of #673).
@@ -302,47 +304,47 @@ pub(super) struct GaveUp {
 /// which try, how far before the take-off along the jump's way the feet
 /// were (negative past it), and how far from the way the heading was.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RoutePress {
-    pub take_off: Vec3,
-    pub landing: Vec3,
-    pub tries: u32,
-    pub before: f32,
-    pub facing: f32,
+pub(crate) struct RoutePress {
+    pub(crate) take_off: Vec3,
+    pub(crate) landing: Vec3,
+    pub(crate) tries: u32,
+    pub(crate) before: f32,
+    pub(crate) facing: f32,
     /// [owner-5] A sprint gap or rim link pressed without sprint: the gate that held the sprint (the log's line).
-    pub sprint_gate: Option<SprintGate>,
+    pub(crate) sprint_gate: Option<SprintGate>,
     /// [A386 R83/R94] The press's aim off the link's line ([`PressAim`]; the log's line says it when not straight).
-    pub aim: PressAim,
+    pub(crate) aim: PressAim,
     /// [jump start] The way the press was lined up and pressed along (map x/z, unit): the flight's heading, the link's press way
     /// turned by its aim ([`aimed_line`]); the take-off to landing line only for a straight press along its own line. The jump's
     /// carry holds the view on it (`jump_carry`).
-    pub way: [f32; 2],
+    pub(crate) way: [f32; 2],
     /// [F3] The body at the press, against the window the grid flew (the log's line of a jump that missed).
-    pub state: PressState,
+    pub(crate) state: PressState,
 }
 
 /// [F3] The body at a route press, as the entry gate measures it ([`flown_press_off`], [`lead_off`]), and the window the grid
 /// stored for the link's press ([`path::Leap::window`]): decides nothing, the log's line of a jump that missed its landing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PressState {
+pub(crate) struct PressState {
     /// Where the jump's first step starts, m before the take-off (the key acts a step later: [`press_due`]).
-    pub lead_m: f32,
+    pub(crate) lead_m: f32,
     /// The lead the grid flew the press from, m (none for a ledge).
-    pub flown_lead_m: Option<f32>,
+    pub(crate) flown_lead_m: Option<f32>,
     /// The feet off the jump's line, m.
-    pub side_m: f32,
+    pub(crate) side_m: f32,
     /// The view off the jump's way, rad.
-    pub turn_rad: f32,
+    pub(crate) turn_rad: f32,
     /// The feet over the take-off's height, m.
-    pub above_m: f32,
+    pub(crate) above_m: f32,
     /// The speed along the jump's way, m/s.
-    pub along_ms: f32,
+    pub(crate) along_ms: f32,
     /// The stored window, if the link has one.
-    pub window: Option<mapdata::grid::gap::TakeoffWindow>,
+    pub(crate) window: Option<mapdata::grid::gap::TakeoffWindow>,
 }
 
 impl PressState {
     /// The state as the log writes it.
-    pub fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let flown = self.flown_lead_m.map_or_else(|| "none".to_string(), |l| format!("{l:.2}"));
         let window = match self.window {
             Some(w) => format!(
@@ -369,7 +371,7 @@ impl PressState {
 /// the client's own refusal (`SprintBlock`), the sprint not on, the speed under [`SPRINT_PRESS_SPEED_MS`], or, at a band
 /// face, the run not along the jump's way.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SprintGate {
+pub(crate) enum SprintGate {
     Block(SprintBlock),
     NotSprinting,
     Slow { speed: f32 },
@@ -378,7 +380,7 @@ pub enum SprintGate {
 
 impl SprintGate {
     /// The gate as the log writes it.
-    pub fn text(self) -> String {
+    pub(crate) fn text(self) -> String {
         match self {
             Self::Block(block) => format!("sprint blocked ({block:?})"),
             Self::NotSprinting => "sprint not on".to_string(),
@@ -392,14 +394,14 @@ impl SprintGate {
 /// `before` metres before it now and going `speed` m/s along the way: the key moves the body on the step after this tick's
 /// (`kin::StepInput::Previous`: the step from input N's tick moves with input N-1's keys, PROVEN), so the jump's step 0 starts
 /// a step's travel (`speed` x [`TICK_S`]) further on, and the press is the tick whose step 0 starts nearest `lead`.
-pub(in crate::v026g::bots) fn press_due(before: f32, lead: f32, speed: f32) -> bool {
+pub(crate) fn press_due(before: f32, lead: f32, speed: f32) -> bool {
     let step = speed.max(0.0) * TICK_S;
     before - step <= lead + 0.5 * step
 }
 
 /// [A386] Why a press now is not the one the grid flew for a gap or rim link, if it is not (A385-FORMAT §1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FlownOff {
+pub(crate) enum FlownOff {
     /// The feet more than [`FLOWN_RUN_UP_HEIGHT_M`] off the take-off's height: no flight of the link starts there.
     Height,
     /// A slow press (`jump::Kind::Slow(k)`) at a speed along the way at or over the walk-up's step k + 1 ((k + 1) / 6 of the
@@ -463,7 +465,7 @@ const LEAD_WIDTH_EPS_M: f32 = 0.005;
 /// ([`FlownWindow`], as [`flown_press_off`] for a gap's), if it is: `before` the take-off along the way, m; `side` off the line, m;
 /// `above` the take-off's height, m; `along` the speed along the way, m/s; `turn` off the way's heading, rad; `lead` the flown lead,
 /// m. The key acts a step later ([`press_due`]), so the jump's first step starts a step's travel on.
-pub(in crate::v026g::bots) fn cap_press_off(
+pub(crate) fn cap_press_off(
     before: f32,
     side: f32,
     above: f32,
@@ -487,7 +489,7 @@ pub(in crate::v026g::bots) fn cap_press_off(
 
 /// [A386] Why a flown press at the walk cap is off its window ([`cap_press_off`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::v026g::bots) enum CapPressOff {
+pub(crate) enum CapPressOff {
     /// The feet more than [`FLOWN_RUN_UP_HEIGHT_M`] off the take-off's height.
     Height,
     /// The feet farther than [`FlownWindow::SIDE_M`] off the line.
@@ -500,7 +502,7 @@ pub(in crate::v026g::bots) enum CapPressOff {
 
 /// Why the motor pressed jump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JumpBy {
+pub(crate) enum JumpBy {
     /// A jump link of the route ([`Motor::jump_key`]).
     Route,
     /// Caught on rising ground ([`Motor::hop_key`]).
@@ -516,18 +518,18 @@ impl Motor {
 
     /// The route walked ended for this reason ([`link_time::Watch::route_ended`]).
     #[cfg(test)]
-    pub fn link_route_ended(&mut self, why: usize) {
+    pub(crate) fn link_route_ended(&mut self, why: usize) {
         self.timing.links.route_ended(why);
     }
 
     /// The jump this tick's decision pressed, and why.
-    pub fn jumped(&self) -> Option<JumpBy> {
+    pub(crate) fn jumped(&self) -> Option<JumpBy> {
         self.decision.jump
     }
 
     /// The route jump this tick's decision pressed, if any: where, which
     /// try, how lined up.
-    pub fn route_press(&self) -> Option<RoutePress> {
+    pub(crate) fn route_press(&self) -> Option<RoutePress> {
         self.decision.pressed
     }
 
@@ -703,7 +705,7 @@ impl Motor {
     }
 
     /// [T1] The log line of the last try a line-up hold spent ([`Self::line_hold_tick`]), once (for the driver's nav log).
-    pub fn take_line_hold_line(&mut self) -> Option<String> {
+    pub(crate) fn take_line_hold_line(&mut self) -> Option<String> {
         self.route_jump.line_hold_line.take()
     }
 
@@ -1107,7 +1109,7 @@ impl Motor {
 
     /// [due hold] The log line of the last flown gap press that was due by its lead and held by another term, once
     /// ([`DueHeld`]).
-    pub fn take_due_line(&mut self) -> Option<String> {
+    pub(crate) fn take_due_line(&mut self) -> Option<String> {
         self.route_jump.due_line.take()
     }
 
@@ -1134,7 +1136,7 @@ impl Motor {
     }
 
     /// [A387] A world showed the body up the route jump from `take_off` to `landing` ([`on_top`]): the link's tries start again.
-    pub fn link_up_seen(&mut self, take_off: Vec3, landing: Vec3) {
+    pub(crate) fn link_up_seen(&mut self, take_off: Vec3, landing: Vec3) {
         self.route_jump.link_tries.set(take_off, landing, 0);
         if let Some(t) = self.route_jump.jump_try.as_mut()
             && (t.take_off - take_off).length() < 0.3
@@ -1209,7 +1211,7 @@ impl LinkTries {
 /// 100 short jumps), and in the air by the air control too (`air_control_speed` 1.0 m/s, `default.player`, PROVEN), and the face at
 /// the take-off holds it while the clip's rise (`SHORT_F`'s root) is under the top. Reached: the feet within [`LANDING_SLACK_M`] of
 /// the landing.
-pub fn walk_jump_lands(speed: f32, before: f32, span: f32, rise: f32) -> bool {
+pub(super) fn walk_jump_lands(speed: f32, before: f32, span: f32, rise: f32) -> bool {
     use super::super::jump_arc::{AIR_CONTROL_MS, Clip, Direction, TAKEOFF_FRAME};
     let clip = Clip::Short(Direction::Forward);
     let step_ms = TICK_S * 1000.0;

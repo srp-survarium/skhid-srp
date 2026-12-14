@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 /// The calling thread's CPU time so far.
-pub(crate) fn thread() -> Duration {
+pub(super) fn thread() -> Duration {
     CALLS.with(|calls| calls.set(calls.get() + 1));
     #[cfg(target_os = "linux")]
     {
@@ -30,12 +30,12 @@ thread_local! {
 }
 
 /// [`thread`]'s reads on this thread so far.
-pub(crate) fn calls() -> u64 {
+pub(super) fn calls() -> u64 {
     CALLS.with(std::cell::Cell::get)
 }
 
 /// One read of [`thread`] on this thread, ns: the least of 5 rounds of 20,000 reads (the clock's own cost, for the bench's line).
-pub(crate) fn read_ns() -> f64 {
+pub(super) fn read_ns() -> f64 {
     (0..5)
         .map(|_| {
             let started = thread();

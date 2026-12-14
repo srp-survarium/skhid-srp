@@ -17,8 +17,8 @@ const SAME_FLOOR_M: f32 = 2.0;
 /// side chosen is the lower place's by convention, not by where he is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Away {
-    pub key: u32,
-    pub tie: bool,
+    pub(super) key: u32,
+    tie: bool,
 }
 
 impl Away {
@@ -79,22 +79,23 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
 
 /// A side of the bot's heading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
+pub(super) enum Side {
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Left,
-    Right,
 }
 
 /// The line a bot walks (A175): the route's own, or one beside it on a side until a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Lane {
+pub(super) enum Lane {
     #[default]
     Centre,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     Over { side: Side, until: u32 },
 }
 
 /// What a lane did this tick, for the bench's counts by reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LaneUse {
+pub(super) enum LaneUse {
     /// No lane (the centre), or the walk did not reach the steering point (a jump, an aimed walk).
     #[default]
     Idle,
@@ -110,7 +111,8 @@ pub enum LaneUse {
 
 impl LaneUse {
     /// The bench's number of the use: 0 idle, 1 applied, 2 no room, 3 unsafe floor, 4 route busy.
-    pub fn code(self) -> u8 {
+    #[cfg(test)]
+    pub(super) fn code(self) -> u8 {
         match self {
             Self::Idle => 0,
             Self::Applied => 1,
@@ -124,11 +126,10 @@ impl LaneUse {
 /// Why a lane's shifted point is not a floor to walk to (A212, the bench's counts): the body itself has no grid floor under it or stands near a lip or a fall, or the shifted point
 /// has no floor, is near a lip or a fall, or lies on another floor than the route's point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unsafe {
-    BodyNoFloor,
+pub(super) enum Unsafe {
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     BodyAtEdge,
-    NoFloor,
-    AtEdge,
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
     OtherFloor,
 }
 
@@ -161,18 +162,18 @@ const QUEUE_MPS: f32 = 1.0;
 /// Two bodies walk the same way when their directions are within 45 degrees.
 const ALIKE_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// Hysteresis band added to `stop_m` before releasing an active [`QueueHold::Holding`], m.
-pub(super) const QUEUE_RELEASE_M: f32 = 0.35;
+const QUEUE_RELEASE_M: f32 = 0.35;
 /// Maximum duration a bot stays in [`QueueHold::Holding`] before timing out to prevent deadlocks, ms.
-pub(super) const QUEUE_HOLD_MAX_MS: u32 = 1_200;
+const QUEUE_HOLD_MAX_MS: u32 = 1_200;
 /// Cooldown after a max-hold timeout during which the bot pushes through instead of re-entering [`QueueHold::Holding`], ms.
-pub(super) const QUEUE_COOLDOWN_MS: u32 = 800;
+const QUEUE_COOLDOWN_MS: u32 = 800;
 /// Movement keys indicating an active intent to move.
 const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
 /// Hysteresis state for [`queue_step`]: prevents stop/start chatter when releasing `FORWARD | SPRINT` drops speed below
 /// [`QUEUE_MPS`], and caps hold duration so two bots can never deadlock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum QueueHold {
+pub(super) enum QueueHold {
     #[default]
     Free,
     /// Holding forward back since `since` (ms) while a teammate blocks ahead or abreast.
@@ -184,14 +185,14 @@ pub enum QueueHold {
 /// Parameters for one tick of [`queue_step`].
 #[derive(Clone, Copy, Debug)]
 pub(super) struct QueueParams {
-    pub gap_m: f32,
-    pub stop_m: f32,
-    pub cone_deg: f32,
-    pub stepped: bool,
+    pub(super) gap_m: f32,
+    pub(super) stop_m: f32,
+    pub(super) cone_deg: f32,
+    pub(super) stepped: bool,
     /// Keys the drive wants to press this tick before queueing runs.
-    pub intended_keys: u32,
+    pub(super) intended_keys: u32,
     /// Current match clock, ms.
-    pub now: u32,
+    pub(super) now: u32,
 }
 
 /// Unit horizontal direction implied by `yaw` and pressed `keys`, or `None` when no net move key is down.
@@ -323,7 +324,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
 
 /// What the queue did on a bot's tick, for the bench's counts by reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum QueueUse {
+pub(super) enum QueueUse {
     /// Nothing asked.
     #[default]
     Idle,

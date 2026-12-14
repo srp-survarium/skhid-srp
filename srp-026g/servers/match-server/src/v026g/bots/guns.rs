@@ -79,14 +79,17 @@ use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
     upgrades_on,
 };
+#[cfg(test)]
 use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
-use survarium::v026g::skills::{MODIFIERS, SkillsTree, modifier_index};
+#[cfg(test)]
+use survarium::v026g::skills::SkillsTree;
+use survarium::v026g::skills::{MODIFIERS, modifier_index};
 use survarium::v026g::weapons::{Dispersion, Optic};
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
 /// from).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reload {
+pub(super) enum Reload {
     /// A magazine (state 303): the same time whatever is left.
     Magazine { ms: u32 },
     /// A pistol (state 314): `ms` with a round left, `empty_ms` from empty.
@@ -107,66 +110,67 @@ pub enum Reload {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gun {
     /// The item's name (`items_dict`).
-    pub item: &'static str,
+    pub(super) item: &'static str,
     /// Rounds a full load (`magazine_capacity`).
-    pub magazine: u32,
+    pub(super) magazine: u32,
     /// `rounds_per_minute`: one pass of the fire clip, one shot, is
     /// `60 000 / rpm` ms.
-    pub rpm: u32,
+    pub(super) rpm: u32,
     /// Its first fire mode is automatic (`fire_queue_types[0] == -1`): a
     /// shot at every pass while the trigger is held; else one shot a press.
-    pub auto: bool,
+    pub(super) auto: bool,
     /// After a shot with a round left, the bolt is worked this long (a
     /// `chamber_a_round` state), ms; 0: none.
-    pub chamber_ms: u32,
-    pub reload: Reload,
+    pub(super) chamber_ms: u32,
+    pub(super) reload: Reload,
     /// Taken out and put away, ms (`show_time`, `hide_time`; PROVEN: the
     /// clips are stretched to them over `max(0, 1 + S22)`, 0x30D9C0 ->
     /// 0x30DF10, index 22 at 0x30DF7B, 54 of 54 clips with S22 over 0 fit;
     /// the bots do not divide by `1 + S22` yet, F68).
-    pub show_ms: u32,
-    pub hide_ms: u32,
+    pub(super) show_ms: u32,
+    pub(super) hide_ms: u32,
     /// How the bots fire it ([`Handling`]).
-    pub handling: Handling,
+    pub(super) handling: Handling,
     /// The dictionary category (8 rifles, 13 sniper rifles, 14 shotguns,
     /// 15 submachine guns, 16 machine guns, 17 pistols).
-    pub category: u8,
+    pub(super) category: u8,
     /// `aim_time`: the sights up, ms. Until then a shot spreads as from
     /// the hip (`dispersion`).
-    pub aim_ms: u32,
+    pub(super) aim_ms: u32,
     /// Its sights and their zoom at full aim ([`Optic`]).
-    pub optic: Optic,
+    pub(super) optic: Optic,
     /// How wide its shots spread (`survarium::v026g::weapons::Dispersion`).
-    pub dispersion: Dispersion,
+    pub(super) dispersion: Dispersion,
     /// `stopping_power`: what each bullet (pellet) that hits adds to the victim's stagger (the weapon's number;
     /// the ammunition's `k_power` times it, 1 for every stock ammunition; PROVEN, `survarium::v026g::weapons`).
-    pub stopping_power: f32,
+    pub(super) stopping_power: f32,
     /// `bullet_damage`: the share of a body's pool a bullet takes at its muzzle, before armour and the part hit (the
     /// weapon's nominal damage; what a hit seen to land counts for, `bots/worth.rs`).
-    pub bullet_damage: f32,
+    pub(super) bullet_damage: f32,
     /// What the game data says it is ([`WeaponClass::of`]): its `wpn_*` type,
     /// the dictionary category only for a type nobody knows. The class the
     /// bots go by with `FireTuning::weapon_class_by_data` on.
-    pub class: WeaponClass,
+    pub(super) class: WeaponClass,
     /// What its dictionary category says it is ([`WeaponClass::by_category`]):
     /// the class the bots went by before the data's, and still go by with
     /// the switch off.
-    pub by_category: WeaponClass,
+    pub(super) by_category: WeaponClass,
     /// [A307] What the kit's `recoil_modifier` multiplies each shot's kick by: `max(0, 1 + Factors::recoil)`; 1 for the
     /// weapon alone ([`Gun::of`]).
-    pub recoil_scale: f32,
+    pub(super) recoil_scale: f32,
 }
 
 impl Gun {
     /// [PR C] The measure's class, by its category (the sniper category split
     /// by its bolt): [`Gun::by_category`]'s name.
-    pub fn class(&self) -> &'static str {
+    #[cfg(test)]
+    pub(super) fn class(&self) -> &'static str {
         self.by_category.name()
     }
 
     /// The class the bots go by: the game data's with `by_data`, else the
     /// category's.
-    pub fn class_for(&self, by_data: bool) -> WeaponClass {
+    pub(super) fn class_for(&self, by_data: bool) -> WeaponClass {
         if by_data { self.class } else { self.by_category }
     }
 }
@@ -188,7 +192,7 @@ impl Gun {
 /// disagreeing weapon with its result). A type nobody knows takes its
 /// category's class like any other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum WeaponClass {
+pub(crate) enum WeaponClass {
     Pistol,
     Smg,
     Rifle,
@@ -203,7 +207,7 @@ pub enum WeaponClass {
 impl WeaponClass {
     /// The class of the weapon `w`: its category's, except an SMG type in the
     /// rifle category.
-    pub fn of(w: &survarium::v026g::weapons::WeaponParams) -> Self {
+    pub(crate) fn of(w: &survarium::v026g::weapons::WeaponParams) -> Self {
         if w.kind == SMG_TYPE && w.category == RIFLE_CATEGORY {
             Self::Smg
         } else {
@@ -213,7 +217,7 @@ impl WeaponClass {
 
     /// The class the dictionary category gives a weapon whose bolt action is
     /// `bolt`: what the bots went by before the game data's.
-    pub fn by_category(category: u8, bolt: bool) -> Self {
+    fn by_category(category: u8, bolt: bool) -> Self {
         match category {
             SMG_CATEGORY => Self::Smg,
             MG_CATEGORY => Self::MachineGun,
@@ -226,7 +230,7 @@ impl WeaponClass {
     }
 
     /// Its name in the measure's tables.
-    pub fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Pistol => "pistol",
             Self::Smg => "smg",
@@ -239,7 +243,7 @@ impl WeaponClass {
     }
 
     /// The bursts' table an automatic weapon of this class takes.
-    pub fn auto_class(self) -> AutoClass {
+    pub(super) fn auto_class(self) -> AutoClass {
         match self {
             Self::Smg => AutoClass::Smg,
             _ => AutoClass::Rifle,
@@ -254,24 +258,27 @@ impl WeaponClass {
 /// many a distance band (the kind, `reflex::WeaponKind`). 0 on every weapon
 /// of the 0.26g data but the ones that name another family than their
 /// category: the AK-74U and its like.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ClassCounts {
-    pub bots: u32,
+pub(crate) struct ClassCounts {
+    pub(super) bots: u32,
     /// Of another class than their category's.
-    pub differ: u32,
+    pub(super) differ: u32,
     /// ... with another bursts' table.
-    pub burst: u32,
+    pub(super) burst: u32,
     /// ... under another range floor (`CombatTuning::range_floor_m`: floors by
     /// the class' name).
-    pub floor: u32,
+    pub(super) floor: u32,
     /// Bots whose kind in the distance band differs from the one the switch off
     /// gives them.
-    pub band: u32,
+    pub(super) band: u32,
 }
 
+#[cfg(test)]
 impl ClassCounts {
     /// A bot holding `gun`, whose band changes or not.
-    pub fn add(&mut self, gun: &Gun, band_changes: bool) {
+    #[cfg(test)]
+    pub(super) fn add(&mut self, gun: &Gun, band_changes: bool) {
         self.bots += 1;
         self.band += u32::from(band_changes);
         if gun.class == gun.by_category {
@@ -284,7 +291,7 @@ impl ClassCounts {
 }
 
 /// The submachine guns' `parameters.type`.
-pub const SMG_TYPE: &str = "wpn_smg";
+const SMG_TYPE: &str = "wpn_smg";
 
 /// The weapon is worked by a bolt or a pump: one round a press, then a
 /// `chamber_a_round` state ([`Handling::Bolt`]).
@@ -296,7 +303,7 @@ fn bolt_action(w: &survarium::v026g::weapons::WeaponParams) -> bool {
 /// (`player_bots_weapons.md` §3): the players hold a submachine gun longer
 /// than a rifle or a machine gun at every distance, and tap either past 35 m.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AutoClass {
+pub(super) enum AutoClass {
     /// Category 15.
     Smg,
     /// Any other automatic weapon: rifles, machine guns, the automatic
@@ -306,7 +313,7 @@ pub enum AutoClass {
 
 /// How a weapon is fired, from its config: its first fire mode and states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Handling {
+pub(super) enum Handling {
     /// Automatic (`fire_queue_types[0] == -1`): bursts held, their length
     /// by the distance.
     Burst(AutoClass),
@@ -323,13 +330,13 @@ pub enum Handling {
 
 impl Gun {
     /// One shot's fire clip, ms.
-    pub fn shot_ms(&self) -> f32 {
+    pub(super) fn shot_ms(&self) -> f32 {
         60_000.0 / self.rpm as f32
     }
 
     /// From one press to the next press that fires again, ms: the fire
     /// clip, and the bolt after it.
-    pub fn cycle_ms(&self) -> u32 {
+    pub(super) fn cycle_ms(&self) -> u32 {
         self.shot_ms().ceil() as u32 + self.chamber_ms
     }
 
@@ -337,7 +344,7 @@ impl Gun {
     /// the hold starts, one at every pass of the fire clip begun before it
     /// ends (a pass begun runs out after the release, its shot at its
     /// start already gone).
-    pub fn shots_held(&self, held_ms: u32) -> u32 {
+    pub(super) fn shots_held(&self, held_ms: u32) -> u32 {
         (held_ms as f32 / self.shot_ms()).ceil() as u32
     }
 
@@ -376,12 +383,12 @@ impl Gun {
 /// Fort-17 by their clips). Only the fallback: a weapon's own share is
 /// `WeaponParams::reload_share`, read from the clips' lengths in the game
 /// data; this is what a bot goes by when the data was made without them.
-pub const EMPTY_RELOAD_SHARE: f32 = 125.0 / 65.0;
+pub(super) const EMPTY_RELOAD_SHARE: f32 = 125.0 / 65.0;
 
 /// Both barrels' reload over one barrel's (state 311): the TOZ-34's clips,
 /// 110 f over 80 f (PROVEN for the TOZ-34 and the Izh-27; the TOZ-66's
 /// two are 97 f each, share 1). The fallback, as [`EMPTY_RELOAD_SHARE`].
-pub const BARRELS_RELOAD_SHARE: f32 = 110.0 / 80.0;
+pub(super) const BARRELS_RELOAD_SHARE: f32 = 110.0 / 80.0;
 
 /// Seconds to ms.
 fn ms(seconds: f32) -> u32 {
@@ -390,7 +397,7 @@ fn ms(seconds: f32) -> u32 {
 
 impl Gun {
     /// A weapon of the game data (`survarium::v026g::weapons`).
-    pub fn of(w: &survarium::v026g::weapons::WeaponParams) -> Self {
+    pub(super) fn of(w: &survarium::v026g::weapons::WeaponParams) -> Self {
         use survarium::v026g::weapons::{
             STATE_RELOAD_BARRELS, STATE_RELOAD_EMPTY, STATE_RELOAD_ROUNDS,
         };
@@ -485,7 +492,7 @@ impl Default for Factors {
 impl Factors {
     /// The factors of the kit `kit` of a bot whose skills give `modifiers`:
     /// those plus what the kit's items add.
-    pub fn of_kit(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Self {
+    fn of_kit(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Self {
         let index = |name| modifier_index(name).expect("a modifier of the 68");
         let worn = |parameter: &str| -> f32 {
             kit.items
@@ -537,7 +544,7 @@ impl Gun {
     /// the character ([`gun_with`]) made them. The kick's factor alone
     /// (`recoil_scale`, A307: the worn gloves) is not counted: it changes no
     /// reload, which is what [`ModCounts`] tells apart.
-    pub fn is_modded(&self) -> bool {
+    fn is_modded(&self) -> bool {
         gun(self.item).is_some_and(|base| *base != Gun { recoil_scale: base.recoil_scale, ..*self })
     }
 }
@@ -549,17 +556,17 @@ impl Gun {
 /// ledger wrong; the server has none, so these show whether the modded guns
 /// are cut more often than the plain ones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ModCounts {
-    pub reloads: u32,
-    pub reloads_modded: u32,
-    pub loops: u32,
-    pub loops_modded: u32,
-    pub loops_cut: u32,
-    pub loops_cut_modded: u32,
+pub(super) struct ModCounts {
+    pub(super) reloads: u32,
+    pub(super) reloads_modded: u32,
+    pub(super) loops: u32,
+    pub(super) loops_modded: u32,
+    pub(super) loops_cut: u32,
+    loops_cut_modded: u32,
 }
 
 impl ModCounts {
-    pub fn add(&mut self, other: &Self) {
+    pub(super) fn add(&mut self, other: &Self) {
         self.reloads += other.reloads;
         self.reloads_modded += other.reloads_modded;
         self.loops += other.loops;
@@ -569,13 +576,13 @@ impl ModCounts {
     }
 
     /// A reload of `gun` began.
-    pub fn reload(&mut self, gun: &Gun) {
+    pub(super) fn reload(&mut self, gun: &Gun) {
         self.reloads += 1;
         self.reloads_modded += u32::from(gun.is_modded());
     }
 
     /// A round-by-round loop of `gun` ended as `end`.
-    pub fn loop_end(&mut self, gun: &Gun, end: &LoopEnd) {
+    pub(super) fn loop_end(&mut self, gun: &Gun, end: &LoopEnd) {
         let modded = u32::from(gun.is_modded());
         let cut = u32::from(end.cut());
         self.loops += 1;
@@ -596,17 +603,19 @@ impl ModCounts {
 ///   then never above what a human may have.
 ///
 /// The skills are summed whatever their exclusions and the points a level allows: a bound, not a build.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HumanBounds {
-    pub reload_ratio: f32,
-    pub aim_ratio: f32,
+struct HumanBounds {
+    reload_ratio: f32,
+    aim_ratio: f32,
 }
 
 /// The most the pieces a human wears add to `parameter` (`reload_speed_modifier`, `aim_time_modifier`), toward `better`
 /// (`f32::max` for a speed, `f32::min` for a time): for each profile slot the best item that fits it, an item being its
 /// own default modifications (the item's config, [`default_modifier`](survarium::v026g::loadouts::default_modifier)) plus,
 /// for each kind of modification it takes, the best of that kind; summed over the slots.
-pub fn worn_bound(mods: &Modifications, parameter: &str, better: fn(f32, f32) -> f32) -> f32 {
+#[cfg(test)]
+fn worn_bound(mods: &Modifications, parameter: &str, better: fn(f32, f32) -> f32) -> f32 {
     use survarium::v026g::modifications::item_mods;
     let path = format!("parameters/{parameter}");
     let change = |row: &survarium::v026g::modifications::Modification| -> f32 {
@@ -629,16 +638,19 @@ pub fn worn_bound(mods: &Modifications, parameter: &str, better: fn(f32, f32) ->
 }
 
 /// The most one modification shortens a weapon's `path` by its multiplying change (0 when none does).
-pub fn weapon_shortening(mods: &Modifications, path: &str) -> f32 {
+#[cfg(test)]
+fn weapon_shortening(mods: &Modifications, path: &str) -> f32 {
     mods.modifications
         .iter()
         .map(|row| row.modifiers.iter().filter(|m| m.kind == MODIFIER_MULTIPLY && m.path == path).map(|m| m.value).sum::<f32>())
         .fold(0.0_f32, f32::min)
 }
 
+#[cfg(test)]
 impl HumanBounds {
     /// The bounds the skills tree `tree` and the modifications `mods` give, with the dictionary's items.
-    pub fn of(tree: &SkillsTree, mods: &Modifications) -> Self {
+    #[cfg(test)]
+    fn of(tree: &SkillsTree, mods: &Modifications) -> Self {
         let skills = |name: &str| -> f32 {
             let index = modifier_index(name).expect("a modifier of the 68");
             tree.skills
@@ -657,7 +669,8 @@ impl HumanBounds {
     }
 
     /// The players' data's ([`SkillsTree::shared`], [`Modifications::shared`]), once a process.
-    pub fn shared() -> Self {
+    #[cfg(test)]
+    fn shared() -> Self {
         static SHARED: std::sync::OnceLock<HumanBounds> = std::sync::OnceLock::new();
         *SHARED.get_or_init(|| Self::of(SkillsTree::shared(), Modifications::shared()))
     }
@@ -667,23 +680,26 @@ impl HumanBounds {
 /// those whose weapon is modded past what a player can have
 /// ([`HumanBounds`]): the harm, which the
 /// owner's table keeps at 0.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HeldMods {
+pub(super) struct HeldMods {
     /// Bots holding a [`Gun::is_modded`] weapon.
-    pub bots: u32,
+    bots: u32,
     /// ... of them with a shorter reload, a shorter aim time, another rate of
     /// fire, another bolt time.
-    pub reload: u32,
-    pub aim: u32,
-    pub rate: u32,
-    pub chamber: u32,
+    reload: u32,
+    aim: u32,
+    rate: u32,
+    chamber: u32,
     /// ... with a reload or an aim time shorter than a player can have.
-    pub out_of_range: u32,
+    out_of_range: u32,
 }
 
+#[cfg(test)]
 impl HeldMods {
     /// A bot holding `held`.
-    pub fn add(&mut self, held: &Gun) {
+    #[cfg(test)]
+    pub(super) fn add(&mut self, held: &Gun) {
         let Some(base) = gun(held.item).filter(|_| held.is_modded()) else {
             return;
         };
@@ -703,7 +719,7 @@ impl HeldMods {
 /// What a bot banks of its [`ModCounts`] when its reflex is made anew at a life
 /// (`BotFeatures`); the live reflex has the rest.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct ModBank(pub ModCounts);
+pub(super) struct ModBank(pub(super) ModCounts);
 
 impl super::features::Feature for ModBank {
     fn new_life(&mut self, _life: &super::features::Life) {
@@ -718,38 +734,38 @@ const MIN_RELOAD_SPEED: f32 = 0.1;
 
 /// The weapon categories of the dictionary (`categories_dict`), named once.
 /// The rifles'.
-pub const RIFLE_CATEGORY: u8 = 8;
+pub(super) const RIFLE_CATEGORY: u8 = 8;
 /// The sniper rifles' (bolt and marksman).
-pub const SNIPER_CATEGORY: u8 = 13;
+pub(super) const SNIPER_CATEGORY: u8 = 13;
 /// The shotguns'.
-pub const SHOTGUN_CATEGORY: u8 = 14;
+pub(super) const SHOTGUN_CATEGORY: u8 = 14;
 /// The submachine guns'.
-pub const SMG_CATEGORY: u8 = 15;
+pub(super) const SMG_CATEGORY: u8 = 15;
 /// The machine guns'.
-pub const MG_CATEGORY: u8 = 16;
+pub(super) const MG_CATEGORY: u8 = 16;
 /// The pistols' (revolvers, automatic pistols).
-pub const PISTOL_CATEGORY: u8 = 17;
+pub(super) const PISTOL_CATEGORY: u8 = 17;
 
 /// The guns of the weapon table `weapons`, as the bots fire them. The
 /// process's own is [`guns`]; a table made of other game data (a patched
 /// copy, in a test) is read the same way.
-pub fn guns_of(weapons: &[survarium::v026g::weapons::WeaponParams]) -> Vec<Gun> {
+pub(super) fn guns_of(weapons: &[survarium::v026g::weapons::WeaponParams]) -> Vec<Gun> {
     weapons.iter().map(Gun::of).collect()
 }
 
 /// Every weapon of the game data, as the bots fire it.
-pub fn guns() -> &'static [Gun] {
+pub(super) fn guns() -> &'static [Gun] {
     static ALL: std::sync::OnceLock<Vec<Gun>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| guns_of(survarium::v026g::weapons::all()))
 }
 
 /// The facts of the weapon item `item` among `guns`.
-pub fn gun_in<'a>(guns: &'a [Gun], item: &str) -> Option<&'a Gun> {
+pub(super) fn gun_in<'a>(guns: &'a [Gun], item: &str) -> Option<&'a Gun> {
     guns.iter().find(|gun| gun.item == item)
 }
 
 /// The facts of the weapon item `item`.
-pub fn gun(item: &str) -> Option<&'static Gun> {
+pub(super) fn gun(item: &str) -> Option<&'static Gun> {
     gun_in(guns(), item)
 }
 
@@ -757,14 +773,14 @@ pub fn gun(item: &str) -> Option<&'static Gun> {
 /// and the rows themselves. The process's is [`Table::process`]; a test makes
 /// one of a patched copy of the game data ([`Table::of`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Table {
-    pub guns: &'static [Gun],
-    pub weapons: &'static [survarium::v026g::weapons::WeaponParams],
+pub(super) struct Table {
+    pub(super) guns: &'static [Gun],
+    weapons: &'static [survarium::v026g::weapons::WeaponParams],
 }
 
 impl Table {
     /// The process's own: every weapon of the game data.
-    pub fn process() -> Self {
+    fn process() -> Self {
         Self {
             guns: guns(),
             weapons: survarium::v026g::weapons::all(),
@@ -773,7 +789,8 @@ impl Table {
 
     /// The table of the weapon rows `weapons` (kept for good: a `Gun` is a
     /// `&'static`).
-    pub fn of(weapons: Vec<survarium::v026g::weapons::WeaponParams>) -> Self {
+    #[cfg(test)]
+    pub(super) fn of(weapons: Vec<survarium::v026g::weapons::WeaponParams>) -> Self {
         let weapons: &'static [_] = Box::leak(weapons.into_boxed_slice());
         Self {
             guns: Box::leak(guns_of(weapons).into_boxed_slice()),
@@ -786,14 +803,15 @@ impl Table {
 /// character with `factors` has it ([`Gun::of_kit`]): the table's own `Gun`
 /// when there is nothing to change, else one made once for the combination and
 /// kept for good, so that a `Gun` stays a `&'static`.
-pub fn gun_with(item: &str, mods: &[u32], factors: Factors) -> Option<&'static Gun> {
+#[cfg(test)]
+pub(super) fn gun_with(item: &str, mods: &[u32], factors: Factors) -> Option<&'static Gun> {
     gun_with_in(Table::process(), item, mods, factors)
 }
 
 /// [`gun_with`] over the table `table`. The combination is kept with the
 /// table it was made from, so a patched table never takes a gun made from
 /// another's numbers.
-pub fn gun_with_in(
+pub(super) fn gun_with_in(
     table: Table,
     item: &str,
     mods: &[u32],
@@ -831,11 +849,11 @@ pub fn gun_with_in(
 /// client at the tick it carries and the client reads its input a frame before
 /// (`player_bots.md` §0), so a loop end the bot's count puts here can come that
 /// much later in the client.
-pub const CLIENT_LAG_MS: u32 = 100;
+pub(super) const CLIENT_LAG_MS: u32 = 100;
 
 /// A round-by-round reload under way in the client ([`Load::reload`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Loading {
+struct Loading {
     /// The tick of the reload key.
     at: u32,
     /// The rounds the loop is to put in: the room in the magazine, or the
@@ -847,32 +865,32 @@ pub struct Loading {
 
 /// A round-by-round reload whose loop has ended ([`Load::advance`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoopEnd {
+pub(super) struct LoopEnd {
     /// The tick of the reload key.
-    pub at: u32,
+    pub(super) at: u32,
     /// The rounds the client put in, of the `target` it was to.
-    pub loaded: u32,
-    pub target: u32,
+    pub(super) loaded: u32,
+    pub(super) target: u32,
     /// The loop's last end, and when the weapon can fire after its finish
     /// clip (allowing for [`CLIENT_LAG_MS`]).
-    pub ended: u32,
-    pub ready: u32,
+    pub(super) ended: u32,
+    pub(super) ready: u32,
 }
 
 impl LoopEnd {
     /// The trigger or the sights ended the loop before the magazine was full
     /// or the ammo out.
-    pub fn cut(&self) -> bool {
+    pub(super) fn cut(&self) -> bool {
         self.loaded < self.target
     }
 }
 
 /// A weapon in a life: its rounds in it and the rest of its ammo.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Load {
-    pub gun: &'static Gun,
-    pub rounds: u32,
-    pub spare: u32,
+pub(super) struct Load {
+    pub(super) gun: &'static Gun,
+    pub(super) rounds: u32,
+    pub(super) spare: u32,
     /// Its loop, while a round-by-round reload runs.
     loading: Option<Loading>,
 }
@@ -882,7 +900,7 @@ impl Load {
     /// them (PROVEN: `+5F4h` is set by `setup_from_profile` 0x2FCBEC and read
     /// once in `weapon_core::initialize` 0x2E2B71 -> 0x2E27C0: the magazine
     /// holds min(carried, capacity)).
-    pub fn of(gun: &'static Gun, carried: u32) -> Self {
+    pub(super) fn of(gun: &'static Gun, carried: u32) -> Self {
         let rounds = carried.min(gun.magazine);
         Self {
             gun,
@@ -893,18 +911,18 @@ impl Load {
     }
 
     /// Out with ammo left to load.
-    pub fn needs_reload(&self) -> bool {
+    pub(super) fn needs_reload(&self) -> bool {
         self.rounds == 0 && self.spare > 0
     }
 
     /// Nothing in it and nothing to load.
-    pub fn dry(&self) -> bool {
+    pub(super) fn dry(&self) -> bool {
         self.rounds == 0 && self.spare == 0
     }
 
     /// Rounds a reload loads now (the client moves
     /// `min(ammo, capacity - in it)`, 0.100b `load_magazine`).
-    pub fn loadable(&self) -> u32 {
+    pub(super) fn loadable(&self) -> u32 {
         (self.gun.magazine - self.rounds).min(self.spare)
     }
 
@@ -913,7 +931,7 @@ impl Load {
     /// the clip's end, and the shots wait for the time anyway); a
     /// round-by-round reload's as the client puts them in ([`Self::advance`]),
     /// so the time is that of the whole load, which the loop may end before.
-    pub fn reload(&mut self, now: u32) -> u32 {
+    pub(super) fn reload(&mut self, now: u32) -> u32 {
         let loading = self.loadable();
         let ms = self.gun.reload_ms(self.rounds, loading);
         if matches!(self.gun.reload, Reload::Rounds { .. }) {
@@ -931,7 +949,7 @@ impl Load {
 
     /// A round-by-round reload's loop is running, so the client takes the
     /// sights or the trigger held at a round's end as the wish to stop.
-    pub fn loading(&self) -> bool {
+    pub(super) fn loading(&self) -> bool {
         self.loading.is_some()
     }
 
@@ -940,7 +958,8 @@ impl Load {
     /// the span before that round-end, so a key pressed then is held at it
     /// whatever the tick or the client's lag. `None`: no loop, or that round
     /// is the last, where the loop ends anyway.
-    pub fn cut_from(&self, n: u32) -> Option<u32> {
+    #[cfg(test)]
+    fn cut_from(&self, n: u32) -> Option<u32> {
         let Reload::Rounds {
             start_ms, round_ms, ..
         } = self.gun.reload
@@ -958,7 +977,7 @@ impl Load {
     /// magazine is full or the ammo out, or when `held` (the trigger or the
     /// sights were down in the keys sent since the last call). Returns the end
     /// of the loop when it came.
-    pub fn advance(&mut self, now: u32, held: bool) -> Option<LoopEnd> {
+    pub(super) fn advance(&mut self, now: u32, held: bool) -> Option<LoopEnd> {
         let Reload::Rounds {
             start_ms,
             round_ms,
@@ -994,14 +1013,14 @@ impl Load {
 /// What a bot carries: weapon 1 with a life's ammo, and the pistol with
 /// its; and the rounds of weapon 1's ammo the kit has for the match.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Arms {
+pub(super) struct Arms {
     /// Weapon 1 and the rounds a life starts with (its ammo slots').
-    pub primary: (&'static Gun, u32),
-    pub pistol: Option<(&'static Gun, u32)>,
+    pub(super) primary: (&'static Gun, u32),
+    pub(super) pistol: Option<(&'static Gun, u32)>,
     /// The rounds of weapon 1's ammo the kit has for the match, the life's
     /// among them: the profile's storage, which the client refills the
     /// slots from at each spawn (`loadouts::BOT_AMMO_LIVES`).
-    pub reserve: u32,
+    pub(super) reserve: u32,
 }
 
 /// A kit's [`Arms`]: its weapon 1, the rounds of its ammo slots
@@ -1024,7 +1043,7 @@ fn arms_of_in(kit: &Loadout, modifiers: &[f32; MODIFIERS], on: bool) -> Option<A
 /// ([`Table::process`], the shared dictionary); a test hands it the table of a
 /// patched copy of the game data, and the mods and factors then apply to
 /// that copy's numbers ([`gun_with_in`]).
-pub fn arms_in(
+pub(super) fn arms_in(
     table: Table,
     dictionary: &Dictionary,
     kit: &Loadout,
@@ -1065,24 +1084,24 @@ pub fn arms_in(
 /// bring it to (`inventory::resupply` 0x2FDC10: each ammo slot to its count,
 /// the magazine and the chamber counted in, `min(count - held, storage)`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Ammo {
+pub(super) struct Ammo {
     /// The rounds in the magazine and the stack.
-    pub have: u32,
+    pub(super) have: u32,
     /// The kit's count for a life ([`Arms::primary`]'s rounds).
-    pub whole: u32,
+    pub(super) whole: u32,
     /// The rounds its kit has for the match beyond `have`: what the
     /// profile's storage could give.
-    pub storage: u32,
+    pub(super) storage: u32,
 }
 
 impl Ammo {
     /// What a top-up would add now.
-    pub fn missing(&self) -> u32 {
+    pub(super) fn missing(&self) -> u32 {
         self.whole.saturating_sub(self.have).min(self.storage)
     }
 
     /// The share of the kit's count it holds, `[0, 1]` (1 with no kit).
-    pub fn share(&self) -> f32 {
+    pub(super) fn share(&self) -> f32 {
         if self.whole == 0 {
             1.0
         } else {
@@ -1097,7 +1116,7 @@ impl Arms {
     /// The `k`-th kit (0 on) of a bot of `role` with `equipment`
     /// (`loadouts::bot_kits`). No pistol: the bots carry none. `None` for
     /// a kit that is not there or a weapon not in the game data ([`guns`]).
-    pub fn of_kit(equipment: BotEquipment, role: BotRole, k: usize) -> Option<&'static Arms> {
+    pub(super) fn of_kit(equipment: BotEquipment, role: BotRole, k: usize) -> Option<&'static Arms> {
         // One table for each setting of the kit and upgrade switches (the kit's pieces and skills decide the arms).
         static ALL: [std::sync::OnceLock<ArmsTable>; KitSwitches::SLOTS] = [const { std::sync::OnceLock::new() }; KitSwitches::SLOTS];
         let rusher = equipment.rusher.worn_in(equipment.tier);
@@ -1127,7 +1146,7 @@ impl Arms {
     }
 
     /// Every kit of a bot of `role` with `equipment`, in its order.
-    pub fn kits_of(equipment: BotEquipment, role: BotRole) -> Vec<&'static Arms> {
+    pub(super) fn kits_of(equipment: BotEquipment, role: BotRole) -> Vec<&'static Arms> {
         (0..role.kit_roles().len())
             .filter_map(|k| Self::of_kit(equipment, role, k))
             .collect()
@@ -1135,7 +1154,7 @@ impl Arms {
 
     /// A role's (`BotRole::name`, the personality of that name) first kit
     /// in the lowest tier.
-    pub fn of_role(role: &str) -> Option<&'static Arms> {
+    pub(super) fn of_role(role: &str) -> Option<&'static Arms> {
         let role = BotRole::ALL.into_iter().find(|each| each.name() == role)?;
         Self::of_kit(
             BotEquipment::of(BotTier::Low, RusherKits::default()),
@@ -1151,7 +1170,7 @@ impl Arms {
     /// kits had them (the most their bags take) and
     /// `loadouts::BOT_AMMO_LIVES` lives of storage.
     #[cfg(test)]
-    pub fn of_test_role(role: &str) -> Option<&'static Arms> {
+    pub(super) fn of_test_role(role: &str) -> Option<&'static Arms> {
         let (item, rounds) = match role {
             "flanker" => ("uzi", 200),
             "support" => ("ak_74u", 90),
@@ -1169,24 +1188,24 @@ impl Arms {
 
     /// For a bot whose personality is no role (a tuning's own): the
     /// support's, the middle of the four.
-    pub fn fallback() -> &'static Arms {
+    pub(super) fn fallback() -> &'static Arms {
         Self::of_role(BotRole::Support.name()).expect("the support's weapon is in the game data")
     }
 }
 
 /// A life's weapons and which is in hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hands {
-    pub primary: Load,
-    pub pistol: Option<Load>,
+pub(super) struct Hands {
+    pub(super) primary: Load,
+    pub(super) pistol: Option<Load>,
     /// The pistol is in hand.
-    pub pistol_out: bool,
+    pub(super) pistol_out: bool,
 }
 
 impl Hands {
     /// At a spawn: weapon 1 in hand (PROVEN: at a spawn kit slot 7 is in
     /// hand, else slot 10, 0x2DADC6).
-    pub fn of(arms: &Arms) -> Self {
+    pub(super) fn of(arms: &Arms) -> Self {
         Self {
             primary: Load::of(arms.primary.0, arms.primary.1),
             pistol: arms.pistol.map(|(gun, carried)| Load::of(gun, carried)),
@@ -1194,14 +1213,14 @@ impl Hands {
         }
     }
 
-    pub fn held(&self) -> &Load {
+    pub(super) fn held(&self) -> &Load {
         match (self.pistol_out, &self.pistol) {
             (true, Some(pistol)) => pistol,
             _ => &self.primary,
         }
     }
 
-    pub fn held_mut(&mut self) -> &mut Load {
+    pub(super) fn held_mut(&mut self) -> &mut Load {
         match (self.pistol_out, &mut self.pistol) {
             (true, Some(pistol)) => pistol,
             _ => &mut self.primary,
@@ -1210,7 +1229,7 @@ impl Hands {
 
     /// Weapon 1 is dry and the pistol has rounds: time to take it, ms
     /// (weapon 1 put away, the pistol taken out); `None` otherwise.
-    pub fn switch_ms(&self) -> Option<u32> {
+    pub(super) fn switch_ms(&self) -> Option<u32> {
         let pistol = self.pistol.filter(|p| !p.dry())?;
         (!self.pistol_out && self.primary.dry())
             .then_some(self.primary.gun.hide_ms + pistol.gun.show_ms)
@@ -1219,12 +1238,12 @@ impl Hands {
 
 impl Load {
     /// [Gap 3] Since when a round-by-round reload's loop runs (its key's tick), if one does.
-    pub fn loading_since(&self) -> Option<u32> {
+    pub(super) fn loading_since(&self) -> Option<u32> {
         self.loading.map(|loading| loading.at)
     }
 
     /// [Gap 3] The loop the ledger runs is not the client's: a world showed the weapon out of its reload.
-    pub fn stop_loading(&mut self) {
+    pub(super) fn stop_loading(&mut self) {
         self.loading = None;
     }
 }
@@ -1236,7 +1255,7 @@ impl Load {
 /// them), so idle is index 2 and reload index 3 for every gun; the class of the reload state (a magazine's 303, a
 /// double-barrel's 311, a pistol's 314, a tube's 306) does not move its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GunAt {
+pub(crate) enum GunAt {
     /// Idle (`state+124h` id 3): no clip of the weapon under way, so every shot and reload the client took by the world's
     /// time is done and in its magazine.
     Idle,
@@ -1258,7 +1277,7 @@ impl GunAt {
     const IDLE: u8 = 2;
     const RELOAD: u8 = 3;
 
-    pub fn of_index(index: u8) -> Self {
+    pub(crate) fn of_index(index: u8) -> Self {
         match index {
             Self::IDLE => Self::Idle,
             Self::RELOAD => Self::Reloading,
@@ -1282,19 +1301,19 @@ impl GunAt {
 ///   the ammo is every stack of the kit in use holding the item the kit's first ammo slot holds
 ///   (`loadouts::BOT_AMMO_SLOTS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GunWorld {
+pub(crate) struct GunWorld {
     /// The world's time.
-    pub at: u32,
+    pub(super) at: u32,
     /// The kit in use (`current_index`).
-    pub kit: u8,
+    pub(super) kit: u8,
     /// The kit slot whose weapon is in hands (`m_active_slot`, inventory +0x170).
-    pub slot: u8,
-    pub state: GunAt,
+    pub(super) slot: u8,
+    pub(crate) state: GunAt,
     /// The rounds it holds: the magazine and the chambered round.
-    pub rounds: u32,
+    pub(super) rounds: u32,
     /// `None`: the slot holds no stack of the kit's in this world (how the client keeps a stack it has emptied is not
     /// read here, so an absent stack says nothing).
-    pub spare: Option<u32>,
+    pub(super) spare: Option<u32>,
 }
 
 impl GunWorld {
@@ -1303,7 +1322,7 @@ impl GunWorld {
     /// an inventory not read, no weapon of its own kit in hands, or a gun never put in a hand since its cook (no state
     /// machine saved).
     /// `profile` names the kit's items: the ammo is the item in the kit's first ammo slot.
-    pub fn of(
+    pub(crate) fn of(
         at: u32,
         supplies: &survarium::v026g::match_msgs::players::Supplies,
         guns: &[(u8, srp_validate::world::WeaponState)],
@@ -1345,50 +1364,50 @@ impl GunWorld {
 /// [Gap 3] What the ledger held at a tick's keys ([`super::reflex::Reflex::keys_sent`]): the weapon in hand's rounds, its
 /// ammo, and the reload it counted under way (its end, the tick of its key) if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Kept {
-    pub now: u32,
-    pub rounds: u32,
-    pub spare: u32,
-    pub reload: Option<KeptReload>,
+pub(super) struct Kept {
+    pub(super) now: u32,
+    pub(super) rounds: u32,
+    pub(super) spare: u32,
+    pub(super) reload: Option<KeptReload>,
 }
 
 /// [Gap 3] A reload the ledger counted under way at a tick: when its key went and when it is done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KeptReload {
-    pub at: u32,
-    pub until: u32,
+pub(super) struct KeptReload {
+    pub(super) at: u32,
+    pub(super) until: u32,
 }
 
 /// [Gap 3] [measure] What the worlds did to a life's gun ledger ([`super::reflex::Reflex::gun_world`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GunReads {
+pub(super) struct GunReads {
     /// Worlds laid against the ledger (an idle weapon or a reload), and those with no tick kept at or before them.
-    pub read: u32,
-    pub unkept: u32,
+    pub(super) read: u32,
+    pub(super) unkept: u32,
     /// Idle worlds whose magazine the ledger had otherwise at that tick, and the rounds put right in all.
-    pub rounds_off: u32,
-    pub rounds_moved: u32,
+    pub(super) rounds_off: u32,
+    pub(super) rounds_moved: u32,
     /// Idle worlds whose ammo the ledger had otherwise.
-    pub spare_off: u32,
+    pub(super) spare_off: u32,
     /// A reload the ledger counted under way that the world shows over with its magazine filled (it ended sooner), and
     /// one it shows over with the magazine as before (the client never took the key).
-    pub reload_ended: u32,
-    pub reload_lost: u32,
+    pub(super) reload_ended: u32,
+    pub(super) reload_lost: u32,
     /// A reload the world shows that the ledger had not counted (the client's own, e.g. the trigger on an empty weapon).
-    pub reload_found: u32,
+    pub(super) reload_found: u32,
     /// [Gap 3] Reload clip ends read from the worlds' mixing trees ([`ReloadClip`]), those that moved the ledger's end and
     /// by how many ms in all, and reload clips a world showed being cancelled. [3B (a)] Of those read, the ends foretold
     /// from a knot ([`ReloadClip::Foretold`]).
-    pub clip_read: u32,
-    pub clip_foretold: u32,
-    pub clip_moved: u32,
-    pub clip_moved_ms: u64,
-    pub clip_cancelled: u32,
+    pub(super) clip_read: u32,
+    pub(super) clip_foretold: u32,
+    pub(super) clip_moved: u32,
+    pub(super) clip_moved_ms: u64,
+    pub(super) clip_cancelled: u32,
 }
 
 impl GunReads {
     /// The counts as a log line: `worlds read 120 (unkept 2), rounds off 5 (moved 9), ...`.
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         format!(
             "worlds read {} (unkept {}), rounds off {} (moved {}), ammo off {}, reloads ended {}, lost {}, found {}; reload clips read {} (foretold {}), moved {} ({} ms in all), cancelled {}",
             self.read,
@@ -1428,7 +1447,7 @@ impl std::ops::AddAssign for GunReads {
 
 /// [Gap 3] The time group of the weapon's reload lexeme (`get_user_hands_lexeme_impl` 0x31EBD0 gets it from the reload
 /// state, `push 4` at 0x30E27E; the pistol's 0x30FF2B and the double barrel's 0x30F643 too).
-pub const RELOAD_TIME_GROUP: u8 = 4;
+const RELOAD_TIME_GROUP: u8 = 4;
 
 /// [Gap 3] What a world's mixing tree says of the reload clip under way in a bot's hands (`super::clip_tree::AnimEvents`):
 /// the hands' reload node (time group 4, not its item's own-object twin) holds its next animation event, and a clip's
@@ -1443,7 +1462,7 @@ pub const RELOAD_TIME_GROUP: u8 = 4;
 /// due (as 3.3's: no rounds left, a cancelled reload); 6,240 knots lie at or past the weapon's clip (another clip in
 /// hand: not read, the ledger stands). With each clip's own length (from its end rows): 15,585 of 15,794, none sooner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReloadClip {
+pub(crate) enum ReloadClip {
     /// The clip ends at this game ms (its end event).
     Ends(u32),
     /// The clip ends at this game ms, foretold from a knot before its end.
@@ -1456,7 +1475,7 @@ impl ReloadClip {
     /// The reload clip of `events`, the tree of a world made at `world_ms`; `clip_s` the length of the hands clip under
     /// way ([`reload_clip_s`]), for a knot. `None`: no reload node with a clip's end (or a knot inside a known clip), or
     /// two such nodes that disagree.
-    pub fn of(events: &super::clip_tree::AnimEvents, world_ms: u32, clip_s: Option<f32>) -> Option<Self> {
+    pub(crate) fn of(events: &super::clip_tree::AnimEvents, world_ms: u32, clip_s: Option<f32>) -> Option<Self> {
         let mut found = None;
         for node in events.nodes.iter().filter(|node| node.time_group == Some(RELOAD_TIME_GROUP) && !node.own_object) {
             if node.weight.is_some_and(|(flags, _)| flags == 0x102) {
@@ -1485,7 +1504,7 @@ impl ReloadClip {
     }
 
     /// The game ms the clip ends at; `None` for a cancelled reload.
-    pub fn end(self) -> Option<u32> {
+    fn end(self) -> Option<u32> {
         match self {
             Self::Ends(end) | Self::Foretold(end) => Some(end),
             Self::Cancelled => None,
@@ -1494,11 +1513,11 @@ impl ReloadClip {
 }
 
 /// [3B (a)] A reload node's next event of this type is a channel knot (`clip_tree::NextEvent::kind`), not the clip's end.
-pub const RELOAD_KNOT: u8 = 0x20;
+const RELOAD_KNOT: u8 = 0x20;
 
 /// [3B (a)] A clip's frames as seconds: `(last key - first key) x 0.033333335` in single precision ([0xA2DC64], the clip
 /// length 0x30E5C0; settle-weapon L1).
-pub const CLIP_FRAME_S: f32 = 0.033333335;
+const CLIP_FRAME_S: f32 = 0.033333335;
 
 /// [patch 205] The clip set a two-clip reload state's world names (`AnimationWait::index_of_animation_to_wait`, the state's
 /// +134h): `Some(true)` the second (314's empty clips, 311's two shells'), `Some(false)` the first; `None` before its first
@@ -1508,7 +1527,7 @@ pub const CLIP_FRAME_S: f32 = 0.033333335;
 /// (`client-patches/rust/patches/src/vostok/reload.rs` `saved_clip`). A world carries it (written 0x30DC90, read
 /// 0x30DC7C); patch 205 keeps the first pick for the whole reload (`reload.pick_*`, `docs/notes/reload-commit.md` "The
 /// clips stay the reload's").
-pub fn picked_second(index: Option<u8>) -> Option<bool> {
+fn picked_second(index: Option<u8>) -> Option<bool> {
     let index = index?;
     (index % 2 == 0 && index < 8).then_some((index / 2) % 2 == 1)
 }
@@ -1520,7 +1539,7 @@ pub fn picked_second(index: Option<u8>) -> Option<bool> {
 /// a world with no pick yet (the reload's first selection to come) reads it from the world's `magazine`, as the game will
 /// pick it. `None` for the others (the double barrel's and the round-by-round group-4 nodes are a sub-clip's, settle-tree
 /// 3.3) and without the clips' lengths.
-pub fn reload_clip_s(w: &survarium::v026g::weapons::WeaponParams, magazine: u32, picked: Option<bool>) -> Option<f32> {
+fn reload_clip_s(w: &survarium::v026g::weapons::WeaponParams, magazine: u32, picked: Option<bool>) -> Option<f32> {
     use survarium::v026g::weapons::{STATE_RELOAD_EMPTY, STATE_RELOAD_MAGAZINE};
     let [rounds_left, empty] = w.reload_hands_frames?;
     let frames = match w.reload_state {
@@ -1538,11 +1557,11 @@ pub fn reload_clip_s(w: &survarium::v026g::weapons::WeaponParams, magazine: u32,
 
 /// [patch 205] [measure] The worlds' empty-clip reload reads ([`reload_clip_s`]): by the world's pick, those of them whose
 /// pick differs from the magazine's (after the seat: the old read's tactical clip), and those with no pick yet.
-pub mod reload_picks {
+pub(super) mod reload_picks {
     use super::super::counters::here;
 
     /// One read: `Some(differed)` by the world's pick, `None` with no pick.
-    pub fn count(by_pick: Option<bool>) {
+    pub(crate) fn count(by_pick: Option<bool>) {
         here(|c| {
             let [picked, differed, unpicked] = &c.reload_picks;
             match by_pick {
@@ -1558,7 +1577,7 @@ pub mod reload_picks {
 
 /// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world: the kit's own one (the item `supplies` found in the hands
 /// slot under this place's header, as [`GunWorld::of`] takes it) with its magazine in `guns` (`PlaceWorld::guns`).
-pub fn world_reload_clip_s(
+pub(crate) fn world_reload_clip_s(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     guns: &[(u8, srp_validate::world::WeaponState)],
 ) -> Option<f32> {

@@ -20,6 +20,7 @@
 use std::ops::{Add, Div, Mul};
 use std::sync::Arc;
 
+#[cfg(test)]
 use mapdata::Vec3;
 use survarium::v026g::damage::{self, ArmourParams};
 
@@ -28,15 +29,15 @@ use super::pools::{self, Pools};
 
 /// A walk's loss in each pool that can kill.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Cost {
-    pub body: f32,
-    pub head: f32,
-    pub infection: f32,
-    pub pain: f32,
+pub(super) struct Cost {
+    pub(super) body: f32,
+    pub(super) head: f32,
+    pub(super) infection: f32,
+    pub(super) pain: f32,
 }
 
 impl Cost {
-    pub const ZERO: Self = Self {
+    pub(super) const ZERO: Self = Self {
         body: 0.0,
         head: 0.0,
         infection: 0.0,
@@ -44,7 +45,7 @@ impl Cost {
     };
 
     /// A loss of the body pool alone (the raw hit).
-    pub fn body(amount: f32) -> Self {
+    pub(super) fn body(amount: f32) -> Self {
         Self {
             body: amount,
             ..Self::ZERO
@@ -72,7 +73,7 @@ impl Cost {
     }
 
     /// Whether every pool's loss is finite.
-    pub fn is_finite(&self) -> bool {
+    pub(super) fn is_finite(&self) -> bool {
         self.body.is_finite()
             && self.head.is_finite()
             && self.infection.is_finite()
@@ -80,7 +81,7 @@ impl Cost {
     }
 
     /// The largest loss of any pool.
-    pub fn most(&self) -> f32 {
+    pub(super) fn most(&self) -> f32 {
         self.body.max(self.head).max(self.infection).max(self.pain)
     }
 }
@@ -132,16 +133,16 @@ impl std::iter::Sum for Cost {
 
 /// What a body has of the pools that kill.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Reserve {
-    pub body: f32,
-    pub head: f32,
-    pub infection: f32,
-    pub pain: f32,
+pub(super) struct Reserve {
+    pub(super) body: f32,
+    pub(super) head: f32,
+    pub(super) infection: f32,
+    pub(super) pain: f32,
 }
 
 impl Reserve {
     /// The body pool alone known; the others are never short.
-    pub fn body(health: f32) -> Self {
+    fn body(health: f32) -> Self {
         Self {
             body: health,
             head: f32::INFINITY,
@@ -151,7 +152,7 @@ impl Reserve {
     }
 
     /// The pools of a bot's last world.
-    pub fn of(pools: &Pools) -> Self {
+    fn of(pools: &Pools) -> Self {
         Self {
             body: pools.body,
             head: pools.head,
@@ -163,14 +164,14 @@ impl Reserve {
     /// Whether the body bears `cost` in every pool it takes from: at most `share` of the pool and
     /// leaves `left` of it. The body pool is always asked (what the code always did); the others
     /// only when the walk takes from them.
-    pub fn bears(&self, cost: Cost, share: f32, left: f32) -> bool {
+    pub(super) fn bears(&self, cost: Cost, share: f32, left: f32) -> bool {
         self.refusal(cost, share, left).is_none()
     }
 
     /// [owner-5] The first pool that does not bear `cost` ([`Self::bears`], the same tests in the same order), as the log
     /// writes it: the pool, its cost against the share it may take or the reserve it must leave (`left` scaled by each
     /// pool's max so `head` with `HEAD_MAX = 0.4` is compared on its own scale). `None`: borne.
-    pub fn refusal(&self, cost: Cost, share: f32, left: f32) -> Option<String> {
+    pub(super) fn refusal(&self, cost: Cost, share: f32, left: f32) -> Option<String> {
         let pool = |name: &str, value: f32, cost: f32, max: f32| {
             let min_left = left * max;
             if cost > share * value {
@@ -189,7 +190,7 @@ impl Reserve {
 
     /// The largest share of a pool `cost` takes (the body pool's with `max(1e-3)` under it, as the
     /// old `cost / health`): 0 for a pool it does not touch.
-    pub fn share(&self, cost: Cost) -> f32 {
+    pub(super) fn share(&self, cost: Cost) -> f32 {
         let of = |value: f32, cost: f32| if cost > 0.0 { cost / value.max(1e-3) } else { 0.0 };
         (cost.body / self.body.max(1e-3))
             .max(of(self.head, cost.head))
@@ -202,7 +203,7 @@ impl Reserve {
     /// costs the infection pool alone is not refused for a body pool the zone never touches. Chemical Plant's battery 0:
     /// 27 of 27 refusals were at body 0.24-0.67, the crossing infection only, and a human's body stayed 1.000 in that zone.
     /// Whether the walk kills or cripples stays [`Self::bears`]'s (the body pool always asked, `left` kept in each).
-    pub fn start_refusal(&self, cost: Cost, floor: f32) -> Option<String> {
+    pub(super) fn start_refusal(&self, cost: Cost, floor: f32) -> Option<String> {
         [
             ("body", self.body, cost.body, pools::BODY_MAX),
             ("head", self.head, cost.head, pools::HEAD_MAX),
@@ -220,7 +221,7 @@ impl Reserve {
     }
 
     /// [zone start gate] The pools `cost` takes from and what the body has of each, for the log: `infection 0.544 of 1.000`.
-    pub fn taken(&self, cost: Cost) -> String {
+    pub(super) fn taken(&self, cost: Cost) -> String {
         let parts: Vec<String> = [("body", self.body, cost.body), ("head", self.head, cost.head), ("infection", self.infection, cost.infection), ("pain", self.pain, cost.pain)]
             .into_iter()
             .filter(|&(_, _, takes)| takes > 0.0)
@@ -230,7 +231,7 @@ impl Reserve {
     }
 
     /// Whether `cost` leaves at least `left` of each pool's max in every pool it takes from (the body pool always).
-    pub fn leaves(&self, cost: Cost, left: f32) -> bool {
+    pub(super) fn leaves(&self, cost: Cost, left: f32) -> bool {
         self.body - cost.body >= left * pools::BODY_MAX
             && (cost.head <= 0.0 || self.head - cost.head >= left * pools::HEAD_MAX)
             && (cost.infection <= 0.0 || self.infection - cost.infection >= left * pools::INFECTION_MAX)
@@ -250,7 +251,7 @@ impl Reserve {
 /// while the drug is on, 0x33DB30). No file of the rev-56 game data carries either and they are 0 in all 360 bot kits;
 /// which hits 51 scales is not settled by the design's read.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ZoneArmour {
+pub(crate) struct ZoneArmour {
     items: Vec<&'static ArmourParams>,
     /// Resistance's rank, 0..=5 ([`resistance_rank`]).
     resistance: u8,
@@ -285,7 +286,7 @@ const DRAW_MOST: u32 = 6;
 /// Resistance's rank in a kit's modifier 40 (`artefact_power`): bits 0..2 of the packed artefact skills, as the
 /// client's patch reads them (`artefact_skills.rs` `Skills::parse`): a value that is not a whole number in 0..16384,
 /// a rank past 5 or a Keeper draw (bits 9..11) of 7 is no skill at all.
-pub fn resistance_rank(artefact_power: f32) -> u8 {
+fn resistance_rank(artefact_power: f32) -> u8 {
     if !(0.0..16384.0).contains(&artefact_power) || artefact_power != (artefact_power as u32) as f32 {
         return 0;
     }
@@ -301,7 +302,7 @@ fn anomalous(hit_type: &str) -> bool {
 
 impl ZoneArmour {
     /// The armour among the items with the dictionary ids `dict_ids` (the items of a kit), no modifier.
-    pub fn of_items(dict_ids: impl IntoIterator<Item = u16>) -> Self {
+    pub(super) fn of_items(dict_ids: impl IntoIterator<Item = u16>) -> Self {
         let mut items: Vec<&'static ArmourParams> = dict_ids
             .into_iter()
             .filter_map(|id| damage::armour().iter().find(|a| a.dict_id == id))
@@ -314,7 +315,7 @@ impl ZoneArmour {
     /// [`Self::of_items`] with the kit's resolved modifiers `modifiers` (`MatchProfile` kit, by
     /// `survarium::v026g::skills::modifier_index`): modifier 8 and Resistance's rank in 40. The client reads the player's
     /// live kit in use; the server takes it from the worlds (`driven.rs`).
-    pub fn of_kit(dict_ids: impl IntoIterator<Item = u16>, modifiers: &[f32]) -> Self {
+    pub(crate) fn of_kit(dict_ids: impl IntoIterator<Item = u16>, modifiers: &[f32]) -> Self {
         let at = |name: &str| survarium::v026g::skills::modifier_index(name).and_then(|i| modifiers.get(i).copied());
         Self {
             resistance: at("artefact_power").map_or(0, resistance_rank),
@@ -324,18 +325,18 @@ impl ZoneArmour {
     }
 
     /// The armour of the part `part` against hits of `hit_type`: the worn items' summed, plus Resistance's.
-    pub fn against(&self, part: &str, hit_type: &str) -> f32 {
+    pub(super) fn against(&self, part: &str, hit_type: &str) -> f32 {
         let worn: f32 = self.items.iter().map(|item| item.of_type(part, hit_type)).sum();
         if anomalous(hit_type) { worn + f32::from(self.resistance) * RESISTANCE_ARMOUR } else { worn }
     }
 
     /// A zone's hit of `hit_type` before armour, `raw`, under the kit's modifier 8.
-    pub fn scaled(&self, hit_type: &str, raw: f32) -> f32 {
+    fn scaled(&self, hit_type: &str, raw: f32) -> f32 {
         if anomalous(hit_type) { raw * self.anomaly_scale.0 } else { raw }
     }
 
     /// A number that is equal for equal armour: the key of what depends on it.
-    pub fn key(&self) -> u64 {
+    pub(super) fn key(&self) -> u64 {
         let step = |h: u64, v: u64| (h ^ v).wrapping_mul(0x100_0000_01b3);
         let items = self.items.iter().fold(0xcbf2_9ce4_8422_2325, |h, a| step(h, u64::from(a.dict_id)));
         step(step(items, u64::from(self.resistance)), u64::from(self.anomaly_scale.0.to_bits()))
@@ -349,7 +350,7 @@ impl ZoneArmour {
 /// `human_hit_params`; [`damage::BodyParams::zone_hit`]). A baked zone's is read from its `Hazard`, a live field's
 /// from its damage zone (`live_zones::WorldField::hit`).
 #[derive(Clone, Debug, PartialEq)]
-pub enum ZoneHit {
+pub(super) enum ZoneHit {
     /// The parts named (a map file of format 4 or later): routed by the body table.
     Parts {
         /// The zone's `damage_type`.
@@ -368,7 +369,7 @@ pub enum ZoneHit {
 
 impl ZoneHit {
     /// The hit of a zone of `hit_type` whose file gives `damage`.
-    pub fn of(hit_type: &str, damage: &mapdata::Damage) -> Self {
+    pub(super) fn of(hit_type: &str, damage: &mapdata::Damage) -> Self {
         if damage.part_names.is_empty() {
             return Self::Raw { per_s: damage.rate_per_s() };
         }
@@ -381,7 +382,7 @@ impl ZoneHit {
     }
 
     /// What it hands the parts a second at full intensity, summed ([`mapdata::Damage::rate_per_s`]).
-    pub fn handed_per_s(&self) -> f32 {
+    pub(super) fn handed_per_s(&self) -> f32 {
         match self {
             Self::Parts { parts, per_part_s, .. } => per_part_s * parts.len() as f32,
             Self::Raw { per_s } => *per_s,
@@ -390,7 +391,7 @@ impl ZoneHit {
 
     /// What it takes a second at full intensity from the pools that kill, under `armour` (`None`: the raw hit in the
     /// body pool, the model off, as a baked zone's [`Hazard::cost_per_s`]).
-    pub fn cost_per_s(&self, armour: Option<&ZoneArmour>) -> Cost {
+    pub(super) fn cost_per_s(&self, armour: Option<&ZoneArmour>) -> Cost {
         match (self, armour) {
             (Self::Parts { hit_type, parts, per_part_s, piercing }, Some(armour)) => {
                 routed(hit_type, parts, *per_part_s, *piercing, armour)
@@ -413,17 +414,17 @@ fn routed(hit_type: &str, parts: &[String], per_part: f32, piercing: f32, armour
 /// How a battery's crossing was weighed with the pools routed (the bench's tally): asked, borne, refused.
 /// Raw asks are not counted.
 #[cfg(test)]
-pub mod asks {
+pub(super) mod asks {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
-    pub fn count(borne: bool) {
+    pub(crate) fn count(borne: bool) {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
         COUNTS[if borne { 1 } else { 2 }].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 3] {
+    pub(crate) fn counts() -> [u64; 3] {
         [0, 1, 2].map(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -431,14 +432,14 @@ pub mod asks {
 /// The reserve a decision weighs a cost against, and the armour the cost is worked out with
 /// (`None`: the raw hit in the body pool, the model off).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Budget {
-    pub reserve: Reserve,
-    pub armour: Option<Arc<ZoneArmour>>,
+pub(super) struct Budget {
+    pub(super) reserve: Reserve,
+    pub(super) armour: Option<Arc<ZoneArmour>>,
 }
 
 impl Budget {
     /// The raw model: `health` of the body pool, zones counted by their raw hit.
-    pub fn raw(health: f32) -> Self {
+    pub(super) fn raw(health: f32) -> Self {
         Self {
             reserve: Reserve::body(health),
             armour: None,
@@ -446,7 +447,7 @@ impl Budget {
     }
 
     /// The pool-aware model: the pools of a bot and its armour.
-    pub fn routed(pools: &Pools, armour: Arc<ZoneArmour>) -> Self {
+    fn routed(pools: &Pools, armour: Arc<ZoneArmour>) -> Self {
         Self {
             reserve: Reserve::of(pools),
             armour: Some(armour),
@@ -454,7 +455,7 @@ impl Budget {
     }
 
     /// A bot's budget: its pools (`pools`, the body pool the world's latest: enemy fire counts) and the armour it wears.
-    pub fn of_bot(
+    pub(super) fn of_bot(
         health: f32,
         pools: Option<Pools>,
         armour: &Arc<ZoneArmour>,
@@ -464,12 +465,13 @@ impl Budget {
     }
 
     /// The body pool the old rules read.
-    pub fn health(&self) -> f32 {
+    pub(super) fn health(&self) -> f32 {
         self.reserve.body
     }
 
     /// What equal armour makes equal, for keys of what is worked out once for it (0: raw).
-    pub fn armour_key(&self) -> u64 {
+    #[cfg(test)]
+    fn armour_key(&self) -> u64 {
         self.armour.as_ref().map_or(0, |a| a.key())
     }
 }
@@ -486,7 +488,7 @@ impl Budget {
 /// the 537 damage zones of the shipped projects are interval zones (fire 0.1 every 500 ms, electro 0.6 every 1,000 ms,
 /// windmills and the underbridge).
 #[derive(Clone, Debug, Default)]
-pub struct WalkPrice {
+pub(super) struct WalkPrice {
     /// The walk's time so far, s.
     clock: f32,
     /// The loss so far.
@@ -510,7 +512,7 @@ impl WalkPrice {
     /// `seconds` on a floor where the zones `zones` hit, each at its weight of its full hit (the intensity there, or
     /// 1), under `armour` (`None`: the raw hit in the body pool), and live fields that take `live` a second (their
     /// hit priced under the same armour, [`ZoneHit::cost_per_s`]). A step in no zone is `zones` empty.
-    pub fn step<'z>(
+    pub(super) fn step<'z>(
         &mut self,
         zones: impl Iterator<Item = (&'z Hazard, f32)>,
         armour: Option<&ZoneArmour>,
@@ -552,7 +554,7 @@ impl WalkPrice {
     }
 
     /// The walk's loss so far.
-    pub fn total(&self) -> Cost {
+    pub(super) fn total(&self) -> Cost {
         self.loss
     }
 }
@@ -562,7 +564,7 @@ impl Hazard {
     /// that kill. A zone the map file gives no hit for is lethal (infinite, as
     /// [`Hazard::hit_per_s`]); one whose file names no parts (written before format 4) is its raw
     /// hit in the body pool, as before.
-    pub fn cost_per_s(&self, armour: &ZoneArmour) -> Cost {
+    pub(super) fn cost_per_s(&self, armour: &ZoneArmour) -> Cost {
         let Some(damage) = &self.damage else {
             return Cost::body(f32::INFINITY);
         };
@@ -575,7 +577,8 @@ impl Hazard {
     /// [`Self::cost_per_s`] by the client's rule for a body whose feet are at `point`: each part's hit
     /// `max_hit x 1000 / interval_ms` at the zone's intensity there ([`mapdata::Damage::rate_at`]), the interval included. What
     /// the bench's stand-in hurts its bodies with.
-    pub fn client_cost_per_s(&self, armour: &ZoneArmour, point: Vec3) -> Cost {
+    #[cfg(test)]
+    pub(super) fn client_cost_per_s(&self, armour: &ZoneArmour, point: Vec3) -> Cost {
         let Some(damage) = &self.damage else {
             return Cost::body(f32::INFINITY);
         };

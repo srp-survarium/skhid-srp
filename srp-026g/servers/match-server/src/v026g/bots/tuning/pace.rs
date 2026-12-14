@@ -10,38 +10,39 @@ use super::{Deserialize, Metres, PlayKind, Positive, Serialize, Span};
 /// bot's cycle is not one number.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Reserve {
+pub(crate) struct Reserve {
     /// The sprint is let go of at a bar this low (units of 100), drawn from this span.
-    pub stop: Span,
+    pub(crate) stop: Span,
     /// It is taken up again over the stop plus this much, drawn from this span.
-    pub gap: Span,
+    pub(crate) gap: Span,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct PaceTuning {
+pub(crate) struct PaceTuning {
     /// A known danger within this of the bot or of a point of the path ahead walks it, metres.
-    pub ring_m: Metres,
+    pub(crate) ring_m: Metres,
     /// The walk entered at the ring is left only when nothing is within this, metres: a track that moves a metre does not
     /// toggle the sprint key every think.
-    pub leave_m: Metres,
+    pub(crate) leave_m: Metres,
     /// How far ahead along the path the ring is looked at, seconds of a sprint at the kinematics' sprint speed.
-    pub look_s: Positive,
+    pub(crate) look_s: Positive,
     /// A walk entered at the ring lasts at least this long, ms (two thinks).
-    pub hold_ms: u32,
+    pub(crate) hold_ms: u32,
     /// A play that goes to a destination (`Pace::Arrive`) walks the last `goal_walk_m` metres to it when a known danger is within the ring of the destination.
-    pub goal_walk_m: Metres,
+    pub(crate) goal_walk_m: Metres,
     /// A track older than this does not walk the bot, ms.
-    pub track_age_ms: u32,
+    pub(crate) track_age_ms: u32,
     /// Plays that keep the plays' own pace rule (the ring of the feet and of the point handed).
-    pub old_rule_plays: Vec<PlayKind>,
+    pub(crate) old_rule_plays: Vec<PlayKind>,
     /// The bar reserve: a sprint given up and taken up again at a bar drawn for each life.
-    pub reserve: Reserve,
+    pub(crate) reserve: Reserve,
 }
 
 impl PaceTuning {
     /// The defaults before A300: a 30 m ring left at 34, tracks of 20 s, Collect on the plays' own rule.
-    pub fn ring_30() -> Self {
+    #[cfg(test)]
+    pub(crate) fn ring_30() -> Self {
         Self {
             ring_m: Metres::of(30.0),
             leave_m: Metres::of(34.0),

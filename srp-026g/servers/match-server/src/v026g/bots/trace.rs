@@ -15,15 +15,15 @@ use std::path::Path;
 
 /// `SRP_BOT_TRACE_MAX_MB` when unset: a match of 19 bots writes some tens
 /// of MB.
-pub const DEFAULT_MAX_MB: u32 = 2_000;
+pub(crate) const DEFAULT_MAX_MB: u32 = 2_000;
 
-pub struct Trace {
+pub(crate) struct Trace {
     out: Option<BufWriter<File>>,
-    pub tuning_hash: u32,
+    tuning_hash: u32,
 }
 
 impl Trace {
-    pub fn none(tuning_hash: u32) -> Self {
+    pub(crate) fn none(tuning_hash: u32) -> Self {
         Self {
             out: None,
             tuning_hash,
@@ -33,7 +33,7 @@ impl Trace {
     /// A trace file for match `match_id` in `dir`; none if it cannot be
     /// made (logged once). The older traces there are cut to `max_bytes`
     /// together first ([`prune`]).
-    pub fn open(dir: &Path, match_id: u32, tuning_hash: u32, max_bytes: u64) -> Self {
+    pub(crate) fn open(dir: &Path, match_id: u32, tuning_hash: u32, max_bytes: u64) -> Self {
         prune(dir, max_bytes);
         let path = dir.join(format!("bots_{match_id:08x}.jsonl"));
         let out = std::fs::create_dir_all(dir)
@@ -44,11 +44,11 @@ impl Trace {
         Self { out, tuning_hash }
     }
 
-    pub fn enabled(&self) -> bool {
+    pub(super) fn enabled(&self) -> bool {
         self.out.is_some()
     }
 
-    pub fn line(&mut self, mut value: serde_json::Value) {
+    pub(super) fn line(&mut self, mut value: serde_json::Value) {
         let Some(out) = self.out.as_mut() else {
             return;
         };
@@ -71,7 +71,7 @@ impl Drop for Trace {
 
 /// The traces in `dir` (`bots_*.jsonl`) go, the least recently written
 /// first, until the rest are `max_bytes` together at most.
-pub fn prune(dir: &Path, max_bytes: u64) {
+fn prune(dir: &Path, max_bytes: u64) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

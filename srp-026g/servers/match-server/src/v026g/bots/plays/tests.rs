@@ -25,52 +25,47 @@ use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, Mode, PlaceView};
 
 /// A match in miniature for one play's test.
-pub struct Scenario {
-    pub view: MatchView,
-    pub memory: Memory,
-    pub team: TeamKnowledge,
-    pub sig: MatchSignals,
-    pub mods: Mods,
-    pub tactics: Tactics,
-    pub tuning: Tuning,
+pub(crate) struct Scenario {
+    pub(crate) view: MatchView,
+    pub(super) memory: Memory,
+    pub(crate) team: TeamKnowledge,
+    pub(super) sig: MatchSignals,
+    pub(super) mods: Mods,
+    pub(crate) tactics: Tactics,
+    pub(super) tuning: Tuning,
     /// `Ctx::memo`: a test that changes `tactics` after a question asked
     /// makes it anew.
-    pub memo: super::memo::Memo,
-    pub side: Option<i32>,
-    pub current: Option<(PlayKind, TargetRef, u32)>,
+    pub(super) memo: super::memo::Memo,
+    pub(super) side: Option<i32>,
+    pub(super) current: Option<(PlayKind, TargetRef, u32)>,
     /// The slot `run` starts the play with (the assignment's).
-    pub slot: Option<SlotKey>,
-    pub last_ran: Vec<(PlayKind, u32)>,
-    pub partner: Option<Place>,
+    pub(super) slot: Option<SlotKey>,
+    pub(super) last_ran: Vec<(PlayKind, u32)>,
+    pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (`BotFacts::paired`).
-    pub paired: bool,
-    pub personality: usize,
+    pub(super) paired: bool,
+    pub(super) personality: usize,
     /// The kind of the bot's weapon 1; none: its personality's name as a role.
-    pub weapon: Option<WeaponKind>,
-    /// `BotFacts::weapons`: every place's weapon 1 as the match knows it.
-    pub weapons: Vec<Option<WeaponKind>>,
-    pub medkits_used: u8,
-    pub pantry: Pantry,
-    pub pools: Option<Pools>,
-    pub zone_armour: std::sync::Arc<crate::v026g::bots::zone_cost::ZoneArmour>,
-    pub no_way_to: Vec<(Vec3, u32)>,
-    pub no_way: Option<(Vec3, u32)>,
-    pub dry: bool,
+    pub(super) weapon: Option<WeaponKind>,
+    pub(super) pantry: Pantry,
+    pub(super) pools: Option<Pools>,
+    pub(super) zone_armour: std::sync::Arc<crate::v026g::bots::zone_cost::ZoneArmour>,
+    pub(super) no_way_to: Vec<(Vec3, u32)>,
+    pub(super) no_way: Option<(Vec3, u32)>,
+    pub(super) dry: bool,
     /// `BotFacts::hit` (item 15).
-    pub hit: Option<crate::v026g::bots::concede::Hit>,
+    pub(super) hit: Option<crate::v026g::bots::concede::Hit>,
     /// `BotFacts::ammo`.
-    pub ammo: crate::v026g::bots::guns::Ammo,
+    pub(super) ammo: crate::v026g::bots::guns::Ammo,
     /// `BotFacts::failed_stands`.
-    pub failed_stands: Vec<super::collect::FailedStand>,
-    /// `BotFacts::world_feet`.
-    pub world_feet: Option<(Vec3, u32)>,
+    pub(super) failed_stands: Vec<super::collect::FailedStand>,
     /// `BotFacts::use_pressed`.
-    pub use_pressed: Option<super::collect::UsePresses>,
+    pub(super) use_pressed: Option<super::collect::UsePresses>,
     /// `BotFacts::crossing`.
-    pub crossing: Option<Vec3>,
-    pub held_choke: Option<(Place, Vec3, u32)>,
-    pub in_take: Option<TargetRef>,
-    pub shut_landings: Vec<crate::v026g::bots::stuck::Shut>,
+    pub(super) crossing: Option<Vec3>,
+    pub(super) held_choke: Option<(Place, Vec3, u32)>,
+    pub(super) in_take: Option<TargetRef>,
+    pub(super) shut_landings: Vec<crate::v026g::bots::stuck::Shut>,
 }
 
 impl Scenario {
@@ -80,7 +75,7 @@ impl Scenario {
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
     /// tests (`collect`, `know`, `sense`).
-    pub fn field(mode: Mode) -> Self {
+    pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
         // the maps' do.
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {
@@ -139,8 +134,6 @@ impl Scenario {
             paired: true,
             personality: 0,
             weapon: None,
-            weapons: Vec::new(),
-            medkits_used: 0,
             pantry: Pantry::standard(),
             pools: None,
             zone_armour: Default::default(),
@@ -150,7 +143,6 @@ impl Scenario {
             hit: None,
             ammo: Default::default(),
             failed_stands: Vec::new(),
-            world_feet: None,
             use_pressed: None,
             crossing: None,
             held_choke: None,
@@ -201,7 +193,7 @@ impl Scenario {
 
     /// A bot at `place` of `team` standing at `feet`.
     /// A number of a play's tuning (a switch is 1.0).
-    pub fn number(&mut self, number: Num, value: f32) {
+    pub(super) fn number(&mut self, number: Num, value: f32) {
         self.tuning
             .plays
             .entry(number.kind())
@@ -210,18 +202,18 @@ impl Scenario {
             .insert(number.name().into(), value);
     }
 
-    pub fn bot(&mut self, place: Place, team: u8, feet: Vec3) -> &mut PlaceView {
+    pub(crate) fn bot(&mut self, place: Place, team: u8, feet: Vec3) -> &mut PlaceView {
         self.place(place, team, feet, true)
     }
 
     /// A human at `place`.
-    pub fn human(&mut self, place: Place, team: u8, feet: Vec3) -> &mut PlaceView {
+    pub(crate) fn human(&mut self, place: Place, team: u8, feet: Vec3) -> &mut PlaceView {
         self.place(place, team, feet, false)
     }
 
     /// An enemy human at `place`, known to the bot as `source` says (or not
     /// at all with `None`).
-    pub fn enemy(
+    pub(super) fn enemy(
         &mut self,
         place: Place,
         team: u8,
@@ -263,26 +255,26 @@ impl Scenario {
         self
     }
 
-    pub fn battery(&mut self, state: BatteryState) -> &mut Self {
+    pub(crate) fn battery(&mut self, state: BatteryState) -> &mut Self {
         self.view.batteries.push(state);
         self
     }
 
-    pub fn container_count(&mut self, id: u8, batteries: usize) -> &mut Self {
+    pub(crate) fn container_count(&mut self, id: u8, batteries: usize) -> &mut Self {
         if let Some(c) = self.view.containers.iter_mut().find(|c| c.id == id) {
             c.batteries = batteries;
         }
         self
     }
 
-    pub fn time_left(&mut self, s: f32) -> &mut Self {
+    pub(super) fn time_left(&mut self, s: f32) -> &mut Self {
         self.view.time_left_s = s;
         self.signals();
         self
     }
 
     /// Team 0's points and team 1's.
-    pub fn points(&mut self, ours: u32, theirs: u32) -> &mut Self {
+    pub(crate) fn points(&mut self, ours: u32, theirs: u32) -> &mut Self {
         self.view.points = [ours, theirs];
         self.signals();
         self
@@ -290,7 +282,7 @@ impl Scenario {
 
     /// The signals of team 0 as the view now has them, and the modifiers
     /// settled to them.
-    pub fn signals(&mut self) {
+    pub(super) fn signals(&mut self) {
         self.sig = MatchSignals::read(&self.view, 0, 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
@@ -298,7 +290,7 @@ impl Scenario {
     }
 
     /// The context of the bot at `place`.
-    pub fn cx(&self, place: Place) -> Ctx<'_> {
+    pub(crate) fn cx(&self, place: Place) -> Ctx<'_> {
         Ctx {
             now: self.view.clock,
             view: &self.view,
@@ -310,13 +302,11 @@ impl Scenario {
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),
-                weapons: &self.weapons,
                 side: self.side,
                 current: self.current,
                 last_ran: &self.last_ran,
                 partner: self.partner,
                 paired: self.paired,
-                medkits_used: self.medkits_used,
                 pantry: &self.pantry,
                 pools: self.pools,
                 zone_armour: &self.zone_armour,
@@ -324,7 +314,6 @@ impl Scenario {
                 no_way: self.no_way,
                 set_aside: &[],
                 failed_stands: &self.failed_stands,
-                world_feet: self.world_feet,
                 use_pressed: self.use_pressed,
                 dry: self.dry,
                 hit: self.hit,
@@ -347,7 +336,7 @@ impl Scenario {
     }
 
     /// Every play's candidates for the bot at `place`, best first.
-    pub fn candidates(&self, place: Place) -> Vec<Candidate> {
+    pub(super) fn candidates(&self, place: Place) -> Vec<Candidate> {
         let mut out = Vec::new();
         candidates(&self.cx(place), &mut out);
         out.sort_by(|a, b| {
@@ -361,7 +350,7 @@ impl Scenario {
     /// Runs a play from its start for `steps` steps of `ms` each, the bot
     /// moving straight to where each intent goes at `speed` m/s; returns
     /// the steps.
-    pub fn run(
+    pub(super) fn run(
         &mut self,
         place: Place,
         kind: PlayKind,
@@ -398,9 +387,6 @@ impl Scenario {
         out
     }
 }
-
-/// The Arc type the field map comes in, for tests that need it.
-pub type Shared<T> = Arc<T>;
 
 #[test]
 fn late_denial_is_taken_behind_late_and_never_two_ahead() {

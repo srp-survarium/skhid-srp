@@ -149,7 +149,7 @@ pub(super) fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::W
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
 pub(super) fn stranded_leg(route: Route, feet: Vec3) -> Route {
     bench!(path::stranded::count());
-    route.from_stand(feet)
+    route.starting_at_stand(feet)
 }
 
 /// Where a body's route search starts ([`route_start`]).
@@ -213,10 +213,10 @@ const OFF_SPIN_MOVED_M: f32 = 0.25;
 const OFF_SPIN_LIMIT: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate::v026g::bots) struct OffSpin(Option<(Vec3, u8)>);
+pub(crate) struct OffSpin(Option<(Vec3, u8)>);
 
 impl OffSpin {
-    pub(in crate::v026g::bots) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.0 = None;
     }
 
@@ -440,21 +440,21 @@ pub(super) fn corridor_keeps_plain_exposure(
 
 /// [owner-5] What a drive's search for a route tried again before it found no way (`drive_tick`).
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate::v026g::bots) struct NoWayRetries {
+pub(crate) struct NoWayRetries {
     /// Searched again through its stuck spots (the filter's soft part).
-    pub(in crate::v026g::bots) stuck_spots: bool,
+    pub(crate) stuck_spots: bool,
     /// Searched again with the drops it shut opened (`unstick.drop_shut_last_resort`).
-    pub(in crate::v026g::bots) drop_shuts: bool,
+    pub(crate) drop_shuts: bool,
     /// That last search found no way either.
-    pub(in crate::v026g::bots) unshut_proof: bool,
+    pub(crate) unshut_proof: bool,
     /// [S6] What the body took of the grid's links in its searches.
-    pub(in crate::v026g::bots) reach: mapdata::Reach,
+    pub(crate) reach: mapdata::Reach,
 }
 
 /// [owner-5] The log's line for a search that found no way from the floor `ends.0` to the goal `at` (its floor `ends.1`):
 /// an end on no floor, else how the last search ended (`path::last_end`), the retries made, and whether the filter refuses
 /// either end's floor now (a zone's, or a spawn's side). Made from what the drive already holds: no search, no decision.
-pub(in crate::v026g::bots) fn no_way_line(
+pub(crate) fn no_way_line(
     bot: &mut Bot,
     tactics: &Tactics,
     ends: (Option<NodeId>, Option<NodeId>),

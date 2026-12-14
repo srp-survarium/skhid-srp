@@ -35,7 +35,7 @@
 const TABLE: &str = include_str!("shot_reach.tsv");
 
 /// The shot's reach in metres by weapon config stem, sorted by name.
-pub fn table() -> &'static [(&'static str, f32)] {
+fn table() -> &'static [(&'static str, f32)] {
     static ROWS: std::sync::OnceLock<Vec<(&'static str, f32)>> = std::sync::OnceLock::new();
     ROWS.get_or_init(|| {
         TABLE
@@ -56,7 +56,7 @@ pub fn table() -> &'static [(&'static str, f32)] {
 
 /// The reach of the weapon whose config is `cfg_name` (a path or a stem), if
 /// the table has it.
-pub fn reach_of(cfg_name: &str) -> Option<f32> {
+pub(crate) fn reach_of(cfg_name: &str) -> Option<f32> {
     let stem = cfg_name.rsplit('/').next().unwrap_or(cfg_name);
     let stem = stem.strip_suffix(".options").unwrap_or(stem);
     let rows = table();

@@ -26,12 +26,12 @@ use crate::v026g::bots::tactics::SpotQuery;
 /// looked for again when the teammate moved this far from where it was
 /// looked for, m (GUESS: most of `pair_m`, 8 m, so a teammate on the move
 /// costs a spot query every few seconds, not every think).
-pub const REJOIN_M: f32 = 5.0;
+const REJOIN_M: f32 = 5.0;
 /// A join or wait spot is reached within this, m.
-pub const SPOT_REACH_M: f32 = 1.5;
+const SPOT_REACH_M: f32 = 1.5;
 /// A wait spot out of his sight is looked for within this of the bot, m
 /// (GUESS: a few seconds' walk back into cover).
-pub const HIDE_M: f32 = 10.0;
+const HIDE_M: f32 = 10.0;
 /// Spot samples a query.
 const HIDE_SAMPLES: usize = 32;
 
@@ -56,7 +56,7 @@ super::num::numbers! { PairUp {
     GIVE_UP_S = 40.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -77,7 +77,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::PairUp,
     family: Family::Support,
     seeks_fight: true,
@@ -92,25 +92,26 @@ pub const PLAY: Play = Play {
 /// The rule that names a scoreboard's top: a player's worth is kills + `streak_weight` x streak; the top has at least `top_min` and
 /// `top_lead` over the next. One rule for the play and for the bench's counters (`tallies/owner/feel.rs`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TopRule {
-    pub streak_weight: f32,
-    pub top_min: f32,
-    pub top_lead: f32,
+pub(crate) struct TopRule {
+    streak_weight: f32,
+    top_min: f32,
+    top_lead: f32,
 }
 
 impl TopRule {
     /// The rule with the numbers as `num` gives them (a tuning's, or their defaults).
-    pub fn of(num: impl Fn(Num) -> f32) -> Self {
+    pub(crate) fn of(num: impl Fn(Num) -> f32) -> Self {
         Self { streak_weight: num(n::STREAK_WEIGHT), top_min: num(n::TOP_MIN), top_lead: num(n::TOP_LEAD) }
     }
 
     /// The rule with the default numbers ([`NUMBERS`]).
-    pub fn default_numbers() -> Self {
+    #[cfg(test)]
+    pub(crate) fn default_numbers() -> Self {
         Self::of(Num::default_value)
     }
 
     /// The top among `players` (place, kills, streak), if one stands out.
-    pub fn top(&self, players: impl Iterator<Item = (Place, u32, u32)>) -> Option<Place> {
+    pub(crate) fn top(&self, players: impl Iterator<Item = (Place, u32, u32)>) -> Option<Place> {
         let mut ranked: Vec<(Place, f32)> =
             players.map(|(place, kills, streak)| (place, kills as f32 + self.streak_weight * streak as f32)).collect();
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -159,7 +160,7 @@ fn pair_key(a: Place, b: Place) -> u32 {
     lo * 1_024 + hi
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(top) = top_player(cx) else {
         return;
     };
@@ -211,7 +212,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// By the teammate who was nearer to him when it joined him: kept while
     /// he lives and stays within `mate_max_m`. Asking again for one nearer
     /// ended it as soon as it stood beside him a step ahead (the audit of
@@ -228,10 +229,10 @@ pub enum State {
 
 /// A join spot by the teammate, and where he stood when it was looked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Join {
+pub(crate) struct Join {
     /// None: no spot out of his sight there; the teammate's feet, as before.
-    pub spot: Option<Vec3>,
-    pub mate_at: Vec3,
+    spot: Option<Vec3>,
+    mate_at: Vec3,
 }
 
 /// A spot within `min_m`-`max_m` of `around` out of his fire at `him`, out
@@ -255,7 +256,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     use crate::v026g::bots::threat::{Count, count};
     let him = cx.point_of(target);
     // The bench's count: the teammate it would have joined stands in a held line.
@@ -282,7 +283,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32

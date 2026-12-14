@@ -38,7 +38,7 @@ const FLANK_FLOOR_BAND_M: f32 = 2.6;
 
 /// The slot keys of the team job's flanks (K2) start here: one flanker a
 /// held spot, apart from the flanks of a seen holder (keyed by his place).
-pub const JOB_KEY: u32 = 1_000_000;
+const JOB_KEY: u32 = 1_000_000;
 /// A flanker of a job goes above this health: the play's own gate.
 const JOB_HEALTH: f32 = 0.4;
 
@@ -81,9 +81,9 @@ super::num::numbers! { Flank {
 }}
 
 /// Its weight in each mode.
-pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
         considerations: vec![
@@ -101,7 +101,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Flank,
     family: Family::Sneak,
     seeks_fight: true,
@@ -142,7 +142,7 @@ fn holding(cx: &Ctx, who: Place) -> bool {
         && seen.at().distance_xz(cx.me.feet) <= num(n::MAX_M)
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // [K2] The team's job on a held spot gives this bot the flank: the
     // kills tell where he is and which way he faces, not his keys (a human
     // camper stands and peeks, RC1). The gate below stays a second trigger.
@@ -194,7 +194,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// To a way point hidden from him, then to the spot.
     Via {
         via: Vec3,
@@ -253,7 +253,7 @@ fn job_line<'a>(cx: &Ctx<'a>, target: TargetRef) -> Option<&'a crate::v026g::bot
 /// ([`Ctx::can_go`]: [bot traps] a spot behind a zone on all match or past the other side's spawn area sent mate after mate to
 /// fail at once, tdm-m1-s2: six bots in 7 s on one spot). The role's offer asks it, and [fix-team 1] the staffing asks it of
 /// each mate before it gives the role (`threat::JobTeam::spot`).
-pub fn job_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> bool {
+pub(crate) fn job_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> bool {
     matches!(cx.bot.current, Some((PlayKind::Flank, TargetRef::ThreatSpot(id), _)) if id == line.id)
         || job_flank_spots(cx, line)
             .iter()
@@ -269,7 +269,7 @@ fn old_job_flank(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, rng: &mu
     }
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // The team's job (K2): him at the spot, facing down his death lanes.
     if let Some(line) = job_line(cx, target) {
         return old_job_flank(cx, line, rng);
@@ -659,11 +659,11 @@ thread_local! {
 
 /// [A320 bench] Whether `place` stepped a job's flank within the last 1.5 s of `now` (the bench's isolated flank test).
 #[cfg(test)]
-pub fn flanking(place: Place, now: u32) -> bool {
+pub(crate) fn flanking(place: Place, now: u32) -> bool {
     FLANKING.with(|m| m.borrow().get(&place).is_some_and(|&t| now.saturating_sub(t) <= 1_500))
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     #[cfg(test)]
     if matches!(target, TargetRef::ThreatSpot(_)) {

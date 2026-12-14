@@ -18,7 +18,7 @@ use super::view::PlaceView;
 
 /// The ping bands of a target, ms: unknown or under 20, 20 to 60, 60 to 150,
 /// 150 and over.
-pub const PING_BANDS: usize = 4;
+const PING_BANDS: usize = 4;
 const PING_BAND_EDGES_MS: [u32; PING_BANDS - 1] = [20, 60, 150];
 const PING_BAND_NAMES: [&str; PING_BANDS] = ["<20", "20-60", "60-150", "150+"];
 
@@ -27,12 +27,12 @@ const PING_BAND_NAMES: [&str; PING_BANDS] = ["<20", "20-60", "60-150", "150+"];
 /// input arrives p50 27 ms after its tick where the logged ping is p50 58
 /// ms: the one way upstream and the client's send lead). The bands' edges in
 /// lateness are 9, 27 and 68 ms.
-pub const LATENESS_PER_PING: f32 = 0.45;
+const LATENESS_PER_PING: f32 = 0.45;
 
 /// The band of a body's ping, from how late his inputs come
 /// (`PlaceView::late_ms`, [`LATENESS_PER_PING`]); a bot, known to its own
 /// decided ticks, has none (band 0).
-pub fn ping_band(body: &PlaceView) -> usize {
+pub(super) fn ping_band(body: &PlaceView) -> usize {
     if body.bot {
         return 0;
     }
@@ -49,19 +49,19 @@ const GAP_BUCKETS: usize = 100;
 
 /// A match's polls: the gaps between them, the budget's refusals.
 #[derive(Clone, Debug)]
-pub struct PollStats {
+pub(super) struct PollStats {
     last: Option<u32>,
     gaps: [u32; GAP_BUCKETS + 1],
-    pub polls: u64,
-    pub max_gap_ms: u32,
+    polls: u64,
+    max_gap_ms: u32,
     /// Polls in which the ray budget refused a ray.
-    pub binding: u64,
+    binding: u64,
     /// Rays cast at enemies in view, outside the budget.
-    pub exempt_rays: u64,
-    pub starved_by_team: [u64; 2],
-    pub starved_by_place: [u64; STARVED_PLACES],
+    exempt_rays: u64,
+    starved_by_team: [u64; 2],
+    starved_by_place: [u64; STARVED_PLACES],
     /// What the bots' hearing did, by the hearer's team ([`HeardCounts`]).
-    pub heard_by_team: [HeardCounts; 2],
+    pub(super) heard_by_team: [HeardCounts; 2],
 }
 
 impl Default for PollStats {
@@ -82,7 +82,7 @@ impl Default for PollStats {
 
 impl PollStats {
     /// A poll at `clock` that ended with `rays`.
-    pub fn record(&mut self, clock: u32, rays: &RayBudget) {
+    pub(super) fn record(&mut self, clock: u32, rays: &RayBudget) {
         if let Some(last) = self.last.filter(|&last| clock > last) {
             let gap = clock - last;
             self.max_gap_ms = self.max_gap_ms.max(gap);
@@ -107,7 +107,7 @@ impl PollStats {
 
     /// The gap, ms, that 99 of 100 polls were within (the bucket's upper
     /// edge; the longest gap if it is beyond the buckets).
-    pub fn p99_gap_ms(&self) -> u32 {
+    fn p99_gap_ms(&self) -> u32 {
         let gaps: u64 = self.gaps.iter().map(|&n| u64::from(n)).sum();
         let mut within = 0;
         for (k, &n) in self.gaps.iter().enumerate() {
@@ -127,13 +127,13 @@ impl PollStats {
 /// A bot's target sights that ended (`reflex::Lapse`), by the target's ping
 /// band: the lapses, and those that cut a burst.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SightCounts {
-    pub lapses: [u32; PING_BANDS],
-    pub cuts: [u32; PING_BANDS],
+pub(super) struct SightCounts {
+    lapses: [u32; PING_BANDS],
+    cuts: [u32; PING_BANDS],
 }
 
 impl SightCounts {
-    pub fn add(&mut self, lapse: Lapse) {
+    pub(super) fn add(&mut self, lapse: Lapse) {
         self.lapses[lapse.band] += 1;
         self.cuts[lapse.band] += u32::from(lapse.cut);
     }
@@ -141,12 +141,13 @@ impl SightCounts {
 
 impl Bots {
     /// The match's polls, for the bench and the log.
-    pub fn polls(&self) -> &PollStats {
+    #[cfg(test)]
+    pub(super) fn polls(&self) -> &PollStats {
         &self.polls
     }
 
     /// The sight's counts of every bot, summed.
-    pub fn sight_counts(&self) -> SightCounts {
+    fn sight_counts(&self) -> SightCounts {
         let mut sum = SightCounts::default();
         for bot in self.bots.iter().flatten() {
             for band in 0..PING_BANDS {
@@ -180,7 +181,7 @@ impl Bots {
     }
 
     /// The match-end log line's text.
-    pub fn poll_report(&self) -> String {
+    pub(crate) fn poll_report(&self) -> String {
         let polls = &self.polls;
         let counts = self.sight_counts();
         let by_band = |counts: &[u32; PING_BANDS]| {

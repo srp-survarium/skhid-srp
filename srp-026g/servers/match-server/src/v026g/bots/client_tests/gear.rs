@@ -111,7 +111,7 @@ fn traps_meter(_: &TryStart) -> Box<dyn CustomMeter> {
     Box::new(Delta::<2>::new(pick_traps))
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     let vector = || Group::new(VECTOR_LABORATORY, TEAM_DEATHMATCH).of_size(6);
     vec![
         // G1 / an-gear-moves 6.1: the enemy supports (places 4 and 12) throw; every throw is listed, none is assumed.

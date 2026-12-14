@@ -1,20 +1,25 @@
 //! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
 //! ahead.
 
+#[cfg(test)]
 use std::sync::Arc;
 
 use mapdata::Vec3;
+#[cfg(test)]
 use mapdata::World;
 
 use super::super::tactics::Tactics;
-use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, hazards, plays, protection, zone_cost};
+#[cfg(test)]
+use super::super::hazards;
+use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, plays, protection, zone_cost};
 
 impl Bots {
     /// The map's walk grid is built: the tactics (hazards, exits, the
     /// regions) and the containers. 0.15-0.3 s on the big maps on a fast
     /// machine: the match server builds the tactics on a thread of its own
     /// ([`Self::tactics_ready`]). Returns a line for the log.
-    pub fn map_ready(&mut self, world: Arc<World>) -> String {
+    #[cfg(test)]
+    pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
         let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
         let line = self.tactics_ready(tactics);
         // [sliced load] Made at once, as the map's load was: the bots have their map now.
@@ -25,7 +30,7 @@ impl Bots {
     /// [`Self::map_ready`] with the tactics built ([`Tactics::new`] with
     /// this match's `tuning.hazard.margin_m`): the routes, the anomalies'
     /// clocks and the containers, a few ms.
-    pub fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
+    pub(crate) fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
         // The anomalies that switch (level_03's electric pairs, level_02's
@@ -106,7 +111,8 @@ impl Bots {
 
     /// [sliced load] The map's load run to its end now (the map made at once: the tests' and the bench's [`Self::map_ready`]),
     /// the tactics the bots': the parts of its line.
-    pub fn finish_load_now(&mut self) -> String {
+    #[cfg(test)]
+    fn finish_load_now(&mut self) -> String {
         let Some(mut loading) = self.loading.take() else {
             return String::new();
         };
@@ -118,7 +124,7 @@ impl Bots {
 
     /// [sliced load] Advance the map's load by one poll slice before entering bots so the poll that finishes loading
     /// hands the map over before entries are stamped; `Self::poll` skips its own load slice for the same poll.
-    pub fn step_load(&mut self, now: u32) -> Vec<Note> {
+    pub(crate) fn step_load(&mut self, now: u32) -> Vec<Note> {
         if self.loading.is_none() {
             return Vec::new();
         }
@@ -131,7 +137,7 @@ impl Bots {
     /// [sliced load] A poll's part of the map's load, with a poll's budgets (`plays::memo::MapLoad::run`); once it ends the
     /// tactics are the bots' (from this poll on) and its line is a note. At the start of every poll (`poll`, and the bench's
     /// `timed_poll`).
-    pub(in crate::v026g::bots) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
+    pub(crate) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
         let Some(loading) = self.loading.as_mut() else {
             self.carrier_ahead_poll();
             return;

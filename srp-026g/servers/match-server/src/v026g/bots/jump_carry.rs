@@ -28,7 +28,7 @@ const TAKEN: u32 = key::BACK | key::LEFT | key::RIGHT | key::CROUCH | key::SPRIN
 
 /// A route jump's carry: free, or carried until the clip's end.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum JumpCarry {
+pub(super) enum JumpCarry {
     #[default]
     Free,
     Carried(Carried),
@@ -36,28 +36,28 @@ pub enum JumpCarry {
 
 /// A jump carried: its way, the keys it holds, until when its press's own jump key goes out and until when the clip lasts.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Carried {
+pub(super) struct Carried {
     /// The jump's way (yaw of take-off to landing), radians.
-    pub way: f32,
+    way: f32,
     /// Forward, and the sprint if the press had it.
-    pub keys: u32,
+    keys: u32,
     /// The press's jump key is held up to this time, ms (the trigger let go first, `drive::JUMP_HOLD_MS`).
-    pub press_until: u32,
+    press_until: u32,
     /// The clip ends at this time, ms.
-    pub until: u32,
+    until: u32,
 }
 
 /// A route jump that went out this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Press {
-    pub time: u32,
+pub(super) struct Press {
+    time: u32,
     /// The way the jump was pressed along, map (x, z) ([`Press::of_route`]).
-    pub way: [f32; 2],
+    way: [f32; 2],
     /// The keys and the ground speed at the press (they pick the clip, [`Clip::of`]).
-    pub keys: u32,
-    pub speed: f32,
+    keys: u32,
+    speed: f32,
     /// Ticks the jump key is held after this one before the weapon lets the jump go (`Bot::jump_hold`).
-    pub held_ticks: u32,
+    held_ticks: u32,
 }
 
 impl Press {
@@ -65,14 +65,14 @@ impl Press {
     /// the one the press was flown along ([`RoutePress::way`]), not the take-off-to-landing line. For a press aimed off the link's
     /// line, or along a grid way off that line, they differ (level_06 TDM's (56.35, 28.13, 101.38) -> (53.85, 29.07, 97.88): flown
     /// along (0, -1) turned -0.2 rad, its landing 35 deg off; the carry's cone turned the view 0.22 rad off the flight at the press).
-    pub fn of_route(time: u32, route: &RoutePress, keys: u32, speed: f32, held_ticks: u32) -> Self {
+    pub(super) fn of_route(time: u32, route: &RoutePress, keys: u32, speed: f32, held_ticks: u32) -> Self {
         Self { time, way: route.way, keys, speed, held_ticks }
     }
 }
 
 /// The jump's length from the press to the end of its air phase, ms: its last air step ([`Clip::air_end_ms`]: the take-off frame at
 /// the clip's time scale, then the game's twelve air steps, A364 P6), after the sprint jump's prepare; and a step for that last step.
-pub fn clip_ms(clip: Clip) -> u32 {
+fn clip_ms(clip: Clip) -> u32 {
     let prepare = match clip {
         Clip::Sprint(_) => super::jump_arc::PREPARE_MS,
         Clip::Short(_) => 0.0,
@@ -83,7 +83,7 @@ pub fn clip_ms(clip: Clip) -> u32 {
 impl JumpCarry {
     /// The carry after a tick at `time`: a route press this tick starts one (a new press replaces an old one); a carry whose clip
     /// is over is free.
-    pub fn next(self, time: u32, press: Option<Press>) -> Self {
+    pub(super) fn next(self, time: u32, press: Option<Press>) -> Self {
         match press {
             Some(press) => {
                 let tick_ms = (TICK_S * 1000.0).round() as u32;
@@ -104,12 +104,12 @@ impl JumpCarry {
     }
 
     /// Whether a carry holds the keys at `time` (no other jump is pressed then).
-    pub fn holds(&self, time: u32) -> bool {
+    pub(super) fn holds(&self, time: u32) -> bool {
         matches!(self, Self::Carried(carried) if time < carried.until)
     }
 
     /// The tick's decision under the carry, the view's yaw at `yaw`: forward and the way. Free, the decision as it is.
-    pub fn hold(&self, time: u32, yaw: f32, decision: Decision) -> Decision {
+    pub(super) fn hold(&self, time: u32, yaw: f32, decision: Decision) -> Decision {
         let Self::Carried(carried) = *self else {
             return decision;
         };
@@ -126,7 +126,7 @@ impl JumpCarry {
 
     /// [jump start] How far a decision that fires (the reflex's aim) turns the carried view off the way at `time`, within the cone
     /// ([`aim_cone`]): Some for a turn off it (the log's line), None for a view held on it or no carry.
-    pub fn fired_off(&self, time: u32, yaw: f32, decision: Decision) -> Option<f32> {
+    pub(super) fn fired_off(&self, time: u32, yaw: f32, decision: Decision) -> Option<f32> {
         let Self::Carried(carried) = *self else {
             return None;
         };
@@ -145,7 +145,7 @@ impl JumpCarry {
 /// reflex aims inside it), none for any other. The client's air control follows the view (`get_air_control_vector` 0x2D7990), and
 /// the grid flew the press with the heading held through the air: level_06 TDM's (56.35, 28.13, 101.38) -> (53.85, 29.07, 97.88),
 /// its view turned 0.2 rad toward the route's next point in the air, came down 0.4 m aside, off the top's edge; held, it lands.
-pub fn aim_cone(decision: Decision) -> f32 {
+fn aim_cone(decision: Decision) -> f32 {
     if decision.keys & key::FIRE != 0 { JUMP_FACING } else { 0.0 }
 }
 

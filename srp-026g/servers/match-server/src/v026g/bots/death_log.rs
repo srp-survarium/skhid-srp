@@ -31,16 +31,16 @@ use crate::v026g::drive::key;
 
 /// The start of every death line ([`Death::line`]): the bench's decision digest leaves these lines out (they are the log's,
 /// made from what the worlds and the bots already hold; `tests/tallies/decisions.rs`).
-pub const PREFIX: &str = "death: ";
+pub(super) const PREFIX: &str = "death: ";
 
 /// [S3] A death line (its text begins with [`PREFIX`]) as a log-only note ([`super::NoteKind::Log`]).
-pub fn note(place: usize, time: u32, text: String) -> super::Note {
+pub(super) fn note(place: usize, time: u32, text: String) -> super::Note {
     super::Note::log(place, time, text)
 }
 
 /// How the statistics booked the kill (the killer's kill events that rose with the death).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KillKind {
+pub(super) enum KillKind {
     Headshot,
     Melee,
     Grenade,
@@ -51,7 +51,7 @@ pub enum KillKind {
 
 impl KillKind {
     /// The order of [`KillCounts`]' fields: headshot, melee, grenade, silent.
-    pub fn of(rose: [bool; 4]) -> KillKind {
+    pub(super) fn of(rose: [bool; 4]) -> KillKind {
         match rose {
             [true, ..] => KillKind::Headshot,
             [_, true, ..] => KillKind::Melee,
@@ -73,27 +73,27 @@ impl KillKind {
 }
 
 /// By place, the statistics' kill events of the kinds [`KillKind`] reads: headshot, melee, grenade, silent kills.
-pub type KillCounts = [u32; 4];
+pub(super) type KillCounts = [u32; 4];
 
 /// One side of a death, as the worlds last showed it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Side {
-    pub place: Place,
-    pub bot: bool,
+pub(super) struct Side {
+    pub(super) place: Place,
+    pub(super) bot: bool,
     /// Where it was (alive); none when no world placed it.
-    pub at: Option<Vec3>,
+    pub(super) at: Option<Vec3>,
     /// Its ground speed when last alive ([`AliveSpeed`]); none when no world placed it.
-    pub speed: Option<AliveSpeed>,
-    pub crouched: bool,
-    pub sprint_key: bool,
-    pub weapon: Option<WeaponKind>,
+    pub(super) speed: Option<AliveSpeed>,
+    pub(super) crouched: bool,
+    pub(super) sprint_key: bool,
+    pub(super) weapon: Option<WeaponKind>,
     /// The hits it took this life from when both were alive (the worlds' ms), oldest first.
-    pub hits: Vec<u32>,
+    pub(super) hits: Vec<u32>,
 }
 
 impl Side {
     /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Side::speed`]).
-    pub fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
+    pub(super) fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
         Side {
             place: p.place,
             bot: p.bot,
@@ -141,7 +141,7 @@ impl Side {
 
 /// What a bot victim's senses held of its killer at the death.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Senses {
+pub(super) enum Senses {
     /// The victim is not a bot: no memory to read.
     Human,
     /// The bot had no track of him.
@@ -153,7 +153,7 @@ pub enum Senses {
 /// Who took the first hit, from each side's hits taken since both were alive (the killer's hits are those it took from
 /// anyone: who hit it is not in the worlds).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FirstHit {
+enum FirstHit {
     /// The victim was hit first (or the killer was never hit): the killer opened.
     Killer,
     /// The killer was hit before the victim was.
@@ -163,7 +163,7 @@ pub enum FirstHit {
 }
 
 impl FirstHit {
-    pub fn of(victim: &[u32], killer: &[u32]) -> FirstHit {
+    fn of(victim: &[u32], killer: &[u32]) -> FirstHit {
         match (victim.first(), killer.first()) {
             (None, None) => FirstHit::Neither,
             (Some(_), None) => FirstHit::Killer,
@@ -181,24 +181,24 @@ impl FirstHit {
 
 /// One death's record.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Death {
-    pub time: u32,
-    pub victim: Side,
+pub(super) struct Death {
+    pub(super) time: u32,
+    pub(super) victim: Side,
     /// The paired killer; none when the kill feed did not pair one (`killers` then lists whose kills rose).
-    pub killer: Option<Side>,
-    pub killers: Vec<Place>,
-    pub kind: Option<KillKind>,
-    pub senses: Senses,
+    pub(super) killer: Option<Side>,
+    pub(super) killers: Vec<Place>,
+    pub(super) kind: Option<KillKind>,
+    pub(super) senses: Senses,
 }
 
 impl Death {
     /// None without a paired killer, or when either side was never placed.
-    pub fn range_m(&self) -> Option<f32> {
+    fn range_m(&self) -> Option<f32> {
         let killer = self.killer.as_ref()?;
         Some((killer.at? - self.victim.at?).length())
     }
 
-    pub fn first_hit(&self) -> Option<FirstHit> {
+    fn first_hit(&self) -> Option<FirstHit> {
         self.killer.as_ref().map(|k| FirstHit::of(&self.victim.hits, &k.hits))
     }
 
@@ -215,7 +215,7 @@ impl Death {
     }
 
     /// The match log's line (after "the bots at T ms: ").
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let hits = |s: &Side| match (s.hits.first(), s.hits.last()) {
             (Some(a), Some(b)) => format!("{} hits taken {:.1}-{:.1} s before", s.hits.len(), (self.time.saturating_sub(*a)) as f32 / 1000.0, (self.time.saturating_sub(*b)) as f32 / 1000.0),
             _ => "no hit taken".to_string(),
@@ -246,7 +246,7 @@ impl Death {
     }
 
     /// The bot trace's line.
-    pub fn json(&self) -> serde_json::Value {
+    pub(super) fn json(&self) -> serde_json::Value {
         let senses = match self.senses {
             Senses::Human => serde_json::Value::Null,
             Senses::Unknown => serde_json::json!({"track": false}),

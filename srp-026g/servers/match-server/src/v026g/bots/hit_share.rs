@@ -7,16 +7,16 @@
 
 /// A shooter's skill band: under 0.45, 0.45 to 0.7, 0.7 and over (the bands of that test's analysis).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Band {
+enum Band {
     Low,
     Mid,
     High,
 }
 
 impl Band {
-    pub const ALL: [Band; 3] = [Band::Low, Band::Mid, Band::High];
+    const ALL: [Band; 3] = [Band::Low, Band::Mid, Band::High];
 
-    pub fn of(skill: f32) -> Self {
+    fn of(skill: f32) -> Self {
         if skill < 0.45 {
             Band::Low
         } else if skill < 0.7 {
@@ -41,16 +41,16 @@ impl Band {
 
 /// Who fired a world's new bullets.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Shooter {
+pub(super) enum Shooter {
     Bot { team: u8, skill: f32 },
     Human,
 }
 
 /// Bullets fired and hits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tally {
-    pub fired: u64,
-    pub hits: u64,
+struct Tally {
+    fired: u64,
+    hits: u64,
 }
 
 impl Tally {
@@ -69,7 +69,7 @@ impl Tally {
 
 /// The match's tallies.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct HitShare {
+pub(super) struct HitShare {
     /// Each place's counts at the last world: (fired, hits).
     last: Vec<Option<(u32, u32)>>,
     /// By bot team (0, 1) and band.
@@ -79,7 +79,7 @@ pub struct HitShare {
 
 impl HitShare {
     /// A trusted world's counts by place, `(fired, hits)`, and each place's shooter (`None`: an empty place).
-    pub fn world(&mut self, counts: &[(u32, u32)], shooter: impl Fn(usize) -> Option<Shooter>) {
+    pub(super) fn world(&mut self, counts: &[(u32, u32)], shooter: impl Fn(usize) -> Option<Shooter>) {
         if self.last.len() < counts.len() {
             self.last.resize(counts.len(), None);
         }
@@ -101,16 +101,17 @@ impl HitShare {
     }
 
     /// The tally of a bot team's band.
-    pub fn bots(&self, team: u8, band: Band) -> Tally {
+    fn bots(&self, team: u8, band: Band) -> Tally {
         self.bots[usize::from(team & 1)][band.index()]
     }
 
-    pub fn humans(&self) -> Tally {
+    #[cfg(test)]
+    fn humans(&self) -> Tally {
         self.humans
     }
 
     /// The match-end line.
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let team = |t: u8| {
             Band::ALL
                 .iter()

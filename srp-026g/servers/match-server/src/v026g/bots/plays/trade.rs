@@ -42,7 +42,7 @@ super::num::numbers! { Trade {
     SHOT_FROM_S = 10.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Alarm,
         considerations: vec![
@@ -64,7 +64,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Trade,
     family: Family::Push,
     seeks_fight: true,
@@ -139,14 +139,14 @@ fn shot_from_afar(cx: &Ctx, at: Vec3, time: u32) -> bool {
 /// (K3): his second kill from one spot proves the lane. One kill keeps the
 /// trade on the spot, the fast trade behind 46 % of the live humans' stops
 /// of a holder (`an-anticamper.md` §2.5).
-pub const PROVEN_KILLS: usize = 2;
+const PROVEN_KILLS: usize = 2;
 
 /// A bot this near the partner's death still trades it in a held line, m:
 /// the fast trade from close by (the live humans' stopping killer was within
 /// 25 m of the 2nd victim in 45-46 % of stops, `an-anticamper.md` §2.5,
 /// §8.1). Refusing those too cut the trades that killed the holder by 35 %
 /// (p1-bench 631feece, 108 -> 70).
-pub const NEAR_TRADE_M: f32 = 25.0;
+const NEAR_TRADE_M: f32 = 25.0;
 
 /// Whether the trade to `at` is refused for a held line
 /// (`ThreatTuning::trade_out_of_lines`): `at` lies in the lanes of a held
@@ -164,7 +164,7 @@ fn in_held_line(cx: &Ctx, at: Vec3) -> bool {
 /// finding measured the trader's straight ground distance to the trade's spot at the take (`math.hypot` over x and z,
 /// `owner-5/scripts/fights/f9_more.py`), so the bound is that distance, not a path one (`Ctx::path_dist` is at least 1.25
 /// times it) nor one to the killer.
-pub const TRADE_REACH_M: f32 = 25.0;
+const TRADE_REACH_M: f32 = 25.0;
 
 /// [A396] Whether the bot is within [`TRADE_REACH_M`] of the trade's spot `body`, by the straight ground distance as the finding
 /// measured it.
@@ -225,7 +225,7 @@ fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: 
         .or_else(|| anchor.filter(|&a| cx.can_go(a)))
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() {
         return;
     }
@@ -345,7 +345,7 @@ const STRIKE_COMMIT_REPICK_MS: u32 = 3_000;
 const STRIKE_COMMIT_DRIFT_M: f32 = 10.0;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// A partner's death traded until `until`; [A297 `tdm.group`] from `from`, a cover spot round the death that sees the
     /// killer's known place, instead of the body's spot.
     Trade { until: u32, from: Option<Vec3> },
@@ -360,7 +360,7 @@ pub enum State {
     StrikeCommit { enemy: Place, spot: Vec3, target_at: Vec3, repick_at: u32, until: u32 },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     if let Some(rule) = cx.tuning.tdm.strike {
         match cx.team.orders.tdm_strike.role(cx.me.place) {
             Some(crate::v026g::bots::tdm_strike::Role::Gather { target: st, gather_at, .. })
@@ -467,7 +467,7 @@ fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng)
 
 /// [PL1] Why a bot has no cover of a mate's fight ([`cover_for`]): the note's and the match-end line's reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoCover {
+pub(super) enum NoCover {
     /// The fight the commander gave the bot is over (no enemy of the mate's to cover him from).
     FightOver,
     /// The mate is down (his place is no longer known).
@@ -485,7 +485,7 @@ pub enum NoCover {
 
 impl NoCover {
     /// The reason in the note's words.
-    pub fn word(self) -> &'static str {
+    fn word(self) -> &'static str {
         match self {
             Self::FightOver => "his fight is over",
             Self::MateUnknown => "he is down",
@@ -500,22 +500,22 @@ impl NoCover {
 /// [PL1] A team's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
 /// [`Bots::cover_trade_report`](crate::v026g::bots::Bots::cover_trade_report)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CoverCounts {
+pub(super) struct CoverCounts {
     /// Spot searches ([`cover_for`], one per bot, mate and enemy per `memo::COVER_KEEP_MS`): a spot found, or none by the
     /// filter that left the spots out.
-    pub found: u32,
-    pub no_sight_spot: u32,
-    pub only_in_file: u32,
-    pub only_dead_lanes: u32,
+    found: u32,
+    no_sight_spot: u32,
+    only_in_file: u32,
+    only_dead_lanes: u32,
     /// Covers taken with their spot, and takes that found none (the play fails in its first step).
-    pub taken: u32,
-    pub none_at_take: u32,
+    taken: u32,
+    none_at_take: u32,
     /// Covers ended: the mate's fight over with his enemy killed since the cover began, over otherwise, the mate down, at
     /// `max_s`.
-    pub enemy_down: u32,
-    pub fight_over: u32,
-    pub mate_down: u32,
-    pub long_enough: u32,
+    enemy_down: u32,
+    fight_over: u32,
+    mate_down: u32,
+    long_enough: u32,
 }
 
 impl CoverCounts {
@@ -532,7 +532,7 @@ impl CoverCounts {
     }
 
     /// The team's part of the match-end line.
-    pub fn line(&self) -> String {
+    fn line(&self) -> String {
         format!(
             "spot searches {}: found {}, none {} (no sight spot {}, only in file {}, only on dead lanes {}); taken {}, no spot at the \
              take {}; ended: enemy down {}, fight over {}, mate down {}, long enough {}",
@@ -555,7 +555,7 @@ impl CoverCounts {
 impl crate::v026g::bots::Bots {
     /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by team
     /// ([`CoverCounts::line`]).
-    pub fn cover_trade_report(&self) -> String {
+    pub(crate) fn cover_trade_report(&self) -> String {
         let [team0, team1] = self.memo.cover_counts();
         format!("team 0: {}; team 1: {}", team0.line(), team1.line())
     }
@@ -680,7 +680,7 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
     Step::Continue(Intent::to(*spot, pace).within(reach * 0.7).looking(look))
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
     let (until, from) = match state {
         State::Trade { until, from } => (*until, *from),

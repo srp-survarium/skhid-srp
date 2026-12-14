@@ -7,16 +7,16 @@ use serde::{Deserialize, Serialize};
 /// A length in metres, not below nothing.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct Metres(f32);
+pub(crate) struct Metres(f32);
 
 impl Metres {
     /// For a default: a value out of range does not compile.
-    pub const fn of(metres: f32) -> Self {
+    pub(crate) const fn of(metres: f32) -> Self {
         assert!(metres >= 0.0, "metres below nothing");
         Self(metres)
     }
 
-    pub const fn get(self) -> f32 {
+    pub(crate) const fn get(self) -> f32 {
         self.0
     }
 }
@@ -38,15 +38,15 @@ impl From<Metres> for f32 {
 /// A number above nothing (a period, a rate).
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
-pub struct Positive(f32);
+pub(crate) struct Positive(f32);
 
 impl Positive {
-    pub const fn of(value: f32) -> Self {
+    pub(crate) const fn of(value: f32) -> Self {
         assert!(value > 0.0, "not above nothing");
         Self(value)
     }
 
-    pub const fn get(self) -> f32 {
+    pub(crate) const fn get(self) -> f32 {
         self.0
     }
 }
@@ -68,15 +68,15 @@ impl From<Positive> for f32 {
 /// A `(low, high)` pair in order (a range to draw from); in a file, `[low, high]`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "(f32, f32)", into = "(f32, f32)")]
-pub struct Span(f32, f32);
+pub(crate) struct Span(f32, f32);
 
 impl Span {
-    pub const fn of(low: f32, high: f32) -> Self {
+    pub(crate) const fn of(low: f32, high: f32) -> Self {
         assert!(low <= high, "a span out of order");
         Self(low, high)
     }
 
-    pub const fn get(self) -> (f32, f32) {
+    pub(crate) const fn get(self) -> (f32, f32) {
         (self.0, self.1)
     }
 }

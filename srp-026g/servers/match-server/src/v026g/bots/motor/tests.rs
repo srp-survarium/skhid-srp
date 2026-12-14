@@ -834,7 +834,7 @@ fn an_unclear_look_ahead_steers_forward_on_a_stranded_route() {
     let p = |x, y, z| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
     let base = Route::new(vec![p(10.0, 0.0, 10.0), p(15.0, 0.0, 10.0), p(20.0, 0.0, 10.0)]);
     let stand = Vec3::new(10.0, 4.2, 10.0);
-    let stranded = base.from_stand(stand);
+    let stranded = base.starting_at_stand(stand);
     let non_stranded = Route::new(stranded.points().to_vec());
 
     // Past along[1] (0.0) while still 4.2 m over the floor and with no walkable straight line (`clear == false`).

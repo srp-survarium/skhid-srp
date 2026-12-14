@@ -38,7 +38,7 @@ const NEVER_RESPAWNS_S: f32 = 100_000.0;
 /// Whether `anomaly` is a timed core as the pack builder makes them: energy on, an artefact that never respawns by
 /// itself, and the charging and damage states with a time of their own, over an artefact state that lasts until the
 /// artefact is taken.
-pub fn timed(anomaly: &Anomaly) -> bool {
+pub(super) fn timed(anomaly: &Anomaly) -> bool {
     let state = |threshold: i32| {
         anomaly
             .states
@@ -79,7 +79,7 @@ fn damage_zone(anomaly: &Anomaly, map: &MapData) -> Option<(Shape, FieldKind, Zo
 /// The fields the timed cores of `map` show now: those a world gave in the charging, damage or artefact state (the
 /// simulation runs a core on from its world, so a state that ends between worlds is followed). A core no world has
 /// shown yet, one after its pick-up and one idle are no field. `FieldId` is the core's index in the map file.
-pub fn v1(anomalies: &Anomalies, map: &MapData) -> Vec<WorldField> {
+pub(super) fn v1(anomalies: &Anomalies, map: &MapData) -> Vec<WorldField> {
     let mut fields = Vec::new();
     for (c, core) in anomalies.cores().iter().enumerate() {
         let Some(anomaly) = map.anomalies.get(c).filter(|a| timed(a)) else {
@@ -103,7 +103,7 @@ pub fn v1(anomalies: &Anomalies, map: &MapData) -> Vec<WorldField> {
 }
 
 /// Whether the zone `name` is a zone of a timed core of `map`: baked nowhere (the board holds it when it matters).
-pub fn live_only(map: &MapData, zone: &str) -> bool {
+pub(super) fn live_only(map: &MapData, zone: &str) -> bool {
     map.anomalies
         .iter()
         .any(|a| a.zones.iter().any(|z| z == zone) && timed(a))

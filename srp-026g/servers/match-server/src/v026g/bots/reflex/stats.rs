@@ -4,6 +4,7 @@
 use super::super::guns::WeaponClass;
 use super::super::view::Place;
 use super::{Reflex, WeaponKind};
+#[cfg(test)]
 use super::grenade::PlaceSource;
 
 /// [range-fire] The bursts begun by bots, as the match-end line (`the bots' bursts: ...`): by class (SMG, rifle) and routes'
@@ -11,28 +12,28 @@ use super::grenade::PlaceSource;
 /// ms summed; bursts drawn from the best players' rows (the switch off); and the pull against the kick in effect, summed in
 /// thousandths over every burst begun.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BurstStats {
-    pub human: [[u32; 4]; 2],
-    pub taps: [[u32; 4]; 2],
-    pub planned_ms: [[u64; 4]; 2],
-    pub rows: [[u32; 4]; 2],
-    pub pull_milli: u64,
-    pub bursts: u32,
+pub(crate) struct BurstStats {
+    pub(super) human: [[u32; 4]; 2],
+    pub(super) taps: [[u32; 4]; 2],
+    pub(super) planned_ms: [[u64; 4]; 2],
+    pub(super) rows: [[u32; 4]; 2],
+    pub(super) pull_milli: u64,
+    pub(super) bursts: u32,
     /// The bursts that fired, by class and band, and their realised length summed, ms: from the first tick to the last tick
     /// the trigger was pressed, one tick (50 ms) more. The bot also stops on its own reasons (the target dead or hidden, the
     /// magazine out), which the humans' held time already holds: the planned ms against these shows the gap.
-    pub realised: [[u32; 4]; 2],
-    pub realised_ms: [[u64; 4]; 2],
+    pub(super) realised: [[u32; 4]; 2],
+    pub(super) realised_ms: [[u64; 4]; 2],
 }
 
 /// [measure] [range-fire] A burst begun and not yet ended ([`BurstStats::realise`]): its class (0 SMG, 1 rifle), band, first
 /// tick, and the last tick the trigger was pressed in it (none yet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OpenBurst {
-    pub class: usize,
-    pub band: usize,
-    pub first: u32,
-    pub last: Option<u32>,
+pub(super) struct OpenBurst {
+    pub(super) class: usize,
+    pub(super) band: usize,
+    pub(super) first: u32,
+    pub(super) last: Option<u32>,
 }
 
 /// [TR2] [measure] With `tracing`: the burst being fired at one target, for one trace record when it ends
@@ -81,19 +82,19 @@ impl FiredBurst {
 
 impl BurstStats {
     /// The tally's bin of `distance`: routes' bands.
-    pub fn band(distance: f32) -> usize {
+    pub(super) fn band(distance: f32) -> usize {
         [10.0, 20.0, 40.0].iter().filter(|&&edge| distance >= edge).count()
     }
 
     /// A burst ended: when it fired, its realised length.
-    pub fn realise(&mut self, open: OpenBurst) {
+    fn realise(&mut self, open: OpenBurst) {
         if let Some(last) = open.last {
             self.realised[open.class][open.band] += 1;
             self.realised_ms[open.class][open.band] += u64::from(last.saturating_sub(open.first) + 50);
         }
     }
 
-    pub fn add(&mut self, other: &Self) {
+    pub(crate) fn add(&mut self, other: &Self) {
         let add = |a: &mut [[u32; 4]; 2], b: &[[u32; 4]; 2]| a.iter_mut().flatten().zip(b.iter().flatten()).for_each(|(a, b)| *a += b);
         add(&mut self.human, &other.human);
         add(&mut self.taps, &other.taps);
@@ -106,7 +107,7 @@ impl BurstStats {
     }
 
     /// `smg [h/t/ms ...] rifle [...] rows [...] pull mean`: per band, bursts from the humans' deciles / taps / mean planned ms.
-    pub fn line(&self) -> String {
+    pub(crate) fn line(&self) -> String {
         let class = |c: usize| {
             (0..4)
                 .map(|b| {
@@ -143,37 +144,37 @@ impl BurstStats {
 /// Why the side step is or is not held in an aimed fight, in ticks (the `gun_shots` topic's `strafe`, register #24); nothing
 /// decides by them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StrafeStats {
+pub(crate) struct StrafeStats {
     /// Ticks aimed in on a target.
-    pub ticks: u32,
+    pub(crate) ticks: u32,
     /// The side step is on a run (a side key held by it).
-    pub running: u32,
+    pub(crate) running: u32,
     /// Between two runs (`strafe_still_chance`) with the step free to go.
-    pub stopped: u32,
+    pub(crate) stopped: u32,
     /// This target was drawn not to be strafed at (`FireTuning::strafe_chance`: a bolt or marksman rifle).
-    pub not_for_target: u32,
+    pub(crate) not_for_target: u32,
     /// The bolt action stands still for its shot.
-    pub bolt_holds: u32,
+    pub(crate) bolt_holds: u32,
     /// The legs are the reflex's own or run, and `strafe_walking` does not weave there.
-    pub legs_no_weave: u32,
+    pub(crate) legs_no_weave: u32,
     /// The step away from a teammate in the line of fire.
-    pub friend_away: u32,
+    pub(crate) friend_away: u32,
     /// The gait was [`Gait::StandStrafe`].
-    pub stand: u32,
+    pub(crate) stand: u32,
 }
 
 /// [reload in cover] [measure] What the rule did this life ([`CombatTuning::reload_in_cover`]); nothing decides by them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ReloadCoverStats {
+pub(super) struct ReloadCoverStats {
     /// Tactical reloads due in a known enemy's line of fire that went to cover first, found no spot (and reloaded where
     /// they stood), and kept their way (a carrier, a push).
-    pub went: u32,
-    pub no_spot: u32,
-    pub kept_way: u32,
+    pub(super) went: u32,
+    pub(super) no_spot: u32,
+    pub(super) kept_way: u32,
     /// Hides whose wait a reload under way made longer.
-    pub held: u32,
+    pub(super) held: u32,
     /// Ways to the cover of a tactical reload run with the view on the way.
-    pub ran: u32,
+    pub(super) ran: u32,
 }
 
 /// [measure] The kinds of place, the reasons a throw is refused
@@ -181,9 +182,9 @@ pub struct ReloadCoverStats {
 /// [`GrenadeStats`]'s tables. The sources: held, camp, lost, heard
 /// ([`PlaceSource`], the fifth a held threat spot); the arc kinds ([`ArcPick::kind`]): flat, another
 /// pitch, another yaw.
-pub const GRENADE_SOURCES: usize = 5;
-pub const GRENADE_REASONS: usize = 6;
-pub const GRENADE_ARCS: usize = 3;
+pub(super) const GRENADE_SOURCES: usize = 5;
+const GRENADE_REASONS: usize = 6;
+const GRENADE_ARCS: usize = 3;
 
 /// [measure] What the grenade logic of one reflex (one life) did, counted
 /// as it ran: nothing here decides anything. The bench's tally reads it
@@ -193,88 +194,88 @@ pub const GRENADE_ARCS: usize = 3;
 /// blast, steep wall, teammate, out of reach, lands nowhere, off the place)
 /// and arc kind (flat, another pitch, another yaw).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GrenadeStats {
+pub(crate) struct GrenadeStats {
     /// Which reflex counted this (one is made for each life, [`Reflex::armed`]): the readings of the same reflex are told from
     /// those of the next life by it. The reflex's age ([`Self::thinks`]) cannot tell them: a throw under way changes the counts
     /// (the release, a give-up, a timeout) while no think reaches the roll, so a reading with the same age and other counts was
     /// taken for a new life's and its whole counts were added again.
-    pub born: u32,
+    pub(crate) born: u32,
     /// Thinks that reached the roll: the reflex's age.
-    pub thinks: u32,
+    pub(crate) thinks: u32,
     /// Rolls with at least one place in range (what starts the lockout of
     /// `grenade_roll_ms`), and those the chance sent away.
-    pub rolls: u32,
-    pub chance_no: u32,
+    pub(crate) rolls: u32,
+    pub(crate) chance_no: u32,
     /// The places of those rolls, by source (a place is counted at each
     /// roll it is in).
-    pub places: [u32; GRENADE_SOURCES],
+    pub(crate) places: [u32; GRENADE_SOURCES],
     /// Places dropped from a roll for a teammate's claim.
-    pub claimed: u32,
+    pub(crate) claimed: u32,
     /// The places weighed (up to `grenade_places` a roll, nearest first), by
     /// source; of them those refused by reason, and those that passed by arc.
-    pub weighed: [u32; GRENADE_SOURCES],
-    pub refused: [[u32; GRENADE_REASONS]; GRENADE_SOURCES],
-    pub passed: [[u32; GRENADE_ARCS]; GRENADE_SOURCES],
+    pub(crate) weighed: [u32; GRENADE_SOURCES],
+    pub(crate) refused: [[u32; GRENADE_REASONS]; GRENADE_SOURCES],
+    pub(crate) passed: [[u32; GRENADE_ARCS]; GRENADE_SOURCES],
     /// Throws given up at the press or in the hold, by reason.
-    pub given_up: [u32; GRENADE_REASONS],
+    pub(crate) given_up: [u32; GRENADE_REASONS],
     /// Throws let go as the 1st, 2nd and 3rd or later of the life.
-    pub nth: [u32; 3],
+    pub(crate) nth: [u32; 3],
     /// Throws dropped because the view was not on them within
     /// `grenade_give_up_ms`: by whether a target was in view then (0 none,
     /// 1 one) and the arc kind.
-    pub timeouts: [[u32; GRENADE_ARCS]; 2],
+    pub(crate) timeouts: [[u32; GRENADE_ARCS]; 2],
     /// Traces at the press or in the hold that failed for what is in the way
     /// and were searched again (`grenade_repick`): 0 an arc found, 1 none.
-    pub rechecks: [u32; 2],
+    pub(crate) rechecks: [u32; 2],
     /// Throws let go, by the source of their place.
-    pub thrown_from: [u32; GRENADE_SOURCES],
+    pub(crate) thrown_from: [u32; GRENADE_SOURCES],
     /// [hold] Throws let go, by their key's hold: a tap (at most [`arc::PULL_PIN_MS`], the launch at the press + 900), up to
     /// 1 s, longer (the humans' 86.2 / 3.3 / 10.5 % of 5,959, [`HUMAN_FRAG_HOLD_MS`]): a long hold that the planning
     /// refuses more often shows as fewer here.
-    pub thrown_hold: [u32; 3],
+    pub(crate) thrown_hold: [u32; 3],
     /// Pushes after a throw left out (`grenade_push_tracks` off).
-    pub pushes_skipped: u32,
+    pub(crate) pushes_skipped: u32,
     /// [C20] The volley (`grenade_volley`): windows opened by a throw let
     /// go, rolls made in them, those the chance said no to, second grenades
     /// let go, rolls with evidence of an enemy by the first's place and rolls with none (`grenade_volley_track`).
-    pub volley: [u32; 6],
+    pub(crate) volley: [u32; 6],
     /// [G3] The lowered floor (`grenade_near_m`): places refused by the
     /// floor alone that were weighed again under it, those given a way out
     /// of the blast (the throw decided), and throws let go from them.
-    pub near: [u32; 3],
+    pub(crate) near: [u32; 3],
     /// [close] `grenade_close`: rolls with a close place and no throw made at a far one; places weighed; refused by the arc, the
     /// landing or a teammate's blast; refused for a teammate not seen lately; refused for no way out of the blast; throws
     /// decided; throws let go.
-    pub close: [u32; 7],
+    pub(crate) close: [u32; 7],
     /// [close] The funnel of a think with the switch on, for why the throw is rare: thinks with a held spot, camp or enemy track
     /// within the close band by position alone; of those, stopped before the roll by a throw under way, a target in sight, all
     /// the life's grenades thrown, the lockout of the last roll; no frag in the kit; no retreat or map for the check; nothing
     /// left after the track window and the claims; the chance said no; a far place was thrown at instead; reached the close
     /// throw. Then tracks in the band, per track and think, left out for being younger than `grenade_track_gap_ms`, older than
     /// `grenade_track_ms`, or with an error over `grenade_track_error_m`; then the close weighings refused, by [`Refuse::index`].
-    pub close_gate: [u32; 20],
+    pub(crate) close_gate: [u32; 20],
     /// [A170] The held spots of a roll (`grenade_at_held`), thinks that reached the roll with: a held spot of the team, one
     /// whose shooter the team sensed on it lately, one of those in the throw range, one the thrower's feet are not in the lanes
     /// of, one with no mate in its blast and no other place at it, one no mate claimed, and, of those, thinks of a bot with a
     /// frag in its kit. Each is counted once a think, for the furthest a spot got.
-    pub held_funnel: [u32; 7],
+    pub(crate) held_funnel: [u32; 7],
     /// [A170] Thinks that did not reach the roll while the team had a sensed held spot, by what stopped them: a throw under
     /// way, a target in sight, all the life's grenades thrown, the lockout of the last roll.
-    pub held_busy: [u32; 4],
+    pub(crate) held_busy: [u32; 4],
     /// [A170] Throws at a held spot given up because the team's picture dropped the spot (`grenade_held_recheck`): before the key
     /// was pressed, in the hold.
-    pub held_dropped: [u32; 2],
+    pub(crate) held_dropped: [u32; 2],
     /// [A260] With `grenade_commit`, the refusals (a tick each) from the press to the launch (a throw that can no longer be
     /// taken back): in the hold, between the let-go and the launch; and what followed one: the arc found again for the
     /// place, an arc away from it ([`away_arc`]), none (the view kept).
-    pub committed: [u32; 5],
+    pub(crate) committed: [u32; 5],
     /// [G624] Throws let go whose landing was traced at the let-go, by how far the client's flown rest lies from the
     /// old roll's ([`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
-    pub rest_apart: [u32; REST_APART_M.len() + 1],
+    pub(crate) rest_apart: [u32; REST_APART_M.len() + 1],
 }
 
 /// [G624] The bounds of [`GrenadeStats::rest_apart`], metres.
-pub const REST_APART_M: [f32; 6] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0];
+pub(super) const REST_APART_M: [f32; 6] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0];
 
 /// [G624] The names of the refusal reasons by [`Refuse::index`], for the match-end line.
 const REFUSE_NAMES: [&str; GRENADE_REASONS] = [
@@ -288,14 +289,16 @@ const REFUSE_NAMES: [&str; GRENADE_REASONS] = [
 
 impl GrenadeStats {
     /// [measure] The frags this life let go at a held threat spot (`grenade_at_held`).
-    pub fn thrown_at_spots(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn thrown_at_spots(&self) -> u32 {
         self.thrown_from[PlaceSource::Spot.index()]
     }
 
     /// The change from `before`, the last reading of the same reflex, and
     /// whether this reading is a new life's: the whole of `self` then (another
     /// reflex counted it, or there was no reading before).
-    pub fn since(&self, before: Option<&Self>) -> (Self, bool) {
+    #[cfg(test)]
+    pub(crate) fn since(&self, before: Option<&Self>) -> (Self, bool) {
         let Some(before) = before.filter(|b| b.born == self.born && self.thinks >= b.thinks) else {
             return (*self, true);
         };
@@ -333,7 +336,7 @@ impl GrenadeStats {
     }
 
     /// `other`'s counts added to these.
-    pub fn add(&mut self, other: &Self) {
+    pub(crate) fn add(&mut self, other: &Self) {
         fn plus<const N: usize>(a: &mut [u32; N], b: &[u32; N]) {
             for (x, y) in a.iter_mut().zip(b) {
                 *x += y;
@@ -374,7 +377,7 @@ impl GrenadeStats {
     /// [G624] The throws, the flown rests against the old roll's and the refusals by reason, as a match-end log
     /// line: `thrown 3; the flown rest from the old roll's, under 0.5/1/2/4/8/16 m and farther: 1/1/0/1/0/0/0; places
     /// held back: lands in the thrower's blast 4, ...; throws given up: ...`.
-    pub fn landing_line(&self) -> String {
+    pub(crate) fn landing_line(&self) -> String {
         let join = |n: &[u32]| n.iter().map(u32::to_string).collect::<Vec<_>>().join("/");
         let bounds = REST_APART_M.iter().map(|m| format!("{m}")).collect::<Vec<_>>().join("/");
         let mut held = [0u32; GRENADE_REASONS];
@@ -398,10 +401,11 @@ impl GrenadeStats {
 
 /// [A227] The bench's counts of the hit marker ([`CombatTuning::hit_bearing`]), by team: what a hit with no shooter sensed
 /// led to, so that a by-side bench shows which of its steps the outcome follows. Nothing live.
-pub mod hit_marks {
+pub(crate) mod hit_marks {
     /// One count of a team.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Mark {
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
+    pub(crate) enum Mark {
         /// A hit with no shooter sensed (with the switch on or off: the hits the marker is for) ...
         Unsensed,
         /// ... of them taken while carrying.
@@ -436,14 +440,15 @@ pub mod hit_marks {
         ShotUnconfirmed,
         /// [A274] `hit_shooter` marked, a hit with a shooter sensed: the marker had a seen enemy along it, none (looked along
         /// it), none and a seen target kept; and the marker's enemy was not the nearest one sensed firing (the pick changed).
-        MarkSeen,
-        MarkLook,
-        MarkKept,
-        MarkNotNearest,
+        ShooterSeen,
+        ShooterLook,
+        ShooterKept,
+        ShooterNotNearest,
     }
 
     /// The marks in order, and their names in the tally.
-    pub const MARKS: [(Mark, &str); 23] = [
+    #[cfg(test)]
+    pub(crate) const MARKS: [(Mark, &str); 23] = [
         (Mark::Unsensed, "unsensed_hits"),
         (Mark::UnsensedCarrying, "unsensed_hits_carrying"),
         (Mark::Marked, "marked"),
@@ -463,10 +468,10 @@ pub mod hit_marks {
         (Mark::ShotNotShown, "shot_not_shown"),
         (Mark::ShotConfirmed, "shot_confirmed"),
         (Mark::ShotUnconfirmed, "shot_unconfirmed"),
-        (Mark::MarkSeen, "mark_seen"),
-        (Mark::MarkLook, "mark_look"),
-        (Mark::MarkKept, "mark_kept"),
-        (Mark::MarkNotNearest, "mark_not_nearest"),
+        (Mark::ShooterSeen, "mark_seen"),
+        (Mark::ShooterLook, "mark_look"),
+        (Mark::ShooterKept, "mark_kept"),
+        (Mark::ShooterNotNearest, "mark_not_nearest"),
     ];
 
     #[cfg(test)]
@@ -476,7 +481,7 @@ pub mod hit_marks {
 
     /// Team `team`'s `mark` happened once.
     #[cfg(test)]
-    pub fn add(team: u8, mark: Mark) {
+    pub(crate) fn add(team: u8, mark: Mark) {
         MARKED.with(|cell| {
             let mut all = cell.get();
             all[usize::from(team & 1)][mark as usize] += 1;
@@ -485,11 +490,11 @@ pub mod hit_marks {
     }
 
     #[cfg(not(test))]
-    pub fn add(_: u8, _: Mark) {}
+    pub(crate) fn add(_: u8, _: Mark) {}
 
     /// The marks so far, by team and [`MARKS`] order.
     #[cfg(test)]
-    pub fn counted() -> [[u64; MARKS.len()]; 2] {
+    pub(crate) fn counted() -> [[u64; MARKS.len()]; 2] {
         MARKED.with(|cell| cell.get())
     }
 }
@@ -500,9 +505,9 @@ pub mod hit_marks {
 /// more of the player) or to sprint (0x2E4170 -> `is_trying_to_sprint` 0x2FC1F0: the sprint and forward keys, none of back,
 /// fire and crouch, then 0x2DBF40, not decoded); the sprint is taken off with the key, the jump is not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct EmptyReloads {
-    pub begun: u32,
-    pub blocked: u32,
+pub(crate) struct EmptyReloads {
+    pub(crate) begun: u32,
+    pub(crate) blocked: u32,
 }
 
 impl std::ops::AddAssign for EmptyReloads {
@@ -516,20 +521,22 @@ impl std::ops::AddAssign for EmptyReloads {
 /// them): ticks the trigger was pressed at a target not in sight, bursts begun (one per [`CombatTuning::fire_through_gap_ms`] at
 /// most), and the chances refused by what: the damage share under the bar, a mate in the line, the gap since the last burst.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ThroughStats {
-    pub ticks: u32,
-    pub bursts: u32,
-    pub refused_share: u32,
-    pub refused_friend: u32,
-    pub refused_gap: u32,
+pub(crate) struct ThroughStats {
+    pub(crate) ticks: u32,
+    pub(crate) bursts: u32,
+    pub(crate) refused_share: u32,
+    pub(crate) refused_friend: u32,
+    pub(crate) refused_gap: u32,
 }
 
 impl ThroughStats {
-    pub fn total(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn total(&self) -> u32 {
         self.ticks + self.bursts + self.refused_share + self.refused_friend + self.refused_gap
     }
 
-    pub fn add(&mut self, other: &Self) {
+    #[cfg(test)]
+    pub(crate) fn add(&mut self, other: &Self) {
         self.ticks += other.ticks;
         self.bursts += other.bursts;
         self.refused_share += other.refused_share;
@@ -546,32 +553,28 @@ impl ThroughStats {
 /// hide (`peeks_dropped`); thinks it kept its way instead because it acted on the objective (`task_kept`). [FT1] The hits
 /// it took from beyond the trigger's range, by his weapon kind (`hits`, `hits_took_milli`, [`OutrangedStats::HITS`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OutrangedStats {
-    pub sightings: u32,
-    pub facing: u32,
-    pub exposed: u32,
-    pub by_fact: [u32; 2],
-    pub by_kind: [u32; 6],
-    pub hides: u32,
-    pub no_hide: u32,
-    pub peeks_dropped: u32,
-    pub task_kept: u32,
+pub(crate) struct OutrangedStats {
+    pub(crate) sightings: u32,
+    pub(crate) facing: u32,
+    pub(crate) exposed: u32,
+    pub(crate) by_fact: [u32; 2],
+    pub(crate) by_kind: [u32; 6],
+    pub(crate) hides: u32,
+    pub(crate) no_hide: u32,
+    pub(crate) peeks_dropped: u32,
+    pub(crate) task_kept: u32,
     /// [FT1] Hits from beyond the trigger's range of a shooter whose weapon is known, by his kind ([`Self::KINDS`]), in
     /// [`Self::HITS`]' slots ([`Reflex::weigh_hit`], [`HitBy::kept`]).
-    pub hits: [[u32; 5]; 6],
+    pub(crate) hits: [[u32; 5]; 6],
     /// [FT1] What the counted ones of them took, thousandths of a pool, summed: the pain (every box feeds it) and the
     /// body pool.
-    pub hits_took_milli: [[u32; 2]; 6],
+    pub(crate) hits_took_milli: [[u32; 2]; 6],
 }
 
 impl OutrangedStats {
-    /// The names of [`Self::hits`]' slots: weighed; counted (at least `outranged_hit_share` of his shot); counted by the
-    /// body pool alone (the share read on the torso's pool only); counted with two or more of his shots heard since the
-    /// last think; a smaller share of his after it not put over it (kept).
-    pub const HITS: [&'static str; 5] = ["weighed", "counted", "counted_by_body", "counted_two_shots", "kept"];
-
     /// The names of [`Self::by_kind`]'s slots: the enemy's weapon kind as the match knows it, none last.
-    pub const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
+    #[cfg(test)]
+    pub(crate) const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
 
     /// The slot of [`Self::by_kind`] for `kind`.
     pub(super) const fn kind_index(kind: Option<WeaponKind>) -> usize {
@@ -585,7 +588,8 @@ impl OutrangedStats {
         }
     }
 
-    pub fn total(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn total(&self) -> u32 {
         self.sightings
             + self.facing
             + self.exposed
@@ -599,7 +603,8 @@ impl OutrangedStats {
             + self.hits_took_milli.iter().flatten().sum::<u32>()
     }
 
-    pub fn add(&mut self, other: &Self) {
+    #[cfg(test)]
+    pub(crate) fn add(&mut self, other: &Self) {
         self.sightings += other.sightings;
         self.facing += other.facing;
         self.exposed += other.exposed;
@@ -624,7 +629,7 @@ impl OutrangedStats {
 
 impl Reflex {
     /// [measure] [range-fire] Its bursts begun this life.
-    pub fn burst_stats(&self) -> BurstStats {
+    pub(crate) fn burst_stats(&self) -> BurstStats {
         let mut stats = self.bursts.burst_stats;
         if let Some(open) = self.bursts.burst_open {
             stats.realise(open);
@@ -672,12 +677,12 @@ impl Reflex {
     }
 
     /// [TR2] The records of the fired bursts that ended since the last call (with `tracing`).
-    pub fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
+    pub(crate) fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
         std::mem::take(&mut self.bursts.fired_notes)
     }
 
     /// [accuracy] The rounds its shots fired at each target at `until` and before, not taken yet.
-    pub fn take_rounds_at(&mut self, until: u32) -> Vec<(Place, u32)> {
+    pub(crate) fn take_rounds_at(&mut self, until: u32) -> Vec<(Place, u32)> {
         self.shots.rounds_at.take_until(until)
     }
 
@@ -689,51 +694,55 @@ impl Reflex {
     }
 
     /// [range-fire] The note of the burst begun last, once: planned length, band, the draw and the pull in effect.
-    pub fn take_burst_note(&mut self) -> Option<serde_json::Value> {
+    pub(crate) fn take_burst_note(&mut self) -> Option<serde_json::Value> {
         self.bursts.burst_note.take()
     }
 
     /// [measure] What fire through cover did this life.
-    pub fn through_stats(&self) -> ThroughStats {
+    #[cfg(test)]
+    pub(crate) fn through_stats(&self) -> ThroughStats {
         self.through.through_stats
     }
 
     /// [measure] What the outranged rule did this life.
-    pub fn outranged_stats(&self) -> OutrangedStats {
+    #[cfg(test)]
+    pub(crate) fn outranged_stats(&self) -> OutrangedStats {
         self.outrange.outranged_stats
     }
 
     /// [measure] What the grenade logic has done this life, counted as it
     /// ran; nothing decides by it.
-    pub fn grenade_stats(&self) -> GrenadeStats {
+    pub(crate) fn grenade_stats(&self) -> GrenadeStats {
         self.grenades.grenade_stats
     }
 
     /// [reload in cover] [measure] This life's counts ([`ReloadCoverStats`]).
-    pub fn reload_cover_stats(&self) -> ReloadCoverStats {
+    #[cfg(test)]
+    pub(super) fn reload_cover_stats(&self) -> ReloadCoverStats {
         self.cover_reload.reload_cover_stats
     }
 
     /// The side step's reasons so far ([`StrafeStats`]).
-    pub fn strafe_stats(&self) -> StrafeStats {
+    #[cfg(test)]
+    pub(crate) fn strafe_stats(&self) -> StrafeStats {
         self.footwork.strafe_stats
     }
 }
 
 /// [D8] The ticks a burst under way was held through a closed ray with a part of its target in sight ([`ray_stops`]).
 #[cfg(test)]
-pub mod burst_rays {
+pub(crate) mod burst_rays {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static HELD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn held(ray: super::super::super::aimpoint::Blocked) {
+    pub(crate) fn held(ray: super::super::super::aimpoint::Blocked) {
         let i = usize::from(matches!(ray, super::super::super::aimpoint::Blocked::Aim(_)));
         HELD[i].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Held ticks [view ray, aim ray].
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         HELD.each_ref().map(|a| a.load(Ordering::Relaxed))
     }
 }

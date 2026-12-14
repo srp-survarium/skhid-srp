@@ -9,26 +9,26 @@ use crate::v026g::bots::view;
 /// How far over a lying battery's position a bot aims to take it: inside
 /// its box whether the position is the box's foot or its middle (the box
 /// is about 0.25 m high).
-pub const BATTERY_AIM_M: f32 = 0.1;
+pub(crate) const BATTERY_AIM_M: f32 = 0.1;
 /// How near the eye comes to what it uses: the client's use is a ray of
 /// 2 m from the eye (`base_player::detect_usable_object`, PROVEN), so a
 /// bot that stopped farther (the walk's arrival is loose, the spot to stand
 /// can be off the battery) steps in closer while it presses.
-pub const USE_NEAR_M: f32 = 1.6;
+pub(super) const USE_NEAR_M: f32 = 1.6;
 /// The steepest look down a take is tried at, radians: the view's pitch
 /// stops at 1 rad (`kin`, PROVEN), so from a crouch (the eye 1.04 m up)
 /// over a battery on the floor no ray passes within the use's 0.2 m of
 /// its middle closer than about 0.3 m on the ground (`bots::tests`): that
 /// is a look down of about 1.2 rad. Past this the bot steps off first.
-pub const TAKE_PITCH_MAX_RAD: f32 = 1.15;
+pub(crate) const TAKE_PITCH_MAX_RAD: f32 = 1.15;
 /// [take.on_the_move] The ball inside a lying battery's box, metres: the box's smallest half size. The battery's shape is
 /// a box of half sizes 0.30 x 0.12 x 0.16 m and its saved position is the box's centre (`using_the_world.md`, PROVEN), so
 /// a ray passing within this of the position meets the box however the box lies.
-pub const BATTERY_INNER_M: f32 = 0.12;
+const BATTERY_INNER_M: f32 = 0.12;
 /// The look down a take stands for, radians: the eye about 1.2 m from a
 /// battery on the floor, the use's ray 1.5 m long. A take walks in to
 /// there, and of the stands round the battery prefers one near it.
-pub const TAKE_PITCH_RAD: f32 = 0.6;
+pub(crate) const TAKE_PITCH_RAD: f32 = 0.6;
 
 /// How far off a battery `below` metres under the eye the look down at
 /// it is `pitch`, on the ground.
@@ -79,7 +79,7 @@ pub(super) const AT_STAND_M: f32 = 0.25;
 /// bots tried their stands under it (one for 36 s). A take from below that
 /// works is left alone (on the bench, gating every take from 1.2 m below
 /// cost 3.5 pickups a seed of 66).
-pub const BELOW_STAND_M: f32 = 1.2;
+pub(crate) const BELOW_STAND_M: f32 = 1.2;
 /// A stand this near in a clear line is walked to straight, by keys
 /// (`Intent::straight`); the route's arrival (the motor's `arrive_m`,
 /// 0.6 m) is too loose for a stand.
@@ -106,9 +106,9 @@ pub(super) fn use_ray_miss(cx: &Ctx, point: Vec3) -> f32 {
 
 /// Where and how a body stands to take a battery.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TakeStand {
-    pub feet: Vec3,
-    pub crouch: bool,
+pub(crate) struct TakeStand {
+    pub(super) feet: Vec3,
+    pub(super) crouch: bool,
 }
 
 impl TakeStand {
@@ -391,7 +391,7 @@ pub(super) fn view_ray_meets(cx: &Ctx, at: Vec3) -> bool {
 
 /// [take.on_the_move] What a view ray did at a battery's inner ball ([`view_ray_meets_at`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) enum RayMeets {
+pub(crate) enum RayMeets {
     /// It enters the ball within the use ray, nothing in the way.
     Meets,
     /// The ball is within the use ray of the eye, and the view passes it by (a miss while it could have met).
@@ -403,7 +403,7 @@ pub(in crate::v026g::bots) enum RayMeets {
 /// [take.on_the_move] [`view_ray_meets`] for a view given as the eye, the yaw and the pitch (an elevation, radians), with
 /// the use ray `ray_m` long ([`Tactics::use_ray_m`]): the play step's test and the drive's on each tick
 /// (`drive::press_on_meet`).
-pub(in crate::v026g::bots) fn view_ray_meets_at(
+pub(crate) fn view_ray_meets_at(
     sight: &mapdata::RayTree,
     feet: Vec3,
     eye: Vec3,
@@ -471,7 +471,7 @@ pub(super) fn upright_nearest_m(cx: &Ctx, feet: Vec3, at: Vec3) -> f32 {
 /// centre from 1.68 m: the ray passed over the box until the body stopped. A fixed look
 /// down, computed again on each tick from the eye (the drive's aim for [`Intent::use_on_meet`]), asks the view no turn
 /// while the body walks straight in.
-pub(in crate::v026g::bots) fn meet_aim(eye: Vec3, at: Vec3, ray_m: f32) -> Vec3 {
+pub(crate) fn meet_aim(eye: Vec3, at: Vec3, ray_m: f32) -> Vec3 {
     let reach = ray_m - BATTERY_INNER_M;
     let dy = eye.y - at.y;
     let across = eye.distance_xz(at);
@@ -540,7 +540,7 @@ pub(super) fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
 /// way with `take.pitch` fixed (the old reading); by the view's scale, the scale's stops (the client's: 67.48 degrees down,
 /// 60 up). Without it a stand the view-scale limits allow, needing a look down past 1 rad, was never called aimed (the view
 /// turns there, `drive/look.rs` aims unclamped), so its use waited out `SETTLE_MS` each time (A281).
-pub(in crate::v026g::bots::plays) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
+pub(crate) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
     use crate::v026g::bots::kin::{wrap, yaw_of};
     use crate::v026g::bots::pitch::Pitch;
     let eye = cx.me.eye();

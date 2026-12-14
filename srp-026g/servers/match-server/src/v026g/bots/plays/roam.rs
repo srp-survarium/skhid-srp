@@ -150,7 +150,7 @@ super::num::numbers! { Roam {
     HEADWAY_S = 10.0,
 }}
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Roam,
         considerations: vec![
@@ -162,7 +162,7 @@ pub fn tuning() -> PlayTuning {
 }
 
 /// This play's row of the table.
-pub const PLAY: Play = Play {
+pub(super) const PLAY: Play = Play {
     kind: PlayKind::Roam,
     family: Family::None,
     seeks_fight: false,
@@ -174,7 +174,7 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A pair's follower keeps with its leader instead (play 25).
     if super::buddy::leader(cx).is_some() {
         return;
@@ -203,7 +203,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
     /// Along a human route's points; `next` is the one it heads for.
     Route {
         points: Vec<Vec3>,
@@ -232,7 +232,7 @@ pub enum State {
 
 /// Where the bot last got `headway_m` further on its way, and when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Headway {
+pub(crate) struct Headway {
     at: Vec3,
     time: u32,
 }
@@ -262,7 +262,7 @@ impl Ctx<'_> {
     /// 30 m of the bot or of `at`; walk then (play 17's sprint rule). With
     /// `pace.calm_sprint` the play only says that it may run: `Cruise`, and the
     /// bot's gate looks at the path (`bots/pace.rs`).
-    pub fn pace_toward(&self, at: Vec3) -> Pace {
+    pub(super) fn pace_toward(&self, at: Vec3) -> Pace {
         if self.gated() {
             return Pace::Arrive;
         }
@@ -270,7 +270,7 @@ impl Ctx<'_> {
     }
 
     /// The same for a waypoint on the way, not the destination (a route's next point): `Cruise` with the calm sprint, whatever the goal clause says.
-    pub fn pace_en_route(&self, at: Vec3) -> Pace {
+    fn pace_en_route(&self, at: Vec3) -> Pace {
         if self.gated() { Pace::Cruise } else { self.old_pace(at) }
     }
 
@@ -323,14 +323,14 @@ impl Ctx<'_> {
 /// What a human route is worth to a bot now: its fights, and its
 /// batteries by how many are still to be had (the module's doc).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Task {
-    pub fight: f32,
-    pub battery: f32,
+struct Task {
+    fight: f32,
+    battery: f32,
 }
 
 impl Task {
     /// The bot's task now.
-    pub fn of(cx: &Ctx) -> Self {
+    fn of(cx: &Ctx) -> Self {
         use crate::v026g::bots::view::BatteryState;
         let batteries = &cx.view.batteries;
         if !cx.view.objective().has_items() || batteries.is_empty() {
@@ -364,7 +364,7 @@ impl Task {
 
     /// A route's worth for this task: as its reward (fights + 2 ×
     /// batteries) with every battery still out.
-    pub fn value(&self, route: &crate::v026g::bots::routes::HumanRoute) -> f32 {
+    fn value(&self, route: &crate::v026g::bots::routes::HumanRoute) -> f32 {
         (self.fight * route.fight + self.battery * 2.0 * route.battery).max(0.0)
     }
 }
@@ -617,7 +617,7 @@ fn turned_bad(cx: &Ctx, at: Vec3) -> bool {
         .any(|d| on_same_floor(at, d.at, on))
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     if target == TargetRef::None
         && let Some((points, route)) = draw_route(cx, rng)
     {
@@ -670,7 +670,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     State::Going { goal, headway }
 }
 
-pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (cx.num(n::GIVE_UP_S) * 1000.0) as u32
     {

@@ -17,6 +17,7 @@
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
+#[cfg(test)]
 use super::tuning::WorthTuning;
 
 /// Fallback body regeneration timeout (ms) and speed (share/s) when `damage::human()` lacks a body part.
@@ -98,7 +99,7 @@ struct Pusher {
 
 /// What a team saw land on its enemies, and who is going after them.
 #[derive(Clone, Debug, Default)]
-pub struct Wounds {
+pub(super) struct Wounds {
     wounds: Vec<Wound>,
     pushers: Vec<Pusher>,
 }
@@ -106,7 +107,7 @@ pub struct Wounds {
 impl Wounds {
     /// A bullet hit by `by` on `who` (in his life `life`) at the world's time `at`, taking `share` of a body's pool at
     /// the weapon's nominal damage.
-    pub fn landed(&mut self, who: Place, life: u32, share: f32, by: Place, at: u32) {
+    pub(super) fn landed(&mut self, who: Place, life: u32, share: f32, by: Place, at: u32) {
         let hit = Hit { by, share, at };
         match self.wounds.iter_mut().find(|w| w.who == who) {
             Some(w) if w.life == life => {
@@ -122,7 +123,7 @@ impl Wounds {
     }
 
     /// How hurt `asker` knows `who` got in his life `life`, `[0, 1]`; 0 if it knows of no hit.
-    pub fn hurt(&self, who: Place, life: u32, now: u32, asker: Place, told_ms: u32) -> f32 {
+    pub(super) fn hurt(&self, who: Place, life: u32, now: u32, asker: Place, told_ms: u32) -> f32 {
         self.wounds
             .iter()
             .find(|w| w.who == who && w.life == life)
@@ -130,7 +131,7 @@ impl Wounds {
     }
 
     /// When the last hit on `who` that `asker` knows landed, if it knows one in his life `life`.
-    pub fn last_hit(&self, who: Place, life: u32, now: u32, asker: Place, told_ms: u32) -> Option<u32> {
+    pub(super) fn last_hit(&self, who: Place, life: u32, now: u32, asker: Place, told_ms: u32) -> Option<u32> {
         self.wounds
             .iter()
             .find(|w| w.who == who && w.life == life)
@@ -138,13 +139,13 @@ impl Wounds {
     }
 
     /// A bot of the team goes after `victim` until `until`.
-    pub fn push_claim(&mut self, victim: Place, by: Place, until: u32) {
+    pub(super) fn push_claim(&mut self, victim: Place, by: Place, until: u32) {
         self.pushers.retain(|p| p.by != by);
         self.pushers.push(Pusher { victim, by, until });
     }
 
     /// Whether `by` may go after `victim` at `now`: fewer than `max` other bots of the team do.
-    pub fn may_push(&self, victim: Place, by: Place, now: u32, max: u8) -> bool {
+    pub(super) fn may_push(&self, victim: Place, by: Place, now: u32, max: u8) -> bool {
         self.pushers
             .iter()
             .filter(|p| p.victim == victim && p.by != by && now < p.until)
@@ -153,18 +154,18 @@ impl Wounds {
     }
 
     /// `by` goes after nobody now (its push ended, or it never began): its claim goes.
-    pub fn push_release(&mut self, by: Place) {
+    pub(super) fn push_release(&mut self, by: Place) {
         self.pushers.retain(|p| p.by != by);
     }
 
     /// The enemy at `who` died or left: nothing of him stays.
-    pub fn forget(&mut self, who: Place) {
+    pub(super) fn forget(&mut self, who: Place) {
         self.wounds.retain(|w| w.who != who);
         self.pushers.retain(|p| p.victim != who);
     }
 
     /// Old claims and hits go.
-    pub fn forget_old(&mut self, now: u32) {
+    pub(super) fn forget_old(&mut self, now: u32) {
         self.pushers.retain(|p| now < p.until);
         self.wounds.retain_mut(|w| {
             w.hits.retain(|h| now < h.at.saturating_add(60_000));
@@ -175,15 +176,15 @@ impl Wounds {
 
 /// What a think read from the team about one enemy, for the choices between thinks.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Known {
-    pub who: Place,
+pub(super) struct Known {
+    who: Place,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
-    pub hurt: f32,
+    hurt: f32,
 }
 
 impl Known {
     /// Every enemy of `mine` as the team's knowledge has him at `now`, for the bot `asker`.
-    pub fn of_enemies(
+    pub(super) fn of_enemies(
         view: &MatchView,
         team: Option<&TeamKnowledge>,
         (mine, asker): (u8, Place),
@@ -205,24 +206,25 @@ impl Known {
 /// What the choice of a target reads: the view as of the choice, what the last think knew of the team, and
 /// the numbers.
 #[derive(Clone, Copy)]
-pub struct Worth<'a> {
-    pub view: &'a MatchView,
-    pub known: &'a [Known],
-    pub tuning: &'a WorthTuning,
+pub(super) struct Worth<'a> {
+    pub(super) view: &'a MatchView,
+    pub(super) known: &'a [Known],
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
-    pub hurt_m: f32,
+    pub(super) hurt_m: f32,
 }
 
 /// What made the worth of a chosen enemy, the first of these that applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
+pub(super) enum Why {
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Threat,
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Actor,
     Hurt,
 }
 
 impl Why {
-    pub fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Threat => "objective threat (thief of the team's battery)",
             Self::Actor => "objective actor (carrier)",
@@ -234,35 +236,36 @@ impl Why {
 /// [measure] What the worth, the push and the flank glance did in one life of a reflex (the bench's owner
 /// counts add the lives up; nothing decides by them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WorthStats {
+pub(super) struct WorthStats {
     /// A target taken (fresh or a switch) that the nearest enemy would not have been, by why.
-    pub threat: u32,
-    pub actor: u32,
-    pub hurt: u32,
+    pub(super) threat: u32,
+    pub(super) actor: u32,
+    pub(super) hurt: u32,
     /// ... of them, taken from another target held.
-    pub switched: u32,
+    pub(super) switched: u32,
     /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
     /// sights, when the one taken has the bot in his sights (`Reflex::choose`; a third enemy taken is only noted).
-    pub held_off: u32,
+    pub(super) held_off: u32,
     /// Pushes on a hurt enemy begun, and how each ended: its time ran out, the enemy was the target again,
     /// another enemy became the target.
-    pub pushes: u32,
-    pub push_expired: u32,
-    pub push_seen_again: u32,
-    pub push_other_target: u32,
+    pub(super) pushes: u32,
+    pub(super) push_expired: u32,
+    pub(super) push_seen_again: u32,
+    pub(super) push_other_target: u32,
     /// Flank glances at a callout.
-    pub glances: u32,
+    pub(super) glances: u32,
     /// Targets taken (fresh or a switch) with an objective actor in range whom the reach of the weapon left out
     /// (`objective_in_band`).
-    pub out_of_reach: u32,
+    pub(super) out_of_reach: u32,
 }
 
 impl WorthStats {
-    pub fn total(&self) -> u32 {
+    #[cfg(test)]
+    pub(super) fn total(&self) -> u32 {
         self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
     }
 
-    pub fn count(&mut self, why: Why, switched: bool) {
+    pub(super) fn count(&mut self, why: Why, switched: bool) {
         match why {
             Why::Threat => self.threat += 1,
             Why::Actor => self.actor += 1,
@@ -271,7 +274,8 @@ impl WorthStats {
         self.switched += u32::from(switched);
     }
 
-    pub fn add(&mut self, other: &Self) {
+    #[cfg(test)]
+    pub(super) fn add(&mut self, other: &Self) {
         self.threat += other.threat;
         self.actor += other.actor;
         self.hurt += other.hurt;
@@ -288,13 +292,13 @@ impl WorthStats {
 
 impl Worth<'_> {
     /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
-    pub fn why(&self, who: Place) -> Option<Why> {
+    pub(super) fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
         (self.hurt_m > 0.0 && self.of(who) > 0.0).then_some(Why::Hurt)
     }
 
     /// Metres of nearness `who` counts for: his hurt.
-    pub fn of(&self, who: Place) -> f32 {
+    pub(super) fn of(&self, who: Place) -> f32 {
         if self.view.place(who).is_none() {
             return 0.0;
         }
@@ -304,7 +308,7 @@ impl Worth<'_> {
 }
 
 /// No decision on an enemy the team has not seen or heard within this, ms (the fairness bound, [`super::fairness::UNSEEN_MS`]).
-pub const SENSED_WITHIN_MS: u32 = super::fairness::UNSEEN_MS;
+pub(super) const SENSED_WITHIN_MS: u32 = super::fairness::UNSEEN_MS;
 
 #[cfg(test)]
 mod tests {

@@ -20,33 +20,33 @@ pub(super) const PLANNED_DROP_M: f32 = 6.0;
 /// [drop give-ups] The ticks the lip guard left a body to its route's own walk-off at release (`guard_keys`).
 /// [fix-lip] The ticks the lip guard left a route jump's flight after its carry ([`JumpAir`]).
 #[cfg(test)]
-pub mod jump_air_left {
+pub(crate) mod jump_air_left {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static LEFT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn left() {
+    pub(super) fn left() {
         LEFT.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The ticks left so far.
-    pub fn count() -> u64 {
+    pub(crate) fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
 }
 
 #[cfg(test)]
-pub mod walk_off_guards {
+pub(crate) mod walk_off_guards {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static LEFT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn left() {
+    pub(super) fn left() {
         LEFT.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The ticks left so far.
-    pub fn count() -> u64 {
+    pub(crate) fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
 }
@@ -61,7 +61,7 @@ pub(super) const JUMP_AIR_MAX_MS: u32 = 3_000;
 /// 19 of the 29 lip-guard brakes the game's controller could not judge from the ground came in such a flight (the bodies of the
 /// route jumps "not down", S408 and S325, were braked 1.2-1.4 m above the landing).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in crate::v026g::bots) enum JumpAir {
+pub(crate) enum JumpAir {
     /// No route jump in the air.
     #[default]
     Ground,
@@ -92,11 +92,11 @@ impl JumpAir {
 /// (median), the bots' 150 ms. The key-source trace of one bench match (level_06 batteries, seed 1, `key_sources`): 107 of 110
 /// one-tick crouches were the guard's, and the guard owned a walk set in 1,177 of 5,252 changes and in 265 of 667 chatters.
 /// Each held tick is still asked of the guard with the held keys.
-pub(super) const LIP_HOLD_TICKS: u32 = 4;
+const LIP_HOLD_TICKS: u32 = 4;
 
 /// [keys] What the lip guard's last swap holds ([`LIP_HOLD_TICKS`]).
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate::v026g::bots) struct LipHold {
+pub(crate) struct LipHold {
     /// The crouch it swapped in, held to this time, ms.
     crouch_until: Option<u32>,
     /// Its swap of the walk: the motor's walk keys and sprint it was asked, those it gave, held to this time, ms.

@@ -4,7 +4,7 @@ use super::WorldFix;
 impl Bots {
     /// The start of [`Bots::fixed`]: the world's word given to the tracker, its gates' and jump's notes before it, and what
     /// the stages go by.
-    pub(in super::super) fn fix_read(&mut self, place: Place, fix: Fix, health: Option<f32>) -> WorldFix {
+    pub(crate) fn fix_read(&mut self, place: Place, fix: Fix, health: Option<f32>) -> WorldFix {
         let mut notes = Vec::new();
         let (time, feet, keys) = (fix.time, fix.feet, fix.keys);
         let world = self.tactics.as_ref().map(|t| t.world.clone());

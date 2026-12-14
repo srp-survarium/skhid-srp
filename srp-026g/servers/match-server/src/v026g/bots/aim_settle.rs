@@ -18,13 +18,13 @@
 use survarium::v026g::weapons::Optic;
 
 /// Whether a gun with these sights settles and holds fire for the error: only scoped guns settle.
-pub fn settles(optic: Optic) -> bool {
+pub(super) fn settles(optic: Optic) -> bool {
     matches!(optic, Optic::Scope { .. })
 }
 
 /// The wander's spread, degrees (standard deviation, yaw), `t_s` seconds after the target was taken: `wander` today and at the
 /// moment he is taken, `settled` (at most `wander`) with the time constant `tau_s` later.
-pub fn wander_deg(scoped: bool, wander: f32, settled: f32, tau_s: f32, t_s: f32) -> f32 {
+pub(super) fn wander_deg(scoped: bool, wander: f32, settled: f32, tau_s: f32, t_s: f32) -> f32 {
     if !scoped {
         return wander;
     }
@@ -34,7 +34,7 @@ pub fn wander_deg(scoped: bool, wander: f32, settled: f32, tau_s: f32, t_s: f32)
 
 /// The error to expect at the shot, degrees (yaw rms): the start error `U(-3e, 3e)` faded by `fade`, the wander, the floor
 /// `U(-e/2, e/2)` (`e` the skill's `error_deg`), all times the sights' zoom.
-pub fn error_rms_deg(error_deg: f32, fade: f32, wander_deg: f32, zoom: f32) -> f32 {
+pub(super) fn error_rms_deg(error_deg: f32, fade: f32, wander_deg: f32, zoom: f32) -> f32 {
     let start = 3.0 * error_deg / 3f32.sqrt() * fade;
     let floor = error_deg / 12f32.sqrt();
     (start * start + wander_deg * wander_deg + floor * floor).sqrt() * zoom
@@ -42,7 +42,7 @@ pub fn error_rms_deg(error_deg: f32, fade: f32, wander_deg: f32, zoom: f32) -> f
 
 /// Whether a shot at a target `distance` m away waits: scoped, the error to expect is larger than `k` times the angular half
 /// width of a body of half width `half_m` there, and the target has been taken for less than `max_wait_ms`.
-pub fn waits(scoped: bool, rms_deg: f32, distance: f32, half_m: f32, k: f32, waited_ms: u32, max_wait_ms: u32) -> bool {
+pub(super) fn waits(scoped: bool, rms_deg: f32, distance: f32, half_m: f32, k: f32, waited_ms: u32, max_wait_ms: u32) -> bool {
     scoped
         && waited_ms < max_wait_ms
         && rms_deg > k * half_m.atan2(distance.max(0.5)).to_degrees()

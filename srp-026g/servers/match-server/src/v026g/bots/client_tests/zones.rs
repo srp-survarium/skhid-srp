@@ -153,7 +153,7 @@ fn top_step(id: &'static str, instruction: &'static str, spot: Spot, seconds: u3
         .tries(2)
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     vec![
         // Z1: spawner 26's battery floor.
         top_step(

@@ -328,7 +328,7 @@ fn ten_exchanges(_frame: &Frame, progress: &Progress) -> bool {
     progress.owner_kills + progress.owner_deaths >= 10
 }
 
-pub fn steps() -> Vec<Step> {
+pub(super) fn steps() -> Vec<Step> {
     vec![
         // F1: an-fights 6.1 and 6.4. Cologne, batteries, 10 a side, run twice (shipped defaults, then the parts ON).
         Step::new(

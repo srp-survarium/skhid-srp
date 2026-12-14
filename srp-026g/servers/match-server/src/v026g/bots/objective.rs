@@ -26,12 +26,15 @@ use std::fmt;
 use mapdata::{MapData, Vec3};
 use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 
+#[cfg(test)]
 use super::know::TeamKnowledge;
-use super::view::{MatchView, Place, PlaceView};
+#[cfg(test)]
+use super::view::Place;
+use super::view::{MatchView, PlaceView};
 
 /// The modes the bots play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
+pub(crate) enum Mode {
     Batteries,
     TimedBatteries,
     TeamDeathmatch,
@@ -39,7 +42,7 @@ pub enum Mode {
 
 /// A mode id the bots do not play (Research, or none known).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Unsupported(pub u8);
+pub(super) struct Unsupported(u8);
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -51,16 +54,18 @@ impl std::error::Error for Unsupported {}
 
 impl Mode {
     /// Every mode the bots play, for the loops of tests and tallies.
-    pub const ALL: [Mode; 3] = [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch];
+    #[cfg(test)]
+    pub(super) const ALL: [Mode; 3] = [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch];
 
     /// The mode of a map's `mode.mode` id.
-    pub fn parse(id: u8) -> Result<Self, Unsupported> {
+    #[cfg(test)]
+    fn parse(id: u8) -> Result<Self, Unsupported> {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
     /// The mode of a match's typed rules (`RuleMode`): Research, Free for All (every place its own side; the bots
     /// know two teams only), Freeze Tag and Artifact Hunt are none the bots play.
-    pub fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
+    pub(super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Batteries),
             RuleMode::TimedBatteries => Ok(Self::TimedBatteries),
@@ -78,13 +83,13 @@ impl Mode {
 
     /// The mode the bots play a match of `game` in: the mode of its rules ([`Self::of_rules`]), so Blackout plays
     /// as batteries (its rules are `BLACKOUT_RULES`).
-    pub fn of_game(game: GameMode) -> Result<Self, ModeError> {
+    fn of_game(game: GameMode) -> Result<Self, ModeError> {
         Self::of_rules(game.rules()).map_err(|_| ModeError::NotPlayed(game))
     }
 
     /// The mode of a match of `game` the server's bots may be put in: [`Self::of_game`] but timed batteries, which the
     /// bots were never tried in (the bench and the suites play batteries and Team Deathmatch).
-    pub fn offered(game: GameMode) -> Result<Self, ModeError> {
+    fn offered(game: GameMode) -> Result<Self, ModeError> {
         match Self::of_game(game)? {
             Self::TimedBatteries => Err(ModeError::NotOffered(game)),
             mode => Ok(mode),
@@ -92,7 +97,7 @@ impl Mode {
     }
 
     /// The match rules of the mode.
-    pub fn rules(self) -> RuleMode {
+    pub(super) fn rules(self) -> RuleMode {
         match self {
             Self::Batteries => RuleMode::Batteries,
             Self::TimedBatteries => RuleMode::TimedBatteries,
@@ -101,12 +106,13 @@ impl Mode {
     }
 
     /// The id of the map's `mode.mode` (the routes table's key).
-    pub fn id(self) -> u8 {
+    #[cfg(any(test, feature = "client-test"))]
+    pub(super) fn id(self) -> u8 {
         self.rules().number()
     }
 
     /// This mode's own of `each`.
-    pub fn by_mode<T>(self, each: ByMode<T>) -> T {
+    fn by_mode<T>(self, each: ByMode<T>) -> T {
         match self {
             Self::TeamDeathmatch => each.tdm,
             Self::Batteries => each.batteries,
@@ -115,7 +121,7 @@ impl Mode {
     }
 
     /// The questions about this mode's objective.
-    pub fn objective(self) -> ObjectiveMap {
+    pub(super) fn objective(self) -> ObjectiveMap {
         ObjectiveMap { mode: self, shape: Shape::of(self) }
     }
 }
@@ -123,15 +129,15 @@ impl Mode {
 /// One of each mode: a play's weight (Cut, HoldExit, Crossfire, Flank), its hold's times at its spot (Cut, HoldExit,
 /// Crossfire).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ByMode<T> {
-    pub tdm: T,
-    pub batteries: T,
-    pub timed: T,
+pub(super) struct ByMode<T> {
+    pub(super) tdm: T,
+    pub(super) batteries: T,
+    pub(super) timed: T,
 }
 
 /// How a side scores.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScoreKind {
+pub(super) enum ScoreKind {
     /// Items brought home (the battery modes).
     Items,
     /// Tickets, one spent a death (Team Deathmatch).
@@ -140,7 +146,7 @@ pub enum ScoreKind {
 
 /// When a dead body comes back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RespawnKind {
+enum RespawnKind {
     /// Always, after the respawn time.
     Always,
     /// While its side has tickets (Team Deathmatch); then the match is the bodies still standing.
@@ -149,7 +155,7 @@ pub enum RespawnKind {
 
 /// When the mode's items come into the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpawnKind {
+enum SpawnKind {
     /// All at the start (batteries).
     AtStart,
     /// One at a time on a clock (timed batteries).
@@ -159,16 +165,16 @@ pub enum SpawnKind {
 /// What a mode has, whatever its map: the static part of [`ModeRules`], one per [`Mode`]. The [`ObjectiveMap`]
 /// questions are reads of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shape {
-    pub sides: Sides,
-    pub score: ScoreKind,
-    pub respawn: RespawnKind,
+struct Shape {
+    sides: Sides,
+    score: ScoreKind,
+    respawn: RespawnKind,
     /// The items carried home, and when they spawn; `None`: the mode has none (Team Deathmatch).
-    pub items: Option<SpawnKind>,
+    items: Option<SpawnKind>,
 }
 
 impl Shape {
-    pub const fn of(mode: Mode) -> Self {
+    const fn of(mode: Mode) -> Self {
         match mode {
             Mode::Batteries => Self {
                 sides: Sides::Teams,
@@ -194,7 +200,7 @@ impl Shape {
 
 /// How a side scores, with the map's numbers ([`ScoreKind`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Score {
+enum Score {
     /// `victory_items_count` items home win.
     Items { to_win: u32 },
     /// Each side starts with `tickets_count` tickets.
@@ -203,7 +209,7 @@ pub enum Score {
 
 /// When a dead body comes back, with the map's numbers ([`RespawnKind`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Respawn {
+pub(crate) enum Respawn {
     /// `respawn_time` after the death.
     Always { ms: u32 },
     /// `respawn_time` after the death, while the side has tickets.
@@ -212,7 +218,7 @@ pub enum Respawn {
 
 impl Respawn {
     /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`).
-    pub fn ms(self) -> u32 {
+    pub(crate) fn ms(self) -> u32 {
         match self {
             Self::Always { ms } | Self::WhileTickets { ms } => ms,
         }
@@ -221,7 +227,7 @@ impl Respawn {
 
 /// When the mode's items come into the world, with the map's numbers ([`SpawnKind`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spawns {
+pub(crate) enum Spawns {
     /// All at the start.
     AtStart,
     /// One every `every_ms`, give or take `give_ms` (`vi_spawn_time`, `vi_spawn_variation`), at `stations` charging
@@ -232,7 +238,8 @@ pub enum Spawns {
 /// One HUD element whose inputs the bots read (`bots/HUD-LEDGER.md`, a section each): a mode whose humans lack it hides
 /// it, and the bots lose those inputs too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HudLine {
+#[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
+enum HudLine {
     ScoreBar,
     Clock,
     NextBattery,
@@ -246,7 +253,8 @@ pub enum HudLine {
 }
 
 impl HudLine {
-    pub const ALL: [Self; 10] = [
+    #[cfg(test)]
+    const ALL: [Self; 10] = [
         Self::ScoreBar,
         Self::Clock,
         Self::NextBattery,
@@ -263,16 +271,17 @@ impl HudLine {
 /// What a mode's HUD shows its humans: the [`HudLine`]s it hides. No mode hides one yet: Blackout's lines (the score
 /// bar, kill feed, minimap, battery marks and hit markers) wait for the owner's word, and Blackout plays as batteries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Hud {
+struct Hud {
     hidden: &'static [HudLine],
 }
 
 impl Hud {
     /// Every line shown.
-    pub const FULL: Self = Self { hidden: &[] };
+    const FULL: Self = Self { hidden: &[] };
 
     /// Whether the HUD shows `line`.
-    pub fn shows(self, line: HudLine) -> bool {
+    #[cfg(test)]
+    fn shows(self, line: HudLine) -> bool {
         !self.hidden.contains(&line)
     }
 }
@@ -280,23 +289,23 @@ impl Hud {
 /// A match's mode as the bots read it: its [`Shape`] with the numbers of the match's map, read once at match start by
 /// [`ModeRules::of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ModeRules {
-    pub mode: Mode,
+pub(crate) struct ModeRules {
+    pub(crate) mode: Mode,
     /// The map's mode, its variant kept: a Blackout match plays as batteries ([`Mode::of_game`]), and this tells it
     /// apart for what a Blackout human lacks (the HUD ledger).
-    pub game: GameMode,
-    pub sides: Sides,
-    pub score: Score,
-    pub respawn: Respawn,
+    game: GameMode,
+    sides: Sides,
+    score: Score,
+    pub(crate) respawn: Respawn,
     /// The items carried home; `None` without.
-    pub items: Option<Spawns>,
+    pub(crate) items: Option<Spawns>,
     /// What its HUD shows ([`Hud`]).
-    pub hud: Hud,
+    hud: Hud,
 }
 
 /// Why a match's map gives the bots no rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModeError {
+pub(crate) enum ModeError {
     /// The bots do not play the mode (Research, the free-for-alls, Freeze Tag, Artifact Hunt).
     NotPlayed(GameMode),
     /// The bots play it, but not yet in a match of the server's (timed batteries: never benched).
@@ -316,7 +325,7 @@ impl std::error::Error for ModeError {}
 
 impl ModeRules {
     /// The rules of a match on `map`.
-    pub fn of(map: &MapMode) -> Result<Self, ModeError> {
+    pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
         let mode = Mode::of_game(game)?;
         let shape = Shape::of(mode);
@@ -343,13 +352,14 @@ impl ModeRules {
 
     /// The rules of a match the server's bots may be put in ([`Mode::offered`]); the registry refuses a match of
     /// another mode with a bot of the server's in it.
-    pub fn for_match(map: &MapMode) -> Result<Self, ModeError> {
+    pub(crate) fn for_match(map: &MapMode) -> Result<Self, ModeError> {
         Mode::offered(map.mode)?;
         Self::of(map)
     }
 
     /// Its static part.
-    pub fn shape(&self) -> Shape {
+    #[cfg(test)]
+    fn shape(&self) -> Shape {
         Shape {
             sides: self.sides,
             score: match self.score {
@@ -370,7 +380,7 @@ impl ModeRules {
 
 /// What the HUD shows of the objective's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ObjectiveClock {
+pub(super) enum ObjectiveClock {
     /// No battery is to come on a clock: a mode whose objective runs on none, or timed batteries once every battery the
     /// mode has came (`BatteryClock::next_mark` none).
     Never,
@@ -384,30 +394,30 @@ pub enum ObjectiveClock {
 /// what the HUD shows of it. It holds no knowledge of any team: an enemy's
 /// part in it is asked of a [`TeamObjectiveView`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ObjectiveMap {
+pub(crate) struct ObjectiveMap {
     mode: Mode,
     shape: Shape,
 }
 
 impl ObjectiveMap {
     /// This mode's own of `each` ([`Mode::by_mode`]).
-    pub fn by_mode<T>(self, each: ByMode<T>) -> T {
+    pub(super) fn by_mode<T>(self, each: ByMode<T>) -> T {
         self.mode.by_mode(each)
     }
 
     /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
     /// it scores by tickets ([`Self::score`]) nor whether the dead come back ([`Self::may_respawn`]).
-    pub fn has_items(self) -> bool {
+    pub(super) fn has_items(self) -> bool {
         self.shape.items.is_some()
     }
 
     /// How a side scores: items home, or tickets.
-    pub fn score(self) -> ScoreKind {
+    pub(super) fn score(self) -> ScoreKind {
         self.shape.score
     }
 
     /// Whether `team`'s dead come back now: always, or while its side has tickets.
-    pub fn may_respawn(self, view: &MatchView, team: u8) -> bool {
+    pub(super) fn may_respawn(self, view: &MatchView, team: u8) -> bool {
         match self.shape.respawn {
             RespawnKind::Always => true,
             RespawnKind::WhileTickets => view.can_respawn[usize::from(team & 1)],
@@ -417,7 +427,7 @@ impl ObjectiveMap {
     /// Where the objective lies on the map: the battery spawners and the
     /// home containers; none where there is no home. (Research's capture
     /// zones go here with that update.)
-    pub fn home_spots(self, map: &MapData) -> Vec<Vec3> {
+    pub(super) fn home_spots(self, map: &MapData) -> Vec<Vec3> {
         if self.has_items() {
             map.battery_spawners
                 .iter()
@@ -434,24 +444,25 @@ impl ObjectiveMap {
     /// role, not the hands: an actor is never pulled off, not a free
     /// mate, never calm to stop. What its hands cannot do (fire, sprint,
     /// use an item) is `carrying` on the body.
-    pub fn is_actor(self, body: &PlaceView) -> bool {
+    pub(super) fn is_actor(self, body: &PlaceView) -> bool {
         self.has_items() && body.carrying.is_some()
     }
 
     /// The living players of `team` that are actors now.
-    pub fn own_actors(self, view: &MatchView, team: u8) -> impl Iterator<Item = &PlaceView> {
+    #[cfg(test)]
+    fn own_actors(self, view: &MatchView, team: u8) -> impl Iterator<Item = &PlaceView> {
         view.team(team).filter(move |body| self.is_actor(body))
     }
 
     /// Whether the objective's refills come on a clock, so a spot seen
     /// empty is worth another look after a time (timed batteries).
-    pub fn refills_on_a_clock(self) -> bool {
+    pub(super) fn refills_on_a_clock(self) -> bool {
         self.shape.items == Some(SpawnKind::Clock)
     }
 
     /// What a player knows of the objective's clock: the match clock, the mode's period and the messages so far
     /// ([`super::view::BatteryClock`]), never the rule's own due time.
-    pub fn clock(self, view: &MatchView) -> ObjectiveClock {
+    pub(super) fn clock(self, view: &MatchView) -> ObjectiveClock {
         match (self.refills_on_a_clock(), view.battery_clock) {
             (false, _) => ObjectiveClock::Never,
             (true, None) => ObjectiveClock::Awaited,
@@ -462,12 +473,13 @@ impl ObjectiveMap {
     }
 
     /// The team's tickets, where the match counts them (Team Deathmatch).
-    pub fn tickets(self, view: &MatchView, team: u8) -> Option<u32> {
+    pub(super) fn tickets(self, view: &MatchView, team: u8) -> Option<u32> {
         (self.shape.score == ScoreKind::Tickets).then(|| view.points[usize::from(team & 1)])
     }
 
     /// Our points minus theirs, for `team` (tickets count a tenth).
-    pub fn score_gap(self, view: &MatchView, team: u8) -> f32 {
+    #[cfg(test)]
+    pub(super) fn score_gap(self, view: &MatchView, team: u8) -> f32 {
         self.score_gap_full_at(view, team, None)
     }
 
@@ -475,7 +487,7 @@ impl ObjectiveMap {
     /// [`super::signals::BEHIND_FULL`] points (fix-team 4 `tdm.gap_full_tickets`); `None`: a tenth each, so "fully behind"
     /// took 30 tickets, which a Team Deathmatch match seldom reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13
     /// tickets apart, the loser's gap read 0.4-1.8 of the 3).
-    pub fn score_gap_full_at(self, view: &MatchView, team: u8, full_tickets: Option<f32>) -> f32 {
+    pub(super) fn score_gap_full_at(self, view: &MatchView, team: u8, full_tickets: Option<f32>) -> f32 {
         let (ours, theirs) = (view.points[usize::from(team & 1)], view.points[usize::from(!team & 1)]);
         let gap = ours as f32 - theirs as f32;
         match (self.shape.score, full_tickets) {
@@ -487,34 +499,39 @@ impl ObjectiveMap {
 
     /// Whether the enemies of `team` cannot take part any more: no tickets
     /// to respawn by, so the match is the bodies still standing.
-    pub fn enemy_spent(self, view: &MatchView, team: u8) -> bool {
+    pub(super) fn enemy_spent(self, view: &MatchView, team: u8) -> bool {
         self.shape.respawn == RespawnKind::WhileTickets && !view.can_respawn[usize::from(!team & 1)]
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).
-    pub fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, team: u8) -> TeamObjectiveView<'a> {
+    #[cfg(test)]
+    fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, team: u8) -> TeamObjectiveView<'a> {
         TeamObjectiveView { map: self, view, know, team }
     }
 }
 
 /// A body doing the scoring act.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Actor {
+enum Actor {
     /// Carrying battery `battery` (the battery modes).
     Hauler { place: Place, battery: usize },
 }
 
 /// Where a fact about an enemy actor came from.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Known<T> {
+enum Known<T> {
     /// A bot of the team saw it, at match time `at`.
     Seen { what: T, at: u32 },
     /// The HUD or a callout told it, at match time `at`.
     Told { what: T, at: u32 },
 }
 
+#[cfg(test)]
 impl<T> Known<T> {
-    pub fn what(&self) -> &T {
+    #[expect(dead_code, reason = "the seam a mode's decisions ask by; none does yet")]
+    fn what(&self) -> &T {
         match self {
             Self::Seen { what, .. } | Self::Told { what, .. } => what,
         }
@@ -526,20 +543,24 @@ impl<T> Known<T> {
 /// decision asks about actors, so an enemy actor can only come from the
 /// team's knowledge (rule 6): nothing here reads an enemy's `carrying` off
 /// the view.
-pub struct TeamObjectiveView<'a> {
+#[cfg(test)]
+struct TeamObjectiveView<'a> {
     map: ObjectiveMap,
     view: &'a MatchView,
     know: &'a TeamKnowledge,
     team: u8,
 }
 
+#[cfg(test)]
 impl TeamObjectiveView<'_> {
-    pub fn map(&self) -> ObjectiveMap {
+    #[expect(dead_code, reason = "the seam a mode's decisions ask by; none does yet")]
+    fn map(&self) -> ObjectiveMap {
         self.map
     }
 
     /// The team's own bodies doing the scoring act: its own are known.
-    pub fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
+    #[cfg(test)]
+    fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
         self.map.own_actors(self.view, self.team)
     }
 
@@ -547,7 +568,8 @@ impl TeamObjectiveView<'_> {
     /// thieves the HUD told. They last as long as the knowledge does
     /// (`TeamKnowledge::forget_old`); a hauler never seen nor told is not
     /// here, whatever the server's truth.
-    pub fn enemy_actors(&self) -> impl Iterator<Item = Known<Actor>> + '_ {
+    #[cfg(test)]
+    fn enemy_actors(&self) -> impl Iterator<Item = Known<Actor>> + '_ {
         let homes = self.map.has_items();
         let seen = self.know.carriers.carriers_seen.iter().map(|s| Known::Seen {
             what: Actor::Hauler { place: s.who, battery: s.battery },

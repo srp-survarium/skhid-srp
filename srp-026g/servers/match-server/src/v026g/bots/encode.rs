@@ -14,24 +14,24 @@ use survarium::v026g::match_msgs::{PlayerInput, TICK_MS, WireTime};
 use crate::v026g::drive::{half_bits, half_value, key};
 
 /// How far past the clock's present tick inputs are made.
-pub const LEAD_TICKS: u32 = 2;
+pub(super) const LEAD_TICKS: u32 = 2;
 /// A turn smaller than this is not sent (radians; a half float near 0
 /// holds far less, but such a turn moves nothing anyone sees).
 const MIN_TURN: f32 = 2e-4;
 /// The largest turn one input may carry (radians, under π).
-pub const MAX_TURN: f32 = 3.0;
+pub(super) const MAX_TURN: f32 = 3.0;
 
 /// What a bot does at one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Decision {
-    pub keys: u32,
+pub(super) struct Decision {
+    pub(super) keys: u32,
     /// Yaw and pitch change at this tick, radians.
-    pub turn: (f32, f32),
+    pub(super) turn: (f32, f32),
 }
 
 /// One bot's encoder: the ticks it has decided, and its last keys.
 #[derive(Clone, Debug, Default)]
-pub struct Encoder {
+pub(super) struct Encoder {
     handled: Option<u32>,
     keys: u32,
     /// Ticks the suicide bit is still to be sent ([`Self::self_kill`]).
@@ -42,7 +42,7 @@ impl Encoder {
     /// The ticks to decide with the clock at `clock`, in order: those up to
     /// [`LEAD_TICKS`] past the present one that are not decided yet, none
     /// at or behind the clock and none before `from`.
-    pub fn ticks(&self, clock: u32, from: u32) -> Vec<u32> {
+    pub(super) fn ticks(&self, clock: u32, from: u32) -> Vec<u32> {
         let until = (clock / TICK_MS + LEAD_TICKS) * TICK_MS;
         let first = self
             .handled
@@ -54,7 +54,7 @@ impl Encoder {
 
     /// The input for the decision at the tick `time` (from [`Self::ticks`]),
     /// if one is needed, and the turn as the game will apply it.
-    pub fn encode(&mut self, time: u32, decision: Decision) -> (Option<PlayerInput>, (f32, f32)) {
+    pub(super) fn encode(&mut self, time: u32, decision: Decision) -> (Option<PlayerInput>, (f32, f32)) {
         debug_assert!(self.handled.is_none_or(|handled| time > handled));
         debug_assert_eq!(time % TICK_MS, 0);
         self.handled = Some(time);
@@ -94,12 +94,12 @@ impl Encoder {
 
     /// The suicide bit (24: a hit on one's own head, applied by every game
     /// from the relayed input) goes with the next `ticks` inputs.
-    pub fn self_kill(&mut self, ticks: u8) {
+    pub(super) fn self_kill(&mut self, ticks: u8) {
         self.kill_ticks = ticks;
     }
 
     /// The keys of the last input sent.
-    pub fn keys(&self) -> u32 {
+    pub(super) fn keys(&self) -> u32 {
         self.keys
     }
 }

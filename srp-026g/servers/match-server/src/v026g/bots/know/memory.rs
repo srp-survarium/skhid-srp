@@ -7,14 +7,14 @@ use super::super::tuning::{CheatTuning, SenseTuning};
 use super::super::view::{MatchView, Place};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CheatKind {
+pub(crate) enum CheatKind {
     Thief,
     Radar,
 }
 
 /// How a fact came to the bot.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Source {
+pub(crate) enum Source {
     Seen,
     Heard,
     /// A bot teammate's callout.
@@ -22,6 +22,7 @@ pub enum Source {
         by: Place,
     },
     /// What a human's HUD shows (the kill feed, markers).
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it: no HUD fact becomes a track"))]
     Hud,
     Cheat(CheatKind),
 }
@@ -29,7 +30,7 @@ pub enum Source {
 impl Source {
     /// How much the bot trusts a report of this kind: its own sight over
     /// its own hearing over a teammate's word (and the HUD) over a cheat.
-    pub fn strength(self) -> u8 {
+    fn strength(self) -> u8 {
         match self {
             Self::Seen => 3,
             Self::Heard => 2,
@@ -39,7 +40,7 @@ impl Source {
     }
 
     /// The team's own senses: a bot's sight or hearing, a teammate's word.
-    pub fn own(self) -> bool {
+    pub(crate) fn own(self) -> bool {
         matches!(self, Self::Seen | Self::Heard | Self::Told { .. })
     }
 
@@ -47,7 +48,7 @@ impl Source {
     /// report does not replace it. A sight for a moment (as before: a heard
     /// shot from where he went is better than a sight half a second old),
     /// the rest for [`FRESH_MS`].
-    pub fn fresh_ms(self) -> u32 {
+    fn fresh_ms(self) -> u32 {
         match self {
             Self::Seen => 500,
             _ => FRESH_MS,
@@ -58,7 +59,7 @@ impl Source {
 /// A heard or told track sensed within this, ms, is fresh: a weaker report
 /// does not replace it (a teammate's callout does not wipe what the bot
 /// heard itself a moment ago; play 6's heard shot is as long).
-pub const FRESH_MS: u32 = 1_500;
+const FRESH_MS: u32 = 1_500;
 
 /// The sight windows' defaults (`SenseTuning::sight_untested_ms` and
 /// `sight_grace_ms`), ms, on the information clock. `MatchView::clock` is
@@ -71,7 +72,7 @@ pub const FRESH_MS: u32 = 1_500;
 /// look not made (a starved ray budget, a think not yet due) is no loss of
 /// sight, but only this long: after it the next think's test must have its
 /// rays, or a starved budget would be sight through a wall.
-pub const SIGHT_UNTESTED_MS: u32 = 450;
+pub(crate) const SIGHT_UNTESTED_MS: u32 = 450;
 
 /// A sight whose look failed (out of range, out of view, blocked) goes on
 /// this long, ms on the information clock, from that look: a look away
@@ -84,7 +85,7 @@ pub const SIGHT_UNTESTED_MS: u32 = 450;
 /// a break, and after an occlusion of 500 ms or less 75 % keep it held and
 /// fire again at 200 ms; the range is 150 to 400, resolution 100 to 150
 /// ms); `SenseTuning::sight_grace_ms` tunes it for the bench.
-pub const SIGHT_GRACE_MS: u32 = 250;
+pub(crate) const SIGHT_GRACE_MS: u32 = 250;
 
 // The default grace covers the look gap and a tick.
 const _: () = assert!(SIGHT_GRACE_MS >= super::super::aimpoint::LOOK_AGAIN_MS + 50);
@@ -95,29 +96,30 @@ const _: () = assert!(SIGHT_GRACE_MS >= super::super::aimpoint::LOOK_AGAIN_MS + 
 /// enemy is tested at a think, every 200 to 400 ms, and a hold that ends
 /// before the next test blanks him for the rest of the gap (the cadence
 /// fault the sight refresh is for).
-pub const SIGHT_HOLD_MS: u32 = 450;
+#[cfg(test)]
+pub(crate) const SIGHT_HOLD_MS: u32 = 450;
 
 /// A tick, ms: the hold to the next think reaches one tick past it.
 const TICK_MS: u32 = 50;
 
 /// How long a sight goes on without a new sensing when the sight refresh is off (the tip's rule), ms
 /// on the tick clock of the read: the last sensing within this.
-pub const LEGACY_SIGHT_MS: u32 = 400;
+const LEGACY_SIGHT_MS: u32 = 400;
 
 /// The sight windows a [`Memory`] reads ([`SenseTuning`]'s and
 /// [`CheatTuning`]'s numbers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SightWindow {
+pub(crate) struct SightWindow {
     /// The sight refresh (`SenseTuning::sight_refresh`). Off: a sight is read as it was before it, on the
     /// tick clock of the read, up to [`LEGACY_SIGHT_MS`] after its last sensing, by a think's sensing alone;
     /// no look, grace or hold is used, and none changes a track.
-    pub refresh: bool,
-    pub grace_ms: u32,
-    pub untested_ms: u32,
+    pub(super) refresh: bool,
+    pub(super) grace_ms: u32,
+    pub(super) untested_ms: u32,
     /// A sight that is not the target's goes on without a test at most this
     /// long (`CheatTuning::sight_hold_ms`), and at most `untested_ms`, and
     /// only until the bot's own next think and a tick, the test that comes next.
-    pub hold_ms: u32,
+    pub(super) hold_ms: u32,
 }
 
 impl Default for SightWindow {
@@ -135,7 +137,8 @@ impl Default for SightWindow {
 impl SightWindow {
     /// The refresh on with the windows of the alias that turns it all on (`SRP_BENCH_SIGHT_REFRESH`): the
     /// grace of 250 ms, the untested bound of 450 and the hold of 450 to the next think.
-    pub fn refreshed() -> Self {
+    #[cfg(test)]
+    pub(crate) fn refreshed() -> Self {
         Self {
             refresh: true,
             hold_ms: SIGHT_HOLD_MS,
@@ -144,7 +147,7 @@ impl SightWindow {
     }
 
     /// The tuning's windows.
-    pub fn of(sense: &SenseTuning, cheats: &CheatTuning) -> Self {
+    pub(crate) fn of(sense: &SenseTuning, cheats: &CheatTuning) -> Self {
         Self {
             refresh: true,
             grace_ms: sense.sight_grace_ms,
@@ -168,7 +171,7 @@ impl SightWindow {
 
 /// Why a look at a live sight found nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Miss {
+pub(crate) enum Miss {
     /// Farther than `SenseTuning::sight_m`.
     Range,
     /// Outside the view's width (`SenseTuning::view_deg`) at the bot's yaw.
@@ -184,7 +187,7 @@ pub enum Miss {
 /// What a look at one live sight came to (`sense::look`). A sight ends only
 /// by a failed look: one not made is not a negative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LookOutcome {
+pub(crate) enum LookOutcome {
     Seen,
     Failed(Miss),
     /// Not tested: the rays ran out. The sight keeps its state, up to
@@ -194,14 +197,14 @@ pub enum LookOutcome {
 
 /// A sense's report: who, where (with its error), when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Percept {
-    pub who: Place,
-    pub at: Vec3,
-    pub error_m: f32,
-    pub time: u32,
-    pub source: Source,
+pub(crate) struct Percept {
+    pub(crate) who: Place,
+    pub(crate) at: Vec3,
+    pub(crate) error_m: f32,
+    pub(crate) time: u32,
+    pub(crate) source: Source,
     /// Seen moving or firing: noticed sooner.
-    pub busy: bool,
+    pub(crate) busy: bool,
 }
 
 /// [dead tracks] Why a percept of an enemy is of a dead man, if it is: he is dead in the view now, or the percept was sensed
@@ -210,7 +213,7 @@ pub struct Percept {
 /// callouts did not, so a dead man came back as a track whose spot `Ctx::spot_lives` kept 20 s: 746 of 3,453 battery
 /// refusals for "enemies by it" in the owner's final local matches of 2026-11-19 rested on dead men (match 6d6a4356: man 14
 /// dead from 99,450 ms, weighed by bot 15 at 102,102).
-pub fn dead_percept(percept: &Percept, view: &MatchView) -> Option<DeadPercept> {
+pub(super) fn dead_percept(percept: &Percept, view: &MatchView) -> Option<DeadPercept> {
     if view.place(percept.who).is_some_and(|p| !p.alive) {
         return Some(DeadPercept::DeadNow);
     }
@@ -224,7 +227,7 @@ pub fn dead_percept(percept: &Percept, view: &MatchView) -> Option<DeadPercept> 
 
 /// [dead tracks] How a percept is of a dead man ([`dead_percept`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeadPercept {
+pub(super) enum DeadPercept {
     /// He is dead in the view now.
     DeadNow,
     /// He died at `died`, after the percept was sensed (he may have respawned since).
@@ -233,7 +236,7 @@ pub enum DeadPercept {
 
 /// [dead tracks] The percepts of living men only ([`dead_percept`]); each one dropped is logged with its source, the proof of
 /// the path that made it.
-pub fn living(percepts: Vec<Percept>, view: &MatchView, me: Place) -> Vec<Percept> {
+pub(crate) fn living(percepts: Vec<Percept>, view: &MatchView, me: Place) -> Vec<Percept> {
     percepts
         .into_iter()
         .filter(|p| match dead_percept(p, view) {
@@ -257,29 +260,29 @@ pub fn living(percepts: Vec<Percept>, view: &MatchView, me: Place) -> Vec<Percep
 
 /// What a bot knows of one enemy.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Track {
-    pub who: Place,
-    pub at: Vec3,
-    pub error_m: f32,
+pub(crate) struct Track {
+    pub(crate) who: Place,
+    pub(crate) at: Vec3,
+    pub(crate) error_m: f32,
     /// When it was last sensed.
-    pub time: u32,
-    pub source: Source,
+    pub(crate) time: u32,
+    pub(crate) source: Source,
     /// Since when it has been in sight without a break (`Seen` only).
-    pub sight_since: Option<u32>,
+    pub(crate) sight_since: Option<u32>,
     /// When it was last seen: set by every sight, kept when a weaker report (heard, told, HUD) later replaces `source` and
     /// `time` (Retreat's `safe_again` reads it).
-    pub last_seen: Option<u32>,
+    pub(crate) last_seen: Option<u32>,
     /// The noticing delay for this sight, ms.
-    pub notice_ms: u32,
+    pub(crate) notice_ms: u32,
     /// The last place the bot's or its team's own senses gave (seen,
     /// heard, told) and when: a cheat's place does not count.
-    pub own: Option<(Vec3, u32)>,
+    pub(crate) own: Option<(Vec3, u32)>,
     /// The first look since a sight that found him gone, when and why: the
     /// sight goes on [`SIGHT_GRACE_MS`] from it (`Seen` only).
-    pub missed: Option<(u32, Miss)>,
+    pub(crate) missed: Option<(u32, Miss)>,
     /// Until when the sight is held with no test if he is not the target
     /// ([`SightWindow::held_until`]; `Seen` only).
-    pub held_until: u32,
+    pub(crate) held_until: u32,
 }
 
 impl Track {
@@ -320,25 +323,25 @@ impl Track {
 /// the reflex taking back its own last target, lost a moment ago, before
 /// he is noticed again.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SeenTrack(Track);
+pub(crate) struct SeenTrack(Track);
 
 impl SeenTrack {
-    pub fn track(&self) -> &Track {
+    pub(crate) fn track(&self) -> &Track {
         &self.0
     }
 
-    pub fn who(&self) -> Place {
+    pub(crate) fn who(&self) -> Place {
         self.0.who
     }
 
-    pub fn at(&self) -> Vec3 {
+    pub(crate) fn at(&self) -> Vec3 {
         self.0.at
     }
 }
 
 /// One bot's memory of the enemies.
 #[derive(Clone, Debug, Default)]
-pub struct Memory {
+pub(crate) struct Memory {
     tracks: Vec<Track>,
     window: SightWindow,
     /// The owner's next think, if it is told ([`Self::set_next_think`]).
@@ -355,34 +358,36 @@ pub struct Memory {
 
 impl Memory {
     /// [measure] The sights kept by a look so far.
-    pub fn refreshes(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn refreshes(&self) -> u32 {
         self.refreshes
     }
 
     /// [measure] The thinks that found a sight of a non-target up by the hold alone, so far.
-    pub fn hold_uses(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn hold_uses(&self) -> u32 {
         self.hold_uses
     }
 
     /// The sight windows to read from now on (the tuning's).
-    pub fn set_sight_window(&mut self, window: SightWindow) {
+    pub(crate) fn set_sight_window(&mut self, window: SightWindow) {
         self.window = window;
     }
 
     /// The bot's next think: a sight tested at a think is held to it.
-    pub fn set_next_think(&mut self, next_think: u32) {
+    pub(crate) fn set_next_think(&mut self, next_think: u32) {
         self.next_think = Some(next_think);
     }
 
     /// The reflex's target: the one sight no hold applies to.
-    pub fn set_sight_target(&mut self, target: Option<Place>) {
+    pub(crate) fn set_sight_target(&mut self, target: Option<Place>) {
         self.target = target;
     }
 
     /// The sights begun and not ended (one failed past the grace is still
     /// listed until a think's sweep or the next sensing of it ends it): who,
     /// and since when (the enemies a think looks at first).
-    pub fn live_sights(&self) -> impl Iterator<Item = (Place, u32)> + '_ {
+    pub(crate) fn live_sights(&self) -> impl Iterator<Item = (Place, u32)> + '_ {
         self.tracks.iter().filter_map(|track| {
             let since = track.sight_since?;
             (track.source == Source::Seen).then_some((track.who, since))
@@ -392,7 +397,7 @@ impl Memory {
     /// Takes in a think's percepts. `notice_ms(percept)` is the noticing
     /// delay for a new sight, asked only when one begins (or a track is
     /// made); `forget_ms` and `drop_ms` the fading.
-    pub fn update(
+    pub(crate) fn update(
         &mut self,
         percepts: &[Percept],
         now: u32,
@@ -496,7 +501,7 @@ impl Memory {
     /// time a decision takes effect, not the age of information.
     ///
     /// With the refresh off the sight is read on `now`, as it was before it.
-    pub fn seen(&self, who: Place, now: u32, sight_now: u32) -> Option<SeenTrack> {
+    pub(crate) fn seen(&self, who: Place, now: u32, sight_now: u32) -> Option<SeenTrack> {
         let track = self.tracks.iter().find(|t| t.who == who)?;
         let since = track.sight_since?;
         (track.source == Source::Seen
@@ -511,7 +516,7 @@ impl Memory {
     }
 
     /// Every enemy seen now and noticed.
-    pub fn all_seen(&self, now: u32, sight_now: u32) -> Vec<SeenTrack> {
+    pub(crate) fn all_seen(&self, now: u32, sight_now: u32) -> Vec<SeenTrack> {
         self.tracks
             .iter()
             .filter_map(|track| self.seen(track.who, now, sight_now))
@@ -524,7 +529,7 @@ impl Memory {
     /// place, so nothing fades or is called out to the team, and a sight
     /// not begun or ended, or a look older than the track, is left as it
     /// is.
-    pub fn refresh_sight(&mut self, who: Place, at: Vec3, sight_clock: u32) {
+    pub(super) fn refresh_sight(&mut self, who: Place, at: Vec3, sight_clock: u32) {
         let (window, next_think) = (self.window, self.next_think);
         if !window.refresh {
             return;
@@ -549,7 +554,7 @@ impl Memory {
     /// for `miss`. The first failure starts the grace ([`SIGHT_GRACE_MS`]),
     /// later ones do not extend it; his death ends the sight at once. The
     /// track keeps its last place.
-    pub fn fail_sight(&mut self, who: Place, miss: Miss, sight_clock: u32) {
+    pub(super) fn fail_sight(&mut self, who: Place, miss: Miss, sight_clock: u32) {
         let window = self.window;
         if !window.refresh {
             return;
@@ -570,7 +575,7 @@ impl Memory {
 
     /// A look's outcome for the sight of `who`, whom it found at `at`: the
     /// sight kept, ended by a failure, or (untested) left as it is.
-    pub fn looked(&mut self, who: Place, at: Vec3, outcome: LookOutcome, sight_clock: u32) {
+    pub(crate) fn looked(&mut self, who: Place, at: Vec3, outcome: LookOutcome, sight_clock: u32) {
         match outcome {
             LookOutcome::Seen => self.refresh_sight(who, at, sight_clock),
             LookOutcome::Failed(miss) => self.fail_sight(who, miss, sight_clock),
@@ -579,18 +584,18 @@ impl Memory {
     }
 
     /// Everything known, however it came and however old.
-    pub fn tracks(&self) -> &[Track] {
+    pub(crate) fn tracks(&self) -> &[Track] {
         &self.tracks
     }
 
     /// TEST ONLY: a memory that holds these tracks.
     #[cfg(test)]
-    pub fn with_tracks(tracks: Vec<Track>) -> Self {
+    pub(crate) fn with_tracks(tracks: Vec<Track>) -> Self {
         Self { tracks, ..Self::default() }
     }
 
     /// An enemy died: it is not where it was.
-    pub fn forget(&mut self, who: Place) {
+    pub(crate) fn forget(&mut self, who: Place) {
         self.tracks.retain(|track| track.who != who);
     }
 }

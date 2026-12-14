@@ -13,7 +13,7 @@ use super::path::Route;
 
 /// What ended a route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RouteEnd {
+pub(super) enum RouteEnd {
     /// The walk got to the route's end (`Walked::Arrived`).
     Arrived,
     /// The body fell off it or was too far from it (`Walked::Off`).
@@ -39,6 +39,7 @@ pub enum RouteEnd {
     /// The world put the body far from its reckoning (`REPLAN_ERROR_M`).
     ReckoningError,
     /// A pocket's way out took the route (`escape::tick`).
+    #[cfg(any(test, feature = "jump-test"))]
     EscapeStep,
     /// A search put another route in its place (or none).
     Replanned,
@@ -54,7 +55,8 @@ pub enum RouteEnd {
 
 impl RouteEnd {
     /// Every ending, in the order of the bench's counts.
-    pub const ALL: [RouteEnd; 18] = [
+    #[cfg(test)]
+    pub(super) const ALL: [RouteEnd; 18] = [
         RouteEnd::Arrived,
         RouteEnd::Off,
         RouteEnd::JumpFailed,
@@ -76,7 +78,8 @@ impl RouteEnd {
     ];
 
     /// The name the bench prints.
-    pub fn name(self) -> &'static str {
+    #[cfg(test)]
+    pub(super) fn name(self) -> &'static str {
         match self {
             RouteEnd::Arrived => "arrived",
             RouteEnd::Off => "off",
@@ -162,11 +165,12 @@ impl Bot {
     }
 
     #[cfg(not(any(test, feature = "jump-test")))]
-    pub(super) fn route_ended(&mut self, _: RouteEnd, _: u32) {}
+    fn route_ended(&mut self, _: RouteEnd, _: u32) {}
 
     /// How its last route ended, and its age in ms then.
+    #[cfg(test)]
     #[cfg(any(test, feature = "jump-test"))]
-    pub fn last_route_end(&self) -> Option<(RouteEnd, u32)> {
+    pub(super) fn last_route_end(&self) -> Option<(RouteEnd, u32)> {
         self.routing.route_end
     }
 }
@@ -174,7 +178,7 @@ impl Bot {
 /// The bench's counts of endings (all matches of the run): how many of each
 /// [`RouteEnd`], and the sum of their ages in ms.
 #[cfg(test)]
-pub mod counts {
+pub(super) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::RouteEnd;
@@ -190,9 +194,9 @@ pub mod counts {
     /// [jump loop] A route ended by a failed jump this young is ended "at once" ([`jump_failed_at_once`]): no try was made on it
     /// (a try is a press and a back-off to the run-up, or a press wait of `motor::PRESS_WAIT_S`, 4 s; a link fails after
     /// `motor::JUMP_TRIES` of them), so the motor was out of tries at the link when the route was given. Counted only.
-    pub const AT_ONCE_MS: u32 = 500;
+    const AT_ONCE_MS: u32 = 500;
 
-    pub fn ended(why: RouteEnd, age_ms: u32) {
+    pub(super) fn ended(why: RouteEnd, age_ms: u32) {
         let k = why as usize;
         ENDED[k].fetch_add(1, Ordering::Relaxed);
         AGE_MS[k].fetch_add(u64::from(age_ms), Ordering::Relaxed);
@@ -202,12 +206,12 @@ pub mod counts {
     }
 
     /// The routes ended by a failed jump within [`AT_ONCE_MS`] of being given.
-    pub fn jump_failed_at_once() -> u64 {
+    pub(crate) fn jump_failed_at_once() -> u64 {
         JUMP_FAILED_AT_ONCE.load(Ordering::Relaxed)
     }
 
     /// (endings, summed ages in ms), by [`RouteEnd::ALL`].
-    pub fn counts() -> [(u64, u64); RouteEnd::ALL.len()] {
+    pub(crate) fn counts() -> [(u64, u64); RouteEnd::ALL.len()] {
         std::array::from_fn(|k| {
             (
                 ENDED[k].load(Ordering::Relaxed),

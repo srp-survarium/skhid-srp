@@ -35,13 +35,13 @@ use super::view::Place;
 use crate::v026g::drive::key;
 
 /// An entry is kept this long past its blast, ms: a poll or two, so a reader at the blast tick still sees it.
-pub const SPENT_MS: u32 = 300;
+const SPENT_MS: u32 = 300;
 /// A second throw key of one place this soon after the first is the same throw: a quick-use key acts when it
 /// goes down and when it comes up, and a held throw key is pressed again (the recordings' rule, 1.25 s).
-pub const SAME_THROW_MS: u32 = 1_250;
+pub(super) const SAME_THROW_MS: u32 = 1_250;
 
 /// Every key that can begin a throw: the throw key and the six quick-use keys.
-pub const THROW_KEYS: u32 = key::GRENADE
+pub(super) const THROW_KEYS: u32 = key::GRENADE
     | key::QUICK[0]
     | key::QUICK[1]
     | key::QUICK[2]
@@ -57,7 +57,7 @@ pub const THROW_KEYS: u32 = key::GRENADE
 /// every game, `artefact_carry::on_filter`) passes the actions without the marker and, when it is set, without the
 /// quick bits (`artefact_carry::carry::Carry::step`), so such an input presses and holds no quick-use key. Every other
 /// bit (fire, Use, the throw key) is played as sent.
-pub const fn played_keys(actions: u32) -> u32 {
+pub(super) const fn played_keys(actions: u32) -> u32 {
     if actions & weapon_pickup::CHORD != 0 {
         actions & !(weapon_pickup::CHORD | weapon_pickup::QUICK)
     } else {
@@ -67,21 +67,21 @@ pub const fn played_keys(actions: u32) -> u32 {
 
 /// A grenade thrown: who, for which team, when the key went down, and how far it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LiveGrenade {
-    pub by: Place,
-    pub team: u8,
+pub(crate) struct LiveGrenade {
+    pub(super) by: Place,
+    pub(super) team: u8,
     /// The match ms of the press.
-    pub press: u32,
-    pub phase: Phase,
+    pub(super) press: u32,
+    pub(super) phase: Phase,
     /// Its numbers (fuse, blast), from the game data: the bots' for a bot's, else its pocket's.
-    pub grenade: Grenade,
+    pub(super) grenade: Grenade,
     /// Whose it is, and so how the list knows it is a grenade (the counts of the avoidance split by it).
-    pub whose: Whose,
+    pub(super) whose: Whose,
 }
 
 /// Whose a listed grenade is, which is also how the list knows it is one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Whose {
+pub(super) enum Whose {
     /// A human's, from his pockets: the kit in use held a grenade the key throws, as the client's would.
     Human,
     /// A server bot's, its pockets (read from its profile) holding it.
@@ -96,9 +96,9 @@ pub enum Whose {
 }
 
 impl Whose {
-    pub const ALL: [Self; 4] = [Self::Human, Self::Bot, Self::Assumed, Self::Unread];
+    pub(super) const ALL: [Self; 4] = [Self::Human, Self::Bot, Self::Assumed, Self::Unread];
 
-    pub const fn index(self) -> usize {
+    pub(super) const fn index(self) -> usize {
         match self {
             Self::Human => 0,
             Self::Bot => 1,
@@ -110,7 +110,7 @@ impl Whose {
 
 /// Where a grenade is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase {
+pub(super) enum Phase {
     /// The key is down, the pin out, the grenade still in the hand: the view may yet turn, so no landing. `keys`: the
     /// throw keys that began it; `release`: when one of them went up, once seen (the launch is
     /// [`super::arc::launch_at`] of the press and it).
@@ -136,19 +136,19 @@ pub enum Phase {
 impl LiveGrenade {
     /// When it goes off, match ms: the fuse from the press (PROVEN: 80 of 82 recorded blasts at press + 4000 ms
     /// for the RGD-5).
-    pub fn blast_at(&self) -> u32 {
+    pub(super) fn blast_at(&self) -> u32 {
         self.press + self.grenade.fuse_ms()
     }
 
     /// Whether the entry still counts at `clock`: until [`SPENT_MS`] past the blast.
-    pub fn live_at(&self, clock: u32) -> bool {
+    pub(super) fn live_at(&self, clock: u32) -> bool {
         clock <= self.blast_at() + SPENT_MS
     }
 }
 
 /// What a pocket of a profile holds, as far as the throw keys care.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pocketed {
+pub(crate) enum Pocketed {
     /// A fragmentation grenade: its blast hurts (the game data's `rgd-5`).
     Frag,
     /// Another grenade item (the game data's `rdg-m` smoke): no blast to keep out of.
@@ -160,7 +160,7 @@ pub enum Pocketed {
 }
 
 impl Pocketed {
-    pub fn is_grenade(self) -> bool {
+    fn is_grenade(self) -> bool {
         matches!(self, Self::Frag | Self::Smoke)
     }
 }
@@ -168,27 +168,27 @@ impl Pocketed {
 /// One pocket (profile slot 13..=18): what it holds, and how many units, at the spawn and now; the numbers of the
 /// grenade it holds (the bots' for a pocket made without them).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pocket {
-    pub item: Pocketed,
+struct Pocket {
+    item: Pocketed,
     /// The slot's stack at a spawn.
-    pub full: u16,
-    pub left: u16,
-    pub store: Store,
-    pub grenade: Grenade,
+    full: u16,
+    left: u16,
+    store: Store,
+    grenade: Grenade,
     /// [Gap 11] When a press last took a unit of this life (the key's time); `None`: none yet. A world made before
     /// [`PRESS_LAG_MS`] after it is no word on that unit ([`Pockets::read`]).
-    pub counted: Option<u32>,
+    counted: Option<u32>,
 }
 
 /// [Gap 11] What a world's stacks did to a place's pockets ([`Pockets::read`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StacksRead {
+pub(super) struct StacksRead {
     /// Pockets whose units the world gave.
-    pub read: u32,
+    pub(super) read: u32,
     /// ... of them, units other than the count's.
-    pub changed: u32,
+    pub(super) changed: u32,
     /// Pockets a press newer than the world kept at the count.
-    pub held: u32,
+    pub(super) held: u32,
 }
 
 /// The item's storage behind a pocket's slot: a spawn fills the slot from it, `min(full, storage)`, and a death puts
@@ -196,7 +196,7 @@ pub struct StacksRead {
 /// has [`BOT_POCKET_STORE`](survarium::v026g::loadouts::BOT_POCKET_STORE) of it, so a life starts with the stack; with
 /// the old kit (storage at the count) the stack is for the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Store {
+enum Store {
     /// The storage is not read (tests, and a list that does not apply the storage rule): every life starts with the
     /// whole stack, as the list did before the rule.
     Unread,
@@ -209,7 +209,7 @@ pub enum Store {
 /// `n` the `n`-th pocket present in the kit (the pockets come first in the client's order; a pocket whose units are
 /// spent keeps its number, `pockets::quick_use_order`), and a grenade with units left only if that item is one.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Pockets {
+pub(super) struct Pockets {
     slots: [Option<Pocket>; 6],
     /// Which pocket index (`0..6`) each quick-use key (`key::QUICK[0..6]`) activates under the kit's
     /// custom [`Order`] (`#2886`), accounting for artefact containers.
@@ -219,7 +219,7 @@ pub struct Pockets {
 impl Pockets {
     /// From the profile's pocket slots 13..=18 in order: `(item, units)`, an empty or spent slot `None`; with storage
     /// for every life ([`Self::with_storage`] gives the profile's own).
-    pub fn new(slots: [Option<(Pocketed, u16)>; 6]) -> Self {
+    pub(super) fn new(slots: [Option<(Pocketed, u16)>; 6]) -> Self {
         let slots = slots.map(|slot| {
             slot.filter(|&(_, units)| units > 0).map(|(item, units)| Pocket {
                 item,
@@ -235,14 +235,14 @@ impl Pockets {
     }
 
     /// The same pockets with the kit's custom quick-key order (`#2886`) and artefact container count.
-    pub fn with_quick_order(mut self, order: Order, artefact_containers: usize) -> Self {
+    fn with_quick_order(mut self, order: Order, artefact_containers: usize) -> Self {
         self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.map(|p| p.item)), artefact_containers);
         self
     }
 
     /// The same pockets with the item's storage the profile gives (by slot, the whole stack before the first spawn):
     /// the slot starts filled from it, and a new life fills it from what is left ([`Self::refill`]).
-    pub fn with_storage(mut self, stored: [Option<u32>; 6]) -> Self {
+    fn with_storage(mut self, stored: [Option<u32>; 6]) -> Self {
         for (slot, stored) in self.slots.iter_mut().zip(stored) {
             if let (Some(pocket), Some(stored)) = (slot.as_mut(), stored) {
                 pocket.left = u32::from(pocket.full).min(stored) as u16;
@@ -254,7 +254,7 @@ impl Pockets {
 
     /// The same pockets holding the grenades `grenades` (by slot; a slot with none keeps the bots' numbers): a
     /// frag has its own fuse and blast in the game data.
-    pub fn with_grenades(mut self, grenades: [Option<Grenade>; 6]) -> Self {
+    fn with_grenades(mut self, grenades: [Option<Grenade>; 6]) -> Self {
         for (slot, grenade) in self.slots.iter_mut().zip(grenades) {
             if let (Some(pocket), Some(grenade)) = (slot.as_mut(), grenade) {
                 pocket.grenade = grenade;
@@ -265,7 +265,7 @@ impl Pockets {
 
     /// A new life: what is left in the slots goes back to the storage and the slots are filled from it, as the client
     /// does at a death and a spawn.
-    pub fn refill(&mut self) {
+    fn refill(&mut self) {
         for pocket in self.slots.iter_mut().flatten() {
             pocket.counted = None;
             match pocket.store {
@@ -282,7 +282,7 @@ impl Pockets {
     /// The fragmentation grenades the throw key throws from now: the units of the pockets that hold a grenade, in
     /// order, up to the first that holds a smoke (the key throws from the first pocket with a grenade, 0x2FE8B0, so a
     /// frag behind a smoke is out of its reach until the smoke is gone).
-    pub fn frags(&self) -> u16 {
+    fn frags(&self) -> u16 {
         self.slots
             .iter()
             .flatten()
@@ -295,7 +295,7 @@ impl Pockets {
     /// [smoke] The quick-use key that throws a smoke from this kit now: the first of [`key::QUICK`] whose pocket
     /// ([`Self::throws_from`], the one numbering: the pockets present) holds a smoke with units left. None with no smoke
     /// left, or a rank past the six keys.
-    pub fn smoke_key(&self) -> Option<u32> {
+    fn smoke_key(&self) -> Option<u32> {
         key::QUICK.iter().copied().find(|&bit| {
             self.throws_from(bit)
                 .and_then(|i| self.slots[i])
@@ -336,14 +336,14 @@ impl Pockets {
 
     /// The grenade the keys `pressed` (just gone down) throw, if any: one unit is taken.
     #[cfg(test)]
-    pub fn throw(&mut self, pressed: u32) -> Option<Pocketed> {
+    fn throw(&mut self, pressed: u32) -> Option<Pocketed> {
         self.throw_grenade(pressed, 0).map(|(item, _)| item)
     }
 
     /// The grenade the keys `pressed` throw at `time`, with its numbers, if any: one unit is taken, counted at `time`
     /// (the client takes it as the throw begins: `grenade_set_core::start_throw` 0x30A120, called only from the pull-pin
     /// step's start 0x3103A0, the press's tick; nothing gives it back).
-    pub fn throw_grenade(&mut self, pressed: u32, time: u32) -> Option<(Pocketed, Grenade)> {
+    fn throw_grenade(&mut self, pressed: u32, time: u32) -> Option<(Pocketed, Grenade)> {
         let i = self.throws_from(pressed)?;
         let pocket = self.slots[i].as_mut()?;
         pocket.left -= 1;
@@ -354,7 +354,7 @@ impl Pockets {
     /// [Gap 11] A world made at `time` shows `stacks` in these pockets (by slot, `None`: not shown): each pocket holds
     /// the world's units and storage, unless a press of this life took a unit less than [`PRESS_LAG_MS`] before the
     /// world (the world may not show it yet: the count stands). A press the client did not act on is so undone.
-    pub fn read(&mut self, time: u32, stacks: [Option<WorldStack>; 6]) -> StacksRead {
+    fn read(&mut self, time: u32, stacks: [Option<WorldStack>; 6]) -> StacksRead {
         let mut out = StacksRead::default();
         for (slot, stack) in self.slots.iter_mut().zip(stacks) {
             let (Some(pocket), Some(stack)) = (slot.as_mut(), stack) else {
@@ -377,10 +377,10 @@ impl Pockets {
 
 /// A kit of a profile, parsed from a world's raw index once ([`KitPockets::kit`]): one the profile has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KitIndex(usize);
+pub(crate) struct KitIndex(usize);
 
 impl KitIndex {
-    pub fn get(self) -> usize {
+    pub(super) fn get(self) -> usize {
         self.0
     }
 }
@@ -392,7 +392,7 @@ impl KitIndex {
 /// the kit the place spawned in, and the worlds name it (`players::Supplies::kit`, `current_index`: the kit index,
 /// LIKELY), not always the profile's first.
 #[derive(Clone, Debug, PartialEq)]
-pub struct KitPockets {
+pub(crate) struct KitPockets {
     /// One set of pockets for each kit, in the profile's order; never empty.
     kits: Vec<Pockets>,
     /// Each kit's technical skills (client patch 180, modifier 47 `technical_skills::MODIFIER` of the profile's kit),
@@ -407,7 +407,7 @@ pub struct KitPockets {
 impl KitPockets {
     /// The pockets of each kit of a profile, the first in use until a world says otherwise. `None` for a
     /// profile with no kit.
-    pub fn new(kits: Vec<Pockets>) -> Option<Self> {
+    fn new(kits: Vec<Pockets>) -> Option<Self> {
         (!kits.is_empty()).then_some(Self {
             kits,
             skills: Vec::new(),
@@ -417,70 +417,70 @@ impl KitPockets {
     }
 
     /// The same pockets, the kits' technical skills `skills` (in the kits' order).
-    pub fn with_skills(self, skills: Vec<technical_skills::Skills>) -> Self {
+    fn with_skills(self, skills: Vec<technical_skills::Skills>) -> Self {
         Self { skills, ..self }
     }
 
     /// The same pockets, the kits' glove grenade throw-time modifiers (`#2999`, in the kits' order).
-    pub fn with_throw_time(self, throw_time: Vec<f32>) -> Self {
+    fn with_throw_time(self, throw_time: Vec<f32>) -> Self {
         Self { throw_time, ..self }
     }
 
     /// The glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`) of the kit in use.
-    pub fn throw_time_modifier(&self) -> f32 {
+    fn throw_time_modifier(&self) -> f32 {
         self.throw_time.get(self.in_use.0).copied().unwrap_or(0.0)
     }
 
     /// The technical skills of the kit in use (none for a kit the list does not reach, a bot's: the bots take no
     /// technical skill).
-    pub fn technical(&self) -> technical_skills::Skills {
+    pub(super) fn technical(&self) -> technical_skills::Skills {
         self.skills.get(self.in_use.0).copied().unwrap_or_default()
     }
 
     /// A world's raw kit index parsed against this profile's kits; `None` for a kit it does not have.
-    pub fn kit(&self, raw: usize) -> Option<KitIndex> {
+    pub(crate) fn kit(&self, raw: usize) -> Option<KitIndex> {
         (raw < self.kits.len()).then_some(KitIndex(raw))
     }
 
     /// The kit in use is `kit` (a world's word, parsed by [`Self::kit`]).
-    pub fn use_kit(&mut self, kit: KitIndex) {
+    pub(crate) fn use_kit(&mut self, kit: KitIndex) {
         self.in_use = kit;
     }
 
     /// A new life: every pocket of every kit full again.
-    pub fn refill(&mut self) {
+    pub(crate) fn refill(&mut self) {
         for pockets in &mut self.kits {
             pockets.refill();
         }
     }
 
     /// The index of the kit in use.
-    pub fn in_use(&self) -> KitIndex {
+    pub(super) fn in_use(&self) -> KitIndex {
         self.in_use
     }
 
     /// [`Pockets::quick_rules_differ`] on the kit in use.
-    pub fn quick_rules_differ(&self, pressed: u32) -> bool {
+    pub(super) fn quick_rules_differ(&self, pressed: u32) -> bool {
         self.kits[self.in_use.0].quick_rules_differ(pressed)
     }
 
     /// [`Pockets::throw_grenade`] on the kit in use.
-    pub fn throw_grenade(&mut self, pressed: u32, time: u32) -> Option<(Pocketed, Grenade)> {
+    pub(crate) fn throw_grenade(&mut self, pressed: u32, time: u32) -> Option<(Pocketed, Grenade)> {
         self.kits[self.in_use.0].throw_grenade(pressed, time)
     }
 
     /// [Gap 11] [`Pockets::read`] on the pockets of `kit` (the world's kit in use).
-    pub fn read(&mut self, kit: KitIndex, time: u32, stacks: [Option<WorldStack>; 6]) -> StacksRead {
+    pub(super) fn read(&mut self, kit: KitIndex, time: u32, stacks: [Option<WorldStack>; 6]) -> StacksRead {
         self.kits[kit.0].read(time, stacks)
     }
 
     /// [`Pockets::frags`] of the kit in use.
-    pub fn frags(&self) -> u16 {
+    pub(super) fn frags(&self) -> u16 {
         self.kits[self.in_use.0].frags()
     }
 
     /// [`Pockets::smoke_key`] of the kit in use.
-    pub fn smoke_key(&self) -> Option<u32> {
+    pub(super) fn smoke_key(&self) -> Option<u32> {
         self.kits[self.in_use.0].smoke_key()
     }
 }
@@ -493,7 +493,7 @@ impl KitPockets {
     /// PROVEN, `inventory::setup_from_profile`). `all_kits` (`AvoidTuning::kit_in_use`) brings the storage rule
     /// with it: off, the profile's first kit only and every life starts with the whole stack, as the list did before the
     /// rule; on, every kit and the stack of a life from the storage. `None` for a profile with no kit.
-    pub fn of_profile(profile: &MatchProfile, all_kits: bool) -> Option<Self> {
+    fn of_profile(profile: &MatchProfile, all_kits: bool) -> Option<Self> {
         let kits = ProfilePockets::of_profile(profile, all_kits)?
             .kits()
             .iter()
@@ -580,13 +580,13 @@ impl From<Pockets> for KitPockets {
 
 /// Who a place is: a human at a client, or one of the server's own bots (`MatchPlayer::driven`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Player {
+pub(crate) enum Player {
     Human,
     Bot,
 }
 
 impl Player {
-    pub fn of(driven: bool) -> Self {
+    pub(crate) fn of(driven: bool) -> Self {
         if driven { Self::Bot } else { Self::Human }
     }
 }
@@ -594,7 +594,7 @@ impl Player {
 /// What the tracker knows of a place's throw keys, decided once where the profile is read (`game/driven.rs`):
 /// no flag changes what a missing value means.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub enum Throws {
+pub(crate) enum Throws {
     /// A human's pockets of every kit: a key lists a grenade only if the kit in use holds one.
     Human(KitPockets),
     /// A server bot's pockets of every kit: its throw key lists a grenade if the kit holds one, else an assumed one
@@ -610,14 +610,14 @@ pub enum Throws {
 
 impl Throws {
     /// The pockets, where they are known.
-    pub fn pockets(&self) -> Option<&KitPockets> {
+    fn pockets(&self) -> Option<&KitPockets> {
         match self {
             Self::Human(pockets) | Self::Bot(pockets) => Some(pockets),
             Self::GrenadeKeyIsFrag | Self::Unknown => None,
         }
     }
 
-    pub fn pockets_mut(&mut self) -> Option<&mut KitPockets> {
+    pub(super) fn pockets_mut(&mut self) -> Option<&mut KitPockets> {
         match self {
             Self::Human(pockets) | Self::Bot(pockets) => Some(pockets),
             Self::GrenadeKeyIsFrag | Self::Unknown => None,
@@ -627,17 +627,17 @@ impl Throws {
     /// The fragmentation grenades the place can throw now with its throw key in the kit in use, where its pockets are
     /// known ([`Pockets::frags`]); none where they are not (a bot the bench never gave pockets, a human unread): the
     /// grenade logic then goes by its own count, as before.
-    pub fn frags_left(&self) -> Option<u16> {
+    pub(super) fn frags_left(&self) -> Option<u16> {
         self.pockets().map(KitPockets::frags)
     }
 
     /// [smoke] The quick-use key that throws a smoke from the kit in use now, where the pockets are known.
-    pub fn smoke_key(&self) -> Option<u32> {
+    pub(super) fn smoke_key(&self) -> Option<u32> {
         self.pockets().and_then(KitPockets::smoke_key)
     }
 
     /// The glove grenade throw-time modifier (`#2999`) of the kit in use, or `0.0` when unread.
-    pub fn throw_time_modifier(&self) -> f32 {
+    pub(super) fn throw_time_modifier(&self) -> f32 {
         self.pockets().map_or(0.0, KitPockets::throw_time_modifier)
     }
 
@@ -647,7 +647,7 @@ impl Throws {
     /// (`AvoidTuning::kit_in_use`); with it off only the profile's first kit is read, as before. A server bot's pockets are
     /// read like a human's whatever the switch: `AvoidTuning::bot_pockets` decides only whether a team dodges the grenades
     /// listed from a bot's key with its pockets read and empty. A profile with no kit is [`Self::unread`].
-    pub fn of_profile(profile: &MatchProfile, player: Player, all_kits: bool) -> Self {
+    pub(crate) fn of_profile(profile: &MatchProfile, player: Player, all_kits: bool) -> Self {
         match (KitPockets::of_profile(profile, all_kits), player) {
             (Some(pockets), Player::Bot) => Self::Bot(pockets),
             (Some(pockets), Player::Human) => Self::Human(pockets),
@@ -656,7 +656,7 @@ impl Throws {
     }
 
     /// What a place's throw keys mean before its profile is read: a bot's throw key a frag, a human's unknown.
-    pub fn unread(player: Player) -> Self {
+    pub(super) fn unread(player: Player) -> Self {
         match player {
             Player::Bot => Self::GrenadeKeyIsFrag,
             Player::Human => Self::Unknown,
@@ -667,16 +667,16 @@ impl Throws {
 /// What a bot's lives did with frags: the lives that began with its pockets read, those that carried a frag and the units, the
 /// frags thrown (the frag habit's, a life's throws added when it ends).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FragLives {
-    pub lives: u32,
-    pub carrying: u32,
-    pub carried: u32,
-    pub thrown: u32,
+pub(super) struct FragLives {
+    pub(super) lives: u32,
+    pub(super) carrying: u32,
+    pub(super) carried: u32,
+    pub(super) thrown: u32,
 }
 
 impl FragLives {
     /// A life begins with `frags` in its kit in use (`None`: the pockets are not read, nothing is counted).
-    pub fn spawn(&mut self, frags: Option<u16>) {
+    pub(super) fn spawn(&mut self, frags: Option<u16>) {
         if let Some(frags) = frags {
             self.lives += 1;
             self.carrying += u32::from(frags > 0);
@@ -684,7 +684,7 @@ impl FragLives {
         }
     }
 
-    pub fn add(&mut self, other: &Self) {
+    fn add(&mut self, other: &Self) {
         self.lives += other.lives;
         self.carrying += other.carrying;
         self.carried += other.carried;
@@ -694,52 +694,52 @@ impl FragLives {
 
 /// What the tracker made of the throw keys it saw (a counter, for the logs and the benches).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ThrowCounts {
+pub(super) struct ThrowCounts {
     /// Fragmentation grenades listed from the thrower's pockets (a throw key that threw one, a bot's or a human's).
-    pub frag: u32,
+    pub(super) frag: u32,
     /// Grenades listed from a bot's key with its pockets read and empty ([`Whose::Assumed`]).
-    pub assumed: u32,
+    pub(super) assumed: u32,
     /// Grenades listed from a bot's key with its pockets not read ([`Whose::Unread`]).
-    pub unread: u32,
+    pub(super) unread: u32,
     /// ... of them a human's.
-    pub human_frag: u32,
+    pub(super) human_frag: u32,
     /// ... of a human's, thrown with a quick-use key (not the throw key), and from a kit other than the profile's first.
-    pub human_quick: u32,
-    pub human_other_kit: u32,
+    pub(super) human_quick: u32,
+    pub(super) human_other_kit: u32,
     /// A bot's throw key press with its pockets known and no grenade to throw: the client throws nothing. It is
     /// listed as an assumed grenade ([`Whose::Assumed`]) that a team with `bot_pockets` on does not dodge.
     /// Counts presses, not throws: a press within [`SAME_THROW_MS`] of the last listed one is not counted.
-    pub bot_empty: u32,
+    pub(super) bot_empty: u32,
     /// A human's throw key (or a quick-use key) that found no grenade in the kit in use, and one while the kit is
     /// not known to the profile.
-    pub human_empty: u32,
+    pub(super) human_empty: u32,
     /// A quick-use key pressed where numbering by the units left (the list's rule before) picks another pocket than the present
     /// pockets (the client's): the presses the numbering fix changes.
-    pub quick_rules_differ: u32,
+    pub(super) quick_rules_differ: u32,
     /// A world named a kit the profile does not have (`Supplies::kit` out of range): kept the kit it had.
-    pub unknown_kit: u32,
+    pub(super) unknown_kit: u32,
     /// [Gap 11] A server bot's own pockets laid against the worlds' stacks ([`Pockets::read`]), summed.
-    pub stacks: StacksRead,
+    pub(super) stacks: StacksRead,
     /// Smoke grenades: seen, left out.
-    pub smoke: u32,
+    pub(super) smoke: u32,
     /// A throw key of a place with no pockets known (a late joiner, or a profile that did not read): not listed.
-    pub no_pockets: u32,
+    pub(super) no_pockets: u32,
     /// Listed and let go, with a landing.
-    pub launched: u32,
+    pub(super) launched: u32,
     /// Let go with no first contact within the flight's time (no ground, or off the map): dropped.
-    pub unplaced: u32,
+    pub(super) unplaced: u32,
     /// The thrower was dead by the launch: kept in his hand ([`Phase::InDeadHand`]; dropped only when his body was never
     /// placed).
-    pub died_throwing: u32,
+    pub(super) died_throwing: u32,
     /// A human's input with bit 29 and quick bits (a carry, pickup, corpse-shot or throw-back command): its quick bits
     /// read as no quick-use key ([`played_keys`]).
-    pub chord_commands: u32,
+    pub(super) chord_commands: u32,
 }
 
 impl super::Bots {
     /// A world says `place` is in its kit `kit`: its throw keys act on that kit's pockets
     /// ([`KitPockets::use_kit`]).
-    pub fn kit_in_use(&mut self, place: Place, kit: usize) {
+    pub(crate) fn kit_in_use(&mut self, place: Place, kit: usize) {
         self.tracker.kit_in_use(place, kit);
     }
 
@@ -748,7 +748,7 @@ impl super::Bots {
     /// a human's, a bot's from its pockets, one assumed from a bot's key alone). A local test reads from it why the
     /// avoidance acted or did not: no frag listed (a throw not seen: `no pockets`, or a human's key that threw nothing),
     /// none launched (`unplaced`, `died_throwing`), none noticed, or noticed and no way out.
-    pub fn grenade_report(&self) -> String {
+    pub(crate) fn grenade_report(&self) -> String {
         let counts = self.tracker.throw_counts();
         let trio = |n: [u32; 3]| format!("{}/{}/{}", n[0], n[1], n[2]);
         let quad = |n: [u32; 4]| format!("{}/{}/{}/{}", n[0], n[1], n[2], n[3]);
@@ -838,7 +838,8 @@ impl super::Bots {
 
     /// [measure] [A241] Each team's trigger ticks with the aim sway taken back (`aim_sway_counter`), and the degrees taken back in
     /// all.
-    pub fn sway_taken(&self) -> [(u32, f32); 2] {
+    #[cfg(test)]
+    pub(super) fn sway_taken(&self) -> [(u32, f32); 2] {
         let mut out = [(0, 0.0); 2];
         for bot in self.bots.iter().flatten() {
             let team = &mut out[usize::from(bot.team.min(1))];
@@ -850,7 +851,7 @@ impl super::Bots {
 
     /// Rolls for a grenade the bots refused because their kit held no frag (`CombatTuning::grenade_kit_cap`): `[team][role]`,
     /// by [`BotRole::ALL`], the lives over.
-    pub fn frag_rolls_refused(&self) -> [[u32; BotRole::ALL.len()]; 2] {
+    pub(super) fn frag_rolls_refused(&self) -> [[u32; BotRole::ALL.len()]; 2] {
         let mut out = [[0; BotRole::ALL.len()]; 2];
         for bot in self.bots.iter().flatten() {
             if let Some(role) = bot.role
@@ -864,7 +865,7 @@ impl super::Bots {
 
     /// The frags the bots' lives carried and threw: `[team][role]`, by [`BotRole::ALL`], the lives over and the present life's
     /// throws.
-    pub fn frag_lives(&self) -> [[FragLives; BotRole::ALL.len()]; 2] {
+    pub(super) fn frag_lives(&self) -> [[FragLives; BotRole::ALL.len()]; 2] {
         let mut out = [[FragLives::default(); BotRole::ALL.len()]; 2];
         for bot in self.bots.iter().flatten() {
             if let Some(role) = bot.role
@@ -879,7 +880,7 @@ impl super::Bots {
     }
 
     /// What the avoidance of the bots of each team counted, by whose grenade it was ([`Whose::index`]).
-    pub fn grenade_counts(&self) -> [[super::grenade_threat::AvoidStats; Whose::ALL.len()]; 2] {
+    pub(super) fn grenade_counts(&self) -> [[super::grenade_threat::AvoidStats; Whose::ALL.len()]; 2] {
         let mut by_team = [[super::grenade_threat::AvoidStats::default(); Whose::ALL.len()]; 2];
         for bot in self.bots.iter().flatten() {
             for (sum, each) in by_team[usize::from(bot.team.min(1))].iter_mut().zip(&bot.features.avoid.by_whose) {

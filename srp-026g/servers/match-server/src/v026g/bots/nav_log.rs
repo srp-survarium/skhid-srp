@@ -27,25 +27,25 @@ use super::geom::flat_to_segment_hypot;
 use super::{Note, NoteKind};
 
 /// Every line begins with this (the bench's decision hash leaves these lines out: they decide nothing).
-pub const PREFIX: &str = "nav: ";
+pub(super) const PREFIX: &str = "nav: ";
 
 /// [S3] A bot's nav line (its text begins with [`PREFIX`]) as a log-only note ([`NoteKind::Log`]).
-pub fn note(place: usize, time: u32, text: String) -> Note {
+pub(super) fn note(place: usize, time: u32, text: String) -> Note {
     Note::log(place, time, text)
 }
 
 /// A drop this deep between two worlds is a fall, m (a storey; the client's step is 0.80).
-pub const FALL_M: f32 = 1.5;
+pub(super) const FALL_M: f32 = 1.5;
 /// Two worlds further apart than this say nothing of a fall between them, ms (the stuck watch's `FIX_GAP_MS`).
-pub const FALL_GAP_MS: u32 = 3_000;
+const FALL_GAP_MS: u32 = 3_000;
 /// The reckoning this far above the world's feet did not expect the drop, m.
-pub const MODEL_M: f32 = 1.0;
+const MODEL_M: f32 = 1.0;
 /// One line of a kind per bot per this long at most, ms.
-pub const EVERY_MS: u32 = 2_000;
+const EVERY_MS: u32 = 2_000;
 
 /// What followed a jump the route pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JumpOutcome {
+pub(super) enum JumpOutcome {
     /// A jump up or level: a world showed the body up it.
     Up,
     /// A jump up or level: no world showed it up (it went on below, or jumped again).
@@ -62,7 +62,7 @@ impl JumpOutcome {
     /// For a jump that rises `rise` m: a jump down (lower by more than [`super::motor::UP_M`]) by `landed` (a world showed the
     /// feet on its landing, `motor::on_landing`), any other by `up` (a world showed the body up it, `body::is_up`); else by how
     /// the watch ended (`then`, `drive/jumps.rs` `jump_followed`).
-    pub fn of(rise: f32, up: bool, landed: bool, then: &str) -> Self {
+    pub(super) fn of(rise: f32, up: bool, landed: bool, then: &str) -> Self {
         let down = rise < -super::motor::UP_M;
         let gave_up = then.starts_with("stuck") || then == "a new life";
         let seen = if down { landed } else { up };
@@ -76,11 +76,11 @@ impl JumpOutcome {
     }
 
     /// [F3] Whether the jump missed its landing: short, not down, or given up.
-    pub fn missed(self) -> bool {
+    pub(super) fn missed(self) -> bool {
         !matches!(self, Self::Up | Self::Down)
     }
 
-    pub fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Up => "up",
             Self::Short => "short",
@@ -92,7 +92,7 @@ impl JumpOutcome {
 }
 
 /// A route jump's line.
-pub fn jump_line(outcome: JumpOutcome, take_off: Vec3, landing: Vec3, tries: u32, after_ms: u32, then: &str) -> String {
+pub(super) fn jump_line(outcome: JumpOutcome, take_off: Vec3, landing: Vec3, tries: u32, after_ms: u32, then: &str) -> String {
     format!(
         "{PREFIX}route jump {}: from {} to {}, rise {:.2} m, try {tries}, after {after_ms} ms ({then})",
         outcome.word(),
@@ -104,37 +104,37 @@ pub fn jump_line(outcome: JumpOutcome, take_off: Vec3, landing: Vec3, tries: u32
 
 /// [owner-5 R4] A drop's landing this near the body's, flat (m), is where the body came down (the falls study's test,
 /// `owner-5/falls-rootcause.md`).
-pub const LANDING_FLAT_M: f32 = 2.0;
+const LANDING_FLAT_M: f32 = 2.0;
 /// [owner-5 R4] ... and within this of its height, m.
-pub const LANDING_HEIGHT_M: f32 = 1.0;
+const LANDING_HEIGHT_M: f32 = 1.0;
 /// [owner-5 R4] A grid drop link is at the fall's edge when its take-off floor is this near the line between the two worlds'
 /// feet, flat, m (the study: the floors within 0.5 m of the split).
-pub const EDGE_M: f32 = 0.5;
+const EDGE_M: f32 = 0.5;
 /// [owner-5 R4] The model is going down the same edge when its feet are this far or more under the top, m (the study's
 /// "its height 0.5 m+ under the top at the note's world").
-pub const MODEL_DOWN_M: f32 = 0.5;
+const MODEL_DOWN_M: f32 = 0.5;
 
 /// A fall between two worlds of one life.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Fall {
-    pub from: Vec3,
-    pub to: Vec3,
-    pub gap_ms: u32,
+pub(super) struct Fall {
+    pub(super) from: Vec3,
+    pub(super) to: Vec3,
+    pub(super) gap_ms: u32,
     /// The reckoning's feet at the later world's tick, if the trail had it.
-    pub reckoned: Option<Vec3>,
+    pub(super) reckoned: Option<Vec3>,
     /// [owner-5 R4] Why a fall the model did not come down with is still the route's or the grid's ([`Self::of_route`]).
-    pub by: Option<Planned>,
+    pub(super) by: Option<Planned>,
     /// [owner-5 R4] The route's next link where the motor last had the body ([`Self::of_route`]); none not asked.
-    pub next: Option<NextLink>,
+    pub(super) next: Option<NextLink>,
     /// [A388] The edge at the world before the fall ([`EdgeWord::at`]); none not asked.
-    pub edge: Option<EdgeWord>,
+    pub(super) edge: Option<EdgeWord>,
 }
 
 /// [owner-5 R4] What makes a fall the model did not come down with a planned one: of 66 such notes in the owner's five
 /// matches, a grid drop link at that edge landed where the body came down in 44, and the model went down the same edge
 /// in 56 (`owner-5/falls-rootcause.md`): the model walks off 0.3 s after the body, which a 1 s world calls a fall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Planned {
+pub(super) enum Planned {
     /// One of the route's own drops (a Drop link of its planner's path, or a gap jump down) lands where the body came down.
     RouteDrop(Vec3),
     /// A Drop or GapDrop link of the grid out of a floor at that edge lands where the body came down.
@@ -145,7 +145,7 @@ pub enum Planned {
 
 /// [owner-5 R4] The route's next link at a fall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum NextLink {
+pub(super) enum NextLink {
     /// The bot had no route.
     NoRoute,
     /// The body was on the route's last leg's end.
@@ -156,7 +156,7 @@ pub enum NextLink {
 
 /// [owner-5 R4] How a route's link is made (the route's own word: its jump label, else its planner's drops).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LinkHow {
+pub(super) enum LinkHow {
     Walk,
     Drop,
     Jump,
@@ -180,20 +180,20 @@ impl LinkHow {
 
 impl Fall {
     /// The fall from the world `before` (tick, feet) to the one `now`, if it is one.
-    pub fn between(before: (u32, Vec3), now: (u32, Vec3), reckoned: Option<Vec3>) -> Option<Self> {
+    pub(super) fn between(before: (u32, Vec3), now: (u32, Vec3), reckoned: Option<Vec3>) -> Option<Self> {
         let ((t0, from), (t1, to)) = (before, now);
         (t1 > t0 && t1 - t0 <= FALL_GAP_MS && from.y - to.y >= FALL_M).then(|| Self { from, to, gap_ms: t1 - t0, reckoned, by: None, next: None, edge: None })
     }
 
     /// Whether the model expected it: false when its feet stayed [`MODEL_M`] or more above the world's.
-    pub fn planned(&self) -> Option<bool> {
+    pub(super) fn planned(&self) -> Option<bool> {
         self.reckoned.map(|r| r.y - self.to.y < MODEL_M)
     }
 
     /// [owner-5 R4] The fall with the route's word on it (`route`, the bot's; `grid`, the map's): what makes it planned
     /// ([`Planned`], the first that holds, in its order) and the route's next link. Reads the route's waypoints and the
     /// floors under the line between the two worlds and their links: no search, no ray.
-    pub fn of_route(self, grid: &mapdata::WalkGrid, route: Option<&super::path::Route>) -> Self {
+    pub(super) fn of_route(self, grid: &mapdata::WalkGrid, route: Option<&super::path::Route>) -> Self {
         let lands = |landing: Vec3| landing.distance_xz(self.to) <= LANDING_FLAT_M && (landing.y - self.to.y).abs() <= LANDING_HEIGHT_M;
         let route_drop = route.and_then(|route| route_drops(route).into_iter().find(|&landing| lands(landing)));
         let link_drop = || {
@@ -217,7 +217,7 @@ impl Fall {
         Self { by, next: Some(route.map_or(NextLink::NoRoute, next_link)), ..self }
     }
 
-    pub fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let next = match self.next {
             None => String::new(),
             Some(NextLink::NoRoute) => ", no route".to_string(),
@@ -246,18 +246,18 @@ impl Fall {
 /// how far its centre is, against the hold to `body::SUPPORT_M`), the client walker's (ground under the feet within a step), and the
 /// reckoning's kept controller's (its last step on the ground or off it; none where none is kept).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EdgeWord {
+pub(super) struct EdgeWord {
     /// The flat distance from the feet to the centre of the floor the grid has them on, m; none: no floor within reach.
-    pub floor_m: Option<f32>,
+    floor_m: Option<f32>,
     /// The client's walker has ground within a step under the feet; none: no walker.
-    pub walker_ground: Option<bool>,
+    walker_ground: Option<bool>,
     /// The kept controller's last step left the ground; none: no controller kept.
-    pub controller_off: Option<bool>,
+    controller_off: Option<bool>,
 }
 
 impl EdgeWord {
     /// The word at `feet` on `grid`, with the kept controller's `controller_off`.
-    pub fn at(grid: &mapdata::WalkGrid, feet: Vec3, controller_off: Option<bool>) -> Self {
+    pub(super) fn at(grid: &mapdata::WalkGrid, feet: Vec3, controller_off: Option<bool>) -> Self {
         let floor_m = grid.locate(feet, 1.0).map(|node| grid.position(node).distance_xz(feet));
         let step = grid.body().step;
         let walker_ground = grid.has_client_walker().then(|| grid.walker_ground_below(feet, feet.y + 0.1, 0.1 + step).is_some());
@@ -284,7 +284,7 @@ impl std::fmt::Display for EdgeWord {
 }
 
 /// [A388] A lip guard's change of a tick's keys: `nav: lip guard <swapped|braked|doomed> at (..), keys K to K2, speed S m/s, <edge>`.
-pub fn guard_line(verdict: &str, feet: Vec3, keys: u32, to: Option<u32>, speed: f32, edge: EdgeWord) -> String {
+pub(super) fn guard_line(verdict: &str, feet: Vec3, keys: u32, to: Option<u32>, speed: f32, edge: EdgeWord) -> String {
     let to = to.map_or("none".to_string(), |k| format!("{k:#x}"));
     format!("{PREFIX}lip guard {verdict} at {}, keys {keys:#x} to {to}, speed {speed:.2} m/s, {edge}", at(feet))
 }
@@ -294,7 +294,7 @@ pub fn guard_line(verdict: &str, feet: Vec3, keys: u32, to: Option<u32>, speed: 
 /// guard's stop forecast of the tick's keys left the feet (none when the rule left the keys before any forecast); `records`: the
 /// route's walk-offs and risers (`Route::record_counts`).
 #[allow(clippy::too_many_arguments, reason = "a log line with one caller: what it writes")]
-pub fn take_off_line(
+pub(super) fn take_off_line(
     verdict: &str,
     rule: &str,
     feet: Vec3,
@@ -352,13 +352,13 @@ fn next_link(route: &super::path::Route) -> NextLink {
     NextLink::Link { from: from.at, to: to.at, how }
 }
 
-pub(crate) fn at(p: Vec3) -> String {
+pub(super) fn at(p: Vec3) -> String {
     format!("({:.1}, {:.1}, {:.1})", p.x, p.y, p.z)
 }
 
 /// Which line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub(super) enum Kind {
     /// [posts apart] A position play's spots kept apart by bearing from its teammates' posts round the same point
     /// (`plays::goals::apart_from_posts`): how many of its fine spots were, or none and all kept.
     Posts,
@@ -438,11 +438,11 @@ const KINDS: usize = 28;
 /// [owner-5] At most this many lines of a kind per bot per match (the first ones; the rest are counted into the last): the
 /// owner-5 kinds fire on events that can repeat all match (a battery refused at every poll, a role offered and refused
 /// again), so a match's log stays a few hundred of these lines at most.
-pub const MAX_PER_KIND: u32 = 60;
+const MAX_PER_KIND: u32 = 60;
 
 /// One bot's lines waiting for the next poll, and the rate limit.
 #[derive(Clone, Debug, Default)]
-pub struct NavLog {
+pub(super) struct NavLog {
     /// Per kind: the last line's time and the lines held back since.
     last: [Option<(u32, u32)>; KINDS],
     /// [owner-5] Per kind: the lines written this match, against [`MAX_PER_KIND`].
@@ -456,13 +456,13 @@ pub struct NavLog {
 impl NavLog {
     /// A line of `kind` at `time`: kept for the next poll, or held back (counted) within [`EVERY_MS`] of the last one. The
     /// owner-5 kinds also stop at [`MAX_PER_KIND`] a match.
-    pub fn push(&mut self, kind: Kind, time: u32, text: String) {
+    pub(super) fn push(&mut self, kind: Kind, time: u32, text: String) {
         self.push_as(kind, time, text, NoteKind::Log);
     }
 
     /// [S3] [`Self::push`] of a line that is `note` to the decision digest: [`NoteKind::Decision`] for the few lines without
     /// [`PREFIX`], which the digest hashes.
-    pub fn push_as(&mut self, kind: Kind, time: u32, text: String, note: NoteKind) {
+    pub(super) fn push_as(&mut self, kind: Kind, time: u32, text: String, note: NoteKind) {
         let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift | Kind::Press | Kind::ZoneTake | Kind::Lane | Kind::Held);
         if capped && self.written[kind as usize] >= MAX_PER_KIND {
             return;
@@ -495,7 +495,7 @@ impl NavLog {
 
     /// [fix-lip] Whether a line of `kind` at `time` would be written now ([`Self::push`]'s limits): a line costly to make is made only
     /// then; one not due is still counted held by [`Self::push`] (its text unused).
-    pub fn due(&self, kind: Kind, time: u32) -> bool {
+    pub(super) fn due(&self, kind: Kind, time: u32) -> bool {
         if matches!(kind, Kind::Press | Kind::ZoneTake | Kind::Lane) {
             return true;
         }
@@ -505,56 +505,56 @@ impl NavLog {
 
     /// [owner-5] A line of `kind` for the decision `key` (a hash of what the line is about and its verdict): written the first
     /// time the key is seen this match ([`Self::push`]'s limits on top), nothing after.
-    pub fn push_once(&mut self, kind: Kind, key: u64, time: u32, text: String) {
+    pub(super) fn push_once(&mut self, kind: Kind, key: u64, time: u32, text: String) {
         self.push_once_as(kind, key, time, text, NoteKind::Log);
     }
 
     /// [S3] [`Self::push_once`] of a line that is `note` to the decision digest ([`Self::push_as`]).
-    pub fn push_once_as(&mut self, kind: Kind, key: u64, time: u32, text: String, note: NoteKind) {
+    fn push_once_as(&mut self, kind: Kind, key: u64, time: u32, text: String, note: NoteKind) {
         if self.seen.insert((kind as u8, key)) {
             self.push_as(kind, time, text, note);
         }
     }
 
     /// The lines kept since the last call, each with what it is to the decision digest.
-    pub fn take(&mut self) -> Vec<(u32, String, NoteKind)> {
+    pub(super) fn take(&mut self) -> Vec<(u32, String, NoteKind)> {
         std::mem::take(&mut self.pending)
     }
 }
 
 /// [owner-5] A job role's offer: `nav: job role <role> on <target> (<play>): <outcome>[, score S]` (the outcome: offered,
 /// no_spot, set_aside, dry, low_health; the score when offered, for the play that outscored it).
-pub fn role_line(role: &str, target: impl std::fmt::Debug, play: impl std::fmt::Debug, outcome: &str, score: Option<f32>) -> String {
+pub(super) fn role_line(role: &str, target: impl std::fmt::Debug, play: impl std::fmt::Debug, outcome: &str, score: Option<f32>) -> String {
     let score = score.map_or(String::new(), |s| format!(", score {s:.2}"));
     format!("{PREFIX}job role {role} on {target:?} ({play:?}): {outcome}{score}")
 }
 
 /// [Go::To arrival] A goal kept up a ledge: `nav: goal up a ledge kept: goal (..), its floor R m over the feet (..), D m across`.
-pub fn arrival_up_line(goal: Vec3, rise: f32, feet: Vec3) -> String {
+pub(super) fn arrival_up_line(goal: Vec3, rise: f32, feet: Vec3) -> String {
     format!("{PREFIX}goal up a ledge kept: goal {}, its floor {rise:.2} m over the feet {}, {:.2} m across", at(goal), at(feet), goal.distance_xz(feet))
 }
 
 /// [T3] `nav: goal down kept: goal (..), its floor D m under the feet (..), A m across`: a goal within its reach across whose floor
 /// lies more than `motor::ARRIVE_OVER_M` under the feet (the top of a drop to it), still walked to (`drive/walk_end.rs` `Arrival::DownTo`).
-pub fn arrival_down_line(goal: Vec3, drop: f32, feet: Vec3) -> String {
+pub(super) fn arrival_down_line(goal: Vec3, drop: f32, feet: Vec3) -> String {
     format!("{PREFIX}goal down kept: goal {}, its floor {drop:.2} m under the feet {}, {:.2} m across", at(goal), at(feet), goal.distance_xz(feet))
 }
 
 /// [walk lane] `nav: lane walk: (..) -> (..) on its <Minus|Plus> line (O m across), feet (..)`: the route walks a Walk link on the
 /// walk check's side line (`WalkGrid::walk_lane`, `Route::lane_walk_on`), once a link.
-pub fn lane_walk_line(from: Vec3, to: Vec3, lane: mapdata::grid::controlled::WalkLane, feet: Vec3) -> String {
+pub(super) fn lane_walk_line(from: Vec3, to: Vec3, lane: mapdata::grid::controlled::WalkLane, feet: Vec3) -> String {
     format!("{PREFIX}lane walk: {} -> {} on its {lane:?} line ({:+.2} m across), feet {}", at(from), at(to), lane.offset_m(), at(feet))
 }
 
 /// [T3] `nav: route end under the feet: end (..), O m under the feet (..), A m across: walked on`: the motor's route end within its
 /// reach across but more than `motor::ARRIVE_OVER_M` under the feet, not arrived at (`Motor::take_over_end`).
-pub fn over_end_line(end: Vec3, over: f32, feet: Vec3) -> String {
+pub(super) fn over_end_line(end: Vec3, over: f32, feet: Vec3) -> String {
     format!("{PREFIX}route end under the feet: end {}, {over:.2} m under the feet {}, {:.2} m across: walked on", at(end), at(feet), end.distance_xz(feet))
 }
 
 /// [S7] A crouched climb: `nav: crouch climb up|not up: from (..) to (..), rise R m, crouched at its foot T ms before, feet (..)`:
 /// `up` once a world showed the body up it (`body::is_up`), `not up` when none did within the watch.
-pub fn crouch_climb_line(up: bool, take_off: Vec3, top: Vec3, after_ms: u32, feet: Vec3) -> String {
+pub(super) fn crouch_climb_line(up: bool, take_off: Vec3, top: Vec3, after_ms: u32, feet: Vec3) -> String {
     let word = if up { "up" } else { "not up" };
     format!(
         "{PREFIX}crouch climb {word}: from {} to {}, rise {:.2} m, crouched at its foot {after_ms} ms before, feet {}",
@@ -567,7 +567,7 @@ pub fn crouch_climb_line(up: bool, take_off: Vec3, top: Vec3, after_ms: u32, fee
 
 /// [F42] A creep begun: `nav: creep begun (both legs broken): at (..), the crouch key with move keys; speed in the reckoning
 /// pending (the selector's run / on-site alternation)`.
-pub fn creep_begun_line(feet: Vec3) -> String {
+pub(super) fn creep_begun_line(feet: Vec3) -> String {
     format!(
         "{PREFIX}creep begun (both legs broken): at {}, the crouch key with move keys; speed in the reckoning pending (the selector's run / on-site alternation)",
         at(feet)
@@ -575,12 +575,12 @@ pub fn creep_begun_line(feet: Vec3) -> String {
 }
 
 /// [F42] A steady creep reckoned in the crouch on-site state: one tick lets the move go so the next is the event to the run.
-pub fn creep_unpark_line(time: u32) -> String {
+pub(super) fn creep_unpark_line(time: u32) -> String {
     format!("{PREFIX}creep on site at {time} ms: the move let go one tick, the steady keys next flip it to the crouch run")
 }
 
 /// [F42] A creep ended: `nav: creep ended: from (..) to (..), D m flat in T ms (S m/s)`.
-pub fn creep_ended_line(from: Vec3, feet: Vec3, ms: u32) -> String {
+pub(super) fn creep_ended_line(from: Vec3, feet: Vec3, ms: u32) -> String {
     let d = from.distance_xz(feet);
     format!(
         "{PREFIX}creep ended: from {} to {}, {d:.2} m flat in {ms} ms ({:.2} m/s)",
@@ -591,19 +591,19 @@ pub fn creep_ended_line(from: Vec3, feet: Vec3, ms: u32) -> String {
 }
 
 /// [owner-5] A sprint link pressed without sprint: `nav: sprint link pressed unsprinted: from (..) to (..), before B m, gate G`.
-pub fn sprint_line(take_off: Vec3, landing: Vec3, before: f32, gate: &str) -> String {
+pub(super) fn sprint_line(take_off: Vec3, landing: Vec3, before: f32, gate: &str) -> String {
     format!("{PREFIX}sprint link pressed unsprinted: from {} to {}, before {before:.2} m, gate {gate}", at(take_off), at(landing))
 }
 
 /// [owner-5] A zone battery refused by its crossing's price: `nav: zone battery at (..) refused: <term>`.
-pub fn zone_line(battery: Vec3, term: &str) -> String {
+pub(super) fn zone_line(battery: Vec3, term: &str) -> String {
     format!("{PREFIX}zone battery at {} refused: {term}", at(battery))
 }
 
 /// [cheapest entry, zone start gate] A zone battery a crossing takes, by its routed crossing: `nav: zone battery at (..)
 /// borne by its crossing from (..): W m inside, cost <pools taken, of what the body has>, the body B (start gate on the pools
 /// taken)`.
-pub fn zone_take_line(battery: Vec3, entry: Vec3, walk_m: f32, taken: &str, body: f32) -> String {
+pub(super) fn zone_take_line(battery: Vec3, entry: Vec3, walk_m: f32, taken: &str, body: f32) -> String {
     format!(
         "{PREFIX}zone battery at {} borne by its crossing from {}: {walk_m:.1} m inside, cost {taken}, the body {body:.3} (start gate on the pools taken)",
         at(battery),
@@ -612,13 +612,13 @@ pub fn zone_take_line(battery: Vec3, entry: Vec3, walk_m: f32, taken: &str, body
 }
 
 /// [owner-5] A zone spawner the battery search skipped: `nav: zone spawner <i> at (..) not searched: <filter>`.
-pub fn spawner_line(index: usize, item: Vec3, filter: &str) -> String {
+pub(super) fn spawner_line(index: usize, item: Vec3, filter: &str) -> String {
     format!("{PREFIX}zone spawner {index} at {} not searched: {filter}", at(item))
 }
 
 /// [take.known_threats] A take within reach waiting: `nav: take of battery <b> at (..) waits for player <p> known at (..)
 /// (<d> m from it), out of sight`.
-pub fn take_wait_line(battery: usize, item: Vec3, who: usize, spot: Vec3) -> String {
+pub(super) fn take_wait_line(battery: usize, item: Vec3, who: usize, spot: Vec3) -> String {
     format!(
         "{PREFIX}take of battery {battery} at {} waits for player {who} known at {} ({:.1} m from it), out of sight",
         at(item),
@@ -629,7 +629,7 @@ pub fn take_wait_line(battery: usize, item: Vec3, who: usize, spot: Vec3) -> Str
 
 /// [take.clear_first] A walk held off a battery a man holds: `nav: <play> holds off battery <b> at (..): player <p> known at
 /// (..), waits out of his sight here | at (..)`.
-pub fn clear_line(
+pub(super) fn clear_line(
     play: crate::v026g::bots::plays::PlayKind,
     battery: usize,
     item: Vec3,
@@ -646,19 +646,19 @@ pub fn clear_line(
 }
 
 /// [N1] A search due while the reckoned body is in the air, held: `nav: search held in the air at (..) for the goal (..), at most S s`.
-pub fn in_flight_line(feet: Vec3, goal: Vec3, hold_ms: u32) -> String {
+pub(super) fn in_flight_line(feet: Vec3, goal: Vec3, hold_ms: u32) -> String {
     format!("{PREFIX}search held in the air at {} for the goal {}, at most {:.1} s", at(feet), at(goal), hold_ms as f32 / 1000.0)
 }
 
 /// [N1b] A search due with only the kept controller reading the body in the air (no jump arc, no fall in the reckoning): not held:
 /// `nav: search not held: the kept controller reads the body in the air at (..), the reckoning on the ground; goal (..)`.
-pub fn kept_only_air_line(feet: Vec3, goal: Vec3) -> String {
+pub(super) fn kept_only_air_line(feet: Vec3, goal: Vec3) -> String {
     format!("{PREFIX}search not held: the kept controller reads the body in the air at {}, the reckoning on the ground; goal {}", at(feet), at(goal))
 }
 
 /// [fix-lip] A world's standing body over no floor of its column, kept at its height: `nav: world body standing at (..) over no
 /// floor of its column (its floor X m under / none), by <how>: kept at its height, not in the air`.
-pub fn still_kept_line(kept: super::body::StillKept) -> String {
+pub(super) fn still_kept_line(kept: super::body::StillKept) -> String {
     let under = kept.under_m.map_or("none".to_owned(), |m| format!("{m:.1} m under"));
     format!(
         "{PREFIX}world body standing at {} over no floor of its column (its floor {under}), by {}: kept at its height, not in the air",
@@ -668,14 +668,14 @@ pub fn still_kept_line(kept: super::body::StillKept) -> String {
 }
 
 /// [owner-5] A route search that found no way: `nav: no way from (..) to (..): <verdict>`.
-pub fn route_line(from: Option<Vec3>, goal: Vec3, verdict: &str) -> String {
+pub(super) fn route_line(from: Option<Vec3>, goal: Vec3, verdict: &str) -> String {
     let from = from.map_or("no floor".to_string(), at);
     format!("{PREFIX}no way from {from} to {}: {verdict}", at(goal))
 }
 
 /// [T2] A route jump given up after its tries (`Stuck::failed_jump`): `nav: jump failed: from (..) to (..|no landing), feet (..),
 /// its landing shut for S s[; the goal on its landing]`. One line a link a shut (`drive/route_walk.rs`).
-pub fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_ms: u32, goal_on_landing: bool) -> String {
+pub(super) fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_ms: u32, goal_on_landing: bool) -> String {
     format!(
         "{PREFIX}jump failed: from {} to {}, feet {}, its landing shut for {:.0} s{}",
         at(take_off),
@@ -688,7 +688,7 @@ pub fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_
 
 /// [unreached take-off] A route jump given up from under its take-off's floor (`Stuck::unreached_take_off`): `nav: take-off never
 /// reached: (..) from feet (..), D m under it; its floor shut to this body for S s`.
-pub fn unreached_take_off_line(take_off: Vec3, feet: Vec3, shut_ms: u32) -> String {
+pub(super) fn unreached_take_off_line(take_off: Vec3, feet: Vec3, shut_ms: u32) -> String {
     format!(
         "{PREFIX}take-off never reached: {} from feet {}, {:.2} m under it; its floor shut to this body for {:.0} s",
         at(take_off),
@@ -700,7 +700,7 @@ pub fn unreached_take_off_line(take_off: Vec3, feet: Vec3, shut_ms: u32) -> Stri
 
 /// [C6] A zone spawner searched from a look spot on the margin's band (a floor no zone lists a standing body on, that the
 /// margin alone marks): `nav: zone spawner <i> at (..) looked at from the band at (..)`.
-pub fn spawner_band_line(index: usize, item: Vec3, spot: Vec3) -> String {
+pub(super) fn spawner_band_line(index: usize, item: Vec3, spot: Vec3) -> String {
     format!("{PREFIX}zone spawner {index} at {} looked at from the band at {}", at(item), at(spot))
 }
 
@@ -708,7 +708,7 @@ pub fn spawner_band_line(index: usize, item: Vec3, spot: Vec3) -> String {
 /// (..), lines tested over the zone's floors up to R m`. `hit`: a zone on now overlaps the standing body's capsule there
 /// (`Hazards::hits_at`, the client's contact test); `dry`: none does (the floor is only in a zone's margin, or its zone is
 /// off). `to` is the route's goal, `next` its next waypoint.
-pub fn walkout_line(from: Vec3, hit: Option<bool>, goal: Vec3, next: Option<Vec3>, reach: f32) -> String {
+pub(super) fn walkout_line(from: Vec3, hit: Option<bool>, goal: Vec3, next: Option<Vec3>, reach: f32) -> String {
     let floor = match hit {
         Some(true) => "on a hit floor",
         Some(false) => "on a dry floor",
@@ -724,13 +724,13 @@ pub fn walkout_line(from: Vec3, hit: Option<bool>, goal: Vec3, next: Option<Vec3
 /// (`Tactics::route_shut_ahead`): the route is planned again from where the body stands.
 /// [S6] The line for a pocket escape begun by a body with no sprint (a carrier): the exits whose take-offs it walks to by
 /// its own reach (no sprint link without its walking press).
-pub fn carrier_escape_line(feet: Vec3, exits: usize) -> String {
+pub(super) fn carrier_escape_line(feet: Vec3, exits: usize) -> String {
     format!("{PREFIX}pocket escape with no sprint (a carrier) from {}: {exits} exits whose take-offs it walks to", at(feet))
 }
 
 /// [S6] The line for a drop a search closed as lethal for the body (`mapdata::Reach::lethal_fall`): the fall's pain against
 /// the pain pool it empties.
-pub fn fall_closed_line(grid: &mapdata::WalkGrid, closed: &mapdata::FallClosed) -> String {
+pub(super) fn fall_closed_line(grid: &mapdata::WalkGrid, closed: &mapdata::FallClosed) -> String {
     let start = match closed.start {
         mapdata::FallStart::WalkOff => "walked off".to_string(),
         mapdata::FallStart::Landed(landings) => match landings.also {
@@ -751,23 +751,23 @@ pub fn fall_closed_line(grid: &mapdata::WalkGrid, closed: &mapdata::FallClosed) 
 }
 
 /// [S6] The key of a closed drop's line: once per drop and pool.
-pub fn fall_closed_key(closed: &mapdata::FallClosed) -> u64 {
+pub(super) fn fall_closed_key(closed: &mapdata::FallClosed) -> u64 {
     key(("fall closed", closed.from, closed.to, (closed.pool * 100.0) as i32))
 }
 
-pub fn walk_route_shut_line(from: Vec3, reach: f32) -> String {
+pub(super) fn walk_route_shut_line(from: Vec3, reach: f32) -> String {
     format!("{PREFIX}zone walk's held route goes on across the zone from {}, past the way out's {reach:.1} m: planned again", at(from))
 }
 
 /// [A395a] The line for a walk out that the client's capsule at the body's own feet starts, on a floor the band's marks
 /// (tested at the floor's centre) leave clear.
-pub fn feet_touch_line(feet: Vec3) -> String {
+pub(super) fn feet_touch_line(feet: Vec3) -> String {
     format!("{PREFIX}zone walk-out from {}: the capsule at the feet touches a zone, the floor's centre does not", at(feet))
 }
 
 /// [A395a] The line for a walk out's first tick on a floor a zone on hurts (`Hazards::hits_at`), after `ms` of the walk, on
 /// the route it held or one planned since.
-pub fn walk_hurt_line(at_feet: Vec3, ms: u32, route: super::tactics::WalkRoute) -> String {
+pub(super) fn walk_hurt_line(at_feet: Vec3, ms: u32, route: super::tactics::WalkRoute) -> String {
     let route = match route {
         super::tactics::WalkRoute::Held => "its held route",
         super::tactics::WalkRoute::Planned => "a route planned since",
@@ -775,13 +775,13 @@ pub fn walk_hurt_line(at_feet: Vec3, ms: u32, route: super::tactics::WalkRoute) 
     format!("{PREFIX}zone walk on a hurt floor at {}, {ms} ms into it, on {route}", at(at_feet))
 }
 
-pub fn band_exit_line(from: Vec3, goal: Vec3, next: Option<Vec3>, reach: f32) -> String {
+pub(super) fn band_exit_line(from: Vec3, goal: Vec3, next: Option<Vec3>, reach: f32) -> String {
     let next = next.map_or(String::new(), |p| format!(", next {}", at(p)));
     format!("{PREFIX}zone band exit from {} to {}{next}, lines tested over the band's floors up to {reach:.1} m", at(from), at(goal))
 }
 
 /// [owner-5] A key for [`NavLog::push_once`] from the line's parts.
-pub fn key(parts: impl std::hash::Hash) -> u64 {
+pub(super) fn key(parts: impl std::hash::Hash) -> u64 {
     use std::hash::{BuildHasher, BuildHasherDefault};
     BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default().hash_one(parts)
 }
@@ -789,29 +789,29 @@ pub fn key(parts: impl std::hash::Hash) -> u64 {
 /// [owner-5] Lines a play writes while it is asked (`Ctx::lines`, the candidates or a step), for its bot's [`NavLog`] once
 /// the poll lets go of the bot: `(kind, key, text)`; a key of `None` is a plain [`NavLog::push`].
 #[derive(Debug, Default)]
-pub struct Lines(std::cell::RefCell<Vec<Line>>);
+pub(super) struct Lines(std::cell::RefCell<Vec<Line>>);
 
 /// [owner-5] One of [`Lines`]: its kind, its key for [`NavLog::push_once`] (none: a plain push), its text and [S3] what it is to
 /// the decision digest.
-pub type Line = (Kind, Option<u64>, String, NoteKind);
+pub(super) type Line = (Kind, Option<u64>, String, NoteKind);
 
 impl Lines {
-    pub fn push(&self, kind: Kind, key: Option<u64>, text: String) {
+    pub(super) fn push(&self, kind: Kind, key: Option<u64>, text: String) {
         self.push_as(kind, key, text, NoteKind::Log);
     }
 
     /// [S3] [`Self::push`] of a line that is `note` to the decision digest ([`NavLog::push_as`]).
-    pub fn push_as(&self, kind: Kind, key: Option<u64>, text: String, note: NoteKind) {
+    pub(super) fn push_as(&self, kind: Kind, key: Option<u64>, text: String, note: NoteKind) {
         self.0.borrow_mut().push((kind, key, text, note));
     }
 
     /// The lines written, for [`Self::write`].
-    pub fn take(&self) -> Vec<Line> {
+    pub(super) fn take(&self) -> Vec<Line> {
         std::mem::take(&mut *self.0.borrow_mut())
     }
 
     /// `lines` into `log` at `time`.
-    pub fn write(lines: Vec<Line>, log: &mut NavLog, time: u32) {
+    pub(super) fn write(lines: Vec<Line>, log: &mut NavLog, time: u32) {
         for (kind, key, text, note) in lines {
             match key {
                 Some(key) => log.push_once_as(kind, key, time, text, note),
@@ -823,14 +823,14 @@ impl Lines {
 
 /// [A395a] The line for a battery's stand on the margin's band, which the margin alone refuses: whether the client's
 /// capsule rule (`Hazards::stand_allowed` with `hazard.capsule_goals`) lets a body stand there now.
-pub fn band_stand_line(feet: Vec3, allowed: bool) -> String {
+pub(super) fn band_stand_line(feet: Vec3, allowed: bool) -> String {
     let verdict = if allowed { "allowed: the capsule touches no zone on there" } else { "refused" };
     format!("{PREFIX}stand on the margin's band at {}: {verdict}", at(feet))
 }
 
 /// [Gap 2] The line for an enemy's carry kept from the intercept: the world names `carrier` holding `battery`, and the
 /// team neither saw him carrying it nor saw him take it (`TeamKnowledge::knew_carrying`).
-pub fn hidden_carry_line(battery: usize, carrier: usize) -> String {
+pub(super) fn hidden_carry_line(battery: usize, carrier: usize) -> String {
     format!("{PREFIX}carry of battery {battery} by player {carrier} not known to the team: chased at the theft's spot, if any")
 }
 

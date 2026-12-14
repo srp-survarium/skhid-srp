@@ -19,15 +19,15 @@ use crate::v026g::drive::key;
 /// srp-validate's typed views); the reckoning's use is [`super::body`]'s. The stamina's low flag is not here: it comes with the
 /// stamina record (`stamina::Saved`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WorldGates {
+pub(crate) struct WorldGates {
     /// The controller's `m_is_sprinting` (+204h, `bullet_character_controller::serialize` 0x7F7F0): the client's sprint state.
-    pub sprinting: bool,
-    pub hands: WorldHands,
+    pub(crate) sprinting: bool,
+    pub(crate) hands: WorldHands,
 }
 
 /// [Gap 5] What the hands hold, for the sprint gate.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WorldHands {
+pub(crate) enum WorldHands {
     /// No gun has a user (no gun's state machine saved with a user: a battery, a grenade, a swap's gap).
     NoGun,
     /// The one gun with a user.
@@ -38,20 +38,20 @@ pub enum WorldHands {
 
 /// [Gap 5] The gun in hands' gate: its state machine's state, its aim transition, the sprint clip it waits for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GunGate {
-    pub state: HandsState,
-    pub aim: AimAt,
+pub(crate) struct GunGate {
+    pub(super) state: HandsState,
+    pub(super) aim: AimAt,
     /// `m_sprint_animation_to_wait_for` (+5ECh; srp-validate `InHand::sprint_animation_to_wait_for`, `None` for 6).
-    pub sprint_wait: Option<u8>,
+    pub(super) sprint_wait: Option<u8>,
     /// [register #24] `m_aimed` (+5E8h; srp-validate `InHand::aimed`): the aim state that picks the aimed movement class
     /// (`kin::AimGates`).
-    pub aimed: bool,
+    pub(super) aimed: bool,
 }
 
 /// [Gap 5] The gun's state machine's state as the sprint gate tells them apart (`can_sprint` 0x2E3A10 takes idle, and melee
 /// while a sprint clip is awaited).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandsState {
+pub(super) enum HandsState {
     Idle,
     Reloading,
     /// The melee state (srp-validate `StateData::Melee`: its index moves by gun).
@@ -63,7 +63,7 @@ pub enum HandsState {
 impl HandsState {
     /// From the gun's saved state: its index ([`super::guns::GunAt::of_index`], idle 2 and reload 3 on every gun) and its
     /// data's class (melee's).
-    pub fn of(in_hand: &srp_validate::world::InHand) -> Self {
+    fn of(in_hand: &srp_validate::world::InHand) -> Self {
         if matches!(in_hand.state(), srp_validate::world::StateData::Melee { .. }) {
             return Self::Melee;
         }
@@ -78,7 +78,7 @@ impl HandsState {
 /// [Gap 5] The gun's aim transition (`m_aim_progress`, weapon +5FCh): the hands' `can_sprint` needs its current value at
 /// exactly 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum AimAt {
+pub(super) enum AimAt {
     /// Settled at 0.
     Down,
     /// Under way (`m_start_transition_time_in_ms` saved).
@@ -100,7 +100,7 @@ pub enum AimAt {
 impl AimAt {
     /// From the saved transition: `None` for values the client does not use (a target other than 0 or 1, a settled value
     /// other than 0 or 1).
-    pub fn of(aim: &srp_validate::world::Transition) -> Option<Self> {
+    fn of(aim: &srp_validate::world::Transition) -> Option<Self> {
         Self::of_parts(
             aim.current_value().get(),
             aim.target_value().get(),
@@ -137,7 +137,7 @@ impl AimAt {
 
 impl WorldHands {
     /// From the place's guns by slot (`PlaceWorld::guns`): the one saved with a user ([`Self::Unread`] for more than one).
-    pub fn of(guns: &[(u8, srp_validate::world::WeaponState)]) -> Self {
+    pub(crate) fn of(guns: &[(u8, srp_validate::world::WeaponState)]) -> Self {
         let mut held = guns.iter().filter_map(|(_, gun)| gun.in_hand());
         let Some(in_hand) = held.next() else {
             return Self::NoGun;
@@ -158,9 +158,9 @@ impl WorldHands {
 }
 
 /// `stagger_duration`, ms (`default.player`'s `stagger_params`, PROVEN).
-pub const STAGGER_MS: u32 = 500;
+const STAGGER_MS: u32 = 500;
 /// `max_stagger`: the most the hits take off the speed factor (PROVEN).
-pub const STAGGER_MAX: f32 = 0.5;
+const STAGGER_MAX: f32 = 0.5;
 /// Reloads kept, the newest last: the reckoning replays at most a few seconds of ticks.
 const RELOADS_KEPT: usize = 4;
 /// Hits kept, the newest last.
@@ -177,7 +177,7 @@ struct SprintHold {
 
 /// A bot's own gates on its keys: its reloads (from the press to the magazine's end) and how long its sights take to come down.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct OwnGates {
+pub(super) struct OwnGates {
     /// (from, until) ms, the newest last.
     reloads: Vec<(u32, u32)>,
     /// The gun in hands' `aim_time`, ms: after AIM goes up the sprint waits this long.
@@ -198,7 +198,7 @@ pub struct OwnGates {
 
 impl OwnGates {
     /// A reload from `from` until `until` (ms); the same reload again changes nothing.
-    pub fn reload(&mut self, from: u32, until: u32) {
+    pub(super) fn reload(&mut self, from: u32, until: u32) {
         if until <= from {
             return;
         }
@@ -220,7 +220,7 @@ impl OwnGates {
     /// mixing tree, F55; [`super::guns::ReloadClip`]): the client's reload runs from `at` at the latest until then. A kept
     /// reload under way at `at` ends at the clip's end (the world's word over a table's); else the span is kept anew. Returns
     /// whether the gates changed.
-    pub fn world_reload(&mut self, at: u32, until: u32) -> bool {
+    pub(super) fn world_reload(&mut self, at: u32, until: u32) -> bool {
         if until <= at {
             return false;
         }
@@ -233,27 +233,27 @@ impl OwnGates {
         true
     }
 
-    pub fn set_aim_out_ms(&mut self, ms: u32) {
+    pub(super) fn set_aim_out_ms(&mut self, ms: u32) {
         self.aim_out_ms = ms;
     }
 
-    pub fn set_low_stamina(&mut self, low: bool) {
+    pub(super) fn set_low_stamina(&mut self, low: bool) {
         self.low_stamina = low;
     }
 
-    pub fn aim_out_ms(&self) -> u32 {
+    pub(super) fn aim_out_ms(&self) -> u32 {
         self.aim_out_ms
     }
 
     /// Whether a reload is under way at `time`.
-    pub fn reloading(&self, time: u32) -> bool {
+    fn reloading(&self, time: u32) -> bool {
         self.tube_since.is_some_and(|since| since <= time) || self.reloads.iter().any(|&(from, until)| from <= time && time < until)
     }
 
     /// [A388 (e)] A world made at `at` on a tube's reload loop: `true` while the world shows the gun in it. The loop's end is
     /// not in the world (its round clips are not read), so a loop seen under way is held until a world shows it over: exact
     /// at each world, at most one world's interval long past the loop's end. Returns whether the gates changed.
-    pub fn world_tube_reload(&mut self, at: u32, under_way: bool) -> bool {
+    pub(super) fn world_tube_reload(&mut self, at: u32, under_way: bool) -> bool {
         let was = self.tube_since;
         self.tube_since = match (was, under_way) {
             (Some(since), true) => Some(since),
@@ -265,7 +265,7 @@ impl OwnGates {
 
     /// The keys of a tick at `time` as the client takes them: a reload has the sights down (no AIM) and no sprint; the low
     /// stamina flag no sprint.
-    pub fn taken(&self, time: u32, keys: u32) -> u32 {
+    pub(super) fn taken(&self, time: u32, keys: u32) -> u32 {
         let keys = if self.reloading(time) { keys & !(key::AIM | key::SPRINT) } else { keys };
         let refused = self.low_stamina
             || self
@@ -277,7 +277,7 @@ impl OwnGates {
     /// [register #24] A world made at `at` shows the aim refused (AIM held, the gun not aimed: `refused`) or not. A refusal is held
     /// from its first world until a world shows it over: the aim's start is not in the world (the hands' own gate), so the hold
     /// is exact at each world and at most one world's interval long past its end. Returns whether the hold changed.
-    pub fn world_aim_refusal(&mut self, at: u32, refused: bool) -> bool {
+    pub(super) fn world_aim_refusal(&mut self, at: u32, refused: bool) -> bool {
         let was = self.aim_refused_since;
         self.aim_refused_since = match (was, refused) {
             (Some(since), true) => Some(since),
@@ -288,14 +288,14 @@ impl OwnGates {
     }
 
     /// [register #24] Whether the aim is held refused at `time` ([`Self::world_aim_refusal`]).
-    pub fn aim_refused(&self, time: u32) -> bool {
+    pub(super) fn aim_refused(&self, time: u32) -> bool {
         self.aim_refused_since.is_some_and(|since| since <= time)
     }
 
     /// [Gap 5] A world made at `at` and the hands' sprint refusal it shows, if any ([`WorldGates::sprint_refusal_hold`]), optionally
     /// bounded until `until` (exclusive). When `until` is `None`, the refusal is held until a world shows it over; a refusal of
     /// another kind replaces it from this world. Returns whether the gates changed.
-    pub fn world_sprint_refusal(&mut self, at: u32, refusal: Option<SprintRefusal>, until: Option<u32>) -> bool {
+    pub(super) fn world_sprint_refusal(&mut self, at: u32, refusal: Option<SprintRefusal>, until: Option<u32>) -> bool {
         let was = self.refused_since;
         self.refused_since = match (was, refusal) {
             (_, Some(_)) if until.is_some_and(|u| u <= at) => None,
@@ -312,7 +312,7 @@ impl OwnGates {
 /// [Gap 5] Why the hands refuse the sprint at a world, as the world shows it (`weapon_core::can_sprint` 0x2E3A10; PROVEN, exactness
 /// reckoning-inputs §1 and the review of #1952).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SprintRefusal {
+pub(super) enum SprintRefusal {
     /// The gun's state is show, hide, fire, chamber or throw: `can_sprint` wants idle (id 3).
     Busy,
     /// The melee state with no sprint clip awaited (+5ECh == 6): `can_sprint` takes melee (id 8) only with one.
@@ -326,7 +326,7 @@ impl WorldGates {
     /// (`OwnGates::world_reload`, `world_tube_reload`). No gun with a user (a battery, a grenade, a swap's gap) and an unread gate
     /// prove nothing here (a battery's own refusal, `can_sprint` 0x397C20, is the carrier's: `body::Hands`), nor the gun's config
     /// flag (+5EAh) or the aim wish (0x2FC2A0), which the world does not carry.
-    pub fn refuses_sprint(&self) -> Option<SprintRefusal> {
+    pub(super) fn refuses_sprint(&self) -> Option<SprintRefusal> {
         if self.sprinting {
             return None;
         }
@@ -352,7 +352,7 @@ impl WorldGates {
     /// - When `AIM` is up and aiming down (`target_up: false, current > 0.0`), bounds by the remaining transition duration
     ///   `(current * transition_time * 1000.0).ceil()` (falling back to `aim_out_ms` if `transition_time` is non-finite or `<= 0`).
     /// - When `AIM` is up and `AimAt::Up` or `Moving { target_up: true, .. }`, bounds by `aim_out_ms` when `aim_out_ms > 0`.
-    pub fn sprint_refusal_hold(&self, time: u32, keys: u32, aim_out_ms: u32) -> Option<(SprintRefusal, Option<u32>)> {
+    pub(super) fn sprint_refusal_hold(&self, time: u32, keys: u32, aim_out_ms: u32) -> Option<(SprintRefusal, Option<u32>)> {
         let why = self.refuses_sprint()?;
         if why != SprintRefusal::Aim {
             return Some((why, None));
@@ -384,7 +384,7 @@ impl WorldGates {
     /// `Some(false)`: AIM up, the gun aimed, a reload (its own gate takes the sights down), the sprint state (which AIM ends on
     /// its own, A318), or no gun with a user (the gun's hold is over; a battery carrier's class is `body::Hands`'s). `None`: an
     /// unread gate, which leaves a hold as it was.
-    pub fn refuses_aim(&self, keys: u32) -> Option<bool> {
+    pub(super) fn refuses_aim(&self, keys: u32) -> Option<bool> {
         if keys & key::AIM == 0 || self.sprinting {
             return Some(false);
         }
@@ -398,7 +398,7 @@ impl WorldGates {
 
 /// [register #24] The worlds that showed the aim refused (AIM held, the gun not aimed), and those that changed a reckoned body's
 /// hold (the match-end line). Decides nothing.
-pub(crate) mod world_aim_refusals {
+pub(super) mod world_aim_refusals {
     use super::super::counters::{here, take_all};
 
     pub(crate) fn seen(refused: bool, changed: bool) {
@@ -416,7 +416,7 @@ pub(crate) mod world_aim_refusals {
 
 /// [Gap 5] The worlds whose hands refused the sprint, by why (busy, melee, aim), and those that changed a reckoned body's gates
 /// (the match-end line). Decides nothing.
-pub(crate) mod world_refusals {
+pub(super) mod world_refusals {
     use super::super::counters::{Count, here, parts, take_all};
 
     parts! {
@@ -439,13 +439,13 @@ pub(crate) mod world_refusals {
 
 /// A body's hits as the worlds showed them: when (the world's ms) and each hit's stopping speed.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Stagger {
+pub(super) struct Stagger {
     hits: Vec<(u32, f32)>,
 }
 
 impl Stagger {
     /// A world's `m_recent_hits`: the list replaces what an older world showed (the client keeps its own queue).
-    pub fn seen(&mut self, hits: &[(u32, f32)]) {
+    pub(super) fn seen(&mut self, hits: &[(u32, f32)]) {
         self.hits.clear();
         let from = hits.len().saturating_sub(HITS_KEPT);
         self.hits.extend(hits[from..].iter().copied().filter(|&(_, power)| power.is_finite() && power > 0.0));
@@ -455,7 +455,7 @@ impl Stagger {
     /// [`STAGGER_MAX`]. [F4] A hit stamped at `time` itself is not in it yet (0 < age < 500 ms): the client's stagger node
     /// takes a hit on the step after its stamp (exactness S5: 1,571 worlds where a hit of the world's own time was counted a
     /// tick early).
-    pub fn share(&self, time: u32) -> f32 {
+    pub(super) fn share(&self, time: u32) -> f32 {
         self.hits
             .iter()
             .filter(|&&(at, _)| at < time && time < at + STAGGER_MS)
@@ -465,14 +465,14 @@ impl Stagger {
     }
 
     /// Whether the client takes no sprint at `time` for a stagger.
-    pub fn on(&self, time: u32) -> bool {
+    pub(super) fn on(&self, time: u32) -> bool {
         self.share(time) > 1e-5
     }
 }
 
 /// [A388 (e) gap 5] The worlds that showed a body reloading with its clip's end read, and those that changed its reckoned
 /// body's gates (the match-end line). Decides nothing.
-pub(crate) mod world_reloads {
+pub(super) mod world_reloads {
     use super::super::counters::{Count, here, parts};
 
     parts! {

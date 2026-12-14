@@ -29,7 +29,7 @@ pub(super) const RISER_LIFT_WAIT_MS: u32 = (motor::LIFT_WAIT_S * 1000.0) as u32;
 /// [fix-move S284] A riser the body sprints into at its face (within [`RISER_JUMP_M`] of its top, the top still over the feet,
 /// [`path::Route::riser_ahead`]): its top and the tick it was first there ([`riser_gait`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::v026g::bots) struct RiserFace {
+pub(crate) struct RiserFace {
     top: Vec3,
     since: u32,
 }
@@ -37,7 +37,7 @@ pub(in crate::v026g::bots) struct RiserFace {
 impl RiserFace {
     /// The face after this tick: kept while the body sprints at the same riser's face, begun where it first does, none otherwise
     /// (away from it, not sprinting into it, or a riser that is gone: climbed, or the route changed).
-    pub(super) fn next(was: Option<Self>, top: Vec3, sprinting_at_face: bool, time: u32) -> Option<Self> {
+    fn next(was: Option<Self>, top: Vec3, sprinting_at_face: bool, time: u32) -> Option<Self> {
         match (was, sprinting_at_face) {
             (_, false) => None,
             (Some(face), true) if face.top == top => Some(face),
@@ -226,23 +226,23 @@ pub(super) fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYi
 /// press gets up; [fix-move] risers refused and planned again without ([`RiserStep::Refused`]); [fix-move S284] ticks at a face whose
 /// sprint was held there past [`super::RISER_LIFT_WAIT_MS`] and is given up ([`super::RiserFace`]).
 #[cfg(test)]
-pub mod riser_counts {
+pub(crate) mod riser_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
-    pub fn note(kind: usize) {
+    pub(crate) fn note(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 7] {
+    pub(crate) fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
 /// [A386] The flown riser presses due but held back as off the window the grid flew them over ([`motor::cap_press_off`]): off the
 /// height, the line, the heading, the lead (the match-end line). Decides nothing.
-pub(crate) mod riser_window {
+mod riser_window {
     use super::super::super::counters::here;
 
     pub(super) fn off(why: super::motor::CapPressOff) {

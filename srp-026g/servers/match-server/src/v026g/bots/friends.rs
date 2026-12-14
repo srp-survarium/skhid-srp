@@ -79,7 +79,7 @@ use crate::v026g::drive::key;
 
 /// How the shooter's sights are, for the cone of the shot ([`FriendlyFireTuning::spread`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sights {
+pub(super) enum Sights {
     /// Pressed `aim_time` ago or more: the base alone, whatever he does.
     AimedIn,
     /// From the hip, or still aiming in: the stance's part counts (the bloom too, which is not tracked: 0).
@@ -88,7 +88,7 @@ pub enum Sights {
 
 impl Sights {
     /// The sights of a shooter holding `keys` (`strafing`: it side-steps to fire, as the keys will have it), aimed in or not.
-    pub fn of(aimed_in: bool, keys: u32, strafing: bool) -> Self {
+    pub(super) fn of(aimed_in: bool, keys: u32, strafing: bool) -> Self {
         if aimed_in {
             return Self::AimedIn;
         }
@@ -129,23 +129,23 @@ pub(super) fn spread_of_data(gun: &Gun, sights: Sights) -> f32 {
 
 /// A teammate in the line of fire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Blocked {
-    pub who: Place,
+pub(super) struct Blocked {
+    pub(super) who: Place,
     /// The side key that steps away from him (the shooter's left or right
     /// of the line).
-    pub away: u32,
+    pub(super) away: u32,
 }
 
 /// A bot holding fire for a teammate in its line, as its fire step saw
 /// it this tick ([`super::reflex::Reflex::held_for`]): the real-map
 /// bench's blocked spells (`player_bots_behaviour.md` §2.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Held {
-    pub who: Place,
+pub(super) struct Held {
+    pub(super) who: Place,
     /// It would have fired but for him (aimed, in range, a round in).
-    pub ready: bool,
+    pub(super) ready: bool,
     /// Its legs run.
-    pub running: bool,
+    pub(super) running: bool,
 }
 
 /// The body's segment over the feet, standing and crouched, metres: the
@@ -155,29 +155,29 @@ const BODY_CROUCHED: (f32, f32) = (0.15, 1.15);
 
 /// A shot weighed against the teammates.
 #[derive(Clone, Copy)]
-pub struct Shot<'a> {
+pub(super) struct Shot<'a> {
     /// Its lines from the shooter's eye.
-    pub dirs: &'a [Vec3],
+    pub(super) dirs: &'a [Vec3],
     /// The target's distance, metres.
-    pub distance: f32,
+    pub(super) distance: f32,
     /// Its spread from the line, radians ([`FriendlyFireTuning::spread`]).
-    pub spread: f32,
+    pub(super) spread: f32,
     /// Each teammate is taken where the view has him, half way and this far along his velocity ([`FriendlyFireTuning::lead`]).
-    pub ahead_s: f32,
+    pub(super) ahead_s: f32,
 }
 
 /// The nearest teammate of `me` whose body comes within the margin of any
 /// of the shot's lines, short of the target and
 /// [`FriendlyFireTuning::past_target_m`] past it, or who
 /// stands within [`FriendlyFireTuning::touch_m`] in front of it.
-pub fn blocking(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Blocked> {
+pub(super) fn blocking(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Blocked> {
     blocking_with(me, view, shot, t, |_, _| true)
 }
 
 /// [`blocking`] with a world-visibility check `sees(me_eye, mate_point)` run
 /// lazily only when a teammate's body blocks the line of fire: a teammate
 /// behind a solid wall is ignored instead of disarming the shooter.
-pub fn blocking_with(
+pub(super) fn blocking_with(
     me: &PlaceView,
     view: &MatchView,
     shot: &Shot<'_>,
@@ -211,7 +211,7 @@ pub fn blocking_with(
 /// him (the least [`Near::room`]), for the trace: where the bot had him
 /// and how near the line he was. `None` with friends off, or with no
 /// teammate short of the target or touching.
-pub fn closest(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Near> {
+pub(super) fn closest(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Near> {
     mates(me, view)
         .flat_map(|other| assess(me, other, shot, t))
         .min_by(|a, b| a.room().total_cmp(&b.room()))
@@ -219,32 +219,32 @@ pub fn closest(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFi
 
 /// A teammate weighed against one line of fire.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Near {
-    pub who: Place,
+pub(super) struct Near {
+    pub(super) who: Place,
     /// Where the bot had his feet (led, [`FriendlyFireTuning::lead`]).
-    pub feet: Vec3,
+    pub(super) feet: Vec3,
     /// How far along the line his nearest approach is, metres; for one
     /// touching, at most his feet's distance.
-    pub s: f32,
+    pub(super) s: f32,
     /// His body's nearest approach to the line, metres (none: behind the
     /// eye).
-    pub gap: Option<f32>,
+    pub(super) gap: Option<f32>,
     /// The margin the line keeps from him there, metres.
-    pub margin: f32,
+    pub(super) margin: f32,
     /// Within [`FriendlyFireTuning::touch_m`], overlapping or in the forward cone.
-    pub touch: bool,
+    pub(super) touch: bool,
     /// Point on the teammate's body closest to the fire line (used for wall-occlusion checks).
-    pub point: Vec3,
+    point: Vec3,
 }
 
 impl Near {
-    pub fn blocks(&self) -> bool {
+    fn blocks(&self) -> bool {
         self.touch || self.gap.is_some_and(|gap| gap <= self.margin)
     }
 
     /// How much more than the margin the line keeps from him, metres
     /// (negative: he blocks; touching: -1).
-    pub fn room(&self) -> f32 {
+    pub(super) fn room(&self) -> f32 {
         if self.touch {
             -1.0
         } else {
@@ -262,7 +262,7 @@ const TOUCH_CONE_EXTRA_M: f32 = 0.35;
 /// The eye must be within this of a touching teammate's body in height,
 /// metres, for him to block: one a floor below or above is not in the way
 /// of a level shot.
-pub const TOUCH_HEIGHT_M: f32 = 1.0;
+const TOUCH_HEIGHT_M: f32 = 1.0;
 
 /// `me`'s living, present teammates.
 fn mates<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {

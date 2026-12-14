@@ -6,7 +6,7 @@ pub(super) const NO_WAY_RETRY_MS: u32 = 500;
 
 /// How long the plays leave a goal no way was found to (`Bot::no_ways`):
 /// a zone on a timer may open meanwhile, and the bot does something else.
-pub const NO_WAY_KEEP_MS: u32 = 20_000;
+pub(super) const NO_WAY_KEEP_MS: u32 = 20_000;
 
 /// How long the whole team leaves a goal one of its bots proved no way to
 /// (`TeamStuck::no_ways`): in the owner's match of 2026-10-16 all six
@@ -14,14 +14,14 @@ pub const NO_WAY_KEEP_MS: u32 = 20_000;
 /// A pocket that zones on all match close is left for the match anyway
 /// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn
 /// area's).
-pub const TEAM_NO_WAY_KEEP_MS: u32 = 60_000;
+pub(super) const TEAM_NO_WAY_KEEP_MS: u32 = 60_000;
 
 /// Grid searches a poll may make for all the match's bots: a search costs
 /// up to tens of ms on the host, and the match loop is the server's one
 /// thread. A bot left without one plans at its next tick, its old route
 /// meanwhile. The floors they expand are bounded too
 /// ([`tuning::ThinkTuning::search_floors_per_poll`], [`Searching`]).
-pub(super) const SEARCHES_PER_POLL: u32 = 2;
+const SEARCHES_PER_POLL: u32 = 2;
 
 /// A poll's route searches for the bots' drive, as Detour's crowd runs its
 /// path queue: at most [`SEARCHES_PER_POLL`] searches and `floors` floors
@@ -97,25 +97,25 @@ enum Going {
 /// - floors overdrawn: spent past a grant by a search with floors of its own (K1's whole-route search,
 ///   `ThreatTuning::whole_route_floors`), booked to the poll; and those past both teams' floors (past the poll's cap).
 #[cfg(test)]
-pub mod queue {
+pub(super) mod queue {
     use std::cell::Cell;
 
-    pub const GRANTED: usize = 0;
-    pub const STARVED: usize = 1;
-    pub const FLOORS: usize = 2;
-    pub const WAITED_POLLS: usize = 3;
-    pub const WAITED: usize = 4;
-    pub const HANDED_OVER: usize = 5;
-    pub const IDLE_WITH_DEMAND: usize = 6;
-    pub const DROPPED_MOVED: usize = 7;
-    pub const DROPPED_HAZARDS: usize = 8;
-    pub const DROPPED_GONE: usize = 9;
-    pub const PARTIAL_TICKS: usize = 10;
-    pub const UNSTICKS: usize = 11;
-    pub const UNSTICKS_PARTIAL: usize = 12;
-    pub const OVERDRAWN: usize = 13;
-    pub const OVER_POLL: usize = 14;
-    pub const NAMES: [&str; 15] = [
+    pub(crate) const GRANTED: usize = 0;
+    pub(crate) const STARVED: usize = 1;
+    pub(super) const FLOORS: usize = 2;
+    pub(crate) const WAITED_POLLS: usize = 3;
+    pub(crate) const WAITED: usize = 4;
+    pub(super) const HANDED_OVER: usize = 5;
+    pub(super) const IDLE_WITH_DEMAND: usize = 6;
+    pub(super) const DROPPED_MOVED: usize = 7;
+    pub(super) const DROPPED_HAZARDS: usize = 8;
+    pub(super) const DROPPED_GONE: usize = 9;
+    pub(crate) const PARTIAL_TICKS: usize = 10;
+    pub(crate) const UNSTICKS: usize = 11;
+    pub(crate) const UNSTICKS_PARTIAL: usize = 12;
+    pub(super) const OVERDRAWN: usize = 13;
+    pub(super) const OVER_POLL: usize = 14;
+    pub(crate) const NAMES: [&str; 15] = [
         "granted",
         "starved",
         "floors",
@@ -133,14 +133,14 @@ pub mod queue {
         "over_poll",
     ];
     /// An unstick jump within this of walking a partial route counts as on one, ms.
-    pub const PARTIAL_RECENT_MS: u32 = 5_000;
+    pub(crate) const PARTIAL_RECENT_MS: u32 = 5_000;
 
     thread_local! {
         static COUNTS: Cell<[[u64; 15]; 2]> = const { Cell::new([[0; 15]; 2]) };
     }
 
     /// `n` of count `what` for team `team`.
-    pub fn add(team: u8, what: usize, n: u64) {
+    pub(crate) fn add(team: u8, what: usize, n: u64) {
         COUNTS.with(|c| {
             let mut all = c.get();
             all[usize::from(team & 1)][what] += n;
@@ -149,7 +149,7 @@ pub mod queue {
     }
 
     /// The counts so far, by team.
-    pub fn counted() -> [[u64; 15]; 2] {
+    pub(crate) fn counted() -> [[u64; 15]; 2] {
         COUNTS.with(Cell::get)
     }
 }
@@ -271,7 +271,7 @@ impl Searching {
     }
 
     /// The searches under way's slots: one a team.
-    pub(super) fn slots(&self) -> u8 {
+    fn slots(&self) -> u8 {
         2
     }
 
@@ -312,14 +312,14 @@ impl Searching {
     }
 
     /// The search under way in slot `slot`, taken out to go on (`None`: none).
-    pub(super) fn take_under_way(&mut self, slot: u8) -> Option<Pending> {
+    fn take_under_way(&mut self, slot: u8) -> Option<Pending> {
         self.slot_mut(slot).take().map(|pending| *pending)
     }
 
     /// The search under way of team `team`, taken back when there is no search
     /// left to this poll, else given one of the poll's searches and its team's
     /// floors to go on with (the bot's `team`, for the books).
-    pub(super) fn resume(&mut self, slot: u8, team: u8, pending: Pending) -> Option<(Pending, Grant<'_>)> {
+    fn resume(&mut self, slot: u8, team: u8, pending: Pending) -> Option<(Pending, Grant<'_>)> {
         if self.left == 0 {
             *self.slot_mut(slot) = Some(Box::new(pending));
             return None;
@@ -429,7 +429,7 @@ impl Drop for SearchMemory {
 /// Frees the thread-local search scratch and caches held by a match-poll worker thread once no bot
 /// matches remain on the server (the main thread's own thread-locals are freed by [`SearchMemory`]).
 #[allow(dead_code)]
-pub(crate) fn free_worker_thread_memory() {
+fn free_worker_thread_memory() {
     let rests = super::body::clear_rests();
     let sweeps = mapdata::controller::sweep_memo::clear_table();
     let escape_bytes = super::tactics::clear_escape_scratch();
@@ -728,7 +728,6 @@ impl Bots {
                         pending.planning = planning;
                         pending.second = Some(crossing::Second {
                             plain: route,
-                            body,
                             past_shuts,
                             plain_ends,
                         });
@@ -835,7 +834,7 @@ pub(super) mod asks {
     /// One bot's own: when its last search was, and how many it made.
     #[derive(Clone, Copy, Debug, Default)]
     pub(crate) struct Asked {
-        pub(crate) last: u32,
+        last: u32,
         pub(crate) total: u32,
     }
 

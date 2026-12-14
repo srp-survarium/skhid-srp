@@ -788,7 +788,7 @@ fn a_body_on_no_floor_plans_from_the_floor_it_drops_to_within_five_metres() {
     assert!(stranded_floor(&grid, Vec3::new(10.0, 5.5, 10.0)).is_none());
     assert!(stranded_floor(&grid, Vec3::new(10.0, -1.0, 10.0)).is_none());
     let to = grid.locate(Vec3::new(30.0, 0.0, 10.0), 1.0).unwrap();
-    let mut route = plan(&grid, from, to).unwrap().from_stand(feet);
+    let mut route = plan(&grid, from, to).unwrap().starting_at_stand(feet);
     assert_eq!(route.points()[0].at, feet);
     assert!(route.floors.windows(2).all(|w| w[0].0 <= w[1].0), "{:?}", route.floors);
     // The body on its stand is on the route, and so is it on the floor it landed on, half a metre on.
@@ -809,7 +809,7 @@ fn stranded_route_allows_walking_segment_one_but_keeps_real_drop_bounds() {
     ]);
     assert!(!base.is_stranded());
     let stand = Vec3::new(10.0, 3.0, 10.0);
-    let mut stranded = base.from_stand(stand);
+    let mut stranded = base.starting_at_stand(stand);
     assert!(stranded.is_stranded());
 
     // Walking 1.0 m along segment 1 at prop height (3.0 m) stays on the route so the bot can

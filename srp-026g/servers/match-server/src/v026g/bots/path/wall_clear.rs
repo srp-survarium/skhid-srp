@@ -19,8 +19,8 @@ use mapdata::WalkGrid;
 use super::{DROP_LINK_MIN_M, NodeId, Route, Vec3, Waypoint, straight};
 
 /// The distance to a wall the controller holds a body at, and the radius of the capsule: the clearances of [`WalkGrid::wall_clearance`].
-pub const WALL_HOLD_M: f32 = 0.41;
-pub const CAPSULE_FIT_M: f32 = 0.38;
+const WALL_HOLD_M: f32 = 0.41;
+const CAPSULE_FIT_M: f32 = 0.38;
 /// How far a corner moves at most, m.
 const NUDGE_M: f32 = 0.5;
 /// How far from the dip of a leg its new corner may be, m.
@@ -37,11 +37,11 @@ const SAME_FLOOR_M: f32 = 0.3;
 
 /// What the pass does, in counts, for the bench (a process-wide tally, as `below_walk`).
 #[cfg(test)]
-pub mod counts {
+pub(crate) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[derive(Clone, Copy)]
-    pub enum Count {
+    pub(crate) enum Count {
         /// Routes the pass looked at.
         Routes,
         /// Corners under the hold; of them moved, and kept (no floor with more room and straight legs).
@@ -61,7 +61,7 @@ pub mod counts {
         Risers,
         CrouchClimbs,
     }
-    pub const NAMES: [&str; 12] = [
+    pub(crate) const NAMES: [&str; 12] = [
         "routes",
         "corners_low",
         "corners_moved",
@@ -77,7 +77,7 @@ pub mod counts {
     ];
     static COUNTS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
 
-    pub fn add(count: Count, n: u64) {
+    pub(super) fn add(count: Count, n: u64) {
         COUNTS[count as usize].fetch_add(n, Ordering::Relaxed);
     }
 
@@ -98,7 +98,7 @@ pub mod counts {
         }
     }
 
-    pub fn counts() -> Vec<u64> {
+    pub(crate) fn counts() -> Vec<u64> {
         COUNTS.iter().map(|c| c.load(Ordering::Relaxed)).collect()
     }
 
@@ -106,7 +106,7 @@ pub mod counts {
     /// bench's tally to print with the stuck notes of the same run.
     static KEPT: std::sync::Mutex<Vec<(bool, [i32; 3])>> = std::sync::Mutex::new(Vec::new());
 
-    pub fn kept(leg: bool, at: super::Vec3) {
+    pub(super) fn kept(leg: bool, at: super::Vec3) {
         let key = (leg, [(at.x * 2.0).round() as i32, (at.y * 2.0).round() as i32, (at.z * 2.0).round() as i32]);
         let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         if kept.len() < 4000 && !kept.contains(&key) {
@@ -114,7 +114,7 @@ pub mod counts {
         }
     }
 
-    pub fn take_kept() -> Vec<(bool, [i32; 3])> {
+    pub(crate) fn take_kept() -> Vec<(bool, [i32; 3])> {
         std::mem::take(&mut *KEPT.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
@@ -176,7 +176,7 @@ impl Route {
 
     /// This route with its corners kept where the capsule fits (module documentation). A grid with no clearance table, or a
     /// route of fewer than two points, comes back as it is.
-    pub fn wall_cleared(self, grid: &WalkGrid) -> Self {
+    pub(crate) fn wall_cleared(self, grid: &WalkGrid) -> Self {
         #[cfg(test)]
         let _spent = counts::Spent::of(grid.has_wall_clearance() && self.points.len() >= 2);
         self.wall_cleared_inner(grid)
@@ -521,7 +521,7 @@ mod tests {
         let grid = grid_of(&tris);
         let low = waypoint(&grid, 4.625, 5.125);
         let route = Route::new(vec![waypoint(&grid, 1.125, 2.125), low, waypoint(&grid, 1.125, 8.125)])
-            .from_stand(Vec3::new(1.125, 3.0, 2.125));
+            .starting_at_stand(Vec3::new(1.125, 3.0, 2.125));
         assert!(route.is_stranded());
         let cleared = route.wall_cleared(&grid);
         assert_ne!(cleared.points()[2].at, low.at, "wall_cleared rebuilt the route");

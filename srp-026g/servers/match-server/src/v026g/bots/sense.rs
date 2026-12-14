@@ -26,9 +26,9 @@ use super::view::{MatchView, Place, PlaceView, SoundKind};
 
 /// A step's and a sprint's cull in the data, metres (`steps.spl`, where its
 /// gain reaches 0: PROVEN, the file).
-pub const STEP_CULL_M: f32 = 17.0;
+const STEP_CULL_M: f32 = 17.0;
 /// A reload's cull, metres (`weapons_reloading.spl`: PROVEN, the file).
-pub const RELOAD_CULL_M: f32 = 9.0;
+pub(super) const RELOAD_CULL_M: f32 = 9.0;
 
 #[cfg(test)]
 thread_local! {
@@ -39,7 +39,7 @@ thread_local! {
 /// from the table, at the fallback range of an unknown weapon, and from
 /// farther than the flat range (`SenseTuning::shot_m`).
 #[cfg(test)]
-pub fn shot_heard(table: bool, unknown: bool, far: bool) {
+fn shot_heard(table: bool, unknown: bool, far: bool) {
     SHOTS_HEARD.with(|c| {
         let mut n = c.get();
         n[0] += u64::from(table);
@@ -51,7 +51,7 @@ pub fn shot_heard(table: bool, unknown: bool, far: bool) {
 
 /// The shots heard so far: by the table, at the fallback, from over the flat range.
 #[cfg(test)]
-pub fn shots_heard() -> [u64; 3] {
+pub(super) fn shots_heard() -> [u64; 3] {
     SHOTS_HEARD.with(|c| c.get())
 }
 
@@ -72,23 +72,23 @@ fn sound_range(kind: SoundKind, base: f32, hearing: f32) -> f32 {
 }
 
 /// Places whose starved rays are counted one by one; later ones in the last.
-pub const STARVED_PLACES: usize = 32;
+pub(super) const STARVED_PLACES: usize = 32;
 
 /// What a bot's hearing did, by the hearer's team (A122: the game's ranges, `sense.ranges`, change who hears what but leave
 /// no mark in a score, so these say whether they ran).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HeardCounts {
+pub(super) struct HeardCounts {
     /// Steps heard: an enemy upright and moving, and a crouched one (heard only under the game's ranges).
-    pub steps: u64,
-    pub steps_crouched: u64,
+    pub(super) steps: u64,
+    pub(super) steps_crouched: u64,
     /// Sounds (not a shot heard by its weapon's reach) and steps the flat ranges would have carried to the bot and the
     /// game's did not: past the 3D distance, or past the sound's cull. Always 0 with the flat ranges.
-    pub sounds_refused: u64,
-    pub steps_refused: u64,
+    pub(super) sounds_refused: u64,
+    pub(super) steps_refused: u64,
 }
 
 impl HeardCounts {
-    pub fn add(&mut self, other: &HeardCounts) {
+    pub(super) fn add(&mut self, other: &HeardCounts) {
         self.steps += other.steps;
         self.steps_crouched += other.steps_crouched;
         self.sounds_refused += other.sounds_refused;
@@ -97,31 +97,31 @@ impl HeardCounts {
 }
 
 /// The rays a poll may still cast at the batteries, and those refused it.
-/// (An enemy in view is tested outside it, [`sense_looks`].)
+/// (An enemy in view is tested outside it, [`sense_looks_through`].)
 #[derive(Clone, Copy, Debug)]
-pub struct RayBudget {
-    pub left: u32,
+pub(super) struct RayBudget {
+    pub(super) left: u32,
     /// The rays cast outside the budget this poll, at enemies in view: the
     /// tally of them.
-    pub exempt: u32,
+    pub(super) exempt: u32,
     /// The thinks due in this poll that have not run, the one in turn
     /// included: counted before any ray is cast ([`fair_share`]); 0: not
     /// counted, no limit.
-    pub thinks_left: u32,
+    pub(super) thinks_left: u32,
     /// What the think in turn may still take (`allow`); none: all that is
     /// left.
     allowance: Option<u32>,
     /// Rays asked after the budget ran out or the allowance was spent, by
     /// team and by place (`player_bots_research.md` B5: a starved look is
     /// counted, not recorded as "unseen").
-    pub starved_by_team: [u32; 2],
-    pub starved_by_place: [u32; STARVED_PLACES],
+    pub(super) starved_by_team: [u32; 2],
+    pub(super) starved_by_place: [u32; STARVED_PLACES],
     /// What the poll's hearing did, by the hearer's team.
-    pub heard_by_team: [HeardCounts; 2],
+    pub(super) heard_by_team: [HeardCounts; 2],
 }
 
 impl RayBudget {
-    pub fn new(left: u32) -> Self {
+    pub(super) fn new(left: u32) -> Self {
         Self {
             left,
             exempt: 0,
@@ -134,7 +134,7 @@ impl RayBudget {
     }
 
     /// One ray for the bot `place` of `team`; refused, it is counted.
-    pub fn take(&mut self, place: Place, team: u8) -> bool {
+    pub(super) fn take(&mut self, place: Place, team: u8) -> bool {
         if self.left == 0 || self.allowance == Some(0) {
             self.starved_by_team[usize::from(team & 1)] += 1;
             self.starved_by_place[place.min(STARVED_PLACES - 1)] += 1;
@@ -148,28 +148,28 @@ impl RayBudget {
     }
 
     /// The rays refused so far.
-    pub fn starved(&self) -> u32 {
+    pub(super) fn starved(&self) -> u32 {
         self.starved_by_team.iter().sum()
     }
 
     /// The think in turn may take at most `rays` more ([`fair_share`]);
     /// none: no limit but what is left.
-    pub fn allow(&mut self, rays: Option<u32>) {
+    pub(super) fn allow(&mut self, rays: Option<u32>) {
         self.allowance = rays;
     }
 }
 
 /// The most rays one look at a live sight casts: one for each part of the
 /// sight's order.
-pub const LOOK_RAYS: u32 = Part::SIGHT_ORDER.len() as u32;
+const LOOK_RAYS: u32 = Part::SIGHT_ORDER.len() as u32;
 
 /// The least rays a think's battery looks keep when the poll's budget binds
 /// (one look at the nearest battery, its three heights).
-pub const BATTERY_FLOOR_RAYS: u32 = BATTERY_HEIGHTS.len() as u32;
+const BATTERY_FLOOR_RAYS: u32 = BATTERY_HEIGHTS.len() as u32;
 
 /// The most rays one think takes from the poll's budget: `battery_rays`
 /// looks at a battery's heights. (The enemies in view are tested outside it.)
-pub fn think_most(battery_rays: u32) -> u32 {
+pub(super) fn think_most(battery_rays: u32) -> u32 {
     battery_rays * BATTERY_HEIGHTS.len() as u32
 }
 
@@ -180,7 +180,7 @@ pub fn think_most(battery_rays: u32) -> u32 {
 /// the bot index: without it the first thinks take what they want and the
 /// last get none, every poll. `None` while the budget cannot bind, so a poll
 /// that does not bind is decided as it was.
-pub fn fair_share(left: u32, thinks_left: u32, most: u32) -> Option<u32> {
+pub(super) fn fair_share(left: u32, thinks_left: u32, most: u32) -> Option<u32> {
     let thinks = thinks_left.max(1);
     if u64::from(left) >= u64::from(thinks) * u64::from(most) {
         return None;
@@ -193,7 +193,7 @@ pub fn fair_share(left: u32, thinks_left: u32, most: u32) -> Option<u32> {
 /// (`PlaceView::spawned`); beyond `sight_m`; outside the view's width at
 /// the yaw `me` has now. An enemy within `touch_m` is in view whatever the
 /// yaw.
-pub fn gate(
+pub(super) fn gate(
     me: &PlaceView,
     enemy: &PlaceView,
     since: u32,
@@ -224,9 +224,9 @@ fn reach(me: &PlaceView, enemy: &PlaceView, tuning: &SenseTuning) -> Result<(), 
 /// memory. The ray budget running out before any part showed is
 /// [`LookOutcome::Untested`], not a negative. A think's tests of the
 /// enemies in view give it their own [`RayBudget::new`]`(`[`LOOK_RAYS`]`)`
-/// ([`sense_looks`]), so they are never starved.
+/// ([`sense_looks_through`]), so they are never starved.
 #[cfg(test)]
-pub fn look(
+fn look(
     me: &PlaceView,
     enemy: &PlaceView,
     since: u32,
@@ -290,7 +290,7 @@ fn ray_test(
 
 /// Whether `to` lies within the view of a body facing `yaw` (`view_deg`
 /// wide).
-pub fn in_view(from: Vec3, yaw: f32, to: Vec3, view_deg: f32) -> bool {
+pub(super) fn in_view(from: Vec3, yaw: f32, to: Vec3, view_deg: f32) -> bool {
     let (dx, dz) = (to.x - from.x, to.z - from.z);
     if dx.abs() + dz.abs() < 1e-3 {
         return true;
@@ -304,7 +304,7 @@ pub fn in_view(from: Vec3, yaw: f32, to: Vec3, view_deg: f32) -> bool {
 /// re-test of what is seen comes before a search for a new enemy), and each
 /// group the longest unchecked first (`tested`: when a ray test of him last
 /// came to an answer; 0 for one never tested), ties in the order given.
-pub fn look_order(
+pub(super) fn look_order(
     enemies: &[Place],
     live: impl Fn(Place) -> bool,
     tested: impl Fn(Place) -> u32,
@@ -316,17 +316,17 @@ pub fn look_order(
 
 /// What a bot looks by: itself, the match, the bullet mesh, the smoke over it ([`Veil::Clear`]: none), and how far its senses reach.
 #[derive(Clone, Copy)]
-pub struct LookFrom<'a> {
-    pub me: &'a PlaceView,
-    pub view: &'a MatchView,
-    pub sight: &'a RayTree,
-    pub veil: Veil<'a>,
-    pub tuning: &'a SenseTuning,
+pub(super) struct LookFrom<'a> {
+    pub(super) me: &'a PlaceView,
+    pub(super) view: &'a MatchView,
+    pub(super) sight: &'a RayTree,
+    pub(super) veil: Veil<'a>,
+    pub(super) tuning: &'a SenseTuning,
 }
 
 /// The percepts of the bot alone ([`sense_looks_through`]).
 #[cfg(test)]
-pub fn sense(
+pub(super) fn sense(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
@@ -341,7 +341,7 @@ pub fn sense(
 /// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
 /// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
 /// look that found him so is [`Miss::Smoke`]. The rays are counted in `rays.exempt`, not taken from it.
-pub fn sense_looks_through(
+pub(super) fn sense_looks_through(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
@@ -538,7 +538,7 @@ fn seen_percept(enemy: &PlaceView, view: &MatchView) -> Percept {
 /// hits from above land a median 0.114 m over it, a standing capsule's centre 0.784 m over it), so the box spans -0.12 to
 /// +0.12 m about the position: the same three points as before (0.01 m over the top, the middle, 0.04 m over the floor),
 /// measured from the centre and not from the foot.
-pub const BATTERY_HEIGHTS: [f32; 3] = [0.13, 0.0, -0.08];
+const BATTERY_HEIGHTS: [f32; 3] = [0.13, 0.0, -0.08];
 
 
 /// What a bot may look at for its team's battery knowledge.
@@ -571,7 +571,7 @@ enum BatteryLook {
 /// `worth(spawner)` says which spawners are worth a look.
 /// Through `veil`: a battery, or a spawner's spot seen empty, behind smoke is not seen (`smoke.rs`, no ray cast for
 /// a line it hides).
-pub fn sense_batteries(
+pub(super) fn sense_batteries(
     from: &LookFrom<'_>,
     spawners: &[mapdata::BatterySpawner],
     team: &mut TeamKnowledge,
@@ -711,7 +711,7 @@ pub fn sense_batteries(
 
 /// The noticing delay for a sight at `distance`: near to far, shorter for
 /// a busy enemy, times the skill's factor.
-pub fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_factor: f32) -> u32 {
+pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_factor: f32) -> u32 {
     let t = (distance / tuning.notice_far_m).clamp(0.0, 1.0);
     let base = tuning.notice_near_ms as f32
         + (tuning.notice_far_ms as f32 - tuning.notice_near_ms as f32) * t;

@@ -32,7 +32,7 @@ use crate::v026g::bots::zone_cost::{Cost, Reserve};
 /// bot takes in the live recordings). The largest `hide_time` of the game data's weapons with S22 at 0 (a skill only
 /// shortens it): the longest any bot's use takes. The carry state's `take_time` (0.5 s, `states[0]/take_time`) plays after
 /// the carry and does not hold the body.
-pub fn hold_ms() -> u32 {
+fn hold_ms() -> u32 {
     static HOLD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *HOLD.get_or_init(|| {
         let tick = crate::v026g::bots::anomalies::TICK_MS;
@@ -46,10 +46,10 @@ fn hold_s() -> f32 {
     hold_ms() as f32 / 1000.0
 }
 /// How often the take forecasts what is left of it again, ms.
-pub const CHECK_MS: u32 = 500;
+const CHECK_MS: u32 = 500;
 /// A body moving toward the way's entry or the stand and this near it, m (across), counts as bound for the core's zones (a
 /// step or two from going in; a teammate walking along farther off, an escort, is not).
-pub const HEADING_IN_M: f32 = 5.0;
+const HEADING_IN_M: f32 = 5.0;
 /// A body moving at least this fast, m/s, adds its rise (the client: a speed of 0.001 or more, `notify_actions_subscribers`;
 /// the view's velocity is a world's, so a little slack).
 const MOVING_MPS: f32 = 0.3;
@@ -72,7 +72,7 @@ const LAST_M: f32 = 3.0;
 
 /// Which rule let the take in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rule {
+enum Rule {
     /// (a): no zone that switches comes on over the plan.
     Off,
     /// (b): its team behind, the plan's whole cost borne with the reserve.
@@ -81,16 +81,16 @@ pub enum Rule {
 
 /// A take decided on: its way in (dry entry first, the stand last), the gait in and the forecast that let it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Plan {
-    pub way: Arc<Vec<NodeId>>,
-    pub gait: Gait,
-    pub rule: Rule,
-    pub forecast: Forecast,
+pub(super) struct Plan {
+    pub(super) way: Arc<Vec<NodeId>>,
+    gait: Gait,
+    rule: Rule,
+    forecast: Forecast,
 }
 
 /// Where a take stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase {
+enum Phase {
     /// Walking the way in.
     In,
     /// At the stand since `since`.
@@ -101,40 +101,40 @@ pub enum Phase {
 
 /// A take under way.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Take {
-    pub plan: Plan,
-    pub phase: Phase,
+pub(crate) struct Take {
+    plan: Plan,
+    phase: Phase,
     /// The floor of the way the body is at (its index).
-    pub along: usize,
+    along: usize,
     /// When what is left was last forecast.
-    pub checked: u32,
+    checked: u32,
     /// The pools at the begin: the exit line's loss against the forecast.
-    pub start: Reserve,
+    start: Reserve,
     /// The stall watch of the walk in or out.
-    pub watch: Watch,
+    watch: Watch,
     /// When the take began, and when its USE was pressed (the drive's press on the view ray's meet), if it was.
-    pub begun: u32,
-    pub pressed: Option<u32>,
+    begun: u32,
+    pressed: Option<u32>,
 }
 
 /// [stall] A straight walk's progress along the way: since when the window runs and the metres along the way then; the floor
 /// of the way the body is on and since when.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Watch {
+struct Watch {
     window: (u32, f32),
     leg: (usize, u32),
 }
 
 impl Watch {
     /// Afresh at `now`, the body on floor `along` of the way, `m` metres along it: it runs from [`STALL_GRACE_MS`] on.
-    pub fn from(now: u32, along: usize, m: f32) -> Self {
+    fn from(now: u32, along: usize, m: f32) -> Self {
         let start = now + STALL_GRACE_MS;
         Self { window: (start, m), leg: (along, start) }
     }
 
     /// Whether the walk at `mps` stalled ([`STALL_SHARE`]), the body on floor `along`, `m` metres along the way at `now`:
     /// why, else `None`.
-    pub fn stalled(&mut self, now: u32, along: usize, m: f32, mps: f32) -> Option<&'static str> {
+    fn stalled(&mut self, now: u32, along: usize, m: f32, mps: f32) -> Option<&'static str> {
         if along != self.leg.0 {
             self.leg = (along, now);
         } else if now > self.leg.1 + STALL_LEG_MS {
@@ -153,14 +153,14 @@ impl Watch {
 }
 
 /// What a take's step says.
-pub enum Next {
+pub(super) enum Next {
     Step(Step),
     /// Out of the zones with the battery: home with it.
     Bring,
 }
 
 /// [core ways] Why a battery in an energy core's zones is not taken yet: its way in is being worked out (`Memo::zone_way_ask`).
-pub const WAY_PENDING: &str = "its way in is being worked out";
+pub(super) const WAY_PENDING: &str = "its way in is being worked out";
 
 /// The energy core whose zone that switches marks the floor `stand`, if one does.
 fn core_at<'a>(cx: &Ctx<'a>, stand: NodeId) -> Option<EnergyCore<'a>> {
@@ -176,7 +176,7 @@ fn stand_node(cx: &Ctx, at: Vec3) -> Option<NodeId> {
 }
 
 /// Whether the battery lying at `at` stands in an energy core's zones that switch: its take is this module's.
-pub fn in_core(cx: &Ctx, at: Vec3) -> bool {
+pub(super) fn in_core(cx: &Ctx, at: Vec3) -> bool {
     stand_node(cx, at).is_some_and(|node| core_at(cx, node).is_some())
 }
 
@@ -213,7 +213,7 @@ fn others(cx: &Ctx, core: EnergyCore, entry: Vec3, stand: Vec3) -> (usize, f32) 
 
 /// The forecast of the plan left from floor `along` of `way` in: the rest of the way in at `gait`, `stand_s` at the stand,
 /// the container's use, the whole way back out at a carrier's pace (`out_from`: the floor the way out starts from).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one plan as the take has it now: the way, how far along it, and how it goes on")]
 fn forecast_rest(
     cx: &Ctx,
     core: EnergyCore,
@@ -226,7 +226,7 @@ fn forecast_rest(
 ) -> Forecast {
     let mps = match gait {
         Gait::Sprint => SPRINT_MPS,
-        Gait::Run | Gait::Walk => RUN_MPS,
+        Gait::Run => RUN_MPS,
     };
     let back: Vec<NodeId> = way.iter().rev().copied().collect();
     let stand = *way.last().expect("a way has its stand");
@@ -286,7 +286,7 @@ fn judge(cx: &Ctx, f: &Forecast, spend_left: f32, spend_share: f32) -> Result<Ru
 }
 
 /// The event line of a decision or a take's turn.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a log line: what it writes")]
 fn line(cx: &Ctx, at: Vec3, core: EnergyCore, what: &str, entry: Vec3, way_m: f32, gait: Gait, n_others: usize, f: &Forecast) -> String {
     let budget = cx.budget();
     let r = &budget.reserve;
@@ -322,7 +322,7 @@ fn cost_text(c: Cost) -> String {
 /// [anomaly batteries] Whether the battery lying at `at` (its stand in a core's zones that switch, [`in_core`]) is taken now,
 /// by which rule and plan; else why not. Each verdict writes its event line once per battery, verdict, energy step and health
 /// step (`Ctx::lines`, keyed); `every`: each time (the walk to the entry's own decision).
-pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
+pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
     let Some(stand) = stand_node(cx, at) else {
         return Err("no stand to take it from");
     };
@@ -393,10 +393,10 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
 /// so the walk ends on the floor the take starts from. A walk ended where every walk ends ([`crate::v026g::bots::tactics::ARRIVE_M`],
 /// 0.6 m) could stop one floor short of the entry across a link the take's straight walk does not make (a crouch-only or a
 /// walk-marked link, a riser under 0.5 m), where [`fetch_begins`] refuses and the motor walks no further.
-pub const ENTRY_ARRIVE_M: f32 = 0.1;
+pub(crate) const ENTRY_ARRIVE_M: f32 = 0.1;
 
 /// [OB2 pit entry] Whether feet at `feet` are beside a spot `at`: within `reach_m` across and 1.5 m up or down.
-pub fn beside_entry(feet: Vec3, at: Vec3, reach_m: f32) -> bool {
+fn beside_entry(feet: Vec3, at: Vec3, reach_m: f32) -> bool {
     feet.distance_xz(at) <= reach_m && (feet.y - at.y).abs() < 1.5
 }
 
@@ -404,7 +404,7 @@ pub fn beside_entry(feet: Vec3, at: Vec3, reach_m: f32) -> bool {
 /// the fetch's `reach_m`), or beside the point the drive moves a plain walk's goal to off a lip (`path::off_lip`, up to
 /// `path::REST_SHIFT_M` in): a plain walk to an entry on or near a lip ends within 0.6 m of that point, which may lie farther
 /// from the entry than the reach. Near it, the fetch asks its begin test and walks on to the entry itself.
-pub fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f32) -> bool {
+pub(crate) fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f32) -> bool {
     beside_entry(feet, entry, reach_m) || crate::v026g::bots::path::off_lip(grid, entry).is_some_and(|moved| beside_entry(feet, moved, reach_m))
 }
 
@@ -413,7 +413,7 @@ pub fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f3
 /// the same route walked on to within [`ENTRY_ARRIVE_M`] (the motor's exact end, `drive::exact_end_radius`), the spot kept
 /// where it is (the drive moves no exact spot off a lip): onto the entry's floor, by the route's own crouch, sprint or jump,
 /// its last [`ENTRY_WALK_M`] at a walk.
-pub fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
+pub(crate) fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
     // A plain walk ends within the motor's arrive radius; the fetch's reach must hold that end, or it would never be near.
     debug_assert!(reach_m > crate::v026g::bots::tactics::ARRIVE_M, "reach {reach_m} m within the motor's end");
     if !fetch_near(grid, feet, entry, reach_m) {
@@ -428,11 +428,11 @@ pub fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pac
 /// [OB2 pit entry] How near the entry, m across, [`fetch_intent`]'s exact walk goes at a walk ([`Pace::Walk`]): a running
 /// body's stop carried it past the entry's floor (the motor's exact end lets go of no key early), and the fetch asks its begin
 /// test only on the play's thinks; at a walk the body stops on the entry.
-pub const ENTRY_WALK_M: f32 = 1.0;
+const ENTRY_WALK_M: f32 = 1.0;
 
 /// [OB2 pit entry] How collect's fetch began a take ([`fetch_begins`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Begun {
+pub(crate) enum Begun {
     /// The feet's floor is the entry's.
     OnEntry,
     /// Where the motor ends the fetch's exact walk to the entry.
@@ -443,7 +443,7 @@ pub enum Begun {
 
 /// [OB2 pit entry] What a straight line was walked to ([`NotBegun::LineBroken`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LineTo {
+pub(crate) enum LineTo {
     /// The way's entry.
     Entry,
     /// The way's floor the take's first step heads for (the point [`AHEAD_M`] along the way from the way's floor nearest the
@@ -453,7 +453,7 @@ pub enum LineTo {
 
 /// [OB2 pit entry] Why collect's fetch did not begin a take ([`fetch_begins`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum NotBegun {
+pub(crate) enum NotBegun {
     /// No floor under the feet ([`mapdata::WalkGrid::locate`] within 1.5 m).
     NoFloor,
     /// The feet's floor is not beside the entry (the fetch's reach).
@@ -474,7 +474,7 @@ pub enum NotBegun {
 ///   rail's end) walked its keys into the rail and stalled there (School's pit stair, #3250's bench) ([`Begun::Line`]).
 ///
 /// Otherwise the fetch walks on to the entry ([`fetch_intent`]) and says why ([`not_begun`]).
-pub fn fetch_begins(grid: &mapdata::WalkGrid, feet: Vec3, way: &[NodeId], reach_m: f32) -> Result<Begun, NotBegun> {
+pub(crate) fn fetch_begins(grid: &mapdata::WalkGrid, feet: Vec3, way: &[NodeId], reach_m: f32) -> Result<Begun, NotBegun> {
     let entry = way[0];
     let at = grid.position(entry);
     let here = grid.locate(feet, 1.5);
@@ -503,7 +503,7 @@ const LINE_STEP_M: f32 = 0.1;
 /// line, every [`LINE_STEP_M`], the floor under it is the one before or reached from it by a Walk link walked both ways
 /// ([`walked_both_ways`]) to the linked floor nearest the point (and nearer it than the one before); the last is `to`. Else
 /// the last floor reached.
-pub fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> Result<(), NodeId> {
+fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> Result<(), NodeId> {
     let (a, b) = (grid.position(from), grid.position(to));
     let n = ((a.distance_xz(b) / LINE_STEP_M).ceil() as usize).max(1);
     let mut here = from;
@@ -533,7 +533,7 @@ pub fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> Result
 /// only), which the grid plans and the client's walk tick walks on its centre line (not [`mapdata::WalkGrid::walk_marked`],
 /// and not [`mapdata::WalkGrid::walk_lane`]: a link the walk check passed only on a side line, which a body on the centre line
 /// does not walk).
-pub fn walked_both_ways(grid: &mapdata::WalkGrid, a: NodeId, b: NodeId) -> bool {
+fn walked_both_ways(grid: &mapdata::WalkGrid, a: NodeId, b: NodeId) -> bool {
     let walked = |from: NodeId, to: NodeId| {
         grid.link_gait(from, to) == Some(mapdata::grid::WalkGait::Any)
             && grid.plans(from, to)
@@ -545,7 +545,7 @@ pub fn walked_both_ways(grid: &mapdata::WalkGrid, a: NodeId, b: NodeId) -> bool 
 
 /// [OB2 pit entry] The event line of a fetch near its take's entry `entry` whose begin test refused (`why`): the take is not
 /// begun, the fetch walks on to the entry. Once a bot, entry and floor (`Lines` keyed), not once a tick.
-pub fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId, why: NotBegun) {
+pub(super) fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId, why: NotBegun) {
     let grid = &cx.tactics.world.grid;
     let here = grid.locate(cx.me.feet, 1.5);
     let key = (u64::from(entry) << 32) | u64::from(here.unwrap_or(u32::MAX));
@@ -579,7 +579,7 @@ pub fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId, why: NotBegun) {
 
 /// [OB2 pit entry] The event line of a take collect's fetch begins: the feet, the entry and which of [`fetch_begins`]'s tests
 /// began it.
-pub fn begun_by(cx: &Ctx, at: Vec3, entry: NodeId, how: Begun) {
+pub(super) fn begun_by(cx: &Ctx, at: Vec3, entry: NodeId, how: Begun) {
     let e = cx.tactics.world.grid.position(entry);
     let how = match how {
         Begun::OnEntry => "on the entry's floor",
@@ -601,13 +601,13 @@ pub fn begun_by(cx: &Ctx, at: Vec3, entry: NodeId, how: Begun) {
 
 /// The event line of a walk to a take's entry given up (`collect::State::Fetch`): the verdict now, `why` (the decision's own line
 /// says what it forecast, unless the same one was written before).
-pub fn fetch_ended(cx: &Ctx, at: Vec3, why: &str) {
+pub(super) fn fetch_ended(cx: &Ctx, at: Vec3, why: &str) {
     cx.lines.push(Kind::ZoneTake, None, format!("{PREFIX}zone take battery at {}: walk to its entry ended: {why}", nav_log::at(at)));
 }
 
 impl Take {
     /// A take of `plan` begun at `now` (the body at its entry); its event line.
-    pub fn begin(cx: &Ctx, at: Vec3, plan: Plan) -> Self {
+    pub(super) fn begin(cx: &Ctx, at: Vec3, plan: Plan) -> Self {
         if let Some(core) = core_at(cx, *plan.way.last().expect("a way has its stand")) {
             let grid = &cx.tactics.world.grid;
             let text = line(cx, at, core, "begun", grid.position(plan.way[0]), switch_take::way_m(grid, &plan.way), plan.gait, 0, &plan.forecast);
@@ -675,7 +675,7 @@ fn ahead(grid: &mapdata::WalkGrid, way: &[NodeId], from: usize, out: bool) -> (u
 }
 
 /// One step of a take under way (`collect::State::ZoneTake`).
-pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
+pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     let grid = &cx.tactics.world.grid;
     let way = take.plan.way.clone();
     let stand_node = *way.last().expect("a way has its stand");
@@ -827,7 +827,7 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
             }
             let pace = match take.plan.gait {
                 Gait::Sprint => Pace::Run,
-                Gait::Run | Gait::Walk => Pace::Walk,
+                Gait::Run => Pace::Walk,
             };
             Next::Step(Step::Continue(Intent::to(to, pace).within(0.3).straight().zone_ok()))
         }

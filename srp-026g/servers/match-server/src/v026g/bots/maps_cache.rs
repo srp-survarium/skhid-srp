@@ -44,7 +44,7 @@ impl GridBuild {
     }
 
     /// The claims' `made` note.
-    pub fn made(&self) -> String {
+    fn made(&self) -> String {
         match self {
             GridBuild::Full(None) => "full".to_owned(),
             GridBuild::Full(Some(mode)) => format!("full (grid memo {mode:?})"),

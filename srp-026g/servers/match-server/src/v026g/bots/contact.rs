@@ -11,15 +11,15 @@
 use crate::v026g::drive::key;
 
 /// A body presses when its ground speed is under this with the forward key held, m/s.
-pub const CONTACT_SPEED_MS: f32 = 0.3;
+const CONTACT_SPEED_MS: f32 = 0.3;
 /// … for this long, ms, to be one contact.
-pub const CONTACT_MS: u32 = 500;
+const CONTACT_MS: u32 = 500;
 /// A pressing that was last seen longer ago than this is over, ms (the ticks since were not a walk's).
 const STALE_MS: u32 = 250;
 
 /// What the body does as to a contact.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ContactWatch {
+pub(super) enum ContactWatch {
     /// Moving, or not walking the route.
     #[default]
     Free,
@@ -30,7 +30,7 @@ pub enum ContactWatch {
 
 /// What a tick of the watch says to count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Counted {
+pub(super) enum Counted {
     /// Nothing new.
     Nothing,
     /// A contact of at least [`CONTACT_MS`]: `first` the tick it is first counted on; `ms` since the last tick counted.
@@ -40,7 +40,7 @@ pub enum Counted {
 impl ContactWatch {
     /// One tick. `walking`: the decision walks the route (not aimed, nothing else drives the keys); `keys`: its keys;
     /// `speed`: the body's ground speed.
-    pub fn tick(&mut self, time: u32, walking: bool, keys: u32, speed: f32) -> Counted {
+    pub(super) fn tick(&mut self, time: u32, walking: bool, keys: u32, speed: f32) -> Counted {
         let pressing = walking && keys & key::FORWARD != 0 && speed < CONTACT_SPEED_MS;
         match (*self, pressing) {
             (_, false) => {
@@ -70,7 +70,7 @@ impl ContactWatch {
 
 /// The bench's counts of contacts: the contacts, the milliseconds spent in them, and where they happened.
 /// Compiled out of production builds so per-cell spot tracking cannot grow unboundedly on long-lived servers.
-pub mod contacts {
+pub(super) mod contacts {
     use mapdata::Vec3;
 
     use super::Counted;
@@ -89,7 +89,7 @@ pub mod contacts {
         /// Per spot (x metre, z metre, y two metres), the contacts.
         static SPOTS: Mutex<BTreeMap<(i32, i32, i32), u64>> = Mutex::new(BTreeMap::new());
 
-        pub fn count(counted: Counted, feet: Vec3) {
+        pub(super) fn count(counted: Counted, feet: Vec3) {
             let Counted::Contact { first, ms } = counted else {
                 return;
             };
@@ -104,11 +104,11 @@ pub mod contacts {
             }
         }
 
-        pub fn counts() -> [u64; 2] {
+        pub(super) fn counts() -> [u64; 2] {
             std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
         }
 
-        pub fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
+        pub(super) fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
             let mut spots: Vec<_> = SPOTS.lock().map(|s| s.iter().map(|(&k, &v)| (k, v)).collect()).unwrap_or_default();
             spots.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
             spots.truncate(n);
@@ -118,7 +118,7 @@ pub mod contacts {
 
     /// Counts what a tick says, at `feet` (test/bench telemetry only; no-op in production).
     #[inline]
-    pub fn count(counted: Counted, feet: Vec3) {
+    pub(crate) fn count(counted: Counted, feet: Vec3) {
         #[cfg(test)]
         inner::count(counted, feet);
         #[cfg(not(test))]
@@ -127,13 +127,13 @@ pub mod contacts {
 
     /// Contacts and milliseconds.
     #[cfg(test)]
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         inner::counts()
     }
 
     /// The `n` spots with the most contacts: ((x, z, y/2) of the bin's low corner, contacts).
     #[cfg(test)]
-    pub fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
+    pub(crate) fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
         inner::top(n)
     }
 }

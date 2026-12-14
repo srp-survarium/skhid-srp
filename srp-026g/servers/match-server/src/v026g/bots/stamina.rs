@@ -32,26 +32,24 @@ use crate::v026g::drive::key;
 
 use super::kin::Kinematics;
 
-pub const MAX: f32 = 100.0;
-pub const SPRINT_SPEND_PER_S: f32 = 5.0;
-pub const REGEN_PER_S: f32 = 10.0;
-pub const JUMP_COST: f32 = 10.0;
+const MAX: f32 = 100.0;
+const SPRINT_SPEND_PER_S: f32 = 5.0;
+const REGEN_PER_S: f32 = 10.0;
+const JUMP_COST: f32 = 10.0;
 /// Regeneration waits this long after the last spending, ms.
-pub const WAIT_MS: u32 = 1_000;
+const WAIT_MS: u32 = 1_000;
 /// The low flag is set at a bar of 0 and cleared over this.
-pub const CLEAR_ABOVE: f32 = 20.0;
+pub(super) const CLEAR_ABOVE: f32 = 20.0;
 /// A sprint covers this much ground a second, m/s (`kin::Kinematics::default().sprint`, rev 76: 5.2562).
-pub const SPRINT_MPS: f32 = mapdata::controller::jump::SPRINT_MS;
-/// What a sprint spends a metre.
-pub const SPEND_PER_M: f32 = SPRINT_SPEND_PER_S / SPRINT_MPS;
+pub(super) const SPRINT_MPS: f32 = mapdata::controller::jump::SPRINT_MS;
 /// The bar a sprint jump wants at its take-off over what its run-up spends: the jump's cost and a margin, so a
 /// reckoning that is a little off still has it.
-pub const JUMP_MARGIN: f32 = 5.0;
+const JUMP_MARGIN: f32 = 5.0;
 
 /// [F2] The client's modifiers of the bar's law (`apply_modifier` 0x2D5AE0: `S_i` is the kit's float `[i]` plus the value of
 /// every node on index `i`'s list), from which the rates are worked ([`Rates::spend`], [`Rates::regen`], [`Rates::jump`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rates {
+pub(super) struct Rates {
     /// S19 (`stamina_spending_speed_modifier`) less the weight's node: the kit's float (its skills) and its worn items' nodes
     /// (the modifications 1162-1164, the defect 4110, and the items' own defaults).
     spending: f32,
@@ -66,12 +64,12 @@ pub struct Rates {
 
 impl Rates {
     /// A kit of no weight cost, no skills and no modifications.
-    pub const LIGHT: Self = Self { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.0 };
+    pub(super) const LIGHT: Self = Self { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.0 };
 
     /// The rates of `kit` worn with `modifiers` (the bot's skills, `bot_skills::bot_modifiers` of its kits): the skills'
     /// floats, the items' modifications (`bot_skills::item_added`, their defaults included), and the weight's node of the
     /// kit's weight against its capacity (`t`, as `bot_skills::weight_cost`) until a world's record gives the client's own.
-    pub fn of_kit(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Self {
+    pub(super) fn of_kit(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Self {
         let index = |name| modifier_index(name).expect("a modifier of the 68");
         let items = |parameter| -> f32 {
             kit.items
@@ -89,7 +87,7 @@ impl Rates {
     }
 
     /// These rates with the weight's node of a world's record (`m_spending_speed_modifier`).
-    pub fn with_weight(self, weight: f32) -> Self {
+    fn with_weight(self, weight: f32) -> Self {
         Self { weight, ..self }
     }
 
@@ -99,22 +97,22 @@ impl Rates {
     }
 
     /// Spent a second in the sprint state (0x329A70).
-    pub fn spend(&self) -> f32 {
+    pub(super) fn spend(&self) -> f32 {
         SPRINT_SPEND_PER_S * self.spending_factor()
     }
 
     /// Regained a second (0x3298C0).
-    pub fn regen(&self) -> f32 {
+    pub(super) fn regen(&self) -> f32 {
         REGEN_PER_S * (1.0 + self.regeneration).max(0.0)
     }
 
     /// A jump's cost, also the least the bar needs for one (0x32972F, its gate 0x2D643C).
-    pub fn jump(&self) -> f32 {
+    pub(super) fn jump(&self) -> f32 {
         JUMP_COST * self.spending_factor()
     }
 
     /// What a sprint spends a metre.
-    pub fn spend_per_m(&self) -> f32 {
+    fn spend_per_m(&self) -> f32 {
         self.spend() / SPRINT_MPS
     }
 }
@@ -128,7 +126,7 @@ enum Flag {
 
 /// One bot's reckoned bar.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Reckoning {
+pub(super) struct Reckoning {
     value: f32,
     flag: Flag,
     /// The time of the last spending (a sprint tick, a jump, a hit), ms; none since a spawn.
@@ -177,23 +175,23 @@ impl Default for Reckoning {
 /// it, which the reckoning between worlds does not know (exactness S5: the reckoned bar was right in 85.6 % of worlds before
 /// a hit, 62 % after; 20 or more off in 23,553 of 112,013).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Saved {
+pub(crate) struct Saved {
     /// The world's time, ms.
-    pub at: u32,
-    pub value: f32,
-    pub low: bool,
+    pub(super) at: u32,
+    pub(super) value: f32,
+    pub(super) low: bool,
     /// The last spending on the world's clock; none when the record has none (0).
-    pub last_spend: Option<u32>,
+    pub(super) last_spend: Option<u32>,
     /// [F2] The weight's node on the spending (`m_spending_speed_modifier`, 0x329B20: 1.5 x the weight's cost `t` of what the
     /// body carries now, its spent rounds out): the client's own, in place of the kit's as bought ([`Rates::with_weight`]).
-    pub weight: f32,
+    pub(super) weight: f32,
 }
 
 impl Saved {
     /// The record of a world of `at`: `value` (`m_value`, held to 0..=[`MAX`]), the low flag, and the record's own clock
     /// (`m_current_time_in_ms`) and last spending (`m_last_spending_time_in_ms`, 0 for none), the spending put on the
     /// world's clock by its age on the record's, and the weight's node (`m_spending_speed_modifier`).
-    pub fn of(at: u32, value: f32, low: bool, current_ms: u32, last_spending_ms: u32, weight: f32) -> Self {
+    pub(crate) fn of(at: u32, value: f32, low: bool, current_ms: u32, last_spending_ms: u32, weight: f32) -> Self {
         let last_spend = (last_spending_ms != 0).then(|| at.saturating_sub(current_ms.saturating_sub(last_spending_ms)));
         Self { at, value: value.clamp(0.0, MAX), low, last_spend, weight }
     }
@@ -201,21 +199,21 @@ impl Saved {
 
 /// What the motor is told of the bar, when the switch is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Gauge {
-    pub value: f32,
-    pub low: bool,
-    pub rates: Rates,
+pub(super) struct Gauge {
+    pub(super) value: f32,
+    pub(super) low: bool,
+    pub(super) rates: Rates,
 }
 
 impl Reckoning {
     /// A new life: a full bar, at the light kit's rates until [`Reckoning::set_rates`].
-    pub fn spawn(&mut self, now: u32) {
+    pub(super) fn spawn(&mut self, now: u32) {
         *self = Self { last_tick: now, ..Self::default() };
     }
 
     /// [F1] A world's saved record of the bar: the bar at its time is the record's, and the ticks the bot took since are
     /// played again on it, at the record's weight node ([F2]: the client's, whatever `think.stamina_rates`). A record older than every kept tick, or of a time before the life, sets the bar as it is now.
-    pub fn saved(&mut self, saved: Saved) {
+    pub(super) fn saved(&mut self, saved: Saved) {
         let reckoned = self.steps.iter().rev().find(|step| step.now <= saved.at).map(|step| step.value);
         #[cfg(test)]
         if let Some(reckoned) = reckoned {
@@ -239,42 +237,43 @@ impl Reckoning {
     }
 
     /// The life's rates (its kit's, `think.stamina_rates`).
-    pub fn set_rates(&mut self, rates: Rates) {
+    pub(super) fn set_rates(&mut self, rates: Rates) {
         self.rates = rates;
     }
 
-    pub fn value(&self) -> f32 {
+    #[cfg(test)]
+    pub(super) fn value(&self) -> f32 {
         self.value
     }
 
-    pub fn low(&self) -> bool {
+    pub(super) fn low(&self) -> bool {
         self.flag == Flag::Low
     }
 
-    pub fn of(gauge: Gauge) -> Self {
+    pub(super) fn of(gauge: Gauge) -> Self {
         Self { value: gauge.value, flag: if gauge.low { Flag::Low } else { Flag::Fine }, rates: gauge.rates, ..Self::default() }
     }
 
-    pub fn gauge(&self) -> Gauge {
+    pub(super) fn gauge(&self) -> Gauge {
         Gauge { value: self.value, low: self.low(), rates: self.rates }
     }
 
     /// [A364 P10] Whether the body is in the client's sprint state with `keys`: the sprint keys, `can_sprint` letting it (the low
     /// flag clear, no carrier, nothing `refused`) and no jump's press in them (the state ends at the press, PROVEN).
-    pub fn sprinting(&self, keys: u32, carrying: bool, refused: bool) -> bool {
+    fn sprinting(&self, keys: u32, carrying: bool, refused: bool) -> bool {
         let press = keys & key::JUMP != 0 && self.keys & key::JUMP == 0;
         Kinematics::sprints(keys) && !carrying && !refused && self.flag == Flag::Fine && !press
     }
 
     /// The jump goes: the flag clear and the bar at its cost.
-    pub fn may_jump(&self) -> bool {
+    pub(super) fn may_jump(&self) -> bool {
         self.flag == Flag::Fine && self.value >= self.rates.jump()
     }
 
     /// One tick at `now` ms, with the keys the bot sent in the tick before (`keys`), whether it carries and whether its own
     /// `can_sprint` refuses (`refused`: a reload). A jump pressed in them (a new press: not held in the tick before that) spends
     /// its cost if it went. The bar is spent only in the sprint state ([`Reckoning::sprinting`]).
-    pub fn tick(&mut self, now: u32, keys: u32, carrying: bool, refused: bool) {
+    pub(super) fn tick(&mut self, now: u32, keys: u32, carrying: bool, refused: bool) {
         let dt = now.saturating_sub(self.last_tick) as f32 / 1_000.0;
         if self.sprinting(keys, carrying, refused) {
             self.value = (self.value - self.rates.spend() * dt).max(0.0);
@@ -314,7 +313,7 @@ impl Reckoning {
     /// its run-up of `run_up_m` is sprinted too): the bar, less what the sprint to the segment spends, still pays the
     /// jump, its run-up and the margin, at the life's rates. Walking (not spending) the bar comes back after the wait,
     /// so a sprint dropped early arrives with more.
-    pub fn covers(&self, ahead_m: f32, run_up_m: f32) -> bool {
+    pub(super) fn covers(&self, ahead_m: f32, run_up_m: f32) -> bool {
         self.value - self.rates.spend_per_m() * (ahead_m + run_up_m) >= self.rates.jump() + JUMP_MARGIN
     }
 }
@@ -324,67 +323,67 @@ impl Reckoning {
 /// bar, sprint segments that were short of the bar when first seen, the ticks a tired body was kept walking into a
 /// sprint jump, the sprint gap segments short only by the gap's run, and the ms of sprint saved for them.
 #[cfg(test)]
-pub mod counts {
+pub(super) mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
-    pub fn lockout() {
+    pub(super) fn lockout() {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn low_tick(sprint_keys: bool) {
+    pub(super) fn low_tick(sprint_keys: bool) {
         COUNTS[1].fetch_add(1, Ordering::Relaxed);
         COUNTS[2].fetch_add(u64::from(sprint_keys), Ordering::Relaxed);
     }
 
-    pub fn jump_refused() {
+    pub(super) fn jump_refused() {
         COUNTS[3].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn released_low() {
+    pub(crate) fn released_low() {
         COUNTS[4].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn short_segment() {
+    pub(crate) fn short_segment() {
         COUNTS[5].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A tick a tired body, walking into a sprint jump, was kept walking (the sprint is not taken up at the bar's
     /// empty or low).
-    pub fn sprint_jump_kept_walking() {
+    pub(crate) fn sprint_jump_kept_walking() {
         COUNTS[6].fetch_add(1, Ordering::Relaxed);
     }
 
     /// A sprint gap segment seen short of the bar only because the gap's own run is priced ([`super::Reckoning::covers`]).
-    pub fn gap_run_short() {
+    pub(crate) fn gap_run_short() {
         COUNTS[7].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 8] {
+    pub(crate) fn counts() -> [u64; 8] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 
     static SAVED_MS: AtomicU64 = AtomicU64::new(0);
 
-    pub fn saved(ms: u32) {
+    pub(crate) fn saved(ms: u32) {
         SAVED_MS.fetch_add(u64::from(ms), Ordering::Relaxed);
     }
 
-    pub fn saved_ms() -> u64 {
+    pub(crate) fn saved_ms() -> u64 {
         SAVED_MS.load(Ordering::Relaxed)
     }
 
     /// [F1] Worlds whose saved bar set the reckoning, and of them those the reckoning was 5 and 20 or more off.
     static SAVED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    pub fn saved_world(off: f32) {
+    pub(super) fn saved_world(off: f32) {
         SAVED[0].fetch_add(1, Ordering::Relaxed);
         SAVED[1].fetch_add(u64::from(off >= 5.0), Ordering::Relaxed);
         SAVED[2].fetch_add(u64::from(off >= 20.0), Ordering::Relaxed);
     }
 
-    pub fn saved_worlds() -> [u64; 3] {
+    pub(crate) fn saved_worlds() -> [u64; 3] {
         std::array::from_fn(|k| SAVED[k].load(Ordering::Relaxed))
     }
 }

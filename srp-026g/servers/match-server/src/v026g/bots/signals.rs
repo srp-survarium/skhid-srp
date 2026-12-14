@@ -21,31 +21,32 @@ use super::view::{MatchView, Mode, PlaceView};
 
 /// What the commander of `team` reads of the match.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct MatchSignals {
-    pub team: u8,
-    pub mode: Option<Mode>,
-    pub score_gap: f32,
-    pub time_left_s: f32,
+pub(super) struct MatchSignals {
+    team: u8,
+    mode: Option<Mode>,
+    pub(super) score_gap: f32,
+    pub(super) time_left_s: f32,
     /// `[0, 1]` of the play time gone.
-    pub progress: f32,
-    pub alive_ours: usize,
-    pub alive_theirs: usize,
+    progress: f32,
+    pub(super) alive_ours: usize,
+    pub(super) alive_theirs: usize,
     /// The share of the enemy team dead (waiting to respawn).
-    pub enemies_dead: f32,
+    pub(super) enemies_dead: f32,
     /// Seconds since a battery of ours was taken (large if none).
-    pub since_theft_s: f32,
-    pub humans: usize,
+    pub(super) since_theft_s: f32,
+    humans: usize,
 }
 
 impl MatchSignals {
     /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
-    pub fn read(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
+    #[cfg(test)]
+    pub(super) fn read(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
         Self::read_full_at(view, team, since_theft_s, back, None)
     }
 
     /// [`Self::read`] with Team Deathmatch's gap fully behind at `full_tickets` ([fix-team 4] `tdm.gap_full_tickets`,
     /// `ObjectiveMap::score_gap_full_at`; `None`: a tenth a ticket).
-    pub fn read_full_at(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
+    pub(super) fn read_full_at(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
         let count = |ours: bool, alive: bool| {
             view.places
                 .iter()
@@ -72,7 +73,7 @@ impl MatchSignals {
     }
 
     /// A signal as a consideration's input.
-    pub fn input(&self, input: Input) -> Option<f32> {
+    pub(super) fn input(&self, input: Input) -> Option<f32> {
         Some(match input {
             Input::TimeLeft => self.time_left_s,
             Input::ScoreGap => self.score_gap,
@@ -85,7 +86,7 @@ impl MatchSignals {
     }
 
     /// Behind on points, `[0, 1]`: 1 from [`BEHIND_FULL`] points down.
-    pub fn behind(&self) -> f32 {
+    pub(super) fn behind(&self) -> f32 {
         (-self.score_gap / BEHIND_FULL).clamp(0.0, 1.0)
     }
 
@@ -94,50 +95,30 @@ impl MatchSignals {
     /// far behind with little time left gains nothing by holding a spot
     /// (in the owner's match of 2026-10-16 the bots 1-3 to 1-5 behind
     /// spent 26 % of their time in hold plays).
-    pub fn behind_late(&self) -> f32 {
+    pub(super) fn behind_late(&self) -> f32 {
         self.behind() * (self.progress / LATE_FULL).clamp(0.0, 1.0)
-    }
-
-    /// Where the team stands on points (`dead_band`: a gap this small or smaller is level). The one score state every team-level
-    /// rule reads (A296's team plan, A297's TDM tactics), from the HUD's points like the rest of the signals.
-    pub fn standing(&self, dead_band: f32) -> Standing {
-        if self.score_gap > dead_band {
-            Standing::Ahead(self.score_gap)
-        } else if self.score_gap < -dead_band {
-            Standing::Behind(-self.score_gap)
-        } else {
-            Standing::Level
-        }
     }
 
     /// Seconds left, fewer the farther behind: down to half at
     /// [`BEHIND_FULL`] points behind, so a team far behind starts the
     /// endgame (play 16, late denial) earlier.
-    pub fn time_left_behind(&self) -> f32 {
+    fn time_left_behind(&self) -> f32 {
         self.time_left_s * (1.0 - 0.5 * self.behind())
     }
 }
 
-/// A team's standing on points ([`MatchSignals::standing`]): ahead or behind by how many points (positive), or level.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Standing {
-    Ahead(f32),
-    Level,
-    Behind(f32),
-}
-
 /// [`MatchSignals::behind`] is full this many points behind.
-pub const BEHIND_FULL: f32 = 3.0;
+pub(super) const BEHIND_FULL: f32 = 3.0;
 /// [`MatchSignals::behind_late`] is full from this share of the play time
 /// gone.
-pub const LATE_FULL: f32 = 0.75;
+const LATE_FULL: f32 = 0.75;
 
 /// A team's modifiers, `[min, max]`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Mods {
-    pub aggression: f32,
-    pub risk: f32,
-    pub objective_urgency: f32,
+pub(super) struct Mods {
+    pub(super) aggression: f32,
+    pub(super) risk: f32,
+    pub(super) objective_urgency: f32,
 }
 
 impl Default for Mods {
@@ -153,7 +134,7 @@ impl Default for Mods {
 impl Mods {
     /// One commander tick: each modifier moves part of the way to its
     /// target.
-    pub fn update(&mut self, signals: &MatchSignals, tuning: &ModTuning) {
+    pub(super) fn update(&mut self, signals: &MatchSignals, tuning: &ModTuning) {
         let value = |input: Input| signals.input(input).unwrap_or(0.0);
         let aggression = tuning
             .aggression_gap
@@ -186,7 +167,7 @@ impl Mods {
         step(&mut self.objective_urgency, urgency, tuning.min);
     }
 
-    pub fn input(&self, input: Input) -> Option<f32> {
+    pub(super) fn input(&self, input: Input) -> Option<f32> {
         Some(match input {
             Input::Aggression => self.aggression,
             Input::Risk => self.risk,
@@ -198,22 +179,22 @@ impl Mods {
 
 /// A kill between a bot and a human.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Duel {
-    pub time: u32,
+pub(super) struct Duel {
+    pub(super) time: u32,
     /// The bot killed the human (else the human killed the bot).
-    pub bot_won: bool,
+    pub(super) bot_won: bool,
 }
 
 /// [A392] Which way a self-balancing step went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StepWay {
+pub(super) enum StepWay {
     Down,
     Up,
 }
 
 /// What a look of the self-balancing did ([`Skill::balance`]), for the commander's log.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Balance {
+pub(super) enum Balance {
     /// A step: the skill before and after it, the K/D against humans over the window, and the duels booked since the last
     /// step (all of the match's before the first).
     Stepped { before: f32, after: f32, kd: f32, new_duels: u32 },
@@ -223,8 +204,8 @@ pub enum Balance {
 
 /// A team's skill and its self-balancing (play 23).
 #[derive(Clone, Debug)]
-pub struct Skill {
-    pub skill: f32,
+pub(super) struct Skill {
+    pub(super) skill: f32,
     steps_down: u32,
     steps_up: u32,
     duels: VecDeque<Duel>,
@@ -240,7 +221,7 @@ pub struct Skill {
 
 impl Skill {
     /// A team of bots of `tier`: its tier's start, floor and ceiling.
-    pub fn new(tuning: &SkillTuning, tier: BotTier) -> Self {
+    pub(super) fn new(tuning: &SkillTuning, tier: BotTier) -> Self {
         let row = tuning.of_tier(tier);
         Self {
             skill: row.start,
@@ -256,17 +237,17 @@ impl Skill {
     }
 
     /// [A392] The step count the last step set back to 0 (the way it counted, and its count), once.
-    pub fn take_reset(&mut self) -> Option<(StepWay, u32)> {
+    pub(super) fn take_reset(&mut self) -> Option<(StepWay, u32)> {
         self.reset.take()
     }
 
-    pub fn duel(&mut self, duel: Duel) {
+    pub(super) fn duel(&mut self, duel: Duel) {
         self.duels.push_back(duel);
         self.new_duels += 1;
     }
 
     /// The bots' K/D against humans over the window, and how many duels.
-    pub fn kd(&self, now: u32, window_ms: u32) -> (f32, u32) {
+    fn kd(&self, now: u32, window_ms: u32) -> (f32, u32) {
         let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);
         let (won, lost) = recent.fold((0u32, 0u32), |(w, l), d| {
             if d.bot_won { (w + 1, l) } else { (w, l + 1) }
@@ -278,7 +259,7 @@ impl Skill {
     /// bracket. [RL1] Only when a duel was booked since the last step: one
     /// bad minute no longer steps on for the whole window. Returns what it
     /// did, if anything (for the log).
-    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
+    pub(super) fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
         if now < self.last_look + tuning.every_s * 1000 {
             return None;
         }
@@ -332,7 +313,7 @@ impl Skill {
 
 /// Smooth `[0, 1]` high-skill readiness ramp across `skill` `0.60 -> 0.75`: exact `0.0` at
 /// `skill <= 0.60` (preserving Tier 3 `0.60` baseline identity) and `1.0` from `skill >= 0.75`.
-pub fn high_skill_readiness(skill: f32) -> f32 {
+pub(super) fn high_skill_readiness(skill: f32) -> f32 {
     if skill.is_nan() || skill <= 0.60 {
         0.0
     } else if skill >= 0.75 {
@@ -343,19 +324,19 @@ pub fn high_skill_readiness(skill: f32) -> f32 {
 }
 
 /// `a` to `b` by `t` in `[0, 1]`.
-pub fn mix(range: (f32, f32), t: f32) -> f32 {
+pub(super) fn mix(range: (f32, f32), t: f32) -> f32 {
     range.0 + (range.1 - range.0) * t.clamp(0.0, 1.0)
 }
 
 /// [fix-team 5] A life's key for the advanced tactics split by lives (T6 smoke, T8 traps): a hash of the match's static seed,
 /// the place and the life's spawn time. Never a draw of the bot's own RNG, so paired bench runs keep every other draw.
-pub fn life_key(seed: u32, place: usize, spawned: u32) -> u64 {
+pub(super) fn life_key(seed: u32, place: usize, spawned: u32) -> u64 {
     splitmix((u64::from(seed) << 32 | u64::from(spawned)) ^ (place as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
 }
 
 /// [fix-team 5] Whether the life of `key` uses `tactic` at `share`: its own draw for the tactic, under the share (a share of 1
 /// or more: every life).
-pub fn life_uses(key: u64, tactic: crate::v026g::bots::tuning::Tactic, share: f32) -> bool {
+pub(super) fn life_uses(key: u64, tactic: crate::v026g::bots::tuning::Tactic, share: f32) -> bool {
     if share >= 1.0 {
         return true;
     }
@@ -374,7 +355,7 @@ fn splitmix(mut z: u64) -> u64 {
 /// [fix-team 5] How often a bot of `skill` uses an advanced tactic of `row` (`LOSING-TEAM-ROOT-CAUSE.md` §6.3): a smoothstep
 /// from `row.floor` at skill 0 to exactly 1 at `today`, and from 1 there to `row.top` at `top_at` and over. At `today`
 /// the share is 1.0 exactly, so a score times it is the same float: a team at `today` plays as before.
-pub fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026g::bots::tuning::TacticRow) -> f32 {
+pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026g::bots::tuning::TacticRow) -> f32 {
     let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
     if skill < today {
         let x = (skill / today).clamp(0.0, 1.0);

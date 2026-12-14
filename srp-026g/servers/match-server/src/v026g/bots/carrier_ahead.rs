@@ -30,30 +30,30 @@ use super::view::BatteryState;
 
 /// Floors the queue's search may pop a poll: a count, not a clock, so runs repeat. A pop of the carrier's search is about
 /// 0.4 us here (batt-m3-s11: 3.05 M pops in 1.27 s), so about 3 ms a poll.
-pub const POPS_A_POLL: usize = 8_000;
+pub(super) const POPS_A_POLL: usize = 8_000;
 
 /// What the queue did so far, for its line.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Counts {
+struct Counts {
     /// Batteries seen to lie at a new place, keys listed for them, searched by the queue, found a way of them, and kept
     /// already when it got to them (a think, or an earlier match on the map, made it).
-    pub new_places: usize,
-    pub keys: usize,
-    pub searched: usize,
-    pub found: usize,
-    pub kept_already: usize,
+    new_places: usize,
+    keys: usize,
+    searched: usize,
+    found: usize,
+    kept_already: usize,
     /// Polls it searched in, floors popped, the most one poll took and all of them, ms (the wall clock).
-    pub polls: u32,
-    pub pops: u64,
-    pub most_ms: f32,
-    pub ms: f32,
+    polls: u32,
+    pops: u64,
+    most_ms: f32,
+    ms: f32,
     /// [CPU] All of them on the thread's CPU, ms (TEST ONLY: the bench reads it).
     #[cfg(test)]
-    pub cpu_ms: f32,
+    cpu_ms: f32,
 }
 
 /// The queue: each team's home and its bots' sides, the batteries' places seen, the keys left, the search under way.
-pub struct CarrierAhead {
+pub(super) struct CarrierAhead {
     homes: Vec<(u8, Vec3)>,
     sides: Vec<(u8, Option<i32>)>,
     lying: Vec<Option<Vec3>>,
@@ -65,7 +65,7 @@ pub struct CarrierAhead {
 impl CarrierAhead {
     /// The queue for the containers `containers` (by id, (team, place): each team's home is the first with it, as
     /// `MatchView::container_of` finds it) and the (team, side) pairs of the bots (`Bot::side`), nothing listed yet.
-    pub fn begin(containers: &[(u8, Vec3)], sides: &[(u8, Option<i32>)]) -> Self {
+    pub(super) fn begin(containers: &[(u8, Vec3)], sides: &[(u8, Option<i32>)]) -> Self {
         let mut homes: Vec<(u8, Vec3)> = Vec::new();
         for &(team, at) in containers {
             if !homes.iter().any(|(t, _)| *t == team) {
@@ -77,7 +77,7 @@ impl CarrierAhead {
 
     /// Lists the keys of every battery of `batteries` that lies at a place it did not lie at the last call: its stand, for
     /// each team's home and each side of that team, each key once (not while listed, under way or kept).
-    pub fn watch(&mut self, tactics: &Tactics, batteries: &[BatteryState]) {
+    pub(super) fn watch(&mut self, tactics: &Tactics, batteries: &[BatteryState]) {
         if self.lying.len() < batteries.len() {
             self.lying.resize(batteries.len(), None);
         }
@@ -114,16 +114,17 @@ impl CarrierAhead {
     }
 
     /// Whether nothing is listed or under way.
-    pub fn idle(&self) -> bool {
+    fn idle(&self) -> bool {
         self.left.is_empty() && self.running.is_none()
     }
 
-    pub fn counts(&self) -> &Counts {
+    #[cfg(test)]
+    fn counts(&self) -> &Counts {
         &self.counts
     }
 
     /// A poll's part: at most `pops` floors popped, the searches that end kept (`Tactics::keep_carrier_ahead`).
-    pub fn run(&mut self, tactics: &Tactics, pops: usize) {
+    pub(super) fn run(&mut self, tactics: &Tactics, pops: usize) {
         if self.idle() {
             return;
         }
@@ -183,7 +184,8 @@ impl CarrierAhead {
     }
 
     /// Its line: what it listed and made, in how many polls and how long.
-    pub fn line(&self) -> String {
+    #[cfg(test)]
+    pub(super) fn line(&self) -> String {
         let c = &self.counts;
         #[cfg(test)]
         let cpu = format!(" ({:.1} ms of the thread's CPU)", c.cpu_ms);

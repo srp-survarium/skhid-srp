@@ -35,27 +35,27 @@ use crate::v026g::bots::view::{PlaceView, still_eye};
 /// How near another bot's claim on a spot (`know::Claim`) a spot may be,
 /// metres: two capsule widths (2 x 0.76 m, `default.player`). Players do
 /// not collide in 0.26g, so it is a courtesy spacing, not a physical one.
-pub const APART_M: f32 = 1.5;
+pub(super) const APART_M: f32 = 1.5;
 
 /// Whether the bot of place `mine` gives way to the bot of place `theirs`
 /// when their spots coincide: the higher place yields, the lower keeps.
 /// The one rule of the plays' claims and of the motor's separation, so two
 /// bots never both dodge. A human mate is yielded to whatever the places
 /// (the caller decides that: this is the bot-against-bot rule).
-pub fn yields_to(mine: usize, theirs: usize) -> bool {
+fn yields_to(mine: usize, theirs: usize) -> bool {
     mine > theirs
 }
 
 /// A conflict (a claim of a lower place within [`APART_M`] of the point)
 /// must hold this long before the bot gives way, ms: a bot passing by is no
 /// conflict.
-pub const YIELD_PROOF_MS: u32 = 1_000;
+const YIELD_PROOF_MS: u32 = 1_000;
 /// A point given way to is kept this long at least, ms (no flapping between
 /// two spots: Johnson, "Taming Spatial Queries").
-pub const YIELD_HOLD_MS: u32 = 5_000;
+const YIELD_HOLD_MS: u32 = 5_000;
 /// The first seconds of a life are exempt, ms: the bots come out of a few
 /// spawn points.
-pub const SETTLE_MS: u32 = 8_000;
+const SETTLE_MS: u32 = 8_000;
 
 /// The plays [`keep_apart`] moves: the holds, whose spot choices read the
 /// claims too, and the two that walk to a mate (PairUp, Buddy), whose goals
@@ -76,7 +76,7 @@ fn keeps_apart(kind: PlayKind) -> bool {
 /// has lain on its point, and the point it gave way to (with the point it
 /// gave up and until when it is kept at least).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Apart {
+pub(crate) struct Apart {
     conflict_since: Option<u32>,
     held: Option<Held>,
 }
@@ -89,7 +89,7 @@ struct Held {
 }
 
 impl Apart {
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
 }
@@ -119,7 +119,7 @@ fn moved(intent: Intent, at: Vec3) -> Intent {
 /// gives way ([`yields_to`]) after [`YIELD_PROOF_MS`] of conflict, to the
 /// nearest free point 1.75-3 m off; the point is kept [`YIELD_HOLD_MS`] and
 /// longer while the claim still lies on the spot it gave up.
-pub fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: Intent) -> (Intent, Vec3) {
+pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: Intent) -> (Intent, Vec3) {
     let point = match intent.go {
         Go::To { at, .. } => at,
         Go::Stay => cx.me.feet,
@@ -205,12 +205,12 @@ fn free_point(cx: &Ctx, point: Vec3) -> Option<Vec3> {
 
 /// Vertical separation beyond which two goals lie on distinct floors/surfaces (e.g. a prop
 /// top vs the ground beside it), so a no-way proof for one does not falsely block the other.
-pub(in crate::v026g::bots) const NO_WAY_UP_M: f32 = 0.6;
+pub(crate) const NO_WAY_UP_M: f32 = 0.6;
 
 /// Whether `list` (goals no way was found to, each with the time it is
 /// left until) has one near `at`, within the motor's replan distance
 /// ([`crate::v026g::bots::drive::REPLAN_MOVED_M`]) and [`NO_WAY_UP_M`] vertically, still unexpired at `now`.
-pub fn no_way_near(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
+pub(crate) fn no_way_near(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
     list.iter().any(|&(goal, until)| {
         now < until
             && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
@@ -220,10 +220,10 @@ pub fn no_way_near(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
 
 /// How lately a search to a goal must have failed to count as failing still, ms: the motor searches again every half second while it has no way, so a mark that
 /// is older than this is a proof that no search has renewed since (a way was found, or the goal changed), though it is kept [`NO_WAY_KEEP_MS`].
-pub const NO_WAY_FRESH_MS: u32 = 4_000;
+const NO_WAY_FRESH_MS: u32 = 4_000;
 
 /// Whether `list` has a mark near `at` that a search to it renewed within [`NO_WAY_FRESH_MS`] (a mark is left [`NO_WAY_KEEP_MS`] after its failure).
-pub fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
+pub(crate) fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
     let kept = crate::v026g::bots::search::NO_WAY_KEEP_MS;
     list.iter().any(|&(goal, until)| {
         now < until
@@ -293,7 +293,7 @@ pub(crate) mod fine_any {
 
 /// A track of an enemy counts for the climb's exposure while its own sense
 /// (sight, hearing, a teammate's word) is this fresh, ms.
-pub const CLIMB_FRESH_MS: u32 = 5_000;
+const CLIMB_FRESH_MS: u32 = 5_000;
 /// The climb is looked at every this many metres, and by the nearest this
 /// many tracks.
 const CLIMB_STEP_M: f32 = 3.0;
@@ -324,7 +324,7 @@ impl Ctx<'_> {
     /// entries in the killed lane; 99 % knew the shooter), under a shooter
     /// over them: the choice of a storey spot never weighed the enemy it
     /// knew of in the way.
-    pub fn exposed_climb(&self, to: Vec3, anchor: Vec3) -> bool {
+    pub(super) fn exposed_climb(&self, to: Vec3, anchor: Vec3) -> bool {
         if to.y <= anchor.y + STOREY_OVER_M {
             return false;
         }
@@ -355,7 +355,7 @@ impl Ctx<'_> {
 
     /// Whether a teammate's claim lies within `apart_m` of `at`: a spot
     /// choice drops it. The bot's own claim does not count.
-    pub fn spot_taken(&self, at: Vec3, apart_m: f32) -> bool {
+    pub(super) fn spot_taken(&self, at: Vec3, apart_m: f32) -> bool {
         self.team
             .claims_of_others(self.me.place, self.now)
             .any(|c| c.at.distance_xz(at) < apart_m)
@@ -364,20 +364,20 @@ impl Ctx<'_> {
     /// Whether the bot can go to `at`: a way may be open there
     /// ([`Ctx::reachable`], not for the objective) and no search of its own
     /// proved none lately ([`Ctx::no_way_lately`]).
-    pub fn can_go(&self, at: Vec3) -> bool {
+    pub(super) fn can_go(&self, at: Vec3) -> bool {
         self.reachable(at, false) && !self.no_way_lately(at)
     }
 
     /// [`Self::can_go`] for a goal the bot then walks to bound for their base (`Intent::into_base`, Raid's): no way ever is
     /// asked with the spawn rule off, as its search does.
-    pub fn can_go_into_base(&self, at: Vec3) -> bool {
+    pub(super) fn can_go_into_base(&self, at: Vec3) -> bool {
         self.reachable_walking(at, false, true) && !self.no_way_lately(at)
     }
 
     /// [PL4, NV5] [`Ctx::reachable_spot`] (a way may ever lead to `at` from the bot's floor, every zone open) for a goal the
     /// bot walks to bound for their base when `into_base` (`Intent::into_base`: the spawn rule off for the way, as its
     /// search does; a hunt in the endgame, a sneak's way out of their base).
-    pub fn way_ever(&self, at: Vec3, into_base: bool) -> bool {
+    pub(super) fn way_ever(&self, at: Vec3, into_base: bool) -> bool {
         if !into_base {
             return self.reachable_spot(at);
         }
@@ -478,7 +478,7 @@ pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
 /// takes a perch by its weight. A perch that proves no way is repicked
 /// by the play (`repick_if_shut`), which asks this again. No table or no perch in range: `fine` as it
 /// was and no draw from `rng` (a bot's stream is unchanged).
-pub fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
+pub(super) fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
     #[cfg(test)]
     let ring = fine.clone();
     let out = perch_first_of(cx, anchor, rng, fine);
@@ -592,7 +592,7 @@ fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec
 /// The bench's look at the bot at `place`, at `feet`, alive or not: the perch
 /// it was last offered first is reached (within 2 m, once) and stood on.
 #[cfg(test)]
-pub fn perch_watch(place: usize, feet: Vec3, alive: bool, play: Option<super::PlayKind>) {
+pub(crate) fn perch_watch(place: usize, feet: Vec3, alive: bool, play: Option<super::PlayKind>) {
     PERCH_GOALS.with(|g| {
         let mut g = g.borrow_mut();
         let Some(watch) = g.get_mut(&place) else { return };
@@ -664,7 +664,7 @@ pub fn perch_watch(place: usize, feet: Vec3, alive: bool, play: Option<super::Pl
 
 /// The plays the bots left before reaching an offered perch (`from->to`, counts).
 #[cfg(test)]
-pub fn perch_left() -> String {
+pub(crate) fn perch_left() -> String {
     PERCH_LEFT.with(|m| format!("{:?}", m.borrow()))
 }
 
@@ -744,7 +744,7 @@ fn perch_count(_: usize) {}
 
 /// The counts of `perch_first` so far ([`perch_count`]).
 #[cfg(test)]
-pub fn perch_counts() -> [u64; 33] {
+pub(crate) fn perch_counts() -> [u64; 33] {
     PERCHED.with(|c| c.get())
 }
 
@@ -752,7 +752,7 @@ pub fn perch_counts() -> [u64; 33] {
 /// asked only when the spot is shut, so a bot whose spot stands draws
 /// nothing. Returns whether the spot was swapped; with no pick (none
 /// left) the spot is kept, and the think leaves the play (`goal_shut`).
-pub fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<Vec3>) -> bool {
+pub(super) fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<Vec3>) -> bool {
     if cx.no_way_lately(*spot)
         && let Some(new) = pick()
     {
@@ -771,7 +771,7 @@ pub fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<V
 /// 18f76552, bot 15: Sneak's via was drawn at its feet's height, 37.71; the drive moved it to the floor 1.31 m under it,
 /// (85.6, 36.4, 143.9), proved no way there and marked that point; the play's goal stayed 1.31 m over the mark, more than
 /// [`NO_WAY_UP_M`], so [`goal_shut`] never matched: 46 s stood, a search every 0.5 s.
-pub fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
+pub(super) fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
     let floor = grid.position(path::goal_floor(grid, at)?);
     Some(path::off_lip(grid, floor).unwrap_or(floor))
 }
@@ -785,7 +785,7 @@ pub fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
 ///
 /// The proof is held at the point the drive searched; a goal the drive moves first (off a lip, onto the floor under it) is
 /// matched only when the play drew it where the drive takes it ([`drive_goal`]).
-pub fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
+pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
     me.carrying.is_none()
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
@@ -793,7 +793,7 @@ pub fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now
 }
 
 /// The degrees round `centre` between the ground directions to `a` and to `b` (0-180).
-pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
+fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (u, v) = ([a.x - centre.x, a.z - centre.z], [b.x - centre.x, b.z - centre.z]);
     let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
     if lu < 1e-4 || lv < 1e-4 {
@@ -804,7 +804,7 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
 
 /// [posts apart] The spots the teammates (not this bot) running a position play ([`PlayKind::takes_post`],
 /// `TeamKnowledge::posts`) claim within Crossfire's `partner_m` of `centre`: (place, spot).
-pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
+fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
     let near = cx.num(super::crossfire::n::PARTNER_M);
     cx.team
         .running.posts
@@ -818,7 +818,7 @@ pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
 /// [posts apart] Of a position play's (`kind`) `fine` spots round `centre`, those at least Crossfire's `apart_deg` round it from
 /// every teammate's post there ([`posts_round`]): the three plays' spots spread by bearing as Crossfire's halves are. None apart:
 /// `fine` as it was (no play loses its spot to it). A line on the log when there were posts to keep apart from.
-pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>) -> Vec<Vec3> {
+pub(super) fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>) -> Vec<Vec3> {
     let posts = posts_round(cx, centre);
     if posts.is_empty() || fine.is_empty() {
         return fine;

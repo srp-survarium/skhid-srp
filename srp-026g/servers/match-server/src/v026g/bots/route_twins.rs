@@ -66,7 +66,7 @@ thread_local! {
 }
 
 /// `place` of `team` drew route number `route` of `side`'s routes at `now`; `partner` is its Buddy mate.
-pub fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, route: usize, now: u32) {
+pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, route: usize, now: u32) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         c.draws += 1;
@@ -133,7 +133,7 @@ pub fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, route: 
 }
 
 /// The poll at `now` is in the countdown (`playing` false) or in play.
-pub fn phase(playing: bool, now: u32) {
+pub(super) fn phase(playing: bool, now: u32) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         c.countdown = !playing;
@@ -145,7 +145,7 @@ pub fn phase(playing: bool, now: u32) {
 
 /// A draw counted `counted` fresh claims on the route it drew (`roam.fresh_claims`); `lost`: its best route by weight
 /// without the claims had one and was not drawn.
-pub fn claims(counted: usize, lost: bool) {
+pub(super) fn claims(counted: usize, lost: bool) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         c.claimed_draws += u64::from(counted > 0);
@@ -155,7 +155,7 @@ pub fn claims(counted: usize, lost: bool) {
 }
 
 /// One bench tick at `now`: the pairs' time together. `body(place)` is the body's feet and whether it is alive.
-pub fn tick(now: u32, body: impl Fn(usize) -> Option<(mapdata::Vec3, bool)>) {
+pub(super) fn tick(now: u32, body: impl Fn(usize) -> Option<(mapdata::Vec3, bool)>) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         let Counts { last, watched, stuck, dead, .. } = c;
@@ -188,7 +188,7 @@ pub fn tick(now: u32, body: impl Fn(usize) -> Option<(mapdata::Vec3, bool)>) {
 }
 
 /// `draws N twin5 N twin15 N pairs N stuck30 N`, so far on this thread.
-pub fn line() -> String {
+pub(super) fn line() -> String {
     COUNTS.with(|c| {
         let c = c.borrow();
         format!(

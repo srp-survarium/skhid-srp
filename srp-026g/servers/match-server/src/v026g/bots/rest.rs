@@ -14,17 +14,17 @@ use mapdata::{Vec3, WalkGrid};
 use super::path;
 
 /// A body is at rest after standing still this long, ms.
-pub const STILL_MS: u32 = 500;
+const STILL_MS: u32 = 500;
 /// Still means under this ground speed, m/s.
-pub const STILL_SPEED_MS: f32 = 0.3;
+const STILL_SPEED_MS: f32 = 0.3;
 /// The inward step is given up after this long, ms.
-pub const STEP_MS: u32 = 2_000;
+const STEP_MS: u32 = 2_000;
 /// The step is done within this of its target, metres.
-pub const STEP_ARRIVE_M: f32 = 0.25;
+pub(super) const STEP_ARRIVE_M: f32 = 0.25;
 
 /// What the body is doing as to its rest.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum RestWatch {
+pub(super) enum RestWatch {
     /// Walking, fighting, or not yet still.
     #[default]
     Moving,
@@ -39,7 +39,7 @@ impl RestWatch {
     /// One tick. `resting`: the play wants no walk and the reflex aims at nothing; `speed`: the body's ground speed;
     /// `act`: the switch (`think.rest_off_lip`): off, the rests are only counted. Some(target): the point to step to
     /// now (the caller makes it the goal).
-    pub fn tick(&mut self, time: u32, resting: bool, speed: f32, feet: Vec3, grid: &WalkGrid, act: bool) -> Option<Vec3> {
+    pub(super) fn tick(&mut self, time: u32, resting: bool, speed: f32, feet: Vec3, grid: &WalkGrid, act: bool) -> Option<Vec3> {
         match *self {
             Self::Stepping { to, until } if resting && time < until && feet.distance_xz(to) > STEP_ARRIVE_M => Some(to),
             Self::Stepping { .. } => {
@@ -81,20 +81,20 @@ impl RestWatch {
 /// The bench's counts of the rests on a lip (still 0.5 s or more on a lip or within the body's radius of one): the
 /// rests, and the milliseconds spent in them.
 #[cfg(test)]
-pub mod stops {
+pub(super) mod stops {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-    pub fn rest() {
+    pub(super) fn rest() {
         COUNTS[0].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn seconds(ms: u32) {
+    pub(super) fn seconds(ms: u32) {
         COUNTS[1].fetch_add(u64::from(ms), Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 2] {
+    pub(crate) fn counts() -> [u64; 2] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

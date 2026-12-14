@@ -19,34 +19,35 @@ use super::counters::{band_jumps, counts, slow_rests, sprint_gaps, sprint_jumps}
 
 /// A jump of the route is lined up from this far before its take-off along
 /// the route, metres ([`Motor::jump_ahead`]).
-pub const LINE_UP_FROM_M: f32 = 2.5;
+pub(super) const LINE_UP_FROM_M: f32 = 2.5;
 /// The run-up: the jump is walked into from this far behind the take-off on
 /// the jump's line, metres (or half that, or none, where the way back is
 /// not clear).
-pub const RUN_UP_M: f32 = 0.8;
+pub(super) const RUN_UP_M: f32 = 0.8;
 
 /// A sprint jump is lined up from this far before its take-off along the route, metres (the run is 2 m and the
 /// take-off's lead), and walked into from this far behind the take-off on its line: a sprint from rest is at speed
 /// by 2 m (the 8e rows).
-pub const SPRINT_LINE_UP_FROM_M: f32 = 4.5;
-pub const SPRINT_RUN_UP_M: f32 = 2.0;
+pub(crate) const SPRINT_LINE_UP_FROM_M: f32 = 4.5;
+pub(super) const SPRINT_RUN_UP_M: f32 = 2.0;
 
 /// A route jump's line is kept free of side keys from this far before its take-off, metres ([`Feel::straight_jumps`]): the
 /// press lead is up to 0.85 m at a walk (`JUMP_LEAD_S` x 3.5 + `PRESS_M`) and the live players press about 1 m before
 /// (fx-cover, A198); 2 m is the lining up's last stretch.
-pub const STRAIGHT_JUMP_M: f32 = 2.0;
+pub(super) const STRAIGHT_JUMP_M: f32 = 2.0;
 /// The least depth of a top the lift is tried up, metres: a 0.33 m rail head-on lifted 0 of 20 (PROVEN); 0.35 is the owner's
 /// bar (LIKELY).
-pub const LIFT_TOP_M: f32 = 0.35;
+#[cfg(test)]
+pub(crate) const LIFT_TOP_M: f32 = 0.35;
 /// The least clear run before the face for a lift, metres: the box +1.00 lifted 19 of 20 from 1, 2, 3 and 4 m (PROVEN).
 /// The run is walked into from [`SPRINT_RUN_UP_M`] behind the take-off where that is clear, else from this.
-pub const LIFT_RUN_UP_M: f32 = 1.0;
+const LIFT_RUN_UP_M: f32 = 1.0;
 /// A lift that has stood at the face this long, seconds, and is not up is given up for the jump; so is one whose sprint the
 /// client no longer takes (a shot, an aim). [fix-move] PROVEN on the exe (rig_real_v3, the game's own objects, 2026-11-22): a
 /// sprinting body at a face was lifted within 0.85 s at each of the 13 faces it was lifted at (S219 from 0.2 m back at its
 /// tick 10, S262 on the bot's own keys at tick 17), and never later in runs of 2-3 s; S284 and S008 were held for the whole
 /// run. The riser gait gives its sprint up after the same wait (`drive::RISER_LIFT_WAIT_MS`).
-pub(in crate::v026g::bots) const LIFT_WAIT_S: f32 = 1.0;
+pub(crate) const LIFT_WAIT_S: f32 = 1.0;
 
 /// On the jump's line: within this of it to a side, metres …
 const LINED_SIDE_M: f32 = 0.3;
@@ -67,9 +68,9 @@ pub(super) const AT_RUN_UP_M: f32 = 0.3;
 pub(super) const LEDGE_STAND_LEAD_M: f32 = 0.25;
 /// On the jump's line it walks only facing within this of the jump's way,
 /// radians (else it stands and turns) …
-pub const LINE_UP_GO: f32 = 0.45;
+pub(super) const LINE_UP_GO: f32 = 0.45;
 /// … and presses jump facing within this.
-pub const JUMP_FACING: f32 = 0.2;
+pub(crate) const JUMP_FACING: f32 = 0.2;
 
 /// A walking jump pressed farther before its take-off than the usual lead ([`Route::ledge_lead`]) is walked into from this
 /// much farther back than the press, metres.
@@ -280,7 +281,7 @@ const fn max_abs<const N: usize>(values: [f32; N]) -> f32 {
 /// PROVEN; [`super::walk_off`]'s let-go), then the client's stop blend, 1 - k/6 of the last step over 6 steps
 /// (`drop_check::released_rest`, the rig's `tapN` rows A1b was measured by): (5 + 4 + 3 + 2 + 1) / 6 of a step, which is
 /// `jump::blend_steps_m(speed, 5)`. 0.61 m from the walk cap's 3.5 m/s, three times [`FlownWindow::LEAD_M`].
-pub fn let_go_travel_m(speed: f32) -> f32 {
+pub(super) fn let_go_travel_m(speed: f32) -> f32 {
     speed * TICK_S + mapdata::controller::jump::blend_steps_m(speed, 5)
 }
 
@@ -346,7 +347,7 @@ impl Motor {
     /// [`STRAIGHT_JUMP_M`] of its take-off, or in a route jump pressed within [`CARRY_S`]. A side key then turns the jump
     /// off its way: the client's jump goes the way of the keys at the press, and the air control follows the keys after it
     /// (`get_air_control_vector` 0x2D7990).
-    pub fn on_jump_line(&self) -> bool {
+    pub(crate) fn on_jump_line(&self) -> bool {
         self.decision.jump_line.is_some_and(|before| before <= STRAIGHT_JUMP_M)
             || self.decision.jump == Some(JumpBy::Route)
             || self.landing.last_press.is_some_and(|press| press.from == LandingFrom::Jump && self.since(press.at) < CARRY_S)
@@ -354,7 +355,7 @@ impl Motor {
 
     /// Whether this tick's walk lines up for a jump of the route, or is in
     /// one ([`Motor::jump_ahead`]): no crouch then.
-    pub fn lining_up(&self) -> bool {
+    pub(crate) fn lining_up(&self) -> bool {
         self.decision.lining != Lining::No
     }
 
@@ -373,7 +374,7 @@ impl Motor {
     /// Whether this tick's lining up for a jump keeps the sprint (a sprint ledge under [`Feel::band_jump_gate`], or [sprint
     /// pass] a forecast press's sprint walk-in this tick): the driver lets go of it for a walking jump's lining up, but a sprint
     /// jump is run up to at a sprint.
-    pub fn keeps_sprint(&self) -> bool {
+    pub(crate) fn keeps_sprint(&self) -> bool {
         self.decision.lining == Lining::Sprint
     }
 

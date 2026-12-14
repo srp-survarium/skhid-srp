@@ -1,18 +1,22 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
-use super::super::{Bots, guns, reflex, smoke, stock, threat, trap_know, trap_react, traps};
+#[cfg(test)]
+use super::super::{trap_react, traps};
+#[cfg(any(test, feature = "client-test"))]
+use super::super::trap_know;
+use super::super::{Bots, guns, reflex, smoke, stock, threat};
 
 impl Bots {
     /// The pantry counts of both teams as the match-end log line (`the bots' pockets: ...`).
-    pub fn pocket_report(&self) -> String {
+    pub(crate) fn pocket_report(&self) -> String {
         let [one, two] = self.pantry_counts();
         format!("team 0: {}; team 1: {}", one.line(), two.line())
     }
 
     /// [Gap 3] What the worlds did to the bots' gun ledgers, summed by team, as the match-end log line
     /// (`the bots' guns: ...`, [`guns::GunReads::line`]).
-    pub fn gun_report(&self) -> String {
+    pub(crate) fn gun_report(&self) -> String {
         let mut sums = [guns::GunReads::default(); 2];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team.min(1))] += bot.gun_reads();
@@ -22,7 +26,7 @@ impl Bots {
 
     /// [range-fire] The bots' bursts summed by team, as the match-end log line (`the bots' bursts: ...`,
     /// [`reflex::BurstStats::line`]).
-    pub fn burst_report(&self) -> String {
+    pub(crate) fn burst_report(&self) -> String {
         let mut sums = [reflex::BurstStats::default(); 2];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team.min(1))].add(&bot.burst_stats());
@@ -32,7 +36,7 @@ impl Bots {
 
     /// [G624] The bots' grenade throws summed by team, as the match-end log line (`the bots' grenade landings:
     /// ...`, [`reflex::GrenadeStats::landing_line`]): the flown rest against the old roll's, the refusals by reason.
-    pub fn landing_report(&self) -> String {
+    pub(crate) fn landing_report(&self) -> String {
         let mut sums = [reflex::GrenadeStats::default(); 2];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team.min(1))].add(&bot.grenade_stats());
@@ -41,7 +45,7 @@ impl Bots {
     }
 
     /// What every bot's pantry has done, summed by team ([`stock::PantryCounts`]).
-    pub fn pantry_counts(&self) -> [stock::PantryCounts; 2] {
+    pub(crate) fn pantry_counts(&self) -> [stock::PantryCounts; 2] {
         let mut sums = [stock::PantryCounts::default(); 2];
         for bot in self.bots.iter().flatten() {
             sums[usize::from(bot.team.min(1))] += bot.features.stock.pantry.counts();
@@ -49,7 +53,7 @@ impl Bots {
         sums
     }
 
-    pub fn breach_report(&self) -> String {
+    pub(crate) fn breach_report(&self) -> String {
         let line = |c: &threat::BreachCounts| {
             format!(
                 "spawn-exit spots due {}, opened {}, went {}, throws asked {}; battery lines due {}, refused {}, took over a Flank {}, seen empty {}",
@@ -66,7 +70,7 @@ impl Bots {
     /// [own base] The match-end smoke line: by team, the smoke keys seen, the clouds placed and those dropped (the
     /// tracker's [`smoke::SmokeCounts`]), and the bots' plans refused for holding the team's own container or a battery of
     /// ours lying loose, by rule ([`smoke::SmokeRule`]).
-    pub fn smoke_report(&self) -> String {
+    pub(crate) fn smoke_report(&self) -> String {
         let counts = self.tracker.smoke_counts();
         (0..2u8)
             .map(|team| {
@@ -103,7 +107,7 @@ impl Bots {
 
     /// [item 4] The base rule's entries over the match as the match-end log line: added, and those that moved the spawn
     /// rule's end later, a world and a bot each.
-    pub fn base_report(&self) -> String {
+    pub(crate) fn base_report(&self) -> String {
         format!(
             "added {}, ends moved later {}, protection ended by a shot {}",
             self.base_counts.0, self.base_counts.1, self.shot_ends
@@ -112,31 +116,33 @@ impl Bots {
 
     /// [Gap 14] The bots' new last hits so far: those the worlds showed to be an enemy's, the others, and the bots' worlds
     /// with no statistics (read by the old rule).
-    pub fn hit_kinds(&self) -> (u32, u32, u32) {
+    pub(crate) fn hit_kinds(&self) -> (u32, u32, u32) {
         self.bots.iter().flatten().fold((0, 0, 0), |(enemy, other, unread), bot| {
             (enemy + bot.hits.hit_kind.enemy, other + bot.hits.hit_kind.other, unread + bot.hits.hit_kind.unread)
         })
     }
 
     /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
-    pub fn accuracy_end(&mut self, now: u32) -> String {
+    pub(crate) fn accuracy_end(&mut self, now: u32) -> String {
         self.trace.line(serde_json::json!({ "t": now, "accuracy": self.accuracy.json() }));
         self.accuracy.line()
     }
 
     /// The match-end line of the hit share by shooter ([`hit_share::HitShare::line`]).
-    pub fn hit_share_line(&self) -> String {
+    pub(crate) fn hit_share_line(&self) -> String {
         self.hit_share.line()
     }
 
     /// How the teams' own traps went off (`trap_know.rs`).
-    pub fn own_trap_counts(&self) -> trap_know::OwnTrapCounts {
+    #[cfg(any(test, feature = "client-test"))]
+    pub(crate) fn own_trap_counts(&self) -> trap_know::OwnTrapCounts {
         self.features.own_traps
     }
 
     /// What the bots' habit did, over all the bots and lives: traps placed, lives ended while placing
     /// (`traps.rs`).
-    pub fn place_counts(&self) -> traps::PlaceCounts {
+    #[cfg(test)]
+    pub(crate) fn place_counts(&self) -> traps::PlaceCounts {
         let mut sum = traps::PlaceCounts::default();
         for bot in self.bots.iter().flatten() {
             sum.add(&bot.features.traps.habit.counts());
@@ -146,7 +152,8 @@ impl Bots {
 
     /// The counts of the bots' notice of traps and passes by them, over all
     /// the bots (`trap_react.rs`).
-    pub fn react_counts(&self) -> trap_react::ReactCounts {
+    #[cfg(test)]
+    pub(crate) fn react_counts(&self) -> trap_react::ReactCounts {
         let mut sum = trap_react::ReactCounts::default();
         for bot in self.bots.iter().flatten() {
             sum.add(&bot.features.traps.react.counts());
@@ -156,7 +163,8 @@ impl Bots {
 
     /// What the game data's weapon class changes for the bots now holding a
     /// weapon ([`ClassCounts`]): the same count with the switch off or on.
-    pub fn class_counts(&self) -> guns::ClassCounts {
+    #[cfg(test)]
+    pub(crate) fn class_counts(&self) -> guns::ClassCounts {
         let mut counts = guns::ClassCounts::default();
         for bot in self.bots.iter().flatten() {
             let Some(arms) = bot.reflex.arms() else {
@@ -173,7 +181,9 @@ impl Bots {
     /// What the weapon mods did to the bots' reloads, over all the bots and
     /// lives (`guns.rs`), and which bots now hold a modded weapon, by what is
     /// modded and whether past what a player can have.
-    pub fn mod_counts(&self) -> (guns::ModCounts, guns::HeldMods) {
+    #[cfg(test)]
+    #[expect(dead_code, reason = "no line prints these counts yet")]
+    fn mod_counts(&self) -> (guns::ModCounts, guns::HeldMods) {
         let mut sum = guns::ModCounts::default();
         let mut held = guns::HeldMods::default();
         for bot in self.bots.iter().flatten() {

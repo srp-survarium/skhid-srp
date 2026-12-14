@@ -61,11 +61,11 @@ use gait::{
 pub(super) use ctx::{DriveShared, DriveTick};
 pub(super) use gait::pace_gate;
 #[cfg(test)]
-pub(crate) use gait::sprint_link_counts;
+pub(super) use gait::sprint_link_counts;
 use jumps::{JUMP_WATCH_MS, PressFlyer};
 pub(super) use jumps::{JumpWatch, Landed, jumping};
 #[cfg(test)]
-pub use jumps::{failed_landing_counts, in_flight_counts, press_gate};
+pub(super) use jumps::{failed_landing_counts, in_flight_counts, press_gate};
 #[cfg(test)]
 pub(super) use jumps::JUMP_HOLD_MS;
 use lip::lip_ok_of;
@@ -77,12 +77,12 @@ pub(super) use lip::{GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, LipGuard, RimWalk, gave
 use lip_keys::{floor_kind_of, guard_keys_at, lip_held};
 pub(super) use lip_keys::{JumpAir, LipHold};
 #[cfg(test)]
-pub use lip_keys::{jump_air_left, walk_off_guards};
+pub(super) use lip_keys::{jump_air_left, walk_off_guards};
 use pincer_tick::{end_pincer, pincer_tick};
 use riser::{RiserStep, riser_gait, sights_yield};
 pub(super) use riser::RiserFace;
 #[cfg(test)]
-pub use riser::riser_counts;
+pub(super) use riser::riser_counts;
 use route_rules::{
     IN_FLIGHT_HOLD_MS, RouteProgressCache, RouteStart, apply_leg_relay, apply_own_trap_checked, body_reach,
     corridor_keeps_plain_exposure, door_route, drive_hard_filter, log_dead_drops_kept, log_falls_closed, replan_moved_m,
@@ -96,18 +96,18 @@ use unstick_keys::unstick_replay_at;
 pub(super) use unstick_keys::unstick_step;
 use walk_end::{Arrival, can_there_step, exact_end_radius, goal_is_on_landing};
 use watches::{creep_watch, crouch_climb_watch, held_watch, steady_creep};
-pub(crate) use watches::steady_creeps;
+pub(super) use watches::steady_creeps;
 pub(super) use watches::{Held, crossing_steps};
 #[cfg(test)]
-pub(crate) use watches::held_counts;
+pub(super) use watches::held_counts;
 use ways_out::{AVOID_ARRIVE_M, BlastAround, escape_legs, resolve_escape_and_traps, zone_way_out};
 
 /// The own eye is led at most this far past its last decided tick
 /// (`CombatTuning::lead_own`): a tick, or two after a skipped one.
-pub(super) const LEAD_OWN_MOST_MS: u32 = 100;
+const LEAD_OWN_MOST_MS: u32 = 100;
 
 /// A body farther than this off its route plans again, metres.
-pub(super) const OFF_ROUTE_M: f32 = 3.0;
+const OFF_ROUTE_M: f32 = 3.0;
 
 /// A goal that moved this much is planned to again, metres.
 pub(super) const REPLAN_MOVED_M: f32 = 2.0;
@@ -130,7 +130,7 @@ fn known_enemies(bot: &Bot, time: u32, ms: u32) -> Vec<Vec3> {
 /// reflex's aim (`decide`): the client's use reaches 2 m from the eye
 /// (`base_player::detect_usable_object`, PROVEN), and the half metre more
 /// turns the view while the bot walks in.
-pub(super) const USE_LOOK_M: f32 = 2.5;
+const USE_LOOK_M: f32 = 2.5;
 
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with
 /// `think.stamina` the motor is told the bar and a jump the bar cannot pay is not pressed.
@@ -365,39 +365,39 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
 /// What the flags of a play's [`Intent`] allow this tick, each as one rule in one place: `drive_tick` reads
 /// the answers, so a play's override of a default (fire while carrying, stand in a zone, walk by keys,
 /// arrive at an exact spot) is one field on `Intent` and one rule here.
-pub(super) struct Gates;
+struct Gates;
 
 impl Gates {
     /// Whether the reflex may fire. A carrier never does (a new fire press drops the battery), unless the
     /// play let go of it (`Intent::let_go`): the view shows it carried up to 2 s late.
-    pub(super) fn may_fire(intent: &Intent, carrying: bool) -> bool {
+    fn may_fire(intent: &Intent, carrying: bool) -> bool {
         intent.fire && (!carrying || intent.let_go)
     }
 
     /// Whether a bot with `goal` (None: nothing to walk to) looks for the way out of a zone it stands in:
     /// only with no goal, and not when standing there is the play's own choice (`Intent::zone_ok`).
-    pub(super) fn wants_zone_way_out(intent: &Intent, goal: Option<Vec3>) -> bool {
+    fn wants_zone_way_out(intent: &Intent, goal: Option<Vec3>) -> bool {
         goal.is_none() && !intent.zone_ok
     }
 
     /// Whether a body on a floor a zone hurts on now (`hurt`) escapes (`HazardTuning::run_out`, `Pace::Escape(EscapeWhy::Zone)`):
     /// whenever it is not already escaping (a grenade escape takes priority) and the reflex's legs are free (or only standing),
     /// overriding crouch and sneak so a crouched or sneaking body still sprints out of a hurting zone.
-    pub(super) fn runs_out(pace: Pace, hurt: bool, legs_free: bool) -> bool {
+    fn runs_out(pace: Pace, hurt: bool, legs_free: bool) -> bool {
         hurt && legs_free && !matches!(pace, Pace::Escape(_))
     }
 
     /// Whether a play deliberately standing or crouching to use in a hurting zone (`Intent::zone_ok`)
     /// preserves its stance and walk pace instead of letting [`Self::runs_out`] stand it up to sprint.
     /// Upright transit (`Go::To` without `crouch`) and all non-`zone_ok` intents still run out.
-    pub(super) fn keeps_zone_take_stance(intent: &Intent) -> bool {
+    fn keeps_zone_take_stance(intent: &Intent) -> bool {
         intent.zone_ok
             && (matches!(intent.go, Go::Stay)
                 || (intent.crouch && matches!(intent.look, Look::Use(_))))
     }
 
     /// Whether the walk is by keys with no route (`Intent::straight`): not when a zone's way out is the goal.
-    pub(super) fn straight(straight: bool, zone_out: bool) -> bool {
+    fn straight(straight: bool, zone_out: bool) -> bool {
         straight && !zone_out
     }
 
@@ -405,12 +405,12 @@ impl Gates {
     /// `USE_LOOK_M` of the eye, and not while the reflex holds the view for a grenade between its press and
     /// its launch (the use waits that second and a half: the grenade leaves along the view then, and a use
     /// look at a battery by the thrower's feet sent it there, 0.8 m from him, in a smoke).
-    pub(super) fn using(intent: &Intent, eye: Vec3, view_held: bool) -> bool {
+    fn using(intent: &Intent, eye: Vec3, view_held: bool) -> bool {
         !view_held && matches!(intent.look, Look::Use(p) if (p - eye).length() <= USE_LOOK_M)
     }
 
     /// The play's own exact spot (a goal within 0), whose route is not arrived at from over its end.
-    pub(super) fn exact_spot(intent: &Intent) -> Option<Vec3> {
+    fn exact_spot(intent: &Intent) -> Option<Vec3> {
         match intent.go {
             Go::To { at, within_m: 0.0 } => Some(at),
             _ => None,
@@ -423,7 +423,7 @@ impl Gates {
     /// looks along its path until the last step, and of an intercept, whose walk cuts a carrier or a thief off (standing, the
     /// interceptor fought from where it was and the battery he dropped lay farther than another). The bot still aims and fires
     /// on its way.
-    pub(super) fn stand_yields(legs: &Legs, intent: &Intent, play: Option<PlayKind>) -> bool {
+    fn stand_yields(legs: &Legs, intent: &Intent, play: Option<PlayKind>) -> bool {
         matches!(legs.why, LegsWhy::Stand)
             && (intent.objective
                 || intent.straight
@@ -435,7 +435,7 @@ impl Gates {
     /// Whether the route stays while the legs stand with no goal: standing to throw a smoke, with
     /// `smoke.throw_keeps_route` (the walk goes on along the route its crossing was planned for), and holding for a
     /// cloud short of the crossing (`smoke.wait_for_cloud`: the walk goes on through it).
-    pub(super) fn keeps_route(legs: Option<Legs>) -> bool {
+    fn keeps_route(legs: Option<Legs>) -> bool {
         legs.is_some_and(|legs| matches!(legs.why, LegsWhy::ThrowingSmoke | LegsWhy::WaitingForCloud | LegsWhy::PincerHold))
     }
 }

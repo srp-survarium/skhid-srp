@@ -13,7 +13,7 @@ use super::presses::{RiserUp, WalkOffRelease};
 impl Route {
     /// A route by its corners, each leg as high as the line between its
     /// ends.
-    pub fn new(points: Vec<Waypoint>) -> Self {
+    pub(crate) fn new(points: Vec<Waypoint>) -> Self {
         let mut route = Self::with_floors(points, Vec::new());
         route.floors = route
             .points
@@ -51,7 +51,7 @@ impl Route {
     /// (`escape.rs`). The floors along it are kept; the jump's leg is as
     /// high as the line between its ends. A rise over `max_jump` (the grid body's standing jump) is a sprint jump,
     /// labelled as the planner labels a jump link ([`Leap::SprintLedge`]).
-    pub fn then_jump(self, to: Vec3, node: NodeId, max_jump: f32) -> Self {
+    pub(crate) fn then_jump(self, to: Vec3, node: NodeId, max_jump: f32) -> Self {
         let Self {
             mut points,
             mut floors,
@@ -106,7 +106,7 @@ impl Route {
     /// replaced by `mid`, a route from the point at `s0` to the point at
     /// `s1` (a local detour round a lane, `threat.rs`). The corners before
     /// `s0` and after `s1` and the floors' heights along them are kept.
-    pub fn spliced(&self, s0: f32, s1: f32, mid: &Route) -> Self {
+    pub(super) fn spliced(&self, s0: f32, s1: f32, mid: &Route) -> Self {
         const EPS: f32 = 0.05;
         let (s0, s1) = (s0.max(0.0), s1.max(s0));
         let before = self.along.partition_point(|&a| a < s0 - EPS);
@@ -225,7 +225,7 @@ impl Route {
     /// The route of a body that stands where the grid has no floor (on the top of an object): its own place
     /// first, then the route from the floor it lands on. The first leg is a drop at its start, so the body
     /// walking off the edge is on the route (a body may be [`FALL_BACK_M`] along it above the floor).
-    pub fn from_stand(self, feet: Vec3) -> Self {
+    pub(crate) fn starting_at_stand(self, feet: Vec3) -> Self {
         let Some(first) = self.points.first().copied() else {
             return self;
         };
@@ -255,67 +255,53 @@ impl Route {
 
     /// This route with its corner at `at` a door gate (tests of the walk).
     #[cfg(test)]
-    pub fn with_gate(mut self, at: Vec3) -> Self {
+    pub(crate) fn with_gate(mut self, at: Vec3) -> Self {
         self.gates.push(at);
         self
     }
 
     /// This route with a riser up (tests of the walk).
     #[cfg(test)]
-    pub fn with_riser(mut self, riser: RiserUp) -> Self {
+    pub(crate) fn with_riser(mut self, riser: RiserUp) -> Self {
         self.risers.push(riser);
         self
     }
 
     /// This route's rule for a body under a walked leg ([`OFF_WALK_BELOW_M`]).
-    pub fn set_below_walk(&mut self, metres: f32) {
+    pub(crate) fn set_below_walk(&mut self, metres: f32) {
         self.below_walk_m = metres;
     }
 
     /// A route by its corners over the floors' heights `floors` (distance along it, height), as the planner makes
     /// them: the tests' hump.
     #[cfg(test)]
-    pub fn over_floors(points: Vec<Waypoint>, floors: Vec<(f32, f32)>) -> Self {
+    pub(crate) fn over_floors(points: Vec<Waypoint>, floors: Vec<(f32, f32)>) -> Self {
         Self::with_floors(points, floors)
     }
 
     /// This route with this top under the jump link landing at `landing` (the tests').
     #[cfg(test)]
-    pub fn with_ledge_top(mut self, landing: Vec3, depth: f32) -> Self {
+    pub(crate) fn with_ledge_top(mut self, landing: Vec3, depth: f32) -> Self {
         self.ledge_tops.push((landing, depth));
         self
     }
 
     /// This route with these walk-offs at release (the tests').
     #[cfg(test)]
-    pub fn with_walk_offs(mut self, walk_offs: Vec<WalkOffRelease>) -> Self {
+    pub(crate) fn with_walk_offs(mut self, walk_offs: Vec<WalkOffRelease>) -> Self {
         self.walk_offs = walk_offs;
         self
     }
 
     /// This route as one the planner made, with no drop recorded (the tests').
     #[cfg(test)]
-    pub fn planned_by_walks(mut self) -> Self {
+    pub(crate) fn planned_by_walks(mut self) -> Self {
         self.planned = true;
         self
     }
 
-    /// This route with these landings found safe at a sprint (the tests').
     #[cfg(test)]
-    pub fn with_ledge_lead(mut self, landing: Vec3, lead: f32) -> Self {
-        self.ledge_leads.push((landing, lead, 0.0));
-        self
-    }
-
-    /// [A347a] This route with a short top's press window at this landing (the tests').
-    #[cfg(test)]
-    pub fn with_ledge_window(mut self, landing: Vec3, lead: f32, least: f32) -> Self {
-        self.ledge_leads.push((landing, lead, least));
-        self
-    }
-
-    #[cfg(test)]
-    pub fn with_sprint_safe(mut self, landings: Vec<Vec3>) -> Self {
+    pub(crate) fn with_sprint_safe(mut self, landings: Vec<Vec3>) -> Self {
         self.sprint_drops = landings.into_iter().map(|at| (at, true)).collect();
         self
     }

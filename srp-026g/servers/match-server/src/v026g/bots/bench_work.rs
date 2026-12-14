@@ -9,7 +9,7 @@ use std::cell::Cell;
 
 /// Whose work is being done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Who {
+pub(super) enum Who {
     /// Outside a poll: not counted.
     Idle,
     /// A poll's work that belongs to no one bot (the commanders, the search slices).
@@ -19,7 +19,7 @@ pub enum Who {
 
 /// What is counted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Work {
+pub(super) enum Work {
     /// Floors a route search expanded.
     Floors,
     /// Sight and aim rays cast.
@@ -31,10 +31,10 @@ pub enum Work {
 }
 
 /// The kinds of work.
-pub const KINDS: usize = 4;
+pub(super) const KINDS: usize = 4;
 
 /// The counts, by owner (team 0, team 1, shared) and kind.
-pub type Totals = [[u64; KINDS]; 3];
+pub(super) type Totals = [[u64; KINDS]; 3];
 
 thread_local! {
     static WHO: Cell<Who> = const { Cell::new(Who::Idle) };
@@ -42,12 +42,12 @@ thread_local! {
 }
 
 /// From now on the work is `who`'s.
-pub fn set(who: Who) {
+pub(super) fn set(who: Who) {
     WHO.with(|w| w.set(who));
 }
 
 /// `n` of `work`, for whoever is working.
-pub fn add(work: Work, n: u64) {
+pub(super) fn add(work: Work, n: u64) {
     let row = match WHO.with(Cell::get) {
         Who::Idle => return,
         Who::Shared => 2,
@@ -61,7 +61,7 @@ pub fn add(work: Work, n: u64) {
 }
 
 /// The counts so far on this thread.
-pub fn totals() -> Totals {
+pub(super) fn totals() -> Totals {
     TOTALS.with(Cell::get)
 }
 

@@ -21,32 +21,32 @@ use super::{
 
 /// One count of a match.
 #[derive(Debug)]
-pub(crate) struct Count(AtomicU64);
+pub(super) struct Count(AtomicU64);
 
 impl Count {
-    pub(crate) fn add(&self, n: u64) {
+    pub(super) fn add(&self, n: u64) {
         self.0.fetch_add(n, Relaxed);
     }
 
     /// For a count that is the most seen, not a sum.
-    pub(crate) fn raise_to(&self, n: u64) {
+    pub(super) fn raise_to(&self, n: u64) {
         self.0.fetch_max(n, Relaxed);
     }
 
     /// The count, and zero again.
-    pub(crate) fn take(&self) -> u64 {
+    pub(super) fn take(&self) -> u64 {
         self.0.swap(0, Relaxed)
     }
 
     #[cfg(test)]
-    pub(crate) fn get(&self) -> u64 {
+    pub(super) fn get(&self) -> u64 {
         self.0.load(Relaxed)
     }
 }
 
 /// What a row of [`counters!`] holds: a [`Count`], an array of them, a module's [`parts!`], or `()` for a line whose counts are
 /// each bot's.
-pub(crate) trait Tally {
+pub(super) trait Tally {
     #[allow(clippy::declare_interior_mutable_const)] // Each use makes a new block or starts a static.
     const ZERO: Self;
 
@@ -76,7 +76,7 @@ impl<T: Tally, const N: usize> Tally for [T; N] {
 }
 
 /// Each count of `counts`, and zero again.
-pub(crate) fn take_all<const N: usize>(counts: &[Count; N]) -> [u64; N] {
+pub(super) fn take_all<const N: usize>(counts: &[Count; N]) -> [u64; N] {
     counts.each_ref().map(Count::take)
 }
 
@@ -96,7 +96,7 @@ macro_rules! parts {
         }
     };
 }
-pub(crate) use parts;
+pub(super) use parts;
 
 /// The match's counts and the report's lines of them, one row a counter: `name: what it holds`, then how the report prints it:
 ///   - `= "title" ["label", ..]`: the line `title in this match: label 12, label 3`, a label a count, in their order;
@@ -132,7 +132,7 @@ macro_rules! counters {
 }
 
 /// A counter's name, and the reader that pushes its lines of the report. Most readers take the counts, which starts them again.
-pub(super) type Counter = (&'static str, fn(&Bots, &mut Vec<String>));
+type Counter = (&'static str, fn(&Bots, &mut Vec<String>));
 
 counters! {
     /// [patch 143] The bots' keep-off from enemy carriers' strikes.
@@ -252,7 +252,7 @@ impl Drop for Lease {
 
 /// One match's counts. A clone is the same counts; the last one gives their block back.
 #[derive(Clone)]
-pub struct MatchCounts(Arc<Lease>);
+pub(crate) struct MatchCounts(Arc<Lease>);
 
 impl MatchCounts {
     pub(super) fn new() -> Self {
@@ -261,7 +261,7 @@ impl MatchCounts {
 
     /// What this thread counts is this match's until the scope is dropped, at a panic too; then the scope before it goes on.
     #[must_use = "the scope ends when it is dropped"]
-    pub fn enter(&self) -> Scope<'_> {
+    pub(crate) fn enter(&self) -> Scope<'_> {
         note_sweeps();
         Scope { before: HERE.replace(Some(self.0.0)), _counts: self }
     }
@@ -269,7 +269,7 @@ impl MatchCounts {
 
 /// The time a thread counts for one match ([`MatchCounts::enter`]). It borrows the match's counts, so their block is not given to
 /// another match while it is open.
-pub struct Scope<'a> {
+pub(crate) struct Scope<'a> {
     before: Option<&'static Counts>,
     _counts: &'a MatchCounts,
 }
