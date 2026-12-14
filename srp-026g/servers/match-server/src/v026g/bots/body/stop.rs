@@ -1,6 +1,18 @@
+//! Where the body stops if the keys are let go now, and whether that stays up on the floor ([`stays_up`], [`stop_path`]).
+
+use mapdata::{NodeId, Vec3, WalkGrid};
+use survarium::v026g::match_msgs::TICK_MS;
+
+use super::super::kin::{Kinematics, SpeedBonuses};
+use super::{Estimate, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick};
+use super::advance::{advance, advance_finish, advance_move};
+use super::counters::{lip_fixpoint, margin_walk_offs};
+use super::kept::WALKER_GROUND_OVER_M;
+use super::slide::{WalkOffs, slide_edge, under_edge};
+
 /// [lip client rest] The stop's start height over which the client's body is put at a margin point ([`client_rest_at`]), m: the exe
 /// rig's put (body-physics' lipray-v1 and the rest test: the port's body at rest equals the exe's to the millimetre on 13 of 13).
-const REST_PUT_OVER_M: f32 = 0.05;
+pub(super) const REST_PUT_OVER_M: f32 = 0.05;
 
 /// [lip client rest] Where the client's own body comes to rest put at `at`'s place at the height `top` + [`REST_PUT_OVER_M`]
 /// (`ClientBody::at_rest_or_wedged` on the grid's walker: its capsule, the client's ground rule); none when it does not come to rest (it falls
@@ -26,7 +38,7 @@ pub(crate) fn client_rest_at(grid: &WalkGrid, at: Vec3, top: f32) -> Option<Vec3
     let back = |k: i32| k as f32 * REST_SNAP_M;
     let feet = Vec3::new(back(key.1), back(key.3) + REST_PUT_OVER_M - client_body::PUT_OVER_M, back(key.2));
     let started = std::time::Instant::now();
-    let end = client_body::ClientBody::at_rest_or_wedged(&super::client_walker::GridWalker(grid), feet, 0.0);
+    let end = client_body::ClientBody::at_rest_or_wedged(&super::super::client_walker::GridWalker(grid), feet, 0.0);
     if end == client_body::RestEnd::Held {
         margin_walk_offs::rest_held();
     }
@@ -68,7 +80,7 @@ pub(crate) fn rest_cache_len() -> usize {
 }
 
 /// A fall within this of a landing of the route's own drops (m) is planned.
-pub(super) const PLANNED_LANDING_M: f32 = 1.0;
+pub(in crate::v026g::bots) const PLANNED_LANDING_M: f32 = 1.0;
 
 /// What the stop check [`stays_up`] plays the body over: its movement model and speed level, the grid, the
 /// landings of the route's own drops, and the ticks the keys count held.
@@ -92,7 +104,7 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
     let up = stays_up_with(at, keys, turn, stop, Fixpoint::Ends);
     // [lip fixpoint] TEST ONLY with `SRP_BENCH_LIP_DUAL`: the same forecast played whole, the answers compared.
     #[cfg(test)]
-    if super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
+    if super::super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
         lip_fixpoint::dual(up == stays_up_with(at, keys, turn, stop, Fixpoint::PlayedOn));
     }
     up
@@ -146,7 +158,7 @@ impl StopStep0 {
     pub fn stays_up(&self, keys: u32, turn: f32, stop: &Stop) -> bool {
         let up = self.stays_up_with(keys, turn, stop, Fixpoint::Ends);
         #[cfg(test)]
-        if super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
+        if super::super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
             lip_fixpoint::dual(up == self.stays_up_with(keys, turn, stop, Fixpoint::PlayedOn));
         }
         up

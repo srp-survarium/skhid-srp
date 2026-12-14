@@ -1,10 +1,23 @@
+//! The client's controller kept across the reckoned steps ([`KeptBody`]): its step, whether it is off the ground, the crouch
+//! selector's state ([`Creep`]) and the jump it flies ([`FlownJump`]).
+
+use mapdata::{NodeId, Vec3, WalkGrid};
+use mapdata::controller::tick::{Controller, CrouchInput, TickInput};
+
+use super::super::jump_arc::JumpArc;
+use super::counters::{flown_jumps, kept_clock};
+use super::slide::under_edge;
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::counters::client_steps;
+
 /// [A364 P9] A body's controller kept across ticks and the feet it last gave the reckoning.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeptBody {
-    controller: Controller,
-    feet: Vec3,
+    pub(super) controller: Controller,
+    pub(super) feet: Vec3,
     /// [A388] Its last step left the ground ([`KeptStep::airborne`]); false for a controller just set.
-    airborne: bool,
+    pub(super) airborne: bool,
 }
 
 impl KeptBody {
@@ -175,7 +188,7 @@ impl Creep {
     /// The state after the input `keys` with a selector `event` (a +33Eh event) or none: unbroken legs are [`Self::Free`]; the legs
     /// breaking put the body on site (the forced crouch); then each event flips run -> on site, and on site -> run when
     /// `crouch_run`'s test passes (the crouch key and a move; its "no room to stand" alternative is not reckoned).
-    fn next(self, keys: u32, event: bool, legs_broken: bool) -> Self {
+    pub(super) fn next(self, keys: u32, event: bool, legs_broken: bool) -> Self {
         if !legs_broken {
             return Self::Free;
         }
@@ -189,7 +202,7 @@ impl Creep {
     }
 
     /// The velocity a step under this state takes as its target: none on site, the keys' own otherwise.
-    fn target(self, keys_target: super::kin::Local) -> super::kin::Local {
+    pub(super) fn target(self, keys_target: super::super::kin::Local) -> super::super::kin::Local {
         if self == Self::OnSite { [0.0, 0.0] } else { keys_target }
     }
 }
@@ -223,7 +236,7 @@ pub struct FlownJump {
     body: KeptBody,
     shift: Vec3,
     /// Whose flight: its steps' clock ([`kept_clock`]); the reckoning's alone count in [`flown_jumps`].
-    clock: kept_clock::Of,
+    pub(super) clock: kept_clock::Of,
 }
 
 /// [A388 step 3] A step of a [`FlownJump`].
@@ -245,7 +258,7 @@ impl FlownJump {
     pub(crate) fn pressed(grid: &WalkGrid, kept: Option<KeptBody>, feet: Vec3, keys: u32, moved: f32, level: f32, clock: kept_clock::Of) -> Option<Self> {
         use mapdata::controller::jump::{Flight, Flying, Leg, Press, SPRINT_FIRST_AIR_FRAMES, WALK_CAP_MS as CAP};
         let counted = clock == kept_clock::Of::Reckoning;
-        if super::jump_arc::Direction::of(keys) != super::jump_arc::Direction::Forward {
+        if super::super::jump_arc::Direction::of(keys) != super::super::jump_arc::Direction::Forward {
             if counted {
                 flown_jumps::count(flown_jumps::Kind::NotForward);
             }
@@ -298,12 +311,12 @@ impl FlownJump {
     /// handed over already turned into it. None without the grid's walker.
     pub(crate) fn step(&mut self, grid: &WalkGrid, yaw: f32, air_keys: u32, air_yaw: f32) -> Option<FlownStep> {
         let timer = kept_clock::Timer::start();
-        let [fx, fz] = super::kin::forward(yaw);
+        let [fx, fz] = super::super::kin::forward(yaw);
         let sign = |plus, minus| i8::from(air_keys & plus != 0) - i8::from(air_keys & minus != 0);
         let (a, r) = mapdata::controller::jump::Flying::air_of(self.flying.press(), sign(key::FORWARD, key::BACK), sign(key::RIGHT, key::LEFT));
         // The air input's frame is `d` turned from the walk's (a positive yaw turns left): (a, r) there is
         // (a cos d + r sin d, r cos d - a sin d) in the walk's (ahead, right).
-        let (sin, cos) = super::kin::wrap(air_yaw - yaw).sin_cos();
+        let (sin, cos) = super::super::kin::wrap(air_yaw - yaw).sin_cos();
         let air = (a * cos + r * sin, r * cos - a * sin);
         let step = grid.kept_fly_step(&mut self.body.controller, &mut self.flying, (fx, fz), air)?;
         timer.stop(self.clock);
@@ -323,7 +336,7 @@ impl FlownJump {
 }
 
 /// The walk cap, m/s: the speed at a press for the sprint jump (PROVEN, the sprint-jump RE 1.2).
-const WALK_CAP_MS: f32 = mapdata::controller::jump::WALK_CAP_MS;
+pub(super) const WALK_CAP_MS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// [A366] How far over the body's height the walker's ground is looked for (a lip the capsule steps on).
-const WALKER_GROUND_OVER_M: f32 = 0.1;
+pub(super) const WALKER_GROUND_OVER_M: f32 = 0.1;

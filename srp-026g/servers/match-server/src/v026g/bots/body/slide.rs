@@ -1,5 +1,9 @@
+//! A step along the walk grid's floors ([`slide`]): kept at a wall, held at an edge within its support, let down a drop.
+
+use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
+
 /// The reckoned body's slide: held to [`SUPPORT_M`] past its floor's centre (the kept controller leaves the ground in `advance`).
-fn slide_edge(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, offs: WalkOffs) -> (NodeId, Vec3, bool) {
+pub(super) fn slide_edge(grid: &WalkGrid, node: NodeId, from: Vec3, to: Vec3, offs: WalkOffs) -> (NodeId, Vec3, bool) {
     slide_supported_by(grid, node, from, to, f32::INFINITY, SUPPORT_M, offs, Bridges::Walked)
 }
 
@@ -293,7 +297,7 @@ fn walk_off_drops(grid: &WalkGrid, node: NodeId) -> impl Iterator<Item = NodeId>
 /// cell around `point` and whose free space reaches above `top` ([`WalkGrid::open_to`]: no slab, plate or overhang between it
 /// and the edge, A247), a floor of the grid whether a walk reaches it or not; the grid's `slip_landing` with
 /// `grid.slip_landings`.
-fn under_edge(grid: &WalkGrid, point: Vec3, top: f32, below: f32) -> Option<NodeId> {
+pub(super) fn under_edge(grid: &WalkGrid, point: Vec3, top: f32, below: f32) -> Option<NodeId> {
     let r = grid.body().radius + grid.cell_size() * 0.5;
     grid.floors_in([point.x - r, point.z - r, point.x + r, point.z + r])
         .filter(|&n| grid.position(n).y < below && grid.open_to(n, top))

@@ -1,3 +1,22 @@
+//! One reckoned tick of the body ([`advance_held`], [`advance_with`]): the move, the fall, the jump and the turn.
+
+use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
+use mapdata::controller::tick::Saved;
+use survarium::v026g::match_msgs::TICK_MS;
+
+use super::super::jump_arc::{ArcStep, JumpArc};
+use super::super::kin::{Blend, Kinematics, SpeedBonuses, TICK_S, cap_speed, slope_share, to_world, wrap};
+use super::{ClientPress, Estimate, Fall, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick};
+use super::counters::{creep_steps, flown_jumps, kept_clock, kept_edges};
+use super::kept::{
+    Creep, FlownJump, FlownStep, Jump, KeptBody, KeptOff, WALKER_GROUND_OVER_M, crouch_input, kept_off_ground,
+    kept_step,
+};
+use super::slide::{WalkOffs, slide_edge, under_edge};
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::counters::{client_steps, walker_holds};
+
 /// [A318] `fall_params.gravity`, m/s^2 (PROVEN, `docs/notes/fall_damage.md`; `step_down` 0x7E1B0's g).
 const GRAVITY: f32 = 9.8;
 
@@ -9,7 +28,7 @@ const MAX_PITCH: f32 = 1.0;
 /// ([`Kinematics::target_local`]) and the reckoning ends the tick at rest, which only a slide stopped short does (a blend from rest
 /// toward a move is under way after its first tick).
 #[allow(clippy::too_many_arguments)]
-fn advance_held(
+pub(super) fn advance_held(
     at: Estimate,
     tick: Tick,
     kin: &Kinematics,
@@ -31,7 +50,7 @@ fn advance_held(
 /// a ledge stops that walks into a floor its floor jumps to gets up on it. `event`: the tick's input is a selector event the
 /// reckoning sees (its actions word changed, or the stagger started or ended since the last tick: [`Creep`]).
 #[allow(clippy::too_many_arguments)] // the body's step: the track's own inputs, passed apart so the forecasts can leave each out
-fn advance(
+pub(super) fn advance(
     at: Estimate,
     tick: Tick,
     kin: &Kinematics,
@@ -45,7 +64,7 @@ fn advance(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn advance_with(
+pub(super) fn advance_with(
     at: Estimate,
     tick: Tick,
     kin: &Kinematics,
@@ -65,7 +84,7 @@ fn advance_with(
 /// `(at.keys, at.yaw)` (independent of the incoming tick's `keys` and `turn`). Returns the moved
 /// estimate, its starting feet, and whether the client walker moved it.
 #[allow(clippy::too_many_arguments)]
-fn advance_move(
+pub(super) fn advance_move(
     mut at: Estimate,
     steps: u32,
     legs_broken: bool,
@@ -341,7 +360,7 @@ fn advance_move(
 
 /// Second phase of [`advance`]: applies the incoming tick's jump press and input (`keys`, `turn`, `time`).
 #[allow(clippy::too_many_arguments)]
-fn advance_finish(
+pub(super) fn advance_finish(
     mut at: Estimate,
     tick: Tick,
     steps: u32,
@@ -381,7 +400,7 @@ fn advance_finish(
         // ([`client_steps`], one input behind the ticks); a side or back one goes to the clip below, and the body is put down
         // anew where the clip lands ([`client_walks`]).
         if client_walker && at.client.is_some() {
-            if super::jump_arc::Direction::of(tick.keys) == super::jump_arc::Direction::Forward {
+            if super::super::jump_arc::Direction::of(tick.keys) == super::super::jump_arc::Direction::Forward {
                 at.client_due = Some(ClientPress::of(tick.keys));
                 return finish(at, tick, event);
             }
@@ -421,13 +440,13 @@ fn finish(mut at: Estimate, tick: Tick, event: bool) -> Estimate {
 /// [body physics S3] A body not in a jump counts as falling ([`Fall::Falling`], for the decisions that read it) while its controller
 /// goes down faster than this, m/s: `on_ground_max_vertical_speed` (2.0, `controller::tick::Settings::LIVE`), past which `step_down`
 /// no longer snaps a body down, so a walk down a slope or a stair is no fall. The bench stand-in's rule (S2).
-const CLIENT_FALLING_MS: f32 = 2.0;
+pub(super) const CLIENT_FALLING_MS: f32 = 2.0;
 
 /// [body physics S3] The client's body put down at `feet` (no controller block to start from: a world without one, after a clip's
 /// landing): standing ([`client_body::ClientBody::placed`]), or crouched where the grid's floor leaves a standing capsule no room
 /// (`WalkGrid::can_stand`: the client's body there is crouched, its block's `capsule_crouch` with `can_stand` false, as the
 /// reckoning's controller started crouched there before S3).
-fn put_down(grid: &WalkGrid, feet: Vec3, yaw: f32, level: f32, legs_broken: bool) -> client_body::ClientBody {
+pub(super) fn put_down(grid: &WalkGrid, feet: Vec3, yaw: f32, level: f32, legs_broken: bool) -> client_body::ClientBody {
     if !grid.locate(feet, LOCATE_M).is_some_and(|node| !grid.can_stand(node)) {
         return client_body::ClientBody::placed(feet, yaw);
     }
@@ -471,7 +490,7 @@ fn client_walks<'g>(at: &Estimate, role: Role, grid: Option<&'g WalkGrid>) -> Op
 /// The feet. A body without one yet is put down at the feet ([`client_body::ClientBody::placed`]). The rest of the estimate is read off
 /// it: the feet, the last step's move, the floor `locate` names, a fall ([`CLIENT_FALLING_MS`]), and for the press forecast (S4) its
 /// controller as the kept one and its move as the blend.
-fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: SpeedBonuses, grid: &WalkGrid, steps: u32, role: Role) {
+pub(super) fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: SpeedBonuses, grid: &WalkGrid, steps: u32, role: Role) {
     // [bot CPU] Enable exact bit-for-bit sweep memoization for Reckoning, Press, and Forecast steps
     // (nested holds are reference-counted in `sweep_memo::On`): Reckoning's `k = 0` hits right after
     // `lip_guard`, and the six sprint `press_forecast` variants share their identical prefix sweeps.
@@ -484,7 +503,7 @@ fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: Speed
             put_down(grid, at.feet, at.yaw, level, legs_broken)
         }
     };
-    let walker = super::client_walker::GridWalker(grid);
+    let walker = super::super::client_walker::GridWalker(grid);
     let ck = client_body::Kin { level, legs_broken };
     // [F42] Both legs broken in `Creep::OnSite`: mask move keys (preserving CROUCH and `legs_broken: true`) so `body.moving`
     // does not advance the body while the crouch selector is on site.
@@ -527,7 +546,7 @@ fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: Speed
     let down = -body.controller().velocity.y;
     at.fall = if !t.in_jump && !body.flying() && down > CLIENT_FALLING_MS { Fall::Falling { speed: down } } else { Fall::Ground };
     at.kept = Some(KeptBody { controller: *body.controller(), feet: t.feet, airborne: t.airborne });
-    let [fx, fz] = super::kin::forward(now.yaw);
+    let [fx, fz] = super::super::kin::forward(now.yaw);
     at.blend = Blend::at([at.velocity[0] * fx + at.velocity[1] * fz, -at.velocity[0] * fz + at.velocity[1] * fx]);
     at.landing_walk = None;
     at.air_until = 0;
@@ -537,7 +556,7 @@ fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: Speed
 /// [A390] Whether the reckoned body's capsule is crouched with the key up: its kept controller's own state
 /// ([`KeptBody`]), else a floor a standing capsule does not fit under (`WalkGrid::can_stand` false: the client's standing
 /// body cannot be there, `crouch_logic.md`). `on_ground` 0x7EF90 is false for a crouched capsule: no jump starts.
-fn capsule_crouched(at: &Estimate, grid: Option<&WalkGrid>) -> bool {
+pub(super) fn capsule_crouched(at: &Estimate, grid: Option<&WalkGrid>) -> bool {
     match at.kept {
         Some(kept) => kept.controller.crouched,
         None => at.node.zip(grid).is_some_and(|(node, grid)| !grid.can_stand(node)),
@@ -548,7 +567,7 @@ fn capsule_crouched(at: &Estimate, grid: Option<&WalkGrid>) -> bool {
 /// the step and `top` the height it had before: falling, it goes down by the client's tick until it is on the floor; on the ground,
 /// a floor more than `step` under where it was starts the fall from there, from rest (the capsule finds no ground within its step:
 /// the edge tick is the fall's first).
-fn fall_step(fall: Fall, top: f32, feet: &mut Vec3, step: f32) -> Fall {
+pub(super) fn fall_step(fall: Fall, top: f32, feet: &mut Vec3, step: f32) -> Fall {
     let floor = feet.y;
     let speed = match fall {
         Fall::Falling { speed } => speed,
@@ -566,7 +585,7 @@ fn fall_step(fall: Fall, top: f32, feet: &mut Vec3, step: f32) -> Fall {
 }
 
 /// [A318] The live client's controller settings (`startup.cfg`): the client fall's slow start.
-pub(super) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::Settings::LIVE;
+pub(in crate::v026g::bots) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::Settings::LIVE;
 
 /// [A318] One tick of the client's airborne capsule falling at `speed` (m/s down at the tick's start): its speed after the tick and
 /// how far it goes down in it. `step_down` 0x7E1B0 (PROVEN, port `mapdata::controller::tick`): slow while the speed at the tick's
