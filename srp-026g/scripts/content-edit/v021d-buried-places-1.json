@@ -1,0 +1,23 @@
+{
+ "_about": "Three places of the v0.21 ports that lay under their floors (the owner, 2026-12-13, of the Fort: \"artis/batteries spawn there some are broken and are under textures\"), each measured against the map's own collision (crates/mapdata examples/check_places). Artifact Hunt's spawners are native 0.26g's spots (pack artefact-hunt-maps): the Fort's ninth is 0.23 m under 0.21d's floor of the southern front and Chemical Plant's eighth 0.16 m under its gallery; each takes the place Catch the Artifact already has for the same spot on the same floor (catch-the-battery-maps-1: 0.13 m over it, as the other spawners are). The Fort's anomaly keeps 0.21d's nine artefact places: eight stand on the pit's floor to 2 cm, the eighth listed (artefact_collision(7)) is 0.243 m under it in 0.21d's own data (0.26g moved that one 0.44 m up); it goes up to the floor, x and z kept, in the ten Fort projects.",
+ "set_vector": [
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_05_day_ah.options", "path": "mode/artefact_hunt/spawners[8]/position", "from": [-2.603, 10.064, -51.264], "to": [-2.488195, 10.351857, -50.986835]},
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_05_evn_ah.options", "path": "mode/artefact_hunt/spawners[8]/position", "from": [-2.603, 10.064, -51.264], "to": [-2.488195, 10.351857, -50.986835]},
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_05_rain_ah.options", "path": "mode/artefact_hunt/spawners[8]/position", "from": [-2.603, 10.064, -51.264], "to": [-2.488195, 10.351857, -50.986835]},
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_04_day_ah.options", "path": "mode/artefact_hunt/spawners[7]/position", "from": [15.52, 6.866, 24.621], "to": [15.62, 7.137247, 24.621]},
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_04_evn_ah.options", "path": "mode/artefact_hunt/spawners[7]/position", "from": [15.52, 6.866, 24.621], "to": [15.62, 7.137247, 24.621]},
+  {"file": "gameplay/game_modes/artefact_hunt/v021d_level_04_rain_ah.options", "path": "mode/artefact_hunt/spawners[7]/position", "from": [15.52, 6.866, 24.621], "to": [15.62, 7.137247, 24.621]}
+ ],
+ "set_entry": [
+  {"file": "projects/v021d_level_05/day_2/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/day_4/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/day_8/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/day_ah/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/evening_2/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/evening_4/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/evening_ah/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/rain_2/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/rain_4/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}},
+  {"file": "projects/v021d_level_05/rain_ah/client_project", "list": "client_objects", "where": {"full_name": "anomaly/artefacts/artefact_collision(7)"}, "from": {"position": [-0.879, 3.096, -5.36]}, "to": {"position": [-0.879, 3.339, -5.36]}}
+ ]
+}
