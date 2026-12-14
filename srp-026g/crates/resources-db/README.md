@@ -150,6 +150,12 @@ srp reads, of the archive the players mount:
 - the game's texts in the languages of srp's web page,
   `localization/english/localization` and `localization/ukrainian/localization`
   (`server::LOCALIZATIONS`): the names of the maps and modes it shows;
+- the options of the game's sounds, not their recordings (`server::SOUND_OPTIONS`:
+  `sounds/spl/*.spl`, `sounds/composite/*.composite_sound`,
+  `sounds/collections/*.sound_collection`, `sounds/single/*.raw_options`; 7 MB
+  live) and the materials with their pairs (`server::SOUND_MATERIALS`): how far
+  the others hear a step or a shot (`survarium::v026g::sounds`, the wiki's
+  formulas page). Data without them is refused at the start;
 - each project's `projects/<project>/client_project`, cut to its
   `server_objects` and the `client_objects` a world saves (`server::objects_of`:
   its damage zones, resupply zones and anomalies, `server::WORLD_OBJECTS`): a

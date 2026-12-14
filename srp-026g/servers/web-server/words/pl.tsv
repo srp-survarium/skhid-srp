@@ -1308,8 +1308,12 @@ Regenerates up to {limit}	Regeneruje się do {limit}
 {name} (skill): up to {limit}	{name} (umiejętność): do {limit}
 no sprint, no jump for {time}	bez sprintu i skoku przez {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Inni słyszą twoje kroki i lądowania z (1 − suma poniżej) odległości; strzały jak dotąd
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: głośność, nie odległość: kroki × {carried} w slocie; kroki × {steps} i strzały × {shots}, gdy aktywna; kopie się mnożą
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Przykład: {item} ({quiet}) i {rattle} w slocie: słychać z {reach} odległości, głośność {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Kroki: {reach} odległości, głośność {steps}; strzały: głośność {shots}
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Ciche kroki i {rattle} przy sobie ({quiet} za każdy egzemplarz) sumują się: twoje kroki słychać na (1 − suma) zwykłej odległości; {rattle} po aktywacji wycisza twoje kroki i strzały
+Quiet steps: your steps are heard (1 − their sum) as far	Ciche kroki: twoje kroki słychać na (1 − ich suma) zwykłej odległości
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: gra przestaje odtwarzać dźwięk słabszy niż {share} pełnej siły; tam, gdzie krzywa przecina tę linię, tak daleko go słychać
+Quiet steps {parts} = {sum}	Ciche kroki {parts} = {sum}
+Heard up to {reach} (normal {normal})	Słychać do {reach} (zwykle {normal})
+Not heard	Niesłyszalne
+Shot	Strzał
+Sound	Dźwięk
 {name} (artefact)	{name} (artefakt)

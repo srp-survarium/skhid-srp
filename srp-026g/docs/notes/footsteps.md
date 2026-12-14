@@ -483,6 +483,16 @@ five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414; three since 2026-12-04, 10
   key is where the sound falls silent (17 m for the stock `steps` preset).
 - No per-sound distance factor exists: the curve is the emitter's (its spl preset), one per sound
   resource, shared by every walker.
+- A voice plays only while its gain is above 0.01 (-40 dB, 0x5CA87), so a sound is heard to where
+  its curve falls to 0.01, not to its last key: 15.3 m for `steps`. The preset `default` has no
+  curve (2 / d past 2 m: the raw_options loader keeps the curve's flag for any other preset,
+  0x614C6). A curve's cubic takes its keys' slopes unscaled over each segment (0x25F30).
+- What the others hear now are 0.69d's step composites (`material.pairs`, actor 10, actor_sprint 53,
+  actor_crouch 54 on `default`: `v069d/step/run_3rd/default`, `sprint_3rd/default_sprint`,
+  `crouch_3rd`), layers of several presets: outdoors, walking and sprinting are heard to 22.6 m
+  (`v069d_steps_distance`), crouching to 39.4 m (`v069d_close_range`'s long tail at -38 dB);
+  sprinting in a room of patch 155 to 32.7 m (`v069d_env_steps`). The wiki's formulas page reads
+  them from the server's game data (`survarium::v026g::sounds`).
 
 ### The patch
 

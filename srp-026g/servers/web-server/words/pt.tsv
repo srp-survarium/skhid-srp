@@ -1308,8 +1308,12 @@ Regenerates up to {limit}	Regenera até {limit}
 {name} (skill): up to {limit}	{name} (habilidade): até {limit}
 no sprint, no jump for {time}	sem corrida e sem pulo por {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Os outros ouvem seus passos e aterrissagens a (1 − a soma abaixo) da distância; tiros como antes
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: volume, não distância: passos × {carried} no slot; passos × {steps} e tiros × {shots} quando ativo; cópias se multiplicam
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Exemplo: {item} ({quiet}) e {rattle} no slot: ouvido a {reach} da distância, volume {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Passos: {reach} da distância, volume {steps}; tiros: volume {shots}
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Passos silenciosos e cada {rattle} carregado ({quiet}) se somam: seus passos são ouvidos a (1 − a soma) da distância normal; {rattle} ativo silencia seus passos e tiros
+Quiet steps: your steps are heard (1 − their sum) as far	Passos silenciosos: seus passos são ouvidos a (1 − a soma deles) da distância normal
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: o jogo para de tocar um som mais fraco que {share} da força total; onde uma curva cruza esta linha é até onde ele é ouvido
+Quiet steps {parts} = {sum}	Passos silenciosos {parts} = {sum}
+Heard up to {reach} (normal {normal})	Ouvido até {reach} (normal {normal})
+Not heard	Inaudível
+Shot	Tiro
+Sound	Som
 {name} (artefact)	{name} (artefato)
