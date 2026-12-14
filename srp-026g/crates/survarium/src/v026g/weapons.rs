@@ -459,32 +459,8 @@ impl WeaponParams {
             ),
             // exe patch 274 reads these keys of the game's own config (its `recoil.rs`) by the same parse: a
             // value it cannot read refuses the game data here, before a game is given it.
-            recoil_tuning: {
-                let key = |k: &str| -> Result<Option<f32>, ConfigError> {
-                    recoil
-                        .and_then(|t| t.get(k))
-                        .map(|value| value.as_f32().ok_or_else(|| ConfigError(format!("`recoil.{k}` is not a number"))))
-                        .transpose()
-                };
-                recoil::Tuning::parse(recoil::Keys {
-                    compensation_delay: key("compensation_delay")?,
-                    recoil_limit: key("recoil_limit")?,
-                    side_recoil_limit: key("side_recoil_limit")?,
-                    shake_recoil_limit: key("shake_recoil_limit")?,
-                    top_recoil_growth: key("top_recoil_growth")?,
-                    top_recoil_growth_limit: key("top_recoil_growth_limit")?,
-                    left_recoil_growth: key("left_recoil_growth")?,
-                    left_recoil_growth_limit: key("left_recoil_growth_limit")?,
-                    right_recoil_growth: key("right_recoil_growth")?,
-                    right_recoil_growth_limit: key("right_recoil_growth_limit")?,
-                    first_shot_recoil_scale: key("first_shot_recoil_scale")?,
-                    first_shot_reset_time: key("first_shot_reset_time")?,
-                    aimed_recoil_scale: key("aimed_recoil_scale")?,
-                    crouch_recoil_scale: key("crouch_recoil_scale")?,
-                    kick_time: key("kick_time")?,
-                })
-                .map_err(|key| ConfigError(format!("`recoil.{}` is no value (recoil::Tuning::parse)", key.name())))?
-            },
+            recoil_tuning: recoil::Tuning::parse(recoil_keys(recoil)?)
+                .map_err(|key| ConfigError(format!("`recoil.{}` is no value (recoil::Tuning::parse)", key.name())))?,
             dispersion: Dispersion::from_config(config.get("dispersion"))?,
         })
     }
@@ -512,6 +488,41 @@ fn reload_hands(kind: u16, state: &ConfigValue, clips: &ClipLengths) -> Option<[
     let names = state.get("user_animations")?.children();
     let length = |i: usize| clips.get(names.get(i)?.as_str()?).filter(|frames| *frames > 0.0);
     Some([length(0)?, length(1)?])
+}
+
+/// Exe patch 274's keys of a weapon config's `recoil` block, as its `recoil.rs` reads them.
+fn recoil_keys(recoil: Option<&ConfigValue>) -> Result<recoil::Keys, ConfigError> {
+    let key = |k: &str| -> Result<Option<f32>, ConfigError> {
+        recoil
+            .and_then(|t| t.get(k))
+            .map(|value| value.as_f32().ok_or_else(|| ConfigError(format!("`recoil.{k}` is not a number"))))
+            .transpose()
+    };
+    Ok(recoil::Keys {
+        compensation_delay: key("compensation_delay")?,
+        recoil_limit: key("recoil_limit")?,
+        side_recoil_limit: key("side_recoil_limit")?,
+        shake_recoil_limit: key("shake_recoil_limit")?,
+        top_recoil_growth: key("top_recoil_growth")?,
+        top_recoil_growth_limit: key("top_recoil_growth_limit")?,
+        left_recoil_growth: key("left_recoil_growth")?,
+        left_recoil_growth_limit: key("left_recoil_growth_limit")?,
+        right_recoil_growth: key("right_recoil_growth")?,
+        right_recoil_growth_limit: key("right_recoil_growth_limit")?,
+        first_shot_recoil_scale: key("first_shot_recoil_scale")?,
+        first_shot_reset_time: key("first_shot_reset_time")?,
+        aimed_recoil_scale: key("aimed_recoil_scale")?,
+        crouch_recoil_scale: key("crouch_recoil_scale")?,
+        kick_time: key("kick_time")?,
+    })
+}
+
+/// The weapon `dict_id`'s exe patch 274 keys in the shared game data: what a weapon lab table's
+/// values go over before the same parse as [`WeaponParams::recoil_tuning`]'s.
+pub fn recoil_keys_of(dict_id: u16) -> Option<recoil::Keys> {
+    let item = Dictionary::shared().items.iter().find(|item| item.dict_id == dict_id)?;
+    let config = super::game_data::config(super::game_data::shared(), item.cfg_name.as_str()).ok()??;
+    recoil_keys(config.get("recoil")).ok()
 }
 
 /// Every weapon of `dictionary` (an item whose config's `parameters.type`

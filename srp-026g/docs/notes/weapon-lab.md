@@ -1,8 +1,8 @@
 # Live equipment lab
 
-The V1 update in this branch is for the upcoming release. Keep the revision 96
-lab on its matching build. After the update, all players need the same balance
-EXE as the lab server. The game now saves a shot count in each fired weapon's
+The lab is on the revision 98 test build (main of 2026-12-14 with the lab
+merged, its content and server game data). All players need the same balance
+EXE as the lab server and the test build's `resources.db.patch_98`. The game now saves a shot count in each fired weapon's
 state, so mixing builds in a match breaks world loading.
 
 Copy `survarium_balance.exe` beside `survarium_skhid.exe` in `game\binaries\x86` of the

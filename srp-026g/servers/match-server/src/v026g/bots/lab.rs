@@ -86,29 +86,30 @@ pub fn tuned(w: &WeaponParams, table: &Table) -> WeaponParams {
     let Some(weapon) = WeaponId::new(w.dict_id) else {
         return tuned;
     };
+    // Patch 274's keys of the weapon's config, the table's over them, parsed as the game data's are.
+    let mut keys = survarium::v026g::weapons::recoil_keys_of(w.dict_id).unwrap_or_default();
     for entry in table.of(weapon) {
-        let t = &mut tuned.recoil_tuning;
         match entry.stat() {
-            Stat::TopGrowthLimit => t.top_recoil_growth_limit = entry.value(),
-            Stat::LeftGrowthLimit => t.left_recoil_growth_limit = entry.value(),
-            Stat::RightGrowthLimit => t.right_recoil_growth_limit = entry.value(),
-            stat => if let Some(value) = entry.value() { set(&mut tuned, stat, value); },
+            Stat::TopGrowthLimit => keys.top_recoil_growth_limit = entry.value(),
+            Stat::LeftGrowthLimit => keys.left_recoil_growth_limit = entry.value(),
+            Stat::RightGrowthLimit => keys.right_recoil_growth_limit = entry.value(),
+            stat => if let Some(value) = entry.value() { set(&mut tuned, &mut keys, stat, value); },
         }
     }
     // A disabled ramp has no stop. Passing a stop alone to Tuning::parse
     // would discard every other setting on this weapon.
-    let t = &mut tuned.recoil_tuning;
     for (rate, stop) in [
-        (t.top_recoil_growth, &mut t.top_recoil_growth_limit),
-        (t.left_recoil_growth, &mut t.left_recoil_growth_limit),
-        (t.right_recoil_growth, &mut t.right_recoil_growth_limit),
+        (keys.top_recoil_growth, &mut keys.top_recoil_growth_limit),
+        (keys.left_recoil_growth, &mut keys.left_recoil_growth_limit),
+        (keys.right_recoil_growth, &mut keys.right_recoil_growth_limit),
     ] {
         if rate.unwrap_or_default() == 0.0 { *stop = None; }
     }
+    tuned.recoil_tuning = ::recoil::Tuning::parse(keys).unwrap_or(w.recoil_tuning);
     tuned
 }
 
-fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
+fn set(w: &mut WeaponParams, keys: &mut ::recoil::Keys, stat: Stat, value: f32) {
     match stat {
         // Selected separately on the kick in Weapons::with_table.
         Stat::RecoilVersion | Stat::V2Vertical | Stat::V2Horizontal | Stat::V2Randomness
@@ -166,20 +167,20 @@ fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
         Stat::ShakeMax => w.shake_recoil.1 = value,
         // Patch 274's keys: a table names one only where it differs from the
         // weapon's own (a kick's time then a fixed time, as in the games).
-        Stat::RecoilDelay => w.recoil_tuning.compensation_delay = Some(value),
-        Stat::KickTime => w.recoil_tuning.kick_time = Some(value),
-        Stat::RecoilLimit => w.recoil_tuning.recoil_limit = Some(value),
-        Stat::SideLimit => w.recoil_tuning.side_recoil_limit = Some(value),
-        Stat::ShakeLimit => w.recoil_tuning.shake_recoil_limit = Some(value),
-        Stat::TopGrowth => w.recoil_tuning.top_recoil_growth = Some(value),
-        Stat::LeftGrowth => w.recoil_tuning.left_recoil_growth = Some(value),
-        Stat::RightGrowth => w.recoil_tuning.right_recoil_growth = Some(value),
+        Stat::RecoilDelay => keys.compensation_delay = Some(value),
+        Stat::KickTime => keys.kick_time = Some(value),
+        Stat::RecoilLimit => keys.recoil_limit = Some(value),
+        Stat::SideLimit => keys.side_recoil_limit = Some(value),
+        Stat::ShakeLimit => keys.shake_recoil_limit = Some(value),
+        Stat::TopGrowth => keys.top_recoil_growth = Some(value),
+        Stat::LeftGrowth => keys.left_recoil_growth = Some(value),
+        Stat::RightGrowth => keys.right_recoil_growth = Some(value),
         // Optional numbers handled in tuned, including explicit clears.
         Stat::TopGrowthLimit | Stat::LeftGrowthLimit | Stat::RightGrowthLimit => {},
-        Stat::FirstShot => w.recoil_tuning.first_shot_recoil_scale = Some(value),
-        Stat::FirstShotAfter => w.recoil_tuning.first_shot_reset_time = Some(value),
-        Stat::AimedRecoil => w.recoil_tuning.aimed_recoil_scale = Some(value),
-        Stat::CrouchRecoil => w.recoil_tuning.crouch_recoil_scale = Some(value),
+        Stat::FirstShot => keys.first_shot_recoil_scale = Some(value),
+        Stat::FirstShotAfter => keys.first_shot_reset_time = Some(value),
+        Stat::AimedRecoil => keys.aimed_recoil_scale = Some(value),
+        Stat::CrouchRecoil => keys.crouch_recoil_scale = Some(value),
         // Clients pose the shot clips of every player, including the server's bots.
         Stat::CameraUp | Stat::CameraSide | Stat::CameraProfile
         | Stat::GunBack | Stat::GunUp | Stat::GunSide => {},

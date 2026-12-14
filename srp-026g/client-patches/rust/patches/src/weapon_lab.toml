@@ -3,11 +3,11 @@
 name = "weapon_lab"
 patch = 330
 
-# After the run log and settings hooks. Only the balance build embeds a template.
+# After the run log, user folder and HUD settings hooks. Only the balance build embeds a template.
 [[hook]]
 site = "memory.allocate_arenas"
 handler = "on_process_start"
-order = 3
+order = 4
 
 # A match's options: on with the lab's entry (srp's block, tag 13)
 [[hook]]

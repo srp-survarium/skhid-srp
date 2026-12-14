@@ -39,6 +39,9 @@ required=$(sed -n 's/^resources\.db\.patch_\([0-9][0-9]*\)\t.*/\1/p' "$root/rele
 recorded=$(sed -n 's/^REVISION = \([0-9][0-9]*\)$/\1/p' "$root/srp-026g/client-patches/patch_026g.py")
 newest=${required##*,}
 revision=${revision:-$((newest > recorded ? newest : recorded))}
+# A lab on a test build's content (LAB_REVISION past the newest released patch)
+# also requires that build's patch, so a game without it stops at its start.
+((revision <= ${newest:-0})) || required=${required:+$required,}$revision
 # A release can consolidate all patches into its base. Match build-zip:
 # only that base's revision may have an empty list of required patches.
 if [[ -z $required ]]; then
