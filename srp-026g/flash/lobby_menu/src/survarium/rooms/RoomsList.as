@@ -16,6 +16,7 @@ package survarium.rooms
     import survarium.constants.RoomFit;
     import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
+    import survarium.data.LocalizationData;
     import survarium.player.LocalPlayerProfile;
 
     // The list, after the design: the table of the rooms on the left, the
@@ -134,10 +135,13 @@ package survarium.rooms
                 else
                     look.text(row, room.phase == RoomPhase.VOTE ? win.say("st_srp_rooms_voting") : "", columnX(3, tw), 10, columnW(3, tw), 15,
                         RoomsLook.GREY);
-                look.text(row, RoomsLook.occupied(room, room.players) + " / " + room.size * 2,
-                    columnX(4, tw), 10, columnW(4, tw), 17, RoomsLook.LIGHT);
+                // Its players, its free places under them as the map's weather is (the owner's of
+                // 2026-12-14: "it is still not obvious how many free places are in the room").
+                look.text(row, RoomsLook.fill(room, room.players), columnX(4, tw), 4, columnW(4, tw), 14, RoomsLook.LIGHT);
+                look.text(row, LocalizationData.format("st_srp_rooms_open_slots", room.free), columnX(4, tw), 21, columnW(4, tw), 12,
+                    room.free > 0 ? RoomsLook.GREEN : RoomsLook.DIM);
                 _stateCells[String(room.key)] = look.text(row, win.phaseText(room), columnX(5, tw), 10, columnW(5, tw), 15,
-                    room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? 0x8FD18F : RoomsLook.GREY);
+                    room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? RoomsLook.GREEN : RoomsLook.GREY);
                 row.buttonMode = true;
                 row.mouseChildren = false;
                 row.name = String(room.key);
@@ -185,9 +189,9 @@ package survarium.rooms
 
         // The table's columns (name, level, max level, next map, players,
         // state) as shares of its width: each as wide as its header and its
-        // texts are in every language (the longest map name, "Any", a vote's
-        // time), the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.215, 0.303, 0.444, 0.731, 0.827, 1];
+        // texts are in every language (the longest map name, "Any", "11 (+5) / 16"
+        // over "свободно: 13", a vote's time), the name the rest (cut to it).
+        private static const COLS:Array = [0, 0.199, 0.287, 0.428, 0.715, 0.827, 1];
 
         private static function columnX(c:int, w:Number):Number
         {
@@ -220,7 +224,7 @@ package survarium.rooms
             var facts:Array = [[win.say("st_srp_rooms_level"), String(room.level)]];
             if (!RoomKind.isPrivate(room.kind))
                 facts.push([win.say("st_srp_rooms_max"), win.levelText(room.max)]);
-            facts.push([win.say("st_srp_rooms_players"), RoomsLook.occupied(room, room.players) + " / " + room.size * 2],
+            facts.push([win.say("st_srp_rooms_players"), RoomsLook.fill(room, room.players)],
                 [win.say("st_srp_rooms_state"), win.phaseText(room)]);
             // Its members below the facts (the owner's of 2026-10-20, "below
             // state"): the map's render made up to 60 lower when the panel is
