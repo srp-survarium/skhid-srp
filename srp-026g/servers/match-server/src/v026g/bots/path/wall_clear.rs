@@ -221,15 +221,12 @@ impl Route {
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
             let (before, after) = (points[k - 1].node, points[k + 1].node);
             let chosen = candidates.iter().take(TRIES).find(|&&(_, _, c)| straight(grid, before, c) && straight(grid, c, after));
-            match chosen {
-                Some(&(_, _, c)) => {
-                    points[k] = Waypoint { at: grid.position(c), node: c, ..p };
-                    bench!(add(Count::CornersMoved, 1));
-                }
-                None => {
-                    bench!(add(Count::CornersKept, 1));
-                    bench!(counts::kept(false, p.at));
-                }
+            if let Some(&(_, _, c)) = chosen {
+                points[k] = Waypoint { at: grid.position(c), node: c, ..p };
+                bench!(add(Count::CornersMoved, 1));
+            } else {
+                bench!(add(Count::CornersKept, 1));
+                bench!(counts::kept(false, p.at));
             }
         }
         // 2. The legs: a corner put in the one that dips.
@@ -271,15 +268,12 @@ impl Route {
                 .iter()
                 .take(TRIES)
                 .find(|&&(_, c)| straight(grid, a.node, c) && straight(grid, c, b.node) && clearer(c));
-            match chosen {
-                Some(&(_, c)) => {
-                    corner[k] = Some(Waypoint { at: grid.position(c), node: c, jump: None, low: false });
-                    bench!(add(Count::LegsCorner, 1));
-                }
-                None => {
-                    bench!(add(Count::LegsKept, 1));
-                    bench!(counts::kept(true, at));
-                }
+            if let Some(&(_, c)) = chosen {
+                corner[k] = Some(Waypoint { at: grid.position(c), node: c, jump: None, low: false });
+                bench!(add(Count::LegsCorner, 1));
+            } else {
+                bench!(add(Count::LegsKept, 1));
+                bench!(counts::kept(true, at));
             }
         }
         if points.iter().zip(&self.points).all(|(a, b)| a.at == b.at) && corner.iter().all(Option::is_none) {
