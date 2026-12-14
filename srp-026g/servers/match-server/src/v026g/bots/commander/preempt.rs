@@ -1,6 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the holds a push, a strike or a support pivot takes its bots from.
 
-use super::super::{group, plays, team};
+use super::super::{plays, team};
 use super::{CommanderPass, apply_push_preemption, apply_tdm_strike_preemption};
 
 impl CommanderPass<'_> {
@@ -49,10 +49,10 @@ impl CommanderPass<'_> {
                 let has_support = candidates
                     .iter()
                     .any(|c| c.kind == plays::PlayKind::Trade && c.target == plays::TargetRef::Place(mate));
-                if has_support && current.as_ref().is_some_and(|a| group::pivotable_hold(a.kind)) {
+                if has_support && current.as_ref().is_some_and(|a| a.kind.takes_post()) {
                     self.commits.retain(|(p, _)| p != place);
                     for c in candidates.iter_mut() {
-                        if group::pivotable_hold(c.kind) {
+                        if c.kind.takes_post() {
                             c.rank = plays::Rank::Roam;
                         }
                     }

@@ -751,3 +751,28 @@ fn lane_goal_weight_skips_set_aside_alternative_battery() {
     cx.bot.set_aside = &aside;
     assert_eq!(cx.lane_goal_weight(PlayKind::Collect, TargetRef::Battery(0)), 1.0);
 }
+
+/// The list of the plays and their table: `ALL` is the enum's order, each row is its kind's, and each fact holds for these plays
+/// and no other.
+#[test]
+fn the_table_answers_for_every_play() {
+    use PlayKind::*;
+    for (k, kind) in PlayKind::ALL.into_iter().enumerate() {
+        assert_eq!(kind as usize, k);
+        assert_eq!(PLAYS[k].kind, kind);
+    }
+    let of = |fact: fn(PlayKind) -> bool| PlayKind::ALL.into_iter().filter(|&kind| fact(kind)).collect::<Vec<_>>();
+    assert_eq!(of(|k| k.family() == Family::Hold), [Ambush, Crossfire, HoldExit, GuardLead, Cut]);
+    assert_eq!(of(|k| k.family() == Family::Push), [Intercept, LateDenial, Trade, Hunt, Breach]);
+    assert_eq!(of(|k| k.family() == Family::Sneak), [Sneak, Flank, Raid]);
+    assert_eq!(of(|k| k.family() == Family::Support), [Escort, CoverHuman, PairUp, Buddy]);
+    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot]);
+    assert_eq!(
+        of(PlayKind::seeks_fight),
+        [Ambush, Intercept, Flank, Crossfire, PairUp, HoldExit, GuardLead, Trade, Hunt, Cut, Breach]
+    );
+    assert_eq!(of(PlayKind::holds_angle), [Ambush, Crossfire, HoldExit, GuardLead, Cut]);
+    assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);
+    assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal]);
+    assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
+}

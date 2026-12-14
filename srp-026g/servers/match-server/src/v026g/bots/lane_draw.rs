@@ -394,16 +394,14 @@ const SPLIT_L2_BOOST: f32 = 2.0;
 /// Whether `play` is a grouped push/follow play that should stay with teammates rather than
 /// receiving an anti-herding split boost onto L2.
 pub fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
-    matches!(
-        play,
-        Some(
-            super::plays::PlayKind::Breach
-                | super::plays::PlayKind::Escort
-                | super::plays::PlayKind::CoverHuman
-                | super::plays::PlayKind::Buddy
-                | super::plays::PlayKind::PairUp
-        )
-    )
+    use super::plays::PlayKind;
+    play.is_some_and(|kind| match kind {
+        PlayKind::Breach | PlayKind::Escort | PlayKind::CoverHuman | PlayKind::Buddy | PlayKind::PairUp => true,
+        PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Sneak | PlayKind::Flank
+        | PlayKind::Crossfire | PlayKind::Retreat | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
+        | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Cut
+        | PlayKind::Resupply | PlayKind::TrapSpot => false,
+    })
 }
 
 /// The lane forced by teammates now on the walk's lanes ([`Mates::now`]): when L1 is empty

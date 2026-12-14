@@ -157,7 +157,7 @@ pub fn clear_first(
     // walk in): a wait there stands in the zone's hit; the take's own forecast and give-up decide.
     let gated = cx.me.carrying.is_none()
         && !intent.zone_ok
-        && !matches!(kind, PlayKind::Heal | PlayKind::Retreat | PlayKind::Breach)
+        && !(kind.keeps_alive() || kind == PlayKind::Breach)
         && breach::role_in(&cx.team.orders.breaches, cx.me.place).is_none();
     let on_job_for = |who: Place| {
         cx.team.orders.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())

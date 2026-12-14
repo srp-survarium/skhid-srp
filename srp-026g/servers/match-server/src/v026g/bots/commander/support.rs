@@ -60,7 +60,7 @@ impl CommanderPass<'_> {
             Vec::new()
         };
         // Who answers which fight: each fight the nearest free mover within `answer_m` (not in a fight, not a carrier,
-        // not holding an angle: `group::holds`).
+        // not holding an angle: `Play::holds_angle`).
         // When trailing (`behind > 0.3`) under `threat.support`, quiet `Crossfire`/`HoldExit`/`Cut` holders (no enemy seen
         // for >= 8 s) may pivot within 18 m so losing TDM teams can refrag instead of watching mates die beside them.
         let behind_share = self.teams[usize::from(team)].signals.behind();
@@ -80,7 +80,7 @@ impl CommanderPass<'_> {
                     let Some(p) = view.place(b.place).filter(|p| p.alive && p.carrying.is_none()) else {
                         continue;
                     };
-                    let holding_angle = b.playing.assignment.as_ref().is_some_and(|a| group::holds(a.kind));
+                    let holding_angle = b.playing.assignment.as_ref().is_some_and(|a| a.kind.holds_angle());
                     if !holding_angle {
                         free.push(group::Helper { place: b.place, at: p.feet, max_m: answer_m });
                     } else if let Some(a) = b.playing.assignment.as_ref() {

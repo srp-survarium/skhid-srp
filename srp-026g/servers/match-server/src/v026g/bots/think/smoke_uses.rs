@@ -587,12 +587,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if sprinting || !view.objective().has_items() {
             return None;
         }
-        let assigned_steal = bot.playing.assignment.as_ref().is_some_and(|a| {
-            matches!(
-                a.kind,
-                PlayKind::Raid | PlayKind::Sneak | PlayKind::LateDenial
-            )
-        });
+        let assigned_steal = bot.playing.assignment.as_ref().is_some_and(|a| a.kind.attacks_container());
         if !assigned_steal {
             return None;
         }

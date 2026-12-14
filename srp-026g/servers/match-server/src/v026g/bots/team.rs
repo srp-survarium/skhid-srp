@@ -10,7 +10,7 @@
 //!   already has (a second raider, a second guard of the lead) needs
 //!   [`Bands::second`] to keep the objective band.
 //! - **Behind on points** (the HUD's score), an attack on the enemy's
-//!   container ([`attack`]) has [`Bands::behind_floor`] and
+//!   container (`Play::attacks_container`) has [`Bands::behind_floor`] and
 //!   [`Bands::behind_second`] instead: it keeps the objective band, and a
 //!   second attacker may join it (F0 of the owner's matches 0x652d4e6e,
 //!   0x1a0961e2, 0x7298fb57); one scoring under 0.06 still does not.
@@ -206,7 +206,7 @@ pub struct Bands {
     /// score to keep the objective band.
     pub second: f32,
     /// While the team is behind on points, an attack on the enemy's
-    /// container ([`attack`]) is held to this floor instead of
+    /// container (`Play::attacks_container`) is held to this floor instead of
     /// [`Bands::floor`]: their scores are products of many parts
     /// (enemies dead, near the target, the way, aggression), so most sit
     /// under 0.10. With the floor the team behind took none of those in
@@ -320,19 +320,10 @@ pub mod comeback_counts {
     }
 }
 
-/// An attack on the enemy's container: what a team behind on points
-/// needs to win points back (the batteries home are taken only so).
 /// The ticks under each plan so far (tests only).
 #[cfg(test)]
 pub fn plan_ticks() -> [u64; 3] {
     [0; 3]
-}
-
-pub fn attack(kind: PlayKind) -> bool {
-    matches!(
-        kind,
-        PlayKind::Raid | PlayKind::Sneak | PlayKind::LateDenial
-    )
 }
 
 impl Bands {
@@ -375,7 +366,7 @@ impl Bands {
         if c.rank != Rank::Objective {
             return c.rank;
         }
-        let (floor, second_bar) = if behind && attack(c.kind) {
+        let (floor, second_bar) = if behind && c.kind.attacks_container() {
             (self.behind_floor, self.behind_second)
         } else {
             (self.floor, self.second)
@@ -409,12 +400,6 @@ pub struct Assignment {
     pub reason: &'static str,
 }
 
-/// A play that keeps the bot alive (no [`Commit`] holds it back): healing,
-/// and a retreat.
-fn survival(c: &Candidate) -> bool {
-    matches!(c.kind, PlayKind::Heal | PlayKind::Retreat)
-}
-
 /// [fix-team 2] Whether the play `kind` on `target`, once started, is held ([`Commit::Held`], `commit.hold_started`): an
 /// attack on the enemy's container (a raid, a late denial), a job's flanker or pinner role on a held spot, a Breach role,
 /// cover of a human mate, and a Collect run on a real battery (`TargetRef::Battery(_)`): the plays whose start is a
@@ -426,7 +411,10 @@ pub fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
         PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
         PlayKind::Collect => matches!(target, TargetRef::Battery(_)),
         PlayKind::Flank | PlayKind::Crossfire => matches!(target, TargetRef::ThreatSpot(_)),
-        _ => false,
+        PlayKind::Roam | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort | PlayKind::Sneak
+        | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Trade
+        | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
+        | PlayKind::TrapSpot => false,
     }
 }
 
@@ -450,7 +438,10 @@ pub fn team_role(c: &Candidate) -> bool {
         PlayKind::Breach => true,
         PlayKind::Flank | PlayKind::Crossfire => matches!(c.target, TargetRef::ThreatSpot(_)),
         PlayKind::Trade => matches!(c.target, TargetRef::Place(_)),
-        _ => false,
+        PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
+        | PlayKind::Sneak | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit
+        | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station
+        | PlayKind::Raid | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply | PlayKind::TrapSpot => false,
     }
 }
 
@@ -465,7 +456,7 @@ pub fn may_support(current: Option<(&Assignment, Rank)>, hold_started: bool, now
 /// held play competing in `held_band`: a survival play, or an alarm (a mate's death to trade, a carrier to escort, a thief
 /// to intercept, a hit to heal) over a play below the alarm band. Nothing else takes a held play.
 pub fn interrupts(best: &Candidate, best_band: Rank, held_band: Rank) -> bool {
-    survival(best) || (best_band == Rank::Alarm && held_band < Rank::Alarm)
+    best.kind.keeps_alive() || (best_band == Rank::Alarm && held_band < Rank::Alarm)
 }
 
 /// [`Assignment::reason`] of a play a named interrupter gave the bot over its held play ([`interrupts`]): the held play is
@@ -908,7 +899,7 @@ fn assign_given_up(
             && let Some(current) = bot.current
         {
             let other = pick(&by, &cband);
-            if bot.commit == Commit::Finish && other.is_some_and(survival) {
+            if bot.commit == Commit::Finish && other.is_some_and(|c| c.kind.keeps_alive()) {
                 take_counts::count(take_counts::Count::FinishLeftToSurvive);
             } else {
                 take_counts::count(take_counts::Count::FinishKept);
@@ -957,12 +948,12 @@ fn assign_given_up(
         // survival play against non-Alarm plays so `Retreat`/`Heal` are not evicted by `Objective` plays, while urgent
         // `Rank::Alarm` plays such as `Deliver`/`Escort`/`Intercept` still take precedence).
         let by_margin = |c: &Candidate| {
-            (survival(c) && !survival(best) && cband(best) < Rank::Alarm)
+            (c.kind.keeps_alive() && !best.kind.keeps_alive() && cband(best) < Rank::Alarm)
                 || band(c) > cband(best)
-                || (band(c) == cband(best) && ((bot.commit == Commit::Band && !survival(best)) || by(best) < c.score.get() + MARGIN))
+                || (band(c) == cband(best) && ((bot.commit == Commit::Band && !best.kind.keeps_alive()) || by(best) < c.score.get() + MARGIN))
         };
         // [PL2] A fresh play is kept against its band but a survival play and a role the team gave.
-        let fresh = |c: &Candidate| bot.commit == Commit::Fresh && band(c) == cband(best) && !survival(best) && !team_role(best);
+        let fresh = |c: &Candidate| bot.commit == Commit::Fresh && band(c) == cband(best) && !best.kind.keeps_alive() && !team_role(best);
         let kept = |c: &Candidate| by_margin(c) || fresh(c);
         // [fix-team 2] A held play is kept against all but a named interrupter, which suspends it.
         let hold = match (bot.commit, running) {
@@ -991,7 +982,7 @@ fn assign_given_up(
         // [fix-team 2] The suspended play, once the play that interrupted it is no longer kept: taken back unless another
         // interrupter comes first (which keeps it suspended); dropped when it is no longer a free candidate.
         let resume = match bot.commit {
-            Commit::Resumes { kind, target } if !running.is_some_and(|(_, c)| kept(c) || survival(c)) => {
+            Commit::Resumes { kind, target } if !running.is_some_and(|(_, c)| kept(c) || c.kind.keeps_alive()) => {
                 match bot.candidates.iter().filter(free).find(|c| c.kind == kind && c.target == target) {
                     Some(s) if interrupts(best, cband(best), band(s)) => Some((best, true, INTERRUPT_REASON)),
                     Some(s) => {
