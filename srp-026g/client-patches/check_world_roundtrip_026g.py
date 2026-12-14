@@ -62,6 +62,10 @@ private/live-worlds-1c0ebd31/ in the owner's checkout. A world recorded with
 another version of patch 85's record than the exe writes stops the check, but
 for rev41's version 4 (the corpus): `from_v4` reads it as version 8 writes it.
 The record is otherwise opaque: its version and size are what the exe saves.
+Each animation state's clip ids are the exe's width (world-frame's
+CLIP_ID_BITS, patch 392's 11): a world recorded with --clip-id-bits (10, the
+default: every game before patch 392, rev41's among them) is widened to it
+(`widen_clip_ids`), the ids the same numbers.
 --exe runs a built exe instead of this tree's build (rev41's: the check then
 finds what it wrote from its own objects).
 """
@@ -81,6 +85,7 @@ from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC
 import patch_026g as base
 import check_hide_ui_026g as hide
 import check_weapon_pickup_026g as wp
+from check_clip_ids_026g import clip_id_bits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLDS = os.path.join(HERE, "worlds_026g")
@@ -262,6 +267,11 @@ NOT_MATCHING = re.compile(r"NOT (installed|registered|made)|does not decode|FAIL
 
 def animation_len(data):
     """players::animation_len (crates/survarium): the animation state's bytes at the start of `data`."""
+    return (animation_bits(data) + 7) // 8
+
+
+def animation_bits(data):
+    """The bits of the animation state at the start of `data`, to the end of its floats table."""
     at = 0
 
     def read(bits):
@@ -299,7 +309,61 @@ def animation_len(data):
         skip(unique * 32 + count * width(unique))
     else:
         skip(count * 32)
-    return (at + 7) // 8
+    return at
+
+
+def widen_clip_ids(stream, recorded, bits):
+    """`stream`, an animation state whose tree has each interval's clip id in `recorded` bits, as a game
+    writing them in `bits` writes it (anim_read_node_record 0x3A8F40; snapshot_rules.md 7.2.1): each id the
+    same number in `bits`, the tree's length T with them, the tables as they were. Its tree must walk to T
+    with `recorded`-bit ids, else the check stops."""
+    old = [stream[i // 8] >> (7 - i % 8) & 1 for i in range(8 * len(stream))]
+    at, ids = 0, []
+
+    def read(count):
+        nonlocal at
+        if at + count > len(old):
+            sys.exit("a recorded animation state ends inside its tree")
+        value = 0
+        for bit in old[at:at + count]:
+            value = value << 1 | bit
+        at += count
+        return value
+
+    tree = read(16)
+    nodes, _, channels = read(6), read(1), bin(read(4)).count("1")
+    pick = 0 if channels < 2 else 1 if channels == 2 else 2
+    read(4 * nodes)                            # the base tracks' bits (anim_read_node_base_tracks 0x3A8C10)
+    for _ in range(nodes):
+        if read(6):                            # the next animation event (0x3A8AF0)
+            read(13)
+        read(2)                                # the next weight event (0x3A8BA0)
+    roots = 0
+    for _ in range(nodes):                     # the records (0x3A8F40)
+        read(5)
+        for _ in range(read(1) + 1):           # the intervals: the clip id, which of its intervals
+            ids.append(at)
+            read(recorded + 1)
+        read(1 + 2 * pick + 19)
+        roots += read(2)
+    while roots:                               # the operands (0x3A90C0), pre-order
+        roots -= 1
+        op = read(2)
+        read(pick)
+        if op >= 2:
+            roots += 2
+    if at != 16 + tree:
+        sys.exit(f"a recorded animation state's tree does not walk to its length with {recorded}-bit clip ids "
+                 "(--clip-id-bits)")
+    out, start = [], 16
+    for id_at in ids:
+        out += old[start:id_at] + [0] * (bits - recorded)
+        start = id_at
+    out += old[start:animation_bits(stream)]
+    tree += (bits - recorded) * len(ids)
+    out = [tree >> (15 - i) & 1 for i in range(16)] + out
+    out += [0] * (-len(out) % 8)
+    return bytes(sum(bit << (7 - i) for i, bit in enumerate(out[byte:byte + 8])) for byte in range(0, len(out), 8))
 
 
 def walk(body):
@@ -382,9 +446,10 @@ def with_extensions(body, now, sights, spring, turn):
     return bytes(out + body[at:])
 
 
-def migrate(body, version, size):
-    """`body` with each state's record the exe's (version, size): one recorded at version 4 converted
-    (`from_v4`), each state's length with it."""
+def migrate(body, version, size, recorded_bits, bits):
+    """`body` as the exe writes it: each state's record the exe's (version, size), one recorded at version 4
+    converted (`from_v4`), each state's length with it; each animation state's clip ids in the exe's `bits`,
+    ones recorded in `recorded_bits` widened (`widen_clip_ids`)."""
     out, at = bytearray(body[:4]), 4
     for place, start, end in walk(body):
         state = bytes(body[start:end])
@@ -392,8 +457,12 @@ def migrate(body, version, size):
             state = state[:2] + from_v4(state[2:2 + V4_BYTES], place, version, size) + state[2 + V4_BYTES:]
         elif state[2] != version:
             sys.exit(f"a world's record of version {state[2]}: the exe writes {version}, from_v4 converts 4 only")
-        out += body[at:start - 2] + struct.pack("<H", len(state)) + state
-        at = end
+        out += body[at:start - 2] + struct.pack("<H", len(state)) + state + body[end:end + 1]
+        at = end + 1
+        if body[end]:                          # animated: its animation state
+            stream = body[at:at + animation_len(body[at:])]
+            out += stream if recorded_bits == bits else widen_clip_ids(stream, recorded_bits, bits)
+            at += len(stream)
     return bytes(out + body[at:])
 
 
@@ -653,6 +722,8 @@ def main():
     parser.add_argument("worlds", nargs="*", default=[WORLDS], help="dumps, or folders of them")
     parser.add_argument("--exe", dest="built", help="a built exe to run instead of this tree's build")
     parser.add_argument("--show", type=int, default=10, help="failures shown per game (default 10)")
+    parser.add_argument("--clip-id-bits", type=int, default=10,
+                        help="the worlds' clip id bits (default 10: every game before patch 392)")
     parser.add_argument("--contexts", help="srp-validate drift_dump TSV for a corpus other than the historical TDM fixtures")
     args = parser.parse_args()
     contexts = {}
@@ -679,7 +750,8 @@ def main():
 
     version, size = record_version(patched)
     recorded = worlds(args.worlds)
-    loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
+    loaded = [(name, now, migrate(body, version, size, args.clip_id_bits, clip_id_bits()))
+              for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
     variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
     for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
