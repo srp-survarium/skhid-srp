@@ -768,9 +768,9 @@ pub(super) fn drive_tick(
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
     bot.stamina.tick(time, bot.sent_keys, me.carrying.is_some(), reloading);
-    bot.motor.gauge = Some(bot.stamina.gauge());
+    bot.motor.bar.gauge = Some(bot.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
-    bot.motor.carrying = bot.carry.holds(time);
+    bot.motor.route_jump.carrying = bot.carry.holds(time);
     // [S6] The closed drops of this bot's searches only; also cleared on every exit path.
     let _falls_scope = super::search::FallsClosedScope::enter();
     bot.key_tick = super::key_sources::Tick::default();
@@ -2980,8 +2980,8 @@ fn unstick_replay_at(
         }
         bot.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
         let pose = motor::Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, ..Default::default() };
-        bot.motor.turn_time = None;
-        bot.motor.track = None;
+        bot.motor.view.turn_time = None;
+        bot.motor.view.track = None;
         let turn = bot.motor.turn_to(&pose, yaw);
         bot.reflex.skipped_tick(time);
         let keys = jumping(bot, 0, None, me.feet, time);
@@ -3014,7 +3014,7 @@ fn unstick_replay_at(
     // [S5] Along a thin top (last tick's mode) only the escape keys that step along its line, by their way in the world (the
     // keys are the view's); on or onto one with no line to judge by, no move key at all: a step off the line is off the top.
     const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
-    let kept = match bot.motor.precise {
+    let kept = match bot.motor.steering.precise {
         super::precise::Precise::Steer { line, .. } => line.keys_along(unstick.keys, me.yaw),
         super::precise::Precise::Guard => unstick.keys & !MOVES,
         super::precise::Precise::Off => unstick.keys,
@@ -3023,8 +3023,8 @@ fn unstick_replay_at(
         super::precise::counts::add(super::precise::counts::Slot::Escape);
     }
     let keys = kept;
-    bot.motor.turn_time = None;
-    bot.motor.track = None;
+    bot.motor.view.turn_time = None;
+    bot.motor.view.track = None;
     let mut decision = Decision { keys, ..bot.motor.rest() };
     if unstick.kind == super::UnstickKind::Floor && decision.keys & key::JUMP == 0 {
         let before = decision.keys;
@@ -3042,7 +3042,7 @@ fn unstick_replay_at(
             bot.unstick = None;
         }
     }
-    let by = (decision.keys & key::JUMP != 0 && !bot.motor.carrying).then_some("unstick");
+    let by = (decision.keys & key::JUMP != 0 && !bot.motor.route_jump.carrying).then_some("unstick");
     bot.reflex.skipped_tick(time);
     let keys = if decision.keys & key::JUMP != 0 {
         decision.keys
@@ -3187,7 +3187,7 @@ impl LipHold {
 
 /// [keys] The lip guard's swaps held to their end ([`LipHold`]), before the guard asks this tick's keys.
 fn lip_held(bot: &mut Bot, decision: &mut Decision, time: u32) {
-    let jumping = bot.motor.lining_up() || bot.motor.jumped().is_some() || bot.motor.carrying || bot.motor.press_flight();
+    let jumping = bot.motor.lining_up() || bot.motor.jumped().is_some() || bot.motor.route_jump.carrying || bot.motor.press_flight();
     decision.keys = bot.lip_hold.hold(decision.keys, time, jumping);
     bot.key_tick.after(super::key_sources::Stage::LipGuard, decision.keys);
 }
@@ -3282,7 +3282,7 @@ fn guard_keys_at(
     // the ground.
     let on_ground = bot.footing == motor::Footing::Ground && !bot.reckoned_kept.is_some_and(|kept| kept.airborne());
     let was = bot.jump_air;
-    bot.jump_air = bot.jump_air.next(bot.motor.carrying, on_ground, time);
+    bot.jump_air = bot.jump_air.next(bot.motor.route_jump.carrying, on_ground, time);
     // A jump (the route's, a hop) goes off the floor on purpose; [A1b] so does a body let go at a walk-off's release. [press forecast]
     // A body the press forecast stops (no press from this walk-in: it coasts up to `motor::let_go_travel_m` on) is judged as any.
     // [press forecast] A forecast press in its flight is left too (`Motor::press_flight`): the forecast flew it to its landing.
@@ -3325,7 +3325,7 @@ fn guard_keys_at(
     // keys (forward and the sprint as pressed, `JumpCarry::hold`, applied after this guard in `drive_tick`), so a brake or a swap here
     // changed no key the client got. It only wrote a "braked" line (the spot suite counted it as the start's error) and fed the
     // give-up watch (`LipWatch`) a held tick for each tick of the flight, which could leave the guard given up after the landing.
-    if bot.motor.carrying {
+    if bot.motor.route_jump.carrying {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "carried jump", None);
         #[cfg(test)]
         {
@@ -3601,7 +3601,7 @@ fn guard_keys_at(
     };
     // [S5] Along a thin top the walk is on its line: no keys swapped sideways, and no brake off the rest bar (a stop there slides
     // the body off, F2).
-    let guard = match (bot.motor.precise.line(), guard) {
+    let guard = match (bot.motor.steering.precise.line(), guard) {
         (Some(_), LipGuard::Swapped(_)) => {
             super::precise::counts::add(super::precise::counts::Slot::LipSwap);
             LipGuard::Clear
@@ -3729,7 +3729,7 @@ fn take_off_note(bot: &mut Bot, me: &PlaceView, here: Option<NodeId>, tactics: &
     let stop = body::Stop { kin: &tuning.kin, level: 1.0, grid, planned: &[], hold: bot.motor.feel.lip_guard_ticks, margin: body::RECKONING_M };
     let end = body::stop_path(&at, decision.keys, decision.turn.0, &stop).last().copied();
     let air = bot.footing == motor::Footing::Air;
-    let line = super::nav_log::take_off_line(verdict, rule, me.feet, link, take_off, end, bot.motor.carrying, air, decision.keys, to.unwrap_or(decision.keys), records);
+    let line = super::nav_log::take_off_line(verdict, rule, me.feet, link, take_off, end, bot.motor.route_jump.carrying, air, decision.keys, to.unwrap_or(decision.keys), records);
     bot.nav_log.push(kind, time, line);
 }
 

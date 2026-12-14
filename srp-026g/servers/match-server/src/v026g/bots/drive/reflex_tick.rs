@@ -7,7 +7,7 @@ use super::{Decision, Gates, PlaceView, Vec3, LEAD_OWN_MOST_MS, know, sights_yie
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, .. } = *ctx;
     // [S5] The mode is this tick's walk's: none until the walk sets it.
-    bot.motor.precise = super::super::precise::Precise::Off;
+    bot.motor.steering.precise = super::super::precise::Precise::Off;
     // The reflex sees and aims from the eye where this tick's move puts it: the shot leaves from there.
     let ahead = time.saturating_sub(me.known_at).min(LEAD_OWN_MOST_MS) as f32 / 1000.0;
     let led_me = PlaceView {
@@ -71,8 +71,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if let Some(lapse) = bot.reflex.take_lapse() {
         bot.sight_counts.add(lapse);
     }
-    bot.motor.turn_time = over.turn_time_s;
-    bot.motor.skill = bot.skill;
+    bot.motor.view.turn_time = over.turn_time_s;
+    bot.motor.view.skill = bot.skill;
     let eye = aiming_me.eye();
     #[cfg(any(test, feature = "client-test"))]
     {

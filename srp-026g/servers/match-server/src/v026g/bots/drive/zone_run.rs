@@ -49,7 +49,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bot.reflex.clear_aim();
     }
     if resolved.clear_track {
-        bot.motor.track = None;
+        bot.motor.view.track = None;
     } else if matches!(intent.pace, Pace::Escape(EscapeWhy::Grenade)) && view_held && resolved.aim.is_some() {
         log::debug!("bot {} keeping pinned throw aim during EscapeWhy::Grenade", bot.place);
     }

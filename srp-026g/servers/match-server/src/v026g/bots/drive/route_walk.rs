@@ -25,7 +25,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // replan that snapped it to a floor would turn this off).
             // Syncs exact spots (`within_m == 0`) and tighter goals (`within_m < arrive_m`) so
             // `Motor::end_arrival` agrees with `Arrival::of`.
-            bot.motor.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
+            bot.motor.steering.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
             let side = bot.side;
             let objective = intent.objective;
             // A body on a zone's floors walks its way out over them: the lines it tests may cross the refused
@@ -102,20 +102,20 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let grid = &tactics.world.grid;
             let cap = bot.motor.feel.lip_look_ahead_m.get();
             let floor = (cap > 0.0).then_some(here).flatten();
-            bot.motor.ahead_cap = (cap > 0.0 && floor.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node))).then_some(cap);
+            bot.motor.steering.ahead_cap = (cap > 0.0 && floor.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node))).then_some(cap);
             // [S5, feel.precise_tops] On or onto a held thin top (the grid's line tops): the walk steers on its line and
             // nothing steps sideways (`precise.rs`).
-            bot.motor.precise = match route.points().get(route.segment() + 1) {
+            bot.motor.steering.precise = match route.points().get(route.segment() + 1) {
                 Some(next) => {
                     let line_of = |node: NodeId| grid.line_top(node).and_then(super::super::precise::Line::of);
                     let here_line = here.and_then(line_of);
                     let bounds = super::super::precise::Bounds { step: grid.body().step, run: bot.motor.feel.look_ahead_m };
-                    super::super::precise::Precise::of(here_line, me.feet, line_of(next.node), next.at, bot.motor.precise_kept, bounds)
+                    super::super::precise::Precise::of(here_line, me.feet, line_of(next.node), next.at, bot.motor.steering.precise_kept, bounds)
                 }
                 None => super::super::precise::Precise::Off,
             };
-            bot.motor.precise_kept = bot.motor.precise.kept(bot.motor.precise_kept);
-            match bot.motor.precise {
+            bot.motor.steering.precise_kept = bot.motor.steering.precise.kept(bot.motor.steering.precise_kept);
+            match bot.motor.steering.precise {
                 super::super::precise::Precise::Steer { line, .. } => {
                     super::super::precise::counts::add(super::super::precise::counts::Slot::Steer);
                     if line.height_at(me.feet) - me.feet.y >= super::super::precise::BELOW_TOP_M {
@@ -158,7 +158,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             };
             #[cfg(test)]
             {
-                bot.bench_lane = bot.motor.lane_use;
+                bot.bench_lane = bot.motor.steering.lane_use;
             }
             // [T1] A try its line-up hold spent (one line a try).
             if let Some(line) = bot.motor.take_line_hold_line() {

@@ -786,7 +786,7 @@ fn the_guard_leaves_a_carried_jump() {
     assert!(bot.motor.feel.lip_guard_ticks > 0, "the guard is on");
     assert_ne!(guarded(&mut bot), key::FORWARD, "on the ground the walk over the rim is held");
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
-    bot.motor.carrying = true;
+    bot.motor.route_jump.carrying = true;
     assert_eq!(guarded(&mut bot), key::FORWARD, "a carried jump");
 }
 
@@ -1152,7 +1152,7 @@ fn tighter_within_m_syncs_exact_end_with_arrival_of() {
     let p = |x: f32| path::Waypoint { at: Vec3::new(x, 0.0, 0.0), node: 0, jump: None, low: false };
     let mut rng = crate::v026g::bots::rng::Rng::new(7);
     let mut motor = motor::Motor::new(motor::Feel::default(), &mut rng);
-    motor.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
+    motor.steering.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
     let pose = |x: f32| motor::Pose { feet: Vec3::new(x, 0.0, 0.0), yaw: kin::yaw_of([1.0, 0.0]), ..Default::default() };
     assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.55), 5.0, |_| true).1, motor::Walked::OnTheWay);
     assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.75), 5.0, |_| true).1, motor::Walked::Arrived);

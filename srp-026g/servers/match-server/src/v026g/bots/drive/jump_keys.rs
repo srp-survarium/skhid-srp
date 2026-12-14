@@ -31,14 +31,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     });
     // [trap_react] A noticed trap on the route, a little ahead: the same jump.
     // [2d] A carried route jump's clip: no other jump goes out (`jump_carry`); the trap's jump waits for it.
-    let by = if bot.motor.carrying {
+    let by = if bot.motor.route_jump.carrying {
         None
     } else {
         by.or_else(|| (bot.control.reacts() && trap_react::jump_due(bot, me, time, &tuning.traps.react)).then_some("trap"))
     };
     // [C2 riser] A route's walk up a 0.76-0.80 m riser (`WalkGait::SprintOrJump`): sprint into it, else a walking jump at it.
     let by = match riser_gait(bot, me, &mut decision.keys, time, Some(&tactics.world.grid), tuning) {
-        Some(RiserStep::Press(line)) if by.is_none() && !bot.motor.carrying => {
+        Some(RiserStep::Press(line)) if by.is_none() && !bot.motor.route_jump.carrying => {
             // [S6] The riser's press and why it is pressed, not sprinted into, for the log.
             bot.nav_log.push(super::super::nav_log::Kind::Jump, time, line);
             Some("riser")
@@ -46,7 +46,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // [fix-move, owner-16 row 2] Neither the sprint nor a press it can make: its top is shut to this body's searches until its
         // next think and the route is planned again from here (a way round, or this riser again once the sprint is the body's),
         // as a sprint link the client refuses now is ([A386] `Walked::JumpRefused`); the refusal goes to the log.
-        Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.carrying && bot.control.reacts() => {
+        Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.route_jump.carrying && bot.control.reacts() => {
             let hold_ms = tuning.think.think_ms.1;
             let route_goal = bot.route.as_ref().map(|&(_, at)| at);
             bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
