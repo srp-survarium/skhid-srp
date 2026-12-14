@@ -725,6 +725,8 @@ pub struct Search<'a> {
     pub lanes: &'a HumanLanes,
     /// Where the team's standing traps are.
     pub own: &'a [Vec3],
+    /// [own way out] Those of `own` still only promised (their floors shut wider, [`PROMISE_MARGIN_M`]).
+    pub promised: &'a [Vec3],
     /// Base containers on the map: no trap within [`CONTAINER_KEEP_OUT_M`] on the same floor.
     pub containers: &'a [Vec3],
     /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
@@ -1967,21 +1969,32 @@ pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
 }
 
 /// [own way out] Whether a trap at `spot` would shut its placer in where it stands at the press (`feet`): from its floor, a walk
-/// that only goes farther from the trap (the floors the placer's own searches may take by its fresh trap: past [`FIELD_M`] and
-/// farther from it than the feet by 0.1 m, `keep_off_open`; the nearer ones `fresh_shut`) comes to no floor out of the team's
-/// shut disc (`hard_m`, the floors at about the trap's height, `TrapField::round_within`) and its promise's margin
-/// ([`PROMISE_MARGIN_M`]). Timed level_07 s12: a placer 1.14 m from its trap, in a pocket whose one way out passed 0.86 m from it
-/// (inside even the fallback's [`FALLBACK_REACH_M`]), stood 154 s, every search "no way over the allowed floors". A player does
-/// not put a trap between himself and the only way out of where he stands. Feet on no floor: not refused.
-fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32) -> bool {
+/// that only goes farther from the new trap (the floors the placer's own searches may take by its fresh trap: off the trap's
+/// height band, or past [`FIELD_M`] and farther from it than the feet by 0.1 m, `keep_off_open`; the nearer ones `fresh_shut`)
+/// and keeps off the floors the team's other traps `own` shut (`hard_m` round each at about its height, and `hard_m` +
+/// [`PROMISE_MARGIN_M`] round those still only `promised`, `TrapField::shut_promised_within`) comes to no floor out of them all:
+/// beyond `hard_m` + [`PROMISE_MARGIN_M`] of the new trap and of every other one, where the searches keep off none. The walk is
+/// held to [`WAY_OUT_M`] of the feet. Timed level_07 s12: a placer 1.14 m from its trap, in a pocket whose one way out passed
+/// 0.86 m from it (inside even the fallback's [`FALLBACK_REACH_M`]), stood 154 s, every search "no way over the allowed floors".
+/// A player does not put a trap between himself and the only way out of where he stands. Feet on no floor: not refused.
+fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32, own: &[Vec3], promised: &[Vec3]) -> bool {
     let Some(start) = grid.locate(feet, 1.0) else {
         return false;
     };
     let mine = feet.distance_xz(spot);
     let clear = hard_m + PROMISE_MARGIN_M;
-    let open = |p: Vec3| {
+    let others: Vec<(Vec3, f32)> = own
+        .iter()
+        .map(|&at| (at, if promised.iter().any(|p| p.distance_xz(at) < 0.05) { clear } else { hard_m }))
+        .collect();
+    let level = |p: Vec3, at: Vec3| (p.y - at.y).abs() < 1.0;
+    let shut = |p: Vec3| others.iter().any(|&(at, r)| level(p, at) && p.distance_xz(at) <= r);
+    let out = |p: Vec3| {
+        p.distance_xz(spot) > clear && others.iter().all(|&(at, r)| !level(p, at) || p.distance_xz(at) > r + PROMISE_MARGIN_M)
+    };
+    let away = |p: Vec3| {
         let d = p.distance_xz(spot);
-        (p.y - spot.y).abs() >= 1.0 || d > hard_m || (d >= FIELD_M && d > mine + 0.1)
+        !level(p, spot) || (d >= FIELD_M && d > mine + 0.1)
     };
     let mut seen = std::collections::HashSet::from([start]);
     let mut queue = std::collections::VecDeque::from([start]);
@@ -1991,16 +2004,22 @@ fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32) -> bool
                 continue;
             }
             let at = grid.position(next);
-            if at.distance_xz(spot) > clear {
+            if shut(at) {
+                continue;
+            }
+            if out(at) {
                 return false;
             }
-            if open(at) {
+            if away(at) && at.distance_xz(feet) <= WAY_OUT_M {
                 queue.push_back(next);
             }
         }
     }
     true
 }
+
+/// [own way out] How far from its feet [`shuts_placer_in`] looks for the placer's way out, metres.
+const WAY_OUT_M: f32 = 6.0;
 
 /// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
 /// think whose candidates all fail the rules before it reads none), once.
@@ -2181,7 +2200,7 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
             continue;
         }
         // [own way out] Not where its placer would be shut in by it.
-        if shuts_placer_in(s.grid, s.feet, spot, t.keep_off.hard_m) {
+        if shuts_placer_in(s.grid, s.feet, spot, t.keep_off.hard_m, s.own, s.promised) {
             refuse(Candidate::ShutsIn);
             continue;
         }
@@ -3841,6 +3860,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .standing()
         .map(|trap| trap.at)
         .collect();
+    let promised: Vec<Vec3> = state
+        .knowledge
+        .traps
+        .standing()
+        .filter(|trap| matches!(trap.phase, super::trap_know::Phase::Promised { .. }))
+        .map(|trap| trap.at)
+        .collect();
     let containers: Vec<Vec3> = due
         .view
         .containers
@@ -3879,6 +3905,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         mates: &mates,
         lanes: lanes_of(t, state),
         own: &own,
+        promised: &promised,
         containers: &containers,
         spawners: &spawners,
         carrier_ways: Some(&carrier_ways),
