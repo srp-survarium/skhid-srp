@@ -3521,6 +3521,28 @@ fn a_rated_match_counts_kills_and_deaths_at_its_equipment_level() {
         .settle(&result(players.clone()), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     assert!(account(&store, 10).level_stats.rows().is_empty());
+    // A match against the server's bots counts nothing, by its kind: its
+    // kills of bots, its deaths to them, and the kills between its humans
+    // on both sides (Dave is a bot, Bob plays with him). Nor does the site
+    // count it: the history keeps it as against bots, never in the totals.
+    let mut vs_bots = players.clone();
+    vs_bots[3].driven = true;
+    vs_bots[3].account_id = 0;
+    vs_bots[3].session_id = 0;
+    let store = accounts(&players);
+    let results = Results::new();
+    results.raise_match_gear(MATCH, 6);
+    let mut with_bots = result(vs_bots);
+    with_bots.paid_as = PaidAs::WithBots;
+    results
+        .settle(&with_bots, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    for human in [10, 11, 12, 14] {
+        let stats = account(&store, human).level_stats;
+        assert!(stats.rows().is_empty(), "{human}: {stats:?}");
+        assert_eq!(stats.kd_at(6), crate::v026g::level_stats::DEFAULT_KD);
+    }
+    assert_eq!(history_of(&results)[0].kind, MatchKind::VsBots);
     let store = accounts(&players);
     Results::new()
         .settle(&result(players), &store, &terms(), &mut Rng::new(1))

@@ -122,6 +122,10 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   page (the owner, 2026-12-07: a speedrun leaderboard of the matches played with bots): its runs
   of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
+- Bots are not in the players' stats (the owner, 2026-12-14: "bots should almost not exist in
+  stats"): every number of a player, clan, top list or board is of counted public matches, and a
+  match against bots is never public nor a public one with a bot counted. Not of them: a card's
+  `level` and `experience` (the account's own) and the Speedruns page (the bot runs).
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). There is no visible rating since 2026-12-08 (below, "The rating").
 - Only players with at least one public match are ever named: most in-game names are still the
