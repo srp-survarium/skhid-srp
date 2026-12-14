@@ -1,3 +1,16 @@
+//! A [`Route`] made from its corners, or from another route: a jump put on its end, a stretch replaced, a stand put before it, and
+//! the planner's records put on it.
+
+use mapdata::{NodeId, Vec3};
+
+use super::{Route, Waypoint};
+use super::follow::OFF_WALK_BELOW_M;
+use super::presses::Leap;
+use super::unverified_legs::{UnverifiedLeg, unverified};
+#[cfg(test)]
+use super::presses::{RiserUp, WalkOffRelease};
+
+impl Route {
     /// A route by its corners, each leg as high as the line between its
     /// ends.
     pub fn new(points: Vec<Waypoint>) -> Self {
@@ -13,7 +26,7 @@
 
     /// The floors' heights of this route with the distance to each of its points now `new_at` (one for each point): the
     /// distances along a leg are scaled to the leg's new length.
-    fn rescaled_floors(&self, new_at: &[f32]) -> Vec<(f32, f32)> {
+    pub(super) fn rescaled_floors(&self, new_at: &[f32]) -> Vec<(f32, f32)> {
         let n = self.points.len();
         self.floors
             .iter()
@@ -179,7 +192,7 @@
 
     /// A route by its corners and the floors' heights along it
     /// ([`Route::floors`]).
-    fn with_floors(points: Vec<Waypoint>, floors: Vec<(f32, f32)>) -> Self {
+    pub(super) fn with_floors(points: Vec<Waypoint>, floors: Vec<(f32, f32)>) -> Self {
         let mut along = Vec::with_capacity(points.len());
         let mut total = 0.0;
         for (k, point) in points.iter().enumerate() {
@@ -306,3 +319,4 @@
         self.sprint_drops = landings.into_iter().map(|at| (at, true)).collect();
         self
     }
+}

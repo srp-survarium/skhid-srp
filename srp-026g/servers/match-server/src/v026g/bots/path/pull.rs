@@ -1,3 +1,20 @@
+//! A grid path pulled straight ([`pull`]): only its real corners left, each straight leg tested ([`straight`]), and the planner's
+//! records of its links put on the route.
+
+use mapdata::{LinkKind, NodeId, WalkGrid};
+use mapdata::grid::controlled::PullWalk;
+
+use super::{Route, Waypoint};
+use super::links::SPRINT_FLIGHT_MPS;
+use super::presses::{DropLine, Leap, LetGo, RiserPress, RiserUp, WalkOffRelease};
+use super::unverified_legs::{UnverifiedLeg, VERIFY_LEGS_AHEAD, unverified};
+#[cfg(test)]
+use mapdata::Vec3;
+#[cfg(test)]
+use super::counts::{SEARCHES, cpu_us_since};
+#[cfg(test)]
+use super::planning::plan;
+
 /// A straight line is not tried farther than this (metres): the check
 /// walks every cell of it.
 const MAX_STRAIGHT_M: f32 = 40.0;
@@ -143,10 +160,10 @@ impl Drop for DeferredPullBudget {
 }
 
 /// `shut`: the walk steps a pulled leg may not cross ([`mapdata::regions::ShutWalks`]; the search kept off them, and so does each straight leg).
-fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, shut: Option<&mapdata::regions::ShutWalks>) -> Route {
+pub(super) fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, shut: Option<&mapdata::regions::ShutWalks>) -> Route {
     note_marked_walks(grid, &path);
     #[cfg(test)]
-    let (started, started_cpu, floors) = (std::time::Instant::now(), super::cpu_time::thread(), path.nodes.len() as u64);
+    let (started, started_cpu, floors) = (std::time::Instant::now(), super::super::cpu_time::thread(), path.nodes.len() as u64);
     #[cfg(test)]
     let checks = std::cell::Cell::new(0u64);
     let shut_step = |a: NodeId, b: NodeId| shut.is_some_and(|shut| shut.shut_walk_is(a, b));
@@ -187,7 +204,7 @@ fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, 
 /// `shut_step`: [held fail-fast] whether the step `a` -> `b` is shut to the search (`mapdata::regions::ShutWalks`): a straight leg
 /// never crosses one.
 #[allow(clippy::too_many_arguments)]
-fn pull_straight(
+pub(super) fn pull_straight(
     grid: &WalkGrid,
     path: mapdata::Path,
     allowed: impl Fn(NodeId) -> bool,
@@ -574,7 +591,7 @@ const PULL_WALK_LEVEL_M: f32 = 0.1;
 
 /// [A334] A risky pulled leg is at most this long, metres: Detour's crowd checks a path's visibility only this near
 /// (`pathOptimizationRange`, "often agent radius x 30"; the stand radius 0.38 m x 30).
-const PULL_WALK_LEG_M: f32 = 0.38 * 30.0;
+pub(super) const PULL_WALK_LEG_M: f32 = 0.38 * 30.0;
 
 /// [A334] The client walk ticks the pulled legs' walk tests may run in one bots' poll, all bots of the match together
 /// (`mapdata::grid::controlled::set_pull_walk_budget`, from [`super::Bots::poll_budgets`]): a leg past it is not walked
@@ -607,7 +624,7 @@ pub fn straight_where(
 /// floors' places looked up at every step. Kept to prove the new one gives
 /// the same answers.
 #[cfg(test)]
-fn straight_by_places(
+pub(super) fn straight_by_places(
     grid: &WalkGrid,
     a: NodeId,
     b: NodeId,

@@ -1,3 +1,8 @@
+//! The floors a walk starts and ends on: a goal's ([`goal_floor`]), a rest point's off a lip ([`off_lip`]), and the one under a
+//! body that stands on none ([`stranded_floor`]).
+
+use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
+
 /// How far across a goal's floor may be from it (the drive's search for a
 /// goal), as the drive always had it.
 pub const GOAL_REACH_M: f32 = 3.0;

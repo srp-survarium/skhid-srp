@@ -1,3 +1,12 @@
+//! The legs a pull kept straight with no walk test yet ([`UnverifiedLeg`]): tested as the body comes near
+//! ([`Route::verify_ahead`]), and a failing one laid again or the route cut before it.
+
+use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
+use mapdata::grid::controlled::PullWalk;
+
+use super::{Route, Waypoint};
+use super::pull::pull_straight;
+
 /// [bot traps] A leg whose ends differ less than this in height counts as flat: [`Route::cut_at`] may end a route inside it.
 /// A chosen bound, well under the walker's step-up (`mapdata::grid::STEP_UP_M`), so a point inside such a leg stays near its
 /// floors' height; a climb, a drop or a ramp steeper than that is cut only at a waypoint.
@@ -43,7 +52,7 @@ pub const RELAY_FROM_BODY_M: f32 = 0.5;
 /// the client walks it), failed ahead (tested before the body was on it), failed on it (late), and passed untested (the body
 /// got past its end before the budget let it be tested).
 pub mod unverified {
-    use super::super::counters::{Count, here, parts};
+    use super::super::super::counters::{Count, here, parts};
 
     /// The places in the match's `unverified_legs`, as its line has them.
     const KEPT: usize = 0;
@@ -64,7 +73,7 @@ pub mod unverified {
         here(|c| c.unverified_relaid[RELAY_NONE].add(1));
     }
 
-    pub(super) fn kept() {
+    pub(in super::super) fn kept() {
         here(|c| c.unverified_legs[KEPT].add(1));
     }
     pub(super) fn walked() {
@@ -88,13 +97,13 @@ pub mod unverified {
     /// ([`super::Route::spliced`]: a threat detour or a relay, the route's own legs on both sides and the detour's), a jump or a
     /// stand put on it ([`super::Route::then_jump`], [`super::Route::from_stand`]); and the route's own legs a splice replaced
     /// with its stretch (the detour's legs in their place).
-    pub(super) fn carried_splice(n: usize) {
+    pub(in super::super) fn carried_splice(n: usize) {
         here(|c| c.unverified_carried.splice.add(n as u64));
     }
-    pub(super) fn cut_splice(n: usize) {
+    pub(in super::super) fn cut_splice(n: usize) {
         here(|c| c.unverified_carried.cut.add(n as u64));
     }
-    pub(super) fn carried_jump_stand(n: usize) {
+    pub(in super::super) fn carried_jump_stand(n: usize) {
         here(|c| c.unverified_carried.jump_stand.add(n as u64));
     }
     /// Those counts, set back to 0: carried through door gates (always 0), through a splice, through a jump or a stand; cut with a
@@ -107,6 +116,7 @@ pub mod unverified {
     }
 }
 
+impl Route {
     /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
     pub fn unverified(&self) -> &[UnverifiedLeg] {
         &self.unverified
@@ -264,3 +274,4 @@ pub mod unverified {
         }
         LegCheck::Clear
     }
+}

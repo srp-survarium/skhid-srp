@@ -1,3 +1,10 @@
+//! The links a [`Route`] takes and what the planner recorded of them: its jumps and ledges, its drops and walk-offs, its side lanes.
+
+use mapdata::{NodeId, Vec3};
+
+use super::Route;
+use super::presses::{DropLine, Leap, WalkOffRelease};
+
 /// The most a body's progress along its route moves between two ticks and still is a walk over a drop's edge
 /// ([`Route::left_drop_edge`]), metres: 0.2 m a tick at a sprint, with room for a jump in the progress.
 const DROP_EDGE_STEP_M: f32 = 1.0;
@@ -26,6 +33,7 @@ pub const DROP_LINK_MIN_M: f32 = 0.8;
 /// J0 and item 10 rows, 5.08 m/s in the air with the key held).
 pub const SPRINT_FLIGHT_MPS: f32 = 5.1;
 
+impl Route {
     /// Whether a corner reached by a jump lies between `s0` and `s1` metres
     /// along the route.
     pub fn jumps_between(&self, s0: f32, s1: f32) -> bool {
@@ -186,7 +194,7 @@ pub const SPRINT_FLIGHT_MPS: f32 = 5.1;
 
     /// What the planner knows of the drop that waypoint `k` is reached by (`k` at least 1), as to a sprint:
     /// a Drop link of the planner's path (`sprint_drops`); a route made some other way keeps the height rule.
-    fn drop_into(&self, k: usize) -> Option<DropRecord> {
+    pub(super) fn drop_into(&self, k: usize) -> Option<DropRecord> {
         if self.points[k].jump.is_some() {
             return None;
         }
@@ -300,3 +308,4 @@ pub const SPRINT_FLIGHT_MPS: f32 = 5.1;
             .take_while(|&k| self.along[k - 1] <= s + within)
             .any(|k| self.points[k].jump.is_some() || self.points[k - 1].at.y - self.points[k].at.y >= drop_m)
     }
+}

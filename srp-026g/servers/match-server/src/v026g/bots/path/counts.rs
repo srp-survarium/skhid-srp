@@ -1,3 +1,11 @@
+//! What the bench counts of the searches and the routes (test builds; no decision reads it): the searches, their time and
+//! floors, by stage, by asker and by tag; the requests by outcome; the ticks with a goal and no route, by why ([`NoRoute`]).
+
+#[cfg(test)]
+use mapdata::Search;
+#[cfg(test)]
+use mapdata::regions::Stage;
+
 /// The searches of this thread so far, for the tests' counts.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -35,7 +43,7 @@ pub struct Searches {
 
 #[cfg(test)]
 thread_local! {
-    static SEARCHES: std::cell::Cell<Searches> = const {
+    pub(super) static SEARCHES: std::cell::Cell<Searches> = const {
         std::cell::Cell::new(Searches {
             searches: 0,
             failed: 0,
@@ -144,9 +152,9 @@ pub enum Gap {
 impl Gap {
     /// The gap from a start floor to a goal floor `dy` metres above it.
     pub fn of(dy: f32) -> Gap {
-        if dy >= super::plays::memo::STOREY_GAP_M {
+        if dy >= super::super::plays::memo::STOREY_GAP_M {
             Gap::Above
-        } else if dy <= -super::plays::memo::STOREY_GAP_M {
+        } else if dy <= -super::super::plays::memo::STOREY_GAP_M {
             Gap::Below
         } else {
             Gap::Same
@@ -243,14 +251,14 @@ pub mod noway_memo {
 
 /// [CPU] The thread's CPU since `started` (a [`super::cpu_time::thread`] read), µs.
 #[cfg(test)]
-fn cpu_us_since(started: std::time::Duration) -> f64 {
-    super::cpu_time::thread().saturating_sub(started).as_secs_f64() * 1e6
+pub(super) fn cpu_us_since(started: std::time::Duration) -> f64 {
+    super::super::cpu_time::thread().saturating_sub(started).as_secs_f64() * 1e6
 }
 
 /// [CPU] A search's slice (or its start) ended: its thread CPU since `started`, µs, counted at once as spent
 /// ([`Searches::spent_cpu_us`]).
 #[cfg(test)]
-fn spent(started: std::time::Duration) -> f64 {
+pub(super) fn spent(started: std::time::Duration) -> f64 {
     let us = cpu_us_since(started);
     SEARCHES.with(|s| {
         let mut c = s.get();
@@ -262,7 +270,7 @@ fn spent(started: std::time::Duration) -> f64 {
 
 /// A search ended, into the thread's counts: its wall µs and its µs on the thread's CPU.
 #[cfg(test)]
-fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded: u64, slices: u64) {
+pub(super) fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded: u64, slices: u64) {
     SEARCHES.with(|s| {
         let mut c = s.get();
         c.searches += 1;
@@ -276,7 +284,7 @@ fn count(found: &Search, stage: Stage, us: f64, cpu_us: f64, expanded: u64, slic
         c.worst_us = c.worst_us.max(us);
         slowest::ended(us, cpu_us, expanded, stage as usize, slices);
         c.expanded += expanded;
-        super::bench_work::add(super::bench_work::Work::Floors, expanded);
+        super::super::bench_work::add(super::super::bench_work::Work::Floors, expanded);
         c.worst_expanded = c.worst_expanded.max(expanded);
         let bucket = EXPANDED_BUCKETS
             .iter()
