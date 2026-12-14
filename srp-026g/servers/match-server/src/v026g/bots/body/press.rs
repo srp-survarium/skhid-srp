@@ -1,3 +1,17 @@
+//! The forecast of a jump's press ([`press_forecast`]): the walk to it, its flight and where the body comes to rest, and what a
+//! match learned of each link ([`PressLearned`]).
+
+use mapdata::{Vec3, WalkGrid};
+use mapdata::controller::tick::TickInput;
+use survarium::v026g::match_msgs::TICK_MS;
+
+use super::super::kin::Kinematics;
+use super::{ClientPress, Estimate, Fall, JumpGate, LOCATE_M, Role, Tick};
+use super::advance::advance;
+use super::counters::kept_clock;
+use super::kept::{Jump, crouch_input};
+use crate::v026g::drive::key;
+
 /// [press forecast] What the press forecast plays the body over: its movement model, its speed level and the grid (its client walker
 /// gives the kept controller and the client's flight).
 #[derive(Clone, Copy)]
@@ -124,7 +138,7 @@ pub struct PressMatch {
 
 /// [press forecast] The steps a flight that ended in the air is followed down by its controller at most ([`press_forecast`]): 1 s,
 /// a fall of 4.9 m from rest at the client's gravity (0.49 m/s a step).
-const PRESS_FALL_STEPS: u32 = 20;
+pub(super) const PRESS_FALL_STEPS: u32 = 20;
 
 /// [press forecast] The steps of the client's flight a forecast plays at most: the sprint jump's landing step (n = 18,
 /// `SPRINT_LANDING_N`, `mapdata/controller/jump.rs`; the short jump's is 16) and the step it starts on.
@@ -156,7 +170,7 @@ pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Est
     let stop = press_chain(&end, 0, TAP_STOP_TICKS, world);
     stop.iter()
         .skip(1)
-        .find(|e| e.velocity[0].hypot(e.velocity[1]) < super::press_plan::SAME_VELOCITY_MS)
+        .find(|e| e.velocity[0].hypot(e.velocity[1]) < super::super::press_plan::SAME_VELOCITY_MS)
         .copied()
         .unwrap_or_else(|| *stop.last().expect("the chain holds its start"))
 }
@@ -320,7 +334,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     if along(rest) < along(plan.landing) { PressOutcome::Short { rest } } else { PressOutcome::Over { rest } }
 }
 
-pub(super) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
+pub(in crate::v026g::bots) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
     // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
     client_body::verdict::up(feet, take_off, landing)
 }

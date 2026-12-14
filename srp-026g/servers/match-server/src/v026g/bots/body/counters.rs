@@ -1,6 +1,10 @@
+//! What the reckoning counts, a module a topic, for the bench's lines and the match-end nav lines: it decides nothing.
+
+use super::kept::{Creep, KeptOff};
+
 /// [A388 (e) gap 18] The worlds whose speed level a carrier's computed level gave (the match-end line).
 pub(crate) mod carrier_levels {
-    use super::super::counters::here;
+    use super::super::super::counters::here;
 
     pub(crate) fn count() {
         here(|c| c.carrier_levels.add(1));
@@ -14,7 +18,7 @@ pub(crate) mod carrier_levels {
 
 /// [F42] The reckoned steps of bodies with both legs broken by their [`Creep`] state (the match-end line). Decides nothing.
 pub(crate) mod creep_steps {
-    use super::super::counters::{Count, here, parts};
+    use super::super::super::counters::{Count, here, parts};
 
     parts! {
         on_site: Count,
@@ -117,7 +121,7 @@ pub(crate) mod creep_steps {
 /// [phase 2] the margin points whose grid had no client walker to test ([`KeptOff::NoWalker`]) (the match-end line).
 /// Decides nothing itself.
 pub(crate) mod margin_walk_offs {
-    use super::super::counters::{Count, here, parts, take_all};
+    use super::super::super::counters::{Count, here, parts, take_all};
 
     /// The places of [`count`], [`no_walker`] and [`refused`] in the match's `margin_walk_offs`.
     const ONLY: usize = 0;
@@ -197,14 +201,14 @@ pub(crate) mod lip_fixpoint {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::{here, take_all};
 
     #[cfg(test)]
     static SAME: AtomicU64 = AtomicU64::new(0);
     #[cfg(test)]
     static DIFFER: AtomicU64 = AtomicU64::new(0);
 
-    pub(super) fn ended(skipped: u32) {
+    pub(in super::super) fn ended(skipped: u32) {
         here(|c| {
             c.lip_fixpoint[0].add(1);
             c.lip_fixpoint[1].add(u64::from(skipped));
@@ -212,7 +216,7 @@ pub(crate) mod lip_fixpoint {
     }
 
     #[cfg(test)]
-    pub(super) fn dual(same: bool) {
+    pub(in super::super) fn dual(same: bool) {
         if same { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
     }
 
@@ -232,7 +236,7 @@ pub(crate) mod lip_fixpoint {
 /// sprint, kept on the clip for a side or back key; and how the flights ended: on the ground, or falling on. For the match-end
 /// line; decision-neutral.
 pub(crate) mod flown_jumps {
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy)]
     pub(crate) enum Kind {
@@ -299,7 +303,7 @@ pub(crate) mod walker_holds {
 /// [A388] The kept controllers' steps and their time, for the match-end CPU line
 /// (`Bots::drift_report`): decision-neutral, read only by the log.
 pub(crate) mod kept_clock {
-    use super::super::counters::{Count, here, parts};
+    use super::super::super::counters::{Count, here, parts};
 
     /// Whose kept controller's step.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -339,7 +343,7 @@ pub(crate) mod kept_clock {
             Self {
                 wall: std::time::Instant::now(),
                 #[cfg(test)]
-                cpu: super::super::cpu_time::thread(),
+                cpu: super::super::super::cpu_time::thread(),
             }
         }
 
@@ -347,7 +351,7 @@ pub(crate) mod kept_clock {
         pub(crate) fn stop(self, of: Of) -> u64 {
             #[cfg(test)]
             {
-                let cpu_ns = super::super::cpu_time::thread().saturating_sub(self.cpu).as_nanos() as u64;
+                let cpu_ns = super::super::super::cpu_time::thread().saturating_sub(self.cpu).as_nanos() as u64;
                 here(|c| c.kept_clock.cpu_ns[of as usize].add(cpu_ns));
             }
             let ns = self.wall.elapsed().as_nanos() as u64;
@@ -409,8 +413,8 @@ pub(crate) mod kept_clock {
 /// floor under them. For the match-end line (`Bots::drift_report`) and the bench; decision-neutral.
 pub(crate) mod kept_edges {
     #[cfg(test)]
-    use super::super::counters::Count;
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::Count;
+    use super::super::super::counters::{here, take_all};
 
     pub(crate) fn count(off: super::KeptOff) {
         let i = match off {

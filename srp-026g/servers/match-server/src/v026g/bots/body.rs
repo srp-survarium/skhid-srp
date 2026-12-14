@@ -27,19 +27,60 @@
 //! downward turn the kick took (0x2E0FB0), so the base pitch is the
 //! world's. A human's kick is not known: 0.
 
-use std::collections::VecDeque;
+mod advance;
+mod counters;
+mod kept;
+mod press;
+mod slide;
+mod stop;
+mod track;
+
 use std::sync::Arc;
 
-use mapdata::controller::tick::{Controller, CrouchInput, Saved, TickInput};
-use mapdata::{LinkKind, NodeId, RayTree, Vec3, WalkGrid};
-use survarium::v026g::match_msgs::TICK_MS;
+use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
+use mapdata::controller::tick::Saved;
 
-use super::jump_arc::{ArcStep, JumpArc};
-use super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, cap_speed, slope_share, to_world, wrap};
-use super::legs::{LegDamage, LegGate};
-use super::sprint_gates::{OwnGates, Stagger};
+use super::kin::{Blend, TICK_S, wrap};
 use super::pitch::Pitch;
 use crate::v026g::drive::key;
+use kept::Jump;
+
+pub use advance::CLIENT_BLOCKED_M;
+pub use kept::{Creep, KeptBody};
+pub use press::{
+    AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
+    press_tap,
+};
+pub use slide::{SUPPORT_M, slide, slide_supported, slide_supported_with};
+pub use stop::{Stop, StopStep0, stays_up, stop_path};
+pub use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
+#[cfg(test)]
+pub use advance::{STEP_UP_RISE_M, jumped_to};
+#[cfg(test)]
+pub use counters::counts;
+#[cfg(test)]
+pub use kept::{FlownJump, KEPT_SAME_M};
+#[cfg(test)]
+pub use press::{PressLearned, TAP_STOP_TICKS};
+#[cfg(test)]
+pub use slide::{Bridges, slide_capped};
+pub(crate) use advance::client_fall_tick;
+pub(crate) use counters::{
+    carrier_levels, creep_steps, flown_jumps, kept_clock, kept_edges, lip_fixpoint, margin_walk_offs,
+};
+pub(crate) use press::PRESS_FLIGHT_STEPS;
+pub(crate) use stop::clear_rests;
+#[cfg(test)]
+pub(crate) use counters::{client_steps, open_walks, walker_holds};
+#[cfg(test)]
+pub(crate) use kept::{FlownStep, KeptOff, crouch_input, kept_off_ground, kept_step};
+#[cfg(test)]
+pub(crate) use stop::{client_rest_at, rest_cache_len};
+pub(super) use press::is_up;
+#[cfg(test)]
+pub(super) use advance::CLIENT;
+#[cfg(test)]
+pub(super) use stop::PLANNED_LANDING_M;
 
 /// A world's word on the bot's body.
 #[derive(Clone, Debug, PartialEq)]

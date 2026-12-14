@@ -1,3 +1,24 @@
+//! One bot's body between worlds ([`BodyTrack`]): the fixes it starts from, its inputs since, played again from each world, and
+//! what a world says against the reckoning.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
+use survarium::v026g::match_msgs::TICK_MS;
+
+use super::super::jump_arc::JumpArc;
+use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, to_world, wrap};
+use super::super::legs::{LegDamage, LegGate};
+use super::super::sprint_gates::{OwnGates, Stagger};
+use super::{ClientPress, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
+use super::advance::{CLIENT_FALLING_MS, advance_held, advance_with, capsule_crouched, put_down};
+use super::counters::{carrier_levels, creep_steps};
+use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::counters::counts;
+
 /// [A388 (e) gap 18] What a body holds in its hands, for its speed level: its kit's own (a gun's term, or none, read from the
 /// worlds against the kit's values), or a battery (the gun's term unlinked: `deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F,
 /// when `tick_active_object` 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN).
@@ -102,7 +123,7 @@ pub struct BodyTrack {
     /// ([`Self::set_speed_candidates`], [`LevelSource::Computed`]); empty: not known.
     candidates: Vec<f32>,
     /// The active kit's empty-hands speed factor (`KitSpeeds::none`), used by [`Self::carrier_level`].
-    none_level: Option<f32>,
+    pub(super) none_level: Option<f32>,
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
     speed_bonuses: SpeedBonuses,
     /// [A388 (e) gap 18] What the body holds in its hands for its speed level ([`Hands`]).
@@ -364,7 +385,7 @@ impl BodyTrack {
     /// [A325f] The tick as the client takes it: its keys without what the legs refuse at its time ([`super::legs`]). [2e] With
     /// [`SprintGates::Client`] also without what `can_sprint` refuses: no sights and no sprint in a reload, no sprint in a stagger
     /// or for the gun's `aim_time` after AIM went up ([`super::sprint_gates`]).
-    fn as_taken(&self, tick: Tick) -> Tick {
+    pub(super) fn as_taken(&self, tick: Tick) -> Tick {
         let legs = self.leg_damage.at(tick.time);
         let legs_broken = legs == LegGate::Stand;
         let mut keys = self.own.taken(tick.time, legs.keys(tick.keys));
@@ -553,17 +574,17 @@ impl BodyTrack {
             let hold = gates.sprint_refusal_hold(fix.time, fix.keys, self.own.aim_out_ms());
             let changed = self.own.world_sprint_refusal(fix.time, hold.map(|(why, _)| why), hold.and_then(|(_, until)| until));
             if let Some(why) = gates.refuses_sprint() {
-                super::sprint_gates::world_refusals::seen(why, changed);
+                super::super::sprint_gates::world_refusals::seen(why, changed);
             }
             // [register #24] The aim the world shows refused (AIM held, the gun not aimed), held to the next world that shows it
             // over; a world without a gun read leaves the hold as it was.
             if let Some(refused) = gates.refuses_aim(fix.keys) {
                 let changed = self.own.world_aim_refusal(fix.time, refused);
-                super::sprint_gates::world_aim_refusals::seen(refused, changed);
+                super::super::sprint_gates::world_aim_refusals::seen(refused, changed);
                 if changed {
                     log::debug!(
                         "{}reckoned body at {} ms: {}",
-                        super::nav_log::PREFIX,
+                        super::super::nav_log::PREFIX,
                         fix.time,
                         if refused {
                             "AIM held, the gun not aimed: the unaimed class until a world shows it aimed"
@@ -774,7 +795,7 @@ impl BodyTrack {
         let air_until = self.air_at(fix.time);
         // [Gap 10] The jump the world's selector is in picks the clip ([`super::jump_arc::Clip::of_world`]).
         let world_clip = match fix.jump {
-            Some(super::jump_arc::WorldJump::Jumping { kind, .. }) => super::jump_arc::Clip::of_world(kind),
+            Some(super::super::jump_arc::WorldJump::Jumping { kind, .. }) => super::super::jump_arc::Clip::of_world(kind),
             _ => None,
         };
         let arc = self.arc_at(fix.time, feet, fix.yaw, world_clip, false).map(Jump::Clip);
@@ -786,8 +807,8 @@ impl BodyTrack {
         // the selector out of the jump means the client refused the press, or left the jump early (both legs broken, death): the
         // reckoned jump is dropped. A world before that tick says nothing of it.
         let arc = match (arc, fix.jump) {
-            (Some(Jump::Clip(clip)), Some(super::jump_arc::WorldJump::NotJumping)) if clip.pressed_at() + TICK_MS <= fix.time => {
-                super::jump_arc::world_jumps::dropped();
+            (Some(Jump::Clip(clip)), Some(super::super::jump_arc::WorldJump::NotJumping)) if clip.pressed_at() + TICK_MS <= fix.time => {
+                super::super::jump_arc::world_jumps::dropped();
                 None
             }
             // [Gap 10 (a)] The world's selector before the landing with no reckoned jump: the client took a press the reckoning's
@@ -796,13 +817,13 @@ impl BodyTrack {
             // (0x337330: a short jump about a step past its first ground step, a sprint jump 400-500 ms past `end_jump`): no miss.
             (
                 None,
-                Some(super::jump_arc::WorldJump::Jumping {
-                    phase: super::jump_arc::JumpPhase::Prepare | super::jump_arc::JumpPhase::Start | super::jump_arc::JumpPhase::ShortStart,
+                Some(super::super::jump_arc::WorldJump::Jumping {
+                    phase: super::super::jump_arc::JumpPhase::Prepare | super::super::jump_arc::JumpPhase::Start | super::super::jump_arc::JumpPhase::ShortStart,
                     ..
                 }),
             ) => {
                 let started = self.arc_at(fix.time, feet, fix.yaw, world_clip, true).map(Jump::Clip);
-                super::jump_arc::world_jumps::unseen(started.is_some());
+                super::super::jump_arc::world_jumps::unseen(started.is_some());
                 started
             }
             (arc, _) => arc,
@@ -938,7 +959,7 @@ impl BodyTrack {
     /// the world shows under way ([`Self::arc_at`]'s clip in `arc`) pressed forward by this body is resumed in it at its step
     /// (`ClientBody::resume_jump`), or left waiting in `due` when the world is the press's own; the clip is dropped. A side or back
     /// one keeps the clip, and the body is none until the clip lands ([`client_walks`]).
-    fn client_at(
+    pub(super) fn client_at(
         &self,
         fix: &Fix,
         feet: Vec3,
@@ -986,7 +1007,7 @@ impl BodyTrack {
         if let Some(Jump::Clip(clip)) = *arc {
             let pressed = clip.pressed_at();
             let press = taken.iter().find(|tick| tick.time == pressed).map(|tick| tick.keys)?;
-            if super::jump_arc::Direction::of(press) != super::jump_arc::Direction::Forward {
+            if super::super::jump_arc::Direction::of(press) != super::super::jump_arc::Direction::Forward {
                 return None;
             }
             // The press's speed (the client's player+334h when the jump state starts): [jump start] the reckoned move of the step
@@ -1002,7 +1023,7 @@ impl BodyTrack {
             // The flight's first step is the one after the press's own (`client_steps`: the input pressing at P is taken by the step
             // the world at P + 50 is after): at a world W, (W - P) / 50 - 1 of its steps are flown; at the press's own world, none yet,
             // and the press waits for the body's next step.
-            let walker = super::client_walker::GridWalker(grid);
+            let walker = super::super::client_walker::GridWalker(grid);
             match fix.time.saturating_sub(pressed) / TICK_MS {
                 0 => {
                     *arc = None;
@@ -1023,7 +1044,7 @@ impl BodyTrack {
     /// [A318] The blend the client's body is in at a world of `time` ([`FixBlend::Replayed`]): the keys of the ticks before it,
     /// one a tick with none missing, played by [`Kinematics::mixer`] from the keys in force the blend's ticks earlier at full
     /// weight (a layer that old has hidden all under it). None when the ticks do not reach that far back.
-    fn replayed_blend(&self, time: u32, kin: &Kinematics, level: f32) -> Option<Blend> {
+    pub(super) fn replayed_blend(&self, time: u32, kin: &Kinematics, level: f32) -> Option<Blend> {
         let n = kin.blend_ticks as usize + 1;
         let before: Vec<&Tick> = self.ticks.iter().rev().filter(|tick| tick.time < time).take(n).collect();
         if before.len() < n || before.windows(2).any(|w| w[0].time != w[1].time + TICK_MS) || before[0].time + TICK_MS != time {
@@ -1062,7 +1083,7 @@ impl BodyTrack {
     /// reckoning's own jump gate said. Its gate is level on the key, not an edge (0x2FC230 tests the current actions' JUMP bit), and
     /// the crouch states have no jump test (the crouch tests come first in the still, walk and sprint lists; the crouch lists have
     /// none: the exe review of #1979), so a hold is taken no earlier than its first tick with CROUCH up: that tick starts the jump.
-    fn arc_at(&self, time: u32, feet: Vec3, yaw: f32, world: Option<super::jump_arc::Clip>, accepted: bool) -> Option<JumpArc> {
+    fn arc_at(&self, time: u32, feet: Vec3, yaw: f32, world: Option<super::super::jump_arc::Clip>, accepted: bool) -> Option<JumpArc> {
         let mut held = false;
         let mut pressed = None;
         let mut forward = 0u32;
