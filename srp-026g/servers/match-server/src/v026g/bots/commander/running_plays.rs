@@ -16,7 +16,7 @@ impl CommanderPass<'_> {
             .iter()
             .flatten()
             .filter(|b| b.team == team)
-            .filter_map(|b| match b.assignment.as_ref()? {
+            .filter_map(|b| match b.playing.assignment.as_ref()? {
                 a if a.kind == plays::PlayKind::Collect => match a.target {
                     plays::TargetRef::Spawner(index) => Some((b.place, index)),
                     _ => None,
@@ -31,7 +31,7 @@ impl CommanderPass<'_> {
             .iter()
             .flatten()
             .filter(|b| b.team == team)
-            .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
+            .filter(|b| b.playing.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
             .map(|b| b.place)
             .collect();
         self.teams[usize::from(team)].knowledge.running.stationed = stationed;
@@ -48,7 +48,7 @@ impl CommanderPass<'_> {
             .iter()
             .flatten()
             .filter(|b| b.team == team)
-            .filter_map(|b| b.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Crossfire).map(|a| (b.place, a.target)))
+            .filter_map(|b| b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Crossfire).map(|a| (b.place, a.target)))
             .collect();
         self.teams[usize::from(team)].knowledge.running.crossfiring = crossfiring;
         // [posts apart] The bots running a position play now.
@@ -57,7 +57,7 @@ impl CommanderPass<'_> {
             .iter()
             .flatten()
             .filter(|b| b.team == team)
-            .filter_map(|b| b.assignment.as_ref().filter(|a| plays::goals::POSTS.contains(&a.kind)).map(|a| (b.place, a.kind)))
+            .filter_map(|b| b.playing.assignment.as_ref().filter(|a| plays::goals::POSTS.contains(&a.kind)).map(|a| (b.place, a.kind)))
             .collect();
         self.teams[usize::from(team)].knowledge.running.posts = posts;
         let raiders = self
@@ -66,9 +66,9 @@ impl CommanderPass<'_> {
             .flatten()
             .filter(|b| b.team == team)
             .filter_map(|b| {
-                b.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Raid)?;
+                b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Raid)?;
                 let p = view.place(b.place).filter(|p| p.alive)?;
-                let at = match b.intent.go {
+                let at = match b.playing.intent.go {
                     Go::To { at, .. } => at,
                     Go::Stay => p.feet,
                 };

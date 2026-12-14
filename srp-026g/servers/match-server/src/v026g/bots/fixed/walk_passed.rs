@@ -28,7 +28,7 @@ impl Bots {
                     nav_log::at(from),
                     nav_log::at(feet)
                 );
-                bot.nav_log.push(nav_log::Kind::Held, time, text);
+                bot.logs.nav_log.push(nav_log::Kind::Held, time, text);
             }
         }
         ControlFlow::Continue(())

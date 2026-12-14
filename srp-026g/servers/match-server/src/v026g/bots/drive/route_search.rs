@@ -35,7 +35,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         Some(goal) => {
             let still = goal.distance_xz(at) <= REPLAN_MOVED_M;
             if !still {
-                bot.dropped.dropped(time, goal, at);
+                bot.routing.dropped.dropped(time, goal, at);
                 searching.drop_own(bot.team);
             }
             still
@@ -59,10 +59,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // The bench's count of the given-up episodes: the tick a bot becomes shut in.
     #[cfg(test)]
     {
-        if shut_in && !bot.bench_shut_in {
+        if shut_in && !bot.bench.bench_shut_in {
             search::asks::count(search::asks::Ask::Episodes);
         }
-        bot.bench_shut_in = shut_in;
+        bot.bench.bench_shut_in = shut_in;
     }
     // Why it has no route, if it has none after this.
     let mut no_route = path::NoRoute::Searched;
@@ -73,7 +73,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let jumps = lane_draw::route_leaps(&way, &tactics.world.grid);
             match bot.features.lane.over_cap(goal, way.length(), jumps, set.away_m.get()) {
                 Some(cap) => {
-                    bot.nav_log.push(super::super::nav_log::Kind::Lane, time, lane_draw::over_cap_line(goal, way.length(), jumps, cap));
+                    bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, lane_draw::over_cap_line(goal, way.length(), jumps, cap));
                     bot.features.lane.drop_lane();
                     bot.end_route(RouteEnd::Replanned, time);
                     None
@@ -105,11 +105,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             bot.features.traps.fallback_first = Some(goal);
         }
         if route.is_none() && !own_trap_refused && !trap_links_shut && (bot.stuck.no_way_is_proof(time) || was_unshut) {
-            bot.no_ways.prove_no_way(goal, time);
+            bot.routing.no_ways.prove_no_way(goal, time);
         }
         #[cfg(test)]
         {
-            bot.bench_route = match (crossed, bot.bench_found_ring) {
+            bot.bench.bench_route = match (crossed, bot.bench.bench_found_ring) {
                 (true, true) => why::RING,
                 (true, false) => why::CROSS,
                 _ => why::PLAIN,
@@ -141,7 +141,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         if !waiting {
             search::queue::add(bot.team, search::queue::STARVED, 1);
             searching.starved(bot.team);
-            bot.bench_starved_polls += 1;
+            bot.bench.bench_starved_polls += 1;
         }
         // Its search goes on, or none left to this poll: the old
         // route meanwhile.
@@ -156,16 +156,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         #[cfg(test)]
         {
             search::queue::add(bot.team, search::queue::GRANTED, 1);
-            if bot.bench_starved_polls > 0 {
-                search::queue::add(bot.team, search::queue::WAITED_POLLS, u64::from(bot.bench_starved_polls));
+            if bot.bench.bench_starved_polls > 0 {
+                search::queue::add(bot.team, search::queue::WAITED_POLLS, u64::from(bot.bench.bench_starved_polls));
                 search::queue::add(bot.team, search::queue::WAITED, 1);
-                bot.bench_starved_polls = 0;
+                bot.bench.bench_starved_polls = 0;
             }
         }
         // The bench's tag of this search (and of its resumed part).
         #[cfg(test)]
         let _tag = {
-            let job = bot.assignment.as_ref().is_some_and(|a| matches!(a.target, plays::TargetRef::ThreatSpot(_)));
+            let job = bot.playing.assignment.as_ref().is_some_and(|a| matches!(a.target, plays::TargetRef::ThreatSpot(_)));
             let tag = if threat_ahead {
                 path::tag::REPLAN
             } else if job {
@@ -182,15 +182,15 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             threat::count(threat::Count::ReplanAsked);
             #[cfg(test)]
             if let Some((exposed_m, left_m)) = ahead {
-                bot.features.threat.asked = Some(threat::Asked { exposed_m, left_m, born: bot.route_born, time });
+                bot.features.threat.asked = Some(threat::Asked { exposed_m, left_m, born: bot.routing.route_born, time });
             }
         }
-        bot.features.threat.planned_with = Some(bot.threat.clone());
+        bot.features.threat.planned_with = Some(bot.dangers.threat.clone());
         let grid = &tactics.world.grid;
         #[cfg(test)]
         {
             let in_pocket = here.is_some_and(|node| grid.in_pocket(node));
-            search::asks::searched(&mut bot.bench_asked, time, in_pocket);
+            search::asks::searched(&mut bot.bench.bench_asked, time, in_pocket);
         }
         let side = bot.side;
         let objective = intent.objective;
@@ -255,7 +255,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // for the play before's goal.
         let lane_set = tuning.spacing.lane_draw.filter(|_| {
             me.carrying.is_none()
-                && bot.assignment.as_ref().is_none_or(|a| a.kind != plays::PlayKind::Roam)
+                && bot.playing.assignment.as_ref().is_none_or(|a| a.kind != plays::PlayKind::Roam)
                 && bot.intent_is_current()
         });
         // [pincer] A replan for danger ends its pincer: it goes in alone, the plain search (`pincer`).
@@ -269,8 +269,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             (Some(set), Some(plan), Some(ends)) if !escaping && !there && !needs_stand => {
                 let start = grid.position(ends.0);
                 let open = |r: u32| tactics.region_allowed_from(r, time, side, objective, start) && filter.region_open(r);
-                let play = bot.assignment.as_ref().map(|a| a.kind);
-                let objective = bot.assignment.as_ref().map(|a| {
+                let play = bot.playing.assignment.as_ref().map(|a| a.kind);
+                let objective = bot.playing.assignment.as_ref().map(|a| {
                     lanes
                         .swing_of(bot.place)
                         .filter(|obj| match obj {
@@ -317,7 +317,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 crossing::escape_borne(tactics, from, Some(at), time, side, objective, &hard, &body, &spent)
             });
             if let Some((line, note)) = line {
-                bot.nav_log.push_as(super::super::nav_log::Kind::Route, time, line, note);
+                bot.logs.nav_log.push_as(super::super::nav_log::Kind::Route, time, line, note);
             }
             // [bot traps] No way out from a floor it may not stand on: no goal is reached from there, the drive's proof of its
             // no-way (`unreachable::after_drive`).
@@ -335,7 +335,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     .stuck
                     .zone_escape(time, tactics.hazards.set_of(from), at)
             {
-                bot.no_ways.prove_no_way(at, time);
+                bot.routing.no_ways.prove_no_way(at, time);
             }
             route
         } else if there {
@@ -410,7 +410,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             .filter(|(room, way)| room.cap.over(way.length(), lane_draw::route_leaps(way, &tactics.world.grid)));
         if let Some((room, way)) = over_cap {
             let line = lane_draw::over_cap_line(at, way.length(), lane_draw::route_leaps(way, &tactics.world.grid), room.cap);
-            bot.nav_log.push(super::super::nav_log::Kind::Lane, time, line);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::Lane, time, line);
         }
         let mut lane_dropped = false;
         if let (Some(plain), Some((from, to))) = (plain_filter, ends)
@@ -510,10 +510,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             && !there
             && left.is_none()
             && bot.control.reacts()
-            && !bot.threat.is_empty()
+            && !bot.dangers.threat.is_empty()
             && let Some(plain) = route.as_ref()
         {
-            let seen = threat::exposure(plain, bot.motor.heights(), |p| bot.threat.exposed_at(grid, p), &[me.feet, at]);
+            let seen = threat::exposure(plain, bot.motor.heights(), |p| bot.dangers.threat.exposed_at(grid, p), &[me.feet, at]);
             threat::checked(&seen);
             if seen.metres > threat::EXPOSED_M
                 && let Some((n0, n1)) = ends
@@ -525,14 +525,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 // room only: kept when not much longer than the plain
                 // route and less exposed.
                 let regions = tactics.regions();
-                let free = threat::free_regions(&bot.threat, tactics, n0, n1);
+                let free = threat::free_regions(&bot.dangers.threat, tactics, n0, n1);
                 let start = grid.position(n0);
                 let room = threat::costed_corridor(
                     grid,
                     regions,
                     regions.of(n0),
                     regions.of(n1),
-                    &bot.threat,
+                    &bot.dangers.threat,
                     &free,
                     tuning.threat.lane_cost,
                     |r| tactics.region_allowed_from(r, time, side, objective, start),
@@ -544,7 +544,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                         plain,
                         bot.motor.heights(),
                         &seen,
-                        &bot.threat,
+                        &bot.dangers.threat,
                         &free,
                         &room,
                     ) {
@@ -564,7 +564,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                         Some(n0),
                     )
                     .keeping_to(Arc::new(room), tactics.region_lookup());
-                    let avoid = soft.weighing_threat(bot.threat.clone(), start, grid.position(n1), tuning.threat.lane_cost);
+                    let avoid = soft.weighing_threat(bot.dangers.threat.clone(), start, grid.position(n1), tuning.threat.lane_cost);
                     // Its own floors (`whole_route_floors`), not what the
                     // poll's other searches left: with the remainder it ran
                     // out in 29 of 30 searches at about 1,900 floors (p1-bench,
@@ -580,7 +580,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let mut kept_m = seen.metres;
                     match way {
                         Ok(Some(round)) if stuck::worth_round(round.length(), plain.length()) => {
-                            let less = threat::exposure(&round, bot.motor.heights(), |p| bot.threat.exposed_at(grid, p), &[me.feet, at]);
+                            let less = threat::exposure(&round, bot.motor.heights(), |p| bot.dangers.threat.exposed_at(grid, p), &[me.feet, at]);
                             if less.metres < seen.metres {
                                 threat::searched(threat::Searched::Round);
                                 #[cfg(test)]
@@ -677,7 +677,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                         bot.features.crossing.long_kept = Some((at, time + crossing::LONG_RETRY_MS));
                     }
                     if let Some(line) = line {
-                        bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
+                        bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
                     }
                     if past_shuts && route.is_none() {
                         crossing::past_shuts_took_nothing(&mut bot.features.crossing, time);
@@ -693,7 +693,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                             held,
                             time,
                         );
-                        bot.nav_log.push(super::super::nav_log::Kind::Route, time, line);
+                        bot.logs.nav_log.push(super::super::nav_log::Kind::Route, time, line);
                     }
                 }
                 Err(planning) => {
@@ -717,7 +717,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if let Some(plain) = traps::own_trap_route(bot, me.feet, second.plain.clone(), time, tactics, objective) {
                 #[cfg(test)]
                 {
-                    bot.bench_route = why::PLAIN;
+                    bot.bench.bench_route = why::PLAIN;
                 }
                 let plain = if needs_stand { stranded_leg(plain, me.feet) } else { plain };
                 bot.set_route(Some((door_route(plain, tuning, &tactics.world.grid), at)), time);
@@ -751,7 +751,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             {
                 #[cfg(test)]
                 {
-                    bot.bench_route = why::PLAIN;
+                    bot.bench.bench_route = why::PLAIN;
                 }
                 let partial = if needs_stand { stranded_leg(partial, me.feet) } else { partial };
                 bot.set_route(Some((door_route(partial, tuning, &tactics.world.grid), at)), time);
@@ -760,7 +760,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 }
                 #[cfg(test)]
                 {
-                    bot.bench_on_partial = true;
+                    bot.bench.bench_on_partial = true;
                 }
             }
             let pending_unshut = if unshut_ran || (lane_room.is_some() && !lane_dropped) {
@@ -832,11 +832,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 && !there
                 && (bot.stuck.no_way_is_proof(time) || unshut_proof || off_floor)
             {
-                bot.no_ways.prove_no_way(at, time);
+                bot.routing.no_ways.prove_no_way(at, time);
             }
             #[cfg(test)]
             {
-                bot.bench_route = if escaping {
+                bot.bench.bench_route = if escaping {
                     why::ESCAPE
                 } else if crossed && crossing::last_ring() {
                     why::RING
@@ -848,7 +848,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             }
             let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
             bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), at)), time);
-            if fallback && bot.route.is_some() {
+            if fallback && bot.routing.route.is_some() {
                 traps::mark_fallback(bot, time);
             }
             bot.features.crossing.goal = crossed.then_some(at);

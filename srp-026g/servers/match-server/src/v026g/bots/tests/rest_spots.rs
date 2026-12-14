@@ -78,7 +78,7 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, landing: Vec3, goal: Vec3, 
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
+            bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, &mut made);
@@ -88,7 +88,7 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, landing: Vec3, goal: Vec3, 
                 let motor = bots.bots[0].as_ref().and_then(|bot| bot.motor.route_press()).map(|press| (press.take_off, press.landing));
                 out.presses_at.push(Press { link: motor });
                 out.trail.push((clock, game.bodies[0].feet, true));
-                if let Some((at, level)) = bots.bots[0].as_ref().and_then(|bot| bot.reckoned) {
+                if let Some((at, level)) = bots.bots[0].as_ref().and_then(|bot| bot.reckoning.reckoned) {
                     out.reckoned.push((clock, at, level));
                 }
             }

@@ -53,7 +53,7 @@ pub(super) const REGISTRY: &[Counter] = &[
 
 /// The bots' drift (`nav_drift::report`).
 fn drift(bots: &Bots, lines: &mut Vec<String>) {
-    let tallies: Vec<(usize, &nav_drift::Tally)> = bots.bots.iter().flatten().map(|bot| (bot.place, &bot.drift)).collect();
+    let tallies: Vec<(usize, &nav_drift::Tally)> = bots.bots.iter().flatten().map(|bot| (bot.place, &bot.measured.drift)).collect();
     lines.extend(nav_drift::report(&tallies));
 }
 
@@ -82,7 +82,7 @@ fn reload_picks(_: &Bots, lines: &mut Vec<String>) {
 fn carrier_keep(bots: &Bots, lines: &mut Vec<String>) {
     let mut keep = carrier_strike::KeepCounts::default();
     for bot in bots.bots.iter().flatten() {
-        keep.add(&bot.carrier_keep);
+        keep.add(&bot.measured.carrier_keep);
     }
     lines.push(format!("{}{}", nav_log::PREFIX, keep.line()));
 }
@@ -95,7 +95,7 @@ fn cross_track_split(_: &Bots, lines: &mut Vec<String>) {
 
 /// [A388 step 2b] The lip guard's forecasts this match: asked anew, and the same ask's answer used again.
 fn lip_forecasts(bots: &Bots, lines: &mut Vec<String>) {
-    let (asked, reused) = bots.bots.iter().flatten().fold((0u64, 0u64), |(a, r), bot| (a + u64::from(bot.lip_memo.asked), r + u64::from(bot.lip_memo.reused)));
+    let (asked, reused) = bots.bots.iter().flatten().fold((0u64, 0u64), |(a, r), bot| (a + u64::from(bot.lips.lip_memo.asked), r + u64::from(bot.lips.lip_memo.reused)));
     lines.push(format!("{}lip guard forecasts this match: asked {asked}, the same ask's answer used again {reused}", nav_log::PREFIX));
 }
 

@@ -29,7 +29,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let at = match bot.features.crossing.goal {
                 Some(crossed)
                     if crossed.distance_xz(at) > REPLAN_MOVED_M
-                        && bot.route.is_some()
+                        && bot.routing.route.is_some()
                         && here.is_some_and(|node| tactics.hazards.only_fixed_at(node)) =>
                 {
                     crossed
@@ -38,13 +38,13 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             };
             #[cfg(test)]
             if at != asked {
-                bot.bench_why |= why::WALK_ON;
+                bot.bench.bench_why |= why::WALK_ON;
             }
             // [pull unknown] A route cut back before a leg that failed ahead (`Bot::leg_cut`): planned again now, walked meanwhile.
             let replan_m = replan_moved_m(me.feet.distance_xz(at));
-            let replan = bot.leg_cut.is_some()
+            let replan = bot.routing.leg_cut.is_some()
                 || bot
-                    .route
+                    .routing.route
                     .as_ref()
                     .is_none_or(|(_, planned)| planned.distance_xz(at) > replan_m);
             if replan
@@ -59,7 +59,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     stop_m
                 );
                 bot.end_route(RouteEnd::Straight, time);
-                bot.no_way = None;
+                bot.routing.no_way = None;
                 *decision = bot.motor.step_to(&pose, at, aim);
             } else {
                 *plan = Some(RoutePlan::to(at, replan));

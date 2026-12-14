@@ -349,9 +349,9 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     assert!(bot.motor.letting_go(), "entered WalkOff::LetGo on route");
 
     // Play ends / returns `Intent::stay()`, clearing `bot.route`. Landing on ground off-route finishes `LetGo` cleanly.
-    bot.route = None;
-    bot.intent = Intent::stay();
-    bot.footing = motor::Footing::Ground;
+    bot.routing.route = None;
+    bot.playing.intent = Intent::stay();
+    bot.reckoning.footing = motor::Footing::Ground;
     let me = PlaceView {
         feet: landing,
         yaw: kin::yaw_of([1.0, 0.0]),
@@ -385,7 +385,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     );
     assert!(!bot.motor.letting_go(), "WalkOff::LetGo must terminate off-route in drive_tick");
     let walk_off_logs: Vec<_> = bot
-        .nav_log
+        .logs.nav_log
         .take()
         .into_iter()
         .filter(|(_, line, _)| line.contains("walk-off") && line.contains("landed"))
@@ -516,7 +516,7 @@ fn lip_guard_exempts_forecast_placement_taps() {
     let mut decision = Decision { keys: key::BACK, ..Default::default() };
     guard_keys(&mut bot, &mut decision, &me, &tactics, &tuning, 5_000);
     assert_eq!(decision.keys, key::BACK, "placement tap must not be braked by lip guard");
-    assert_eq!(bot.bench_guard, 5, "placement tap must exit via the left/exempt branch");
+    assert_eq!(bot.bench.bench_guard, 5, "placement tap must exit via the left/exempt branch");
 }
 
 /// [shut links] The drive's filters judge the own traps' links by the body's feet and the goal's floor: from a lip 0.3 m from its

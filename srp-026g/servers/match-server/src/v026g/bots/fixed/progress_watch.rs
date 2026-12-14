@@ -20,7 +20,7 @@ impl Bots {
             && !leg_held
             && !bot.motor.letting_go()
             && let Some(window_ms) = self.tunings.of(bot.team).unstick.progress_ms
-            && let Some((route, goal)) = bot.route.as_ref()
+            && let Some((route, goal)) = bot.routing.route.as_ref()
         {
             let length = route.length();
             let (s, off) = route.progress_readonly(feet);

@@ -98,7 +98,7 @@ impl Bots {
         let room = self.tactics.as_ref().is_none_or(|tactics| {
             tactics.world.grid.locate(feet, 1.5).is_none_or(|node| tactics.world.grid.can_stand(node))
         });
-        let jump = if bot.hurt.may_jump(time) && room {
+        let jump = if bot.hits.hurt.may_jump(time) && room {
             key::JUMP
         } else {
             0
@@ -136,7 +136,7 @@ impl Bots {
             #[cfg(test)]
             {
                 search::queue::add(bot.team, search::queue::UNSTICKS, 1);
-                if bot.bench_partial_at.is_some_and(|at| time.saturating_sub(at) <= search::queue::PARTIAL_RECENT_MS) {
+                if bot.bench.bench_partial_at.is_some_and(|at| time.saturating_sub(at) <= search::queue::PARTIAL_RECENT_MS) {
                     search::queue::add(bot.team, search::queue::UNSTICKS_PARTIAL, 1);
                 }
             }

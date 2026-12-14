@@ -15,7 +15,7 @@ impl Bots {
         let Some(feet) = feet else {
             return ControlFlow::Break(());
         };
-        let Some((_, goal)) = bot.route.as_ref() else {
+        let Some((_, goal)) = bot.routing.route.as_ref() else {
             return ControlFlow::Break(());
         };
         let goal = *goal;
@@ -39,7 +39,7 @@ impl Bots {
             .is_some_and(escape::Escape::trying);
         // [A325f] Both legs holding `leg_damage`: the client stands it whatever its keys until the first ends (`legs`): not
         // stuck, and no watch counts the stand (the walk watch, the progress watch).
-        let leg_held = bot.hurt.leg_damage.at(time) == legs::LegGate::Stand;
+        let leg_held = bot.hits.hurt.leg_damage.at(time) == legs::LegGate::Stand;
         ctx.on_route = Some(OnRoute { feet, goal, meant, meant_net, gap, trying, leg_held });
         ControlFlow::Continue(())
     }

@@ -384,16 +384,16 @@ fn a_body_wedged_on_a_top_with_no_escape_arms_a_hop_along_it() {
         for k in 0..40u32 {
             let time = 1_000 + k * 1_000;
             if let Some(bot) = bots.bots[0].as_mut()
-                && bot.route.is_none()
+                && bot.routing.route.is_none()
                 && k > 0
             {
-                bot.route = Some(route());
+                bot.routing.route = Some(route());
             }
             let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive: true, inserted: 1, feet: Some(feet), yaw, pitch: 0.0, keys: key::FORWARD, speed: Some(0.0) };
             for note in bots.fixed(0, fix, Some(1.0)) {
                 if note.text.starts_with("is stuck at") {
                     let bot = bots.bots[0].as_ref().unwrap();
-                    armed.push(bot.unstick.map(|u| u.keys));
+                    armed.push(bot.freeing.unstick.map(|u| u.keys));
                 }
                 notes.push(note.text);
             }

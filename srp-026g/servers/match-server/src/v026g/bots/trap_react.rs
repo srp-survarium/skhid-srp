@@ -932,7 +932,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
         bot.features.traps.react.register(key, bot.place, due.now, state);
     }
     let fighting = !bot.memory.all_seen(due.now, due.view.clock).is_empty()
-        || bot.fight_hit_ms.is_some_and(|hit| due.now < hit.saturating_add(FIGHT_HIT_MS));
+        || bot.hits.fight_hit_ms.is_some_and(|hit| due.now < hit.saturating_add(FIGHT_HIT_MS));
     let eye = me.eye();
     let veil = due.view.smoke.veil(due.view.clock, &due.tuning.smoke);
     // Filter out already-rolled, other-floor, out-of-view, and occluded traps before picking nearest
@@ -1114,9 +1114,9 @@ pub(super) fn run_up(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Ve
 /// the trap and how far ahead along the route, for a bot that may jump.
 fn jumps_ahead(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Vec<(TrapKey, (Vec3, f32))> {
     if bot.features.traps.react.private.is_empty()
-        || bot.jump_hold > 0
+        || bot.jumping.jump_hold > 0
         || me.speed() < JUMP_MIN_SPEED
-        || !bot.hurt.may_jump(now)
+        || !bot.hits.hurt.may_jump(now)
     {
         return Vec::new();
     }
@@ -1137,7 +1137,7 @@ fn jumps_ahead(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Vec<(Tra
     if near.is_empty() {
         return Vec::new();
     }
-    let Some((route, _)) = bot.route.as_ref() else {
+    let Some((route, _)) = bot.routing.route.as_ref() else {
         return Vec::new();
     };
     // A copy: the motor's own progress along the route is not touched.
@@ -1281,7 +1281,7 @@ pub(super) fn drive(
             .react
             .reaction
             .since()
-            .is_some_and(|since| bot.fight_hit_ms.is_some_and(|hit| hit >= since));
+            .is_some_and(|since| bot.hits.fight_hit_ms.is_some_and(|hit| hit >= since));
     let spot = match bot.features.traps.react.reaction {
         Reaction::Walk { spot, .. } => me.feet.distance_xz(spot),
         _ => 0.0,
@@ -1422,7 +1422,7 @@ mod tests {
         tuning.traps.react.defuse_p = 0.0;
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.entered = Some(0);
+        bot.life.entered = Some(0);
         bot.side = Some(0);
         let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let view = view_with(2_000, me.clone());
@@ -1453,7 +1453,7 @@ mod tests {
         tuning.traps.react.defuse_stand_m = 0.85;
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.entered = Some(0);
+        bot.life.entered = Some(0);
         bot.side = Some(0);
         let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let trap = placed(24.0, 0.0, 32.0, 100);

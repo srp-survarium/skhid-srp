@@ -22,12 +22,12 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     #[cfg(test)]
     {
         let why = match bot.last_route_end() {
-            Some((super::super::route_end::RouteEnd::Replanned, _)) => bot.bench_replan,
+            Some((super::super::route_end::RouteEnd::Replanned, _)) => bot.bench.bench_replan,
             Some((why, _)) => why.name(),
             None => "none",
         };
         smoke::tally::sniper_routes(bot.place, now, why, |crossing| {
-            bot.route.as_ref().is_some_and(|(route, _)| {
+            bot.routing.route.as_ref().is_some_and(|(route, _)| {
                 let heights = bot.motor.heights();
                 (0..=route.length() as usize).any(|k| route.at(k as f32, heights).distance_xz(crossing) <= 2.5)
             })
@@ -48,7 +48,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     let chest_over = Vec3::new(0.0, 1.3, 0.0);
     // The first point of its route within `lane_ahead_m` that `exposed` holds for (2 m steps), and how far on.
     let crossing_of = |exposed: &dyn Fn(Vec3) -> bool| -> Option<(f32, Vec3)> {
-        let (route, _) = bot.route.as_ref()?;
+        let (route, _) = bot.routing.route.as_ref()?;
         let heights = bot.motor.heights();
         let start = route.walked();
         let end = (start + t.lane_ahead_m.get()).min(route.length());
@@ -57,7 +57,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // [A208] Where a bot holds for a cloud short of the crossing `crossing_s` metres along its route: the last of
     // `crossing_of`'s samples before it that `seen` does not hold for (2 m steps back), its feet if none is ahead.
     let hold_short = |crossing_s: f32, seen: &dyn Fn(Vec3) -> bool| -> Vec3 {
-        let Some((route, _)) = bot.route.as_ref() else {
+        let Some((route, _)) = bot.routing.route.as_ref() else {
             return me.feet;
         };
         let heights = bot.motor.heights();
@@ -73,15 +73,15 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // that a team cloud in the air or forming will hide but does not hide yet holds short of it until it does.
     if t.wait_for_cloud.who == super::super::tuning::CloudWaiters::Crossers
         && !bot.reflex.holds_for_cloud()
-        && !bot.smoke_threat.is_empty()
-        && !bot.lanes.is_empty()
+        && !bot.dangers.smoke_threat.is_empty()
+        && !bot.dangers.lanes.is_empty()
         && view.smoke.all().iter().any(|c| {
             let at = smoke::MatchMs(now);
             c.team == bot.team && at < c.ends() && at < c.pours.plus(smoke::Forming::of(t).ms(&c.shape))
         })
     {
         let grid = &tactics.world.grid;
-        let exposed = |p: Vec3| bot.smoke_threat.exposed_at(grid, p);
+        let exposed = |p: Vec3| bot.dangers.smoke_threat.exposed_at(grid, p);
         if !exposed(me.feet)
             && let Some((crossing_s, crossing)) = crossing_of(&exposed)
         {
@@ -90,7 +90,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             let planning = view.smoke.planning(view.clock, bot.team, smoke::Forming::of(t));
             let veil = view.smoke.veil(view.clock, t);
             let held = bot
-                .lanes
+                .dangers.lanes
                 .iter()
                 .filter(|l| l.sensed.is_some_and(now_there) && l.at.distance_xz(crossing) <= l.reach_m)
                 .filter(|l| tactics.sees(camper_eye(l.at), chest))
@@ -130,7 +130,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         grenade,
         thrower: super::super::arc::Thrower {
             feet: me.feet,
-            crouched: me.throw_crouched() || bot.hurt.leg_damage.at(now) == super::super::legs::LegGate::Stand,
+            crouched: me.throw_crouched() || bot.hits.hurt.leg_damage.at(now) == super::super::legs::LegGate::Stand,
             launch_ms: super::super::arc::launch_after_ms(hold_ms),
         },
     };
@@ -147,11 +147,11 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     };
     // Not running a gap already: a bot holding a sprint is across before the cloud forms (0.7 s), as a player sprinting
     // a gap does not stop to smoke it.
-    let sprinting = bot.sent_keys & (key::FORWARD | key::SPRINT) == key::FORWARD | key::SPRINT;
+    let sprinting = bot.keying.sent_keys & (key::FORWARD | key::SPRINT) == key::FORWARD | key::SPRINT;
     // A short gap is sprinted, not smoked: the route a shooter at `eye` sees from the crossing on, 1 m steps, must run at
     // least `lane_open_m` (what a sprint covers in a shooter's answer).
     let open_from = |eyes: &[Vec3], crossing_s: f32| -> bool {
-        let Some((route, _)) = bot.route.as_ref() else {
+        let Some((route, _)) = bot.routing.route.as_ref() else {
             return false;
         };
         let heights = bot.motor.heights();
@@ -170,7 +170,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // [A291] The crossing's stretch: chest points of the route from the crossing on, 1 m steps out to `stretch_m`, that
     // every eye in `eyes` sees.
     let stretch_of = |eyes: &[Vec3], crossing_s: f32, stretch_m: f32| -> Vec<Vec3> {
-        let Some((route, _)) = bot.route.as_ref() else {
+        let Some((route, _)) = bot.routing.route.as_ref() else {
             return Vec::new();
         };
         let heights = bot.motor.heights();
@@ -208,7 +208,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // keeping `SmokeUse::ObjectiveActor` team throws active.
     let can_self_smoke = tuning.skill.tactics.is_none_or(|skill_tactics| {
         signals::life_uses(
-            bot.life_key,
+            bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Smoke,
             skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.skill),
         )
@@ -239,7 +239,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             if bot.reflex.cover_state() == "hiding" {
                 return None;
             }
-            let crossing_s = bot.route.as_ref().map_or(0.0, |(route, _)| route.walked());
+            let crossing_s = bot.routing.route.as_ref().map_or(0.0, |(route, _)| route.walked());
             log::debug!(
                 "smoke: bot {} planning open-ground AntiSniper smoke against player {}",
                 bot.place,
@@ -262,7 +262,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         let eye = eyes[0];
         let chest = crossing + chest_over;
         let exposed_enough = if in_his_sight {
-            bot.route.is_none() || open_from(&eyes, crossing_s)
+            bot.routing.route.is_none() || open_from(&eyes, crossing_s)
         } else {
             open_from(&eyes, crossing_s)
         };
@@ -293,12 +293,12 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     }
     // Across the first held lane its route enters ahead, before it steps in.
     let lane = || {
-        if !can_self_smoke || bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
+        if !can_self_smoke || bot.dangers.smoke_threat.is_empty() || bot.dangers.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
             return None;
         }
         let grid = &tactics.world.grid;
         // Not in the lane already, and not running it already.
-        if bot.smoke_threat.exposed_at(grid, me.feet) {
+        if bot.dangers.smoke_threat.exposed_at(grid, me.feet) {
             return None;
         }
         if sprinting {
@@ -306,12 +306,12 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip);
             return None;
         }
-        let (crossing_s, crossing) = crossing_of(&|p| bot.smoke_threat.exposed_at(grid, p))?;
+        let (crossing_s, crossing) = crossing_of(&|p| bot.dangers.smoke_threat.exposed_at(grid, p))?;
         // The shooter known to be there now, with a line onto the crossing.
         let chest = crossing + chest_over;
         let now_there = |sensed: u32| view.clock.saturating_sub(sensed) <= t.lane_sensed_ms;
         let held = bot
-            .lanes
+            .dangers.lanes
             .iter()
             .filter(|l| l.sensed.is_some_and(now_there) && l.at.distance_xz(crossing) <= l.reach_m)
             .filter(|l| tactics.sees(camper_eye(l.at), chest))
@@ -329,7 +329,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
             );
             // [A208] Short of it, out of the held lanes.
-            let hold = Some(hold_short(crossing_s, &|p| bot.smoke_threat.exposed_at(grid, p)));
+            let hold = Some(hold_short(crossing_s, &|p| bot.dangers.smoke_threat.exposed_at(grid, p)));
             (plan, why, camper_eye(held.at), hold, Some(held.shooter), stretch)
         })
     };
@@ -517,7 +517,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         {
             return None;
         }
-        let (route, _) = bot.route.as_ref()?;
+        let (route, _) = bot.routing.route.as_ref()?;
         let heights = bot.motor.heights();
         let start = route.walked();
         let route_len = route.length();
@@ -591,7 +591,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if sprinting || !view.objective().has_items() {
             return None;
         }
-        let assigned_steal = bot.assignment.as_ref().is_some_and(|a| {
+        let assigned_steal = bot.playing.assignment.as_ref().is_some_and(|a| {
             matches!(
                 a.kind,
                 PlayKind::Raid | PlayKind::Sneak | PlayKind::LateDenial
@@ -727,7 +727,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             }
         }
     }
-    if bot.own_base_smokes.think(refused.map(|(rule, over, _, threat)| (rule, over.spot, threat)))
+    if bot.smokes.own_base_smokes.think(refused.map(|(rule, over, _, threat)| (rule, over.spot, threat)))
         && let Some((rule, over, cloud, threat)) = refused
     {
         let (at, shooter) = (over.at, threat.map_or("unknown".to_string(), |p| p.to_string()));

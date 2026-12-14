@@ -134,7 +134,7 @@ impl Topic for GroupCounts {
             self.doing.resize(place + 1, None);
         }
         self.doing[place] = bot.map(|b| {
-            let play = match b.assignment.as_ref() {
+            let play = match b.playing.assignment.as_ref() {
                 Some(a) if a.kind == crate::v026g::bots::plays::PlayKind::Trade && matches!(a.target, crate::v026g::bots::plays::TargetRef::Place(_)) => {
                     "Cover".to_string()
                 }

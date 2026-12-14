@@ -1288,8 +1288,8 @@ impl JumpTest {
         if !self.runners.contains_key(&bot.place) {
             if self.pool.is_empty() || self.active_count() >= self.max_active {
                 if self.idle_others {
-                    bot.intent = Intent::stay();
-                    bot.intent.fire = false;
+                    bot.playing.intent = Intent::stay();
+                    bot.playing.intent.fire = false;
                     if let Some(me) = view.place(bot.place).filter(|p| p.alive) {
                         keep_clear(&self.zones_except(bot.place), world, bot, me.feet);
                     }
@@ -1328,11 +1328,11 @@ impl JumpTest {
                     runner.pending.push_front(def);
                 }
             }
-            bot.intent = Intent::stay();
+            bot.playing.intent = Intent::stay();
             return true;
         };
-        bot.intent = Intent::stay();
-        bot.intent.fire = false;
+        bot.playing.intent = Intent::stay();
+        bot.playing.intent.fire = false;
         // A new try.
         if runner.active.is_none()
             && let Some(first) = runner.pending.front_mut()
@@ -1396,7 +1396,7 @@ impl JumpTest {
                     } else {
                         Phase::Settle { since: now, asked: false }
                     };
-                } else if me.feet.distance_xz(start) > 3.0 && bot.no_way.is_some_and(|(goal, at)| goal.distance_xz(start) < 0.5 && now.saturating_sub(at) < 5_000) {
+                } else if me.feet.distance_xz(start) > 3.0 && bot.routing.no_way.is_some_and(|(goal, at)| goal.distance_xz(start) < 0.5 && now.saturating_sub(at) < 5_000) {
                     // The bot's own planner finds no way from here (it spawned in a part the other side's spawn
                     // areas cut off): the try goes to another bot, and this one takes none on that site.
                     let line = serde_json::json!({
@@ -1415,8 +1415,8 @@ impl JumpTest {
                     && now.saturating_sub(*self.yield_first.entry(bot.place).or_insert(now)) < YIELD_MAX_MS
                 {
                     // An enemy's try is on the way: wait short of it (the walk's clock does not run meanwhile).
-                    bot.intent = Intent::stay();
-                    bot.intent.fire = false;
+                    bot.playing.intent = Intent::stay();
+                    bot.playing.intent.fire = false;
                     *since = (*since).max(now.saturating_sub(GO_MAX_MS - 5_000));
                     // Already on the ground of that try (it was not live yet when the bot came): walk off it.
                     let enemy: Vec<Zone> = zones.iter().filter(|z| z.live && z.team != bot.team).copied().collect();
@@ -1465,7 +1465,7 @@ impl JumpTest {
                     }
                     runner.active = None;
                 } else {
-                    bot.intent = Intent {
+                    bot.playing.intent = Intent {
                         go: Go::To { at: aim, within_m: 0.0 },
                         pace: if active.def.speed == Speed::MotorRun || me.feet.distance_xz(aim) < GO_WALK_WITHIN_M { Pace::Walk } else { Pace::Run },
                         fire: false,
@@ -1484,7 +1484,7 @@ impl JumpTest {
                     active.phase = Phase::Record { plan, until };
                 } else {
                     let pace = if active.def.speed == Speed::MotorRun { Pace::Run } else { Pace::Walk };
-                    bot.intent = Intent { go: Go::To { at: top, within_m: 0.4 }, pace, fire: false, ..Intent::stay() };
+                    bot.playing.intent = Intent { go: Go::To { at: top, within_m: 0.4 }, pace, fire: false, ..Intent::stay() };
                 }
             }
             Phase::Settle { .. } | Phase::Run(_) | Phase::Record { .. } => {}
@@ -1497,7 +1497,7 @@ impl JumpTest {
     pub fn drive(&mut self, bot: &mut Bot, time: u32, view: &MatchView) -> Option<Decision> {
         let now = view.clock;
         // A bot with no try that walks off a try's ground (`keep_clear`) goes by the ordinary drive.
-        let walking_off = matches!(bot.intent.go, Go::To { .. });
+        let walking_off = matches!(bot.playing.intent.go, Go::To { .. });
         if self.health_log.is_some()
             && self.runners.contains_key(&bot.place)
             && let Some(p) = view.place(bot.place)
@@ -1905,7 +1905,7 @@ fn keep_clear(zones: &[Zone], world: &World, bot: &mut Bot, feet: Vec3) {
             };
             let at = world.grid.position(node);
             if at.distance_xz(want) < 1.5 && (at.y - feet.y).abs() < 3.0 && zones.iter().all(|z| z.nearest(at).1 >= CLEAR_M + 0.5) {
-                bot.intent = Intent { go: Go::To { at, within_m: 0.5 }, pace: Pace::Run, fire: false, ..Intent::stay() };
+                bot.playing.intent = Intent { go: Go::To { at, within_m: 0.5 }, pace: Pace::Run, fire: false, ..Intent::stay() };
                 return;
             }
         }

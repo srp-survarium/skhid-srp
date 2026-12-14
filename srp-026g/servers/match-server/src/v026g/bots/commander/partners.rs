@@ -22,8 +22,8 @@ impl CommanderPass<'_> {
                 [a, b] => {
                     for (me, other) in [(*a, *b), (*b, *a)] {
                         if let Some(Some(bot)) = self.bots.get_mut(me) {
-                            bot.partner = Some(other);
-                            bot.paired = true;
+                            bot.playing.partner = Some(other);
+                            bot.playing.paired = true;
                         }
                     }
                 }
@@ -45,13 +45,13 @@ impl CommanderPass<'_> {
                         // A partner down is kept (its death is the one to
                         // trade); dead itself, or none alive: the one it
                         // had, else the previous bot.
-                        let kept = bot.partner.filter(|p| mates.contains(p) && p != odd);
+                        let kept = bot.playing.partner.filter(|p| mates.contains(p) && p != odd);
                         let down = kept.filter(|&p| alive(p).is_none());
-                        bot.partner = down
+                        bot.playing.partner = down
                             .or(nearest)
                             .or(kept)
                             .or_else(|| mates.len().checked_sub(2).map(|i| mates[i]));
-                        bot.paired = false;
+                        bot.playing.paired = false;
                     }
                 }
                 _ => {}

@@ -18,7 +18,7 @@ impl TickCtx<'_> {
             && decision.keys & stuck::BLIND_KEYS != 0
         {
             decision.keys &= !stuck::BLIND_KEYS;
-            bot.blind_since.get_or_insert(time);
+            bot.clocks.blind_since.get_or_insert(time);
             #[cfg(test)]
             stuck::blind::count(0);
         }

@@ -14,10 +14,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         decision.keys |= key::CROUCH;
         decision.keys &= !key::SPRINT;
     }
-    bot.key_tick.after(super::super::key_sources::Stage::Stance, decision.keys);
-    bot.pace.saw(intent.pace);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Stance, decision.keys);
+    bot.effort.pace.saw(intent.pace);
     match intent.pace {
-        Pace::Run | Pace::Escape(_) => bot.pace.unasked(),
+        Pace::Run | Pace::Escape(_) => bot.effort.pace.unasked(),
         Pace::Cruise | Pace::Arrive => {
             let raw_gate = pace_gate(bot, me.feet, &intent, tuning, time);
             let dash_held_line = !intent.crouch
@@ -27,7 +27,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 && crossing_held_line(
                     threat,
                     me.feet,
-                    bot.route.as_ref().map(|(r, _)| (r, bot.motor.heights())),
+                    bot.routing.route.as_ref().map(|(r, _)| (r, bot.motor.heights())),
                 );
             let gate = held_line_dash_override(raw_gate, dash_held_line);
             if dash_held_line && matches!(raw_gate, pace::Gate::Walk(_)) {
@@ -37,11 +37,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 );
             }
             let stripped = apply_calm_sprint_gate(&mut decision.keys, gate, bot.motor.keeps_sprint());
-            bot.pace.caused(stripped, bot.motor.released_by_bar());
+            bot.effort.pace.caused(stripped, bot.motor.released_by_bar());
         }
         Pace::Walk | Pace::Sneak => {
             decision.keys &= !key::SPRINT;
-            bot.pace.unasked();
+            bot.effort.pace.unasked();
         }
     }
     // [A331] A battery carrier does not sprint (the owner: "battery cariers cant sprint"; `can_sprint` 0x2DBF40 refuses while the

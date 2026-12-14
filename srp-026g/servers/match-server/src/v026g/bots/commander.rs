@@ -212,10 +212,10 @@ fn bot_facts<'a>(
     shut_landings: &'a [super::stuck::Shut],
 ) -> BotFacts<'a> {
     let in_take = bot
-        .running
+        .playing.running
         .as_ref()
         .is_some_and(plays::Running::in_take)
-        .then(|| bot.assignment.as_ref().map(|a| a.target))
+        .then(|| bot.playing.assignment.as_ref().map(|a| a.target))
         .flatten();
     BotFacts {
         personality: bot.personality(tuning),
@@ -223,25 +223,25 @@ fn bot_facts<'a>(
         weapon: bot.weapon(weapons, tuning),
         weapons,
         side: bot.side,
-        current: bot.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
-        last_ran: &bot.last_ran,
-        partner: bot.partner,
-        paired: bot.paired,
+        current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
+        last_ran: &bot.playing.last_ran,
+        partner: bot.playing.partner,
+        paired: bot.playing.paired,
         medkits_used: bot.features.stock.medkits_used,
         pantry: &bot.features.stock.pantry,
         pools: bot.features.stock.pools,
         zone_armour: &bot.features.crossing.armour,
         no_way_to: no_way,
-        no_way: bot.no_way,
+        no_way: bot.routing.no_way,
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,
-        world_feet: bot.world_feet,
-        use_pressed: bot.use_pressed,
+        world_feet: bot.playing.world_feet,
+        use_pressed: bot.playing.use_pressed,
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),
         ammo: bot.ammo(),
         crossing: walks_crossing(bot),
-        held_choke: bot.held_choke,
+        held_choke: bot.playing.held_choke,
         in_take,
         shut_landings,
     }
@@ -531,9 +531,9 @@ fn collect_idle_strike_targets(
 /// Whether the team's bot `b` may be recruited by its TDM strike (`tdm_strike::Member::free`): not in a fight, a zone walk or
 /// take, a Breach (`breaches`) or a Flank job's role (`jobs`).
 fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: u32) -> bool {
-    let in_fight = b.reflex.target().is_some() || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
-    let zone_walk = b.zone_walk.is_some() || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
-    let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach) || breach::role_in(breaches, b.place).is_some();
+    let in_fight = b.reflex.target().is_some() || b.hits.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+    let zone_walk = b.routing.zone_walk.is_some() || b.playing.running.as_ref().is_some_and(plays::Running::in_zone_take);
+    let in_breach = b.playing.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach) || breach::role_in(breaches, b.place).is_some();
     // [PL3] A bot holding a Flank job's role is not the strike's: the strike's preemption would take it off its job's play
     // (7ddf8190: the Flanker of spot 47, given the role at 421,156 ms, was gathered by a strike at 425,717 ms and let it go).
     let in_job = jobs.iter().any(|j| j.role_of(b.place).is_some());
@@ -546,12 +546,12 @@ fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: 
 /// otherwise; one not on it is not while on Retreat, in a strike role, on another held play or at low health.
 fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
     use super::threat::Busy;
-    let running = b.assignment.as_ref().filter(|_| !playing);
+    let running = b.playing.assignment.as_ref().filter(|_| !playing);
     if actor {
         Some(Busy::Carrier)
     } else if b.reflex.dry() {
         Some(Busy::Dry)
-    } else if b.zone_walk.is_some() {
+    } else if b.routing.zone_walk.is_some() {
         Some(Busy::ZoneWalk)
     } else if playing {
         None
@@ -1095,9 +1095,9 @@ pub(super) fn dead_links_poll(
             && !bot.motor.letting_go()
             && bot.motor.jumped().is_none()
             && bot.features.crossing.goal.is_none()
-            && bot.zone_walk.is_none()
+            && bot.routing.zone_walk.is_none()
             && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
-            && bot.route.as_ref().is_some_and(|(route, _)| {
+            && bot.routing.route.as_ref().is_some_and(|(route, _)| {
                 let points = route.points();
                 let start = route.segment();
                 points.get(start..).is_some_and(|rem| {
@@ -1442,16 +1442,16 @@ mod tests {
         let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
         assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), None);
         assert_eq!(job_busy(&bot, false, 1.0, false, &strike, 455_258), Some(Busy::Strike));
-        bot.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
+        bot.playing.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
         assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
         // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
-        bot.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
+        bot.playing.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
         assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
         // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
         // for) before low health.
         assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
         assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
-        bot.assignment = None;
+        bot.playing.assignment = None;
         assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
     }
 

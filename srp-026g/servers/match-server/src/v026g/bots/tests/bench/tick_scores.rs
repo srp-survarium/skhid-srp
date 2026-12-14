@@ -45,7 +45,7 @@ pub(super) fn scores(m: &mut MatchBench, t: &mut Tick) {
                 .or_default() += now.1 - before.1;
             let lying = bots.bots[place]
                 .as_ref()
-                .and_then(|b| b.assignment.as_ref())
+                .and_then(|b| b.playing.assignment.as_ref())
                 .and_then(|a| match (a.kind, a.target) {
                     (
                         super::super::plays::PlayKind::Collect,
@@ -139,7 +139,7 @@ pub(super) fn raids(m: &mut MatchBench, t: &mut Tick) {
 pub(super) fn pairs(m: &mut MatchBench, _: &mut Tick) {
     let MatchBench { ref bots, ref game, lives: Lives { ref mut pair_apart, ref mut pair_apart_settling, .. }, .. } = *m;
     for bot in bots.bots.iter().flatten() {
-        if let Some(mate) = bot.partner.filter(|&p| bot.place < p) {
+        if let Some(mate) = bot.playing.partner.filter(|&p| bot.place < p) {
             let (a, b) = (&game.bodies[bot.place], &game.bodies[mate]);
             let apart = a.alive && b.alive && a.feet.distance_xz(b.feet) > 60.0;
             *pair_apart += u64::from(apart);
@@ -172,7 +172,7 @@ pub(super) fn perches(m: &mut MatchBench, _: &mut Tick) {
             bot.place,
             body.feet,
             body.alive,
-            bot.assignment.as_ref().map(|a| a.kind),
+            bot.playing.assignment.as_ref().map(|a| a.kind),
         );
     }
 }

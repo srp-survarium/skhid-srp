@@ -248,7 +248,7 @@ fn threat_tick(
     // [smoke] The held lanes, for a smoke across one.
     let lanes: Arc<[threat::HeldLane]> = threat.spots.lanes_kept(now, kept.smoke).into();
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
-        bot.lanes = lanes.clone();
+        bot.dangers.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
         notes.push(Note::decision(usize::MAX, event.time, format!("team {team}: {event}")));
@@ -293,14 +293,14 @@ fn threat_tick(
                 }
                 let p = view.place(b.place).filter(|p| p.alive)?;
                 // The job play it runs now, if any.
-                let playing = b.assignment.as_ref().and_then(|a| match (a.kind, a.target) {
+                let playing = b.playing.assignment.as_ref().and_then(|a| match (a.kind, a.target) {
                     (plays::PlayKind::Flank, plays::TargetRef::ThreatSpot(id)) => Some((threat::Role::Flanker, id)),
                     (plays::PlayKind::Crossfire, plays::TargetRef::ThreatSpot(id)) => Some((threat::Role::Pinner, id)),
                     (plays::PlayKind::Breach, plays::TargetRef::ThreatSpot(id)) => Some((threat::Role::Crosser, id)),
                     _ => None,
                 });
                 // [A391] The last offer of the role it holds (none held: none).
-                let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.offers.last(role).map(|offer| (role, offer)));
+                let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
                 let busy = job_busy(b, objective.is_actor(p), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
                     log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
@@ -363,7 +363,7 @@ fn threat_tick(
             let Some(me) = view.place(place).filter(|p| p.alive) else {
                 return false;
             };
-            let no_way = bot.no_ways.no_ways_with_team(team_stuck, now);
+            let no_way = bot.routing.no_ways.no_ways_with_team(team_stuck, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
@@ -418,7 +418,7 @@ fn threat_tick(
                 threat::JobEvent::Given { spot, role, place } => {
                     threat::offers_reset(place, role);
                     if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
-                        bot.offers.reset(role);
+                        bot.dangers.offers.reset(role);
                     }
                     // Fairness: a role on a spot whose shooter the team has
                     // not sensed for `SEEN_MS`.
@@ -432,11 +432,11 @@ fn threat_tick(
                 }
                 threat::JobEvent::Passed { role, place, why: threat::PassedWhy::NoPlay, .. } => {
                     // The bench's class of a role let go unplayed: its last offer, and the play its bot runs.
-                    let running = bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.assignment.as_ref()).map(|a| format!("{:?}", a.kind));
+                    let running = bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.playing.assignment.as_ref()).map(|a| format!("{:?}", a.kind));
                     threat::passed_unplayed(place, role, running.as_deref());
                     // [A391] The same class in the live log (decision-neutral).
                     if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
-                        text.push_str(&format!(", class {}", bot.offers.class(role, running.as_deref())));
+                        text.push_str(&format!(", class {}", bot.dangers.offers.class(role, running.as_deref())));
                     }
                 }
                 threat::JobEvent::NoSpot { .. } => {
@@ -445,7 +445,7 @@ fn threat_tick(
                 threat::JobEvent::Passed { role, place, .. } => {
                     // [A391] Let go for not being free: its last offer goes with it.
                     if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
-                        bot.offers.reset(role);
+                        bot.dangers.offers.reset(role);
                     }
                     text.push_str(", class not_free");
                 }
@@ -493,7 +493,7 @@ fn threat_tick(
                 .iter()
                 .flatten()
                 .filter(|b| b.team == team)
-                .filter(|b| b.reflex.target().is_some() || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS)))
+                .filter(|b| b.reflex.target().is_some() || b.hits.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS)))
                 .map(|b| b.place)
                 .collect();
             // [A391] A held spot of `job_kills` kills or more (a hold, PROVEN: `an-anticamper.md` §8.4)
@@ -695,9 +695,9 @@ impl Kept {
         };
         let (routes, sprint, smoke) = (pick(self.routes), pick(self.sprint), pick(self.smoke));
         for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
-            bot.threat = routes.clone();
-            bot.sprint_threat = sprint.clone();
-            bot.smoke_threat = smoke.clone();
+            bot.dangers.threat = routes.clone();
+            bot.dangers.sprint_threat = sprint.clone();
+            bot.dangers.smoke_threat = smoke.clone();
         }
     }
 }
@@ -715,7 +715,7 @@ fn under_cloud(
     now: u32,
 ) {
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
-        let Some((route, _)) = bot.route.as_ref() else {
+        let Some((route, _)) = bot.routing.route.as_ref() else {
             continue;
         };
         let heights = bot.motor.heights();

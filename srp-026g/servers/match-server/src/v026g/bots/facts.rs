@@ -155,7 +155,7 @@ impl Bots {
                     .iter()
                     .flatten()
                     .find(|b| b.place == a.place)
-                    .and_then(|b| b.assignment.as_ref())
+                    .and_then(|b| b.playing.assignment.as_ref())
                     .and_then(|a| match (a.kind, a.target) {
                         (plays::PlayKind::Collect, plays::TargetRef::Spawner(i)) => Some(i),
                         _ => None,

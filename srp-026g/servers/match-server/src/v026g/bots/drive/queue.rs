@@ -11,12 +11,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // below still has the last word.
     #[cfg(test)]
     {
-        bot.bench_queue = apart::QueueUse::Idle;
+        bot.bench.bench_queue = apart::QueueUse::Idle;
     }
     {
         let queue = tuning.spacing.queue;
         let (next_hold, give) = apart::queue_step(
-            bot.queue_hold,
+            bot.walking.queue_hold,
             me,
             view,
             apart::QueueParams {
@@ -30,16 +30,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         );
         if give != apart::Give::None {
             let used = if bot.motor.lining_up() || bot.motor.jumped().is_some() {
-                bot.queue_hold = apart::QueueHold::Free;
+                bot.walking.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedJump
             } else if intent.hold != 0 || over.strafe != 0 || over.fire || using {
-                bot.queue_hold = apart::QueueHold::Free;
+                bot.walking.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedHeld
             } else if matches!(intent.pace, Pace::Escape(_)) {
-                bot.queue_hold = apart::QueueHold::Free;
+                bot.walking.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedEscape
             } else {
-                bot.queue_hold = next_hold;
+                bot.walking.queue_hold = next_hold;
                 let sprinting = decision.keys & key::SPRINT != 0;
                 match give {
                     apart::Give::Slow => {
@@ -55,14 +55,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             };
             #[cfg(test)]
             {
-                bot.bench_queue = used;
+                bot.bench.bench_queue = used;
             }
             #[cfg(not(test))]
             let _ = used;
         } else {
-            bot.queue_hold = next_hold;
+            bot.walking.queue_hold = next_hold;
         }
     }
-    bot.key_tick.after(super::super::key_sources::Stage::Queue, decision.keys);
+    bot.keying.key_tick.after(super::super::key_sources::Stage::Queue, decision.keys);
     ControlFlow::Continue(())
 }

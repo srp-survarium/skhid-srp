@@ -63,7 +63,7 @@ impl Topic for SprintTables {
             }
             self.lockouts_seen[place] = lockouts;
             if let Some(bot) = bots.bots.get(place).and_then(Option::as_ref) {
-                let band = RECKONED_EDGES.iter().take_while(|&&edge| bot.stamina.value() >= edge).count();
+                let band = RECKONED_EDGES.iter().take_while(|&&edge| bot.effort.stamina.value() >= edge).count();
                 self.reckoned[usize::from(body.team.min(1))][band] += 1;
             }
         }

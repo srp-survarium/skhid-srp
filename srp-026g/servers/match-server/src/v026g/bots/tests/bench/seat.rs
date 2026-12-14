@@ -159,7 +159,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster) {
         .iter()
         .map(|bot| {
             let bot = bot.as_ref()?;
-            let gun = bot.kits.get(bot.kit)?.0.primary.0;
+            let gun = bot.gear.kits.get(bot.gear.kit)?.0.primary.0;
             super::super::shot_reach::reach_of(&format!("wpn_{}", gun.item))
         })
         .collect();
@@ -176,7 +176,7 @@ fn give_zone_armour(bots: &mut Bots) {
     for place in 0..bots.bots.len() {
         let gun = bots.bots[place]
             .as_ref()
-            .and_then(|bot| bot.kits.get(bot.kit).map(|kit| kit.0.primary.0.item));
+            .and_then(|bot| bot.gear.kits.get(bot.gear.kit).map(|kit| kit.0.primary.0.item));
         if let Some(gun) = gun {
             bots.set_zone_armour(place, super::super::standin_damage::zone_armour_of(model.tier, model.rusher, model.mask, gun));
         }

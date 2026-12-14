@@ -15,7 +15,7 @@ impl CommanderPass<'_> {
         let rank_of = |kind: plays::PlayKind| tuning.plays.get(&kind).map_or_else(|| plays::default_tuning(kind).rank, |play| play.rank);
         let may_support = |b: &Bot| {
             support.is_none()
-                || team::may_support(b.assignment.as_ref().map(|a| (a, rank_of(a.kind))), true, now)
+                || team::may_support(b.playing.assignment.as_ref().map(|a| (a, rank_of(a.kind))), true, now)
         };
         // [fix-team `threat.support_attackers`] With the support on, every enemy attacking a mate is a fight of its own.
         let attackers = tuning.threat.support_attackers.filter(|_| support.is_some());
@@ -80,10 +80,10 @@ impl CommanderPass<'_> {
                     let Some(p) = view.place(b.place).filter(|p| p.alive && p.carrying.is_none()) else {
                         continue;
                     };
-                    let holding_angle = b.assignment.as_ref().is_some_and(|a| group::holds(a.kind));
+                    let holding_angle = b.playing.assignment.as_ref().is_some_and(|a| group::holds(a.kind));
                     if !holding_angle {
                         free.push(group::Helper { place: b.place, at: p.feet, max_m: answer_m });
-                    } else if let Some(a) = b.assignment.as_ref() {
+                    } else if let Some(a) = b.playing.assignment.as_ref() {
                         let last_seen_ms = [
                             (b.reflex.last_seen() > 0).then_some(b.reflex.last_seen()),
                             b.memory

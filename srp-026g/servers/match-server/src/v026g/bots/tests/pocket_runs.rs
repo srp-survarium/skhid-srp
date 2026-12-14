@@ -168,7 +168,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+            bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         let mut made = Vec::new();
         bots.ticks(0, &now, &view, &mut made);
@@ -491,7 +491,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+            bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         if clock >= next_think {
             next_think += 100;
@@ -499,7 +499,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             bots.think(0, &view, &mut rays, &mut notes);
             // The test's goal stands in for the plays': think's own intent is put back.
             if let Some(bot) = bots.bots[0].as_mut() {
-                bot.intent = Intent::to(goal, Pace::Run).within(1.0);
+                bot.playing.intent = Intent::to(goal, Pace::Run).within(1.0);
             }
         }
         let mut made = Vec::new();
@@ -532,8 +532,8 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             .collect(),
         end: game.bodies[0].feet,
         world,
-        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench_asked.total),
-        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench_shut_in),
+        asked: bots.bots[0].as_ref().map_or(0, |bot| bot.bench.bench_asked.total),
+        shut_in: bots.bots[0].as_ref().is_some_and(|bot| bot.bench.bench_shut_in),
     }
 }
 

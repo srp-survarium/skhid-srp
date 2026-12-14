@@ -120,7 +120,7 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Vec3, door: Vec3, until: u32) -> 
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = Intent {
+            bot.playing.intent = Intent {
                 go: Go::To { at: goal, within_m: 0.0 },
                 pace: Pace::Run,
                 fire: false,

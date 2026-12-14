@@ -31,7 +31,7 @@ impl CommanderPass<'_> {
         // [gang-up] The trade partners of the team's bots (not counted as a second bot on one enemy).
         let partners: Vec<(Place, Place)> = asked
             .iter()
-            .filter_map(|&(place, _, _)| self.bots.get(place)?.as_ref()?.partner.map(|partner| (place, partner)))
+            .filter_map(|&(place, _, _)| self.bots.get(place)?.as_ref()?.playing.partner.map(|partner| (place, partner)))
             .collect();
         // Trailing focus targets for `gang_up`: active `HeldLine` (`kills >= 2`) shooters and marked top enemy.
         let mut focus: Vec<Place> = state
@@ -72,7 +72,7 @@ impl CommanderPass<'_> {
                 continue;
             };
             // [PL2] The match-end line's counts.
-            self.teams[usize::from(team)].features.threat.play_counts.add(&decision, bot.assignment.as_ref(), now);
+            self.teams[usize::from(team)].features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
             let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
@@ -84,27 +84,27 @@ impl CommanderPass<'_> {
                 &assignment,
                 changed,
                 was_held,
-                bot.assignment.as_ref(),
+                bot.playing.assignment.as_ref(),
                 now,
             );
             if !changed {
-                bot.assignment = Some(assignment);
+                bot.playing.assignment = Some(assignment);
                 continue;
             }
             #[cfg(test)]
             if given_up.contains(&place)
-                && bot.assignment.as_ref().is_some_and(|a| a.slot.is_some())
+                && bot.playing.assignment.as_ref().is_some_and(|a| a.slot.is_some())
             {
                 escape::counts::handed();
             }
             #[cfg(test)]
-            if let Some(old) = bot.assignment.as_ref() {
+            if let Some(old) = bot.playing.assignment.as_ref() {
                 let incumbent = asked
                     .iter()
                     .find(|(p, _, _)| *p == place)
                     .and_then(|(_, c, _)| c.iter().find(|c| c.kind == old.kind && c.target == old.target))
                     .map(|c| (c.rank, c.score.get()));
-                let dist = match bot.intent.go {
+                let dist = match bot.playing.intent.go {
                     Go::To { at, .. } => Some(me.feet.distance_xz(at)),
                     _ => None,
                 };
@@ -130,7 +130,7 @@ impl CommanderPass<'_> {
             bot.give_way(assignment.kind, now);
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
             let state = &self.teams[usize::from(team)];
-            let no_way = bot.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
+            let no_way = bot.routing.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
@@ -143,24 +143,24 @@ impl CommanderPass<'_> {
                     weapons: &self.features.weapons,
                     side: bot.side,
                     current: Some((assignment.kind, assignment.target, now)),
-                    last_ran: &bot.last_ran,
-                    partner: bot.partner,
-                    paired: bot.paired,
+                    last_ran: &bot.playing.last_ran,
+                    partner: bot.playing.partner,
+                    paired: bot.playing.paired,
                     medkits_used: bot.features.stock.medkits_used,
                     pantry: &bot.features.stock.pantry,
                     pools: bot.features.stock.pools,
                     zone_armour: &bot.features.crossing.armour,
                     no_way_to: &no_way,
-                    no_way: bot.no_way,
+                    no_way: bot.routing.no_way,
                     set_aside: &bot.features.memory.set_aside,
                     failed_stands: &bot.features.memory.failed_stands,
-                    world_feet: bot.world_feet,
-                    use_pressed: bot.use_pressed,
+                    world_feet: bot.playing.world_feet,
+                    use_pressed: bot.playing.use_pressed,
                     dry: bot.reflex.dry(),
                     hit: bot.reflex.last_hit(),
                     ammo: bot.ammo(),
                     crossing: walks_crossing(bot),
-                    held_choke: bot.held_choke,
+                    held_choke: bot.playing.held_choke,
                     in_take: None,
                     shut_landings: &shut_landings,
                 },
@@ -192,7 +192,7 @@ impl CommanderPass<'_> {
             };
             bot.rng = rng;
             // [owner-5] The log's lines the play's start wrote.
-            super::super::nav_log::Lines::write(cx.lines.take(), &mut bot.nav_log, now);
+            super::super::nav_log::Lines::write(cx.lines.take(), &mut bot.logs.nav_log, now);
             bot.note(
                 notes,
                 now,
@@ -249,7 +249,7 @@ impl CommanderPass<'_> {
                         (find(was.kind, was.target), find(assignment.kind, assignment.target))
                     }),
                     assignment.reason,
-                    &bot.last_ran,
+                    &bot.playing.last_ran,
                     me,
                 );
                 self.trace.line(serde_json::json!({
@@ -264,16 +264,16 @@ impl CommanderPass<'_> {
                     "skill": state.skill.skill,
                 }));
             }
-            bot.held_choke = held_choke;
+            bot.playing.held_choke = held_choke;
             // The route a Roam run is drawn on is claimed at once, for the draws that follow (`roam.fresh_claims`).
             let claim = running.route_claim();
-            bot.running = Some(running);
+            bot.playing.running = Some(running);
             bot.end_route(RouteEnd::NewAssignment, now);
-            bot.assignment = Some(assignment);
-            bot.plays_given = bot.plays_given.wrapping_add(1);
+            bot.playing.assignment = Some(assignment);
+            bot.playing.plays_given = bot.playing.plays_given.wrapping_add(1);
             // [stale intent] Its think is due at once: the poll's thinks run after the commander and before the ticks, so
             // its first drive tick on the new play goes for the new play's goal (`Bot::intent_is_current`).
-            bot.next_think = bot.next_think.min(now);
+            bot.clocks.next_think = bot.clocks.next_think.min(now);
             #[cfg(test)]
             super::super::intent_counts::count(super::super::intent_counts::GIVEN);
             let knowledge = &mut self.teams[usize::from(team)].knowledge;

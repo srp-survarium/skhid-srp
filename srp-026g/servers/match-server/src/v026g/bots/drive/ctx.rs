@@ -159,19 +159,19 @@ impl<'a> DriveCtx<'a> {
         // The view's pitch is the game's unit; the geometry below reckons in elevations (`pitch.rs`).
         let me = PlaceView {
             pitch: Pitch::view(me.pitch, kick).elevation(),
-            capsule_crouched: me.capsule_crouched || bot.hurt.leg_damage.at(time) == super::super::legs::LegGate::Stand,
+            capsule_crouched: me.capsule_crouched || bot.hits.hurt.leg_damage.at(time) == super::super::legs::LegGate::Stand,
             ..me.clone()
         };
         // [stale intent] An intent made for a play before the one it has now goes nowhere: no search, no walk for the old goal
         // (its look, fire and keys are kept) until a think puts the new play's in place.
-        let intent = if bot.intent_is_current() { bot.intent } else { Intent { go: Go::Stay, ..bot.intent } };
+        let intent = if bot.intent_is_current() { bot.playing.intent } else { Intent { go: Go::Stay, ..bot.playing.intent } };
         #[cfg(test)]
         {
-            bot.bench_walk = 0;
-            if bot.bench_est.len() == 10 {
-                bot.bench_est.pop_front();
+            bot.bench.bench_walk = 0;
+            if bot.bench.bench_est.len() == 10 {
+                bot.bench.bench_est.pop_front();
             }
-            bot.bench_est.push_back((me.known_at, me.feet));
+            bot.bench.bench_est.push_back((me.known_at, me.feet));
         }
         // Cache the floor under `me.feet` once for this tick (`me` is immutable throughout `drive_tick_inner`).
         let here = tactics.world.grid.locate(me.feet, 1.5);
@@ -181,16 +181,16 @@ impl<'a> DriveCtx<'a> {
             pitch: me.pitch,
             speed: me.speed(),
             velocity: me.velocity,
-            no_jump: !bot.hurt.may_jump(time) || !bot.stamina.may_jump(),
+            no_jump: !bot.hits.hurt.may_jump(time) || !bot.effort.stamina.may_jump(),
             sprint_block: sprint_block(bot, &me, time, true),
             urgent: false,
             gait: motor::Gait::Walk,
             // [keys] The floor under the feet, for the motor's key hold (`Motor::pick_keys`): open only where the grid knows it is away
             // from a lip and a fall; a body off the grid is taken at an edge.
             floor: floor_kind_of(&tactics.world.grid, here),
-            held_short_m: bot.held_short_m,
-            walk_cap: bot.walk_cap,
-            footing: bot.footing,
+            held_short_m: bot.reckoning.held_short_m,
+            walk_cap: bot.reckoning.walk_cap,
+            footing: bot.reckoning.footing,
             known_at: me.known_at,
             seen_at: me.seen_at,
         };

@@ -11,7 +11,7 @@ pub(super) fn why(m: &mut MatchBench, _: &mut Report) {
         let grid = &tactics.world.grid;
         for bot in bots.bots.iter().flatten() {
             let me = game.bodies[bot.place].feet;
-            let goal = match bot.intent.go {
+            let goal = match bot.playing.intent.go {
                 Go::To { at, .. } => Some(at),
                 _ => None,
             };
@@ -31,8 +31,8 @@ pub(super) fn why(m: &mut MatchBench, _: &mut Report) {
                 bot.place,
                 bot.team,
                 bot.side,
-                bot.intent.objective,
-                bot.assignment.as_ref().map(|a| (a.kind, a.target)),
+                bot.playing.intent.objective,
+                bot.playing.assignment.as_ref().map(|a| (a.kind, a.target)),
             );
         }
     }

@@ -134,7 +134,7 @@ fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
         mapdata::SprintReach::Can
     };
     // [S6] The falls it survives: its pain pool in the latest world, its fall-damage scale, nothing that may lower the hit.
-    let fall = match (bot.features.stock.pools, bot.fall_scale) {
+    let fall = match (bot.features.stock.pools, bot.hits.fall_scale) {
         (Some(pools), Some(fall_scale)) => {
             // [S6] A walk-off's second hurting landing adds its pain unless a drug may give pain back meanwhile
             // (`mapdata::SecondLanding`).
@@ -144,7 +144,7 @@ fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
                 mapdata::SecondLanding::Adds
             };
             let body = mapdata::FallBody { pain: pools.pain, fall_scale, jumps: super::jump_arc::jump_ends(), second };
-            match bot.fall_save {
+            match bot.hits.fall_save {
                 super::FallSave::Nothing => mapdata::FallRoom::Survives(body),
                 super::FallSave::Unread | super::FallSave::SecondChance => mapdata::FallRoom::Any,
             }
@@ -172,7 +172,7 @@ fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
             feet.y - at.y
         );
         let key = super::nav_log::key(("dead drop kept", at.x.to_bits(), at.y.to_bits(), at.z.to_bits()));
-        bot.nav_log.push_once(super::nav_log::Kind::Route, key, time, line);
+        bot.logs.nav_log.push_once(super::nav_log::Kind::Route, key, time, line);
     }
 }
 
@@ -181,7 +181,7 @@ fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
 fn log_falls_closed(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     for closed in mapdata::take_falls_closed() {
         let line = super::nav_log::fall_closed_line(grid, &closed);
-        bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
+        bot.logs.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
     }
 }
 
@@ -194,7 +194,7 @@ fn carrier_keys(keys: u32, carrying: bool) -> u32 {
 /// sprint-jump RE §1.4 and §1.8): the keys it sent in the tick before (aiming, firing or throwing), a reload on, a hit
 /// within [`motor::STAGGER_SPRINT_MS`], the reckoned bar in its low state, a battery carried.
 fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Option<motor::SprintBlock> {
-    let sent = bot.sent_keys;
+    let sent = bot.keying.sent_keys;
     if me.carrying.is_some() {
         Some(motor::SprintBlock::Carrying)
     } else if sent & key::AIM != 0 {
@@ -203,9 +203,9 @@ fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Optio
         Some(motor::SprintBlock::Busy)
     } else if bot.reflex.reload_note().is_some_and(|reload| time < reload.until) {
         Some(motor::SprintBlock::Reloading)
-    } else if bot.hurt.last_hit_ms.is_some_and(|at| time < at.saturating_add(motor::STAGGER_SPRINT_MS)) {
+    } else if bot.hits.hurt.last_hit_ms.is_some_and(|at| time < at.saturating_add(motor::STAGGER_SPRINT_MS)) {
         Some(motor::SprintBlock::Staggered)
-    } else if stamina_on && bot.stamina.low() {
+    } else if stamina_on && bot.effort.stamina.low() {
         Some(motor::SprintBlock::Tired)
     } else {
         None
@@ -348,27 +348,27 @@ fn apply_own_trap_checked(
 ) -> (Option<path::Route>, bool) {
     match checked {
         traps::OwnTrapRoute::Keep(route) => {
-            bot.no_way = None;
+            bot.routing.no_way = None;
             (Some(route), false)
         }
         traps::OwnTrapRoute::NoRoute => {
-            bot.no_way = Some((goal, time + NO_WAY_RETRY_MS));
+            bot.routing.no_way = Some((goal, time + NO_WAY_RETRY_MS));
             #[cfg(test)]
             {
-                bot.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
+                bot.bench.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
             }
             (None, false)
         }
         traps::OwnTrapRoute::Refused { keeps_contact } => {
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
-            bot.no_way = Some((goal, time + retry_ms));
+            bot.routing.no_way = Some((goal, time + retry_ms));
             #[cfg(test)]
             {
-                bot.bench_no_way_why = "own trap";
+                bot.bench.bench_no_way_why = "own trap";
             }
             let is_objective = objective
                 || me.carrying.is_some()
-                || bot.assignment.as_ref().is_some_and(|a| {
+                || bot.playing.assignment.as_ref().is_some_and(|a| {
                     matches!(
                         a.kind,
                         plays::PlayKind::Collect | plays::PlayKind::Raid | plays::PlayKind::Sneak | plays::PlayKind::Station
@@ -378,7 +378,7 @@ fn apply_own_trap_checked(
                 && !is_objective
                 && let Some(from) = tactics.world.grid.locate(me.feet, super::unreachable::STAND_M)
             {
-                bot.no_ways.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
+                bot.routing.no_ways.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
             }
             log::debug!(
                 "drive: place {} own-trap route refused to ({:.1}, {:.1}, {:.1}) (keeps_contact={keeps_contact}, objective={is_objective}): per-bot backoff {retry_ms} ms",
@@ -656,7 +656,7 @@ pub(super) fn zone_way_out(
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
     let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
     if let Some((line, note)) = line {
-        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
+        bot.logs.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
     }
     let out = out?;
     let to = out.point_at(out.length());
@@ -767,13 +767,13 @@ pub(super) fn drive_tick(
 ) -> Decision {
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
-    bot.stamina.tick(time, bot.sent_keys, me.carrying.is_some(), reloading);
-    bot.motor.bar.gauge = Some(bot.stamina.gauge());
+    bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying.is_some(), reloading);
+    bot.motor.bar.gauge = Some(bot.effort.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
-    bot.motor.route_jump.carrying = bot.carry.holds(time);
+    bot.motor.route_jump.carrying = bot.jumping.carry.holds(time);
     // [S6] The closed drops of this bot's searches only; also cleared on every exit path.
     let _falls_scope = super::search::FallsClosedScope::enter();
-    bot.key_tick = super::key_sources::Tick::default();
+    bot.keying.key_tick = super::key_sources::Tick::default();
     // [held watch] Its reckoning held with a walk key down: the line and count of a hold that ended (decides nothing).
     held_watch(bot, &tactics.world.grid, time);
     #[cfg(test)]
@@ -782,7 +782,7 @@ pub(super) fn drive_tick(
         let stale = !bot.intent_is_current();
         if stale {
             count(TICKS);
-            if matches!(bot.intent.go, Go::To { .. }) {
+            if matches!(bot.playing.intent.go, Go::To { .. }) {
                 count(MOVING);
             }
         }
@@ -802,25 +802,25 @@ pub(super) fn drive_tick(
         pincer_tick(bot, me, view, tactics, tuning, lanes, time, &mut route_prog);
     }
     // [keys] The unstick replay's keys skip the stages (`key_sources`).
-    bot.key_tick.begun_or(super::key_sources::Stage::Unstick, decision.keys);
+    bot.keying.key_tick.begun_or(super::key_sources::Stage::Unstick, decision.keys);
     log_falls_closed(bot, &tactics.world.grid, time);
     // The motor turned the view's elevation; the input carries the game's pitch unit (`pitch.rs`).
     decision.turn.1 = Pitch::view(me.pitch, bot.reflex.kick_before()).turn_for(decision.turn.1);
     // [A277] At the clip end of the shot that emptied the weapon: the count's reload and its key, the sprint taken off.
     decision.keys = bot.reflex.keys_sent(time, decision.keys);
-    bot.key_tick.after(super::key_sources::Stage::Sent, decision.keys);
+    bot.keying.key_tick.after(super::key_sources::Stage::Sent, decision.keys);
     // [2d] A route jump that went out this tick is carried through the client's clip, and the carry has the last word on the
     // walk's keys and the view's yaw, whatever path of the tick made them (`jump_carry`).
     {
         let press = bot
-            .jump_watch
+            .jumping.jump_watch
             .filter(|watch| watch.at == time && watch.by == "route")
             .and_then(|watch| watch.route)
-            .map(|route| jump_carry::Press::of_route(time, &route, decision.keys, me.speed(), bot.jump_hold));
-        bot.carry = bot.carry.next(time, press);
+            .map(|route| jump_carry::Press::of_route(time, &route, decision.keys, me.speed(), bot.jumping.jump_hold));
+        bot.jumping.carry = bot.jumping.carry.next(time, press);
         // [jump start] The reflex's aim turning the carried view off the flown way in the air (decision-neutral): once a press.
-        if let Some(off) = bot.carry.fired_off(time, me.yaw, decision)
-            && let Some(watch) = bot.jump_watch.filter(|watch| watch.by == "route")
+        if let Some(off) = bot.jumping.carry.fired_off(time, me.yaw, decision)
+            && let Some(watch) = bot.jumping.jump_watch.filter(|watch| watch.by == "route")
         {
             let line = format!(
                 "{}jump carry: the reflex's aim turns the view {off:+.2} rad off the flown way in the air at ({:.2}, {:.2}, {:.2}), {} ms after the press",
@@ -830,27 +830,27 @@ pub(super) fn drive_tick(
                 me.feet.z,
                 time.saturating_sub(watch.at)
             );
-            bot.nav_log.push_once(super::nav_log::Kind::Jump, super::nav_log::key(("carry fired", watch.at)), time, line);
+            bot.logs.nav_log.push_once(super::nav_log::Kind::Jump, super::nav_log::key(("carry fired", watch.at)), time, line);
         }
-        decision = bot.carry.hold(time, me.yaw, decision);
+        decision = bot.jumping.carry.hold(time, me.yaw, decision);
     }
-    bot.key_tick.after(super::key_sources::Stage::Carry, decision.keys);
+    bot.keying.key_tick.after(super::key_sources::Stage::Carry, decision.keys);
     // [A325f] The legs' `leg_damage` gate (`kin.leg_damage`; the world's affects, `legs`): the bot does not ask for a move, sprint
     // or jump its legs refuse (two legs held: none until the first ends; one: no sprint, no jump), on every path of the tick (an
     // unstick's keys too). Its own reckoned body takes the same keys.
     // [F42] Both legs broken: the client forces the crouch and a crouched body walks with the crouch key and a move key held
     // (exactness L30, PROVEN: 0x2FBDF0 / 0x2FBE50; 16 of 16 pairs of worlds moved): a move is asked with the crouch key.
-    if bot.hurt.leg_damage.at(time) == super::legs::LegGate::Stand && decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0 {
+    if bot.hits.hurt.leg_damage.at(time) == super::legs::LegGate::Stand && decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0 {
         decision.keys |= key::CROUCH;
         decision = steady_creep(bot, decision, time);
     }
-    decision.keys = bot.hurt.leg_damage.at(time).keys(decision.keys);
-    bot.key_tick.after(super::key_sources::Stage::Legs, decision.keys);
+    decision.keys = bot.hits.hurt.leg_damage.at(time).keys(decision.keys);
+    bot.keying.key_tick.after(super::key_sources::Stage::Legs, decision.keys);
     creep_watch(bot, me, decision.keys, time);
     // [keys] Where this tick's change of the keys came from: a debug trace that decides nothing (`key_sources`).
-    let traced = bot.tracing.then_some(&mut bot.traced);
-    bot.key_trail.sent(&bot.key_tick, decision.keys, time, decision.keys & key::FIRE != 0, bot.place, traced);
-    bot.sent_keys = decision.keys;
+    let traced = bot.logs.tracing.then_some(&mut bot.logs.traced);
+    bot.keying.key_trail.sent(&bot.keying.key_tick, decision.keys, time, decision.keys & key::FIRE != 0, bot.place, traced);
+    bot.keying.sent_keys = decision.keys;
     crouch_climb_watch(bot, me, decision.keys, time);
     decision
 }
@@ -877,12 +877,12 @@ fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
     }
     let steady = (decision.keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT)) | key::CROUCH | key::FORWARD;
     // The word the client gets is the steady one less what the legs refuse (`bot.sent_keys` is after the gate).
-    let parked = bot.reckoned_creep == super::body::Creep::OnSite && bot.sent_keys == bot.hurt.leg_damage.at(time).keys(steady);
+    let parked = bot.reckoning.reckoned_creep == super::body::Creep::OnSite && bot.keying.sent_keys == bot.hits.hurt.leg_damage.at(time).keys(steady);
     let keys = if parked { steady & !key::FORWARD } else { steady };
     steady_creeps::count(parked);
     if parked {
         let line = super::nav_log::creep_unpark_line(time);
-        bot.nav_log.push(super::nav_log::Kind::Creep, time, line);
+        bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, line);
     }
     Decision { keys, turn: (turn, decision.turn.1) }
 }
@@ -916,16 +916,16 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
     // The client's move test (0x2FBE50, 0x2FBE78..0x2FBE89): forward xor back, or left xor right.
     let along = (keys & key::FORWARD != 0) != (keys & key::BACK != 0);
     let side = (keys & key::LEFT != 0) != (keys & key::RIGHT != 0);
-    let creeping = bot.hurt.leg_damage.at(time) == super::legs::LegGate::Stand && keys & key::CROUCH != 0 && (along || side);
-    match (bot.creep, creeping) {
+    let creeping = bot.hits.hurt.leg_damage.at(time) == super::legs::LegGate::Stand && keys & key::CROUCH != 0 && (along || side);
+    match (bot.walking.creep, creeping) {
         (None, true) => {
-            bot.creep = Some((me.feet, time));
-            bot.nav_log.push(super::nav_log::Kind::Creep, time, super::nav_log::creep_begun_line(me.feet));
+            bot.walking.creep = Some((me.feet, time));
+            bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, super::nav_log::creep_begun_line(me.feet));
         }
         (Some((from, at)), false) => {
-            bot.creep = None;
+            bot.walking.creep = None;
             let line = super::nav_log::creep_ended_line(from, me.feet, time.saturating_sub(at));
-            bot.nav_log.push(super::nav_log::Kind::Creep, time, line);
+            bot.logs.nav_log.push(super::nav_log::Kind::Creep, time, line);
         }
         _ => {}
     }
@@ -1028,12 +1028,12 @@ impl Held {
 /// [held watch] The log line of a hold of [`HELD_NOTE_TICKS`]+ ticks (`nav: held ...`) and the bench's count ([`held_counts`]).
 /// Decides nothing.
 pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
-    let leg = bot.route.as_ref().and_then(|(route, _)| {
+    let leg = bot.routing.route.as_ref().and_then(|(route, _)| {
         let leg = route.segment();
         Some((*route.points().get(leg)?, *route.points().get(leg + 1)?))
     });
-    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg, bot.motor.last_steer());
-    bot.held = held;
+    let (held, done) = bot.walking.held.next(time, bot.reckoning.held_run, bot.keying.sent_keys, leg, bot.motor.last_steer());
+    bot.walking.held = held;
     held_fail_fast(bot, grid, time);
     let Some(HeldDone { hold, end }) = done else {
         return;
@@ -1072,7 +1072,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         super::nav_log::at(hold.at),
         hold.keys
     );
-    bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
+    bot.logs.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
 }
 
 /// [held watch] The leg a hold was on, for its line: the floors at its ends and how it is taken. A route jump by the press the route
@@ -1126,7 +1126,7 @@ pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
 /// step under the body nothing is shut and the leg is left to the world's watch. Past `stuck::HELD_FAST_TRIES` at one spot the
 /// world's watch and its ladder take it, as before.
 fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
-    let Held::Holding(hold) = bot.held else {
+    let Held::Holding(hold) = bot.walking.held else {
         return;
     };
     let Some((from, next)) = hold.leg else {
@@ -1139,15 +1139,15 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     if hold.failed.is_some() || hold.ticks < HELD_FAIL_TICKS {
         return;
     }
-    let walk_leg = bot.route.as_ref().is_some_and(|(route, _)| route.points().get(route.segment() + 1).is_some_and(|p| p.jump.is_none()))
+    let walk_leg = bot.routing.route.as_ref().is_some_and(|(route, _)| route.points().get(route.segment() + 1).is_some_and(|p| p.jump.is_none()))
         && next.at.y > hold.at.y - mapdata::grid::LIP_DROP_M;
-    let at_end = bot.route.as_ref().is_some_and(|(route, _)| route.segment() + 2 == route.points().len());
+    let at_end = bot.routing.route.as_ref().is_some_and(|(route, _)| route.segment() + 2 == route.points().len());
     let jump_approach = bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
     let free = bot.control.reacts()
         && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
-        && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
+        && bot.hits.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
         && !bot.motor.letting_go()
-        && !bot.carry.holds(time);
+        && !bot.jumping.carry.holds(time);
     let arrived = at_end && hold.at.distance_xz(next.at) < tactics::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
     if !walk_leg || jump_approach || !free || arrived {
         return;
@@ -1170,7 +1170,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps) else {
         return;
     };
-    bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
+    bot.walking.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
     bot.end_route(RouteEnd::NoProgress, time);
     #[cfg(test)]
     held_counts::failed();
@@ -1262,20 +1262,20 @@ const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
 /// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
 /// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
 pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
-    if let Some((take_off, top, at)) = bot.crouch_climb {
+    if let Some((take_off, top, at)) = bot.jumping.crouch_climb {
         let up = body::is_up(me.feet, take_off, top);
         if up || time >= at + CROUCH_CLIMB_WATCH_MS {
             let line = super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
-            bot.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
-            bot.crouch_climb = None;
+            bot.logs.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
+            bot.jumping.crouch_climb = None;
         }
         return;
     }
     if keys & key::CROUCH == 0 {
         return;
     }
-    let ahead = bot.route.as_ref().and_then(|(route, _)| route.crouch_climb_ahead(me.feet, CROUCH_CLIMB_AT_M));
-    bot.crouch_climb = ahead.map(|(take_off, top)| (take_off, top, time));
+    let ahead = bot.routing.route.as_ref().and_then(|(route, _)| route.crouch_climb_ahead(me.feet, CROUCH_CLIMB_AT_M));
+    bot.jumping.crouch_climb = ahead.map(|(take_off, top)| (take_off, top, time));
 }
 
 /// [press forecast] The motor's body model for a route jump's press (`motor::PressFlyer`): the bot's reckoned body, the grid with
@@ -1601,7 +1601,7 @@ impl Bot {
     /// The trace line of what followed the jump watched, if any (`then`, at
     /// `time`, the feet then if known); the watch ends.
     pub(super) fn jump_followed(&mut self, time: u32, feet: Option<Vec3>, then: &str) {
-        let Some(watch) = self.jump_watch.take() else {
+        let Some(watch) = self.jumping.jump_watch.take() else {
             return;
         };
         if let Some(route) = watch.route {
@@ -1638,9 +1638,9 @@ impl Bot {
                 }
                 _ => line,
             };
-            self.nav_log.push(super::nav_log::Kind::Jump, time, line);
+            self.logs.nav_log.push(super::nav_log::Kind::Jump, time, line);
         }
-        if self.tracing {
+        if self.logs.tracing {
             let mut line = serde_json::json!({
                 "t": time, "bot": self.place, "jumped": watch.by,
                 "after_ms": time.saturating_sub(watch.at), "then": then,
@@ -1652,7 +1652,7 @@ impl Bot {
                 line["up_ms"] = watch.up.map(|up| up.saturating_sub(watch.at)).into();
                 line["up_reckoned_ms"] = watch.up_reckoned.map(|up| up.saturating_sub(watch.at)).into();
             }
-            self.traced.push(line);
+            self.logs.traced.push(line);
         }
     }
 
@@ -1660,19 +1660,19 @@ impl Bot {
     /// up it on the ground ([`body::is_up`]). The log's word only.
     pub(super) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
-        self.reckoned_recent.rotate_right(1);
-        self.reckoned_recent[0] = Some((time, feet));
-        if let Some(watch) = self.jump_watch.as_mut()
+        self.reckoning.reckoned_recent.rotate_right(1);
+        self.reckoning.reckoned_recent[0] = Some((time, feet));
+        if let Some(watch) = self.jumping.jump_watch.as_mut()
             && watch.route.is_some()
             && watch.start.is_none()
         {
-            let at = |t: u32| self.reckoned_recent.iter().flatten().find(|r| r.0 == t).map(|r| r.1);
+            let at = |t: u32| self.reckoning.reckoned_recent.iter().flatten().find(|r| r.0 == t).map(|r| r.1);
             let (one, two) = (watch.at.saturating_sub(survarium::v026g::match_msgs::TICK_MS), watch.at.saturating_sub(2 * survarium::v026g::match_msgs::TICK_MS));
             if let (Some(a), Some(b)) = (at(one), at(two)) {
                 watch.start = Some(a.distance_xz(b) / super::kin::TICK_S);
             }
         }
-        if let Some(watch) = self.jump_watch.as_mut()
+        if let Some(watch) = self.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
             && on_ground
@@ -1693,7 +1693,7 @@ impl Bot {
     /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
     pub(super) fn jump_seen(&mut self, time: u32, feet: Vec3) {
-        if let Some(watch) = self.jump_watch.as_mut()
+        if let Some(watch) = self.jumping.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
         {
@@ -1736,7 +1736,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
         return None;
     }
     // Down on the tick before: let go now, so the next press is a down edge; no ray test on such a tick.
-    if bot.sent_keys & key::USE != 0 {
+    if bot.keying.sent_keys & key::USE != 0 {
         take_counts::count(take_counts::Count::MeetLetGo);
         return None;
     }
@@ -1750,7 +1750,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
         }
         RayMeets::Meets => {
             take_counts::count(take_counts::Count::MeetTick);
-            bot.press |= key::USE;
+            bot.keying.press |= key::USE;
             Some(at)
         }
         RayMeets::Missed => {
@@ -1768,7 +1768,7 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, at: Option<Vec3>, ke
     let Some(at) = at.filter(|_| keys & key::USE != 0) else {
         return;
     };
-    bot.use_pressed = Some(UsePresses::pressed(bot.use_pressed, at, time));
+    bot.playing.use_pressed = Some(UsePresses::pressed(bot.playing.use_pressed, at, time));
     take_counts::count(take_counts::Count::PressOnTheMove);
     log::debug!(
         "player {} (the server's bot) at {} ms: take pressed on the tick its view ray met the battery at ({:.1}, {:.1}, {:.1}), {:.2} m from the eye (press {} of this take)",
@@ -1778,7 +1778,7 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, at: Option<Vec3>, ke
         at.y,
         at.z,
         (at - eye).length(),
-        bot.use_pressed.map_or(0, |p| p.count)
+        bot.playing.use_pressed.map_or(0, |p| p.count)
     );
 }
 
@@ -1791,7 +1791,7 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, at: Option<Vec3>, ke
 /// line to the intent's goal without one.
 pub(super) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tuning, time: u32) -> pace::Gate {
     let look_m = tuning.pace.look_s.get() * tuning.kin.sprint;
-    let (points, n) = match (bot.route.as_mut(), intent.go) {
+    let (points, n) = match (bot.routing.route.as_mut(), intent.go) {
         (Some((route, _)), _) => pace::ahead_points(route, feet, look_m),
         (None, Go::To { at, .. }) => pace::line_points(feet, at, look_m),
         (None, Go::Stay) => ([feet; pace::MAX_AHEAD], 0),
@@ -1800,7 +1800,7 @@ pub(super) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Intent, tuning: &Tun
         (Pace::Arrive, Go::To { at, .. }) => Some(at),
         _ => None,
     };
-    bot.pace.decide(&tuning.pace, time, feet, &points[..n], goal, &bot.memory)
+    bot.effort.pace.decide(&tuning.pace, time, feet, &points[..n], goal, &bot.memory)
 }
 
 /// [F3] A jump press is held this many ticks from a crouch: the crouch key let go on the press's tick, the capsule stands a
@@ -1834,8 +1834,8 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
     // a try that never was. The window is a short jump's state: its clip's 24 frames at 30 a second, 800 ms
     // (`jump_arc::END_FRAME`, `FPS`; `body::JUMP_AIR_MS`). A sprint jump's state is longer (its prepare and its clip's time
     // scale): a press in that tail is not dropped here, and the client refuses it.
-    let airborne = bot.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::body::JUMP_AIR_MS);
-    let by = match by.filter(|_| bot.jump_hold == 0) {
+    let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::body::JUMP_AIR_MS);
+    let by = match by.filter(|_| bot.jumping.jump_hold == 0) {
         Some(_) if airborne => {
             press_gate::note(1);
             None
@@ -1844,20 +1844,20 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
     };
     // [F3] A press from a crouch (the key held now or on the tick before) lets the crouch go and holds the jump until the
     // capsule stands.
-    let crouched = (keys | bot.sent_keys) & key::CROUCH != 0;
+    let crouched = (keys | bot.keying.sent_keys) & key::CROUCH != 0;
     if let Some(by) = by {
-        let lately = firing || bot.fired_at.is_some_and(|at| time < at + JUMP_HOLD_MS);
-        bot.jump_hold = if lately {
+        let lately = firing || bot.keying.fired_at.is_some_and(|at| time < at + JUMP_HOLD_MS);
+        bot.jumping.jump_hold = if lately {
             (JUMP_HOLD_MS as f32 / (kin::TICK_S * 1000.0)).round() as u32
         } else {
             1
         };
         if crouched {
-            bot.jump_hold = bot.jump_hold.max(CROUCH_JUMP_HOLD_TICKS);
-            bot.jump_crouch = true;
+            bot.jumping.jump_hold = bot.jumping.jump_hold.max(CROUCH_JUMP_HOLD_TICKS);
+            bot.jumping.jump_crouch = true;
             press_gate::note(2);
         } else {
-            bot.jump_crouch = false;
+            bot.jumping.jump_crouch = false;
             press_gate::note(0);
         }
         bot.jump_followed(time, Some(feet), "jumped again");
@@ -1868,9 +1868,9 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
             && let Some(gate) = press.sprint_gate
         {
             let line = super::nav_log::sprint_line(press.take_off, press.landing, press.before, &gate.text());
-            bot.nav_log.push(super::nav_log::Kind::Sprint, time, line);
+            bot.logs.nav_log.push(super::nav_log::Kind::Sprint, time, line);
         }
-        if bot.tracing {
+        if bot.logs.tracing {
             let mut line = serde_json::json!({
                 "t": time, "bot": bot.place, "jump": by, "pos": feet.to_array(),
                 "firing": lately, "aiming": keys & key::AIM != 0,
@@ -1883,9 +1883,9 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
                 line["facing"] = route.facing.into();
                 line["crouch"] = (keys & key::CROUCH != 0).into();
             }
-            bot.traced.push(line);
+            bot.logs.traced.push(line);
         }
-        bot.jump_watch = Some(JumpWatch {
+        bot.jumping.jump_watch = Some(JumpWatch {
             by,
             at: time,
             from: feet,
@@ -1896,19 +1896,19 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
             start: None,
         });
     }
-    if bot.jump_hold == 0 {
+    if bot.jumping.jump_hold == 0 {
         if firing {
-            bot.fired_at = Some(time);
+            bot.keying.fired_at = Some(time);
         }
         return keys;
     }
-    bot.jump_hold -= 1;
+    bot.jumping.jump_hold -= 1;
     if firing {
         bot.reflex.hold_fire(time);
         bot.reflex.gate_jump(time);
     }
     // [F3] A press from a crouch keeps the crouch key up while the jump is held.
-    let crouch = if bot.jump_crouch { key::CROUCH } else { 0 };
+    let crouch = if bot.jumping.jump_crouch { key::CROUCH } else { 0 };
     (keys | key::JUMP) & !key::FIRE & !crouch
 }
 
@@ -1998,14 +1998,14 @@ fn apply_leg_relay(
     laid: Option<path::Route>,
     time: u32,
 ) -> bool {
-    let repeat = bot.last_relaid.is_some_and(|(prev_from, prev_to, prev_at)| {
+    let repeat = bot.routing.last_relaid.is_some_and(|(prev_from, prev_to, prev_at)| {
         time.saturating_sub(prev_at) <= RELAY_REPEAT_MS
             && from.distance_xz(prev_from) <= RELAY_REPEAT_M
             && to.distance_xz(prev_to) <= RELAY_REPEAT_M
     });
     match laid {
         Some(_) if repeat => {
-            bot.last_relaid = Some((from, to, time));
+            bot.routing.last_relaid = Some((from, to, time));
             path::unverified::relay_none();
             let line = format!(
                 "nav: route leg {} -> {} repeat relay refused ({}) at {}",
@@ -2014,11 +2014,11 @@ fn apply_leg_relay(
                 if under_body { "the body on it" } else { "ahead" },
                 super::nav_log::at(feet)
             );
-            bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+            bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
             false
         }
         Some(new) => {
-            bot.last_relaid = Some((from, to, time));
+            bot.routing.last_relaid = Some((from, to, time));
             path::unverified::relaid(under_body);
             let line = format!(
                 "nav: route leg {} -> {} unwalked by the client's walk ({}): laid again from its floors in place ({} points), walked on from {}",
@@ -2028,8 +2028,8 @@ fn apply_leg_relay(
                 new.points().len(),
                 super::nav_log::at(feet)
             );
-            bot.nav_log.push(super::nav_log::Kind::Route, time, line);
-            if let Some((route, _)) = bot.route.as_mut() {
+            bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
+            if let Some((route, _)) = bot.routing.route.as_mut() {
                 *route = new;
             }
             true
@@ -2049,13 +2049,13 @@ fn riser_gait(
     grid: Option<&mapdata::WalkGrid>,
     _tuning: &Tuning,
 ) -> Option<RiserStep> {
-    let riser = bot.route.as_ref().and_then(|(route, _)| route.riser_ahead(me.feet, RISER_SPRINT_M));
+    let riser = bot.routing.route.as_ref().and_then(|(route, _)| route.riser_ahead(me.feet, RISER_SPRINT_M));
     let Some(riser) = riser.filter(|_| *keys & key::FORWARD != 0) else {
-        bot.riser_face = None;
+        bot.jumping.riser_face = None;
         return None;
     };
     let top = riser.top;
-    let leg_free = bot.hurt.leg_damage.at(time) == super::legs::LegGate::Free;
+    let leg_free = bot.hits.hurt.leg_damage.at(time) == super::legs::LegGate::Free;
     let block = sprint_block(bot, me, time, true);
     let mut held = *keys & (key::CROUCH | key::AIM | key::FIRE | key::BACK);
     // On a standable floor, clear a crouch key so the body stands and sprints cleanly up the riser instead of
@@ -2066,8 +2066,8 @@ fn riser_gait(
         held = 0;
     }
     let may_sprint = block.is_none() && leg_free && held == 0;
-    bot.riser_face = RiserFace::next(bot.riser_face, top, may_sprint && top.distance_xz(me.feet) <= RISER_JUMP_M, time);
-    let held_ms = bot.riser_face.map_or(0, |face| face.held_ms(time));
+    bot.jumping.riser_face = RiserFace::next(bot.jumping.riser_face, top, may_sprint && top.distance_xz(me.feet) <= RISER_JUMP_M, time);
+    let held_ms = bot.jumping.riser_face.map_or(0, |face| face.held_ms(time));
     if may_sprint && held_ms < RISER_LIFT_WAIT_MS {
         *keys |= key::SPRINT;
         riser_counts::note(0);
@@ -2083,7 +2083,7 @@ fn riser_gait(
         }
         None => format!("sprint refused: keys {held:#x} held"),
     };
-    let may_jump = bot.hurt.may_jump(time) && bot.stamina.may_jump();
+    let may_jump = bot.hits.hurt.may_jump(time) && bot.effort.stamina.may_jump();
     let refused = |no: &str| {
         Some(RiserStep::Refused {
             top,
@@ -2126,7 +2126,7 @@ fn riser_gait(
                             along,
                             off
                         );
-                        bot.riser_face = None;
+                        bot.jumping.riser_face = None;
                         return refused("pinned at face off its flown cap press window");
                     }
                     false
@@ -2140,7 +2140,7 @@ fn riser_gait(
                         before,
                         along
                     );
-                    bot.riser_face = None;
+                    bot.jumping.riser_face = None;
                     return refused("pinned at face after lift wait with no walk-cap speed");
                 }
                 (due, _) => due,
@@ -2155,11 +2155,11 @@ fn riser_gait(
             return refused("no press flown");
         }
     };
-    let again = bot.jump_watch.as_ref().is_some_and(|watch| time < watch.at + RISER_JUMP_AGAIN_MS);
+    let again = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + RISER_JUMP_AGAIN_MS);
     if !may_jump {
         riser_counts::note(2);
         refused("no jump now")
-    } else if near && !again && bot.jump_hold == 0 {
+    } else if near && !again && bot.jumping.jump_hold == 0 {
         riser_counts::note(1);
         let press = match riser.press {
             path::RiserPress::Flown(path::Leap::Gap(path::GapPress { lead, .. })) => format!("its flown walking press at {:.2} m", lead.metres()),
@@ -2189,7 +2189,7 @@ fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYield> {
     if bot.motor.lining_up() || bot.motor.on_jump_line() {
         return Some(reflex::SightsYield::Jump);
     }
-    let route = &bot.route.as_ref()?.0;
+    let route = &bot.routing.route.as_ref()?.0;
     let lower_m = bot.reflex.held_gun().aim_ms as f32 / 1000.0 * RISER_WALK_MPS + RISER_TICK_WALK_M;
     if route.riser_ahead(me.feet, RISER_SPRINT_M + lower_m).is_some() {
         return Some(reflex::SightsYield::Riser);
@@ -2520,7 +2520,7 @@ fn fall_after_give_up(
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
 /// what the lip guard's forecast starts from.
 fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
-    bot.reckoned.filter(|(at, _)| at.client.is_some())
+    bot.reckoning.reckoned.filter(|(at, _)| at.client.is_some())
 }
 
 /// [lip client] The lip guard's forecasts by the body they started from, on this server since the last match end (the match-end line).
@@ -2918,9 +2918,9 @@ fn unstick_replay_at(
     time: u32,
     route_prog: &mut RouteProgressCache,
 ) -> Option<Decision> {
-    let unstick = bot.unstick?;
+    let unstick = bot.freeing.unstick?;
     if unstick.keys == 0 {
-        bot.unstick = None;
+        bot.freeing.unstick = None;
         return None;
     }
     let moved = me.feet.distance_xz(unstick.start);
@@ -2935,7 +2935,7 @@ fn unstick_replay_at(
         // turn stopped.
         if let super::UnstickPress::Facing { yaw, .. } = unstick.press {
             bot.motor.stop_turn();
-            bot.nav_log.push(
+            bot.logs.nav_log.push(
                 super::nav_log::Kind::Jump,
                 time,
                 format!(
@@ -2948,7 +2948,7 @@ fn unstick_replay_at(
                 ),
             );
         }
-        bot.unstick = None;
+        bot.freeing.unstick = None;
         return None;
     }
     // [NV1] A hop along a turned way: the view turns to it first, with no key, at the bots' own turn limits; its keys go out on
@@ -2957,12 +2957,12 @@ fn unstick_replay_at(
     // of 2026-12-05 were pressed 6 ticks into such a fall) waits. A turn or a wait not done within its ticks presses nothing.
     if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press
         && (kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD
-            || bot.footing != motor::Footing::Ground
-            || bot.reckoned_kept.is_some_and(|kept| kept.airborne()))
+            || bot.reckoning.footing != motor::Footing::Ground
+            || bot.reckoning.reckoned_kept.is_some_and(|kept| kept.airborne()))
     {
         if turn_ticks == 0 {
             bot.motor.stop_turn();
-            bot.nav_log.push(
+            bot.logs.nav_log.push(
                 super::nav_log::Kind::Jump,
                 time,
                 format!(
@@ -2975,10 +2975,10 @@ fn unstick_replay_at(
                     me.feet.z
                 ),
             );
-            bot.unstick = None;
+            bot.freeing.unstick = None;
             return None;
         }
-        bot.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
+        bot.freeing.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
         let pose = motor::Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, ..Default::default() };
         bot.motor.view.turn_time = None;
         bot.motor.view.track = None;
@@ -2990,7 +2990,7 @@ fn unstick_replay_at(
     // [NV1] The hop goes out this tick: the spot's hop is made (a world off the spot after it tells it freed the body).
     if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press {
         bot.stuck.hopped(time, unstick.start);
-        bot.nav_log.push(
+        bot.logs.nav_log.push(
             super::nav_log::Kind::Jump,
             time,
             format!(
@@ -3004,7 +3004,7 @@ fn unstick_replay_at(
             ),
         );
     }
-    bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
+    bot.freeing.unstick = (unstick.ticks > 1).then_some(super::Unstick {
         keys: unstick.keys & !key::JUMP,
         ticks: unstick.ticks - 1,
         start: unstick.start,
@@ -3039,7 +3039,7 @@ fn unstick_replay_at(
                 me.feet.y,
                 me.feet.z
             );
-            bot.unstick = None;
+            bot.freeing.unstick = None;
         }
     }
     let by = (decision.keys & key::JUMP != 0 && !bot.motor.route_jump.carrying).then_some("unstick");
@@ -3072,15 +3072,15 @@ fn lip_ok_of<'a>(
             return true;
         }
         let planned = planned.get_or_insert_with(|| {
-            bot.route.as_mut().map_or_else(Vec::new, |(route, _)| {
+            bot.routing.route.as_mut().map_or_else(Vec::new, |(route, _)| {
                 let (walked, _) = route_prog.of(route, me.feet);
                 route.drop_landings(walked, PLANNED_DROP_M)
             })
         });
         let full = true;
-        let kept = bot.reckoned_kept;
+        let kept = bot.reckoning.reckoned_kept;
         let client = client_estimate(bot);
-        let margin = bot.reckon_error.margin_m(me.speed());
+        let margin = bot.reckoning.reckon_error.margin_m(me.speed());
         matches!(
             lip_guard_with_node(&tactics.world.grid, &tuning.kin, me, here, turn, keys, planned, hold, full, kept, margin, client),
             LipGuard::Clear | LipGuard::Safe
@@ -3188,8 +3188,8 @@ impl LipHold {
 /// [keys] The lip guard's swaps held to their end ([`LipHold`]), before the guard asks this tick's keys.
 fn lip_held(bot: &mut Bot, decision: &mut Decision, time: u32) {
     let jumping = bot.motor.lining_up() || bot.motor.jumped().is_some() || bot.motor.route_jump.carrying || bot.motor.press_flight();
-    decision.keys = bot.lip_hold.hold(decision.keys, time, jumping);
-    bot.key_tick.after(super::key_sources::Stage::LipGuard, decision.keys);
+    decision.keys = bot.lips.lip_hold.hold(decision.keys, time, jumping);
+    bot.keying.key_tick.after(super::key_sources::Stage::LipGuard, decision.keys);
 }
 
 /// [keys] The floor's kind under `here` for the motor ([`motor::Floor`]): an edge on a lip's floor, next to a lip or a fall, or off the grid.
@@ -3272,7 +3272,7 @@ fn guard_keys_at(
 ) {
     #[cfg(test)]
     {
-        bot.bench_guard = 0;
+        bot.bench.bench_guard = 0;
     }
     // Off (the default): nothing is looked at.
     if bot.motor.feel.lip_guard_ticks == 0 {
@@ -3280,9 +3280,9 @@ fn guard_keys_at(
     }
     // [fix-lip] The route jump's flight: on the ground is the reckoned body neither in an arc or a fall nor its kept controller off
     // the ground.
-    let on_ground = bot.footing == motor::Footing::Ground && !bot.reckoned_kept.is_some_and(|kept| kept.airborne());
-    let was = bot.jump_air;
-    bot.jump_air = bot.jump_air.next(bot.motor.route_jump.carrying, on_ground, time);
+    let on_ground = bot.reckoning.footing == motor::Footing::Ground && !bot.reckoning.reckoned_kept.is_some_and(|kept| kept.airborne());
+    let was = bot.jumping.jump_air;
+    bot.jumping.jump_air = bot.jumping.jump_air.next(bot.motor.route_jump.carrying, on_ground, time);
     // A jump (the route's, a hop) goes off the floor on purpose; [A1b] so does a body let go at a walk-off's release. [press forecast]
     // A body the press forecast stops (no press from this walk-in: it coasts up to `motor::let_go_travel_m` on) is judged as any.
     // [press forecast] A forecast press in its flight is left too (`Motor::press_flight`): the forecast flew it to its landing.
@@ -3293,7 +3293,7 @@ fn guard_keys_at(
     // still lining up, is left as before (tdm-m3-s1: braked to back and left there, it walked off the top it had landed on).
     let straight = decision.keys & (key::BACK | key::LEFT | key::RIGHT) == 0;
     let at_take_off = bot
-        .route
+        .routing.route
         .as_ref()
         .and_then(|(route, _)| take_off_near(route, me.feet))
         .is_some_and(|(_, take_off)| (me.feet.y - take_off.y).abs() <= LINE_UP_LEVEL_M);
@@ -3317,7 +3317,7 @@ fn guard_keys_at(
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", rule, None);
         #[cfg(test)]
         {
-            bot.bench_guard = 5;
+            bot.bench.bench_guard = 5;
         }
         return;
     }
@@ -3329,17 +3329,17 @@ fn guard_keys_at(
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "carried jump", None);
         #[cfg(test)]
         {
-            bot.bench_guard = 5;
+            bot.bench.bench_guard = 5;
         }
         return;
     }
     // [fix-lip] Flown on after the carry, not yet on the ground: the guard leaves it as it left the carry (`JumpAir`). The first such
     // tick of a flight writes a line.
-    if let JumpAir::After { .. } = bot.jump_air {
+    if let JumpAir::After { .. } = bot.jumping.jump_air {
         jump_air_left::left();
         if matches!(was, JumpAir::Carried { .. }) {
             let speed = me.velocity[0].hypot(me.velocity[1]);
-            bot.nav_log.push(
+            bot.logs.nav_log.push(
                 super::nav_log::Kind::Guard,
                 time,
                 format!(
@@ -3354,7 +3354,7 @@ fn guard_keys_at(
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "a route jump's flight after its carry", None);
         #[cfg(test)]
         {
-            bot.bench_guard = 5;
+            bot.bench.bench_guard = 5;
         }
         return;
     }
@@ -3380,10 +3380,10 @@ fn guard_keys_at(
     // And only the route's way there: the guard's own stop forecast of these keys (`lip_guard_with`'s main body) stays on the route's
     // line ([`body::RECKONING_M`]) until it is down a lip's height. Keys that carry the body off the line first (a side step toward a
     // side rim, a swerve) are not the drop's walk, and the guard judges them as any other.
-    let kept = bot.reckoned_kept;
+    let kept = bot.reckoning.reckoned_kept;
     let client = client_estimate(bot);
     let hold = bot.motor.feel.lip_guard_ticks;
-    let (planned, own_drop, own_drop_path) = bot.route.as_mut().map_or_else(
+    let (planned, own_drop, own_drop_path) = bot.routing.route.as_mut().map_or_else(
         || (Vec::new(), OwnDrop::NoRoute, None),
         |(route, _)| {
             let (walked, off) = route_prog.of(route, me.feet);
@@ -3425,7 +3425,7 @@ fn guard_keys_at(
         walk_off_guards::left();
         #[cfg(test)]
         {
-            bot.bench_guard = 5;
+            bot.bench.bench_guard = 5;
         }
         return;
     }
@@ -3433,12 +3433,12 @@ fn guard_keys_at(
     // [fix-lip] The stop forecast's margin: the reckoning's error the bot measured at its last worlds, at most `RECKONING_M`.
     // Widen slightly on floors adjacent to a fixed lethal damage zone so drift cannot step off a rim into instant death.
     const LETHAL_LIP_MARGIN_EXTRA_M: f32 = 0.15;
-    let mut margin = bot.reckon_error.margin_m(me.speed());
+    let mut margin = bot.reckoning.reckon_error.margin_m(me.speed());
     if here.is_some_and(|node| tactics.near_lethal_zone(node)) {
         margin = (margin + LETHAL_LIP_MARGIN_EXTRA_M).max(body::RECKONING_M);
     }
     let hold = bot.motor.feel.lip_guard_ticks;
-    let kept = bot.reckoned_kept;
+    let kept = bot.reckoning.reckoned_kept;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
     // [gave-up fall] Still given up on a moving tick where `full = false` and `full = true` agree on whether the asked keys fall
     // (`speed <= 0.3` has no side bodies; `speed > 0.5` always has a brake so `full = true` cannot turn a fall into `Doomed`):
@@ -3449,12 +3449,12 @@ fn guard_keys_at(
         && decision.keys & MOVE != 0
         && (speed <= 0.3 || speed > 0.5)
         && matches!(
-            bot.lip_watch,
+            bot.lips.lip_watch,
             LipWatch::GaveUp { feet: at, keys: held }
                 if me.feet.distance_xz(at) < LIP_RESUME_M && decision.keys & MOVE == held & MOVE
         );
     let on_way = |end: Vec3| {
-        let hit = bot.route.as_ref().is_some_and(|(route, _)| {
+        let hit = bot.routing.route.as_ref().is_some_and(|(route, _)| {
             route.ends_on_way(route.segment(), me.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
         });
         if hit {
@@ -3481,7 +3481,7 @@ fn guard_keys_at(
     let (guard, gave_up_fall) = if gave_up_move {
         let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, false, kept, margin, client);
         let plain = bot
-            .lip_memo
+            .lips.lip_memo
             .answer(ask, &planned, || {
                 lip_guard_detail(&tactics.world.grid, &tuning.kin, me, here, decision.turn.0, decision.keys, &planned, hold, false, kept, margin, client)
             })
@@ -3504,25 +3504,25 @@ fn guard_keys_at(
         );
         finish_gave_up(fall)
     } else {
-        let outcome = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
+        let outcome = if matches!(bot.lips.lip_watch, LipWatch::Off(until) if time < until) {
             LipOutcome { guard: LipGuard::Clear, plain_falls: false, has_sides: false }
         } else {
             let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
-            bot.lip_memo.answer(ask, &planned, || {
+            bot.lips.lip_memo.answer(ask, &planned, || {
                 lip_guard_detail(&tactics.world.grid, &tuning.kin, me, here, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client)
             })
         };
         let guard = outcome.guard;
         if full {
-            let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
-            bot.lip_watch = watch;
+            let (watch, may) = bot.lips.lip_watch.after_full(guard, time, me.feet, decision.keys);
+            bot.lips.lip_watch = watch;
             match may {
                 LipMay::Keys => (guard, false),
                 // Given up on a stationary (`held & MOVE == 0`) self-induced brake loop: stop applying `glide`
                 // brakes forever, while still braking genuine glides when `GaveUp` was entered while moving.
                 LipMay::Glide
                     if decision.keys & MOVE == 0
-                        && matches!(bot.lip_watch, LipWatch::GaveUp { keys: held, .. } if held & MOVE == 0) =>
+                        && matches!(bot.lips.lip_watch, LipWatch::GaveUp { keys: held, .. } if held & MOVE == 0) =>
                 {
                     (LipGuard::Clear, false)
                 }
@@ -3594,8 +3594,8 @@ fn guard_keys_at(
                 LipMay::Glide | LipMay::No => (LipGuard::Clear, false),
             }
         } else {
-            let (watch, may) = bot.lip_watch.after(guard, time);
-            bot.lip_watch = watch;
+            let (watch, may) = bot.lips.lip_watch.after(guard, time);
+            bot.lips.lip_watch = watch;
             (if may { guard } else { LipGuard::Clear }, false)
         }
     };
@@ -3625,26 +3625,26 @@ fn guard_keys_at(
     if let Some((verdict, to)) = changed {
         // The kept controller the guard's forecast was given (`bot.reckoned_kept`): the note said "no kept controller" on every
         // line (591 braked and 783 swapped lines of the live log) because it was handed none.
-        let edge = super::nav_log::EdgeWord::at(&tactics.world.grid, me.feet, bot.reckoned_kept.as_ref().map(|kept| kept.airborne()));
+        let edge = super::nav_log::EdgeWord::at(&tactics.world.grid, me.feet, bot.reckoning.reckoned_kept.as_ref().map(|kept| kept.airborne()));
         let speed = me.velocity[0].hypot(me.velocity[1]);
         // [fix-lip] With the stop forecast's margin it was judged with.
         let line = format!("{}, margin {margin:.2} m", super::nav_log::guard_line(verdict, me.feet, decision.keys, to, speed, edge));
-        bot.nav_log.push(super::nav_log::Kind::Guard, time, line);
+        bot.logs.nav_log.push(super::nav_log::Kind::Guard, time, line);
     }
     #[cfg(test)]
     {
-        bot.bench_guard_at = (me.velocity, me.feet);
-        bot.bench_guard = match guard {
+        bot.bench.bench_guard_at = (me.velocity, me.feet);
+        bot.bench.bench_guard = match guard {
             LipGuard::Clear => 0,
             LipGuard::Safe => 1,
             LipGuard::Swapped(_) => 2,
             LipGuard::Braked(_) | LipGuard::Doomed => 3,
         };
-        bot.bench_guard_why = if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed) { GUARD_WHY.get() } else { 0 };
-        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) && bot.bench_guard_dbg < 6 && std::env::var_os("SRP_GUARD_DEBUG").is_some() {
-            bot.bench_guard_dbg += 1;
-            let route = bot.route.as_ref().map(|(r, goal)| (r.length(), r.points().len(), goal.to_array()));
-            eprintln!("GUARDDBG t={time} place={} guard={guard:?} keys={:#x} feet={:?} v={:?} planned={planned:?} route={route:?} intent={:?}", bot.place, decision.keys, me.feet.to_array(), me.velocity, bot.intent.go);
+        bot.bench.bench_guard_why = if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed) { GUARD_WHY.get() } else { 0 };
+        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) && bot.bench.bench_guard_dbg < 6 && std::env::var_os("SRP_GUARD_DEBUG").is_some() {
+            bot.bench.bench_guard_dbg += 1;
+            let route = bot.routing.route.as_ref().map(|(r, goal)| (r.length(), r.points().len(), goal.to_array()));
+            eprintln!("GUARDDBG t={time} place={} guard={guard:?} keys={:#x} feet={:?} v={:?} planned={planned:?} route={route:?} intent={:?}", bot.place, decision.keys, me.feet.to_array(), me.velocity, bot.playing.intent.go);
         }
         match guard {
             LipGuard::Swapped(_) => motor::counts::lip_guard(true),
@@ -3654,12 +3654,12 @@ fn guard_keys_at(
         // A269c: what made the keys the guard changed, on what floors.
         if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) {
             const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-            let from = match (bot.bench_keys_from, bot.bench_walk) {
+            let from = match (bot.bench.bench_keys_from, bot.bench.bench_walk) {
                 (1, _) => motor::counts::GuardFrom::SideStep,
                 (2, _) => motor::counts::GuardFrom::Apart,
                 _ if decision.keys & MOVE == 0 => motor::counts::GuardFrom::Glide,
                 (_, 2) => motor::counts::GuardFrom::RouteAimed,
-                (_, 1) if bot.bench_lane == apart::LaneUse::Applied => motor::counts::GuardFrom::RouteLane,
+                (_, 1) if bot.bench.bench_lane == apart::LaneUse::Applied => motor::counts::GuardFrom::RouteLane,
                 (_, 1) => motor::counts::GuardFrom::Route,
                 _ => motor::counts::GuardFrom::Keys,
             };
@@ -3668,7 +3668,7 @@ fn guard_keys_at(
     }
     // [keys] The swap is held its ticks (`LipHold`).
     if let LipGuard::Swapped(to) = guard {
-        bot.lip_hold.swapped(to, time);
+        bot.lips.lip_hold.swapped(to, time);
     }
     if let LipGuard::Swapped(to) | LipGuard::Braked(to) = guard {
         let verdict = if matches!(guard, LipGuard::Braked(_)) { "braked" } else { "swapped" };
@@ -3715,22 +3715,22 @@ impl OwnDrop {
 fn take_off_note(bot: &mut Bot, me: &PlaceView, here: Option<NodeId>, tactics: &Tactics, tuning: &Tuning, decision: &Decision, time: u32, verdict: &str, rule: &str, to: Option<u32>) {
     use super::nav_log::Kind;
     let Some((link, take_off, records)) =
-        bot.route.as_ref().and_then(|(route, _)| take_off_near(route, me.feet).map(|(link, take_off)| (link, take_off, route.record_counts())))
+        bot.routing.route.as_ref().and_then(|(route, _)| take_off_near(route, me.feet).map(|(link, take_off)| (link, take_off, route.record_counts())))
     else {
         return;
     };
     let kind = if to.is_some() { Kind::TakeOff } else { Kind::TakeOffLeft };
-    if !bot.nav_log.due(kind, time) {
-        bot.nav_log.push(kind, time, String::new());
+    if !bot.logs.nav_log.due(kind, time) {
+        bot.logs.nav_log.push(kind, time, String::new());
         return;
     }
     let grid = &tactics.world.grid;
-    let at = body::Estimate { kept: bot.reckoned_kept, ..body::Estimate::of_view(me, here) };
+    let at = body::Estimate { kept: bot.reckoning.reckoned_kept, ..body::Estimate::of_view(me, here) };
     let stop = body::Stop { kin: &tuning.kin, level: 1.0, grid, planned: &[], hold: bot.motor.feel.lip_guard_ticks, margin: body::RECKONING_M };
     let end = body::stop_path(&at, decision.keys, decision.turn.0, &stop).last().copied();
-    let air = bot.footing == motor::Footing::Air;
+    let air = bot.reckoning.footing == motor::Footing::Air;
     let line = super::nav_log::take_off_line(verdict, rule, me.feet, link, take_off, end, bot.motor.route_jump.carrying, air, decision.keys, to.unwrap_or(decision.keys), records);
-    bot.nav_log.push(kind, time, line);
+    bot.logs.nav_log.push(kind, time, line);
 }
 
 /// A walk's keys with the side step `strafe` woven in: a walk straight to
@@ -3892,7 +3892,7 @@ fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: u32, line: 
     lanes.share(bot.place, super::pincer::Shared::Gone);
     bot.reflex.release_pincer(time);
     let _ = bot.reflex.take_pincer_end();
-    bot.nav_log.push(super::nav_log::Kind::Lane, time, line.to_owned());
+    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, line.to_owned());
 }
 
 /// [pincer] After the tick: its walk's facts for a teammate's pincer (its route's metres left, whether it has a target); a
@@ -3916,7 +3916,7 @@ fn pincer_tick(
     let grid = &tactics.world.grid;
     let fighting = bot.reflex.target().is_some();
     if lanes.claimed(bot.place) {
-        let ahead = bot.route.as_mut().map(|(route, _)| {
+        let ahead = bot.routing.route.as_mut().map(|(route, _)| {
             let (walked, _) = route_prog.of(route, me.feet);
             lane_draw::Ahead { to_end_m: (route.length() - walked).max(0.0) }
         });
@@ -3924,9 +3924,9 @@ fn pincer_tick(
     }
     // Its walk ended with its pincer under way: why, for its teammate's read (its claim went with the walk: gone).
     if let Some((p, why)) = bot.features.lane.take_ended() {
-        let play = bot.assignment.as_ref().map(|a| (a.kind, a.reason));
+        let play = bot.playing.assignment.as_ref().map(|a| (a.kind, a.reason));
         let line = format!("{} [{why:?}]", pincer::lines::walk_ended(p.mate, play));
-        bot.nav_log.push(super::nav_log::Kind::Lane, time, line);
+        bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, line);
     }
     // A teammate's flank paired with its walk: its own lane is its way in.
     if bot.features.lane.pincer().is_none()
@@ -3935,7 +3935,7 @@ fn pincer_tick(
     {
         let joined = Pincer { mate: q.mate, goal, phase: Phase::ToStage { found: None }, flank: false, since: time };
         bot.features.lane.start_pincer(joined);
-        bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::joined(q.mate, goal));
+        bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::joined(q.mate, goal));
     }
     let Some(p) = bot.features.lane.pincer() else {
         return;
@@ -3970,16 +3970,16 @@ fn pincer_tick(
             }
             // Its stage on a new route to its goal: the route's last point out of the goal's sight.
             let mut stage = p.stage();
-            if let Some((route, planned)) = bot.route.as_ref()
+            if let Some((route, planned)) = bot.routing.route.as_ref()
                 && planned.distance_xz(p.goal) <= away
                 && found.is_none_or(|(m, _)| (m - route.length()).abs() >= 0.01)
             {
                 let len = route.length();
                 let points: Vec<Vec3> = route.points().iter().map(|w| w.at).collect();
                 // Off a held shooter's cover too (the lane draw's exposure, `threat::Covered`).
-                let covered = |p: Vec3| bot.threat.exposed_at(grid, p);
+                let covered = |p: Vec3| bot.dangers.threat.exposed_at(grid, p);
                 let on = pincer::stage_on(&points, |a, b| tactics.sees(a, b), covered);
-                bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::stage(p.mate, on, len));
+                bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::stage(p.mate, on, len));
                 if on.is_none() {
                     end_pincer(bot, lanes, time, &pincer::lines::alone(p.mate, "no stage: its route in the goal's sight or a held shooter's cover"));
                     return;
@@ -3994,19 +3994,19 @@ fn pincer_tick(
                     // The second there: both go in now.
                     bot.features.lane.pincer_phase(Phase::In);
                     lanes.share(bot.place, Shared::Go);
-                    bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::both(p.mate, stage));
+                    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::both(p.mate, stage));
                 } else {
                     bot.features.lane.pincer_phase(Phase::Staged { since: time });
                     lanes.share(bot.place, Shared::Staged);
                     let look = p.goal + Vec3::new(0.0, pincer::EYE_M, 0.0);
                     bot.reflex.hold_for_pincer(stage, look, time, cap_ms);
-                    bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::staged(stage));
+                    bot.logs.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::staged(stage));
                 }
             }
         }
         Phase::Staged { .. } => {
             // Its stage under a held shooter's cover since it staged: it lets go.
-            if bot.threat.exposed_at(grid, me.feet) {
+            if bot.dangers.threat.exposed_at(grid, me.feet) {
                 bot.reflex.release_pincer(time);
                 let _ = bot.reflex.take_pincer_end();
                 end_pincer(bot, lanes, time, &pincer::lines::exposed(p.mate, me.feet));
@@ -4089,7 +4089,7 @@ pub(super) fn no_way_line(
         }
     }
     let key = super::nav_log::key(("route", (at.x * 2.0) as i32, (at.z * 2.0) as i32, (at.y * 2.0) as i32, verdict.clone()));
-    bot.nav_log.push_once(super::nav_log::Kind::Route, key, time, super::nav_log::route_line(from, at, &verdict));
+    bot.logs.nav_log.push_once(super::nav_log::Kind::Route, key, time, super::nav_log::route_line(from, at, &verdict));
 }
 
 #[cfg(test)]

@@ -46,7 +46,7 @@ impl Bots {
                     mind: Mind {
                         target: bot.reflex.target(),
                         gates: bot.reflex.gates(),
-                        legs: bot.bench_legs_why,
+                        legs: bot.bench.bench_legs_why,
                     },
                 })
             })

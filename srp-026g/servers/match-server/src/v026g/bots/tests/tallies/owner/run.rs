@@ -43,32 +43,32 @@ impl Doing {
     pub(super) fn of(bot: &Bot, game: &Game, place: Place, sample: bool) -> Self {
         let tick = game.tick;
         let feet = game.bodies[place].feet;
-        let watch = bot.jump_watch.filter(|w| w.at.abs_diff(tick) <= TICK_MS * 2);
+        let watch = bot.jumping.jump_watch.filter(|w| w.at.abs_diff(tick) <= TICK_MS * 2);
         Self {
             play: bot
-                .assignment
+                .playing.assignment
                 .as_ref()
                 .map_or("none".to_owned(), |a| format!("{:?}", a.kind)),
-            step: sample.then(|| bot.running.as_ref().map_or_else(String::new, |r| r.step_name())),
-            goal_m: match bot.intent.go {
+            step: sample.then(|| bot.playing.running.as_ref().map_or_else(String::new, |r| r.step_name())),
+            goal_m: match bot.playing.intent.go {
                 Go::To { at, .. } => Some(feet.distance_xz(at)),
                 Go::Stay => None,
             },
             jump: watch.map(|w| (w.by, w.route.map(|r| (r.take_off, r.landing)))),
             cover: bot.reflex.cover_state(),
-            walk: bot.bench_walk,
-            why: bot.bench_why,
-            has_route: bot.route.is_some(),
-            motor_keys: bot.bench_motor_keys,
-            stepped: bot.bench_stepped,
-            apart: bot.bench_apart,
-            guard: bot.bench_guard,
-            watch: LipWatchKind::of(&bot.lip_watch),
-            guard_why: bot.bench_guard_why,
-            reckoned: sample.then(|| bot.reckoned.as_ref().map(|(at, _)| at.feet)).flatten(),
+            walk: bot.bench.bench_walk,
+            why: bot.bench.bench_why,
+            has_route: bot.routing.route.is_some(),
+            motor_keys: bot.bench.bench_motor_keys,
+            stepped: bot.bench.bench_stepped,
+            apart: bot.bench.bench_apart,
+            guard: bot.bench.bench_guard,
+            watch: LipWatchKind::of(&bot.lips.lip_watch),
+            guard_why: bot.bench.bench_guard_why,
+            reckoned: sample.then(|| bot.reckoning.reckoned.as_ref().map(|(at, _)| at.feet)).flatten(),
             next: sample
                 .then(|| {
-                    bot.route.as_ref().and_then(|(route, _)| {
+                    bot.routing.route.as_ref().and_then(|(route, _)| {
                         let mut r = route.clone();
                         let (walked, _) = r.progress(feet);
                         let mut along = 0.0;
@@ -82,7 +82,7 @@ impl Doing {
                 .flatten(),
             jump_try: sample.then(|| bot.motor.bench_jump_try()).flatten(),
             after_landing: watch.and_then(|w| w.route).and_then(|jump| {
-                bot.route.as_ref().map(|(route, goal)| {
+                bot.routing.route.as_ref().map(|(route, goal)| {
                     let mut r = route.clone();
                     let (walked, _) = r.progress(jump.landing);
                     ((r.length() - walked).max(0.0), goal.distance_xz(jump.landing))
@@ -90,7 +90,7 @@ impl Doing {
             }),
             next_leg: watch
                 .and_then(|w| w.route)
-                .and_then(|jump| bot.route.as_ref().and_then(|(route, _)| next_leg_off(route, jump.landing))),
+                .and_then(|jump| bot.routing.route.as_ref().and_then(|(route, _)| next_leg_off(route, jump.landing))),
         }
     }
 }

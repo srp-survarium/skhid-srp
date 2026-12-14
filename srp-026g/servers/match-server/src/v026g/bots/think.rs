@@ -43,7 +43,7 @@ impl Bots {
         };
         // TEST ONLY: a bot in the jump test does not play (`jump_test.rs`).
         #[cfg(feature = "jump-test")]
-        if bot.entered.is_some()
+        if bot.life.entered.is_some()
             && let Some(test) = self.jump_test.as_mut()
             && test.think(bot, view, &tactics.world)
         {
@@ -51,7 +51,7 @@ impl Bots {
         }
         // TEST ONLY: the spot suite's bot walks to its pinned goal at a run, no play, no fire (`tests/spot_suite.rs`).
         #[cfg(test)]
-        if let Some(goal) = bot.bench_pin {
+        if let Some(goal) = bot.bench.bench_pin {
             bot.set_intent(Intent::to(goal, Pace::Run).hold_fire());
             return;
         }
@@ -62,16 +62,16 @@ impl Bots {
         #[cfg(test)]
         let _cpu = super::bench_cpu::Guard::begin(super::bench_cpu::Part::Think);
         // The sights it tests now are held to this think's next.
-        bot.memory.set_next_think(bot.next_think);
+        bot.memory.set_next_think(bot.clocks.next_think);
         bot.memory
             .set_sight_window(know::SightWindow::of(&tuning.sense, &tuning.cheats));
         let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
             return;
         };
         #[cfg(test)]
-        if let Some(life) = bot.bench_life.as_mut() {
+        if let Some(life) = bot.bench.bench_life.as_mut() {
             life.think.get_or_insert(now);
-            if bot.assignment.is_some() {
+            if bot.playing.assignment.is_some() {
                 life.play.get_or_insert(now);
             }
         }
@@ -106,7 +106,7 @@ impl Bots {
         let pick = match self.tracker.shot_reach_of(bot.place) {
             Some(reach_m) if me.carrying.is_none() => {
                 let window = tuning.aim.combat.sights_up;
-                let corners: Vec<Vec3> = bot.route.as_ref().map_or_else(Vec::new, |(route, _)| {
+                let corners: Vec<Vec3> = bot.routing.route.as_ref().map_or_else(Vec::new, |(route, _)| {
                     route.points().iter().skip(route.segment() + 1).take(reflex::SIGHTS_CORNERS).map(|point| point.at).collect()
                 });
                 let fresh_ms = tuning.cheats.forget_ms.max(tuning.sense.forget_ms);
@@ -121,7 +121,7 @@ impl Bots {
         bot.reflex.set_sights_up(pick);
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), notes);
         self_kill(&due, bot, state, notes);
-        if now < bot.pause_until {
+        if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
             return;
         }
@@ -134,7 +134,7 @@ impl Bots {
         if self.bench_camper.as_mut().is_some_and(|camper| camper.drive(&due, bot)) {
             return;
         }
-        bot.world_feet = self
+        bot.playing.world_feet = self
             .tracker
             .body(bot.place)
             .and_then(|body| body.fix())
@@ -147,11 +147,11 @@ impl Bots {
         traps::think(bot, &due, state, notes);
         // [trap_react] A trap that is not the team's: a chance to notice it.
         trap_react::think(bot, &due, state);
-        if self.trace.enabled() && now >= bot.last_trace + tuning.think.trace_every_ms {
-            bot.last_trace = now;
+        if self.trace.enabled() && now >= bot.logs.last_trace + tuning.think.trace_every_ms {
+            bot.logs.last_trace = now;
             let line = serde_json::json!({
                 "t": now, "bot": bot.place, "pos": me.feet.to_array(), "health": me.health,
-                "play": format!("{:?}", bot.assignment.as_ref().map(|a| a.kind)),
+                "play": format!("{:?}", bot.playing.assignment.as_ref().map(|a| a.kind)),
                 "step": step_name,
                 "aim_at": bot.reflex.target(),
                 // [TR2] Each track: who, how it was last updated, its error (m) and its age (ms since that update): "Seen" alone
@@ -180,11 +180,11 @@ impl Bots {
         let Some(bot) = self.bots[index].as_mut() else {
             return;
         };
-        let Some(entered) = bot.entered else {
+        let Some(entered) = bot.life.entered else {
             return;
         };
-        bot.tracing = self.trace.enabled();
-        bot.reflex.notes.tracing = bot.tracing;
+        bot.logs.tracing = self.trace.enabled();
+        bot.reflex.notes.tracing = bot.logs.tracing;
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let searching = &mut self.features.searching;
         // [press forecast] One forecast of a press a poll for the match's bots, and its learned links (`body::PressMatch`).
@@ -208,13 +208,13 @@ impl Bots {
         for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
             #[cfg(test)]
             {
-                bot.bench_driven = clock.clock;
+                bot.bench.bench_driven = clock.clock;
             }
             let reckoned = ctx.reckon(bot, time);
             let decision = ctx.drive(bot, time, &reckoned);
             // [A318] The route points each decided tick, folded per side: the stand-in camper's and the bots' (a bench line).
             #[cfg(test)]
-            if let Some((route, _)) = bot.route.as_ref() {
+            if let Some((route, _)) = bot.routing.route.as_ref() {
                 let camper = self.bench_camper.as_ref().is_some_and(|camper| camper.place() == bot.place);
                 let hash = &mut self.bench_route_hash[usize::from(!camper)];
                 for point in route.points() {
@@ -228,7 +228,7 @@ impl Bots {
             ctx.track(bot, time, reckoned.may_jump, &encoded);
             ctx.send(bot, time, encoded);
         }
-        for line in bot.traced.drain(..) {
+        for line in bot.logs.traced.drain(..) {
             self.trace.line(line);
         }
     }
@@ -255,7 +255,7 @@ pub(super) struct Sensed {
 /// takes); [TR2] the fired bursts it ended go into the bot's trace lines ([`reflex::Reflex::take_fired_notes`], with the trace on).
 fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
     let taken = bot.reflex.sent(time, keys, pitch);
-    bot.traced.extend(bot.reflex.take_fired_notes());
+    bot.logs.traced.extend(bot.reflex.take_fired_notes());
     taken
 }
 
@@ -275,7 +275,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     let order = sense::look_order(
         &enemies,
         |who| live.iter().any(|&(live, _)| live == who),
-        |who| bot.tested.get(who).copied().unwrap_or(0),
+        |who| bot.sensing.tested.get(who).copied().unwrap_or(0),
     );
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
@@ -286,7 +286,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
         veil,
         &tuning.sense,
         &tuning.cheats,
-        bot.heard_until,
+        bot.sensing.heard_until,
         &order,
         rays,
         &mut bot.rng,
@@ -294,7 +294,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts.
     let mut vulnerable: Vec<know::VulnerableCue> = Vec::new();
     let hearing = tuning.cheats.hearing.max(1.0);
-    for sound in view.sounds.iter().filter(|sound| sound.time > bot.heard_until) {
+    for sound in view.sounds.iter().filter(|sound| sound.time > bot.sensing.heard_until) {
         let kind = match sound.kind {
             view::SoundKind::Reload => know::VulnerableKind::Reload,
             view::SoundKind::Use => know::VulnerableKind::Use,
@@ -343,18 +343,18 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     // heard percept is busy for a shot only), or the shots of an enemy it sees, since its last think.
     for percept in &percepts {
         match percept.source {
-            Source::Heard if percept.busy => bot.shots_known.fired(percept.who, percept.time),
+            Source::Heard if percept.busy => bot.sensing.shots_known.fired(percept.who, percept.time),
             Source::Seen => {
                 for sound in view.sounds.iter().filter(|sound| {
-                    sound.time > bot.heard_until && sound.from == percept.who && sound.kind == crate::v026g::bots::view::SoundKind::Shot
+                    sound.time > bot.sensing.heard_until && sound.from == percept.who && sound.kind == crate::v026g::bots::view::SoundKind::Shot
                 }) {
-                    bot.shots_known.fired(percept.who, sound.time);
+                    bot.sensing.shots_known.fired(percept.who, sound.time);
                 }
             }
             _ => {}
         }
     }
-    bot.heard_until = now;
+    bot.sensing.heard_until = now;
     // A sight it had, lost to smoke: one note (the reflex's notes, taken at its think).
     for &(who, outcome) in &looks {
         if outcome == LookOutcome::Failed(Miss::Smoke) {
@@ -371,10 +371,10 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     }
     for &(who, outcome) in &looks {
         if matches!(outcome, LookOutcome::Seen | LookOutcome::Failed(Miss::Blocked | Miss::Smoke)) {
-            if bot.tested.len() <= who {
-                bot.tested.resize(who + 1, 0);
+            if bot.sensing.tested.len() <= who {
+                bot.sensing.tested.resize(who + 1, 0);
             }
-            bot.tested[who] = now;
+            bot.sensing.tested[who] = now;
         }
     }
     tell_looks(&mut bot.memory, &live, &looks, view, me.feet);
@@ -413,10 +413,10 @@ pub(super) fn tell_looks(
 /// Whether the bot's think is due: it has entered the match and its next think has come. If so, the next one is drawn
 /// (`ThinkTuning::think_ms`) before anything else in this think can draw from the bot's generator.
 pub(super) fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
-    if bot.entered.is_none() || now < bot.next_think {
+    if bot.life.entered.is_none() || now < bot.clocks.next_think {
         return false;
     }
-    bot.next_think = now
+    bot.clocks.next_think = now
         + bot.rng.range(
             tuning.think.think_ms.0 as f32,
             tuning.think.think_ms.1 as f32,
@@ -508,7 +508,7 @@ pub(super) fn share(
     // Going for a battery, far off its reckoning and below it near it:
     // it fell there (a ledge by the battery), which the team counts against
     // offering it again (`plays::collect`, `fallen_at`).
-    if let Some(a) = bot.assignment.as_ref()
+    if let Some(a) = bot.playing.assignment.as_ref()
         && a.kind == PlayKind::Collect
         && let plays::TargetRef::Battery(battery) = a.target
         && let Some(at) = state.knowledge.battery(battery).map(|k| k.at).or_else(|| {
@@ -647,7 +647,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     // A cloud is seen in the view, within `see_m`, along a clear line on the map no other cloud hides.
     let see_m = t.see_m.get();
     let veil = view.smoke.veil(view.clock, t);
-    let _learnt = bot.clouds.update(who, &view.smoke, veil, view.clock, t, |middle| {
+    let _learnt = bot.smokes.clouds.update(who, &view.smoke, veil, view.clock, t, |middle| {
         eye.distance_xz(middle) <= see_m
             && super::sense::in_view(feet, yaw, middle, view_deg)
             && tactics.sees(eye, middle)
@@ -658,7 +658,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
             super::smoke::tally::add(bot.team, super::smoke::tally::Event::learnt(*source));
         }
     }
-    let Some(watch) = bot.clouds.edge_to_watch(who, feet, &view.smoke, view.clock, t) else {
+    let Some(watch) = bot.smokes.clouds.edge_to_watch(who, feet, &view.smoke, view.clock, t) else {
         return;
     };
     let shown = bot.reflex.watch_smoke(watch.at, now, now + t.watch_ms);
@@ -788,7 +788,7 @@ pub(super) fn react(
         tactics: Some(tactics),
         team: Some(&state.knowledge),
         side: bot.side,
-        partner: bot.partner,
+        partner: bot.playing.partner,
         weapon: bot.weapon(weapons, tuning),
         weapons,
         shots,
@@ -801,11 +801,11 @@ pub(super) fn react(
             told_ms: tuning.avoid.told_ms.1,
         }),
         cover: Some(tuning.cover.rule()),
-        hit_source: bot.fight_hit_source,
+        hit_source: bot.hits.fight_hit_source,
         tempo,
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
-    bot.reflex.bullet_hit(bot.fight_hit_ms);
+    bot.reflex.bullet_hit(bot.hits.fight_hit_ms);
     // [fix-team 5 T7] The held-spot frag's share at its skill.
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.skill)));
     bot.reflex
@@ -902,7 +902,7 @@ pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: 
         tuning,
         ..
     } = *due;
-    if tuning.unstick.suicide_after_ms.is_none() && bot.self_kill == stuck::SelfKill::default() {
+    if tuning.unstick.suicide_after_ms.is_none() && bot.freeing.self_kill == stuck::SelfKill::default() {
         return;
     }
     state.features.stuck.self_kills.retain(|&at| now < at.saturating_add(60_000));
@@ -912,21 +912,21 @@ pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: 
         .tracks()
         .iter()
         .filter_map(|track| track.own.map(|(_, at)| at))
-        .chain(bot.fight_hit_ms)
+        .chain(bot.hits.fight_hit_ms)
         .max();
     let facts = stuck::Facts {
         now,
         hopeless: bot.stuck.hopeless(now, me.spawned),
         quiet_ms: sensed.map_or(u32::MAX, |at| now.saturating_sub(at)),
-        hit_quiet_ms: bot.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
+        hit_quiet_ms: bot.hits.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
         life_ms: now.saturating_sub(me.spawned),
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
         carrying: me.carrying.is_some(),
         tickets: view.objective().tickets(view, bot.team),
-        since_last_ms: bot.self_killed_at.map(|at| now.saturating_sub(at)),
+        since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: state.features.stuck.self_kills.len() as u32,
     };
-    let (next, act) = stuck::self_kill_step(bot.self_kill, &facts, &tuning.unstick);
+    let (next, act) = stuck::self_kill_step(bot.freeing.self_kill, &facts, &tuning.unstick);
     // [self-kill facts] At each GiveUp of the stuck ladder: every fact the self-kill reads and the first rule that holds it back
     // (log only; a bot pinned 220 s at one spot never killed itself, and no line said why).
     if let Some((give_up_ms, give_up_at)) = bot.stuck.take_give_up() {
@@ -959,23 +959,23 @@ pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: 
                 facts.tickets,
                 facts.since_last_ms.map_or("none".to_owned(), ms),
                 facts.team_last_minute,
-                bot.self_kill,
+                bot.freeing.self_kill,
             ),
         );
     }
     #[cfg(test)]
     {
-        if matches!((bot.self_kill, next), (stuck::SelfKill::Sent { .. }, stuck::SelfKill::Barred)) {
+        if matches!((bot.freeing.self_kill, next), (stuck::SelfKill::Sent { .. }, stuck::SelfKill::Barred)) {
             stuck::self_kills::count(2);
         }
     }
-    bot.self_kill = next;
+    bot.freeing.self_kill = next;
     let Some(stuck::SelfKillAct::Send { again }) = act else {
         return;
     };
     bot.encoder.self_kill(tuning.unstick.suicide_ticks);
     if !again {
-        bot.self_killed_at = Some(now);
+        bot.freeing.self_killed_at = Some(now);
         state.features.stuck.self_kills.push(now);
     }
     #[cfg(test)]
@@ -1030,22 +1030,22 @@ pub(super) fn decide(
         tuning,
     } = *due;
     // The play's step.
-    let Some(mut running) = bot.running.take() else {
+    let Some(mut running) = bot.playing.running.take() else {
         bot.set_intent(Intent::stay());
         return None;
     };
     // [bot traps] Its goals on cool-down (`unreachable.rs`): those whose cool-down ran out or that it stands away from go, each
     // with its line; the rest join its own no-way goals for the play.
-    if !bot.no_ways.unreachable.is_empty() {
+    if !bot.routing.no_ways.unreachable.is_empty() {
         let region = tactics.world.grid.locate(me.feet, unreachable::STAND_M).map(|n| tactics.regions().of(n));
-        for (goal, why) in bot.no_ways.unreachable.release(region, now) {
+        for (goal, why) in bot.routing.no_ways.unreachable.release(region, now) {
             // [S3] No `nav: ` on this line: the decision digest hashes it.
-            bot.nav_log.push_as(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now), super::NoteKind::Decision);
+            bot.logs.nav_log.push_as(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now), super::NoteKind::Decision);
         }
     }
-    let no_way_to = bot.no_ways.no_ways_for_play(now);
+    let no_way_to = bot.routing.no_ways.no_ways_for_play(now);
     let target = bot
-        .assignment
+        .playing.assignment
         .as_ref()
         .map_or(plays::TargetRef::None, |a| a.target);
     let in_take = running.in_take().then_some(target);
@@ -1060,25 +1060,25 @@ pub(super) fn decide(
             weapon: bot.weapon(weapons, tuning),
             weapons,
             side: bot.side,
-            current: bot.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
-            last_ran: &bot.last_ran,
-            partner: bot.partner,
-            paired: bot.paired,
+            current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
+            last_ran: &bot.playing.last_ran,
+            partner: bot.playing.partner,
+            paired: bot.playing.paired,
             medkits_used: bot.features.stock.medkits_used,
             pantry: &bot.features.stock.pantry,
             pools: bot.features.stock.pools,
             zone_armour: &bot.features.crossing.armour,
             no_way_to: &no_way_to,
-            no_way: bot.no_way,
+            no_way: bot.routing.no_way,
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
-            world_feet: bot.world_feet,
-            use_pressed: bot.use_pressed,
+            world_feet: bot.playing.world_feet,
+            use_pressed: bot.playing.use_pressed,
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),
             ammo: bot.ammo(),
             crossing: walks_crossing(bot),
-            held_choke: bot.held_choke,
+            held_choke: bot.playing.held_choke,
             in_take,
             shut_landings: &shut_landings,
         },
@@ -1123,7 +1123,7 @@ pub(super) fn decide(
     let refused_goal = match &step {
         Step::Continue(intent) if !intent.straight => match intent.go {
             Go::To { at, .. }
-                if !matches!(bot.intent.go, Go::To { at: old, .. } if old.distance_xz(at) <= super::drive::REPLAN_MOVED_M)
+                if !matches!(bot.playing.intent.go, Go::To { at: old, .. } if old.distance_xz(at) <= super::drive::REPLAN_MOVED_M)
                     && cx.search_refuses(at, intent.objective) =>
             {
                 Some(at)
@@ -1133,13 +1133,13 @@ pub(super) fn decide(
         _ => None,
     };
     // [owner-5] The log's lines the play's step wrote.
-    super::nav_log::Lines::write(cx.lines.take(), &mut bot.nav_log, now);
+    super::nav_log::Lines::write(cx.lines.take(), &mut bot.logs.nav_log, now);
     let step_name = running.step_name();
     #[cfg(test)]
     if crossfire_going && step_name == "Hold" {
         plays::crossfire::bench::arrived(bot.place, now);
     }
-    bot.running = Some(running);
+    bot.playing.running = Some(running);
     if let Some(at) = claim {
         state.knowledge.claim(me.place, at, now);
     }
@@ -1157,9 +1157,9 @@ pub(super) fn decide(
             if let Some(at) = refused_goal
                 && let Some(from) = tactics.world.grid.locate(me.feet, unreachable::STAND_M)
             {
-                bot.no_ways.unreachable.note(at, tactics.regions_reached(from), now);
+                bot.routing.no_ways.unreachable.note(at, tactics.regions_reached(from), now);
             }
-            if let Some(a) = bot.assignment.as_ref() {
+            if let Some(a) = bot.playing.assignment.as_ref() {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
                 bot.features.memory.set_aside.push((a.kind, a.target, until));
                 take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
@@ -1173,11 +1173,11 @@ pub(super) fn decide(
         Step::Continue(intent) if goal_shut(&intent, me, &no_way_to, now) => {
             // [bot traps] Set aside while the proof holds, or only while its cool-down does when that alone shut it.
             let until = match intent.go {
-                Go::To { at, .. } if !goal_shut(&intent, me, bot.no_ways.proven_no_ways(), now) => bot.no_ways.unreachable.until(at, now),
+                Go::To { at, .. } if !goal_shut(&intent, me, bot.routing.no_ways.proven_no_ways(), now) => bot.routing.no_ways.unreachable.until(at, now),
                 _ => None,
             }
             .unwrap_or(now + NO_WAY_KEEP_MS);
-            if let Some(a) = bot.assignment.as_ref() {
+            if let Some(a) = bot.playing.assignment.as_ref() {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
                 bot.features.memory.set_aside.push((a.kind, a.target, until));
                 take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
@@ -1186,13 +1186,13 @@ pub(super) fn decide(
             state.next_commander = now;
         }
         Step::Continue(mut intent) => {
-            bot.press |= intent.press;
+            bot.keying.press |= intent.press;
             // [take.on_the_move] A press the drive made is the play's to read while it asks for one; then it is gone.
             if intent.use_on_meet.is_none() {
-                bot.use_pressed = None;
+                bot.playing.use_pressed = None;
             }
             if let Some(zone) = intent.resupplied.take() {
-                bot.resupplies += 1;
+                bot.gear.resupplies += 1;
                 let rounds = bot.top_up();
                 bot.note(notes, now, format!("resupplied at zone {zone}: +{rounds} rounds"));
             }
@@ -1212,7 +1212,7 @@ pub(super) fn decide(
             if !bot.intent_is_current() {
                 use super::intent_counts::{OTHER_GOAL, REFRESHED, count};
                 count(REFRESHED);
-                let other = match (bot.intent.go, intent.go) {
+                let other = match (bot.playing.intent.go, intent.go) {
                     (Go::To { at: old, .. }, Go::To { at: new, .. }) => (old - new).length() > 1.0,
                     (Go::To { .. }, _) | (_, Go::To { .. }) => true,
                     _ => false,
@@ -1228,7 +1228,7 @@ pub(super) fn decide(
             state.next_commander = now;
         }
         Step::Failed(why) => {
-            if let Some(a) = bot.assignment.as_ref()
+            if let Some(a) = bot.playing.assignment.as_ref()
                 && (now < a.since + plays::QUICK_FAIL_MS || plays::collect::fails_aside(why))
             {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
@@ -1244,7 +1244,7 @@ pub(super) fn decide(
             // [A394] Failed Collect plays count toward the team's memory, except personal
             // health/pool refusals (`personal_failure`, e.g. chipped health failing `crossing_bears`),
             // which must not lock healthy teammates out via `TeamTakes`.
-            if let Some(a) = bot.assignment.as_ref()
+            if let Some(a) = bot.playing.assignment.as_ref()
                 && !plays::collect::personal_failure(why)
             {
                 let end = if why == plays::collect::NO_STAND_LEFT {
@@ -1419,15 +1419,15 @@ mod phase_tests {
                 sent(&mut bot, now, key::FIRE, 0.0);
             }
             sent(&mut bot, 1_100, 0, 0.0);
-            assert!(bot.traced.is_empty(), "the trigger up one tick: still open");
+            assert!(bot.logs.traced.is_empty(), "the trigger up one tick: still open");
             sent(&mut bot, 1_150, 0, 0.0);
             sent(&mut bot, 1_200, 0, 0.0);
             if !tracing {
-                assert!(bot.traced.is_empty(), "{:?}", bot.traced);
+                assert!(bot.logs.traced.is_empty(), "{:?}", bot.logs.traced);
                 continue;
             }
-            assert_eq!(bot.traced.len(), 1, "{:?}", bot.traced);
-            let line = &bot.traced[0];
+            assert_eq!(bot.logs.traced.len(), 1, "{:?}", bot.logs.traced);
+            let line = &bot.logs.traced[0];
             assert_eq!((line["t"].clone(), line["bot"].clone()), (serde_json::json!(1_000), serde_json::json!(1)));
             let fired = (line["fired"]["target"].clone(), line["fired"]["presses"].clone());
             assert_eq!(fired, (serde_json::json!(3), serde_json::json!(2)));
@@ -1437,8 +1437,8 @@ mod phase_tests {
     fn bot(entered: Option<u32>, next_think: u32) -> (Bot, Tuning) {
         let tuning = Tuning::default();
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.entered = entered;
-        bot.next_think = next_think;
+        bot.life.entered = entered;
+        bot.clocks.next_think = next_think;
         (bot, tuning)
     }
 
@@ -1472,7 +1472,7 @@ mod phase_tests {
             let (mut bot, tuning) = bot(entered, next_think);
             let before = format!("{:?}", bot.rng);
             assert!(!schedule(&mut bot, &tuning, now));
-            assert_eq!(bot.next_think, next_think);
+            assert_eq!(bot.clocks.next_think, next_think);
             assert_eq!(format!("{:?}", bot.rng), before, "no draw");
         }
     }
@@ -1484,13 +1484,13 @@ mod phase_tests {
         let (low, high) = tuning.think.think_ms;
         assert!(schedule(&mut bot, &tuning, 6_000));
         assert_eq!(
-            bot.next_think,
+            bot.clocks.next_think,
             6_000 + expected.range(low as f32, high as f32) as u32
         );
         assert!(
-            (6_000 + low..=6_000 + high).contains(&bot.next_think),
+            (6_000 + low..=6_000 + high).contains(&bot.clocks.next_think),
             "{}",
-            bot.next_think
+            bot.clocks.next_think
         );
         assert_eq!(
             format!("{:?}", bot.rng),
@@ -1587,8 +1587,8 @@ mod phase_tests {
         let cover_b = Vec3::new(22.0, 0.0, 24.0);
         let mut c0 = Bot::new(1, 0, 0, None, &tuning);
         let mut c1 = Bot::new(2, 2, 0, None, &tuning);
-        c0.entered = Some(0);
-        c1.entered = Some(0);
+        c0.life.entered = Some(0);
+        c1.life.entered = Some(0);
         c0.reflex.set_smoke_key(Some(key::QUICK[3]));
         c1.reflex.set_smoke_key(Some(key::QUICK[3]));
         let mut p0 = us();
@@ -1650,7 +1650,7 @@ mod phase_tests {
         let mut escort_a = Bot::new(2, 2, 0, None, &tuning);
         let mut escort_b = Bot::new(3, 4, 0, None, &tuning);
         for b in [&mut taker, &mut escort_a, &mut escort_b] {
-            b.entered = Some(0);
+            b.life.entered = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
         }
         let mut pt = us();
@@ -1722,9 +1722,9 @@ mod phase_tests {
         let mut b0 = Bot::new(1, 0, 0, None, &tuning);
         let mut b1 = Bot::new(2, 2, 0, None, &tuning);
         for b in [&mut b0, &mut b1] {
-            b.entered = Some(0);
+            b.life.entered = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
-            b.route = Some((route.clone(), Vec3::new(4.0, 0.0, 10.0)));
+            b.routing.route = Some((route.clone(), Vec3::new(4.0, 0.0, 10.0)));
         }
         let mut p0 = us();
         p0.place = 0;
@@ -1778,10 +1778,10 @@ mod phase_tests {
         let mut b0 = Bot::new(1, 0, 0, None, &tuning);
         let mut b1 = Bot::new(2, 2, 0, None, &tuning);
         for b in [&mut b0, &mut b1] {
-            b.entered = Some(0);
+            b.life.entered = Some(0);
             b.side = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
-            b.assignment = Some(super::Assignment {
+            b.playing.assignment = Some(super::Assignment {
                 kind: PlayKind::Raid,
                 target: plays::TargetRef::None,
                 slot: None,
@@ -1871,12 +1871,12 @@ mod phase_tests {
         );
         knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.entered = Some(0);
+        bot.life.entered = Some(0);
         bot.side = Some(0);
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
         let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
-        bot.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
+        bot.routing.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
         let mut me = us();
         me.place = 0;
         me.feet = Vec3::new(28.0, 0.0, 10.0);
@@ -1915,12 +1915,12 @@ mod phase_tests {
             st.smoke = TacticRow { floor: 0.0, top: 1.0 };
         }
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.entered = Some(0);
+        bot.life.entered = Some(0);
         bot.skill = 0.0;
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         assert!(
             !signals::life_uses(
-                bot.life_key,
+                bot.life.life_key,
                 Tactic::Smoke,
                 tuning.skill.tactics.unwrap().share(Tactic::Smoke, bot.skill)
             ),
@@ -1931,7 +1931,7 @@ mod phase_tests {
         let sniper_at = Vec3::new(10.0, 0.0, 36.0);
         let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
         let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
-        bot.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
+        bot.routing.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
         let mut me = us();
         me.place = 0;
         me.feet = Vec3::new(28.0, 0.0, 10.0);
@@ -1988,7 +1988,7 @@ mod phase_tests {
         let anchor = Vec3::new(30.0, 0.0, 32.0);
         let shooter_at = Vec3::new(55.0, 0.0, 32.0); // 25 m from anchor (inside 14..=45 m), no HeldLine!
         let mut striker = Bot::new(1, 0, 0, None, &tuning);
-        striker.entered = Some(0);
+        striker.life.entered = Some(0);
         striker.reflex.set_smoke_key(Some(key::QUICK[3]));
         striker.memory.update(
             &[Percept {
@@ -2044,10 +2044,10 @@ mod phase_tests {
             st.smoke = TacticRow { floor: 0.0, top: 1.0 };
         }
         let mut breacher = Bot::new(1, 0, 0, None, &culled_tuning);
-        breacher.entered = Some(0);
+        breacher.life.entered = Some(0);
         breacher.skill = 0.0;
         assert!(!signals::life_uses(
-            breacher.life_key,
+            breacher.life.life_key,
             Tactic::Smoke,
             culled_tuning.skill.tactics.unwrap().share(Tactic::Smoke, breacher.skill)
         ));
@@ -2268,7 +2268,7 @@ mod phase_tests {
         let mut notes = Vec::new();
         for tick in 0..3 {
             let now = 5_000 + tick * 1_000;
-            bot.assignment = Some(Assignment {
+            bot.playing.assignment = Some(Assignment {
                 kind: plays::PlayKind::Collect,
                 target: plays::TargetRef::Battery(0),
                 slot: Some(plays::SlotKey { kind: plays::PlayKind::Collect, key: 0 }),
@@ -2276,7 +2276,7 @@ mod phase_tests {
                 since: now,
                 reason: "",
             });
-            bot.running = Some(plays::Running::Collect(plays::collect::State::fetch()));
+            bot.playing.running = Some(plays::Running::Collect(plays::collect::State::fetch()));
             let due = Due { now, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
             decide(&due, &mut bot, &mut state, &memo, &weapons, &mut notes);
             assert!(

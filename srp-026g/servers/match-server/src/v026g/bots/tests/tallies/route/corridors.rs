@@ -142,7 +142,7 @@ impl RouteTopic for Corridors {
                 }
                 continue;
             }
-            let Some((route, _)) = bots.bots[place].as_ref().and_then(|bot| bot.route.as_ref()) else { continue };
+            let Some((route, _)) = bots.bots[place].as_ref().and_then(|bot| bot.routing.route.as_ref()) else { continue };
             let end = route.end();
             let first = self.seen[place].is_none_or(|seen| seen.died);
             if !first && self.seen[place].is_some_and(|seen| seen.end.distance_xz(end) <= SAME_END_M) {

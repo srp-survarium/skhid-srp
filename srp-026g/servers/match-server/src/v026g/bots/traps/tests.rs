@@ -439,27 +439,27 @@ fn a_route_over_a_trap_is_dropped_and_one_that_keeps_off_it_is_kept() {
     bot.features.traps.field = Arc::new(TrapField::of(&list, &s.tactics.world.grid));
     // Over the disc: dropped.
     let goal = Vec3::new(35.0, 0.0, 10.0);
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 10.0), waypoint(35.0, 10.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // Three metres off it: kept.
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 13.0), waypoint(35.0, 13.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
     // No trap known: nothing is ever dropped.
     bot.features.traps.field = Arc::new(TrapField::default());
-    bot.route = Some((
+    bot.routing.route = Some((
         Route::new(vec![waypoint(15.0, 10.0), waypoint(35.0, 10.0)]),
         goal,
     ));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
 }
 
 #[test]
@@ -526,21 +526,21 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     // keep_off: the marked route stands; the same route unmarked is dropped.
     let me = s.view.places[0].clone();
     let due = Due { now: 1_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-    bot.route = Some((kept.clone(), goal));
+    bot.routing.route = Some((kept.clone(), goal));
     mark_fallback(&mut bot, 1_000);
     assert!(on_fallback(&bot));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some(), "keep_off keeps the fallback's route");
+    assert!(bot.routing.route.is_some(), "keep_off keeps the fallback's route");
     bot.features.traps.fallback = None;
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none(), "unmarked, the clearance drops it");
+    assert!(bot.routing.route.is_none(), "unmarked, the clearance drops it");
     // The guard: a body 0.9 m from the trap walking at it is still let go.
     let yaw = std::f32::consts::FRAC_PI_2; // facing -x
     let at = PlaceView { feet: trap + Vec3::new(0.9, 0.0, 0.0), yaw, velocity: [0.0, 0.0], keys: 0, seen_at: 0, known_at: 0, ..me.clone() };
     let keys = guard_own_traps(&mut bot, super::super::key::FORWARD, 0.0, &at, &tuning, grid, |_| true, 1_000);
     assert_eq!(keys.map(|k| k & super::super::key::FORWARD), Some(0), "the guard holds contact on the fallback's way");
     // On the fallback's route by the trap the body walks tight; off it, or far from the trap, it does not.
-    bot.route = Some((kept.clone(), goal));
+    bot.routing.route = Some((kept.clone(), goal));
     mark_fallback(&mut bot, 1_000);
     assert!(walks_tight(&bot, trap + Vec3::new(1.5, 0.0, 0.0)), "tight within 3 m on the fallback's route");
     assert!(!walks_tight(&bot, trap + Vec3::new(5.0, 0.0, 0.0)), "not beyond 3 m");
@@ -551,7 +551,7 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
     for k in 0..20 {
         guard_own_traps(&mut bot, super::super::key::FORWARD, 0.0, &at, &tuning, grid, |_| true, 2_000 + 50 * k);
     }
-    assert!(bot.route.is_some() && on_fallback(&bot), "held 1 s at rest, the fallback's route is not ended");
+    assert!(bot.routing.route.is_some() && on_fallback(&bot), "held 1 s at rest, the fallback's route is not ended");
 }
 
 /// [bot traps] A route whose one leg nearer than the clearance climbs from the trap's floor to one 1.08 m up beside it (the
@@ -588,7 +588,7 @@ fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact(
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("taken at the guard's contact")), "{:?}", bot.features.traps.notes);
     bot.set_route(Some((taken, goal)), 1_000);
     assert!(on_fallback(&bot) && bot.features.traps.taken_at_contact.is_none(), "held as the fallback's, the mark spent");
-    bot.route = None;
+    bot.routing.route = None;
     bot.features.traps.fallback = None;
     assert!(own_trap_route(&mut bot, feet, Some(route(0.0)), 2_000, &s.tactics, false).is_none(), "on the trap's floor: refused");
     assert_eq!(bot.features.traps.taken_at_contact, None);
@@ -634,7 +634,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     assert!(off > OWN_TRAP_CONTACT_M && OWN_TRAP_CONTACT_M > TRIGGER_M);
     assert!((way.length() - cut.length() - (off - 0.61)).abs() < 0.01, "cut along the way: {} of {}", cut.length(), way.length());
     assert!(off_route_m(&route_points(&cut, feet, f32::MAX), trap) >= INSIDE_FLOOR_M);
-    assert!(bot.no_ways.proven_no_ways().is_empty(), "a cut way refuses no goal");
+    assert!(bot.routing.no_ways.proven_no_ways().is_empty(), "a cut way refuses no goal");
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("its way cut")), "{:?}", bot.features.traps.notes);
     // A last leg that drops 1.73 m onto the trap's floor (the fix arm's batt-m7-s7): never cut inside the drop (in the air);
     // cut at the waypoint on top of it.
@@ -652,7 +652,7 @@ fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
     let hook = Route::new(vec![point(26.0, 20.0), point(20.85, 19.55), point(19.9, 19.2), point(19.3, 19.8), point(19.6, 20.5)]);
     let end = hook.end();
     assert!(own_trap_route(&mut bot, feet, Some(hook), 1_000, &s.tactics, false).is_none());
-    assert!(bot.no_ways.proven_no_ways().iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.no_ways.proven_no_ways());
+    assert!(bot.routing.no_ways.proven_no_ways().iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.routing.no_ways.proven_no_ways());
     assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("refused as a goal")), "{:?}", bot.features.traps.notes);
     assert_eq!(bot.features.traps.taken_at_contact, None);
     let _ = trap;
@@ -760,33 +760,33 @@ fn a_route_within_the_ring_is_searched_again_once_for_each_change_of_the_traps()
     let goal = Vec3::new(35.0, 0.0, 10.0);
     // A route 1.0 m off the centre: clear of the hard field (0.75 m), within the ring of 1.3 m.
     let near = |bot: &mut Bot| {
-        bot.route = Some((Route::new(vec![waypoint(15.0, 11.0), waypoint(35.0, 11.0)]), goal));
+        bot.routing.route = Some((Route::new(vec![waypoint(15.0, 11.0), waypoint(35.0, 11.0)]), goal));
     };
     // Ring off: kept, as it was.
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 0.0));
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
     // Ring on: dropped once ...
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // ... and a route of the same kind, planned after it (a corridor with no way round), is kept.
     near(&mut bot);
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some(), "not searched again for the same change");
+    assert!(bot.routing.route.is_some(), "not searched again for the same change");
     // A change of the traps looks again.
     list.promise(1, Vec3::new(30.0, 0.0, 30.0), 600);
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none());
+    assert!(bot.routing.route.is_none());
     // A route 2 m off is never looked at.
-    bot.route = Some((Route::new(vec![waypoint(15.0, 12.0), waypoint(35.0, 12.0)]), goal));
+    bot.routing.route = Some((Route::new(vec![waypoint(15.0, 12.0), waypoint(35.0, 12.0)]), goal));
     list.promise(2, Vec3::new(30.0, 0.0, 33.0), 700);
     bot.features.traps.field = Arc::new(TrapField::of_ringed(&list, &s.tactics.world.grid, 1.3));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_some());
+    assert!(bot.routing.route.is_some());
 }
 
 /// [#2081] One clearance: a route the search gives past an own trap keeps `OWN_TRAP_CLEAR_M` from it, and keep_off keeps that
@@ -826,9 +826,9 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
         s2.bot(0, 0, points[k]);
         let me = s2.view.places[0].clone();
         let due = Due { now: 1_000, view: &s2.view, me: &me, tactics: &s2.tactics, tuning: &tuning };
-        bot.route = Some((kept.clone(), goal));
+        bot.routing.route = Some((kept.clone(), goal));
         keep_off(&mut bot, &due);
-        assert!(bot.route.is_some(), "keep_off dropped the search's way at {:?}", points[k]);
+        assert!(bot.routing.route.is_some(), "keep_off dropped the search's way at {:?}", points[k]);
     }
     // A way 1.0 m off the trap: refused by the search's check and dropped by keep_off.
     let waypoint = |x: f32, z: f32| Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
@@ -847,9 +847,9 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     s3.bot(0, 0, Vec3::new(15.0, 0.0, 11.0));
     let me = s3.view.places[0].clone();
     let due = Due { now: 2_000, view: &s3.view, me: &me, tactics: &s3.tactics, tuning: &tuning };
-    bot.route = Some((near, goal));
+    bot.routing.route = Some((near, goal));
     keep_off(&mut bot, &due);
-    assert!(bot.route.is_none(), "keep_off drops what the check refuses");
+    assert!(bot.routing.route.is_none(), "keep_off drops what the check refuses");
     // From inside the disc (1.1 m off, a placer by its own trap): out is clear, in is not.
     let inside = trap + Vec3::new(-1.1, 0.0, 0.0);
     assert!(keeps_clear(&[inside, trap + Vec3::new(-2.5, 0.0, 0.0)], field.discs(), inside, OWN_TRAP_CLEAR_M));
@@ -1576,7 +1576,7 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     let line = HeldLine::for_test(7, 11, held, &[], Some(1_000));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
     let bots = vec![Some(Bot::new(1, 0, 0, None, &tuning))];
-    assert!(bots[0].as_ref().unwrap().assignment.is_none(), "on no play");
+    assert!(bots[0].as_ref().unwrap().playing.assignment.is_none(), "on no play");
     let mut k = TeamKnowledge::default();
     k.trapping.camper_traps.push(CamperTrap {
         spot: 7,
@@ -1617,7 +1617,7 @@ fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     let me = s.view.places[0].clone();
     let route = s.tactics.route(me.feet, Vec3::new(35.0, 0.0, 30.0), 0, Some(0)).expect("a route");
-    bot.route = Some((route, Vec3::new(35.0, 0.0, 30.0)));
+    bot.routing.route = Some((route, Vec3::new(35.0, 0.0, 30.0)));
     let mut state = crate::v026g::bots::know::TeamKnowledge::default();
     let point = |at: Vec3, state: CamperTrapState| CamperTrap {
         spot: 7,

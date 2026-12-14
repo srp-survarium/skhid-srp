@@ -24,7 +24,7 @@ impl CommanderPass<'_> {
                     .bots
                     .iter()
                     .flatten()
-                    .filter(|b| b.team == team && b.entered.is_some())
+                    .filter(|b| b.team == team && b.life.entered.is_some())
                     .filter_map(|b| {
                         let p = view.place(b.place).filter(|p| p.alive)?;
                         let in_enemy_sight = b.reflex.target().is_some()

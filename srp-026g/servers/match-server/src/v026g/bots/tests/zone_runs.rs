@@ -176,15 +176,15 @@ fn drive(run: Run) -> Seen {
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = match run.goal {
+            bot.playing.intent = match run.goal {
                 Some(at) => Intent::to(at, Pace::Run).within(1.0),
                 None => Intent::stay(),
             };
             if clock < run.zone_ok_until {
-                bot.intent = bot.intent.zone_ok();
+                bot.playing.intent = bot.playing.intent.zone_ok();
             }
             if run.replan_every.is_some_and(|every| clock % every == 0) {
-                bot.route = None;
+                bot.routing.route = None;
             }
         }
         let mut made = Vec::new();
@@ -511,11 +511,11 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();
-    bot.zone_walk = Some(crate::v026g::bots::ZoneWalk { since: 5_000, route: crate::v026g::bots::tactics::WalkRoute::Held, hurt_ticks: 0 });
-    bot.zone_note = Some("walks out over the floors of a zone".to_owned());
+    bot.routing.zone_walk = Some(crate::v026g::bots::ZoneWalk { since: 5_000, route: crate::v026g::bots::tactics::WalkRoute::Held, hurt_ticks: 0 });
+    bot.routing.zone_note = Some("walks out over the floors of a zone".to_owned());
     bot.new_life(1.0, None, Vec3::new(0.0, 0.0, 0.0));
-    assert_eq!(bot.zone_walk, None);
-    assert_eq!(bot.zone_note, None);
+    assert_eq!(bot.routing.zone_walk, None);
+    assert_eq!(bot.routing.zone_note, None);
 }
 
 /// [bot traps] The field of `tactics::tests::field_with_solids` with a wall across x = 60 whose only gap (z 14-16) lies in side

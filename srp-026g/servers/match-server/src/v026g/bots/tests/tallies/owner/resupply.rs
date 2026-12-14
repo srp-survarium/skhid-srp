@@ -87,14 +87,14 @@ pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Ne
         return Nearly::Fine;
     }
     let bound = bot
-        .assignment
+        .playing.assignment
         .as_ref()
         .and_then(|a| bots.tunings.of(bot.team).plays.get(&a.kind))
         .is_some_and(|play| play.rank == Rank::Objective);
     if !bound {
         return Nearly::Other;
     }
-    let goal = match bot.intent.go {
+    let goal = match bot.playing.intent.go {
         Go::To { at, .. } => at,
         Go::Stay => feet,
     };
@@ -137,7 +137,7 @@ impl Topic for ResupplyCounts {
     fn bots(&mut self, bots: &Bots, game: &Game) {
         for place in 0..self.now.len() {
             self.now[place] = bots.bots.get(place).and_then(Option::as_ref).map(|bot| ResupplyNow {
-                resupplies: bot.resupplies,
+                resupplies: bot.gear.resupplies,
                 nearly: nearly_dry(bots, bot, game.bodies[place].feet),
                 ammo: bot.ammo(),
                 dry: bot.reflex.dry(),

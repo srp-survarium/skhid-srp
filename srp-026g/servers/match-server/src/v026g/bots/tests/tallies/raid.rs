@@ -61,7 +61,7 @@ impl RaidTally {
         for (place, raid) in self.raiding.iter_mut().enumerate() {
             let assignment = bots.bots[place]
                 .as_ref()
-                .and_then(|bot| bot.assignment.as_ref());
+                .and_then(|bot| bot.playing.assignment.as_ref());
             let on = assignment.filter(|a| a.kind == super::plays::PlayKind::Raid);
             if raid.as_ref().map(|r| r.0) != on.map(|a| a.since) {
                 if let Some((_, mut run)) = raid.take() {

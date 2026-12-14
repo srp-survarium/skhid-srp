@@ -59,7 +59,7 @@ impl Bots {
         let meant_text = stuck::meant_note(by_keys, bot.stuck.meant_checked());
         let beside = self.tracker.neighbour_of(place, feet);
         let route_text = stuck::route_note(
-            bot.route.as_ref().map(|(route, _)| route),
+            bot.routing.route.as_ref().map(|(route, _)| route),
             feet,
             self.tracker
                 .body(place)
@@ -112,12 +112,12 @@ impl Bots {
         // searches, so the next one takes another way down, or none is left (`Stuck::hopeless`).
         if let Some(shut) = self.tunings.of(bot.team).unstick.drop_shut
             && let Some(tactics) = self.tactics.as_ref()
-            && bot.route.as_ref().is_some_and(|(route, _)| route.heads_down_from(feet))
+            && bot.routing.route.as_ref().is_some_and(|(route, _)| route.heads_down_from(feet))
         {
             let landings = stuck::drops_off(&tactics.world.grid, feet, shut.near_m.get());
             if !landings.is_empty() {
                 // The drop its route went down: its take-off and landing waypoints, for the match's dead links.
-                let taken = bot.route.as_ref().and_then(|(route, _)| {
+                let taken = bot.routing.route.as_ref().and_then(|(route, _)| {
                     let points = route.points();
                     let k = route.segment();
                     Some((points.get(k)?.at, points.get(k + 1)?.at))

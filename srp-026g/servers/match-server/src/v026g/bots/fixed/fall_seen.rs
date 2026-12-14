@@ -24,11 +24,11 @@ impl Bots {
             let fall = match world.as_deref() {
                 Some(world) => {
                     let edge = nav_log::EdgeWord::at(&world.grid, fall.from, None);
-                    nav_log::Fall { edge: Some(edge), ..fall.of_route(&world.grid, bot.route.as_ref().map(|(route, _)| route)) }
+                    nav_log::Fall { edge: Some(edge), ..fall.of_route(&world.grid, bot.routing.route.as_ref().map(|(route, _)| route)) }
                 }
                 None => fall,
             };
-            bot.nav_log.push(nav_log::Kind::Fall, time, fall.line());
+            bot.logs.nav_log.push(nav_log::Kind::Fall, time, fall.line());
         }
         ControlFlow::Continue(())
     }
