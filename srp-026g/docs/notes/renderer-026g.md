@@ -862,7 +862,8 @@ SSDO (use_ssdo 0x3CD440:    ssdo.ps (25c645d7...e0db4b) -> rt 28 ssdo_accumulato
 SSAO                        technique 1 ssao_hemisphere_stable_radius.ps (d929aea7...73b16c) when
                             quality >= 2, else ssao_hemisphere_optimized.ps (4028bc60...251397)
                             -> rt 20 ssao_accumulator (R8, half)
-filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filtering opt+12Fh):
+filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filtering opt+12Fh and
+        r_post_process_quality 3, 0x17D908 and 0x17D57B: below High never temporal):
   temporal_mask -> rt 22
   ssao_filter_upsample_temporal.ps (ca308f72...eabf0c, SSDO variant):
       RT0 rt 21 ssao_accumulator_full_x (R8, full), RT1 rt 24 counts, RT2 rt 26 z,
@@ -908,8 +909,21 @@ ssao_hemisphere_stable_radius.ps (2, 3): 32 directions fixed in the world (m_V),
   screen distances (0.005, 0.01, 0.02 x 20 ao_radius x (0.5 + rnd.x / 2)), 96 samples, the same
   ratio test (x 58.3); out = (1 - sum / 96)^(3 ao_saturation) * 1.2
 ssao_filter_upsample.ps: 3 x 3 taps at half resolution, depth-weighted (1 - saturate((z - z_s) /
-  (0.01 z_s))), bilinear to full resolution
+  (0.01 z_s))), bilinear to full resolution; ao = the centre tap if sum(ao w) == sum(w), else
+  sum(ao w) / max(sum(w), 0.001); ssdo = sum(ssdo w) / max(sum(w), 0.001)
+ssao_filter_upsample_temporal.ps: the same taps weighted 1 / (|z - z_s| + 0.1), never 0, then the
+  history reprojected through prev_view
 ```
+
+A full-resolution pixel nearer than none of its nine taps (behind them all by 1 % of their depth:
+the ground in a gap of grass, a far wall past a rail) weighs them all 0. The occlusion then takes the
+centre tap; the stock SSDO took 0 / 0.001 = 0, s = (-1,-1,-1, 0) in the sun's and the lights'
+factor (0.5 + saturate(0.5 - 0.5 (dot(to_light, s.xyz) + s.w)))^6: 1/64 to 11.4 times the light by where
+the light is in the view. With SSDO (AO quality 3 and r_ssdo) below post-process High, white
+half-resolution specks in every gap of the grass (the owner, 2026-12-14, Chemical Plant (v0.21): "low
+postprocessing quality breaks grass", Low and Medium, not High). PROVEN (bytecode). The pack
+`ssao-filter` (`../../shaders/sm_4_0/ssao_filter_upsample.ps`) gives the SSDO the centre tap
+there too, and sum(ssdo w) / sum(w) wherever a tap counts.
 
 What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
 `ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
