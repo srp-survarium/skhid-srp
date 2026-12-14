@@ -22,7 +22,7 @@
 //!
 //! - `path`: each end is the nearest floor to its point (`WalkGrid::locate`: from 1 m above it to 2.5 m below), within the
 //!   server's radii: the start within 1.5 m across, the goal within `LOCATE_M` 3 m (`Tactics::carrier_key`, the stand and the
-//!   home; the way searches of `tactics.rs` locate their ends so), then the way by the reach:
+//!   home; the way searches of `tactics/route_search.rs` locate their ends so), then the way by the reach:
 //!   - `carrier` (the default): `WalkGrid::path_where_reaching` with the carrier's reach, no sprint and no jump above the
 //!     standing jump (`Tactics::carrier_reach`: `RouteFilter::open().without_sprint(Some(STANDING_JUMP_M))`);
 //!   - `all`: the same search with the grid's own reach (`Reach::FULL`);
@@ -42,7 +42,7 @@
 //!   sight tree in the folder). With no way, the grid's carrier way without that rule and the runs of its floors the rule
 //!   shuts, with why.
 //! - `approach`: the server's own camper-job way in to a place `<spot>` a body of map side `side` holds (`traps::approach_way`):
-//!   from the spawn of that side nearest the place (`traps.rs`, the job's `nearest_home`), the regions' verdict, then
+//!   from the spawn of that side nearest the place (`traps/camper_job.rs`, the job's `nearest_home`), the regions' verdict, then
 //!   `Tactics::route_all_match` (the zones that switch counted off, those on all match shut, its search capped at 24,000
 //!   floors; the cap's own debug line is shown). With "no route", the grid's plain way between the same floors and the floors
 //!   its search expanded, beside the cap. Needs the tactics, as `carrier`.
@@ -112,12 +112,12 @@ use match_server::v026g::bots::traps::{self, NoWayIn};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
-/// How far across a path's start may lie from its point, m: a stand's or a body's (`Tactics::carrier_key`, `tactics.rs:2442`,
-/// `:2473`, `:2538`).
+/// How far across a path's start may lie from its point, m: a stand's or a body's (`Tactics::carrier_key`,
+/// `Tactics::route_endpoints`, `Tactics::gate_walk`).
 const FROM_M: f32 = 1.5;
 
-/// How far across a path's goal may lie from its point, m: the server's `LOCATE_M` (`tactics.rs:35`), the carrier's home's
-/// (`Tactics::carrier_key`, `:2539`) and every way search's goal (`:2442`, `:2473`).
+/// How far across a path's goal may lie from its point, m: the server's `LOCATE_M` (`tactics.rs`), the carrier's home's
+/// (`Tactics::carrier_key`) and every way search's goal (`Tactics::route_endpoints`, `Tactics::gate_walk`).
 const TO_M: f32 = 3.0;
 
 /// How far up or down of a point `links` and `floors` look, m (`WalkGrid::locate` looks 2.5 m down).
@@ -131,7 +131,8 @@ struct StderrLog;
 
 impl log::Log for StderrLog {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.level() <= log::Level::Warn || metadata.target().ends_with("bots::tactics")
+        let target = metadata.target();
+        metadata.level() <= log::Level::Warn || target.ends_with("bots::tactics") || target.contains("bots::tactics::")
     }
 
     fn log(&self, record: &log::Record) {
@@ -274,7 +275,7 @@ struct Spot {
 }
 
 /// The map file's respawn points (`spawn:<i>`) and its battery spawners' batteries (`spawner:<i>`), each found within [`FROM_M`]
-/// (`tactics.rs:1847`, the carrier's stand), and where a carrier stands to hand a battery in at each container (`container:<id>`,
+/// (`Tactics::carrier_key`, the carrier's stand), and where a carrier stands to hand a battery in at each container (`container:<id>`,
 /// [`mapdata::Container::use_point`]), found within [`TO_M`] (the carrier's home), in the file's order.
 fn spots(map: &MapData) -> Vec<Spot> {
     let spot = |name: String, at: Vec3, within: f32, about: String| Spot { name, at, within, about };
@@ -779,7 +780,7 @@ fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String
 }
 
 /// The server's camper-job way in to `spot`, a place a body of map side `side` holds (`approach`), said in `text`: from the spawn
-/// of that side nearest the place across (the job's `nearest_home`, `traps.rs`), [`traps::approach_way`]; with no route, the
+/// of that side nearest the place across (the job's `nearest_home`, `traps/camper_job.rs`), [`traps::approach_way`]; with no route, the
 /// grid's plain way between the same floors (the job's `path::goal_floor`s) and how many floors its search expanded.
 fn approach(tactics: &Tactics, spot: Vec3, side: i32, text: &mut String) {
     let homes = tactics.world.map.spawns.iter().filter(|s| s.team == side).map(|s| s.position);
