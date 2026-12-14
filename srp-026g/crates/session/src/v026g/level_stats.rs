@@ -5,9 +5,10 @@
 //! need that", "simpler the better"; `docs/notes/kd-balance.md`).
 //!
 //! - **Kept per account and equipment level** ([`LevelStats`]): the kills
-//!   and deaths of its rated matches (`rewards::settle`), each at that
-//!   match's level, the highest gear level of its players
-//!   (`rewards::Results::raise_match_gear`).
+//!   and deaths of its rated matches (`rewards::settle`), and of its public
+//!   matches against the server's bots what it did to their other humans
+//!   alone ([`AgainstHumans`]), each at that match's level, the highest gear
+//!   level of its players (`rewards::Results::raise_match_gear`).
 //! - **Its K/D at a level** ([`LevelStats::kd_at`]): the level's damped
 //!   toward the overall one, `(kills + PRIOR_DEATHS * overall) / (deaths +
 //!   PRIOR_DEATHS)`, the overall being every level's kills and deaths
@@ -72,6 +73,31 @@ impl KillsDeaths {
     fn damped(self, prior: Strength) -> Strength {
         let weighed = DEFAULT_KD.times(self.kills as usize) + prior.times(PRIOR_DEATHS as usize);
         weighed.ratio(1, i64::from(self.deaths) + i64::from(PRIOR_DEATHS))
+    }
+}
+
+/// What a human of a public match against the server's bots did to the
+/// other humans in it, from the games' own record of who killed whom in the
+/// last trusted world (`match-server` `against_humans`): its kills of them
+/// and its deaths at their hands. Its kills of bots and its deaths to them are in none of it
+/// (the owner, 2026-12-14: "bots should almost not exist in stats").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AgainstHumans {
+    pub kills: u32,
+    /// Of its kills: by a headshot, by melee and by a grenade.
+    pub headshots: u32,
+    pub melee_kills: u32,
+    pub grenade_kills: u32,
+    pub deaths: u32,
+}
+
+impl AgainstHumans {
+    /// What the sides count of it.
+    pub fn kills_deaths(self) -> KillsDeaths {
+        KillsDeaths {
+            kills: self.kills,
+            deaths: self.deaths,
+        }
     }
 }
 

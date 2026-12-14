@@ -1464,6 +1464,7 @@ impl Server {
                             weapons: Vec::new(),
                             held: None,
                             climb: None,
+                            against_humans: None,
                         })
                         .collect(),
                 });

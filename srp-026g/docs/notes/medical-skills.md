@@ -268,6 +268,39 @@ point to give +50".
 - It changes what a match computes (a teammate's hit at one rank): it has its
   `simulation_changes.tsv` row.
 
+## Brothers in Arms: the teammate is the hit's attacker (2026-12-14)
+
+The owner: "fix it right". The skill halves every hit a teammate deals. From its first build (#1177)
+to 2026-12-14 it took the teammate from the wrong field, and almost never worked.
+
+- Every hit enters a player through `base_player::hit`, the hit receiver's vtable +24h (0x2D9A60:
+  bullets and the gun's stock from `bullet::try_pierce`, blasts from `bullet_manager::explode`) or
+  +20h (0x2D9AE0: traps, damage zones, the Sponge's cloud, Toxic Smoke). Its second argument is the
+  attacker, a player's +110h (null for a damage zone's own hit); `hit_info::hit_info` stores that
+  object's +4 byte, the place, at hit +44h (0x32BA52; 0FFh with no attacker). Kill credit and the
+  kill feed read it (`generate_killed_event`, 0x2D9F09).
+- The hit's +20h is its initiator: the bullet itself, a grenade's or a Sponge's hit inflictor, null
+  for a trap's and a zone's hits. Its +4 is the hit's id (`hit_body_part` hands it to `hit_by_type`,
+  0x2E50BF): a bullet's is the match's count of bullets fired, a grenade's and a Sponge's FFFFFFFFh.
+  The skill read that as the place: it halved the bullets numbered 0 to 19 whose number was a
+  teammate's place, from anyone, an enemy too, and nothing else.
+- Now: `medical.hit` (order 1, after the hand kill) takes the attacker from the hit's +44h
+  (`vostok::melee::DealingHit::attacker`, none for no attacker or the victim's own hit), finds its
+  player on the active roster and halves the damage when it is the victim's teammate (the team rule
+  of Cascade and Blast Drill: the same team, 0 or 1; in Free for All each player's team is 4 + his
+  place, so nobody). It covers every hit a teammate deals: a bullet, the gun's stock (still lethal:
+  500 of the hand kill's 1000), a grenade's blast (0.26g's grenades have no fragments: only a gun's
+  fire, 0x2E251A, and the stock's hit, 0x33ABF6, emit bullets), a trap, a Sponge's splash and
+  cloud, Toxic Smoke. A damage zone's own hit (fire, radiation, anomalies) and the victim's own hits
+  are left as they are. On a teammate's grenade Blast Drill multiplies with it, as designed.
+- `fields_026g.tsv`'s `medical_hit owner` (+20h, typed as a player with its place at +4) is gone.
+- Proof: `check_brothers_in_arms_026g.py` deals hits through the game's own path in Unicorn
+  (`base_player::hit` with the arguments `try_pierce`, `explode` and the trap's `hit_victim` give it,
+  `hit_info::hit_info`, `hit_impl`, `hit_body_part` and the patches' chain, to the damage
+  `hit_by_type` is handed): a teammate's bullet number 4321, his grenade and his trap halved, an
+  enemy's bullet number 1 (the teammate's place) whole, Free for All whole. Main fails it: the
+  enemy's bullet halved, the rest whole.
+
 ## Concentration until 2026-11-19 (owner decisions, 2026-11-06 and 2026-11-09)
 
 Replaced on 2026-11-19 (above): this is what it was.

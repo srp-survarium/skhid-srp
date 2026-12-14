@@ -20,9 +20,11 @@
 //! ssao_radius and ssao_intensity). A map with ao_radius below 0 keeps 0.26g's
 //! programs (on the 0.21 ports, the lighting pack's guarded copy of quality 1),
 //! which get the radius's magnitude: the per-map switch. Quality 0 runs no pass
-//! at all, as before. Patch 350's scenes take a third pair (4 and 5):
-//! 0.11e's depth comparison, with the original weather's saturation and
-//! radius. Its light shaders decode 1.0 at 102/255 in the R8 target.
+//! at all, as before. Patch 350's scenes take a third pair (4 and 5), 0.11e's
+//! own two: at quality 1 its depth comparison (16 taps), at 2 and 3 its
+//! ssao_accumulation_hq (the hemisphere over the normal, occluders only within
+//! half the depth), as 0.11e's stage applies them, with the original weather's
+//! saturation and radius. Its light shaders decode 1.0 at 102/255 in the R8 target.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -56,7 +58,7 @@ impl Pair {
             (Self::Contact, Pass::Quality1) => c"ssao_contact",
             (Self::Contact, Pass::Quality23) => c"ssao_contact_hq",
             (Self::V011w, Pass::Quality1) => c"ssao_accumulation_low_v011w",
-            (Self::V011w, Pass::Quality23) => c"ssao_accumulation_high_v011w",
+            (Self::V011w, Pass::Quality23) => c"ssao_accumulation_hq_v011w",
         }
     }
 
@@ -214,6 +216,6 @@ mod tests {
         assert_eq!(Pair::Contact.shader(Pass::Quality1), c"ssao_contact");
         assert_eq!(Pair::Contact.shader(Pass::Quality23), c"ssao_contact_hq");
         assert_eq!(Pair::V011w.shader(Pass::Quality1), c"ssao_accumulation_low_v011w");
-        assert_eq!(Pair::V011w.shader(Pass::Quality23), c"ssao_accumulation_high_v011w");
+        assert_eq!(Pair::V011w.shader(Pass::Quality23), c"ssao_accumulation_hq_v011w");
     }
 }

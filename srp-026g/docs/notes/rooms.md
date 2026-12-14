@@ -71,9 +71,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
-    or a tie across both rows waits for opponents. Choosing bots starts the
-    full countdown. Losing the required opposition stops the countdown
-    without clearing any votes. With opponents, all cards can win.
+    or a tie across both rows waits for opponents. Choosing bots starts a
+    5 s countdown, however the player came in (the owner's of 2026-12-14:
+    "if you are alone in a room and vote for a bot map countdown should be
+    5 seconds, not 60"; `LONE_COUNTDOWN`). Another player coming during it
+    starts the room's full countdown from then; the room down to one
+    player or squad again has 5 s left at the most. Losing the required
+    opposition stops the countdown without clearing any votes. With
+    opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
     win uses the PvB limits, cooldown and rewards even if humans fill all
     the starting places. The cooldown is checked once at the start, by the
@@ -203,13 +208,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   bottom. A gold frame and check mark identify the player's vote. Shorter ballots
   use one row unless they have separate bot and PvP choices.
 - **Public match countdown.** Once enough eligible players have joined, the
-  countdown runs for 15 s plus the room's wait. After a match, players get an
+  countdown runs for 15 s plus the room's wait (5 s for a player or squad alone
+  on a bot card, above). After a match, players get an
   extra 10 s to return from the results screen. Even a full room waits the entire
   time. Players can change their vote until the match starts. The card with the
   most votes wins. Ties and empty votes are resolved at random. Dropping below
   the minimum stops the countdown. Mixed rooms recheck readiness when
   equipment changes. If the
-  match cannot start, the countdown restarts and the room keeps its votes.
+  match cannot start, the countdown restarts, full (a lone player's too), and the
+  room keeps its votes.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new

@@ -39,3 +39,25 @@ its dynamic screen factor (+0x10) against 0.30 at shadow quality zero or
 0.05 otherwise. Do not copy the different thresholds or translucency
 branch from the reconstructed source. With Hi-Z enabled (options +0x115)
 the predicate also rejects an occluded surface (+0x19) at 0x000787c4.
+
+Ambient occlusion (read in the retail code, 2026-12-14). stage_ambient_occlusion::execute
+(0x00704940) applies effect_ssao_accumulation's technique 1 when the render options'
+r_ambient_occlusion_quality (+0xd0, registered at 0x0055ad57) is 2 or more, else technique 0
+(cmp/sbb/inc at 0x00704bae). effect_ssao_accumulation::compile (0x007b9790) makes technique 0 with
+ssao_accumulation.ps and technique 1 with ssao_accumulation_hq.ps, both binding engine/ssao_rotate as
+t_random_rotates, $user$position and $user$normal. ssao_accumulation.ps has four blobs keyed by
+GLOBAL_POST_PROCESS_QUALITY (r_post_process_quality as it is: render_cc_u32::fill_macro at 0x0012de20
+turns a nonzero value other than 3 into 3 only for GLOBAL_LIGHTING_QUALITY and GLOBAL_SHADING_QUALITY).
+Captures with r_ambient_occlusion_quality 0 drew what 1 draws (observed; the reference rig, 2026-12-14).
+register_samplers (0x007982b0): s_position point/clamp, s_linear linear/wrap.
+
+Rain on wet surfaces (read in the retail code, 2026-12-14). stage_pre_rain::execute (0x00628300)
+returns through execute_disabled unless the render options' shading quality (+0xcc of [0x08c20d70],
+0x0062832b) is nonzero and the scene view's post-process parameters say use_rain (+0x25c) for a
+lit view; it walks rain_offset (+0x34: +random(0.75) whenever the counter +0x38, growing by twice the
+frame's time, passes 1 + random(0.5)), renders the rain shadow map (0x00627bb0), then applies
+effect_wet_surface's technique 4 (the copy, t_base the normal target, into rt 0xb) and technique 0
+(wet_sufrace_normal_modify) into the normal target (rt 0xa, 0x0062856c) with s_eye_ray_corner
+(context +0x3de4), view_to_shadow (transposed), rain_offset and rain_density, the scene view's
+environment_rain_wet_intensity (+0x3a0, 0x00628514). The program's blob is vostok 0.10b's source
+byte for byte (srp-026g/shaders/v011w.sh check).

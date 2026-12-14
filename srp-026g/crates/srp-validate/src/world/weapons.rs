@@ -4,7 +4,8 @@
 //!
 //! ```text
 //! u8  version            1
-//! u16 length             the bytes after it: to the section's end
+//! u16 length             the places' bytes after it; what follows them is
+//!                        the deaths block (`deaths.rs`), or the section's end
 //! per roster place:
 //!     u8 n               at most 16
 //!     n x  u16 dict_id        rising; 0 (first): no weapon known
@@ -27,7 +28,7 @@
 //!
 //! The domains:
 //!
-//! - the version is 1, the length the rest of the section;
+//! - the version is 1, the length its places' bytes exactly;
 //! - a place has at most 16 entries, their dict ids rising (none twice); a
 //!   seventeenth weapon is counted with "no weapon known", which always has
 //!   room: 16 entries begin with it;
@@ -456,14 +457,24 @@ impl PlaceWeapons {
 }
 
 /// A cursor over a buffer that drops what does not fit (nothing does not:
-/// [`encode`]'s buffer holds the largest block).
-struct Writer<'b> {
+/// an encoder's buffer holds its largest block).
+pub(super) struct Writer<'b> {
     out: &'b mut [u8],
     at: usize,
 }
 
-impl Writer<'_> {
-    fn put(&mut self, bytes: &[u8]) {
+impl<'b> Writer<'b> {
+    /// A cursor at `at` of `out`.
+    pub(super) fn after(out: &'b mut [u8], at: usize) -> Self {
+        Self { out, at }
+    }
+
+    /// Where the next bytes go.
+    pub(super) fn at(&self) -> usize {
+        self.at
+    }
+
+    pub(super) fn put(&mut self, bytes: &[u8]) {
         let end = self.at.saturating_add(bytes.len());
         if let Some(room) = self.out.get_mut(self.at..end) {
             room.copy_from_slice(bytes);
@@ -475,18 +486,18 @@ impl Writer<'_> {
 /// The block of `places`' weapons, by roster place (at most 20 are
 /// written), as a game writes it after the statistics' tail.
 pub fn encode<'b>(places: &[PlaceWeapons], out: &'b mut [u8; MAX_BLOCK]) -> &'b [u8] {
-    let mut writer = Writer { out: out.as_mut_slice(), at: HEAD };
+    let mut writer = Writer::after(out.as_mut_slice(), HEAD);
     for place in places.iter().take(MAX_PLAYERS) {
         writer.put(&[place.len]);
         for counts in place.counts() {
             counts.write(&mut writer);
         }
     }
-    let end = writer.at;
+    let end = writer.at();
     let length = u16::try_from(end.saturating_sub(HEAD)).unwrap_or(u16::MAX);
-    writer.at = 0;
-    writer.put(&[VERSION]);
-    writer.put(&length.to_le_bytes());
+    let mut head = Writer::after(out.as_mut_slice(), 0);
+    head.put(&[VERSION]);
+    head.put(&length.to_le_bytes());
     let written: &'b [u8] = out;
     written.get(..end).unwrap_or_default()
 }
@@ -501,10 +512,10 @@ pub struct Weapons<'a> {
 }
 
 impl<'a> Weapons<'a> {
-    /// The block in `bytes`, what follows the statistics' tail to the
-    /// section's end, of a match of `places` places. `Ok(None)`: no bytes,
-    /// the world of a game that keeps no such counts.
-    pub fn read(bytes: &'a [u8], places: usize) -> Result<Option<Self>, Fault> {
+    /// The block at the start of `bytes`, what follows the statistics'
+    /// tail, of a match of `places` places, and the bytes after it.
+    /// `Ok(None)`: no bytes, the world of a game that keeps no such counts.
+    pub fn read(bytes: &'a [u8], places: usize) -> Result<Option<(Self, &'a [u8])>, Fault> {
         if bytes.is_empty() {
             return Ok(None);
         }
@@ -514,17 +525,18 @@ impl<'a> Weapons<'a> {
             return Err(Fault::Version(version));
         }
         let length = usize::from(reader.u16()?);
-        let entries = reader.rest();
-        if length != entries.len() || places > MAX_PLAYERS {
+        let entries = reader.take(length)?;
+        if places > MAX_PLAYERS {
             return Err(Fault::Unread);
         }
+        let mut walk = Reader::new(entries, 0);
         for place in 0..places {
-            PlaceWeapons::read(&mut reader, place)?;
+            PlaceWeapons::read(&mut walk, place)?;
         }
-        if !reader.is_done() {
+        if !walk.is_done() {
             return Err(Fault::Unread);
         }
-        Ok(Some(Self { places, entries }))
+        Ok(Some((Self { places, entries }, reader.rest())))
     }
 
     /// The places' weapons, by roster place.
@@ -632,16 +644,19 @@ mod tests {
         let bytes = block(&places);
         assert_eq!(bytes.len(), 3 + 3 + 3 * ENTRY);
         assert_eq!(&bytes[..3], &[1, 93, 0]);
-        let read = Weapons::read(&bytes, 3).unwrap().unwrap();
+        let (read, rest) = Weapons::read(&bytes, 3).unwrap().unwrap();
         assert_eq!(read.places().collect::<Vec<_>>(), places);
+        assert!(rest.is_empty());
         // An empty table is a block too; no bytes are no block.
         assert_eq!(block(&[PlaceWeapons::NONE; 2]), [1, 2, 0, 0, 0]);
         assert_eq!(Weapons::read(&[], 3), Ok(None));
-        // Short, long, of other places, of another version.
+        // Short, of other places, of another version; what follows its
+        // length is handed back.
         for len in 1..bytes.len() {
             assert!(Weapons::read(&bytes[..len], 3).is_err(), "{len}");
         }
-        assert_eq!(Weapons::read(&[&bytes[..], &[0]].concat(), 3), Err(Fault::Unread));
+        let longer = [&bytes[..], &[7]].concat();
+        assert_eq!(Weapons::read(&longer, 3).unwrap().unwrap(), (read, &[7][..]));
         assert_eq!(Weapons::read(&bytes, 2), Err(Fault::Unread));
         assert_eq!(Weapons::read(&bytes, 4), Err(Fault::Unread));
         let mut other = bytes.clone();
@@ -708,7 +723,7 @@ mod tests {
         // 300 kills are 44 in the record's byte; 80000 shots wrap as its u16.
         let totals = Totals { kills: 44, headshots: 44, deaths: 44, shots: 14_464, hits: 300 };
         let bytes = block(&[place]);
-        let read = Weapons::read(&bytes, 1).unwrap().unwrap();
+        let (read, _) = Weapons::read(&bytes, 1).unwrap().unwrap();
         assert_eq!(read.agree(&[totals]), Ok(()));
         for (wrong, field) in [
             (Totals { kills: 45, ..totals }, "kills (not the record's event 0)"),

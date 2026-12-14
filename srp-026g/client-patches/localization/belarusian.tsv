@@ -293,7 +293,7 @@ st_artefact_rattle_description	Змяншае гучнасць крокаў на
 st_artefact_rattle_name	Бразготка
 st_artefact_search_failed	Артэфакт не знойдзены
 st_artefact_search_success	Вы дасталі артэфакт!
-st_artefact_sponge_description	Падтрымлівае максімальны ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_artefact_sponge_description	Павольна аднаўляе ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Узяць артэфакт ({USE})
 st_ash12_description	Апісанне пакуль недаступнае.
@@ -3880,7 +3880,7 @@ st_special_offer	Спецпрапанова
 st_speed_booster_description	Энергетычны напой з высокім утрыманнем кафеіну і таўрыну. Стымулюе цэнтральную нервовую сістэму і дае зарад бадзёрасці.
 st_speed_booster_name	Энергетык "Торнадо"
 st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
-st_sponge_pickup_hint	Падтрымлівае максімальны ўзровень таксінаў.
+st_sponge_pickup_hint	Павольна аднаўляе ўзровень таксінаў.
 st_spot_action	Пазначэнне праціўнікаў
 st_spring_activation_hint	Спружына актываваная! Вы хутчэй рухаецеся, цэліцеся і аднаўляеце энергію. Кулі менш запавольваюць вас.
 st_spring_pickup_hint	Артэфакт Спружына. Павышае хуткасць перамяшчэння і прыцэльвання на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

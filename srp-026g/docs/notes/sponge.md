@@ -5,11 +5,28 @@ The Keeper draw is the only source of Sponge (item 758, type 12). The map has
 See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
 once-per-place rule and late joins.
 
+## The passive
+
+While the Sponge is in the inventory (held or armed), the carrier's toxin
+pool (`infection`) heals 1/60 of itself a second: the whole pool in 60 s,
+half the antitoxin's rate (0.5 over its 15 s, 1/30 a second; the owner,
+2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it
+should be twice slower as antitoxin"). It heals from the hit on, with no
+delay, up to full, and stops when the carrier dies or the Sponge leaves the
+inventory. It is a regeneration modifier of the pool, linked as a Lifebone's
+(callback 0x312590): `data/passive` regen_add 1/60 (a second), timeout_mul 0,
+threshold_add 1.5; the pool's own rate, delay and limit are 0. Each carried
+Sponge adds its own. Until sponge@9 regen_add was 1000, which refilled the
+pool at the next tick.
+
+0.28d0 and retail (0.69d0) heal nothing there (regen_add 0). Retail's passive
+takes 20 % off radiation and explosive damage instead (`damage_mod` -0.2,
+`protecting_from_hit_types`), which 0.26g's Sponge does not read.
+
 ## Contact and the cloud
 
-The passive keeps the carrier's toxin level full. The item key uses the
-existing throw animation. The pull selects the thrower. Holding the item has
-no time limit. If the animation is interrupted before launch, the item returns
+The item key uses the existing throw animation. The pull selects the
+thrower. Holding the item has no time limit. If the animation is interrupted before launch, the item returns
 to its passive state. Removing it from the inventory during that animation
 lets it fall from the hand.
 
@@ -23,6 +40,36 @@ after the burst: a fire key's change off the 50 ms grid cuts a step in two for
 every game, so a burst can fall off the grid too. The damage settings follow
 the retail Sponge implementation in #1280, including the game's fire damage
 type.
+
+In the modes played in rounds (Artifact Hunt, Freeze Tag) a round's start ends
+every cloud, as its time's end does (the owner, 2026-12-14: "in round modes
+(like arthunt or freeze) the new round should remove active sponge", "otherwise
+someone could throw it into enemy spawn and everyone will respawn and quickly
+die"). The rounds' one path, `round_countdown::respawn_tick`, does it at the
+step that respawns everyone, before it makes them due: the respawn rule ticks
+in the step's first delegate list (0, 0x316A56) and the anomalies, which tick
+the pool's artefacts and so the clouds' zones, in its last (6, 0x318B2C), so
+no zone of the last round ticks again. An armed sponge still in the air then
+bursts in the new round.
+
+The splash is at the burst point. The cloud stands upright on the floor below
+it: the first walker collision a ray straight down meets (the foot IK's
+filter), or the burst point with none. Its cylinder (the mesh's scale is its
+half extents: 5.5 m radius, 1.5 m half height, 1 m up its axis) reaches from
+0.5 m below that floor to 2.5 m above it. The zone reads its hit curve at each
+player's feet (player+40Ch): full to 0.9 of the way out, 0.1 at the edge, and
+0.1 for feet outside the cylinder. Before, the cloud took the burst's own
+transform: the thrower's hand bone tipped the cylinder over, and a burst on a
+body or a wall lifted it above the feet.
+
+Each 50 ms tick inside the cloud hits the body pool (health 1) for 0.01 at
+full curve, 0.2 a second, after the isolation of the Resistance skill and the
+anomaly damage modifier; armour items do not cover the body pool. Standing in
+it kills in 5 s unprotected. The hits carry no hit id, as a grenade's
+(FFFFFFFFh). The inflictor's id was FFFFh, which the damage model reads as a
+u32: a body part keeps its largest damage of each id until it regenerates and
+takes a later hit of that id only past it, so one tick in 5.5 s landed, about
+1% of the cloud.
 The cloud and burst credit the thrower's place. A player who leaves the match
 gets no credit. The HUD uses combat log icon 17.
 
@@ -51,8 +98,8 @@ gets no credit. The HUD uses combat log icon 17.
 Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
 stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
-`scripts/sponge/tiling.py` makes sponge@8 from sponge@7. Only version 8 is
-in the manifest.
+`scripts/sponge/passive.py` makes sponge@9 from sponge@7 (the passive's
+rate). Only version 9 is in the manifest.
 
 The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
 mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly
@@ -67,15 +114,6 @@ take their transparency from the colour of a DXT1 texture in the donor builds
 reads a texture's alpha, and a DXT1 texture has none, so each particle drew as
 a solid square. `impact.py` ships those textures as DXT5 with their colour as
 the alpha (`scripts/artefact-hunt/dxt.py`).
-
-The cloud's smoke tiles its maps as retail's (sponge@8). `make_pack.py` drops
-the fields 0.26g's forward effect did not read before exe patch 169, the
-tiling among them, so `dust_tiled2` drew its dust once across each particle
-instead of 4 x 4 times and `glow_spher_distortion` its smoke once instead of
-2 x 2: four and two times as coarse, a blur where the particles fill the view,
-inside the cloud. `tiling.py` gives the two materials `use_uv_tiling` and
-0.69d0's factors, which patch 169 reads (CONFIG_USE_DISPLACEMENT and
-`constant_tile_uv`, with pack forward-effects' programs).
 
 The body uses the default material to avoid a grenade bounce.
 The twelve client localization tables supply all player-facing text.

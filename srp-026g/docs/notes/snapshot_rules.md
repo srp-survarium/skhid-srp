@@ -198,6 +198,7 @@ N x player_shared_statistics            N = match options +0x577B5 (statistics+0
 V x victory item status                 only when a gather rule exists (modes 2, 3)       §3.2
 11-byte tail                                                                              §3.3
 the per-weapon counts                   exe patch 165; none from a game that keeps none    §3.5
+who killed whom                         exe patch 165, after the per-weapon counts         §3.6
 ```
 
 **Changed against 0.21d** (`snapshot.rs::decode_statistics`): every part. 0.21d had 24 u16 counters per player, two `{u8 count, 5 bytes}` lists, 5 + 2 + 4 + 7 bytes, then 7 curing bytes per player, per-battery records and 2 bytes of team points. 0.26g has 28 events **per kit**, bit-masked and mostly one byte wide, no faction-kill counts, no curing records, and a longer tail that includes the winner.
@@ -278,7 +279,7 @@ Mode 4 has no such records. The class is `victory_item_event_manager` (its strin
 
 1. Chain five u16 prefixes from the end of the body; the statistics blob is the one before them.
 2. Empty statistics blob: the client had no statistics object; take the rules blob only (as 0.21d).
-3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5: their own length must be the bytes left): the walk must end exactly at the blob's end. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
+3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5, by their own length) and who killed whom when any byte is left after them (§3.6: its own length must be the bytes left): the walk must end exactly at the blob's end. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
 4. Cross-check: modes 2/3 `m_team_points` equal the rule's two u8; mode 4 they equal `m_team_tickets`; `m_winner_team` follows from them.
 
 ### 3.5 The per-weapon counts — exe patch 165 (`weapon_stats`), added 2026-11-20
@@ -287,7 +288,7 @@ What each place did with each weapon, kept by the patch beside the statistics an
 
 ```
 u8   version                            1
-u16  length                             the bytes after it: to the blob's end
+u16  length                             its places' bytes after it; then §3.6's block, or the blob's end
 N x (roster place):                     N = 20 from a patched game (STATISTICS_COUNT)
     u8   n                              at most 16
     n x (30 bytes, rising dict_id):
@@ -307,9 +308,33 @@ N x (roster place):                     N = 20 from a patched game (STATISTICS_C
 
 - **A world has the block or ends with the tail.** A game writes it while its statistics are counted: from their constructor or their reset between matches on, and from a world that had it. A game that loaded a world without it writes none until its statistics are reset, so a match's games agree; the worlds of older recordings have none.
 - **The sums are the record's** (refused otherwise, `Weapons::agree`): over a place's entries, kills, headshots and deaths are the place's events 0, 15 and 2 over the three kits modulo 256 (the record carries those as a byte a kit, §3.1), shots and hits its events 22 and 23 modulo 65536. Each is counted at the statistics' own call under their own tests, in every game alike. A count with no weapon known is under dict id 0: the pain of a hit with no bullet (a grenade, a trap: never a hit, which event 23 counts only for a bullet's first damaging hit, `kill_weapon.md` section 2), a death, a shot or a tick with nothing of the inventory in the hands (a battery), and a place's weapons past its fifteenth.
-- **The other domains:** the version is 1 and the length the bytes left; n is at most 16, the dict ids rise (none twice), and 16 entries begin with dict id 0; headshots, wall_kills and ricochet_kills are each at most kills; longest_kill is at most kill_distance, and that at most kills x longest_kill; held_ms is whole ticks of 50. On the server (which has the dictionary; `Context::dict_ids`) a dict id is an item's.
+- **The other domains:** the version is 1 and the length its places' bytes exactly; n is at most 16, the dict ids rise (none twice), and 16 entries begin with dict id 0; headshots, wall_kills and ricochet_kills are each at most kills; longest_kill is at most kill_distance, and that at most kills x longest_kill; held_ms is whole ticks of 50. On the server (which has the dictionary; `Context::dict_ids`) a dict id is an item's.
 - **No native total:** wall_kills and ricochet_kills (bounded by kills), damage (the game's own record is an f32 a victim and inflictor, per kit, not this sum; a hit's pain is rounded to 1/10000), the distances (a kill with no killer position adds none), held_ms. A kill's weapon is the damage source's (a grenade's or a trap's dict id too); a hit's is the bullet's, so a grenade's damage is under dict id 0 (its hits are counted nowhere).
 - The counts wrap as the game's own u16 do (65536 of one weapon in a match); damage and kill_distance stop at their u32's top.
+
+### 3.6 Who killed whom — exe patch 165 (`weapon_stats`), added 2026-12-14
+
+Every death of the match by its victim and the place the game credits with it, and how it was dealt, counted by the patch at the statistics' own kill call (0x26DA00, where §3.5's kills and deaths are counted) and written after the per-weapon counts. The one definition of the layout and its domains is `crates/srp-validate/src/world/deaths.rs` (`Deaths`, `PlaceDeaths`, `DeathCounts`; the game counts in its `Table`). The match server reads from it what the humans of a match against bots did to each other (`kd-balance.md`).
+
+```
+u8   version                            1
+u16  length                             the bytes after it: to the blob's end
+N x (roster place, the victim):         N = 20 from a patched game
+    u8   n                              at most 20
+    n x (9 bytes, rising killer):
+        u8   killer                     another place; 0xFF (last): nobody, the world or its own hand
+        u16  deaths                     the victim's deaths at that hand, over 0
+        u16  headshots                  of them, by a headshot                    the call's headshot byte
+        u16  melee                      of them, by a gun's own stock             the call's melee byte
+        u16  grenade                    of them, by a grenade                     the source's item category
+```
+
+- **The killer is the game's kill credit:** on_player_killed's killer argument, the dying hit's attacker (hit +44h), which the statistics count the kill for and the kill feed names. A death the victim is credited with itself (a suicide, its own grenade) and one with no killer (0xFF: a fall, an anomaly) are nobody's.
+- **A world has the block after the per-weapon counts, or neither.** The two are counted and written together (§3.5's states); a world with the weapons' block alone is a game's of before 2026-12-14, and a game that loads one counts and writes neither until its statistics are reset.
+- **The sums are the record's** (refused otherwise, `Deaths::agree`): a victim's deaths over its killers are its event 2 over the three kits, and a place's deaths dealt over its victims are its events 0 and 4 (a kill of an enemy and of a teammate), each modulo 256. Counted at the statistics' own call under their own tests, in every game alike.
+- **The other domains:** the version is 1 and the length the bytes left; n is at most 20, the killers rise (none twice), each a place of the match other than the victim, or 0xFF; an entry has a death, and its headshots, melee and grenade are each at most its deaths.
+- **No native total** for how a death was dealt: the game counts a headshot, a stock's blow and a grenade for an enemy's kill alone (events 15, 13, 25), per killer and not per victim; the table has them for a teammate's kill and a suicide too. A grenade is the damage source's item category being the grenades' (`[[0x1F1DA1C]]`, `item_category_grenades`), the game's own test for event 25; a trap is not one.
+- The counts wrap as the game's own u16 do.
 
 ## 4. What `snapshot.rs` must change
 

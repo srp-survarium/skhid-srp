@@ -59,8 +59,8 @@ The owner's (2026-10-28; 2026-10-31 the 15 s; 2026-10-31 one song at a time, the
   (options_tab 0x262DA1), a console variable the game never registered, so it had no range and set
   nothing, and the movie greyed it out. Patch 88 registers `s_music_volume` at
   on_configs_loaded's start (before user.cfg runs; the options are made later, at
-  on_base_resources_created): a cc_float of 0 to 100 as General's (the slider snaps by 1), 100 at
-  first, saved in user.cfg; the stock slider and its Apply/Cancel read and write it, and the main
+  on_base_resources_created): a cc_float of 0 to 100 as General's (the slider snaps by 1), 0 at
+  first (the owner, 2026-12-14: music off by default, "I just want to hear ambience"), saved in user.cfg; the stock slider and its Apply/Cancel read and write it, and the main
   menu's sound tab no longer greys it out. The bus gets fade x slider / 100 (the game's thread
   copies the slider to the bus every frame); the engine multiplies every scene by General. A
   slider at 0 is silence, not a stopped track: the track's rules go on.

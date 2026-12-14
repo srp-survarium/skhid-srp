@@ -80,7 +80,8 @@ light variants above are local builds.
 `../scripts/v011-weather/make_composition_pack.py` emits this family at all stock composition keys.
 The shader mask and files ship together. The 0.26g adapters for composition, environment probes,
 ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and the three post variants use the target
-engine's bindings. `ssao_accumulation_low` and `ssao_accumulation_high` select 16 and 32 taps.
+engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1);
+`ssao_accumulation_hq` is the program 0.11e draws at quality 2 and 3, written from its blob (no source survives).
 The target gather keeps the eight highlights from the original's two-output draw. A separate
 sum shader replaces the five additive draws. The lens shader includes the local halo and
 six ghosts found in the 0.11e bytecode. The original source
@@ -91,10 +92,12 @@ sources (`resources/sources/shaders/sm_4_0`, vostok commit 2abd75e36, GPL-3.0 as
 four atmosphere programs, the post blend and the headers they include, with 0.11e's changes (the additive
 fog's near fade, the scattering tables' atmosphere; the post's exposure key, shoulder add-back, dark
 desaturation after the tone curve, light scattering in the bloom's place, grading at every quality,
-vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout.
+vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout;
+and the rain's wet pass, `wet_sufrace_normal_modify.ps` (0.10b's as it is), whose `TARGET_026G` form reads and
+writes the roughness in 0.26g's surface parameters (exe patch 130's 0.11 twin of effect_wet_surface).
 
 ```
-v011w.sh check <0.11e resources.db>               # 48 donor variants including 24 post blends, 4 SSAO and 2 translucency qualities
+v011w.sh check <0.11e resources.db>               # 50 donor variants including 24 post blends, 4 SSAO and 2 translucency qualities
 v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0.26g (pack v011e-radar-fog)
 ```
 

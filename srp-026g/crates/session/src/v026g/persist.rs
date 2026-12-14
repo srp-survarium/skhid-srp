@@ -204,6 +204,9 @@ const MIGRATIONS: &[&str] = &[
     // 35: offline mode: the real server's cutoffs, srp_offline's journal and
     // logins (`offline`).
     offline::MIGRATION,
+    // 36: what the humans of a match against the server's bots did to each
+    // other (`history`).
+    history::AGAINST_HUMANS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.

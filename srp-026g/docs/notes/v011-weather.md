@@ -74,10 +74,21 @@ already uses 250, so the three Research configs use 704–706.
   multiplier before the mode copies, at object 18 by day and 16 in evening and
   rain. The later edits insert two objects before the sphere. Disabling this
   sphere raised rainy hospital error from 11.43 to 43.47 in the flare trial.
-- The 0.11e ambient occlusion shader samples four expanding rings. Quality 1
-  uses the 16 diagonal taps, qualities 2 and 3 include the other 16 axial taps.
-  At each discontinuity the pass samples the opposite side to estimate the
-  missing depth. Keep the environment saturation and radius from the weather
+- 0.11e draws one of two ambient occlusion programs (its stage_ambient_occlusion::execute,
+  `tools/re-kit/v011e/README.txt`). At quality 0 and 1, ssao_accumulation.ps samples four
+  expanding rings in screen space, 16 diagonal taps or, at post-process quality 2 and 3, the
+  other 16 axial taps too; at each discontinuity it samples the opposite side to estimate the
+  missing depth. At quality 2 and 3 it draws ssao_accumulation_hq.ps: 24 samples in the
+  hemisphere over the G-buffer normal, turned by the rotation texture, each occluded only by a
+  surface within half its depth in front of it. The port draws the first with 16 taps at
+  quality 1 and the second at 2 and 3, as 0.11e does (`v011w/ssao_accumulation_hq.ps`, written
+  from 0.11e's blob, byte-identical when compiled for it). Until 2026-12-14 it drew the first
+  at every quality, with 32 taps at 2 and 3: on a flat wall it counts a neighbour at the same
+  depth as 0.6 occluded and one a few per cent nearer as fully occluded, and its curve is not
+  monotonic, so next to a window or a door frame the wall came out lighter in a band ending in a
+  straight edge, at the reach of its last ring, and the floor's boards drew hard-edged patches
+  (the owner, map 515: "shadows are broken", "they are somehow getting past the object", "it
+  does extend shadows too much"). Keep the environment saturation and radius from the weather
   pack (1.5 and 1.5 for day and rain, 1.3 and 1 for evening). These projects
   no longer pass through the contact shader's saturation override.
   The original stores visibility in units of 2.5. Probes use the saturated
@@ -85,6 +96,41 @@ already uses 250, so the three Research configs use 704–706.
   then the native apply pass multiplies the filtered sample once. The disabled
   clear is 102/255, giving visibility 1. The 0.26g filters and history still
   operate on their own R8 targets.
+- The 32-tap ring program also drew bright horizontal lines across glass bricks,
+  fixed to the screen (the owner, 2026-12-14, map 515, eye -29.624 6.927
+  -33.884, yaw 13.6, pitch 12.7). The pass is half resolution: each pixel's
+  centre, where it reads its own depth, is the corner of four full-resolution
+  texels, and which of them a point sample there takes changes from row to row
+  (at 2560x1440 on the owner's card, bands every 90 rows). See-through glass
+  (`use_olta`) keeps the glass on odd rows and the room behind it on even
+  rows, so on those rows the window got the glass's occlusion instead of the
+  room's. Proven by captures at that spot (rev97, quality 2): reading the
+  block's top-left texel removed the lines and nothing else (the line rows
+  5.7 levels darker, the rest of the frame as a second capture of the same
+  build), reading the glass's row brightened every brick to about its look
+  with the AO off. The hemisphere program drawn at 2 and 3 since draws none
+  there, with or without that texel choice (no difference beyond the film
+  grain), and quality 1 none either.
+- The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
+  each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
+  `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
+  into a third target, and `apply_decal_normals_blend.ps` moves the ground's roughness toward 1 by
+  the first and toward 0 by the second (its 7-bit field of the normal target is the roughness:
+  0.11e's wet pass, `wet_sufrace_normal_modify.ps`, makes wet ground smoother by lowering it). So a
+  puddle (s 0.96) leaves the ground under it nearly mirror-smooth, with its own flat normal map
+  (`blend_with_geometry_normals` false), and the probes' reflections and, in rain, the wet pass's
+  rings make it a puddle. 0.26g's decal program writes the roughness 1 - `constant_smoothness`
+  blended by its alpha times `constant_specular_mask`; the conversion gave every v011e decal
+  `constant_smoothness` 0, so the two wet ones drew the roughest ground under a dark texture: black
+  patches in every weather (the owner, 2026-12-14, "just black spots", "not only on rain map").
+  `v011e-puddles-1.json` gives them `constant_smoothness` 1, `constant_specular_mask` 2s - 1 and
+  0.11e's flat normal. The other v011e decals (s 0.5 or less: 0.11e leaves the roughness or makes
+  it rougher; the port leaves it) are as they were. Measured (headless captures, 1280x720, ambient
+  occlusion 3 on both builds, against 0.11e's own frames at the same places): the puddle under the
+  grass at (-8.7, 5.5, -35.2), mean luma by day 64 before, 77 after, 74 in 0.11e; in rain 35, 42, 44.
+  On v0.11-skhid only the puddles change (the rest of the frames as a second capture of the same
+  build). In rain 0.11e's puddles show the rain's rings; the port's now do too, with 0.11e's wet
+  pass ("The rain on wet surfaces" below).
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
@@ -127,9 +173,9 @@ already uses 250, so the three Research configs use 704–706.
 
 `scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
 The reference client uses high motion blur. Set `r_motion_blur_quality` to 3
-on 0.26g too. The alpha capture uses 32 AO taps. The repeatable comparison
-sets `r_ambient_occlusion_quality` to 2 for that path. Set it to 1 to reproduce
-the default-quality run. Set `r_antialiasing_method` to 2. The 0.11e camera
+on 0.26g too. The reference profile's ambient occlusion is 0.11e's quality 1 at post-process
+quality 3 (the 32-tap ring program); the port's quality 1 draws 16 of those taps. For the same
+program on both, set `r_ambient_occlusion_quality` to 3 on both (the hemisphere program). Set `r_antialiasing_method` to 2. The 0.11e camera
 log precedes projection jitter. The GPU sun pass has projection offsets
 −0.0003906 and +0.0006945, a quarter pixel per axis at 1280×720. The filmic
 scene uses the two opposite offsets and previous input frame, with 0.26g's
@@ -482,9 +528,46 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@7`); Catch the Artifact and Arms Race from the Free for
   All maps by the same tool. `check_modes.py` stands each taken place on the version's walker floors beside the
   live day's: 69 of the 73 solo points fit as on the live day, 3 fit on neither, and one, `ffa_cover_65`, stands
-  on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision while 0.11e's antenna
-  tree has none (its walker node is empty): it is not taken. The station props rest as on the live day. The
-  versions have no anomaly: 0.11e's projects have none (the live day's are 0.26g's and 0.21d's, restored for it).
+  on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision; the versions take it
+  with that collision (below). The station props rest as on the live day.
+- **What the live day has over 0.11e's map** (the owner, 2026-12-14, on the day's Blackout: "it shows where tree
+  doesn't have collision", "we fixed that before for 0.11-skhid version"; "we fixed all of them in skhid"; "all
+  versions can have electra anomalies"). The versions name the live port's models, so a fix made on a model
+  reaches them (radar-v011e-seams, radar-v011e-textures, the materials): their render meshes are the live day's byte
+  for byte, their collision libraries the live day's. What the live day has in its projects, read from its Team
+  Deathmatch project by `make_fixes.py`, every version's 15 projects take (`v011w-skhid-fixes-1.json`, after every
+  list that makes their modes):
+  - the antenna tree's walker collision: 0.11e ships an empty walker node for `level/03/antenna_tree`, so its
+    tree stopped bullets and held nobody; the live day walks on 0.26g's own (`level/03/antenna_tree.model/
+    walker_collision`, pack maps-v011e@15, resource-porter's maps-v011e-13 plan). Of that shape's 158 walkable tops
+    (13.3 to 26.3 m), 14 had a walker floor under them on each version, 158 with it, as on the live day;
+    `ffa_cover_65` had none within 3.6 m, now 0;
+  - the 16 render-only plywood strips over the 1 cm slit between terrain_p_08 and the hangar floor (x 25.7,
+    maps-v011e-13 and -14 plans), in the outdoor sector where the project has sectors (the day);
+  - the electras of pack v011e-vostok-anomalies@1 as the live day has them (70 objects: the main building's three
+    from 0.26g with six Onyx places, the transformer field from the 0.21d port with five Spring places, the field's
+    box as vostok-transformer-field-1 widened it, the containers' 6 s search and 80 s cooldown of maps.tsv's
+    v011e_level_03 row); their places stand on each version's floors as on the live day's (`check_places`).
+  Not taken: the rust area's gas (0.11e has none there and it is no electra), the live day's 0.26g spawns, battery
+  containers and resupply crates (its layout).
+- **The antenna base's wedge** (the owner, 2026-12-14, on the rain's Artifact Hunt: sky through a wedge between a
+  pipe and a slab, at -4.5 5.6 -23.4): 0.11e's own (a render of 0.11e's level_03_rain from his camera shows the same
+  872 void pixels as the port's, and the live day the same): terrain_p_08's corner (-4.259, -21.527) stops 8 cm
+  short of the antenna base's low west wall, and the collision had the same slit (a ray down found nothing in 8 of
+  15 points of it). `radar-v011e-seams@2` moves that corner 10 cm into the wall in both render LODs and both
+  collision meshes, on the live day too. A scan of every terrain edge of the map for the same kind (no surface
+  under a point 2 or 5 cm past an open terrain edge, none over it, a wall face within 1 m past it: 39 places), each
+  drawn from 1.6 m up on the terrain's side, found void at this one only.
+- **The rain's grass** (the owner, 2026-12-14: "one patch of geometry close to where I stand which doesn't have
+  grass but other versions do"): 0.11e's level_03_rain paints `_gra_green_most` (the dense green grass) and
+  `mushroom_muxomor` but never baked their plants (the `.veg` files' 0x58/0x59 arrays are empty; every other layer
+  of the three weathers has its plants, at 0.1 to 0.2 a painted cell as the day's and evening's). The painting is a
+  0/1 mask of 0.5 m cells (x from -107.5, z from -283, 384 a row): every plant the day and the evening have lies on a
+  painted cell of its own layer. Pack `v011w-rain-grass@1` (`make_rain_grass.py`, over pack v011e-radar-weather)
+  gives the rain the day's plants on the cells the rain paints (778 of 846; the rain's painting leaves out 376 of
+  the day's cells and adds 111), the evening's on the rain's cells the day does not paint (3), and the evening's
+  `mushroom_muxomor`, whose painting the rain's is byte for byte (474). The rain's 96 cells that neither the day
+  nor the evening paints stay bare: no build baked a plant there.
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale
@@ -752,6 +835,58 @@ Verified against stock executable SHA256
 
 The reviewed symbol and observed ABI inputs are in `tools/re-kit/v026g`.
 This verifies type compatibility, not the fog shader's appearance.
+
+## The rain on wet surfaces (2026-12-14)
+
+The owner, of the rain's puddles: "I'd lean to authenticity even more": 0.11e's own, not a look of ours.
+
+**How 0.11e draws it** (its stage_pre_rain::execute 0x628300 and effect_wet_surface::compile 0x7B99B0, read
+in the retail code; vostok's 0.10b `stage_pre_rain.cpp` and `effect_wet_surface.cpp` say the same). Every
+frame of a weather whose post material says `environment_use_rain`, at shading quality 1 or more, before
+the ambient occlusion and the lights: a 128x128 rain shadow map from above along the rain's angles; the
+normal target copied (technique 4); then technique 0, `wet_sufrace_normal_modify.ps`, over the normal
+target, with `rain_density` the post material's `environment_rain_wet_intensity` (2 in rain) and
+`rain_offset` a random walk (plus up to 0.75 every 0.5 to 1.5 s). Its source is vostok's 0.10b
+`wet_sufrace_normal_modify.ps`, which compiles byte for byte to 0.11e's blob (`v011w.sh check`). Per pixel:
+
+- exposure: four taps of the rain shadow map 1 m out along the pixel's normal (half their sum, at most 1);
+- wetness = saturate(exposure x rain_density x mask) x up, the mask 1 for a surface facing up and its
+  smoothness otherwise; the normal pulled toward up by up x wetness^4 / 4;
+- the rings: two taps of `engine/rain_puddle_rings` (256x256x16, uncompressed), at world xz x 1.15 plus
+  rain_offset and twice that, slice scene_time x 2 (sixteen frames every 0.5 s, blended), mip bias -3;
+  their alpha and green less 0.5, x 10 x the slope's flatness, added to the normal's x and y (as written);
+  streams down slopes from `engine/water_flowing_nmap` scrolled along `engine/rain_stream`;
+- that perturbation times (0.7 + 0.3 smoothstep of the first metre) x rain_density x wetness x exposure,
+  cut at 20 m (saturate(20 - depth));
+- the roughness (the normal target's 7-bit field) 1 - saturate(smoothness x (3 wetness + 1) + 0.2 exposure).
+
+So every surface under the open sky within 20 m takes the rings, and every one loses roughness (the ground's
+general wet gloss); on the smooth ones, the puddle decals' (above), the probes' reflection breaks into the
+rain's speckle. No material or decal key selects it: it is the G-buffer's.
+
+**What the port drew before**: 0.26g's `wet_surface.ps`: one tap of its own rings (128x128x64 DXT5, two
+animations for smooth and rough surfaces), no rain_offset, faded to nothing at 40 m by (1 - depth / 40)^2,
+the perturbation 0.1 + 0.9 smoothstep, the roughness 9 wetness + 1; and the converted rain projects carried
+0.26g's `rain_surface_intensity` 0.39 where 0.11e's is 2 (the same field: 0.10b's and 0.26g's pre-rain send
+it as rain_density, their g-stage as the smoothness multiplier at shading quality 0). With wetness at most
+0.39 its perturbation was a few per cent of 0.11e's.
+
+**The port**: exe patch 130 compiles a second twin round of effect_wet_surface (technique 6:
+`wet_sufrace_normal_modify_v011w`, 0.11e's program built for 0.26g's targets, `TARGET_026G`: the roughness
+read from and written to the surface parameters' y, the normal to the normal target; and 0.11e's rings,
+streams and flowing normals, `textures/ported/v011w/engine/`, pack `v011e-radar-fog@19`), and its wet pass
+applies it on a 0.11 weather's scene (patch 350's map). The day and evening say `use_rain` false, so their
+pre-rain draws nothing, as 0.11e's; v0.11-skhid is no 0.11 weather. `v011w-renderer-1.json` gives the rain's
+projects 0.11e's wet intensity 2. The shading-quality gate stays (0.11e has it).
+
+**Measured** (headless, map 517, 1280x720, the "Fixed cameras" settings with ambient occlusion 3; 0.11e's
+rig with its ambient occlusion stage on; `private/renders/v011-rain-rings/`, sheets and numbers in
+`sheets/`): the puddles now carry 0.11e's ring speckle, the same shapes and scale, and it animates (the
+temporal deviation of the luma over eight frames on the puddle under the grass, 0.11e 6.0, before 3.1,
+after 4.3; at the owner's settings, lighting 2 and post-process 3, 4.4). 0.11e's rings are still darker and
+denser on its smoother, brighter puddle (its mean luma there 80, the port's 73): that is the puddle's own
+lighting (the probes' reflection on the decal), not the wet pass, which is 0.11e's program. Whole frames
+move by under 0.2 of 255 against 0.11e (the rings are random in phase); the views under a roof do not change.
 
 ## Rain stage boundary
 

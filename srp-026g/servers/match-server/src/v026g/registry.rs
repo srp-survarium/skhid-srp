@@ -15,6 +15,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
+use session::v026g::level_stats::AgainstHumans;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::arms_race;
@@ -201,6 +202,13 @@ pub(crate) struct Place {
     pub bot: bool,
     /// [`MatchPlayer::driven`].
     pub driven: bool,
+}
+
+impl Place {
+    /// A test bot's (`SRP_BOT_ACCOUNTS`) or the server's own.
+    pub fn is_bot(&self) -> bool {
+        self.bot || self.driven
+    }
 }
 
 /// A made match, until it is over.
@@ -1298,6 +1306,12 @@ pub struct PlayerResult {
     /// Arms Race: how far it climbed in the last trusted snapshot whose rule read
     /// (`arms_race::read_back`). `None`: another mode, or no such snapshot.
     pub climb: Option<survarium::v026g::arms_race::Climb>,
+    /// A human's of a public match against the server's bots (not a room
+    /// with a PIN's, whose sides are its owner's): what it did to the other
+    /// humans, from the last trusted world's table of who killed whom
+    /// (`against_humans`). `None` in any other match, and for a place that
+    /// killed no human and died at no human's hand.
+    pub against_humans: Option<AgainstHumans>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match

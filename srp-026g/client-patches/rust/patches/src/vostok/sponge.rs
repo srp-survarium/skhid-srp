@@ -28,7 +28,7 @@ use ::sponge::record::{self, Field, Motion, Saved};
 use ::sponge::{GameTime, Place, TICK};
 use artefact_carry::keeper::Kind;
 
-use super::world::read;
+use super::world::{PhysicsWorld, read};
 use super::{Context, GameCell, Handle, Reg, Thread};
 use crate::raw;
 
@@ -50,6 +50,11 @@ const SLOTS: u32 = 0x17;
 const TYPE_SPONGE: u32 = 12;
 /// The zone's own "no hit yet" (+1CCh, as 0x31B9A0 resets it).
 const ZONE_NO_HIT: u32 = u32::MAX;
+/// The id of the inflictor's hits: none, as grenade_core's (0x303653). A
+/// part keeps its largest damage of any other id until it regenerates and
+/// takes a later hit of that id only past it (hit_by_type 0x32A136): with
+/// one id every cloud tick after the first came to nothing.
+const NO_HIT_ID: u32 = u32::MAX;
 /// Sound and effect zones moved with the explosion.
 const MAX_ZONES: u32 = 4;
 /// The resource classes of the sponge's query.
@@ -63,6 +68,16 @@ const M_THROW: u32 = 27;
 /// 0.69d0's sensor: its way swept with spheres of the body's radius.
 const SENSOR_RADIUS: f32 = 0.1;
 const SENSOR_STEPS: u32 = 16;
+/// The ray to the floor below a burst, as a carried artefact's drop finds
+/// its own (carry_ground): down from 0.1 m above it (the walker collision
+/// can lie a little above the drawn ground a body touches), 200 m long,
+/// meeting the walker collision alone (group 24h, mask 2: the foot IK's; not
+/// the players, their hit models, the thrown bodies or the batteries).
+const DOWN: [f32; 3] = [0.0, -1.0, 0.0];
+const FLOOR_LIFT: f32 = 0.1;
+const FLOOR_REACH: f32 = 200.0;
+const WALKER_GROUP: u32 = 0x24;
+const WALKER_MASK: u32 = 2;
 /// The physics world's group and mask of a thrown body (grenade_core's 0x303C10).
 const BODY_GROUP: u32 = 0x818;
 const BODY_MASK: u32 = 8;
@@ -843,24 +858,48 @@ impl Sponge<'_> {
         }
     }
 
-    /// The explosion at `transform`: the splash, the zone on there, out of
-    /// the physics world, game state 7, the passive out (0.28 leaves it in
-    /// the thrower's list). Still in its slot while a throw state holds it.
+    /// The explosion at `transform`: the splash there, the zone on at the
+    /// cloud's place (`cloud_at`), out of the physics world, game state 7,
+    /// the passive out (0.28 leaves it in the thrower's list). Still in its
+    /// slot while a throw state holds it.
     fn explode(&self, transform: &Matrix, physics: Option<Physics>, time: u32) {
+        let burst = position(transform);
         self.place(transform);
-        self.splash_hit(position(transform), time);
-        self.set_transform(transform); // the explosion point: the zone's hits' position
+        self.splash_hit(burst, time);
+        let cloud = self.cloud_at(burst);
+        self.set_transform(&cloud); // the cloud's: its hits' position, and what a world keeps of it
+        self.place(&cloud);
         self.zone_on();
         if let Some(geometry) = self.geometry() {
             // SAFETY: our zone's geometry.
-            unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
+            unsafe { raw::engine_geometry_set_transform(Some(geometry), cloud.as_ptr()) };
         }
-        self.zone_place(transform);
+        self.zone_place(&cloud);
         if let Some(physics) = physics {
             self.leave_physics(physics);
         }
         self.set_game_state(ST_ZONE);
         self.disable_passive();
+    }
+
+    /// The cloud of a burst at `burst`: upright on the floor below it (the
+    /// walker collision players stand on, as the foot IK's ray and a carried
+    /// artefact's drop meet it), at the burst itself with none below. The
+    /// zone's cylinder (its mesh 1 m up its axis, radius 5.5 m, half height
+    /// 1.5 m: the shape's half extents are the mesh's scale, 0x7A1F0) then
+    /// reaches from 0.5 m below that floor to 2.5 m above it, and a player's
+    /// feet there, the point its hit curve is read at (damage_of_body
+    /// 0x31A410, player+40Ch), lie inside it. The burst's own transform
+    /// stood it on the axis of the thrower's hand bone, tipped over, and a
+    /// burst on a body or a wall lifted it off the feet.
+    fn cloud_at(&self, burst: [f32; 3]) -> Matrix {
+        // SAFETY: the physics world of the world it is registered in, alive for the tick.
+        let physics = unsafe { PhysicsWorld::from_raw(self.thread, self.physics_world()) };
+        let start = [burst[0], burst[1] + FLOOR_LIFT, burst[2]];
+        let floor = physics.and_then(|p| p.ray_test(start, DOWN, FLOOR_REACH, WALKER_GROUP, WALKER_MASK));
+        let mut cloud = IDENTITY;
+        cloud[12..15].copy_from_slice(&floor.map_or(burst, |hit| hit.point));
+        cloud
     }
 
     /// Out of its slot when it is still in it (0x2FC680; its
@@ -1090,11 +1129,26 @@ impl Sponge<'_> {
             self.zone_tick(dt, time);
         }
         if step.effect == Effect::CloudOff {
-            self.zone_off(0);
-            self.set_state(step.state);
-            if step.state == State::Held && self.game_state() == ST_ZONE {
-                self.set_game_state(ST_NONE);
-            }
+            self.cloud_off(step.state);
+        }
+    }
+
+    /// Its cloud over: the zone off (0x319D30 with 0: its sensor out of the physics
+    /// world, each player in it let out), then `state`.
+    fn cloud_off(&self, state: State) {
+        self.zone_off(0);
+        self.set_state(state);
+        if state == State::Held && self.game_state() == ST_ZONE {
+            self.set_game_state(ST_NONE);
+        }
+    }
+
+    /// A round's start: its cloud ends now, as at its time's end; any other
+    /// state stays.
+    fn round_start(&self) {
+        let step = machine::transition(&self.rules(), self.state(), Event::RoundStart);
+        if step.effect == Effect::CloudOff {
+            self.cloud_off(step.state);
         }
     }
 
@@ -1568,7 +1622,7 @@ fn construct_object(ctx: &Context<'_>) -> u32 {
                                raw::Sponge::SIZE - raw::RattleObject::SIZE);
         install_vtables(this);
         let inflictor = this.inflictor();
-        *inflictor.id() = 0xFFFF;
+        *inflictor.id() = NO_HIT_ID;
         inflictor.set_item(Some(this.artefact()));
         read_config(this, root);
         let node = this.node();
@@ -1593,6 +1647,21 @@ fn install_vtables(this: raw::Sponge) {
         *this.artefact().item().vtable() = super::sponge_artefact_vtable_handle().address();
         *this.artefact().drawable().vtable() = super::sponge_drawable_vtable_handle().address();
         *this.inflictor().vtable() = super::sponge_inflictor_vtable_handle().address();
+    }
+}
+
+/// A round's start in a mode played in rounds (`round_countdown::respawn_tick`, at the step
+/// that respawns everyone, before its spawns): every sponge's cloud ends. Every sponge is one
+/// of the core world's registered artefacts (the Keeper pool's). The anomalies tick their
+/// artefacts, and so the clouds' zones, in the step's last delegate list (6, 0x318B2C), the
+/// respawn rule in its first (0, 0x316A56): no zone of the last round ticks again, and no
+/// player of the new round is in one.
+pub(super) fn round_start(world: raw::CoreWorld, thread: &Thread) {
+    for (_, artefact) in super::keeper::registered(world) {
+        // SAFETY: a registered artefact's item (+0).
+        if let Some(sponge) = sponge_item(thread, Some(unsafe { artefact.item() })) {
+            sponge.round_start();
+        }
     }
 }
 

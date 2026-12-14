@@ -194,7 +194,8 @@ map" (patch notes 0.25a). No mode choice in 0.26 (added in 0.27a).
 - A map is a level (`match_making_params.map_id` of its configs: 1 to 8 in 0.26g, 9 is London, from skhid's `resources.db.patch_14`; srp takes the numbers from the game data, any a patch adds included), whatever the mode and weather.
 - Each account counts the matches it was **put in** on each map (`Account::map_plays`, table
   `g26_map_plays`), counted when the match is made at the match server. [choice: not when it
-  ends; a player who leaves early has still seen the map.]
+  ends; a player who leaves early has still seen the map.] A match against bots counts no
+  map, at its start or for a late joiner.
 - The match's map is drawn by weight among the maps of the operator's pool (`SRP_MATCH_MODES`,
   `SRP_MATCH_MAPS`). A map's weight comes from its players' average plays on it, `a`, against the
   most-played map of the pool, `max`: `1 + SKEW * min(max - a, 5) / 5` (`matchmaking::map_weight`),

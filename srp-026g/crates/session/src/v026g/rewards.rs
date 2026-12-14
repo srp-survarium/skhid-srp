@@ -89,7 +89,9 @@
 //!   `SRP_PVB_DROP_LEVELS`; the owner's of 2026-12-12), and a player whose
 //!   score is 0 finds no drop (the owner's of 2026-12-03). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
-//!   of the server's, moves no balance rating. **It pays only when it came to its own end** (the
+//!   of the server's, moves no balance rating; of a public one the K/D
+//!   counts what its humans did to each other alone
+//!   ([`PlayerResult::against_humans`]). **It pays only when it came to its own end** (the
 //!   mode's rule or the time limit) with its player in it (the owner's of
 //!   2026-10-23: a match left at once ended at once and paid what was
 //!   made, so leaving was a way to farm). One its player left, lost, or
@@ -174,7 +176,7 @@ use survarium::v026g::twist::Armed;
 use survarium::v026g::twist::LobbyMode;
 
 use super::account::Account;
-use super::level_stats::KillsDeaths;
+use super::level_stats::{AgainstHumans, KillsDeaths};
 use super::match_kind::PaidAs;
 use super::pay::{self, Pay};
 use super::persist::GameRepository;
@@ -406,6 +408,11 @@ pub struct PlayerResult {
     /// Arms Race: how far it climbed in the last trusted snapshot (the match server's
     /// `PlayerResult::climb`); `None`: another mode, or not known.
     pub climb: Option<Climb>,
+    /// A human's of a public match against the server's bots: what it did to
+    /// its other humans (the match server's `PlayerResult::against_humans`),
+    /// all that match counts of it in the K/D and the site's totals. `None`
+    /// in any other match, and with no human killed by it nor killing it.
+    pub against_humans: Option<AgainstHumans>,
 }
 
 /// How a match ended (the match server's `MatchResult`).
@@ -1437,6 +1444,12 @@ impl Results {
                             account.level_stats.played(gear, played);
                         }
                     }
+                    // A public match against the server's bots moves no
+                    // balance rating; it counts at its level what its humans
+                    // did to each other, and nothing of its bots.
+                    if let (Some(fights), Some(gear)) = (player.against_humans, gear) {
+                        account.level_stats.played(gear, fights.kills_deaths());
+                    }
                     let (reward, full, notices) = shared.settle_player(
                         &mut account,
                         player,
@@ -2070,6 +2083,7 @@ pub fn history_record(
             kits,
             weapons: judged.weapons(player),
             whole: whole(player, result.played_ms),
+            against_humans: player.against_humans,
         });
     }
     if players.is_empty() {

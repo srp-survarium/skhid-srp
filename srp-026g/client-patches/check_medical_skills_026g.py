@@ -264,13 +264,14 @@ def run(data,padding=0,kit=0):
     # Medic is Cascade's Larkspur share: Cascade's 6 m (was 5 m), the edge included.
     ally=g.player(1,0,(0,6,0));far=g.player(2,0,(6.01,0,0));enemy=g.player(3,1,(1,0,0));dead=g.player(4,0,(1,0,0))
     g.emu.mem_write(dead+0x33c,b'\0')
-    hit=g.block(0x50);owner=g.block(0x20);g.word(hit+0x20,owner)
+    hit=g.block(0x50)
     # Brothers in Arms, one rank (its three bits at 21): a teammate's hit does half its damage;
-    # 2..7 are refused (no skill at all) and the hit stays whole.
+    # 2..7 are refused (no skill at all) and the hit stays whole. The attacker is the hit's place
+    # byte (+44h); check_brothers_in_arms_026g.py deals the hits through the game's own path.
     for rank in range(8):
         g.ranks(rank<<21)
-        for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8)]:
-            g.word(owner+4,place)
+        for place,halved in [(0,.8),(1,.4),(2,.4),(3,.8),(19,.8),(0xff,.8)]:
+            g.emu.mem_write(hit+0x44,bytes([place]))
             g.step(0x2e50c7,5,stack=(0,0,bits(.8)),edi=g.read(PLAYER+0x2e0),esi=hit)
             close(g.float(STACK-0x100+8),halved if rank==1 else .8)
     assert all(g.read(p+0xd0)==10 for p in [PLAYER,ally,far,enemy,dead])

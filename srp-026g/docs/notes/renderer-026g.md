@@ -871,8 +871,9 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
-On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (16 taps) or 5
-at 2 and 3 (32 taps). Both use the full depth and the original rotation sampler.
+On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (0.11e's ring program,
+16 taps) or 5 at 2 and 3 (0.11e's hemisphere program, ssao_accumulation_hq), as 0.11e's stage
+does. Both use the full depth and the original rotation sampler.
 At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
 Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
 102/255, which decodes to exactly 1. This includes the disabled path. No other clear
@@ -1258,6 +1259,10 @@ the vertical resolution, in two-row steps fixed to the screen. PROVEN (bytecode)
 screenshot of the 0.21d Radar's glass (2026-11-09 15:21, 2560x1440) the glass has that structure
 (mean |v(y) - v(y+1)| 2.47 inside a pair against 6.44 across pairs, the wall beside it 3.6/3.5):
 the resolve runs there. OBSERVED.
+
+The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
+ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
+off the pairs remain and no line shows. OBSERVED (captures).
 
 **The carrier is not reset.** `stage_gbuffer::execute` binds normal, albedo and surface parameters
 (0x177C4E) and clears none of them; after the resolve the post-process uses albedo as scratch

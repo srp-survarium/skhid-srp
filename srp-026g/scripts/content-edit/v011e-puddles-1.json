@@ -1,0 +1,45 @@
+{
+ "_about": "The v0.11 ports' wet puddle decals as 0.11e draws them (the owner, 2026-12-14, on Vostok Radar Station (v0.11) in rain: \"here they are just black spots\", \"this is not only on rain map too\"). 0.11e's decal program writes a decal's smoothness_interpolation s into a third target as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha, and apply_decal_normals_blend moves the surface's roughness toward 1 by the first and toward 0 by the second: puddle (s 0.96) and puddle_rust_01 (s 0.95) make the ground under them nearly mirror-smooth, and the probes' reflections and the rain's rings make them puddles. 0.26g's decal program writes the roughness 1 - constant_smoothness blended by its alpha times constant_specular_mask; the conversion gave both constant_smoothness 0, the roughest ground, which the dark puddle texture over it makes black. So constant_smoothness 1 and constant_specular_mask 2s - 1, the share 0.11e moves, and blend_with_geometry_normals false, 0.11e's own for these two (the puddle's flat normal map, not the ground's cracks). The other v011e decals (s 0.5 and below: 0.11e leaves the roughness or makes it rougher) are not changed. Shared by every v0.11 project (Vostok Radar Station (v0.11-skhid) and its day, evening and rain); docs/notes/v011-weather.md.",
+ "set": [
+  {
+   "file": "material_instances/ported/v011e/decals/puddle.material",
+   "path": "material/decals/effect/constant_smoothness/value",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "file": "material_instances/ported/v011e/decals/puddle.material",
+   "path": "material/decals/effect/constant_specular_mask/value",
+   "from": 1,
+   "to": 0.92,
+   "as_float": true
+  },
+  {
+   "file": "material_instances/ported/v011e/decals/puddle_rust_01.material",
+   "path": "material/decals/effect/constant_smoothness/value",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "file": "material_instances/ported/v011e/decals/puddle_rust_01.material",
+   "path": "material/decals/effect/constant_specular_mask/value",
+   "from": 0,
+   "to": 0.9,
+   "as_float": true
+  }
+ ],
+ "set_bool": [
+  {
+   "file": "material_instances/ported/v011e/decals/puddle.material",
+   "path": "material/decals/effect/blend_with_geometry_normals/value",
+   "from": true,
+   "to": false
+  },
+  {
+   "file": "material_instances/ported/v011e/decals/puddle_rust_01.material",
+   "path": "material/decals/effect/blend_with_geometry_normals/value",
+   "from": true,
+   "to": false
+  }
+ ]
+}

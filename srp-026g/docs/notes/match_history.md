@@ -37,8 +37,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   (`skill-loadouts.md`), so a change shows after the server's next save of the account.
 - A player's (and a clan's) "In matches" panel has Kills/min and Experience/min after K/D (the
   owner, 2026-11-26: "important stuff: kills/minute and experience/minute"). A minute there is
-  the player's own time in its counted public matches (`played_ms`, the sum of its stays in each:
-  from coming in to leaving or the end), not the matches' length and not the time between them;
+  the player's own time in its counted public matches and in the matches against bots its totals
+  count (below) (`played_ms`, the sum of its stays in each: from coming in to leaving or the end),
+  not the matches' length and not the time between them;
   a clan's is its members' time added up. Kills/min is the totals' kills by it (two decimals,
   as the Weapons list's, whose minute is a weapon's time in the hands). Experience/min is the
   experience those matches paid for the play (`experience` below: no daily bonus) by the time of
@@ -122,9 +123,23 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   page (the owner, 2026-12-07: a speedrun leaderboard of the matches played with bots): its runs
   of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
+- Bots are not in the players' stats (the owner, 2026-12-14: "bots should almost not exist in
+  stats"): every number of a player, clan, top list or board is of counted public matches, and a
+  match against bots is never public nor a public one with a bot counted. Not of them: a card's
+  `level` and `experience` (the account's own) and the Speedruns page (the bot runs).
+- But people playing each other in a match with bots are represented (the owner, 2026-12-14): of
+  a public match against the server's bots, the totals count what its humans did to each other
+  alone, a human's kills of humans (with their headshots, melee and grenade kills) and deaths at a
+  human's hand, with its time in the match (`g26_match_humans`, below; who killed whom is the
+  games' own record, `kd-balance.md`, "What a match counts"). Never its matches, wins, losses, score
+  or experience, which its bots shaped, nor any of its bots' kills and deaths. So the K/D, HS %,
+  Kills/min and the kills top list have them; the ratios' boards still need 5 counted matches,
+  which a match against bots is not. The days and the day's leaders are of counted public matches
+  alone. A match against bots of before this, and a room with a PIN's, count nothing.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). There is no visible rating since 2026-12-08 (below, "The rating").
-- Only players with at least one public match are ever named: most in-game names are still the
+- Only players with at least one public match, or a match against bots that their totals count,
+  are ever named: most in-game names are still the
   login (`v026g/names.rs`), so an account that never played one is answered as no account (`404`
   for its card by id or name, left out of its clan's members), and counting ids lists no logins.
 - Banned accounts are left out of the top lists and the best scores.
@@ -180,7 +195,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   kills), `lost` for everyone else of a match that had a winner (one who left lost whatever its
   team did), `neither` for a draw or a match without a known winner. Totals keep wins and losses;
   the rest of the matches were neither.
-- `g26_player_totals`, `g26_clan_totals`: the counted public matches added up, at record time. A public
+- `g26_match_humans`: of a match against bots, one row a player who killed a human in it or died
+  at a human's hand: those kills (headshots, melee and grenade kills of them) and deaths alone
+  (`level_stats::AgainstHumans`). Matches of before it have none.
+- `g26_player_totals`, `g26_clan_totals`: the counted public matches added up, at record time, and
+  the rows of `g26_match_humans` with their lines' `played_ms` (no match, win or score). A public
   match counts once for a clan if at least one member played in it (its clan at the time): a win
   if members won it and none lost it, a loss if members lost it and none won it (members on both
   sides: neither). Score,

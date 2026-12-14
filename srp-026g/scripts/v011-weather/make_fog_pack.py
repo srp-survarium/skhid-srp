@@ -2,13 +2,16 @@
 v011w_render: its additive geometry fog in 0.26g's own additive fog program, and its scattering tables,
 sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
 atmosphere_v011w, skylight_v011w, atmosphere_clouds_alpha_blend_v011w, atmosphere_clouds_modulate_v011w,
-environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_high_v011w,
+environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_hq_v011w,
 gather_bloom_v011w, bloom_combine_v011w, lens_flares_v011w,
 aberration_v011w, temporal_antialiasing_v011w, motion_blur_v011w and the plain, DOF and
 textured bokeh forms of complex_post_process_blend_v011w on 0.26g's inputs, under the plain key);
 its gamma copy (copy_image_v011w_026g, pow(x, 1/(2.2*gamma)) where 0.26g's copy is sRGB-like); and 0.11e's light cones: its forward_volume_cone_base for vertex inputs 1..6 (forward_volume_cone_base_v011w_<n>,
 which the patch gives a marked cone material's passes) and the falloff its cones read and 0.26g has none of,
-textures/fx/sphere_falloff (from ORIGINAL_DB, 0.11e's resources.db; 0.26g's effect binds it by that name).
+textures/fx/sphere_falloff (from ORIGINAL_DB, 0.11e's resources.db; 0.26g's effect binds it by that name);
+and the rain's wet surfaces: 0.11e's wet program (wet_sufrace_normal_modify_v011w, the twin exe patch 130 compiles
+in effect_wet_surface) and the three textures it reads, 0.11e's puddle rings, rain streams and flowing water normals
+(textures/ported/v011w/engine/, which that twin binds; 0.26g's of the same names differ).
 
 0.11e fogs the geometry in two passes of its effect_atmospheric_scattering: technique 6 multiplies the
 frame by 1 - min(depth, D) * 0.1 / D (`atmospheric_scattering_on_geometry_mul.ps`), technique 7 adds the
@@ -34,6 +37,19 @@ DONOR_TEXTURES = {
     'textures/engine/noise_64x64.options': '068bad0e3a75fd45b4185b1d38c441ebbf8e38a8580e7ea8e9aa5ac5d6980291',
     'textures/fx/sphere_falloff.dds': '7cb7da5821e77a34e0b0f579ad08c169f20a392b5459d26a154632b49ba8413f',
     'textures/fx/sphere_falloff.options': '382274d7d0b81c72a86a2a1e88d74f8c457329b92d1fa4786ef5aa3571f11d27',
+    'textures/engine/rain_puddle_rings.dds': '502dfd5c4314a6105c8e572d1ccd9bf0d512fac3b1174afdf28e62e0613eb85d',
+    'textures/engine/rain_puddle_rings.options': '66fcabcb8ca36c96a55dc48736c4e5704b454e27a52a90d7fb1402ecccb5004a',
+    'textures/engine/rain_stream.dds': '56d8e837b754340b230b8edfca9a842e4e53121af421c4d8afdf0b903cd77b3d',
+    'textures/engine/rain_stream.options': '7b2180b296626209c22535d5320dac7c503e85975437364d2482ef518e9a9e75',
+    'textures/engine/water_flowing_nmap.dds': 'e4598e0c0a9251e6ac309ca5258bd47be7fce4de72b761eb1e1a35b2e4e2956f',
+    'textures/engine/water_flowing_nmap.options': '4bf4c539aae9372a14c07e0a998d2ef57edd88969a45ff3226a2a632f39f2a38',
+}
+# Where the pack puts each: the stock last pass and wet pass still use 0.26g's on every other map.
+DONOR_PATHS = {
+    'textures/engine/noise_64x64.': 'textures/engine/noise_64x64_v011w.',
+    'textures/engine/rain_puddle_rings.': 'textures/ported/v011w/engine/rain_puddle_rings.',
+    'textures/engine/rain_stream.': 'textures/ported/v011w/engine/rain_stream.',
+    'textures/engine/water_flowing_nmap.': 'textures/ported/v011w/engine/water_flowing_nmap.',
 }
 
 
@@ -55,13 +71,14 @@ def main():
         twins = (build('--twin', 'make_mie_rayleigh_texture', 'atmosphere', 'skylight') + build('--post-twin')
                  + build('--twin-of', 'atmosphere_clouds', 'atmosphere_clouds_alpha_blend', 'atmosphere_clouds_modulate')
                  + build('--twin-of', 'environment_probe_lighting', 'environment_probe_sphere', 'environment_probe_box')
-                 + build('--twin-of', 'ssao_hemisphere_stable_radius', 'ssao_accumulation_low', 'ssao_accumulation_high')
+                 + build('--twin-of', 'ssao_hemisphere_stable_radius', 'ssao_accumulation_low', 'ssao_accumulation_hq')
                  + build('--twin-of', 'gather_bloom', 'gather_bloom')
                  + build('--twin-of', 'bloom_combine', 'bloom_combine')
                  + build('--twin-of', 'lens_flares', 'lens_flares')
                  + build('--twin-of', 'motion_blur', 'motion_blur')
                  + build('--twin-of', 'aberration', 'aberration')
                  + build('--twin-of', 'temporal_antialiasing', 'temporal_antialiasing')
+                 + build('--twin-of', 'wet_surface', 'wet_sufrace_normal_modify')
                  + build('--cone') + build('--copy'))
         for name in [path, *twins]:
             (out / 'files' / name).parent.mkdir(parents=True, exist_ok=True)
@@ -70,17 +87,18 @@ def main():
             subprocess.run([dbgrab, str(original_db), 'get', name, f'{tmp}/original'], check=True, stdout=subprocess.DEVNULL)
             data = Path(tmp, 'original', name.replace('/', '__')).read_bytes()
             assert hashlib.sha256(data).hexdigest() == digest, f'not 0.11e\'s {name}'
-            # The stock last pass still uses 0.26g's noise on every other map.
-            dest = name.replace('noise_64x64.', 'noise_64x64_v011w.')
+            dest = next((name.replace(prefix, to) for prefix, to in DONOR_PATHS.items() if name.startswith(prefix)), name)
             (out / 'files' / dest).parent.mkdir(parents=True, exist_ok=True)
             (out / 'files' / dest).write_bytes(data)
             twins.append(dest)
     pack = {
-        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '17', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '19', 'target_build': '0.26g',
         'description': "0.11e's atmosphere for exe patch v011w_render: its additive geometry fog in 0.26g's own "
                        "additive fog program (technique 4 of effect_atmospheric_scattering, which only the patch "
                        "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles, "
-                       "and its light cones (their program for vertex inputs 1 to 6 and textures/fx/sphere_falloff)",
+                       "its light cones (their program for vertex inputs 1 to 6 and textures/fx/sphere_falloff), "
+                       "and its rain's wet surfaces (the wet program exe patch 130 twins and its puddle rings, rain "
+                       "streams and flowing water normals)",
         'requires': [], 'base_db_sha256': STOCK_DB_SHA,
         'operations': [{'op': 'replace_file', 'path': path, 'base_sha256': STOCK_SHA}]
                       + [{'op': 'add_file', 'path': name} for name in twins],

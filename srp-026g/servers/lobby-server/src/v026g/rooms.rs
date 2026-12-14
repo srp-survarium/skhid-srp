@@ -43,7 +43,8 @@
 //! - **Play.** The busiest compatible public room gets the party. Queues
 //!   can open more rooms. Only private rooms may be created by a client.
 //! - **Standing rooms.** The public rooms at levels 6, 10 and 15 offer four
-//!   bot maps and four human maps. A lone player or squad needs a bot vote.
+//!   bot maps and four human maps. A lone player or squad needs a bot vote,
+//!   and then counts down 5 s (`Rooms::tick`).
 //!   The fourth room offers the FFA variants and is entered by Join or Queue.
 //! - **Squads** (two at most; the owner's of 2026-10-31,
 //!   `docs/notes/squads.md`): Play, Join and a queue take the mate along
@@ -2526,36 +2527,20 @@ impl Core<'_> {
         let counted: HashSet<u32> = if self.maintenance_is_near() {
             HashSet::new()
         } else {
-            let squads = self.store.squads();
             self.rooms
                 .all()
                 .filter(|room| !matches!(room.stage, Stage::InMatch { .. }))
-                .flat_map(|room| {
-                    let ready: Vec<u32> = room
-                        .members
-                        .iter()
-                        .copied()
-                        .filter(|&member| self.room_ready(member, now).is_some())
-                        .collect();
-                    // A solo player or a lone squad must explicitly choose bots.
-                    let pair_alone = room.is_open()
-                        && ready.len() == 2
-                        && squads.mate_of(ready[0]) == Some(ready[1]);
-                    if (pair_alone || (room.host.mixed() && ready.len() == 1))
-                        && !room.bot_vote_leads()
-                    {
-                        Vec::new()
-                    } else {
-                        ready
-                    }
-                })
+                .flat_map(|room| room.members.iter().copied())
+                .filter(|&member| self.room_ready(member, now).is_some())
                 .collect()
         };
+        let squads = self.store.squads();
         let rng = &mut self.rng;
         let due = self.rooms.tick(
             now,
             &mut |bound| rng.below(bound as u32) as usize,
             |member| counted.contains(&member),
+            |member| squads.mate_of(member),
         );
         for Due::Start { key, card } in due {
             self.room_start(key, card, now);
@@ -3216,7 +3201,7 @@ struct Late {
 fn phase_of(room: &model::Room, now: Instant) -> (RoomPhase, u32) {
     match room.stage {
         Stage::Waiting => (RoomPhase::Waiting, 0),
-        Stage::Vote { until } => (
+        Stage::Vote { until, .. } => (
             RoomPhase::Vote,
             until.saturating_duration_since(now).as_secs() as u32,
         ),

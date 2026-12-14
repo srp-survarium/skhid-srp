@@ -147,7 +147,7 @@ def check(reference, composed, packs):
               '28 player spawns, protection, lamps and Keeper retained; 70 additions match current donors')
     check_research(reference, composed)
     repaired = 0
-    for ident in ('radar-v011e-seams-1', 'radar-v011e-textures-1'):
+    for ident in ('radar-v011e-seams-2', 'radar-v011e-textures-1'):
         folder = packs / ident
         manifest = json.loads((folder / 'pack.json').read_text())
         for op in manifest['operations']:

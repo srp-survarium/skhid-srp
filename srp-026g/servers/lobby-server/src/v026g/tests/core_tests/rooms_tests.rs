@@ -3,7 +3,7 @@
 //! again after the match; Play into a room; a PIN, a max level and a kick;
 //! a late joiner; and no room for an older game.
 
-use session::v026g::rooms::{PUBLIC_CARDS, Stage};
+use session::v026g::rooms::{LONE_COUNTDOWN, PUBLIC_CARDS, Stage};
 use survarium::v026g::maps::MapId;
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
@@ -28,6 +28,7 @@ mod standing_bots;
 const KEY: usize = 2;
 const LEVEL: usize = 3;
 const PHASE: usize = 7;
+const SECS: usize = 8;
 const OWNER: usize = 9;
 const MEMBERS: usize = 11;
 const SERIAL: usize = 12;
@@ -1103,6 +1104,8 @@ const NEXT_MATCH: Duration = Duration::from_secs(42);
 /// From two players to the match in a room Play made: the vote's 15 s, its
 /// wait of 30 s, and a little.
 const QUICK_START: Duration = Duration::from_secs(47);
+/// From a lone party's bot vote to its match: [`LONE_COUNTDOWN`] and a little.
+const LONE_START: Duration = Duration::from_secs(7);
 
 /// The movie's Play (no search): the key of the room it put the player in.
 fn play_into_room(world: &mut World, index: usize) -> String {

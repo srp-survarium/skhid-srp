@@ -702,6 +702,13 @@ pub struct PhysicsWorld<'t> {
     thread: &'t Thread,
 }
 
+impl<'t> super::Handle<'t> for PhysicsWorld<'t> {
+    type Raw = raw::BulletPhysicsWorld;
+    unsafe fn from_raw(thread: &'t Thread, native: Option<raw::BulletPhysicsWorld>) -> Option<Self> {
+        native.map(|this| PhysicsWorld { this, thread })
+    }
+}
+
 /// A ray's first hit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayHit {

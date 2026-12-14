@@ -293,7 +293,7 @@ st_artefact_rattle_description	Wycisza odgłosy kroków o 50%. Całkowicie wycis
 st_artefact_rattle_name	Grzechotka
 st_artefact_search_failed	Nie znaleziono artefaktu
 st_artefact_search_success	Znaleziono artefakt!
-st_artefact_sponge_description	Utrzymuje maksymalny poziom toksyn. Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
+st_artefact_sponge_description	Powoli przywraca poziom toksyn. Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
 st_artefact_sponge_name	Myjka
 st_artefact_take_teammate	Weź artefakt ({USE})
 st_ash12_description	OPIS NIE JEST GOTOWY!!!
@@ -3880,7 +3880,7 @@ st_special_offer	Oferta specjalna
 st_speed_booster_description	Napój energetyczny o dużej zawartości kofeiny i tauryny. Orzeźwia i stymuluje pracę ośrodkowego układu nerwowego.
 st_speed_booster_name	Napój energetyczny "Tornado"
 st_sponge_activation_hint	Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
-st_sponge_pickup_hint	Utrzymuje maksymalny poziom toksyn.
+st_sponge_pickup_hint	Powoli przywraca poziom toksyn.
 st_spot_action	Zauważono przeciwnika
 st_spring_activation_hint	Sprężyna aktywowana! Szybciej się poruszasz, celujesz i odzyskujesz energię. Pociski słabiej cię spowalniają.
 st_spring_pickup_hint	Artefakt Sprężyna. Zwiększa szybkość poruszania się i celowania o {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

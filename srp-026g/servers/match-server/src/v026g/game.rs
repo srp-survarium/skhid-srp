@@ -127,6 +127,7 @@ const _: () = assert!(
 use super::afk::{self, Watch};
 use super::battery_cap;
 use super::kill_cap;
+use super::against_humans;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -1500,10 +1501,7 @@ impl Game {
     /// server's own ([`driven`]): a player for the others, no witness of
     /// the world (the top of this file).
     fn is_bot(&self, index: usize) -> bool {
-        self.formed
-            .places
-            .get(index)
-            .is_some_and(|place| place.bot || place.driven)
+        self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
     }
 
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
@@ -5915,6 +5913,13 @@ impl Game {
         let kills_deaths = state
             .and_then(|state| state.rules.as_ref())
             .map(|read| &read.kills_deaths);
+        // A public match against the server's bots: what its humans did to
+        // each other. A normal match counts its kills and deaths whole, a
+        // room with a PIN's none.
+        let against_humans = statistics
+            .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
+            .and_then(|statistics| statistics.deaths.as_deref())
+            .map(|deaths| against_humans::of(deaths, &self.formed.places));
         let players = self
             .formed
             .places
@@ -5989,6 +5994,9 @@ impl Game {
                         .and_then(|state| state.rules.as_ref()?.arms_race.as_ref())
                         .zip(u8::try_from(index).ok().and_then(survarium::v026g::arms_race::Place::new))
                         .map(|(rule, place)| survarium::v026g::arms_race::Climb::of(rule, place)),
+                    against_humans: against_humans
+                        .as_ref()
+                        .and_then(|fights| fights.get(index).copied().flatten()),
                 }
             })
             .collect();

@@ -9,7 +9,7 @@ then patch 94) run in the patched exe to the end of its replayed span
 (0x2E50CC), on made-up objects: a blunt hit on any zone (hit_params' every
 zone, and names it has not) by another player deals 1000 (the frame's local,
 [esp+8]); nothing for any other hit type, no attacker (0FFh) or the
-victim's own place (a fall's); patch 94's rule left out (the hit has no owner, +20h 0); the
+victim's own place (a fall's); patch 94's rule left out (the victim has no world, so no teammate); the
 replayed `lea ecx,[esp+10h] / push ecx`, every other register and the
 objects' bytes unchanged.
 """

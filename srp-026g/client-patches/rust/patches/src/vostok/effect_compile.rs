@@ -70,16 +70,25 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 
     /// The compile of `twins`'s effect by `compiler` is at its end.
     pub fn end(&mut self, compiler: CompilerId, twins: T) -> End {
+        self.end_rounds(compiler, twins, |round| {
+            assert_eq!(round, twins, "a compiler compiles one effect at a time");
+            None
+        })
+    }
+
+    /// The compile by `compiler` of an effect with several rounds of twins
+    /// is at its end: `first` after its own techniques, then each round's
+    /// `next`, until there is none.
+    pub fn end_rounds(&mut self, compiler: CompilerId, first: T, next: impl Fn(T) -> Option<T>) -> End {
         match self.find(compiler) {
             None => {
                 let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
-                *free = Some(Round { compiler, twins });
+                *free = Some(Round { compiler, twins: first });
                 End::Twins
             }
             Some((i, round)) => {
-                assert_eq!(round.twins, twins, "a compiler compiles one effect at a time");
-                self.0[i] = None;
-                End::Return
+                self.0[i] = next(round.twins).map(|twins| Round { compiler, twins });
+                if self.0[i].is_some() { End::Twins } else { End::Return }
             }
         }
     }
@@ -110,6 +119,8 @@ pub enum CompileSite {
     WetSurfaceEnd,
     /// `wet_surface.begin_pass`: its technique 0's begin_pass.
     WetSurfacePass,
+    /// `wet_surface.flow_textures`: its technique 0's four engine textures.
+    WetSurfaceTextures,
     /// `rain.compiled`: effect_rain::compile's epilogue.
     RainEnd,
     /// `rain.drop_texture`: its technique 1's t_rain_drop.
@@ -202,6 +213,7 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
         match site {
             CompileSite::WetSurfaceEnd => raw::site::wet_surface_compiled::compiler(ctx),
             CompileSite::WetSurfacePass => raw::site::wet_surface_begin_pass::compiler(ctx),
+            CompileSite::WetSurfaceTextures => raw::site::wet_surface_flow_textures::compiler(ctx),
             CompileSite::RainEnd => raw::site::rain_compiled::compiler(ctx),
             CompileSite::RainDropTexture => raw::site::rain_drop_texture::compiler(ctx),
             CompileSite::WaterTexture => raw::site::water_normal_texture::compiler(ctx),
@@ -510,6 +522,37 @@ pub enum TextureSite {
     RainDrop,
     /// `water.normal_texture`: the forward water's t_normal_map, engine/water_waves2.
     WaterWaves,
+    /// `wet_surface.flow_textures`: one of effect_wet_surface's four.
+    WetSurface(WetTexture),
+}
+
+/// effect_wet_surface's technique 0 binds these four in this order, one
+/// block each (0x1CE254..0x1CE2C0); `wet_surface.flow_textures` skips all
+/// four, so a patch taking its `bound` exit binds each of [`WetTexture::ALL`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WetTexture {
+    /// t_water_flowing_normals, engine/water_flowing_nmap.
+    FlowingNormals,
+    /// t_water_flowing_specular, engine/water_flowing_spec.
+    FlowingSpecular,
+    /// t_puddle_rings, engine/rain_puddle_rings.
+    PuddleRings,
+    /// t_rain_stream, engine/rain_stream.
+    RainStream,
+}
+
+impl WetTexture {
+    pub const ALL: [WetTexture; 4] =
+        [WetTexture::FlowingNormals, WetTexture::FlowingSpecular, WetTexture::PuddleRings, WetTexture::RainStream];
+
+    fn slot(self) -> &'static CStr {
+        match self {
+            WetTexture::FlowingNormals => c"t_water_flowing_normals",
+            WetTexture::FlowingSpecular => c"t_water_flowing_specular",
+            WetTexture::PuddleRings => c"t_puddle_rings",
+            WetTexture::RainStream => c"t_rain_stream",
+        }
+    }
 }
 
 /// Binds `texture` where the block at `site` binds its own: the game's
@@ -521,6 +564,7 @@ pub fn bind_texture(ctx: &Context<'_>, site: TextureSite, texture: &'static CStr
     let (compiler, slot) = match site {
         TextureSite::RainDrop => (compiler(ctx, CompileSite::RainDropTexture), c"t_rain_drop"),
         TextureSite::WaterWaves => (compiler(ctx, CompileSite::WaterTexture), c"t_normal_map"),
+        TextureSite::WetSurface(wet) => (compiler(ctx, CompileSite::WetSurfaceTextures), wet.slot()),
     };
     let esi = ctx.reg(Reg::Esi);
     // SAFETY: set_texture (stdcall, its eight arguments on the stack), on the
