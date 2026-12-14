@@ -381,10 +381,7 @@ chooses each.
   can appear for a moment", "there is data race there somewhere"): while a click is asked, a right
   click on any perk's slot or red lock is not taken (nor while a slot shakes). srp itself handles a
   client's requests in order and sends each switch's account before its list (lobby-server's
-  `a_kit_takes_or_declines_a_perks_slot`). The harness (`scripts/perk-slots`) records every frame
-  of each switch and fails on any frame that is neither the old drawing nor the new one (each
-  place's slot, its visibility and alpha, the marks and locks), with quick clicks, a list asked
-  before arriving between, a refused switch and another kit shown meanwhile.
+  `a_kit_takes_or_declines_a_perks_slot`).
 - **Its tip**, the game's tooltip above the slot, names the slot's skill (the owner, 2026-11-22:
   "pop up helper messages even on items should say which skill this 'slot' corresponds to"), in
   the game's own names (`st_srp_artefact_522_name`, `st_srp_deep_pockets_name`, the stock
@@ -396,10 +393,7 @@ chooses each.
   (`st_srp_loadout_slot_skill`). A right click on the container makes it the
   pocket; a right click on the empty pocket makes it the container; on the pocket holding an
   item it is the item's, as any pocket's (the owner's pick of 2026-11-22: empty it first, so a stray
-  click never moves an item). One ask at a time. Checked in Ruffle:
-  `scripts/perk-slots/check.sh` (its zoom.png, Artifact Container's slot before and after; its
-  weapon.png, the weapon perk's slots before and after with their tips, a pocket holding an item
-  among them).
+  click never moves an item). One ask at a time.
 
 ```text
  Container (default)              Pocket (after a click)
