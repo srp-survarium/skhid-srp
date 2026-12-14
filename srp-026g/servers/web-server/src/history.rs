@@ -1241,21 +1241,21 @@ fn kits(kits: &[KitLine], lang: Lang) -> Vec<Value> {
         .collect()
 }
 
-/// Matches added up. `kills_per_minute` is by the players' own time in
-/// them (`played_s`: each line's stays, not the matches' length);
-/// `experience` is what the matches paid for the play (no daily bonus), of
-/// those whose lines have it, and `experience_per_minute` is by those
-/// matches' time alone. Both rates are `null` without a minute to divide by.
+/// Matches added up: `matches` every one, `mixed_matches` those against bots
+/// among them, which count their fights among humans alone; `win_rate` and
+/// `score_avg` are of the counted public ones, `null` without one.
+/// `kills_per_minute` is by the players' own time in them (`played_s`: each
+/// line's stays, not the matches' length); `experience` is what the matches
+/// paid for the play (no daily bonus), of those whose lines have it, and
+/// `experience_per_minute` is by those matches' time alone. Both rates are
+/// `null` without a minute to divide by.
 fn totals(totals: &Totals) -> Value {
     let per_match = |value: u64, places| {
-        if totals.matches == 0 {
-            0.0
-        } else {
-            round(value as f64 / totals.matches as f64, places)
-        }
+        (totals.matches > 0).then(|| round(value as f64 / totals.matches as f64, places))
     };
     let mut value = json!({
-        "matches": totals.matches,
+        "matches": totals.all_matches(),
+        "mixed_matches": totals.mixed_matches,
         "wins": totals.wins,
         "losses": totals.losses,
         "kills": totals.kills,

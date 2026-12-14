@@ -131,11 +131,14 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   a public match against the server's bots, the totals count what its humans did to each other
   alone, a human's kills of humans (with their headshots, melee and grenade kills) and deaths at a
   human's hand, with its time in the match (`g26_match_humans`, below; who killed whom is the
-  games' own record, `kd-balance.md`, "What a match counts"). Never its matches, wins, losses, score
-  or experience, which its bots shaped, nor any of its bots' kills and deaths. So the K/D, HS %,
-  Kills/min and the kills top list have them; the ratios' boards still need 5 counted matches,
-  which a match against bots is not. The days and the day's leaders are of counted public matches
-  alone. A match against bots of before this, and a room with a PIN's, count nothing.
+  games' own record, `kd-balance.md`, "What a match counts"), and the match itself for a human who
+  fought one there (a "mixed match", `mixed_matches`; the owner, 2026-12-14: those matches did not
+  count "even though people there play against people too"). Never its wins, losses, score,
+  assists or experience, which its bots shaped (none is kept of humans alone), nor any of its bots'
+  kills and deaths. So the Matches, K/D, HS %, Kills/min, the matches and kills top lists, the days
+  and the day's leaders (kills, hours) have them; the win rate and the average score are of the
+  counted public matches, and their boards need 5 of them, the K/D's and HS %'s 5 matches of
+  either. A match against bots of before this, and a room with a PIN's, count nothing.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). There is no visible rating since 2026-12-08 (below, "The rating").
 - Only players with at least one public match, or a match against bots that their totals count,
@@ -199,8 +202,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   at a human's hand: those kills (headshots, melee and grenade kills of them) and deaths alone
   (`level_stats::AgainstHumans`). Matches of before it have none.
 - `g26_player_totals`, `g26_clan_totals`: the counted public matches added up, at record time, and
-  the rows of `g26_match_humans` with their lines' `played_ms` (no match, win or score). A public
-  match counts once for a clan if at least one member played in it (its clan at the time): a win
+  the rows of `g26_match_humans` with their lines' `played_ms`, each a mixed match (`mixed_matches`,
+  no win or score). A match counts once for a clan if at least one member played in it, a mixed
+  one if one fought a human in it (its clan at the time): a win
   if members won it and none lost it, a loss if members lost it and none won it (members on both
   sides: neither). Score,
   kills, deaths and the counters are its members' rows added up, so a clan's `score_avg` is its
@@ -423,13 +427,16 @@ Common objects:
 
 - A player: `{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}}` (`clan` is `null` without
   one; the current clan, registered ones only).
-- Totals: `{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,
+- Totals: `{"matches":120,"mixed_matches":8,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,
   "score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,"batteries":40,"captures":5.5,
   "artefacts":25,"shots":52000,"hits":15600,"accuracy":0.3,"kd":1.29,"win_rate":0.533,
   "score_avg":254.2,"played_s":93600,"kills_per_minute":0.58,"experience":180000,
-  "experience_per_minute":115.4}`. `kd` = kills / deaths (deaths 0 counts as 1), two decimals; `win_rate`
-  0..1, three decimals; `score_avg` one decimal; `accuracy` = hits / shots (0 with no shot), 0..1,
-  three decimals. `matches` - `wins` - `losses` were draws or had no known winner. `played_s`:
+  "experience_per_minute":115.4}`. `matches`: every match, `mixed_matches` of them against bots
+  (mixed: their fights among humans alone, no win, loss or score). `kd` = kills / deaths (deaths 0
+  counts as 1), two decimals; `win_rate` 0..1, three decimals, and `score_avg`, one decimal, of the
+  counted public matches (`matches` - `mixed_matches`), `null` without one; `accuracy` = hits /
+  shots (0 with no shot), 0..1, three decimals. The counted public matches less `wins` and
+  `losses` were draws or had no known winner. `played_s`:
   seconds in those matches, the players' own (each line's stays). `kills_per_minute`: kills by
   them, two decimals. `experience`: what those matches paid for the play (a line's
   `experience`), of the lines that have it; `experience_per_minute`: that by those lines' time
@@ -569,7 +576,8 @@ unknown one.
 
 ### `GET /api/history/player/days?id=<id>&days=<n>`
 
-A player's counted public matches added up by day (UTC), oldest first, days without a match left out.
+A player's counted public and mixed matches added up by day (UTC), oldest first, days without a match
+left out.
 `days` is 1..90 (default 30).
 
 ```json
@@ -635,9 +643,10 @@ The top players by their totals. `by`: `matches`, `wins`, `win_rate`, `kills`, `
 the default) or `asc`, here and in `clans`; `limit` 1..50 (default 50); `after`: how many
 players of the list come before the page (0..10000, default 0), and `more` says whether one
 follows it (the page's "More players", the owner, 2026-11-20). The
-ratios `score_avg`, `win_rate`, `kd`, `headshot_rate` and `wall_kill_rate` list only the players
-with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20). Players with
-a counted public match only. `accuracy` lists only the players with at least 1000 shots in their counted public
+ratios `score_avg`, `win_rate` and `wall_kill_rate` list only the players with at least 5 counted
+public matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20), `kd` and
+`headshot_rate` those with 5 counted or mixed. Players with a counted public or mixed match only;
+`matches` sorts by every match. `accuracy` lists only the players with at least 1000 shots in their counted public
 matches (`ACCURACY_MIN_SHOTS`; a few lucky shots do not top it), best first; ties by account.
 A player's `wall_kill_rate` divides through-wall kills by all kills counted in the weapon records.
 It is null when those records contain no kills and sorts last in either direction.
@@ -664,10 +673,11 @@ accounts left out.
 
 ### `GET /api/history/today?limit=<n>`
 
-The day's leaders: the players' counted public matches that ended since midnight (UTC, `since`)
-added up, the `limit` (1..50, default 5) with the most of each (ties: the older account; nobody
-with none), banned
-accounts left out. A day's lines are read (its matches by their end, each one's players).
+The day's leaders: the players' counted public and mixed matches that ended since midnight (UTC,
+`since`) added up as their totals add them (a mixed match its kills of humans and its time), the
+`limit` (1..50, default 5) with the most of each (ties: the older account; nobody with none),
+banned accounts left out. A day's lines are read (its matches by their end, each one's players and
+fights).
 
 ```json
 {"since":1793491200,
@@ -677,8 +687,8 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 
 ### `GET /api/history/totals`
 
-Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together.
+Everything counted, added up: the players with a counted public or mixed match, those matches, and
+those players' totals together.
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
@@ -689,7 +699,8 @@ players' totals together.
 
 Registered clans by their totals. `by`: `matches` (default), `level` (by experience), `members`
 (accepted), `wins`, `kills`, or the ratios `win_rate`, `kd`, `score_avg`, `headshot_rate`, which
-list only the clans with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`, as the players');
+list only the clans with at least 5 matches, counted public ones for `win_rate` and `score_avg`
+(`SCORE_AVG_MIN_MATCHES`, as the players');
 ties by clan id; `limit` 1..50 (default 50).
 
 ```json
