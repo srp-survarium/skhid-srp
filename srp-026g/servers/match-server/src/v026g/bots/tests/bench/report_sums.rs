@@ -144,7 +144,7 @@ fn zone_spells(game: &Game) -> serde_json::Value {
             .filter(|s| s[1] < 0.6 && (s[2] < 0.7 || s[3] > 0.5))
             .count(),
         "bins": bins.to_vec(),
-        // Stretches by their bot's motives (`Bot::bench_why`,
+        // Stretches by their bot's motives (`Probe::why`,
         // a mask): all, and those that left it under 0.6.
         "why": spells.iter().fold(std::collections::BTreeMap::<String, u32>::new(), |mut m, s| {
             *m.entry((s[4] as u16).to_string()).or_default() += 1;

@@ -2,8 +2,6 @@ use super::super::{
     Bot, Intent, PlaceView, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, crossing, door_route, lane_draw,
     stranded_leg, traps,
 };
-#[cfg(test)]
-use super::super::why;
 
 /// [lane draw] A search kept to a drawn lane's room that ended over the lane's cap (the band on L1's cost, or more jumps
 /// than L1's leap links): not walked; L1 for the walk, planned at the next tick.
@@ -62,14 +60,7 @@ pub(super) fn walk(
     if route.is_none() && !own_trap_refused && !trap_links_shut && (bot.stuck.no_way_is_proof(time) || was_unshut) {
         bot.routing.no_ways.prove_no_way(goal, time);
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_route = match (crossed, bot.bench.bench_found_ring) {
-            (true, true) => why::RING,
-            (true, false) => why::CROSS,
-            _ => why::PLAIN,
-        };
-    }
+    bench!(bot.bench.answered(crossed));
     let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
     bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), goal)), time);
     if fallback {

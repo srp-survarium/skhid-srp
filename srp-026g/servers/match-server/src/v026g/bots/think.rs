@@ -51,7 +51,7 @@ impl Bots {
         }
         // TEST ONLY: the spot suite's bot walks to its pinned goal at a run, no play, no fire (`tests/spot_suite.rs`).
         #[cfg(test)]
-        if let Some(goal) = bot.bench.bench_pin {
+        if let Some(goal) = bot.bench.pin {
             bot.set_intent(Intent::to(goal, Pace::Run).hold_fire());
             return;
         }
@@ -68,13 +68,7 @@ impl Bots {
         let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
             return;
         };
-        #[cfg(test)]
-        if let Some(life) = bot.bench.bench_life.as_mut() {
-            life.think.get_or_insert(now);
-            if bot.playing.assignment.is_some() {
-                life.play.get_or_insert(now);
-            }
-        }
+        bench!(bot.bench.life_thought(now, bot.playing.assignment.is_some()));
         let team = usize::from(bot.team & 1);
         let due = Due {
             now,
@@ -206,10 +200,7 @@ impl Bots {
             made,
         };
         for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
-            #[cfg(test)]
-            {
-                bot.bench.bench_driven = clock.clock;
-            }
+            bench!(bot.bench.driven_at(clock.clock));
             let reckoned = ctx.reckon(bot, time);
             let decision = ctx.drive(bot, time, &reckoned);
             // [A318] The route points each decided tick, folded per side: the stand-in camper's and the bots' (a bench line).

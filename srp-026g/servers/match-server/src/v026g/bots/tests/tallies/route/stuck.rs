@@ -228,7 +228,7 @@ impl RouteTopic for Stuck {
                 let Some(bot) = bot else {
                     continue;
                 };
-                let (est, real) = (bot.bench.bench_guard_at.1, at.body.feet);
+                let (est, real) = (bot.bench.guard_at.1, at.body.feet);
                 let dy = est.y - real.y;
                 let lip = at.grid.locate(real, 1.0).is_some_and(|n| at.grid.near_lip(n) || at.grid.is_lip(n));
                 let gap = if dy >= VERTICAL_M {

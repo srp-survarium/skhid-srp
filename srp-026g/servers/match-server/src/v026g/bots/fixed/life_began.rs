@@ -1,8 +1,6 @@
 use std::ops::ControlFlow;
 
 use super::super::{Bots, Rng, RouteEnd, signals, stamina};
-#[cfg(test)]
-use super::super::life_start;
 use super::WorldFix;
 
 impl Bots {
@@ -20,10 +18,7 @@ impl Bots {
             bot.end_route(RouteEnd::NewLife, time);
             bot.new_life(self.teams[team].skill.skill, self.tactics.as_ref(), feet);
             bot.life.life_key = signals::life_key(self.static_seed, place, time);
-            #[cfg(test)]
-            {
-                bot.bench.bench_life = Some(life_start::Life::new(time));
-            }
+            bench!(bot.bench.life_began(time));
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
             {
                 let state = &mut self.teams[team];

@@ -125,10 +125,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 super::super::precise::Precise::Guard => super::super::precise::counts::add(super::super::precise::counts::Slot::Guard),
                 super::super::precise::Precise::Off => {}
             }
-            #[cfg(test)]
-            {
-                bot.bench.bench_walk = if aim.is_some() { 2 } else { 1 };
-            }
+            bench!(bot.bench.walked(aim.is_some()));
             let walks_the_route = aim.is_none();
             // [press forecast] The body model the motor asks when to press a route jump (`motor::PressFlyer`).
             // On a pocket escape's final try (`left == 1`), bypass the forecast for a pocket-only blind-jump last resort.
@@ -156,10 +153,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 }
                 None => bot.motor.walk_with(route, &pose, OFF_ROUTE_M, clear, None, Some(&mut flyer)),
             };
-            #[cfg(test)]
-            {
-                bot.bench.bench_lane = bot.motor.steering.lane_use;
-            }
+            bench!(bot.bench.lane_used(bot.motor.steering.lane_use));
             // [T1] A try its line-up hold spent (one line a try).
             if let Some(line) = bot.motor.take_line_hold_line() {
                 bot.logs.nav_log.push(super::super::nav_log::Kind::Press, time, line);

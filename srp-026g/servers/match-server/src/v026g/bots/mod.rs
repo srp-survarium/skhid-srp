@@ -27,6 +27,20 @@
 //! on bodies and statistics, the map once its grid is built; and the
 //! inputs the bots make.
 
+/// A line of the bench's inside production code: a call that only watches ([`bench_probe::Probe`], the tallies). A build without
+/// `cfg(test)` has nothing of it, its arguments included. A line that changes what a bot does is never one: it stands under a
+/// `#[cfg(test)]` of its own.
+#[cfg(test)]
+macro_rules! bench {
+    ($hook:expr) => {
+        $hook;
+    };
+}
+#[cfg(not(test))]
+macro_rules! bench {
+    ($hook:expr) => {};
+}
+
 pub mod accuracy;
 pub mod aim_settle;
 pub mod aimpoint;
@@ -132,6 +146,8 @@ pub mod zone_search;
 
 #[cfg(test)]
 pub(crate) mod bench_cpu;
+#[cfg(test)]
+pub(crate) mod bench_probe;
 #[cfg(test)]
 pub mod bench_work;
 mod bot_state;
@@ -428,9 +444,13 @@ pub struct Bot {
     logs: bot_state::BotLogs,
     /// When it thinks next, and what it waits for.
     clocks: bot_state::BotClocks,
-    /// The bench's and the tests' hooks.
+    /// The bench's probe of it.
+    #[cfg(test)]
+    pub(crate) bench: bench_probe::Probe,
+    /// Why the reflex wished for the legs at the last motor tick, a use in hand aside, for a client test's `Mind` and the falls
+    /// probe. The next tick writes it again.
     #[cfg(any(test, feature = "client-test"))]
-    pub(crate) bench: bot_state::BotBench,
+    pub(crate) legs_seen: Option<reflex::LegsWhy>,
     /// What each feature keeps of it ([`features`]).
     features: BotFeatures,
 }
@@ -502,8 +522,10 @@ impl Bot {
             measured: bot_state::BotMeasured::new(),
             logs: bot_state::BotLogs::new(),
             clocks: bot_state::BotClocks::new(),
+            #[cfg(test)]
+            bench: bench_probe::Probe::new(),
             #[cfg(any(test, feature = "client-test"))]
-            bench: bot_state::BotBench::new(),
+            legs_seen: None,
             features: BotFeatures::default(),
         }
     }
@@ -831,8 +853,6 @@ impl Bot {
         self.jumping.new_life();
         self.logs.new_life();
         self.clocks.new_life();
-        #[cfg(test)]
-        self.bench.new_life();
         // From here the order counts: the last life's reflex says what that life used, and the next one is made of the kit
         // the life starts in.
         let left = self.kit_left(self.gear.kit);
@@ -2903,31 +2923,6 @@ impl Bots {
         self.tunings.match_wide()
     }
 
-}
-
-/// The bench's motives of a bot's tick (`Bot::bench_why`), a mask: what
-/// moved it into a zone or kept it there (tests.rs `ZoneSpell`).
-#[cfg(test)]
-pub(crate) mod why {
-    /// Its route: a plain one, a zone's way out (`Tactics::escape`), a
-    /// crossing, a ring's walk out (`crossing.rs`); none.
-    pub const PLAIN: u16 = 1;
-    pub const ESCAPE: u16 = 2;
-    pub const CROSS: u16 = 4;
-    pub const RING: u16 = 8;
-    pub const NONE: u16 = 16;
-    /// A crossing walked on with its goal moved.
-    pub const WALK_ON: u16 = 32;
-    /// The reflex's legs (a fight).
-    pub const LEGS: u16 = 64;
-    /// No goal, out of a zone (`zone_way_out`).
-    pub const ZONE_OUT: u16 = 128;
-    /// The play's own leave to be in zones (`Intent::zone_ok`).
-    pub const ZONE_OK: u16 = 256;
-    /// Keys in a line, no route (`Intent::straight`).
-    pub const STRAIGHT: u16 = 512;
-    /// A pocket's way out (`escape.rs`).
-    pub const POCKET: u16 = 1024;
 }
 
 /// The goal of the crossing (or a ring's walk out) a bot's motor walks now:

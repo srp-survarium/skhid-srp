@@ -362,19 +362,19 @@ impl Topic for SpacingCounts {
             *goal = bot.and_then(|b| b.routing.route.as_ref().map(|(route, _)| route.end()));
         }
         if let Some(apart) = self.apart.get_mut(place) {
-            *apart = bot.map_or(0, |b| b.bench.bench_apart);
+            *apart = bot.map_or(0, |b| b.bench.apart);
         }
         if let Some(lane) = self.lane.get_mut(place) {
             *lane = bot.map_or(0, |b| match b.walking.lane {
                 crate::v026g::bots::apart::Lane::Centre => 0,
-                crate::v026g::bots::apart::Lane::Over { .. } => 1 + b.bench.bench_lane.code(),
+                crate::v026g::bots::apart::Lane::Over { .. } => 1 + b.bench.lane.code(),
             });
         }
         if let Some(queue) = self.queue.get_mut(place) {
-            *queue = bot.map_or(crate::v026g::bots::apart::QueueUse::Idle, |b| b.bench.bench_queue);
+            *queue = bot.map_or(crate::v026g::bots::apart::QueueUse::Idle, |b| b.bench.queue);
         }
         if let Some(why) = self.lane_unsafe.get_mut(place) {
-            *why = bot.and_then(|b| match (b.walking.lane, b.bench.bench_lane) {
+            *why = bot.and_then(|b| match (b.walking.lane, b.bench.lane) {
                 (crate::v026g::bots::apart::Lane::Over { .. }, crate::v026g::bots::apart::LaneUse::UnsafeFloor(why)) => Some(why),
                 _ => None,
             });

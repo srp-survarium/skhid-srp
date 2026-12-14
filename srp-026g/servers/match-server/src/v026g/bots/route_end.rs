@@ -130,11 +130,7 @@ impl Bot {
             self.motor.link_route_ended(RouteEnd::Replanned as usize);
             self.route_ended(RouteEnd::Replanned, now);
         }
-        // The bench's: a new route is no search's way so far (the drive marks one that is).
-        #[cfg(test)]
-        {
-            self.bench.bench_on_partial = false;
-        }
+        bench!(self.bench.route_left());
         if route.is_some() {
             self.routing.route_set_ms = now;
         }
@@ -142,12 +138,7 @@ impl Bot {
         if route.is_some() {
             self.routing.route_born = now;
         }
-        #[cfg(test)]
-        if route.is_some()
-            && let Some(life) = self.bench.bench_life.as_mut()
-        {
-            life.route.get_or_insert(now);
-        }
+        bench!(self.bench.life_routed(now, route.is_some()));
         // [A395a] A route planned on a walk out of a zone's floors is its search's way out (`Tactics::route_shut_ahead`).
         if route.is_some()
             && let Some(walk) = self.routing.zone_walk.as_mut()

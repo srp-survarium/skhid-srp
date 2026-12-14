@@ -1,7 +1,5 @@
 //! The tick's input into the bot's own reckoned body, and out to the match.
 
-#[cfg(test)]
-use super::super::key;
 use super::super::{Bot, Made};
 use super::tick::{Encoded, TickCtx};
 
@@ -31,12 +29,7 @@ impl TickCtx<'_> {
         );
         #[cfg(test)]
         input_span.end(super::super::bench_cpu::Part::Input);
-        #[cfg(test)]
-        if keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0
-            && let Some(life) = bot.bench.bench_life.take()
-        {
-            super::super::life_start::moved(life, time);
-        }
+        bench!(bot.bench.life_moved(time, keys));
     }
 
     /// The input, if one is needed, to the poll's.

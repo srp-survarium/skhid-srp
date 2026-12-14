@@ -22,7 +22,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     #[cfg(test)]
     {
         let why = match bot.last_route_end() {
-            Some((super::super::route_end::RouteEnd::Replanned, _)) => bot.bench.bench_replan,
+            Some((super::super::route_end::RouteEnd::Replanned, _)) => bot.bench.replan,
             Some((why, _)) => why.name(),
             None => "none",
         };

@@ -8,10 +8,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, over, using, tight, jump_line, ref mut decision, .. } = *ctx;
     // [spacing.apart] A teammate inside the body (no collision between teammates): a step away from him, over the ground the fight's own test finds clear. Not while the reflex
     // strafes or fires, nor while a use is held, nor with a side key already down.
-    #[cfg(test)]
-    {
-        bot.bench.bench_apart = 0;
-    }
+    bench!(bot.bench.apart_begun());
     // Whether the side step was taken this tick (the queue's abreast order waits only where the two do not part sideways).
     let mut stepped = false;
     {
@@ -56,15 +53,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     && traps::step_keeps_clear(&noticed, me.feet, other_to)
             };
             stepped = clear;
-            #[cfg(test)]
-            if stepped {
-                bot.bench.bench_keys_from = 2;
-            }
-            #[cfg(test)]
-            {
-                // A refused step (2) whose other side is clear is 5: the bot is against a wall on the side away from him, not in a corridor.
-                bot.bench.bench_apart = if held_off { 3 } else if clear { 1 } else if other_clear { 5 } else { 2 };
-            }
+            bench!(bot.bench.step_apart(held_off, clear, other_clear));
         }
     }
     bot.keying.key_tick.after(super::super::key_sources::Stage::Apart, decision.keys);

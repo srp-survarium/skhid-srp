@@ -342,10 +342,12 @@ impl Searching {
         queue::add(team, queue::DROPPED_MOVED, 1);
     }
 
-    /// The bench's: a bot of team `team` wanted a search and had none.
+    /// The bench's: a bot of team `team` wanted a search and had none, unless its own goes on (`waiting`).
     #[cfg(test)]
-    pub(super) fn starved(&mut self, team: u8) {
-        self.teams[usize::from(team & 1)].starved = true;
+    pub(super) fn starved(&mut self, waiting: bool, team: u8) {
+        if !waiting {
+            self.teams[usize::from(team & 1)].starved = true;
+        }
     }
 
     /// The bench's count at a poll's end: floors left while a team had demand.
@@ -805,10 +807,7 @@ impl Bots {
                 );
                 bot.logs.nav_log.push(super::nav_log::Kind::Route, time, line);
             }
-            #[cfg(test)]
-            {
-                bot.bench.bench_found_ring = crossed && crossing::last_ring();
-            }
+            bench!(bot.bench.ring_found(crossed));
             // [shut links] The search it finished on reached a shut trap link (the plain search's floors when a search in this
             // poll ended it: those are a part of what a search with more opened reaches).
             let trap_links_shut = route.is_none() && filter.met_trap_links(|node| pending.planning.reached(node));

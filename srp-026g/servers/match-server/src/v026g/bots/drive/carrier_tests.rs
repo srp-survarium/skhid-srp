@@ -516,7 +516,7 @@ fn lip_guard_exempts_forecast_placement_taps() {
     let mut decision = Decision { keys: key::BACK, ..Default::default() };
     guard_keys(&mut bot, &mut decision, &me, &tactics, &tuning, 5_000);
     assert_eq!(decision.keys, key::BACK, "placement tap must not be braked by lip guard");
-    assert_eq!(bot.bench.bench_guard, 5, "placement tap must exit via the left/exempt branch");
+    assert_eq!(bot.bench.guard, 5, "placement tap must exit via the left/exempt branch");
 }
 
 /// [shut links] The drive's filters judge the own traps' links by the body's feet and the goal's floor: from a lip 0.3 m from its

@@ -4,7 +4,7 @@
 //! The spots are `spots-v1.tsv` (the spots that failed in 2+ of 86 recordings, with the link the bots failed at there). Each is
 //! walked by ONE bot of the bench (its role-0 kit, the bench's tuning, `Game`'s stand-in body with the client's walk tick) on the
 //! map's real built grid, from up to 3 starts 10-30 m before the spot to a goal past it: the bot plays nothing, its intent is
-//! pinned to the goal at a run (`Bot::bench_pin`); everything else (route, motor, link presses, lip guard, stuck recovery, dead
+//! pinned to the goal at a run (`Probe::pin`); everything else (route, motor, link presses, lip guard, stuck recovery, dead
 //! links) is the server's own. The other team's one place is dead from the start and never respawns.
 //!
 //! Two runs, both `#[ignore]`d and driven by the environment (with the bench's own: `SRP_MAPDATA_DIR`, `SRP_GAME_DATA`,
@@ -1168,7 +1168,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     game.bodies[0].yaw = (goal.x - start.x).atan2(goal.z - start.z);
     bots.entered(0, true, 0);
     if let Some(bot) = bots.bots[0].as_mut() {
-        bot.bench.bench_pin = Some(goal);
+        bot.bench.pin = Some(goal);
     }
     let world_ms = super::settings::bench_world_ms(bench_settings());
     let refresh = crate::v026g::Timing::default().refresh;
@@ -1248,7 +1248,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
             seen.look(bot, clock);
         }
         if out.resolved.is_none()
-            && let Some(Some(crate::v026g::bots::plays::Go::To { at, .. })) = bots.bots[0].as_ref().map(|bot| bot.bench.bench_go)
+            && let Some(Some(crate::v026g::bots::plays::Go::To { at, .. })) = bots.bots[0].as_ref().map(|bot| bot.bench.go)
         {
             out.resolved = Some(at);
         }

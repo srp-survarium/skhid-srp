@@ -33,10 +33,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             intent.straight = false;
         }
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_go = Some(intent.go);
-    }
+    bench!(bot.bench.goes(Some(intent.go)));
     if intent.go != *cached_go {
         *cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
     }

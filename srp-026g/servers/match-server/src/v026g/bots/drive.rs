@@ -1,5 +1,7 @@
 mod apart_step;
 mod arrival;
+#[cfg(test)]
+mod bench_hooks;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;
@@ -39,7 +41,7 @@ use super::{
     lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
 };
 #[cfg(test)]
-use super::{UnstickKind, arc, search, smoke, team, view, why};
+use super::{UnstickKind, arc, search, smoke, team, view};
 
 /// The own eye is led at most this far past its last decided tick
 /// (`CombatTuning::lead_own`): a tick, or two after a skipped one.
@@ -2324,7 +2326,7 @@ const LIP_RESUME_M: f32 = 0.5;
 
 #[cfg(test)]
 thread_local! {
-    /// The bench's reason for the lip guard's last verdict that the keys fall (`Bot::bench_guard_why`): 1 the walk from the reckoned
+    /// The bench's reason for the lip guard's last verdict that the keys fall (`Probe::guard_why`): 1 the walk from the reckoned
     /// feet falls, 2 only the same walk a reckoning's error to a side falls ([`Feel::lip_guard_full`]'s sides), plus 2 when the lip
     /// was seen only on the floors about the reckoned feet (3, 4).
     static GUARD_WHY: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
@@ -3264,10 +3266,7 @@ fn guard_keys_at(
     time: u32,
     route_prog: &mut RouteProgressCache,
 ) {
-    #[cfg(test)]
-    {
-        bot.bench.bench_guard = 0;
-    }
+    bench!(bot.bench.guard_begun());
     // Off (the default): nothing is looked at.
     if bot.motor.feel.lip_guard_ticks == 0 {
         return;
@@ -3309,10 +3308,7 @@ fn guard_keys_at(
             "walk-off let go"
         };
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", rule, None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [fix-lip] A route jump carried through its clip (`jump_carry`, `Feel::carry_jumps`): the carry has the last word on the tick's
@@ -3321,10 +3317,7 @@ fn guard_keys_at(
     // give-up watch (`LipWatch`) a held tick for each tick of the flight, which could leave the guard given up after the landing.
     if bot.motor.route_jump.carrying {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "carried jump", None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [fix-lip] Flown on after the carry, not yet on the ground: the guard leaves it as it left the carry (`JumpAir`). The first such
@@ -3346,10 +3339,7 @@ fn guard_keys_at(
             );
         }
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "a route jump's flight after its carry", None);
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     // [drop give-ups] The route's own drop, from the stop forecast's reach before its take-off to its landing: the body goes over
@@ -3417,10 +3407,7 @@ fn guard_keys_at(
     if own_walk_off {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "the route's own walk-off", None);
         walk_off_guards::left();
-        #[cfg(test)]
-        {
-            bot.bench.bench_guard = 5;
-        }
+        bench!(bot.bench.guard_left());
         return;
     }
     let full = true;
@@ -3625,41 +3612,17 @@ fn guard_keys_at(
         let line = format!("{}, margin {margin:.2} m", super::nav_log::guard_line(verdict, me.feet, decision.keys, to, speed, edge));
         bot.logs.nav_log.push(super::nav_log::Kind::Guard, time, line);
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_guard_at = (me.velocity, me.feet);
-        bot.bench.bench_guard = match guard {
-            LipGuard::Clear => 0,
-            LipGuard::Safe => 1,
-            LipGuard::Swapped(_) => 2,
-            LipGuard::Braked(_) | LipGuard::Doomed => 3,
-        };
-        bot.bench.bench_guard_why = if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed) { GUARD_WHY.get() } else { 0 };
-        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) && bot.bench.bench_guard_dbg < 6 && std::env::var_os("SRP_GUARD_DEBUG").is_some() {
-            bot.bench.bench_guard_dbg += 1;
-            let route = bot.routing.route.as_ref().map(|(r, goal)| (r.length(), r.points().len(), goal.to_array()));
-            eprintln!("GUARDDBG t={time} place={} guard={guard:?} keys={:#x} feet={:?} v={:?} planned={planned:?} route={route:?} intent={:?}", bot.place, decision.keys, me.feet.to_array(), me.velocity, bot.playing.intent.go);
-        }
-        match guard {
-            LipGuard::Swapped(_) => motor::counts::lip_guard(true),
-            LipGuard::Braked(_) | LipGuard::Doomed => motor::counts::lip_guard(false),
-            _ => {}
-        }
-        // A269c: what made the keys the guard changed, on what floors.
-        if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) {
-            const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-            let from = match (bot.bench.bench_keys_from, bot.bench.bench_walk) {
-                (1, _) => motor::counts::GuardFrom::SideStep,
-                (2, _) => motor::counts::GuardFrom::Apart,
-                _ if decision.keys & MOVE == 0 => motor::counts::GuardFrom::Glide,
-                (_, 2) => motor::counts::GuardFrom::RouteAimed,
-                (_, 1) if bot.bench.bench_lane == apart::LaneUse::Applied => motor::counts::GuardFrom::RouteLane,
-                (_, 1) => motor::counts::GuardFrom::Route,
-                _ => motor::counts::GuardFrom::Keys,
-            };
-            motor::counts::guard_from(from, GUARD_FLOOR.get());
-        }
-    }
+    bench!(bench_hooks::guarded(
+        &mut bot.bench,
+        me,
+        guard,
+        &planned,
+        decision.keys,
+        bot.routing.route.as_ref(),
+        bot.playing.intent.go,
+        bot.place,
+        time,
+    ));
     // [keys] The swap is held its ticks (`LipHold`).
     if let LipGuard::Swapped(to) = guard {
         bot.lips.lip_hold.swapped(to, time);
