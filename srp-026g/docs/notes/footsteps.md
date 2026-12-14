@@ -489,7 +489,9 @@ five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414; three since 2026-12-04, 10
 So the distance is scaled where it is made, at its one input: the place. One lohook in `on_step`
 (`step.sound` 0x248BEC, `push edx / mov edx,[eax+8] / call edx`, replayed), Rust `quiet_steps` over
 `vostok::step::StepSound`: for a point sound of a walker (the foot's or the landing's player, as
-patch 153 finds him) whose current kit's `QuietSteps` sum q is above 0, EDX becomes a place of ours
+patch 153 finds him) whose quiet steps q, his current kit's `QuietSteps` sum and what his carried
+Rattles add (each of his first 4 in its passive, 0.15 x its power: rattle.md, "Carried: heard less
+far"), are between 0 and 1, EDX becomes a place of ours
 on the line from this game's listener (the sound scene's, `get_listenet_position` 0x57560) through the
 step, 1 / (1 - q) times as far. So at any distance d the step is as loud as a stock one at
 d / (1 - q), from the same direction, and silent from 1 - q of the curve's end (17 m: 14.45 m at

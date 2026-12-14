@@ -291,7 +291,7 @@ st_artefact_hunt_won_time_out	Sieg! Die Zeit ist um
 st_artefact_hunt_won_wiped	Sieg! Das gegnerische Team ist raus
 st_artefact_hunt_you_picked	Du hast das Artefakt aufgehoben
 st_artefact_no_free_slots	Es gibt kein Platz für Artefakten!
-st_artefact_rattle_description	Verringert die Lautstärke der Schritte um 50 %. Macht Schritte und Schüsse für 10 s lautlos.
+st_artefact_rattle_description	Deine Schritte sind {data/passive/srp_quiet_steps_modifier %} % weniger weit zu hören. Macht Schritte und Schüsse für 10 s lautlos.
 st_artefact_rattle_name	Klapper
 st_artefact_search_failed	Artefakt ist nicht gefunden
 st_artefact_search_success	Sie haben das Artefakt erreicht!
@@ -3473,7 +3473,7 @@ st_rank_up_to_commander_message	Sind Sie sicher, dass dieser Spieler statt ihnen
 st_ranking	Rating
 st_ranking_diff	Unterschied
 st_rattle_activation_hint	Macht Schritte und Schüsse für 10 s lautlos.
-st_rattle_pickup_hint	Verringert die Lautstärke der Schritte um 50 %.
+st_rattle_pickup_hint	Deine Schritte sind {data/passive/srp_quiet_steps_modifier %} % weniger weit zu hören.
 st_rdgm_descr	Rauchhandgranate. Legt einen dichten Sichtschutz, der Bewegungen verbirgt.
 st_rdgm_name	Rauchgranate RDG-M
 st_reach_level	<green>Stufe </green> erreicht

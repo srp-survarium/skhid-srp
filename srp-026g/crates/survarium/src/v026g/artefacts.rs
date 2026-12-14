@@ -146,9 +146,12 @@ pub enum Effects {
         burst: SplashParams,
         cloud: Cloud,
     },
-    /// Its carrier's steps (and movement noise) carried, steps and shots active; each copy's
-    /// factor multiplies the others' (exe patch 59).
-    Rattle { steps: Volume, active: RattleActive },
+    /// Carried, its carrier's steps heard less far: `quiet_steps`, its
+    /// `data/passive/srp_quiet_steps_modifier`, added to his kit's quiet steps (the boots'
+    /// `srp_quiet_steps_modifier`) by each copy in its passive, of his first 4 (exe patch 259: heard
+    /// 1 - the sum as far). Active, his steps (and movement noise) and shots quieter; each active
+    /// copy's factor multiplies the others' (exe patch 59).
+    Rattle { quiet_steps: f32, active: RattleActive },
     /// No passive; its active disables every artefact of the other players within `reach` metres
     /// of its carrier at the press for `seconds` (its active's duration, times the copy's power
     /// and modifier 39), passive and active (exe patches 59 and 109; coil.md).
@@ -306,7 +309,7 @@ impl ArtefactConfig {
                 cloud: cloud(active.req("damage_zone")?)?,
             },
             Kind::Rattle => Effects::Rattle {
-                steps: volume(passive, "steps_sound_volume_3rd_person")?,
+                quiet_steps: passive.f32_at("srp_quiet_steps_modifier")?,
                 active: RattleActive {
                     steps: volume(active, "steps_sound_volume_3rd_person")?,
                     shots: volume(active, "shots_sound_volume_3rd_person")?,

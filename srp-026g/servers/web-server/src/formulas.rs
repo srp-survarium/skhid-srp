@@ -15,7 +15,7 @@ use session::v026g::{matchmaking, pay};
 
 use binary_config_parser::tree::ConfigValue;
 use survarium::v026g::armour_sets::ArmourSets;
-use survarium::v026g::artefacts::{self as artefact_data, Effects, RattleActive, Volume};
+use survarium::v026g::artefacts::{self as artefact_data, Effects, RattleActive};
 use survarium::v026g::damage::{self, BodyPart};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params;
@@ -1608,11 +1608,14 @@ fn roll_glyph(path: &str) -> Option<String> {
         .and_then(|m| icons::url(IconSet::Modifier, &m.shown.icon.to_string()))
 }
 
-/// The Rattle of the game data, if it has one: its config, carried factor of its carrier's steps,
-/// and its active's.
-fn rattle() -> Option<(&'static artefact_data::ArtefactConfig, Volume, RattleActive)> {
+/// The Rattle of the game data, if it has one: its config, what a carried copy adds to its
+/// carrier's quiet steps (`data/passive/srp_quiet_steps_modifier`), and its active's factors.
+fn rattle() -> Option<(&'static artefact_data::ArtefactConfig, f32, RattleActive)> {
     artefact_data::all().iter().find_map(|a| match &a.effects {
-        Effects::Rattle { steps, active } => Some((a, *steps, *active)),
+        Effects::Rattle {
+            quiet_steps,
+            active,
+        } => Some((a, *quiet_steps, *active)),
         _ => None,
     })
 }
@@ -1834,10 +1837,11 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
         },
         // The Rattle's factors of its carrier's steps and shots: carried, active.
-        "rattle": rattle.map(|(a, steps, active)| json!({
+        "rattle": rattle.map(|(a, quiet, active)| json!({
             "name": artefacts::name(lang, a),
             "icon": item_icon(a.dict_id),
-            "steps": [steps.0, active.steps.0],
+            "quiet": quiet,
+            "steps": [1.0, active.steps.0],
             "shots": [1.0, active.shots.0],
         })),
         "unflinching": UNFLINCHING_STEP,
@@ -1931,26 +1935,26 @@ fn quiet_steps_card(lang: Lang) -> String {
         "Others hear your steps and landings at (1 − the sum below) of the distance; shots as before",
     )];
     let rattle = rattle();
-    if let Some((a, steps, active)) = rattle {
+    if let Some((a, _, active)) = rattle {
         lines.push(lang.tf(
             "{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply",
             &[
                 ("rattle", &artefacts::name(lang, a)),
-                ("carried", &number(steps.0)),
+                ("carried", &number(1.0)),
                 ("steps", &number(active.steps.0)),
                 ("shots", &number(active.shots.0)),
             ],
         ));
     }
-    if let (Some((id, quiet)), Some((a, steps, _))) = (quietest(), rattle) {
+    if let (Some((id, quiet)), Some((a, rattle_quiet, _))) = (quietest(), rattle) {
         lines.push(lang.tf(
             "Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume",
             &[
                 ("item", &modifiers::item_name(lang, id)),
                 ("quiet", &signed_percent(quiet)),
                 ("rattle", &artefacts::name(lang, a)),
-                ("reach", &percent(1.0 - quiet)),
-                ("volume", &percent(steps.0)),
+                ("reach", &percent(1.0 - quiet - rattle_quiet)),
+                ("volume", &percent(1.0)),
             ],
         ));
     }

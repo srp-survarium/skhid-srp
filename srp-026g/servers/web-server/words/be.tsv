@@ -914,7 +914,7 @@ Regenerates up to	Аднаўляецца да
 HP	АЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У кантэйнеры: пасіў. Пасля смерці яны застаюцца ў тым камплекце.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша актывуе ўсе гатовыя копіі свайго віду і наноў запускае перазарадку тых, што яшчэ перазараджаюцца.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса і Бразготкі памнажаецца); дзейнічаюць не больш за 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса і актывацыя Бразготкі памнажаюцца); дзейнічаюць не больш за 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Актывацыя Спружыны і Жывакосту дадаецца да пасіву; Онікса і Бразготкі — замяняе яго.
 Full in	Цалкам за
 {item} speed	Хуткасць: {item}
@@ -924,6 +924,7 @@ Kills in	Забівае за
 Cloud radius	Радыус воблака
 Cloud height	Вышыня воблака
 Uses	Выкарыстанняў
+Step distance	Далёкасць крокаў
 Step volume	Гучнасць крокаў
 Shot volume	Гучнасць стрэлаў
 Disabling reach	Радыус адключэння
@@ -1222,10 +1223,7 @@ No slow	Без запаволення
 Slow, %	Запаволенне, %
 Forward, cm	Наперад, см
 Strafe, cm	Стрэйф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без мадыфікатара → {roll}; мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Адно пападанне дае максімум: мадыфікатар гэтай зброі нічога не дае
 Never at the cap at its rate of fire	З такім тэмпам стральбы максімум не дасягаецца
-Hits to the cap: {without}, with {roll}: {with}	Пападанняў да максімуму: {without}, з {roll}: {with}
 One hit reaches the cap	Адно пападанне дае максімум
 Hits to the cap: {n}	Пападанняў да максімуму: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})

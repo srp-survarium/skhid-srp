@@ -731,8 +731,6 @@ pub enum RoomCode {
 /// A room in [`room_list`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomRow {
-    /// A public bot match can exhaust the roster before all seats are taken.
-    pub bot_slots: Option<BotSlots>,
     pub key: u32,
     /// Its level: worked out from its players (the level its match would
     /// have now).
@@ -741,6 +739,7 @@ pub struct RoomRow {
     /// has none: the movie shows none).
     pub max_level: u8,
     pub size: u8,
+    /// Its members: humans alone.
     pub players: u8,
     pub phase: RoomPhase,
     pub secs: u32,
@@ -749,12 +748,14 @@ pub struct RoomRow {
     pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BotSlots {
+    /// The server's bots of a mixed room: in its match, or the 5 v 5 its bot vote leads to
+    /// (0 in any other room).
     pub bots: u8,
-    pub full: bool,
+    /// The places a join takes now (`Room::free_places`): its size less its members (a bot
+    /// holds no seat), in an open room no more than its match's list of 20 has left (a running
+    /// match's: leavers and bots counted; before it: its members and the bots it would start
+    /// with).
+    pub free: u8,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -1084,9 +1085,9 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind::number`]).
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>` (`pin`:
+///   [`RoomKind::number`]; `players` humans, `bots` and `free` as [`RoomRow`]'s).
 ///
-/// Mixed rooms append `;<bots>;<roster full>`.
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
     rooms: &[RoomRow],
@@ -1097,8 +1098,8 @@ pub fn room_list(
     let most = usize::from(count).saturating_sub(1).min(LIST_ROWS);
     let mut names = vec![format!("{ROOMS_VERSION};L;{total};{my_key}")];
     names.extend(rooms.iter().take(most).map(|room| {
-        let mut line = format!(
-            "{};{};{};{};{};{};{};{};{};{}",
+        format!(
+            "{};{};{};{};{};{};{};{};{};{};{};{}",
             room.key,
             room.level,
             room.max_level,
@@ -1108,12 +1109,10 @@ pub fn room_list(
             room.secs,
             room.map_id.map_or(0, MapId::get),
             room.kind.number(),
-            row_name(&room.name)
-        );
-        if let Some(slots) = room.bot_slots {
-            line.push_str(&format!(";{};{}", slots.bots, u8::from(slots.full)));
-        }
-        line
+            row_name(&room.name),
+            room.bots,
+            room.free
+        )
     }));
     rows_at(ROOMS_LIST, names)
 }

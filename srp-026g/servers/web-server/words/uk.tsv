@@ -914,7 +914,7 @@ Regenerates up to	Відновлюється до
 HP	ОЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У контейнері: пасив. Після смерті вони лишаються в тому комплекті.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша активує всі готові копії свого виду й заново запускає перезарядку тих, що ще перезаряджаються.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копії одного виду додаються (пасив Онікса й Брязкальця множиться); діють щонайбільше 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копії одного виду додаються (пасив Онікса й активація Брязкальця множаться); діють щонайбільше 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Активація Пружини й Живокосту додається до пасиву; Онікса й Брязкальця — замінює його.
 Full in	Повністю за
 {item} speed	Швидкість: {item}
@@ -924,6 +924,7 @@ Kills in	Вбиває за
 Cloud radius	Радіус хмари
 Cloud height	Висота хмари
 Uses	Використань
+Step distance	Дальність кроків
 Step volume	Гучність кроків
 Shot volume	Гучність пострілів
 Disabling reach	Радіус вимкнення
@@ -1222,10 +1223,7 @@ No slow	Без сповільнення
 Slow, %	Сповільнення, %
 Forward, cm	Уперед, см
 Strafe, cm	Стрейф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без модифікатора → {roll}; ціль біжить {run} уперед, {strafe} убік; куля кожні {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Одне влучання дає максимум: модифікатор цій зброї нічого не дає
 Never at the cap at its rate of fire	З таким темпом стрільби максимуму не досягти
-Hits to the cap: {without}, with {roll}: {with}	Влучань до максимуму: {without}, з {roll}: {with}
 One hit reaches the cap	Одне влучання дає максимум
 Hits to the cap: {n}	Влучань до максимуму: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ціль біжить {run} уперед, {strafe} убік; куля кожні {gap} ({rpm})

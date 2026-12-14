@@ -4,8 +4,9 @@ Keeper is the only source of Rattle (item 759, type 8). Its 20 dormant
 copies share the hidden pool with the other four kinds. The server rejects
 Rattle in any map anomaly with a container.
 
-Carrying Rattle halves footstep volume. Activating it silences footsteps
-and shots for ten seconds before duration modifiers. The cooldown is
+Carrying Rattle makes its carrier's footsteps heard 15 % less far: the
+boots' quiet steps, to which each carried copy adds (below). Activating it
+silences footsteps and shots for ten seconds before duration modifiers. The cooldown is
 40 seconds. Its active glow is a greyish yellow mist, which its carrier
 sees too, as Onyx's, Spring's and Larkspur's (below). It wears as they do:
 each activation spends a use (below). The active state saves the remaining
@@ -14,7 +15,7 @@ duration in milliseconds after the common artefact record.
 The [Coil](coil.md) is the same object with a vtable of its own and the same slots
 (`rattle_026g.c` `coil_vtable`, `coil_construct`); its glow is made by this pack's `glow`.
 
-The manifest uses rattle@6 from `scripts/rattle/make_pack.py`. The client
+The manifest uses rattle@7 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
 test is `tools/check rattle`. Keeper's registration and delivery test
 is `tools/check artefact-keeper`.
@@ -285,3 +286,35 @@ Patch number
   byte's bits 3..7, or FF and a u16), which srp-validate's parser already reads for a Rattle; a
   Rattle's was always 0 until now. Older games never count a Rattle's uses, so a match of mixed
   builds would differ: the `next` row of `simulation_changes.tsv`.
+
+## Carried: heard less far, not quieter (the owner, 2026-12-14)
+
+- The ask: "Step volume -50% as passive is a bit too big, it should be 25", then "even then maybe
+  it should give -15% not sound but length", "it will be good when stacked and will be obvious from
+  formulas". So a carried Rattle no longer lowers its carrier's step volume (0.5 from @4 to @6): his
+  steps are heard 15 % less far, as the boots' quiet steps make them (footsteps.md, "Quiet steps").
+- The value is the boots' key: pack rattle@7's `data/passive/srp_quiet_steps_modifier` 0.15 in
+  `artefact_rattle.options` (no `steps_sound_volume_3rd_person` in its passive any more). The
+  server's game data has it as `survarium::v026g::artefacts::Effects::Rattle { quiet_steps, .. }`,
+  which the wiki's artefact card shows as "Step distance -15%" and its formulas page adds to the
+  boots' quiet steps. The game's texts write it from the data (`{data/passive/srp_quiet_steps_modifier
+  %}`).
+- One mechanism, exe patch 259's: its step hook plays a walker's step 1 / (1 - q) times as far from
+  each listener, and q is now his kit's quiet steps plus his Rattles'
+  (`Player::rattle_quiet_steps`, vostok/artefact_skills.rs). Patch 59's constructor keeps each
+  copy's value in the Rattle's object (+368h, where the carried volume factor was; fields_026g.tsv
+  `skhid::rattle passive_quiet`); its `gains` now marks a sound for active copies alone.
+- Per copy: each of the carrier's first 4 Rattles in container order (passive or active, the
+  artefacts' count, artefacts.md "At most 4 copies of a kind count") that is in its passive adds
+  its 0.15 times its power (a worn copy's share, artefacts.md "Wear from activation"): one fresh
+  copy 15 %, four 60 %; a fifth or sixth adds nothing. An active copy adds none: its active silences
+  the steps (patch 59, every active copy as before).
+- The sum: patch 259's `Reach::of` plays the step farther only for 0 < q < 1, and as the stock at a
+  sum of 1 or more. Four fresh Rattles (0.6) and the top boots' roll (0.15) are 0.75; a sum of 1
+  needs a whole armour set's quiet steps line of 0.25 or more on top, which no set has.
+- Unchanged: the active (steps and shots silent 10 s, cooldown 40 s, every active copy's factor
+  multiplied), the carrier's own steps in first person (hud sounds: patch 259 leaves them, so he no
+  longer hears his own steps quieter while carrying one), the rustles (not on_step), what a match
+  computes (a sound; no `simulation_changes.tsv` row). The match server's bots hear a carrier's
+  steps by his kit's quiet steps alone: the server does not know who carries a Rattle (above, "The
+  server's bots").

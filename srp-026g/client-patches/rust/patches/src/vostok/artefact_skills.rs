@@ -584,6 +584,20 @@ impl super::world::Player<'_> {
             (own, passives.iter().count())
         })
     }
+
+    /// What its carried Rattles add to its kit's quiet steps (patch 259): each of its first 4
+    /// Rattles in container order, passive or active ([`Room::counts_own`]), that is in its
+    /// passive adds its `data/passive/srp_quiet_steps_modifier` times its power; an active one
+    /// adds none (its active silences the steps, patch 59).
+    pub fn rattle_quiet_steps(&self) -> f32 {
+        contained(self.this)
+            .filter(|&(_, kind, state)| kind == keeper::Kind::Rattle && state != State::Other)
+            .enumerate()
+            .filter(|&(nth, (_, _, state))| Room::counts_own(nth) && state == State::Passive)
+            // SAFETY: a Rattle by its vtable (its kind), its own float.
+            .map(|(_, (at, _, _))| unsafe { *at.rattle().passive_quiet() } * power(self.thread, at, Phase::Passive))
+            .sum()
+    }
 }
 
 /// A shared Spring's nodes of the kit list `index` for `phase`, summed: its passive's +340h,

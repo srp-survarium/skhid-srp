@@ -914,7 +914,7 @@ Regenerates up to	Regeneruje do
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	W pojemniku: pasyw. Po śmierci zostają w tym zestawie.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Klawisz aktywuje każdą gotową kopię swojego rodzaju i od nowa uruchamia odnowienie tych, które jeszcze się odnawiają.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i Grzechotki się mnoży); liczą się najwyżej 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu i aktywacja Grzechotki się mnożą); liczą się najwyżej 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu i Grzechotki — zastępuje go.
 Full in	Do pełna w
 {item} speed	Szybkość: {item}
@@ -924,6 +924,7 @@ Kills in	Zabija w
 Cloud radius	Promień chmury
 Cloud height	Wysokość chmury
 Uses	Użycia
+Step distance	Zasięg kroków
 Step volume	Głośność kroków
 Shot volume	Głośność strzałów
 Disabling reach	Zasięg wyłączenia
@@ -1222,10 +1223,7 @@ No slow	Bez spowolnienia
 Slow, %	Spowolnienie, %
 Forward, cm	Do przodu, cm
 Strafe, cm	W bok, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez modyfikacji → {roll}; cel biegnie {run} do przodu, {strafe} w bok; pocisk co {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Jedno trafienie osiąga maksimum: modyfikacja nic tej broni nie daje
 Never at the cap at its rate of fire	Przy jej szybkostrzelności nigdy na maksimum
-Hits to the cap: {without}, with {roll}: {with}	Trafień do maksimum: {without}, z {roll}: {with}
 One hit reaches the cap	Jedno trafienie osiąga maksimum
 Hits to the cap: {n}	Trafień do maksimum: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cel biegnie {run} do przodu, {strafe} w bok; pocisk co {gap} ({rpm})

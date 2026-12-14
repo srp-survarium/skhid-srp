@@ -914,7 +914,7 @@ Regenerates up to	Regeneriert bis
 HP	LP	unit
 Carried in a container: passive. A death leaves them in that kit.	Im Behälter: Passiv. Nach dem Tod bleiben sie in diesem Kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Eine Taste aktiviert jede bereite Kopie ihrer Art und startet die Abklingzeit der noch abklingenden neu.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx und Klapper multipliziert sich); höchstens 4 zählen.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx und die Aktivierung der Klapper multiplizieren sich); höchstens 4 zählen.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Das Aktiv von Feder und Lebknochen kommt zum Passiv hinzu; das von Onyx und Klapper ersetzt es.
 Full in	Voll in
 {item} speed	Tempo: {item}
@@ -924,6 +924,7 @@ Kills in	Tötet in
 Cloud radius	Wolkenradius
 Cloud height	Wolkenhöhe
 Uses	Einsätze
+Step distance	Schrittreichweite
 Step volume	Schrittlautstärke
 Shot volume	Schusslautstärke
 Disabling reach	Abschaltradius
@@ -1222,10 +1223,7 @@ No slow	Keine Verlangsamung
 Slow, %	Verlangsamung, %
 Forward, cm	Vorwärts, cm
 Strafe, cm	Seitwärts, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ohne Modifikation → {roll}; das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Ein Treffer erreicht das Maximum: die Modifikation bringt dieser Waffe nichts
 Never at the cap at its rate of fire	Bei ihrer Feuerrate nie am Maximum
-Hits to the cap: {without}, with {roll}: {with}	Treffer bis zum Maximum: {without}, mit {roll}: {with}
 One hit reaches the cap	Ein Treffer erreicht das Maximum
 Hits to the cap: {n}	Treffer bis zum Maximum: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})

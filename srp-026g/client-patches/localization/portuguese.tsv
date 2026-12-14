@@ -291,7 +291,7 @@ st_artefact_hunt_won_time_out	Vitória! O tempo acabou
 st_artefact_hunt_won_wiped	Vitória! O time inimigo foi eliminado
 st_artefact_hunt_you_picked	Você pegou o artefato
 st_artefact_no_free_slots	Sem espaço para pegar o artefato!
-st_artefact_rattle_description	Reduz o som dos passos em 50%. Silencia os passos e os disparos por 10 s.
+st_artefact_rattle_description	Seus passos são ouvidos de uma distância {data/passive/srp_quiet_steps_modifier %}% menor. Silencia os passos e os disparos por 10 s.
 st_artefact_rattle_name	Chocalho
 st_artefact_search_failed	Artefato não encontrado
 st_artefact_search_success	Você está com o artefato!
@@ -3473,7 +3473,7 @@ st_rank_up_to_commander_message	Tem certeza que quer que o jogador se torne o co
 st_ranking	Rank
 st_ranking_diff	Diferença
 st_rattle_activation_hint	Silencia os passos e os disparos por 10 s.
-st_rattle_pickup_hint	Reduz o som dos passos em 50%.
+st_rattle_pickup_hint	Seus passos são ouvidos de uma distância {data/passive/srp_quiet_steps_modifier %}% menor.
 st_rdgm_descr	Granada de fumaça de mão. Cria uma cortina densa que esconde a movimentação.
 st_rdgm_name	Granada de fumaça RDG-M
 st_reach_level	alcançou o <green>Nível</green>

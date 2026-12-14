@@ -74,7 +74,7 @@ The burst starts the 15-second cloud. It ends at the first step 15 s or more
 after the burst: a fire key's change off the 50 ms grid cuts a step in two for
 every game, so a burst can fall off the grid too. The damage settings follow
 the retail Sponge implementation in #1280, including the game's fire damage
-type.
+type, but the cloud's parts and strength (below, "Every part").
 
 In the modes played in rounds (Artifact Hunt, Freeze Tag) a round's start ends
 every cloud, as its time's end does (the owner, 2026-12-14: "in round modes
@@ -97,16 +97,82 @@ player's feet (player+40Ch): full to 0.9 of the way out, 0.1 at the edge, and
 transform: the thrower's hand bone tipped the cylinder over, and a burst on a
 body or a wall lifted it above the feet.
 
-Each 50 ms tick inside the cloud hits the body pool (health 1) for 0.01 at
-full curve, 0.2 a second, after the isolation of the Resistance skill and the
-anomaly damage modifier; armour items do not cover the body pool. Standing in
-it kills in 5 s unprotected. The hits carry no hit id, as a grenade's
-(FFFFFFFFh). The inflictor's id was FFFFh, which the damage model reads as a
-u32: a body part keeps its largest damage of each id until it regenerates and
-takes a later hit of that id only past it, so one tick in 5.5 s landed, about
-1% of the cloud.
-The cloud and burst credit the thrower's place. A player who leaves the match
-gets no credit. The HUD uses combat log icon 17.
+Each 50 ms tick inside the cloud hits each of six pools, the parts the hud's
+doll shows (body, head, both hands, both legs), for 0.008 of fire at full
+curve, 0.16 a second each, after the isolation of the Resistance skill and the
+anomaly damage modifier; armour items do not cover a pool. The head (0.4,
+death at 0) empties first: standing in it kills in 2.5 s unprotected, with or
+without armour; the hands and legs would break at 3.1 s, the body would be
+down 0.4. The hits carry no hit id, as a grenade's (FFFFFFFFh). The
+inflictor's id was FFFFh, which the damage model reads as a u32: a body part
+keeps its largest damage of each id until it regenerates and takes a later hit
+of that id only past it, so one tick in 5.5 s landed, about 1% of the cloud.
+The cloud and burst credit the thrower's place: a pool emptied inside a cloud's
+hit is that hit's kill (hit_impl 0x2D9ED3: the dead flag after the hit, then
+generate_killed_event 0x2DA170 with its instigator). A player who leaves the
+match gets no credit. The HUD uses combat log icon 17.
+
+### Every part (sponge@11)
+
+The owner, 2026-12-14, of sponge@10's cloud (fire on the body pool alone, 0.2 a
+second, dead in 5 s): "sponge should also do damage for all body parts,
+otherwise it looks strange", "it also still feels weak for some reason compared
+to retail 0.30 version", "it should definitely hit all body parts, 5s to kill
+sounds too weak".
+
+How a name of `hit_parts_filter` is hit: one hit of the zone's type a tick
+(`damage_zone_core::hit_objects` 0x319AF0: `max_hit` x curve x the tick /
+`interval_in_msec`), found by name among the damage model's parts
+(`hit_body_part` 0x2E5080 -> `find_pool` 0x2E58B0), then `hit_by_type`
+0x329FF0: a hit box sends it on by its routes for the type (fire on a box:
+its pool and pain), a pool with no route for the type takes it from its own
+health. sponge@11 names the six pools: each part the doll shows loses the same
+0.16 a second, the head (0.4) first to empty. On the hit boxes instead (as the
+maps' own fields: the spring's shock on nine boxes) each box's fire armour
+would count and the pain pool, which takes from all twelve, would kill with
+every part still above half on the doll.
+
+Retail 0.30 is 0.30a3 (build 3245, 6 Aug 2015, archive.org
+`vostok_engine_v0.30a3_build_3245_internal_id_1308_aug_6_2015`; its
+`installer.sup` lies unpacked in the Inno slices). Its cloud,
+`gameplay/items/artefacts/artefact_sponge.options` `data/active/damage_zone`
+(the resources volumes as `vostok-port dump-db-config` reads them):
+
+| | 0.28d0 | 0.30a3 | 0.69d0 | sponge@10 | sponge@11 |
+|---|---|---|---|---|---|
+| `damage_type` | toxic | toxic | fire | fire | fire |
+| `hit_parts_filter` | face | face | health | body | body, head, both hands, both legs |
+| `max_hit` (continuous, 1000 ms: a second) | 1.5 | 1.5 | 0.2 | 0.2 | 0.16 |
+| `max_armor_piercing` | 0 | 0 | 0 | 0 | 0 |
+| mesh scale: radius, half height (m) | 3.5, 1.5 | 3.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 |
+| `duration_s` | 10 | 10 | 15 | 15 | 15 |
+| dead in, standing in it, no protection (each build's own body) | not read | 0.67 s | 5 s | 5 s | 2.5 s |
+
+0.30a3's `human_hit_params`: the face takes no toxic damage (`invulnerable`)
+and routes it to `infection` x1 (`bdb_coeff_table` face[7]), which has no
+health of its own and routes it to `health` x1 (infection[7]): the life (1.0)
+every part feeds. No part pool (body, head, legs, hands) takes any: the 0.30
+cloud poisoned, 1.5 a second, and its strength stood on the face's toxic armour
+(0.30a3's masks and closed helmets 0.15 to 0.8: behind a 0.7 mask 0.45 a
+second, dead in 2.2 s) and on an oxygen tank's gas filter (face, toxic,
+threshold 30 to 100, x0.01 past it: none of it). 0.30a3's Sponge also took a
+tenth off its carrier's face toxic hits (`passive` damage_mul 0.9). In 0.26g
+the same data sends it to the toxin pool alone (1.0, death at 0), which the hud
+shows as the toxin indicator: no part of the doll. 0.69d0 hit its life pool
+`health` directly; 0.26g's only life pool is the torso's (`body`), so
+sponge@10 took the torso alone.
+
+The time: 2.5 s, 0.30a3's 2.2 s behind a top mask brought into the 2.5 to 4 s
+asked for (its 0.67 s bare stood on a toxin rule a pool hit does not have). The
+cylinder and the time stay 0.69d0's: 0.30a3's cloud particle is 0.69d0's
+(`particles/fx/artifacts/mochalka_explosion` of its resources.03.db, value for
+value but six unused SubImg counts: born within 4 m of the axis, its smoke 8
+to 11 m wide, below), so its 3.5 m zone left the cloud's outer part harmless,
+and only `resources.00.db` holds its Sponge config and body table (no later
+volume replaces them). Armour pieces name hit
+boxes only, so they take nothing off; the Resistance skill's isolation does
+(+0.05 a rank on every part: 3.3 s at five ranks), as would modifier 8, anomaly
+damage (none in today's data).
 
 ## Implementation and worlds
 
@@ -135,8 +201,9 @@ Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
 stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
 `scripts/sponge/passive.py` makes sponge@9 from sponge@7 (the passive's
-rate), and `scripts/sponge/tiling.py` sponge@10 from sponge@9 (the cloud's
-tiled maps). Only version 10 is in the manifest.
+rate), `scripts/sponge/tiling.py` sponge@10 from sponge@9 (the cloud's
+tiled maps) and `scripts/sponge/cloud.py` sponge@11 from sponge@10 (the
+cloud on every part's pool). Only version 11 is in the manifest.
 
 The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
 mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly

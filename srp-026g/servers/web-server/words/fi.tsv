@@ -914,7 +914,7 @@ Regenerates up to	Palautuu enintään
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Säiliössä: passiivi. Kuoleman jälkeen ne jäävät siihen varustukseen.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Näppäin aktivoi jokaisen valmiin saman lajin kappaleen ja käynnistää uudelleen vielä latautuvien latausajan.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin ja Helistimen passiivi kertautuu); enintään 4 lasketaan.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin passiivi ja Helistimen aktivointi kertautuvat); enintään 4 lasketaan.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin ja Helistimen korvaa sen.
 Full in	Täyteen
 {item} speed	Nopeus: {item}
@@ -924,6 +924,7 @@ Kills in	Tappaa ajassa
 Cloud radius	Pilven säde
 Cloud height	Pilven korkeus
 Uses	Käyttökerrat
+Step distance	Askelten kuuluvuus
 Step volume	Askelten äänenvoimakkuus
 Shot volume	Laukausten äänenvoimakkuus
 Disabling reach	Poiskytkennän säde
@@ -1222,10 +1223,7 @@ No slow	Ei hidastusta
 Slow, %	Hidastus, %
 Forward, cm	Eteenpäin, cm
 Strafe, cm	Sivuttain, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ilman lisäominaisuutta → {roll}; kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Yksi osuma riittää enimmäismäärään: lisäominaisuus ei auta tätä asetta
 Never at the cap at its rate of fire	Sen tulinopeudella ei koskaan enimmäismäärässä
-Hits to the cap: {without}, with {roll}: {with}	Osumia enimmäismäärään: {without}; kun {roll}: {with}
 One hit reaches the cap	Yksi osuma riittää enimmäismäärään
 Hits to the cap: {n}	Osumia enimmäismäärään: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})

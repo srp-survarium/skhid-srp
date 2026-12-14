@@ -914,7 +914,7 @@ Regenerates up to	Regenera até
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Num contêiner: passivo. Após a morte ficam nesse kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Uma tecla ativa todas as cópias prontas do seu tipo e reinicia a recarga das que ainda estão recarregando.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix e do Chocalho se multiplica); contam no máximo 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix e a ativação do Chocalho se multiplicam); contam no máximo 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix e do Chocalho o substitui.
 Full in	Cheio em
 {item} speed	Velocidade: {item}
@@ -924,6 +924,7 @@ Kills in	Mata em
 Cloud radius	Raio da nuvem
 Cloud height	Altura da nuvem
 Uses	Usos
+Step distance	Alcance dos passos
 Step volume	Volume dos passos
 Shot volume	Volume dos tiros
 Disabling reach	Alcance da desativação
@@ -1222,10 +1223,7 @@ No slow	Sem lentidão
 Slow, %	Lentidão, %
 Forward, cm	Para frente, cm
 Strafe, cm	De lado, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Sem modificação → {roll}; o alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Um acerto já chega ao máximo: a modificação não muda nada nesta arma
 Never at the cap at its rate of fire	Nunca chega ao máximo com a cadência dela
-Hits to the cap: {without}, with {roll}: {with}	Acertos até o máximo: {without}, com {roll}: {with}
 One hit reaches the cap	Um acerto já chega ao máximo
 Hits to the cap: {n}	Acertos até o máximo: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	O alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})

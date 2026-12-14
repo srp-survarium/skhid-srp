@@ -291,7 +291,7 @@ st_artefact_hunt_won_time_out	Győzelem! Lejárt az idő
 st_artefact_hunt_won_wiped	Győzelem! Az ellenfél csapata kiesett
 st_artefact_hunt_you_picked	Felvetted az artefaktumot
 st_artefact_no_free_slots	Nincs szabad rekesz az artefaktumnak!
-st_artefact_rattle_description	50%-kal halkabbá teszi a lépteket. 10 másodpercre elnémítja a lépteket és a lövéseket.
+st_artefact_rattle_description	Lépteid {data/passive/srp_quiet_steps_modifier %}%-kal kisebb távolságból hallatszanak. 10 másodpercre elnémítja a lépteket és a lövéseket.
 st_artefact_rattle_name	Csörgő
 st_artefact_search_failed	Nem találtál artefaktumot
 st_artefact_search_success	Szereztél egy artefaktumot! 
@@ -3473,7 +3473,7 @@ st_rank_up_to_commander_message	Biztosan átadod ennek a játékosnak a klánpar
 st_ranking	Ranglista
 st_ranking_diff	Különbség
 st_rattle_activation_hint	10 másodpercre elnémítja a lépteket és a lövéseket.
-st_rattle_pickup_hint	50%-kal halkabbá teszi a lépteket.
+st_rattle_pickup_hint	Lépteid {data/passive/srp_quiet_steps_modifier %}%-kal kisebb távolságból hallatszanak.
 st_rdgm_descr	Kézi füstgránát. Sűrű füstfüggönyt von, amely elrejti a mozgást.
 st_rdgm_name	RDG-M füstgránát
 st_reach_level	elérte a következő <green>szintet</green>:

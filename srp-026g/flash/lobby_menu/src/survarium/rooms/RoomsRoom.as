@@ -104,7 +104,7 @@ package survarium.rooms
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
             var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
-            var roster:String = RoomsLook.occupied(room, room.members.length) + " / " + room.size * 2;
+            var roster:String = RoomsLook.fill(room, room.members.length);
             if (arranged)
             {
                 var hint:String = !room.owner ? "st_srp_rooms_teams_member"
@@ -457,7 +457,7 @@ package survarium.rooms
         private function ballot(room:Object):int
         {
             var count:int = room.cards.length;
-            var grid:Boolean = room.mixed ? count > room.botCards : count > CARD_COLUMNS;
+            var grid:Boolean = room.mixed ? room.botCards > 0 : count > CARD_COLUMNS;
             var title:String = win.say("st_srp_rooms_vote").toUpperCase();
             if (grid)
                 look.text(look._content, title, look._w - 416, 50, 400, 15, RoomsLook.LIGHT, "right");
@@ -472,9 +472,10 @@ package survarium.rooms
             var height:int = grid ? int((bottom - top - CARD_ROW_GAP) / 2) : area;
             for (var i:int = 0; i < count; i++)
             {
-                // Keep the PvP row separate even with fewer than four bot maps.
-                // The click still sends the actual card index.
-                var slot:int = room.mixed && i >= room.botCards ? CARD_COLUMNS + i - room.botCards : i;
+                // The server sends the bot cards first; PvP is the first row (the owner, 2026-12-14:
+                // "pvp is more dominant"), the bots' its own second even with fewer than four PvP
+                // maps. The click still sends the actual card index.
+                var slot:int = !room.mixed ? i : i < room.botCards ? CARD_COLUMNS + i : i - room.botCards;
                 var cell:Sprite = voteCard(room, room.cards[i], width, height, grid, i);
                 cell.x = 16 + (slot % CARD_COLUMNS) * (width + CARD_GAP);
                 cell.y = top + int(slot / CARD_COLUMNS) * (height + CARD_ROW_GAP);

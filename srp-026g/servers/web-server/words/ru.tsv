@@ -914,7 +914,7 @@ Regenerates up to	Восстанавливается до
 HP	ОЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	В контейнере: пассив. После смерти они остаются в том комплекте.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавиша активирует все готовые копии своего вида и заново запускает перезарядку тех, что ещё перезаряжаются.
-Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копии одного вида складываются (пассив Оникса и Погремушки перемножается); действуют не больше 4.
+Copies of a kind add up (Onyx's passive and Rattle's active multiply); at most 4 count.	Копии одного вида складываются (пассив Оникса и активация Погремушки перемножаются); действуют не больше 4.
 Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Активация Пружины и Живокоста добавляется к пассиву; Оникса и Погремушки — заменяет его.
 Full in	Полностью за
 {item} speed	Скорость: {item}
@@ -924,6 +924,7 @@ Kills in	Убивает за
 Cloud radius	Радиус облака
 Cloud height	Высота облака
 Uses	Использований
+Step distance	Дальность шагов
 Step volume	Громкость шагов
 Shot volume	Громкость выстрелов
 Disabling reach	Радиус отключения
@@ -1222,10 +1223,7 @@ No slow	Без замедления
 Slow, %	Замедление, %
 Forward, cm	Вперёд, см
 Strafe, cm	Стрейф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без модификатора → {roll}; цель бежит {run} вперёд, {strafe} вбок; пуля каждые {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Одно попадание даёт максимум: модификатор этому оружию ничего не даёт
 Never at the cap at its rate of fire	С таким темпом стрельбы максимум не достигается
-Hits to the cap: {without}, with {roll}: {with}	Попаданий до максимума: {without}, с {roll}: {with}
 One hit reaches the cap	Одно попадание даёт максимум
 Hits to the cap: {n}	Попаданий до максимума: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Цель бежит {run} вперёд, {strafe} вбок; пуля каждые {gap} ({rpm})

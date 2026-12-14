@@ -45,6 +45,8 @@ package survarium.rooms
         public static const LIGHT:uint = 0xE8EEF2;
         public static const GREY:uint = 0x93A3AF;
         public static const DIM:uint = 0x5F707C;
+        // What a player can go into now: a room's vote, its free places.
+        public static const GREEN:uint = 0x8FD18F;
         // As tall as the game's close button (37 x 38) that sits in it.
         public static const HEAD_H:Number = 38;
         public static const FOOT_H:Number = 46;
@@ -617,6 +619,14 @@ package survarium.rooms
         internal static function occupied(room:Object, humans:int):int
         {
             return Math.min(room.size * 2, humans + int(room.standingBots));
+        }
+
+        // How full a room is, as text: its players, its server bots apart ("3 (+6) / 16"; the
+        // owner's of 2026-12-14: "players and then in () (+n) for n bots"), none without bots.
+        internal static function fill(room:Object, humans:int):String
+        {
+            var bots:int = int(room.standingBots);
+            return humans + (bots > 0 ? " (+" + bots + ")" : "") + " / " + room.size * 2;
         }
 
         internal function botSlot(box:Sprite, x:Number, y:Number, w:Number, size:int, playing:Boolean):void
