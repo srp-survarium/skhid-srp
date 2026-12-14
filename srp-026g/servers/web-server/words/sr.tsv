@@ -1315,4 +1315,6 @@ Heard up to {reach} (normal {normal})	Čuje se do {reach} (inače {normal})
 Not heard	Ne čuje se
 Shot	Pucanj
 Sound	Zvuk
+Shot heard up to	Pucanj se čuje do
+{own}, with a muzzle device {bare}	{own}, sa nastavkom cevi {bare}
 {name} (artefact)	{name} (artefakt)

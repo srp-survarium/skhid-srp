@@ -1315,4 +1315,6 @@ Heard up to {reach} (normal {normal})	Kuuluu {reach} asti (tavallisesti {normal}
 Not heard	Ei kuulu
 Shot	Laukaus
 Sound	Ääni
+Shot heard up to	Laukauksen kuuluvuus
+{own}, with a muzzle device {bare}	{own}, suulaitteen kanssa {bare}
 {name} (artefact)	{name} (artefakti)
