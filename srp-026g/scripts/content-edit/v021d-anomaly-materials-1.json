@@ -1,5 +1,5 @@
 {
- "_about": "Three anomaly materials of the ported 0.21 maps take 0.21d's own look back. The port gives a ported material the values of 0.26g's material of the same name; for these three 0.26g redesigned the anomaly, so the 0.21 maps showed 0.26g's (the owner's screenshots of 2026-11-18: Fort's crystals red, Rudnya's swamp anomaly \"moving too fast\"). uran_crystals (Fort's crystals; 0.21d: green, a faint glow): numbers only, the glow's multiplier 1 -> 0.21d's 0.1, its flicker's intensity 1 -> 0, no scroll of the glow map along u, fresnel 0.4 -> 0.04. Its switches (flicker, subsurface scattering and its mask, the specular-intensity map, vegetation) stay as 0.26g has them: with them off the material asks for gbuffer_pass.ps/_3___1100_00001_00____1_____0__0_00000____00100____000__________0__, which 0.26g never shipped, and the game stops at Fort's load (candidate 19, 2026-11-18). cloud_mesh (Rudnya's swamp anomaly clouds): no uv distortion and no emissive map, neither of which 0.21d's has. anomaly_stalactite: no emissive flicker. Values read from retail 0.21d's material_instances of the same names; the native materials are untouched (these are the ported/v021d copies).",
+ "_about": "Three anomaly materials of the ported 0.21 maps take 0.21d's own look back. The port gives a ported material the values of 0.26g's material of the same name; for these three 0.26g redesigned the anomaly, so the 0.21 maps showed 0.26g's (the owner's screenshots of 2026-11-18: Fort's crystals red, Rudnya's swamp anomaly \"moving too fast\"). uran_crystals (Fort's crystals; 0.21d: green, a faint red glow from its emissive map, banded and scrolling along v): numbers only, the glow's multiplier 1 -> 0.21d's 0.1, its flicker's frequency 0.1 -> 0, no scroll of the glow map along u, fresnel 0.4 -> 0.04. The flicker stays switched on (0.26g's switch), so the frequency stops it: gbuffer_emissive_pass.ps multiplies the glow by (1 + 0.5 sin(2 pi frequency scene_time)) * intensity while the switch is on (emissive_flickering_parameters, exe 0x1E1129..0x1E11B3; 0.21d's shader the same) and by 1 with it off, as in 0.21d; frequency 0 with 0.21d's intensity 1 is that 1. (Until 2026-12-14 this list set the intensity to 0 instead, which multiplied the glow by 0: no glow at all from revision 66 on, the owner, 2026-12-14: \"used to glow with red, now they don't\".) Its switches (flicker, subsurface scattering and its mask, the specular-intensity map, vegetation) stay as 0.26g has them: with them off the material asks for gbuffer_pass.ps/_3___1100_00001_00____1_____0__0_00000____00100____000__________0__, which 0.26g never shipped, and the game stops at Fort's load (candidate 19, 2026-11-18). cloud_mesh (Rudnya's swamp anomaly clouds): no uv distortion and no emissive map, neither of which 0.21d's has. anomaly_stalactite: no emissive flicker. Values read from retail 0.21d's material_instances of the same names; the native materials are untouched (these are the ported/v021d copies).",
  "set_bool": [
   {
    "file": "material_instances/ported/v021d/fx/level_1_anomaly/cloud_mesh.material",
@@ -42,9 +42,9 @@
   },
   {
    "file": "material_instances/ported/v021d/fx/level_5_anomaly/uran_crystals.material",
-   "path": "material/g_stage/effect/constant_emissive_flickering_intensity/value",
-   "from": 1,
-   "to": 0
+   "path": "material/g_stage/effect/constant_emissive_flickering_frequency/value",
+   "from": 0.1,
+   "to": 0.0
   }
  ]
 }
