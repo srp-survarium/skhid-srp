@@ -177,10 +177,11 @@ OWN_CHECKS = {
     (0x2F5AF4, 6): "shared_statistics::serialize: twenty records (its second loop)",
     (0x2F5BE6, 6): "shared_statistics::deserialize: twenty records, as its serialize",
     (0x2F5C03, 6): "shared_statistics::deserialize: twenty records (its second loop)",
-    (0x2F5BD0, 5): "weapon_stats.save: patch 165's per-weapon counts after the statistics' tail (the recorded "
-                   "match's worlds have none, and a game that loaded such a world writes none); "
-                   "check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the table "
-                   "back, the next world is the one loaded; a world without it is written back without it)",
+    (0x2F5BD0, 5): "weapon_stats.save: patch 165's per-weapon counts and who killed whom after the statistics' "
+                   "tail (the recorded match's worlds have neither, and a game that loaded such a world writes "
+                   "none); check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the "
+                   "two tables back, the next world is the one loaded; a world without them is written back "
+                   "without them)",
     (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
     (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
     (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",

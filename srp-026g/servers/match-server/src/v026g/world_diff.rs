@@ -536,6 +536,7 @@ fn section_pieces(kind: Kind, section: Section<'_>, context: &Context<'_>) -> Op
             );
             pieces.push(piece("tail", &statistics.tail()));
             pieces.push(piece("weapons", &statistics.weapons()));
+            pieces.push(piece("deaths", &statistics.deaths()));
         }
         Kind::Objects => {
             let objects = GameObjects::read(&section, context.objects?).ok()?;
