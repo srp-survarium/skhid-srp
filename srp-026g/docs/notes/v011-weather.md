@@ -529,9 +529,46 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@7`); Catch the Artifact and Arms Race from the Free for
   All maps by the same tool. `check_modes.py` stands each taken place on the version's walker floors beside the
   live day's: 69 of the 73 solo points fit as on the live day, 3 fit on neither, and one, `ffa_cover_65`, stands
-  on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision while 0.11e's antenna
-  tree has none (its walker node is empty): it is not taken. The station props rest as on the live day. The
-  versions have no anomaly: 0.11e's projects have none (the live day's are 0.26g's and 0.21d's, restored for it).
+  on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision; the versions take it
+  with that collision (below). The station props rest as on the live day.
+- **What the live day has over 0.11e's map** (the owner, 2026-12-14, on the day's Blackout: "it shows where tree
+  doesn't have collision", "we fixed that before for 0.11-skhid version"; "we fixed all of them in skhid"; "all
+  versions can have electra anomalies"). The versions name the live port's models, so a fix made on a model
+  reaches them (radar-v011e-seams, radar-v011e-textures, the materials): their render meshes are the live day's byte
+  for byte, their collision libraries the live day's. What the live day has in its projects, read from its Team
+  Deathmatch project by `make_fixes.py`, every version's 15 projects take (`v011w-skhid-fixes-1.json`, after every
+  list that makes their modes):
+  - the antenna tree's walker collision: 0.11e ships an empty walker node for `level/03/antenna_tree`, so its
+    tree stopped bullets and held nobody; the live day walks on 0.26g's own (`level/03/antenna_tree.model/
+    walker_collision`, pack maps-v011e@15, resource-porter's maps-v011e-13 plan). Of that shape's 158 walkable tops
+    (13.3 to 26.3 m), 14 had a walker floor under them on each version, 158 with it, as on the live day;
+    `ffa_cover_65` had none within 3.6 m, now 0;
+  - the 16 render-only plywood strips over the 1 cm slit between terrain_p_08 and the hangar floor (x 25.7,
+    maps-v011e-13 and -14 plans), in the outdoor sector where the project has sectors (the day);
+  - the electras of pack v011e-vostok-anomalies@1 as the live day has them (70 objects: the main building's three
+    from 0.26g with six Onyx places, the transformer field from the 0.21d port with five Spring places, the field's
+    box as vostok-transformer-field-1 widened it, the containers' 6 s search and 80 s cooldown of maps.tsv's
+    v011e_level_03 row); their places stand on each version's floors as on the live day's (`check_places`).
+  Not taken: the rust area's gas (0.11e has none there and it is no electra), the live day's 0.26g spawns, battery
+  containers and resupply crates (its layout).
+- **The antenna base's wedge** (the owner, 2026-12-14, on the rain's Artifact Hunt: sky through a wedge between a
+  pipe and a slab, at -4.5 5.6 -23.4): 0.11e's own (a render of 0.11e's level_03_rain from his camera shows the same
+  872 void pixels as the port's, and the live day the same): terrain_p_08's corner (-4.259, -21.527) stops 8 cm
+  short of the antenna base's low west wall, and the collision had the same slit (a ray down found nothing in 8 of
+  15 points of it). `radar-v011e-seams@2` moves that corner 10 cm into the wall in both render LODs and both
+  collision meshes, on the live day too. A scan of every terrain edge of the map for the same kind (no surface
+  under a point 2 or 5 cm past an open terrain edge, none over it, a wall face within 1 m past it: 39 places), each
+  drawn from 1.6 m up on the terrain's side, found void at this one only.
+- **The rain's grass** (the owner, 2026-12-14: "one patch of geometry close to where I stand which doesn't have
+  grass but other versions do"): 0.11e's level_03_rain paints `_gra_green_most` (the dense green grass) and
+  `mushroom_muxomor` but never baked their plants (the `.veg` files' 0x58/0x59 arrays are empty; every other layer
+  of the three weathers has its plants, at 0.1 to 0.2 a painted cell as the day's and evening's). The painting is a
+  0/1 mask of 0.5 m cells (x from -107.5, z from -283, 384 a row): every plant the day and the evening have lies on a
+  painted cell of its own layer. Pack `v011w-rain-grass@1` (`make_rain_grass.py`, over pack v011e-radar-weather)
+  gives the rain the day's plants on the cells the rain paints (778 of 846; the rain's painting leaves out 376 of
+  the day's cells and adds 111), the evening's on the rain's cells the day does not paint (3), and the evening's
+  `mushroom_muxomor`, whose painting the rain's is byte for byte (474). The rain's 96 cells that neither the day
+  nor the evening paints stay bare: no build baked a plant there.
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale

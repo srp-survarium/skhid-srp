@@ -25,7 +25,7 @@ def main():
     listing = subprocess.check_output([args.tool, 'files', *layers], text=True)
     paths = {line.split()[1] for line in (make_pack.HERE / 'inputs.sha256').read_text().splitlines()}
     paths.update(('gameplay/game_modes/level_03_day_5.options', 'gameplay/db_static_dictionaries'))
-    for ident in ('radar-v011e-seams-1', 'radar-v011e-textures-1'):
+    for ident in ('radar-v011e-seams-2', 'radar-v011e-textures-1'):
         manifest = json.loads((args.packs / ident / 'pack.json').read_text())
         paths.update(op['path'] for op in manifest['operations'])
     paths.update(line.split('\t')[0] for line in listing.splitlines()
