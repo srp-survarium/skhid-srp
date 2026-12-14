@@ -288,11 +288,11 @@ game. The bots and srp-validate were read in the repository.
 - A set is cooked once per file and shared by every gun that names it.
   - The gun's cook reads its config's `user_animations` (`load_config_parameters` 0x30AE0B) and
     queries class 7Ah.
-  - The set's cook reads its keys: `stand_hud` at 0x2CF11A, 54 handles, ... the death lists at
-    0x2CF293. It queries their clips (0x2CF31F) with the callback 0x2CF370. The callback
-    allocates the container (`weapon_user_animations_container`, 0xA28 bytes plus 4 for each entry
-    of the two death lists) and fills it. The kit names 0x2CEA30
-    `animation_analysis_result_cook::translate_query`; its body is this set's query.
+  - The set's cook queries its config (0x2CEEF0, class 1Fh), then reads its keys in the config's
+    callback 0x2CEFF0: the two death lists first, then `stand_hud` at 0x2CF11A, 54 handles, ... to
+    `stand_hit` at 0x2CF2A8. It queries their clips (0x2CF31F) with the callback 0x2CF370. That
+    callback allocates the container (`weapon_user_animations_container`, 0xA28 bytes plus 4 for
+    each entry of the two death lists) and fills it.
 - **The sibling is data:**
   - The 0.26 set's own config names its 0.21 set (a key, for example
     `srp_animation_set_021 = "gameplay/items/weapons/common/rifles_021.user_animations"`). The
@@ -330,23 +330,18 @@ game. The bots and srp-validate were read in the repository.
   - The 0.21 set is shared by its class, like the 0.26 set. Its distinct pairs (the converted
     slots) are added once a match.
   - An unconverted slot's pair is the 0.26 set's own entry.
-- **Ids of a V026 player.** An id is a pair's rank by names inside its kit player's batch, numbered
-  on from the batch before. If a gun's 0.21 pairs are registered in the same batch as its 0.26
-  pairs, they sort among them and every id after them moves. To keep revision 96's ids where that
-  is possible, register in two phases:
-  - **Phase 1**, at 0x2DF720: register the gun's 0.26 set: the pair's `V026` member, not the
-    installed +48h, which on a re-used copy may be the 0.21 set. The batches are revision 96's.
-  - **Phase 2**, after the load's last kit player (before `actualize` at 0x2CBFD7, which then
-    finds the registry numbered) and after each late joiner's kits: register the 0.21 sets that
-    phase 1 met, in the order first met, through the same append.
-
-  The result:
-  - A match's ids at its load are revision 96's for every 0.26 pair.
-  - A late joiner's new 0.26 pairs come after the 0.21 batch, so their ids are revision 96's
-    shifted by that batch's size. This is the "where possible".
-  - The simpler alternative registers the sibling in the same walk, and every id after it moves.
-    Either way replays recorded before are refused by the `next` row
-    (`simulation_changes.tsv`), which this feature extends.
+- **Ids of a V026 player: they move.** An id is a pair's rank by names inside its kit player's
+  batch, numbered on from the batch before. A gun's 0.21 pairs (and a 0.21 set's gun-stock hits)
+  are registered in the batch of the first kit whose gun names them (#3879: at
+  `user_animations::register_animations` 0x3388A0, both sets of a pair), so they sort among that
+  kit's 0.26 pairs and every id after them moves, once a live set names a sibling.
+  - Keeping revision 96's ids would take the 0.21 sets numbered after the load's last kit. That
+    breaks a late join: the joiner's own game loads the match as one load (every kit in roster
+    order, then the siblings), while the games that installed him have a sibling batch between
+    the load's kits and his. Only per-kit batches are numbered alike by both, which is today's
+    rule. So "ids where possible" is not possible here.
+  - The ids stay one per pair and the same on every game. Replays recorded before are refused by
+    the `next` row (`simulation_changes.tsv`), which the feature extends.
 - **The world format's limits** (`saved_mixing_tree.md`; world-frame `lib.rs` 612-617):
   - A clip's id is 10 bits: at most 1024 ids in a match.
   - Its interval is 1 bit: no clip of a pair may have more than two intervals.
@@ -609,17 +604,13 @@ Each step leaves a `V026` player at revision 96, and each is tested in Unicorn t
 `check_weapon_view_options_026g.py`, `hud-options` and `footsteps` test today: made-up sets whose
 slots hold distinct handles, made-up players and profiles, the original exe beside the patched one.
 
-1. **Both sets cooked and registered.**
-   - The set's cook queries the sibling its config names, and `AnimationSets` owns the pairs.
-   - Phase 1 registers the 0.26 member at 0x2DF720.
-   - Phase 2 appends the 0.21 sets after the load's kits (the cave at 0x2CBF9B) and after each
-     late joiner's.
-   - Its sentence goes into the `next` row: a late joiner's ids come after the 0.21 batch.
-   - Checks:
-     - two kit players and a late joiner with a set and its sibling: phase 1's entries and ids
-       are the original exe's for the 0.26 set alone, and phase 2's are appended in `less` order;
-     - a set without the key has no sibling;
-     - the worst match's count is under 1024.
+1. **Both sets cooked and registered** (#3879).
+   - The set's cook queries the sibling its config names (and a 0.21 set its gun-stock hits), and
+     one owner, `Sets`, keeps them with the set.
+   - Every registration of a set registers its pair's other set and the hits in the same batch.
+   - Its sentence goes into the `next` row.
+   - Checks: a set in no pair registers the original's pairs, in order; a set of a pair both
+     sets' and the hits; the references taken and given back.
 2. **The set follows its holder.**
    - The installer at 0x2FEE50 reads `AnimationSet` (the choice stage's parse).
    - The `next` row gets its sentence.

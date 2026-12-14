@@ -8397,7 +8397,6 @@ va	name	location	role	basis
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+18h	parameters +58h, the bone mask (the melee state: -1 on site with no second context, else 3)	observed
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
 0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed
-0x002cea30	survarium::weapon_user_animations_container_cook::translate_query [descriptive]	at 0x2CF11A..0x2CF31F	the set config's keys (stand_hud 0xA0F4CC, 54 handles, ... the death lists at 0x2CF293), queried by query_resources 0x2CF31F with the callback 0x2CF370 (0x2CF2C3): the cook of a weapon_user_animations_container, one a set file	observed
 0x002cf370	survarium::weapon_user_animations_container_cook::on_clips_loaded [descriptive]	entry ESP+8, ESP+12	the death and death_hud lists' lengths bound at the query, written to +594h (0x2CF3E3) and +A24h (0x2CF41C)	observed
 0x003300e0	survarium::user_animations::hit_clip_pair [descriptive]	EAX	the stand_hit index	observed
 0x003300e0	survarium::user_animations::hit_clip_pair [descriptive]	entry ESP+4	the set: the hit selector's +C0h (0x330426)	observed
