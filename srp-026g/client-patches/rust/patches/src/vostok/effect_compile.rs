@@ -159,6 +159,10 @@ pub enum CompileSite {
     CopyEnd,
     /// `copy.pass_0`: its technique 0's (the gamma copy's) begin_pass.
     CopyPass0,
+    /// `god_rays.compiled`: effect_god_rays::compile's epilogue.
+    GodRaysEnd,
+    /// `god_rays.pass_1`: its technique 1's (the rays') begin_pass.
+    GodRaysPass1,
     /// `clouds_<ab>.compiled`: effect_atmosphere_clouds<a,b>::compile's ret.
     CloudsEnd(CloudEffect),
     /// `clouds_<ab>.pass_<n>`: its technique n's begin_pass.
@@ -251,6 +255,8 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::SkylightPass1 => raw::site::skylight_pass_1::compiler(ctx),
             CompileSite::CopyEnd => raw::site::copy_compiled::compiler(ctx),
             CompileSite::CopyPass0 => raw::site::copy_pass_0::compiler(ctx),
+            CompileSite::GodRaysEnd => raw::site::god_rays_compiled::compiler(ctx),
+            CompileSite::GodRaysPass1 => raw::site::god_rays_pass_1::compiler(ctx),
             CompileSite::CloudsEnd(effect) => match effect {
                 CloudEffect::C00 => raw::site::clouds_00_compiled::frame(ctx),
                 CloudEffect::C10 => raw::site::clouds_10_compiled::frame(ctx),
@@ -389,6 +395,8 @@ pub enum PassSite {
     Clouds(CloudEffect, CloudPass),
     /// `copy.pass_0`: effect_copy_image's technique 0.
     Copy,
+    /// `god_rays.pass_1`: effect_god_rays's technique 1.
+    GodRays,
 }
 
 /// Makes `name` the pixel shader of the begin_pass at `site` (its pushed
@@ -416,6 +424,7 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::Skylight0 => raw::site::skylight_pass_0::frame(ctx),
             PassSite::Skylight1 => raw::site::skylight_pass_1::frame(ctx),
             PassSite::Copy => raw::site::copy_pass_0::frame(ctx),
+            PassSite::GodRays => raw::site::god_rays_pass_1::frame(ctx),
             PassSite::Clouds(effect, pass) => match (effect, pass) {
                 (CloudEffect::C00, CloudPass::AlphaBlend) => raw::site::clouds_00_pass_0::frame(ctx),
                 (CloudEffect::C00, CloudPass::Modulate) => raw::site::clouds_00_pass_1::frame(ctx),

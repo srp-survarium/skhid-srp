@@ -1,0 +1,54 @@
+// 0.11e's god rays (god_rays.ps at post-process quality 3, written from its blob) on 0.26g's inputs: the
+// light the sky scatters toward the sun, summed along the way to it from 0.26g's mask (the sky beyond
+// 300 m; 0.11e's is beyond 400 m) and faded by 0.11e's falloff, exp(-20 d^p) at screen distance d from the
+// sun, where 0.26g's program fades by (1 - d)^p. 0.11e squares its sun_rays texture where 0.26g's
+// texture already holds the square (its green and blue 0.11e's squared; its red within 0.08), so the
+// texture is read as 0.26g's program reads it. The result is linear, as 0.26g's target holds it; the
+// post blend adds it once, as 0.11e's does.
+#include "common.h"
+
+Texture2D		t_light_scattering_mask;
+Texture2D		t_sun_rays;
+
+uniform float4	god_rays_parameters0;	// the near colour, the colour blend power
+uniform float4	god_rays_parameters1;	// the far colour, the intensity
+uniform float4	god_rays_parameters2;	// x: the falloff's power
+
+struct v2p_god_rays
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_god_rays I ) : SV_TARGET
+{
+	static const int	num_samples	= 100;
+
+	float4	sun			= mul( m_VP, float4( eye_position + to_sun_direction*500.f, 1.f ) );
+	float2	sun_uv		= sun.xy/sun.w*float2( 0.5f, -0.5f ) + 0.5f;
+	float	ratio		= screen_res.x/screen_res.y;
+	float2	delta		= (I.tc - sun_uv)/num_samples;
+
+	float	distance	= length( float2( (I.tc.x - sun_uv.x)*ratio, I.tc.y - sun_uv.y ) );
+	float	falloff		= exp( -20.f*pow( distance, god_rays_parameters2.x ) );
+
+	float	occluders	= 0.f;
+	float2	uv			= I.tc;
+	for ( int i = 0; i < num_samples; i++ )
+	{
+		uv				-= delta;
+		occluders		+= t_light_scattering_mask.Sample( s_base, uv ).r;
+	}
+
+	// The rays' pattern, by the angle of the way to the sun, faded in away from it.
+	float	angle		= asin( normalize( delta ).x );
+	float	rays		= t_sun_rays.SampleLevel( s_base, float2( angle, 1.f ), 0 ).x
+						+ 2.f*t_sun_rays.SampleLevel( s_base, float2( angle*0.5f, 1.f ), 0 ).x
+						+ 3.f*t_sun_rays.SampleLevel( s_base, float2( angle*0.25f, 1.f ), 0 ).x;
+	rays				= 1.f + sqrt( 1.f - falloff )*(rays/3.f - 1.f);
+
+	float	alpha		= max( falloff*occluders/num_samples, 0.f );
+	float3	color		= lerp( god_rays_parameters0.xyz, god_rays_parameters1.xyz,
+							min( pow( alpha, god_rays_parameters0.w ), 1.f ) );
+	return	float4( color*alpha*rays*god_rays_parameters1.w, 0.f );
+}

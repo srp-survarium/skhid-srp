@@ -83,6 +83,8 @@ The shader mask and files ship together. The 0.26g adapters for composition, env
 ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and the three post variants use the target
 engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1);
 `ssao_accumulation_hq` is the program 0.11e draws at quality 2 and 3, written from its blob (no source survives).
+`god_rays` is 0.11e's god rays at post-process quality 3, written from its blob for 0.26g's inputs only (its
+falloff exp(-20 d^p), 0.26g's pre-squared `engine/sun_rays`, a linear result).
 The target gather keeps the eight highlights from the original's two-output draw. A separate
 sum shader replaces the five additive draws. The lens shader includes the local halo and
 six ghosts found in the 0.11e bytecode. The original source
