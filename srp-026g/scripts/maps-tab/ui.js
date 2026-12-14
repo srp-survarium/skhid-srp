@@ -49,8 +49,9 @@
   // Each map once (its place, MAPS.groups), its versions a choice inside it.
   const places = MAPS.groups.flatMap(g => g.places);
   const placeOf = key => places.find(p => p.maps.includes(key));
-  // Two maps in (nearly) one frame: a port and its original.
-  const sameFrame = (a, b) => a.box.every((v, i) => Math.abs(v - b.box[i]) < 2);
+  // Maps in one view: the versions of a map (each one's world is 0.26g's, whatever its minimap's
+  // frame) and the maps in (nearly) one frame (Vostok's weathers).
+  const together = (a, b) => placeOf(a.key) === placeOf(b.key) || a.box.every((v, i) => Math.abs(v - b.box[i]) < 2);
   const mode = () => map().modes.find(m => m.key === state.mode) || map().modes[0];
 
   document.title = T("Survarium maps");
@@ -329,12 +330,12 @@
     svg.classList.remove("focus");
   }
 
-  // The view box: the play area, the same for maps in one frame.
+  // The view box: the play area, the same for maps in one view.
   const svg = $("map");
   // The play area, grown to hold every point of the map: of every map in
-  // its frame, so maps that share one start in the same place.
+  // its view, so switching between them, nothing moves.
   const fit = () => {
-    const same = MAPS.maps.filter(m => sameFrame(m, map()));
+    const same = MAPS.maps.filter(m => together(m, map()));
     let [x0, y0, x1, y1] = map().play;
     for (const m of same) { x0 = Math.min(x0, m.play[0]); y0 = Math.min(y0, m.play[1]); x1 = Math.max(x1, m.play[2]); y1 = Math.max(y1, m.play[3]); }
     const points = same.flatMap(m => [...m.artefacts, ...m.modes.flatMap(o => [...o.respawn, ...o.spawners, ...o.stations, ...o.containers, ...o.resupply, ...(o.units || []), ...o.hunt, ...o.bases])]);
