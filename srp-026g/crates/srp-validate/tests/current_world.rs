@@ -53,6 +53,7 @@ fn current_statistics_include_battery_progress_and_sparse_held_steps() {
                 ],
                 tail: native::StatisticsTail::default(),
                 weapons: None,
+                deaths: None,
             };
             let bytes = stats.encode();
             assert_eq!(

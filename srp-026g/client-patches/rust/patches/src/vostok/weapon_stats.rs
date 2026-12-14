@@ -6,7 +6,11 @@
 //! patch counts for a place adds up to the place's record:
 //! - a kill (`shared_statistics::on_player_killed` 0x2F4EB0): event 2 for
 //!   the victim, always (0x2F4F4E, 0x2F4FA4); events 0 and 15 for a killer
-//!   that is a place, not the victim, of the other team (0x2F5028..0x2F50C7);
+//!   that is a place, not the victim, of the other team (0x2F5028..0x2F50C7),
+//!   event 4 for one of the victim's team (0x2F52C0). The killer is the
+//!   call's own: the dying hit's attacker (hit +44h, which `hit_impl` gives
+//!   generate_killed_event, 0x2D9EDC), the place kill credit and the kill
+//!   feed name;
 //! - a hit (`on_player_damaged` 0x2F5450): event 23 for an attacker that is
 //!   a place of another team than the victim's, the call's flag set, no
 //!   stock hit;
@@ -20,6 +24,7 @@
 
 use core::marker::PhantomData;
 
+use srp_validate::Place;
 use srp_validate::world::{Decimetres, DictId, Killing};
 
 use super::context::Context;
@@ -87,9 +92,26 @@ unsafe fn in_hands(player: raw::Player) -> Option<DictId> {
 /// A place died.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Death {
-    pub place: usize,
+    pub place: Place,
     /// The weapon in its hands.
     pub weapon: Option<DictId>,
+    /// Who the game credits with it, and how it was dealt.
+    pub dealt: srp_validate::world::Death,
+}
+
+/// Whether an item category is the grenades': what on_player_killed counts
+/// a grenade kill by (event 25, `cmp dl,[ecx]` 0x2F514A).
+///
+/// # Safety
+/// On the game's thread, in a match (an items dictionary was made).
+unsafe fn of_grenades(category: u8) -> bool {
+    // SAFETY: the caller's: the items dictionary's two categories, which
+    // the kill call reads itself (0x2F5141).
+    unsafe {
+        raw::image::special_categories_global()
+            .categories()
+            .is_some_and(|categories| read(categories.grenades()) == category)
+    }
 }
 
 /// A place killed an enemy.
@@ -122,11 +144,18 @@ impl Killed {
             let (handler, frame) = (site::handler(ctx)?, site::frame(ctx)?);
             let shared = handler.shared();
             let (killer, victim) = (read(frame.killer()), read(frame.victim()));
-            let death = place(victim).filter(|_| read(frame.victim_kit()) < KITS).map(|place| Death {
+            let by_a_kit = read(frame.killer_kit()) < KITS;
+            let death = Place::new(victim).filter(|_| read(frame.victim_kit()) < KITS).map(|place| Death {
                 place,
-                weapon: victim_player(handler, place).and_then(|player| in_hands(player)),
+                weapon: victim_player(handler, place.index()).and_then(|player| in_hands(player)),
+                dealt: srp_validate::world::Death {
+                    killer: Place::new(killer).filter(|_| by_a_kit),
+                    headshot: read(frame.headshot()) != 0,
+                    melee: read(frame.melee()) != 0,
+                    grenade: of_grenades(read(frame.category())),
+                },
             });
-            let enemy = killer != victim && read(frame.killer_kit()) < KITS;
+            let enemy = killer != victim && by_a_kit;
             let kill = place(killer).zip(place(victim)).filter(|_| enemy).and_then(|(by, of)| {
                 // A bullet's two counts, as the kill feed reads them (patch 67): its changes of
                 // course, one a pierce and one a bounce, and of them its bounces. Not the stock's.
@@ -326,8 +355,9 @@ impl<'t> Saving<'t> {
         Statistics::of(self.shared)
     }
 
-    /// Writes `block` after the tail, with the writer's own append (0x7AC10).
-    pub fn write(self, block: &[u8]) {
+    /// Writes `block` after what is written, with the writer's own append
+    /// (0x7AC10).
+    pub fn write(&self, block: &[u8]) {
         // SAFETY: serialize's live writer; the append grows its buffer.
         unsafe { raw::engine_append_packet_bytes(Some(self.writer), block.as_ptr(), block.len() as u32) }
     }

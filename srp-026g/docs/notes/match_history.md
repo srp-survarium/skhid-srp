@@ -131,7 +131,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   a public match against the server's bots, the totals count what its humans did to each other
   alone, a human's kills of humans (with their headshots, melee and grenade kills) and deaths at a
   human's hand, with its time in the match (`g26_match_humans`, below; who killed whom is the
-  match server's, `kd-balance.md`, "What a match counts"). Never its matches, wins, losses, score
+  games' own record, `kd-balance.md`, "What a match counts"). Never its matches, wins, losses, score
   or experience, which its bots shaped, nor any of its bots' kills and deaths. So the K/D, HS %,
   Kills/min and the kills top list have them; the ratios' boards still need 5 counted matches,
   which a match against bots is not. The days and the day's leaders are of counted public matches

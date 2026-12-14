@@ -4,155 +4,51 @@
 //! alone, none of its bots' (the owner, 2026-12-14: "bots should almost not
 //! exist in stats").
 //!
-//! A world's statistics count each place's kills and deaths, not whom they
-//! were of. Between two trusted worlds (two seconds apart while the bots play,
-//! `game/driven.rs`):
-//!
-//! - a place's new kills (and their headshots, melee and grenade kills) are of
-//!   humans when every enemy that died in between is a human;
-//! - its new deaths are at a human's hand when every enemy that killed in
-//!   between is a human, and every death in between was an enemy's kill: none
-//!   by a teammate or the world (a suicide is not a death at another's hand).
-//!
-//! What cannot be told so (a human and a bot died to two killers in the same
-//! two seconds) counts for neither side.
+//! The games say who killed whom: every death is in the world's statistics
+//! by its victim and the place the game credits with it (exe patch 165's
+//! table, `srp_validate::world::Deaths`, checked with the rest of a world).
+//! A death counts here when both are humans of different sides: a kill for
+//! the one, with how it was dealt, a death for the other. The game counts a
+//! kill for an enemy alone, so a teammate's is none; the world's and a
+//! place's own hand are nobody's.
 
 use session::v026g::level_stats::AgainstHumans;
-use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Statistics, event};
+use srp_validate::world::PlaceDeaths;
 
 use super::registry::Place;
 
-/// Who plays a roster place, and its side: its team in the game, its own in
-/// a mode of each for himself (`registry::own_side`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Fighter {
-    Human {
-        side: u8,
-    },
-    /// The server's own bot, or a test bot.
-    Bot {
-        side: u8,
-    },
-}
-
-impl Fighter {
-    pub(crate) fn of(place: &Place) -> Self {
-        let side = place.team;
-        if place.is_bot() {
-            Self::Bot { side }
-        } else {
-            Self::Human { side }
-        }
-    }
-
-    fn side(self) -> u8 {
-        match self {
-            Self::Human { side } | Self::Bot { side } => side,
-        }
-    }
-
-    fn is_human(self) -> bool {
-        matches!(self, Self::Human { .. })
-    }
-}
-
-/// A place's counters that tell its fights, over its kits.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Counts {
-    kills: u32,
-    headshots: u32,
-    melee_kills: u32,
-    grenade_kills: u32,
-    /// Its deaths but its suicides: at another's hand or the world's.
-    deaths: u32,
-}
-
-impl Counts {
-    fn of(player: &PlayerStatistics) -> Self {
-        Self {
-            kills: player.total(event::KILL),
-            headshots: player.total(event::HEADSHOT_KILL),
-            melee_kills: player.total(event::MELEE_KILL),
-            grenade_kills: player.total(event::GRENADE_KILL),
-            deaths: player
-                .total(event::DEATH)
-                .saturating_sub(player.total(event::SUICIDE)),
-        }
-    }
-
-    /// What rose since `before`; a count that fell (a one-byte count wraps)
-    /// rose by none.
-    fn since(self, before: Self) -> Self {
-        Self {
-            kills: self.kills.saturating_sub(before.kills),
-            headshots: self.headshots.saturating_sub(before.headshots),
-            melee_kills: self.melee_kills.saturating_sub(before.melee_kills),
-            grenade_kills: self.grenade_kills.saturating_sub(before.grenade_kills),
-            deaths: self.deaths.saturating_sub(before.deaths),
-        }
-    }
-}
-
-/// The match's tally, by place: its counters in the last trusted world, and
-/// what it did against humans so far.
-#[derive(Debug, Default)]
-pub(crate) struct Tally {
-    seen: Vec<Counts>,
-    against: Vec<AgainstHumans>,
-}
-
-impl Tally {
-    /// A trusted world's statistics, with who plays each place
-    /// ([`Fighter::of`] of the roster, in its order).
-    pub(crate) fn observe(&mut self, statistics: &Statistics, fighters: &[Fighter]) {
-        let now: Vec<Counts> = statistics.players.iter().map(Counts::of).collect();
-        let rose: Vec<Counts> = now
-            .iter()
-            .enumerate()
-            .map(|(place, counts)| counts.since(self.seen.get(place).copied().unwrap_or_default()))
-            .collect();
-        self.seen = now;
-        let kills: u32 = rose.iter().map(|rose| rose.kills).sum();
-        let deaths: u32 = rose.iter().map(|rose| rose.deaths).sum();
-        let every_death_a_kill = kills == deaths;
-        self.against.resize(fighters.len(), Default::default());
-        for ((&fighter, own), fights) in fighters.iter().zip(&rose).zip(&mut self.against) {
-            let Fighter::Human { side } = fighter else {
+/// By roster place, what it did to the match's other humans: `deaths` is a
+/// trusted world's table, by victim, `places` who plays each place. `None`
+/// for a place that killed no human and died at no human's hand, a bot's
+/// too.
+pub(crate) fn of(deaths: &[PlaceDeaths], places: &[Place]) -> Vec<Option<AgainstHumans>> {
+    let mut fights = vec![AgainstHumans::default(); places.len()];
+    for (victim, died) in deaths.iter().enumerate() {
+        for (by, counts) in died.hands() {
+            let Some(killer) = by.map(srp_validate::Place::index) else {
                 continue;
             };
-            // Its enemies whose rise `by` takes: those that died, or killed.
-            let enemies = |by: fn(&Counts) -> bool| {
-                fighters
-                    .iter()
-                    .zip(&rose)
-                    .filter(move |(other, rose)| other.side() != side && by(rose))
-                    .map(|(enemy, _)| *enemy)
+            let (Some(of), Some(by)) = (places.get(victim), places.get(killer)) else {
+                continue;
             };
-            if own.kills > 0 && only_humans(enemies(|rose| rose.deaths > 0)) {
-                fights.kills += own.kills;
-                fights.headshots += own.headshots;
-                fights.melee_kills += own.melee_kills;
-                fights.grenade_kills += own.grenade_kills;
+            if of.is_bot() || by.is_bot() || of.team == by.team {
+                continue;
             }
-            if own.deaths > 0 && every_death_a_kill && only_humans(enemies(|rose| rose.kills > 0)) {
-                fights.deaths += own.deaths;
+            if let Some(fights) = fights.get_mut(victim) {
+                fights.deaths += u32::from(counts.deaths());
+            }
+            if let Some(fights) = fights.get_mut(killer) {
+                fights.kills += u32::from(counts.deaths());
+                fights.headshots += u32::from(counts.headshots());
+                fights.melee_kills += u32::from(counts.melee());
+                fights.grenade_kills += u32::from(counts.grenade());
             }
         }
     }
-
-    /// What the place did against humans; `None` for one that killed none
-    /// and died at no human's hand, a bot's too.
-    pub(crate) fn of(&self, place: usize) -> Option<AgainstHumans> {
-        self.against
-            .get(place)
-            .copied()
-            .filter(|fights| fights.kills > 0 || fights.deaths > 0)
-    }
-}
-
-/// Whether there is any of `fighters`, and every one a human.
-fn only_humans(mut fighters: impl Iterator<Item = Fighter>) -> bool {
-    fighters.next().is_some_and(Fighter::is_human) && fighters.all(Fighter::is_human)
+    fights
+        .into_iter()
+        .map(|fights| Some(fights).filter(|fights| fights.kills > 0 || fights.deaths > 0))
+        .collect()
 }
 
 #[cfg(test)]

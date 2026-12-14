@@ -31,9 +31,11 @@
 //! `m_team_victory_items`, u8 `m_winner_team`, u32
 //! `m_active_in_match_players_mask`.
 //!
-//! After the tail, exe patch 165's per-weapon counts ([`Weapons`], their
-//! layout and domains in `weapons.rs`); a world of a game that keeps none
-//! ends with the tail.
+//! After the tail, what exe patch 165 counts beside the statistics
+//! ([`Counted`]): the per-weapon counts ([`Weapons`], their layout and
+//! domains in `weapons.rs`), then who killed whom ([`Deaths`], `deaths.rs`).
+//! A world of a game that keeps none ends with the tail; one of a game of
+//! before the deaths, with the weapons.
 //!
 //! The domains, each read once:
 //!
@@ -70,6 +72,7 @@
 
 use core::num::{NonZeroU8, NonZeroU32};
 
+use super::deaths::{self, Deaths};
 use super::weapons::{self, Totals, Weapons};
 use super::{Context, Section, battery_records};
 use crate::reader::{Reader, Short};
@@ -247,23 +250,35 @@ impl PlayerStatistics {
         self.last_hit_enemy
     }
 
+    /// `event`'s three kits added as the record carries them.
+    fn sum(&self, event: usize) -> u16 {
+        self.events
+            .iter()
+            .filter_map(|kit| kit.count(event))
+            .fold(0u16, u16::wrapping_add)
+    }
+
     /// The record's counts that the place's weapons add up to
-    /// ([`Totals`]): the event's three kits added as the record carries
-    /// them, a byte each for the kills, headshots and deaths.
+    /// ([`Totals`]): a byte each for the kills, headshots and deaths.
     fn totals(&self) -> Totals {
-        let sum = |event: usize| {
-            self.events
-                .iter()
-                .filter_map(|kit| kit.count(event))
-                .fold(0u16, u16::wrapping_add)
-        };
         // `as`: a one-byte event's count is its byte.
         Totals {
-            kills: sum(0) as u8,
-            headshots: sum(15) as u8,
-            deaths: sum(2) as u8,
-            shots: sum(22),
-            hits: sum(23),
+            kills: self.sum(0) as u8,
+            headshots: self.sum(15) as u8,
+            deaths: self.sum(2) as u8,
+            shots: self.sum(22),
+            hits: self.sum(23),
+        }
+    }
+
+    /// The record's counts that the deaths table adds up to
+    /// ([`deaths::Record`]): its deaths, and its kills of enemies (event 0)
+    /// and of teammates (event 4).
+    fn killed(&self) -> deaths::Record {
+        // `as`: a one-byte event's count is its byte.
+        deaths::Record {
+            deaths: self.sum(2) as u8,
+            kills: self.sum(0).wrapping_add(self.sum(4)) as u8,
         }
     }
 
@@ -513,6 +528,37 @@ impl Tail {
     }
 }
 
+/// What a game counts beside the statistics and writes after their tail
+/// (exe patch 165): the per-weapon counts, then who killed whom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Counted<'a> {
+    weapons: Weapons<'a>,
+    deaths: Option<Deaths<'a>>,
+}
+
+impl<'a> Counted<'a> {
+    /// What follows the tail in `rest`, to the section's exact end, of a
+    /// match of `places` places; else the block that does not read
+    /// ("weapons", "deaths") and why. `Ok(None)`: no bytes, the world of a
+    /// game that counts nothing.
+    pub fn read(rest: &'a [u8], places: usize) -> Result<Option<Self>, (&'static str, weapons::Fault)> {
+        let Some((weapons, rest)) = Weapons::read(rest, places).map_err(|fault| ("weapons", fault))? else {
+            return Ok(None);
+        };
+        let deaths = Deaths::read(rest, places).map_err(|fault| ("deaths", fault))?;
+        Ok(Some(Self { weapons, deaths }))
+    }
+
+    pub fn weapons(&self) -> Weapons<'a> {
+        self.weapons
+    }
+
+    /// Who killed whom; `None`: the world of a game of before the table.
+    pub fn deaths(&self) -> Option<Deaths<'a>> {
+        self.deaths
+    }
+}
+
 /// The statistics section, its records borrowed from the world: the
 /// places', the batteries', the tail. Each record is read into its type
 /// (and its domains held) by [`Statistics::read`]; the view keeps where
@@ -532,7 +578,7 @@ pub struct Statistics<'a> {
     last_hit_enemies: [Option<Place>; MAX_PLAYERS],
     /// Exe patch 165's counts; `None`: the game that wrote the world keeps
     /// none.
-    weapons: Option<Weapons<'a>>,
+    counted: Option<Counted<'a>>,
 }
 
 impl<'a> Statistics<'a> {
@@ -563,10 +609,12 @@ impl<'a> Statistics<'a> {
         let mut players: [&[u8]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
         let mut last_hit_enemies = [None; MAX_PLAYERS];
         let mut totals = [Totals::default(); MAX_PLAYERS];
-        for (place, ((player, enemy), totals)) in players
+        let mut killed = [deaths::Record::default(); MAX_PLAYERS];
+        for (place, (((player, enemy), totals), killed)) in players
             .iter_mut()
             .zip(last_hit_enemies.iter_mut())
             .zip(totals.iter_mut())
+            .zip(killed.iter_mut())
             .take(places)
             .enumerate()
         {
@@ -574,6 +622,7 @@ impl<'a> Statistics<'a> {
             let read = PlayerStatistics::read(&mut reader, place).map_err(fault)?;
             *enemy = read.last_hit_enemy;
             *totals = read.totals();
+            *killed = read.killed();
             *player = record(&reader, from);
         }
         let mut statuses: [&[u8]; MAX_BATTERIES] = [&[]; MAX_BATTERIES];
@@ -583,22 +632,30 @@ impl<'a> Statistics<'a> {
             *status = record(&reader, from);
         }
         let tail = Tail::read(&mut reader).map_err(fault)?;
-        let weapons = |fault| match fault {
+        let block = |(record, fault)| match fault {
             weapons::Fault::Unread => unread,
             weapons::Fault::Version(version) => refuse(Reason::StatisticsField {
-                record: "weapons",
+                record,
                 index: usize::from(version),
                 field: "version",
             }),
             weapons::Fault::Field { place, field } => refuse(Reason::StatisticsField {
-                record: "weapons",
+                record,
                 index: place,
                 field,
             }),
         };
-        let counted = Weapons::read(reader.rest(), places).map_err(weapons)?;
+        let counted = Counted::read(reader.rest(), places).map_err(block)?;
         if let Some(counted) = &counted {
-            counted.agree(&totals).map_err(weapons)?;
+            counted
+                .weapons
+                .agree(&totals)
+                .map_err(|fault| block(("weapons", fault)))?;
+            if let Some(deaths) = &counted.deaths {
+                deaths
+                    .agree(&killed)
+                    .map_err(|fault| block(("deaths", fault)))?;
+            }
         }
         Ok(Self {
             players,
@@ -607,7 +664,7 @@ impl<'a> Statistics<'a> {
             battery_count: batteries,
             tail,
             last_hit_enemies,
-            weapons: counted,
+            counted,
         })
     }
 
@@ -642,7 +699,13 @@ impl<'a> Statistics<'a> {
     /// Exe patch 165's per-weapon counts; `None`: the world's game keeps
     /// none.
     pub fn weapons(&self) -> Option<Weapons<'a>> {
-        self.weapons
+        self.counted.map(|counted| counted.weapons)
+    }
+
+    /// Exe patch 165's table of who killed whom; `None`: the world's game
+    /// keeps none.
+    pub fn deaths(&self) -> Option<Deaths<'a>> {
+        self.counted.and_then(|counted| counted.deaths)
     }
 }
 

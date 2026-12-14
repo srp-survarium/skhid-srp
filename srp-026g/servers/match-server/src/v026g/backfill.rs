@@ -620,6 +620,7 @@ mod tests {
             victory_items: Vec::new(),
             tail: snapshot::StatisticsTail::default(),
             weapons: None,
+            deaths: None,
         }
     }
 

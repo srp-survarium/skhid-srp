@@ -159,7 +159,8 @@ pub mod world_diff;
 /// A player's kills of one enemy pay at most 10 times a match.
 mod kill_cap;
 /// What the humans of a public match against the server's bots did to each
-/// other: the K/D and the site count that of it alone.
+/// other, from the games' own record of who killed whom: the K/D and the
+/// site count that of it alone.
 mod against_humans;
 /// Matches of before the history made again from their recordings
 /// (`srp-history-backfill`).

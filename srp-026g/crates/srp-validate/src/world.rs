@@ -43,6 +43,7 @@ pub use weapon::{
 };
 mod rules;
 mod statistics;
+mod deaths;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
@@ -53,14 +54,20 @@ pub use rules::{
     rules,
 };
 pub use statistics::{
-    BatteryStatus, ByPlace, EVENTS, Events, LastTaker, OwnerTeam, PlayerStatistics, Statistics, Tail,
+    BatteryStatus, ByPlace, Counted, EVENTS, Events, LastTaker, OwnerTeam, PlayerStatistics, Statistics, Tail,
     Winner, statistics,
 };
+pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
 pub mod weapon_block {
     pub use super::weapons::{Fault, MAX_BLOCK, VERSION, encode};
+}
+/// The deaths block alone: what a game counts in ([`deaths::Table`]) and
+/// writes ([`deaths::encode`]) after the weapons block.
+pub mod death_block {
+    pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode};
 }
 
 /// Native weapon and ammo slot ordering.

@@ -77,9 +77,9 @@ impl KillsDeaths {
 }
 
 /// What a human of a public match against the server's bots did to the
-/// other humans in it, as the match server tells it from the trusted worlds
-/// (`match-server` `against_humans`): its kills of them and its deaths at
-/// their hands. Its kills of bots and its deaths to them are in none of it
+/// other humans in it, from the games' own record of who killed whom in the
+/// last trusted world (`match-server` `against_humans`): its kills of them
+/// and its deaths at their hands. Its kills of bots and its deaths to them are in none of it
 /// (the owner, 2026-12-14: "bots should almost not exist in stats").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AgainstHumans {
