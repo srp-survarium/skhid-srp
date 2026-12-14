@@ -293,7 +293,7 @@ st_artefact_rattle_description	Makes your footsteps 50% quieter. Silences your f
 st_artefact_rattle_name	Rattle
 st_artefact_search_failed	Artifact not found
 st_artefact_search_success	You got an artifact! 
-st_artefact_sponge_description	Keeps your toxin level full while carried. Bursts on impact and releases a toxic cloud for 15 s.
+st_artefact_sponge_description	Slowly restores your toxin level while carried. Bursts on impact and releases a toxic cloud for 15 s.
 st_artefact_sponge_name	Sponge
 st_artefact_take_teammate	Take artifact ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -3880,7 +3880,7 @@ st_special_offer	Special offer
 st_speed_booster_description	Energy drink with caffeine and taurine. Invigorates and stimulates the central nervous system.
 st_speed_booster_name	Tornado Energy Drink
 st_sponge_activation_hint	Bursts on impact and releases a toxic cloud for 15 s.
-st_sponge_pickup_hint	Keeps your toxin level full while carried.
+st_sponge_pickup_hint	Slowly restores your toxin level while carried.
 st_spot_action	Enemy spotted
 st_spring_activation_hint	Spring activated! You move and aim faster, recover energy faster, and bullets slow you less.
 st_spring_pickup_hint	Spring artifact. Increases movement speed and aiming speed by {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

@@ -293,7 +293,7 @@ st_artefact_rattle_description	Vaimentaa askelten ääntä 50 %. Hiljentää ask
 st_artefact_rattle_name	Helistin
 st_artefact_search_failed	Artefaktia ei löytynyt
 st_artefact_search_success	Sait artefaktin! 
-st_artefact_sponge_description	Pitää toksiinitason korkeimmillaan. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_artefact_sponge_description	Palauttaa toksiinitasoa hitaasti. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
 st_artefact_sponge_name	Sieni
 st_artefact_take_teammate	Ota artefakti ({USE})
 st_ash12_description	Kuvausta ei vielä ole.
@@ -3880,7 +3880,7 @@ st_special_offer	Erikoistarjous
 st_speed_booster_description	Energiajuoma, jossa on kofeiinia ja tauriinia. Virkistää ja stimuloi keskushermostoa.
 st_speed_booster_name	Tornado-energiajuoma
 st_sponge_activation_hint	Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
-st_sponge_pickup_hint	Pitää toksiinitason korkeimmillaan.
+st_sponge_pickup_hint	Palauttaa toksiinitasoa hitaasti.
 st_spot_action	Vihollinen havaittu
 st_spring_activation_hint	Jousi aktivoitu! Liikut ja tähtäät nopeammin, energia palautuu nopeammin ja luodit hidastavat sinua vähemmän.
 st_spring_pickup_hint	Jousi-artefakti. Lisää liike- ja tähtäysnopeutta {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
