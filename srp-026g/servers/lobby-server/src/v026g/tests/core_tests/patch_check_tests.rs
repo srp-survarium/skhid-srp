@@ -113,9 +113,10 @@ fn the_least_revision_is_a_number_or_none() {
 /// (The test data is made of patches 14, 15 and 16.)
 #[test]
 fn the_least_revision_covers_the_newest_patch_of_the_game_data() {
-    use crate::v026g::check_min_patch_revision;
+    use crate::v026g::{check_min_patch_revision, newest_patch_revision};
     use survarium::v026g::game_data::GameData;
     let data = GameData::test_archive();
+    assert_eq!(newest_patch_revision(&data), 16);
     for min in [0, 1, 14, 15] {
         let error = check_min_patch_revision(min, &data).expect_err("refused");
         assert!(
@@ -137,5 +138,6 @@ fn the_least_revision_covers_the_newest_patch_of_the_game_data() {
     // Data of no patch asks for nothing.
     let mut stock = GameData::test_archive();
     stock.provenance.patches.clear();
+    assert_eq!(newest_patch_revision(&stock), 0);
     assert_eq!(check_min_patch_revision(0, &stock), Ok(()));
 }

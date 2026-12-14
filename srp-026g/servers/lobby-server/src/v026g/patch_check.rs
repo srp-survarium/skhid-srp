@@ -38,33 +38,37 @@ pub(super) fn parse_min_patch_revision(value: Option<&str>) -> Result<u8, String
     }
 }
 
-/// Whether `min` (`SRP_MIN_PATCH_REVISION`) keeps out every game without a
-/// patch of the server's game data `data`. A patch is
+/// The least patch revision of a game that has every patch of the server's
+/// game data `data`: its newest patch's n, 0 with none. A patch is
 /// `resources.db.patch_<n>`, n the client patch revision it was released
 /// with, and a game of revision n or later has it (its updater keeps PLAY
-/// off until it does). A game of an older revision lacks its items, and
-/// the lobby's sign-in names every item sold: the game would crash. So srp
-/// does not start with `min` under the highest n, and says what to set.
+/// off until it does).
+pub fn newest_patch_revision(data: &survarium::v026g::game_data::GameData) -> u8 {
+    data.provenance
+        .patches
+        .iter()
+        .map(|patch| u8::try_from(patch.number).expect("a patch's n is 1 to 255 (`LAST_PATCH`)"))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Whether `min` (`SRP_MIN_PATCH_REVISION`) keeps out every game without a
+/// patch of the server's game data `data` ([`newest_patch_revision`]). A
+/// game of an older revision lacks its items, and the lobby's sign-in names
+/// every item sold: the game would crash. So srp does not start with `min`
+/// under the newest patch's n, and says what to set.
 pub fn check_min_patch_revision(
     min: u8,
     data: &survarium::v026g::game_data::GameData,
 ) -> Result<(), String> {
-    let Some(highest) = data
-        .provenance
-        .patches
-        .iter()
-        .map(|patch| patch.number)
-        .max()
-    else {
-        return Ok(());
-    };
-    if u32::from(min) >= highest {
+    let newest = newest_patch_revision(data);
+    if min >= newest {
         return Ok(());
     }
     Err(format!(
         "SRP_MIN_PATCH_REVISION is {min}{}, but the server's game data ({}) has \
-         resources.db.patch_{highest}: a game of an older revision lacks that patch's items and \
-         crashes on them. Set SRP_MIN_PATCH_REVISION={highest} in .env and recreate the \
+         resources.db.patch_{newest}: a game of an older revision lacks that patch's items and \
+         crashes on them. Set SRP_MIN_PATCH_REVISION={newest} in .env and recreate the \
          container (docker compose up -d --no-deps --force-recreate srp26; a restart keeps \
          the old setting)",
         if min == 0 { " (or unset)" } else { "" },
