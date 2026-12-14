@@ -4,16 +4,16 @@ use mapdata::Vec3;
 
 use crate::v026g::drive::key;
 use super::super::arc;
-use super::super::know::{Memory, Source};
+use super::super::know::Source;
 use super::super::rng::Rng;
 use super::super::signals::mix;
 use super::super::tuning::{AimTuning, CombatTuning};
 use super::super::view::{MatchView, PlaceView};
-use super::{Override, Reflex, Situation};
+use super::{Override, Reflex, ThinkView, TickView};
 use super::aim::off_by;
 use super::gates::gate;
 use super::grenade_arc::{
-    ArcPick, Refuse, ThrowStep, away_arc, bearing_to, frag_max_reach, friend_in_blast, grenade_fuse_ms, over_ground,
+    ArcPick, Refuse, ThrowFrom, ThrowStep, away_arc, bearing_to, frag_max_reach, friend_in_blast, grenade_fuse_ms, over_ground,
     pick_place_noting, planned_thrower, reachable_away_yaw_rad, throw_point, throw_view_of, weigh_place, weigh_throw,
     weigh_view,
 };
@@ -63,16 +63,6 @@ pub struct Retreat {
     pub margin_m: f32,
     /// The slowest told reaction, ms (`AvoidTuning::told_ms.1`).
     pub told_ms: u32,
-}
-
-/// [play 20] What a grenade roll looks at: the bot, its situation (the
-/// match view, the team's claims), its memory of the enemies, the time.
-#[derive(Clone, Copy)]
-pub(super) struct RollView<'a, 'b> {
-    pub(super) me: &'a PlaceView,
-    pub(super) sit: &'a Situation<'b>,
-    pub(super) memory: &'a Memory,
-    pub(super) now: u32,
 }
 
 /// [measure] Where a throw's place came from: an enemy seen holding an
@@ -215,7 +205,7 @@ impl Reflex {
     /// throw is weighed ([`weigh_throw`]) once the chance has said yes; one
     /// that fails is not made, and the next place is weighed
     /// ([`pick_place`]), up to `grenade_places` of them, nearest first.
-    pub(super) fn grenade_roll(&mut self, look: RollView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
+    pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
         if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
@@ -228,7 +218,7 @@ impl Reflex {
             );
             return;
         }
-        let RollView {
+        let ThinkView {
             me,
             sit,
             memory,
@@ -481,19 +471,19 @@ impl Reflex {
     /// every check, begun as a throw, else the nearest place's note.
     fn start_throw(
         &mut self,
-        look: &RollView,
+        look: &ThinkView,
         c: &CombatTuning,
         places: &[(Vec3, PlaceSource)],
         error: (f32, f32),
         hold_ms: u32,
     ) {
-        let RollView { me, sit, .. } = *look;
+        let ThinkView { me, sit, .. } = *look;
         let view = sit.view;
         let mesh = self.aim.sight.ground();
         let spots: Vec<Vec3> = places.iter().map(|(at, _)| *at).collect();
         let stats = &mut self.grenades.grenade_stats;
         let picked = over_ground(mesh.as_deref(), spots[0].y, |ground| {
-            pick_place_noting(me, view, &spots, error, c, hold_ms, ground, |i, verdict| {
+            pick_place_noting(&ThrowFrom { me, view, error, c, hold_ms, ground }, &spots, |i, verdict| {
                 let source = places[i].1.index();
                 stats.weighed[source] += 1;
                 match verdict {
@@ -519,10 +509,10 @@ impl Reflex {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "the throw it begins: each is a field of `Throw`")]
     fn begin_throw(
         &mut self,
-        look: &RollView,
+        look: &ThinkView,
         at: Vec3,
         pick: ArcPick,
         places: &[(Vec3, PlaceSource)],
@@ -562,7 +552,7 @@ impl Reflex {
     /// when a frag was refused with [`Refuse::Thrower`]. Pre-filters offsets with zero BVH rays via `grid.locate && fine_goal`.
     fn recover_throw(
         &self,
-        look: &RollView,
+        look: &ThinkView,
         c: &CombatTuning,
         at: Vec3,
         error: (f32, f32),
@@ -573,7 +563,7 @@ impl Reflex {
         const STEP_TIMEOUT_MS: u32 = 1_200;
         const MAX_EXTRA_CHECKS: u32 = 2;
 
-        let RollView { me, sit, now, .. } = *look;
+        let ThinkView { me, sit, now, .. } = *look;
         let view = sit.view;
         let mut checks_left = MAX_EXTRA_CHECKS;
 
@@ -588,7 +578,7 @@ impl Reflex {
             if me.crouched() && !me.capsule_crouched && can_stand_here && checks_left > 0 {
                 checks_left -= 1;
                 let standing = me.as_standing();
-                if weigh_throw(&standing, view, at, error, c, hold_ms, true, ground).is_ok() {
+                if weigh_throw(&ThrowFrom { me: &standing, view, error, c, hold_ms, ground }, at, true).is_ok() {
                     return Some((true, None));
                 }
             }
@@ -614,7 +604,7 @@ impl Reflex {
                 }
                 checks_left -= 1;
                 let stepped = PlaceView { feet: pos, ..me.as_standing() };
-                if weigh_throw(&stepped, view, at, error, c, hold_ms, true, ground).is_ok() {
+                if weigh_throw(&ThrowFrom { me: &stepped, view, error, c, hold_ms, ground }, at, true).is_ok() {
                     return Some((
                         true,
                         Some(ThrowStep { at: pos, deadline: now.saturating_add(STEP_TIMEOUT_MS) }),
@@ -676,7 +666,7 @@ impl Reflex {
             return None;
         }
         let pick = over_ground(mesh, throw.at.y, |ground| {
-            weigh_place(me, view, throw.at, throw.error, c, throw.hold_ms, ground)
+            weigh_place(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at)
         })
         .ok();
         self.grenades.grenade_stats.rechecks[usize::from(pick.is_none())] += 1;
@@ -688,7 +678,7 @@ impl Reflex {
     /// near him, a teammate in it), one away from the place ([`away_arc`]); none: the view is kept (a place gone out of reach
     /// or a landing off it hurts nobody of the team). Counted a tick each in [`GrenadeStats::committed`] (`after`: between
     /// the let-go and the launch).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one step of `throwing`, cut out of it with what it reads there")]
     fn refind(
         &mut self,
         mesh: Option<&mapdata::RayTree>,
@@ -705,7 +695,7 @@ impl Reflex {
             Some(pick) => Some((pick, 2)),
             None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..)) => {
                 over_ground(mesh, throw.at.y, |ground| {
-                    away_arc(me, view, throw.at, throw.error, c, throw.hold_ms, max_away_yaw_rad, ground)
+                    away_arc(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, max_away_yaw_rad)
                 })
                 .map(|pick| (pick, 3))
             }
@@ -747,19 +737,16 @@ impl Reflex {
     /// (`arc::launch_after_ms` of its hold after the press) and `grenade_look_after_ms`
     /// more. `None`: the throw is over, given up or not made, and the tick
     /// goes on without it.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn throwing(
         &mut self,
         mut throw: Throw,
-        me: &PlaceView,
-        view: &MatchView,
-        memory: &Memory,
-        now: u32,
+        look: TickView<'_>,
         c: &CombatTuning,
         settle_s: f32,
         skill: f32,
     ) -> Option<Override> {
         const FRAG_ABORT_CLOSE_M: f32 = 10.0;
+        let TickView { me, view, memory, now } = look;
         self.shots.held_ms = 0;
         self.gating.gates.bits |= gate::THROW;
         if me.carrying.is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
@@ -846,7 +833,7 @@ impl Reflex {
         let mesh = self.aim.sight.ground();
         let weigh = |mates: bool, pick: ArcPick| {
             over_ground(mesh.as_deref(), throw.at.y, |ground| match pick {
-                ArcPick::Flat => weigh_throw(thrower_me, view, throw.at, throw.error, c, throw.hold_ms, mates, ground),
+                ArcPick::Flat => weigh_throw(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, mates),
                 ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(thrower_me, throw.at, c, throw.hold_ms, pick)
                     .ok_or(Refuse::Reach)
                     .and_then(|v| {
@@ -854,7 +841,7 @@ impl Reflex {
                             ArcPick::Away { .. } => None,
                             _ => Some(c.grenade_search_off_m),
                         };
-                        weigh_view(thrower_me, view, throw.at, v, throw.error, c, throw.hold_ms, mates, ground, off_m)
+                        weigh_view(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, v, mates, off_m)
                     }),
             })
         };

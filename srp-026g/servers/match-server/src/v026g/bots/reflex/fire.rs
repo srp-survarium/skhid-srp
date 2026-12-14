@@ -185,7 +185,6 @@ impl Reflex {
     /// ([`FireTuning::wait_ms`]: a bolt action's sights brought back on
     /// him, a marksman rifle's slower presses at range), one round a press
     /// ([`super::super::guns`] on why).
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn trigger(
         &mut self,
         wants: bool,
@@ -487,7 +486,6 @@ impl Reflex {
     /// most 2 short bursts (`150..=250 ms` on, `900..=1_150 ms` apart) while holding `key::AIM`
     /// onto that exact cached peek edge. Guarded by ammo reserve, `Veil::hides` (0 rays), and
     /// `friends::blocking` (0 rays).
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn suppress_edge(
         &mut self,
         (me, view): (&PlaceView, &MatchView),
@@ -655,7 +653,7 @@ impl Reflex {
     /// had him, if he was within [`FRIEND_NOTE_ROOM_M`]: where the bot had
     /// itself and him, how near the line and its margin, how old his
     /// world was.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "a trace note with one caller: what it writes")]
     pub(super) fn note_friend(
         &mut self,
         me: &PlaceView,
