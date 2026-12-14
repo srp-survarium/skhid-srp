@@ -51,7 +51,8 @@ gets no credit. The HUD uses combat log icon 17.
 Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
 stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
-Only version 7 is in the manifest.
+`scripts/sponge/tiling.py` makes sponge@8 from sponge@7. Only version 8 is
+in the manifest.
 
 The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
 mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly
@@ -66,6 +67,15 @@ take their transparency from the colour of a DXT1 texture in the donor builds
 reads a texture's alpha, and a DXT1 texture has none, so each particle drew as
 a solid square. `impact.py` ships those textures as DXT5 with their colour as
 the alpha (`scripts/artefact-hunt/dxt.py`).
+
+The cloud's smoke tiles its maps as retail's (sponge@8). `make_pack.py` drops
+the fields 0.26g's forward effect did not read before exe patch 169, the
+tiling among them, so `dust_tiled2` drew its dust once across each particle
+instead of 4 x 4 times and `glow_spher_distortion` its smoke once instead of
+2 x 2: four and two times as coarse, a blur where the particles fill the view,
+inside the cloud. `tiling.py` gives the two materials `use_uv_tiling` and
+0.69d0's factors, which patch 169 reads (CONFIG_USE_DISPLACEMENT and
+`constant_tile_uv`, with pack forward-effects' programs).
 
 The body uses the default material to avoid a grenade bounce.
 The twelve client localization tables supply all player-facing text.
