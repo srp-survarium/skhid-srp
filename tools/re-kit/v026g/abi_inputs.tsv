@@ -1927,6 +1927,7 @@ va	name	location	role	basis
 0x001b69f0	vostok::render::stage_visibility::debug_render	ECX	receiver with forwarded fields4,14,18,20	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	EAX	receiver copied to ESI	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	dword [[surface+3Ch]+110h] at 0x1B6ABB	each surface of the camera's list (scene view +44A0h..+44A4h; with the options' +12Dh on, not one whose +61h is set) has its model instance's +110h exchanged with the frame count plus one ([[ESI+8]+1D8h]+28h, inc at 0x1B6AB4): what player::mt_draw's cull reads	observed
+0x001b6a10	vostok::render::stage_visibility::execute_stage	byte [ESI+10h]	the hi-Z results came in this frame (quary_and_get_results_if_ready's AL, stored at 0x1B6A50): occlusion_culling runs (0x1B6A5D), then the byte is cleared (0x1B6A62); with the option byte [[2260498h]+12Dh] or [ESI+11h] 0 neither runs (0x1B6A38, 0x1B6A3D)	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+4	stage_visibility owner	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+8 low byte	nonzero bypasses initial occlusion/enable filtering; sorting or material partition still occurs	observed
 0x001b7210	vostok::render::stage_visibility::filter_and_sort_ambient_lights	EAX	stage_visibility owner	observed
@@ -1936,6 +1937,8 @@ va	name	location	role	basis
 0x001b7360	vostok::render::stage_visibility::filter_and_sort_models	the camera list (scene view +44A0h) at 0x1B7392	with ESP+8 0, remove_if 0x1B8F10 drops every surface with +61h set while [0x2260498]+12Dh (hi-Z) is on (0x1B8F41), the first person's too; the list is then copied to the forward list +C4B8h (0x1B740A), which stage_forward::execute_foreground draws from (0x1AB82C)	observed
 0x001b74d0	vostok::render::stage_visibility::frustum_culling	stack+4	visibility stage receiver	inferred
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	ESI	visibility stage receiver	inferred
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESP+0Ch] after 0x1B79D7	the hi-Z query index counter of the pass, 0 at 0x1B79D7, passed in EDI to each get_results_and_prepare_bounds_*; the models' function runs first (0x1B79DF), so a surface of the camera list takes its place in the list as its index	observed
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	byte [[ESI+14h]+0E4h]	set: the manager has no results, and the results buffer [ESI+1Ch] (10000h bytes) is filled with 0FFh, every answer visible (0x1B79A6..0x1B79C5)	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+4	stage_visibility owner	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+8	address of advancing 16-byte output pointer	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	EDI	address of accumulated index/count	observed
@@ -2200,6 +2203,7 @@ va	name	location	role	basis
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+8	renderer context passed to set_w and temporal matrix cache reads	observed
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+0xC	model bounds/data pointer forwarded to upload helper	observed
 0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	entry ESP+0x10	model count forwarded to capacity check	observed
+0x001d7aa0	vostok::render::hw_hiz_occlusion_manager::render_model_bounds	manager +10Ch, +14Ch, +18Ch	the view, projection and view-projection the bounds are drawn with (0x1D7D5F..0x1D7DBC): those of its last call, copied from the context's +4E18h, +4F58h, +5098h at its end (0x1D7DE8..0x1D7E19), so the frame before's camera, the camera of the depth it tests; with +E4h set (its first call) it copies the current ones first and clears +E4h (0x1D7D0F..0x1D7D58)	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	EDI	occlusion manager receiver	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	entry ESP+4	output byte buffer	observed
 0x001d7e30	vostok::render::hw_hiz_occlusion_manager::quary_and_get_results_if_ready	entry ESP+8	output byte count	observed

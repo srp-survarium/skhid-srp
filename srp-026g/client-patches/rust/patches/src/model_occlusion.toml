@@ -1,0 +1,15 @@
+# Patch 392: the hi-Z occlusion leaves a world surface out only on an answer of its own, from a
+# test of a view it was in (renderer-026g.md 5.7). The sites are sites_026g.tsv's; the logic is
+# model_occlusion.rs.
+name = "model_occlusion"
+patch = 392
+
+# occlusion_culling's start, on a frame with hi-Z results: answers not a surface's own go unread
+[[hook]]
+site = "hiz.models_pass"
+handler = "on_models_pass"
+
+# every frame after the culling: places kept while in view, a surface come into view drawn
+[[hook]]
+site = "hiz.camera_list"
+handler = "on_camera_list"
