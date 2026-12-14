@@ -78,7 +78,8 @@ rename its own lines:
 
    One check is good for all four: each struct's edits are at other places, but they move the bytes of a file, so a file with
    two structs' fields is left alone (exit 2, `PLACE`) until the next check.
-4. Edit what it prints as `HAND` (a struct literal, a pattern). Commit the script's output by itself.
+4. Edit what it prints as `HAND` (a struct literal, a pattern), and the fields that the head of `field-maps/bot.tsv`
+   names as gone. Commit the script's output by itself.
 
 A commit of nothing but such renames goes into `.git-blame-ignore-revs` at the repository root, so that `git blame` looks through it
 (`git config blame.ignoreRevsFile .git-blame-ignore-revs`; GitHub does so by itself).
