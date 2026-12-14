@@ -1418,6 +1418,12 @@ pub struct LoadCounts {
     pub entries: EntryPrewarm,
 }
 
+/// [sliced load] What the routed crossings' entries are searched for: each of the map's sides with each (armour, rule).
+struct EntryAsks {
+    sides: Vec<i32>,
+    asks: Vec<(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)>,
+}
+
 /// [sliced load] The work a map's load does for the match's memo (the energy cores' ways in, the use stands, the routed
 /// crossings' entries), run in parts by the polls before the bots enter ([`Self::run`]) with a budget of each kind a poll, or
 /// whole. Its searches read the hazards as they were when it began, as the load read them when it made them at once, so its
@@ -1425,8 +1431,7 @@ pub struct LoadCounts {
 pub struct MapLoad {
     /// The hazards when it began: its searches read these, not the match's own, which go on with the clock and the worlds.
     hazards: Hazards,
-    sides: Vec<i32>,
-    asks: Vec<(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)>,
+    asked: EntryAsks,
     /// The use stands' eye heights and ray.
     stands: (([f32; 2], [f32; 2]), f32),
     part: LoadPart,
@@ -1466,8 +1471,7 @@ impl MapLoad {
         };
         Self {
             hazards: tactics.hazards.clone(),
-            sides,
-            asks,
+            asked: EntryAsks { sides, asks },
             stands: (eyes, ray_m),
             part: LoadPart::CoreWays { left, running: None },
             counts,
@@ -1515,7 +1519,7 @@ impl MapLoad {
         let pops = |n: fn(&LoadBudget) -> u64| budget.as_ref().map_or(PopBudget::Unbounded, |b| PopBudget::Left(n(b)));
         loop {
             let started = std::time::Instant::now();
-            let Self { hazards: _, sides, asks, stands, part, counts } = self;
+            let Self { hazards: _, asked, stands, part, counts } = self;
             let ended = match part {
                 LoadPart::CoreWays { left, running } => {
                     let ended = Self::run_ways(memo, tactics, left, running, &mut pops(|b| b.way_pops), counts);
@@ -1539,7 +1543,7 @@ impl MapLoad {
                     let mut pops = pops(|b| b.entry_pops);
                     let mut straights = budget.map_or(u64::MAX, |b| b.straight_checks);
                     let work = EntryWork { spawners, checks, left, running };
-                    let ended = Self::run_entries(memo, tactics, sides, asks, work, &mut pops, &mut straights, &mut counts.entries);
+                    let ended = Self::run_entries(memo, tactics, asked, work, &mut pops, &mut straights, &mut counts.entries);
                     counts.entries.ms += started.elapsed().as_secs_f32() * 1000.0;
                     ended
                 }
@@ -1616,12 +1620,10 @@ impl MapLoad {
     /// The entry searches left, one at a time with `budget`, the spawners' searches listed as [`Memo::prewarm_entries`] lists
     /// them, a spawner at a time (its straight-walk checks first, `straights` of them at most, then its searches): whether they
     /// are all made. A way kept already (the same question again) is not searched.
-    #[allow(clippy::too_many_arguments)]
     fn run_entries(
         memo: &Memo,
         tactics: &Tactics,
-        sides: &[i32],
-        asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)],
+        asked: &EntryAsks,
         work: EntryWork<'_>,
         budget: &mut crate::v026g::bots::zone_search::PopBudget,
         straights: &mut u64,
@@ -1638,7 +1640,7 @@ impl MapLoad {
                     }
                     *straights -= 1;
                     checks.pop_front();
-                    let (armour, rule) = &asks[ask];
+                    let (armour, rule) = &asked.asks[ask];
                     let (_, _, side, _, _) = key;
                     let straight = quiet(|| crossing_to(tactics, stand, Some(side), stop_m, armour.as_deref(), rule.hurt));
                     if straight.is_none() {
@@ -1650,7 +1652,7 @@ impl MapLoad {
                     let Some(at) = spawners.pop_front() else {
                         return true;
                     };
-                    Self::spawner_entries(tactics, sides, asks, at, checks, out);
+                    Self::spawner_entries(tactics, asked, at, checks, out);
                     continue;
                 };
                 if memo.entries.peek(zones_stamp(&tactics.hazards), &entry.0).is_some() {
@@ -1685,8 +1687,7 @@ impl MapLoad {
     /// passes asks its search.
     fn spawner_entries(
         tactics: &Tactics,
-        sides: &[i32],
-        asks: &[(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)],
+        asked: &EntryAsks,
         at: usize,
         checks: &mut std::collections::VecDeque<LoadCheck>,
         out: &mut EntryPrewarm,
@@ -1704,11 +1705,11 @@ impl MapLoad {
         let Some(goal) = grid.locate(stand, 3.0) else {
             return;
         };
-        for &side in sides {
+        for &side in &asked.sides {
             let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|p| grid.locate(p.position, 3.0)) else {
                 continue;
             };
-            for (ask, (armour, rule)) in asks.iter().enumerate() {
+            for (ask, (armour, rule)) in asked.asks.iter().enumerate() {
                 let key = (from, goal, side, armour.as_deref().map_or(0, ZoneArmour::key), rule.hurt);
                 checks.push_back((stand, stop_m, key, ask));
             }

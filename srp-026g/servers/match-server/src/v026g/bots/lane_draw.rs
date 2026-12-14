@@ -805,7 +805,7 @@ impl TeamLanes {
     /// The teammates (not `who`) on each of two lanes (their own stretches) of a walk to `goal`: now, each living one of `bodies`
     /// whose walk's claim goes to a goal within `away_m` of `goal`, on the lane its claim walks ([`walks`]); died, each claim whose
     /// walker died within `keep_ms` of `time`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one ask of the claims: the walk, its two lanes and the clock go no further together")]
     pub fn mates_on(&self, who: Place, goal: Vec3, stretches: [&[Vec3]; 2], away_m: f32, time: u32, keep_ms: u32, bodies: &[Place]) -> Mates {
         let mut mates = Mates::default();
         for &mate in bodies.iter().filter(|&&mate| mate != who) {
@@ -896,7 +896,7 @@ impl Walk<'_> {
 /// A new walk's lane ([module](self)): L1 and L2 on the regions, one taken, held for the walk, claimed for the team and logged
 /// (a walk not over `set.long_m` on the regions, or with no way there: L1 held, no line). The room the floors' search keeps to:
 /// L2's when taken, else none (the plain search).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the new walk is one argument already (`Walk`); the bot, what it sees and the team's lanes are each their own")]
 pub(super) fn draw(
     bot: &mut super::Bot,
     me: &super::view::PlaceView,
@@ -1020,7 +1020,7 @@ pub(super) fn draw(
 /// ([`shut_flank`]) within the lane draw's caps on its own L1 (`first`, `c1`: the band on its cost, no more leaps), and the two
 /// arrivals within the cap of each other: held as its L2 for the walk, claimed, the two paired, logged. None (the draw goes on)
 /// with no teammate, or with a refusal logged: a goal with no flank lane within the caps is remembered (not tried again for it).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "`draw`'s own arguments and its first lane, for its one call")]
 fn flank(
     bot: &mut super::Bot,
     me: &super::view::PlaceView,
