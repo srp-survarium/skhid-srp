@@ -1027,8 +1027,8 @@ download has finished the speed is still shown.
   pixels in the owner's Wine font, 336 fit.
 - **The speed** is shown while the progress message has one (either dword not 0). The updater sends
   none once a download's bytes are all in (`../../../client/updater`, `Session::progress`), and none
-  before it was measured; the original showed "Speed 0 bytes/s" then and the last speed while the
-  file was checked after its download.
+  in a request's very first report, before any speed is carried; the original showed "Speed 0
+  bytes/s" then and the last speed while the file was checked after its download.
 - **Where:** three sites of refresh_status. "... left" is formatted into the line's left text
   (0x16AF7: `[esp+38h]`, drawn left-aligned, in place of `[esp+538h]`, drawn centred). After it the
   time's code is jumped over (0x16B04: its `add esp,0Ch`, then a test of the speed at 0x16B07: none

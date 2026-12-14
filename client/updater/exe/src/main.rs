@@ -434,7 +434,7 @@ impl Session {
         self.send(ToLauncher::Progress {
             done,
             total,
-            speed: NonZeroU64::new(speed).filter(|_| done < total),
+            speed: NonZeroU64::new(speed).filter(|_| done != total),
             eta,
         });
         self.pump()
