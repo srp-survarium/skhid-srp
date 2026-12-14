@@ -1,8 +1,8 @@
 //! A stage of the commander pass (`commander.rs`): the plays given: the slot rule over every bot's candidates, then each changed bot's new play started.
 
-use super::super::{Asking, BotFacts, Ctx, Go, Place, RouteEnd, plays, team, walks_crossing};
+use super::super::{Asking, BotFacts, Ctx, Place, RouteEnd, plays, team, walks_crossing};
 #[cfg(test)]
-use super::super::escape;
+use super::super::{Go, escape};
 use super::{CommanderPass, PlayEnded, team_no_way, update_suspended};
 
 impl CommanderPass<'_> {
