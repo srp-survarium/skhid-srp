@@ -2348,7 +2348,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         &lang.t("Anomalies"),
         &[
             lang.t(
-                "Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits",
+                "Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits",
             ),
             lang.t("Toxins and radiation go to infection; the rest to the part's pools and pain"),
         ],

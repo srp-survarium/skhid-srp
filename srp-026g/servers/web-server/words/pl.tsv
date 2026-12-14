@@ -1266,7 +1266,7 @@ Acid	Kwas
 Armour on {part}	Pancerz: {part}
 Blunt	Uderzenie
 Burner	Palnik
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy)), w każdą część, którą trafia
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy) w zakresie 0..1), w każdą część, którą trafia
 Dead in {time}	Śmierć po {time}
 Electra	Elektra
 Empty in	Pusta po

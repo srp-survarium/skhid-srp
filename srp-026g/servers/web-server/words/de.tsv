@@ -1266,7 +1266,7 @@ Acid	Säure
 Armour on {part}	Rüstung: {part}
 Blunt	Aufprall
 Burner	Brenner
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone)), an jedem Teil, das sie trifft
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone) begrenzt auf 0..1), an jedem Teil, das sie trifft
 Dead in {time}	Tot nach {time}
 Electra	Elektra
 Empty in	Leer nach

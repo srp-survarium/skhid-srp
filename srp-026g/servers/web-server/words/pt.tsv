@@ -1266,7 +1266,7 @@ Acid	Ácido
 Armour on {part}	Armadura: {part}
 Blunt	Impacto
 Burner	Queimador
-Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona)), em cada parte que atinge
+Damage a second × (1 − (isolation − the zone's piercing) clamped to 0..1), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona) limitado a 0..1), em cada parte que atinge
 Dead in {time}	Morto em {time}
 Electra	Electra
 Empty in	Vazio em

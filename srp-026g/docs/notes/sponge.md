@@ -99,11 +99,10 @@ body or a wall lifted it above the feet.
 
 Each 50 ms tick inside the cloud hits each of six pools, the parts the hud's
 doll shows (body, head, both hands, both legs), for 0.008 of fire at full
-curve, 0.16 a second each, after the isolation of the Resistance skill and the
-anomaly damage modifier; armour items do not cover a pool. The head (0.4,
-death at 0) empties first: standing in it kills in 2.5 s unprotected, with or
-without armour; the hands and legs would break at 3.1 s, the body would be
-down 0.4. The hits carry no hit id, as a grenade's (FFFFFFFFh). The
+curve, 0.16 a second each. Neither armour nor isolation takes anything off
+(below, "Past every isolation"). The head (0.4, death at 0) empties first:
+standing in it kills in 2.5 s; the hands and legs would break at 3.1 s, the
+body would be down 0.4. The hits carry no hit id, as a grenade's (FFFFFFFFh). The
 inflictor's id was FFFFh, which the damage model reads as a u32: a body part
 keeps its largest damage of each id until it regenerates and takes a later hit
 of that id only past it, so one tick in 5.5 s landed, about 1% of the cloud.
@@ -138,15 +137,16 @@ Retail 0.30 is 0.30a3 (build 3245, 6 Aug 2015, archive.org
 `gameplay/items/artefacts/artefact_sponge.options` `data/active/damage_zone`
 (the resources volumes as `vostok-port dump-db-config` reads them):
 
-| | 0.28d0 | 0.30a3 | 0.69d0 | sponge@10 | sponge@11 |
-|---|---|---|---|---|---|
-| `damage_type` | toxic | toxic | fire | fire | fire |
-| `hit_parts_filter` | face | face | health | body | body, head, both hands, both legs |
-| `max_hit` (continuous, 1000 ms: a second) | 1.5 | 1.5 | 0.2 | 0.2 | 0.16 |
-| `max_armor_piercing` | 0 | 0 | 0 | 0 | 0 |
-| mesh scale: radius, half height (m) | 3.5, 1.5 | 3.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 |
-| `duration_s` | 10 | 10 | 15 | 15 | 15 |
-| dead in, standing in it, no protection (each build's own body) | not read | 0.67 s | 5 s | 5 s | 2.5 s |
+| | 0.28d0 | 0.30a3 | 0.69d0 | sponge@10 | sponge@11 | sponge@12 |
+|---|---|---|---|---|---|---|
+| `damage_type` | toxic | toxic | fire | fire | fire | fire |
+| `hit_parts_filter` | face | face | health | body | body, head, both hands, both legs | as @11 |
+| `max_hit` (continuous, 1000 ms: a second) | 1.5 | 1.5 | 0.2 | 0.2 | 0.16 | 0.16 |
+| `max_armor_piercing` | 0 | 0 | 0 | 0 | 0 | 10 |
+| mesh scale: radius, half height (m) | 3.5, 1.5 | 3.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 | 5.5, 1.5 |
+| `duration_s` | 10 | 10 | 15 | 15 | 15 | 15 |
+| dead in, standing in it, no protection (each build's own body) | not read | 0.67 s | 5 s | 5 s | 2.5 s | 2.5 s |
+| the same with five Resistance ranks (0.26g) | | | | 6.7 s | 3.3 s | 2.5 s |
 
 0.30a3's `human_hit_params`: the face takes no toxic damage (`invulnerable`)
 and routes it to `infection` x1 (`bdb_coeff_table` face[7]), which has no
@@ -169,10 +169,46 @@ cylinder and the time stay 0.69d0's: 0.30a3's cloud particle is 0.69d0's
 value but six unused SubImg counts: born within 4 m of the axis, its smoke 8
 to 11 m wide, below), so its 3.5 m zone left the cloud's outer part harmless,
 and only `resources.00.db` holds its Sponge config and body table (no later
-volume replaces them). Armour pieces name hit
-boxes only, so they take nothing off; the Resistance skill's isolation does
-(+0.05 a rank on every part: 3.3 s at five ranks), as would modifier 8, anomaly
-damage (none in today's data).
+volume replaces them).
+
+### Past every isolation (sponge@12)
+
+The owner, 2026-12-14: "make resistance skill not protect against sponge"; nothing a
+kit holds is to take anything off the cloud. A zone's hit keeps damage x (1 -
+clamp(armour - piercing, 0, 1)) of each part it names (`hit_by_type` 0x32A07E):
+the armour is the worn pieces' for that part and type plus the Resistance
+skill's 0.05 a rank for the anomalous types (patch 109's hook at 0x32A083, five
+ranks at most), and the piercing is the zone's `max_armor_piercing` (+1C4h, the
+loader 0x3195CC, an int or a float) times the hit curve where the body stands
+(`hit_objects` 0x319B85..0x319BEF). The six pools have no armour of their own
+(`human_hit_params`) and no piece covers one (a piece's `hit_params` name hit
+boxes only; srp's armour table refuses any other name), so a pool's armour is
+at most Resistance's 0.25. sponge@12's `max_armor_piercing` 10 (an int, as the
+0 before it) is a piercing of 1 at the curve's least (0.1: the edge, and feet
+outside the cylinder) and of 10 at its full: over that everywhere, the hit kept
+whole. One number in the pack, no case in the exe, the game's own rule.
+
+What else stands between the cloud and a pool, in `hit_by_type`'s order:
+- modifier 8, anomaly damage (`apply_anomaly_damage_modifier` 0x332890: x max(0,
+  1 + the sum) for the four anomalous types, before the armour): no skill,
+  piece or roll gives it in today's data, so nothing; were one to, the cloud
+  would take it as every anomaly does, and keeping the Sponge out of it would be
+  an exe case;
+- modifier 41, Forest Protection's -0.05 a rank (4 ranks, x0.8 at most:
+  `modify_incoming_damage` 0x33286A): it takes a hit that has an inflictor
+  (hit+20h) on a player inside a damage zone (player+2E4h). The cloud's hits
+  name the Sponge's inflictor (patch 59's zone hit hook) and its zone counts,
+  so a Forest Protection carrier lasts up to 3.1 s in it. Not changed here;
+  the inflictor is what the hook puts there, so leaving it out of the cloud's
+  hits would be the way;
+- the owned-hit rule 0x332B70 (also for a hit with an inflictor): a number of
+  each place's lobby record (+45F4h) and a value of its side (+1F0h) divide the
+  hit by the victim's 1 + 0.5 x max(0, 1 - 0.1 n) x (0.1 v + 0.5) and multiply
+  it by the attacker's, as they do a bullet (equal places: no change);
+- the parts' protectors (+0C4h: an oxygen tank's face/toxic filter, the drugs'
+  ranged, slash and toxic ones, an Onyx's ranged one), second chance and
+  friendly anomaly (modifiers 54, 55, 50): none takes a fire hit on a pool in
+  today's data.
 
 ## Implementation and worlds
 
