@@ -1,3 +1,16 @@
+//! The straight lines a body walks without a route: whether one is clear, leaves a zone, steps off an edge; and where a route's
+//! floors ahead are shut.
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+use mapdata::WalkGrid;
+use mapdata::grid::MARGINAL_JUMP_M;
+use mapdata::grid::STEP_UP_M;
+
+use super::super::path::Route;
+use super::super::path;
+use super::Tactics;
+
 /// A body on refused floors may test a line over them this much beyond the way to the nearest allowed floor
 /// ([`Tactics::zone_exit`]), metres: the turns of a way out, a stride's overshoot.
 const ZONE_EXIT_SLACK_M: f32 = 1.0;
@@ -66,6 +79,7 @@ pub(crate) mod shut_flights {
     }
 }
 
+impl Tactics {
     /// Whether the route a body at `feet` holds is shut ahead: a floor a
     /// zone marks within [`HELD_AHEAD_M`] along it is not open when the
     /// body can get there ([`Self::allowed_from`]'s test). A route is
@@ -211,7 +225,7 @@ pub(crate) mod shut_flights {
     /// walks at gets up it, any other stop backs off with no jump.
     pub fn ledge_ahead(&self, feet: Vec3, yaw: f32) -> Option<f32> {
         let grid = &self.world.grid;
-        let [fx, fz] = super::kin::forward(yaw);
+        let [fx, fz] = super::super::kin::forward(yaw);
         let reach = LEDGE_FAR_M + LEDGE_ASIDE_M;
         grid.floors_in([
             feet.x - reach,
@@ -396,7 +410,7 @@ pub(crate) mod shut_flights {
             grid.near_fall(node)
                 || grid.pocket_of(node).is_some_and(|pocket| {
                     Some(pocket) != home
-                        && !super::escape::standing_exit(grid, &self.escapes, pocket)
+                        && !super::super::escape::standing_exit(grid, &self.escapes, pocket)
                 })
         };
         // The lip band: its end always, its floors on the line unless the
@@ -411,6 +425,7 @@ pub(crate) mod shut_flights {
                     && !(!leaving_open && open(node))
             })
     }
+}
 
 /// The floors a line from `a` to `b` runs between ([`Tactics::clear_line_for`]):
 /// `a`'s, and the floor under `b`, in its cell

@@ -1,7 +1,19 @@
+//! Out of a zone: the nearest way out or the exit field's, and the step out of one to a better floor near by.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+
+use super::super::path::Route;
+use super::super::path;
+use super::super::route_filter::RouteFilter;
+use super::{EXIT_CLEAR_M, Tactics};
+
 /// A way out of a zone is looked for over at most this many floors.
 const ESCAPE_FLOORS: usize = 20_000;
 /// Maximum A* floor expansions for planning a route out of a zone (`escape_way`, `out_of_ring`).
-const ESCAPE_PLAN_ITERS: usize = 16_000;
+pub(super) const ESCAPE_PLAN_ITERS: usize = 16_000;
 /// A step out of a grenade's blast ([`Tactics::step_out`]) looks over at most
 /// this many floors: its reach is a few seconds' walk, about 14 m, a disc of
 /// some 10,000 floors at the grid's 0.25 m.
@@ -10,11 +22,11 @@ const STEP_OUT_FLOORS: usize = 12_000;
 /// taken only if it is this much farther than where the body stands, metres.
 const STEP_OUT_GAIN_M: f32 = 0.5;
 /// How many floors outside a blast [`Tactics::step_out_routes`] plans a route to, at most.
-const STEP_OUT_CANDIDATES: usize = 6;
+pub(super) const STEP_OUT_CANDIDATES: usize = 6;
 /// What [`Tactics::step_out_scan`] found.
-struct StepOutScan {
+pub(super) struct StepOutScan {
     /// The floors outside the radius, in the order found.
-    outside: Vec<NodeId>,
+    pub(super) outside: Vec<NodeId>,
     /// The floor in reach farthest from the blast, and how far.
     farthest: Option<(NodeId, f32)>,
     /// How far the start is from the blast.
@@ -64,9 +76,10 @@ const LIVE_EXIT_FLOORS: usize = 100_000;
 const MILD_HIT_PS: f32 = 0.05;
 
 /// Whether a zone that hits `hit_per_s` a second is mild ([`MILD_HIT_PS`]).
-fn mild(hit_per_s: f32) -> bool {
+pub(super) fn mild(hit_per_s: f32) -> bool {
     hit_per_s <= MILD_HIT_PS
 }
+impl Tactics {
     /// The way out for a body on `from`, a floor it may not walk on now
     /// (inside a zone it was pushed or stepped into, or one about to come
     /// on): to a floor at least [`ESCAPE_MIN_M`] off that it may walk on
@@ -98,7 +111,7 @@ fn mild(hit_per_s: f32) -> bool {
     ///   the zone's exit field gives ([`Self::exit_of`]).
     ///
     /// `filter`: its hard part (the landings of jumps and drops the body gave up,
-    /// [`super::stuck::Stuck::shut_landings`]): neither the search nor the
+    /// [`super::super::stuck::Stuck::shut_landings`]): neither the search nor the
     /// route to the way out goes over what it shuts.
     pub fn escape(
         &self,
@@ -265,7 +278,7 @@ fn mild(hit_per_s: f32) -> bool {
         }
     }
 
-    /// [`grenade_avoid`](super::tuning::AvoidTuning) The floor a body at
+    /// [`grenade_avoid`](super::super::tuning::AvoidTuning) The floor a body at
     /// `from` steps to, to be out of the blast of a grenade at `rest`: the
     /// nearest floor it may stand on whose chest is `radius` or more from
     /// `rest`, by the way over the floors it may walk (what
@@ -355,7 +368,7 @@ fn mild(hit_per_s: f32) -> bool {
     /// The breadth-first search of [`Self::step_out`] over the floors within `reach_m` of walking: the floors outside `radius`
     /// (chest to `rest`) it finds, in order, up to `want` of them, and the floor in reach farthest from `rest`.
     #[allow(clippy::too_many_arguments)]
-    fn step_out_scan(
+    pub(super) fn step_out_scan(
         &self,
         from: NodeId,
         rest: Vec3,
@@ -368,7 +381,7 @@ fn mild(hit_per_s: f32) -> bool {
         want: usize,
         never_nearer: bool,
     ) -> StepOutScan {
-        use super::view::CHEST;
+        use super::super::view::CHEST;
         let grid = &self.world.grid;
         let up = Vec3::new(0.0, CHEST, 0.0);
         let far = |n: NodeId| (grid.position(n) + up - rest).length();
@@ -507,7 +520,7 @@ fn mild(hit_per_s: f32) -> bool {
 
     /// [zone exit clear] Whether no floor `marked` takes lies within [`EXIT_CLEAR_M`] across of `end` (the floors its links
     /// reach within it): a body arrived at `end` ([`ARRIVE_M`]) stands on none.
-    fn clear_of(&self, end: NodeId, marked: impl Fn(NodeId) -> bool) -> bool {
+    pub(super) fn clear_of(&self, end: NodeId, marked: impl Fn(NodeId) -> bool) -> bool {
         let grid = &self.world.grid;
         let at = grid.position(end);
         let mut seen = vec![end];
@@ -525,6 +538,7 @@ fn mild(hit_per_s: f32) -> bool {
         }
         true
     }
+}
 
 /// [zone exit clear] How [`Tactics::escape_way`] found its way out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -551,14 +565,14 @@ impl EscapeEnd {
 /// [bot CPU] [`Tactics::escape`]'s search state kept between calls on a thread: a stamp a floor for the floors seen (a floor is seen
 /// when its stamp is this call's) and the queue's buffer. A call's set and queue answer as the fresh `HashSet` and `VecDeque` did: the
 /// same floors inserted, in the same order, and the same count.
-struct EscapeScratch {
+pub(super) struct EscapeScratch {
     stamps: Vec<u32>,
     stamp: u32,
     queue: std::collections::VecDeque<(NodeId, f32)>,
 }
 
 /// The floors one search has seen ([`EscapeScratch`]).
-struct EscapeSeen<'a> {
+pub(super) struct EscapeSeen<'a> {
     stamps: &'a mut [u32],
     stamp: u32,
     len: usize,
@@ -566,7 +580,7 @@ struct EscapeSeen<'a> {
 
 impl EscapeSeen<'_> {
     /// Marks `node` seen: true when it was not yet (`HashSet::insert`).
-    fn insert(&mut self, node: NodeId) -> bool {
+    pub(super) fn insert(&mut self, node: NodeId) -> bool {
         let slot = &mut self.stamps[node as usize];
         if *slot == self.stamp {
             return false;
@@ -602,7 +616,7 @@ pub(crate) fn clear_escape_scratch() -> usize {
 
 impl EscapeScratch {
     /// Runs `search` with a set holding only `from` and a queue holding only `(from, 0)`, on a grid of `floors` floors.
-    fn with<R>(
+    pub(super) fn with<R>(
         floors: usize,
         from: NodeId,
         search: impl FnOnce(&mut EscapeSeen<'_>, &mut std::collections::VecDeque<(NodeId, f32)>) -> R,
@@ -668,7 +682,7 @@ pub mod escapes {
     }
 }
 
-/// [`HazardTuning::leave_islands`](super::tuning::HazardTuning) The bench's counts of the dry islands, in the thread of the match
+/// [`HazardTuning::leave_islands`](super::super::tuning::HazardTuning) The bench's counts of the dry islands, in the thread of the match
 /// (the grid owner topic's `islands`): route plans a body made from a dry island floor (it walked off it), and the ways out of
 /// zones a dry island would have ended ([`Tactics::escape`], once a search).
 #[cfg(test)]

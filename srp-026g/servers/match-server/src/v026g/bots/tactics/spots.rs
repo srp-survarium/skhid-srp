@@ -1,7 +1,22 @@
+//! Where to stand: the spots of a query ([`SpotQuery`]), what they see and what reaches them, how exposed they are, and the lists
+//! kept between asks.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Shape;
+use mapdata::Vec3;
+
+use super::super::rng::Rng;
+use super::super::tuning::CoverRule;
+use super::super::tuning::Exposure;
+use super::super::view::still_eye;
+use super::{LOCATE_M, Tactics, WalkUp};
+
 /// How much height a spot earns [`SpotQuery::prefer_high`] for, metres: raised
 /// to 4.5 m so genuine 2nd-floor rooms, balconies, and ramparts at 3-5 m
 /// outscore 1.5 m ground crates while keeping extreme heights capped.
-const HIGH_CREDIT_M: f32 = 4.5;
+pub(super) const HIGH_CREDIT_M: f32 = 4.5;
 /// A spot higher than this over its anchor is on a storey above it, metres:
 /// the old search's reach.
 const STOREY_FROM_M: f32 = 2.0;
@@ -25,10 +40,10 @@ const SPOT_EXPOSURE_CACHE_MAX: usize = 65_536;
 const BODY_HIT_M: f32 = 0.1;
 /// Per-match cache for flattened enemy approach points and 12-bit sector visibility masks used by [`Tactics::spot_exposure`].
 #[derive(Default)]
-struct ExposureCache {
+pub(super) struct ExposureCache {
     routes_fp: (usize, usize, u64),
     approaches: Vec<(i32, Arc<Vec<Vec3>>)>,
-    masks: std::collections::HashMap<(NodeId, i32, u32, u32), u16>,
+    pub(super) masks: std::collections::HashMap<(NodeId, i32, u32, u32), u16>,
 }
 
 /// What [`Tactics::line_of_fire`] finds: whether the line is open to fire and the share of the bullet's damage that reaches its end.
@@ -142,7 +157,7 @@ impl std::ops::BitXor<u64> for SpotKey {
 }
 
 /// A list of [`Tactics::spots_kept`]: (key, kept until, the spots).
-type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
+pub(super) type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
 
 /// Maximum cold [`Tactics::spots_kept`] builds permitted per commander tick.
 pub const SPOTS_KEPT_COLD_CAP_PER_TICK: usize = 4;
@@ -160,7 +175,7 @@ impl Drop for SpotsColdScope<'_> {
 }
 
 /// At most this many of the enemy's route points are cast to for one spot's exposure.
-const EXPOSURE_POINTS: usize = 160;
+pub(super) const EXPOSURE_POINTS: usize = 160;
 
 /// [fix-team D5] One sample of a spot query, as [`Tactics::spots_samples`] judges it.
 #[cfg(test)]
@@ -246,6 +261,7 @@ pub struct Spot {
     pub score: f32,
 }
 
+impl Tactics {
     /// Where a body stands to take a battery lying at `at`: `at` itself
     /// when the floor there is one a walk gets to (nearly every battery);
     /// else the walkable floor whose crouched eye is nearest it, within client
@@ -305,7 +321,7 @@ pub struct Spot {
 
     /// Whether `b` is seen from `a` (points at the eyes).
     pub fn sees(&self, a: Vec3, b: Vec3) -> bool {
-        super::rays::visible(&self.world.sight, a, b)
+        super::super::rays::visible(&self.world.sight, a, b)
     }
 
     /// Whether a bullet fired at `b` from `a` (points at the eyes) is a threat to `b`: the danger tests' question,
@@ -337,7 +353,7 @@ pub struct Spot {
             let open = self.sees(a, b);
             return Fire { open, share: if open { 1.0 } else { 0.0 } };
         };
-        let line = super::rays::follow(&self.world.sight, a, b, pierce, if exact { 0.0 } else { max_share });
+        let line = super::super::rays::follow(&self.world.sight, a, b, pierce, if exact { 0.0 } else { max_share });
         let share = line.share.value();
         if line.crossed > 0 && share > 0.0 {
             tally.walled.fetch_add(1, Relaxed);
@@ -385,7 +401,7 @@ pub struct Spot {
             return true;
         }
         let dir = d * (1.0 / length);
-        super::rays::ray_cast(&self.world.sight, a, dir, length - 0.01)
+        super::super::rays::ray_cast(&self.world.sight, a, dir, length - 0.01)
             .is_none_or(|t| body.distance(a + dir * t) <= BODY_HIT_M)
     }
 
@@ -406,7 +422,7 @@ pub struct Spot {
     /// it within 30 m (`floor_off_height`) or none at all (`no_floor`).
     #[cfg(test)]
     pub fn spots_why(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> &'static str {
-        super::threat::most_failed(&self.spots_stages(query, time, rng))
+        super::super::threat::most_failed(&self.spots_stages(query, time, rng))
     }
 
     /// [`Self::spots_why`]'s stage of each sample (a probe with no floor: one; a probe with floors: one a floor), in
@@ -488,7 +504,7 @@ pub struct Spot {
     /// The best spots for `query`, best first, at most `n`.
     pub fn spots(&self, query: &SpotQuery, time: u32, n: usize, rng: &mut Rng) -> Vec<Spot> {
         #[cfg(test)]
-        super::bench_work::add(super::bench_work::Work::Spots, 1);
+        super::super::bench_work::add(super::super::bench_work::Work::Spots, 1);
         let grid = &self.world.grid;
         let past_fixed = self.past_fixed_regions();
         let mut found: Vec<Spot> = Vec::new();
@@ -683,7 +699,7 @@ pub struct Spot {
     }
 
     /// [A195] Cached enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
-    fn exposure_approach_arc(&self, side: Option<i32>) -> Arc<Vec<Vec3>> {
+    pub(super) fn exposure_approach_arc(&self, side: Option<i32>) -> Arc<Vec<Vec3>> {
         let Some(side) = side else {
             return Arc::new(Vec::new());
         };
@@ -759,7 +775,7 @@ pub struct Spot {
 
     /// Cached, bit-exact [`Self::spot_exposure`] for a grid floor `node` whose position is `spot`, using the
     /// per-match 12-bit sector mask cache keyed on `(node, side, near_m, far_m)`.
-    fn spot_exposure_for_node(
+    pub(super) fn spot_exposure_for_node(
         &self,
         node: NodeId,
         spot: Vec3,
@@ -892,10 +908,11 @@ pub struct Spot {
             cell: [cell(around.x), cell(around.y), cell(around.z)],
         }
     }
+}
 
 /// Deterministic per-key TTL in `[keep_ms, keep_ms + keep_ms / 2]` so entries created on the same
 /// commander tick spread their expiry across subsequent ticks instead of expiring in lockstep.
-fn spots_keep_staggered(key: SpotKey, keep_ms: u32) -> u32 {
+pub(super) fn spots_keep_staggered(key: SpotKey, keep_ms: u32) -> u32 {
     let extra_max = keep_ms / 2;
     if extra_max == 0 {
         return keep_ms;

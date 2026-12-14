@@ -1,3 +1,22 @@
+//! The route searches: a route now, in slices, over zones on all match, across a zone in its off time, round a field's rim; with
+//! the walk's estimate, the ways through a margin's band and the searches kept for the next ask.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+use mapdata::regions::Regions;
+
+use super::super::hazards::Activity;
+use super::super::path::Route;
+use super::super::path;
+use super::super::route_filter::RouteFilter;
+use super::{LOCATE_M, Tactics};
+#[cfg(test)]
+use super::TRACED;
+#[cfg(test)]
+use super::never_open_counts;
+
 /// [sliced way-in] Floors the camper job's search for one place's way in pops at most in one commander pass
 /// ([`Tactics::route_all_match_ask`], `traps::camper_tick`): the old cap of the whole search, so a pass costs a place no more than
 /// one search did (about 10 ms of a core on the test PC), and a way found within it is found in the same pass as before. A
@@ -12,7 +31,7 @@ pub const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
 pub const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
 /// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one team's searches hold: one team's backlog never starves
 /// the other's.
-const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
+pub(super) const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
 
 /// [sliced way-in] A pass's share for each of `asking` places: `(floors each, how many places ask this pass)`. Every asking place
 /// gets the same share of [`ROUTE_ALL_MATCH_PASS`], at most [`ROUTE_ALL_MATCH_SLICE`] and at least
@@ -45,7 +64,7 @@ pub enum AllMatchAsk {
 
 /// [sliced way-in] A [`Tactics::route_all_match`] search under way: its ends (start, goal, side), the team that asked it, the
 /// search, the asks so far and the floors they popped.
-struct AllMatchSearch {
+pub(super) struct AllMatchSearch {
     ends: (NodeId, NodeId, Option<i32>),
     owner: u8,
     planning: path::Planning,
@@ -55,7 +74,7 @@ struct AllMatchSearch {
 
 /// [A395a] The floors of the margin's band on the shortest way between a band floor and the floors out of every zone's
 /// margin ([`Tactics::band_way`]), the band floor first; empty where none is found.
-type BandWay = Arc<[NodeId]>;
+pub(super) type BandWay = Arc<[NodeId]>;
 
 /// [A395a] Which way a band way goes ([`Tactics::band_way`]): in to a route's goal on the band, or out from its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,12 +93,12 @@ const BAND_WAY_FLOORS: usize = 8192;
 /// [A395a] The band floors a plain route may walk ([`Tactics::band_legs`]): the way out from its start and the way in to
 /// its goal, each where that end is on the band.
 pub struct BandLegs {
-    ways: [Option<BandWay>; 2],
+    pub(super) ways: [Option<BandWay>; 2],
 }
 
 impl BandLegs {
     /// The floors of both ways.
-    fn floors(&self) -> impl Iterator<Item = NodeId> + '_ {
+    pub(super) fn floors(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.ways.iter().flatten().flat_map(|way| way.iter().copied())
     }
 
@@ -117,7 +136,7 @@ const SOFT_NOWAYS_KEPT: usize = 8;
 /// with no floor searched ([`path::plan_start_known`]). Any floor whose answer changed (a zone that switched, a spot or a trap
 /// more or less, another side or objective) refuses it, and the search runs.
 #[derive(Default)]
-struct SoftNoWays(Vec<(SoftNoWayKey, path::Exhausted)>);
+pub(super) struct SoftNoWays(Vec<(SoftNoWayKey, path::Exhausted)>);
 
 /// [`SoftNoWays`]' key: the start floor, the goal floor, and the body's reach.
 #[derive(Clone, Copy, PartialEq)]
@@ -168,14 +187,14 @@ pub const WALKS_MOST: usize = 512;
 /// The kept distances to goal regions, oldest first out, and how often
 /// they served ([`Tactics::walk_stats`]).
 #[derive(Default)]
-struct WalkCache {
-    kept: std::collections::HashMap<u32, Arc<Vec<f32>>>,
-    order: std::collections::VecDeque<u32>,
+pub(super) struct WalkCache {
+    pub(super) kept: std::collections::HashMap<u32, Arc<Vec<f32>>>,
+    pub(super) order: std::collections::VecDeque<u32>,
 }
 
 impl WalkCache {
     /// Keeps `walks` for `goal`, the oldest of more than `most` going out.
-    fn keep(&mut self, goal: u32, walks: Arc<Vec<f32>>, most: usize) {
+    pub(super) fn keep(&mut self, goal: u32, walks: Arc<Vec<f32>>, most: usize) {
         if self.kept.insert(goal, walks).is_none() {
             self.order.push_back(goal);
             while self.order.len() > most {
@@ -232,6 +251,7 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
     dist
 }
 
+impl Tactics {
     /// What the walk cache has done so far.
     pub fn walk_stats(&self) -> WalkStats {
         let cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -266,14 +286,14 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
             } else {
                 t.walk_goals.push(goal);
             }
-            super::cpu_time::thread()
+            super::super::cpu_time::thread()
         });
         let walks = known.unwrap_or_else(|| {
             let made = Arc::new(region_walks_to(regions, goal));
             #[cfg(test)]
             if let Some(from) = cpu_from {
                 let mut t = self.map_tables_trace.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                t.walk_cpu_ns += super::cpu_time::thread().saturating_sub(from).as_nanos() as u64;
+                t.walk_cpu_ns += super::super::cpu_time::thread().saturating_sub(from).as_nanos() as u64;
             }
             let mut cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.keep(goal, made.clone(), WALKS_MOST);
@@ -754,8 +774,8 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
-        if super::intent_counts::stale() {
-            super::intent_counts::count(super::intent_counts::SEARCHES);
+        if super::super::intent_counts::stale() {
+            super::super::intent_counts::count(super::super::intent_counts::SEARCHES);
         }
         let grid = &self.world.grid;
         let at = grid.position(start);
@@ -797,7 +817,7 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
     /// [`Self::allowed_from`], or a floor of its band legs ([`Self::band_legs`]) off another side's spawn area; and open
     /// by `filter`.
     #[allow(clippy::too_many_arguments)]
-    fn route_floor_open(
+    pub(super) fn route_floor_open(
         &self,
         node: NodeId,
         time: u32,
@@ -814,7 +834,7 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
     /// A plain route's region test: [`Self::region_allowed_from`] and open by `filter`, or a region a band leg walks
     /// through ([`Self::band_legs`]: its floors decide).
     #[allow(clippy::too_many_arguments)]
-    fn route_region_open(
+    pub(super) fn route_region_open(
         &self,
         region: u32,
         time: u32,
@@ -865,8 +885,8 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
-        if super::intent_counts::stale() {
-            super::intent_counts::count(super::intent_counts::SEARCHES);
+        if super::super::intent_counts::stale() {
+            super::super::intent_counts::count(super::super::intent_counts::SEARCHES);
         }
         let grid = &self.world.grid;
         let at = grid.position(start);
@@ -937,8 +957,8 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
-        if super::intent_counts::stale() {
-            super::intent_counts::count(super::intent_counts::SEARCHES);
+        if super::super::intent_counts::stale() {
+            super::super::intent_counts::count(super::super::intent_counts::SEARCHES);
         }
         let at = self.world.grid.position(start);
         path::plan_start(
@@ -992,8 +1012,8 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
-        if super::intent_counts::stale() {
-            super::intent_counts::count(super::intent_counts::SEARCHES);
+        if super::super::intent_counts::stale() {
+            super::super::intent_counts::count(super::super::intent_counts::SEARCHES);
         }
         let at = self.world.grid.position(start);
         planning.resume(
@@ -1084,3 +1104,4 @@ fn region_walks_to(regions: &Regions, goal: u32) -> Vec<f32> {
         }
         walled
     }
+}

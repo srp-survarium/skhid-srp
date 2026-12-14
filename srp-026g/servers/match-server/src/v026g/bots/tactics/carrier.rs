@@ -1,12 +1,24 @@
+//! A battery carrier's static way home from a stand: its search, the pits it may start in, the ways kept for the map, and the
+//! forecast read off one.
+
+use std::sync::Arc;
+
+use mapdata::NodeId;
+use mapdata::Vec3;
+
+use super::super::path;
+use super::super::route_filter::RouteFilter;
+use super::{CROSS_MAX_M, CROSS_MPS, LOCATE_M, Tactics};
+
 /// [pit carry] Floors of the zones on all match round a carrier's stand its way home may cross ([`Tactics::carrier_pit`]), at
 /// most: the carriers' queue's slice a poll (`carrier_ahead::POPS_A_POLL`, about 3 ms to find them), a disc of some 12 m round
 /// the stand where all are such floors.
-const CARRIER_PIT_FLOORS: usize = super::carrier_ahead::POPS_A_POLL;
+pub(super) const CARRIER_PIT_FLOORS: usize = super::super::carrier_ahead::POPS_A_POLL;
 /// [pit carry] A pit's floors lie within this walk of its stand, metres: the crossings' bound on a walk through zones on all
 /// match ([`CROSS_MAX_M`]), one value for every map.
-const CARRIER_PIT_WALK_M: f32 = CROSS_MAX_M;
+pub(super) const CARRIER_PIT_WALK_M: f32 = CROSS_MAX_M;
 /// [pit carry] What a pool's whole loss counts on a carrier's way home over its pit's floors ([`Tactics::carrier_pit`]), metres:
-/// as the cheapest entry's ([`zone_search`](super::zone_search)), so the way leaves the zones where they hurt least, then is the
+/// as the cheapest entry's ([`zone_search`](super::super::zone_search)), so the way leaves the zones where they hurt least, then is the
 /// shortest.
 const CARRIER_PIT_DAMAGE_M: f32 = 1_000.0;
 /// [pit carry] Stands whose pits a match keeps ([`Tactics::carrier_pit`]), at most: the batteries' stands of a map.
@@ -14,7 +26,7 @@ const CARRIER_PITS_KEPT: usize = 32;
 
 /// [pit carry] Where a carrier's static way starts ([`Tactics::carrier_static_way`]).
 #[derive(Clone)]
-enum CarrierStart {
+pub(super) enum CarrierStart {
     /// On a floor the way may cross.
     Dry,
     /// In zones that never switch off: the floors of those zones round the stand the way may cross ([`Tactics::carrier_pit`]),
@@ -48,16 +60,17 @@ type PitKey = (NodeId, Option<i32>, u64);
 /// [pit carry] A match's pits ([`Tactics::carrier_pit`]) by [`PitKey`] ([`CARRIER_PITS_KEPT`], the oldest out first), and what
 /// the ways from pits found.
 #[derive(Default)]
-struct CarrierPitsKept {
+pub(super) struct CarrierPitsKept {
     pits: Vec<(PitKey, CarrierStart)>,
     counts: CarrierPits,
     /// The first [`CARRIER_PIT_WAYS_LISTED`] ways searched from pits: the stand, the side, the walk out (m; none: no way).
     ways: Vec<(Vec3, Option<i32>, Option<f32>)>,
     /// [pit carry] Each place's last pit carry verdict counted ([`Tactics::count_pit_carry`]): the stand's floor, at the take,
     /// refused, and when it was last asked.
-    verdicts: Vec<(super::view::Place, NodeId, bool, bool, u32)>,
+    verdicts: Vec<(super::super::view::Place, NodeId, bool, bool, u32)>,
 }
 
+impl Tactics {
     /// [bot traps] A carrier's way home from `stand` to `home` for side `side` over the floors open all match: off the other
     /// sides' spawn areas and the zones that never switch off, without sprint and no jump above the standing jump; its floors'
     /// points, the stand first (`carrier_home.rs`). [pit carry] From a stand inside zones that never switch off, the way also
@@ -72,7 +85,7 @@ struct CarrierPitsKept {
         home: Vec3,
         side: Option<i32>,
         search: bool,
-    ) -> Option<super::carrier_home::Way> {
+    ) -> Option<super::super::carrier_home::Way> {
         let key = self.carrier_key(stand, home, side)?;
         let kept = self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).get(key);
         self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).count(key, kept.as_ref().map(|(_, origin)| *origin));
@@ -84,7 +97,7 @@ struct CarrierPitsKept {
         }
         // [carrier ahead] Named in the bench (`bench_cpu::named_ns`): a whole search in a think.
         #[cfg(test)]
-        let cpu = super::cpu_time::thread();
+        let cpu = super::super::cpu_time::thread();
         let found = match self.carrier_search_begin(key) {
             Ok(mut search) => {
                 let mut iters = usize::MAX;
@@ -100,21 +113,21 @@ struct CarrierPitsKept {
         };
         self.count_carrier_pit(key, way.is_some());
         #[cfg(test)]
-        super::carrier_home::cpu::add_think(super::cpu_time::thread().saturating_sub(cpu).as_nanos() as u64);
-        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way.clone(), super::carrier_home::Origin::Think);
+        super::super::carrier_home::cpu::add_think(super::super::cpu_time::thread().saturating_sub(cpu).as_nanos() as u64);
+        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way.clone(), super::super::carrier_home::Origin::Think);
         self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).searched += 1;
         Some(way)
     }
 
     /// [carrier ahead] The key [`Self::carrier_static_way`] keeps the way from `stand` to `home` for side `side` by: the floors
     /// under both ends, the side, the zones that never switch off. None with no floor at either end.
-    pub fn carrier_key(&self, stand: Vec3, home: Vec3, side: Option<i32>) -> Option<super::carrier_home::Key> {
+    pub fn carrier_key(&self, stand: Vec3, home: Vec3, side: Option<i32>) -> Option<super::super::carrier_home::Key> {
         let grid = &self.world.grid;
-        Some(super::carrier_home::Key {
+        Some(super::super::carrier_home::Key {
             stand: grid.locate(stand, 1.5)?,
             home: grid.locate(home, LOCATE_M)?,
             side,
-            fixed: super::carrier_home::fixed_key(&self.hazards.fixed_zones()),
+            fixed: super::super::carrier_home::fixed_key(&self.hazards.fixed_zones()),
         })
     }
 
@@ -141,7 +154,7 @@ struct CarrierPitsKept {
     /// it is counted for the ways' line.
     fn carrier_points(
         &self,
-        key: super::carrier_home::Key,
+        key: super::super::carrier_home::Key,
         path: &mapdata::grid::Path,
     ) -> Arc<Vec<Vec3>> {
         let grid = &self.world.grid;
@@ -163,7 +176,7 @@ struct CarrierPitsKept {
     }
 
     /// [pit carry] Counts a way searched from a stand in a pit for the ways' line: found or not.
-    fn count_carrier_pit(&self, key: super::carrier_home::Key, found: bool) {
+    fn count_carrier_pit(&self, key: super::super::carrier_home::Key, found: bool) {
         if !self.pit_stand(key.stand, key.side) {
             return;
         }
@@ -180,7 +193,7 @@ struct CarrierPitsKept {
 
     /// [pit carry] Counts a bot's carry from a stand in a pit priced by its pools (`plays::collect::carry_forecast`): at the
     /// take or the fetch, refused or not (only the takes are counted then).
-    pub fn count_pit_carry(&self, place: super::view::Place, stand: NodeId, now: u32, take: bool, refused: bool) {
+    pub fn count_pit_carry(&self, place: super::super::view::Place, stand: NodeId, now: u32, take: bool, refused: bool) {
         let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
         // Once a fetch or take: the same verdict asked again tick after tick (a take asks it every think in reach) is the same
         // one until the place asks another or none for `PIT_VERDICT_GAP_MS`.
@@ -210,7 +223,7 @@ struct CarrierPitsKept {
 
     /// [pit carry] Where a carrier's static way for `key` starts, if known without working out its pit: dry, or its pit kept
     /// for the match. None: a pit stand whose pit is not worked out yet ([`Self::carrier_start`] works it out).
-    fn carrier_start_known(&self, key: super::carrier_home::Key) -> Option<CarrierStart> {
+    pub(super) fn carrier_start_known(&self, key: super::super::carrier_home::Key) -> Option<CarrierStart> {
         if !self.pit_stand(key.stand, key.side) {
             return Some(CarrierStart::Dry);
         }
@@ -226,12 +239,12 @@ struct CarrierPitsKept {
 
     /// [pit carry] Whether `node` is a floor of `key`'s stand's pit as worked out for the match ([`Self::carrier_pit`]; false
     /// before it is worked out, and for a dry stand).
-    pub fn carrier_pit_has(&self, key: super::carrier_home::Key, node: NodeId) -> bool {
+    pub fn carrier_pit_has(&self, key: super::super::carrier_home::Key, node: NodeId) -> bool {
         matches!(self.carrier_start_known(key), Some(CarrierStart::Pit(pit)) if pit.binary_search(&node).is_ok())
     }
 
     /// [pit carry] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
-    fn carrier_start(&self, key: super::carrier_home::Key) -> CarrierStart {
+    fn carrier_start(&self, key: super::super::carrier_home::Key) -> CarrierStart {
         if let Some(start) = self.carrier_start_known(key) {
             return start;
         }
@@ -297,13 +310,13 @@ struct CarrierPitsKept {
     }
 
     /// [carrier ahead] Whether a way is kept for `key` (a think's or the queue's).
-    pub fn carrier_way_kept(&self, key: super::carrier_home::Key) -> bool {
+    pub fn carrier_way_kept(&self, key: super::super::carrier_home::Key) -> bool {
         self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).has(key)
     }
 
     /// [carrier ahead] [`Self::carrier_static_way`]'s search for `key` set up in slices ([`mapdata::grid::SlicedSearch`], as
     /// [`WalkGrid::path_where_reaching`] sets it up): `Err` when it is answered at once.
-    pub fn carrier_search_begin(&self, key: super::carrier_home::Key) -> Result<mapdata::grid::SlicedSearch, mapdata::grid::Search> {
+    pub fn carrier_search_begin(&self, key: super::super::carrier_home::Key) -> Result<mapdata::grid::SlicedSearch, mapdata::grid::Search> {
         self.world.grid.start_search_reaching(key.stand, key.home, usize::MAX, Self::carrier_reach())
     }
 
@@ -311,7 +324,7 @@ struct CarrierPitsKept {
     /// those of [`Self::carrier_static_way`]'s search. The answer once it ends.
     pub fn carrier_search_step(
         &self,
-        key: super::carrier_home::Key,
+        key: super::super::carrier_home::Key,
         search: &mut mapdata::grid::SlicedSearch,
         iters: &mut usize,
     ) -> Option<mapdata::grid::Search> {
@@ -320,7 +333,7 @@ struct CarrierPitsKept {
         // begins after cheap ones ended.
         let start = match self.carrier_start_known(key) {
             Some(start) => start,
-            None if *iters < super::carrier_ahead::POPS_A_POLL => {
+            None if *iters < super::super::carrier_ahead::POPS_A_POLL => {
                 *iters = 0;
                 return None;
             }
@@ -361,8 +374,8 @@ struct CarrierPitsKept {
 
     /// [carrier ahead] Keeps the queue's answer for `key` as [`Self::carrier_static_way`] keeps its own: the path's points, or
     /// no way. Not kept when the zones that never switch off are not those of the key now (the search read other floors).
-    pub fn keep_carrier_ahead(&self, key: super::carrier_home::Key, found: mapdata::grid::Search) {
-        if super::carrier_home::fixed_key(&self.hazards.fixed_zones()) != key.fixed {
+    pub fn keep_carrier_ahead(&self, key: super::super::carrier_home::Key, found: mapdata::grid::Search) {
+        if super::super::carrier_home::fixed_key(&self.hazards.fixed_zones()) != key.fixed {
             return;
         }
         let way = match found {
@@ -370,12 +383,12 @@ struct CarrierPitsKept {
             mapdata::grid::Search::NoWay | mapdata::grid::Search::TooFar => None,
         };
         self.count_carrier_pit(key, way.is_some());
-        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way, super::carrier_home::Origin::Ahead);
+        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way, super::super::carrier_home::Origin::Ahead);
     }
 
     /// [carrier ahead] What the ways' asks found (the tests').
     #[cfg(test)]
-    pub fn carrier_way_counts(&self) -> super::carrier_home::Asks {
+    pub fn carrier_way_counts(&self) -> super::super::carrier_home::Asks {
         self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -390,8 +403,8 @@ struct CarrierPitsKept {
             .map(|key| {
                 format!(
                     "stand {} home {} side {:?} (the nearest kept key differs in {})",
-                    super::nav_log::at(grid.position(key.stand)),
-                    super::nav_log::at(grid.position(key.home)),
+                    super::super::nav_log::at(grid.position(key.stand)),
+                    super::super::nav_log::at(grid.position(key.home)),
                     key.side,
                     ways.nearest_differs(*key).join(", ")
                 )
@@ -405,7 +418,7 @@ struct CarrierPitsKept {
                 .map(|(at, side, out)| {
                     format!(
                         "{} side {side:?} {}",
-                        super::nav_log::at(*at),
+                        super::super::nav_log::at(*at),
                         out.map_or("none".to_owned(), |m| format!("{m:.1} m"))
                     )
                 })
@@ -448,7 +461,7 @@ struct CarrierPitsKept {
         speed: f32,
         max_hold_ms: u32,
         search: bool,
-    ) -> Option<super::carrier_home::Forecast> {
+    ) -> Option<super::super::carrier_home::Forecast> {
         self.carrier_forecast_way(stand, home, taken, side, speed, max_hold_ms, search)
             .map(|(forecast, _)| forecast)
     }
@@ -465,11 +478,11 @@ struct CarrierPitsKept {
         speed: f32,
         max_hold_ms: u32,
         search: bool,
-    ) -> Option<(super::carrier_home::Forecast, Option<Arc<Vec<Vec3>>>)> {
-        use super::carrier_home::{forecast, Floors, Forecast};
+    ) -> Option<(super::super::carrier_home::Forecast, Option<Arc<Vec<Vec3>>>)> {
+        use super::super::carrier_home::{forecast, Floors, Forecast};
         let Some(way) = self.carrier_static_way(stand, home, side, search)? else {
             return Some((
-                Forecast::Refuse { at: None, reached: taken, opens: None, why: super::carrier_home::RefuseWhy::Way },
+                Forecast::Refuse { at: None, reached: taken, opens: None, why: super::super::carrier_home::RefuseWhy::Way },
                 None,
             ));
         };
@@ -514,7 +527,7 @@ struct CarrierPitsKept {
                 let Some(start) = grid.locate(from, 1.5) else {
                     return false;
                 };
-                let key = super::carrier_home::RoundKey { from: start, home: self.home, side: self.side, hazards: tactics.hazards.version() };
+                let key = super::super::carrier_home::RoundKey { from: start, home: self.home, side: self.side, hazards: tactics.hazards.version() };
                 if let Some(round) = tactics.carrier_rounds.lock().unwrap_or_else(|e| e.into_inner()).get(key, t) {
                     return round;
                 }
@@ -546,3 +559,4 @@ struct CarrierPitsKept {
         let verdict = forecast(&way, taken, speed, max_hold_ms, &carry);
         Some((verdict, Some(way)))
     }
+}

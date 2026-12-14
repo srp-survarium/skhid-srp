@@ -1,3 +1,19 @@
+use super::super::path::{self, Route};
+use super::super::rng::Rng;
+use super::super::route_filter::RouteFilter;
+use super::super::tuning::Exposure;
+use super::super::view::still_eye;
+use super::carrier::CARRIER_PIT_FLOORS;
+use super::carrier::CARRIER_PIT_WALK_M;
+use super::route_search::ROUTE_ALL_MATCH_KEPT_TEAM;
+use super::spots::EXPOSURE_POINTS;
+use super::spots::HIGH_CREDIT_M;
+use super::spots::spots_keep_staggered;
+use super::walk_up::WALK_UP_MAX_FLOORS;
+use super::way_out::ESCAPE_PLAN_ITERS;
+use super::way_out::EscapeScratch;
+use super::way_out::STEP_OUT_CANDIDATES;
+use super::way_out::mild;
 use super::*;
 use mapdata::{MapData, RayTree, Spawn, WalkGrid};
 
