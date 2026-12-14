@@ -739,10 +739,12 @@ SAFETY_ALIVE = "`self` is alive (its fields are its kind's: the type says so)."
 def raw_kind(k, kinds_):
     """A kind's handle: the newtype, its accessors, its size's array and storage."""
     t, name = k["type"], k["kind"]
+    # an accessor is named as its field (`from_network`), never as a conversion
     lines = ["", f"/// A {name} (fields_026g.tsv): a pointer to one, never 0. Made only here: by a typed field,",
              "/// a function's typed result or a site's typed register (sites_026g.tsv `holds`).",
              "#[repr(transparent)]", "#[derive(Clone, Copy, Debug, PartialEq, Eq)]",
-             f"pub struct {t}(NonNull<c_void>);", "", "#[allow(dead_code)]", f"impl {t} {{",
+             f"pub struct {t}(NonNull<c_void>);", "", "#[allow(dead_code, clippy::wrong_self_convention)]",
+             f"impl {t} {{",
              "    /// Its address as a value (an id, a compare): never read through.",
              "    #[inline(always)]",
              "    pub fn address(self) -> u32 {", "        self.0.as_ptr() as usize as u32", "    }"]

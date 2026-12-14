@@ -33,6 +33,9 @@ unsafe_op_in_unsafe_fn = "deny"
 [workspace.lints.clippy]
 large_enum_variant = "allow"
 result_large_err = "allow"
+# New in clippy since nightly-2026-07-12 (as srp-026g/Cargo.toml's): rewriting the chunk loops as
+# `as_chunks` would change the exe's code for no gain; a toolchain bump leaves it as it was.
+chunks_exact_to_as_chunks = "allow"
 
 # The game's build aborts on a panic (link_026g.py); cargo's tests unwind.
 [profile.dev]
