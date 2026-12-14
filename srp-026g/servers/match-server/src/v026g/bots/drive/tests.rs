@@ -122,7 +122,7 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
     // The left side is refused, the right clear; and the reverse.
     let only = |clear: u32| move |_: u32, strafe: u32| strafe == clear;
     let choose = |keys, strafe, away, sees, slides, ask: &dyn Fn(u32, u32) -> bool| {
-        choose_step(keys, strafe, away, sees, slides, false, ask)
+        choose_step(keys, strafe, away, sees, slides, ask)
     };
     for (keys, strafe) in [
         (left, left),
@@ -135,30 +135,30 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
         let (own, ask_other) = (only(strafe), only(other));
         // Its own side clear: taken.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &own).0,
+            choose(keys, strafe, false, true, true, &own),
             Step::Own(keys)
         );
         // Refused, the other clear: slides with the switch, stands without it or with the lip switch off.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &ask_other).0,
+            choose(keys, strafe, false, true, true, &ask_other),
             Step::Slid(flipped)
         );
         assert_eq!(
-            choose(keys, strafe, false, true, false, &ask_other).0,
+            choose(keys, strafe, false, true, false, &ask_other),
             Step::Stand
         );
         assert_eq!(
-            choose(keys, strafe, false, false, true, &ask_other).0,
+            choose(keys, strafe, false, false, true, &ask_other),
             Step::Stand
         );
         // The step away from a teammate is never turned over.
         assert_eq!(
-            choose(keys, strafe, true, true, true, &ask_other).0,
+            choose(keys, strafe, true, true, true, &ask_other),
             Step::Stand
         );
         // Both refused: it stands.
         assert_eq!(
-            choose(keys, strafe, false, true, true, &|_, _| false).0,
+            choose(keys, strafe, false, true, true, &|_, _| false),
             Step::Stand
         );
         // The weave keeps its walk key: only the side key changes.
@@ -168,16 +168,13 @@ fn a_refused_side_step_slides_to_the_clear_side_only_when_asked_to() {
         );
     }
     // The other side is asked for the counts when the switch is off (nothing changes), and only then.
-    let counted = choose_step(left, left, false, true, false, true, only(right));
-    assert_eq!(counted, (Step::Stand, Some(true)));
-    assert_eq!(
-        choose_step(left, left, false, true, false, false, only(right)),
-        (Step::Stand, None)
-    );
-    assert_eq!(
-        choose_step(left, left, true, true, false, true, only(right)),
-        (Step::Stand, None)
-    );
+    let counted = |step, away, sees| bench_hooks::other_side_clear(step, left, left, away, sees, only(right));
+    assert_eq!(choose_step(left, left, false, true, false, only(right)), Step::Stand);
+    assert_eq!(counted(Step::Stand, false, true), Some(true));
+    assert_eq!(counted(Step::Stand, false, false), None);
+    assert_eq!(choose_step(left, left, true, true, false, only(right)), Step::Stand);
+    assert_eq!(counted(Step::Stand, true, true), None);
+    assert_eq!(counted(Step::Own(left), false, true), None);
 }
 
 /// Standing to throw a smoke or hold for a cloud keeps the route; any other stand drops it.
