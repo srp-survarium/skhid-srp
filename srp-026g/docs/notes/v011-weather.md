@@ -111,6 +111,27 @@ already uses 250, so the three Research configs use 704–706.
   with the AO off. The hemisphere program drawn at 2 and 3 since draws none
   there, with or without that texel choice (no difference beyond the film
   grain), and quality 1 none either.
+- The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
+  each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
+  `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
+  into a third target, and `apply_decal_normals_blend.ps` moves the ground's roughness toward 1 by
+  the first and toward 0 by the second (its 7-bit field of the normal target is the roughness:
+  0.11e's wet pass, `wet_sufrace_normal_modify.ps`, makes wet ground smoother by lowering it). So a
+  puddle (s 0.96) leaves the ground under it nearly mirror-smooth, with its own flat normal map
+  (`blend_with_geometry_normals` false), and the probes' reflections and, in rain, the wet pass's
+  rings make it a puddle. 0.26g's decal program writes the roughness 1 - `constant_smoothness`
+  blended by its alpha times `constant_specular_mask`; the conversion gave every v011e decal
+  `constant_smoothness` 0, so the two wet ones drew the roughest ground under a dark texture: black
+  patches in every weather (the owner, 2026-12-14, "just black spots", "not only on rain map").
+  `v011e-puddles-1.json` gives them `constant_smoothness` 1, `constant_specular_mask` 2s - 1 and
+  0.11e's flat normal. The other v011e decals (s 0.5 or less: 0.11e leaves the roughness or makes
+  it rougher; the port leaves it) are as they were. Measured (headless captures, 1280x720, ambient
+  occlusion 3 on both builds, against 0.11e's own frames at the same places): the puddle under the
+  grass at (-8.7, 5.5, -35.2), mean luma by day 64 before, 77 after, 74 in 0.11e; in rain 35, 42, 44.
+  On v0.11-skhid only the puddles change (the rest of the frames as a second capture of the same
+  build). In rain 0.11e's puddles show the rain's rings, the port's barely (its wet pass is 0.26g's
+  `wet_surface.ps`, not checked further): bringing 0.11e's `wet_sufrace_normal_modify.ps` would be a
+  twin of effect_wet_surface's technique 0 on the marked scenes (patch 130's way), not done.
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
