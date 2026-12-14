@@ -384,6 +384,21 @@ fn order(all: &[PocketExit], worked: Vec<PocketExit>) -> Vec<(PocketExit, u8)> {
     out
 }
 
+/// The bot an escape is made for, as it is this tick ([`tick`]).
+#[derive(Clone, Copy)]
+pub struct Body {
+    pub place: Place,
+    pub team: u8,
+    pub feet: Vec3,
+    /// Its legs let it jump now: with none, the try's and the giving up's clocks stand still.
+    pub may_jump: bool,
+    /// On the ground, not in the air.
+    pub grounded: bool,
+    /// [S6] What it takes of the grid's links (a carrier: no sprint link without its walking press), for the walks to the exits'
+    /// take-offs.
+    pub reach: mapdata::Reach,
+}
+
 /// What the escape wants this tick.
 pub struct Out {
     /// The goal to walk to in place of the play's (an exit's landing): the
@@ -392,27 +407,19 @@ pub struct Out {
     pub events: Vec<Event>,
 }
 
-/// The escape of the bot of `place` (team `team`) at `feet`, its goal
+/// The escape of the bot `body`, its goal
 /// `goal`, at `time`: `escape` is its state, `route` its route and the goal
 /// it was planned for. In a pocket its goal is out of, a try's route is
 /// set in `route` and its landing given as the goal; out of one, the state
-/// is dropped (a try that got it out is learned by the team). With
-/// `may_jump` false the try's and the giving up's clocks stand still. [S6] `reach`: what the body takes of the grid's links
-/// (a carrier: no sprint link without its walking press), for the walks to the exits' take-offs.
-#[allow(clippy::too_many_arguments)]
+/// is dropped (a try that got it out is learned by the team).
 pub fn tick(
     escape: &mut Option<Escape>,
     route: &mut Option<(Route, Vec3)>,
     grid: &WalkGrid,
     board: &Board,
-    place: Place,
-    team: u8,
-    feet: Vec3,
+    body: Body,
     goal: Vec3,
     time: u32,
-    may_jump: bool,
-    grounded: bool,
-    reach: mapdata::Reach,
 ) -> Out {
     #[cfg(test)]
     if counts::OFF.load(std::sync::atomic::Ordering::Relaxed) {
@@ -421,27 +428,19 @@ pub fn tick(
             events: Vec::new(),
         };
     }
-    step(
-        escape, route, grid, board, place, team, feet, goal, time, may_jump, grounded, reach,
-    )
-    .counted()
+    step(escape, route, grid, board, body, goal, time).counted()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn step(
     escape: &mut Option<Escape>,
     route: &mut Option<(Route, Vec3)>,
     grid: &WalkGrid,
     board: &Board,
-    place: Place,
-    team: u8,
-    feet: Vec3,
+    body: Body,
     goal: Vec3,
     time: u32,
-    may_jump: bool,
-    grounded: bool,
-    reach: mapdata::Reach,
 ) -> Out {
+    let Body { place, team, feet, may_jump, grounded, reach } = body;
     let mut events = Vec::new();
     // The floor the feet are on or over, never one over them while mid-air: the reckoned body in a jump's air (`kin.jump_arc`)
     // has its feet over the pit's floor and under the rim's, and the nearest floor (`locate` looks 1 m up) was the rim's: the jump
