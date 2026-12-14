@@ -98,12 +98,12 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Boots | Quiet steps (50) | 1412-1414 | 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
 | Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
-
-The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxygen_1, scavenger_oxygen_2) roll the backpacks' four kinds too, backpedal speed, explosion damage, back armour and ammo crate refill time (the owner, 2026-12-14: "oxygen tanks should allow roll more modifiers like other backpacks"): their `armor.tsv` masks take characters 48, 49, 52 and 54, and the four kinds' edit lists give their configs the keys at 0.
 | Gloves | Chambering speed (53) | 1472-1474 | +8, +9, +10 % | 21 `chamber_a_round` (no exe change) | 191 `st_srp_chamber_speed` |
 | Weapons | Silver received (35) | 1230 | +10 % | none: srp's pay (`items_rules::kit_bonuses`) | 126 `st_money_modifier` |
 | Body armour, trousers | Experience received (36) | 1240 | +20 % | none: srp's pay | 127 `st_experience_modifier` |
 | Body armour, trousers of a faction | Reputation with it (37-40) | 1250, 1260, 1270, 1280 | +50 % | none: srp's pay | 128-131 `st_*_rep_modifier` |
+
+The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxygen_1, scavenger_oxygen_2) roll the backpacks' four kinds too, backpedal speed, explosion damage, back armour and ammo crate refill time (the owner, 2026-12-14: "oxygen tanks should allow roll more modifiers like other backpacks"): their `armor.tsv` masks take characters 48, 49, 52 and 54, and the four kinds' edit lists give their configs the keys at 0.
 
 - **The pay bonuses roll** (the owner, 2026-12-07: "let's make the + to silver modifier rollable on
   weapons"; experience "for equipment", body and legs, "it should just be 20% and that's it";
