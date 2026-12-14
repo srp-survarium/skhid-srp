@@ -2371,7 +2371,7 @@ st_clan_window_label	Реєстрація клану
 st_clear	Очистити
 st_close	Закрити
 st_coil_activation_hint	Котушку активовано! Усі артефакти в радіусі {data/active/radius} м, зокрема ваші, вимкнено.
-st_coil_disabled_message	Ваші артефакти вимкнено на %s с.
+st_coil_disabled_message	Артефакти всіх у радіусі %1$s м вимкнено на %s с.
 st_coil_pickup_hint	Артефакт Котушка. Артефакти інших гравців у радіусі {data/passive/radius} м від вас втрачають {data/passive/interference %}% сили за кожну вашу Котушку.
 st_collect_statistics_option	Дозволити збирати статистику
 st_colt_m1911_description	Американський пістолет, набій: .45 ACP. Табельна зброя армії США протягом семи десятиліть.

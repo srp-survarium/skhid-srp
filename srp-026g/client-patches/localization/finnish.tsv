@@ -2371,7 +2371,7 @@ st_clan_window_label	Klaanin rekisteröinti
 st_clear	Tyhjennä
 st_close	Sulje
 st_coil_activation_hint	Kela aktivoitu! Kaikki artefaktit {data/active/radius} metrin säteellä, myös omasi, on kytketty pois.
-st_coil_disabled_message	Artefaktisi on kytketty pois %s sekunniksi.
+st_coil_disabled_message	Kaikkien artefaktit %1$s metrin säteellä kytketty pois %s sekunniksi.
 st_coil_pickup_hint	Kela-artefakti. Muiden pelaajien artefaktit {data/passive/radius} metrin säteellä sinusta menettävät {data/passive/interference %}% voimastaan jokaista kantamaasi Kelaa kohden.
 st_collect_statistics_option	Salli tilastojen kerääminen
 st_colt_m1911_description	Amerikkalainen pistooli, ammus: .45 ACP. Yhdysvaltain armeijan virka-ase seitsemän vuosikymmenen ajan.

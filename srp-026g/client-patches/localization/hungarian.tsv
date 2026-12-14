@@ -2371,7 +2371,7 @@ st_clan_window_label	Klánregisztráció
 st_clear	Törlés
 st_close	Bezárás
 st_coil_activation_hint	Tekercs aktiválva! Minden artefaktum ki van kapcsolva {data/active/radius} méteren belül, a tieid is.
-st_coil_disabled_message	Az artefaktumaid %s másodpercre ki vannak kapcsolva.
+st_coil_disabled_message	Mindenki artefaktuma %1$s méteren belül %s másodpercre kikapcsolva.
 st_coil_pickup_hint	Tekercs artefaktum. A többi játékos artefaktumai {data/passive/radius} méteren belül minden nálad lévő Tekercs után {data/passive/interference %}%-kal gyengülnek.
 st_collect_statistics_option	Statisztikagyűjtés engedélyezése
 st_colt_m1911_description	Amerikai pisztoly, lőszer: .45 ACP. Hét évtizedig az amerikai hadsereg szolgálati pisztolya.

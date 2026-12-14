@@ -2371,7 +2371,7 @@ st_clan_window_label	Rejestracja klanu
 st_clear	Wyczyść
 st_close	Zamknij
 st_coil_activation_hint	Cewka aktywowana! Wszystkie artefakty w promieniu {data/active/radius} m, także twoje, są wyłączone.
-st_coil_disabled_message	Twoje artefakty są wyłączone na %s s.
+st_coil_disabled_message	Artefakty wszystkich w promieniu %1$s m wyłączone na %s s.
 st_coil_pickup_hint	Artefakt Cewka. Artefakty innych graczy w promieniu {data/passive/radius} m od ciebie tracą {data/passive/interference %}% mocy za każdą twoją Cewkę.
 st_collect_statistics_option	Zezwól na zbieranie statystyk
 st_colt_m1911_description	Amerykański pistolet, amunicja: .45 ACP. Przez siedem dekad pistolet służbowy armii USA.

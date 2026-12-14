@@ -95,10 +95,23 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## What players see
 
-- The activator: the Coil's glow on his body, in both views: Lifebone's mist in a harsh static
-  violet (0.70, 0.40, 1.00; no other kind's colour). The worn tiers as every kind's.
+- The model: 0.26g's artefact_coil, its crystal glowing as 0.26g's Larkspur does (the owner,
+  2026-12-14: "coil is too bright"). 0.26g's crystal material (item/artefacts_glow_crystal, which
+  no 0.26g item showed) emits over the whole crystal at 100 x (0.07, 0.09, 0.33): luminance 10.2,
+  twice Larkspur's brightest spot, and the room around lit blue. The pack's copy
+  (item/artefact_coil_crystal, coil@3) emits at 16: the model's mean emitted luminance 0.47,
+  Larkspur's 0.46 (the one stock artefact whose model glows, through its emissive map; the
+  Rattle's map is dark where its model lies, Onyx's and the Sponge's emit nothing, Spring's has its
+  emission off). Its blue is kept, the icon's.
+- The activator: the Coil's glow on his body, in both views: Lifebone's mist in a static violet
+  (0.62, 0.44, 0.80; no other kind's colour), no brighter than Lifebone's green by luminance (0.51,
+  the green's 0.57) or by its strongest channel (0.80, the green's 0.80). It was (0.70, 0.40, 1.00)
+  until coil@3. The worn tiers as every kind's.
 - Everyone disabled: artefact quick slots grey (their own cooldowns still swept), and the hud says
-  once "Your artifacts are disabled for N s." (`st_coil_disabled_message`).
+  once "Artifacts disabled for everyone within R m for N s." (`st_coil_disabled_message`, the
+  owner, 2026-12-14): R the Coil's data/active/radius to the nearest metre, N its time left in
+  whole seconds rounded up (the hud's `%s`). A fresh Coil's time is 10 s x Knowledge of Artifacts
+  (modifier 39: 12.5 s at its rank 5, shown as 13).
 - **Proposed later** (particle work and a capture): a violet pulse running out to 10 m, arcs.
 - Texts: name, description, pickup and activation hints in the twelve languages, the numbers from
   its config.

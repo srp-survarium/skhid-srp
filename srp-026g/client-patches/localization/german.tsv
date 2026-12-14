@@ -2371,7 +2371,7 @@ st_clan_window_label	Klan Registrierung
 st_clear	Clear
 st_close	Schließen
 st_coil_activation_hint	Spule aktiviert! Alle Artefakte im Umkreis von {data/active/radius} m, auch deine, sind abgeschaltet.
-st_coil_disabled_message	Deine Artefakte sind für %s s abgeschaltet.
+st_coil_disabled_message	Artefakte aller im Umkreis von %1$s m für %s s abgeschaltet.
 st_coil_pickup_hint	Artefakt Spule. Die Artefakte anderer Spieler im Umkreis von {data/passive/radius} m verlieren für jede deiner Spulen {data/passive/interference %}% ihrer Stärke.
 st_collect_statistics_option	Die Gebühr der Statistik zu erlauben
 st_colt_m1911_description	Amerikanische Pistole, Munition: .45 ACP. Sieben Jahrzehnte lang die Dienstpistole der US-Armee.
