@@ -97,7 +97,7 @@ pub struct Forecast {
 /// The forecast of `parts` from the core's energy now (`core`), at `time` (match ms; the other zones' activity), under
 /// `armour`, each zone at the intensity of the floor's place in it where `rule` asks.
 /// `others_per_s`: what the other bodies known to move in the core's zones add a second, all the plan long.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the plays' forecast: the map, the core, the plan and the body, each from another owner")]
 pub fn forecast(
     hazards: &Hazards,
     grid: &WalkGrid,

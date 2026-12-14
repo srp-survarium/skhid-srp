@@ -408,7 +408,7 @@ pub fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &Conc
 /// role of a job on his spot (a Flank job, or a Breach on him) failed that job ([`Failed::HolderDown`]); any other failed
 /// what it was doing, `play` (the answer play on him, else a lone peek: [`Failed::Untraded`]; without
 /// [`ConcedeRules::keep_ms`] his death opens the area again, so a death traded before he kills again is undone).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one death as the kill feed and the team's senses tell it")]
 pub fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
     let role = threat
         .jobs

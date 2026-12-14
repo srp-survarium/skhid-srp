@@ -1680,7 +1680,7 @@ mod tests {
         enemy_at: &dyn Fn(u32) -> Enemy,
         yaw_at: &dyn Fn(u32) -> f32,
     ) -> Fought {
-        use crate::v026g::bots::sense::{RayBudget, sense};
+        use crate::v026g::bots::sense::{LookFrom, RayBudget, sense};
         use crate::v026g::bots::tuning::CheatTuning;
         let aim = AimTuning::default();
         let senses = SenseTuning::default();
@@ -1704,10 +1704,7 @@ mod tests {
             if clock >= next_think {
                 next_think = clock + gap;
                 let percepts = sense(
-                    &me,
-                    &view,
-                    &world.sight,
-                    &senses,
+                    &LookFrom { me: &me, view: &view, sight: &world.sight, veil: Veil::Clear, tuning: &senses },
                     &CheatTuning::default(),
                     clock,
                     &[1],

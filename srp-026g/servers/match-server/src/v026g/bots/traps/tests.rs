@@ -934,7 +934,11 @@ fn the_own_trap_guard_keeps_every_mover_out_of_contact() {
     let walking = [fx * 3.5, fz * 3.5];
     let guard = |velocity: [f32; 2], keys: u32, discs: &[Vec3], jumping: bool| {
         let discs: Vec<GuardDisc> = discs.iter().map(|&d| d.into()).collect();
-        own_trap_guard(|k| forecast(&kin, feet, velocity, yaw, 0.0, k, GUARD_HOLD_TICKS), |_| true, feet, velocity, yaw, 0.0, keys, &discs, jumping)
+        own_trap_guard(
+            &GuardWalk { feet, velocity, yaw, turn: 0.0, keys, discs: &discs, jumping },
+            |k| forecast(&kin, feet, velocity, yaw, 0.0, k, GUARD_HOLD_TICKS),
+            |_| true,
+        )
     };
     // The walk on toward a trap ahead: refused (no move key from rest, the brake at a walk). From rest two ticks of a key and a
     // stop carry the body about 0.3 m, at a walk about 0.9 m: the guard stops it short.
@@ -1765,18 +1769,12 @@ fn guard_max_stop_m_bounds_actual_forecast_travel_and_rejects_far_traps() {
     let calls = std::cell::Cell::new(0u32);
     let far_disc = GuardDisc { at: Vec3::new(4.5, 0.0, 0.0), contact: OWN_TRAP_CONTACT_M };
     let res = own_trap_guard(
+        &GuardWalk { feet, velocity: [0.0, 0.0], yaw: 0.0, turn: 0.0, keys: 0, discs: &[far_disc], jumping: false },
         |k| {
             calls.set(calls.get() + 1);
             forecast(&kin, feet, [0.0, 0.0], 0.0, 0.0, k, GUARD_HOLD_TICKS)
         },
         |_| true,
-        feet,
-        [0.0, 0.0],
-        0.0,
-        0.0,
-        0,
-        &[far_disc],
-        false,
     );
     assert_eq!(res, OwnTrapGuard::Clear);
     assert_eq!(calls.get(), 0, "standing bot with trap at 4.5 m must not invoke path_of");

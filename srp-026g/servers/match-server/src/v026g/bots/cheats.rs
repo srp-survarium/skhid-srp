@@ -34,7 +34,7 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
 /// The cheat percepts of `team` at `view.clock`. `thefts` are the batteries stolen from `team`'s container
 /// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
 /// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one think's call: the cheats, their clock and what they look at")]
 pub fn cheat_percepts(
     team: u8,
     view: &MatchView,

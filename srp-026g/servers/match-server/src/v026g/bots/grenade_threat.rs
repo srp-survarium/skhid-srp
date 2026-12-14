@@ -441,12 +441,10 @@ impl Avoid {
         let (state, action) = step(
             self.state,
             Event::Tick(tick),
-            c,
+            &Noticing { c, around, seen: &self.seen },
             rng,
-            around,
             &mut self.stats,
             &mut self.refusals,
-            &self.seen,
         );
         let mut delta = self.stats.since(&before);
         // A refusal is about a grenade the bot did not take up: it belongs to the bot-key basis whatever it is about now.
@@ -526,22 +524,27 @@ fn decision(was: GrenadeThreat, now_state: GrenadeThreat, delta: &AvoidStats, re
     }
 }
 
-/// Scans `grenades` for the earliest-detonating threat the bot knows of matching `in_zone`
+/// What a bot goes by to notice a grenade and step out of it: the tuning, its surroundings, and the enemies' throws it saw.
+#[derive(Clone, Copy)]
+pub struct Noticing<'a> {
+    pub c: &'a AvoidTuning,
+    pub around: &'a dyn Surroundings,
+    pub seen: &'a [(GrenadeId, ThrowSeen)],
+}
+
+/// Scans the tick's grenades for the earliest-detonating threat the bot knows of matching `in_zone`
 /// (optionally excluding `exclude` and requiring `blast_at < before_blast`).
-#[allow(clippy::too_many_arguments)]
 fn pick_threat(
-    now: u32,
-    me: &PlaceView,
-    grenades: &[LiveGrenade],
-    c: &AvoidTuning,
-    around: &dyn Surroundings,
+    tick: &Tick,
+    by: &Noticing<'_>,
     stats: &mut AvoidStats,
     refusals: &mut Refusals,
-    seen: &[(GrenadeId, ThrowSeen)],
     exclude: Option<GrenadeId>,
     before_blast: Option<u32>,
     in_zone: impl Fn(Vec3, f32) -> bool,
 ) -> Option<(Known, Option<ThrowSeen>)> {
+    let Tick { now, me, grenades, .. } = *tick;
+    let Noticing { c, around, seen } = *by;
     let mut pick: Option<(Known, Option<ThrowSeen>)> = None;
     for g in grenades {
         if exclude.is_some_and(|id| id.is(g)) {
@@ -623,20 +626,19 @@ fn notice_pick(
 }
 
 /// The transition: the state and the event give the new state and what the legs are asked.
-#[allow(clippy::too_many_arguments)]
 pub fn step(
     state: GrenadeThreat,
     event: Event,
-    c: &AvoidTuning,
+    by: &Noticing<'_>,
     rng: &mut Rng,
-    around: &dyn Surroundings,
     stats: &mut AvoidStats,
     refusals: &mut Refusals,
-    seen: &[(GrenadeId, ThrowSeen)],
 ) -> (GrenadeThreat, Action) {
-    let Event::Tick(Tick { now, me, grenades, .. }) = event else {
+    let Event::Tick(tick) = event else {
         return (GrenadeThreat::default(), Action::None);
     };
+    let Tick { now, me, grenades, .. } = tick;
+    let Noticing { c, around, .. } = *by;
     let listed = |known: &Known| grenades.iter().any(|g| known.id.is(g));
     match state {
         GrenadeThreat::Unaware { look_at } => {
@@ -645,14 +647,10 @@ pub fn step(
             }
             // The nearest blast of those that matter and that it knows of.
             let Some((known, saw)) = pick_threat(
-                now,
-                me,
-                grenades,
-                c,
-                around,
+                &tick,
+                by,
                 stats,
                 refusals,
-                seen,
                 None,
                 None,
                 |rest, splash_m| relevant(me, rest, splash_m, c),
@@ -695,14 +693,10 @@ pub fn step(
             // Switch if a second, sooner-detonating grenade threatens our escape destination `to`.
             let to_chest = to + (me.chest() - me.feet);
             if let Some((urgent, saw)) = pick_threat(
-                now,
-                me,
-                grenades,
-                c,
-                around,
+                &tick,
+                by,
                 stats,
                 refusals,
-                seen,
                 Some(known.id),
                 Some(known.blast_at),
                 |rest, splash_m| (to_chest - rest).length() < splash_m + c.margin_m,
@@ -727,14 +721,10 @@ pub fn step(
             // Allow Clear to switch to a second relevant grenade (any relevant grenade when the
             // tracked one is already clear, or a sooner-blasting one when still inside the first).
             if let Some((other, saw)) = pick_threat(
-                now,
-                me,
-                grenades,
-                c,
-                around,
+                &tick,
+                by,
                 stats,
                 refusals,
-                seen,
                 Some(known.id),
                 current_relevant.then_some(known.blast_at),
                 |rest, splash_m| relevant(me, rest, splash_m, c),
@@ -822,7 +812,6 @@ fn relevant(me: &PlaceView, rest: Vec3, radius_m: f32, c: &AvoidTuning) -> bool 
 }
 
 /// How the bot knows of grenade `g` now, if it does, and when it could first have known.
-#[allow(clippy::too_many_arguments)]
 fn knows(
     me: &PlaceView,
     g: &LiveGrenade,
@@ -999,12 +988,10 @@ mod tests {
         step(
             state,
             Event::Tick(Tick { now, me, grenades, bodies: &[] }),
-            &tuning(),
+            &Noticing { c: &tuning(), around, seen: &[] },
             &mut rng,
-            around,
             stats,
             &mut Refusals::default(),
-            &[],
         )
     }
 
@@ -1299,7 +1286,7 @@ mod tests {
         assert_eq!((s, a), (GrenadeThreat::Unaware { look_at: 3_000 }, Action::None));
         // Dead: a new life knows nothing.
         let mut rng = Rng::new(1);
-        let (s, a) = step(stepping, Event::Died, &tuning(), &mut rng, &around, &mut stats, &mut Refusals::default(), &[]);
+        let (s, a) = step(stepping, Event::Died, &Noticing { c: &tuning(), around: &around, seen: &[] }, &mut rng, &mut stats, &mut Refusals::default());
         assert_eq!((s, a), (GrenadeThreat::default(), Action::None));
     }
 

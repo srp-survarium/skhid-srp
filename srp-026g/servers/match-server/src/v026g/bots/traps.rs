@@ -63,7 +63,7 @@ pub use aim::{LOOK_DOWN, PLACE_RAY_M, client_landing, landing, press_look, press
 pub use camper_job::{NoWayIn, approach_points, approach_way, camper_point, hidden_by_crouching};
 #[cfg(test)]
 pub use counts::{called, camper, defeated, gates, keep_off_counts, onpass, own_trap_counts, passes, placing, tight};
-pub use guard::{OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
+pub use guard::{GuardWalk, OwnTrapGuard, GUARD_HOLD_TICKS, forecast, own_trap_guard, path_touches};
 pub use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
 pub use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
 pub use look::{CalmFacts, trap_calm};
