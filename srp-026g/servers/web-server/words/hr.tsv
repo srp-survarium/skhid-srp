@@ -1320,6 +1320,8 @@ Heard up to {reach} (normal {normal})	Čuje se do {reach} (inače {normal})
 Not heard	Ne čuje se
 Shot	Pucanj
 Sound	Zvuk
-Shot heard up to	Pucanj se čuje do
+Shot clearly heard up to ({level})	Pucanj se jasno čuje do ({level})
+Shot heard at all up to ({level})	Pucanj se uopće čuje do ({level})
+dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, s nastavkom cijevi {bare}
 {name} (artefact)	{name} (artefakt)

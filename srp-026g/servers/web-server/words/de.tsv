@@ -1320,6 +1320,8 @@ Heard up to {reach} (normal {normal})	Hörbar bis {reach} (normal {normal})
 Not heard	Nicht hörbar
 Shot	Schuss
 Sound	Geräusch
-Shot heard up to	Schuss hörbar bis
+Shot clearly heard up to ({level})	Schuss deutlich hörbar bis ({level})
+Shot heard at all up to ({level})	Schuss überhaupt hörbar bis ({level})
+dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, mit Mündungsaufsatz {bare}
 {name} (artefact)	{name} (Artefakt)

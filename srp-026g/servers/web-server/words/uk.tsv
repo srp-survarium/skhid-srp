@@ -1320,6 +1320,8 @@ Heard up to {reach} (normal {normal})	Чути до {reach} (зазвичай {n
 Not heard	Не чути
 Shot	Постріл
 Sound	Звук
-Shot heard up to	Постріл чути до
+Shot clearly heard up to ({level})	Постріл чітко чути до ({level})
+Shot heard at all up to ({level})	Постріл чути взагалі до ({level})
+dB	дБ	unit
 {own}, with a muzzle device {bare}	{own}, з дульним пристроєм {bare}
 {name} (artefact)	{name} (артефакт)
