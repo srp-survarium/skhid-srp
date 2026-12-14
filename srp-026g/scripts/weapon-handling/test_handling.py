@@ -98,6 +98,52 @@ class Handling(unittest.TestCase):
         self.assertAlmostEqual(angle, np.arccos(([0.0, 1.0, 0.0] @ lean)[1]), delta=0.02)
         np.testing.assert_allclose(local['Spin_1'][0], np.eye(3), atol=0.04)
 
+    def test_the_second_set_pairs_each_slot_with_the_donors_own(self):
+        # 0.26g's groups hold six clips a direction (6d + r), 0.21d's three (3d + r): the move and the
+        # fire clip of every direction, the idle's among them. 0.26g's sprint jumps are a jump and a
+        # landing into a run (36 + 4k, 38 + 4k), 0.21d's a jump, a landing into a stop and one into a
+        # run (36 + 6k, 38 + 6k, 40 + 6k). The looks stay 0.26g's.
+        spec = make_pack.SET021
+        for path, (folder, target, hands, pairs) in spec.sets.items():
+            self.assertNotIn(target, (make_pack.RIFLES, make_pack.PISTOLS))
+            self.assertEqual(len({(p.group, p.index) for p in pairs}), len(pairs))
+            self.assertEqual(len(pairs), 105)
+            moving = 'stand' if path == make_pack.RIFLES else 'bare'
+            for p in pairs:
+                self.assertIn(p.hands, hands)
+                if p.group in ('stand', 'aimed_stand', 'crouch', 'aimed_crouch'):
+                    direction, role = divmod(p.index, 6)
+                    self.assertIn(role, (0, 1))
+                    self.assertEqual((p.donor_index, p.hands, p.loop), (3 * direction + role, p.group, True))
+                elif p.group == 'sprint':
+                    self.assertEqual((p.index, p.hands, p.loop), (p.donor_index, moving, True))
+                    self.assertIn(p.index, (0, 2, 4))
+                else:
+                    self.assertEqual((p.group, p.hands, p.loop), ("jump", moving, False))
+                    k, r = divmod(p.index - 36, 4) if p.index >= 36 else (None, p.index % 4)
+                    self.assertIn(r, (0, 2))
+                    self.assertEqual(p.donor_index, p.index if k is None else 36 + 6 * k + {0: 0, 2: 4}[r])
+            for name in ('ak/player/stand/1st_view/run/forward', 'ak/player/stand/3rd_view/run/forward'):
+                self.assertTrue(spec.dest(folder, make_pack.CLIPS + name).startswith(make_pack.CLIPS + 'srp_set_021/' + folder + '/'))
+        self.assertEqual(spec.variant_sets['pkp'][0], make_pack.RIFLES)
+
+    def test_an_added_clip_is_posed_as_the_engine_adds_one(self):
+        # a bone's turn after the still pose's, places added (bone_matrices_computer 0x3B2050)
+        turn = handling.clips.rotation([0.3, -0.2, 0.1])
+        added = handling.clips.rotation([0.0, 0.4, 0.0])
+
+        class Clip:
+            names, length, raw, start, heads, tracks, events, pads = ['Hip'], 30.0, b'', b'', [], [], [], []
+
+            def local(self, t, bones=None):
+                return {'Hip': (added, np.array([0.0, 0.1, 0.0]))}
+
+        layered = handling.Layered(Clip(), {'Hip': (turn, np.array([0.0, 0.9, 0.2]))})
+        r, p = layered.local(10.0)['Hip']
+        np.testing.assert_allclose(r, turn @ added)
+        np.testing.assert_allclose(p, [0.0, 1.0, 0.2])
+        self.assertEqual(layered.length, 30.0)
+
     def test_the_preview_ignores_padding_after_the_last_bone_index(self):
         # A vertex with two influences, then two bytes of exporter padding.
         vertex = struct.pack('<3f4Bf20x', 0, 0, 0, 2, 1, 255, 254, 0.75)

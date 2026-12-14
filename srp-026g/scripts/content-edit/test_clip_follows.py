@@ -7,7 +7,7 @@ import content_edit as ce
 from test_rotate_clip import bezier_track, constant
 
 NAMES = ['object_movement', 'Weapon', 'LeftArm']
-BONES, PLACED = ['Weapon', 'LeftArm'], 'Weapon'
+BONES, PLACED = ['Weapon', 'LeftArm'], ['Weapon']
 
 
 def clip(gun_x=0.1, gun_turn=0.0, arm_turn=0.3, arm_x=0.2, travel=-1.8, step=2.0, length=24.0):
