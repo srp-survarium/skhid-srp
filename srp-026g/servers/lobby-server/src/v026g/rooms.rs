@@ -1960,15 +1960,13 @@ impl Core<'_> {
             .collect()
     }
 
-    /// A mixed room's bots: before the vote ends the expected 5 v 5. Once
-    /// the match starts only bots still present, leaving the room's member
-    /// list human.
+    /// A mixed room's bots: before the vote ends the expected 5 v 5
+    /// ([`model::Room::bots_to_start`], the places they hold in its match's
+    /// list). Once the match starts only bots still present, leaving the
+    /// room's member list human.
     fn standing_bots(&self, room: &model::Room, now: Instant) -> u8 {
         let count = match room.stage {
-            Stage::Waiting | Stage::Vote { .. } if !room.bot_vote_leads() => 0,
-            Stage::Waiting | Stage::Vote { .. } => {
-                (2 * model::BOT_START).saturating_sub(room.members.len())
-            }
+            Stage::Waiting | Stage::Vote { .. } => room.bots_to_start(),
             Stage::InMatch { match_id, .. } => {
                 // Made before the room is in it, ended with the room out of it (`end_running`).
                 let running = self.matches.get(&match_id).expect("a room's match runs while the room is in it");

@@ -752,8 +752,9 @@ pub struct RoomRow {
     /// (0 in any other room).
     pub bots: u8,
     /// The places a join takes now (`Room::free_places`): its size less its members (a bot
-    /// holds no seat), in an open room's running match no more than its 20 lifetime roster
-    /// places have left (leavers and bots counted).
+    /// holds no seat), in an open room no more than its match's list of 20 has left (a running
+    /// match's: leavers and bots counted; before it: its members and the bots it would start
+    /// with).
     pub free: u8,
 }
 
