@@ -1,7 +1,7 @@
 # The lobby in 0.21's look: design
 
 Status: the design below was approved by the owner on 2026-12-14 with the decisions of H (approach
-(b), the main screen first). The work follows section F.
+(b), the main screen first). The work follows section F; what is done is in section I.
 
 ## The goal and the rules (the owner's words)
 
@@ -603,7 +603,7 @@ or the 0.21 component a new part is made of. Kept = our code as it is.
 
 | problem | options (first = proposed) |
 | --- | --- |
-| 0.21d's fonts have no Latin Extended letters (Polish, Czech, Croatian, Hungarian, Serbian) | 0.21's text fields keep their face, size, colour and filters but use our movie's font of the same name (Calibri, Tahoma, Open Sans, Arial): the same faces, more letters / add the missing glyphs to 0.21's fonts / leave those languages broken (no) |
+| 0.21d's fonts have no Latin Extended letters (Polish, Czech, Croatian, Hungarian, Serbian) | 0.21's text fields keep their face, size, colour and filters but use our movie's font of the same name (Calibri, Tahoma, Open Sans, Arial): the same outlines (section I), more letters / add the missing glyphs to 0.21's fonts / leave those languages broken (no). The owner compares first (decision 5) |
 | 0.21's big window frames are not exported (inside each window symbol) | the build binds a 0.21 sprite by its character id, not only by linkage name |
 | 0.26 renamed some child instances (`btn_close` -> `btnClose`, ...) | the build renames the children of a moved symbol to our names (a column of the table); the art is untouched |
 | windows and controls 0.21 never had (skills grid, rooms, workshop, clans, notifications, drop-downs) | composed from 0.21's own parts (D); drop-downs from 0.21d's main_menu library, or steppers |
@@ -676,3 +676,70 @@ skills paths are back: several months before the first window can be judged.
 | 6 | Settings, login, cursor | all of them get the 0.21 look |
 | 7 | clans | restyled from 0.21's parts |
 | 8 | the Alt rows | "need to have both versions for comparison": the equipment screen with the Alt rows on the centre card and on the hover card, side by side |
+
+## I. Progress
+
+### Step 0: the tools (done)
+
+- **The reference trees.** `srp-026g/flash/021d/<movie>` (lobby_menu, main_menu, login_menu, cursor):
+  0.21d's movies as FFDec exports them, their [Embed] metadata stripped, the lobby's one `§§goto`
+  written as the loop exit it is, its three `Символ37..39` named `Simvol37..39` (`movie.json`
+  `class_names` renames the original's bindings at build: Flex's compc cannot write those names).
+  Each builds with `tools/checks/movie.sh 021d/<movie>` over 0.21d's own movie (`movie.json`
+  `"build": "0.21d"`: the original comes out of 0.21d's resources.db, `SKHID_DB_021D` in
+  `private/release/release.env`). They are never shipped (`release/content.tsv` lists the trees of
+  `srp-026g/flash/*` only, not `021d/`).
+- **The symbol move.** `tools/actionscript/moved.py`, run by `flash_tree.py` (build, graphics) and
+  `tools/test-patch`: the tree's `symbols.tsv` names, a row each, our class and the donor's symbol
+  (`movie.json` `symbols_from`: `021d/lobby_menu`). The donor's symbol is copied in with everything
+  it draws (sprites, shapes, morph shapes, bitmaps, text fields, fonts, scale-9 grids) under new
+  character ids, our class bound to it in place of its 0.26 symbol. A donor symbol it draws that the
+  donor binds to a class comes with it under that class, whose source the tree must have (copied
+  from the reference tree); a class both movies bind needs its row (`<class> <class>` 0.21's, `-`
+  ours, `=` 0.21's art bound to nothing). Edits per row: `<name>-` places nothing there (srp's gold,
+  premium), `<old>><new>` renames an instance, `<name>/<edit>` inside one. Text keeps 0.21's size,
+  colour and filters with our font of the same name and style (`symbol_fonts`).
+- Shapes are read whole (every fill and line style, every record) so a bitmap fill's id is moved
+  exactly; every shape of both movies reads to its last byte.
+
+### Step 1: the main screen (built, in front of the owner)
+
+`symbols.tsv`'s first rows: 0.21d's top bar (`SrvStatusPanel` for our `SrvTopMenuContainer`, its
+gold, premium and character profiles left out), its tabs (`SrvTopMenu`, `SrvTopMenuBar`,
+`WindowTabToggleButton` and 0.21's medallions, `LobbyMenu_TopPanelIcons`), the bottom bar
+(`SrvBottomPanel` and its parts), the maintenance label (`LabelMaintence`) and the 0.21 buttons srp's
+parts are made of. The code (StatusPanel, TopMenu, TabToggleButton, BottomPanel, BottomTab,
+ButtonFriends, ButtonClickPlay, OfflineNotice) drives 0.21's children:
+
+| part | 0.21's | srp's, redone with 0.21's parts |
+| --- | --- | --- |
+| player panel | avatar corner, name, level ring, XP bar with its hint, "LEVEL", the faction's icon and name | the rename: 0.21's pencil (`NameEditButton`) after the name; the faction's rank and progress its hint; a press on it opens the missions (the seventh tab, past the bar until the shop step) |
+| Play | "В бой" (`PlayButton`), its frames | srp's Play states (Leave room/queue, greyed with reasons, in squad) on it; the match settings under it from 0.21's small silver button (the settings panel itself: the rooms/PvB step) |
+| tabs | 0.21's tiles and medallions, three, Play's room, three (0.21's 220 px) | Rooms in the map's place with the compass medallion, its label yellow in a room; Shop keeps a tab (the backpack) until the shop step puts it in the inventory's window |
+| money corner | 0.21's corner, its silver row | silver alone (no button); LOBBY and FACE as 0.21's brass buttons in the premium tile's place; the welcome back (daily bonus) in the gold row: 0.21's `ButtonInfoHint` and the day's "1/3" |
+| settings, exit | 0.21's `TopButton1`, `TopButton2` | |
+| notices under the player panel | 0.21's maintenance label | offline (OFFLINE in red), the replay link, maintenance with its time, admin: each on that label |
+| bottom bar | 0.21's bar, friends button, chat tabs, invites | History and notifications on 0.21's Reports button (its other block buttons off, as 0.21 had them) |
+| gone | | the knowledge base button (0.21 had none; its link is the old site's) |
+
+The match settings' boxes are now taken when it is made (`MatchMakingSettings.takeBoxes`), so its
+texts may come before or after it.
+
+Seen in Ruffle (`srp-026g/scripts/main-screen/shots.sh`, before and after, English, Russian,
+Polish, Hungarian, the notices, 2560 wide): `private/renders/ui-021-look/main-screen/`. Ruffle
+ignores scale-9 grids: 0.21's stretched buttons (LOBBY, FACE, the settings button under Play) show
+there at their own width; the game stretches them. The face picker's harness checks the face button
+in its new place (passes).
+
+### The owner's comparisons (decisions 5 and 8)
+
+- **Fonts.** 0.21d's fonts and ours have the same outlines: Calibri 492 of 0.21d's 495 glyphs are
+  identical to ours (regular and bold), Arial Black 324 of 324, Tahoma 734 of 735, Open Sans 790 of
+  790; ours add the Latin Extended letters (Calibri 1081-1516 glyphs). So in Russian and English the
+  two draw the same text; in Polish, Czech, Hungarian, Croatian and Serbian 0.21d's lack letters
+  (Polish `ę ą ś ń`, Hungarian `ő ű`, Czech `č ř ě š ž`). `private/renders/ui-021-look/fonts/`:
+  the main screen's texts in both, drawn from each movie's glyph outlines. (In the movie a text field
+  finds its font by name, so with ours in the movie 0.21's own copies would not be drawn anyway.)
+- **The Alt rows.** Two mock-ups of the placement, from 0.21d's own symbols:
+  `private/renders/ui-021-look/alt-rows/`: A on 0.21's item card in the middle of the equipment
+  screen, B on its hover card by the tile. Built at the equipment step after his pick.

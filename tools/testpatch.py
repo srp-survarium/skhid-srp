@@ -188,11 +188,14 @@ def code_into(current, built, tree=None, donor_tags=None, original=None):
         gone = bound(current) - bound(built)
         current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)} | gone)
     new = bound(built) - bound(current)
+    movement = flash_tree.movement(tree) if tree else None
+    if movement and movement.moves:
+        # the classes the moved symbols bind come with them (moved.py)
+        new -= {name for _, name in swf.symbol_classes(donor_tags[movement.donor])} | {m.cls for m in movement.moves}
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
     if new - {b.name for b in added}:
-        raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
+        raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new - {b.name for b in added})[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movement = flash_tree.movement(tree) if tree else None
     if movement and movement.moves:
         # the symbols it moves in are the tree's source too: in place of the setup's (an earlier test's)
         current = without_moved(current, donor_tags[movement.donor], swf.split(original)[1])

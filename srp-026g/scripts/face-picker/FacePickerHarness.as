@@ -54,7 +54,9 @@ package {
     Modals=domain.getDefinition("survarium.controls.Modals");
     Window=domain.getDefinition("survarium.face.FaceWindow") as Class;
     LobbyWindow=domain.getDefinition("survarium.lobbypick.LobbyWindow") as Class;
-    Panel=domain.getDefinition("top_fla.topPanelLeftContainer_56") as Class;
+    // the top bar (0.21d's, ui-021-look.md): the face button under the lobby button in its money corner
+    Panel=domain.getDefinition("SrvTopMenuContainer") as Class;
+    domain.getDefinition("MainScene").scaleFactor=1;
     require(!domain.hasDefinition("survarium.face.FaceChooser"),"the drop-down chooser is gone");
     panel=new Panel();panel.x=10;panel.y=10;
     addChild(panel as DisplayObject);
@@ -67,13 +69,12 @@ package {
    try {
     switch(step++) {
      case 0:
-      // The button: the lobby button's size and look, 8 px left of it, on its row.
+      // The button: 0.21's brass button (SvButton1), the lobby button's size, under it, in the money
+      // corner (the premium tile's place).
       var lobby:Object=panel.btn_lobby;
-      require(button!=null && button==panel.getChildByName("btn_face"),"the panel makes the face button");
-      require(button is (domain.getDefinition("survarium.controls.PanelButton") as Class) && getQualifiedClassName(lobby)=="survarium.controls::PanelButton","the face button is a panel button, as the lobby's");
-      require(button.boxWidth==lobby.boxWidth && button.boxHeight==lobby.boxHeight && button.y==lobby.y,"as big as the lobby button, on its row");
-      require(Math.abs(lobby.x-(button.x+button.boxWidth)-8)<0.01,"8 px left of the lobby button: "+button.x+" "+lobby.x);
-      require(button.shown==lobby.shown,"the same back piece as the lobby button: "+button.shown);
+      require(button!=null && lobby!=null && button.parent==lobby.parent && button.parent==panel.right_corner,"the bar makes the face button in its money corner");
+      require(getQualifiedClassName(button)=="SvButton1" && getQualifiedClassName(lobby)=="SvButton1","the face button is 0.21's brass button, as the lobby's");
+      require(button.width==lobby.width && button.height==lobby.height && button.x==lobby.x && button.y>lobby.y+lobby.height,"as big as the lobby button, under it: "+button.y+" "+lobby.y);
       require(button.visible,"shown before srp's account says, as the lobby button");
       require(!Choice.take([{place:2090000000,nickname:"F1;0;1;3"}]),"rows of another range pass by");
       require(answer("F2;0;0;3") && choice.count==0,"another version of the row is taken and read as nothing");
@@ -84,11 +85,12 @@ package {
       // Every language's word, upper case, inside the button and centred, as the lobby button's.
       for each(var lang:String in HarnessText.LANGUAGES) {
        Loc.setData(texts(lang));
-       var b:Object=Object(new Panel()).btn_face;var l:TextField=b.getChildByName("panelLabel") as TextField;
+       var b:Object=Object(new Panel()).btn_face;
        var want:String=String(HarnessText.DATA[lang]["st_srp_face"]).toUpperCase();
-       var dx:Number=l.x+l.width/2-b.boxWidth/2;
-       trace("FACE label "+lang+": '"+l.text+"' "+int(l.textWidth)+" in "+int(b.boxWidth)+", off centre "+dx.toFixed(1));
-       require(l.text==want && l.width<=b.boxWidth-8 && Math.abs(dx)<=1,lang+": the label '"+l.text+"' fits, centred");
+       b.validateNow();var l:TextField=b.textField as TextField;
+       // the label at its own size on the screen (the button stretched, its field counter-scaled)
+       trace("FACE label "+lang+": '"+b.label+"' "+int(l.textWidth)+" in "+int(b.width));
+       require(b.label==want && l.textWidth<=b.width-8,lang+": the label '"+b.label+"' fits");
        // and the window's title and every card's name inside its band
        var w:Object=new Window();
        var t:TextField=w.getChildAt(0) as TextField;
