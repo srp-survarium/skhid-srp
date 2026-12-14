@@ -7,8 +7,9 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 ## The tree
 
 - The fifth skills tab, "Knowledge of the Forest" (`st_anomaly_skills_label`, the stock text in
-  every language), ids 501..542 (branch 5, the tens digit the row). Eleven skills: the owner's ten and Artifact Container
-  (the owner, 2026-11-05, retail 0.31a2's 513). My pick: the fourth tab ("Technical skills") stays
+  every language), ids 501..542 (branch 5, the tens digit the row a skill was made in: Courier
+  keeps 534 in row III, the id saved builds name). Eleven skills: the owner's ten and Artifact
+  Container (the owner, 2026-11-05, retail 0.31a2's 513). My pick: the fourth tab ("Technical skills") stays
   for the equipment skills.
 - Source: `scripts/content-edit/artefact-skills-1.json` (`release/content.tsv`), names and
   descriptions in `client-patches/localization/*.tsv` (`st_srp_artefact_<id>_name` /
@@ -25,32 +26,44 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 3 | 10 | 521 | Keeper of the Artifacts | 1 | starts with a random artefact | server + exe |
 | 3 | 10 | 522 | Artifact Container | 1 | a pocket becomes an artefact container | data: modifiers 14, 15 |
 | 3 | 10 | 523 | Forest Protection | 4 | bullet and fragment damage -5% in an anomaly | data: modifier 41 |
+| 3 | 10 | 534 | Courier | 1 | at a respawn into another kit, the dead kit's artefacts come along | exe |
 | 4 | 15 | 531 | Spring II | 1 | Spring: reload +5% passive, +15% active | exe (patch 54's Spring) |
 | 4 | 15 | 532 | Onyx II | 1 | no fall damage while Onyx is active | exe (patch 54's Onyx) |
 | 4 | 15 | 533 | Larkspur II | 1 | activation restores all energy | exe |
-| 4 | 15 | 534 | Courier | 1 | at a respawn into another kit, the dead kit's artefacts come along | exe |
-| 5 | 20 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
-| 5 | 20 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
+| 5 | 17 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
+| 5 | 17 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
 
 - Layout, four columns (1..4) (the owner, 2026-11-06: Artifact Container beside Keeper, Resonance
   and Cascade an either/or pair in row V, as every tree's last row; 2026-11-07: Artifact Sight in
   row II, Forest Protection moved to row III (511 became 523), beside Keeper as an either/or
-  pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other):
+  pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other; 2026-12-14:
+  Courier from row IV to row III's free column 4, "move courier to lvl 3"):
 
 ```text
 | - Q R - |    Quick Hands, Resistance
 | - - K S |    Knowledge of Artifacts, Artifact Sight
-| F P A - |    Forest Protection, Keeper of the Artifacts, Artifact Container
-| S O L C |    Spring II, Onyx II, Larkspur II, Courier
+| F P A C |    Forest Protection, Keeper of the Artifacts, Artifact Container, Courier
+| S O L - |    Spring II, Onyx II, Larkspur II
 | - N X - |    Resonance or Cascade (antiskills of each other)
 ```
 
 - Points (26 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
-  I-III 20, rows I-IV 24, a full build 25. Without Forest Protection rows I-IV hold 20: row V
-  opens without it.
+  I-III 21 (20 with Courier in row IV), rows I-IV 24, a full build 25. Without Forest Protection
+  rows I-IV hold 20: row V opens without it.
 - Thresholds 0/5/10/15/17 (the owner, 2026-11-14: row V at 17; the stock 0/5/10/15/20 from
   2026-11-07): every row opens (row I holds 8 for 5; rows I-IV hold 24 for 17, 20 without Forest
   Protection).
+- Saved builds when Courier moved up (2026-12-14): a build that had Courier reached row IV, so
+  rows I-II held row III's 10; its point now counts above row IV (rows I-III only gain it), and
+  rows I-IV are the same skills, so row V's sum is unchanged. Every build the tree allowed before
+  is allowed as it is: the server's `settle_skills` (`SkillsTree::settle`, at an account's load)
+  takes nothing back and refunds nothing, as for Second Wind's move up in the medical tree
+  (`skills.rs`, `second_wind_in_row_one_keeps_every_build_saved_before`). Checked once over every
+  rank combination of the tree's two edit lists (368,640; 17,799 valid before, 9,218 of them
+  with Courier: all valid after, `settle` unchanged, at the level of their own points); 3,496
+  builds are new, each with Courier in rows I-III (from 11 points: Quick Hands 3, Resistance 5,
+  Knowledge of Artifacts 2, Courier). Courier keeps its id 534, so nothing is renamed in saved
+  builds, texts, icons or the lobby (`SkillIcon069`).
 - Quick Hands: 3 ranks of -8% search time (max -24%; the owner, 2026-11-09, "should be 3", with
   more a rank; 4 of -6% from 2026-11-07, the saved ranks past 3 settled and refunded). Resistance: 5 ranks
   of +5 isolation (max +25; the owner, 2026-11-07, back from 4 of +6).
@@ -597,8 +610,9 @@ chooses each.
   fade's end spawns everyone, a survivor in the kit he picked), both with the kit alive; a match
   start's countdown switch, in every mode, is the same. Until then only an artefact a death
   switched off (state 5) moved, so nothing moved there.
-- Row IV, column 4, 15 points, one rank: modifier 40 bit 14 (`artefact-skills-1.json`'s last
-  entry). Icon 0.69d0 anomaly/10 (a hooded figure holding an artefact close; my pick, first
+- Row III, column 4, 10 points (the owner, 2026-12-14: "move courier to lvl 3"; row IV and 15
+  points until then, saved builds kept: "The tree"), one rank: modifier 40 bit 14
+  (`artefact-skills-1.json`'s last entry). Icon 0.69d0 anomaly/10 (a hooded figure holding an artefact close; my pick, first
   chosen for the parked Hidden Stash, which would take another).
 - Where (exe patch 109, `artefact_courier.rs`, `vostok/courier.rs`): the respawn rule's spawn
   (0x316DA0), every spawn of a match, the first too, in every game and every replay of its tick.
@@ -953,6 +967,9 @@ chooses each.
   6 m. Implemented and checked with Unicorn, not played, not released.
 - Courier (534, 2026-11-21): implemented and checked with Unicorn
   (`check_artefact_courier_026g.py`, the owner's two runs); not played, not released.
+- Courier in row III (2026-12-14): the edit list's place and threshold only (its effect, cost,
+  bit and id as before); every saved build checked valid on the new tree (above); not built,
+  not played, not released.
 
 
 ### Shared Spring movement at 25400 ms
