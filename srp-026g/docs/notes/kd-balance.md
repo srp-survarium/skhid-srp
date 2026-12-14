@@ -91,9 +91,12 @@ strength = (kills at L + 10 * overall) / (deaths at L + 10)
   a PvP match of an open room or Play with a trusted winner (or a draw), both sides in it, at
   least 4 players in it for half of it or more (`SRP_BALANCE_RATED_PLAYERS`). A player who left
   early counts its kills and deaths in full.
-- **Not counted:** Player vs Bots, any match with a bot, a private room's (its owner arranges the
-  sides; nothing is balanced there), one with no trusted result, one a whole side left, one
-  called off, and one the server does not know the level of (made before a restart).
+- **Not counted:** a match against the server's bots, by its kind (Play vs Bots, a room with
+  bots, the BOT room): its kills of bots, its deaths to them and the kills between its humans
+  alike (the owner, 2026-12-14: "bot kills/deaths shouldn't count"); one with a test bot; a
+  private room's (its owner arranges the sides; nothing is balanced there); one with no trusted
+  result, one a whole side left, one called off, and one the server does not know the level of
+  (made before a restart).
 - The overall balance rating (`Account::balance`) is still moved and written in the log's "sides"
   lines; it no longer counts for the sides. (`scripts/balance-refit`, which fitted the old weights
   from those lines, was retired: K/D balancing superseded it.)

@@ -238,6 +238,8 @@ pub(super) struct Running {
     pub pool: QueuePool,
     pub fixed_teams: bool,
     pub ticket: MatchTicket,
+    /// Who it is for, as it was made ([`MatchSetup::kind`]).
+    pub kind: MatchKind,
     /// What it plays: its map, mode and twist.
     pub map: Played,
     /// Its roster's sessions and teams, by place. The teams are the
@@ -658,9 +660,9 @@ impl Core<'_> {
 
     /// Players the match server took into a running match (`joined`: each
     /// with its team and what it counted for): the lobby's roster of the
-    /// match grows by them, the map is one more each has played, and the
-    /// log has the "late join" line with
-    /// the sides as `placement` has them.
+    /// match grows by them, the map is one more each has played (not of a
+    /// match against bots, as at its start), and the log has the "late join"
+    /// line with the sides as `placement` has them.
     pub(super) fn seated_late(
         &mut self,
         id: u32,
@@ -685,6 +687,7 @@ impl Core<'_> {
         };
         let ticket = running.ticket.match_id;
         let map = running.map.map().level;
+        let vs_bots = running.kind.vs_bots();
         let mode = running.map.mode();
         // The joiners are in: the match's equipment level is the highest
         // of its players' (`level_stats`).
@@ -718,7 +721,9 @@ impl Core<'_> {
                     .filter(|seat| seat.player.account_id == player.account_id)
                     .count();
                 if places <= 1 {
-                    matchmaking::count_map_play(&mut account, map);
+                    if !vs_bots {
+                        matchmaking::count_map_play(&mut account, map);
+                    }
                     account.mode_introductions.count(mode);
                     self.accounts.mark_dirty(player.account_id);
                 }
@@ -1305,6 +1310,7 @@ impl Core<'_> {
                         pool: formed.pool,
                         fixed_teams: formed.fixed_teams,
                         ticket,
+                        kind,
                         map: played,
                         seats: formed
                             .seats

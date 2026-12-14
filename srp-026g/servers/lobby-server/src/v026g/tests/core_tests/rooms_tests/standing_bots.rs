@@ -396,6 +396,8 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
         world.advance(Duration::from_secs(17));
         let sent = sent_to_match(&world.take(member));
         assert_eq!(sent.map(|s| s.0), Some(ticket), "joining place {place}");
+        // A match against bots is no map played, late as at its start.
+        assert!(world.account(member).map_plays.is_empty(), "{name}");
         let running = &world.core.matches[&match_id];
         assert_eq!(running.seats.len(), place + 1);
         let (session, team) = running.seats[place];
