@@ -28,7 +28,7 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   message of the branch, `Ratchet-exception: <file> <function> +<lines>: <why>`; a squash that drops the message drops the
   exception. `bots/ARCHITECTURE.md`, "The ratchet", says what to do when it refuses.
 - `cfg_boundary.py`: refuses a diff that adds, removes or moves a line across a `#[cfg(test)]` /
-  `#[cfg(not(test))]` boundary (its header says how a line's context is found). `--allow-gated` reports without
+  `#[cfg(not(test))]` boundary, a `bench!(..)` hook's included (its header says how a line's context is found). `--allow-gated` reports without
   failing, for the step whose job is to move the bench hooks.
 - `clippy_diff.py`: clippy's findings by message and file, and the ones beyond the base run's (`BASE_RUN`): the gate's
   dev shell may run another clippy than the one a tree was kept clean with, and a refactor must add none.

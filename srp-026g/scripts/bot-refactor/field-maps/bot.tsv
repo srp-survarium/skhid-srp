@@ -1,6 +1,8 @@
 # Bot: field<TAB>the sub-state it is in (struct in bots/bot_state.rs).
 # Gone, so for your hand: `no_way` is the hold of the no-way memory now (`routing.no_ways`, bots/unreachable.rs): read it with
 # `held()`, write it with `hold`, `hold_failed_search` or `release_hold`; `bench_no_way_why` is its `bench_held_why()`.
+# The `bench_*` fields lost their prefix when they went into `Probe` (bots/bench_probe.rs): after the script write `bot.bench.guard`
+# for `bot.bench.bench_guard`, and `bot.legs_seen` for `bench_legs_why`. Production code writes them through `bench!` (mod.rs).
 bench_apart	bench
 bench_asked	bench
 bench_driven	bench
