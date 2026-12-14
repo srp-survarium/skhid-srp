@@ -751,7 +751,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     bot.lips.lip_hold.swapped(key::LEFT, 1_000);
     bot.jumping.jump_air = JumpAir::Carried { at: 1_000 };
-    bot.routing.no_way = Some((feet, 5_000));
+    bot.routing.no_ways.hold(feet, 1_000, 4_000, HoldWhy::OffSpin);
     bot.routing.no_ways.mark_no_way(feet, 5_000);
     bot.walking.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
     bot.walking.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
@@ -761,7 +761,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     assert_eq!(bot.lips.lip_watch, LipWatch::default());
     assert_eq!(bot.jumping.jump_air, JumpAir::default());
     assert!(matches!(bot.walking.held, Held::Free));
-    assert!(bot.routing.no_way.is_none());
+    assert!(bot.routing.no_ways.held().is_none());
     assert!(bot.routing.no_ways.proven_no_ways().is_empty());
     assert_eq!(bot.walking.queue_hold, apart::QueueHold::Free);
     assert_eq!(bot.walking.lane, apart::Lane::Centre);
@@ -1159,7 +1159,7 @@ fn tighter_within_m_syncs_exact_end_with_arrival_of() {
 }
 
 /// [NAV-4] When `from == to` (`there == true`) on a walkable floor while `feet.distance_xz(at) > within_m`,
-/// `drive_tick_inner` micro-steps via `Motor::step_to` instead of setting `bot.no_way` and standing idle.
+/// `drive_tick_inner` micro-steps via `Motor::step_to` instead of holding the goal off and standing idle.
 #[test]
 fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     let world = slab();
@@ -1201,7 +1201,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         &threat::Picture::default(),
         &mut route_prog,
     );
-    assert_eq!(bot.routing.no_way, None, "same-floor clear goal must not set bot.no_way");
+    assert_eq!(bot.routing.no_ways.held(), None, "same-floor clear goal must not be held off");
     assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
 
     // Off-grid goal (no floor under goal): must NOT micro-step.
@@ -1464,7 +1464,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert_eq!(bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
     assert!(bot.routing.no_ways.proven_no_ways().is_empty(), "must not poison team-wide no_way_to");
     assert!(bot.routing.no_ways.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
     assert_eq!(bot.routing.no_ways.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
@@ -1482,7 +1482,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(contact_bot.routing.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
+    assert_eq!(contact_bot.routing.no_ways.held(), Some((goal, now + traps::REFUSED_HOLD_MS)));
     assert!(contact_bot.routing.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
     // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
@@ -1508,7 +1508,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     );
     assert!(route.is_none());
     assert!(refused);
-    assert_eq!(carrier_bot.routing.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+    assert_eq!(carrier_bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
     assert!(carrier_bot.routing.no_ways.proven_no_ways().is_empty());
     assert!(carrier_bot.routing.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
 }

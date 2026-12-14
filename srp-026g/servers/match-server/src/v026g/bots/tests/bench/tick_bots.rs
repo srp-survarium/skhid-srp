@@ -72,12 +72,12 @@ fn enemies_close_by(stood: &mut Stood, game: &Game, bot: &Bot, body: &Body) {
 /// A search of `bot` that found no way since the last tick.
 fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &Body) {
     let Stood { ref mut no_way_by, ref mut no_way_why, ref mut no_way_lines, ref mut no_way_seen, .. } = *stood;
-    if let Some((goal, until)) = bot.routing.no_way
+    if let Some((goal, until)) = bot.routing.no_ways.held()
         && no_way_seen[bot.place] != Some(until)
     {
         no_way_seen[bot.place] = Some(until);
         no_way_by.entry(play_now(bot)).or_default()[0] += 1;
-        no_way_why.entry(format!("{}:{}", play_now(bot), bot.bench.bench_no_way_why)).or_default()[0] += 1;
+        no_way_why.entry(format!("{}:{}", play_now(bot), bot.routing.no_ways.bench_held_why())).or_default()[0] += 1;
         // The first three failed searches of each bot: who, doing what, to where (the give-up of a goal with no way).
         if no_way_lines[bot.place] < 3 {
             no_way_lines[bot.place] += 1;
@@ -137,11 +137,11 @@ fn stands_with_a_goal(stood: &mut Stood, clock: u32, bot: &Bot, body: &Body) {
                 .as_ref()
                 .map_or("none".into(), |a| format!("{:?}", a.kind));
             *stood_by.entry(play).or_default() += 1;
-            if bot.routing.no_way.is_some_and(|(goal, until)| {
+            if bot.routing.no_ways.held().is_some_and(|(goal, until)| {
                 clock < until && goal.distance_xz(at) <= super::super::REPLAN_MOVED_M
             }) {
                 no_way_by.entry(play_now(bot)).or_default()[1] += 1;
-                no_way_why.entry(format!("{}:{}", play_now(bot), bot.bench.bench_no_way_why)).or_default()[1] += 1;
+                no_way_why.entry(format!("{}:{}", play_now(bot), bot.routing.no_ways.bench_held_why())).or_default()[1] += 1;
             }
         }
     }

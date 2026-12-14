@@ -59,7 +59,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     stop_m
                 );
                 bot.end_route(RouteEnd::Straight, time);
-                bot.routing.no_way = None;
+                bot.routing.no_ways.release_hold();
                 *decision = bot.motor.step_to(&pose, at, aim);
             } else {
                 *plan = Some(RoutePlan::to(at, replan));

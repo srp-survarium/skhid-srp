@@ -227,7 +227,6 @@ use rng::Rng;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
 use search::NO_WAY_KEEP_MS;
-use search::NO_WAY_RETRY_MS;
 use search::Pending;
 use search::SearchMemory;
 use search::Searching;
@@ -566,7 +565,6 @@ impl Bot {
                 route_born: 0,
                 #[cfg(any(test, feature = "jump-test"))]
                 route_end: None,
-                no_way: None,
                 no_ways: Default::default(),
                 in_flight_since: None,
                 leg_cut: None,
@@ -686,8 +684,6 @@ impl Bot {
                 bench_route: 0,
                 #[cfg(test)]
                 bench_found_ring: false,
-                #[cfg(test)]
-                bench_no_way_why: "",
             },
             features: BotFeatures::default(),
         }
@@ -1016,7 +1012,6 @@ impl Bot {
         self.stuck.reset();
         // [bot traps] A new life stands elsewhere: its goals are tried again.
         self.routing.no_ways.forget_no_ways();
-        self.routing.no_way = None;
         self.freeing.self_kill = stuck::SelfKill::default();
         self.freeing.unstick = None;
         self.lips.lip_watch = drive::LipWatch::default();
