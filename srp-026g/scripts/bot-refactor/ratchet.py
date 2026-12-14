@@ -202,7 +202,8 @@ def check(
             said.append(f"EXCEPTION {line}, {over} over: " + "; ".join(f"+{g[2]} {g[3]}" for g in rows))
         else:
             trailer = f"{TRAILER} {rel}{' ' + name if name else ''} +{over}: <why>"
-            refused.append(f"{line}, {over} over: {way_out}; or a line in a commit message: `{trailer}`")
+            also = "" if name else " (the line of a function in it counts too)"
+            refused.append(f"{line}, {over} over: {way_out}; or a line in a commit message{also}: `{trailer}`")
 
     # Files.
     for path in sorted(old_path):
