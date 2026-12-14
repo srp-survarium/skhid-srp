@@ -131,7 +131,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### Plays and team jobs
 
-- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/tests.rs` (the scenario builder) and `plays/collect/`, the parts of `plays/collect.rs`: `plays/collect/stand.rs` (where it stands and looks), `plays/collect/take.rs` (the presses, and what a failed take leaves), `plays/collect/crossing.rs` (through zones on all match), `plays/collect/take_block.rs` (why a battery is no candidate), `plays/collect/carry.rs` (the carry home), `plays/collect/ways.rs` (the humans' routes out and home) and its unit tests.
+- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/num.rs` (`Num` and `numbers!`: a play's numbers as constants), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/tests.rs` (the scenario builder) and `plays/collect/`, the parts of `plays/collect.rs`: `plays/collect/stand.rs` (where it stands and looks), `plays/collect/take.rs` (the presses, and what a failed take leaves), `plays/collect/crossing.rs` (through zones on all match), `plays/collect/take_block.rs` (why a battery is no candidate), `plays/collect/carry.rs` (the carry home), `plays/collect/ways.rs` (the humans' routes out and home) and its unit tests.
 - `push.rs`: a team behind on points pushes as one, with one target and one group.
 - `breach.rs`: the Breach job on a held spot: two crossers and a pinner.
 - `group.rs`: grouping up and trading in Team Deathmatch.
@@ -356,7 +356,7 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    - a row `<Name>(<name>),` with the kind's doc **at the end** of `plays! { .. }` (the order decides the scoring order and,
      as a `BTreeMap` key's, the visit order). The macro writes `PlayKind`, `Running`, the dispatch and the table from it.
      `<Name>(<name>, slot)` when its `start` needs the assignment's slot (`guard_lead`).
-3. Its numbers: `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
+3. Its numbers (`plays/num.rs`): `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
    `cx.num(n::FRESH_S)` (a misspelt one does not compile), and the list `NUMBERS`; `fresh_s` is its name in the tuning's JSON.
    A weight per mode is a `ByMode` of three of them: `cx.num(cx.view.objective().by_mode(WEIGHT))` (`plays/crossfire.rs`).
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
@@ -385,8 +385,10 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    for what the new mode means by it.
 4. Keep it refused in `ModeRules::for_match` until it is benched. `registry.rs` refuses a match with server bots in a
    mode `for_match` refuses (and on maps outside the offered Player vs Bots list).
-5. Add `weight_<mode>` to every play that weighs by mode, and its hold keys to every play that holds by mode:
-   `objective.rs`'s `every_play_table_has_every_modes_keys` names the plays and fails on a missing key.
+5. The new field of `ByMode` does not compile until every play that has a number by mode names its own: a `WEIGHT_<MODE>` in
+   the play's `numbers!` and its place in `WEIGHT` (Flank, Crossfire, HoldExit, Cut), and the mode's hold times in `HOLD_S`
+   (Crossfire, HoldExit, Cut). Add the mode to `objective.rs`'s `every_play_table_has_every_modes_keys`, which has each mode's
+   names written out.
 6. The human routes table (`routes.rs`) is keyed by the mode id (`Mode::id`): the new mode has none until the table does.
 7. Bench cells: `SRP_BENCH_MAPS=<level>/<mode id>` (the map's `mode.mode`, read by `RuleMode::of_config`); the default
    is `6/2, 1/4, 3/3`. A new-mode PR leaves the Batteries and Team Deathmatch digests identical.

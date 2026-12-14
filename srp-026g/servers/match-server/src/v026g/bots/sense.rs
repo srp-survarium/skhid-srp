@@ -97,7 +97,7 @@ impl HeardCounts {
 }
 
 /// The rays a poll may still cast at the batteries, and those refused it.
-/// (An enemy in view is tested outside it, [`sense_looks`].)
+/// (An enemy in view is tested outside it, [`sense_looks_through`].)
 #[derive(Clone, Copy, Debug)]
 pub struct RayBudget {
     pub left: u32,
@@ -224,7 +224,7 @@ fn reach(me: &PlaceView, enemy: &PlaceView, tuning: &SenseTuning) -> Result<(), 
 /// memory. The ray budget running out before any part showed is
 /// [`LookOutcome::Untested`], not a negative. A think's tests of the
 /// enemies in view give it their own [`RayBudget::new`]`(`[`LOOK_RAYS`]`)`
-/// ([`sense_looks`]), so they are never starved.
+/// ([`sense_looks_through`]), so they are never starved.
 #[cfg(test)]
 pub fn look(
     me: &PlaceView,
