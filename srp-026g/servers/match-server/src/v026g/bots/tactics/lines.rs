@@ -65,20 +65,6 @@ impl ZoneExit {
     }
 }
 
-/// [route shut] The bench's count of the route checks ([`Tactics::route_shut_ahead`]) that looked over a jump or drop leg by
-/// its take-off and landing (test builds; logging only).
-#[cfg(test)]
-pub(crate) mod shut_flights {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    static COUNT: AtomicU64 = AtomicU64::new(0);
-    pub fn count() {
-        COUNT.fetch_add(1, Relaxed);
-    }
-    pub fn counts() -> [u64; 1] {
-        [COUNT.load(Relaxed)]
-    }
-}
-
 impl Tactics {
     /// Whether the route a body at `feet` holds is shut ahead: a floor a
     /// zone marks within [`HELD_AHEAD_M`] along it is not open when the
@@ -443,4 +429,18 @@ fn line_ends(grid: &WalkGrid, a: Vec3, b: Vec3) -> Option<(NodeId, NodeId)> {
         .filter(|&n| (-2.5..=1.0).contains(&dy(n)))
         .min_by(|&m, &n| dy(m).abs().total_cmp(&dy(n).abs()))?;
     Some((from, to))
+}
+
+/// [route shut] The bench's count of the route checks ([`Tactics::route_shut_ahead`]) that looked over a jump or drop leg by
+/// its take-off and landing (test builds; logging only).
+#[cfg(test)]
+pub(crate) mod shut_flights {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    pub fn count() {
+        COUNT.fetch_add(1, Relaxed);
+    }
+    pub fn counts() -> [u64; 1] {
+        [COUNT.load(Relaxed)]
+    }
 }

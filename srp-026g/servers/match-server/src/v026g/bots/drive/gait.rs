@@ -54,29 +54,6 @@ pub(super) fn slow_pace(intent: &Intent) -> bool {
     matches!(intent.pace, Pace::Walk | Pace::Sneak) || intent.crouch
 }
 
-/// [sprint link] The bench's counts of the route-walking ticks at a play's slow pace ([`slow_pace`]) and of those it gave way to
-/// a sprint link ([`sprint_link_pace`]), all plays and Cut's (test builds; logging only).
-#[cfg(test)]
-pub(crate) mod sprint_link_counts {
-    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    /// Slow ticks, of them given way; the same for Cut.
-    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-    pub fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
-        if !super::slow_pace(intent) {
-            return;
-        }
-        let cut = play == Some(super::plays::PlayKind::Cut);
-        COUNTS[0].fetch_add(1, Relaxed);
-        COUNTS[1].fetch_add(u64::from(ahead), Relaxed);
-        COUNTS[2].fetch_add(u64::from(cut), Relaxed);
-        COUNTS[3].fetch_add(u64::from(cut && ahead), Relaxed);
-    }
-    /// Slow ticks, given way; Cut's slow ticks, given way.
-    pub fn counts() -> [u64; 4] {
-        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
-    }
-}
-
 /// Sprint-stripping conditions decided on this tick before the motor runs and applied to
 /// `decision.keys` after it: feeding them into [`motor::Pose::sprint_block`] prevents the
 /// motor from emitting a sprint jump (`key::JUMP | key::SPRINT`) whose `SPRINT` is stripped
@@ -192,4 +169,27 @@ pub(in crate::v026g::bots) fn pace_gate(bot: &mut Bot, feet: Vec3, intent: &Inte
         _ => None,
     };
     bot.effort.pace.decide(&tuning.pace, time, feet, &points[..n], goal, &bot.memory)
+}
+
+/// [sprint link] The bench's counts of the route-walking ticks at a play's slow pace ([`slow_pace`]) and of those it gave way to
+/// a sprint link ([`sprint_link_pace`]), all plays and Cut's (test builds; logging only).
+#[cfg(test)]
+pub(crate) mod sprint_link_counts {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    /// Slow ticks, of them given way; the same for Cut.
+    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    pub fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
+        if !super::slow_pace(intent) {
+            return;
+        }
+        let cut = play == Some(super::plays::PlayKind::Cut);
+        COUNTS[0].fetch_add(1, Relaxed);
+        COUNTS[1].fetch_add(u64::from(ahead), Relaxed);
+        COUNTS[2].fetch_add(u64::from(cut), Relaxed);
+        COUNTS[3].fetch_add(u64::from(cut && ahead), Relaxed);
+    }
+    /// Slow ticks, given way; Cut's slow ticks, given way.
+    pub fn counts() -> [u64; 4] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
+    }
 }
