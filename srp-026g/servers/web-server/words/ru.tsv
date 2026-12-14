@@ -1219,10 +1219,7 @@ No slow	Без замедления
 Slow, %	Замедление, %
 Forward, cm	Вперёд, см
 Strafe, cm	Стрейф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без модификатора → {roll}; цель бежит {run} вперёд, {strafe} вбок; пуля каждые {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Одно попадание даёт максимум: модификатор этому оружию ничего не даёт
 Never at the cap at its rate of fire	С таким темпом стрельбы максимум не достигается
-Hits to the cap: {without}, with {roll}: {with}	Попаданий до максимума: {without}, с {roll}: {with}
 One hit reaches the cap	Одно попадание даёт максимум
 Hits to the cap: {n}	Попаданий до максимума: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Цель бежит {run} вперёд, {strafe} вбок; пуля каждые {gap} ({rpm})

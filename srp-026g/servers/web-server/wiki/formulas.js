@@ -226,9 +226,9 @@ const CARDS = {
     paint();
   },
 
-  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll (0:
-  // none; it adds to the weapon's): the slow after each hit, the hits to the cap, and how far a
-  // target moves until the next bullet, running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
+  // Hits in a row at the weapon's rate of fire with the picked stopping power roll (0: none; it
+  // adds to the weapon's), up to the hit that reaches the cap: the slow after each hit and how far
+  // a target moves until the next bullet, running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
   // is at its speed cap, max_speed's walk_fwd × (1 − slow), so it slows at once; a strafe is under
   // it: its clip's rate takes each change of the slow over the ramp, the changes adding up (a
   // second change during a ramp nests), and never above the cap (stagger_and_legs.md).
@@ -242,45 +242,35 @@ const CARDS = {
       const { w, a } = gun(state);
       let k = Math.max(0, 1 + state.sum + (state.spring ? DATA.spring.mod : 0));
       if (state.painkiller) k *= 1 - state.unflinching * DATA.unflinching;
-      const base = w.stopping_power * a.k_power * k, rolled = (w.stopping_power + state.roll) * a.k_power * k;
-      if (!(rolled > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
+      const each = (w.stopping_power + state.roll) * a.k_power * k;
+      if (!(each > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
       // A hit counts while younger than the window: bullets `gap` apart, at most `fit` of them at once.
       const gap = 60 / w.rpm, fit = Math.max(1, Math.ceil(window / gap - 1e-6));
-      const toCap = each => Math.ceil(cap / each - 1e-6);
-      const n0 = toCap(base), n1 = toCap(rolled);
-      const rows = Math.min(fit, Math.max(n0, n1));
+      // The table ends at the hit that reaches the cap, or at the most hits the window holds.
+      const toCap = Math.ceil(cap / each - 1e-6), rows = Math.min(fit, toCap);
       // Bullets at 0, gap, 2 gap ...
       const times = Array.from({ length: rows + 1 }, (_, i) => i * gap);
-      const slowAt = (each, t) => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each);
+      const slowAt = t => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each);
+      const changes = [...new Set(times.flatMap(h => [h, h + window]))].sort((x, y) => x - y)
+        .map(t => [t, slowAt(t) - slowAt(t - 1e-9)]).filter(([, d]) => d !== 0);
+      const forward = t => run * (1 - slowAt(t));
+      const side = t => Math.min(forward(t), strafe * (1 - changes.reduce((s, [at, d]) => s + d * Math.min(1, Math.max(0, (t - at) / ramp)), 0)));
       // The cm a target moves from the n-th bullet to the next (0: the gap before the first), in
       // hundredths of the gap.
-      const moved = each => {
-        const changes = [...new Set(times.flatMap(h => [h, h + window]))].sort((x, y) => x - y)
-          .map(t => [t, slowAt(each, t) - slowAt(each, t - 1e-9)]).filter(([, d]) => d !== 0);
-        const forward = t => run * (1 - slowAt(each, t));
-        const side = t => Math.min(forward(t), strafe * (1 - changes.reduce((s, [at, d]) => s + d * Math.min(1, Math.max(0, (t - at) / ramp)), 0)));
-        const span = n => { let f = 0, s = 0; for (let i = 0.5; i < 100; i++) { const t = (n - 1 + i / 100) * gap; f += forward(t); s += side(t); } return [f * gap, s * gap]; };
-        return Array.from({ length: rows + 1 }, (_, n) => span(n));
-      };
-      const [m0, m1] = [moved(base), moved(rolled)];
-      const step = (x, y) => (x === y ? x : `${x} → ${y}`);
-      const body = Array.from({ length: rows + 1 }, (_, n) => [String(n),
-        step(num(Math.min(cap, n * base) * 100), num(Math.min(cap, n * rolled) * 100)),
-        step(num(m0[n][0]), num(m1[n][0])), step(num(m0[n][1]), num(m1[n][1]))]);
-      const shown = n => (n <= fit ? String(n) : "—");
-      const withRoll = state.roll !== 0;
-      const result = n0 === 1 ? (withRoll ? T("One hit reaches the cap: the roll does nothing for this gun") : T("One hit reaches the cap"))
-        : n1 > fit ? T("Never at the cap at its rate of fire")
-          : withRoll ? Tf("Hits to the cap: {without}, with {roll}: {with}", { without: shown(n0), roll: signed(state.roll), with: shown(n1) })
-            : Tf("Hits to the cap: {n}", { n: shown(n0) });
+      const span = n => { let f = 0, s = 0; for (let i = 0.5; i < 100; i++) { const t = (n - 1 + i / 100) * gap; f += forward(t); s += side(t); } return [f * gap, s * gap]; };
+      const body = Array.from({ length: rows + 1 }, (_, n) => {
+        const [f, s] = span(n);
+        return [String(n), num(Math.min(cap, n * each) * 100), num(f), num(s)];
+      });
+      const result = toCap === 1 ? T("One hit reaches the cap")
+        : toCap > fit ? T("Never at the cap at its rate of fire")
+          : Tf("Hits to the cap: {n}", { n: toCap });
       const target = { run: `${num(run, 2)} ${MS}`, strafe: `${num(strafe, 2)} ${MS}`, gap: `${num(gap, 3)} ${S}`, rpm: `${w.rpm} ${RPM}` };
       fill(out,
         table([T("Hits"), T("Slow, %"), T("Forward, cm"), T("Strafe, cm")], body),
-        el("p", { style: "margin: 0.3em 0" }, el("small", { text: withRoll
-          ? Tf("No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", { roll: signed(state.roll), ...target })
-          : Tf("The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", target) })),
+        el("p", { style: "margin: 0.3em 0" }, el("small", { text: Tf("The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", target) })),
         el("p", { class: "fx-result", text: result }),
-        fit < Math.max(n0, n1) ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
+        toCap > fit ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
     };
     box.append(gunPicker(state, paint),
       row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips([0, ...rolls], ["0", ...rolls.map(signed)], state.roll, v => { state.roll = v; paint(); })),

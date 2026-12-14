@@ -104,7 +104,7 @@ package survarium.rooms
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
             var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
-            var roster:String = RoomsLook.occupied(room, room.members.length) + " / " + room.size * 2;
+            var roster:String = RoomsLook.fill(room, room.members.length);
             if (arranged)
             {
                 var hint:String = !room.owner ? "st_srp_rooms_teams_member"

@@ -1219,10 +1219,7 @@ No slow	Без запаволення
 Slow, %	Запаволенне, %
 Forward, cm	Наперад, см
 Strafe, cm	Стрэйф, см
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без мадыфікатара → {roll}; мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Адно пападанне дае максімум: мадыфікатар гэтай зброі нічога не дае
 Never at the cap at its rate of fire	З такім тэмпам стральбы максімум не дасягаецца
-Hits to the cap: {without}, with {roll}: {with}	Пападанняў да максімуму: {without}, з {roll}: {with}
 One hit reaches the cap	Адно пападанне дае максімум
 Hits to the cap: {n}	Пападанняў да максімуму: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})

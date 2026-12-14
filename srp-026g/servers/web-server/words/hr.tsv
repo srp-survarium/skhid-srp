@@ -1219,10 +1219,7 @@ No slow	Bez usporavanja
 Slow, %	Usporavanje, %
 Forward, cm	Naprijed, cm
 Strafe, cm	Bočno, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez modifikacije → {roll}; meta trči {run} naprijed, {strafe} bočno; metak svakih {gap} ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Jedan pogodak doseže maksimum: modifikacija ovom oružju ništa ne donosi
 Never at the cap at its rate of fire	Uz njegovu brzinu paljbe nikad na maksimumu
-Hits to the cap: {without}, with {roll}: {with}	Pogodaka do maksimuma: {without}, uz {roll}: {with}
 One hit reaches the cap	Jedan pogodak doseže maksimum
 Hits to the cap: {n}	Pogodaka do maksimuma: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Meta trči {run} naprijed, {strafe} bočno; metak svakih {gap} ({rpm})

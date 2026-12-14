@@ -1219,10 +1219,7 @@ No slow	Ei hidastusta
 Slow, %	Hidastus, %
 Forward, cm	Eteenpäin, cm
 Strafe, cm	Sivuttain, cm
-No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ilman lisäominaisuutta → {roll}; kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
-One hit reaches the cap: the roll does nothing for this gun	Yksi osuma riittää enimmäismäärään: lisäominaisuus ei auta tätä asetta
 Never at the cap at its rate of fire	Sen tulinopeudella ei koskaan enimmäismäärässä
-Hits to the cap: {without}, with {roll}: {with}	Osumia enimmäismäärään: {without}; kun {roll}: {with}
 One hit reaches the cap	Yksi osuma riittää enimmäismäärään
 Hits to the cap: {n}	Osumia enimmäismäärään: {n}
 The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
