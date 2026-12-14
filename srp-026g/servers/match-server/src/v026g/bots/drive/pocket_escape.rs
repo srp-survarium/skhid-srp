@@ -25,14 +25,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             &mut bot.routing.route,
             grid,
             &tactics.escapes,
-            bot.place,
-            me.team,
-            me.feet,
+            escape::Body {
+                place: bot.place,
+                team: me.team,
+                feet: me.feet,
+                may_jump: bot.hits.hurt.may_jump(time),
+                grounded: bot.reckoning.footing == super::super::motor::Footing::Ground,
+                reach,
+            },
             goal.unwrap_or(me.feet),
             time,
-            bot.hits.hurt.may_jump(time),
-            bot.reckoning.footing == super::super::motor::Footing::Ground,
-            reach,
         );
         // [S6] A carrier's escape begun: the exits its walk reaches, for the log.
         if let (false, false, Some(state)) = (escaping_before, reach.sprints(), bot.stuck.escape.as_ref()) {

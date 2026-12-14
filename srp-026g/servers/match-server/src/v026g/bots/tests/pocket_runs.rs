@@ -201,6 +201,11 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
     seen
 }
 
+/// The bot of place 0, team 0 at `feet`, every link of the grid open to it, for [`escape::tick`].
+fn escaper(feet: Vec3, may_jump: bool, grounded: bool) -> escape::Body {
+    escape::Body { place: 0, team: 0, feet, may_jump, grounded, reach: mapdata::Reach::FULL }
+}
+
 /// The rock-overhung pit 0.9 m deep (a standing exit no press flies, [`overhung_pit`]): the bot in it tries the exit.
 /// While it may not jump (a broken leg) a try's clock stands still: a
 /// try begun, then 20 s hurt, is not failed; 12 s after the leg mends
@@ -214,7 +219,7 @@ fn a_hurt_bot_spends_no_try_on_a_pit() {
     let (mut state, mut route) = (None, None);
     let mut tick = |time: u32, may_jump: bool| {
         escape::tick(
-            &mut state, &mut route, grid, &board, 0, 0, feet, goal, time, may_jump, true, mapdata::Reach::FULL,
+            &mut state, &mut route, grid, &board, escaper(feet, may_jump, true), goal, time,
         )
         .events
     };
@@ -251,14 +256,9 @@ fn a_bot_given_up_in_a_pit_gives_up_once_as_its_goal_moves() {
             &mut route,
             grid,
             &board,
-            0,
-            0,
-            feet,
+            escaper(feet, true, true),
             goal,
             k * 500,
-            true,
-            true,
-            mapdata::Reach::FULL,
         );
         gave_up += out
             .events
@@ -294,16 +294,16 @@ fn zero_exit_pocket_is_debounced_for_brief_drop_brushes() {
     let (mut state, mut route) = (None, None);
     // Brush the pit for 1.0 s then step back out: zero GaveUp events.
     for t in [0, 500, 1_000] {
-        let out = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, t, true, true, mapdata::Reach::FULL);
+        let out = escape::tick(&mut state, &mut route, grid, &board, escaper(in_pit, true, true), out_of_pit, t);
         assert!(out.events.is_empty(), "must be debounced at {t} ms: {:?}", out.events);
         assert!(board.trapped(0).is_none(), "board.trapped must stay unset during debounce at {t} ms");
     }
-    let left = escape::tick(&mut state, &mut route, grid, &board, 0, 0, out_of_pit, out_of_pit, 1_200, true, true, mapdata::Reach::FULL);
+    let left = escape::tick(&mut state, &mut route, grid, &board, escaper(out_of_pit, true, true), out_of_pit, 1_200);
     assert!(left.events.is_empty());
     assert!(board.trapped(0).is_none());
     // Staying in the 0-exit pit for >= 1.5 s emits GaveUp.
-    let _ = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 2_000, true, true, mapdata::Reach::FULL);
-    let fired = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 3_500, true, true, mapdata::Reach::FULL);
+    let _ = escape::tick(&mut state, &mut route, grid, &board, escaper(in_pit, true, true), out_of_pit, 2_000);
+    let fired = escape::tick(&mut state, &mut route, grid, &board, escaper(in_pit, true, true), out_of_pit, 3_500);
     assert_eq!(fired.events, vec![escape::Event::GaveUp]);
     assert!(board.trapped(0).is_some_and(|t| t.gave_up));
 }
@@ -323,12 +323,12 @@ fn grounded_bot_069m_below_pocket_floor_still_engages_escape() {
 
     // Mid-air (`grounded = false`): does not snap to the floor 0.69 m above.
     let (mut air_state, mut air_route) = (None, None);
-    let air_out = escape::tick(&mut air_state, &mut air_route, grid, &board, 0, 0, under_pit_floor, goal, 1_000, true, false, mapdata::Reach::FULL);
+    let air_out = escape::tick(&mut air_state, &mut air_route, grid, &board, escaper(under_pit_floor, true, false), goal, 1_000);
     assert!(air_out.goal.is_none() && air_state.is_none() && air_out.events.is_empty());
 
     // Grounded (`grounded = true`): falls back to `locate(feet, 1.5)` and engages escape.
     let (mut gnd_state, mut gnd_route) = (None, None);
-    let gnd_out = escape::tick(&mut gnd_state, &mut gnd_route, grid, &board, 0, 0, under_pit_floor, goal, 1_000, true, true, mapdata::Reach::FULL);
+    let gnd_out = escape::tick(&mut gnd_state, &mut gnd_route, grid, &board, escaper(under_pit_floor, true, true), goal, 1_000);
     assert!(gnd_out.goal.is_some() && gnd_state.is_some(), "grounded bot 0.69 m below pocket floor must engage escape");
     assert!(matches!(gnd_out.events[..], [escape::Event::Try(_, 1)]), "{:?}", gnd_out.events);
 }
