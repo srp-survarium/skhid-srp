@@ -1001,13 +1001,33 @@ its answer. The first person is a handful of surfaces, drawn every frame they ar
 
 **Which camera the test uses.** `hw_hiz_occlusion_manager::render_model_bounds` (0x1D7AA0)
 draws the bounds with the view, projection and view-projection it kept at its last call
-(manager +10Ch, +14Ch, +18Ch, copied from the context's +4E18h, +4F58h, +5098h at 0x1D7DE8..
-0x1D7E19; its first call, +E4h set, copies the current ones first, 0x1D7D18): the camera of the
-frame before, the frame of the depth it tests. So a surface's answer is about the view before,
-and only for a surface that was in it: one that came into view is tested where it was off that
-screen. A pass gives the camera list's surfaces their indices in list order from 0 (models
-first, the counter zeroed at 0x1B79D7), so a surface's index is its place in the list.
-PROVEN (instructions read).
+(manager +10Ch, +14Ch, +18Ch: set as constants at 0x1D7D5F..0x1D7DBC, then the context's
++4E18h, +4F58h, +5098h copied there at 0x1D7DE1..0x1D7E19; its first call, +E4h set, copies the
+current ones first, 0x1D7D0F..0x1D7D58). It runs only at a pass, so stock that is the camera of
+the last pass. The depth it tests is copied at this pass (`copy_scene_depth`, at
+stage_visibility, before this frame's G-buffer): the frame before's. The two are the same view
+only while every frame is a pass. A pass runs only on a frame whose no-wait map of the results
+succeeded (`quary_and_get_results_if_ready` 0x1D7E30, the map at 0x3D0FCC with
+D3D11_MAP_FLAG_DO_NOT_WAIT); when the GPU is behind, passes are frames apart and the query at
+pass n projects the bounds with camera n-k onto frame n-1's depth: a turn or a step in between
+moves the occluders under the bounds, and after a respawn or camera cut the camera is the old
+place's. The answer is about a view, and only for a surface that was in it: one that came into
+view is tested where it was off that screen. A pass gives the camera list's surfaces their
+indices in list order from 0 (models first, the counter zeroed at 0x1B79D7), so a surface's
+index is its place in the list. The list holds at most 4096 surfaces (scene_view's constructor
+0x15DF7B..0x15DF92: 4000h bytes of pointers). PROVEN (instructions read).
+Measured (2026-12-14, a diagnostic build counting the frames between passes; this machine's
+RTX 3060 Ti under Wine and DXVK, the owner's settings at 2560x1440, his place on map 129, the
+frames run free with no picture read back, about 9 a second with the GPU shared with other
+games): of 150 passes in 300 frames, 148 came two frames
+after the pass before and 2 one frame after. So in play the results come every other frame, and
+stock the test drew the bounds with the camera of two frames back on the frame before's depth.
+A capture burst reads each frame back (the GPU done before the next), so there every frame is a
+pass. A local build that skipped every other pass (results every second frame, as measured),
+on a burst turning at 540 degrees a second at his place: with the stock camera the tunnel's far
+end wall was left out in frames 8 to 10 (0.05, 0.08 and 0.14 % of the frame's pixels off the
+hi-Z-off run, the wall at frame 10), with the camera kept the frame's it was drawn (0.01, 0.02,
+0.00 %).
 
 Patch 392 (`model_occlusion`) leaves a world surface out only on an answer of its own, from a
 test of a view it was in. Turning at level_05's tunnel corner (map 129, 2560x1440, the owner's
@@ -1025,9 +1045,12 @@ left out from the third on an occluded answer. Measured on the same burst, each 
 the hi-Z-off run on the same camera (pixels of the frame's left 1000 columns whose luma differs
 by more than 24 of 255; grass moving in the wind is the rest): frames 8 and 9 differed by 0.71 %
 and 0.31 % with revision 97, 0.57 % and 0.33 % with revision 96 (its own content), 0.03 % and
-0.02 % with the patch, as every other frame (0.00 to 0.03 %). A pass's places are 8192 (32 KiB);
-a surface further down the list is drawn whatever its answer. Walking and strafing round the
-same corner, with no turn, left nothing out in either build.
+0.02 % with the patch, as every other frame (0.00 to 0.03 %). Walking and strafing round the
+same corner, with no turn, left nothing out in either build. Those bursts read each frame back,
+so every frame was a pass; with passes frames apart the stock camera above is another view's,
+and the patch keeps the manager's three matrices the frame's every frame (`hiz.camera_list`,
+`occlusion::keep_depth_camera`): the next pass tests the depth with the camera it was drawn
+with. A pass's places are 4096, as the list (32 KiB).
 
 ## 6. Composition and emission
 
