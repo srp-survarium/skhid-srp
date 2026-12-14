@@ -7,8 +7,8 @@ set_play_button_active stubbed (check_relay_box_026g's harness).
 Usage: python check_download_state_026g.py ORIGINAL_survarium_launcher.exe
 
 Checks, for each launcher state (4, 6, 7) and updater state (0 to 23):
-- 8 and 9 in launcher state 6 (after 14: PLAY on) are launcher state 4,
-  PLAY not touched; in any other launcher state nothing changes;
+- 8 and 9 in launcher state 6 (after 14: PLAY on) or 7 (after 22: PLAY
+  off) are launcher state 4, PLAY not touched; in state 4 nothing changes;
 - 14 is launcher state 6 with PLAY on, 22 launcher state 7 with PLAY off,
   as in the original; every other state changes nothing;
 - the registers the caller keeps (ebx, esi, edi, ebp) and the stack as they
@@ -62,7 +62,7 @@ def expected(launcher, updater):
         return 6, [('play', 1)]
     if updater == 22:
         return 7, [('play', 0)]
-    if updater in (8, 9) and launcher == 6:
+    if updater in (8, 9) and launcher in (6, 7):
         return 4, []
     return launcher, []
 
