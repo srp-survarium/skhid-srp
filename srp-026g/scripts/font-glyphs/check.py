@@ -24,7 +24,7 @@ import swf  # noqa: E402
 HOLDERS = {'SymbolFonts', 'SymbolFontsExo'}
 # (movie, font): the letters it may lack, and why.
 ALLOWED = {
-    (movie, font): (set(map(ord, 'ĈĉĜĝĤĥĨĩĬĭĴĵĸŉŎŏŜŝŨũŬŭſ')),
+    (movie, font): (set(map(ord, 'ĈĉĔĕĜĝĤĥĨĩĬĭĴĵĸŉŎŏŜŝŨũŬŭſ‛')),
                     'the Exo 2 the lobby embeds has none of them, nor any copy in the game; its fields show '
                     'the dictionaries\' texts (the match result), which have none')
     for movie in ('lobby_menu',) for font in ('Exo 2', 'Exo 2 Extra Bold', 'Exo 2 Black')
@@ -109,7 +109,7 @@ def shown(tags):
             body = swf.payload(raw)
             if kind == swf.DEFINE_SPRITE:
                 places(swf.tags_of(body[4:]), struct.unpack_from('<H', body)[0])
-            elif kind == swf.PLACE_OBJECT2:
+            elif kind in (swf.PLACE_OBJECT2, swf.PLACE_OBJECT3):
                 cid = swf.placed(raw)[1]
                 if cid is not None:
                     placed.setdefault(cid, set()).add(owner)

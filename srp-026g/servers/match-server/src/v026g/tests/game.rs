@@ -3225,13 +3225,15 @@ fn a_player_out_of_step_is_asked_for_its_world_ahead_of_its_resync() {
 #[test]
 fn an_answer_a_resynced_game_could_no_longer_take_has_it_started_from_a_newer_world() {
     let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
-    let holding = hold(&mut bench, 2, &[id::INPUT_RELAY]);
+    // Its world is held with its replay: it is loaded late.
+    let holding = hold(&mut bench, 2, &[id::INPUT_RELAY, id::SNAPSHOT]);
     resync_third(&mut bench, &holding, None);
     let newest = hold_replay(&mut bench, &holding);
     // A late input past the world, which comes when the game's history
-    // will not reach back to it once it has its world (500 ms).
+    // will not reach back to it once it has its world (a second, client
+    // patch 353).
     let late_time = newest + 3;
-    assert!(until_playing(&mut bench, 2_000, |bench| bench.clock() >= late_time + 480));
+    assert!(until_playing(&mut bench, 2_000, |bench| bench.clock() >= late_time + 950));
     let late = own_input(&mut bench, late_time);
     bench.step(5);
     release(&mut bench, &holding);
@@ -3244,6 +3246,7 @@ fn an_answer_a_resynced_game_could_no_longer_take_has_it_started_from_a_newer_wo
     assert_eq!(snapshots.len(), 3, "{snapshots:?}");
     assert_eq!(snapshots[1], (1, newest));
     assert!(snapshots[2].1 >= late_time, "{snapshots:?}");
+    assert_eq!(bench.game().resync_floor(2), late_time);
     // It never had to be told to drop it: the next world is past it.
     assert!(answers(&client.taken).is_empty());
     assert!(!bench.clients[0].relays_of(2).contains(&late));

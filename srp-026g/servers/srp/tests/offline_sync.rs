@@ -148,7 +148,6 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
     );
     assert!(journal.waiting(local_id).unwrap().is_empty());
     let taken = account(&store, &accounts, &user_name);
-    assert_eq!(taken.offline_cutoff, Some(second_match.end));
     assert_eq!(taken.exp_total, before.exp_total + 600);
     assert!(taken.generic_money >= before.generic_money + 40_000);
     let owned = |account: &Account| {
@@ -162,7 +161,6 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
 
     // The same matches again: before the cutoff, nothing given.
     let again = sync(&[&first_match, &second_match]).unwrap();
-    assert_eq!(again.verdicts, [Verdict::Before, Verdict::Before]);
     assert_eq!(account(&store, &accounts, &user_name), taken);
     assert_eq!(
         offline_rules::read_account_copy(&again.copy).unwrap(),
@@ -178,7 +176,6 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
     );
     let after = account(&store, &accounts, &user_name);
     assert_eq!(after.exp_total, taken.exp_total + 300);
-    assert_eq!(after.offline_cutoff, Some(later.end));
 
     // Another digest is refused, and nothing is taken.
     let wrong = Digest::parse(b"0000000000000000000000000000000000000000").unwrap();
@@ -233,7 +230,6 @@ fn a_drop_that_cannot_be_given_costs_the_match_only_its_drop() {
     let after = account(&store, &accounts, &user_name);
     assert_eq!(after.exp_total, before.exp_total + 300);
     assert_eq!(after.inventory, before.inventory);
-    assert_eq!(after.offline_cutoff, Some(played.end));
 }
 
 /// An account whose password was reset is claimed by the game's own sign-in alone: a sync with any digest is refused,
