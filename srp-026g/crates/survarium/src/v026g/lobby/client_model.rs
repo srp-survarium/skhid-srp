@@ -248,15 +248,15 @@ pub enum Decoded {
         ranked_players: u32,
         nickname: String,
     },
-    /// The own row of the Players page: the games with its favourite weapon
+    /// The own row of the Players page: the kills with its favourite weapon
     /// and the weapon (`push::player_row`), where the stock had a rating and
     /// the rating before.
     PlayerElo {
         place: u32,
-        games: u16,
+        kills: u16,
         weapon: u16,
     },
-    /// `(name, place, games, games - weapon)` (`push::ranking_list`).
+    /// `(name, place, kills, kills - weapon)` (`push::ranking_list`).
     EloList(Vec<(String, u32, u16, i16)>),
     Quests(Vec<QuestRecord>),
     PlayerDetails {
@@ -1695,7 +1695,7 @@ impl Client {
             },
             ServerId::PlayerElo => Decoded::PlayerElo {
                 place: r.u32()?,
-                games: r.u16()?,
+                kills: r.u16()?,
                 weapon: r.u16()?,
             },
             ServerId::EloList => {
