@@ -428,6 +428,12 @@ pub(crate) fn uses_alpha_lighting(ctx: &Context<'_>, scene: Option<RenderSceneId
     MAP.with(ctx.thread(), |map| map.look(scene).programs() == Programs::V011w)
 }
 
+/// Whether the frame at `site` draws a 0.11 weather's scene: its rain wets
+/// the surfaces with 0.11e's program (patch 130 compiles and applies it).
+pub(crate) fn draws_weather(ctx: &Context<'_>, site: StageSite) -> bool {
+    matches!(look(ctx, site), Look::V011w(_))
+}
+
 fn look(ctx: &Context<'_>, site: StageSite) -> Look {
     let drawn = render_stage::drawn_scene(ctx, site);
     MAP.with(ctx.thread(), |map| map.look(drawn))

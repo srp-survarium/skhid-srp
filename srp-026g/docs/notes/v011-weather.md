@@ -129,9 +129,8 @@ already uses 250, so the three Research configs use 704–706.
   occlusion 3 on both builds, against 0.11e's own frames at the same places): the puddle under the
   grass at (-8.7, 5.5, -35.2), mean luma by day 64 before, 77 after, 74 in 0.11e; in rain 35, 42, 44.
   On v0.11-skhid only the puddles change (the rest of the frames as a second capture of the same
-  build). In rain 0.11e's puddles show the rain's rings, the port's barely (its wet pass is 0.26g's
-  `wet_surface.ps`, not checked further): bringing 0.11e's `wet_sufrace_normal_modify.ps` would be a
-  twin of effect_wet_surface's technique 0 on the marked scenes (patch 130's way), not done.
+  build). In rain 0.11e's puddles show the rain's rings; the port's now do too, with 0.11e's wet
+  pass ("The rain on wet surfaces" below).
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
@@ -836,6 +835,58 @@ Verified against stock executable SHA256
 
 The reviewed symbol and observed ABI inputs are in `tools/re-kit/v026g`.
 This verifies type compatibility, not the fog shader's appearance.
+
+## The rain on wet surfaces (2026-12-14)
+
+The owner, of the rain's puddles: "I'd lean to authenticity even more": 0.11e's own, not a look of ours.
+
+**How 0.11e draws it** (its stage_pre_rain::execute 0x628300 and effect_wet_surface::compile 0x7B99B0, read
+in the retail code; vostok's 0.10b `stage_pre_rain.cpp` and `effect_wet_surface.cpp` say the same). Every
+frame of a weather whose post material says `environment_use_rain`, at shading quality 1 or more, before
+the ambient occlusion and the lights: a 128x128 rain shadow map from above along the rain's angles; the
+normal target copied (technique 4); then technique 0, `wet_sufrace_normal_modify.ps`, over the normal
+target, with `rain_density` the post material's `environment_rain_wet_intensity` (2 in rain) and
+`rain_offset` a random walk (plus up to 0.75 every 0.5 to 1.5 s). Its source is vostok's 0.10b
+`wet_sufrace_normal_modify.ps`, which compiles byte for byte to 0.11e's blob (`v011w.sh check`). Per pixel:
+
+- exposure: four taps of the rain shadow map 1 m out along the pixel's normal (half their sum, at most 1);
+- wetness = saturate(exposure x rain_density x mask) x up, the mask 1 for a surface facing up and its
+  smoothness otherwise; the normal pulled toward up by up x wetness^4 / 4;
+- the rings: two taps of `engine/rain_puddle_rings` (256x256x16, uncompressed), at world xz x 1.15 plus
+  rain_offset and twice that, slice scene_time x 2 (sixteen frames every 0.5 s, blended), mip bias -3;
+  their alpha and green less 0.5, x 10 x the slope's flatness, added to the normal's x and y (as written);
+  streams down slopes from `engine/water_flowing_nmap` scrolled along `engine/rain_stream`;
+- that perturbation times (0.7 + 0.3 smoothstep of the first metre) x rain_density x wetness x exposure,
+  cut at 20 m (saturate(20 - depth));
+- the roughness (the normal target's 7-bit field) 1 - saturate(smoothness x (3 wetness + 1) + 0.2 exposure).
+
+So every surface under the open sky within 20 m takes the rings, and every one loses roughness (the ground's
+general wet gloss); on the smooth ones, the puddle decals' (above), the probes' reflection breaks into the
+rain's speckle. No material or decal key selects it: it is the G-buffer's.
+
+**What the port drew before**: 0.26g's `wet_surface.ps`: one tap of its own rings (128x128x64 DXT5, two
+animations for smooth and rough surfaces), no rain_offset, faded to nothing at 40 m by (1 - depth / 40)^2,
+the perturbation 0.1 + 0.9 smoothstep, the roughness 9 wetness + 1; and the converted rain projects carried
+0.26g's `rain_surface_intensity` 0.39 where 0.11e's is 2 (the same field: 0.10b's and 0.26g's pre-rain send
+it as rain_density, their g-stage as the smoothness multiplier at shading quality 0). With wetness at most
+0.39 its perturbation was a few per cent of 0.11e's.
+
+**The port**: exe patch 130 compiles a second twin round of effect_wet_surface (technique 6:
+`wet_sufrace_normal_modify_v011w`, 0.11e's program built for 0.26g's targets, `TARGET_026G`: the roughness
+read from and written to the surface parameters' y, the normal to the normal target; and 0.11e's rings,
+streams and flowing normals, `textures/ported/v011w/engine/`, pack `v011e-radar-fog@19`), and its wet pass
+applies it on a 0.11 weather's scene (patch 350's map). The day and evening say `use_rain` false, so their
+pre-rain draws nothing, as 0.11e's; v0.11-skhid is no 0.11 weather. `v011w-renderer-1.json` gives the rain's
+projects 0.11e's wet intensity 2. The shading-quality gate stays (0.11e has it).
+
+**Measured** (headless, map 517, 1280x720, the "Fixed cameras" settings with ambient occlusion 3; 0.11e's
+rig with its ambient occlusion stage on; `private/renders/v011-rain-rings/`, sheets and numbers in
+`sheets/`): the puddles now carry 0.11e's ring speckle, the same shapes and scale, and it animates (the
+temporal deviation of the luma over eight frames on the puddle under the grass, 0.11e 6.0, before 3.1,
+after 4.3; at the owner's settings, lighting 2 and post-process 3, 4.4). 0.11e's rings are still darker and
+denser on its smoother, brighter puddle (its mean luma there 80, the port's 73): that is the puddle's own
+lighting (the probes' reflection on the decal), not the wet pass, which is 0.11e's program. Whole frames
+move by under 0.2 of 255 against 0.11e (the rings are random in phase); the views under a roof do not change.
 
 ## Rain stage boundary
 
