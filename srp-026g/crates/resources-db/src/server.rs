@@ -7,7 +7,9 @@
 //! ([`crate::overlay`]): by their number n, `resources.db.patch_<n>`, the
 //! lowest first. It takes the files the server reads ([`is_read`]): every
 //! file under `gameplay/`, the game's texts in the languages of srp's web
-//! page ([`LOCALIZATIONS`]), and each project's `client_project` cut to its
+//! page ([`LOCALIZATIONS`]), how loud a sound is at a distance
+//! ([`SOUND_OPTIONS`], [`SOUND_MATERIALS`]: the options of every sound, not
+//! their recordings), and each project's `client_project` cut to its
 //! `server_objects` and the objects a world saves ([`objects_of`]): srp
 //! reads a map's respawn points and battery containers there, and checks a
 //! world's game objects against the others; the rest of a project, its
@@ -45,6 +47,19 @@ use crate::{Archive, Error, crc32};
 
 /// The files of `gameplay/` are read whole.
 pub const GAMEPLAY: &str = "gameplay/";
+/// The options of the game's sounds, read whole, by folder and file kind: the
+/// distance curves (`spl`), the composite sounds' layers, the collections and
+/// each recording's options (its curve's name): how far the others hear a
+/// step or a shot (`survarium::v026g::sounds`).
+pub const SOUND_OPTIONS: [(&str, &str); 4] = [
+    ("sounds/spl/", ".spl"),
+    ("sounds/composite/", ".composite_sound"),
+    ("sounds/collections/", ".sound_collection"),
+    ("sounds/single/", ".raw_options"),
+];
+/// The materials and their pairs, read whole: which sound a foot plays on a
+/// ground.
+pub const SOUND_MATERIALS: [&str; 2] = ["game_materials/game.materials", "game_materials/material.pairs"];
 /// A project is there when `projects/<project>/client_project` is; the
 /// data keeps its `server_objects` and its world's objects ([`objects_of`]).
 pub const PROJECTS: &str = "projects/";
@@ -126,6 +141,10 @@ pub const LAST_PATCH: u32 = 255;
 pub fn is_read(path: &str) -> bool {
     path.starts_with(GAMEPLAY)
         || LOCALIZATIONS.contains(&path)
+        || SOUND_MATERIALS.contains(&path)
+        || SOUND_OPTIONS
+            .iter()
+            .any(|(folder, kind)| path.starts_with(folder) && path.ends_with(kind))
         || (path.starts_with(PROJECTS) && path.ends_with(PROJECT_MARKER))
 }
 

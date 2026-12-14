@@ -572,7 +572,6 @@ Machine gun	Mitraljez
 Stat	Osobina
 Better	Bolje
 Worse	Lošije
-weapons	kom. oružja	count
 Find a weapon	Pronađi oružje
 Values with the chosen round, without upgrades or character bonuses.	Vrednosti sa izabranim metkom, bez modifikacija i bonusa lika.
 Weapon class	Klasa oružja
@@ -1313,8 +1312,12 @@ Regenerates up to {limit}	Regeneriše se do {limit}
 {name} (skill): up to {limit}	{name} (veština): do {limit}
 no sprint, no jump for {time}	bez sprinta i skoka {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	veće rasipanje; obe: bez nišanjenja, granata i dvoručnog oružja
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Drugi čuju vaše korake i doskoke sa (1 − zbir ispod) udaljenosti; pucnji kao pre
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: jačina, ne udaljenost: koraci × {carried} u slotu; koraci × {steps} i pucnji × {shots} dok je aktivna; kopije se množe
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Primer: {item} ({quiet}) i {rattle} u slotu: čuje se sa {reach} udaljenosti, jačina {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Koraci: {reach} udaljenosti, jačina {steps}; pucnji: jačina {shots}
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Tihi koraci i nošeni {rattle} ({quiet} po primerku) se sabiraju: vaši se koraci čuju na (1 − zbir) uobičajene udaljenosti; aktivirani {rattle} utišava vaše korake i pucnje
+Quiet steps: your steps are heard (1 − their sum) as far	Tihi koraci: vaši se koraci čuju na (1 − njihov zbir) uobičajene udaljenosti
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: igra prestaje da pušta zvuk slabiji od {share} pune jačine; gde kriva seče ovu liniju, toliko daleko se čuje
+Quiet steps {parts} = {sum}	Tihi koraci {parts} = {sum}
+Heard up to {reach} (normal {normal})	Čuje se do {reach} (inače {normal})
+Not heard	Ne čuje se
+Shot	Pucanj
+Sound	Zvuk
 {name} (artefact)	{name} (artefakt)

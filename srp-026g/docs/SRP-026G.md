@@ -372,7 +372,7 @@ read by the 0.21d browser server and by the compose file's caddy, not by the
   page the launcher shows in its window (899 by 335, made for Internet
   Explorer's engine, one script of its own, nothing from another host): the first ten
   of the Players page with a favourite weapon (name, clan tag, level, the
-  weapon and its matches; test bots left out; `notes/match_history.md`), players online, searching, matches running,
+  weapon and its kills; test bots left out; `notes/match_history.md`), players online, searching, matches running,
   accounts, battles fought (how often an account was put in a match, all
   accounts together), clans, a planned maintenance, the legal notice.
   Ukrainian for `?lang=ua`, else as every page. Its numbers are counted again

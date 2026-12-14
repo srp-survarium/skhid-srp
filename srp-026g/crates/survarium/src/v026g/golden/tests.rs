@@ -55,7 +55,7 @@ fn copies_of_the_table() -> Vec<(u16, u16, Vec<u32>)> {
     rows.iter()
         .filter(|row| !row[4].is_empty())
         .map(|row| {
-            let start = row[5].split(' ').map(|id| id.parse().unwrap());
+            let start = row[5].split_whitespace().map(|id| id.parse().unwrap());
             (row[0].parse().unwrap(), id_of(row[4]), start.collect())
         })
         .collect()

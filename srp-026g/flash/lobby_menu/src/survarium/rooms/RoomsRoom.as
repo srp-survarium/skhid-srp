@@ -33,9 +33,9 @@ package survarium.rooms
         private static const CHIP_W:int = 22;
         // The vote cards' gap, and the smallest sizes a card's map name and
         // mode tag shrink to before a name too long is cut (a narrower card
-        // since the fourth: "Stacja Radarowa "Vostok" (v0.21)").
+        // since the fourth; the longest name, in either layout: "Stacja Radarowa "Vostok" (v0.11-skhid)").
         private static const CARD_GAP:int = 14;
-        private static const CARD_NAME_SMALLEST:int = 14;
+        private static const CARD_NAME_SMALLEST:int = 12;
         private static const CARD_MODE_SMALLEST:int = 10;
         // The cards a row holds, and the gap between two rows of them.
         private static const CARD_COLUMNS:int = 4;
@@ -578,7 +578,7 @@ package survarium.rooms
             cell.addChildAt(tag, cell.getChildIndex(label));
             var mapName:TextField = look.text(cell, win.levelName(entry.level), 12, h - (grid ? 49 : 54),
                 nameWidth, grid ? 19 : 21, 0xFFFFFF);
-            mapName.y += RoomsLook.fitSize(mapName, grid ? 12 : CARD_NAME_SMALLEST) / 2;
+            mapName.y += RoomsLook.fitSize(mapName, CARD_NAME_SMALLEST) / 2;
             RoomsLook.fitSize(look.text(cell, win.weatherName(entry.weather).toUpperCase(), 12, h - (grid ? 28 : 30),
                 w - (room.mixed ? 122 : 80), grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
             return cell;

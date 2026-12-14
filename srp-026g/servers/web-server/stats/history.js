@@ -524,13 +524,14 @@
     return box;
   }
 
-  // The day totals of the last 30 days, added up.
+  // The day totals of the last 30 days, added up: the win rate and the average score of the
+  // counted public matches, a mixed match (with bots) having neither.
   function lastDays(days) {
     const sum = key => days.reduce((total, day) => total + day[key], 0);
-    const matches = sum('matches'), kills = sum('kills'), deaths = sum('deaths');
-    return [[TEXT.matches, n(matches)], [TEXT.winRate, matches ? rate(sum('wins') / matches) : '—'],
+    const matches = sum('matches'), counted = matches - sum('mixed_matches'), kills = sum('kills'), deaths = sum('deaths');
+    return [[TEXT.matches, n(matches)], [TEXT.winRate, counted ? rate(sum('wins') / counted) : '—'],
       [TEXT.kd, kd(kills / Math.max(deaths, 1))],
-      [TEXT.scoreAvg, matches ? n(Math.round(10 * sum('score') / matches) / 10) : '—']];
+      [TEXT.scoreAvg, counted ? n(Math.round(10 * sum('score') / counted) / 10) : '—']];
   }
   const blank = labels => labels.map(label => [label, null]);
   function combat(totals) {

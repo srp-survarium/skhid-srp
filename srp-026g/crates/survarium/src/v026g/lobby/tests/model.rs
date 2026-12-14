@@ -526,10 +526,10 @@ fn every_core_push_reads_back() {
         },
     );
     round_trip(
-        player_row(3, Some(FavouriteWeapon { weapon: 155, games: 42 })),
+        player_row(3, Some(FavouriteWeapon { weapon: 155, kills: 42 })),
         Decoded::PlayerElo {
             place: 3,
-            games: 42,
+            kills: 42,
             weapon: 155,
         },
     );
@@ -538,7 +538,7 @@ fn every_core_push_reads_back() {
             0,
             &[Ranked {
                 name: "Bob".into(),
-                favourite: Some(FavouriteWeapon { weapon: 155, games: 42 }),
+                favourite: Some(FavouriteWeapon { weapon: 155, kills: 42 }),
             }],
         )
         .unwrap(),

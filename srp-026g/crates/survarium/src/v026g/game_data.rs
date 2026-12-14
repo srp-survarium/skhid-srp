@@ -42,7 +42,7 @@ use resources_db::Archive;
 use resources_db::overlay::Overlay;
 pub use resources_db::server::Provenance;
 use resources_db::server::{
-    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS,
+    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS, is_read,
 };
 
 /// The server's game data (`srp-game-data build`).
@@ -83,8 +83,9 @@ pub struct GameData {
     /// The archives they were made of: `resources.db` and the patches the
     /// players' updater is told to fetch ([`Provenance::offered`]).
     pub provenance: Provenance,
-    /// Every file under `gameplay/` and the localizations
-    /// ([`LOCALIZATIONS`]), by its path in the archive.
+    /// Every file under `gameplay/`, the localizations ([`LOCALIZATIONS`])
+    /// and the sounds' options ([`resources_db::server::SOUND_OPTIONS`]), by
+    /// its path in the archive.
     files: BTreeMap<String, Vec<u8>>,
     /// The projects the archive has (`projects/<project>/client_project`),
     /// each its `client_project` cut to its `server_objects` and the client
@@ -112,7 +113,7 @@ impl GameData {
         let paths: Vec<String> = archive
             .files_under("")
             .map(|(path, _)| path)
-            .filter(|path| path.starts_with(GAMEPLAY) || LOCALIZATIONS.contains(path))
+            .filter(|path| is_read(path) && !path.starts_with(PROJECTS))
             .map(str::to_owned)
             .collect();
         let mut files = BTreeMap::new();
@@ -1189,9 +1190,10 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::pistols::check(data)?;
     super::arms_race::check(data)?;
     super::weapons::check(data)?;
+    super::sounds::check(data)?;
     super::animation_registry::check(data)?;
     log::info!(
-        "game data: {} ({} gameplay and text files, {} projects; made of {}; {} patch(es) offered at \
+        "game data: {} ({} game files, {} projects; made of {}; {} patch(es) offered at \
          /patches)",
         data.origin,
         data.len(),

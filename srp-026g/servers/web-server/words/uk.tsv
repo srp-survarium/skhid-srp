@@ -572,7 +572,6 @@ Machine gun	Кулемет
 Stat	Характеристика
 Better	Краще
 Worse	Гірше
-weapons	од. зброї	count
 Find a weapon	Знайти зброю
 Values with the chosen round, without upgrades or character bonuses.	Характеристики з вибраним набоєм, без модифікацій і бонусів персонажа.
 Weapon class	Клас зброї
@@ -1313,8 +1312,12 @@ Regenerates up to {limit}	Регенерує до {limit}
 {name} (skill): up to {limit}	{name} (навичка): до {limit}
 no sprint, no jump for {time}	без бігу і стрибків {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	ширший розкид; обидві: без прицілу, гранат і дворучної зброї
-Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Інші чують ваші кроки й приземлення з (1 − сума нижче) відстані; постріли як раніше
-{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: гучність, не відстань: кроки × {carried} у слоті; кроки × {steps} і постріли × {shots} під час дії; копії множаться
-Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Приклад: {item} ({quiet}) і {rattle} у слоті: чути з {reach} відстані, гучність {volume}
-Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Кроки: {reach} відстані, гучність {steps}; постріли: гучність {shots}
+Quiet steps and each carried {rattle} ({quiet}) add up: your steps are heard (1 − the sum) as far; an active {rattle} silences your steps and shots	Тихі кроки й {rattle} при собі ({quiet} за кожен екземпляр) додаються: ваші кроки чути на (1 − сума) від звичайної відстані; активація {rattle} глушить ваші кроки й постріли
+Quiet steps: your steps are heard (1 − their sum) as far	Тихі кроки: ваші кроки чути на (1 − їхня сума) від звичайної відстані
+{cut}: the game stops playing a sound under {share} of its full strength; where a curve crosses this line is how far it is heard	{cut}: гра перестає відтворювати звук, слабший за {share} повної сили; де крива перетинає цю лінію — так далеко його чути
+Quiet steps {parts} = {sum}	Тихі кроки {parts} = {sum}
+Heard up to {reach} (normal {normal})	Чути до {reach} (зазвичай {normal})
+Not heard	Не чути
+Shot	Постріл
+Sound	Звук
 {name} (artefact)	{name} (артефакт)

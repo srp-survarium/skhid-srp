@@ -33,6 +33,7 @@ pub mod scopes;
 pub mod shop_offers;
 pub mod shot_reach;
 pub mod skills;
+pub mod sounds;
 pub mod tables;
 pub mod twist;
 pub mod ui_properties;

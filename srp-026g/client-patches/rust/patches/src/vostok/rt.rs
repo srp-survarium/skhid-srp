@@ -28,11 +28,13 @@ pub fn c_u32(value: f32) -> u32 {
 
 #[cfg(not(test))]
 mod game {
+    use core::ffi::c_void;
+
     /// # Safety
     /// As C's: `to` and `from` valid for `size` bytes, not overlapping.
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, size: usize) -> *mut u8 {
+    pub unsafe extern "C" fn memcpy(to: *mut c_void, from: *const c_void, size: usize) -> *mut c_void {
         // ESI is LLVM's to keep (no operand may name it): swapped in and back.
         unsafe {
             core::arch::asm!("xchg esi, {from}", "rep movsb", "mov esi, {from}", from = inout(reg) from => _,
@@ -45,7 +47,7 @@ mod game {
     /// As C's: `to` and `from` valid for `size` bytes; they may overlap.
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn memmove(to: *mut u8, from: *const u8, size: usize) -> *mut u8 {
+    pub unsafe extern "C" fn memmove(to: *mut c_void, from: *const c_void, size: usize) -> *mut c_void {
         if (to as usize) <= (from as usize) || (to as usize) >= (from as usize).wrapping_add(size) {
             // SAFETY: a forward copy is right when `to` is below `from` or
             // past its end.
@@ -55,8 +57,8 @@ mod game {
         // flag set for it, cleared after, as the ABI keeps it).
         unsafe {
             core::arch::asm!("xchg esi, {from}", "std", "rep movsb", "cld", "mov esi, {from}",
-                             from = inout(reg) from.add(size - 1) => _, inout("ecx") size => _,
-                             inout("edi") to.add(size - 1) => _, options(nostack));
+                             from = inout(reg) from.cast::<u8>().add(size - 1) => _, inout("ecx") size => _,
+                             inout("edi") to.cast::<u8>().add(size - 1) => _, options(nostack));
         }
         to
     }
@@ -65,7 +67,7 @@ mod game {
     /// As C's: `to` valid for `size` bytes.
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn memset(to: *mut u8, value: i32, size: usize) -> *mut u8 {
+    pub unsafe extern "C" fn memset(to: *mut c_void, value: i32, size: usize) -> *mut c_void {
         unsafe {
             core::arch::asm!("rep stosb", inout("ecx") size => _, inout("edi") to => _, in("al") value as u8,
                              options(nostack, preserves_flags));
@@ -79,7 +81,8 @@ mod game {
     /// from loops, never memcmp).
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn memcmp(a: *const u8, b: *const u8, size: usize) -> i32 {
+    pub unsafe extern "C" fn memcmp(a: *const c_void, b: *const c_void, size: usize) -> i32 {
+        let (a, b) = (a.cast::<u8>(), b.cast::<u8>());
         let mut i = 0;
         while i < size {
             // SAFETY: the caller's: both valid for `size` bytes.
@@ -97,7 +100,7 @@ mod game {
     /// matters).
     #[unsafe(no_mangle)]
     #[linkage = "weak"]
-    pub unsafe extern "C" fn bcmp(a: *const u8, b: *const u8, size: usize) -> i32 {
+    pub unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, size: usize) -> i32 {
         // SAFETY: the caller's contract is memcmp's.
         unsafe { memcmp(a, b, size) }
     }

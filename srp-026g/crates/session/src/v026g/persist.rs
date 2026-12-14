@@ -207,6 +207,9 @@ const MIGRATIONS: &[&str] = &[
     // 36: what the humans of a match against the server's bots did to each
     // other (`history`).
     history::AGAINST_HUMANS_MIGRATION,
+    // 37: those matches counted in the totals' matches of the humans who
+    // fought each other in them (`history`).
+    history::MIXED_MATCHES_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.

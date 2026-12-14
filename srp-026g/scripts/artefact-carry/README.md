@@ -1,7 +1,10 @@
 # Artefact carry assets and HUD check
 
 The source is `pose.json`: each arm and finger bone's lowered and raised
-(open palm) rotation over the pinned stock battery idle clip. No clip is
+(open palm) rotation over the pinned stock battery idle clip; the raised
+fingers' spread and roll are 0.69d's open hand (the last frame of its
+first-person key_objects `hide`), their curl halfway between its and the
+first cup. No clip is
 shipped; `compile_pose.py` generates the runtime arm/finger curves
 (`client-patches/rust/patches/src/artefact_carry/curves.rs`) from it, and the
 exe blends them and adds the hand's breathing (`pose.rs`). `preview.py` draws
