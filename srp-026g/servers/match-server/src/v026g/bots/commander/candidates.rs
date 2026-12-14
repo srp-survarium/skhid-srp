@@ -1,7 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): each living bot asked for its candidates, and how its running play is held.
 
 use super::super::{Assignment, Ctx, Go, Place, goal_shut, plays, team, threat};
-use super::{CommanderPass, bot_facts, team_no_way, push_commit};
+use super::{CommanderPass, bot_facts, push_commit, team_no_way};
 
 impl CommanderPass<'_> {
     /// Each living bot asked for its candidates, and how its running play is held.

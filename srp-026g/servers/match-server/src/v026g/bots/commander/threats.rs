@@ -4,7 +4,7 @@ use super::super::{
     Arc, Bot, Ctx, MatchView, Note, Place, Tactics, Tuning, Vec3, breach, know, objective, plays, reflex, threat,
     traps, tuning, view,
 };
-use super::{CommanderPass, TeamState, bot_facts, team_no_way, job_busy, assign_breach_throw_first};
+use super::{CommanderPass, TeamState, assign_breach_throw_first, bot_facts, job_busy, team_no_way};
 
 impl CommanderPass<'_> {
     /// The threat spots with the jobs and Breaches on them, and the suspended plays whose bot died.

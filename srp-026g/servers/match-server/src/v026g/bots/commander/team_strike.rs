@@ -2,7 +2,7 @@
 
 use super::super::{Place, Vec3, objective, threat};
 use super::{
-    CommanderPass, bot_archetype, strike_gather_spot, collect_idle_strike_targets, strike_free, PUSH_FRAG_TARGET_M,
+    PUSH_FRAG_TARGET_M, CommanderPass, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
     target_flushed_for, trigger_strike_commit_frag,
 };
 
