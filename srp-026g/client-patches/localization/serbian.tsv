@@ -2371,7 +2371,7 @@ st_clan_window_label	Registracija klana
 st_clear	Očisti
 st_close	Zatvori
 st_coil_activation_hint	Kalem je aktiviran! Svi artefakti u krugu od {data/active/radius} m, i tvoji, su isključeni.
-st_coil_disabled_message	Tvoji artefakti su isključeni na %s s.
+st_coil_disabled_message	Artefakti svih u krugu od %1$s m isključeni na %s s.
 st_coil_pickup_hint	Artefakt Kalem. Artefakti drugih igrača u krugu od {data/passive/radius} m od tebe gube {data/passive/interference %}% snage za svaki tvoj Kalem.
 st_collect_statistics_option	Omogući prikupljanje statistike
 st_colt_m1911_description	Američki pištolj, municija: .45 ACP. Službeni pištolj američke vojske sedam decenija.

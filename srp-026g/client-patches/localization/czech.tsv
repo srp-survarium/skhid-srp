@@ -2371,7 +2371,7 @@ st_clan_window_label	Registrace klanu
 st_clear	Vymazat
 st_close	Zavřít
 st_coil_activation_hint	Cívka aktivována! Všechny artefakty v okruhu {data/active/radius} m, i tvé, jsou vypnuté.
-st_coil_disabled_message	Tvé artefakty jsou vypnuté na %s s.
+st_coil_disabled_message	Artefakty všech v okruhu %1$s m vypnuté na %s s.
 st_coil_pickup_hint	Artefakt Cívka. Artefakty ostatních hráčů v okruhu {data/passive/radius} m od tebe ztrácejí {data/passive/interference %}% síly za každou tvou Cívku.
 st_collect_statistics_option	Povolit sběr statistik
 st_colt_m1911_description	Americká pistole, náboj: .45 ACP. Sedm desetiletí služební pistole americké armády.

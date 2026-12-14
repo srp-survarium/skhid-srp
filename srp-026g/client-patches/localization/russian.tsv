@@ -2371,7 +2371,7 @@ st_clan_window_label	Регистрация клана
 st_clear	Очистить
 st_close	Закрыть
 st_coil_activation_hint	Катушка активирована! Все артефакты в радиусе {data/active/radius} м, включая ваши, отключены.
-st_coil_disabled_message	Ваши артефакты отключены на %s с.
+st_coil_disabled_message	Артефакты всех в радиусе %1$s м отключены на %s с.
 st_coil_pickup_hint	Артефакт Катушка. Артефакты других игроков в радиусе {data/passive/radius} м от вас теряют {data/passive/interference %}% силы за каждую вашу Катушку.
 st_collect_statistics_option	Разрешить сбор статистики
 st_colt_m1911_description	Американский пистолет, патрон: .45 ACP. Табельное оружие армии США на протяжении семи десятилетий.

@@ -2371,7 +2371,7 @@ st_clan_window_label	Clan registration
 st_clear	Clear
 st_close	Close
 st_coil_activation_hint	Coil activated! Every artifact within {data/active/radius} m, yours too, is disabled.
-st_coil_disabled_message	Your artifacts are disabled for %s s.
+st_coil_disabled_message	Artifacts disabled for everyone within %1$s m for %s s.
 st_coil_pickup_hint	Coil artifact. Other players' artifacts within {data/passive/radius} m of you lose {data/passive/interference %}% of their power for each Coil you carry.
 st_collect_statistics_option	Enable statistics collection
 st_colt_m1911_description	American pistol, ammo: .45 ACP. The US Army's service pistol for seven decades.

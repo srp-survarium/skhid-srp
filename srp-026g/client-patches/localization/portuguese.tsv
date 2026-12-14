@@ -2371,7 +2371,7 @@ st_clan_window_label	Registro de Clã
 st_clear	Limpar
 st_close	Fechar
 st_coil_activation_hint	Bobina ativada! Todos os artefatos em um raio de {data/active/radius} m, inclusive os seus, estão desativados.
-st_coil_disabled_message	Seus artefatos estão desativados por %s s.
+st_coil_disabled_message	Artefatos de todos em um raio de %1$s m desativados por %s s.
 st_coil_pickup_hint	Artefato Bobina. Os artefatos de outros jogadores em um raio de {data/passive/radius} m de você perdem {data/passive/interference %}% do poder para cada Bobina que você carrega.
 st_collect_statistics_option	Ativar coleta de estatísticas
 st_colt_m1911_description	Pistola americana, munição: .45 ACP. Pistola padrão do Exército dos EUA por sete décadas.

@@ -295,11 +295,20 @@ pub enum Told {
     Coil { id: u8, since: u32 },
 }
 
-/// The disabling the hud tells of (`Told`), its time left.
+/// The disabling the hud tells of (`Told`), its time left and its Coil's reach (data/active/radius,
+/// whole metres).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Disabling {
     pub coil: Told,
     pub left_ms: u32,
+    pub reach_m: u16,
+}
+
+impl Disabling {
+    /// A Coil's disabling, its reach in metres as its config gives it, to the nearest metre.
+    pub fn new(coil: Told, left_ms: u32, reach: f32) -> Self {
+        Self { coil, left_ms, reach_m: (reach + 0.5) as u16 }
+    }
 }
 
 /// The message a hud owes now: the disabling of its viewed player it has not told of yet; none
@@ -821,7 +830,8 @@ pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
 static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
 
 /// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
-/// activation, "Your artifacts are disabled for N s.", the message on screen for the time left.
+/// activation, "Artifacts disabled for everyone within R m for N s." (the Coil's reach, `%1$s`, and
+/// the time left, the movie's `%s`), the message on screen for the time left.
 pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
@@ -830,8 +840,10 @@ pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let told = TOLD.get(thread);
     if let Some(owed) = owed(told, now) {
         let Some(movie) = ui.hud_movie() else { return Flow::Continue };
-        let mut text = [0; 0x200];
-        if movie.show_message(ui.translate(c"st_coil_disabled_message", &mut text), owed.left_ms) {
+        let (mut text, mut filled) = ([0; 0x200], [0; 0x200]);
+        let text = ui.translate(c"st_coil_disabled_message", &mut text);
+        let text = crate::mode_welcome::with_number(text.to_bytes(), owed.reach_m, &mut filled);
+        if movie.show_message(text, owed.left_ms) {
             TOLD.set(thread, owed.coil);
         }
     } else if now.is_none() && told != Told::Nothing {
@@ -1073,15 +1085,16 @@ mod tests {
 
     #[test]
     fn a_hud_is_told_of_each_disabling_once() {
-        let first = Disabling { coil: Told::Coil { id: 100, since: 5_000 }, left_ms: 9_950 };
+        let first = Disabling::new(Told::Coil { id: 100, since: 5_000 }, 9_950, 10.0);
+        assert_eq!(first.reach_m, 10);
         assert_eq!(owed(Told::Nothing, Some(first)), Some(first));
         // Told: not again while it lasts, nor once it is over.
         assert_eq!(owed(first.coil, Some(Disabling { left_ms: 4_000, ..first })), None);
         assert_eq!(owed(first.coil, None), None);
         // Another activation, of the same Coil or another: told again.
-        let again = Disabling { coil: Told::Coil { id: 100, since: 70_000 }, left_ms: 10_000 };
+        let again = Disabling::new(Told::Coil { id: 100, since: 70_000 }, 10_000, 10.0);
         assert_eq!(owed(first.coil, Some(again)), Some(again));
-        let other = Disabling { coil: Told::Coil { id: 101, since: 5_000 }, left_ms: 3_000 };
+        let other = Disabling::new(Told::Coil { id: 101, since: 5_000 }, 3_000, 10.0);
         assert_eq!(owed(first.coil, Some(other)), Some(other));
         // A disabling at its end is nothing to tell.
         assert_eq!(owed(Told::Nothing, Some(Disabling { left_ms: 0, ..first })), None);

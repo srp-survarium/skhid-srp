@@ -277,9 +277,10 @@ pub fn longest_disabling(thread: &Thread, place: srp_validate::Place) -> Option<
     let player = Player::in_core(thread, Some(match_core()?), place.get())?;
     disabling_coils(thread, player.get().get())
         .map(|(id, coil)| {
-            // SAFETY: a Coil (its vtable checked): its activation's time and patch 59's time left.
-            let (since, left_ms) = unsafe { (*coil.active_since(), *coil.rattle().active_left()) };
-            Disabling { coil: Told::Coil { id: id.get(), since }, left_ms }
+            // SAFETY: a Coil (its vtable checked): its activation's time, patch 59's time left and
+            // its reach (coil_construct).
+            let (since, left_ms, reach) = unsafe { (*coil.active_since(), *coil.rattle().active_left(), *coil.rattle().reach()) };
+            Disabling::new(Told::Coil { id: id.get(), since }, left_ms, reach)
         })
         .max_by_key(|disabling| disabling.left_ms)
 }

@@ -19,11 +19,22 @@ materials 0.26g's own), no config, text or code. It is built as the Rattle was (
   interference: @2), its active's duration and reach (data/active/radius),
   cooldown 60 s, amount -1 (never used up), weight 0.2 (the Rattle's), 0.26g's lobby cell [18, 1]
   (the crystal coil no 0.26g item uses; the hud's quick slot cell 0), its model
-  item/artefacts/artefact_coil as 0.26g ships it, its effect artefact_coil (made here);
-- the active's glow in a harsh static violet (VIOLET; the owner, 2026-12-14: "something which
-  screams 'disabling artis'"), made as the Rattle's is (rattle's `glow`): 0.26g's Lifebone effect
-  playing fx/artifacts/human_coil, human_zhivokost with its materials' copies in VIOLET, the
-  composite with the first-person twin and a worn copy's tiers;
+  item/artefacts/artefact_coil as 0.26g ships it but for its crystal's material (below), its effect
+  artefact_coil (made here);
+- its crystal's material, item/artefact_coil_crystal: 0.26g's item/artefacts_glow_crystal (the
+  model's, which no 0.26g item showed) emitting at CRYSTAL_EMISSION instead of 100 (the owner,
+  2026-12-14: "coil is too bright"). At 100 its whole crystal shone at luminance 10.2 (blue 33),
+  past the brightest spot of 0.26g's Larkspur (5.0), the one stock artefact whose model glows (its
+  emissive map lights part of it; the Rattle's map is dark where its model lies, Onyx's and the
+  Sponge's materials emit nothing, Spring's has its emission off),
+  and lit the room around in blue. At 16 the Coil's model gives off what Larkspur's does: its mean
+  emitted luminance over the model 0.47 (Larkspur's 0.46; the crystal is 29 % of the model's
+  surface), its crystal 1.64, under Larkspur's brightest 5 % (2.1). Its blue kept, the icon's. The
+  model's settings name the copy for the crystal's surface (artefacts_s1);
+- the active's glow in a static violet (VIOLET; the owner, 2026-12-14: "something which screams
+  'disabling artis'", then "coil is too bright"), made as the Rattle's is (rattle's `glow`): 0.26g's
+  Lifebone effect playing fx/artifacts/human_coil, human_zhivokost with its materials' copies in
+  VIOLET, the composite with the first-person twin and a worn copy's tiers;
 - the client localization tables provide its texts (st_artefact_coil_*, st_coil_*).
 """
 import argparse
@@ -44,11 +55,16 @@ rattle = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rattle)
 
 PACK_ID = 'coil'
-VERSION = '2'
+VERSION = '3'
 DICT_ID = 760
 KIND = 'coil'
 CONFIG = 'gameplay/items/artefacts/artefact_coil.options'
 MODEL = 'item/artefacts/artefact_coil'
+SETTINGS = f'models/{MODEL}.model/settings'
+STOCK_CRYSTAL = 'item/artefacts_glow_crystal'
+CRYSTAL = 'item/artefact_coil_crystal'
+# its crystal's emission (the docstring; 0.26g's material says 100)
+CRYSTAL_EMISSION = 16
 # The owner's (2026-12-14): every artefact within 10 m, passive and active. Proposed (coil.md): 10 s
 # (the Rattle's), cooldown 60 s (Onyx's).
 ACTIVE = {'duration': 10, 'radius': 10}
@@ -59,9 +75,11 @@ COOLDOWN_SEC = 60
 WEIGHT = 0.2
 ICON = [18, 1]
 EFFECT = 'artefact_coil'
-# a harsh static violet, no other kind's (Spring blue, Larkspur green, Onyx orange, Rattle greyish
-# yellow), about the green's brightness (luminance 0.51)
-VIOLET = (0.70, 0.40, 1.00)
+# a violet, no other kind's (Spring blue, Larkspur green, Onyx orange, Rattle greyish yellow), no
+# brighter than Lifebone's green by either measure: its luminance 0.51 (the green's 0.57..0.59), its
+# strongest channel 0.80 (the green's 0.77..0.80). Was (0.70, 0.40, 1.00), its blue past the green's
+# strongest, more saturated ("coil is too bright", 2026-12-14).
+VIOLET = (0.62, 0.44, 0.80)
 
 
 def coil_config(spring):
@@ -105,13 +123,34 @@ def main():
     files[CONFIG] = bcw.dump(coil_config(spring))
     log.append(f'{CONFIG}: 0.26g\'s Spring\'s keys, type 13, passive {PASSIVE}, active {ACTIVE}, cooldown_sec '
                f'{COOLDOWN_SEC}, amount -1, weight {WEIGHT}, icon {ICON}, model {MODEL}, effect {EFFECT} (made below)')
-    settings = bcw.loads(stock.read(f'models/{MODEL}.model/settings'))
-    materials = {s['material_name'] for s in settings['material_settings'].values()}
-    if materials != {'item/artefacts', 'item/artefacts_glow_crystal'}:
-        sys.exit(f'0.26g\'s {MODEL}: not the materials item/artefacts and item/artefacts_glow_crystal ({materials})')
-    log.append(f'model {MODEL}: 0.26g\'s own, as shipped (materials {sorted(materials)})')
+    settings = bcw.loads(stock.read(SETTINGS))
+    surfaces = {name: s['material_name'] for name, s in settings['material_settings'].items()}
+    if surfaces != {'artefacts_s': 'item/artefacts', 'artefacts_s1': STOCK_CRYSTAL}:
+        sys.exit(f'0.26g\'s {MODEL}: not the surfaces artefacts_s item/artefacts and artefacts_s1 {STOCK_CRYSTAL} ({surfaces})')
+    settings['material_settings']['artefacts_s1']['material_name'] = CRYSTAL
+    files[SETTINGS] = bcw.dump(settings)
+    files[f'material_instances/{CRYSTAL}.material'] = crystal(stock)
+    log.append(f'model {MODEL}: 0.26g\'s own, its crystal (artefacts_s1) in {CRYSTAL}: 0.26g\'s {STOCK_CRYSTAL}, '
+               f'its emission multiplier 100 -> {CRYSTAL_EMISSION}')
     rattle.glow(stock, files, log, kind=KIND, colour=VIOLET)
     write_pack(args.out, files, log)
+
+
+def crystal(stock):
+    """0.26g's glow crystal material emitting at CRYSTAL_EMISSION (the docstring)."""
+    found = []
+
+    def emission(path, node):
+        if path == ('material', 'g_stage', 'effect', 'constant_emissive_multiplier', 'value'):
+            if bcw.to_py(node) != 100:
+                sys.exit(f'stock {STOCK_CRYSTAL}: its emission multiplier is not 100 ({bcw.to_py(node)})')
+            found.append(path)
+            return bcw.from_py(CRYSTAL_EMISSION if node[0] == bcw.INT else float(CRYSTAL_EMISSION))
+        return None
+    data = rattle.edit(bcw.read(stock.read(f'material_instances/{STOCK_CRYSTAL}.material')), (), emission)
+    if len(found) != 1:
+        sys.exit(f'stock {STOCK_CRYSTAL}: no g_stage constant_emissive_multiplier')
+    return bcw.write(data)
 
 
 def write_pack(out, files, log):
@@ -126,8 +165,8 @@ def write_pack(out, files, log):
         'target_build': '0.26g',
         'description': 'the Coil (items_dict 760; 0.26g\'s unused model artefact_coil): its config (carried, other '
                        'players\' artefacts near it weakened; its press disables every artefact within its reach, exe '
-                       'patches 59 and 109), its active\'s '
-                       'glow (Lifebone\'s effect and particle in a harsh violet, with the first-person twin and the '
+                       'patches 59 and 109), its crystal\'s glow at Larkspur\'s level, its active\'s '
+                       'glow (Lifebone\'s effect and particle in a violet, with the first-person twin and the '
                        'worn tiers every kind\'s glow has)',
         'operations': operations,
         'notes': ['made by srp-026g/scripts/coil/make_pack.py from inputs.sha256', 'no donor: 0.26g\'s own model'] + log,
