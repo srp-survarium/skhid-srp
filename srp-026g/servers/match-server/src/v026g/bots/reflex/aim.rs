@@ -101,7 +101,6 @@ impl SightsUp {
     /// weapon's shot reach) of the eye's feet, when its place (at the chest's height) is in sight of the eye or of one of the
     /// first [`SIGHTS_CORNERS`] corners of the route ahead within the window's lead (at the eye's height over the corner).
     /// `sees(from, to)` is the sight ray (the caller's budget; a ray refused is no sight).
-    #[allow(clippy::too_many_arguments)]
     pub fn pick(
         memory: &Memory,
         eye: Vec3,
@@ -357,7 +356,7 @@ impl Reflex {
     /// reads it ([`super::super::smoke::Clouds::veil`]): parts behind a cloud do not
     /// show, and a target just lost in one may be sprayed ([`super::super::aimpoint::Aim::Spray`],
     /// continuing fire only).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "the tick's sight: each from another owner, and the memory it writes")]
     pub fn look_through(
         &mut self,
         me: &PlaceView,

@@ -286,7 +286,7 @@ impl Reflex {
     /// its `within_deg` + [`GATE_NOTE_SLACK_DEG`]) for
     /// [`GATE_NOTE_AFTER_MS`] with no shot, or when a gate cut a burst
     /// short. It has every gate's value, not only the first that failed.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "a trace note with one caller: what it writes")]
     pub(super) fn note_gates(
         &mut self,
         me: &PlaceView,

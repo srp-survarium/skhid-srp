@@ -5,11 +5,11 @@ use mapdata::Vec3;
 
 use super::super::geom::yaw_to;
 use super::super::kin::wrap;
-use super::super::know::{Memory, SeenTrack};
+use super::super::know::SeenTrack;
 use super::super::rng::Rng;
 use super::super::tuning::{AimTuning, CombatTuning};
 use super::super::view::{MatchView, Place, PlaceView, SoundKind};
-use super::{Reflex, Situation, WeaponKind};
+use super::{Reflex, Situation, ThinkView, WeaponKind};
 use super::cover::{Cover, Sought};
 use super::legs::step_toward;
 use super::stats::OutrangedStats;
@@ -502,15 +502,8 @@ impl Reflex {
     /// Play 11: the band against the target, and a step into it. Outranged (a seen sniper beyond the band, by his kind; or
     /// [FT1] any enemy beyond its fire range who has shown he reaches it from there, [`OutrangedFact`]): no step in at him,
     /// and by the fact out of his sight ([`Self::outranged_cover`]).
-    pub(super) fn matchup(
-        &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
-        aim: &AimTuning,
-        rng: &mut Rng,
-    ) {
+    pub(super) fn matchup(&mut self, look: ThinkView<'_, '_>, aim: &AimTuning, rng: &mut Rng) {
+        let ThinkView { me, sit, memory, now } = look;
         let c = &aim.combat;
         self.outrange.band = None;
         self.outrange.range_step = None;
@@ -577,7 +570,7 @@ impl Reflex {
                 self.outrange.outranged_stats.exposed += u32::from(!matches!(self.maneuver.cover, Cover::Hiding { .. }));
             }
             if let Some(fact) = fact {
-                self.outranged_cover(me, sit, memory, now, (track.who(), enemy, d, fact), c, rng);
+                self.outranged_cover(look, (track.who(), enemy, d, fact), c, rng);
             }
             // Capture the posture while currently seen (no live posture read later).
             let crouched = him.is_some_and(PlaceView::crouched);
@@ -609,17 +602,14 @@ impl Reflex {
     /// his sight is the hide's; then the play goes on), or while it acts on the objective (it keeps its way, as play 7's
     /// hide from a hit marker does). Counted ([`OutrangedStats`]); a note when a peek is dropped and when a hide is begun or
     /// found no spot.
-    #[allow(clippy::too_many_arguments)]
     fn outranged_cover(
         &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
+        look: ThinkView<'_, '_>,
         (who, kind, d, fact): (Place, Option<WeaponKind>, f32, OutrangedFact),
         c: &CombatTuning,
         rng: &mut Rng,
     ) {
+        let ThinkView { me, sit, now, .. } = look;
         self.outrange.outranged_stats.by_fact[fact.index()] += 1;
         self.outrange.outranged_stats.by_kind[OutrangedStats::kind_index(kind)] += 1;
         let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
@@ -642,7 +632,7 @@ impl Reflex {
             return;
         }
         self.outrange.next_outranged = now + OUTRANGED_AGAIN_MS;
-        match self.break_sight(me, sit, memory, now, false, false, c.hide_m, c, rng) {
+        match self.break_sight(look, false, false, c.hide_m, c, rng) {
             Sought::Began => {
                 self.outrange.outranged_stats.hides += 1;
                 self.worth.worth_notes.push(said("out of his sight"));

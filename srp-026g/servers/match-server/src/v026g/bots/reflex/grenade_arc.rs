@@ -217,6 +217,18 @@ pub(super) fn mate_in_blast(
         })
 }
 
+/// [play 20] What a throw is weighed from: the thrower and the match about him, the aim's `error` off the view, the key's hold, and
+/// the `ground` it is traced on.
+#[derive(Clone, Copy)]
+pub(super) struct ThrowFrom<'a> {
+    pub(super) me: &'a PlaceView,
+    pub(super) view: &'a MatchView,
+    pub(super) error: (f32, f32),
+    pub(super) c: &'a CombatTuning,
+    pub(super) hold_ms: u32,
+    pub(super) ground: &'a dyn arc::Ground,
+}
+
 /// [play 20] Whether `me` may throw at `at` with an aim `error` off the
 /// view that lands it there: the arc of that view from the hand, traced on
 /// `ground` ([`arc::Flight::landing`]), must come down; not within
@@ -224,19 +236,10 @@ pub(super) fn mate_in_blast(
 /// nearer than `grenade_wall_m`, not far from the place; and, with
 /// `mates`, with no teammate in the blast. Without
 /// `grenade_trace`, only the teammate near the place.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn weigh_throw(
-    me: &PlaceView,
-    view: &MatchView,
-    at: Vec3,
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    mates: bool,
-    ground: &dyn arc::Ground,
-) -> Result<(), Refuse> {
+pub(super) fn weigh_throw(from: &ThrowFrom<'_>, at: Vec3, mates: bool) -> Result<(), Refuse> {
+    let ThrowFrom { me, c, hold_ms, .. } = *from;
     let view_yp = throw_view(me, at, c, hold_ms).ok_or(Refuse::Reach)?;
-    weigh_view(me, view, at, view_yp, error, c, hold_ms, mates, ground, Some(c.grenade_off_m))
+    weigh_view(from, at, view_yp, mates, Some(c.grenade_off_m))
 }
 
 /// Maximum horizontal coasting speed before pulling the pin on a smoke or frag throw, m/s.
@@ -245,19 +248,8 @@ pub(super) const THROW_SETTLE_MPS: f32 = 0.5;
 
 /// [play 20] The checks of [`weigh_throw`] for the view `(yaw, pitch)` of a
 /// throw at `at`, the first contact to be within `off_m` of the place (none: anywhere, [`ArcPick::Away`]).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn weigh_view(
-    me: &PlaceView,
-    view: &MatchView,
-    at: Vec3,
-    (yaw, pitch): (f32, f32),
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    mates: bool,
-    ground: &dyn arc::Ground,
-    off_m: Option<f32>,
-) -> Result<(), Refuse> {
+pub(super) fn weigh_view(from: &ThrowFrom<'_>, at: Vec3, (yaw, pitch): (f32, f32), mates: bool, off_m: Option<f32>) -> Result<(), Refuse> {
+    let ThrowFrom { me, view, error, c, hold_ms, ground } = *from;
     const WALL_BANK_CONTACT_M: f32 = 7.0;
     const WALL_BANK_REST_M: f32 = 8.5;
     const WALL_BOUNCE_REST_MAX_M: f32 = 6.0;
@@ -352,15 +344,8 @@ pub(super) fn weigh_view(
 /// `grenade_search_off_m` of the place and which passes every check of
 /// [`weigh_view`]. A pitch is clamped at [`arc::PITCH_HIGH`]: a lob that
 /// clears cover lands 22-29 m out and no nearer.
-fn search_arc(
-    me: &PlaceView,
-    view: &MatchView,
-    at: Vec3,
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    ground: &dyn arc::Ground,
-) -> Option<ArcPick> {
+fn search_arc(from: &ThrowFrom<'_>, at: Vec3) -> Option<ArcPick> {
+    let ThrowFrom { me, c, hold_ms, .. } = *from;
     const DYAWS_DEG: [f32; 9] = [0.0, 6.0, -6.0, 12.0, -12.0, 20.0, -20.0, 30.0, -30.0];
     const LOW_DEG: f32 = -10.0;
     const ZERO_YAW_FIRST_WAVE: usize = 4;
@@ -398,18 +383,7 @@ fn search_arc(
         } else {
             ArcPick::Yawed { dyaw, pitch }
         };
-        weigh_view(
-            me,
-            view,
-            at,
-            (bearing + dyaw, pitch),
-            error,
-            c,
-            hold_ms,
-            true,
-            ground,
-            Some(c.grenade_search_off_m),
-        )
+        weigh_view(from, at, (bearing + dyaw, pitch), true, Some(c.grenade_search_off_m))
         .is_ok()
         .then_some(Some(pick))
     };
@@ -475,17 +449,8 @@ pub(super) fn reachable_away_yaw_rad(remaining_ms: u32, skill: f32) -> f32 {
 /// so a cooked frag is never released mid-turn into a wall, at pitches of 35, 20, 10 then 0 degrees (flat/low pitches keep
 /// indoor redirects under 2.5-3.0 m ceilings from bouncing back), whose landing passes [`weigh_view`] with no place (the
 /// thrower out of his own blast, no steep wall near him, no teammate in it).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn away_arc(
-    me: &PlaceView,
-    view: &MatchView,
-    at: Vec3,
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    max_yaw_rad: f32,
-    ground: &dyn arc::Ground,
-) -> Option<ArcPick> {
+pub(super) fn away_arc(from: &ThrowFrom<'_>, at: Vec3, max_yaw_rad: f32) -> Option<ArcPick> {
+    let ThrowFrom { me, error, hold_ms, .. } = *from;
     const DYAWS_DEG: [f32; 10] = [0.0, 20.0, -20.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0];
     const PITCHES_DEG: [f32; 4] = [35.0, 20.0, 10.0, 0.0];
     let bearing = bearing_to(me, at, hold_ms);
@@ -496,7 +461,7 @@ pub(super) fn away_arc(
     for dyaw in candidates {
         for &pitch_deg in &PITCHES_DEG {
             let pitch = pitch_deg.to_radians();
-            if weigh_view(me, view, at, (bearing + dyaw, pitch), error, c, hold_ms, true, ground, None).is_ok() {
+            if weigh_view(from, at, (bearing + dyaw, pitch), true, None).is_ok() {
                 return Some(ArcPick::Away { dyaw, pitch });
             }
         }
@@ -508,19 +473,11 @@ pub(super) fn away_arc(
 /// with `grenade_search` the others ([`search_arc`]) where the flat arc is
 /// refused for what is in the way (not for a teammate, nor a place out of
 /// reach), else why it was refused.
-pub(super) fn weigh_place(
-    me: &PlaceView,
-    view: &MatchView,
-    at: Vec3,
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    ground: &dyn arc::Ground,
-) -> Result<ArcPick, Refuse> {
-    match weigh_throw(me, view, at, error, c, hold_ms, true, ground) {
+pub(super) fn weigh_place(from: &ThrowFrom<'_>, at: Vec3) -> Result<ArcPick, Refuse> {
+    match weigh_throw(from, at, true) {
         Ok(()) => Ok(ArcPick::Flat),
         Err(why @ (Refuse::Thrower | Refuse::Wall | Refuse::Off)) => {
-            search_arc(me, view, at, error, c, hold_ms, ground).ok_or(why)
+            search_arc(from, at).ok_or(why)
         }
         Err(why) => Err(why),
     }
@@ -532,34 +489,20 @@ pub(super) fn weigh_place(
 /// refused. One ground for all the places: the mesh; for a reflex never told
 /// a map, a level plane at the nearest place's height.
 #[cfg(test)]
-pub(super) fn pick_place(
-    me: &PlaceView,
-    view: &MatchView,
-    places: &[Vec3],
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    ground: &dyn arc::Ground,
-) -> Result<Vec3, (Vec3, Refuse)> {
-    pick_place_noting(me, view, places, error, c, hold_ms, ground, |_, _| {}).map(|(at, _)| at)
+pub(super) fn pick_place(from: &ThrowFrom<'_>, places: &[Vec3]) -> Result<Vec3, (Vec3, Refuse)> {
+    pick_place_noting(from, places, |_, _| {}).map(|(at, _)| at)
 }
 
 /// [`pick_place`], with the arc, telling `weighed` each place it weighs (its
 /// index in `places`) and the verdict, for the bench's counts.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn pick_place_noting(
-    me: &PlaceView,
-    view: &MatchView,
+    from: &ThrowFrom<'_>,
     places: &[Vec3],
-    error: (f32, f32),
-    c: &CombatTuning,
-    hold_ms: u32,
-    ground: &dyn arc::Ground,
     mut weighed: impl FnMut(usize, Result<ArcPick, Refuse>),
 ) -> Result<(Vec3, ArcPick), (Vec3, Refuse)> {
     let mut first = None;
-    for (i, &at) in places.iter().take(c.grenade_places.max(1) as usize).enumerate() {
-        let verdict = weigh_place(me, view, at, error, c, hold_ms, ground);
+    for (i, &at) in places.iter().take(from.c.grenade_places.max(1) as usize).enumerate() {
+        let verdict = weigh_place(from, at);
         weighed(i, verdict);
         match verdict {
             Ok(pick) => return Ok((at, pick)),

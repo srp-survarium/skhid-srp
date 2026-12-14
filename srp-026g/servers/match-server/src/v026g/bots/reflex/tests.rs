@@ -83,7 +83,7 @@ use super::aim::SIGHTS_CHEST_M;
 use super::cover::{Sought, another_angle, hide_wait_range};
 use super::grenade::{PlaceSource, Throw, grenade_roll_cooldown_ms};
 use super::grenade_arc::{
-    ArcPick, Refuse, away_arc, grenade_fuse_ms, mate_in_blast, pick_place, pick_place_noting, planned_thrower,
+    ArcPick, Refuse, ThrowFrom, away_arc, grenade_fuse_ms, mate_in_blast, pick_place, pick_place_noting, planned_thrower,
     reachable_away_yaw_rad, throw_view, throw_view_of, weigh_place, weigh_throw, weigh_view,
 };
 use super::matchup::{HitBy, LatestHit, OUTRANGED_MEMORY_MS, OutrangedFact, outranged_fact, preferred_band};
@@ -2726,7 +2726,7 @@ fn the_search_finds_a_lob_over_a_wall_the_flat_arc_meets() {
     };
     let place = Vec3::new(0.0, 0.0, 21.0);
     let on = combat_off();
-    let Ok(ArcPick::Pitch { pitch }) = weigh_place(&me, &view, place, (0.0, 0.0), &on, HOLD_MS, &wall)
+    let Ok(ArcPick::Pitch { pitch }) = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall }, place)
     else {
         panic!("a lob over the wall is found");
     };
@@ -2736,7 +2736,7 @@ fn the_search_finds_a_lob_over_a_wall_the_flat_arc_meets() {
         ..on
     };
     assert_eq!(
-        weigh_place(&me, &view, place, (0.0, 0.0), &capped, HOLD_MS, &wall),
+        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &capped, hold_ms: HOLD_MS, ground: &wall }, place),
         Err(Refuse::Thrower)
     );
 }
@@ -2766,7 +2766,7 @@ fn the_search_turns_the_yaw_when_the_pitch_will_not_do() {
         ..combat_off()
     };
     let Ok(pick @ ArcPick::Yawed { dyaw, .. }) =
-        weigh_place(&me, &view, place, (0.0, 0.0), &on, HOLD_MS, &wall)
+        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall }, place)
     else {
         panic!("another yaw is found");
     };
@@ -3958,14 +3958,14 @@ fn the_places_are_weighed_in_order_up_to_the_cap() {
     let c = combat_off();
     assert_eq!(c.grenade_places, 3);
     let pick = |places: &[Vec3], c: &CombatTuning| {
-        pick_place(&me, &view, places, (0.0, 0.0), c, HOLD_MS, &wall)
+        pick_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c, hold_ms: HOLD_MS, ground: &wall }, places)
     };
     // The second passes when the first is a wall.
     let mut places = vec![blocked[0], clear];
     assert_eq!(pick(&places, &c), Ok(clear));
     // Each place weighed is told with its verdict.
     let mut told = Vec::new();
-    let _ = pick_place_noting(&me, &view, &places, (0.0, 0.0), &c, HOLD_MS, &wall, |i, v| {
+    let _ = pick_place_noting(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall }, &places, |i, v| {
         told.push((i, v));
     });
     let told: Vec<_> = told.into_iter().map(|(i, v)| (i, v.map(|_| ()))).collect();
@@ -4013,7 +4013,7 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
     let c = earlier_habit();
     let at = Vec3::new(0.0, 0.0, 20.0);
     let weigh =
-        |ground: &dyn arc::Ground| weigh_throw(&me, &view, at, (0.0, 0.0), &c, HOLD_MS, true, ground);
+        |ground: &dyn arc::Ground| weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground }, at, true);
     assert_eq!(weigh(&arc::Floor { y: 0.0 }), Ok(()));
     // A ledge 2.8 m high from 8 m on: the grenade comes down on its
     // edge short of 12 m, in the thrower's own blast; not a wall.
@@ -4041,13 +4041,13 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
     // A place out of reach (35 m): no pitch.
     let far = Vec3::new(0.0, 0.0, 35.0);
     assert_eq!(
-        weigh_throw(&me, &view, far, (0.0, 0.0), &c, HOLD_MS, true, &arc::Floor { y: 0.0 }),
+        weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 } }, far, true),
         Err(Refuse::Reach)
     );
     // A place 2 m up (the arc comes down on the floor under it): thrown as it was; off the place with a height asked.
     let up = Vec3::new(0.0, 2.0, 20.0);
     let floor = arc::Floor { y: 0.0 };
-    assert_eq!(weigh_throw(&me, &view, up, (0.0, 0.0), &c, HOLD_MS, true, &floor), Ok(()));
+    assert_eq!(weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &floor }, up, true), Ok(()));
     // A first contact on a wall 19 m out (clear of the thrower) for a
     // place at 27 m: off the place.
     let wall = |from: Vec3, dir: Vec3, max_t: f32| {
@@ -4061,7 +4061,7 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
         })
     };
     let place = Vec3::new(0.0, 0.0, 27.0);
-    let off = weigh_throw(&me, &view, place, (0.0, 0.0), &c, HOLD_MS, true, &wall);
+    let off = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall }, place, true);
     assert_eq!(off, Err(Refuse::Off));
     // A wall inside the thrower's blast (8 m out, the place at 17 m) is
     // his blast, not "a wall": a wall 15 m out, with the place 2 m
@@ -4079,13 +4079,13 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
         }
     };
     let near = Vec3::new(0.0, 0.0, 17.0);
-    let inside = weigh_throw(&me, &view, near, (0.0, 0.0), &c, HOLD_MS, true, &wall_at(8.0));
+    let inside = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(8.0) }, near, true);
     assert_eq!(inside, Err(Refuse::Thrower));
-    let beyond = weigh_throw(&me, &view, near, (0.0, 0.0), &c, HOLD_MS, true, &wall_at(15.0));
+    let beyond = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(15.0) }, near, true);
     assert_eq!(beyond, Err(Refuse::Wall));
     // The aim's error moves the landing as the trace says: 0.7 rad of
     // yaw sends it 13 m aside.
-    let big = weigh_throw(&me, &view, at, (0.7, 0.0), &c, HOLD_MS, true, &arc::Floor { y: 0.0 });
+    let big = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.7, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 } }, at, true);
     assert_eq!(big, Err(Refuse::Off));
 }
 
@@ -4162,7 +4162,7 @@ fn a_partners_death_spot_is_watched_weapon_up_then_left() {
 /// Ticks a duel of a bot of `role` with the enemy seen until
 /// `seen_until` and the view on him; returns per tick (time, fire,
 /// keys, legs' why).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn duel(
     role: &str,
     sit: &Situation,
@@ -4192,7 +4192,7 @@ type Ticks = Vec<(u32, bool, u32, Option<LegsWhy>)>;
 
 /// [`duel`] with its reflex, and `after` run on it after every tick (its
 /// time and what it made).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a test's case, written out at each call")]
 fn duel_reflex(
     role: &str,
     sit: &Situation,
@@ -5412,7 +5412,7 @@ fn a_wall_the_shooters_bullet_goes_through_is_no_cover_from_a_hit() {
                 ..Reflex::default()
             };
             let mut rng = Rng::new(50 + seed);
-            reflex.break_sight(&me, &sit, &memory, 1_600, true, true, aim.combat.hide_m, &aim.combat, &mut rng);
+            reflex.break_sight(ThinkView { me: &me, sit: &sit, memory: &memory, now: 1_600 }, true, true, aim.combat.hide_m, &aim.combat, &mut rng);
             reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.5, &mut rng).legs.is_some()
         })
         .count();
@@ -6818,13 +6818,13 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     // Battery carrier: grenade_roll skips.
     let mut r = Reflex::default();
     me.carrying = Some(0);
-    let look = RollView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
+    let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, 0.5, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "carrier skipped before roll");
     // Mid-reload: grenade_roll skips.
     me.carrying = None;
     r.gun.busy_until = 2_000;
-    let look = RollView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
+    let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, 0.5, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "reloading skipped before roll");
     // Broken hands while turning before press cancels throwing().
@@ -6846,7 +6846,7 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
         step: None,
     };
     r.grenades.throw = Some(throw);
-    assert!(r.throwing(throw, &me, &view, &memory, 1_000, &aim.combat, 0.5, 0.5).is_none());
+    assert!(r.throwing(throw, TickView { me: &me, view: &view, memory: &memory, now: 1_000 }, &aim.combat, 0.5, 0.5).is_none());
     assert!(r.grenades.throw.is_none(), "broken hands before press cancels throw");
 }
 
@@ -6865,7 +6865,7 @@ fn punish_heard_enforces_heard_source_and_3d_reload_cull() {
     sense(&mut memory, &[percept(1, far_at, 1_400, Source::Heard)], 1_400);
     let mut r = Reflex::default();
     r.maneuver.duel_until = 3_000;
-    r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
+    r.punish(ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_450 }, &aim.combat, &mut Rng::new(1));
     assert!(r.maneuver.push.is_none(), "11 m exceeds RELOAD_CULL_M = 9 m");
 
     // Reload at 6 m with Source::Told (not Heard): no punish.
@@ -6876,7 +6876,7 @@ fn punish_heard_enforces_heard_source_and_3d_reload_cull() {
     sense(&mut memory, &[percept(1, near_at, 1_400, Source::Told { by: 2 })], 1_400);
     let mut r = Reflex::default();
     r.maneuver.duel_until = 3_000;
-    r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
+    r.punish(ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_450 }, &aim.combat, &mut Rng::new(1));
     assert!(r.maneuver.push.is_none(), "Told track must not trigger heard punish");
 
     // Reload at 6 m with Source::Heard: punishes.
@@ -6884,7 +6884,7 @@ fn punish_heard_enforces_heard_source_and_3d_reload_cull() {
     sense(&mut memory, &[percept(1, near_at, 1_400, Source::Heard)], 1_400);
     let mut r = Reflex::default();
     r.maneuver.duel_until = 3_000;
-    r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
+    r.punish(ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_450 }, &aim.combat, &mut Rng::new(1));
     assert!(r.maneuver.push.is_some_and(|p| p.why == LegsWhy::Punish), "6 m Heard reload punishes");
 }
 
@@ -7209,7 +7209,7 @@ fn break_sight_halves_hide_wait_ms_during_push_commit_or_paired_duel_keeping_rep
         ..Situation::of(&view)
     };
     let mut rng = Rng::new(7);
-    let sought = r.break_sight(&me, &sit, &memory, 2_000, false, true, c.hide_m, &c, &mut rng);
+    let sought = r.break_sight(ThinkView { me: &me, sit: &sit, memory: &memory, now: 2_000 }, false, true, c.hide_m, &c, &mut rng);
     if sought == Sought::Began {
         match r.maneuver.cover {
             Cover::Hiding { wait_ms, repeek, .. } => {
@@ -7256,7 +7256,7 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
         let mut r = Reflex::default();
         r.shots.last_fired = Some((1, 4_400));
         let sit = Situation { team: Some(&team), tempo, ..Situation::of(&view) };
-        r.finish(&me, &sit, &memory, 5_000, &c);
+        r.finish(ThinkView { me: &me, sit: &sit, memory: &memory, now: 5_000 }, &c);
         r.pushing()
     };
 
@@ -7422,7 +7422,7 @@ fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_exclu
     let mut r = Reflex::default();
     r.hits.hit_at = Some(1_020);
     r.grenades.throw = Some(base_throw);
-    assert!(r.throwing(base_throw, &me, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).is_none());
+    assert!(r.throwing(base_throw, TickView { me: &me, view: &view, memory: &Memory::default(), now: 1_050 }, &c, 0.1, 0.5).is_none());
     assert!(r.grenades.throw.is_none());
 
     // Close direct-LOS enemy (<= 10 m) before press cancels throw.
@@ -7431,7 +7431,7 @@ fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_exclu
     sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 700, Source::Seen)], 700);
     sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 1_050, Source::Seen)], 1_050);
     r.grenades.throw = Some(base_throw);
-    assert!(r.throwing(base_throw, &me, &view, &mem, 1_050, &c, 0.1, 0.5).is_none());
+    assert!(r.throwing(base_throw, TickView { me: &me, view: &view, memory: &mem, now: 1_050 }, &c, 0.1, 0.5).is_none());
     assert!(r.grenades.throw.is_none());
 
     // Cooked throw released at 2_200 (pressed at 1_000, hold 1_200): flushed_frag stores exact blast = pressed + fuse!
@@ -7443,7 +7443,7 @@ fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_exclu
     };
     let mut r = Reflex::default();
     r.grenades.throw = Some(cooked);
-    let _ = r.throwing(cooked, &me, &view, &Memory::default(), 2_200, &c, 0.1, 0.5);
+    let _ = r.throwing(cooked, TickView { me: &me, view: &view, memory: &Memory::default(), now: 2_200 }, &c, 0.1, 0.5);
     assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
 
     // Quick throw released at 1_050 (pressed at 1_000, hold 0): flushed_frag also stores exact blast = pressed + fuse!
@@ -7455,7 +7455,7 @@ fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_exclu
     };
     let mut r = Reflex::default();
     r.grenades.throw = Some(quick);
-    let _ = r.throwing(quick, &me, &view, &Memory::default(), 1_050, &c, 0.1, 0.5);
+    let _ = r.throwing(quick, TickView { me: &me, view: &view, memory: &Memory::default(), now: 1_050 }, &c, 0.1, 0.5);
     assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
 
     // ArcPick::Away redirect must NOT mark the held spot flushed.
@@ -7467,7 +7467,7 @@ fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_exclu
     };
     let mut r = Reflex::default();
     r.grenades.throw = Some(away_throw);
-    let _ = r.throwing(away_throw, &me, &view, &Memory::default(), 1_500, &c, 0.1, 0.5);
+    let _ = r.throwing(away_throw, TickView { me: &me, view: &view, memory: &Memory::default(), now: 1_500 }, &c, 0.1, 0.5);
     assert_eq!(r.take_flushed_frag(), None, "ArcPick::Away redirect must not mark held spot flushed");
 }
 
@@ -7487,7 +7487,7 @@ fn away_arc_uses_low_pitch_under_indoor_ceiling() {
     let me = body(0, 0, Vec3::ZERO, 0.0);
     let view = view_of(vec![me.clone()]);
     let c = CombatTuning::default();
-    let pick = away_arc(&me, &view, Vec3::new(0.0, 0.0, 15.0), (0.0, 0.0), &c, 0, std::f32::consts::PI, &arc::Mesh(&mesh))
+    let pick = away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&mesh) }, Vec3::new(0.0, 0.0, 15.0), std::f32::consts::PI)
         .expect("flat/low pitch redirect under 2.4 m ceiling");
     assert!(matches!(pick, ArcPick::Away { .. }), "{pick:?}");
 }
@@ -7654,7 +7654,7 @@ fn default_grenade_search_traces_is_twelve_and_probes_yaw_within_budget() {
         grenade_search_traces: 12,
         ..combat_off()
     };
-    let pick = weigh_place(&me, &view, place, (0.0, 0.0), &tuned, HOLD_MS, &wall)
+    let pick = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &tuned, hold_ms: HOLD_MS, ground: &wall }, place)
         .expect("12-trace budget must still probe yawed arcs");
     assert!(matches!(pick, ArcPick::Yawed { .. }), "expected Yawed pick, got {pick:?}");
 }
@@ -7728,7 +7728,7 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     r.think_with(&crouched, &sit, &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(7));
     let th = r.grenades.throw.expect("stand-to-throw recovery should begin throw");
     assert!(th.stand && th.step.is_none());
-    let ov = r.throwing(th, &crouched, &view, &Memory::default(), 1_050, &aim.combat, 0.1, 0.5).expect("standing override");
+    let ov = r.throwing(th, TickView { me: &crouched, view: &view, memory: &Memory::default(), now: 1_050 }, &aim.combat, 0.1, 0.5).expect("standing override");
     assert_eq!(ov.keys & key::GRENADE, 0, "must stand before pressing GRENADE");
     assert!(ov.legs.is_some_and(|l| l.why == LegsWhy::Throwing && !l.crouch));
 
@@ -7760,7 +7760,7 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     let step = th2.step.expect("ThrowStep must be scheduled");
     assert!((step.at.x - field_me.feet.x).abs() >= 0.8);
     assert_eq!(step.deadline, 1_000 + 1_200);
-    let ov2 = r2.throwing(th2, &field_me, &f_view, &Memory::default(), 1_050, &aim.combat, 0.1, 0.5).expect("step override");
+    let ov2 = r2.throwing(th2, TickView { me: &field_me, view: &f_view, memory: &Memory::default(), now: 1_050 }, &aim.combat, 0.1, 0.5).expect("step override");
     assert!(ov2.legs.is_some_and(|l| l.why == LegsWhy::ThrowStep && !l.crouch));
 
     // 3. Wall-bank clearance decoupling: glancing wall bank with contact ~8.2 m (< 10 m grenade_land_m, >= 7.0 m)
@@ -7780,7 +7780,7 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     assert!(me_bank.feet.distance_xz(bank_landing.contact.point) >= 7.0, "{bank_landing:?}");
     assert!(me_bank.feet.distance_xz(bank_landing.rest) >= 8.5, "{bank_landing:?}");
     assert!(
-        weigh_view(&me_bank, &view, bank_target, bank_v, (0.0, 0.0), &aim.combat, HOLD_MS, false, &arc::Mesh(&angled_wall.sight), None).is_ok(),
+        weigh_view(&ThrowFrom { me: &me_bank, view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&angled_wall.sight) }, bank_target, bank_v, false, None).is_ok(),
         "glancing >= 7.0 m contact with >= 8.5 m final rest must pass"
     );
     // Head-on flat wall at z = 7.5: bounces back / stops near wall (rest < 8.5 m) -> Refuse::Thrower.
@@ -7788,14 +7788,14 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     let straight_target = Vec3::new(0.0, 0.0, 15.0);
     let straight_v = throw_view_of(&body(0, 0, Vec3::ZERO, 0.0), straight_target, &aim.combat, HOLD_MS, ArcPick::Flat).unwrap();
     assert_eq!(
-        weigh_view(&body(0, 0, Vec3::ZERO, 0.0), &view, straight_target, straight_v, (0.0, 0.0), &aim.combat, HOLD_MS, false, &arc::Mesh(&near_headon.sight), None),
+        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&near_headon.sight) }, straight_target, straight_v, false, None),
         Err(Refuse::Thrower)
     );
     // Steep wall beyond grenade_land_m (10 m) still refuses with Refuse::Wall when grenade_wall_m > grenade_land_m.
     let steep_wall = floor_and(&wall_at(10.8));
     let c_wall = CombatTuning { grenade_wall_m: 12.0, ..aim.combat };
     assert_eq!(
-        weigh_view(&body(0, 0, Vec3::ZERO, 0.0), &view, straight_target, straight_v, (0.0, 0.0), &c_wall, HOLD_MS, false, &arc::Mesh(&steep_wall.sight), None),
+        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &c_wall, hold_ms: HOLD_MS, ground: &arc::Mesh(&steep_wall.sight) }, straight_target, straight_v, false, None),
         Err(Refuse::Wall)
     );
 }
@@ -7822,7 +7822,7 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
         ..Situation::of(&view)
     };
     let mut r_low = Reflex { maneuver: ReflexManeuver { duel_until: 5_000, ..Default::default() }, engage: ReflexEngage { target: Some(1), ..Default::default() }, ..Default::default() };
-    if r_low.break_sight(&low_hp, &sit, &memory, 2_000, false, true, c.hide_m, &c, &mut Rng::new(7)) == Sought::Began
+    if r_low.break_sight(ThinkView { me: &low_hp, sit: &sit, memory: &memory, now: 2_000 }, false, true, c.hide_m, &c, &mut Rng::new(7)) == Sought::Began
         && let Cover::Hiding { wait_ms, .. } = r_low.maneuver.cover
     {
         assert!(wait_ms >= 1_000, "low health must keep full hide_wait_ms: {wait_ms}");
@@ -7836,7 +7836,7 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
     let mut mem_pin = Memory::default();
     sense(&mut mem_pin, &[percept(1, near_at, 1_400, Source::Heard)], 1_400);
     let mut r = Reflex::default();
-    r.punish(&me, &Situation::of(&v_pin), &mem_pin, 1_450, &c, &mut Rng::new(1));
+    r.punish(ThinkView { me: &me, sit: &Situation::of(&v_pin), memory: &mem_pin, now: 1_450 }, &c, &mut Rng::new(1));
     assert!(r.maneuver.push.is_some_and(|p| p.why == LegsWhy::Punish && p.run));
     // Over 8 m away: `legs()` marks run: true; within 8 m slows to Walk (`run: false`).
     assert!(r.legs(Vec3::ZERO, 1_500).is_some_and(|l| l.why == LegsWhy::Punish && l.run));
@@ -7849,7 +7849,7 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
     team.orders.threat = std::sync::Arc::new(super::super::threat::Picture { held: vec![held], ..Default::default() });
     let sit_held = Situation { team: Some(&team), ..Situation::of(&v_pin) };
     let mut r_held = Reflex::default();
-    r_held.punish(&me, &sit_held, &mem_pin, 1_450, &c, &mut Rng::new(1));
+    r_held.punish(ThinkView { me: &me, sit: &sit_held, memory: &mem_pin, now: 1_450 }, &c, &mut Rng::new(1));
     assert!(r_held.maneuver.push.is_none(), "must never blindly rush into kills >= 2 HeldLine");
 }
 
@@ -7969,7 +7969,7 @@ fn grenade_roll_cooldown_scales_above_060_with_exact_060_identity() {
         let mut r = Reflex::default();
         r.set_frags_left(frags);
         let mut rng = Rng::new(11);
-        r.grenade_roll(RollView { me: &me, sit: &sit, memory: &memory, now: 1_000 }, &aim, skill, &mut rng);
+        r.grenade_roll(ThinkView { me: &me, sit: &sit, memory: &memory, now: 1_000 }, &aim, skill, &mut rng);
         r.next_grenade_roll()
     };
     assert_eq!(roll_at(0.6, Some(1)), roll_at(0.3, Some(1)));
@@ -8077,7 +8077,7 @@ fn frag_weigh_view_rejects_wall_bounce_resting_far_from_target_and_away_arc_resp
     let target = Vec3::new(0.0, 0.0, 20.0);
     let view_yp = throw_view(&me, target, &c, HOLD_MS).expect("flat view");
     assert_eq!(
-        weigh_view(&me, &view, target, view_yp, (0.0, 0.0), &c, HOLD_MS, false, &arc::Mesh(&wall13.sight), Some(c.grenade_off_m)),
+        weigh_view(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Mesh(&wall13.sight) }, target, view_yp, false, Some(c.grenade_off_m)),
         Err(Refuse::Off)
     );
 
@@ -8091,11 +8091,11 @@ fn frag_weigh_view_rejects_wall_bounce_resting_far_from_target_and_away_arc_resp
     // with full turn budget (PI), it finds a safe away redirect.
     let close_wall = floor_and(&wall_at(4.0));
     assert_eq!(
-        away_arc(&me, &view, target, (0.0, 0.0), &c, 0, 25.0_f32.to_radians(), &arc::Mesh(&close_wall.sight)),
+        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight) }, target, 25.0_f32.to_radians()),
         None
     );
     assert!(
-        away_arc(&me, &view, target, (0.0, 0.0), &c, 0, std::f32::consts::PI, &arc::Mesh(&close_wall.sight)).is_some()
+        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight) }, target, std::f32::consts::PI).is_some()
     );
 }
 
@@ -8132,14 +8132,14 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
     let view = view_of(vec![me_turning.clone()]);
     let mut r = Reflex::default();
     r.grenades.throw = Some(base_throw);
-    let ov_turning = r.throwing(base_throw, &me_turning, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).expect("turning");
+    let ov_turning = r.throwing(base_throw, TickView { me: &me_turning, view: &view, memory: &Memory::default(), now: 1_050 }, &c, 0.1, 0.5).expect("turning");
     assert_eq!(ov_turning.keys & key::GRENADE, 0, "still turning toward target");
     assert!(ov_turning.legs.is_none(), "pre-press frag turning must not drop route via LegsWhy::Throwing");
 
     let me_aligned = PlaceView { yaw, ..me_turning };
     let view_aligned = view_of(vec![me_aligned.clone()]);
     let th_next = r.grenades.throw.expect("throw still active");
-    let ov_press = r.throwing(th_next, &me_aligned, &view_aligned, &Memory::default(), 1_100, &c, 0.1, 0.5).expect("press");
+    let ov_press = r.throwing(th_next, TickView { me: &me_aligned, view: &view_aligned, memory: &Memory::default(), now: 1_100 }, &c, 0.1, 0.5).expect("press");
     assert_ne!(ov_press.keys & key::GRENADE, 0, "aligned frag throw pulls pin");
     assert!(ov_press.legs.is_some_and(|l| l.why == LegsWhy::Throwing), "pressed frag throw brakes to launch");
 
