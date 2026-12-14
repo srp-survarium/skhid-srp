@@ -597,8 +597,6 @@ pub(super) fn lifts() -> Box<dyn RouteTopic> {
             let mut all: Vec<u64> = super::super::motor::lifts::counts().iter().flatten().copied().collect();
             all.extend(super::super::motor::lifts::refusals());
             all.extend(crate::v026g::bots::tests::standin_jump::lift_stats());
-            all.extend(super::super::motor::lifts::key_counts());
-            all.extend(super::super::motor::lifts::motor_off_counts());
             all.extend(super::super::motor::lifts::left_counts().iter().flatten().copied());
             all
         },
@@ -615,21 +613,14 @@ pub(super) fn lifts() -> Box<dyn RouteTopic> {
                 .collect::<Vec<_>>()
                 .join(" ");
             line.ends.push(format!("stand_in_lift made/released/too_high/top_short/no_link/slow by band {stand}"));
-            let k = &d[27 + 36..27 + 36 + 9];
-            line.ends.push(format!(
-                "lift_face_ticks aimed_walk/motor_off/side_step/lip_guard/pace_stance/fire/override_keys/lining/held {}/{}/{}/{}/{}/{}/{}/{}/{}",
-                k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8]
-            ));
+            // No motor holds a lift at its face any more: this row and `lift_face_motor_off` stay for the readers of older runs.
+            line.ends.push("lift_face_ticks aimed_walk/motor_off/side_step/lip_guard/pace_stance/fire/override_keys/lining/held 0/0/0/0/0/0/0/0/0".to_owned());
             let left = (0..4)
-                .map(|k| d[27 + 36 + 9 + 6 + k * 4..27 + 36 + 9 + 6 + k * 4 + 4].iter().map(u64::to_string).collect::<Vec<_>>().join("/"))
+                .map(|k| d[27 + 36 + k * 4..27 + 36 + k * 4 + 4].iter().map(u64::to_string).collect::<Vec<_>>().join("/"))
                 .collect::<Vec<_>>()
                 .join(" ");
             line.ends.push(format!("lifts_left top_short/blocked/no_run/route by band {left}"));
-            let m = &d[27 + 36 + 9..27 + 36 + 9 + 6];
-            line.ends.push(format!(
-                "lift_face_motor_off brake/standing/no_jump/tired/not_sprinting/no_forward {}/{}/{}/{}/{}/{}",
-                m[0], m[1], m[2], m[3], m[4], m[5]
-            ));
+            line.ends.push("lift_face_motor_off brake/standing/no_jump/tired/not_sprinting/no_forward 0/0/0/0/0/0".to_owned());
         },
     )
 }

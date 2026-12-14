@@ -2315,11 +2315,6 @@ impl Motor {
         keys_toward(sector as f32 * FRAC_PI_4)
     }
 
-    /// Whether the lift has reached its face and is held there ([`Feel::fight_lift`]).
-    pub fn lift_at_face(&self) -> bool {
-        false
-    }
-
     /// The route walked ended for this reason ([`link_time::Watch::route_ended`]).
     pub fn link_route_ended(&mut self, why: usize) {
         self.timing.links.route_ended(why);
@@ -3143,28 +3138,10 @@ impl Motor {
         // [F2/F3] The drop's script plays on both course and aimed walks: walked over the edge and let go by the walk's keys alone.
         keys = self.walk_off_keys(route, pose, s, keys);
         // A landing run against the way is braked, not walked out ([item 10] not a held sprint's held steps).
-        let mut braked = false;
         if !self.letting_go()
             && let Some(brake) = self.landing_brake(route, pose, s, &clear)
         {
             keys = (keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT)) | brake;
-            braked = true;
-        }
-        // A lift at its face that the motor itself asks no sprint or forward of: the bench's cause (`lifts::motor_off`).
-        if self.lift_at_face() && keys & (key::SPRINT | key::FORWARD) != (key::SPRINT | key::FORWARD) {
-            lifts::motor_off(if braked {
-                lifts::MotorOff::Brake
-            } else if !self.gait.walking {
-                lifts::MotorOff::Standing
-            } else if pose.no_jump {
-                lifts::MotorOff::NoJump
-            } else if self.bar.tired {
-                lifts::MotorOff::Tired
-            } else if keys & key::SPRINT == 0 {
-                lifts::MotorOff::NotSprinting
-            } else {
-                lifts::MotorOff::NoForward
-            });
         }
         // A hop goes the way the keys do: only with forward held.
         let may = keys & key::FORWARD != 0 && keys & key::BACK == 0 && !pose.no_jump;
@@ -6762,68 +6739,6 @@ pub mod lifts {
 
     pub fn up(rise: f32) {
         add(1, rise);
-    }
-
-    /// What became of the sprint and forward keys of a lift at its face (the ticks), by the first thing that took them.
-    #[derive(Clone, Copy, Debug)]
-    pub enum Keys {
-        /// The walk aims (a fight's target): the body faces the target, not the jump.
-        AimedWalk,
-        /// The motor itself asked for no sprint or no forward.
-        MotorOff,
-        /// The reflex's side step.
-        SideStep,
-        /// The lip guard.
-        LipGuard,
-        /// The play's pace is not a run, or it is crouched or sneaking.
-        PaceOrStance,
-        /// The reflex fires this tick.
-        Fire,
-        /// The reflex's aim, grenade, reload or crouch key.
-        OverrideKeys,
-        /// The lining up of a walking jump.
-        Lining,
-        /// Held to the client.
-        Held,
-    }
-
-    /// Why the motor itself asked a lift at its face for no sprint or no forward (the ticks).
-    #[derive(Clone, Copy, Debug)]
-    pub enum MotorOff {
-        /// The landing brake of an earlier jump.
-        Brake,
-        /// The walk stands (the view is not within the line-up turn of the jump's way, or no walk).
-        Standing,
-        /// The body may not jump now (hurt, or the bar under the jump's cost): no sprint is taken up.
-        NoJump,
-        /// The reckoned bar is spent (the motor's own tired state).
-        Tired,
-        /// Walking but no sprint: the lining up did not take it up.
-        NotSprinting,
-        /// Sprint held, no forward.
-        NoForward,
-    }
-
-    static MOTOR_OFF: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
-
-    pub fn motor_off(why: MotorOff) {
-        MOTOR_OFF[why as usize].fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// The ticks of a lift at its face the motor asked no sprint or forward of, by [`MotorOff`].
-    pub fn motor_off_counts() -> [u64; 6] {
-        std::array::from_fn(|k| MOTOR_OFF[k].load(Ordering::Relaxed))
-    }
-
-    static KEYS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
-
-    pub fn keys(stage: Keys) {
-        KEYS[stage as usize].fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// The ticks of a lift at its face by [`Keys`].
-    pub fn key_counts() -> [u64; 9] {
-        std::array::from_fn(|k| KEYS[k].load(Ordering::Relaxed))
     }
 
     /// A lift given up for the jump; `blocked`: the client took no sprint at the face (a shot, an aim), not the time.

@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use super::ctx::{DriveCtx, LIFT_WANTS};
+use super::ctx::DriveCtx;
 use super::{Decision, Pitch, keep_use_press, key};
 
 /// The reflex's recoil pull, fire and keys, and the play's holds and presses.
@@ -16,7 +16,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bot.reflex.hold_fire(time);
         bot.reflex.gate_using(time);
     }
-    let lift_fired = decision.keys & LIFT_WANTS == LIFT_WANTS;
     decision.keys |= over.keys;
     if over.keys & (key::GRENADE | key::RELOAD | key::AIM | key::CROUCH) != 0 {
         decision.keys &= !key::SPRINT;
@@ -24,8 +23,5 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     decision.keys |= intent.hold | std::mem::take(&mut bot.keying.press);
     keep_use_press(bot, me, me.eye(), pressed_on_meet, decision.keys, time);
     bot.keying.key_tick.after(super::super::key_sources::Stage::Reflex, decision.keys);
-    let lift_overridden = decision.keys & LIFT_WANTS == LIFT_WANTS;
-    ctx.lift.fired = lift_fired;
-    ctx.lift.overridden = lift_overridden;
     ControlFlow::Continue(())
 }

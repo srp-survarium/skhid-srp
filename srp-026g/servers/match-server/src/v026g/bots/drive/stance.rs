@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use super::ctx::{DriveCtx, LIFT_WANTS};
+use super::ctx::DriveCtx;
 use super::{
     Decision, Pace, apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, key, pace,
     pace_gate,
@@ -53,7 +53,5 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if tight {
         decision.keys &= !key::SPRINT;
     }
-    let lift_paced = decision.keys & LIFT_WANTS == LIFT_WANTS;
-    ctx.lift.paced = lift_paced;
     ControlFlow::Continue(())
 }
