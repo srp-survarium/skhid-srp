@@ -1238,7 +1238,9 @@ def medicine_card(buf):
 # <table>.tsv, a row each of what `configs` names, a column a stat:
 #   'dir/x_*.ext'      a row per name the first `*` takes (x_name); the rest of the glob may match several
 #                      files, each the row's (a level's projects of every weather: a cell goes into those
-#                      that have its key, and one at least must); a list of such globs or
+#                      that have its key, and one at least must, but for `[field=cell]` entries none of
+#                      them has yet: a later list adds them, and the stats check reads the result);
+#                      a list of such globs or
 #                      of files (a row each, by its name)
 #   'file#list[key]'   a row per entry of the indexed table `list`, named by its `key`
 #   'file'             no `columns`: a key/value table (`key  value`), a row a key path; the config is
@@ -1819,6 +1821,14 @@ def stats_present(files, places, columns, row):
     return {c for p, off in places for c, v in stats_values(files[p], off, columns, row).items() if v}
 
 
+def later_entries(columns, cells, present):
+    """The columns a row gives a cell whose key is under `[field=cell]` entries none of its files has
+    yet (a map's artefact containers that a later list adds): nothing to write now; the stats check of
+    the made files holds them to the row."""
+    return {c for c, key in columns.items()
+            if cells[c] and c not in present and isinstance(key, str) and re.search(r'\[[^\]=]+=', key)}
+
+
 def stats_unmatched(category, rows, targets, table):
     """A config without its row, a row without its config."""
     return (['%s: no row in %s' % (stats_label(category, row, p), table)
@@ -1870,6 +1880,11 @@ def stats_write(category, columns, rows, data, table, read=None):
     written, lists = {p: [] for p in made}, {}
     for row, places in sorted(targets.items()):
         present = stats_present(data, places, columns, row)
+        later = later_entries(columns, rows[row], present)
+        for column in sorted(later):
+            print('%s %s: %s, no entries yet (a later list adds them)' % (stats_label(category, row), column,
+                                                                          rows[row][column]))
+        present |= later
         for p, off in places:
             b = data[p]
             root = dict(zip(value_offsets(b), (q for q, _, _ in walk(b))))[off]  # the entry's own path
