@@ -353,11 +353,10 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
             if had {
                 bot.reflex.note_smoke(format!("lost player {who} to smoke (a look)"));
             }
-            #[cfg(test)]
-            super::smoke::tally::add(
+            bench!(super::smoke::tally::add(
                 bot.team,
                 if had { super::smoke::tally::Event::SightLost } else { super::smoke::tally::Event::NotSeen },
-            );
+            ));
         }
     }
     for &(who, outcome) in &looks {
@@ -593,8 +592,7 @@ pub(super) fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
             // A sight that begins through bushes (`foliage.rs`) is noticed later.
             let metres = tactics.foliage.metres(me.eye(), target_chest);
             let delayed = super::foliage::noticing_ms(base, metres, tuning.sense.bush_notice, tuning.sense.foliage_cap);
-            #[cfg(test)]
-            super::foliage::through::count(metres, delayed - base);
+            bench!(super::foliage::through::count(metres, delayed - base));
             if tuning.sense.grass_notice <= 0.0 {
                 return delayed;
             }
@@ -605,8 +603,7 @@ pub(super) fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
                 tuning.sense.bush_notice * metres + tuning.sense.grass_notice * hidden,
                 tuning.sense.foliage_cap,
             );
-            #[cfg(test)]
-            super::grass::through::count(hidden, delayed_in_grass - delayed);
+            bench!(super::grass::through::count(hidden, delayed_in_grass - delayed));
             delayed_in_grass
         },
         tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
@@ -653,11 +650,10 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
         return;
     };
     let shown = bot.reflex.watch_smoke(watch.at, now, now + t.watch_ms);
-    #[cfg(test)]
-    super::smoke::tally::add(
+    bench!(super::smoke::tally::add(
         bot.team,
         if shown { super::smoke::tally::Event::EdgeWatch } else { super::smoke::tally::Event::WatchBusy },
-    );
+    ));
     if shown && watch.first {
         let at = watch.at;
         bot.note(
@@ -969,8 +965,7 @@ pub(super) fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: 
         bot.freeing.self_killed_at = Some(now);
         state.features.stuck.self_kills.push(now);
     }
-    #[cfg(test)]
-    stuck::self_kills::count(usize::from(again));
+    bench!(stuck::self_kills::count(usize::from(again)));
     #[cfg(test)]
     bot.stuck.drop_watch_self_kill();
     let (since, why) = facts.hopeless.map_or((now, String::new()), |h| (h.since, format!("{:?}", h.why)));
@@ -1084,8 +1079,7 @@ pub(super) fn decide(
         offers: Default::default(),
     };
     let mut rng = bot.rng.clone();
-    #[cfg(test)]
-    super::hold_trace::at(me.feet);
+    bench!(super::hold_trace::at(me.feet));
     // [A192] The bench's Crossfire arrivals (a note as its walk ends at the spot).
     #[cfg(test)]
     let crossfire_going = running.kind() == PlayKind::Crossfire && running.step_name() == "Going";
@@ -1142,8 +1136,7 @@ pub(super) fn decide(
         // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
         // (`unreachable.rs`) and the play set aside while it holds.
         Step::Continue(_) if refused_goal.is_some() => {
-            #[cfg(test)]
-            super::tactics::goal_check_counts::left();
+            bench!(super::tactics::goal_check_counts::left());
             let until = now + unreachable::COOL_DOWN_MS;
             if let Some(at) = refused_goal
                 && let Some(from) = tactics.world.grid.locate(me.feet, unreachable::STAND_M)

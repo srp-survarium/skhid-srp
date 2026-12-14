@@ -103,8 +103,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         };
     } else if replan && in_flight {
         // [N1] In the air (a fall, a drift's drop, a jump): no search from there; the route it has meanwhile.
-        #[cfg(test)]
-        in_flight_counts::held_tick();
+        bench!(in_flight_counts::held_tick());
         no_route = path::NoRoute::Searching;
     } else if waiting || (replan && !searching.may_start(bot.team)) {
         bench!(bot.bench.starved(waiting, bot.team));

@@ -784,8 +784,7 @@ pub(super) fn drive_tick(
     }
     let mut route_prog = RouteProgressCache::default();
     let mut decision = drive_tick_inner(bot, me, view, tactics, tuning, time, searching, press, lanes, threat, &mut route_prog);
-    #[cfg(test)]
-    super::intent_counts::set_stale(false);
+    bench!(super::intent_counts::set_stale(false));
     // [lane draw] Its walk's claim follows its held lane and ends with the walk; a teammate's under way whose walker is dead
     // died now (`lane_draw::TeamLanes::walking`).
     if tuning.spacing.lane_draw.is_some() {
@@ -1032,8 +1031,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Some(HeldDone { hold, end }) = done else {
         return;
     };
-    #[cfg(test)]
-    held_counts::count(&hold, end);
+    bench!(held_counts::count(&hold, end));
     let ms = hold.ticks * survarium::v026g::match_msgs::TICK_MS;
     let route = hold.leg.map_or_else(
         || ", no route".to_owned(),
@@ -1166,8 +1164,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     };
     bot.walking.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
     bot.end_route(RouteEnd::NoProgress, time);
-    #[cfg(test)]
-    held_counts::failed();
+    bench!(held_counts::failed());
 }
 
 /// [held fail-fast] The walk steps a body held at `feet` pushes across on its way to `next`: the grid's Walk links out of the floors
@@ -2394,8 +2391,7 @@ impl LipWatch {
                 if feet.distance_xz(at) < LIP_RESUME_M && keys & MOVE == held & MOVE {
                     return (self, LipMay::Glide);
                 }
-                #[cfg(test)]
-                motor::counts::lip_gap(6);
+                bench!(motor::counts::lip_gap(6));
                 0
             }
             Self::Off(until) if time < until => return (self, LipMay::No),
@@ -2407,8 +2403,7 @@ impl LipWatch {
             LipGuard::Doomed | LipGuard::Safe | LipGuard::Clear => score.saturating_sub(1),
         };
         if score >= LIP_GIVE_UP {
-            #[cfg(test)]
-            motor::counts::lip_gap(5);
+            bench!(motor::counts::lip_gap(5));
             (Self::GaveUp { feet, keys }, LipMay::Glide)
         } else {
             (Self::Watching(score), LipMay::Keys)
@@ -2834,8 +2829,7 @@ fn lip_guard_detail(
             if sides_only {
                 motor::counts::lip_gap(4);
             }
-            #[cfg(test)]
-            GUARD_WHY.set(1 + u8::from(sides_only) + 2 * u8::from(about));
+            bench!(GUARD_WHY.set(1 + u8::from(sides_only) + 2 * u8::from(about)));
             let brake = (speed > 0.5).then(|| {
                 let relative = kin::wrap(kin::yaw_of([-me.velocity[0], -me.velocity[1]]) - (me.yaw + turn));
                 (keys & !MOVE) | motor::keys_toward(relative)
@@ -3508,8 +3502,7 @@ fn guard_keys_at(
                 }
                 // Given up: only the glide of a tick with no move key is still asked.
                 LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                    #[cfg(test)]
-                    motor::counts::lip_gap(7);
+                    bench!(motor::counts::lip_gap(7));
                     (guard, false)
                 }
                 // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.

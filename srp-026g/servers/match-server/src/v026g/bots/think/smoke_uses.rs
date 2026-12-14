@@ -190,8 +190,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         // [A291 `smoke.shooter_spot`] No landing covers his line: a smoke on his own spot, if a throw rests there.
         let planned = planned.or_else(|| {
             let spot = smoke::smoke_on_shooter(&reach, eyes[0], crossing, for_use, t.shooter_spot)?;
-            #[cfg(test)]
-            smoke::tally::add(bot.team, smoke::tally::Event::ShooterSpotPlan);
+            bench!(smoke::tally::add(bot.team, smoke::tally::Event::ShooterSpotPlan));
             Some((spot, Vec::new()))
         });
         // [A291] A held lane whose line no landing covers: no smoke, counted by the shooter's height to the crossing.
@@ -231,8 +230,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         let eyes = sniper_eyes(me.feet, out, t.sniper_eye_spread_m.get());
         let in_his_sight = eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over));
         if sprinting {
-            #[cfg(test)]
-            smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip);
+            bench!(smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip));
             return None;
         }
         if in_his_sight {
@@ -269,8 +267,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if smoke_there(eye, chest) || !exposed_enough {
             return None;
         }
-        #[cfg(test)]
-        smoke::tally::sniper_candidate(bot.place, out.who, eye, crossing);
+        bench!(smoke::tally::sniper_candidate(bot.place, out.who, eye, crossing));
         plan_line(&eyes, crossing_s, crossing, SmokeUse::AntiSniper).map(|(plan, stretch)| {
             let why = format!(
                 "player {}, a sniper at ({:.1}, {:.1}, {:.1}) out of its reach, crossing at ({:.1}, {:.1}, {:.1})",
@@ -302,8 +299,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             return None;
         }
         if sprinting {
-            #[cfg(test)]
-            smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip);
+            bench!(smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip));
             return None;
         }
         let (crossing_s, crossing) = crossing_of(&|p| bot.dangers.smoke_threat.exposed_at(grid, p))?;
@@ -718,8 +714,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
                 // Check mate smoke claims inside the priority loop so an already-claimed high-priority
                 // plan does not shadow lower-priority unclaimed smoke plans.
                 if knowledge.smoke_claimed(bot.place, plan.at, *against, now, t.claim_m.get(), t.claim_ms) {
-                    #[cfg(test)]
-                    smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused);
+                    bench!(smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused));
                     continue;
                 }
                 chosen = Some(found);

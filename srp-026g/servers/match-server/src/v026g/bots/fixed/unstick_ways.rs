@@ -49,8 +49,7 @@ impl Bots {
         };
         if let Some((keys, fall)) = dropped {
             bot.note(&mut ctx.notes, time, format!("unstick: escape keys {keys:#x} down off the ledge, a fall of {fall:.2} m"));
-            #[cfg(test)]
-            stuck::escape_floors::count(3);
+            bench!(stuck::escape_floors::count(3));
         }
         let escape = match (self.tactics.as_ref(), yaw) {
             _ if dropped.is_some() => dropped.map_or(0, |(keys, _)| keys),

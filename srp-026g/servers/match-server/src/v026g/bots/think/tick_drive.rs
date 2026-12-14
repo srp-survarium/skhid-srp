@@ -36,8 +36,7 @@ impl TickCtx<'_> {
                     ..me.clone()
                 };
                 {
-                    #[cfg(test)]
-                    path::take_last_no_route();
+                    bench!(path::take_last_no_route());
                     bot.reckoning.reckoned_creep = at.creep;
                     bot.reckoning.reckoned_kept = at.kept;
                     bot.reckoning.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));

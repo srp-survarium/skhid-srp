@@ -28,8 +28,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     {
         let (s, _) = route.progress_peek(me.feet);
         let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
-        #[cfg(test)]
-        sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind));
+        bench!(sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind)));
         *intent = sprint_link_pace(*intent, ahead);
     }
     // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),
