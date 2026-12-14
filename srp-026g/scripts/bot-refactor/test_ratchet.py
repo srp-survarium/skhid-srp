@@ -132,6 +132,17 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(self.refused(), [])
         self.put(path=fn("pull", 800) + fn("copy", 800))
         self.assertEqual(len(self.refused()), 1)
+        # A line less in the old one buys no copy; half of it taken out is free.
+        self.put(path=fn("pull", 799) + fn("copy", 799))
+        self.assertEqual(len(self.refused()), 1)
+        self.put(path=fn("pull", 401) + second)
+        self.assertEqual(self.refused(), [])
+
+    def test_a_line_of_the_server_build_alone_counts(self):
+        hook = '    #[cfg(not(any(test, feature = "x")))]\n    serve();\n'
+        self.commit(path=fn("pull", 400))
+        self.put(path=fn("pull", 400).replace("    x(0);\n", "    x(0);\n" + hook))
+        self.assertEqual(len(self.refused()), 1)
 
     def test_functions_of_one_name_are_told_apart_by_where_they_stand(self):
         two = "impl A {{\n{}}}\nimpl B {{\n{}}}\n"

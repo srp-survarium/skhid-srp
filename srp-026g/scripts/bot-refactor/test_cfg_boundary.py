@@ -131,7 +131,11 @@ mod plain;"""
 #[cfg(feature = "client-test")]
 fn feature_gated() {}
 #[cfg_attr(test, allow(dead_code))]
-fn lint_only() {}"""
+fn lint_only() {}
+#[cfg(any(test, feature = "x"))]
+fn probed() {}
+#[cfg(not(any(test, feature = "x")))]
+fn served() {}"""
         c = contexts(src)
         self.assertEqual(c["let probe_other = cfg!(test);"], T)
         self.assertEqual(c['let s = "#[cfg(test)] { not code";'], P)
@@ -141,6 +145,8 @@ fn lint_only() {}"""
         self.assertEqual(c["fn feature_gated() {}"], P)
         self.assertEqual(c["#[cfg_attr(test, allow(dead_code))]"], T)
         self.assertEqual(c["fn lint_only() {}"], P)
+        self.assertEqual(c["fn probed() {}"], T)
+        self.assertEqual(c["fn served() {}"], N)
 
     def test_a_raw_string_ends_at_its_own_quote(self):
         # Far into a file, a raw string with brackets in it: the module goes on past it (the end was searched from

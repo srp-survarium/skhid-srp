@@ -2645,7 +2645,7 @@ fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
 
 /// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:
 /// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::OWN_TRAP_CLEAR_M`] of every own
-/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`Bot::no_way`).
+/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`NoWayMemory`).
 fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
     use crate::v026g::bots::traps;
     let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
