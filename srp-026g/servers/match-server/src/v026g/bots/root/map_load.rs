@@ -1,3 +1,15 @@
+//! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
+//! ahead.
+
+use std::sync::Arc;
+
+use mapdata::Vec3;
+use mapdata::World;
+
+use super::super::tactics::Tactics;
+use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, hazards, plays, protection, zone_cost};
+
+impl Bots {
     /// The map's walk grid is built: the tactics (hazards, exits, the
     /// regions) and the containers. 0.15-0.3 s on the big maps on a fast
     /// machine: the match server builds the tactics on a thread of its own
@@ -119,7 +131,7 @@
     /// [sliced load] A poll's part of the map's load, with a poll's budgets (`plays::memo::MapLoad::run`); once it ends the
     /// tactics are the bots' (from this poll on) and its line is a note. At the start of every poll (`poll`, and the bench's
     /// `timed_poll`).
-    pub(super) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
+    pub(in crate::v026g::bots) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
         let Some(loading) = self.loading.as_mut() else {
             self.carrier_ahead_poll();
             return;
@@ -224,3 +236,4 @@
         }
         asks
     }
+}

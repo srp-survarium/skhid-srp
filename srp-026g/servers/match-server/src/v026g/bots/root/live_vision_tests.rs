@@ -1,4 +1,13 @@
-use super::*;
+//! What a trusted world says of humans and kits reaches the bots: a human's low stamina, a human's trap, the world's worn kit.
+
+use std::sync::Arc;
+
+use mapdata::Vec3;
+
+use super::super::trace::Trace;
+use super::super::tuning::Tuning;
+use super::super::{Bots, body, stamina, stock, trap_know, view};
+use crate::v026g::drive::key;
 
 fn objects_with_trap(at: Vec3, state: u8, placed_ms: u32) -> Vec<u8> {
     let mut b = vec![0u8; 12];

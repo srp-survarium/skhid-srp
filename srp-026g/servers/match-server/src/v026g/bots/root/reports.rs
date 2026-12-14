@@ -1,3 +1,9 @@
+//! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
+//! [`Bots::drift_report`]'s (`counters.rs`).
+
+use super::super::{Bots, guns, reflex, smoke, stock, threat, trap_know, trap_react, traps};
+
+impl Bots {
     /// The pantry counts of both teams as the match-end log line (`the bots' pockets: ...`).
     pub fn pocket_report(&self) -> String {
         let [one, two] = self.pantry_counts();
@@ -179,3 +185,4 @@
         }
         (sum, held)
     }
+}
