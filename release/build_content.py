@@ -1402,9 +1402,16 @@ def apply_edits(rows, tree, base, work, world, cache):
 # rows above leave them, each build, and this step after them. The consolidated resources.db that
 # follows rev75 keeps each file's bytes as they are, these dead bytes included: it has to re-lay
 # every config an edit list makes the same way (or this list grows to them all).
+# Rev97: Vostok Radar Station (v0.11)'s 15 version projects, made by copies and edits of 0.11e's:
+# 4.8 to 12.7 MB each, 0.9 to 3.5 MB compacted (day_5, Research: 12,732,552 bytes, over CONFIG_MAX,
+# 3,483,184 compacted; the live v0.11 day's day_5 compacts to 3.5 MB too).
 COMPACTED = ('gameplay/db_static_dictionaries',
              *(f'projects/level_07/{weather}_{mode}/client_project'
-               for weather in ('day', 'evening', 'rain') for mode in (2, 3, 4, 5, 8, 'ah')))
+               for weather in ('day', 'evening', 'rain') for mode in (2, 3, 4, 5, 8, 'ah')),
+             *(f'projects/{folder}/{weather}_{mode}/client_project'
+               for folder, weather in (('v011w_level_03', 'day'), ('v011w_level_03_evn', 'evening'),
+                                       ('v011w_level_03_rain', 'rain'))
+               for mode in (2, 4, 5, 8, 'ah')))
 
 
 def compact_configs(world, cache):
