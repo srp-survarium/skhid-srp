@@ -622,24 +622,6 @@ impl OutrangedStats {
     }
 }
 
-/// [D8] The ticks a burst under way was held through a closed ray with a part of its target in sight ([`ray_stops`]).
-#[cfg(test)]
-pub mod burst_rays {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static HELD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-
-    pub fn held(ray: super::super::super::aimpoint::Blocked) {
-        let i = usize::from(matches!(ray, super::super::super::aimpoint::Blocked::Aim(_)));
-        HELD[i].fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// Held ticks [view ray, aim ray].
-    pub fn counts() -> [u64; 2] {
-        HELD.each_ref().map(|a| a.load(Ordering::Relaxed))
-    }
-}
-
 impl Reflex {
     /// [measure] [range-fire] Its bursts begun this life.
     pub fn burst_stats(&self) -> BurstStats {
@@ -735,5 +717,23 @@ impl Reflex {
     /// The side step's reasons so far ([`StrafeStats`]).
     pub fn strafe_stats(&self) -> StrafeStats {
         self.footwork.strafe_stats
+    }
+}
+
+/// [D8] The ticks a burst under way was held through a closed ray with a part of its target in sight ([`ray_stops`]).
+#[cfg(test)]
+pub mod burst_rays {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static HELD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+    pub fn held(ray: super::super::super::aimpoint::Blocked) {
+        let i = usize::from(matches!(ray, super::super::super::aimpoint::Blocked::Aim(_)));
+        HELD[i].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Held ticks [view ray, aim ray].
+    pub fn counts() -> [u64; 2] {
+        HELD.each_ref().map(|a| a.load(Ordering::Relaxed))
     }
 }

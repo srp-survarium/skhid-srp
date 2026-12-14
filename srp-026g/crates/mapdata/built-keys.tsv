@@ -4,7 +4,7 @@
 # *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record
 SRC_GRID	7ba7c01d137fa7e03cf880e442468df2
 SRC_SIGHT	abd863aef9feba2e9abcff70d861772a
-SRC_TACTICS	a2deb8c034bafdf74a8c1453142084b1
+SRC_TACTICS	7126436cd0c8b59f0acae00c354b04d8
 ALGO	GRID_ALGO	18
 ALGO	GAP_LINKS_ALGO	5
 ALGO	WALK_OFF_LIPS_ALGO	1
