@@ -100,8 +100,9 @@ match computes (no `simulation_changes.tsv` row).
   busy), 40 to 296 s of match time, with the shot sound log (patch 393, `shot-sound-log.md`) on.
   Revision 97: 2,738 shots, **75 dropped** by the chain's cap, the rest played a median 168 ms after
   their shot, 10 % later than 1.4 s, 1 % later than 9.3 s, one 72 s; 20 deaths ended sounds still
-  waiting. With patches 394 and 395: 2,735 shots, **none dropped**, a median 58 ms late, 99 % within
-  182 ms, the latest 303 ms; 2 deaths with sounds waiting.
+  waiting. With patches 394 and 395 (the run of their final form, about 21 frames a second, to 296 s):
+  2,797 shots, **none dropped**, a median 47 ms late, 99 % within 204 ms, the latest 250 ms; 4 deaths
+  with sounds waiting.
 - **A model of add and process** (the code above, one gun's shot key; the shot times of that replay) at
   the frame rates players have, inputs arriving 100 ms after their tick give or take a tick, as a live
   match's do: a gun on screen loses no shot from 30 frames a second up; an off-screen gun loses about
