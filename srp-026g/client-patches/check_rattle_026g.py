@@ -147,7 +147,8 @@ class SoundWorld:
         r.word(middle + 0x130, collision)
         r.word(middle + 0x12C, 0x7777)  # material manager
         r.word(hit, r.vtable({4: (lambda r: 7, 8)}))
-        # Current step_ground calls the ray directly. Stock goes through the vtable.
+        # Current step_ground calls the ray directly. Stock goes through the vtable. The direct one
+        # replaces the Game's ray_test stub (the Sponge's cloud) at 0x75E20.
         def floor(r):
             result = r.arg(0)
             r.floats(result, [0.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0])

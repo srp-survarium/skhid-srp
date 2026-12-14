@@ -269,13 +269,20 @@ class Run:
 
     def stub(self, handler, cleanup=0, at=None, name=None):
         """`handler(run)` answers a call to `at` (a fresh address when none):
-        it returns eax (None: 0) and the stub pops `cleanup`."""
+        it returns eax (None: 0) and the stub pops `cleanup`. A stub at an
+        address another answers replaces it: one hook an address, so a call
+        returns once (two hooks both returned, the second to what the caller
+        had pushed under its arguments)."""
         if at is None:
             at = self.next_stub
             self.next_stub += 0x10
+        hooked = at in self.stubs
         self.stubs[at] = (handler, cleanup, name)
+        if hooked:
+            return at
 
         def hook(emu, address, size, user):
+            handler, cleanup, name = self.stubs[at]
             value = handler(self)
             self.calls.append((name or hex(at), address))
             if value is not False:
