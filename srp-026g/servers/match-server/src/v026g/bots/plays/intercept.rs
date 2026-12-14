@@ -34,8 +34,8 @@
 //!   when he is lost, gets into his base, or after a time drawn per run.
 
 use super::{
-    Candidate, Ctx, Input, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
-    considerations,
+    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step,
+    TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::path::RouteHeight;
@@ -109,6 +109,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Intercept,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Stale carrier position age thresholds for forward extrapolation along his route home (ms).
 const STALE_AGE_MIN_MS: u32 = 500;

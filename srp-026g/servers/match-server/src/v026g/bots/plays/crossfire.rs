@@ -16,8 +16,8 @@
 //! for a drawn while.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
-    goals,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
@@ -102,6 +102,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Crossfire,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: true,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Modest score factor for own-side `Camp | High` route vantage chokes (keeps them below
 /// direct enemy exits and active track chokes).

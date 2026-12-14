@@ -19,7 +19,9 @@
 //!   health is back at `safe_at` with no enemy seen within `safe_seen_s`
 //!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SPAWN_AREA_M;
@@ -67,6 +69,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Retreat,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: true,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 fn num(cx: &Ctx, name: &str) -> f32 {
     cx.num(PlayKind::Retreat, name)

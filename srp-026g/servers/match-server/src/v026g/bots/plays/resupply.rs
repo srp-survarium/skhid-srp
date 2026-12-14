@@ -35,7 +35,8 @@
 //!   `stand_still_s` with no press possible is left out.
 
 use super::{
-    Candidate, Ctx, Intent, Look, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect, considerations,
+    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect,
+    considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
@@ -105,6 +106,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Resupply,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 fn num(cx: &Ctx, name: &str) -> f32 {
     cx.num(PlayKind::Resupply, name)

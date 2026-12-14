@@ -14,8 +14,8 @@
 //! facing and his stance (the HUD and plain sight of a friend).
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
-    considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step,
+    TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::geom::step_along;
@@ -72,6 +72,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::CoverHuman,
+    family: Family::Support,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The human teammate at `place`, alive and out of every spawn area.
 fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {

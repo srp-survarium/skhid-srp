@@ -34,7 +34,7 @@
 //! the commander's role budget, CG-13, decides it).
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use mapdata::UseStand;
@@ -159,6 +159,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::GuardLead,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {

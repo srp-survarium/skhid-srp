@@ -25,8 +25,8 @@
 //! allowed throughout.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track, Vec3,
-    considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track,
+    Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
@@ -88,6 +88,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Ambush,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 impl Ctx<'_> {
     /// The known enemy heading to the free battery at `at`: within

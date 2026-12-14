@@ -25,8 +25,8 @@
 //!   no longer carries, or after a time drawn per run.
 
 use super::{
-    Candidate, Ctx, Input, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef,
-    Vec3, considerations,
+    Candidate, Ctx, Family, Input, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics,
+    TargetRef, Vec3, considerations,
 };
 
 /// An enemy the team knows this near the carrier is where the escort
@@ -77,6 +77,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Escort,
+    family: Family::Support,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 impl Ctx<'_> {
     /// The teammates doing the scoring action now, as the HUD shows them: in the battery modes the carriers (none in

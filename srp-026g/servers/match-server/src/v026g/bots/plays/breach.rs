@@ -4,7 +4,10 @@
 //! looking at his spot. It never aims or shoots: the reflex fires on sight. The job ends it (his death, a failure, the spot no
 //! longer held), not the play.
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::breach::{self, BreachRole, Phase};
 use crate::v026g::bots::threat::Role;
 
@@ -27,6 +30,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Breach,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The crosser's job: its Breach and its number there, while the job runs.
 fn crosser<'a>(cx: &Ctx<'a>) -> Option<(&'a breach::Breach, usize)> {
