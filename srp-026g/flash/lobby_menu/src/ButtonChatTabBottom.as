@@ -8,7 +8,7 @@ package
       public function ButtonChatTabBottom()
       {
          super();
-         addFrameScript(0,this.frame1,9,this.frame10,19,this.frame20,29,this.frame30,39,this.frame40,40,this.frame41,49,this.frame50,59,this.frame60,69,this.frame70,79,this.frame80,89,this.frame90,101,this.frame102);
+         addFrameScript(0,this.frame1,9,this.frame10,19,this.frame20,29,this.frame30,39,this.frame40,40,this.frame41,49,this.frame50,59,this.frame60,69,this.frame70,79,this.frame80,91,this.frame92);
       }
       
       internal function frame1() : *
@@ -60,11 +60,7 @@ package
          stop();
       }
       
-      internal function frame90() : *
-      {
-      }
-      
-      internal function frame102() : *
+      internal function frame92() : *
       {
          gotoAndPlay("blink");
       }

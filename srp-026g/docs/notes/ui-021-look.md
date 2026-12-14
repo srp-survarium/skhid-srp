@@ -1,7 +1,7 @@
 # The lobby in 0.21's look: design
 
-Status: **design only, for the owner's review (2026-12-14). Nothing is ported or built.** The plan
-below starts only on his approval.
+Status: the design below was approved by the owner on 2026-12-14 with the decisions of H (approach
+(b), the main screen first). The work follows section F.
 
 ## The goal and the rules (the owner's words)
 
@@ -626,7 +626,7 @@ in game. A step is done when he says so; the next starts then.
 | --- | --- | --- | --- |
 | 0a | 0.21d's movies decompiled into `srp-026g/flash/021d/<movie>` as a reference tree, built by the same `flash_tree.py` (the spike's four fixes made in the tree and the tool); never shipped | nothing | it compiles and the rebuilt movie draws as 0.21d's (the spike's Ruffle check) |
 | 0b | the build learns to move 0.21 symbols in: `movie.json` names 0.21d's lobby (and main_menu) as a donor pinned by sha256; a table `<our class> <- <0.21d symbol name or id>` with child renames; text fields onto our fonts; the census of what the lobby can instantiate | nothing (an empty table builds today's movie byte for byte) | the empty-table build equals today's; one moved symbol shows in a Ruffle harness |
-| 1 | **the main screen**: top bar (player block, "В бой" Play with its states, settings, exit, LOBBY and FACE in 0.21 buttons), search panel, top menu tabs, bottom bar (friends, chat tabs, invites, Reports = History), loading screen | the lobby's frame in 0.21's look with today's windows inside | the owner's game; the localization harness (every language's words fit 0.21's fields) |
+| 1 | **the main screen** (the owner's pick): top bar (player block, "В бой" Play with its states, settings, exit, LOBBY and FACE in 0.21 buttons), search panel, top menu tabs, bottom bar (friends, chat tabs, invites, Reports = History), loading screen | the lobby's frame in 0.21's look with today's windows inside | the owner's game; the localization harness (every language's words fit 0.21's fields) |
 | 2 | **the equipment screen**: doll, inventory, tiles, item card, compare, hover card with the Alt rows, ammo panel, kit tabs and loadouts, kit boxes, quick keys, search, Sell duplicates, golden star | the screen players use most, whole | the owner's game; weapon-details harness (cards, Alt/Shift/Ctrl, every language) |
 | 3 | shop and the dialogs kit (buy, sell, apply, rename, exit, ok) | buying and selling | game |
 | 4 | **skills**: all trees in 0.21's character window | skills | game |
@@ -664,18 +664,15 @@ For scale: (a) would first move ~38k lines of stock 0.26g onto 0.21d's older cla
 ~29k of srp's lobby code, with nothing testable in game until the inventory, Play, kits and
 skills paths are back: several months before the first window can be judged.
 
-## H. Open questions for the owner
+## H. The owner's decisions (2026-12-14)
 
-1. The approach: (b), our code on 0.21d's own symbols, window by window, released at once?
-2. The first window: the main screen (top bar with "В бой", tabs, bottom bar), or the equipment
-   screen?
-3. Shop: 0.21's way (Shop and Inventory as sub-tabs of one window, with trader tabs) or 0.26's
-   separate Shop tab, drawn with 0.21's parts?
-4. The inventory window: 0.21's resizable one (corners drag, snapping to whole tiles) or fixed?
-5. Text: 0.21's sizes, colours and faces with our fonts' letters (0.21d's fonts cannot write
-   Polish, Czech, Croatian, Hungarian or Serbian)?
-6. Settings, login and the cursor in the 0.21 look too (Settings opens over the lobby)? The HUD
-   stays 0.26's.
-7. Clans and tournaments: keep their windows (restyled) or hide them?
-8. 0.21 shows an item card in the centre of the equipment screen all the time, 0.26 a hover card:
-   which carries the Alt rows (or both, as 0.21's compare)?
+| # | question | decision |
+| --- | --- | --- |
+| 1 | the approach | (b) approved: our code stays, 0.21d's own symbols are moved in window by window, the windows 0.21 never had are built from 0.21's parts, one release ships it all |
+| 2 | the first window | the main screen: the top bar with the battle button, the tabs, the bottom bar |
+| 3 | the shop | 0.21's way: Shop and Inventory as sub-tabs of one window |
+| 4 | the inventory window | "at first fixed, maybe later resizable" |
+| 5 | fonts | "I need comparisons": the same windows and texts in 0.21's styles, with 0.21d's own Calibri and with our fonts, in several languages (Russian, Polish, Hungarian...), side by side, for him to choose |
+| 6 | Settings, login, cursor | all of them get the 0.21 look |
+| 7 | clans | restyled from 0.21's parts |
+| 8 | the Alt rows | "need to have both versions for comparison": the equipment screen with the Alt rows on the centre card and on the hover card, side by side |

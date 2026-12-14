@@ -19,7 +19,14 @@ from localization_026g import CATALOG, LANGUAGES, expand_keys, flash_rows, read_
 # The stock texts a harness lays out: beside the weight and speed in the inventory's profile (the
 # weight-ui harness); the shop's foot: Buy, the compare box (the shop-owned-mark harness).
 STOCK_KEYS = {'equipment_weight': 'st_equipment_weight',
-              'buy': 'st_buy', 'checkbox_compare_items': 'st_checkbox_compare_items'}
+              'buy': 'st_buy', 'checkbox_compare_items': 'st_checkbox_compare_items',
+              # the main screen's (the main-screen harness): the tabs, the top bar's hints and buttons
+              'character': 'st_character', 'inventrory': 'st_inventrory', 'shop': 'st_shop', 'clan': 'st_clan',
+              'map': 'st_map', 'missions': 'st_missions', 'btn_settings_label': 'st_btn_settings_label',
+              'btn_exit_label': 'st_btn_exit_label', 'btn_change_name_label': 'st_btn_change_name_label',
+              'daily_bonus_hint': 'st_daily_bonus_hint', 'daily_bonus_progress': 'st_daily_bonus_progress',
+              'match_settings_checkbox_PVP': 'st_match_settings_checkbox_PVP',
+              'youtube_video_tutorial_button': 'st_youtube_video_tutorial_button', 'ping_postfix': 'st_ping_postfix'}
 
 
 def main():

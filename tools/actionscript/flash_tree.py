@@ -55,6 +55,7 @@ import os
 import zlib
 
 import glyphs
+import moved
 import swf
 
 HERE = Path(__file__).resolve().parent
@@ -556,14 +557,18 @@ TREES = REPO / 'srp-026g' / 'flash'
 def donor_trees(movie_dir):
     """{movie tree: its original's sha256} of the other movies' originals glyphs.tsv takes glyphs from
     (the trees of srp-026g/flash; a copy of a tree, as a check builds, names the same)."""
-    own = load(movie_dir)['movie_sha256']
+    spec = load(movie_dir)
+    own = spec['movie_sha256']
     out = {}
-    for row in glyphs.rows(movie_dir):
-        if not (TREES / row.donor / 'movie.json').is_file():
-            raise ValueError(f'glyphs.tsv: {row.donor} is not a movie tree of {TREES}')
-        digest = load(TREES / row.donor)['movie_sha256']
+    named = [(row.donor, 'glyphs.tsv') for row in glyphs.rows(movie_dir)]
+    if spec.get('symbols_from'):
+        named.append((spec['symbols_from'], 'movie.json symbols_from'))
+    for tree, where in named:
+        if not (TREES / tree / 'movie.json').is_file():
+            raise ValueError(f'{where}: {tree} is not a movie tree of {TREES}')
+        digest = load(TREES / tree)['movie_sha256']
         if digest != own:
-            out[row.donor] = digest
+            out[tree] = digest
     return out
 
 
@@ -572,11 +577,14 @@ def donors(movie_dir, original_data, originals=None):
     from `originals` (ORIGINALS by default) by their sha256."""
     others = donor_trees(movie_dir)
     own = [row.donor for row in glyphs.rows(movie_dir) if row.donor not in others]
+    symbols_from = load(movie_dir).get('symbols_from')
+    if symbols_from and symbols_from not in others:
+        own.append(symbols_from)
     out = dict.fromkeys(own, swf.split(original_data)[1]) if own else {}
     for tree, digest in others.items():
         path = (originals or ORIGINALS) / f'{digest}.swf'
         if not path.is_file():
-            raise ValueError(f'glyphs.tsv takes glyphs from {tree}: its original {path} is missing '
+            raise ValueError(f'{tree} gives glyphs or symbols: its original {path} is missing '
                              f'(tools/checks/movie.sh {tree} keeps it)')
         data = path.read_bytes()
         if sha(data) != digest:
@@ -585,7 +593,8 @@ def donors(movie_dir, original_data, originals=None):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=()):
+def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=(),
+             movement=None):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
@@ -593,9 +602,13 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
     (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
     from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
-    their names (replaced())."""
+    their names (replaced()); `movement` (movement()) the symbols moved in from another movie
+    (moved.py) and the classes the original's bindings are renamed to."""
     header, tags = swf.split(original_data)
     tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
+    if movement:
+        tags = renamed(tags, movement.class_names)
+        tags, _ = moved.moved(tags, movement.moves, (donor_tags or {}).get(movement.donor), movement.fonts)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -609,6 +622,41 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     kept = tags[:first] + defines + code + bound \
         + [t for t in tags[first:] if t[0] not in (swf.DO_ABC, swf.DO_ABC_OLD)]
     return swf.compressed(swf.join(header, kept), original_data)
+
+
+@dataclass(frozen=True)
+class Movement:
+    """What of a tree's movie.json and symbols.tsv changes the original's symbols and bindings."""
+    moves: tuple
+    donor: str | None
+    fonts: str
+    class_names: dict
+
+
+def movement(movie_dir):
+    """The tree's Movement: symbols.tsv's rows (moved.rows) from movie.json `symbols_from` with its
+    `symbol_fonts` (`ours`, the default, or `donor`), and `class_names` ({the original's class: the
+    tree's}: a class whose name Flex cannot write, 0.21d's `Символ37`)."""
+    spec = load(movie_dir)
+    moves = tuple(moved.rows(movie_dir))
+    if moves and not spec.get('symbols_from'):
+        raise ValueError(f'{movie_dir}/symbols.tsv: movie.json names no symbols_from')
+    fonts = spec.get('symbol_fonts', 'ours')
+    if fonts not in ('ours', 'donor'):
+        raise ValueError(f'{movie_dir}/movie.json: symbol_fonts is ours or donor')
+    return Movement(moves, spec.get('symbols_from'), fonts, dict(spec.get('class_names', {})))
+
+
+def renamed(tags, names):
+    """`tags` with the SymbolClass bindings of each class of `names` to its new name."""
+    if not names:
+        return tags
+    out = []
+    for kind, raw in tags:
+        if kind == swf.SYMBOL_CLASS:
+            raw = swf.symbol_class([(cid, names.get(name, name)) for cid, name in swf.symbol_classes([(kind, raw)])])
+        out.append((kind, raw))
+    return out
 
 
 def check(movie):
@@ -626,7 +674,8 @@ def check(movie):
         raise ValueError('Classes defined more than once: ' + ', '.join(sorted(twice)[:10]))
     missing = sorted({name for _, name in swf.symbol_classes(tags)} - seen)
     if missing:
-        raise ValueError('Classes the movie binds to symbols but the tree does not have: ' + ', '.join(missing))
+        raise ValueError('Classes the movie binds to symbols but the tree does not have: ' + ', '.join(missing)
+                         + ' (a symbol moved in from another movie brings its class: take it from that tree\'s src/)')
     return len(classes)
 
 
@@ -655,11 +704,14 @@ def build(movie_dir, original_swf, tools, report=print, originals=None, derived=
     fixes = placements(movie_dir)
     icons = cells(movie_dir)
     glyph_rows = glyphs.rows(movie_dir)
-    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir))
+    moves = movement(movie_dir)
+    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir),
+                     moves)
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
            + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
            + (f', {len(icons)} atlas cells drawn' if icons else '')
-           + (f', {len(glyph_rows)} glyphs.tsv rows' if glyph_rows else ''))
+           + (f', {len(glyph_rows)} glyphs.tsv rows' if glyph_rows else '')
+           + (f', {len(moves.moves)} symbols moved in from {moves.donor}' if moves.moves else ''))
     return movie
 
 
@@ -676,7 +728,7 @@ def graphics(movie_dir, original_swf, originals=None):
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
     return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
-                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir))
+                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir), movement(movie_dir))
 
 
 def with_code(drawn, built):

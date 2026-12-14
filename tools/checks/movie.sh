@@ -24,6 +24,14 @@ kept() {
     if [[ $(field "$1" archive) == resources.db ]]; then
         archive=${SKHID_STOCK_DB:-$(sed -n 's/^SKHID_STOCK_DB=//p' "$main/private/release/release.env" 2>/dev/null)}
     fi
+    # another build's movie (srp-026g/flash/021d: 0.21d's, the donor of the moved symbols): its resources.db,
+    # $SKHID_DB_<build> or release.env's line of that name (SKHID_DB_021D for "0.21d")
+    local build var
+    build=$(field "$1" build)
+    if [[ -n $build ]]; then
+        var=SKHID_DB_$(tr -d '.' <<<"${build^^}")
+        archive=${!var:-$(sed -n "s/^$var=//p" "$main/private/release/release.env" 2>/dev/null)}
+    fi
     [[ -f $archive ]] || { echo "movie.sh: $archive: missing (release/build-content downloads the listed patches)" >&2; exit 1; }
     bin=${SRP_GAME_DATA_BIN:-}
     if [[ -z $bin ]]; then

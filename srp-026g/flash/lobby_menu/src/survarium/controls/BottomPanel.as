@@ -115,7 +115,12 @@ package survarium.controls
       
       public var btn3:Button;
       
+      // the notifications' log and History (LobbyMenu.toggleReports): 0.21's Reports button, the third
+      // of its block (buttons_block, at the bar's right end); the block's other buttons (messages,
+      // invites, settings) 0.21 left off too
       public var btnShowLogList:Button;
+
+      public var buttons_block:MovieClip;
       
       public var background:Sprite;
       
@@ -377,8 +382,13 @@ package survarium.controls
          this.tabsBar.setMaxFit(true);
          this.barInvites.setMaxFit(true);
          this.tabsBar.y = 1;
+         this.btnShowLogList = this.buttons_block.btn3;
+         this.btnShowLogList.visible = true;
+         this.buttons_block.btn1.visible = false;
+         this.buttons_block.btn2.visible = false;
+         this.buttons_block.btn_settings.visible = false;
          constraints.addElement("btnFriends",this.btnFriends,Constraints.LEFT);
-         constraints.addElement("btnShowLogList",this.btnShowLogList,Constraints.RIGHT);
+         constraints.addElement("buttons_block",this.buttons_block,Constraints.RIGHT);
          this.btnFriends.toggle = true;
          stage.addEventListener(Event.RESIZE,this.onStageResize,false,-1);
          this.btnFriends.addEventListener(Event.RESIZE,this.onStageResize,false,-1);
@@ -402,7 +412,7 @@ package survarium.controls
       
       protected function updateInvitesPos() : void
       {
-         this.barInvites.x = this.background.width - int(this.barInvites.container.width / this.barInvites.container.scaleX) - this.btnShowLogList.width - 5;
+         this.barInvites.x = this.buttons_block.x - int(this.barInvites.container.width / this.barInvites.container.scaleX) - 5;
          this.resizeTab();
       }
       
@@ -410,7 +420,7 @@ package survarium.controls
       {
          var room:Number = NaN;
          this.background.x = 0;
-         this.background.width = this.btnShowLogList.x + 194;
+         this.background.width = this.buttons_block.x + this.buttons_block.width;
          this.debugLine.x = this.background.width * 0.75;
          this.barInvites.setMaxSize(this.background.width / 3.2);
          room = this.barInvites.x - this.tabsBar.x;
@@ -436,9 +446,9 @@ package survarium.controls
          setSize(stage.stageWidth / scale,height);
          constraints.update(stage.stageWidth / scale,_height);
          invalidate(InvalidationType.SETTINGS);
-         this.tabsBar.x = this.btnFriends.x + 154;
+         this.tabsBar.x = this.btnFriends.x + this.btnFriends.width;
          this.resizeTab();
-         this.y = MainScene.stageHeight - height + 13;
+         this.y = MainScene.stageHeight - height + 6;
          this.placeMatchesWindow();
       }
       

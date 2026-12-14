@@ -1,0 +1,8 @@
+{
+  "schema": 2,
+  "movie": "flash_movies/lobby_menu.swf",
+  "archive": "resources.db",
+  "build": "0.21d",
+  "movie_sha256": "1370380ff8029fabbe7f564b44574ccd5aafbd5675868b4f5a140b1b2956c8b9",
+  "class_names": {"Символ37": "Simvol37", "Символ38": "Simvol38", "Символ39": "Simvol39"}
+}

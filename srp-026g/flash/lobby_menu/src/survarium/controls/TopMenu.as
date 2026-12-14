@@ -1,8 +1,7 @@
 package survarium.controls
 {
    import flash.display.MovieClip;
-   import flash.display.Shape;
-   import flash.events.Event;
+import flash.events.Event;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import scaleform.clik.controls.Button;
@@ -42,18 +41,14 @@ package survarium.controls
       
       protected var _byUser:Boolean = true;
       
-      protected var _questButton:Button;
-
-      // The map's tab is the rooms' (survarium.rooms): on as the Clan tab
+// The map's tab is the rooms' (survarium.rooms): on as the Clan tab
       // is, chosen while the rooms window is open (not then a choice of the
-      // player's), our own icon on it and its label yellow in a room.
+      // player's), its label yellow in a room.
       private var _roomsTabOn:Boolean = true;
 
       private var _roomsSyncing:Boolean;
 
-      private var _roomsIcon:Shape;
-
-      private var _roomsLabel:TextField;
+private var _roomsLabel:TextField;
 
       private var _roomsLabelColour:uint;
       
@@ -78,31 +73,19 @@ package survarium.controls
          return this.getRenderer(this.CHAR_INDEX);
       }
       
-      public function set questButton(value:Button) : void
+      // The missions: the seventh tab, past the bar's width (as today's quest button had them), open
+      // from the faction's icon and name in the top bar (StatusPanel) until the shop goes into the
+      // inventory's window and they take its place among the tabs (ui-021-look.md).
+      public function toggleQuests() : void
       {
-         _questButton = value;
-         this._questButton.toggle = true;
-         this._questButton.addEventListener(ButtonEvent.CLICK,this.showQuests);
-      }
-      
-      public function get questButton() : Button
-      {
-         return this._questButton;
-      }
-      
-      private function showQuests(event:ButtonEvent) : void
-      {
-         trace("TOP::showQuests");
-         if(this.getActiveWindow() == this.QUESTS_INDEX)
+         var tab:Object = this.tabPage.dataProvider[this.QUESTS_INDEX];
+         if(tab != null && tab.enabled === false)
          {
-            this.selectActiveWindow(-1);
+            return;
          }
-         else
-         {
-            this.selectActiveWindow(this.QUESTS_INDEX);
-         }
+         this.selectActiveWindow(this.getActiveWindow() == this.QUESTS_INDEX ? -1 : int(this.QUESTS_INDEX));
       }
-      
+
       private function setByUser(value:Boolean) : void
       {
          trace("setByUser",value);
@@ -146,11 +129,7 @@ package survarium.controls
          {
             tabData.enabled = !isLocked;
          }
-         if(this.QUESTS_INDEX == tabIndex)
-         {
-            this._questButton.enabled = tabData.enabled;
-         }
-         trace("lockIndex",tabIndex);
+trace("lockIndex",tabIndex);
          this.tabPage.dataProvider.invalidate();
       }
       
@@ -168,7 +147,7 @@ package survarium.controls
          };
          this.tabPage.dataProvider[this.SHOP_INDEX] = {
             name:LocalizationData.getName("shop"),
-            icon:3,
+            icon:SHOP_ICON,
             enabled:!isLocked
          };
          this.tabPage.dataProvider[this.INV_INDEX] = {
@@ -183,6 +162,15 @@ package survarium.controls
          this.tabPage.dataProvider.invalidate();
       }
       
+      // The tabs' icons: 0.21's medallions (LobbyMenu_TopPanelIcons, TabToggleButton), a row each:
+      // the character's hood, the backpack, the target of the missions, the handshake of the clan,
+      // the map's compass (the rooms, in the map's place), the ranking's star. 0.21 had no shop tab
+      // (its shop is a page of the inventory's window, the owner's pick for a later step of
+      // ui-021-look.md): the backpack until then.
+      private static const SHOP_ICON:int = 2;
+
+      private static const MAP_ICON:int = 5;
+
       protected function fill_windows(section:String) : void
       {
          this.tabPage.dataProvider = new DataProvider([{
@@ -193,20 +181,20 @@ package survarium.controls
             icon:2
          },{
             name:LocalizationData.getName("shop"),
-            icon:3
+            icon:SHOP_ICON
          },{
             name:LocalizationData.getName("clan"),
             icon:4
          },{
             name:LocalizationData.getName("map"),
-            icon:6,
+            icon:MAP_ICON,
             enabled:false
          },{
             name:LocalizationData.getName("st_srp_players_title"),
-            icon:5
+            icon:6
          },{
             name:LocalizationData.getName("missions"),
-            icon:7,
+            icon:3,
             enabled:true
          }]);
          this.tabPage.addEventListener(IndexEvent.INDEX_CHANGE,this.changeActiveMenu);
@@ -225,8 +213,7 @@ package survarium.controls
             this.currentUI.closeWindow();
             MainScene.activeWindow = null;
          }
-         this._questButton.selected = this.tabPage.selectedIndex == this.QUESTS_INDEX;
-         if(this.tabPage.selectedIndex == this.CHAR_INDEX)
+if(this.tabPage.selectedIndex == this.CHAR_INDEX)
          {
             currentUI = this.sceneContainer["charWindow"];
          }
@@ -310,7 +297,7 @@ package survarium.controls
             this._roomsTabOn = clan == null || clan.enabled !== false;
             this.tabPage.dataProvider[this.MAP_INDEX] = {
                "name":text,
-               "icon":6,
+               "icon":MAP_ICON,
                "enabled":this._roomsTabOn
             };
             this.tabPage.dataProvider.invalidate();
@@ -336,46 +323,17 @@ package survarium.controls
          }
       }
 
-      // Each frame: our own icon on the rooms' tab, as the map's art (frame 6)
-      // is drawn darker than the others: a stack of three servers in the
-      // game icon's place, as bright as the tab makes its icon (its alpha
-      // and colour transform, copied). Yellow, and the label too, while
-      // `marked` (in a room or a room's queue; the owner's of 2026-10-20).
+      // Each frame: the rooms' tab (0.21's map medallion) with its label yellow while `marked` (in a
+      // room or a room's queue; the owner's of 2026-10-20).
       public function paintRoomsTab(marked:Boolean) : void
       {
          try
          {
             var tab:* = this.getRenderer(this.MAP_INDEX);
-            var art:MovieClip = tab.icon as MovieClip;
-            if(tab == null || art == null)
+            if(tab != null)
             {
-               return;
+               this.colourRoomsLabel(tab.textField as TextField,marked);
             }
-            if(this._roomsIcon == null || this._roomsIcon.parent != tab)
-            {
-               this._roomsIcon = new Shape();
-               var g:* = this._roomsIcon.graphics;
-               // One tone, as the skull of the Clan tab: three servers,
-               // each a small square and a bar to its right.
-               g.beginFill(0x4E5457,1);
-               for(var i:int = 0; i < 3; i++)
-               {
-                  g.drawRect(-13,-12 + i * 9,6,6);
-                  g.drawRect(-4,-12 + i * 9,17,6);
-               }
-               g.endFill();
-               tab.addChild(this._roomsIcon);
-            }
-            var box:Rectangle = art.getBounds(tab);
-            if(box.width > 0)
-            {
-               this._roomsIcon.x = Math.round(box.x + box.width / 2);
-               this._roomsIcon.y = Math.round(box.y + box.height / 2);
-            }
-            art.visible = false;
-            this._roomsIcon.alpha = art.alpha;
-            this._roomsIcon.transform.colorTransform = marked ? RoomsLook.YELLOW_TINT : art.transform.colorTransform;
-            this.colourRoomsLabel(tab.textField as TextField,marked);
          }
          catch(e:Error)
          {

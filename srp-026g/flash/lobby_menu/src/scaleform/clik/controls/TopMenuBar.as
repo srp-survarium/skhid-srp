@@ -13,7 +13,8 @@ package scaleform.clik.controls
       
       protected var _groupRenderers:uint = 3;
       
-      protected var _groupMargin:uint = 210;
+      // 0.21's room for Play between the groups of tabs (TopMenuBar of 0.21d)
+      protected var _groupMargin:uint = 220;
       
       public function TopMenuBar()
       {
