@@ -1,4 +1,6 @@
 # Bot: field<TAB>the sub-state it is in (struct in bots/bot_state.rs).
+# Gone, so for your hand: `no_way` is the hold of the no-way memory now (`routing.no_ways`, bots/unreachable.rs): read it with
+# `held()`, write it with `hold`, `hold_failed_search` or `release_hold`; `bench_no_way_why` is its `bench_held_why()`.
 bench_apart	bench
 bench_asked	bench
 bench_driven	bench
@@ -16,7 +18,6 @@ bench_legs_why	bench
 bench_life	bench
 bench_mirror	bench
 bench_motor_keys	bench
-bench_no_way_why	bench
 bench_on_partial	bench
 bench_partial_at	bench
 bench_pin	bench
@@ -97,7 +98,6 @@ partner	playing
 plays_given	playing
 running	playing
 use_pressed	playing
-world_feet	playing
 footing	reckoning
 held_run	reckoning
 held_short_m	reckoning
@@ -107,11 +107,11 @@ reckoned_creep	reckoning
 reckoned_kept	reckoning
 reckoned_recent	reckoning
 walk_cap	reckoning
+world_feet	reckoning
 dropped	routing
 in_flight_since	routing
 last_relaid	routing
 leg_cut	routing
-no_way	routing
 no_ways	routing
 off_spin	routing
 route	routing

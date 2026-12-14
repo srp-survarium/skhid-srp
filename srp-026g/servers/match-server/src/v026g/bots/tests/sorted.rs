@@ -47,6 +47,7 @@ fn the_lists_of_modules_are_in_order() {
     for file in [
         "commander.rs",
         "drive.rs",
+        "drive/route_search.rs",
         "fixed/mod.rs",
         "mod.rs",
         "plays/mod.rs",

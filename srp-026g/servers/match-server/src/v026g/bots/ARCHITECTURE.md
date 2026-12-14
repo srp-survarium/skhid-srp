@@ -85,7 +85,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `lane_draw.rs`: a second lane for a long walk, and the draw between the two.
 - `lane_ahead.rs`: the one "known lane ahead" test for crossing decisions.
 - `dead_links.rs`: the match's dead links: grid jumps and drops that bodies failed too often.
-- `unreachable.rs`: the one owner of the goals with no way to them: a bot's (`NoWayMemory`, with its failed searches' cool-down) and its team's (`TeamNoWays`).
+- `unreachable.rs`: the one owner of the goals with no way to them: a bot's (`NoWayMemory`: the goal it holds off and why, those proven, and its failed searches' cool-down) and its team's (`TeamNoWays`).
 
 ### Senses and knowledge
 
@@ -136,7 +136,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots, `Bots::poll`), `Bot`, the module list.
-- `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...).
+- `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
 - `features.rs`: per-feature state, one line each in sorted lists (`BotFeatures`, `MatchFeatures`, `TeamFeatures`).
 - `control.rs`: who has a bot's body (`Driver`): its play, the bench's stand-in, or a client test's script.
@@ -149,7 +149,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
   lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
-- `drive/`: the stages of `drive_tick`, one file each, run in the order of `STAGES` in `drive.rs` (`drive/ctx.rs` holds what they share); the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
+- `drive/`: the stages of `drive_tick`, one file each, run in the order of `STAGES` in `drive.rs` (`drive/ctx.rs` holds what they share); `drive/route_search/`: the stages of a granted route search, run in the order of `SEARCH_STAGES` in `drive/route_search.rs` (`drive/route_search/ctx.rs` holds what they share); the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
 - `tuning/`: every number the bots go by: one section per area file, `all_off/` (the all-off patch, one file a section) and `report_golden.txt` (the switch report, one entry a line).
 
 ### Logs, counters and test tools (they decide nothing)
@@ -224,7 +224,7 @@ the log) has names of its own for where a tick's keys came from; a stage's line 
 - `pocket_escape`: out of a pocket first.
 - `goal_step`: a straight step or a stand at once, else the `RoutePlan` begins.
 - `route_due`: whether the walk is planned again.
-- `route_search`: the search and the route it gives.
+- `route_search`: the search and the route it gives. A search granted this tick runs stages of its own, `SEARCH_STAGES`.
 - `walk_pace`: pace and gait.
 - `leg_check`: the next legs tested before they are walked.
 - `route_walk`: the route walked by the motor.
@@ -401,11 +401,12 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
 
 ### Add a stage
 
-Five passes are ordered lists of stages. The place in the list is behaviour: choose it, and say in the PR why there.
+Six passes are ordered lists of stages. The place in the list is behaviour: choose it, and say in the PR why there.
 
 | Pass | The list | A stage is | What the stages share |
 | --- | --- | --- | --- |
 | a drive tick | `STAGES` in `drive.rs` | `run(ctx) -> ControlFlow<Decision>` in `drive/<name>.rs` | `DriveCtx` (`drive/ctx.rs`) |
+| a granted route search | `SEARCH_STAGES` in `drive/route_search.rs` | `run(ctx) -> ControlFlow<()>` in `drive/route_search/<name>.rs` | `SearchCtx` (`drive/route_search/ctx.rs`) |
 | a commander pass | `COMMANDER_STAGES` in `commander.rs` | `CommanderPass::stage_<name>` in `commander/<name>.rs` | `CommanderPass` |
 | a world's word on a body | `STAGES` in `fixed/mod.rs` | `Bots::fix_<name>` in `fixed/<name>.rs` | `WorldFix` |
 | a bot's ticks | the calls in `Bots::ticks` (`think.rs`) | a method of `TickCtx` in `think/tick_<name>.rs` | `TickCtx` (`think/tick.rs`) |
@@ -426,8 +427,9 @@ Five passes are ordered lists of stages. The place in the list is behaviour: cho
 1. State of one feature goes in that feature's module: a `State` with `Default`, and one sorted line `name: module::State,` in
    `BotFeatures` (`features.rs`), with `Feature::new_life` if a new life resets it. `Bot` does not change.
 2. State that several parts of the bot read together goes in the sub-state it is about (`bot_state.rs`: `routing`, `playing`,
-   `walking`, ...). Give it its first value in that struct's `new` and name it in its `new_life`, reset or kept:
-   `new_life` takes the struct apart without `..`, so it does not compile until the new field has its answer.
+   `walking`, ...), and only that file changes: the field, its first value in the struct's `new`, its name in the struct's
+   `new_life`. `new_life` takes the struct apart without `..`, so it does not compile until the new field is named there:
+   reset, or kept over the life (`field: _`, with the reason where it is not plain).
 3. `Bot` itself gets a field only for a new sub-state, with its `new` and `new_life` called in `Bot::new` and `Bot::new_life`.
 4. `Motor`, `Reflex` and `TeamKnowledge` are grouped the same way (`motor/state.rs`, `reflex/state.rs`, `know.rs`). What only the
    bench reads is a `bench` field, under its `#[cfg(test)]`.
