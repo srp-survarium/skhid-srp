@@ -95,16 +95,20 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## What players see
 
-- The model: 0.26g's artefact_coil, its crystal in the icon's deep cobalt, lit and shaded as its
-  body is, with a faint glow (the owner, 2026-12-14: "coil is too bright", then "I think coil blue
-  can be darker, similar to the icon"). 0.26g's crystal material (item/artefacts_glow_crystal,
-  which no 0.26g item showed) is the body's item/artefacts with a near-white sheen (fuzziness x10,
-  power 1) and an emission of 100 x (0.07, 0.09, 0.33) over the whole crystal: luminance 10.2, twice
-  Larkspur's brightest spot, pale and flat, and the room lit blue. coil@3 took the emission to 16
-  (still pale: the sheen and the glow over the shading). The pack's copy (item/artefact_coil_crystal,
-  coil@5) has the sheen off and emits the icon's crystal blue (its lobby cell's blue pixels' mean,
-  sRGB (45.5, 87.4, 166.4), linear (0.023, 0.095, 0.391)) x 1: luminance 0.10, under the lit
-  diffuse, whose texture there is blue already (sRGB (50, 120, 186) on average).
+- The model: 0.26g's artefact_coil, its crystal in the icon's deep cobalt, lit through at its edges
+  as glass and darker in the middle, with a faint glow (the owner, 2026-12-14: "coil is too
+  bright", "I think coil blue can be darker, similar to the icon", then "that crystal had a
+  different way light passes through it based on whether it was on edges or not (like glass)").
+  0.26g's crystal material (item/artefacts_glow_crystal, which no 0.26g item showed) is the body's
+  item/artefacts with its edge light on (fuzziness x10, power 1, its colour at saturation 0.1:
+  nearly white over the whole face) and an emission of 100 x (0.07, 0.09, 0.33) over the whole
+  crystal: luminance 10.2, twice Larkspur's brightest spot, pale and flat, and the room lit blue.
+  coil@3 took the emission to 16 (still pale), coil@5 to the icon's blue x 1 with the edge light
+  off. The pack's copy (item/artefact_coil_crystal, coil@6) keeps the edge light at x10, at the
+  edges alone (power 4, as item/artefacts') and in the crystal's own blue (saturation 1: its
+  diffuse's colour, the texture there blue, sRGB (50, 120, 186) on average), and emits the icon's
+  crystal blue (its lobby cell's blue pixels' mean, sRGB (45.5, 87.4, 166.4), linear (0.023,
+  0.095, 0.391)) x 1: luminance 0.10.
 - The activator: the Coil's glow on his body, in both views: Lifebone's mist in a static violet
   (0.62, 0.44, 0.80; no other kind's colour), no brighter than Lifebone's green by luminance (0.51,
   the green's 0.57) or by its strongest channel (0.80, the green's 0.80). It was (0.70, 0.40, 1.00)
@@ -159,7 +163,7 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 - Exe: patch 59 (the Coil's cook and object), patch 109 (the Interference in `power`, the
   disabling, the registry's room).
-- Content: pack coil@5 (item 760, its config, its crystal's material, its glow), artefacts.tsv
+- Content: pack coil@6 (item 760, its config, its crystal's material, its glow), artefacts.tsv
   and items.tsv rows, artefact-keeper-1.json with the Coil's 20; the hud movie (the grey slot).
 - Changes what a match computes: the `next` row of `simulation_changes.tsv`.
 - The site: its wiki entry from its config.

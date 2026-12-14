@@ -22,15 +22,18 @@ materials 0.26g's own), no config, text or code. It is built as the Rattle was (
   item/artefacts/artefact_coil as 0.26g ships it but for its crystal's material (below), its effect
   artefact_coil (made here);
 - its crystal's material, item/artefact_coil_crystal: 0.26g's item/artefacts_glow_crystal (the
-  model's, which no 0.26g item showed), shaded as the Coil's other surface and Onyx's are and
-  faintly glowing in the icon's cobalt (the owner, 2026-12-14: "coil is too bright", then "I think
-  coil blue can be darker, similar to the icon"). 0.26g's material is item/artefacts (the body's)
-  with two things on: a sheen (fuzziness x10, power 1, nearly white: it washed the crystal out pale
-  and flat) and an emission of 100 x (0.07, 0.09, 0.33) over the whole crystal (luminance 10.2,
-  past Larkspur's brightest spot, 5.0; coil@3 and @4 16). The copy has the sheen off, as
-  item/artefacts, and emits ICON_BLUE at CRYSTAL_EMISSION: luminance 0.10, a faint glow under its
-  lit diffuse (its texture there is already blue, sRGB (50, 120, 186) on average). The model's
-  settings name the copy for the crystal's surface (artefacts_s1);
+  model's, which no 0.26g item showed), in the icon's cobalt, lit through at its edges as glass,
+  darker in the middle, faintly glowing (the owner, 2026-12-14: "coil is too bright", "I think coil
+  blue can be darker, similar to the icon", then "that crystal had a different way light passes
+  through it based on whether it was on edges or not (like glass)"). 0.26g's material is
+  item/artefacts (the body's) with two things on: its edge light (fuzziness: x10, power 1, its
+  colour at saturation 0.1, nearly white: over the whole face it washed the crystal out pale and
+  flat) and an emission of 100 x (0.07, 0.09, 0.33) over the whole crystal (luminance 10.2, past
+  Larkspur's brightest spot, 5.0; coil@3 and @4 16). The copy keeps the edge light at x10, at the
+  edges alone (power GLASS_POWER, as item/artefacts' 4) and in the crystal's own blue (saturation
+  GLASS_SATURATION: the diffuse's colour, the texture there blue, sRGB (50, 120, 186) on average),
+  and emits ICON_BLUE at CRYSTAL_EMISSION: luminance 0.10, a faint glow (coil@5 had the edge light
+  off). The model's settings name the copy for the crystal's surface (artefacts_s1);
 - the active's glow in a static violet (VIOLET; the owner, 2026-12-14: "something which screams
   'disabling artis'", then "coil is too bright"), made as the Rattle's is (rattle's `glow`): 0.26g's
   Lifebone effect playing fx/artifacts/human_coil, human_zhivokost with its materials' copies in
@@ -58,7 +61,7 @@ rattle = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rattle)
 
 PACK_ID = 'coil'
-VERSION = '5'
+VERSION = '6'
 DICT_ID = 760
 KIND = 'coil'
 CONFIG = 'gameplay/items/artefacts/artefact_coil.options'
@@ -72,6 +75,10 @@ CRYSTAL_EMISSION = 1
 # LobbyMenu_AmmoIcons) bluer than red by 40 and than green by 25 (1520 of them), their mean, sRGB
 # 0..255 (HSV 0.61, 0.73, 0.65: a deep cobalt); emitted as its linear colour.
 ICON_BLUE = (45.5, 87.4, 166.4)
+# its edge light (fuzziness; the docstring): at the edges alone (0.26g's crystal 1: the whole face),
+# in the crystal's own colour (0.26g's 0.1: nearly white)
+GLASS_POWER = 4
+GLASS_SATURATION = 1
 # The owner's (2026-12-14): every artefact within 10 m, passive and active. Proposed (coil.md): 10 s
 # (the Rattle's), cooldown 60 s (Onyx's).
 ACTIVE = {'duration': 10, 'radius': 10}
@@ -138,8 +145,9 @@ def main():
     files[SETTINGS] = bcw.dump(settings)
     files[f'material_instances/{CRYSTAL}.material'] = crystal(stock)
     log.append(f'model {MODEL}: 0.26g\'s own, its crystal (artefacts_s1) in {CRYSTAL}: 0.26g\'s {STOCK_CRYSTAL} '
-               f'without its sheen (use_fuzziness off), its emission {linear(ICON_BLUE)} (the icon\'s blue, sRGB '
-               f'{ICON_BLUE}) x {CRYSTAL_EMISSION} instead of 100 x its own blue')
+               f'with its edge light at the edges in its own colour (fuzziness power 1 -> {GLASS_POWER}, saturation '
+               f'0.1 -> {GLASS_SATURATION}), its emission {linear(ICON_BLUE)} (the icon\'s blue, sRGB {ICON_BLUE}) x '
+               f'{CRYSTAL_EMISSION} instead of 100 x its own blue')
     rattle.glow(stock, files, log, kind=KIND, colour=VIOLET)
     write_pack(args.out, files, log, stock)
 
@@ -150,11 +158,12 @@ def linear(srgb):
 
 
 def crystal(stock):
-    """0.26g's glow crystal material without its sheen, emitting the icon's blue faintly (the
-    docstring): each value it changes checked to be 0.26g's first."""
+    """0.26g's glow crystal material, its edge light at the edges in its own colour, emitting the
+    icon's blue faintly (the docstring): each value it changes checked to be 0.26g's first."""
     effect = ('material', 'g_stage', 'effect')
     changes = {
-        effect + ('use_fuzziness', 'value'): (True, False),
+        effect + ('fuzziness_power', 'value'): (1, GLASS_POWER),
+        effect + ('fuzziness_saturation', 'value'): (0.1, GLASS_SATURATION),
         effect + ('constant_emissive_multiplier', 'value'): (100, CRYSTAL_EMISSION),
         effect + ('constant_emissive', 'value'): ((0.0702, 0.0883, 0.3336, 1.0), (*linear(ICON_BLUE), 1.0)),
     }
@@ -165,7 +174,7 @@ def crystal(stock):
             return None
         stock_value, value = changes[path]
         have = bcw.to_py(node)
-        same = tuple(round(v, 4) for v in have) == stock_value if isinstance(have, tuple) else have == stock_value
+        same = tuple(round(v, 4) for v in have) == stock_value if isinstance(have, tuple) else round(have, 4) == stock_value
         if not same:
             sys.exit(f'stock {STOCK_CRYSTAL}: {"/".join(path)} is not {stock_value} ({have})')
         found.append(path)
@@ -194,7 +203,7 @@ def write_pack(out, files, log, stock):
         'target_build': '0.26g',
         'description': 'the Coil (items_dict 760; 0.26g\'s unused model artefact_coil): its config (carried, other '
                        'players\' artefacts near it weakened; its press disables every artefact within its reach, exe '
-                       'patches 59 and 109), its crystal in the icon\'s cobalt, faintly glowing, its active\'s '
+                       'patches 59 and 109), its crystal in the icon\'s cobalt, lit at its edges as glass, faintly glowing, its active\'s '
                        'glow (Lifebone\'s effect and particle in a violet, with the first-person twin and the '
                        'worn tiers every kind\'s glow has)',
         'operations': operations,
