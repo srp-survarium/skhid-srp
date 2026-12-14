@@ -4,6 +4,7 @@ use super::super::anomalies::Control;
 use super::super::hazards::Activity;
 use super::*;
 use crate::v026g::bots::body::tests::{floor, wall_x};
+use crate::v026g::bots::tactics::Access;
 
 fn zone(name: &str, center: Vec3, half: Vec3) -> Zone {
     Zone {
@@ -450,9 +451,9 @@ fn a_route_proven_to_have_no_way_past_zones_always_on_is_the_searchs_answer() {
                 let (Some(start), Some(goal)) = (grid.locate(a, 1.0), grid.locate(b, 1.0)) else { continue };
                 let filter = RouteFilter::open();
                 let was = tactics.never_open_no_way(start, goal);
-                let got = (tactics.route_nodes(start, goal, 1_000, None, false, &filter).map(|r| format!("{r:?}")), path::last_end());
+                let got = (tactics.route_nodes(start, goal, Access { time: 1_000, side: None, objective: false }, &filter).map(|r| format!("{r:?}")), path::last_end());
                 let mut iters = usize::MAX;
-                let searched = tactics.start_route(start, goal, 1_000, None, false, &filter, &mut iters).ok().expect("an unbounded search ends");
+                let searched = tactics.start_route(start, goal, Access { time: 1_000, side: None, objective: false }, &filter, &mut iters).ok().expect("an unbounded search ends");
                 let want = (searched.map(|r| format!("{r:?}")), path::last_end());
                 assert_eq!(got, want, "gap {gap}: {a:?} to {b:?}");
                 if was {
@@ -559,7 +560,7 @@ fn a_goal_reached_only_through_the_other_sides_spawn_area_is_never_reached_for_t
             let reach = tactics.reach(start, side, false);
             for &goal in &points {
                 let way = reach.way(goal);
-                let route = tactics.route_nodes(start, goal, 1_000, side, false, &RouteFilter::open());
+                let route = tactics.route_nodes(start, goal, Access { time: 1_000, side, objective: false }, &RouteFilter::open());
                 let pair = format!("side {side:?}: {:?} to {:?}: {way:?}", grid.position(start), grid.position(goal));
                 match way {
                     WayTo::Never => assert!(route.is_none(), "{pair}: a route"),

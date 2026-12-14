@@ -13,6 +13,7 @@ use super::take::FAILED_KEEP_MS;
 use super::take_block::NO_WAY_HOME_KEPT;
 use super::ways::{APPROACH_DETOUR, APPROACH_GOAL_M, APPROACH_MAX_WP, is_forward_approach};
 use crate::v026g::bots::crossing::START_HEALTH;
+use crate::v026g::bots::tactics::Access;
 use crate::v026g::bots::tactics::CROSS_MPS;
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneTake};
 use crate::v026g::bots::view;
@@ -1383,9 +1384,7 @@ fn dry_way_spawners_on_the_real_maps() {
                         &s.tactics,
                         from,
                         to,
-                        0,
-                        Some(i32::from(team)),
-                        false,
+                        Access { time: 0, side: Some(i32::from(team)), objective: false },
                         &crate::v026g::bots::crossing::tests::fixture(1.0),
                         &crate::v026g::bots::route_filter::RouteFilter::open(),
                         &mut floors,
@@ -1858,9 +1857,7 @@ fn spawner_26_walk_in_on_the_real_map() {
                 &s.tactics,
                 to,
                 home,
-                0,
-                Some(i32::from(team)),
-                false,
+                Access { time: 0, side: Some(i32::from(team)), objective: false },
                 &crate::v026g::bots::crossing::tests::fixture(1.0),
                 &crate::v026g::bots::route_filter::RouteFilter::open(),
                 &mut floors,
@@ -1894,9 +1891,7 @@ fn spawner_26_walk_in_on_the_real_map() {
                 &s.tactics,
                 from,
                 to,
-                0,
-                Some(i32::from(team)),
-                false,
+                Access { time: 0, side: Some(i32::from(team)), objective: false },
                 &crate::v026g::bots::crossing::tests::fixture(1.0),
                 &crate::v026g::bots::route_filter::RouteFilter::open(),
                 &mut floors,

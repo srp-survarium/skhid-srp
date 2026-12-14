@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 use super::super::{crossing, long_kept, path};
 
 /// The search for a crossing of zones that stay on, where there is no way or only a long one.
@@ -11,6 +12,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         ends, there, escaping, ref mut route, ref left,
         ..
     } = *ctx;
+    let access = Access { time, side, objective };
     // No way, or a long one past zones on all match: a crossing's
     // search (`crossing.rs`).
     let mut crossed = false;
@@ -39,7 +41,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             &cross_body,
         ) || {
             let held_off = crossing::past_shuts_held_off(&bot.features.crossing, time);
-            past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, time, side, objective, hard, held_off);
+            past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, access, hard, held_off);
             past_shuts
         })
     {
@@ -50,7 +52,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         // [bot traps] The plain search's end stays the proof of a no-way: a crossing found and refused is not it.
         let plain_ends = path::ends_kept();
         match crossing::start(
-            tactics, from, to, time, side, objective, &cross_body, hard, floors,
+            tactics, from, to, access, &cross_body, hard, floors,
         )
         {
             Ok(crossing_route) => {
@@ -65,9 +67,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                     route.take(),
                     crossing_route,
                     &cross_body,
-                    time,
-                    side,
-                    objective,
+                    access,
                     hard,
                 );
                 if kept {

@@ -8,7 +8,7 @@ use mapdata::Vec3;
 
 use super::super::path;
 use super::super::route_filter::RouteFilter;
-use super::{CROSS_MAX_M, CROSS_MPS, LOCATE_M, Tactics};
+use super::{Access, CROSS_MAX_M, CROSS_MPS, LOCATE_M, Tactics};
 
 /// [pit carry] Floors of the zones on all match round a carrier's stand its way home may cross ([`Tactics::carrier_pit`]), at
 /// most: the carriers' queue's slice a poll (`carrier_ahead::POPS_A_POLL`, about 3 ms to find them), a disc of some 12 m round
@@ -23,6 +23,22 @@ pub(super) const CARRIER_PIT_WALK_M: f32 = CROSS_MAX_M;
 const CARRIER_PIT_DAMAGE_M: f32 = 1_000.0;
 /// [pit carry] Stands whose pits a match keeps ([`Tactics::carrier_pit`]), at most: the batteries' stands of a map.
 const CARRIER_PITS_KEPT: usize = 32;
+
+/// [bot traps] A carry home as it is forecast ([`Tactics::carrier_forecast`]).
+#[derive(Clone, Copy, Debug)]
+pub struct HomeCarry {
+    /// Where the battery is taken, and where it goes.
+    pub stand: Vec3,
+    pub home: Vec3,
+    /// When it is taken, the match's clock, ms.
+    pub taken: u32,
+    /// The carrier's map side.
+    pub side: Option<i32>,
+    /// How fast it walks, m/s.
+    pub speed: f32,
+    /// How long it may wait for a zone to switch off, ms.
+    pub max_hold_ms: u32,
+}
 
 /// [pit carry] Where a carrier's static way starts ([`Tactics::carrier_static_way`]).
 #[derive(Clone)]
@@ -451,34 +467,18 @@ impl Tactics {
     /// a shut floor only). [pit carry] On a way from a stand in zones that never switch off, those zones shut none of its
     /// floors (the carrier stands in them already and its way crosses no others); the zones that switch and the live fields do.
     /// None when the static way is not kept and not searched, or with no floor at either end.
-    #[allow(clippy::too_many_arguments)]
-    pub fn carrier_forecast(
-        &self,
-        stand: Vec3,
-        home: Vec3,
-        taken: u32,
-        side: Option<i32>,
-        speed: f32,
-        max_hold_ms: u32,
-        search: bool,
-    ) -> Option<super::super::carrier_home::Forecast> {
-        self.carrier_forecast_way(stand, home, taken, side, speed, max_hold_ms, search)
-            .map(|(forecast, _)| forecast)
+    pub fn carrier_forecast(&self, carry: &HomeCarry, search: bool) -> Option<super::super::carrier_home::Forecast> {
+        self.carrier_forecast_way(carry, search).map(|(forecast, _)| forecast)
     }
 
     /// [pit carry] [`Self::carrier_forecast`] with the static way it went over (none when there is none): a price of the walk
     /// out reads the very way the forecast read, never a second read of the store.
-    #[allow(clippy::too_many_arguments)]
     pub fn carrier_forecast_way(
         &self,
-        stand: Vec3,
-        home: Vec3,
-        taken: u32,
-        side: Option<i32>,
-        speed: f32,
-        max_hold_ms: u32,
+        carry: &HomeCarry,
         search: bool,
     ) -> Option<(super::super::carrier_home::Forecast, Option<Arc<Vec<Vec3>>>)> {
+        let HomeCarry { stand, home, taken, side, speed, max_hold_ms } = *carry;
         use super::super::carrier_home::{forecast, Floors, Forecast};
         let Some(way) = self.carrier_static_way(stand, home, side, search)? else {
             return Some((
@@ -538,8 +538,8 @@ impl Tactics {
                     tactics.ground(),
                     start,
                     self.home,
-                    |node| tactics.route_floor_open(node, t, self.side, false, from, &self.filter, &legs),
-                    |region| tactics.route_region_open(region, t, self.side, false, from, &self.filter, &legs),
+                    |node| tactics.route_floor_open(node, Access { time: t, side: self.side, objective: false }, from, &self.filter, &legs),
+                    |region| tactics.route_region_open(region, Access { time: t, side: self.side, objective: false }, from, &self.filter, &legs),
                     self.filter.reach(),
                     self.filter.walks().as_deref(),
                 );

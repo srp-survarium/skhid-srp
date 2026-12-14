@@ -6,7 +6,7 @@ use mapdata::{UsePose, UseStand};
 use super::super::{Ctx, TargetRef, Vec3};
 use super::crossing::CROSS_TAKE_S;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
-use crate::v026g::bots::tactics::CROSS_MPS;
+use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
 use crate::v026g::bots::view;
 
 /// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
@@ -39,12 +39,7 @@ pub(super) fn carry_forecast(
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
     let (forecast, way) = cx.tactics.carrier_forecast_way(
-        stand,
-        home,
-        taken,
-        cx.bot.side,
-        cx.tuning.kin.walk[0],
-        max_hold_ms,
+        &HomeCarry { stand, home, taken, side: cx.bot.side, speed: cx.tuning.kin.walk[0], max_hold_ms },
         search,
     )?;
     if forecast.refused() {
@@ -198,6 +193,12 @@ pub enum Strand {
     Missed { until: u32 },
 }
 
+/// [bot traps] The forecast of the carry `cx`'s bot is on, from where it stands now, its waits at most `max_hold_ms`.
+pub(super) fn forecast_from_here(cx: &Ctx, home: Vec3, max_hold_ms: u32) -> Option<crate::v026g::bots::carrier_home::Forecast> {
+    let (stand, taken) = (cx.me.feet, cx.now);
+    cx.tactics.carrier_forecast(&HomeCarry { stand, home, taken, side: cx.bot.side, speed: cx.tuning.kin.walk[0], max_hold_ms }, true)
+}
+
 /// Cached diagnostics from [`Strand::of_with_why`] so the `carrier home:` log line does not repeat `gate_walk` or `carrier_forecast`.
 type StrandWhy = (Result<u32, crate::v026g::bots::tactics::NoGate>, Option<crate::v026g::bots::carrier_home::Forecast>);
 
@@ -224,7 +225,7 @@ impl Strand {
         // a zone on its way that the schedule opens within the wait is its gate.
         // A carrier standing at the zone itself holds wherever the drive walks it off the zone's floors (the forecast's
         // dry floor before the shut one is the take's rule, not the carrier's).
-        let own = cx.tactics.carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max, true);
+        let own = forecast_from_here(cx, home, max);
         if let Some(Forecast::Hold { opens, .. } | Forecast::Refuse { opens: Some(opens), .. }) = own
             && opens.saturating_sub(cx.now) <= max
         {

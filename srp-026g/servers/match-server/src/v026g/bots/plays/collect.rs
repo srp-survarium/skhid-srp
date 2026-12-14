@@ -52,7 +52,7 @@ pub use take::{FailedStand, NO_STAND_LEFT, StandFail, TakeEnd, TeamTakes, UsePre
 pub(in crate::v026g::bots) use take_block::contract_inputs;
 pub use take_block::{ENTRY_PENDING, POCKET_BLOCK, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_line, no_way_home};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
@@ -1495,9 +1495,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                             None => {
                                 let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
                                 let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
-                                let own = cx
-                                    .tactics
-                                    .carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max_hold_ms, true);
+                                let own = forecast_from_here(cx, home, max_hold_ms);
                                 (walk, own)
                             }
                         };

@@ -11,11 +11,22 @@ use super::super::hazards::Activity;
 use super::super::path::Route;
 use super::super::path;
 use super::super::route_filter::RouteFilter;
-use super::{LOCATE_M, Tactics};
+use super::{Access, LOCATE_M, Tactics};
 #[cfg(test)]
 use super::TRACED;
 #[cfg(test)]
 use super::never_open_counts;
+
+/// The floors a crossing's search may walk besides the plain search's ([`Tactics::start_crossing`]), and what they cost it.
+pub struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
+    /// The search filter: its hard part shuts floors, steps and links to the crossing too; its soft part is not asked.
+    pub filter: &'a RouteFilter,
+    /// The floors of zones on all match the bot may walk across (`crossing::crossable`).
+    pub crossable: C,
+    /// A cost on each floor (at least 1): the zones' dose, for a `Collect` battery crossing (`CrossBody::battery_hurt`), so that the
+    /// motor's route follows the same low-intensity fringe as `collect::routed_crossing_on`'s. None, the plain search.
+    pub weight: Option<&'a dyn Fn(NodeId) -> f32>,
+}
 
 /// [sliced way-in] Floors the camper job's search for one place's way in pops at most in one commander pass
 /// ([`Tactics::route_all_match_ask`], `traps::camper_tick`): the old cap of the whole search, so a pass costs a place no more than
@@ -603,7 +614,7 @@ impl Tactics {
     /// their spawn area.
     #[cfg_attr(test, track_caller)]
     pub fn route(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<Route> {
-        self.route_for(from, to, time, side, false)
+        self.route_for(from, to, Access { time, side, objective: false })
     }
 
     /// [`Self::route`], into their base if `objective`.
@@ -612,12 +623,10 @@ impl Tactics {
         &self,
         from: Vec3,
         to: Vec3,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
     ) -> Option<Route> {
         let (start, goal) = self.route_endpoints(from, to)?;
-        self.route_nodes(start, goal, time, side, objective, &RouteFilter::open())
+        self.route_nodes(start, goal, access, &RouteFilter::open())
     }
 
     /// When the way from `from` to `to` opens, if only zones that switch shut it: the way a plain search keeps off no zone
@@ -673,9 +682,7 @@ impl Tactics {
         &self,
         start: NodeId,
         goal: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
     ) -> Option<Route> {
         // [bot CPU] A goal no walk reaches over the floors a zone may open: the unbounded search would expand every floor it may
@@ -691,13 +698,13 @@ impl Tactics {
                 self.ground(),
                 start,
                 goal,
-                |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
-                |region| self.route_region_open(region, time, side, objective, at, filter, &legs),
+                |node| self.route_floor_open(node, access, at, filter, &legs),
+                |region| self.route_region_open(region, access, at, filter, &legs),
                 filter.reach(),
             );
         }
         let mut iters = usize::MAX;
-        match self.start_route(start, goal, time, side, objective, filter, &mut iters) {
+        match self.start_route(start, goal, access, filter, &mut iters) {
             Ok(route) => route,
             Err(_) => unreachable!("an unbounded search ends"),
         }
@@ -705,15 +712,12 @@ impl Tactics {
 
     /// [`Self::route_nodes`] capped at `max_iters` floor expansions (with the same `never_open_no_way` fast-path),
     /// returning `None` if no route is found within the budget.
-    #[allow(clippy::too_many_arguments)]
     #[cfg_attr(test, track_caller)]
     pub fn route_nodes_bounded(
         &self,
         start: NodeId,
         goal: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
         max_iters: usize,
     ) -> Option<Route> {
@@ -727,17 +731,18 @@ impl Tactics {
                 self.ground(),
                 start,
                 goal,
-                |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
-                |region| self.route_region_open(region, time, side, objective, at, filter, &legs),
+                |node| self.route_floor_open(node, access, at, filter, &legs),
+                |region| self.route_region_open(region, access, at, filter, &legs),
                 filter.reach(),
             );
         }
         let mut iters = max_iters;
-        match self.start_route(start, goal, time, side, objective, filter, &mut iters) {
+        match self.start_route(start, goal, access, filter, &mut iters) {
             Ok(route) => route,
             Err(_) => {
                 log::debug!(
-                    "tactics: route_nodes_bounded capped at {max_iters} iters ({start} -> {goal}, side {side:?})"
+                    "tactics: route_nodes_bounded capped at {max_iters} iters ({start} -> {goal}, side {:?})",
+                    access.side
                 );
                 None
             }
@@ -748,7 +753,6 @@ impl Tactics {
     /// it, [`path::plan_start`]): the route, or none, once the search ends
     /// within them; else the search, to go on with in
     /// [`Self::resume_route`] with the same arguments.
-    #[allow(clippy::too_many_arguments)]
     // The Err is the search under way (`path::plan_start`).
     #[allow(clippy::result_large_err)]
     #[cfg_attr(test, track_caller)]
@@ -756,9 +760,7 @@ impl Tactics {
         &self,
         start: NodeId,
         goal: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
         iters: &mut usize,
     ) -> Result<Option<Route>, path::Planning> {
@@ -773,8 +775,8 @@ impl Tactics {
         let weighs = filter.weighs();
         let weight = |node| filter.weight(grid, node);
         let legs = self.band_legs(start, goal);
-        let allowed = |node| self.route_floor_open(node, time, side, objective, at, filter, &legs);
-        let region_ok = |region| self.route_region_open(region, time, side, objective, at, filter, &legs);
+        let allowed = |node| self.route_floor_open(node, access, at, filter, &legs);
+        let region_ok = |region| self.route_region_open(region, access, at, filter, &legs);
         // [bot CPU] A soft-filtered search that ended over the whole grid with no way lately, from this start to this goal: when
         // the floor test gives every floor it tested the same answer now, it would end the same ([`SoftNoWays`]).
         let key = SoftNoWays::key(start, goal, filter);
@@ -807,34 +809,30 @@ impl Tactics {
     /// A plain route's floor test ([`Self::start_route`], [`Self::resume_route`], [`Self::partial_route`]):
     /// [`Self::allowed_from`], or a floor of its band legs ([`Self::band_legs`]) off another side's spawn area; and open
     /// by `filter`.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn route_floor_open(
         &self,
         node: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         at: Vec3,
         filter: &RouteFilter,
         legs: &BandLegs,
     ) -> bool {
+        let Access { time, side, objective } = access;
         (self.allowed_from(node, time, side, objective, at) || (legs.has(node) && self.spawn_ok(node, side, objective)))
             && filter.floor_open(&self.world.grid, node)
     }
 
     /// A plain route's region test: [`Self::region_allowed_from`] and open by `filter`, or a region a band leg walks
     /// through ([`Self::band_legs`]: its floors decide).
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn route_region_open(
         &self,
         region: u32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         at: Vec3,
         filter: &RouteFilter,
         legs: &BandLegs,
     ) -> bool {
+        let Access { time, side, objective } = access;
         (self.region_allowed_from(region, time, side, objective, at) && filter.region_open(region))
             || legs.crosses(&self.base.regions, region)
     }
@@ -846,30 +844,25 @@ impl Tactics {
         &self,
         planning: &path::Planning,
         (start, goal): (NodeId, NodeId),
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
     ) -> Option<Route> {
         let grid = &self.world.grid;
         let at = grid.position(start);
         let legs = self.band_legs(start, goal);
-        planning.partial(grid, |node| self.route_floor_open(node, time, side, objective, at, filter, &legs))
+        planning.partial(grid, |node| self.route_floor_open(node, access, at, filter, &legs))
     }
 
     /// A [`Self::start_route`] search goes on: the route, or none, once it
     /// ends; `None` while it goes on. The floors let through must be those
     /// it started with: the same arguments (`start`: its start floor), and
     /// the hazards as they were ([`Hazards::version`]).
-    #[allow(clippy::too_many_arguments)]
     #[cfg_attr(test, track_caller)]
     pub fn resume_route(
         &self,
         planning: &mut path::Planning,
         (start, goal): (NodeId, NodeId),
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         filter: &RouteFilter,
         iters: &mut usize,
     ) -> Option<Option<Route>> {
@@ -885,8 +878,8 @@ impl Tactics {
         let legs = self.band_legs(start, goal);
         let ended = planning.resume(
             self.ground(),
-            |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
-            |region| self.route_region_open(region, time, side, objective, at, filter, &legs),
+            |node| self.route_floor_open(node, access, at, filter, &legs),
+            |region| self.route_region_open(region, access, at, filter, &legs),
             &weight,
             iters,
         );
@@ -897,50 +890,19 @@ impl Tactics {
         ended
     }
 
-    /// [`Self::start_route`] with the floors `crossable` gives open as well
-    /// (floors of zones on all match a bot may walk across,
-    /// `crossing::crossable`), off another side's spawn area all the same: a
-    /// crossing's search, after the plain one found no way or a long one
+    /// [`Self::start_route`] with the floors `floors` lets a crossing walk open as well ([`CrossFloors`]), off another side's
+    /// spawn area all the same: a crossing's search, after the plain one found no way or a long one
     /// (`crossing.rs`). Regions are let through but for another side's spawn
-    /// area: the floors decide. Every floor is also one `hard` keeps open (the search filter's hard part,
-    /// `RouteFilter::hard_open`: the landings this body gave up), as for the plain search ([`Self::crossing_allowed`]).
-    #[allow(clippy::too_many_arguments)]
+    /// area: the floors decide. Every floor is also one the filter's hard part keeps open (`RouteFilter::hard_open`: the
+    /// landings this body gave up), as for the plain search ([`Self::crossing_allowed`]).
     #[allow(clippy::result_large_err)]
     #[cfg_attr(test, track_caller)]
     pub fn start_crossing(
         &self,
         start: NodeId,
         goal: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        hard: impl Fn(NodeId) -> bool,
-        crossable: impl Fn(NodeId) -> bool,
-        reach: mapdata::Reach,
-        walks: Option<Arc<mapdata::regions::ShutWalks>>,
-        iters: &mut usize,
-    ) -> Result<Option<Route>, path::Planning> {
-        self.start_crossing_weighted(start, goal, time, side, objective, hard, crossable, None, reach, walks, iters)
-    }
-
-    /// [`Self::start_crossing`] with an optional per-floor A* weight (`weight >= 1.0`):
-    /// used strictly for `Collect` battery crossings (`CrossBody::battery_hurt`) so motor routing
-    /// follows the same low-intensity fringe route as `collect::routed_crossing_on`.
-    #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::result_large_err)]
-    #[cfg_attr(test, track_caller)]
-    pub fn start_crossing_weighted(
-        &self,
-        start: NodeId,
-        goal: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        hard: impl Fn(NodeId) -> bool,
-        crossable: impl Fn(NodeId) -> bool,
-        weight: Option<&dyn Fn(NodeId) -> f32>,
-        reach: mapdata::Reach,
-        walks: Option<Arc<mapdata::regions::ShutWalks>>,
+        access: Access,
+        floors: &CrossFloors<'_, impl Fn(NodeId) -> bool>,
         iters: &mut usize,
     ) -> Result<Option<Route>, path::Planning> {
         #[cfg(test)]
@@ -954,44 +916,22 @@ impl Tactics {
             self.ground(),
             start,
             goal,
-            |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
-            |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
-            path::Limits { reach, weight, shut: walks, failing: None },
+            |node| self.crossing_allowed(node, access, at, floors),
+            |region| self.spawn_ok(self.base.regions.middle(region), access.side, access.objective),
+            path::Limits { reach: floors.filter.reach(), weight: floors.weight, shut: floors.filter.walks(), failing: None },
             iters,
         )
     }
 
     /// A [`Self::start_crossing`] search goes on, as
-    /// [`Self::resume_route`] (the same arguments, `hard` and `crossable` too).
-    #[allow(clippy::too_many_arguments)]
+    /// [`Self::resume_route`] (the same arguments, `floors` too).
     #[cfg_attr(test, track_caller)]
     pub fn resume_crossing(
         &self,
         planning: &mut path::Planning,
         start: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        hard: impl Fn(NodeId) -> bool,
-        crossable: impl Fn(NodeId) -> bool,
-        iters: &mut usize,
-    ) -> Option<Option<Route>> {
-        self.resume_crossing_weighted(planning, start, time, side, objective, hard, crossable, &|_| 1.0, iters)
-    }
-
-    /// A [`Self::start_crossing_weighted`] search goes on with `weight`.
-    #[allow(clippy::too_many_arguments)]
-    #[cfg_attr(test, track_caller)]
-    pub fn resume_crossing_weighted(
-        &self,
-        planning: &mut path::Planning,
-        start: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        hard: impl Fn(NodeId) -> bool,
-        crossable: impl Fn(NodeId) -> bool,
-        weight: &dyn Fn(NodeId) -> f32,
+        access: Access,
+        floors: &CrossFloors<'_, impl Fn(NodeId) -> bool>,
         iters: &mut usize,
     ) -> Option<Option<Route>> {
         #[cfg(test)]
@@ -1003,31 +943,23 @@ impl Tactics {
         let at = self.world.grid.position(start);
         planning.resume(
             self.ground(),
-            |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
-            |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
-            weight,
+            |node| self.crossing_allowed(node, access, at, floors),
+            |region| self.spawn_ok(self.base.regions.middle(region), access.side, access.objective),
+            floors.weight.unwrap_or(&|_| 1.0),
             iters,
         )
     }
 
     /// A crossing's floors: [`Self::allowed_from`]'s, and those `crossable`
-    /// gives off another side's spawn area; every one of them open by `hard` (the search filter's hard part). Before,
-    /// `hard` reached the zone floors alone (inside `crossable`): an ordinary floor was open to the crossing whatever the
+    /// gives off another side's spawn area; every one of them open by the search filter's hard part. Before,
+    /// that part reached the zone floors alone (inside `crossable`): an ordinary floor was open to the crossing whatever the
     /// body had shut, so a jump's landing it gave up was routed onto again by the crossing that follows the plain
     /// search's "no way", and the motor, out of tries at the link, failed it on its first tick, every tick (the bench's
     /// Mamayev Kurgan batteries, seed 3: 1,146 failures of one link by one bot, `drive` setting the crossing's route).
-    #[allow(clippy::too_many_arguments)]
-    fn crossing_allowed(
-        &self,
-        node: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-        from: Vec3,
-        hard: &impl Fn(NodeId) -> bool,
-        crossable: &impl Fn(NodeId) -> bool,
-    ) -> bool {
-        hard(node) && (self.allowed_from(node, time, side, objective, from) || (crossable(node) && self.spawn_ok(node, side, objective)))
+    fn crossing_allowed(&self, node: NodeId, access: Access, from: Vec3, floors: &CrossFloors<'_, impl Fn(NodeId) -> bool>) -> bool {
+        let Access { time, side, objective } = access;
+        floors.filter.hard_open(&self.world.grid, node)
+            && (self.allowed_from(node, time, side, objective, from) || ((floors.crossable)(node) && self.spawn_ok(node, side, objective)))
     }
 
     /// Whether the floors a body on `from` may walk to
@@ -1040,28 +972,24 @@ impl Tactics {
     pub fn ringed(
         &self,
         from: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         max: usize,
     ) -> bool {
-        self.ringed_for(from, time, side, objective, max, |_| true)
+        self.ringed_for(from, access, max, |_| true)
     }
 
     /// [no-way crossing] [`Self::ringed`] for a body that takes no link onto a floor `open` shuts (the landings of the jumps
     /// and drops it gave up, the team's dead links: `RouteFilter::hard_open`): such a link is no way out of the patch, nor
     /// its wall. Mamayev Kurgan's pit: its ways out of the fire's ring are gap jumps the client does not make from rest; with
     /// them shut the body is ringed, with them open it is not.
-    #[allow(clippy::too_many_arguments)]
     pub fn ringed_for(
         &self,
         from: NodeId,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
+        access: Access,
         max: usize,
         open: impl Fn(NodeId) -> bool,
     ) -> bool {
+        let Access { time, side, objective } = access;
         let grid = &self.world.grid;
         let at = grid.position(from);
         let mut seen = std::collections::HashSet::from([from]);

@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::SearchCtx;
 use super::super::super::search::Grant;
+use super::super::super::tactics::Access;
 use super::super::{body_reach, route_trap_ends, stuck, traps};
 
 /// No way with the team's own traps shut to the clearance: once more with them shut to the guard's contact only.
@@ -29,7 +30,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             .with_reach(body_reach(bot, me, time))
             .shutting_walks(bot.stuck.shut_walks(time))
             .biasing_failing(bot.stuck.failing_landings());
-        match tactics.start_route(from, to, time, side, objective, &fb, floors) {
+        match tactics.start_route(from, to, Access { time, side, objective }, &fb, floors) {
             Ok(Some(way)) => {
                 *route = Some(way);
                 fallback = true;

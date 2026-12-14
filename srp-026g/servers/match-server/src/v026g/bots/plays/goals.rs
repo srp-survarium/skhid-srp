@@ -844,7 +844,7 @@ pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>)
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::tactics::Tactics;
+    use crate::v026g::bots::tactics::{Access, Tactics};
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::view::Mode;
 
@@ -1194,7 +1194,7 @@ mod tests {
             let _ = crate::v026g::bots::path::last_end();
             let mut iters = usize::MAX;
             let goal = crate::v026g::bots::path::goal_floor(grid, at).unwrap();
-            match s.tactics.start_route(start, goal, s.view.clock, Some(0), false, &crate::v026g::bots::route_filter::RouteFilter::open(), &mut iters) {
+            match s.tactics.start_route(start, goal, Access { time: s.view.clock, side: Some(0), objective: false }, &crate::v026g::bots::route_filter::RouteFilter::open(), &mut iters) {
                 Ok(route) => (route.is_some(), crate::v026g::bots::path::last_end()),
                 Err(_) => panic!("an unbounded search ends"),
             }
