@@ -346,8 +346,22 @@ game. The bots and srp-validate were read in the repository.
   - A clip's id is 10 bits: at most 1024 ids in a match.
   - Its interval is 1 bit: no clip of a pair may have more than two intervals.
   - Seen today: 221 to 545 ids. The old pack took the three sets' 141 pairs to 250.
-  - The exe stage counts the worst match (every live gun class in one match, both sets) against
-    1024. An id past it stops the game with its name: a crash, not a truncated id.
+  - **The worst match, counted** (distinct pairs, from revision 95's server data, which is revision
+    96's content, and `animation-set-021-1`'s sets; a one-off count, not a check):
+    - every live gun (79) gives 1032 entries, 1048 with batteries (two sets of 144 pairs, each gun
+      18 to 25 own pairs, 888 state pairs in all, batteries 16);
+    - the 0.21 siblings add 214: rifles_021 105 slots and 1 punch pair, pistols_021 105, the PKP's
+      3. That makes 1246, or 1262 with batteries.
+  - **The registry's pool** of 800h entries (registry+20h, the take 0x2EF8D0) has room for all of
+    it: 786 free at the most.
+  - **The 10-bit id does not.** On revision 96 it takes 74 distinct guns in one match (72 with
+    batteries) to pass 1024; with the siblings, 48 (47). A full 20-place match has 120 gun slots.
+    What the tree serializer (0x396180) writes past 10 bits is not read.
+  - Fixes to decide:
+    - widen the saved id: the exe's tree writer and reader, srp-validate's world-frame skip, and
+      a `next` row;
+    - fewer sibling pairs: pistols_021 sharing rifles_021's clips where 0.21d's pistols did;
+    - an id past 1023 stopping the game with its name rather than written short.
 - **The choice itself is in no world:** it is in the static info. Worlds hold only ids, which
   srp-validate does not bound.
 
