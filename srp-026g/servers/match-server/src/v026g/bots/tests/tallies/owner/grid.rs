@@ -124,7 +124,7 @@ struct Second {
 pub(super) struct GridCounts {
     /// By place: the landings of the drops of its route (the lower corner of each leg that goes down a metre or more).
     route_drops: Vec<Vec<Vec3>>,
-    /// By place: the lip guard's verdict of its last tick (`Bot::bench_guard`).
+    /// By place: the lip guard's verdict of its last tick (`Probe::guard`).
     guard: Vec<u8>,
     /// By place: the body stands on floors a zone refuses at this tick; its walk tests its lines over them; its play's
     /// intent puts it there by choice (`Intent::zone_ok`).
@@ -149,7 +149,7 @@ pub(super) struct GridCounts {
     guard_walk_off: u32,
     guard_other_lip: u32,
     /// The ticks a battery carrier is alive and carrying: on a lip's floors, and with the lip guard's verdict Safe / Swapped /
-    /// Braked (`Bot::bench_guard` 1 / 2 / 3, whatever the floor): what the guard does to the runs that deliver.
+    /// Braked (`Probe::guard` 1 / 2 / 3, whatever the floor): what the guard does to the runs that deliver.
     carry_ticks: u32,
     carry_lip_ticks: u32,
     carry_guard: [u32; 3],
@@ -257,7 +257,7 @@ impl Topic for GridCounts {
             return;
         };
         self.route_drops[place] = route_drops_of(bot).into_iter().map(|drop| drop.landing).collect();
-        self.guard[place] = bot.bench.bench_guard;
+        self.guard[place] = bot.bench.guard;
         self.walking_out[place] = bot.routing.zone_walk.is_some();
         self.chosen[place] = bot.playing.intent.zone_ok;
     }

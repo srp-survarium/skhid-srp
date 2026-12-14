@@ -79,14 +79,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             from.is_some()
                 && from != path::goal_floor(grid, at).and_then(|g| grid.pocket_of(g))
         };
-    // The bench's count of the given-up episodes: the tick a bot becomes shut in.
-    #[cfg(test)]
-    {
-        if shut_in && !bot.bench.bench_shut_in {
-            search::asks::count(search::asks::Ask::Episodes);
-        }
-        bot.bench.bench_shut_in = shut_in;
-    }
+    bench!(bot.bench.shut_in(shut_in));
     // Why it has no route, if it has none after this.
     let mut no_route = path::NoRoute::Searched;
     let found = answer::within_lane_cap(bot, tactics, tuning, time, found);
@@ -114,12 +107,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         in_flight_counts::held_tick();
         no_route = path::NoRoute::Searching;
     } else if waiting || (replan && !searching.may_start(bot.team)) {
-        #[cfg(test)]
-        if !waiting {
-            search::queue::add(bot.team, search::queue::STARVED, 1);
-            searching.starved(bot.team);
-            bot.bench.bench_starved_polls += 1;
-        }
+        bench!(bot.bench.starved(waiting, bot.team));
+        bench!(searching.starved(waiting, bot.team));
         // Its search goes on, or none left to this poll: the old
         // route meanwhile.
         no_route = if waiting {

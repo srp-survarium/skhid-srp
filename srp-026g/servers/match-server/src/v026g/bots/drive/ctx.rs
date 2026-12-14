@@ -3,8 +3,6 @@ use super::{
     body, floor_kind_of, kin, lane_draw, motor, path, reflex, sprint_block, threat, trap_react, traps,
 };
 use super::super::pitch::Pitch;
-#[cfg(any(test, feature = "client-test"))]
-use super::super::reflex::Legs;
 
 /// One drive tick under way: what it was given, and what its stages (`super::STAGES`, in that order) hand on. A field a stage
 /// sets holds its neutral value until then; no earlier stage reads it.
@@ -28,9 +26,6 @@ pub(super) struct DriveCtx<'a> {
     pub(super) pose: Pose,
     /// [`super::reflex_tick`]: what the reflex wishes; an escape lets go of parts of it.
     pub(super) over: reflex::Override,
-    /// [`super::reflex_tick`]: the legs the reflex wished, before the control's filter.
-    #[cfg(any(test, feature = "client-test"))]
-    pub(super) wished_legs: Option<Legs>,
     /// [`super::reflex_tick`]: the eye where this tick's move puts it.
     pub(super) eye: Vec3,
     /// [`super::look`]: the `go` that `cached_arrival` was worked out for.
@@ -83,9 +78,6 @@ pub(super) struct RoutePlan {
     pub(super) aborted: bool,
     pub(super) shut: bool,
     pub(super) threat_ahead: bool,
-    /// The way ahead exposed and left (m), for the bench's judgment of a replan.
-    #[cfg(test)]
-    pub(super) ahead: Option<(f32, f32)>,
     pub(super) replan: bool,
     pub(super) in_flight: bool,
     /// Its goal had no way lately.
@@ -101,8 +93,6 @@ impl RoutePlan {
             aborted: false,
             shut: false,
             threat_ahead: false,
-            #[cfg(test)]
-            ahead: None,
             replan,
             in_flight: false,
             no_way: false,
@@ -149,14 +139,7 @@ impl<'a> DriveCtx<'a> {
         // [stale intent] An intent made for a play before the one it has now goes nowhere: no search, no walk for the old goal
         // (its look, fire and keys are kept) until a think puts the new play's in place.
         let intent = if bot.intent_is_current() { bot.playing.intent } else { Intent { go: Go::Stay, ..bot.playing.intent } };
-        #[cfg(test)]
-        {
-            bot.bench.bench_walk = 0;
-            if bot.bench.bench_est.len() == 10 {
-                bot.bench.bench_est.pop_front();
-            }
-            bot.bench.bench_est.push_back((me.known_at, me.feet));
-        }
+        bench!(bot.bench.tick_begun(&me));
         // Cache the floor under `me.feet` once for this tick (`me` is immutable throughout `drive_tick_inner`).
         let here = tactics.world.grid.locate(me.feet, 1.5);
         let pose = Pose {
@@ -194,8 +177,6 @@ impl<'a> DriveCtx<'a> {
             intent,
             pose,
             over: reflex::Override::default(),
-            #[cfg(any(test, feature = "client-test"))]
-            wished_legs: None,
             eye: Vec3::ZERO,
             cached_go: Go::Stay,
             cached_arrival: Arrival::Rests,

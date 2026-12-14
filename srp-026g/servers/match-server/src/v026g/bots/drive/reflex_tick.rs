@@ -66,7 +66,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // Who has the body: a script's keeps the reflex's legs (and, if told, its aim and trigger) from it (`control.rs`).
     // (What the reflex wished for the legs is recorded as it wished it, for a client test to read.)
     #[cfg(any(test, feature = "client-test"))]
-    let wished_legs = over.legs;
+    {
+        bot.legs_seen = over.legs.map(|legs| legs.why);
+    }
     let over = bot.control.filter(over);
     if let Some(lapse) = bot.reflex.take_lapse() {
         bot.measured.sight_counts.add(lapse);
@@ -74,10 +76,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bot.motor.view.turn_time = over.turn_time_s;
     bot.motor.view.skill = bot.skill;
     let eye = aiming_me.eye();
-    #[cfg(any(test, feature = "client-test"))]
-    {
-        ctx.wished_legs = wished_legs;
-    }
     ctx.over = over;
     ctx.eye = eye;
     ControlFlow::Continue(())

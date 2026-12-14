@@ -1,6 +1,4 @@
 use super::super::{Bots, Recovery, key, stuck, unstick_step};
-#[cfg(test)]
-use super::super::search;
 use super::{Escape, Ledge, OnRoute, Stop, WorldFix};
 
 impl Bots {
@@ -132,14 +130,7 @@ impl Bots {
                 time,
                 format!("unstick_ledge: forward jump up a ledge of {rise:.2} m"),
             );
-            // The bench's: an unstick jump, and whether its bot walked a search's way so far lately.
-            #[cfg(test)]
-            {
-                search::queue::add(bot.team, search::queue::UNSTICKS, 1);
-                if bot.bench.bench_partial_at.is_some_and(|at| time.saturating_sub(at) <= search::queue::PARTIAL_RECENT_MS) {
-                    search::queue::add(bot.team, search::queue::UNSTICKS_PARTIAL, 1);
-                }
-            }
+            bench!(bot.bench.unstuck(bot.team, time));
         }
         Some(Ledge { jump, ledge })
     }

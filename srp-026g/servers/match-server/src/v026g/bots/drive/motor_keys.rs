@@ -10,10 +10,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if let Some(line) = bot.motor.take_walk_off_line() {
         bot.logs.nav_log.push(super::super::nav_log::Kind::WalkOff, time, line);
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_motor_keys = decision.keys;
-    }
+    bench!(bot.bench.motor_gave(decision.keys));
     // [keys] The tick's keys as the motor made them (`key_sources`).
     bot.keying.key_tick.begin(if bot.motor.picked() { super::super::key_sources::Stage::MotorPick } else { super::super::key_sources::Stage::MotorOther }, decision.keys);
     // [F5] With the motor's steering of the tick, for the key-chatter records (decides nothing).

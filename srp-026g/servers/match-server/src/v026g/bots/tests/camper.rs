@@ -542,7 +542,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
                     held.0 += 1;
                     held.1 += u32::from(off <= 2.0);
                     let fight = bots.bots[place].as_ref().is_some_and(|bot| {
-                        bot.bench.bench_legs || matches!(bot.bench.bench_go, Some(crate::v026g::bots::plays::Go::To { at, .. }) if at.distance_xz(spot) <= 1.0)
+                        bot.bench.legs || matches!(bot.bench.go, Some(crate::v026g::bots::plays::Go::To { at, .. }) if at.distance_xz(spot) <= 1.0)
                     });
                     held.3 += u32::from(off > 2.0 && fight);
                 }

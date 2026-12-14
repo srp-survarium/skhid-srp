@@ -5,7 +5,7 @@ use super::super::{
     path, threat, traps,
 };
 #[cfg(test)]
-use super::super::{plays, search};
+use super::super::plays;
 
 /// A granted search under way: what it was given, and what its stages (`super::SEARCH_STAGES`, in that order) hand on. A field a
 /// stage sets holds its neutral value until then; no earlier stage reads it.
@@ -100,19 +100,9 @@ impl<'a> SearchCtx<'a> {
         grant: Grant<'a>,
     ) -> Self {
         let RoutePlan { at, crossing, aborted, shut, threat_ahead, .. } = plan;
-        #[cfg(test)]
-        let ahead = plan.ahead;
         // A search granted (`Searching`, the one owner of the drive's
         // budget): the floors it may spend, booked when it drops.
-        #[cfg(test)]
-        {
-            search::queue::add(bot.team, search::queue::GRANTED, 1);
-            if bot.bench.bench_starved_polls > 0 {
-                search::queue::add(bot.team, search::queue::WAITED_POLLS, u64::from(bot.bench.bench_starved_polls));
-                search::queue::add(bot.team, search::queue::WAITED, 1);
-                bot.bench.bench_starved_polls = 0;
-            }
-        }
+        bench!(bot.bench.granted(bot.team));
         // The bench's tag of this search (and of its resumed part).
         #[cfg(test)]
         let _tag = {
@@ -131,18 +121,11 @@ impl<'a> SearchCtx<'a> {
         // now (A3 asks again only when the cover changes after this).
         if threat_ahead {
             threat::count(threat::Count::ReplanAsked);
-            #[cfg(test)]
-            if let Some((exposed_m, left_m)) = ahead {
-                bot.features.threat.asked = Some(threat::Asked { exposed_m, left_m, born: bot.routing.route_born, time });
-            }
+            bench!(bot.bench.replan_asked(&mut bot.features.threat.asked, bot.routing.route_born, time));
         }
         bot.features.threat.planned_with = Some(bot.dangers.threat.clone());
         let grid = &tactics.world.grid;
-        #[cfg(test)]
-        {
-            let in_pocket = here.is_some_and(|node| grid.in_pocket(node));
-            search::asks::searched(&mut bot.bench.bench_asked, time, in_pocket);
-        }
+        bench!(bot.bench.search_asked(time, here.is_some_and(|node| grid.in_pocket(node))));
         let side = bot.side;
         let objective = intent.objective;
         Self {

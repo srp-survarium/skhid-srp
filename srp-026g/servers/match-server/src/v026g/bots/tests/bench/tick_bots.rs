@@ -116,7 +116,7 @@ fn stands_with_a_goal(stood: &mut Stood, clock: u32, bot: &Bot, body: &Body) {
         ref mut goal_ticks, ref mut stood_ticks, ref mut stood_routing, ref mut stood_by, ref mut no_way_by, ref mut no_way_why,
         ..
     } = *stood;
-    if let Some(Go::To { at, within_m }) = bot.bench.bench_go
+    if let Some(Go::To { at, within_m }) = bot.bench.go
         && body.alive
         && body.feet.distance_xz(at) > within_m
     {
@@ -128,8 +128,8 @@ fn stands_with_a_goal(stood: &mut Stood, clock: u32, bot: &Bot, body: &Body) {
             let new_play = bot
                 .playing.assignment
                 .as_ref()
-                .is_some_and(|a| a.since > bot.bench.bench_driven);
-            if !bot.bench.bench_legs && !new_play {
+                .is_some_and(|a| a.since > bot.bench.driven);
+            if !bot.bench.legs && !new_play {
                 stood_routing[team] += 1;
             }
             let play = bot

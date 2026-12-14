@@ -9,7 +9,7 @@ pub(crate) struct ZoneSpell {
     pub(crate) health: f32,
     pub(crate) lost: f32,
     pub(crate) last: u32,
-    /// Its bot's motives over it (`Bot::bench_why`), or'ed.
+    /// Its bot's motives over it (`Probe::why`), or'ed.
     pub(crate) why: u16,
     /// Where it was hurt: a floor only a crouched body fits (the floors the exact erosion keeps, `WalkGrid::can_stand`), in any tick of it.
     pub(crate) restored: bool,

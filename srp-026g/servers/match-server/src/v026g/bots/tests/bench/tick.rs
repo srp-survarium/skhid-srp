@@ -57,13 +57,13 @@ pub(super) fn give_late_map(m: &mut MatchBench) {
 fn step(m: &mut MatchBench, _: &mut Tick) {
     let MatchBench { ref bots, ref mut game, ref mut events, .. } = *m;
     for bot in bots.bots.iter().flatten() {
-        game.bodies[bot.place].why_now = bot.bench.bench_why;
+        game.bodies[bot.place].why_now = bot.bench.why;
         // [A277] The bot's kit now: its body's weapon is filled from it, as the client fills the bot's profile
         // (`Game::kits`).
         game.kits[bot.place] = bot.reflex.arms();
         // [counts only] The mirror of the kick the bot made for the tick about to be played (`kick_gap`).
         let next = game.tick + TICK_MS;
-        game.bodies[bot.place].mirror = bot.bench.bench_mirror.iter().find(|m| m.0 == next).map(|m| m.1);
+        game.bodies[bot.place].mirror = bot.bench.mirror.iter().find(|m| m.0 == next).map(|m| m.1);
     }
     game.step();
     events.team_hits(game, bots);

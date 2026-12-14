@@ -2,8 +2,6 @@ use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
 use super::super::{Pending, door_route, path, stranded_leg, traps};
-#[cfg(test)]
-use super::super::why;
 
 /// A search past this poll's floors is left under way, the crossing's or the plain one's; the bot walks the way it has so far.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
@@ -17,10 +15,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         // It goes on at the next polls; the plain route (a long
         // one) meanwhile, else the old one.
         if let Some(plain) = traps::own_trap_route(bot, me.feet, second.plain.clone(), time, tactics, objective) {
-            #[cfg(test)]
-            {
-                bot.bench.bench_route = why::PLAIN;
-            }
+            bench!(bot.bench.plain_meanwhile());
             let plain = if needs_stand { stranded_leg(plain, me.feet) } else { plain };
             bot.set_route(Some((door_route(plain, tuning, &tactics.world.grid), at)), time);
             bot.features.crossing.goal = None;
@@ -52,19 +47,13 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         if let Some(partial) =
             traps::own_trap_route_within(bot, me.feet, tactics.partial_route(&planning, ends, time, side, objective, &filter), time, tactics, objective, within)
         {
-            #[cfg(test)]
-            {
-                bot.bench.bench_route = why::PLAIN;
-            }
+            bench!(bot.bench.plain_meanwhile());
             let partial = if needs_stand { stranded_leg(partial, me.feet) } else { partial };
             bot.set_route(Some((door_route(partial, tuning, &tactics.world.grid), at)), time);
             if within.is_some() {
                 traps::mark_fallback(bot, time);
             }
-            #[cfg(test)]
-            {
-                bot.bench.bench_on_partial = true;
-            }
+            bench!(bot.bench.partial_route());
         }
         let pending_unshut = if unshut_ran || (lane_room.is_some() && !lane_dropped) {
             None

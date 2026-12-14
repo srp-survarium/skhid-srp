@@ -4,8 +4,6 @@ use super::ctx::DriveCtx;
 use super::{Decision, body_reach, escape};
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
-#[cfg(test)]
-use super::why;
 
 /// Out of a pocket with the goal outside it: the escape's landing is the goal meanwhile.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -50,10 +48,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 bot.logs.traced.push(escape::trace(time, bot.place, grid, event));
             }
         }
-        #[cfg(test)]
-        if out.goal.is_some() {
-            bot.bench.bench_why |= why::POCKET;
-        }
+        bench!(bot.bench.in_pocket(out.goal.is_some()));
         out.goal.or(goal)
     };
     ctx.goal = goal;

@@ -16,12 +16,6 @@ pub(super) fn encode(bot: &mut Bot, time: u32, decision: Decision) -> Encoded {
     // [recoil] The part of the pitch turn the kick takes, and the
     // tick's shots: the base pitch moves by the rest.
     let taken = sent(bot, time, keys, turn.1);
-    #[cfg(test)]
-    {
-        if bot.bench.bench_mirror.len() == 8 {
-            bot.bench.bench_mirror.pop_front();
-        }
-        bot.bench.bench_mirror.push_back((time, bot.reflex.seen()));
-    }
+    bench!(bot.bench.mirrored(time, bot.reflex.seen()));
     Encoded { input, keys, turn, taken }
 }

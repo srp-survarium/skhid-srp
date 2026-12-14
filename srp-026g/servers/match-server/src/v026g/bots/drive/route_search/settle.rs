@@ -2,8 +2,6 @@ use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
 use super::super::{NoWayRetries, apply_own_trap_checked, door_route, no_way_line, path, stranded_leg, traps};
-#[cfg(test)]
-use super::super::{crossing, why};
 
 /// The search ended: its route is walked, or its no-way is proven for the plays and said in the log.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
@@ -62,18 +60,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     {
         bot.routing.no_ways.prove_no_way(at, time);
     }
-    #[cfg(test)]
-    {
-        bot.bench.bench_route = if escaping {
-            why::ESCAPE
-        } else if crossed && crossing::last_ring() {
-            why::RING
-        } else if crossed {
-            why::CROSS
-        } else {
-            why::PLAIN
-        };
-    }
+    bench!(bot.bench.searched_out(escaping, crossed));
     let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
     bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), at)), time);
     if fallback && bot.routing.route.is_some() {

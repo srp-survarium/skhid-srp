@@ -8,11 +8,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, tactics, time, intent, over, using, aiming_still, walking_aimed, ref mut decision, .. } = *ctx;
     // The side step, where the ground that side is clear for a stride:
     // standing, or weaving a walk to or from the target.
-    #[cfg(test)]
-    {
-        bot.bench.bench_stepped = 0;
-        bot.bench.bench_keys_from = 0;
-    }
+    bench!(bot.bench.steps_begun());
     // [#2081] On a fallback route by a team trap the body walks tight: no side step, no weave (`traps::walks_tight`).
     let tight = traps::walks_tight(bot, me.feet);
     #[cfg(test)]
@@ -66,7 +62,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         {
             let clear = matches!(step, Step::Own(_));
             motor::counts::side_step(clear);
-            bot.bench.bench_stepped = match (clear, aiming_still) {
+            bot.bench.stepped = match (clear, aiming_still) {
                 (true, true) => 1,
                 (true, false) => 2,
                 (false, _) => 3,
@@ -89,10 +85,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         }
         if let Step::Own(keys) | Step::Slid(keys) = step {
             decision.keys = keys;
-            #[cfg(test)]
-            {
-                bot.bench.bench_keys_from = 1;
-            }
+            bench!(bot.bench.keys_of_side_step());
         }
     }
     bot.keying.key_tick.after(super::super::key_sources::Stage::SideStep, decision.keys);

@@ -801,7 +801,7 @@ fn the_guard_leaves_a_straight_line_up_only() {
     let guarded = |bot: &mut Bot, keys: u32| {
         let mut decision = Decision { keys, turn: (0.0, 0.0) };
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
-        (decision.keys, bot.bench.bench_guard)
+        (decision.keys, bot.bench.guard)
     };
     let mut bot = Bot::new(1, 0, 0, None, &tuning);
     bot.motor.test_line_up();
@@ -821,7 +821,7 @@ fn the_guard_leaves_a_straight_line_up_only() {
     bot.motor.test_line_up();
     let mut decision = Decision { keys: key::FORWARD | key::RIGHT, turn: (0.0, 0.0) };
     guard_keys(&mut bot, &mut decision, &up, &tactics, &tuning, 1_000);
-    assert_eq!((decision.keys, bot.bench.bench_guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
+    assert_eq!((decision.keys, bot.bench.guard), (key::FORWARD | key::RIGHT, 5), "up on the landing: left");
 }
 
 /// [press forecast] The guard leaves a forecast press in its flight (`Motor::press_flight`): the same walk at the same rim, out

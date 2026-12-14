@@ -71,14 +71,14 @@ pub(crate) struct StoodRead {
 impl StoodRead {
     /// What `bot` reads as, as `tests/bench.rs`'s count of the stood ticks takes it.
     pub(crate) fn of(bot: &Bot) -> Option<Self> {
-        let Some(Go::To { at, within_m }) = bot.bench.bench_go else {
+        let Some(Go::To { at, within_m }) = bot.bench.go else {
             return None;
         };
         if bot.routing.route.is_some() || bot.playing.intent.straight {
             return None;
         }
-        let new_play = bot.playing.assignment.as_ref().is_some_and(|a| a.since > bot.bench.bench_driven);
-        let why = match bot.bench.bench_legs_why {
+        let new_play = bot.playing.assignment.as_ref().is_some_and(|a| a.since > bot.bench.driven);
+        let why = match bot.legs_seen {
             Some(legs) => Stood::Legs(legs),
             None if new_play => Stood::NewPlay,
             None => Stood::Nothing,
@@ -297,8 +297,8 @@ pub(super) fn runs(symbols: impl Iterator<Item = char>) -> String {
 }
 
 /// The `STUCKEP` line of a stuck episode (`SRP_BENCH_STUCK_EPISODES`): `recs` from 3 s before its start (`before` of them) to
-/// its end. The lip guard's verdict (`Bot::bench_guard`), its watch (w watching, o off, g given up), why it said the keys fall (- not,
-/// p the walk, s only a side's, a and b the same seen only about the feet) and the walk (`Bot::bench_walk`) as runs, before and in the
+/// its end. The lip guard's verdict (`Probe::guard`), its watch (w watching, o off, g given up), why it said the keys fall (- not,
+/// p the walk, s only a side's, a and b the same seen only about the feet) and the walk (`Probe::walk`) as runs, before and in the
 /// episode; the share of ticks with a move key and with a route; the median speed.
 fn episode_line(place: Place, team: u8, e: &Episode, recs: &[Rec], before: usize, lip: bool, end: &str) -> String {
     let (pre, during) = recs.split_at(before.min(recs.len()));
@@ -1467,7 +1467,7 @@ pub(crate) fn a_bot_reads_as_stood_only_with_a_goal_and_no_route() {
     // reads as no stand, whatever the play wants.
     bot.playing.intent.go = Go::To { at: Vec3::new(90.0, 0.0, 90.0), within_m: 1.0 };
     assert_eq!(StoodRead::of(bot), None);
-    bot.bench.bench_go = Some(Go::To { at: goal, within_m: 1.0 });
+    bot.bench.go = Some(Go::To { at: goal, within_m: 1.0 });
     bot.routing.route = None;
     bot.playing.intent.straight = false;
     assert_eq!(
@@ -1475,7 +1475,7 @@ pub(crate) fn a_bot_reads_as_stood_only_with_a_goal_and_no_route() {
         Some(StoodRead { at: goal, within_m: 1.0, why: Stood::Nothing })
     );
     // The reflex's legs are the reason when it has them.
-    bot.bench.bench_legs_why = Some(LegsWhy::RePeek);
+    bot.legs_seen = Some(LegsWhy::RePeek);
     assert_eq!(StoodRead::of(bot).map(|s| s.why), Some(Stood::Legs(LegsWhy::RePeek)));
     // A step walked straight has no route and is no stand.
     bot.playing.intent.straight = true;
