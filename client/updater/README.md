@@ -22,7 +22,8 @@ standard library and Microsoft's C runtime, linked in (`+crt-static`, as
 Windows 10 and later. It imports `kernel32.dll`, `user32.dll` (its message
 box), `winhttp.dll`, `ole32.dll` (Network List
 Manager's connectivity test, "The player's boxes"), `ws2_32.dll` (the route's
-probes, "The route"), and `ntdll.dll` and
+probes, "The route"), `rstrtmgr.dll` (Restart Manager: the programs that
+hold a patch file, "Patches"), and `ntdll.dll` and
 `api-ms-win-core-synch-l1-2-0.dll` (the standard library's). Its BitTorrent is
 libtorrent, in `skhid_torrent.dll` beside it (Windows 10 and later), loaded
 only when torrent is on ("BitTorrent" below).
@@ -1375,6 +1376,14 @@ patches), so that is how a running game is told. A file that another
 program holds a moment (an antivirus scanning the new file) is tried again,
 six times 200 ms apart, for a delete, a create and a rename; so is the db's
 open. "The game is running" is said only when the db itself stays held.
+A patch file still held after that: the log and the player's box name the
+programs that hold it when Windows' Restart Manager can tell
+(`game\resources.db.patch_16 is open in qBittorrent`). A read-only file is
+deleted or replaced as any other, its flag cleared first: a folder copied
+from an archive or a read-only disk keeps the flag, and Windows refuses the
+delete of such a file, and a rename over it, with access denied
+(`file_error::clear_read_only`; every file the updater deletes or replaces
+is its own).
 
 The status is written only by a run that got a list it can use: a run that
 cannot fetch the list, gets one it cannot read, or is stopped before the

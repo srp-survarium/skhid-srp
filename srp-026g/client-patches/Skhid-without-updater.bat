@@ -353,7 +353,7 @@ function Invoke-Step {
         # The patches the base holds.
         Get-ChildItem (Join-Path $here 'game\resources.db.patch_*') |
             Where-Object { [int]($_.Name -replace '\D', '') -le [int]$base.Revision } |
-            Sort-Object { [int]($_.Name -replace '\D', '') } | Remove-Item
+            Sort-Object { [int]($_.Name -replace '\D', '') } | Remove-Item -Force
         $global:skhidStatus = 0
         return
     }
@@ -417,7 +417,7 @@ function Invoke-Step {
     }
     if ($env:SKHID_ONLINE) {
         $keep = @($files | ForEach-Object { $_.Name })
-        Get-ChildItem (Join-Path $here 'game\resources.db.patch_*') | Where-Object { $keep -notcontains $_.Name } | Remove-Item
+        Get-ChildItem (Join-Path $here 'game\resources.db.patch_*') | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Force
     }
     $global:skhidStatus = 0
 }
