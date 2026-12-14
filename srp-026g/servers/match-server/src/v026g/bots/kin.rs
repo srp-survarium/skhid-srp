@@ -331,12 +331,8 @@ impl Kinematics {
         self.level_raw_with(keys, speed, bonuses).filter(|level| (0.85..=1.15).contains(level))
     }
 
-    /// [A331] A world's speed over the desired one of its keys, with no band: none for keys with no desired speed.
-    fn level_raw(&self, keys: u32, speed: f32) -> Option<f32> {
-        self.level_raw_with(keys, speed, SpeedBonuses::default())
-    }
-
-    /// [`Self::level_raw`] accounting for per-place rev 76-78 movement bonuses.
+    /// [A331] A world's speed over the desired one of its keys, with no band, the place's rev 76-78 movement bonuses counted: none
+    /// for keys with no desired speed.
     pub(super) fn level_raw_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
         let held = |bit| f32::from(u8::from(keys & bit != 0));
         let ahead = held(key::FORWARD) - held(key::BACK);

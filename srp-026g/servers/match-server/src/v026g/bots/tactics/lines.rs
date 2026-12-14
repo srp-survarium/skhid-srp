@@ -235,12 +235,7 @@ impl Tactics {
         .min_by(f32::total_cmp)
     }
 
-    /// Whether a body walks from `a` to `b` in a line, on allowed floors.
-    fn clear_line(&self, a: Vec3, b: Vec3, time: u32, side: Option<i32>) -> bool {
-        self.clear_line_for(a, b, time, side, false)
-    }
-
-    /// [`Self::clear_line`], into their base if `objective`.
+    /// Whether a body walks from `a` to `b` in a line, on allowed floors; into their base if `objective`.
     pub(crate) fn clear_line_for(
         &self,
         a: Vec3,

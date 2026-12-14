@@ -236,12 +236,6 @@ impl RouteFilter {
         })
     }
 
-    /// [held fail-fast] This filter with no walk step shut: the last resort's (`unstick.drop_shut_last_resort`), as the dead
-    /// links' landings are lifted there. The trap links stay (the route check refuses what they shut).
-    fn walks_opened(&self) -> Self {
-        RouteFilter { walks: None, walks_made: Default::default(), ..self.clone() }
-    }
-
     /// Soft-penalises landings of once-failed match dead-links via runtime `LinkBias`.
     pub(super) fn biasing_failing(mut self, failing: Option<Arc<[(f32, f32, f32)]>>) -> Self {
         self.failing = failing.filter(|f| !f.is_empty());

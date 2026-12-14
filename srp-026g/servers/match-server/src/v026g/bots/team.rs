@@ -294,8 +294,6 @@ pub(super) mod comeback_counts {
         HolderOffBehindLate,
     }
 
-    const NAMES: [&str; 2] = ["attacks_held_back", "holder_off_behind_late"];
-
     #[cfg(test)]
     thread_local! {
         static COUNTS: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
@@ -312,12 +310,6 @@ pub(super) mod comeback_counts {
 
     #[cfg(not(test))]
     pub(crate) fn add(_: Count, _: u64) {}
-
-    /// The counts so far on this thread, in [`NAMES`] order.
-    #[cfg(test)]
-    fn counted() -> [u64; 2] {
-        COUNTS.with(|cell| cell.get())
-    }
 }
 
 /// The ticks under each plan so far (tests only).
@@ -497,8 +489,6 @@ mod hold_counts {
         KeptFresh,
     }
 
-    const NAMES: [&str; 6] = ["kept_same_band", "kept_higher_band", "interrupted", "resumed", "resume_dropped", "kept_fresh"];
-
     #[cfg(test)]
     thread_local! {
         static COUNTS: std::cell::Cell<[u64; 6]> = const { std::cell::Cell::new([0; 6]) };
@@ -516,7 +506,7 @@ mod hold_counts {
     #[cfg(not(test))]
     pub(super) fn count(_: Count) {}
 
-    /// The counts so far on this thread, in [`NAMES`] order.
+    /// The counts so far on this thread, in [`Count`] order.
     #[cfg(test)]
     pub(super) fn counted() -> [u64; 6] {
         COUNTS.with(|cell| cell.get())

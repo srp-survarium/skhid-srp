@@ -326,23 +326,6 @@ pub(super) struct Hit {
     pub(super) at: u32,
 }
 
-/// [item 15] Whether a try aimed at `to` by a bot at `feet` goes back into the lane it was `hit` from: the shooter's spot a
-/// held line of `picture` (he was sensed within its area), `to` in that area or its lanes, and the try's bearing (from where
-/// the bot stands at his area, from `to` at a point of his lanes) within `retry_deg` of the bearing the hit came from.
-fn into_hit_lane(picture: &Picture, hit: &Hit, to: Vec3, feet: Vec3, rules: &ConcedeRules) -> bool {
-    picture.held.iter().any(|line| {
-        if line.at.distance_xz(hit.shooter_at) > AREA_M {
-            return false;
-        }
-        let into_area = line.at.distance_xz(to) <= AREA_M;
-        if !into_area && !line.covers(to) {
-            return false;
-        }
-        let from = if into_area { feet } else { to };
-        apart(compass_deg(line.at, from), compass_deg(line.at, hit.from)) < rules.retry_deg
-    })
-}
-
 /// The smaller angle between two bearings, degrees in [0, 180].
 fn apart(a: f32, b: f32) -> f32 {
     let d = (a - b).abs() % 360.0;
@@ -654,11 +637,6 @@ impl SpotMemory {
     /// The areas open (or whose kept tries are over) and untouched for [`FORGET_MS`] are forgotten.
     pub(super) fn forget_old(&mut self, now: u32) {
         self.areas.retain(|a| !(matches!(settled(a.state, now), SpotState::Open) && now.saturating_sub(a.touched) >= FORGET_MS));
-    }
-
-    /// The bench's: areas conceded at `now`.
-    fn conceded_count(&self, now: u32) -> usize {
-        self.areas.iter().filter(|a| self.conceded(a.id, now)).count()
     }
 }
 

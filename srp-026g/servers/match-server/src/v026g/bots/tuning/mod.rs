@@ -114,27 +114,21 @@ mod worth;
 
 use aim::AimCalibration;
 pub(super) use aim::AimTuning;
-use aim::Calibration;
 pub(super) use aim::ClassAim;
 use aim::ClassCalibration;
-use aim::SkillTactics;
 pub(super) use aim::SkillTuning;
 pub(super) use aim::Tactic;
 pub(super) use aim::TacticRow;
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
 pub(super) use combat::CombatTuning;
-use cover::BulletPierce;
 pub(super) use cover::CoverRule;
 pub(super) use cover::CoverTuning;
 pub(super) use cover::Exposure;
-use cover::ExposureWeight;
-use cover::PierceCover;
 use cover::Share;
 pub(super) use cover::SpotCost;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
-use grid::FASTEST_LEVEL_BAND;
 use grid::GRID_FASTEST_LEVEL;
 pub(super) use grid::GridTuning;
 pub(super) use grid::PULL_HOLD_M;
@@ -151,7 +145,6 @@ pub(super) use pace::PaceTuning;
 pub(super) use pace::Reserve;
 pub(super) use play::PlayTuning;
 use play::PlaysTuning;
-use report::SwitchReport;
 pub(super) use sense::CheatTuning;
 pub(super) use sense::HearingRanges;
 pub(super) use sense::SenseTuning;
@@ -166,12 +159,10 @@ pub(super) use smoke::SmokeTuning;
 pub(super) use smoke::WaitForCloud;
 pub(super) use spacing::LaneDrawTuning;
 use spacing::SpacingTuning;
-use take::DropImpossible;
 pub(super) use take::Spend;
 use take::TakeTuning;
 pub(super) use take::TeamMemory;
 pub(super) use take::ZoneErrand;
-use take::ZoneLook;
 pub(super) use take::ZoneSpend;
 pub(super) use take::ZoneTake;
 pub(super) use tdm::GroupUp;
@@ -183,7 +174,6 @@ pub(super) use team::Comeback;
 use team::CommitTuning;
 pub(super) use team::Concede;
 pub(super) use team::GangRule;
-use team::GangUp;
 pub(super) use team::ModTuning;
 use team::PerchTuning;
 pub(super) use team::Personalities;
@@ -192,14 +182,12 @@ pub(super) use team::PushRule;
 pub(super) use team::RaidApproach;
 pub(super) use team::RaidRegroup;
 pub(super) use team::RaidReplan;
-use team::SEARCH_FLOORS_PER_POLL;
 pub(super) use team::SecondTaker;
 pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
 pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
-use traps::FreshRing;
 pub(super) use traps::KeepOff;
 pub(super) use traps::LaneSource;
 pub(super) use traps::PassTuning;
@@ -208,7 +196,6 @@ pub(super) use traps::ReactTuning;
 pub(super) use traps::SensedNear;
 pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
-use unstick::DropShut;
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
 pub(super) use unstick::UnstickTuning;
 pub(super) use worth::WorthTuning;
@@ -286,11 +273,6 @@ impl Tuning {
         legacy::upgrade(&mut patch)?;
         merge_patch(value, patch);
         Ok(())
-    }
-
-    /// A patch's or a file's JSON with the old key of a moved field at its new place (`legacy`).
-    fn upgrade_keys(value: &mut serde_json::Value) -> Result<(), String> {
-        legacy::upgrade(value)
     }
 
     /// The tuning a file's JSON says (its old keys read as their new ones), checked.

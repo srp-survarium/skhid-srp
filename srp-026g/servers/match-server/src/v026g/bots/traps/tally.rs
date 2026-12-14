@@ -265,10 +265,6 @@ impl Tally {
         self.no_look += 1;
     }
 
-    fn stayer(&mut self) {
-        self.stayer += 1;
-    }
-
     pub(super) fn waited_wish(&mut self) {
         self.waited_wish += 1;
     }

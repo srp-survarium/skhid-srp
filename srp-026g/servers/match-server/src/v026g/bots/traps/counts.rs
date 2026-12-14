@@ -898,8 +898,6 @@ pub(crate) mod gates {
     pub(crate) const R_SCORE: usize = 19;
     /// No look of the body's pose reaches the floor far enough from the feet (`press_landing_m`).
     pub(crate) const NO_LOOK: usize = 20;
-    /// A tick the look was on but a trap let go of would have landed too near the feet or on the route.
-    const PRESS_WAIT: usize = 21;
     const NAMES: [&str; 22] = [
         "thinks", "chance", "jump", "no_spot", "planned", "play", "carrying", "health", "enemy", "hit", "reloading",
         "team_cap", "other", "cand_floor", "cand_spawn", "cand_own", "cand_route", "cand_body", "cand_friend",

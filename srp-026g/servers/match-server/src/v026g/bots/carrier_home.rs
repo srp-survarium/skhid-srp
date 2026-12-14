@@ -95,10 +95,6 @@ impl Ways {
         self.0.len()
     }
 
-    fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     pub(super) fn bytes(&self) -> usize {
         self.0.iter().map(|(_, way, _)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>())).sum()
     }

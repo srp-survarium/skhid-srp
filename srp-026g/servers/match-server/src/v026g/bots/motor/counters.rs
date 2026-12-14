@@ -3,7 +3,7 @@
 #[cfg(test)]
 use mapdata::Vec3;
 #[cfg(test)]
-use super::{Feel, SprintBlock};
+use super::SprintBlock;
 #[cfg(test)]
 use super::landing::LandingFrom;
 #[cfg(test)]
@@ -77,94 +77,18 @@ pub(crate) mod landings {
 /// The sprint by the turn ahead ([`Feel::sprint_turns`](super::Feel::sprint_turns), the route tally's `sprint_turns`):
 /// of the walking ticks of the legs it is for, those it sprinted, those of them on a stretch the old rule does not sprint
 /// (under `sprint_from_m` of straight way ahead, the old rule's start; under `sprint_until_m`, its release before a
-/// corner); the sprints it let go of by why ([`End`]); the ticks it took none up for want of room before a sharp
-/// turn or before the route's end; and the sprints it held that a later release let go of the same tick ([`Overrule`]).
+/// corner); the sprints it let go of by why; the ticks it took none up for want of room before a sharp
+/// turn or before the route's end; and the sprints it held that a later release let go of the same tick. The rule is gone: zero each.
 #[cfg(test)]
 pub(crate) mod sprint_turns {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::Feel;
 
     static COUNTS: [AtomicU64; 18] = [const { AtomicU64::new(0) }; 18];
 
-    /// Why a sprint held under the rule was let go of.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum End {
-        /// The walk stopped to turn on the spot.
-        Standing = 4,
-        /// The release before a sharp turn or a jump.
-        Sharp = 5,
-        /// Before the route's end.
-        RouteEnd = 6,
-        /// The view too far off the way.
-        Facing = 7,
-    }
-
-    /// A release after the rule that let go of a sprint the rule held, the same tick (they must still win).
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum Overrule {
-        /// A low passage ahead (crouched).
-        Low = 10,
-        /// Lining up for a jump of the route.
-        Jump = 11,
-        /// The reckoned bar ([`super::Motor`]'s reserve or a jump the bar is short for).
-        Bar = 12,
-        /// A planned drop unsafe at a sprint (`Feel::drop_walk`).
-        Drop = 13,
-    }
-
-    fn add(k: usize) {
-        COUNTS[k].fetch_add(1, Ordering::Relaxed);
-    }
-
-    fn overruled(by: Overrule) {
-        add(by as usize);
-    }
-
-    /// A walking tick under the rule, with the sprint held or not, `straight` metres of the old rule's straight way ahead.
-    fn walked(sprint: bool, straight: f32, feel: &Feel) {
-        add(0);
-        if sprint {
-            add(1);
-            if straight < feel.sprint_from_m {
-                add(2);
-            }
-            if straight < feel.sprint_until_m {
-                add(3);
-            }
-        }
-    }
-
-    fn ended(end: End) {
-        add(end as usize);
-    }
-
-    /// A tick facing the way with no room for a sprint before a sharp turn (`sharp`) or before the route's end.
-    fn no_room(sharp: bool) {
-        add(if sharp { 8 } else { 9 });
-    }
-
-    /// A tick of the legs it is for on an edge's floor ([`super::Floor::Edge`]), left to the old rule, with a sprint on at
-    /// its start or not.
-    fn at_edge(sprinting: bool) {
-        add(14);
-        if sprinting {
-            add(15);
-        }
-    }
-
-    /// A tick of the legs it is for within [`super::Feel::sprint_from_m`] of a jump, left to the old rule, with a sprint on at
-    /// its start or not.
-    fn near_jump(sprinting: bool) {
-        add(16);
-        if sprinting {
-            add(17);
-        }
-    }
-
     /// Walking ticks, sprinting, sprinting under the old start, sprinting under the old release; let go of standing, at a
     /// sharp turn, before the end, off the way; no room before a sharp turn, before the end; held by the rule and let go of
-    /// the same tick for a low passage, a jump, the bar, a planned drop ([`Overrule`]); ticks at an edge left to the old
+    /// the same tick for a low passage, a jump, the bar, a planned drop; ticks at an edge left to the old
     /// rule, of them with a sprint on; the same within the old rule's straight of a jump.
     pub(crate) fn counts() -> [u64; 18] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
@@ -396,12 +320,6 @@ pub(crate) mod stays {
             landing.z
         )
     }
-
-    /// [item 10] The held sprints' landings played.
-    #[cfg(test)]
-    fn held_count() -> u64 {
-        HELD.load(Ordering::Relaxed)
-    }
 }
 
 /// The ledge jumps of routes whose landing was out of reach of the press from where the feet were ([`Feel::press_in_reach`],
@@ -413,16 +331,8 @@ pub(crate) mod low_presses {
 
     static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    fn pressed() {
-        COUNTS[0].fetch_add(1, Ordering::Relaxed);
-    }
-
     pub(crate) fn held() {
         COUNTS[1].fetch_add(1, Ordering::Relaxed);
-    }
-
-    fn gave_up() {
-        COUNTS[2].fetch_add(1, Ordering::Relaxed);
     }
 
     /// Pressed out of reach, ticks held, given up under the take-off.
@@ -708,11 +618,6 @@ pub(crate) mod late_presses {
     pub(crate) fn backed_off() {
         BACKED_OFF.fetch_add(1, Ordering::Relaxed);
     }
-
-    /// The arrivals backed off from.
-    fn count() -> u64 {
-        BACKED_OFF.load(Ordering::Relaxed)
-    }
 }
 
 /// The sprint-band ledge jumps (a rise over [`WALK_JUMP_TOP_M`], `Feel::band_jump_gate`): the presses by the ground speed
@@ -883,17 +788,6 @@ pub(crate) mod lifts {
     static COUNTS: [[AtomicU64; BANDS]; 6] = [const { [const { AtomicU64::new(0) }; BANDS] }; 6];
     static REFUSED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-    /// Why a body in a fight or a rush did not lift a face of its route.
-    #[derive(Clone, Copy, Debug)]
-    enum Refused {
-        /// The top is shallower than [`super::LIFT_TOP_M`], or was not measured.
-        TopShort,
-        /// The client lets the body take no sprint (tired, a battery, staggered).
-        Blocked,
-        /// Less than [`super::LIFT_RUN_UP_M`] of clear run before the face.
-        NoRunUp,
-    }
-
     fn band(rise: f32) -> usize {
         if rise <= 0.8 {
             0
@@ -910,38 +804,12 @@ pub(crate) mod lifts {
         COUNTS[kind][band(rise)].fetch_add(1, Ordering::Relaxed);
     }
 
-    fn tried(rise: f32) {
-        add(0, rise);
-    }
-
-    fn up(rise: f32) {
-        add(1, rise);
-    }
-
-    /// A lift given up for the jump; `blocked`: the client took no sprint at the face (a shot, an aim), not the time.
-    fn failed(rise: f32, blocked: bool) {
-        add(2, rise);
-        if blocked {
-            add(5, rise);
-        }
-    }
-
     /// A jump pressed up a face a lift could climb, `urgent`: the body in a fight or a rush.
     pub(crate) fn jumped(rise: f32, urgent: bool) {
         add(if urgent { 4 } else { 3 }, rise);
     }
 
-    fn refused(why: Refused) {
-        REFUSED[why as usize].fetch_add(1, Ordering::Relaxed);
-    }
-
     static LEFT: [[AtomicU64; BANDS]; 4] = [const { [const { AtomicU64::new(0) }; BANDS] }; 4];
-
-    /// A lift that reached its face and was left for the jump with no outcome of its own: by what refused it there (top
-    /// short, sprint blocked or the walk aims or the bar is spent, no run), or none (the route went on to another leg).
-    fn left(rise: f32, why: Option<Refused>) {
-        LEFT[why.map_or(3, |w| w as usize)][band(rise)].fetch_add(1, Ordering::Relaxed);
-    }
 
     /// Lifts left, by [`left`]'s cause and band.
     pub(crate) fn left_counts() -> [[u64; BANDS]; 4] {
@@ -1048,11 +916,6 @@ pub(crate) mod hop_off_drops {
         CLIMBED.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// The hops kept off so far.
-    fn count() -> u64 {
-        KEPT.load(Ordering::Relaxed)
-    }
-
     /// [fix-lip] The hops let through over a rise before a drop so far.
     pub(crate) fn climbed_count() -> u64 {
         CLIMBED.load(Ordering::Relaxed)
@@ -1122,11 +985,6 @@ pub(crate) mod counts {
         add(14);
     }
 
-    /// Of the unclear look-aheads (rule on), those clear at the floor's heights: steered at, not back.
-    fn unclear_floor() {
-        add(12);
-    }
-
     static LIP_GAPS: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
 
     /// The lip guard's gaps ([`Feel::lip_guard_full`]): 0 asked for a glide (no move key, speed), 1 of those a swap or brake, 2 asked
@@ -1143,12 +1001,6 @@ pub(crate) mod counts {
     }
 
     static OPEN_GUARD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-
-    /// The lip guard asked only because of an open side (`kin::Edge::ClientWalksOff`, `WalkGrid::near_open_side`): asked, and of
-    /// those a swap or brake.
-    fn open_guard(changed: bool) {
-        OPEN_GUARD[usize::from(changed)].fetch_add(1, Ordering::Relaxed);
-    }
 
     pub(crate) fn open_guards() -> [u64; 2] {
         std::array::from_fn(|k| OPEN_GUARD[k].load(Ordering::Relaxed))
@@ -1217,11 +1069,6 @@ pub(crate) mod counts {
                 KEYS[3].fetch_add(1, Ordering::Relaxed);
             }
         }
-    }
-
-    /// (walk key ticks, set changes, holds ended, of them one tick long).
-    fn keys() -> [u64; 4] {
-        std::array::from_fn(|k| KEYS[k].load(Ordering::Relaxed))
     }
 
     /// (up at the first press, up later, given up, look-ahead cuts, side

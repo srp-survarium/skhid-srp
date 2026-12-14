@@ -34,15 +34,6 @@ pub(crate) const DROP_LINK_MIN_M: f32 = 0.8;
 pub(crate) const SPRINT_FLIGHT_MPS: f32 = 5.1;
 
 impl Route {
-    /// Whether a corner reached by a jump lies between `s0` and `s1` metres
-    /// along the route.
-    fn jumps_between(&self, s0: f32, s1: f32) -> bool {
-        self.points
-            .iter()
-            .zip(&self.along)
-            .any(|(point, &a)| point.jump.is_some() && a >= s0 && a <= s1)
-    }
-
     /// The next waypoint after `s` that is reached by a jump: its index and
     /// the distance to the waypoint before it (where the jump starts).
     pub(crate) fn next_jump(&self, s: f32) -> Option<(usize, f32)> {

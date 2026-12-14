@@ -344,7 +344,7 @@ pub(super) struct ReflexGrenade {
     /// bot's notes ([`Reflex::take_throw_notes`]).
     pub(super) throw_notes: Vec<String>,
     /// [A391] Until when a Breach's go asked this crosser to throw first: its grenade roll is not paced meanwhile, so the
-    /// A170 held-spot throw (`grenade_at_held`) goes at the go, not at the next paced roll ([`Reflex::throw_first`]).
+    /// A170 held-spot throw (`grenade_at_held`) goes at the go, not at the next paced roll ([`Reflex::throw_first_at`]).
     pub(super) breach_throw_until: Option<u32>,
     /// Explicit frag execute target and deadline set by [`Reflex::throw_first_at`].
     pub(super) throw_order: Option<(Vec3, u32)>,

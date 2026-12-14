@@ -68,7 +68,7 @@ pub(super) use habit::{Habit, LookOutcomes, PlaceCounts, State, TrapKit, Why};
 pub(super) use keep_off::{FALLBACK_REACH_M, FIELD_M, TRIGGER_M};
 pub(super) use look::{CalmFacts, trap_calm};
 pub(super) use own_route::{OWN_TRAP_CLEAR_M, OWN_TRAP_NO_WAY_MS, REFUSED_HOLD_MS, near_own_trap, route_keeps_clear};
-use spot::{CarrierWays, choose, homes_of};
+use spot::{CarrierWays, choose};
 #[cfg(test)]
 pub(super) use aim::wanted_m;
 pub(super) use camper_job::camper_tick;

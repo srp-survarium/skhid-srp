@@ -290,11 +290,6 @@ impl Exhausted {
     pub(crate) fn holds(&self, allowed: impl Fn(NodeId) -> bool) -> bool {
         self.answers.iter().all(|&(node, open)| allowed(node) == open)
     }
-
-    /// The floors the search expanded.
-    fn floors(&self) -> usize {
-        self.floors
-    }
 }
 
 /// [bot CPU] A search's start whose way is proven not to exist (`Tactics::never_open_no_way`): the regions' checks before a
@@ -573,11 +568,6 @@ impl Planning {
     /// [bot CPU] The search's [`Exhausted`], once it ended over the whole grid with no way (taken).
     pub(crate) fn take_exhausted(&mut self) -> Option<Exhausted> {
         self.exhausted.take()
-    }
-
-    /// Floors expanded so far.
-    fn expanded(&self) -> usize {
-        self.search.expanded()
     }
 
     /// The way so far toward the goal, pulled straight, as Detour's

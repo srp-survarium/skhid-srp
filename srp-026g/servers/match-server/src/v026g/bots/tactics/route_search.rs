@@ -73,7 +73,7 @@ pub(crate) enum AllMatchAsk {
     Waiting,
 }
 
-/// [sliced way-in] A [`Tactics::route_all_match`] search under way: its ends (start, goal, side), the team that asked it, the
+/// [sliced way-in] A search for a way open all match ([`Tactics::route_all_match_ask`]) under way: its ends (start, goal, side), the team that asked it, the
 /// search, the asks so far and the floors they popped.
 pub(super) struct AllMatchSearch {
     ends: (NodeId, NodeId, Option<i32>),
@@ -403,20 +403,6 @@ impl Tactics {
         BandLegs { ways: [self.band_way(start, BandEnd::Out), self.band_way(goal, BandEnd::In)] }
     }
 
-    /// [bot traps] The route from `start` to `goal` for a body of map side `side` with the zones that switch counted off and
-    /// those on all match shut (but for the floors of the band legs, `Self::band_legs`), off the other sides' spawn areas: the
-    /// way a body walks at a time not known yet (the camper trap job's way in to a held place, for his next walk there). One
-    /// whole search ([`Self::route_all_match_ask`] with no bound on its floors): for the tools and the tests; the camper job
-    /// asks it in slices.
-    fn route_all_match(&self, start: NodeId, goal: NodeId, side: Option<i32>) -> Option<Route> {
-        let mut iters = usize::MAX;
-        match self.route_all_match_ask(start, goal, side, 0, &mut iters) {
-            AllMatchAsk::Ended { route, .. } => route,
-            // An ask with no bound on its floors ends its search, and needs no slot.
-            AllMatchAsk::Pending | AllMatchAsk::Waiting => None,
-        }
-    }
-
     /// [sliced way-in] Frees `owner`'s searches under way whose ends (start, goal) are not in `wanted`: the places it no longer
     /// asks (no longer held, or answered). The other team's are kept.
     pub(crate) fn route_all_match_keep(&self, owner: u8, wanted: &[(NodeId, NodeId)]) -> usize {
@@ -464,7 +450,9 @@ impl Tactics {
         }
     }
 
-    /// [sliced way-in] [`Self::route_all_match`] in slices: at most `iters` floors popped this ask (taken off it), the search
+    /// [bot traps, sliced way-in] The route from `start` to `goal` for a body of map side `side` with the zones that switch counted
+    /// off and those on all match shut (but for the floors of the band legs, `Self::band_legs`), off the other sides' spawn areas:
+    /// the way a body walks at a time not known yet (the camper trap job's way in). In slices: at most `iters` floors popped this ask (taken off it), the search
     /// kept under way for the next ask of the same ends by `owner` (a team). [`AllMatchAsk::Pending`] while it goes on, and at
     /// once with `iters` spent (no search is started then). [`AllMatchAsk::Waiting`] when a new search did not end in its
     /// ask's floors and its team's slots hold searches under way: none is dropped for it, so each of them ends in its own asks. The
@@ -629,17 +617,8 @@ impl Tactics {
         self.route_nodes(start, goal, access, &RouteFilter::open())
     }
 
-    /// When the way from `from` to `to` opens, if only zones that switch shut it: the way a plain search keeps off no zone
-    /// ([`path::plan_where`] over the spawn rule alone) is walked in 1 m steps, and each floor on it a zone shuts at `time`
-    /// ([`Hazards::allowed`]) gives the soonest the schedule opens it ([`Hazards::gate_end`]); the latest of them is the
-    /// answer. None when the way has no shut floor now (the failure is not a zone's), no way exists even with the zones
-    /// open, or some floor on it is shut by a zone that does not switch, a live field, or a span the prediction does not
-    /// end (no gate to wait for). It is one search over the whole grid: asked once by a bot that stands, not every tick.
-    fn gate_opens(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Option<u32> {
-        self.gate_walk(from, to, time, side).ok().filter(|&opens| opens > time)
-    }
-
-    /// [`Self::gate_opens`]'s walk: the latest opening of the way's floors (`time` when none is shut), or why there is none
+    /// When the way from `from` to `to` opens, if only zones that switch shut it: the way a plain search keeps off no zone is walked
+    /// in 1 m steps, and the latest opening of its floors ([`Hazards::gate_end`]) is the answer (`time` when none is shut), or why there is none
     /// to wait for ([`NoGate`]).
     pub(crate) fn gate_walk(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Result<u32, NoGate> {
         let grid = &self.world.grid;

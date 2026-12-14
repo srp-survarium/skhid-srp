@@ -137,11 +137,6 @@ pub(crate) struct Foliage {
 }
 
 impl Foliage {
-    /// No bushes.
-    fn none() -> Self {
-        Self::default()
-    }
-
     /// `project`'s bushes in `text` (the file); a project the file does not
     /// list has none.
     fn parse(text: &str, project: &str) -> Result<Self, String> {

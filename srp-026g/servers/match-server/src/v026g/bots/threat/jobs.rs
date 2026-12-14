@@ -122,20 +122,6 @@ impl HeldLine {
     pub(crate) fn covers(&self, p: Vec3) -> bool {
         p.distance_xz(self.at) <= self.reach_m && self.lanes.iter().any(|&(from, b)| in_lane(&[b], from, p))
     }
-
-    /// design-p1c §6: whether a point of his lanes, walked from where each is seen in `step_m` steps to his reach, is ground
-    /// `other` covers too ([`Self::covers`]): two holders who see one lane.
-    fn shares_ground(&self, other: &HeldLine, step_m: f32) -> bool {
-        let step = step_m.max(1.0);
-        let steps = (self.reach_m / step).ceil() as usize;
-        self.lanes.iter().any(|&(from, b)| {
-            (1..=steps).any(|i| {
-                let d = i as f32 * step;
-                let p = Vec3::new(from.x + b.sin() * d, from.y, from.z + b.cos() * d);
-                p.distance_xz(self.at) <= self.reach_m && other.covers(p)
-            })
-        })
-    }
 }
 
 /// A role of the team job on a held spot (K2).
@@ -179,11 +165,6 @@ impl Job {
     #[cfg(test)]
     pub(crate) fn for_test(spot: u32, shooter: Place, since: u32, flanker: Option<Holder>, pinner: Option<Holder>) -> Self {
         Self { spot, objective: false, shooter, since, flanker, pinner, passed: Vec::new() }
-    }
-
-    /// How many bots let a role of this job go (a flanker who died among them): the next flanker's route (A320).
-    fn passed_count(&self) -> usize {
-        self.passed.len()
     }
 
     pub(crate) fn role_of(&self, place: Place) -> Option<Role> {
@@ -458,11 +439,6 @@ pub(crate) struct Picture {
 }
 
 impl Picture {
-    /// The held sensed sniper spot of `shooter`, if any.
-    fn sniper(&self, shooter: Place) -> Option<&HeldLane> {
-        self.snipers.iter().find(|s| s.shooter == shooter)
-    }
-
     /// The held line covering `p`, if any.
     pub(crate) fn line_at(&self, p: Vec3) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.covers(p))

@@ -11,10 +11,6 @@ use super::spots::Covered;
 /// of its first [`HORIZON_M`] runs through them, m.
 pub(crate) const EXPOSED_M: f32 = 8.0;
 pub(crate) const HORIZON_M: f32 = 100.0;
-/// A local detour round a lane is searched from this far before its first
-/// exposed stretch to this far after its last, m: a little more than
-/// [`FREE_M`], so the lane itself is closed in the search.
-pub(crate) const DETOUR_MARGIN_M: f32 = 13.0;
 /// The route is sampled this often, m.
 pub(crate) const STEP_M: f32 = 3.0;
 

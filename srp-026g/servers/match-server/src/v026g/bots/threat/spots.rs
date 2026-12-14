@@ -1163,23 +1163,6 @@ impl ThreatSpots {
         regions.dedup();
         regions
     }
-
-    /// [threat.answer_sniper, A210] The held sensed snipers' spots as lanes ([`HeldLane`]): where the team last sensed each
-    /// sniper, when, and how far from there he may be by now. Held as long as `threat.sniper_memory` keeps them.
-    fn sniper_spots(&self, now: u32) -> Vec<HeldLane> {
-        self.held(now)
-            .filter(|s| s.is_sensed())
-            .map(|s| HeldLane {
-                at: s.at,
-                shooter: s.shooter,
-                reach_m: s.reach_m,
-                sensed: s.sensed(),
-                area_m: area_m(s.sensed().map(|t| now.saturating_sub(t))),
-                kills: s.kill_count(),
-                latest_kills: s.latest_kills(),
-            })
-            .collect()
-    }
 }
 
 /// A teammate who may see a spot empty ([`seen_empty_now`]): his eye and what he sees by.

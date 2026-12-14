@@ -53,7 +53,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use mapdata::{NodeId, Vec3, World};
 use survarium::v026g::match_msgs::TICK_MS;
@@ -1275,11 +1275,6 @@ impl JumpTest {
         }
     }
 
-    /// Whether this bot's place is in the test.
-    fn owns(&self, place: Place) -> bool {
-        self.runners.contains_key(&place)
-    }
-
     /// The think of a bot in the mode: the intent (a walk to the start while going, else standing).
     /// Returns whether the bot is the test's.
     pub(super) fn think(&mut self, bot: &mut Bot, view: &MatchView, world: &World) -> bool {
@@ -2295,11 +2290,6 @@ fn summarize(
         }),
     );
     v
-}
-
-/// The path of the try file beside which `sites.tsv` and `kinematics.tsv` are read.
-fn beside(path: &Path, name: &str) -> PathBuf {
-    path.with_file_name(name)
 }
 
 #[cfg(test)]

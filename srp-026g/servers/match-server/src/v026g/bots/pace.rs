@@ -49,10 +49,6 @@ impl Age {
             _ => Self::Old,
         }
     }
-
-    fn index(self) -> usize {
-        self as usize
-    }
 }
 
 /// What made the bot walk.

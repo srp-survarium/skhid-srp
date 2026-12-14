@@ -86,11 +86,6 @@ impl LiveHazard {
         }
     }
 
-    /// Where it hurts.
-    fn shape(&self) -> Shape {
-        self.field.shape
-    }
-
     /// What the world said of its phase last.
     pub(super) fn phase(&self) -> FieldPhase {
         self.field.phase

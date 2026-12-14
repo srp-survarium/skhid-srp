@@ -399,9 +399,6 @@ impl Scenario {
     }
 }
 
-/// The Arc type the field map comes in, for tests that need it.
-type Shared<T> = Arc<T>;
-
 #[test]
 fn late_denial_is_taken_behind_late_and_never_two_ahead() {
     let mut s = Scenario::field(Mode::Batteries);

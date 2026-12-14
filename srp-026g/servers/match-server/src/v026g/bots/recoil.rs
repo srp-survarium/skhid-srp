@@ -77,9 +77,6 @@ use crate::v026g::drive::key;
 /// The config's degrees of vertical kick in a unit of pitch: the console
 /// variable `vertical_recoil_animation_half_range` (0xA707C8).
 pub(super) const TOP_DEG_PER_UNIT: f32 = recoil::TOP_PER_UNIT;
-/// The same of the side kick, `horizontal_recoil_animation_half_range`
-/// (0xA707C4).
-const SIDE_DEG_PER_UNIT: f32 = recoil::SIDE_PER_UNIT;
 
 /// One weapon's `recoil` block and rate of fire
 /// (`gameplay/items/weapons/wpn_<name>.options`, parsed at 0x331840),
@@ -298,11 +295,6 @@ impl Recoil {
     /// units).
     pub(super) fn y(&self) -> f32 {
         self.fired.map_or(0.0, |fired| fired.at[1])
-    }
-
-    /// The side kick.
-    fn x(&self) -> f32 {
-        self.fired.map_or(0.0, |fired| fired.at[0])
     }
 
     /// The view's pitch over the base pitch `base`.

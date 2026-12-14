@@ -676,12 +676,4 @@ impl Reflex {
         self.looks.camps
             .retain(|camp| camp.last + c.held_memory_ms >= now);
     }
-
-    /// Where this bot's own senses had the enemy `who` staying (for at least `camp_ms`), if they had.
-    fn camp_of(&self, who: Place, camp_ms: u32) -> Option<Vec3> {
-        self.looks.camps
-            .iter()
-            .find(|camp| camp.who == who && camp.last >= camp.since + camp_ms)
-            .map(|camp| camp.at)
-    }
 }

@@ -42,12 +42,6 @@ impl Bots {
         read
     }
 
-    /// The artefact places of the map and how well the cores' artefacts are known
-    /// (`tuning.hazard.artefact_know`; none while it is off or before the map is ready).
-    fn artefact_know(&self) -> Option<&artefact_know::ArtefactKnow> {
-        self.features.artefacts.as_ref()
-    }
-
     /// The anomaly fields the cores show after a trusted world (`field_source::v1`) at match time `time`: the live
     /// zones of this match (`Tuning::live_zones`; off: nothing is read and nothing changes). Returns the fields the
     /// board holds.

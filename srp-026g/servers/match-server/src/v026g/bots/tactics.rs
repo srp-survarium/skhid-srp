@@ -44,7 +44,6 @@ use no_way::DryReach;
 use no_way::NeverOpenParts;
 use no_way::OpenFromKey;
 use no_way::PastFixed;
-use no_way::ReachFrom;
 use no_way::ReachKept;
 use no_way::RefusalKey;
 use no_way::RuledOut;
@@ -62,29 +61,21 @@ use route_search::BandLegs;
 pub(super) use route_search::CrossFloors;
 use route_search::BandWay;
 pub(super) use route_search::NoGate;
-use route_search::REGION_WALK_FACTOR;
 use route_search::ROUTE_ALL_MATCH_MIN_SHARE;
 use route_search::ROUTE_ALL_MATCH_PASS;
 pub(super) use route_search::ROUTE_ALL_MATCH_SLICE;
 use route_search::SoftNoWays;
-use route_search::WALKS_MOST;
 use route_search::WalkCache;
 pub(super) use route_search::WalkStats;
 pub(super) use route_search::way_in_share;
 pub(super) use spots::BATTERY_USE_REACH_M;
-use spots::CoverEvent;
 use spots::CoverTally;
 use spots::ExposureCache;
-use spots::Fire;
 use spots::KeptSpots;
 pub(super) use spots::SPOTS_KEPT_COLD_CAP_PER_TICK;
 use spots::Spot;
-use spots::SpotEvent;
 pub(super) use spots::SpotKey;
 pub(super) use spots::SpotQuery;
-#[cfg(test)]
-use spots::SpotSample;
-use spots::SpotsColdScope;
 pub(super) use spots::USE_REACH_M;
 use walk_up::WalkParts;
 use walk_up::WalkUp;
@@ -600,17 +591,6 @@ impl Tactics {
     /// reached by the band's shortest walk in ([`Self::band_way`]).
     pub(super) fn stand_allowed(&self, node: NodeId, time: u32, side: Option<i32>, objective: bool) -> bool {
         self.hazards.stand_allowed(node, time) && self.spawn_ok(node, side, objective)
-    }
-
-    /// [`Self::allowed`] for a whole region (its floors share their label).
-    fn region_allowed(
-        &self,
-        region: u32,
-        time: u32,
-        side: Option<i32>,
-        objective: bool,
-    ) -> bool {
-        self.allowed(self.base.regions.middle(region), time, side, objective)
     }
 
     /// [`Self::allowed_from`] for a whole region: open when any of its

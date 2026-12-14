@@ -75,8 +75,8 @@ pub(super) use press::{JUMP_TRIES, JumpBy, LIFT_MAX_RISE_M, RoutePress, WALK_JUM
 pub(super) use walk::exact_end_arrived;
 #[cfg(test)]
 pub(super) use counters::{
-    band_jumps, counts, drop_aim, drop_walks, flown_presses, hop_off_drops, landings, late_presses, lifts, low_presses,
-    press_waits, sprint_gaps, sprint_jumps, sprint_turns, stays, step_aim, straight_jumps, walk_reach,
+    band_jumps, counts, drop_aim, drop_walks, flown_presses, hop_off_drops, landings, lifts, low_presses, press_waits,
+    sprint_gaps, sprint_jumps, sprint_turns, stays, step_aim, straight_jumps, walk_reach,
 };
 #[cfg(test)]
 pub(super) use press::PressState;

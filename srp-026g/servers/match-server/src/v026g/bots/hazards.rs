@@ -54,17 +54,6 @@ pub(super) const PASS_MS: u32 = 4_000;
 /// so a route's floor must stay off for [`Hazards::pass_ms`] from then
 /// ([`Hazards::allowed_arriving`]), not from now.
 pub(super) const ARRIVE_MPS: f32 = 5.3;
-/// The pace a body can count on walking out of a blast, m/s ([`Pace::Escape`](super::plays::Pace)): the sprint where the way
-/// allows (the bench's out-of-blast walks: 2.8 m/s unaimed walking, 5 m/s sprinting; a route with corners and a start-up in
-/// between). GUESS, set from the register #30 data and judged by the bodies caught.
-const ESCAPE_MPS: f32 = 4.0;
-/// ... after this long from the decision, s: the turn to the way and the speed built up.
-const ESCAPE_START_S: f32 = 0.3;
-
-/// How far a body can walk out of a blast in `left_ms` of fuse: [`ESCAPE_MPS`] after the start-up [`ESCAPE_START_S`].
-fn escape_reach_m(left_ms: u32) -> f32 {
-    ESCAPE_MPS * (left_ms as f32 / 1000.0 - ESCAPE_START_S).max(0.0)
-}
 
 /// Whether a damage zone hurts at a match time.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1014,14 +1003,6 @@ impl Hazards {
         self.refused_sets().iter().filter(|&&mark| mark > 0).count()
     }
 
-    /// Whether `point` is near a zone (the floor under it is marked).
-    fn near(&self, world: &World, point: Vec3, time: u32) -> bool {
-        world
-            .grid
-            .locate(point, 1.0)
-            .is_some_and(|node| !self.allowed(node, time))
-    }
-
     /// The shared marks.
     pub(super) fn marks(&self) -> &HazardMarks {
         &self.marks
@@ -1217,14 +1198,6 @@ pub(super) mod damage_zone_fixes {
         let out = ask();
         COUNTS.with_borrow_mut(|counts| *counts = before);
         out
-    }
-
-    /// [`count`] once for a team's bot and subject (a carrier) in each 2 s: a refusal asked at every think counts as one.
-    fn count_once(ev: Ev, subject: u32, now: u32) {
-        let key = (TEAM.get(), ev as usize, subject, now / 2_000);
-        if ONCE.with_borrow_mut(|seen| seen.insert(key)) {
-            count(ev);
-        }
     }
 
     /// Whether the escort refusal was counted for this carrier of `team` in `[from_ms, to_ms]` (the bench's trace of a zone take).

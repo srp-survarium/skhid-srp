@@ -582,10 +582,6 @@ impl Runner {
         }
     }
 
-    fn is_finished(&self) -> bool {
-        matches!(self.phase, Phase::Finished)
-    }
-
     /// What the bot at `place` is scripted to do now, if anything.
     pub(super) fn drive(&self, place: Place) -> Option<Drive> {
         match &self.phase {

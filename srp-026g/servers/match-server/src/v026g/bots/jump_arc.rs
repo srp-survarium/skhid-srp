@@ -514,10 +514,6 @@ impl JumpArc {
         self.pressed
     }
 
-    fn clip(&self) -> Clip {
-        self.clip
-    }
-
     /// The clip's frame `ms` after the press and the root's travel by then (map frame, from the press's feet): the sprint jump's
     /// prepare phase first ([`PREPARE_MS`], [`PREPARE_M`]: under 80 ms, counted 52-81 ms).
     fn root(&self, ms: f32) -> (f32, [f32; 2]) {

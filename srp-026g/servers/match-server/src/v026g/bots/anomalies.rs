@@ -736,11 +736,6 @@ impl Anomalies {
         &self.cores
     }
 
-    /// The clock the cores stand at.
-    fn now(&self) -> u32 {
-        self.now
-    }
-
     /// Counts the predictions made; a new one means the schedules changed.
     pub(super) fn version(&self) -> u64 {
         self.version

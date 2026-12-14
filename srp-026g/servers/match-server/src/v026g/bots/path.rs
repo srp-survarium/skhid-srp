@@ -35,7 +35,7 @@ pub use floors::{REST_SHIFT_M, goal_floor, off_lip, stranded_floor};
 #[cfg(test)]
 pub(super) use floors::{off_floor_goals, rests, stranded};
 pub(super) use follow::{OFF_ROUTE_HEIGHT_M, OFF_WALK_BELOW_M};
-pub(super) use links::{DROP_LINK_MIN_M, DropRecord, SPRINT_FLIGHT_MPS};
+pub(super) use links::{DROP_LINK_MIN_M, DropRecord};
 #[cfg(test)]
 pub(super) use planning::peek_end_since_mark;
 pub(super) use planning::{

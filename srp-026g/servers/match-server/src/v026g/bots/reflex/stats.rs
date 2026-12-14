@@ -565,11 +565,6 @@ pub(crate) struct OutrangedStats {
 }
 
 impl OutrangedStats {
-    /// The names of [`Self::hits`]' slots: weighed; counted (at least `outranged_hit_share` of his shot); counted by the
-    /// body pool alone (the share read on the torso's pool only); counted with two or more of his shots heard since the
-    /// last think; a smaller share of his after it not put over it (kept).
-    const HITS: [&'static str; 5] = ["weighed", "counted", "counted_by_body", "counted_two_shots", "kept"];
-
     /// The names of [`Self::by_kind`]'s slots: the enemy's weapon kind as the match knows it, none last.
     pub(crate) const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
 

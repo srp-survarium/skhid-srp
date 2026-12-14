@@ -113,10 +113,10 @@ mod run;
 mod step;
 mod time;
 
-pub(super) use frame::{Body, BotView, Counters, Frame, Heard, Mind, Owner, Sight, group_of};
+pub(super) use frame::{Body, BotView, Counters, Frame, Heard, Mind, Owner, group_of};
 pub(super) use hook::script_bot;
-use report::{Output, card, line_of};
-use run::{Act, Action, Drive, Outcome, Provenance, Row, Runner, Todo, VoidWhy};
+use report::{Output, card};
+use run::{Act, Drive, Provenance, Runner, Todo};
 pub(super) use step::*;
 
 use std::net::IpAddr;

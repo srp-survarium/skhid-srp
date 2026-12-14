@@ -130,13 +130,8 @@ impl CloudShape {
         self.gone_ms
     }
 
-    /// The radius `ms` after the blast that hides: none while it forms and once it is gone, full, then
-    /// shrinking.
-    fn radius_after(&self, ms: u32) -> Option<f32> {
-        self.radius_after_formed(ms, self.forming_ms)
-    }
-
-    /// [`Self::radius_after`] with the cloud hiding from `forming_ms` after the blast ([`Forming`]).
+    /// The radius `ms` after the blast that hides, the cloud hiding from `forming_ms` on ([`Forming`]): none before that and once
+    /// it is gone, full, then shrinking.
     fn radius_after_formed(&self, ms: u32, forming_ms: u32) -> Option<f32> {
         let full = self.radius_m;
         if ms < forming_ms || ms >= self.gone_ms {

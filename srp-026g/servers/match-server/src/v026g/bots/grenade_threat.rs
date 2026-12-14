@@ -1051,7 +1051,7 @@ mod tests {
         assert_eq!(sum, avoid.stats);
     }
 
-    /// The reach asked of the map for a way out is the pace a body can count on over the time left ([`escape_reach_m`]), not
+    /// The reach asked of the map for a way out is the pace a body can count on over the time left, not
     /// the sprint's 5 m/s over all of it; the floor's pick is counted.
     #[test]
     fn the_reach_asked_for_a_way_out_is_the_escape_pace_of_the_time_left() {

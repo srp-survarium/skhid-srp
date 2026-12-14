@@ -57,7 +57,6 @@ use super::tuning::{GridTuning, Tuning};
 
 use build_map::BuildFail;
 pub use build_map::Made;
-use build_map::PLAYER_SPOTS_ENV;
 pub use build_map::Source;
 use build_map::build;
 use build_map::grid_key;

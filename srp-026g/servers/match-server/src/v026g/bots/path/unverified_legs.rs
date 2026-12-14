@@ -117,11 +117,6 @@ pub(crate) mod unverified {
 }
 
 impl Route {
-    /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
-    pub(crate) fn unverified(&self) -> &[UnverifiedLeg] {
-        &self.unverified
-    }
-
     /// [pull unknown] This route with its failing unverified leg `leg` laid again from the search's own floors between its ends
     /// ([`Self::leg_paths`]), pulled by `verdict` with the leg's own straight line failing, in place of the leg: the points
     /// before the leg's start and after its end are kept, the unverified legs before it as they are, those after it moved by

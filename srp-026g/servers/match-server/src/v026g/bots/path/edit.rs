@@ -300,20 +300,6 @@ impl Route {
         self
     }
 
-    /// This route with these landings found safe at a sprint (the tests').
-    #[cfg(test)]
-    fn with_ledge_lead(mut self, landing: Vec3, lead: f32) -> Self {
-        self.ledge_leads.push((landing, lead, 0.0));
-        self
-    }
-
-    /// [A347a] This route with a short top's press window at this landing (the tests').
-    #[cfg(test)]
-    fn with_ledge_window(mut self, landing: Vec3, lead: f32, least: f32) -> Self {
-        self.ledge_leads.push((landing, lead, least));
-        self
-    }
-
     #[cfg(test)]
     pub(crate) fn with_sprint_safe(mut self, landings: Vec<Vec3>) -> Self {
         self.sprint_drops = landings.into_iter().map(|at| (at, true)).collect();

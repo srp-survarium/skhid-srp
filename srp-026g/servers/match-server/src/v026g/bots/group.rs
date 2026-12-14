@@ -241,19 +241,6 @@ pub(super) fn attackers(
         .collect()
 }
 
-/// The walk from `from` to `to`, m (Breach's `walk_m`): the regions' way between their floors, at least the straight line; the
-/// straight line where `from` has no floor under it; `None` where `to` has no floor or no way reaches it. The v3 bench's
-/// "stood with a goal and no route" rose 10 % with the covers (Trade 15,407 of those ticks): a cover spot must be walkable.
-fn walk_m(tactics: &super::tactics::Tactics, from: Vec3, to: Vec3) -> Option<f32> {
-    let grid = &tactics.world.grid;
-    let straight = from.distance_xz(to);
-    let goal = super::path::goal_floor(grid, to)?;
-    match grid.locate(from, 1.5) {
-        Some(start) => tactics.walk_estimate(start, goal).map(|walk| walk.max(straight)),
-        None => Some(straight),
-    }
-}
-
 /// What the switch did (the bench's count; nothing live): the topic `group` prints them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Count {

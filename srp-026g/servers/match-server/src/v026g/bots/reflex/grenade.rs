@@ -134,11 +134,6 @@ impl Reflex {
         std::mem::take(&mut self.grenades.throw_notes)
     }
 
-    /// [A391] A Breach's go: throw first, the next grenade roll not paced until `until` (the go's time).
-    fn throw_first(&mut self, until: u32) {
-        self.grenades.breach_throw_until = Some(until);
-    }
-
     /// Squad frag execute order at `at` until `until`: bypasses roll lockout and selects `PlaceSource::Order` (`chance = 1.0`).
     pub(crate) fn throw_first_at(&mut self, at: Vec3, until: u32) {
         self.grenades.breach_throw_until = Some(until);

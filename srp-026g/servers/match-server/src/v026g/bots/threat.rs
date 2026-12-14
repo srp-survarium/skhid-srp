@@ -54,7 +54,7 @@ pub(super) use counts::{
     sniper_way_tally, spent,
 };
 pub(super) use exposure::{
-    DETOUR_MARGIN_M, EXPOSED_M, Exposure, FREE_M, HORIZON_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
+    EXPOSED_M, Exposure, FREE_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
 };
 pub(super) use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
@@ -62,7 +62,7 @@ pub(super) use jobs::{
     wipe_effective_until,
 };
 pub(super) use spots::{
-    AREA_M, CAMP_KILLS_KEPT_MS, CLEAR_MS, Covered, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, FireEyes, HeldLane, KeptOut, LANE_DEG,
+    AREA_M, CAMP_KILLS_KEPT_MS, CLEAR_MS, Covered, FLUSH_POST_BLAST_MS, FLUSH_SAFETY_MS, FireEyes, HeldLane, KeptOut,
     LaneKill, MERGE_M, NOW_MS, REACH_PLUS_M, RELOCATE_DY_M, RegionOf, SEEN_MS, SENSED_MS, Sense, SniperLaneStats, SpotRules,
     ThreatSpots, View, Watcher, seen_empty_now,
 };
@@ -81,19 +81,6 @@ pub(super) struct BreachCounts {
     pub(super) opened: u32,
     pub(super) went: u32,
     pub(super) throws_asked: u32,
-}
-
-impl BreachCounts {
-    fn add(&mut self, other: &Self) {
-        self.spawn_exit_due += other.spawn_exit_due;
-        self.battery_due += other.battery_due;
-        self.battery_takeovers += other.battery_takeovers;
-        self.battery_refused += other.battery_refused;
-        self.battery_cleared += other.battery_cleared;
-        self.opened += other.opened;
-        self.went += other.went;
-        self.throws_asked += other.throws_asked;
-    }
 }
 
 /// A team's threat state, by feature ([`super::features`]).
