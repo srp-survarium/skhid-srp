@@ -129,7 +129,9 @@ package survarium.rooms
                 // (a tie, no votes): the start draws one.
                 if (e != null)
                 {
-                    RoomsLook.fitName(look.text(row, "", columnX(3, tw), 4, columnW(3, tw), 14, RoomsLook.GREY), win.levelName(e.level), "");
+                    // A long name smaller first, at most to its weather's size, then cut.
+                    var mapName:TextField = look.text(row, win.levelName(e.level), columnX(3, tw), 4, columnW(3, tw), 14, RoomsLook.GREY);
+                    mapName.y += RoomsLook.fitSize(mapName, 12) / 2;
                     look.text(row, win.weatherName(e.weather), columnX(3, tw), 21, columnW(3, tw), 12, RoomsLook.DIM);
                 }
                 else
@@ -189,9 +191,9 @@ package survarium.rooms
 
         // The table's columns (name, level, max level, next map, players,
         // state) as shares of its width: each as wide as its header and its
-        // texts are in every language (the longest map name, "Any", "11 (+5) / 16"
+        // texts are in every language (the longest map name at the size it shrinks to, "Any", "11 (+5) / 16"
         // over "свободно: 13", a vote's time), the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.199, 0.287, 0.428, 0.715, 0.827, 1];
+        private static const COLS:Array = [0, 0.189, 0.277, 0.418, 0.715, 0.827, 1];
 
         private static function columnX(c:int, w:Number):Number
         {

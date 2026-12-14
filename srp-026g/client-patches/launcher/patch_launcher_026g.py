@@ -149,11 +149,18 @@ OFFLINE_HOOKS = [
     (0x1BA64, "e8b37dffff", "call", "draw_button_texts: CREATE ACCOUNT's caption is OFFLINE's"),
 ]
 # 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
-# (launcher state 6, PLAY on) are launcher state 4, which draws the
-# download's bar, PLAY left on (launcher_values_026g.asm, "The bots' data
-# under PLAY"). Its entry follows OFFLINE's; no relocation is under it.
+# (launcher state 6, PLAY on) or its 22 (7, PLAY off) are launcher state 4,
+# which draws the download, PLAY left as it is; at every refresh the bar's
+# window of each form is shown while the updater downloads or installs (its
+# states 8, 9 and 16 in launcher state 4) and hidden otherwise; a form made anew
+# (a language picked) has PLAY as the form shown has it (launcher_values_026g.asm,
+# "The bots' data under PLAY"). Their entries follow OFFLINE's; no relocation
+# is under them.
 DOWNLOAD_HOOKS = [
-    (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
+    (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 or 22 draw the download"),
+    (0x16F67, "e821450000", "call", "refresh_status: the bar's window shown while the updater downloads, else hidden"),
+    (0x14FED, "83bbd42d0000068bbbc82d00000f94c00fb6c0", "call",
+     "on_message_processed: a form made anew has PLAY as the form shown has it"),
 ]
 # 21. The launcher's own log is made in the game's `logs` folder, not in
 # <Documents>\<product>: get_user_data_folder (0x11000), its one source
@@ -286,6 +293,9 @@ PATCHES = [
      "83c40c8b86902b00000b86942b00000f8413040000eb6f",
      "refresh_status: add esp,0Ch / mov eax,[esi+2B90h] / or eax,[esi+2B94h] / jz 0x16F2C (no speed text) "
      "/ jmp 0x16B8A (\"Speed ...\"): no time left"),
+    # 20. The bar's window is DOWNLOAD_HOOKS' `status_texts`' alone: state 6's
+    # one line no longer hides it itself.
+    (0x1B4E6, "53ff", "eb0b", "set_status_texts: jmp 0x1B4F3, past ShowWindow(the bar, SW_HIDE)"),
 ]
 
 # (operand VA, original dword, new dword, what): relocated `push <string>`
@@ -710,7 +720,8 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites, its caption in {len(CAPTIONS)} string "
                   "tables), "
-                  f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
+                  "a download after PLAY drawn with its bar, PLAY on, kept by a language picked "
+                  f"({len(DOWNLOAD_HOOKS)} sites), "
                   f"its own log in game\\logs ({len(LOG_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")

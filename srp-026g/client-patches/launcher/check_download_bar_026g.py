@@ -2,15 +2,20 @@
 """Runs the updater's messages through the patched launcher (patch 20, the
 bots' data under PLAY, its bar) under Unicorn, at its own base and rebased:
 on_updater_message's dispatch (0x15BAC) to its end (0x16093), with
-on_updater_state_changed, set_state, refresh_status and set_status_texts as
-they are; Windows' functions, the launcher's text helpers, PLAY's
-set_play_button_active and the bar's pictures (0x1C1A1, 0x1C20D) stubbed
-(check_relay_box_026g's and check_download_line_026g's harness).
+on_updater_state_changed, set_state, refresh_status, set_status_texts and
+set_play_button_active as they are; Windows' functions, the launcher's text
+helpers and the bar's pictures (0x1C1A1, 0x1C20D) stubbed
+(check_relay_box_026g's and check_download_line_026g's harness). A language
+picked is on_message_processed's form made anew: its PLAY (0x14FED to
+set_play_button_active's return, 0x15006), then the new form in place of the
+old one, as on_new_form_ready puts it.
 
 Usage: python check_download_bar_026g.py ORIGINAL_survarium_launcher.exe
 
 Checks, with one form and with a second one being made (a language picked),
-the status bar's window (form+4ECh) at every refresh:
+the status bar's window (form+4ECh) at every refresh: shown only while the
+updater downloads or installs.
+- "Checking game version..." (02 04): hidden;
 - an update (02 09, 0B, 01 ...): shown, the bar at its progress;
 - "The latest version of the game is installed" (02 0E): hidden, one text,
   PLAY on;
@@ -18,13 +23,22 @@ the status bar's window (form+4ECh) at every refresh:
   progress, "... left (1/67)" and "Speed ...", PLAY not touched;
 - its end (0B 00, 02 0E): hidden again, PLAY on;
 - "Server maintenance..." (02 16) during the bots' data: hidden, PLAY off;
-  the updater's 9 then: still hidden;
-- refresh_status in the launcher's other states: shown in 2 and 3 (the
-  updater starting), hidden in 1, 5 and 8 ("Error");
+- the update after the wait (02 04: still "Server maintenance...", hidden;
+  02 09, 0B, 01 ...): the download shown at its progress, PLAY off; the
+  server gone again (02 16): "Server maintenance..." again, hidden, PLAY
+  off; a download again, then 02 0E: PLAY on;
+- a language picked during the update, the bots' data, maintenance and the
+  download in maintenance (one form): the new form's PLAY as the shown
+  one's, off, on, off, off;
+- each state the updater says (client/updater logic/src/pipe.rs) after a
+  download in launcher state 4: shown in 8, 9 and 16 only, hidden in its
+  error (01), checks (04, 05), retry (0A), "Download complete" (0C), 0F and
+  13h;
+- refresh_status alone with the updater downloading: shown in launcher
+  state 4 only (hidden in 1, 2, 3, 5, 6, 7 and 8);
 - ShowWindow is called for each bar once per refresh and for nothing else;
   the stack, ebx and ebp as they were (the dispatch's end pops the others).
-It fails on the launcher without this part of patch 20: the bar stays
-hidden after the first "latest version".
+It fails on the launcher without these parts of patch 20.
 """
 from pathlib import Path
 import struct
@@ -38,15 +52,16 @@ import patch_launcher_026g as L
 
 LAUNCHER, FORM, PANEL = T.LAUNCHER, T.FORM, T.PANEL
 FORMS = 0x2DC4                          # the launcher's form, then the one being made
-LAUNCHER_STATE = 0x2DD4
+LAUNCHER_STATE, UPDATER_STATE = 0x2DD4, 0x2DD8
 BAR, BAR_VALUE = 0x4EC, 0x4F8           # form+4E8h: the status bar; its window, its value
 SECOND = 0x33100000                     # the form being made
 WINDOWS = {FORM: 0x4E81, SECOND: 0x4E82}
 SW_HIDE, SW_SHOWNA = 0, 8
+PLAY_CALLBACK = 0x638                   # form: PLAY's click callback, 0 while PLAY is off
+SET_PLAY = 0x1B5E9                      # set_play_button_active(on), edi the form
 # refresh_status runs here as it is (check_relay_box_026g stubs it).
 del T.HELPERS[0x16811]
-T.HELPERS.update({0x1B5E9: ('play', 1), 0x11F1D: ('image', 3), 0x1C1A1: ('bar_pictures', 0),
-                  0x1C20D: ('bar_pictures', 0)})
+T.HELPERS.update({0x11F1D: ('image', 3), 0x1C1A1: ('bar_pictures', 0), 0x1C20D: ('bar_pictures', 0)})
 for name, count in (('SetThreadExecutionState', 1), ('ShowWindow', 2)):
     if name not in C.ARGS:
         C.ARGS[name] = count
@@ -65,6 +80,8 @@ class Bar(D.Line):
     def hook(self, u, address, size, user):
         if address == 0x16811 + self.delta:
             self.refreshes += 1
+        if address == SET_PLAY + self.delta:
+            self.log.append(('play', self.u.mem_read(self.reg(UC_X86_REG_ESP) + 4, 1)[0]))
         super().hook(u, address, size, user)
 
     def SetThreadExecutionState(self, flags):
@@ -75,16 +92,22 @@ class Bar(D.Line):
         self.shown[window] = how != SW_HIDE
         return 1
 
-    def play(self, active):
-        self.log.append(('play', active & 0xFF))
-        return 0
-
     def image(self, number, kind, how):
         """image::image(id, type, kind), esi = the picture: its bitmap and size."""
         self.u.mem_write(self.reg(UC_X86_REG_ESI), struct.pack('<3I', 0x99, 899, 86))
         return self.reg(UC_X86_REG_ESI)
 
     def bar_pictures(self, *_):
+        return 0
+
+    def format(self, buffer, form, value, *_):
+        """And " %d%%", state 8's percentage."""
+        text = self.wide(form)
+        if '%s' in text:
+            text = text.replace('%s', self.wide(value))
+        else:
+            text = text.replace('%d', str(value)).replace('%%', '%')
+        self.u.mem_write(buffer, text.encode('utf-16-le') + b'\0\0')
         return 0
 
     def load_string(self, number, buffer, size, *_):
@@ -158,6 +181,25 @@ def told_once(one, forms):
         [('show', WINDOWS[at], how) for _ in range(one.refreshes) for at in forms]
 
 
+def play_on(one, at):
+    return one.word(at + PLAY_CALLBACK) != 0
+
+
+def pick(one, forms):
+    """A language picked: the form made anew gets PLAY, then is shown in place
+    of the old one. -> the forms, the new one's."""
+    new = SECOND if forms[0] == FORM else FORM
+    form(one, new)
+    one.shown[WINDOWS[new]] = True
+    one.word(LAUNCHER + FORMS + 4, new)
+    one.log.clear()
+    assert one.go(0x14FED, 0x15006, ebx=LAUNCHER), 'the stack as it was'
+    assert one.reg(UC_X86_REG_EBX) == LAUNCHER and one.reg(UC_X86_REG_EDI) == new
+    one.word(LAUNCHER + FORMS, new)
+    one.word(LAUNCHER + FORMS + 4, 0)
+    return [new]
+
+
 def value(one, at):
     return struct.unpack('<H', one.u.mem_read(at + BAR_VALUE, 2))[0]
 
@@ -167,26 +209,54 @@ def texts(one):
 
 
 DOWNLOADING = ['900 B left (1/67)', '', 'Speed 5000 B/s']
-# (what, the messages, the launcher's state after, the bars shown, what PLAY is told, the texts drawn last)
+PICK = None                             # a language picked
+# (what, the messages or PICK, the launcher's state after, the bars shown (PICK: the next refresh's),
+#  what PLAY is told, PLAY on after, the texts drawn last)
 STEPS = [
-    ('an update', [state(9), count(1, 67), progress(100, 1000, 5000)], 4, True, [], DOWNLOADING),
-    ('the latest version', [count(0, 0), state(14)], 6, False, [('play', 1)], ['string 0x87']),
-    ("the bots' data", [state(9), count(1, 67), progress(100, 1000, 5000)], 4, True, [], DOWNLOADING),
-    ("the bots' data done", [count(0, 0), state(14)], 6, False, [('play', 1)], ['string 0x87']),
-    ("the bots' data again", [state(9), progress(0, 1000, 0)], 4, True, [], ['1000 B left', '', '']),
-    ('server maintenance', [state(22)], 7, False, [('play', 0)], ['string 0xb2', '', '']),
-    ("the updater's 9 in maintenance", [state(9)], 7, False, [], ['string 0xb2', '', '']),
+    ('checking the version', [state(4)], 4, False, [], False, ['string 0x86', '', '']),
+    ('an update', [state(9), count(1, 67), progress(100, 1000, 5000)], 4, True, [], False, DOWNLOADING),
+    ('a language picked during the update', PICK, 4, None, [], False, []),
+    ('the latest version', [count(0, 0), state(14)], 6, False, [('play', 1)], True, ['string 0x87']),
+    ("the bots' data", [state(9), count(1, 67), progress(100, 1000, 5000)], 4, True, [], True, DOWNLOADING),
+    ("a language picked during the bots' data", PICK, 4, None, [], True, []),
+    ("the bots' data on the new form", [progress(100, 1000, 5000)], 4, True, [], True, DOWNLOADING),
+    ("the bots' data done", [count(0, 0), state(14)], 6, False, [('play', 1)], True, ['string 0x87']),
+    ("the bots' data again", [state(9), progress(0, 1000, 0)], 4, True, [], True, ['1000 B left', '', '']),
+    ('server maintenance', [state(22)], 7, False, [('play', 0)], False, ['string 0xb2', '', '']),
+    ('a language picked in maintenance', PICK, 7, None, [], False, []),
+    ('checking after the wait', [state(4)], 7, False, [], False, ['string 0xb2', '', '']),
+    ('a download in maintenance', [state(9), count(1, 67), progress(100, 1000, 5000)], 4, True, [], False,
+     DOWNLOADING),
+    ('a language picked during it', PICK, 4, None, [], False, []),
+    ('the server gone again', [count(0, 0), state(22)], 7, False, [('play', 0)], False, ['string 0xb2', '', '']),
+    ('a download in maintenance again', [state(9), progress(100, 1000, 5000)], 4, True, [], False,
+     ['900 B left', '', 'Speed 5000 B/s']),
+    ('the latest version after it', [state(14)], 6, False, [('play', 1)], True, ['string 0x87']),
 ]
+# The states client/updater says (logic/src/pipe.rs) but 0E and 16h (STEPS),
+# 0D (never said) and 11h (not either): the bar shown in 8, 9 and 16 only.
+SAID = (1, 4, 5, 8, 9, 10, 12, 15, 16, 19)
+DOWNLOADS = (8, 9, 16)
 
 
 def check(data, delta):
     cases = 0
-    for forms in ([FORM], [FORM, SECOND]):
+    for shown_forms in ([FORM], [FORM, SECOND]):
+        forms = shown_forms
         # Asserted last: the bar's visibility is the first thing a launcher
         # without the patch gets wrong.
         not_once = []
         one = launcher(data, delta, forms)
-        for what, messages, after, bar, play, drawn in STEPS:
+        for what, messages, after, bar, play, on, drawn in STEPS:
+            if messages is PICK:
+                # With two forms the second is already one being made: no pick.
+                if len(forms) == 1:
+                    forms = pick(one, forms)
+                    assert play_on(one, forms[0]) == on, (what, 'PLAY on' if on else 'PLAY off')
+                    assert [entry for entry in one.log if entry[0] == 'play'] == [('play', int(on))], (what, one.log)
+                    assert one.word(LAUNCHER + LAUNCHER_STATE) == after, what
+                    cases += 1
+                continue
             one.log.clear()
             for kind, payload in messages:
                 one.refreshes = 0
@@ -198,6 +268,7 @@ def check(data, delta):
             assert shown(one, forms) == bar, (what, 'the bar shown' if bar else 'the bar hidden', one.shown)
             assert one.word(LAUNCHER + LAUNCHER_STATE) == after, (what, one.word(LAUNCHER + LAUNCHER_STATE))
             assert [entry for entry in one.log if entry[0] == 'play'] == play, (what, one.log)
+            assert play_on(one, forms[0]) == on, (what, 'PLAY on' if on else 'PLAY off')
             assert texts(one)[-len(drawn):] == drawn, (what, texts(one))
             for at in forms:
                 level = value(one, at)
@@ -206,10 +277,26 @@ def check(data, delta):
                     assert abs(level - done * 0xFFFF // total) <= 1, (what, level)
                 elif after in (6, 7):
                     assert level == 0xFFFF, (what, level)
-        # refresh_status in the launcher's other states.
-        for number, bar in ((1, False), (2, True), (3, True), (5, False), (8, False)):
+        # Each state the updater says, after a download, in launcher state 4.
+        forms = shown_forms
+        for said in SAID:
+            one = launcher(data, delta, forms)
+            message(one, *state(9))
+            assert shown(one, forms), 'a download: the bar shown'
+            one.log.clear()
+            one.refreshes = 0
+            message(one, *state(said))
+            assert one.word(LAUNCHER + LAUNCHER_STATE) == 4, said
+            assert shown(one, forms) == (said in DOWNLOADS), (said, one.shown)
+            if not told_once(one, forms):
+                not_once.append((said, [entry for entry in one.log if entry[0] == 'show']))
+            cases += 1
+        # refresh_status alone with the updater downloading: launcher state 4 only.
+        for number in (1, 2, 3, 4, 5, 6, 7, 8):
             one = launcher(data, delta, forms)
             one.word(LAUNCHER + LAUNCHER_STATE, number)
+            one.word(LAUNCHER + UPDATER_STATE, 9)
+            bar = number == 4
             one.log.clear()
             assert one.go(0x16811, C.STOP, esi=LAUNCHER, ebx=0x1111, edi=0x2222), 'the stack as it was'
             assert [one.reg(r) for r in (UC_X86_REG_ESI, UC_X86_REG_EBX, UC_X86_REG_EDI)] == \

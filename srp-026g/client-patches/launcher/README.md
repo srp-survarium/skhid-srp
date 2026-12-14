@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on (20), the downloading line (22) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on and its bar (20), the downloading line (22) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -989,15 +989,57 @@ start goes on from there.
   original leads from 6 back to 4 but a new updater.
 - **Where:** on_updater_state_changed (0x1612B) handles 13, 14, 17 and 22 and nothing else; its
   branch to the others (`sub eax,5 / jnz 0x16197` at 0x16143) jumps to `download_state`
-  (`DOWNLOAD_HOOKS`, its entry after OFFLINE's): 22 as before, and 8 or 9 in launcher state 6 is
-  launcher state 4. refresh_status draws state 4 by the updater's state, the bar and its lines as for
-  any download (the status bar's window and the panel's texts are worked out anew at each refresh).
-  PLAY is not touched: only 14 and 22 set it. The updater's 14 at the end is state 6 again; its 22
-  ("Server maintenance...") turns PLAY off as ever.
+  (`DOWNLOAD_HOOKS`, its entry after OFFLINE's): 22 as before, and 8 or 9 in launcher state 6 or 7
+  is launcher state 4. refresh_status draws state 4 by the updater's state, the bar and its lines as
+  for any download. PLAY is not touched: only 14 and 22 set it. The updater's 14 at the end is state
+  6 again; its 22 ("Server maintenance...") turns PLAY off as ever.
+- **A download in maintenance:** a launcher opened while the server restarts is in state 7 ("Server
+  maintenance...", PLAY off); once the server answers, the updater runs the update again
+  (`../../../client/updater/exe/src/main.rs`: 22, the wait with its count, the update), at a
+  release the new ZIP's download. Its 8 and 9 in state 7 are state 4 too: the download is drawn
+  with its bar, PLAY stays off. The 14 at its end turns PLAY on; the server gone again is the
+  updater's 22 again (it says it before each wait), "Server maintenance..." and PLAY off.
+- **The bar's window:** the status bar (form+4E8h) is made visible, and the original's only
+  ShowWindow of it is set_status_texts' `SW_HIDE` for state 6's one line (0x1B4E6): from the first
+  "latest version" on, a download drew its texts with no bar (the owner's screenshot of 2026-12-14,
+  "1.0 GB left (4/67)" and no bar). Now refresh_status' call of set_status_texts (0x16F67, once per
+  form: the window's, and the one being made after a language is picked) goes through
+  `status_texts` (`DOWNLOAD_HOOKS`' second entry), which shows the bar (`SW_SHOWNA`) while the
+  updater downloads or installs: launcher state 4 with the updater's state 8 (checking downloaded
+  files), 9 (downloading) or 16 (installing), the states with a progress. It hides it otherwise,
+  then goes on to set_status_texts: while the updater checks ("Checking game version...", 4; its
+  retry, 5), says its own errors in state 4 (`02 01`, "Error": the updater keeps the pipe, and
+  on_updater_state_changed leaves the launcher in 4), retries a download (10), says "Download
+  complete" (12), before it answers (launcher states 2 and 3), and in launcher states 6 (up to
+  date), 7 ("Server maintenance...") and 8 (the updater lost). set_status_texts' own hide is jumped
+  over (`jmp 0x1B4F3`), so the bar has one owner. The original showed it, empty or full, in all of
+  these until its first 6.
+- **A language picked:** the form is made anew (launcher::on_message_processed, while +2DE0h is
+  set: a language picked, or restart_launcher's rebuild), and the original gave the new form's PLAY
+  "launcher state 6" (0x14FED). During the bots' data the launcher is in state 4 with PLAY on: a
+  language picked turned PLAY off until the download ended. Now `play_kept` (`DOWNLOAD_HOOKS`' third
+  entry, in place of `cmp [ebx+2DD4h],6 / mov edi,[ebx+2DC8h] / sete al / movzx eax,al`) gives the
+  new form PLAY as the form shown has it (on while its click callback, form+638h, is there): what
+  the updater's 14 and 22 made of it stays, whatever downloads. (After 13 or 17, state 6 without a
+  14, the original turned PLAY on at a rebuild; it no longer does. After 14 and a lost updater,
+  "Error" with PLAY left on, it stays on.)
 - Checked: `check_download_state_026g.py` runs on_updater_state_changed under Unicorn at two bases
   for launcher states 4, 6 and 7 and every updater state but 13 and 17 (they start programs): 8 and 9
-  in state 6 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change nothing;
-  the registers and stack kept. Not run in a real launcher, not run on Windows.
+  in states 6 and 7 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change
+  nothing; the registers and stack kept. `check_download_bar_026g.py` sends the updater's messages through
+  on_updater_message's dispatch (on_updater_state_changed, set_state, refresh_status,
+  set_status_texts and set_play_button_active as they are) at two bases, with one form and with two:
+  "Checking game version..." (02 04), an update, "latest" (02 0E), the bots' data after it (02 09,
+  0B, 01), its end, the bots' data again, "Server maintenance..." (02 16), the update after the wait
+  (02 04, then a download), the server gone again (02 16), a download again and 02 0E: the bar shown
+  while a download runs at its progress (in maintenance too, PLAY off), hidden otherwise, PLAY told
+  on by each 0E and off by each 16 only, the texts drawn; with one form, a language picked during the
+  update, the bots' data, maintenance and the download in it (0x14FED to set_play_button_active,
+  then the new form shown): its PLAY off, on, off, off, as the form shown had it; each state the
+  updater says after a download in state 4: the bar shown in 8, 9 and 16 only; refresh_status alone
+  with the updater downloading: shown in launcher state 4 only; ShowWindow once per bar and refresh.
+  It fails on the launcher without these parts (main before them: the bar shown while the version is
+  checked, hidden for a download in maintenance). Not run in a real launcher, not run on Windows.
 
 ### 21. The launcher's own log in game\logs
 
