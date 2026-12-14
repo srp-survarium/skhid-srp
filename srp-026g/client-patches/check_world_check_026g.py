@@ -40,6 +40,10 @@ BREADCRUMB_CHECK = int.from_bytes(b"BRCS", "little")                     # vosto
 CLIENT, GAME, READER = 0x40000000, 0x40400000, 0x40500000
 WORLD, STACK, STUBS = 0x41000000, 0x42000000, 0x43000000
 HOLDER, POOL, PACKET = 0x44000000, 0x44100000, 0x44200000
+# The match's animations registry (`pvp_match` +19238h): its ids' vector at +E044h..+E048h, numbered
+# (+10050h) by the match's load. Patch 87 bounds a world's clip ids by its count; this one numbers
+# every id a node record's 10 bits hold, unless a case says otherwise.
+REGISTRY, CLIP_IDS = 0x45000000, 0x400
 # The stack below the handler's frame. The game runs it on its logic thread, whose stack is 2 MiB
 # (patch 128). Checking a live battery world (mode 2, 10 batteries; srp_validate's battery rules)
 # takes 0x8068 bytes of it, past the 0x7FD0 this harness used to give. Only the stack is mapped there.
@@ -74,8 +78,11 @@ class Run:
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         for at, size in ((CLIENT, 0x200000), (GAME, 0x20000), (READER, 0x1000), (WORLD, WORLD_ROOM),
-                         (STACK, STACK_ROOM), (STUBS, 0x1000), (HOLDER, 0x60000), (POOL, 0x1000), (PACKET, 0x1000)):
+                         (STACK, STACK_ROOM), (STUBS, 0x1000), (HOLDER, 0x60000), (POOL, 0x1000), (PACKET, 0x1000),
+                         (REGISTRY, 0x11000)):
             emu.mem_map(at, size, UC_PROT_ALL)
+        self.word(GAME + 0x19238, REGISTRY)
+        self.registry(CLIP_IDS)
         self.word(CLIENT + 0x1F1C40, GAME)
         self.word(CLIENT, STUBS + 0x100)
         # weapon_pickup's before_world_load asks the client its match
@@ -105,6 +112,12 @@ class Run:
             if address == CLOSE: self.close_stub = handle
         for address in (self.loaded, EPILOGUE):
             emu.hook_add(UC_HOOK_CODE, self.stop, begin=address, end=address)
+
+    def registry(self, ids):
+        """The registry numbered with `ids` pairs (their entries are never read)."""
+        self.word(REGISTRY + 0xE044, REGISTRY + 0x1000)
+        self.word(REGISTRY + 0xE048, REGISTRY + 0x1000 + 4 * ids)
+        self.emu.mem_write(REGISTRY + 0x10050, b"\x01")
 
     def read_ladder_options(self, enabled):
         # Give the native options-read hook a ladder, as when a game enters mode 20.
@@ -277,6 +290,32 @@ def state(world, time=4500):
 # no node (its 11 header bits), one time (the duration the native always pops,
 # 0x3A9A64), the first matrix's 12 floats, not indexed: 465 bits, 59 bytes.
 ANIMATION = bytes.fromhex("000b0000080000000006") + bytes(49)
+
+def tree(ids):
+    """A tree of one node whose intervals are the clips `ids` (world-frame's one_node_tree): one
+    channel, no event, no operand; the duration time, the node's two floats and the matrix's 12."""
+    bits = []
+    def put(value, width):
+        bits.extend((value >> i) & 1 for i in reversed(range(width)))
+    put(1, 6); put(0, 1); put(1, 4); put(0, 4); put(0, 6); put(0, 2)
+    put(0, 4); put(0, 1); put(len(ids) - 1, 1)
+    for interval, clip in enumerate(ids):
+        put(clip, 10); put(interval, 1)
+    put(0, 1)
+    for width in (1, 5, 2, 1, 3, 3, 2, 1, 1, 2):
+        put(0, width)
+    tree_bits = bits[:]
+    bits.clear()
+    put(len(tree_bits), 16)
+    bits.extend(tree_bits)
+    put(1, 10); put(0, 1); put(0, 32)
+    put(0, 1); put(14, 10)
+    for _ in range(14):
+        put(0, 32)
+    bits.extend([0] * (-len(bits) % 8))
+    return bytes(int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8))
+
+
 def sections(time=4500):
     # Twenty current zero-event PlayerStatistics (40 bytes each), then tail.
     statistics = bytes(40*20) + struct.pack('<HHBBBI',0,0,0,0,2,0)
@@ -307,6 +346,7 @@ def cases():
     two = [(0, player(), None), (19, player(), ANIMATION)]
     yield 'no active players', state(body([],small)), True
     yield 'slots 0 and 19, one animated', state(body(two,small)), True
+    yield 'a tree naming clips 5 and 1023', state(body([(0, player(), tree([5, 1023]))], small)), True
     whole = state(body(two,small))
     # Patch 98 grows the sections past the original's inline buffers; the
     # body stops at 0xF000 bytes.
@@ -480,6 +520,21 @@ def main():
             fails=compare(stock,ours,path,state(body([],sections())),False)
             failed+=bool(fails)
             print(f"  {'FAIL' if fails else 'ok'}  {path}: {why}"+"".join(f"\n      {f}" for f in fails))
+    ours.match_context()
+    # A world's clip ids index the registry: id 5 is past five pairs, not past six.
+    named = state(body([(0, player(), tree([5]))], sections()))
+    for ids, can_load in ((5, False), (6, True)):
+        ours.registry(ids)
+        for path in ("raw", "unpacked"):
+            fails = compare(stock, ours, path, named, can_load)
+            # The first refusal's line names the clip (the second is folded into its repeat count).
+            said = f"player 0 at 0x{4 + 2 + len(player()) + 1:08x}: clip id 5, past this game's 5 registered pairs"
+            if not can_load and path == "raw" and not any(said.encode() in line for line in ours.lines):
+                fails.append(f"the refusal does not name the clip: {ours.lines}")
+            failed += bool(fails)
+            print(f"  {'FAIL' if fails else 'ok'}  {path}: clip 5, a registry of {ids} pairs: "
+                  f"{'loaded' if can_load else 'ignored, recovery requested'}" + "".join(f"\n      {f}" for f in fails))
+    ours.registry(CLIP_IDS)
     ours.match_context()
     if args.drift:
         worlds, checks, differ = drift(ours, args.drift)

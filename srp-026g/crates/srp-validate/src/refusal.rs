@@ -125,6 +125,9 @@ pub enum Reason {
     /// The block's animation state is malformed in a way a native client
     /// reads a count or index out of bounds on (`snapshot_rules.md` 7.2.1).
     Animation(AnimFault),
+    /// A player's tree names the clip `id`, past the `clips` pairs the
+    /// match's registry numbered ([`crate::world::Context::clips`]).
+    ClipPastRegistry { id: u16, clips: usize },
     /// The look pitch or the rotation is no number.
     LookNotNumber,
 
@@ -688,6 +691,9 @@ impl fmt::Display for Reason {
                 AnimFault::TableUnderrun => "an animation pops more values than its tables hold",
                 AnimFault::FloatNotNumber => "an animation float is infinity or NaN",
             }),
+            Reason::ClipPastRegistry { id, clips } => {
+                write!(f, "clip id {id}, past the {clips} pairs the match registered")
+            }
             Reason::LookNotNumber => f.write_str("a look pitch or rotation that is no number"),
             Reason::StatisticsEmpty => f.write_str("empty (no statistics object)"),
             Reason::StatisticsUnread {

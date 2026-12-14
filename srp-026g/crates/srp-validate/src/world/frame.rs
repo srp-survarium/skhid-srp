@@ -1,7 +1,7 @@
 //! Semantic views over the shipped world-frame parser. Framing has one owner.
 use crate::carried::{Carried, Receiver};
 use crate::{Part, Reason, Refusal};
-pub use world_frame::{PLAYER_STATE_CAP, SectionBytes as Section};
+pub use world_frame::{Clips, PLAYER_STATE_CAP, SectionBytes as Section};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Block<'a> {
@@ -67,6 +67,12 @@ impl<'a> Frame<'a> {
     pub fn effects(&self) -> Section<'a> {
         self.native.section(world_frame::Section::Effects)
     }
+
+    /// Whether every clip id its players' trees name is one of `clips`, the
+    /// pairs the match's registry numbered: an index bounded by its table.
+    pub fn clips_within(&self, clips: Clips) -> Result<(), Refusal> {
+        self.native.clips_within(clips).map_err(refusal)
+    }
 }
 
 pub fn frame(body: &[u8], places: usize) -> Result<Frame<'_>, Refusal> {
@@ -119,6 +125,7 @@ fn refusal(error: world_frame::Refusal) -> Refusal {
         Error::OverBuffer { len } => Reason::BodyOverBuffer { len },
         Error::Trailing { .. } => Reason::NoSections,
         Error::Animation { fault, .. } => Reason::Animation(fault),
+        Error::ClipPastRegistry { id, clips, .. } => Reason::ClipPastRegistry { id, clips: clips.count() },
         _ => Reason::NoWalk,
     };
     Refusal::new(part, error.at(), reason)

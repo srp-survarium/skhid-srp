@@ -1189,6 +1189,7 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::pistols::check(data)?;
     super::arms_race::check(data)?;
     super::weapons::check(data)?;
+    super::animation_registry::check(data)?;
     log::info!(
         "game data: {} ({} gameplay and text files, {} projects; made of {}; {} patch(es) offered at \
          /patches)",

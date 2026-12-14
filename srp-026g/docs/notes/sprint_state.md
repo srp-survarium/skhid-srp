@@ -86,8 +86,6 @@ ended for it:
   "\x03" for that very clip. That channel is fed the lexemes' end events (type 2, `time_event_animation_lexeme_ended`,
   0x3A1882..0x3A19AA): the sprint clip leaving the mixing tree once the next state's gait lexeme has faded it out, over
   the stand and crouch states' linear interpolator, 0.3 s (0x921804).
-- With [0.21 movement](weapon-handling-021.md) installed the sprint pair is still the body
-  clip twice (its first-person clip never enters a pair), so this callback is the game's own.
 - So the time from the press to the first shot is the sprint clip's fade-out: at most 300 ms, the same for every gun
   (no weapon value takes part). Counted on 45 saved worlds of recorded local and live matches 0 to 350 ms after a
   sprint key went up (`m_sprint_animation_to_wait_for` read by srp-validate, the time from the recordings' accepted
