@@ -421,7 +421,7 @@ pub const MAX_SIZES: usize = 64 << 10;
 /// The sizes of the patches' files: `GET <site>/patch-sizes`, or the sizes
 /// built into the updater at release time (`SKHID_BUILTIN_PATCH_SIZES`).
 /// They serve the launcher's bar over every patch a step downloads, and so
-/// its time left ([`crate::progress::Step`]), and nothing else. They are
+/// what it says is left ([`crate::progress::Step`]), and nothing else. They are
 /// asked for apart from the list because the updaters before them take a
 /// list entry only as it is (exactly `sha256` and the addresses). Each
 /// size is a file's, by its number and SHA-256.

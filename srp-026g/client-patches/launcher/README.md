@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on (20) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on (20), the downloading line (22) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -1015,6 +1015,31 @@ start goes on from there.
   Unicorn at two bases, two game folders (one outside the ANSI code page,
   whose letters Windows gives as `?`). Not run in a launcher window.
 
+### 22. The downloading line: what is left, and the speed while bytes come
+
+The owner (2026-12-14, revision 97): under the bar "Estimated time < 13 seconds" was drawn over
+"960 MB left (1/1)", the line being 336 pixels since OFFLINE (19); the time can go; once the
+download has finished the speed is still shown.
+
+- **What it looks like:** in the updater's state 9 the line is two texts: "960 MB left (1/1)" at its
+  left, where the time was, and "Speed 24.5 MB/s" at its right; nothing in its middle, no time. The
+  widest pair, Ukrainian "залишилось 1023 МБ (67/67)" and "Швидкість 1023 кБ/с", is about 300
+  pixels in the owner's Wine font, 336 fit.
+- **The speed** is shown while the progress message has one (either dword not 0). The updater sends
+  none once a download's bytes are all in (`../../../client/updater`, `Session::progress`), and none
+  in a request's very first report, before any speed is carried; the original showed "Speed 0
+  bytes/s" then and the last speed while the file was checked after its download.
+- **Where:** three sites of refresh_status. "... left" is formatted into the line's left text
+  (0x16AF7: `[esp+38h]`, drawn left-aligned, in place of `[esp+538h]`, drawn centred). After it the
+  time's code is jumped over (0x16B04: its `add esp,0Ch`, then a test of the speed at 0x16B07: none
+  goes to 0x16F2C, the texts drawn, else to "Speed ..." at 0x16B8A), and a message with no total goes
+  to the same test (0x16AA9). In place, no new code; the time's string (0xD6) is no longer loaded.
+- Checked: `check_download_line_026g.py` runs refresh_status from the updater's states 8 and 9
+  (0x16926) to the texts drawn (0x16F2C) under Unicorn at two bases, with and without a total, a
+  speed (its low dword, its high dword) and a file count: the three texts and the stack. It fails on
+  the launcher without this patch. `selftest_launcher_026g.py`, `check_file_count_026g.py` and
+  `check_install_status_026g.py` still pass. Not run in a launcher window, not run on Windows.
+
 ## The pipe, in short
 
 The launcher makes `\\.\pipe\vostok_updater_pipe-Survarium`, then starts the
@@ -1025,7 +1050,7 @@ and that many bytes, the first being its type.
 |---|---|
 | `02 04` | "Checking game version..." |
 | `02 05` | "An error has occurred during checking current version, retrying..." |
-| `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left", "Speed ..." |
+| `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left" at the left, "Speed ..." at the right while the speed is not 0 (patch 22) |
 | `02 0A` | "An error has occurred during downloading, retrying..." |
 | `02 0C` | "Download complete" |
 | `02 10`, then `07 <name>` and `01 ...` | "Extracting file <name>", the bar |

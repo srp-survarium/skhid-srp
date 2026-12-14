@@ -14,7 +14,8 @@
 //!   for finishing a qualifying PvB match;
 //! - `SRP_PVB_MIN_ACTIONS` (default 8, 0 to 1000; 0 disables): minimum
 //!   `kills + assists + 2 * batteries` required in PvB for finish silver,
-//!   floor top-up, and loot drops;
+//!   floor top-up, and loot drops over the whole of play (a late joiner
+//!   needs its share of play's, rounded up);
 //! - `SRP_PVB_DROP_CHANCE` (default 1: every qualifying match drops, the owner 2026-12-03; 0 to 1): probability that a
 //!   qualifying PvB match rolls the end-of-match drop table;
 //! - `SRP_PVB_MAX_REWARD_LEVEL` (default 11, 1 to 15): the level cap of PvB

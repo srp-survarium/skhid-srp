@@ -385,7 +385,7 @@ class PatchTest(WineTest):
         total = sum(len(data) for data in patches.values())
         bars = [(done, of) for done, of, _, _ in self.downloads_said(said) if of]
         self.assertTrue(bars, said)
-        # The launcher's "... left" and time left are total - done: never
+        # The launcher's "... left" is total - done: never
         # one file's.
         self.assertEqual({of for _, of in bars}, {total})
         dones = [done for done, _ in bars]

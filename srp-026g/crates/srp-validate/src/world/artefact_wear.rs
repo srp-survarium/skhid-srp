@@ -53,9 +53,10 @@ impl ArtefactWear {
         (power as f32).max(f32::from_bits(1))
     }
 
-    /// Existing worlds encode a small count directly above the three state bits.
+    /// Existing worlds encode a small count directly above the three state bits; a state past
+    /// them (an exploded Sponge's, 8) takes the extended form.
     pub fn inline(self, state: u8) -> Option<u8> {
-        (self.0 < 32).then_some(((self.0 as u8) << 3) | state)
+        (self.0 < 32 && state < 8).then_some(((self.0 as u8) << 3) | state)
     }
 
     pub fn from_inline(byte: u8) -> (u8, Self) { (byte & 7, Self(u16::from(byte >> 3))) }
@@ -75,6 +76,7 @@ mod tests {
                 assert_eq!(wear.power(rate), expected);
             }
             assert_eq!(wear.inline(4).map(ArtefactWear::from_inline), (uses < 32).then_some((4, wear)));
+            assert_eq!(wear.inline(8), None);
             wear = next;
         }
         for rate in [WearRate::Standard, WearRate::Master] {

@@ -1502,15 +1502,20 @@ impl SpongeDrawable<'_> {
     }
 
     /// 0.28's presenter (0x4B9F20): armed, the model at the sponge's
-    /// transform (the hand, the body in the air), added when it comes,
-    /// updated, taken away when it goes; every other state the stock draw's.
+    /// transform (the hand, the body in the air), added when it is not in
+    /// the scene, else moved there, taken away when it goes; every other
+    /// state the stock draw's. Patch 78's carry presents the same model in a
+    /// palm, and a pull that comes with no frame drawn since the carry's end
+    /// finds it in the scene still: its render instance's own bit decides.
     pub fn draw(&self) {
         let client = self.sponge.client();
         // SAFETY: the callback's state field.
         let last = unsafe { read(client.cached_state()) };
         if self.sponge.state().armed().is_some() {
             let m = self.sponge.current_transform();
-            self.model_call(Some(last != ST_ARMED), &m);
+            // SAFETY: the drawable's model holder (alive with it) and its render instance's bit.
+            let shown = unsafe { client.model().is_some_and(|model| super::carry_runtime::Scene::has(model)) };
+            self.model_call(Some(!shown), &m);
             // SAFETY: as above.
             unsafe { *client.cached_state() = ST_ARMED };
             return;

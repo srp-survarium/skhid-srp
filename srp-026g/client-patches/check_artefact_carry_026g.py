@@ -43,7 +43,7 @@ def palm_turned(model, hand, scale):
 
 
 class Run(InventoryGame):
-    def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86)):
+    def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86), vtable=None):
         super().__init__(data)
         self.ends, self.saved, self.rendered = (), bytearray(), []
         self.wall = False
@@ -84,9 +84,10 @@ class Run(InventoryGame):
         self.emu.mem_write(self.item_ptr + 0x27E, bytes([7]))
         self.word(self.item_ptr + 0x28C, 12345)
         self.inventories = [self.slots([self.item_ptr]), self.slots([0])]
-        # The Rattle's is the arena's copy every Rattle has (rt_construct), not 0xA06124.
-        client_vt = {0x340: base.arena().symbols['rt_vtable'] + 4,
-                     0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
+        # The Rattle's is the arena's copy every Rattle has (rt_construct), not 0xA06124; a
+        # Sponge (`vtable`) is Rattle's object under the arena's sponge vtable.
+        client_vt = vtable or {0x340: base.arena().symbols['rt_vtable'] + 4,
+                               0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
         self.word(self.item_ptr, client_vt)
         for n in (0x28, 0x30, 0x34, 0x58): self.word(client_vt + n, self.read(self.vtable + n))
         self.word(client_vt + 0x30, 0x313470)
@@ -307,6 +308,7 @@ def main():
     death_drop(bytes(built), death=0x2D77C0)
     death_drop(bytes(built))
     death_drop(bytes(built), (0x498, 0x25F100, 0x25F106))
+    sponge_held(bytes(built))
     moving_draw(bytes(built))
     death_with_optics_hidden(bytes(built))
     death_rolled_back(bytes(built))
@@ -641,8 +643,8 @@ def switch_items(built):
     print('ok: switching lowers old model, raises new model, restores both snapshots, and offers only the new item after raising')
 
 
-def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0):
-    g = Run(built, callback); donor, recipient = g.players
+def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtable=None):
+    g = Run(built, callback, vtable); donor, recipient = g.players
     g.input(donor, 0, COMMAND); g.tick(donor, 800)
     artifact, _ = g.renderer()
     flower = None
@@ -719,6 +721,24 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0):
     g.rendered.clear(); g.site(g.draw_entry, [g.draw_past, STOP], ecx=g.callback)
     assert [(op,model) for op,model,_ in g.rendered] == [('remove', artifact)]
     print('ok: held death drops same resource; synchronized fall, ground pickup, enemy recipient and container refusals')
+
+
+def sponge_held(built):
+    """The Sponge (patch 59: Rattle's object under its own vtable, its model Rattle's callback's)
+    is held up, handed over and dropped at a death as the other kinds: its ground state is every
+    kind's (6), its armed and exploded ones past it (7, 8)."""
+    sponge = base.arena().symbols['sponge_artefact_vtable'] + 4
+    g = Run(built, vtable=sponge); donor, recipient = g.players
+    g.input(donor, 0, COMMAND); g.tick(donor, 800)
+    artefact, weapon = g.renderer(); g.draw()
+    assert [(op, model) for op, model, _ in g.rendered] == [('add', artefact), ('remove', weapon)], \
+        f'the Sponge was not held up: {g.rendered}'
+    assert g.save(donor)[13] == 3
+    assert g.input(recipient, 900, USE) & USE == 0
+    assert g.contents(g.inventories[0], 1) == [0] and g.contents(g.inventories[1], 1) == [g.item_ptr]
+    assert g.read(g.item_ptr + 0x280) == 3, 'native on_taken did not make it passive'
+    print('ok: the Sponge is held up over the palm and a teammate takes it with Use')
+    death_drop(built, vtable=sponge)
 
 
 def recipient_hud(built):

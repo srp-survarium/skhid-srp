@@ -528,7 +528,7 @@ Updater state (this+0x2DD8) while the launcher is in state 4, and the side effec
 | 5 | 0xAF "An error has occurred during checking current version, retrying..." |
 | 6 | 0x89 "Download is starting..." |
 | 8 | 0x8A "Checking downloaded files" + " N%" (N = current/total), bar = current/total |
-| 9 | downloading: bar = current/total; line 1 = 0xD6 "Estimated time < T" with T = (total - current) / speed (only if speed > 0 and T <= 31,104,000 s); line 2 = 0x8D "S left" with S = total - current (only if total > 0); line 3 = 0xD5 "Speed V" (low 32 bits of speed) |
+| 9 | downloading: bar = current/total; line 1 = 0xD6 "Estimated time < T" with T = (total - current) / speed (only if speed > 0 and T <= 31,104,000 s); line 2 = 0x8D "S left" with S = total - current (only if total > 0); line 3 = 0xD5 "Speed V" (low 32 bits of speed). Lines 1, 2, 3 are drawn left-aligned, centred, right-aligned across the status bar's width (`set_status_texts` 0x1B48D). The Skhid launcher (`client-patches/launcher/README.md` patch 22): "S left" is line 1, no time, "Speed V" only while speed > 0 |
 | 10 | 0xAD "An error has occurred during downloading, retrying..." |
 | 11 | 0xB1 "Saving downloaded files..." |
 | 12 | 0x8C "Download complete", bar full |
