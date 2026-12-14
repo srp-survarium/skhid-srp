@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{
-    Decision, HoldWhy, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, riser_counts, riser_gait,
+    Decision, HoldWhy, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, riser_gait,
     trap_react,
 };
 
@@ -64,7 +64,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 );
             }
             bot.end_route(RouteEnd::JumpRefused, time);
-            riser_counts::note(5);
+            bench!(super::riser_counts::note(5));
             by
         }
         _ => by,

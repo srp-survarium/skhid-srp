@@ -61,6 +61,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     };
     let (looked, take) = before.step(ask, time);
     bot.walking.view = looked;
+    #[cfg(test)]
     match (before, looked, take) {
         (_, view_schedule::View::Glance { .. }, view_schedule::Take::Look) if !matches!(before, view_schedule::View::Glance { .. }) => {
             view_schedule::counts::add(view_schedule::counts::BEGUN);

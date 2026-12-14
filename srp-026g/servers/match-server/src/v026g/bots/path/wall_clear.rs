@@ -33,7 +33,8 @@ const GAIN_M: f32 = 0.02;
 /// A floor this far in height from a point is not the point's floor, m.
 const SAME_FLOOR_M: f32 = 0.3;
 
-/// What the pass does, in counts (a process-wide tally, as `below_walk`).
+/// What the pass does, in counts, for the bench (a process-wide tally, as `below_walk`).
+#[cfg(test)]
 pub mod counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -78,6 +79,23 @@ pub mod counts {
         COUNTS[count as usize].fetch_add(n, Ordering::Relaxed);
     }
 
+    /// The time from here to its drop, on [`Count::Micros`]; `None` for a pass that has nothing to look at.
+    pub(super) struct Spent(Option<std::time::Instant>);
+
+    impl Spent {
+        pub(super) fn of(counted: bool) -> Self {
+            Self(counted.then(std::time::Instant::now))
+        }
+    }
+
+    impl Drop for Spent {
+        fn drop(&mut self) {
+            if let Some(started) = self.0 {
+                add(Count::Micros, started.elapsed().as_micros() as u64);
+            }
+        }
+    }
+
     pub fn counts() -> Vec<u64> {
         COUNTS.iter().map(|c| c.load(Ordering::Relaxed)).collect()
     }
@@ -98,6 +116,7 @@ pub mod counts {
         std::mem::take(&mut *KEPT.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
+#[cfg(test)]
 use counts::{Count, add};
 
 fn edge(grid: &WalkGrid, node: NodeId) -> bool {
@@ -156,13 +175,9 @@ impl Route {
     /// This route with its corners kept where the capsule fits (module documentation). A grid with no clearance table, or a
     /// route of fewer than two points, comes back as it is.
     pub fn wall_cleared(self, grid: &WalkGrid) -> Self {
-        let started = std::time::Instant::now();
-        let counted = grid.has_wall_clearance() && self.points.len() >= 2;
-        let route = self.wall_cleared_inner(grid);
-        if counted {
-            add(Count::Micros, started.elapsed().as_micros() as u64);
-        }
-        route
+        #[cfg(test)]
+        let _spent = counts::Spent::of(grid.has_wall_clearance() && self.points.len() >= 2);
+        self.wall_cleared_inner(grid)
     }
 
     fn wall_cleared_inner(self, grid: &WalkGrid) -> Self {
@@ -170,7 +185,7 @@ impl Route {
         if n < 2 || !grid.has_wall_clearance() {
             return self;
         }
-        add(Count::Routes, 1);
+        bench!(add(Count::Routes, 1));
         let mut points = self.points.clone();
         // 1. The corners.
         for k in 1..n - 1 {
@@ -188,7 +203,7 @@ impl Route {
             if here >= WALL_HOLD_M {
                 continue;
             }
-            add(Count::CornersLow, 1);
+            bench!(add(Count::CornersLow, 1));
             let mut candidates: Vec<(f32, f32, NodeId)> = grid
                 .floors_in([p.at.x - NUDGE_M, p.at.z - NUDGE_M, p.at.x + NUDGE_M, p.at.z + NUDGE_M])
                 .filter_map(|c| {
@@ -209,11 +224,11 @@ impl Route {
             match chosen {
                 Some(&(_, _, c)) => {
                     points[k] = Waypoint { at: grid.position(c), node: c, ..p };
-                    add(Count::CornersMoved, 1);
+                    bench!(add(Count::CornersMoved, 1));
                 }
                 None => {
-                    add(Count::CornersKept, 1);
-                    counts::kept(false, p.at);
+                    bench!(add(Count::CornersKept, 1));
+                    bench!(counts::kept(false, p.at));
                 }
             }
         }
@@ -233,7 +248,7 @@ impl Route {
             if dip >= CAPSULE_FIT_M {
                 continue;
             }
-            add(Count::LegsDipping, 1);
+            bench!(add(Count::LegsDipping, 1));
             let mut candidates: Vec<(f32, NodeId)> = grid
                 .floors_in([at.x - ALTERNATIVE_M, at.z - ALTERNATIVE_M, at.x + ALTERNATIVE_M, at.z + ALTERNATIVE_M])
                 .filter_map(|c| {
@@ -259,11 +274,11 @@ impl Route {
             match chosen {
                 Some(&(_, c)) => {
                     corner[k] = Some(Waypoint { at: grid.position(c), node: c, jump: None, low: false });
-                    add(Count::LegsCorner, 1);
+                    bench!(add(Count::LegsCorner, 1));
                 }
                 None => {
-                    add(Count::LegsKept, 1);
-                    counts::kept(true, at);
+                    bench!(add(Count::LegsKept, 1));
+                    bench!(counts::kept(true, at));
                 }
             }
         }
@@ -284,7 +299,7 @@ impl Route {
             }
             with_corners.push(points[k]);
         }
-        add(Count::AddedMm, ((total - self.along[n - 1]).max(0.0) * 1000.0) as u64);
+        bench!(add(Count::AddedMm, ((total - self.along[n - 1]).max(0.0) * 1000.0) as u64));
         let floors = self.rescaled_floors(&new_at);
         // [fix-lip] Every record of the route comes through, by name (no `..`: a new field of `Route` does not compile here until it
         // is carried). The walk-offs, the risers and the crouched climbs were dropped before: the lip guard then took the route's own
@@ -313,9 +328,9 @@ impl Route {
         // on such a leg splits it: the leg is still tested by its own floors before the body walks to its end).
         let shift = |to: usize| to + corner[..=to].iter().filter(|c| c.is_some()).count();
         let unverified = unverified.into_iter().map(|leg| super::UnverifiedLeg { to: shift(leg.to), ..leg }).collect();
-        add(Count::WalkOffs, walk_offs.len() as u64);
-        add(Count::Risers, risers.len() as u64);
-        add(Count::CrouchClimbs, crouch_climbs.len() as u64);
+        bench!(add(Count::WalkOffs, walk_offs.len() as u64));
+        bench!(add(Count::Risers, risers.len() as u64));
+        bench!(add(Count::CrouchClimbs, crouch_climbs.len() as u64));
         let Self { points, along, floors, segment, .. } = Self::with_floors(with_corners, floors);
         Self {
             points,

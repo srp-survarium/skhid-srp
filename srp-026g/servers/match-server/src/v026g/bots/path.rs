@@ -372,6 +372,7 @@ pub enum RouteHeight {
 }
 
 mod wall_clear;
+#[cfg(test)]
 pub use wall_clear::counts as wall_clear_counts;
 
 #[derive(Clone, Debug)]
@@ -752,6 +753,7 @@ pub fn off_lip(grid: &WalkGrid, at: Vec3) -> Option<Vec3> {
 }
 
 /// The rest points moved off a lip ([`off_lip`]) so far, for the bench's count.
+#[cfg(test)]
 pub mod rests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -788,6 +790,7 @@ pub fn stranded_floor(grid: &WalkGrid, feet: Vec3) -> Option<NodeId> {
 }
 
 /// The bots' plans from a stand on no floor ([`stranded_floor`]), for the bench's count.
+#[cfg(test)]
 pub mod stranded {
     use std::sync::atomic::{AtomicU64, Ordering};
 

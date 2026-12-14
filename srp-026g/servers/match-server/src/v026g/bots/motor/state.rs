@@ -1,9 +1,9 @@
 //! [`super::Motor`]'s state, by what it is about: each struct is one field of `Motor`.
 
 #[cfg(test)]
-use super::PressHeld;
+use super::{PressHeld, link_time};
 use super::{
-    link_time, BandWatch, CastKeys, CastWatch, DueHeld, GaveUp, JumpBy, JumpTry, KeyHold, LandingWatch, Lining,
+    BandWatch, CastKeys, CastWatch, DueHeld, GaveUp, JumpBy, JumpTry, KeyHold, LandingWatch, Lining,
     LinkTries, PressCast, Release, RoutePress, Stay, Vec3, VecDeque, WatchNow,
 };
 
@@ -194,7 +194,8 @@ pub(super) struct HopMemory {
     pub(super) hopped: Option<u32>,
 }
 
-/// The timing of a jump link ([`link_time`]).
+/// The timing of a jump link ([`link_time`]), for the bench's tallies: it decides nothing.
+#[cfg(test)]
 #[derive(Clone, Debug)]
 pub(super) struct LinkTiming {
     /// The link being timed ([`link_time`]), and what the last tick's walk was doing with the body in its approach.

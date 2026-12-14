@@ -523,7 +523,7 @@ fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::WalkGrid) ->
 
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
 fn stranded_leg(route: Route, feet: Vec3) -> Route {
-    path::stranded::count();
+    bench!(path::stranded::count());
     route.from_stand(feet)
 }
 
@@ -1803,6 +1803,7 @@ const CROUCH_JUMP_HOLD_TICKS: u32 = 2;
 /// [F3] The client's own refusals of a jump press, counted (exactness S5: of 6,069 lone presses, 1,557 did nothing: in a jump
 /// 204, crouched 311, the bar 580, a leg wound 166): presses dropped in the air or the landing of the bot's last jump, and
 /// presses from a crouch held on through the crouch's release.
+#[cfg(test)]
 pub mod press_gate {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1813,7 +1814,6 @@ pub mod press_gate {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    #[cfg(test)]
     pub fn counts() -> [u64; 3] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
@@ -1829,7 +1829,7 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
     let airborne = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + super::body::JUMP_AIR_MS);
     let by = match by.filter(|_| bot.jumping.jump_hold == 0) {
         Some(_) if airborne => {
-            press_gate::note(1);
+            bench!(press_gate::note(1));
             None
         }
         by => by,
@@ -1847,10 +1847,10 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
         if crouched {
             bot.jumping.jump_hold = bot.jumping.jump_hold.max(CROUCH_JUMP_HOLD_TICKS);
             bot.jumping.jump_crouch = true;
-            press_gate::note(2);
+            bench!(press_gate::note(2));
         } else {
             bot.jumping.jump_crouch = false;
-            press_gate::note(0);
+            bench!(press_gate::note(0));
         }
         bot.jump_followed(time, Some(feet), "jumped again");
         bot.reflex.jumped(by);
@@ -2062,7 +2062,7 @@ fn riser_gait(
     let held_ms = bot.jumping.riser_face.map_or(0, |face| face.held_ms(time));
     if may_sprint && held_ms < RISER_LIFT_WAIT_MS {
         *keys |= key::SPRINT;
-        riser_counts::note(0);
+        bench!(riser_counts::note(0));
         return None;
     }
     let why = match block {
@@ -2070,7 +2070,7 @@ fn riser_gait(
         Some(block) => format!("sprint refused: {block:?}"),
         None if !leg_free => "sprint refused: a leg wound".to_string(),
         None if may_sprint => {
-            riser_counts::note(6);
+            bench!(riser_counts::note(6));
             format!("the sprint held at its face {held_ms} ms, not lifted")
         }
         None => format!("sprint refused: keys {held:#x} held"),
@@ -2139,20 +2139,20 @@ fn riser_gait(
             }
         }
         path::RiserPress::Flown(_) => {
-            riser_counts::note(3);
+            bench!(riser_counts::note(3));
             return refused("its flown press not one it makes here");
         }
         path::RiserPress::NoPress => {
-            riser_counts::note(4);
+            bench!(riser_counts::note(4));
             return refused("no press flown");
         }
     };
     let again = bot.jumping.jump_watch.as_ref().is_some_and(|watch| time < watch.at + RISER_JUMP_AGAIN_MS);
     if !may_jump {
-        riser_counts::note(2);
+        bench!(riser_counts::note(2));
         refused("no jump now")
     } else if near && !again && bot.jumping.jump_hold == 0 {
-        riser_counts::note(1);
+        bench!(riser_counts::note(1));
         let press = match riser.press {
             path::RiserPress::Flown(path::Leap::Gap(path::GapPress { lead, .. })) => format!("its flown walking press at {:.2} m", lead.metres()),
             _ => "the jump at its face".to_string(),
@@ -2207,6 +2207,7 @@ fn sights_yield(bot: &Bot, me: &PlaceView) -> Option<reflex::SightsYield> {
 /// neither; [A386] ticks at one whose flown press the body cannot make here (slow, or the sprint jump), ticks at one no flown
 /// press gets up; [fix-move] risers refused and planned again without ([`RiserStep::Refused`]); [fix-move S284] ticks at a face whose
 /// sprint was held there past [`super::RISER_LIFT_WAIT_MS`] and is given up ([`super::RiserFace`]).
+#[cfg(test)]
 pub mod riser_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2216,7 +2217,6 @@ pub mod riser_counts {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    #[cfg(test)]
     pub fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
@@ -2244,6 +2244,7 @@ const PLANNED_DROP_M: f32 = 6.0;
 
 /// [drop give-ups] The ticks the lip guard left a body to its route's own walk-off at release (`guard_keys`).
 /// [fix-lip] The ticks the lip guard left a route jump's flight after its carry ([`JumpAir`]).
+#[cfg(test)]
 pub mod jump_air_left {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2254,12 +2255,12 @@ pub mod jump_air_left {
     }
 
     /// The ticks left so far.
-    #[cfg(test)]
     pub fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
 }
 
+#[cfg(test)]
 pub mod walk_off_guards {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2270,7 +2271,6 @@ pub mod walk_off_guards {
     }
 
     /// The ticks left so far.
-    #[cfg(test)]
     pub fn count() -> u64 {
         LEFT.load(Ordering::Relaxed)
     }
@@ -3316,7 +3316,7 @@ fn guard_keys_at(
     // [fix-lip] Flown on after the carry, not yet on the ground: the guard leaves it as it left the carry (`JumpAir`). The first such
     // tick of a flight writes a line.
     if let JumpAir::After { .. } = bot.jumping.jump_air {
-        jump_air_left::left();
+        bench!(jump_air_left::left());
         if matches!(was, JumpAir::Carried { .. }) {
             let speed = me.velocity[0].hypot(me.velocity[1]);
             bot.logs.nav_log.push(
@@ -3399,7 +3399,7 @@ fn guard_keys_at(
     let own_walk_off = own_drop == OwnDrop::Own;
     if own_walk_off {
         take_off_note(bot, me, here, tactics, tuning, decision, time, "left", "the route's own walk-off", None);
-        walk_off_guards::left();
+        bench!(walk_off_guards::left());
         bench!(bot.bench.guard_left());
         return;
     }

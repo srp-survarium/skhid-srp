@@ -14,7 +14,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         && let Go::To { at, within_m } = intent.go
         && let Some(shifted) = path::off_lip(&tactics.world.grid, at)
     {
-        path::rests::count();
+        bench!(path::rests::count());
         intent.go = Go::To { at: shifted, within_m };
     }
     // A body at rest on a lip, wherever its rest came from, steps inward once (`rest`).
