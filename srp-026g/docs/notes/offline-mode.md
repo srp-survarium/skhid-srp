@@ -97,7 +97,10 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
 `game\binaries\x86\` beside the updater, i686-pc-windows-msvc like the other Windows programs.
 
 - `srp_offline.exe serve [--real <host:port>]`: listens on 127.0.0.1 only: login 47234, lobby 47235,
-  match 47236 (no voice). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`). Once its
+  match 47236 (no voice). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`), games of
+  the revision of the folder's newest patch and later (srp's `SRP_MIN_PATCH_REVISION`, which a release
+  sets to its own): the one game that signs in is that folder's, which has every patch its game data
+  is made of. Once its
   ports are bound it writes the line `ready` (`ready\n`, flushed) to its standard output, a pipe the
   updater holds: the only thing it ever writes there (its log goes to its file, errors to stderr).
   Exits, saving everything, when its standard input closes: the updater holds it open while the game

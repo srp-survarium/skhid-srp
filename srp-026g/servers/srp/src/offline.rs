@@ -7,8 +7,8 @@
 //! - [`serve`]: 127.0.0.1 only ([`LOGIN_PORT`] and the next two; no voice,
 //!   no web page), the offline key of the sign-in cipher, the server game
 //!   data and the bots' map files made of the game folder's own
-//!   `resources.db` and patches ([`prepare`]), until its standard input
-//!   closes.
+//!   `resources.db` and patches ([`prepare`]), games of their newest
+//!   patch's revision and later let in, until its standard input closes.
 //! - [`sync`]: every local account's waiting records sent to the real server.
 //!
 //! One `srp_offline` at a time has the data: [`DataLock`].
@@ -208,7 +208,10 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
     let _lock =
         DataLock::wait(folders).map_err(|error| format!("{}: {error}", folders.data.display()))?;
     let data = prepare(folders)?;
-    crate::v026g::check_game_data(0, data)?;
+    // The one game that signs in is this folder's, whose files the data is
+    // made of: it has the newest patch.
+    let min_patch_revision = lobby_server::v026g::newest_patch_revision(data);
+    crate::v026g::check_game_data(min_patch_revision, data)?;
     fn at(what: &str) -> impl Fn(session::persist::PersistError) -> String + use<'_> {
         move |error| format!("{what}: {error}")
     }
@@ -236,6 +239,7 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
     options.login_public_host = HOST.to_owned();
     options.lobby.bind = format!("{HOST}:{LOBBY_PORT}");
     options.lobby.public_host = HOST.to_owned();
+    options.lobby.min_patch_revision = min_patch_revision;
     options.match_bind = format!("{HOST}:{MATCH_PORT}");
     options.match_public_host = HOST.to_owned();
     options.sign_in_key = Ok(ServerKey::from_bytes(sign_in_cipher::OFFLINE_SECRET));
