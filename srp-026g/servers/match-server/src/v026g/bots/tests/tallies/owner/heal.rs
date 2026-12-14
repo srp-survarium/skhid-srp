@@ -54,12 +54,12 @@ impl Topic for HealCounts {
 
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
         if let Some(bot) = bot {
-            self.holds[place] = [bot.reflex.heal_holds, bot.reflex.heal_held_presses];
+            self.holds[place] = [bot.reflex.heal.heal_holds, bot.reflex.heal.heal_held_presses];
         }
         self.now[place] = bot.map(|bot| HealNow {
             target: bot.reflex.target().is_some(),
             heal_walking: bot.reflex.heal_walking(),
-            heal_walks: bot.reflex.heal_walks,
+            heal_walks: bot.reflex.heal.heal_walks,
             heal_note: bot.reflex.heal_note(),
         });
     }

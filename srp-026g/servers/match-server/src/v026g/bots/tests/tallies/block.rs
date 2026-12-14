@@ -145,7 +145,7 @@ impl BlockTally {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *ON.get_or_init(|| bench_settings().flag("SRP_BENCH_GATES")) {
             for bot in bots.bots.iter_mut().flatten() {
-                bot.reflex.gate_tally = true;
+                bot.reflex.gating.gate_tally = true;
             }
         }
     }
