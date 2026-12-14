@@ -358,6 +358,31 @@ pub(in crate::v026g::bots) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec
     steps.into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
+/// [S7] How far from a crouched climb's take-off a crouched body is taken to be at it, m (flat).
+const CROUCH_CLIMB_AT_M: f32 = 1.0;
+/// [S7] How long after the crouch at its foot a crouched climb is watched for the body up it, ms.
+const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
+
+/// [S7] The log line of a crouched climb of the route ([`path::Route::crouch_climb_ahead`]; [`super::nav_log::crouch_climb_line`]):
+/// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
+/// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
+pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
+    if let Some((take_off, top, at)) = bot.jumping.crouch_climb {
+        let up = body::is_up(me.feet, take_off, top);
+        if up || time >= at + CROUCH_CLIMB_WATCH_MS {
+            let line = super::super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
+            bot.logs.nav_log.push(super::super::nav_log::Kind::CrouchClimb, time, line);
+            bot.jumping.crouch_climb = None;
+        }
+        return;
+    }
+    if keys & key::CROUCH == 0 {
+        return;
+    }
+    let ahead = bot.routing.route.as_ref().and_then(|(route, _)| route.crouch_climb_ahead(me.feet, CROUCH_CLIMB_AT_M));
+    bot.jumping.crouch_climb = ahead.map(|(take_off, top)| (take_off, top, time));
+}
+
 /// [held watch] The bench's counts of the holds of [`HELD_NOTE_TICKS`]+ ticks: by length (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks)
 /// and how they ended (moved on, the keys changed, a break), and their held ticks in all.
 #[cfg(test)]
@@ -393,29 +418,4 @@ pub(crate) mod held_counts {
     pub fn counts() -> [u64; 20] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
-}
-
-/// [S7] How far from a crouched climb's take-off a crouched body is taken to be at it, m (flat).
-const CROUCH_CLIMB_AT_M: f32 = 1.0;
-/// [S7] How long after the crouch at its foot a crouched climb is watched for the body up it, ms.
-const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
-
-/// [S7] The log line of a crouched climb of the route ([`path::Route::crouch_climb_ahead`]; [`super::nav_log::crouch_climb_line`]):
-/// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
-/// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
-pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
-    if let Some((take_off, top, at)) = bot.jumping.crouch_climb {
-        let up = body::is_up(me.feet, take_off, top);
-        if up || time >= at + CROUCH_CLIMB_WATCH_MS {
-            let line = super::super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
-            bot.logs.nav_log.push(super::super::nav_log::Kind::CrouchClimb, time, line);
-            bot.jumping.crouch_climb = None;
-        }
-        return;
-    }
-    if keys & key::CROUCH == 0 {
-        return;
-    }
-    let ahead = bot.routing.route.as_ref().and_then(|(route, _)| route.crouch_climb_ahead(me.feet, CROUCH_CLIMB_AT_M));
-    bot.jumping.crouch_climb = ahead.map(|(take_off, top)| (take_off, top, time));
 }
