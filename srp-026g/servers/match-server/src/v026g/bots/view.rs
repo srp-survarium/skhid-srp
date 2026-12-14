@@ -708,7 +708,7 @@ impl Tracker {
     /// bot's as made, its pitch turn with the part its kick took and the
     /// kick after it: `body::BodyTrack::decided`): its body moves on, and
     /// its sounds are heard.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one relayed input, and the body model and map it moves by")]
     pub fn input(
         &mut self,
         place: Place,

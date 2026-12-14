@@ -558,7 +558,7 @@ pub fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<Held
 /// `held`: the spots jobs open on (the holds, [`holds`]); `lanes`: the held
 /// lines a role's bot stands out of (every held line). `rested`: spots
 /// resting, and until when. `opening`: how a new job opens ([`Opening`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one commander step: the team's jobs and rests, the lines, and what it is told of the team")]
 pub fn jobs_tick(
     jobs: &mut Vec<Job>,
     rested: &mut Vec<(u32, u32)>,

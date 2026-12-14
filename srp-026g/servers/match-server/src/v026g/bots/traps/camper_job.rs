@@ -213,7 +213,7 @@ pub(super) const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 /// The point is the first of his way from his side's nearest spawn, `near_m`..`far_m` before the place, that his eye there does
 /// not see ([`way_in_ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
 /// `give_up_s` is let go. Every decision is a note.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
 pub(in crate::v026g::bots) fn camper_tick(
     bots: &[Option<Bot>],
     knowledge: &mut super::super::know::TeamKnowledge,

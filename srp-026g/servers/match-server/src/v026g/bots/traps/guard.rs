@@ -177,6 +177,19 @@ pub(super) fn guard_max_stop_m(kin: &super::super::kin::Kinematics, velocity: [f
     top * super::super::kin::TICK_S * steps as f32 + SLACK_M
 }
 
+/// The walk the own-trap guard judges: the body, the view's `turn` and the keys of its tick, the traps it must keep off, and whether
+/// it is in a jump.
+#[derive(Clone, Copy)]
+pub struct GuardWalk<'a> {
+    pub feet: Vec3,
+    pub velocity: [f32; 2],
+    pub yaw: f32,
+    pub turn: f32,
+    pub keys: u32,
+    pub discs: &'a [GuardDisc],
+    pub jumping: bool,
+}
+
 /// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive/key_guards.rs`): the tick's keys `keys` (the view turns
 /// `turn`) played forward by `path_of` (the body's stop forecast, `body::stop_path`; [`forecast`] on the ground plane in tests); keys whose path touches a trap of `discs` ([`path_touches`]) give way to the same without
 /// sprint, without the side keys, without either, to no move key, or to the brake against the velocity, the first that does not
@@ -186,36 +199,23 @@ pub(super) fn guard_max_stop_m(kin: &super::super::kin::Kinematics, velocity: [f
 /// steps, a sprint's carry past a route's end, a goal or hold point inside a disc. A jump (`jumping`: its press tick, its air time) is
 /// left alone, its line-up is not: in the air over a trap is legal (the sensor is 0.2 m high), and its landing is a waypoint of the route, held to the
 /// clearance by the route's check ([`own_trap_route`]). A push by a mate's body is not keys: not guarded.
-#[allow(clippy::too_many_arguments)]
 pub fn own_trap_guard(
+    walk: &GuardWalk<'_>,
     path_of: impl Fn(u32) -> Vec<Vec3>,
     allowed: impl FnMut(u32) -> bool,
-    feet: Vec3,
-    velocity: [f32; 2],
-    yaw: f32,
-    turn: f32,
-    keys: u32,
-    discs: &[GuardDisc],
-    jumping: bool,
 ) -> OwnTrapGuard {
-    let max_stop_m = guard_max_stop_m(&super::super::kin::Kinematics::default(), velocity, keys, keys);
-    own_trap_guard_within(path_of, allowed, feet, velocity, yaw, turn, keys, discs, jumping, max_stop_m)
+    let max_stop_m = guard_max_stop_m(&super::super::kin::Kinematics::default(), walk.velocity, walk.keys, walk.keys);
+    own_trap_guard_within(walk, path_of, allowed, max_stop_m)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn own_trap_guard_within(
+    walk: &GuardWalk<'_>,
     path_of: impl Fn(u32) -> Vec<Vec3>,
     mut allowed: impl FnMut(u32) -> bool,
-    feet: Vec3,
-    velocity: [f32; 2],
-    yaw: f32,
-    turn: f32,
-    keys: u32,
-    discs: &[GuardDisc],
-    jumping: bool,
     max_stop_m: f32,
 ) -> OwnTrapGuard {
     use super::super::key;
+    let GuardWalk { feet, velocity, yaw, turn, keys, discs, jumping } = *walk;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
     if jumping || discs.iter().all(|d| d.at.distance_xz(feet) > max_stop_m + d.contact) {
         return OwnTrapGuard::Clear;
@@ -242,7 +242,7 @@ fn own_trap_guard_within(
 /// [#2081] [`own_trap_guard`] on the tick's decision: the team's known traps (its field, with those only it knows) and the traps of
 /// others it noticed (`trap_react`, a human mate's among them); a note and a count when it changes the keys.
 #[cfg(test)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the test's entry: the tick's inputs as a test has them")]
 pub(in crate::v026g::bots) fn guard_own_traps(
     bot: &mut Bot,
     keys: u32,
@@ -257,7 +257,7 @@ pub(in crate::v026g::bots) fn guard_own_traps(
     guard_own_traps_at(bot, keys, turn, me, here, tuning, grid, |_, k| allowed(k), now)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the tick's inputs, and the lip guard's test it hands the keys to")]
 pub(in crate::v026g::bots) fn guard_own_traps_at(
     bot: &mut Bot,
     keys: u32,
@@ -295,7 +295,12 @@ pub(in crate::v026g::bots) fn guard_own_traps_at(
     let at = super::super::body::Estimate { kept: bot.reckoning.reckoned_kept, ..super::super::body::Estimate::of_view(me, here) };
     let stop = super::super::body::Stop { kin, level: 1.0, grid, planned: &[], hold: GUARD_HOLD_TICKS, margin: super::super::body::RECKONING_M };
     let path_of = |k: u32| super::super::body::stop_path(&at, k, turn, &stop);
-    let guard = own_trap_guard_within(path_of, |k| allowed(bot, k), me.feet, me.velocity, me.yaw, turn, keys, &discs, jumping, max_stop_m);
+    let guard = own_trap_guard_within(
+        &GuardWalk { feet: me.feet, velocity: me.velocity, yaw: me.yaw, turn, keys, discs: &discs, jumping },
+        path_of,
+        |k| allowed(bot, k),
+        max_stop_m,
+    );
     // A route the guard holds at rest (no move key, the body slower than the lip guard's glide) past the longest think gap is one
     // the body cannot walk: it ends, and the noticed traps it ran into are shut for the bot's searches (the team's are already).
     const MOVE: u32 = super::super::key::FORWARD | super::super::key::BACK | super::super::key::LEFT | super::super::key::RIGHT | super::super::key::SPRINT;

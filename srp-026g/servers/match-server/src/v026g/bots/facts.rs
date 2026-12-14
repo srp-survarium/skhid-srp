@@ -498,7 +498,7 @@ impl Bots {
     /// off it, while the theft is [`THEFT_RING_MS`] recent) and where it
     /// last sensed him itself, if that is off the ring; one bot does it
     /// (Collect), and the spots go after [`THEFT_LOOK_KEEP_MS`].
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one theft as the HUD tells it")]
     pub(super) fn theft_drop(
         &mut self,
         team: usize,

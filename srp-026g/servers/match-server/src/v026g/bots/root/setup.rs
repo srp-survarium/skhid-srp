@@ -35,7 +35,7 @@ impl Bots {
     /// `teams[place]`, `driven[place]` (a bot's place), `roles[place]` (a
     /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
     pub fn new(
         match_id: u32,
         mode: survarium::v026g::maps::RuleMode,
@@ -51,7 +51,7 @@ impl Bots {
     }
 
     /// [`Self::new`] with the tuning each team plays by (the bench's one-sided runs give team 1 another).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub fn new_with(
         match_id: u32,
         mode: Mode,

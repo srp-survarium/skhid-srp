@@ -743,7 +743,7 @@ fn why_index(why: crate::v026g::bots::reflex::ReloadWhy) -> usize {
 impl ReloadTally {
     /// A bot's tick: its place, weapon class and team, alive, an enemy on
     /// view, a shot this tick, and its last reload.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one tick of one bot, as the bench reads it")]
     pub(crate) fn tick(
         &mut self,
         place: Place,

@@ -82,7 +82,7 @@ pub fn dropped(kind: PlayKind, target: TargetRef, age_ms: u32, why: &str, dist: 
 }
 
 /// The commander handed a bot running a hold play another play.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "a trace line with one caller: what it writes")]
 pub fn switched(
     kind: PlayKind,
     target: TargetRef,

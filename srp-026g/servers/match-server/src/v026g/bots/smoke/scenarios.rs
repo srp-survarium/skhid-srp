@@ -69,11 +69,7 @@ fn looks(view: &MatchView) -> (LookOutcome, bool) {
     let sense = SenseTuning::default();
     let me = &view.places[0];
     let (_, looks) = sense::sense_looks_through(
-        me,
-        view,
-        &RayTree::build(&[]),
-        veil,
-        &sense,
+        &sense::LookFrom { me, view, sight: &RayTree::build(&[]), veil, tuning: &sense },
         &Tuning::all_off().cheats,
         0,
         &[1],

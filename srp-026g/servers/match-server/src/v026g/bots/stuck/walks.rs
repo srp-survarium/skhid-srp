@@ -221,7 +221,7 @@ impl Stuck {
     ///
     /// Before, a give-up shut the leg for its own body alone, 10 s at a time: on level_03 day_2's gap of the 0.25 m lattice shift
     /// (the throwaway gap walk of 2026-12-07) a bot gave its leg (-22.1, -2.1) -> (-21.9, -2.1) up 15 times in 180 s.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one give-up as its caller saw it: the leg, and what may have held the body")]
     pub fn shut_walk_on_give_up(
         &mut self,
         time: u32,

@@ -1087,10 +1087,12 @@ impl Reflex {
         let friend = super::friends::blocking_with(
             me,
             view,
-            &lines.0,
-            distance,
-            aim.friends.spread(gun, super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
-            lines.1,
+            &super::friends::Shot {
+                dirs: &lines.0,
+                distance,
+                spread: aim.friends.spread(gun, super::friends::Sights::of(aimed_in, me.keys, self.footwork.strafe_fire)),
+                ahead_s: lines.1,
+            },
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
         );
