@@ -4885,6 +4885,7 @@ st_srp_weapon_reload	Перезарядка
 st_srp_weapon_reload_empty	Перезарядка (пустой)
 st_srp_weapon_reload_tactical	Тактическая перезарядка
 st_srp_weapon_shift_hint	Shift: детали · Alt: в бою
+st_srp_weapon_shot_heard	Выстрел слышен до
 st_srp_weapon_slot_closed	%1$s: нет второго оружия
 st_srp_weapon_spread_growth	Скорость роста разброса
 st_srp_weapon_spread_max	Предел роста разброса

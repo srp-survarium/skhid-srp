@@ -4885,6 +4885,7 @@ st_srp_weapon_reload	Punjenje
 st_srp_weapon_reload_empty	Punjenje (prazno)
 st_srp_weapon_reload_tactical	Taktičko punjenje
 st_srp_weapon_shift_hint	Shift: više · Alt: u meču
+st_srp_weapon_shot_heard	Pucanj se čuje do
 st_srp_weapon_slot_closed	%1$s: nema drugog oružja
 st_srp_weapon_spread_growth	Brzina rasta rasipanja
 st_srp_weapon_spread_max	Najveće dodatno rasipanje

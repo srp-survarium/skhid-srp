@@ -4885,6 +4885,7 @@ st_srp_weapon_reload	Recarga
 st_srp_weapon_reload_empty	Recarga (vazia)
 st_srp_weapon_reload_tactical	Recarga tática
 st_srp_weapon_shift_hint	Shift: detalhes · Alt: na partida
+st_srp_weapon_shot_heard	Tiro ouvido até
 st_srp_weapon_slot_closed	%1$s: sem segunda arma
 st_srp_weapon_spread_growth	Taxa de aumento da dispersão
 st_srp_weapon_spread_max	Dispersão extra máxima
