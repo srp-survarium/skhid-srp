@@ -515,9 +515,29 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   1 (`no-vignette-1.json` does not name them) until the owner says. The cones are the live day's (its cone
   material is shared): 0.11e's own (patch 350's `srp_cone_v011w`, no material marks it now) drew next to
   nothing where the owner looked.
-- **0.11e's own layout** (spawns, zones, objects) in all three: the live day's 0.26g layout came from the
-  owner's request of 2026-11-04 (`vostok-v011-spawns.md`), not from a fault of 0.11e's, whose 43 points were
-  live here until revision 46.
+- **The live day's layout, but Team Deathmatch's spawns** (the owner, 2026-12-14: "spawns on our new 0.11 maps should
+  be like in redux", "on tdm current spawns are fine", "on batteries the redux ones are needed", "there is also refill
+  ammo containers need to be placed like in redux"; "redux" is v0.11-skhid, whose 0.26g layout came from his request
+  of 2026-11-04, `vostok-v011-spawns.md`). Until then the versions had 0.11e's own (43 points, 0.11e's battery
+  spawners and quest containers, no crates). `make_fixes.py` takes each mode's from the live day's project of that
+  mode, into `v011w-skhid-fixes-1.json`:
+
+  | Project (its modes) | Spawns | Batteries | Resupply crates |
+  | --- | --- | --- | --- |
+  | `_2` (Protective device, Blackout) | the live day's 28 | its 45 spawners, its box_atlant12 collectors and use zones | its two |
+  | `_4` (Team Deathmatch, Freeze Tag) | 0.11e's 43, kept | - | its two |
+  | `_5` (Research) | the live day's 28 | - | its two |
+  | `_ah` (Artifact Hunt) | the live day's 28 | - | its two |
+  | `_8` (Free for All, Catch the Artifact, Arms Race) | the live day's solo points already (`make_modes.py`); its team points no mode plays, kept | - | none, as the live day's |
+
+  The live day's 28 are 0.11e's records moved (position, rotation, priority, point id; the other 15 taken out), so
+  the versions' take the same moves and the zones the kept points name where the live day's lie. 0.11e's crate box
+  and two cans in team 1's crate's place (within 1.5 m of it, which the live day does not have) go. Catch the
+  Artifact's second artefact place stays 0.5 m off the live day's (`catch-the-battery-maps-1`, fitted on each map).
+  Every spawn (28 in each of `_2`, `_5`, `_ah` of each weather), battery, collector's use zone and crate stands on
+  each version's floors as on the live day's, with the same room over it (`check_places` on revision 97 with the
+  list), but one battery on the evening and rain: spawner 46 (6.751, 4.6, 27.092) lies on a steel box the live day
+  and the day have there; the evening's and rain's box is 2.7 m away, so their battery drops 0.37 m to the floor.
 - **Every mode of the live day** (the owner, 2026-12-11: "we already have all spawns from ported v0.11 radar",
   "so all comes"): Protective device and Team Deathmatch from the pack (0.11e's own points); Research 704-706,
   Free for All 512-514 and Blackout 515-517 by `scripts/v011-weather/make_modes.py` (`v011w-modes-config-1.json`
@@ -548,8 +568,8 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
     from 0.26g with six Onyx places, the transformer field from the 0.21d port with five Spring places, the field's
     box as vostok-transformer-field-1 widened it, the containers' 6 s search and 80 s cooldown of maps.tsv's
     v011e_level_03 row); their places stand on each version's floors as on the live day's (`check_places`).
-  Not taken: the rust area's gas (0.11e has none there and it is no electra), the live day's 0.26g spawns, battery
-  containers and resupply crates (its layout).
+  Not taken: the rust area's gas (0.11e has none there and it is no electra). The live day's layout came later,
+  in the same list (above).
 - **The antenna base's wedge** (the owner, 2026-12-14, on the rain's Artifact Hunt: sky through a wedge between a
   pipe and a slab, at -4.5 5.6 -23.4): 0.11e's own (a render of 0.11e's level_03_rain from his camera shows the same
   872 void pixels as the port's, and the live day the same): terrain_p_08's corner (-4.259, -21.527) stops 8 cm
