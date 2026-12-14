@@ -13,3 +13,4 @@
 # original game's archive is in release/game.tsv.
 # One patch a line, in revision order, tabs between:
 # name	sha256	size	urls
+resources.db.patch_97	88c57443de125af22e6c93bdb899899a92c5e3147496376b76112d5b48690643	623090127	https://dl.dropboxusercontent.com/scl/fi/04onwtkedqmjp6utdf73v/resources.db.patch_97?rlkey=42f8228a4omoi7l0i5ymbsd3b&dl=1 http://2.28.121.133:8090/resources.db.patch_97
