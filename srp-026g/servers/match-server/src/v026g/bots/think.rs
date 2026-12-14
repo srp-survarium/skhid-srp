@@ -184,7 +184,7 @@ impl Bots {
             return;
         };
         bot.tracing = self.trace.enabled();
-        bot.reflex.tracing = bot.tracing;
+        bot.reflex.notes.tracing = bot.tracing;
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let searching = &mut self.features.searching;
         // [press forecast] One forecast of a press a poll for the match's bots, and its learned links (`body::PressMatch`).
@@ -1417,7 +1417,7 @@ mod phase_tests {
     fn a_fired_burst_reaches_the_bots_trace_lines_in_the_tick_that_ends_it() {
         for tracing in [true, false] {
             let (mut bot, _) = bot(Some(0), 0);
-            bot.reflex.tracing = tracing;
+            bot.reflex.notes.tracing = tracing;
             for now in [1_000, 1_050] {
                 bot.reflex.pressed_at(now, 1, 3);
                 sent(&mut bot, now, key::FIRE, 0.0);
