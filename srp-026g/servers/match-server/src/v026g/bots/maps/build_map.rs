@@ -16,7 +16,7 @@ use mapdata::World;
 
 use super::super::tactics::TacticsBase;
 use super::super::tuning::GridTuning;
-use super::{AtLoad, Cache, GridMemo, Maps, MemoRun, Unbuilt, lock, stage};
+use super::{AtLoad, Cache, GridMemo, GridRules, Maps, MemoRun, Unbuilt, lock, stage};
 
 /// Where a grid, tree or tactics came from: for the log, and for the pre-build's check ([`prebuild`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,17 +224,15 @@ pub(super) fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
 
 /// Reads one map, takes or builds its grid and tree, and builds its
 /// tactics for the default margin.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     path: &Path,
     built: Option<&Path>,
     at_load: AtLoad,
     cache: &Mutex<Cache>,
-    grid_tuning: &GridTuning,
-    wall_clearance: bool,
-    open_sides: Option<f32>,
+    rules: &GridRules,
     grid_memo: Option<&GridMemo>,
 ) -> Result<(TacticsBase, Built), BuildFail> {
+    let &GridRules { tuning: ref grid_tuning, wall_clearance, open_sides } = rules;
     let started = Instant::now();
     let (mut map, map_file) = read_map(path)?;
     let built = catch_unwind(AssertUnwindSafe(|| {
