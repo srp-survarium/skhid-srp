@@ -8429,3 +8429,5 @@ va	name	location	role	basis
 0x00330090	survarium::weapon_core::register_recoil_animations [descriptive]	entry ESP+4	the animations registry	observed
 0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	ECX	the state	observed
 0x0030d5f0	survarium::animations_registrator<survarium::weapon_core_idle_state,survarium::weapon_core_idle_state_base>::register_animations	entry ESP+4	the animations registry	observed
+0x002e5080	survarium::damage_model::hit_body_part	[hit+20h]+4 at 0x2E50BF	the hit id it hands hit_by_type (its second argument): the initiator's u32 at +4 (grenade_core's FFFFFFFFh, 0x303653), FFFFFFFFh without an initiator (a damage zone's own hits)	observed
+0x00329ff0	survarium::body_part_parameters::hit_by_type	entry ESP+8	the hit id: FFFFFFFFh keeps no record (0x32A139); another is looked up in the part's records (+0DCh..+0E0h, {id, largest damage}, 0x32B830): a later hit of that id takes only what is past the largest (0x32A160..0x32A19B, 0 when not past it), until the part regenerates and drops its records	observed

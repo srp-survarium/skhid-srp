@@ -400,6 +400,10 @@ class Game:
                                        (0x758B0, physics_slots[11]), (0x75A60, physics_slots[14]),
                                        (0x78310, physics_slots[28]), (0x783A0, physics_slots[29])):
             r.stub(handler, cleanup, at=va)
+        # bullet_physics_world::ray_test (0x75E20, `ret 20h`): the cloud's ray to the floor; a floor at
+        # `floor` under every point above it for the walker collision's filter (24h/2), else no hit
+        self.floor, self.rays = None, []
+        r.stub(self.ray_test, 0x20, at=0x75E20, name="ray_test")
         r.word(CORE + 0x18FA4, self.physics)
         r.word(CORE + 0x18FBC, 50)
         # the hit manager: its collision world (the splash's queries)
@@ -503,6 +507,16 @@ class Game:
         body, out = r.emu.reg_read(UC_X86_REG_ECX), r.arg(0)
         r.emu.mem_write(out, r.bytes(body + 0x100, 0x40))
         return out
+
+    def ray_test(self, r):
+        world, result = r.emu.reg_read(UC_X86_REG_ECX), r.arg(0)
+        origin, direction = r.readf(r.arg(1), 3), r.readf(r.arg(2), 3)
+        length, group, mask = struct.unpack("<f", struct.pack("<I", r.arg(3)))[0], r.arg(4), r.arg(5)
+        self.rays.append((world, origin, direction, length, group, mask))
+        if (world, direction, group, mask) == (self.physics, [0.0, -1.0, 0.0], 0x24, 2) and self.floor is not None \
+                and origin[1] - length <= self.floor <= origin[1]:
+            r.floats(result, [origin[0], self.floor, origin[2]])
+            r.word(result + 0x1C, self.physics)                       # an object met
 
     def ray_query(self, r):
         return 0                                                       # nothing between: the result empty
@@ -613,9 +627,10 @@ def main():
           and hit["type"] == FIRE and hit["bodies"] == [18] + [-1] * 7
           and hit["stamina"] == 0.0 and hit["stopping"] == 0.0, str(hit))
     check("not armed (m_explode_time_ms -1), the pin in, no body, identity m_transform, its inflictor "
-          "{FFFFh, the sponge}, its regeneration node Lifebone's (0xA1566C|1, 0x312590, the sponge, the passive)",
+          "{no hit id (FFFFFFFFh, grenade_core's 0x303653), the sponge}, its regeneration node Lifebone's "
+          "(0xA1566C|1, 0x312590, the sponge, the passive)",
           explode_of(r, sponge) == NEVER and pin_of(r, sponge) == 0 and r.read(sponge + S_BODY) == 0
-          and r.readf(sponge + S_TRANSFORM, 16) == IDENTITY and r.read(sponge + S_INFLICTOR + 4, 2) == 0xFFFF
+          and r.readf(sponge + S_TRANSFORM, 16) == IDENTITY and r.read(sponge + S_INFLICTOR + 4) == NEVER
           and r.read(sponge + S_INFLICTOR + 0xC) == sponge and r.read(sponge + S_NODE) == 0xA1566C | 1
           and r.read(sponge + S_NODE + 8) == 0x312590 and r.read(sponge + S_NODE + 0x10) == sponge
           and r.read(sponge + S_NODE + 0x14) == sponge + S_PASSIVE)
@@ -897,9 +912,12 @@ def main():
     r.word(sponge + 0xD0, 2)                              # the anomaly's reference and the slot's
     time, flight = 100100, []
     impact = 103050
+    game.floor = 0.25                                    # the walker collision under the throw
     while time < impact:
         time += 50
-        r.floats(body + 0x100, translation(5.2 + (time - 100100) / 1000.0, 1.5, 7.1 + (time - 100100) / 500.0))
+        place = translation(5.2 + (time - 100100) / 1000.0, 1.5, 7.1 + (time - 100100) / 500.0)
+        # tipped over at the contact (a quarter turn about x), as a thrown body turns with the hand bone
+        r.floats(body + 0x100, place if time < impact else [1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, -1.0, 0, 0] + place[12:])
         game.log.clear()
         if time == impact:
             contact(sponge)
@@ -923,9 +941,16 @@ def main():
           and instigator == game.player + 0x110, str(splashes))
     transform = r.readf(sponge + S_TRANSFORM, 16)
     zone_ticks = [e for e in events if e[0] == "zone_tick"]
+    check("the cloud upright on the floor below the burst: one ray down from 0.1 m above the burst, 200 m, "
+          "the walker collision's filter (24h/2), and m_transform (the zone hits' position, what a world "
+          "keeps) and the inflictor's position its hit, not the tipped burst",
+          game.rays == [(game.physics, [at[0], f32(at[1] + f32(0.1)), at[2]], [0.0, -1.0, 0.0], 200.0, 0x24, 2)]
+          and transform == translation(at[0], 0.25, at[2])
+          and r.readf(sponge + S_INFLICTOR + 0x10, 3) == [at[0], 0.25, at[2]], f"{game.rays} {transform}")
+    game.floor = None
     check("the zone on (0.28's 0x51E520 as 0.26g's anomaly does it: +1A8h the physics world, its geometries' "
           "ghosts in (0x3080B0), timers reset; its vt+1Ch activation is damage_zone's 0x75AF0, `ret 4`, not called), "
-          "its geometry at the sponge's transform, its sound and "
+          "its geometry at the cloud's transform, its sound and "
           "effect zones there, the thrower's place (3) kept for its hits",
           ("activate", zone + 0x108, game.physics) in events and not [e for e in events if e[0] == "zone_on_activate"]
           and r.read(zone + 0x1A8) == game.physics and r.read(zone + 0x1CC) == NEVER

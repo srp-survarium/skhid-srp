@@ -121,7 +121,7 @@
 //!   its own fields, as `sponge::record` reads them (m_explode_time_ms,
 //!   m_is_pin_pulled, thrown() and in the air its motion, m_contact,
 //!   m_zone_owner, m_throw_state_holds); exploded with its cloud on, then
-//!   the zone's damage_zone_core and f32 x16, the explosion's transform
+//!   the zone's damage_zone_core and f32 x16, the cloud's transform
 //! ```
 //!
 //! The artefact states (PROVEN where they are set): on_removed 0x313490
@@ -1263,7 +1263,7 @@ pub enum SpongeArmed {
 /// An exploded Sponge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpongeExploded {
-    /// Its damage zone on: the zone's record and the explosion's transform
+    /// Its damage zone on: the zone's record and the cloud's transform
     /// follow its fields.
     Cloud {
         cloud: sponge::machine::Cloud,
@@ -1361,7 +1361,7 @@ fn sponge_own(reader: &mut Reader, base: u8) -> Result<sponge::record::Saved, Ob
     Ok(saved)
 }
 
-/// The explosion's transform after a cloud's zone record.
+/// The cloud's transform after a cloud's zone record.
 fn cloud_transform(reader: &mut Reader) -> Result<[f32; 16], ObjectFault> {
     let at = reader.at();
     let (transform, len) = sponge::record::parse_cloud_transform(reader.rest())
@@ -2816,7 +2816,7 @@ mod tests {
                 }
             );
         }
-        // Its cloud on: the zone's record and the explosion's transform.
+        // Its cloud on: the zone's record and the cloud's transform.
         let bytes = with_sponge(&Saved::Cloud(cloud()), 7);
         let ArtefactState::Exploded {
             time_left_to_cool: 9,
