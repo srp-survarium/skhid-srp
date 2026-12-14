@@ -44,16 +44,18 @@
 //! 2026-11-06, `docs/notes/no-tutorial.md`). It is the account's state
 //! when the client first hears of it: no window, no notice.
 
+use std::sync::OnceLock;
+
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::{self, shop_unit};
-use survarium::v026g::loadouts::POCKET_SLOTS;
+use survarium::v026g::loadouts::{Loadout, POCKET_SLOTS};
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
 use survarium::v026g::lobby::{self, FULL_CONDITION, ServerMessage};
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::new_account::Preset;
 pub use survarium::v026g::new_account::shared as new_account;
 
-use super::account::{Account, KITS, level_start};
+use super::account::{Account, KIT_SLOTS, KITS, KitSlot, level_start};
 
 /// The bits of the tutorial's state (`a` of `9D`).
 pub mod flag {
@@ -164,6 +166,13 @@ pub fn starter_slot_bags(dictionary: &Dictionary, preset: &Preset, kit: usize, s
 /// 15, so its first match brings it to 16).
 pub fn start_experience() -> u32 {
     level_start(new_account().level.saturating_add(1)) - 1
+}
+
+/// A new account named `name`, with what it is given ([`signup_grant`]).
+pub fn granted(name: &str) -> Account {
+    let mut account = Account::with_loadout(name, &Loadout { items: Vec::new() });
+    signup_grant(&mut account);
+    account
 }
 
 /// A new account's start, before its client first hears of it
@@ -342,6 +351,70 @@ pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
     }
     wear(account, 1, &grant.active);
     account.sync_kits();
+}
+
+/// What a kit holds, slot by slot: each item's dict id, the units the kit takes of it, its
+/// modifications and its upgrades (a camouflage or a decal, by dict id). Not the account's item
+/// ids, which number its own items.
+#[derive(Debug, PartialEq, Eq)]
+struct Contents(Vec<Option<Held>>);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Held {
+    dict_id: u16,
+    count: u32,
+    modifications: Vec<(u32, bool)>,
+    upgrades: Vec<(u8, u32, u64)>,
+}
+
+impl Contents {
+    fn of(account: &Account, slots: &[Option<KitSlot>; KIT_SLOTS]) -> Self {
+        Self(
+            slots
+                .iter()
+                .map(|slot| {
+                    let slot = (*slot)?;
+                    let item = account.item(slot.item_id)?;
+                    Some(Held {
+                        dict_id: item.dict_id,
+                        count: slot.count,
+                        modifications: item.modifications.clone(),
+                        upgrades: item
+                            .upgrades
+                            .iter()
+                            .map(|held| (held.param, held.a, held.value))
+                            .collect(),
+                    })
+                })
+                .collect(),
+        )
+    }
+}
+
+/// Whether `slots`, a kit of `account`, hold exactly what a kit of one of the grant's presets
+/// is given ([`granted`]). The grant is the game data's: an account given an earlier one carries
+/// no mark of it.
+pub fn is_given(account: &Account, slots: &[Option<KitSlot>; KIT_SLOTS]) -> bool {
+    static GIVEN: OnceLock<Vec<Contents>> = OnceLock::new();
+    let given = GIVEN.get_or_init(|| {
+        let account = granted("");
+        let saved = account
+            .presets
+            .iter()
+            .flatten()
+            .flat_map(|preset| preset.kits);
+        let saved = saved.map(|kit| {
+            kit.map(|held| {
+                held.map(|held| KitSlot {
+                    item_id: held.item_id,
+                    count: held.count,
+                })
+            })
+        });
+        let kits = account.kits.iter().map(|kit| kit.slots).chain(saved);
+        kits.map(|slots| Contents::of(&account, &slots)).collect()
+    });
+    given.contains(&Contents::of(account, slots))
 }
 
 /// `9D`: every step done (see the module). `show` on at sign-in, off for

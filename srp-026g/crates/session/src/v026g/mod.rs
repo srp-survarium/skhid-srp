@@ -131,7 +131,8 @@ impl SkillTakers {
 pub struct Wearers(HashMap<u16, u32>);
 
 impl Wearers {
-    /// How many kits of the players' active presets hold an item of `dict_id`.
+    /// How many kits of the players' active presets hold an item of `dict_id`, those as they
+    /// were given left out ([`GameAccounts::wearers`]).
     pub fn of(&self, dict_id: u16) -> u32 {
         self.0.get(&dict_id).copied().unwrap_or(0)
     }
@@ -490,14 +491,13 @@ impl GameAccounts {
         if let Some(account) = accounts.get(&account_id) {
             return (account.clone(), false);
         }
-        let wear_kit = self.starter_kit.load(Ordering::Relaxed);
-        let mut account = if wear_kit {
-            let nothing = survarium::v026g::loadouts::Loadout { items: Vec::new() };
-            Account::with_loadout(name, &nothing)
+        let mut account = if self.starter_kit.load(Ordering::Relaxed) {
+            tutorial::granted(name)
         } else {
-            Account::new(name)
+            let mut account = Account::new(name);
+            tutorial::signup_grant_with(&mut account, false);
+            account
         };
-        tutorial::signup_grant_with(&mut account, wear_kit);
         if let Some(dict_id) = number_decals::give_new(
             &mut account,
             account_id,
@@ -737,9 +737,11 @@ impl GameAccounts {
 
     /// How many times each item is in the kits of the players' active presets
     /// (the kits, [`presets`]), a kit holding it twice counting twice, for the
-    /// wiki's equipment page: accounts that played a match, test bots
-    /// ([`bots`]) not counted. Locks each account in turn: call it with none
-    /// locked.
+    /// wiki's equipment, weapons and supplies pages: accounts that played a
+    /// match, test bots ([`bots`]) not counted, nor a kit that holds exactly
+    /// what a new account is given ([`tutorial::is_given`]; the owner's of
+    /// 2026-12-14: a kit counts once it is changed). Locks each account in
+    /// turn: call it with none locked.
     pub fn wearers(&self) -> Wearers {
         let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
         let bots = self.bots.locked().clone();
@@ -754,6 +756,7 @@ impl GameAccounts {
             let worn = account
                 .kits
                 .iter()
+                .filter(|kit| !tutorial::is_given(&account, &kit.slots))
                 .flat_map(|kit| kit.slots.iter().flatten())
                 .filter_map(|slot| account.item(slot.item_id));
             for item in worn {
@@ -1488,6 +1491,44 @@ mod tests {
         assert_eq!((wearers.of(10), wearers.of(11), wearers.of(12)), (3, 1, 0));
         store.set_bots(&["bob".to_owned()]);
         assert_eq!(store.wearers().of(10), 1);
+    }
+
+    #[test]
+    fn wearers_leave_out_the_kits_as_they_were_given() {
+        let store = GameAccounts::new();
+        let (account, _) = store.sign_up(1, "Alice");
+        account.locked().map_plays = vec![(1, 3)];
+        let held = |kit: usize| -> Vec<u16> {
+            let account = account.locked();
+            let slots = account.kits[kit].slots;
+            slots.iter().flatten().map(|slot| account.item(slot.item_id).unwrap().dict_id).collect()
+        };
+        let given: Vec<u16> = (0..account::KITS).flat_map(held).collect();
+        assert!(!given.is_empty());
+        let counted = |kits: &[usize]| {
+            let wearers = store.wearers();
+            given.iter().all(|&dict_id| {
+                let held = kits.iter().flat_map(|&kit| held(kit));
+                wearers.of(dict_id) == held.filter(|&held| held == dict_id).count() as u32
+            })
+        };
+        assert!(counted(&[]));
+        // A modification more on kit 1's weapon: kit 1 is the player's own, kits 2 and 3 are as
+        // they were given.
+        {
+            let mut account = account.locked();
+            let weapon = account.kits[0].slots[7].unwrap().item_id;
+            account.item_mut(weapon).unwrap().modifications.push((1004, false));
+        }
+        assert!(counted(&[0]));
+        // A unit less in a pocket of kit 2: kit 2 is changed too.
+        {
+            let mut account = account.locked();
+            let mut slots = account.kits[1].slots.iter_mut().flatten();
+            let slot = slots.find(|slot| slot.count > 1).unwrap();
+            slot.count -= 1;
+        }
+        assert!(counted(&[0, 1]));
     }
 
     fn admin_action(account_id: u32, change: &str) -> AdminAction {
