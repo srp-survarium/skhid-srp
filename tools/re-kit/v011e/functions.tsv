@@ -33,3 +33,7 @@ va	status	size	name
 0x00632e40	reviewed	1026	vostok::render::grass_world::grass_layer_resources_ready
 0x00623a00	reviewed	943	vostok::render::stage_shadow_direct::prepare_models
 0x00078790	reviewed	149	vostok::render::remove_inappropriate_models::operator()
+0x007b9790	verified-pdb	533	vostok::render::effect_ssao_accumulation::compile
+0x007b99b0	verified-pdb	1267	vostok::render::effect_wet_surface::compile
+0x007982b0	verified-pdb	1704	vostok::render::register_samplers
+0x0012de20	verified-pdb	210	vostok::render::render_cc_u32::fill_macro

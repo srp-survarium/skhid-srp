@@ -1,0 +1,68 @@
+// 0.11e's ssao_accumulation_hq.ps, written from its shipped blob (no source of it survives): the
+// program 0.11e draws at r_ambient_occlusion_quality 2 and 3 (stage_ambient_occlusion::execute
+// 0x704BC4 applies technique 1 from quality 2). 24 samples in the hemisphere over the G-buffer
+// normal, its frame turned by the rotation texture; a sample is occluded only by a surface within
+// half its depth in front of it. Visibility in units of 2.5. Compiled for 0.11e it is byte-identical
+// to the shipped blob (v011w.sh check): the operands' order and the constants are the blob's.
+#include "common.h"
+#include "gbuffer.h"
+
+float4 ao_parameters;
+
+Texture2D t_random_rotates;
+
+static const float3 directions[8] =
+{
+	float3(  0.068099f, -0.029749f,  0.345655f ),
+	float3( -0.333219f, -0.031481f, -0.371448f ),
+	float3(  0.484993f, -0.106742f, -0.358312f ),
+	float3(  0.140918f,  0.672336f, -0.167649f ),
+	float3(  0.005538f, -0.785597f, -0.088357f ),
+	float3( -0.633421f,  0.527250f,  0.266055f ),
+	float3( -0.744960f, -0.458875f,  0.330861f ),
+	float3(  0.870996f,  0.392627f,  0.295312f ),
+};
+
+// 0.005 * (25/24)^(i + 1), as the blob holds them
+static const float distances[24] =
+{
+	0.00520833349f, 0.00542534702f, 0.00565140322f, 0.00588687835f, 0.00613216497f, 0.00638767192f,
+	0.00665382482f, 0.00693106791f, 0.00721986219f, 0.00752068963f, 0.00783405174f, 0.00816047098f,
+	0.00850049034f, 0.00885467697f, 0.00922362227f, 0.00960793998f, 0.0100082709f, 0.0104252817f,
+	0.0108596683f, 0.0113121551f, 0.0117834946f, 0.0122744739f, 0.0127859097f, 0.013318656f,
+};
+
+float4 main( v2p_post_process input ) : SV_TARGET
+{
+	float2 uv = input.uv;
+	float radius = ao_parameters.y;
+
+	float4 normal = float4( gbuffer_read_frame_normal( uv )*float3( 1.f, 1.f, -1.f ), 1.f );
+	float3 axis = float3( dot( m_P[0], normal ), -dot( m_P[1], normal ), dot( m_P[2], normal ) );
+	float3 tangent = normalize( cross( axis, float3( -0.249152869f, 0.693008006f, -0.676507771f ) ) );
+	float3 bitangent = normalize( cross( axis, tangent ) );
+
+	float3 v = t_random_rotates.SampleLevel( s_material1, uv*screen_res.xy*0.25f, 0 ).xyz*2.f - 1.f;
+	float k = 1.f/( v.z + 1.f );
+	float xy = ( -k*v.y )*v.x;
+	float3x3 rotation = float3x3(
+		v.z + v.y*v.y*k, xy, -v.x,
+		xy, v.z + v.x*v.x*k, -v.y,
+		v.x, v.y, v.z );
+
+	float depth = gbuffer_read_frame_depth( uv );
+
+	float visibility = 0.f;
+	[unroll] for ( int i = 0; i < 24; ++i )
+	{
+		float2 turned = normalize( mul( directions[i%8], rotation ) ).xy;
+		float3 offset = ( ( 1.f + 0.25f*( i/8 )*radius )*( turned.x*tangent + turned.y*bitangent + normalize( axis ) ) )*( radius*distances[i] );
+		float expected = depth + depth*offset.z;
+		float seen = gbuffer_read_frame_depth( uv + offset.xy/depth*5.f*( depth*0.2f + 1.f ) );
+		float in_front = expected < seen;
+		visibility += in_front + ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
+	}
+	visibility /= 24.f;
+
+	return float4( min( ( pow( pow( visibility, 2.f*ao_parameters.x ), 0.7f ) + 0.01f )*0.4f, 1.f ), depth, 0.f, 0.f );
+}

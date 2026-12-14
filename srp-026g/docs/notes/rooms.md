@@ -11,7 +11,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   Matches tab and its JOIN, the skewed map draw and PvP server bots are gone. Play vs Bots
   and clan-team matches stay (clan matches: a uniform random map, no bots).
 - **Public rooms** (2026-12-13). With PvB enabled, ready maps and capacity
-  for eight per side, the lobby keeps Level 5, Level 10 and Level 15 open
+  for eight per side, the lobby keeps Level 6, Level 10 and Level 15 open
   alongside FFA-only. The level is the maximum equipment level for entry.
   These four rooms survive an empty roster. Servers without bot support keep
   the on-demand PvP rooms at caps 10 and 15.

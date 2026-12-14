@@ -7115,7 +7115,7 @@ term with the environment's sun colour and intensity. The native and London tech
   5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
   the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
   and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
-- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@17` gives its
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@18` gives its
   file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
   `scripts/v011-weather/make_fog_pack.py`).
   Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
@@ -7148,7 +7148,8 @@ term with the environment's sun colour and intensity. The native and London tech
   probe covers.
 - Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
   selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
-- Patch 240 selects 0.11e's 16- or 32-tap ambient occlusion for this scene. The probes and
+- Patch 240 selects 0.11e's ambient occlusion for this scene: its 16-tap ring program at quality 1,
+  its hemisphere program (ssao_accumulation_hq) at 2 and 3, as 0.11e's stage does. The probes and
   skylight decode its visibility scale. Quality zero clears to the neutral value.
 - The filmic post gathers bright pixels from the full frame, sums five blurred levels,
   and adds 0.11e's halo and masked lens ghosts before exposure.
@@ -8397,7 +8398,9 @@ contact program does the same (Cologne's shed grass, 14 % of its light). Renderi
 match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
 captures. Not run in a game with a player.
 
-For patch 350 the same compiler appends the two 0.11e techniques after the contact pair.
+For patch 350 the same compiler appends the two 0.11e techniques after the contact pair:
+`ssao_accumulation_low_v011w` (0.11e's ring program, 16 taps) for quality 1 and
+`ssao_accumulation_hq_v011w` (0.11e's quality 2 and 3 program) for 2 and 3.
 Only the scene of a marked Vostok project selects 4 or 5. The lobby, native levels and other
 ports retain their existing selection. The stage still skips accumulation at quality 0.
 At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs

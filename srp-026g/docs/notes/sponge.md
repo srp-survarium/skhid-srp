@@ -23,6 +23,36 @@ after the burst: a fire key's change off the 50 ms grid cuts a step in two for
 every game, so a burst can fall off the grid too. The damage settings follow
 the retail Sponge implementation in #1280, including the game's fire damage
 type.
+
+In the modes played in rounds (Artifact Hunt, Freeze Tag) a round's start ends
+every cloud, as its time's end does (the owner, 2026-12-14: "in round modes
+(like arthunt or freeze) the new round should remove active sponge", "otherwise
+someone could throw it into enemy spawn and everyone will respawn and quickly
+die"). The rounds' one path, `round_countdown::respawn_tick`, does it at the
+step that respawns everyone, before it makes them due: the respawn rule ticks
+in the step's first delegate list (0, 0x316A56) and the anomalies, which tick
+the pool's artefacts and so the clouds' zones, in its last (6, 0x318B2C), so
+no zone of the last round ticks again. An armed sponge still in the air then
+bursts in the new round.
+
+The splash is at the burst point. The cloud stands upright on the floor below
+it: the first walker collision a ray straight down meets (the foot IK's
+filter), or the burst point with none. Its cylinder (the mesh's scale is its
+half extents: 5.5 m radius, 1.5 m half height, 1 m up its axis) reaches from
+0.5 m below that floor to 2.5 m above it. The zone reads its hit curve at each
+player's feet (player+40Ch): full to 0.9 of the way out, 0.1 at the edge, and
+0.1 for feet outside the cylinder. Before, the cloud took the burst's own
+transform: the thrower's hand bone tipped the cylinder over, and a burst on a
+body or a wall lifted it above the feet.
+
+Each 50 ms tick inside the cloud hits the body pool (health 1) for 0.01 at
+full curve, 0.2 a second, after the isolation of the Resistance skill and the
+anomaly damage modifier; armour items do not cover the body pool. Standing in
+it kills in 5 s unprotected. The hits carry no hit id, as a grenade's
+(FFFFFFFFh). The inflictor's id was FFFFh, which the damage model reads as a
+u32: a body part keeps its largest damage of each id until it regenerates and
+takes a later hit of that id only past it, so one tick in 5.5 s landed, about
+1% of the cloud.
 The cloud and burst credit the thrower's place. A player who leaves the match
 gets no credit. The HUD uses combat log icon 17.
 

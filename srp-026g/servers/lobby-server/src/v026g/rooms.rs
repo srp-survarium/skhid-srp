@@ -42,7 +42,7 @@
 //!   it came in (Play or a join; the owner's of 2026-10-31).
 //! - **Play.** The busiest compatible public room gets the party. Queues
 //!   can open more rooms. Only private rooms may be created by a client.
-//! - **Standing rooms.** The public rooms at levels 5, 10 and 15 offer four
+//! - **Standing rooms.** The public rooms at levels 6, 10 and 15 offer four
 //!   bot maps and four human maps. A lone player or squad needs a bot vote.
 //!   The fourth room offers the FFA variants and is entered by Join or Queue.
 //! - **Squads** (two at most; the owner's of 2026-10-31,
@@ -115,7 +115,7 @@ const STANDING_NAME: &str = "FFA-only";
 /// are there now (a maintenance near disbands them, the tick makes them again).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PublicRooms {
-    /// The permanent level rooms (5, 10, 15) with their BOTS and PvP rows, and their overflow.
+    /// The permanent level rooms (6, 10, 15) with their BOTS and PvP rows, and their overflow.
     Levels,
     /// Rooms Play makes on demand, by gear bracket (up to 10, up to 15): no server bots.
     Brackets,
@@ -123,13 +123,13 @@ enum PublicRooms {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PublicBracket {
-    UpTo5,
+    UpTo6,
     UpTo10,
     UpTo15,
 }
 
 impl PublicBracket {
-    const ALL: [Self; 3] = [Self::UpTo5, Self::UpTo10, Self::UpTo15];
+    const ALL: [Self; 3] = [Self::UpTo6, Self::UpTo10, Self::UpTo15];
 
     fn of(gear: u8) -> Self {
         if gear <= 10 {
@@ -141,7 +141,7 @@ impl PublicBracket {
 
     fn max_level(self) -> u8 {
         match self {
-            Self::UpTo5 => 5,
+            Self::UpTo6 => 6,
             Self::UpTo10 => 10,
             Self::UpTo15 => 15,
         }
@@ -149,7 +149,7 @@ impl PublicBracket {
 
     fn other(self) -> Self {
         match self {
-            Self::UpTo5 | Self::UpTo10 => Self::UpTo15,
+            Self::UpTo6 | Self::UpTo10 => Self::UpTo15,
             Self::UpTo15 => Self::UpTo10,
         }
     }
@@ -168,7 +168,7 @@ impl PublicBracket {
 enum ListGroup {
     UpTo15,
     UpTo10,
-    UpTo5,
+    UpTo6,
     /// An open room whose every map is a free-for-all (the lobby's own).
     FreeForAll,
     /// Another open room: another max level, or any.
@@ -201,7 +201,7 @@ impl ListGroup {
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
             Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
             Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
-            Door::Open { .. } if PublicBracket::UpTo5.contains(room) => Self::UpTo5,
+            Door::Open { .. } if PublicBracket::UpTo6.contains(room) => Self::UpTo6,
             Door::Open { .. } => Self::OtherOpen,
         }
     }
@@ -2118,7 +2118,7 @@ impl Core<'_> {
 
     fn play_bracket(&self, gear: u8) -> PublicBracket {
         match self.public_rooms() {
-            PublicRooms::Levels if gear <= 5 => PublicBracket::UpTo5,
+            PublicRooms::Levels if gear <= 6 => PublicBracket::UpTo6,
             PublicRooms::Levels | PublicRooms::Brackets => PublicBracket::of(gear),
         }
     }

@@ -2,7 +2,7 @@
 v011w_render: its additive geometry fog in 0.26g's own additive fog program, and its scattering tables,
 sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
 atmosphere_v011w, skylight_v011w, atmosphere_clouds_alpha_blend_v011w, atmosphere_clouds_modulate_v011w,
-environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_high_v011w,
+environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_hq_v011w,
 gather_bloom_v011w, bloom_combine_v011w, lens_flares_v011w,
 aberration_v011w, temporal_antialiasing_v011w, motion_blur_v011w and the plain, DOF and
 textured bokeh forms of complex_post_process_blend_v011w on 0.26g's inputs, under the plain key);
@@ -55,7 +55,7 @@ def main():
         twins = (build('--twin', 'make_mie_rayleigh_texture', 'atmosphere', 'skylight') + build('--post-twin')
                  + build('--twin-of', 'atmosphere_clouds', 'atmosphere_clouds_alpha_blend', 'atmosphere_clouds_modulate')
                  + build('--twin-of', 'environment_probe_lighting', 'environment_probe_sphere', 'environment_probe_box')
-                 + build('--twin-of', 'ssao_hemisphere_stable_radius', 'ssao_accumulation_low', 'ssao_accumulation_high')
+                 + build('--twin-of', 'ssao_hemisphere_stable_radius', 'ssao_accumulation_low', 'ssao_accumulation_hq')
                  + build('--twin-of', 'gather_bloom', 'gather_bloom')
                  + build('--twin-of', 'bloom_combine', 'bloom_combine')
                  + build('--twin-of', 'lens_flares', 'lens_flares')
@@ -76,7 +76,7 @@ def main():
             (out / 'files' / dest).write_bytes(data)
             twins.append(dest)
     pack = {
-        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '17', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '18', 'target_build': '0.26g',
         'description': "0.11e's atmosphere for exe patch v011w_render: its additive geometry fog in 0.26g's own "
                        "additive fog program (technique 4 of effect_atmospheric_scattering, which only the patch "
                        "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles, "
