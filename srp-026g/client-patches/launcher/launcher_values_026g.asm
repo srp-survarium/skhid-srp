@@ -2462,8 +2462,13 @@ copy_wide:
 ; after 13, 14 and 17) comes here: 8 or 9 in launcher state 6 is launcher
 ; state 4, its bar (`status_texts` below) and lines drawn by refresh_status
 ; as for any download. PLAY is not touched (only 14 and 22 set it), so it
-; stays on; the updater's 14 at the end is state 6 again. Maintenance (22,
-; state 7) and every other state are as they were.
+; stays on; the updater's 14 at the end is state 6 again. The same in
+; launcher state 7 ("Server maintenance...", PLAY off): a launcher opened
+; while the server restarts downloads the release once it answers
+; (client/updater main.rs: 22, the wait, the update again), and the download
+; is drawn; PLAY stays off until the 14 at its end, and a 22 (the server
+; gone again: the updater says it at each wait) is state 7 again. Every
+; other state is as it was.
 LAUNCHER_STATE          equ 0x2DD4
 UPDATER_STATE           equ 0x2DD8
 STATE_MAINTENANCE       equ 0x16148     ; on_updater_state_changed: its 22
@@ -2477,21 +2482,24 @@ download_state:
         jb      .done
         cmp     eax, 9                  ; downloading
         ja      .done
-        cmp     dword [esi + LAUNCHER_STATE], 6
-        jne     .done
+        mov     eax, [esi + LAUNCHER_STATE]
+        sub     eax, 6                  ; up to date
+        cmp     eax, 7 - 6              ; "Server maintenance..."
+        ja      .done
         mov     dword [esi + LAUNCHER_STATE], 4
 .done:  jmp     STATE_CHANGED_END
 
-; The bar's window (the status bar, form+4E8h, its window at +4) by the
-; launcher's state at every refresh: shown while the updater starts and works
-; (2, 3, 4: its checks, downloads and installs, the bots' data after 6
-; included), hidden otherwise (6 up to date, 7 "Server maintenance...", 8
-; "Error"). The original hid it only in set_status_texts for state 6's one
-; line (0x1B4E6, now jumped over) and showed it nowhere: from the first 6
-; on, a download drew its texts without the bar. refresh_status' call of
-; set_status_texts (0x16F67) comes here for each of its forms: edi the form,
-; esi the launcher, set_status_texts' four arguments on the stack. Every
-; register kept.
+; The bar's window (the status bar, form+4E8h, its window at +4) at every
+; refresh: shown while the updater downloads or installs (launcher state 4,
+; updater state 8 checking downloaded files, 9 downloading, 16 installing:
+; the states with a progress), hidden otherwise: while it checks (4), retries
+; (5, 10), says its errors (1) or "Download complete" (12), before it
+; answers, and in launcher states 6, 7 and 8. The original hid it only in
+; set_status_texts for state 6's one line (0x1B4E6, now jumped over) and
+; showed it nowhere: from the first 6 on, a download drew its texts without
+; the bar. refresh_status' call of set_status_texts (0x16F67) comes here for
+; each of its forms: edi the form, esi the launcher, set_status_texts' four
+; arguments on the stack. Every register kept.
 SET_STATUS_TEXTS        equ 0x1B48D
 FORM_STATUS_BAR         equ 0x4E8
 IAT_ShowWindow          equ 0x3B358
@@ -2499,13 +2507,17 @@ IAT_ShowWindow          equ 0x3B358
 status_texts:
         pushad
         DELTA
-        mov     eax, [esi + LAUNCHER_STATE]
-        sub     eax, 2
-        cmp     eax, 4 - 2
-        mov     eax, SW_SHOWNA
-        jbe     .show
-        mov     eax, SW_HIDE
-.show:  push    eax
+        mov     ecx, SW_HIDE
+        cmp     dword [esi + LAUNCHER_STATE], 4
+        jne     .show
+        mov     eax, [esi + UPDATER_STATE]
+        cmp     eax, 16                 ; installing
+        je      .shown
+        sub     eax, 8                  ; checking downloaded files
+        cmp     eax, 9 - 8              ; downloading
+        ja      .show
+.shown: mov     ecx, SW_SHOWNA
+.show:  push    ecx
         push    dword [edi + FORM_STATUS_BAR + 4]
         call    [ebx + IAT_ShowWindow]
         popad

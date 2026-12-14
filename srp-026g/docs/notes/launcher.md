@@ -512,7 +512,7 @@ Launcher state (this+0x2DD4), rendering in `refresh_status` (0x16811) (PROVEN):
 | 2 | `start_updater` entry | 0x86 "Checking game version..." | 0 | off |
 | 3 | updater started, `run_as_copy` | 0x86 | 0 | off |
 | 4 | pipe connected | by updater state, below | | unchanged |
-| 6 | updater state 13, 14 or 17 (`set_state` 0x145A5, also resets `SetThreadExecutionState(ES_CONTINUOUS)`) | 0x87 "The latest version of the game is installed" (status bar window hidden, single text; nothing shows it again: the Skhid launcher shows it in states 2 to 4 and hides it in the others, `client-patches/launcher/README.md` patch 20) | full | on for state 14 only |
+| 6 | updater state 13, 14 or 17 (`set_state` 0x145A5, also resets `SetThreadExecutionState(ES_CONTINUOUS)`) | 0x87 "The latest version of the game is installed" (status bar window hidden, single text; nothing shows it again: the Skhid launcher shows it while the updater downloads or installs, in state 4 with updater state 8, 9 or 16, and hides it otherwise, `client-patches/launcher/README.md` patch 20) | full | on for state 14 only |
 | 7 | updater state 22 | 0xB2 "Server maintenance..." | full | off |
 | 8 | any failure, or disconnect with updater state != 15 | 0x88 "Error" | 0 | unchanged |
 
