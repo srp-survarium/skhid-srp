@@ -10,8 +10,9 @@
 ; bullets more and more, and past 4 waiting (2 for one's own gun) add drops the new ones.
 ;
 ; delayed_chain_shift (0x245904, after the head played): the shift is now - due when the head played
-; on time or early, as before, and 0 when it played late: the ones behind keep their times, and the
-; next process plays the next one that is due.
+; on time or early, as before; when it played late the head alone is moved to now (as the original
+; moves it: a played head with no follower stays as its key's record, which add spaces the next sound
+; from) and the ones behind keep their times, so the next process plays the next one that is due.
 bits 32
 section .text
 
@@ -23,7 +24,8 @@ delayed_chain_shift:            ; ebx now, edi the head + 8 (its due at +20h), e
     sub ecx, [edi + 20h]
     test ecx, ecx
     jle .follow                 ; on time or early: the chain follows the head
-    xor ecx, ecx                ; late: the chain keeps its times
+    mov [edi + 20h], ebx        ; late: the head's due is when it played (its key's record, add's spacing test)
+    xor ecx, ecx                ; and the ones behind it keep their times
 .follow:
     mov eax, esi
     jmp SHIFT_LOOP

@@ -88,8 +88,9 @@ not be". Two ways the queue above loses or delays real shots, both the engine's 
 **Patch 394** (`offscreen_sounds.rs`, `weapon.culled_draw`): `on_culled_player_draw` drains the culled
 weapon's queue as `weapon::draw` does, `process(weapon+9FCh, weapon+5A4h)`, on the same draw task.
 **Patch 395** (`delayed_catch_up_026g.asm`, `delayed.chain_shift`): the chain's shift is now less the
-head's due when the head played on time or early, as before, and 0 when it played late: the ones behind
-keep their own times, and the next process plays the next one due. Sound and particles only: nothing a
+head's due when the head played on time or early, as before; a head played late is moved to now alone
+(as the original moves it: a played head with no follower is its key's record, which add spaces the
+next sound from), and the ones behind keep their own times, so the next process plays the next one due. Sound and particles only: nothing a
 match computes (no `simulation_changes.tsv` row).
 
 ### Evidence
