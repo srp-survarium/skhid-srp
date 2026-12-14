@@ -206,7 +206,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   The lobby shows five to eight options in two rows of up to four. Each picture
   shows the mode and vote count at the top and the map name and weather at the
   bottom. A gold frame and check mark identify the player's vote. Shorter ballots
-  use one row unless they have separate bot and PvP choices.
+  use one row unless they have separate bot and PvP choices. A mixed room's PvP
+  row is the first, its BOTS row the second (the owner's of 2026-12-14: "pvp is
+  more dominant"); the server still sends the bot cards first, the header's
+  bot-card count telling the movie where they end (`RoomsRoom.ballot`).
 - **Public match countdown.** Once enough eligible players have joined, the
   countdown runs for 15 s plus the room's wait (5 s for a player or squad alone
   on a bot card, above). After a match, players get an

@@ -915,8 +915,8 @@ package
                if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
                   failures.push("mixed vote card " + tile.name + " missing " + expected);
             }
-            if(cards.length == 8 && cards[0].y >= cards[4].y)
-               failures.push("mixed vote must put bot maps above PvP");
+            if(cards.length == 8 && cards[4].y >= cards[0].y)
+               failures.push("mixed vote must put PvP maps above bot maps");
             var waiting:Array = names.concat();
             waiting[0] = "S1;R;1008;2;15;8;30;0;0;0;8;1;1009;0;0;1;0;0;4";
             tell(waiting);
