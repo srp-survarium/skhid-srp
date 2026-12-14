@@ -17,6 +17,7 @@ members = [
   "crates/sponge",
   "crates/weapon-pickup",
   "crates/second-sight",
+  "crates/weapon-lab",
   "crates/recoil",
   "crates/technical-skills",
   "crates/quick-order",

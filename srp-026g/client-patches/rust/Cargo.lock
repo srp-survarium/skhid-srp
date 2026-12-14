@@ -37,6 +37,7 @@ dependencies = [
  "technical-skills",
  "voice-abi",
  "weapon-kit",
+ "weapon-lab",
  "weapon-modules",
  "weapon-pickup",
  "world-frame",
@@ -88,6 +89,7 @@ dependencies = [
  "second-sight",
  "sponge",
  "technical-skills",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]
@@ -96,6 +98,7 @@ dependencies = [
 name = "technical-skills"
 version = "0.1.0"
 dependencies = [
+ "weapon-lab",
  "weapon-pickup",
 ]
 
@@ -106,6 +109,14 @@ version = "0.1.0"
 [[package]]
 name = "weapon-kit"
 version = "0.1.0"
+
+[[package]]
+name = "weapon-lab"
+version = "0.1.0"
+dependencies = [
+ "recoil",
+ "srp-modifier-kinds",
+]
 
 [[package]]
 name = "weapon-modules"

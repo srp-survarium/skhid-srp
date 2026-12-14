@@ -147,6 +147,8 @@ services:
       - SRP_PACKET_LOG
       # Anti-AFK (docs/notes/anti-afk.md): seconds without input; `off` or `0` turns it off.
       - SRP_ANTI_AFK
+      # The weapon lab (docs/notes/weapon-lab.md): `on` on a lab server only.
+      - SRP_WEAPON_LAB
       # "Player vs Bots" (the lobby's `pvb.rs`; on by default here and in
       # `crates/session/src/v026g/pvb.rs` (`DEFAULT_ENABLED = true`), `off`
       # in .env to switch it off). Each match against bots may hold a bots'

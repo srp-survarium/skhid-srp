@@ -1690,6 +1690,7 @@ mod tests {
                 privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
                 ladder: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+                weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab::Off,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1782,6 +1783,7 @@ mod tests {
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab::Off,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1889,6 +1891,7 @@ mod tests {
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab::Off,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

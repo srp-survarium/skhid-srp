@@ -22,6 +22,8 @@ pub enum ProfileInput {
     Kit(u8),
     /// Dead Man's Switch.
     Switch,
+    /// The weapon lab's switch to the next version (`weapon_lab::wire::INPUT`), in a lab match.
+    WeaponLab,
     /// Anything else, which no game acts on.
     Other,
 }
@@ -31,6 +33,7 @@ impl ProfileInput {
         match value {
             kit if kit < KITS => Self::Kit(kit),
             INPUT => Self::Switch,
+            weapon_lab::wire::INPUT => Self::WeaponLab,
             _ => Self::Other,
         }
     }
@@ -96,6 +99,7 @@ mod tests {
         assert_eq!(ProfileInput::parse(2), ProfileInput::Kit(2));
         assert_eq!(ProfileInput::parse(3), ProfileInput::Other);
         assert_eq!(ProfileInput::parse(INPUT), ProfileInput::Switch);
+        assert_eq!(ProfileInput::parse(weapon_lab::wire::INPUT), ProfileInput::WeaponLab);
         assert_eq!(ProfileInput::parse(0xFF), ProfileInput::Other);
     }
 

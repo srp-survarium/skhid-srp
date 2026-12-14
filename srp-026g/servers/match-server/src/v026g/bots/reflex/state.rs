@@ -4,7 +4,7 @@
 use super::CrossingWatch;
 use super::{
     Arms, BurstStats, Cadence, Camp, CloudHolding, CombatTempo, Cover, EmptyReloads, FireAim, FiredBurst,
-    Gates, GrenadeStats, GunReads, Hands, HealNote, HealWish, HeldFragShare, HitBy, Kept, Known, Lapse, LatestHit,
+    Gates, GrenadeStats, GunReads, Hands, HealNote, HealWish, HeldFragShare, HitBy, Kept, Kicks, Known, Lapse, LatestHit,
     LoopEnd, ModCounts, OpenBurst, OutrangedBy, OutrangedStats, PincerEnd, PincerHolding, Place, Push, Recoil,
     ReloadCover, ReloadCoverStats, ReloadNote, SightsUp, SightsYield, SmokeThrowing, StrafeStats, Threat, ThroughStats,
     Throw, Vec3, WorthStats,
@@ -430,6 +430,8 @@ pub(super) struct ReflexMirror {
     /// [recoil] The kick of the weapon in hand, when its trigger fires,
     /// and how much the kick moved the view at this tick's weapon update.
     pub(super) recoil: Recoil,
+    /// The kicks its weapons kick by ([`Kicks`]): the game data's unless a weapon lab's ([`super::Reflex::retune`]).
+    pub(super) kicks: Kicks,
     pub(super) cadence: Cadence,
     pub(super) kick_step: f32,
     /// The kick the view had at the start of this tick's weapon update (what [`Reflex::weapon_tick`] returned).

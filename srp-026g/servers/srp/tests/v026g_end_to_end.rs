@@ -1765,10 +1765,57 @@ fn reserved_rows(game: &Game, place: u32) -> Option<Vec<(String, u32, u16, i16)>
 
 #[test]
 fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
+    play_against_bots("pvb", survarium::v026g::match_msgs::static_info::WeaponLab::Off);
+}
+
+#[test]
+fn a_lab_player_against_the_servers_bots_plays_a_match_to_the_results() {
+    play_against_bots("pvb_lab", survarium::v026g::match_msgs::static_info::WeaponLab::On);
+}
+
+/// A single human can switch the whole match. Server-driven bots do not
+/// have game sockets and never acknowledge a table.
+fn change_lab_equipment(game: &mut Game, match_id: u32) {
+    use survarium::v026g::{armour_sets::ArmourSets, match_msgs::id};
+    use weapon_lab::{Entry, Stat, Table, Version, WeaponId, wire::{self, Message, SaveId}};
+
+    let dictionary = Dictionary::shared();
+    let item = |name| WeaponId::new(dictionary.item_named(name).unwrap().dict_id).unwrap();
+    let set = ArmourSets::lab_sets().iter().find(|set| set.name() == b"set.zubr_um4").unwrap();
+    let mut edits = Table::EMPTY;
+    for (id, stat, value) in [
+        (item("tt_33"), Stat::Magazine, 12.0),
+        (item("ren_torso_6"), Stat::Weight, 2.5),
+        (set.id(), Stat::SetCarry, 4.0),
+    ] {
+        edits.insert(Entry::new(id, stat, value).unwrap()).unwrap();
+    }
+    for part in 0..wire::parts_of(&edits) {
+        let (bytes, len) = wire::save_part(&edits, static_id(match_id), SaveId(1), part).unwrap();
+        game.of_match_mut().send(id::LEAVE, &bytes[..len], true);
+    }
+    until(&mut [game], SOON, "the equipment table", |games| !games[0].of_match().lab.is_empty());
+    let Message::Table { serial, version, table, .. } = game.of_match().lab[0] else {
+        panic!("the server refused the lab save");
+    };
+    assert_eq!(table, edits);
+    assert_eq!(version, Version::new(1));
+    let held = wire::holds(static_id(match_id), serial);
+    game.of_match_mut().send(id::LEAVE, &held, true);
+    until(&mut [game], SOON, "the lab switch", |games| {
+        games[0].of_match().lab.contains(&Message::Switch { serial, version })
+    });
+    game.of_match_mut().profile_input(wire::INPUT);
+    run_for(&mut [game], Duration::from_millis(500));
+    game.of_match_mut().sim.lab_version = Some(version);
+}
+
+fn play_against_bots(folder: &str, lab: survarium::v026g::match_msgs::static_info::WeaponLab) {
     use survarium::v026g::lobby::{PVB_STATUS_START, pvb_choice_start};
-    let dir = temp_dir("pvb");
+    let dir = temp_dir(folder);
     let stack = start_with(&dir, &[], |options| {
         options.lobby.pvb.enabled = true;
+        options.weapon_lab = lab;
     });
     let mut solo = Game::signed_in(&stack, "E2ePvb", "pvb-password-1");
     until(&mut [&mut solo], SOON, "the sign-in pushes", |games| {
@@ -1785,6 +1832,18 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let gear = {
         let account = stack.accounts.get(account_id(&stack, "E2ePvb")).unwrap();
         let account = account.locked();
+        match lab {
+            survarium::v026g::match_msgs::static_info::WeaponLab::On => {
+                assert_eq!(account.level(), 100);
+                assert_eq!(account.generic_money, 100_000_000);
+                let owned = account.owned_dict_ids();
+                let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+                for item in dictionary.items.iter().filter(|item| survarium::v026g::prices::inventory_item(item)) {
+                    assert!(owned.contains(&item.dict_id), "{}", item.name);
+                }
+            }
+            survarium::v026g::match_msgs::static_info::WeaponLab::Off => assert!(account.level() < 100),
+        }
         let level = |kit| session::v026g::matchmaking::kit_level(&account, kit);
         account.kits.iter().map(level).max().unwrap()
     };
@@ -1824,6 +1883,7 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let options = solo.of_match().model.options.clone().unwrap();
     assert_eq!(options.players.len(), 12);
     assert_eq!(options.players[0].name, "E2ePvb");
+    assert_eq!(options.weapon_lab, lab);
     let on = |team: u8| {
         options
             .players
@@ -1844,6 +1904,9 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     until(&mut [&mut solo], SOON, "an upload", |games| {
         games[0].of_match().uploads >= 2
     });
+    if lab == survarium::v026g::match_msgs::static_info::WeaponLab::On {
+        change_lab_equipment(&mut solo, match_id);
+    }
     let before = held(&stack, "E2ePvb");
     solo.assert_clean();
 

@@ -12,3 +12,5 @@ log = { workspace = true }
 libc = { workspace = true }
 # the client reports' carrier length (client patch 126 on), from their codec
 srp-validate = { workspace = true }
+# the weapon lab's save carriers' length, from their codec
+weapon-lab = { path = "../weapon-lab" }

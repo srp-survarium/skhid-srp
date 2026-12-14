@@ -65,6 +65,26 @@ impl Calculator {
         WeaponId(self.weapon.address())
     }
 
+    fn view(&self, thread: &super::Thread, at: GameTime) -> (Aim, f32) {
+        let w = self.weapon;
+        // SAFETY: this is the live calculator's weapon on the simulation
+        // thread. Read only the simulated sights and the equipped optic.
+        let (progress, sight, factor) = unsafe {
+            let sight = super::second_sight::sight_at(thread, w, second_sight::GameTime(at.0));
+            let factor = match (sight.map(|v| v.shown()), w.optics()) {
+                (Some(second_sight::Sight::Second), _) | (_, None) => read(w.own_fov_factor()),
+                (_, Some(optic)) => read(optic.fov_factor()),
+            };
+            (read(w.aim_progress()), sight, factor)
+        };
+        let progress = sight.map_or(progress, |v| v.effective_aim(progress));
+        if (progress - 1.0).abs() <= 0.00001 {
+            (Aim::Aimed, factor.recip())
+        } else {
+            (Aim::Hip, 1.0)
+        }
+    }
+
     fn kick(&self) -> Kick {
         // SAFETY: the live weapon's fourteen floats, written by its constructor alone.
         let [left_min, left_max, right_min, right_max, top_min, top_max, shake_min, shake_max, _time_scale, power,
@@ -114,6 +134,11 @@ impl Calculator {
     }
 }
 
+pub(crate) fn sin_cos(angle: f32) -> (f32,f32) {
+    // SAFETY: the two engine math routines have only scalar arguments and results.
+    unsafe { (raw::engine_sin(angle),raw::engine_cos(angle)) }
+}
+
 /// A shot at `recoil.shot`, the calculator's shot's start.
 pub struct Shooting {
     calculator: Calculator,
@@ -137,6 +162,34 @@ impl Shooting {
 
     pub fn before(&self, streak: Streak) -> Option<Fired> {
         self.calculator.fired(streak)
+    }
+
+    /// 0.69 uses two draws to select a uniform point in the disk.
+    pub fn pattern_shot(&mut self, thread: &super::Thread) -> ::recoil::pattern::Shot {
+        let (aim, zoom) = self.calculator.view(thread, self.at);
+        // SAFETY: the live calculator's seed belongs to this shot.
+        let [angle, area] = unsafe {
+            let random = self.calculator.this.random();
+            let mut seed = read(random);
+            let pair = Draws::pair(&mut seed);
+            random.write(seed);
+            pair
+        };
+        let radians = core::f32::consts::TAU * angle;
+        let radius = core::f32::math::sqrt(area);
+        // SAFETY: scalar math functions with a finite angle in radians.
+        let (x, y) = unsafe { (raw::engine_cos(radians), raw::engine_sin(radians)) };
+        let jitter = ::recoil::pattern::Jitter { x: x * radius, y: y * radius };
+        ::recoil::pattern::Shot { at: self.at, aim, zoom, jitter }
+    }
+
+    /// The native fire state invokes dispersion_calculator::fire immediately
+    /// after recoil (0x2e2564..0x2e2573). It consumes this row once, through
+    /// the regular modifier, cap and recovery. V1 switches restore the base.
+    pub fn spread(&self, value: f32) {
+        // SAFETY: the simulation owns this live weapon through the shot.
+        // The second of its eight dispersion floats is read at 0x33117d.
+        unsafe { self.calculator.weapon.dispersion().add(1).write(value) }
     }
 
     /// The shot: its draws taken from the calculator's generator, the
@@ -193,6 +246,10 @@ pub struct Ticking {
 }
 
 impl Ticking {
+    pub fn aim(&self, thread: &super::Thread) -> Aim {
+        self.calculator.view(thread, self.now).0
+    }
+
     pub fn at(ctx: &Context<'_>) -> Option<Ticking> {
         use raw::site::recoil_tick as site;
         // SAFETY: the site's ESI is the ticked weapon's calculator, EAX the

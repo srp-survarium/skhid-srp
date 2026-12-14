@@ -17,6 +17,8 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod pattern;
+
 /// A unit of top kick in the config's numbers (0xA707C8): a unit is the
 /// whole look range up.
 pub const TOP_PER_UNIT: f32 = 63.735;
@@ -453,12 +455,18 @@ impl Draws {
     /// The next four of the recoil's own generator `seed` (the game's:
     /// `seed * 0x8088405 + 1`, its top 20 bits a draw).
     pub fn next(seed: &mut u32) -> Draws {
+        let [right, left] = Self::pair(seed);
+        let [top, shake] = Self::pair(seed);
+        Draws { right, left, top, shake }
+    }
+
+    /// The pattern controller takes just the angle and radius.
+    pub fn pair(seed: &mut u32) -> [f32; 2] {
         let mut draw = || {
             *seed = seed.wrapping_mul(0x0808_8405).wrapping_add(1);
             (*seed >> 12) as f32 * (1.0 / 1_048_576.0)
         };
-        let (right, left, top, shake) = (draw(), draw(), draw(), draw());
-        Draws { right, left, top, shake }
+        [draw(), draw()]
     }
 }
 

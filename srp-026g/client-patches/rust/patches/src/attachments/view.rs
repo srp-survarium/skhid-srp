@@ -309,7 +309,30 @@ static DRAW: Lock<Option<Focal>> = Lock::new(None);
 static EYE: Lock<Option<(WeaponId, f32)>> = Lock::new(None);
 /// The move of the alignment being made, the camera's line times it: taken
 /// before calculate_aim_alignment, given back at its return on the same thread.
-static PENDING: Lock<Option<[f32; 3]>> = Lock::new(None);
+static PENDING: Lock<Option<Adjustment>> = Lock::new(None);
+
+struct Adjustment {
+    by: [f32; 3],
+    #[cfg(feature = "lab-template")]
+    follow: Option<weapon_modules::Affine>,
+}
+
+impl Adjustment {
+    fn apply(self, mut matrix: [f32; 16]) -> [f32; 16] {
+        #[cfg(feature = "lab-template")]
+        if let Some(follow) = self.follow {
+            let aimed = follow.then(&weapon_modules::Affine::from_matrix(&matrix));
+            if aimed.is_finite() { matrix = aimed.matrix(); }
+        }
+        for (place, by) in matrix[12..15].iter_mut().zip(self.by) {
+            *place += by;
+        }
+        matrix
+    }
+}
+
+#[cfg(feature = "lab-template")]
+mod lab;
 /// What the log said of the held gun at the hip and fully aimed.
 static HELD_SAID: Lock<[Option<HeldSaid>; 2]> = Lock::new([None, None]);
 /// The foreground has drawn a lens this run (said once).
@@ -454,13 +477,23 @@ pub(crate) fn eye_shift(ctx: &Context<'_>) {
         (Some((weapon, line)), Some((moved, shift))) if weapon == moved => Some(alignment_move(shift, line)),
         _ => None,
     };
-    PENDING.with(ctx.thread(), |pending| *pending = by);
+    let adjustment = by.map(|by| Adjustment {
+        by,
+        #[cfg(feature = "lab-template")]
+        follow: None,
+    });
+    #[cfg(feature = "lab-template")]
+    let adjustment = match lab::follow(ctx) {
+        Some(follow) => Some(Adjustment { by: by.unwrap_or_default(), follow: Some(follow) }),
+        None => adjustment,
+    };
+    PENDING.with(ctx.thread(), |pending| *pending = adjustment);
 }
 
 /// `hands_ik.aim_aligned`: the alignment just made, moved.
 pub(crate) fn eye_aligned(ctx: &Context<'_>) {
-    if let Some(by) = PENDING.with(ctx.thread(), |pending| pending.take()) {
-        engine::aligned(ctx, by);
+    if let Some(adjustment) = PENDING.with(ctx.thread(), |pending| pending.take()) {
+        engine::aligned(ctx, |matrix| adjustment.apply(matrix));
     }
 }
 

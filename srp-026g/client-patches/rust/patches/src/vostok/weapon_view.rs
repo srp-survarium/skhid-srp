@@ -370,16 +370,14 @@ pub(crate) fn aligning(ctx: &Context<'_>) -> Option<(WeaponId, [f32; 3])> {
 }
 
 /// `hands_ik.aim_aligned`: the alignment calculate_aim_alignment just made
-/// moved by `by` (the translation's row).
-pub(crate) fn aligned(ctx: &Context<'_>, by: [f32; 3]) {
+/// adjusted before the native aim blend.
+pub(crate) fn aligned(ctx: &Context<'_>, adjust: impl FnOnce([f32; 16]) -> [f32; 16]) {
     // SAFETY: the site's ESI, the frame's matrix the call wrote (esp+24h),
     // read next by the blend or copied to the Weapon bone, on this thread.
     let Some(result) = (unsafe { raw::site::hands_ik_aim_aligned::result(ctx) }) else { return };
     // SAFETY: as above, its sixteen floats.
-    let mut matrix: [f32; 16] = unsafe { floats(result.value()) };
-    for (place, by) in matrix[12..15].iter_mut().zip(by) {
-        *place += by;
-    }
+    let matrix = unsafe { floats(result.value()) };
+    let matrix = adjust(matrix);
     // SAFETY: as above, written whole before its one reader runs.
     unsafe { write_floats(result.value(), matrix) };
 }

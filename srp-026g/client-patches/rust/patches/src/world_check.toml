@@ -3,7 +3,7 @@
 # never loaded; the recipient requests a fresh world (world_frame_check.md).
 name = "world_check"
 patch = 87
-uses = ["packet_recovery"]
+uses = ["packet_recovery", "weapon_lab"]
 
 [[hook]]
 site = "world_load.unpacked"

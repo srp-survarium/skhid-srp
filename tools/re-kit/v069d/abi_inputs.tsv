@@ -54,6 +54,18 @@ va	name	location	role	basis
 0x20023af50	survarium::sound_environment_controller::room_at	RCX	the controller (+8 its environments, +0x308 the triangle tree)	observed
 0x20023af50	survarium::sound_environment_controller::room_at	RDX	the room record out, 38 bytes	observed
 0x20023af50	survarium::sound_environment_controller::room_at	R8	the position (float3)	observed
+0x200401ae0	survarium::recoil::tick	RCX	calculator	observed
+0x200401ae0	survarium::recoil::tick	EDX	now_ms	observed
+0x200401ae0	survarium::recoil::tick	R8D	elapsed_ms	observed
+0x200401ae0	survarium::recoil::tick	R9D	posture	observed
+0x200401ae0	survarium::recoil::tick	RSP+0x28	movement	observed
+0x200401ea0	survarium::recoil::begin_shot	RCX	calculator	observed
+0x200401ea0	survarium::recoil::begin_shot	EDX	shot_ms	observed
+0x200401f20	survarium::recoil::recovered_index	RCX	calculator	observed
+0x200401f20	survarium::recoil::recovered_index	EDX	now_ms	observed
+0x200401a60	survarium::recoil::transfer	RCX	destination	observed
+0x200401a60	survarium::recoil::transfer	RDX	source	observed
+0x200402f00	survarium::recoil::reset	RCX	calculator	observed
 0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	RCX	the scene (+0x3C4 its HDR window)	observed
 0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	RDX	the propagators (+8 first, +0x10 end: pointers; each +0x10 the proxy, +0x18 the emitter, +0x60 the distance, +0x74 the gain, +0x78 the proxy volume, +0x7C the fade)	observed
 0x20062bc20	vostok::sound::sound_scene::calculate_hdr_audio_frame	R8D	the frame's milliseconds: the window falls 100 dB a second (0x2009E6070 / 0x2009E60E4), to 30 dB at least (0x2009E6044)	observed

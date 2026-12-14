@@ -133,6 +133,16 @@ const CAMOUFLAGE: u8 = 25;
 /// Decals.
 const DECAL: u8 = 26;
 
+/// Player inventory categories, including equipment unavailable in stores. The
+/// module catalogue excludes internal scope variants used only on a host gun.
+pub fn inventory_item(item: &Item) -> bool {
+    item.retired_for.is_none()
+        && (GEAR.contains(&item.category)
+            || SUPPLIES.contains(&item.category)
+            || matches!(item.category, CAMOUFLAGE | DECAL)
+            || (item.category == SCOPE_CATEGORY && super::weapon_modules::Modules::shared().is_module(item.dict_id)))
+}
+
 /// The `type` of a badge: a decal the game unlocked by a player's rank or
 /// a faction's (`char_decal_1_*`, `char_decal_2_*`), sold as gear
 /// ([`is_badge`]). The others are `drp_decl` (drops) and `prm_decl`

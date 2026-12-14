@@ -14,9 +14,36 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [V1 lab controls](notes/weapon-lab.md#v1-limits) use the simulator's
+  three tapers and independent Up, Left and Right growth. The balance
+  client keeps the current shot count through a live edit, including on
+  weapons with stock tuning. See the [work log](RUST-CLIENT-WORK.md) for
+  local checks. Deployment waits for the matching release and owner approval.
+
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.
+
+- The opt-in [equipment lab](notes/weapon-lab.md) carries a version in the
+  respawn rule so a restored world can select the same settings on each client.
+  The December 13 [work log](RUST-CLIENT-WORK.md) separates network tests from
+  native play. The revision 96 balance build uses the compacted base and embeds a sorted
+  equipment file from the same data as the lab server. It flags inactive
+  recoil edits in the console and the current file. The server merges each
+  player's edits into the shared table. A client holds an early switch request
+  until it plays the previous version. The startup hook creates the editable
+  file only when missing.
+  The same table carries live camera wobble and gun kick. The balance
+  client applies them while mixing shot animation samples, including on
+  restored ticks. The optional [V2 recoil model](notes/recoil.md#lab-version-2)
+  shares 0.69d hip and aimed patterns between the balance EXE and bot
+  prediction. Players can edit individual steps, spread, zoom corrections
+  and the return controller. The lab mixer samples the matching 0.69d
+  joints with separate camera, player and item scales. V2 aligns the
+  first-person view to the current sight mount before the aim blend.
+  Both versions draw first-person scope reticles once after
+  distortion (main PR #3792). Version 1 remains the default. This
+  adds no migration or release gate.
 
 - First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
   records the native check and its limits. This is a rendering change only.

@@ -106,7 +106,7 @@ use super::pitch::Pitch;
 use super::aimpoint::PartsLook;
 use super::know::{LookOutcome, Memory, Miss, SeenTrack, Source, TeamKnowledge};
 use super::plays::heal::Wish as HealWish;
-use super::recoil::{Cadence, Recoil, hold_of};
+use super::recoil::{Cadence, Kicks, Recoil, hold_of};
 use super::rng::Rng;
 use super::signals::mix;
 use super::tactics::{SpotQuery, Tactics};
@@ -3233,6 +3233,44 @@ impl Reflex {
         self.gun.arms
     }
 
+    /// The kicks its weapons kick by.
+    pub fn kicks(&self) -> Kicks {
+        self.mirror.kicks
+    }
+
+    /// A reflex whose weapons kick by `kicks`: a new life's keeps the last's.
+    pub fn kicking_by(mut self, kicks: Kicks) -> Self {
+        self.mirror.kicks = kicks;
+        self
+    }
+
+    /// A weapon lab switch at `now` (`docs/notes/weapon-lab.md`, "Bots"): its weapons are `arms`' (the same kit under the
+    /// new table) and kick by `kicks`. What is under way goes on at the new pace, as in the games: a trigger held, a
+    /// reload (its rest by the ratio of a whole reload from empty), a press's wait, the kick.
+    pub fn retune(&mut self, now: u32, arms: Option<&'static Arms>, kicks: Kicks) {
+        self.mirror.kicks = kicks;
+        self.mirror.recoil.retune(kicks.0);
+        let Some(arms) = arms else {
+            return;
+        };
+        self.gun.arms = Some(arms);
+        let Some(hands) = self.gun.hands.as_mut() else {
+            return;
+        };
+        let old = hands.held().gun;
+        hands.retune(arms);
+        let new = hands.held().gun;
+        let paced = |ms: u32, old: f32, new: f32| if old > 0.0 { (ms as f32 * new / old).round() as u32 } else { ms };
+        self.shots.held_ms = paced(self.shots.held_ms, old.shot_ms(), new.shot_ms());
+        let whole = |gun: &Gun| gun.reload_ms(0, gun.magazine) as f32;
+        if let Some(rest) = self.gun.busy_until.checked_sub(now) {
+            self.gun.busy_until = now + paced(rest, whole(old), whole(new));
+        }
+        if let Some(rest) = self.shots.next_press.checked_sub(now) {
+            self.shots.next_press = now + paced(rest, old.cycle_ms() as f32, new.cycle_ms() as f32);
+        }
+    }
+
     /// [Gap 15] The life is in another kit than the one its arms were of (the world's `current_index`): its weapons are
     /// that kit's, with `carried` rounds of its ammo, as at a spawn in it. What the ledger counted of the other kit's
     /// weapon goes (its rounds, a reload or a switch under way, the shots' clocks, the kept ticks); the rest of the life
@@ -4498,7 +4536,7 @@ impl Reflex {
     fn in_hand(&mut self) {
         let gun = self.hands().held().gun;
         if self.mirror.recoil.held() != gun.item {
-            self.mirror.recoil = Recoil::in_hand(gun.item);
+            self.mirror.recoil = Recoil::in_hand_of(self.mirror.kicks.0, gun.item);
             self.mirror.cadence = Cadence::default();
             self.mirror.ready_at = 0.0;
         }

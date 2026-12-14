@@ -1,0 +1,68 @@
+#!/bin/bash
+# srp-lab-deploy <commit>
+#
+# Puts one commit of the repository on the lab server (README.md beside this
+# file): the commit survarium_balance.exe was built from. Run by hand, as root,
+# on the lab host, where it is /usr/local/sbin/srp-lab-deploy (owner root, mode
+# 755). It is deploy/test-server/srp-test-deploy with the commit named instead
+# of `main` and no runner: that script's comments say why each step is there.
+set -euo pipefail
+[ $# -eq 1 ] || { echo "usage: srp-lab-deploy <commit>: a full commit id, as build-balance-exe prints it" >&2; exit 2; }
+case $1 in
+    *[!0-9a-f]* | "") echo "srp-lab-deploy: $1 is no commit id (hex)" >&2; exit 2 ;;
+esac
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+REPO=https://github.com/srp-survarium/skhid-srp.git
+RUN=/opt/srp-lab             # docker-compose.yml, .env, download/ (root's)
+SRC=$RUN/src                 # the checkout
+PROJECT=srplab
+SERVICE=srp26
+
+exec 9>/run/srp-lab-deploy.lock
+flock -n 9 || { echo "another deploy is running" >&2; exit 1; }
+
+compose() {
+    docker compose -p "$PROJECT" -f "$RUN/docker-compose.yml" "$@"
+}
+
+[ -d "$SRC/.git" ] || git clone --quiet "$REPO" "$SRC"
+git -C "$SRC" fetch --quiet --prune --tags origin
+git -C "$SRC" reset --quiet --hard "$1^{commit}"
+git -C "$SRC" clean --quiet -fdx
+chmod -R u+rwX,go+rX,go-w "$SRC/srp-026g"
+rev=$(git -C "$SRC" rev-parse --short HEAD)
+echo "deploying $rev: $(git -C "$SRC" log -1 --format=%s)"
+
+if ! diff -u "$RUN/docker-compose.yml" "$SRC/srp-026g/docker-compose.yml" >&2; then
+    echo "not deployed: $RUN/docker-compose.yml is not this commit's (the differences above). Read them, then:" \
+         "install -m 600 $SRC/srp-026g/docker-compose.yml $RUN/docker-compose.yml" >&2
+    exit 1
+fi
+setting() { sed -n "s/^$1=//p" "$RUN/.env" | tail -n 1 | sed "s/^[\"']//; s/[\"']\$//"; }
+[ "$(setting SRP_WEAPON_LAB)" = on ] || { echo "not deployed: $RUN/.env has no SRP_WEAPON_LAB=on: this is the lab server" >&2; exit 1; }
+[ -f "$RUN/download/server-game-data.db" ] || {
+    echo "not deployed: no $RUN/download/server-game-data.db (the live release's, mode 644; README.md)" >&2
+    exit 1
+}
+
+docker build --tag srp-026g:latest "$SRC/srp-026g"
+compose up -d --no-build --remove-orphans
+docker image prune --force >/dev/null
+
+name=$PROJECT-$SERVICE-1
+state=none
+for _ in $(seq 1 45); do
+    state=$(docker inspect --format '{{.State.Health.Status}}' "$name" 2>/dev/null || echo none)
+    [ "$state" = healthy ] && break
+    sleep 2
+done
+if [ "$state" != healthy ] || ! docker exec "$name" bash -c '</dev/tcp/127.0.0.1/$SRP_LOGIN_PORT' 2>/dev/null; then
+    echo "deployed $rev, but the server is '$state' or its login port does not answer" >&2
+    compose logs --tail 30 "$SERVICE" >&2
+    exit 1
+fi
+echo "deployed $rev: healthy, the login server answers"
+# The public half of this server's sign-in key, for lab.env's LAB_SIGN_IN_PUBLIC.
+compose logs "$SERVICE" 2>/dev/null | grep -m1 -o 'built with the public key [0-9a-f]\{64\}' || true

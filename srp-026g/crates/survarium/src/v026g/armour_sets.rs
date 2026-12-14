@@ -502,6 +502,51 @@ impl ArmourSets {
         })
     }
 
+    /// Lab-only descriptions, derived from the exact game data used to dress kits.
+    /// A set without a runtime scalar (e.g. just a slot entitlement) has no entry.
+    pub fn lab_options(&self) -> Vec<Vec<u8>> {
+        use weapon_lab::{Stat, gear::{Modifier, Set}};
+        let mut rows = Vec::new();
+        for (index, set) in self.sets.iter().enumerate() {
+            let Some(bonus) = set.bonus() else { continue };
+            let mut lines = Vec::new();
+            for line in bonus.lines() {
+                let stat = Stat::ALL.iter().copied().find(|stat| {
+                    let Some(kind) = stat.modifier() else { return false };
+                    match line.target {
+                        Target::Player(n) => kind == Modifier::Player(n),
+                        Target::Srp(k) => kind.packed() == Some(k),
+                    }
+                });
+                if let Some(stat) = stat {
+                    lines.push(stat.byte());
+                    lines.extend(line.value.to_le_bytes());
+                }
+            }
+            if lines.is_empty() { continue; }
+            let name = format!("set.{}", set.key());
+            let mut row = vec![rows.len() as u8, name.len() as u8];
+            row.extend(name.as_bytes());
+            row.push(set.pieces().iter().fold(0, |mask, piece| mask | (1 << piece.slot)));
+            row.push((lines.len()/5) as u8);
+            row.extend(lines);
+            for (&id, member) in self.members.iter().filter(|(_, member)| member.set == index) {
+                row.extend(id.to_le_bytes());
+                let own = 1u8 << set.pieces()[member.piece].slot;
+                row.push(member.covers.iter().fold(own, |mask, slot| mask | (1 << slot)));
+            }
+            assert!(row.len() <= 255 && Set::parse(&row).is_some(), "unrepresentable lab set {name}");
+            rows.push(row);
+        }
+        rows
+    }
+
+    pub fn lab_sets() -> &'static [weapon_lab::gear::Set] {
+        static SETS: OnceLock<Vec<weapon_lab::gear::Set>> = OnceLock::new();
+        SETS.get_or_init(|| Self::shared().lab_options().iter()
+            .map(|row| weapon_lab::gear::Set::parse(row).expect("checked lab set")).collect())
+    }
+
     /// The sets, in the config's order.
     pub fn sets(&self) -> &[ArmourSet] {
         &self.sets

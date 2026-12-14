@@ -3,6 +3,34 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — V1 lab text and live retuning
+
+**Implemented in draft #3040.** Integrated #3836 from main at `82242dd2ab`.
+The generator follows the simulator's V1 field order. The example explains
+per-shot growth, positive and negative stops, and the difference between
+a blank growth limit, a zero growth limit and a disabled taper. The client
+and bots preserve the current V1 run on a live edit. A dedicated wire form
+clears a configured growth limit. Existing field numbers are stable.
+
+**Checked locally.** `tools/check cargo:weapon-lab cargo:recoil` passed
+(`46790bb2b9f6`, `b0dd788e9b88`). The client passed 26 focused tests.
+All 12 focused bot, shared edit and match tests and both template tests
+passed. Generator and match-server Clippy completed cleanly. The client
+reported its 19 pre-existing warnings. The native `recoil` check passed
+(`15a9f5e71cef`). The template needs development game data with Sponge
+and Rattle. Revision 96 fails the data check. The local quick build produced
+422 sections and 15,687 settings, with the original 14,863 values intact,
+eight extra keys on 103 weapons, and an identical V2 bank. The lab test
+link exceeded the old 5 MiB cap. The 5.25 MiB lab cap fits the complete
+406,743-byte text and the 109,704-byte bank, verified in the test EXE.
+`check_world_roundtrip_026g.py` passed coverage and all 60 local cases
+on that EXE. The full historical corpus was outside this focused check.
+
+**Pending.** No interactive match, deployment or release. When the matching
+release is available, regenerate from its data, verify the in-hand switch
+with two players and a bot, and check a reconnect. Keep hop and the current
+installation on their existing builds until explicitly authorized.
+
 ## 2026-12-13 — Public level rooms and PLAY
 
 Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three
@@ -139,6 +167,281 @@ at the same locations as the earlier TAA build (`38f8191f01cb`).
 Implemented and emulator-tested. No live match or release. The remaining
 in-game check is to compare nearby players' audio and the logged take
 number on the same death.
+
+## 2026-12-13 — Revision 96 lab and concurrent editor saves
+
+**Implemented.** The balance branch includes the recorded revision 96 client
+and compacted base. The lab server merges each editor's changes by item,
+stat and row against their last applied file. Each editor can have one queued
+file, and a blank file explicitly resets the match. The client holds an early
+switch request until the preceding switch runs, retries an unavailable
+dictionary entry next tick and records the version, matching instance counts
+and inactive recoil fields in `weapon-lab.current.txt`.
+
+**Evidence.** A prior client log showed 34 overrides from another player at
+513100 ms, 21 local overrides at 516300 ms and 34 remote overrides again at
+530100 ms. Each save replaced the entire table then. The old lab logged four
+accepted saves in the two reported sessions but did not log the individual
+fields. Their exact effect on the equipped variant cannot be reconstructed.
+
+**Checked.** `tools/check cargo:weapon-lab` passed all 21 cases and Clippy.
+Eight match-server lab tests passed, including overlapping two-player saves,
+a stale aimed value, reverting one player's overrides and a full reset.
+The i686 lab-template build passed 24 client lab tests, including the early
+switch and an AK-12 V2 first aimed step with zero kick and added spread
+while hip fire stayed unchanged. Client and server test Clippy emitted
+19 and 23 existing warnings respectively, none in the changed files.
+All 32 reticle checks passed on the actual EXE. Its embedded text has 422
+unique sections and 14,863 settings and matches the generator output.
+The previously recorded failures on older worlds remain outside these checks.
+
+**Deployment.** Only the dedicated hop lab runs this build. Its revision 96
+EXE is `281364e8881fde38e34d8852750003d3a864ed6f2adf62fb98b50e0c8074424e`,
+server is `f699d218803e283756ee0b97295de15a2eea7a518489341bfff304b9a01dff21`
+and game data is `3cf50c8d4d949da7ff6c055ccbcd940fdf152d3b0e0f67f2c5ac024d36d7ee2d`.
+The container loaded 103 profiles and offered all 16 bot maps.
+On hop, two scripted clients and ten bots entered a private room on map 117
+(match `0x35fb6437`). Both clients received identical tables and the peer's
+switch relay. The second save kept aimed strength 0 and added magazine 12.
+The third changed strength to 3 while keeping magazine 12. An earlier probe
+overrode the scripted client's 20 reserved snapshot slots with two and hop
+refused its opening world. Only the probe was corrected. A solo run after
+leaving the previous room joined eleven bots on map 117 and received the
+combined weapon, armour and set table and switch with no client faults.
+The installed client reached the lobby under Wine. Two human players still
+need to compare actual camera motion with the same variant equipped.
+There was no public release.
+
+## 2026-12-13 — Scope-only rendering from main
+
+Main merged #3792 at `ba61e24e68`. The revision 94 balance client uses
+the same patch 386 material filter. The two whole forward sequences
+temporarily suppressed below are restored byte for byte. Only the early
+first-person calls skip recognised reticle materials. Glass and other
+surfaces, live editing, simulation and data stay unchanged.
+
+The actual balance EXE passed all 32 `check_reticle` cases in Unicorn
+against the original. The embedded template matches all 421 sections
+and 14,861 values, the embedded recoil bank matches hop. SHA-256
+`17778cd7bc336c45e9df0d28f89fae5a3130bb92faa379cf221b29382c0b2c96`
+matches the home and game copies, hop's `download/survarium_balance.exe`,
+the container mount and the service reference. The live file stayed
+unchanged. The isolated lab reported 103 profiles and 16 of 16 bot
+maps and answered HTTP. No play verification of this build or release.
+
+## 2026-12-13 — A single forward pass for the balance client's reticle
+
+The owner still saw the doubled dot after the V2 alignment change, in
+both recoil versions. The 00:41:39 screenshot shows two overlapping red
+shapes, displaced by about one pixel horizontally and two vertically.
+That match started with default V1 and had no lab save. Both motion blur
+and antialiasing were off. The dot meshes in weapon-modules@44 have
+one planar disk each (25 vertices, 24 triangles). The EOTech ring
+models are separate.
+
+[The two draws](notes/renderer-026g.md#92-other-passes-one-line-each)
+straddle the distortion pass. The balance build removes the two early
+first-person calls (one per material group), leaving the later draw in
+place for both versions. Distortion separating those draws is a
+hypothesis until checked during fire. Look for changes in brightness
+of the dot and glass too.
+
+`tools/check forward-effects` passed. Compared with `07468c13`, the new
+balance EXE differs only at those 33 and 32 bytes and the PE checksum.
+The embedded 421 sections, 14,861 values and server bank match. Both
+local EXEs and the isolated hop lab reference have SHA-256
+`02681ba2fbf54e1ad5756c79ac08b95f62ec7b77c69fad554a1017a0df1ac1f1`.
+Hop loaded 103 profiles and offered 16 bot maps. The client launched
+under Wine at 00:50:08 with the original motion blur setting restored.
+The live text file was unchanged. No in-match verification of the new
+draw order or production release.
+
+## 2026-12-13 — V2 first-person sight alignment
+
+The owner reported a double dot during fire. In the 00-08-34 Wine run
+the client logged the AK-12 in the eye plane, sampled both of its fire
+clips and applied the three saved tables. The last active table contained
+only `recoil_version = 2` on the AK-12. Its donor `Item` camera track is
+still. The body mount translates and rotates.
+
+The 0.69d AK-12 default rear sight overrides `aim` on the
+`picatinny_ironsight_rear` slot, using the `body_aim` plane. Its
+`render/export_properties` has `aim` on bone 0 and the rear and long
+optic slots on `offset`, bone 1. The reference executable passes the
+animated matrices through `fix_bones_after_animation` and
+`align_weapon_bone_to_aim` to `calculate_aim_alignment`. The installed
+model bakes the default eye into its idle alignment. Checking only for
+an attach eye initially chose the stationary root. The test against
+the installed 208,038-byte `weapon_modules.srpm` caught that.
+
+The [lab adjustment](notes/weapon-lab.md#how-a-shot-is-posed) follows
+the mount for V2 only, before the aim blend. It uses the host's eye
+relief. The saved locator and simulation remain unchanged. V1 keeps
+its idle alignment and the player's sight distance setting still applies.
+
+Passed 17 focused Rust checks with `SRP_LAB_TEST_MODULES` set to the
+installed table, including the default rear and 15 compatible AK-12
+optics. Clippy retained the same 19 unrelated warnings. The ordinary
+client's `tools/check aim-pose` and `second-sights-view` both passed.
+The first aim check lost a temporary compiler object and passed on
+a separate run. The updated balance EXE launched under Wine. Both local
+copies and the isolated service reference SHA-256 are
+`07468c1384c33f12c36260b7f9d71c87d4102d666ea17d7a7e5f7878cb6eb6f6`.
+The bank and template are unchanged. Hop loaded 103 profiles and offered
+16 bot maps. The owner still needs to judge the dot while firing.
+No visual verification of the fix or production release.
+
+## 2026-12-13 — Live V2 steps, dispersion and fire joints in the revision 94 lab
+
+Implemented a shared indexed table for individual hip and aimed shot
+columns, zoom corrections, recovery and return gains. The balance client
+uses 0.69d animation deltas on matching 0.26g fire joints. See the
+[lab settings](notes/weapon-lab.md#recoil-versions) and
+[calculation](notes/recoil.md#lab-version-2). The native skeleton, clock,
+optics, blending, modifiers and spread cap still apply. The synchronized
+table format changed. Everyone on this lab needs the new balance EXE.
+World bytes and recorded matches are unchanged. Lab games do not record.
+
+- The generated template has 421 unique headings, 14,861 setting lines
+  and 4,558 shot rows. The compiler read 174 distinct clips and emitted
+  1,472 joint tracks for 103 weapons. A comparison of 17,745 samples with
+  `scripts/sight-alignment/model.py` gave a largest absolute difference
+  of 3.56e-15 before conversion to f32.
+- Both shared crate checks passed. The two template tests, five match
+  server lab and bot tests and 22 focused balance client tests passed.
+  These cover parsing all generated V2 rows with zero overrides, row
+  edits, bounds, AK-12 joints and the host fire path lookup. The server
+  and generator lint passed. Client Clippy retained 19 existing warnings.
+  The older recording failures below remain open.
+- Verified that the EXE embeds the generated file and the exact bank on
+  hop. The isolated service started with 103 profiles and offered all
+  16 bot maps. HTTP responded and the accepted EXE hash matched both
+  local copies. The balance game opened a window under Wine.
+  No live firing, multiplayer play or visual parity check in this pass.
+  No production release.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Balance EXE | `8dbfeb4a6a5d074416211ed33f02a23083c4ecf0dea1f6bd36c15d6b089af0f4` |
+| Profile bank | `f49f9f6a885e32b31b4912bd3858febb4ea77bc55a2bce07358f6d9d02f18f5d` |
+| Lab server | `5be3cef13572b8d276a8d45f98e7c84cc32655eef300fe8bebb713447fee68b2` |
+
+## 2026-12-12 — Optional 0.69d recoil in the revision 94 lab
+
+Implemented `recoil_version = 2` on the existing synchronized table.
+Version 1 remains the default. The shared rule takes hip and aimed sequences
+from the same generated file for bots and the client. The saved shot count
+uses the spare integral lane. See [the calculation](notes/recoil.md#lab-version-2)
+and [build inputs](../deploy/lab-server/README.md).
+
+The template generator passed two tests. The shared recoil and lab checks
+passed 12 and 20 tests respectively plus Clippy. The balance client passed
+20 focused tests, including the first aimed, second aimed and first hip step
+of the AK-12 with zero variation. Client Clippy completed with the same 19
+unrelated warnings. All three bot lab tests passed with the revision 94
+game data and the generated bank, including retuning a held AK-12 and
+switching back. The EXE contains the 421 sections, 7,110 settings and all
+103 pairs of profiles. The bank's SHA-256 is
+`8b8f1ce623a3eb53b3cc41407ae3d30c2277a8b216abd1044fcbaecd5e89cb25`.
+
+Clippy passed for the server, template generator and world view. The
+ordinary client's `tools/check recoil` passed. I launched the balance
+build under Wine and verified the isolated hop lab started with 103 profiles,
+all 16 bot maps and the matching EXE hash
+`7f80b27ac48b11b973c8644c5f9b4f9619f8468197aac5fed68082d71d9726b0`.
+Existing recordings have no V2 selection and keep their original calculation.
+
+The full saved-world checks on `02cc6e39d2` failed. `world-check` accepted
+20,873 worlds including all 189 labelled revision 94. It rejected 2,893
+older worlds (2,819 game object errors, 56 player state errors and 18
+respawn count mismatches). Another 24,917 lacked match options. These
+recordings predate V2. `world-drift` found 1,822 differences in one of 20
+chunks across 27,072 worlds. A focused rerun on revision 83 recording
+`49ebe456` produced the identical 1,822 differences across 147 worlds and
+2,646 comparisons on both the prior installed `survarium_skhid.exe`
+(`7b2e74bbd3f630b1d316fc79e1a4888979d1bd8d04250ba4597bbc969aae423f`)
+and the new lab EXE. The revision 94 comparison on `6d85b647` at 100700 ms
+matched on both clients. No reader rules were relaxed.
+
+Still to verify in play are the visual match to 0.69d, remote players and
+a live switch across reconnect or rollback. The original host game still
+supplies the animation, optics and kit modifiers. No production release.
+
+## 2026-12-12 — Live shot motion in the revision 94 lab
+
+Implemented six additional values on the existing lab protocol. The lab
+client now edits the sampled hands and gun poses before layer mixing. The
+first matching sample of each type goes to the patch log. No shared clip
+changes. Lab matches still have no replay, and the ordinary build has no
+call from the mixer. World bytes are unchanged.
+
+The release-data generator produced 103 profiles and 421 unique sections
+with 6,698 editable values. Two template tests, three focused protocol and
+domain tests and all 18 client lab tests passed. The HK416 transfer test
+compares both AK-12 axes to the calculator samples across a shot. The other
+test checks model translation, rotation, last-round clips, reset and idle
+and reload exclusion. These were host tests. Still to verify in play are the
+first sampled log lines, visible motion on an already held item, a second
+player, and restore after a live switch. No production release.
+
+The targeted animation-layers comparison also passed with the ordinary
+build. Shared Clippy passed. Client Clippy completed with 19 warnings in
+unrelated code. The isolated hop lab started with all 16 bot maps and
+the balance EXE hash
+`066ee162bc30f0c720290a075821a4a6fcf4a47e6eb94994140cba71d65fcba8`.
+That EXE launched under Wine. Launch alone does not verify a shot.
+
+## 2026-12-12 — Equipment lab on revision 94
+
+Implemented patch 330, the server and bot integration, and the single-file
+balance build. A lab match announces the set bonuses from its game data in
+options tag 14 after the lab flag (tag 13). Its worlds carry the active
+version. The ordinary server keeps the feature off and lab matches do not
+produce replays. See [the file and switch rules](notes/weapon-lab.md).
+
+Host tests passed for the matched two-player save, reconnect, cancellation,
+queued saves, bot switching, options and kit modifier mapping. A scripted
+client reached results against eleven server bots over local sockets with
+the lab on and off. On hop a scripted client signed in with the lab key, saw
+16 bot maps, joined a 6v6 match and uploaded three worlds without a client
+fault. The release data check revealed a missing Duty line, corrected to
+modifier 61 with a regression test against the game's modifier names. The
+final hop run found all eight numeric lines across five sets. In match
+0x123b25fa the scripted client joined eleven bots on map 117 and saved a
+weapon, armour and set line together. The server logged the save at
+09:01:47.556 UTC and version 1 in force at 09:01:47.642 UTC. This interval
+excludes the file watcher. The scripted client reported no protocol faults
+and left the match after the switch.
+
+The first Wine session entered an 8v8 bot match on hop. Its log showed
+that saving the generated file failed on line 3870. Four Duty parts shared a
+config stem, as did four Freedom parts. The template now uses the armour
+directory in each key. The build embeds 103 weapons, 272 armour pieces
+and 46 sets in three sorted groups. All 421 headings were distinct and
+their defaults matched the first game's data after restoring the edited
+AK-12 section. The console now prints the accepted bounds.
+
+Focused tests passed for range messages, empty sets, sorted headings, new
+and existing accounts and ordinary and lab bot matches through results.
+After deployment all four existing accounts had 2,185 distinct items,
+at least 100 million silver, level 100 XP and final rank points in each
+playable faction. The updated EXE opened under Wine at 2560×1440 with
+the complete file installed. Automatic creation on a fresh install and
+two-player changes to held equipment are still unverified in play.
+
+A commented example at the top of the file maps the H&K 416A5 settings
+to the simulator's Custom gun labels. The editable sections follow the same
+field order. In this earlier build the 79 simulator weapons had signed
+camera and gun animation peaks as read-only comments. These are separate
+from hip shake. Both template tests passed. The generated default file has
+the same 421 sections and 6,080 values as before. The updated EXE contains
+that template and has not been played. No match or protocol change.
+
+The earlier balance executable was built with the revision 94 patch list. Its
+Unicorn world round trip passed 60 cases but the coverage check still
+reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs
+to verify creating and editing the file, the in-hand switch, respawn, set
+restoration and reconnect. Deployed for testing on hop only. No player release.
 
 ## 2026-12-13 — One draw for first-person scope reticles
 

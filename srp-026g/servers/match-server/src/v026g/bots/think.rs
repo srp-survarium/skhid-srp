@@ -165,6 +165,7 @@ impl Bots {
         index: usize,
         clock: &Clock,
         view: &MatchView,
+        lab: Option<&crate::v026g::weapon_lab::Lab>,
         made: &mut Vec<Made>,
     ) {
         let Some(team) = self.bots[index].as_ref().map(|bot| bot.team) else {
@@ -200,6 +201,9 @@ impl Bots {
             made,
         };
         for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
+            if let Some(lab) = lab {
+                bot.follow_lab(lab, time);
+            }
             bench!(bot.bench.driven_at(clock.clock));
             let reckoned = ctx.reckon(bot, time);
             let decision = ctx.drive(bot, time, &reckoned);

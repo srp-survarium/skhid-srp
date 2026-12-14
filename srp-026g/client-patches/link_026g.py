@@ -603,6 +603,8 @@ def build_crate(manifest, tools, out):
             given to rustc but the folders, and the bytes of the rlibs it
             links (in the order given)."""
             lto = ["-C", "lto=fat"] if kind == "staticlib" else []
+            if name == "patches" and os.environ.get("SRP_LAB_TEMPLATE"):
+                lto += ["--cfg", 'feature="lab-template"']
             identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto],
                         "remap": ["srp-026g", "rustc"], "sysroot": sysroot.name, "root": portable(root),
                         "externs": list(linked)}
@@ -656,7 +658,8 @@ def compile_source(source, tools, folder, name):
                                 "nightly with rust-src it needs)")
             build_crate(path, tools, out)
         elif path.suffix == ".asm":
-            run([tools["nasm"], "-f", "elf32", "-I", str(path.parent) + os.sep, str(path), "-o", str(out)],
+            lab = ["-DSRP_LAB_MOTION"] if path.name == "animation_layers_026g.asm" and os.environ.get("SRP_LAB_MOTIONS") else []
+            run([tools["nasm"], *lab, "-f", "elf32", "-I", str(path.parent) + os.sep, str(path), "-o", str(out)],
                 f"nasm {source}")
         else:
             run([tools["cc"], *CFLAGS, "-I", str(path.parent), "-c", str(path), "-o", str(out)], f"cc {source}")

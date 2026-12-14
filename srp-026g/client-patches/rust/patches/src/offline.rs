@@ -19,7 +19,7 @@
 
 #![forbid(unsafe_code)]
 
-use sign_in_cipher::{OFFLINE, SKHID, ServerPublicKey};
+use sign_in_cipher::{OFFLINE, ServerPublicKey};
 
 use crate::sign_in_cipher::seal_to;
 use crate::vostok::command_line;
@@ -54,7 +54,7 @@ impl Server {
     /// The public key its sign-in's cipher is sealed to (patch 139).
     pub fn sign_in_key(self) -> ServerPublicKey {
         match self {
-            Server::Skhid => SKHID,
+            Server::Skhid => crate::vostok::build::sign_in_key(),
             Server::Offline => OFFLINE,
         }
     }
@@ -197,6 +197,6 @@ mod tests {
             assert_eq!(Server::of_command_line(line), Server::Skhid, "{:?}", core::str::from_utf8(line));
         }
         assert_eq!(Server::Offline.sign_in_key(), OFFLINE);
-        assert_eq!(Server::Skhid.sign_in_key(), SKHID);
+        assert_eq!(Server::Skhid.sign_in_key(), sign_in_cipher::SKHID);
     }
 }

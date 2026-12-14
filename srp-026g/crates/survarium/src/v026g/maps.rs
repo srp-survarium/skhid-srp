@@ -2167,6 +2167,7 @@ mod tests {
                 dict_ids: None,
                 artefact_hunt: None,
                 catch_the_battery: None,
+                weapon_lab: srp_validate::world::WeaponLab::Off,
                 clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };

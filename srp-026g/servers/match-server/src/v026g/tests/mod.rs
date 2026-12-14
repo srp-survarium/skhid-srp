@@ -24,6 +24,7 @@ mod relay_routes;
 mod sockets;
 mod start;
 mod units;
+mod weapon_lab;
 
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,7 +35,7 @@ use std::time::{Duration, Instant};
 use session::SessionStore;
 use session::persist::MemoryRepository;
 use survarium::v026g::dictionary::{Dictionary, MapId};
-use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit, NO_PROTECTION};
+use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit, NO_PROTECTION, WeaponLab};
 
 use super::game::Game;
 use super::server::{Server, serve};
@@ -162,6 +163,12 @@ impl Bench {
     /// With the server's own bots ([`MatchPlayer::driven`]) at `driven`.
     pub fn with_driven(players: usize, map_id: MapId, settings: Settings, driven: &[usize]) -> Self {
         Self::with_dialect(players, map_id, settings, &[], driven, false)
+    }
+
+    /// A weapon lab match (`SRP_WEAPON_LAB=on`) of `players`.
+    pub fn lab(players: usize, map_id: MapId, settings: Settings) -> Self {
+        let registry = MatchRegistry::new("127.0.0.1", 1236).with_weapon_lab(WeaponLab::On);
+        Self::with_registry(registry, setup(players, map_id), settings, &[], &[], false)
     }
 
     /// As [`Bench::with_driven`], its match id made from `last_id` ([`MatchRegistry::with_last_id`]): the bots' draws,

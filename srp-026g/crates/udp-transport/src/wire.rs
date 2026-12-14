@@ -328,6 +328,9 @@ fn carrier_len(bytes: &[u8]) -> Option<usize> {
         return (bytes.len() >= 20).then_some(20);
     }
     if let Some(len) = srp_validate::executable::carrier_len(bytes) { return Some(len); }
+    if let Some(len) = weapon_lab::wire::carrier_len(bytes) {
+        return Some(len);
+    }
     if let Some(len) = srp_validate::report::carrier_len(bytes) {
         return Some(len);
     }

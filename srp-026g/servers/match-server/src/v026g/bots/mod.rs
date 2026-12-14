@@ -87,6 +87,7 @@ pub mod jump_test;
 pub mod key_sources;
 pub mod kin;
 pub mod know;
+pub mod lab;
 pub mod lane_ahead;
 pub mod lane_draw;
 pub mod legs;
@@ -440,6 +441,11 @@ pub struct Bot {
     jumping: bot_state::BotJumping,
     /// Its kits, the one in hand and the next, and what each has left.
     gear: bot_state::BotGear,
+    /// The equipment its kits are of ([`Self::arm`]); none: a bot of no role's.
+    equipment: Option<BotEquipment>,
+    /// The weapon lab version its weapons' values are of ([`Self::follow_lab`]): the game data's in every match but a
+    /// lab's.
+    lab: weapon_lab::Version,
     /// What it counts over the match, for the report.
     measured: bot_state::BotMeasured,
     /// Its log and trace lines.
@@ -480,7 +486,9 @@ impl Bot {
         // What it carries: its role's gear (the lowest tier's until
         // `Bots::with_tiers` says another), else its personality's name as
         // a role (the tests' bots), else the fallback.
-        let kits = Self::kits_of(role, BotEquipment::of(BotTier::Low, RusherKits::default()));
+        let low = BotEquipment::of(BotTier::Low, RusherKits::default());
+        let kits = Self::kits_of(role, low);
+        let equipment = (!kits.is_empty()).then_some(low);
         let arms = role.and_then(guns::Arms::of_role).or_else(|| {
             tuning
                 .personalities
@@ -521,6 +529,8 @@ impl Bot {
             reckoning: bot_state::BotReckoning::new(),
             jumping: bot_state::BotJumping::new(),
             gear: bot_state::BotGear::new(kits, life_carried),
+            equipment,
+            lab: weapon_lab::Version::GAME_DATA,
             measured: bot_state::BotMeasured::new(),
             logs: bot_state::BotLogs::new(),
             clocks: bot_state::BotClocks::new(),
@@ -530,6 +540,40 @@ impl Bot {
             legs_seen: None,
             features: BotFeatures::default(),
         }
+    }
+
+    /// In a weapon lab match, at its tick `time`: its weapons' values are those in force then
+    /// (`docs/notes/weapon-lab.md`, "Bots"). Its kits' arms are made again over the table ([`lab::Weapons`]), each
+    /// keeping the rounds it has left, and the life under way goes on with them ([`Reflex::retune`]).
+    pub(super) fn follow_lab(&mut self, lab: &crate::v026g::weapon_lab::Lab, time: u32) {
+        let Some((version, table)) = lab.in_force_at(time) else {
+            return;
+        };
+        if self.lab == version {
+            return;
+        }
+        self.lab = version;
+        let weapons = lab::Weapons::under(table);
+        if let (Some(role), Some(equipment)) = (self.role, self.equipment) {
+            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
+            let kept = (0..role.kit_roles().len()).filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some());
+            // The starter kits already exist before arm() fills the rates.
+            self.gear.kit_rates.clear();
+            for (kit, k) in self.gear.kits.iter_mut().zip(kept) {
+                let mut modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
+                let worn: Vec<_> = loadouts[k].items.iter().map(|item| item.dict_id).collect();
+                for set in survarium::v026g::armour_sets::ArmourSets::lab_sets() {
+                    if set.worn(&worn) { set.apply(table, &mut modifiers); }
+                }
+                self.gear.kit_rates.push(stamina::Rates::of_kit(loadouts[k], &modifiers));
+                if let Some(arms) = weapons.arms(loadouts[k], &modifiers) {
+                    kit.0 = arms;
+                }
+            }
+        }
+        if let Some(&rates) = self.gear.kit_rates.get(self.gear.kit) { self.effort.stamina.set_rates(rates); }
+        let arms = self.gear.kits.get(self.gear.kit).map(|kit| kit.0);
+        self.reflex.retune(time, arms, recoil::Kicks(weapons.kicks));
     }
 
     /// The kits of a bot of `role` (a personality's name) with `equipment`,
@@ -554,6 +598,7 @@ impl Bot {
             return;
         }
         self.gear.kits = kits;
+        (self.equipment, self.lab) = (Some(equipment), weapon_lab::Version::GAME_DATA);
         self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             // The kits `kits_of` kept (those with arms), in its order.
@@ -864,7 +909,8 @@ impl Bot {
         self.reflex = match self.gear.kits.get(self.gear.kit) {
             Some(&(arms, _)) => Reflex::armed_carrying(Some(arms), self.gear.life_carried),
             None => Reflex::armed(self.reflex.arms()),
-        };
+        }
+        .kicking_by(self.reflex.kicks());
         self.memory = Memory::default();
         self.skill = skill;
         self.features.new_life(&Life { kit: self.gear.kit });
@@ -2706,6 +2752,12 @@ impl Bots {
     }
 
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
+        self.poll_lab(clock, None)
+    }
+
+    /// [`Self::poll`] of a match with its weapon lab, if it is a lab match: each bot's weapons follow the table in
+    /// force at each of its ticks ([`Bot::follow_lab`]).
+    pub fn poll_lab(&mut self, clock: Clock, lab: Option<&crate::v026g::weapon_lab::Lab>) -> (Vec<Made>, Vec<Note>) {
         bench!(bench_work::set(bench_work::Who::Shared));
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
@@ -2742,7 +2794,7 @@ impl Bots {
                 bots.think(index, &view, &mut rays, &mut notes);
             }
             bots.sync_route_claim(index, now, claims_on);
-            bots.ticks(index, &clock, &view, &mut made);
+            bots.ticks(index, &clock, &view, lab, &mut made);
             if let Some(bot) = bots.bots[index].as_mut()
                 && let Some(text) = bot.routing.dropped.take()
             {
