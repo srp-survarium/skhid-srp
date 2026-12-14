@@ -1231,7 +1231,7 @@ mod tests {
         }]);
         let tuning = Tuning::default();
         let (mut aim, sense) = (tuning.aim.clone(), tuning.sense.clone());
-        // Hold a single long burst so fire is going when the cloud comes; the burst draw is tested in `reflex.rs`.
+        // Hold a single long burst so fire is going when the cloud comes; the burst draw is tested in `reflex/tests.rs`.
         let steady = crate::v026g::bots::reflex::HeldGroups {
             typical: vec![crate::v026g::bots::reflex::HeldPoint { at_m: 20.0, q: [3_000; 13] }],
             best: vec![crate::v026g::bots::reflex::HeldPoint { at_m: 20.0, q: [3_000; 13] }],

@@ -404,7 +404,7 @@ impl Route {
 
     /// Whether the route from `s` to `within` metres on goes over a floor
     /// a standing body does not fit under ([`Waypoint::low`]), short of the route's next riser ([`Route::risers`]).
-    /// [face] A riser is climbed standing: sprinted into, else a walking jump at it (`drive.rs` `riser_gait`; a sprint and a
+    /// [face] A riser is climbed standing: sprinted into, else a walking jump at it (`drive/riser.rs` `riser_gait`; a sprint and a
     /// jump from a crouch are what the crouch key refuses). A low leg past its top is crouched from the top on, not before the
     /// climb. The crouch [`super::motor::LOW_AHEAD_M`] before a low leg reached back over the climb: on level_07 (map 97) the face at
     /// z = -17.4 has a sprint climb of +1.08 m (the grid's `Takeoff::Climb` gap links) and floors of 1.39 m headroom past its

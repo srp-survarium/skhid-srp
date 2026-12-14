@@ -539,7 +539,7 @@ pub(super) fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
 /// Whether the bot's view is on `aim` within [`SETTLED_RAD`]. The look the view can have ends at its stops: 1 rad either
 /// way with `take.pitch` fixed (the old reading); by the view's scale, the scale's stops (the client's: 67.48 degrees down,
 /// 60 up). Without it a stand the view-scale limits allow, needing a look down past 1 rad, was never called aimed (the view
-/// turns there, `drive.rs` aims unclamped), so its use waited out `SETTLE_MS` each time (A281).
+/// turns there, `drive/look.rs` aims unclamped), so its use waited out `SETTLE_MS` each time (A281).
 pub(in crate::v026g::bots::plays) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
     use crate::v026g::bots::kin::{wrap, yaw_of};
     use crate::v026g::bots::pitch::Pitch;

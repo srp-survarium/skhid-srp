@@ -193,7 +193,6 @@ impl Bot {
         all
     }
 
-    /// [Gap 3] [measure] What the worlds did to its gun ledger in the match (`CombatTuning::gun_from_world`).
     /// [measure] [range-fire] Its bursts begun in the match: the lives before this one's and this one's.
     pub fn burst_stats(&self) -> reflex::BurstStats {
         let mut all = self.measured.burst_stats;
@@ -201,6 +200,7 @@ impl Bot {
         all
     }
 
+    /// [Gap 3] [measure] What the worlds did to its gun ledger in the match (`CombatTuning::gun_from_world`).
     pub fn gun_reads(&self) -> guns::GunReads {
         let mut all = self.measured.gun_reads;
         all += self.reflex.gun_reads();

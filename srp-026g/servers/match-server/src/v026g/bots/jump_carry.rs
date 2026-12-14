@@ -7,7 +7,7 @@
 //! its keys let go of forward, press back or a side key, or its view turns away, is pushed off the face.
 //!
 //! The bots' fault (owner-14 report row 13, `jumps-rootcause.md` 1c, PROVEN): the reckoning put the body on the landing ~100 ms
-//! after the press (`kin.jump_arc` OFF: `body.rs` `jumped_to`), the motor's `jump_ahead` then saw it up and steered at the
+//! after the press (`kin.jump_arc` OFF: `body/advance.rs` `jumped_to`), the motor's `jump_ahead` then saw it up and steered at the
 //! route's next leg from the reckoned top: in 92 of 118 broken carries the keys left the jump's way at or after that false "up";
 //! 0.7-0.95 m presses that kept forward and the way got up 72 % against 44 % for those that did not. The reflex's and the
 //! spacing's keys, the landing brake and an unstick press broke the rest.

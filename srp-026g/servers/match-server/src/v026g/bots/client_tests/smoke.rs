@@ -1,7 +1,7 @@
 //! Client-test steps of the smoke package (PR #713 the sight through smoke, PR #719 the throws and the watch of the edge; `fx-smoke-client-tests.md`
 //! S1, S2, S4, S5b). All on Rudnya, team deathmatch, any size: one match load.
 //!
-//! The server's note of a cloud is `smoke cloud by player P (team T) at (x, y, z), pours at A ms, gone at B ms` (`view.rs`); the steps read the
+//! The server's note of a cloud is `smoke cloud by player P (team T) at (x, y, z), pours at A ms, gone at B ms` (`view/throws.rs`); the steps read the
 //! clouds from those notes, the owner's body from the world and the bots' target and fire key. The cloud's model is a sphere of 8 m
 //! (`bots/smoke.rs`) from its pour to its end. Not here: S3 (a bot smokes a crossing the owner holds) needs the K1 lane and two bots sent
 //! across it, which a script cannot give; the owner's answers (when the cloud looked solid, when he could see through, whether he heard the

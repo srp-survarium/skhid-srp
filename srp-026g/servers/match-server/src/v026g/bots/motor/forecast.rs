@@ -13,7 +13,7 @@ use super::jump_ahead::{Lining, let_go_travel_m};
 use super::press::{JUMP_TRIES, JumpTry};
 use crate::v026g::drive::key;
 
-/// [press forecast] What the motor asks of the body model at a route jump: the caller builds it each tick (`drive.rs`: the
+/// [press forecast] What the motor asks of the body model at a route jump: the caller builds it each tick (`drive/jumps.rs`: the
 /// reckoned body, the grid's client walker, the match's forecast of the poll, `body::PressToken`).
 ///
 /// A gap or rim link walked at the cap (`Leap::Gap`) and the plain ledge pressed from a stand are pressed when the body model's

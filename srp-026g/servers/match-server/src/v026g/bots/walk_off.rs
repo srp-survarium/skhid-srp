@@ -22,7 +22,7 @@ use crate::v026g::drive::key;
 /// The keys a let-go body holds none of.
 const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
 
-/// A body under this ground speed, m/s, is still: the motor's own let-go after a flown landing (`motor.rs` `STILL_MS`).
+/// A body under this ground speed, m/s, is still: the motor's own let-go after a flown landing (`motor/press.rs` `STILL_MS`).
 pub const STILL_MS: f32 = 0.3;
 
 /// Minimum forward progress along the drop line, m, before `LetGo::At` may release: prevents early key-cuts while

@@ -1183,11 +1183,6 @@ impl Motor {
     }
 }
 
-/// Whether feet are up a jump from `take_off` to `landing`: within
-/// [`UP_NEAR_M`] of the landing across, and under its floor by at most
-/// [`UP_M`] and half the jump's rise (0.1 m for a jump that does not
-/// rise), and past the jump's middle along its way (a jump over a gap is
-/// made only across it).
 /// [A387] The presses at each route jump no world has shown up yet, for the match: a link is the same within 0.3 m at both
 /// ends (as a [`JumpTry`] is). A link retried after any time counts on, and [`JUMP_TRIES`] of them make it failed.
 #[derive(Clone, Debug, Default)]

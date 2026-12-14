@@ -765,7 +765,7 @@ pub fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<V
 
 /// [NV5] The point the drive walks to and searches for a goal drawn at `at` (a point a play makes up: a waypoint off a straight
 /// line at the bot's own height, a spot round a known place): the floor the drive plans to for it ([`path::goal_floor`]), moved
-/// inward off a lip as the drive moves every goal before its search ([`path::off_lip`], `drive.rs`). A play that hands the drive
+/// inward off a lip as the drive moves every goal before its search ([`path::off_lip`], `drive/arrival.rs`). A play that hands the drive
 /// this point gets its no-way proof at the play's own goal (`Bot::no_way_to` holds the searched point), so [`goal_shut`]
 /// leaves a shut goal at once. None: no floor near it, no way to it either.
 ///

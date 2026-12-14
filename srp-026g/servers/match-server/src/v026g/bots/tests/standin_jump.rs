@@ -6,7 +6,7 @@ use super::*;
 /// take-off at frame 4.5-6.0 of the 24-frame 0.8 s clip, the air ended at
 /// the clip's end by `end_jump` 0x7F050; 116 of 116 traced jumps): PROVEN,
 /// rig `notes-jump-state.md` 0, 8. A bot jumps up its route's ledge 0.8 m
-/// short of it (`motor.rs` `jump_key`), 0.25 s at a run. The stand-in had no jumps: a route up a jump link
+/// short of it (`motor/press.rs` `jump_key`), 0.25 s at a run. The stand-in had no jumps: a route up a jump link
 /// stood at its foot, and 100 of the 118 held-keys stuck notes of a bench
 /// were within a metre of a jump floor (`player_bots_stuck.md` §8.6).
 pub(crate) const STAND_IN_AIR_MS: u32 = 600;
@@ -873,7 +873,7 @@ pub(crate) const SPRINT_PREPARE_M: f32 = 1.64;
 pub(crate) const WALK_CAP: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// A body falling after its clip, m/s²: the client's `fall_params.gravity` (PROVEN, `docs/notes/fall_damage.md`: `step_down` 0x7E1B0
-/// adds 0.49 m/s a 0.05 s tick), the reckoning's own (`body.rs` `GRAVITY`). Was 9.81 with no source.
+/// adds 0.49 m/s a 0.05 s tick), the reckoning's own (`body/advance.rs` `GRAVITY`). Was 9.81 with no source.
 pub(crate) const GRAVITY: f32 = 9.8;
 
 /// The heights over the feet at which a face holds a body in the air

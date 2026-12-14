@@ -125,9 +125,6 @@ impl Bots {
         notes
     }
 
-    /// [Gap 3, F7] A trusted world's word on one place's weapon in hands ([`guns::GunWorld`]): a bot's own ledger is laid
-    /// against it ([`reflex::Reflex::gun_world`], `combat.gun_from_world`), when the world's kit in use is the one its
-    /// arms are of.
     /// [Gap 11] A trusted world made at `time` shows a bot's own pockets of the kit in use (`world`): its grenade and
     /// smoke pockets ([`view::Tracker::own_stacks`]) and its trap pocket ([`traps::Habit::read`]) hold the world's units
     /// (`combat.stacks_from_world`).
@@ -152,6 +149,9 @@ impl Bots {
         bot.reflex.reload_clip(at, clip)
     }
 
+    /// [Gap 3, F7] A trusted world's word on one place's weapon in hands ([`guns::GunWorld`]): a bot's own ledger is laid
+    /// against it ([`reflex::Reflex::gun_world`], `combat.gun_from_world`), when the world's kit in use is the one its
+    /// arms are of.
     pub fn own_gun(&mut self, place: Place, gun: guns::GunWorld) {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
@@ -240,13 +240,6 @@ impl Bots {
         }
     }
 
-    /// A trusted world's word on one place's last bullet hit, made at the world's time `hit_ms` (`m_last_hit_time_ms`;
-    /// 0: none). A new one on an enemy of a team is a hit its bot saw land if the bot fired at him within that team's
-    /// `worth.credit_ms` before it: a hit marker and a puff of blood, not a read of his pools (a zone, a fall or
-    /// bleeding is no bullet; a teammate human's bullet is not its bot's). The weapon's nominal damage is the share
-    /// ([`worth::Wounds::landed`]); the bot that fired last before the hit gets it.
-    /// [Gap 9] A trusted world's enemy-hit counts by place (statistics event 23): a bot whose count rose since the world
-    /// before hit an enemy in between (its hit marker).
     /// [Gap 14] A trusted world's received damage from enemies by place (statistics `received_damage`, summed over the
     /// kits and inflictors; `None`: the world carried no statistics). Read before the bodies ([`Self::hit_kind`]).
     pub fn received_damage(&mut self, sums: Option<Vec<f32>>) {
@@ -281,6 +274,8 @@ impl Bots {
         };
     }
 
+    /// [Gap 9] A trusted world's enemy-hit counts by place (statistics event 23): a bot whose count rose since the world
+    /// before hit an enemy in between (its hit marker).
     pub fn hit_markers(&mut self, hits: &[u32]) {
         self.hit_marked = hits
             .iter()
@@ -333,6 +328,11 @@ impl Bots {
         self.accuracy.world(counts, &who);
     }
 
+    /// A trusted world's word on one place's last bullet hit, made at the world's time `hit_ms` (`m_last_hit_time_ms`;
+    /// 0: none). A new one on an enemy of a team is a hit its bot saw land if the bot fired at him within that team's
+    /// `worth.credit_ms` before it: a hit marker and a puff of blood, not a read of his pools (a zone, a fall or
+    /// bleeding is no bullet; a teammate human's bullet is not its bot's). The weapon's nominal damage is the share
+    /// ([`worth::Wounds::landed`]); the bot that fired last before the hit gets it.
     pub fn bullet_hit(&mut self, victim: Place, hit_ms: u32) {
         if self.seen_hits.len() <= victim {
             self.seen_hits.resize(victim + 1, 0);
@@ -367,9 +367,6 @@ impl Bots {
         }
     }
 
-    /// A trusted world's word on what one place's kits hold of drugs
-    /// ([`stock::readings`], from `players::Supplies`): the bot's own count
-    /// follows it.
     /// [Gap 11] A trusted world made at `time` shows a bot's kit in use `kit` with the drug courses `shown`
     /// ([`stock::world_courses`]): its presses take them (`heal.course_from_world`, [`stock::Pantry::courses`]).
     /// Returns the presses whose course changed ([`stock::Pantry::courses`]), for the log.
@@ -386,6 +383,9 @@ impl Bots {
         bot.features.stock.pantry.courses(time, kit, shown)
     }
 
+    /// A trusted world's word on what one place's kits hold of drugs
+    /// ([`stock::readings`], from `players::Supplies`): the bot's own count
+    /// follows it.
     pub fn stock(&mut self, place: Place, time: u32, readings: &stock::Readings) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
             bot.features.stock.pantry.read(time, readings);

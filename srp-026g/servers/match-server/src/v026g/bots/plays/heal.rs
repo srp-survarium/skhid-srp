@@ -1,6 +1,6 @@
 //! Play 22: use a consumable (`player_bots_behaviour.md` §3; the record's
 //! §8.8): the medkit, the bandages and the antitoxin of the bot's own kit,
-//! by one rule, run as a reflex habit ([`wish`], asked by `drive.rs` every tick).
+//! by one rule, run as a reflex habit ([`wish`], asked by `drive/reflex_tick.rs` every tick).
 
 use super::{Candidate, Ctx, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};

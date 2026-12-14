@@ -914,7 +914,7 @@ every match.
   a build. One info line per build (time, MB), one warning per failure.
 
 Measured 2026-10-14 through the store (release, file read + grid + tree;
-`real_map_sizes` in `maps.rs`); MB is the grid's, the tree's and the
+`real_map_sizes` in `maps/tests.rs`); MB is the grid's, the tree's and the
 meshes' vectors summed:
 
 | project | ready in | grid | tree | world |

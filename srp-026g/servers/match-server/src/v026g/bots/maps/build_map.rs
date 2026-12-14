@@ -175,8 +175,6 @@ pub(super) fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u
     World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body())
 }
 
-/// Reads one map, takes or builds its grid and tree, and builds its
-/// tactics for the default margin.
 /// [A389] The players' positions file (`positions.tsv` of the routes corpus: `project x y z visits ...`), when set: every
 /// spot of the map the build lost is logged with its rule ([`log_removed_floors`]). A log's only: no decision reads it.
 pub const PLAYER_SPOTS_ENV: &str = "SRP_BOT_PLAYER_SPOTS";
@@ -224,6 +222,8 @@ pub(super) fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
     log::info!("Bot map {name}: {lost} player spots lost to the grid rules");
 }
 
+/// Reads one map, takes or builds its grid and tree, and builds its
+/// tactics for the default margin.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     path: &Path,

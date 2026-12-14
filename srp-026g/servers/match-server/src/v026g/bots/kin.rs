@@ -36,7 +36,7 @@
 //!   positive yaw turns left; LEFT goes to yaw + 90°. PROVEN.
 //! - **Order:** a world of tick T has T's turn and keys; its position is
 //!   from before T's move, which uses T's keys and the yaw after T's turn
-//!   (`body.rs` keeps that order). PROVEN. The yaw is never wrapped by the
+//!   (`body/advance.rs` keeps that order). PROVEN. The yaw is never wrapped by the
 //!   game; the pitch is clamped at ±1. PROVEN.
 //!
 //! On the recording this model, with the body's level read from a world,

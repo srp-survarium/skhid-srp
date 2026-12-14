@@ -333,8 +333,6 @@ impl Tactics {
         Self::of(Arc::new(TacticsBase::build(world, marking)))
     }
 
-    /// A match's tactics on a shared base: its own copy of the zones (the
-    /// marks stay shared), no routes yet.
     /// [F4] The map's objective contract (`TacticsBase::contract`).
     pub fn contract(&self) -> &mapdata::objective::Contract {
         &self.base.contract
@@ -360,6 +358,8 @@ impl Tactics {
         self.base.exit_fields_line()
     }
 
+    /// A match's tactics on a shared base: its own copy of the zones (the
+    /// marks stay shared), no routes yet.
     pub fn of(base: Arc<TacticsBase>) -> Self {
         Self {
             world: base.world.clone(),

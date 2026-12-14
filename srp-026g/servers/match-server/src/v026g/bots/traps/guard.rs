@@ -24,7 +24,7 @@ pub const TIGHT_ZONE_M: f32 = 3.0;
 
 /// [#2081] Whether `bot` walks tight at `feet`: on a fallback route ([`on_fallback`]: a way that passes a team trap nearer than the
 /// clearance, held only to the guard's contact) within [`TIGHT_ZONE_M`] of a team trap on its floor. Then no sprint, side step,
-/// weave or step apart (`drive.rs`): the walk's tolerance there is the tight walk's (`trap_clear::TIGHT_WALK_P90_M` 0.47 m), not every
+/// weave or step apart (`drive/side_steps.rs`, `drive/apart_step.rs`): the walk's tolerance there is the tight walk's (`trap_clear::TIGHT_WALK_P90_M` 0.47 m), not every
 /// walk's 0.80 m the clearance is made of.
 pub(in crate::v026g::bots) fn walks_tight(bot: &Bot, feet: Vec3) -> bool {
     on_fallback(bot)
@@ -177,7 +177,7 @@ pub(super) fn guard_max_stop_m(kin: &super::super::kin::Kinematics, velocity: [f
     top * super::super::kin::TICK_S * steps as f32 + SLACK_M
 }
 
-/// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive.rs`): the tick's keys `keys` (the view turns
+/// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive/key_guards.rs`): the tick's keys `keys` (the view turns
 /// `turn`) played forward by `path_of` (the body's stop forecast, `body::stop_path`; [`forecast`] on the ground plane in tests); keys whose path touches a trap of `discs` ([`path_touches`]) give way to the same without
 /// sprint, without the side keys, without either, to no move key, or to the brake against the velocity, the first that does not
 /// and that `allowed` lets stand (the lip guard's test: dodging a trap never steps a body off a ledge; the brake is that guard's own

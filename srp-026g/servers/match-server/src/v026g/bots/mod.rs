@@ -458,13 +458,13 @@ thread_local! {
     static MATCHES_WITH_BOTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// A match's bots.
 /// [sliced load] A map's tactics and their load under way.
 struct Loading {
     tactics: Tactics,
     work: plays::memo::MapLoad,
 }
 
+/// A match's bots.
 pub struct Bots {
     level: u8,
     mode: Mode,
@@ -772,7 +772,6 @@ impl Bots {
         }
     }
 
-    /// The inputs due with the clock at `clock`.
     /// What each bot's kit can throw now, told to its reflex: the frags it holds (`CombatTuning::grenade_kit_cap`) and the
     /// quick-use key of its smoke (`smoke`). At the start of every poll (`poll`, and the bench's `timed_poll`).
     pub(crate) fn tell_kit(&mut self) {
@@ -794,6 +793,7 @@ impl Bots {
         self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
     }
 
+    /// The inputs due with the clock at `clock`.
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         bench!(bench_work::set(bench_work::Who::Shared));
         self.poll_budgets();
@@ -987,14 +987,14 @@ impl Bots {
         due.count() as u32
     }
 
-    /// The tuning team `team` plays by: the match's (the bench's one-sided
-    /// runs give team 1 another).
     /// [A318] The bench only: the stand-in camper's place reckoned by his own kin and world (`Tracker::place_override`).
     #[cfg(test)]
     pub(crate) fn bench_pin_place(&mut self, place: Place, kin: kin::Kinematics, world: Arc<World>) {
         self.tracker.place_override = Some((place, kin, world));
     }
 
+    /// The tuning team `team` plays by: the match's (the bench's one-sided
+    /// runs give team 1 another).
     fn tuning_of(&self, team: u8) -> Arc<Tuning> {
         self.tunings.of(team).clone()
     }
