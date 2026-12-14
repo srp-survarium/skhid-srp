@@ -6587,3 +6587,29 @@ drive now, where the bake cache is, not on the Documents drive.
 **What stays outside.** Patch 26's sign-in reads whether `%TEMP%\shell_32.dll` exists, and patch 125's
 module report names modules loaded from the temporary folder: reads, nothing written. The game reads no
 registry key it does not read as stock (RegOpenKeyExW).
+
+### 3.150 A pistol at 0.69d0's place in the first person (written 2026-12-14, README patch 161) — PROVEN in the code and under Unicorn; not run in a game
+
+The owner, 2026-12-14: the pistols are "too close to camera", the reference 0.69d0's. The measurements
+and the causes: `attachments-scopes.md`, "The pistols' place in the first person".
+
+**Where.** process_hands_ik (0x2959D0, the held item's controller in mt_draw's bone pass) has three
+ways to its hand IK's call (0x3930B0 at 0x295B17): no weapon (je 0x295A0F), not the first person
+(0x295A25), not aimed (jbe 0x295A32); the aimed branch writes the user's Weapon bone (0x295AFA) and
+falls through to the same place, 0x295B00 (`mov edx,[ebp+0Ch]; mov eax,[esp+14h]`, seven bytes, no
+branch into 0x295B01..0x295B06). There [esp+14h] holds the first-person test's byte (0x295A03),
+[esp+18h] the weapon or 0 (0x295A09), [ebp+0Ch] the user's bones (model space, object_movement left
+out: the skeleton's index less one, 0x295A4F..0x295A69), [ebp+14h] where the skeleton pointer is. The
+IK reads the Weapon bone next, and mt_draw draws the gun at it (0x247716).
+
+**The patch** (site `hands_ik.placed`, `attachments/view.rs` `HipPlace`): for the first-person
+player's gun whose `srp_weapon_views` row has `hip_move` (float3) and `hip_turn` (float4, a unit
+quaternion), the Weapon bone W becomes W x Item^-1 x D x Item, D the row's rigid move of the eye's
+space with (1 - the aim's progress) of it (the turn by nlerp); nothing fully aimed. A row with one of
+the two keys, or a move above a metre or a turn of no unit length, is left out with a line.
+
+**Checked:** `check_attachments_026g.py` (`tools/check attachments`) runs process_hands_ik from 0x295B00
+to the IK's call on a made-up user of five bones and the TT-33's row: the bone as the formula at the
+hip, half way half aimed, and every bone and register the original's fully aimed, for a gun with no
+place, no row or a row left out, not the first person and no weapon. The crate's tests run `HipPlace`.
+**Not run:** a game.

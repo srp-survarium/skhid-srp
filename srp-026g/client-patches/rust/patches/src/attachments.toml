@@ -118,3 +118,10 @@ handler = "on_scope_view"
 [[hook]]
 site = "attachments.cooked_shot"
 handler = "on_cooked_shot"
+
+# process_hands_ik where its ways join before the hand IK: a pistol's Weapon
+# bone at 0.69d0's place at the hip in the first person, the IK then putting
+# the hands on the gun there (view.rs, HipPlace)
+[[hook]]
+site = "hands_ik.placed"
+handler = "on_hands_placed"

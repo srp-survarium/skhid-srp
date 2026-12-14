@@ -107,8 +107,8 @@ Nothing a match computes changes; no `simulation_changes.tsv` row.
   - Iron sights come no nearer than the nearer of the two eyes released builds drew: revision 73's
     `aim_offset` (the row's `aim_offset_026g`, iron-sights-1.json's `from`, 0 where it added the key)
     and the content's. Their rear sight's place is in no table, so the eyes players saw are the
-    known-safe ones: the PM's may come 42.9 cm nearer, the MP5's not at all. A gun without a row may
-    only go farther.
+    known-safe ones: the PM's may come 22.9 cm nearer (42.9 until its aimed place was 0.69d0's,
+    2026-12-14), the MP5's not at all. A gun without a row may only go farther.
 - **The menu** (`flash/main_menu`, `SrpWeaponView.as`, `Settings.as`). The exe answers each name in
   the Settings' call (`weapon_view_options.rs`). A slider's answer is `name, label, saved, least,
   most, steps a unit`: 1, 10, 100 and 1, so every default and end is whole and of four digits at
