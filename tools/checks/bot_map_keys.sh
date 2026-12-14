@@ -79,7 +79,7 @@ current() {
     printf 'SRC_GRID\t%s\n' "$grid"
     printf 'SRC_SIGHT\t%s\n' "$sight"
     printf 'SRC_TACTICS\t%s\n' "$tactics"
-    sed -nE 's/^pub const ([A-Z0-9_]*ALGO[A-Z0-9_]*): u32 = ([^;]+);.*/ALGO\t\1\t\2/p' "$lib" "${tactics_files[0]}"
+    sed -nE 's/^(pub(\([^)]*\))? )?const ([A-Z0-9_]*ALGO[A-Z0-9_]*): u32 = ([^;]+);.*/ALGO\t\3\t\4/p' "$lib" "${tactics_files[0]}"
 }
 current >"$work/now.tsv"
 

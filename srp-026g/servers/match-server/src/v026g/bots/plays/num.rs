@@ -52,13 +52,13 @@ pub(super) const fn json_name<const N: usize>(constant: &str) -> [u8; N] {
 macro_rules! numbers {
     ($(#[$table:meta])* $kind:ident { $($(#[$doc:meta])* $number:ident = $default:literal,)+ }) => {
         /// The play's numbers, a constant each.
-        pub mod n {
+        pub(crate) mod n {
             use $crate::v026g::bots::plays::PlayKind;
             use $crate::v026g::bots::plays::num::{Num, json_name};
 
             $(
                 $(#[$doc])*
-                pub const $number: Num = {
+                pub(crate) const $number: Num = {
                     const NAME: [u8; stringify!($number).len()] = json_name(stringify!($number));
                     match std::str::from_utf8(&NAME) {
                         Ok(name) => Num::new(PlayKind::$kind, name, $default),
@@ -69,7 +69,7 @@ macro_rules! numbers {
         }
 
         $(#[$table])*
-        pub const NUMBERS: &[$crate::v026g::bots::plays::Num] = &[$(n::$number),+];
+        pub(super) const NUMBERS: &[$crate::v026g::bots::plays::Num] = &[$(n::$number),+];
     };
 }
 pub(super) use numbers;

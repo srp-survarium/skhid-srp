@@ -27,6 +27,8 @@
 //! on bodies and statistics, the map once its grid is built; and the
 //! inputs the bots make.
 
+#![warn(unreachable_pub)]
+
 /// A line of the bench's inside production code: a call that only watches ([`bench_probe::Probe`], the tallies). A build without
 /// `cfg(test)` has nothing of it, its arguments included. A line that changes what a bot does is never one: it stands under a
 /// `#[cfg(test)]` of its own.

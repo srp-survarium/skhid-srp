@@ -26,12 +26,12 @@ pub(crate) struct Walked {
 
 impl Walked {
     /// The notes whose text holds `part`.
-    pub fn count(&self, part: &str) -> usize {
+    pub(super) fn count(&self, part: &str) -> usize {
         self.notes.iter().filter(|(_, text)| text.contains(part)).count()
     }
 
     /// The first note's clock whose text holds `part`.
-    pub fn first(&self, part: &str) -> Option<u32> {
+    fn first(&self, part: &str) -> Option<u32> {
         self.notes.iter().find(|(_, text)| text.contains(part)).map(|&(t, _)| t)
     }
 }

@@ -96,13 +96,13 @@ macro_rules! plays {
         /// The plays.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub enum PlayKind {
+        pub(crate) enum PlayKind {
             $($(#[$doc])* $Kind,)+
         }
 
         impl PlayKind {
             /// Every kind, in the enum's order.
-            pub const ALL: [Self; [$(stringify!($Kind)),+].len()] = [$(Self::$Kind),+];
+            pub(super) const ALL: [Self; [$(stringify!($Kind)),+].len()] = [$(Self::$Kind),+];
         }
 
         /// The plays' facts, by kind (`PlayKind::play`).
@@ -113,12 +113,12 @@ macro_rules! plays {
 
         /// The running play's state.
         #[derive(Clone, Debug, PartialEq)]
-        pub enum Running {
+        pub(super) enum Running {
             $($Kind($module::State),)+
         }
 
         impl Running {
-            pub fn kind(&self) -> PlayKind {
+            pub(super) fn kind(&self) -> PlayKind {
                 match self {
                     $(Self::$Kind(_) => PlayKind::$Kind,)+
                 }
@@ -133,7 +133,7 @@ macro_rules! plays {
         /// A play's start. `slot` is the assignment's: a play whose rules depend on
         /// the role it was given (the container holder against an end-game guard)
         /// reads it, not the state of the match at the start.
-        pub fn start(
+        pub(super) fn start(
             kind: PlayKind,
             target: TargetRef,
             slot: Option<SlotKey>,
@@ -146,7 +146,7 @@ macro_rules! plays {
         }
 
         /// A step of the running play.
-        pub fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+        pub(super) fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
             match running {
                 $(Running::$Kind(s) => $module::step(s, target, cx, rng),)+
             }

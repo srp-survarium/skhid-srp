@@ -167,8 +167,11 @@ fn ident(s: &str) -> &str {
     &s[..s.find(|c: char| !is_ident(c)).unwrap_or(s.len())]
 }
 
-/// `line` without a leading `pub`, `pub(crate)`, `pub(super)` or `pub(self)` and the space after it.
+/// `line` without a leading `pub`, `pub(crate)`, `pub(super)`, `pub(self)` or `pub(in ..)` and the space after it.
 fn unvisible(line: &str) -> &str {
+    if let Some((_, rest)) = line.strip_prefix("pub(in ").and_then(|rest| rest.split_once(") ")) {
+        return rest;
+    }
     ["pub(crate) ", "pub(super) ", "pub(self) ", "pub "].iter().find_map(|v| line.strip_prefix(v)).unwrap_or(line)
 }
 
