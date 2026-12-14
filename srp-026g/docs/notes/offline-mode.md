@@ -103,6 +103,7 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   Exits, saving everything, when its standard input closes: the updater holds it open while the game
   runs, so the server stops with the game, and with the updater if that dies. Exit code 0 then; 2
   when it could not start (logged).
+- Antivirus and firewall: `srp_offline.exe` lies in `game\binaries\x86`, the folder Skhid-defender-setup.cmd and Skhid-get.bat already exclude from Defender. Its loopback ports need no firewall rule; Skhid-get.bat's firewall rules allow its outbound TCP (`srp_offline.exe TCP out`, the reward sync to the real server) beside the launcher's, the game's and the updater's.
 - `srp_offline.exe sync [--real <host:port>]`: sends every local account's waiting rewards to the real
   server, then exits. Exit code 0: nothing waits, or what waited was answered for (or another
   `srp_offline` has the data: it syncs itself); 1: the real server could not be reached, or none was
