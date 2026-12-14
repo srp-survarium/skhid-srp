@@ -26,8 +26,8 @@
 //! running denial that falls too late ends.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step, TargetRef,
-    Vec3, considerations,
+    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step,
+    TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::nav_log;
@@ -82,6 +82,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::LateDenial,
+    family: Family::Push,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: true,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Retry interval for `State::Drop` if the initial `key::DROP` press was missed, ms (matches `collect::LET_GO_AGAIN_MS`).
 const DROP_AGAIN_MS: u32 = 2_500;

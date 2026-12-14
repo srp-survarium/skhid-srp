@@ -37,7 +37,8 @@
 //!   Moved on after 1-2 kills.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::routes::RouteRole;
@@ -107,6 +108,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Cut,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: true,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The spawn centre of a side.
 fn centre(tactics: &crate::v026g::bots::tactics::Tactics, side: i32) -> Option<Vec3> {

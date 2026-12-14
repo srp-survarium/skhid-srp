@@ -30,8 +30,8 @@ mod take_block;
 mod ways;
 
 use super::{
-    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS, Score, SlotKey,
-    Step, TakeThreat, TargetRef, ThreatBy, Vec3, considerations,
+    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
+    SEEN_NOW_MS, Score, SlotKey, Step, TakeThreat, TargetRef, ThreatBy, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
@@ -444,6 +444,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Collect,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The enemies known by a battery (within 25 m, [`Input::EnemiesNearTarget`])
 /// at which it scores out of Collect: the consideration's top in [`tuning`].

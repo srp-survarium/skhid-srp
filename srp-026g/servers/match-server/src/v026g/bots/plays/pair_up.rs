@@ -16,8 +16,8 @@
 //! players on purpose is not built.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS, Step,
-    TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
+    Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::tactics::SpotQuery;
@@ -75,6 +75,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::PairUp,
+    family: Family::Support,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The rule that names a scoreboard's top: a player's worth is kills + `streak_weight` x streak; the top has at least `top_min` and
 /// `top_lead` over the next. One rule for the play and for the bench's counters (`tallies/owner/feel.rs`).

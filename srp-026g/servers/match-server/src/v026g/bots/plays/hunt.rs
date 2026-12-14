@@ -22,7 +22,8 @@
 //! its aggression is held low by the commander (`Bots::commander`).
 
 use super::{
-    Candidate, Ctx, Intent, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::know::Track;
 use crate::v026g::bots::nav_log;
@@ -58,6 +59,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Hunt,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Whether the enemies of `cx`'s bot can no longer respawn in a Team
 /// Deathmatch.

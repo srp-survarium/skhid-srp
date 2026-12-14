@@ -3,7 +3,9 @@
 //! (`traps::think`, with the job's own gate). It never aims or shoots: the reflex fires on sight. The team ends it (the trap
 //! down, the point's time over, the bot let go), not the play.
 
-use super::{Candidate, Ctx, Intent, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
+use super::{
+    Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+};
 
 /// The slot keys of the camper trap jobs start here: one a held spot.
 pub const JOB_KEY: u32 = 4_000_000;
@@ -24,6 +26,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::TrapSpot,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.tuning.traps.camper_job.is_none() {

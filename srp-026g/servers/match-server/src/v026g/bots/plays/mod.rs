@@ -7,8 +7,10 @@
 //!   considerations), `candidates()` (scoring each target it could take),
 //!   `State`, `start()` and `step()` (a small state machine) and its tests.
 //! - [`PlayKind`] keys the tuning, the logs and the tests; [`Running`]
-//!   holds the running play's state; the `match`es below dispatch, and a
-//!   play added and not dispatched is a compile error.
+//!   holds the running play's state. The list of the plays (`plays!`) writes
+//!   both and the dispatch, and a row with a part missing is a compile error.
+//! - [`Play`] holds the facts that depend on the kind alone; each play
+//!   writes its own (`PLAY`).
 //! - A play reads the match only through [`Ctx`] and never another play's
 //!   state; what plays share goes through the team's knowledge or the
 //!   commander. A step returns a [`Step`] with a reason; it never sets the
@@ -83,135 +85,203 @@ pub enum Rank {
     Alarm,
 }
 
-/// The plays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PlayKind {
+/// Writes what has one part for each play from the list of the plays below: [`PlayKind`] and `PlayKind::ALL`, [`Running`] and its
+/// kind, [`PLAYS`], and the calls of each play's `candidates`, `start` and `step`.
+///
+/// A row is the kind's doc, the kind and the play's module. `slot` after the module: its `start` takes the assignment's slot too.
+macro_rules! plays {
+    ($($(#[$doc:meta])* $Kind:ident($module:ident $(, $slot:ident)?),)+) => {
+        /// The plays.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum PlayKind {
+            $($(#[$doc])* $Kind,)+
+        }
+
+        impl PlayKind {
+            /// Every kind, in the enum's order.
+            pub const ALL: [Self; [$(stringify!($Kind)),+].len()] = [$(Self::$Kind),+];
+        }
+
+        /// The plays' facts, by kind (`PlayKind::play`).
+        static PLAYS: [Play; PlayKind::ALL.len()] = [$($module::PLAY),+];
+
+        // A row whose module is another play's does not compile.
+        $(const _: () = assert!(matches!($module::PLAY.kind, PlayKind::$Kind));)+
+
+        /// The running play's state.
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Running {
+            $($Kind($module::State),)+
+        }
+
+        impl Running {
+            pub fn kind(&self) -> PlayKind {
+                match self {
+                    $(Self::$Kind(_) => PlayKind::$Kind,)+
+                }
+            }
+        }
+
+        /// Each play's own candidates, in the list's order.
+        fn own_candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+            $($module::candidates(cx, out);)+
+        }
+
+        /// A play's start. `slot` is the assignment's: a play whose rules depend on
+        /// the role it was given (the container holder against an end-game guard)
+        /// reads it, not the state of the match at the start.
+        pub fn start(
+            kind: PlayKind,
+            target: TargetRef,
+            slot: Option<SlotKey>,
+            cx: &Ctx,
+            rng: &mut Rng,
+        ) -> Running {
+            match kind {
+                $(PlayKind::$Kind => Running::$Kind(plays!(@start $module $($slot)? (target, slot, cx, rng))),)+
+            }
+        }
+
+        /// A step of the running play.
+        pub fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+            match running {
+                $(Running::$Kind(s) => $module::step(s, target, cx, rng),)+
+            }
+        }
+    };
+    (@start $module:ident ($target:expr, $slot:expr, $cx:expr, $rng:expr)) => {
+        $module::start($target, $cx, $rng)
+    };
+    (@start $module:ident slot ($target:expr, $slot:expr, $cx:expr, $rng:expr)) => {
+        $module::start($target, $slot, $cx, $rng)
+    };
+}
+
+// The order is behaviour: the kind is a `BTreeMap` key, and the candidates are scored in it. A new play goes at the end.
+plays! {
     /// Play 17: go forward by the ways humans go; the default.
-    Roam,
+    Roam(roam),
     /// Pick up a battery lying about and bring it home (the battery
     /// modes' point; §4 "our carrier killed").
-    Collect,
+    Collect(collect),
     /// Play 1.
-    Ambush,
+    Ambush(ambush),
     /// Play 2, and the answer to a theft (§4).
-    Intercept,
+    Intercept(intercept),
     /// Play 3.
-    Escort,
+    Escort(escort),
     /// Play 4.
-    Sneak,
+    Sneak(sneak),
     /// Play 8: an enemy holding an angle is flanked.
-    Flank,
+    Flank(flank),
     /// Play 9.
-    Crossfire,
+    Crossfire(crossfire),
     /// Play 10: a wounded bot falls back to resupply.
-    Retreat,
+    Retreat(retreat),
     /// Play 12.
-    CoverHuman,
+    CoverHuman(cover_human),
     /// Play 13: never alone against the top player.
-    PairUp,
+    PairUp(pair_up),
     /// Play 15.
-    HoldExit,
+    HoldExit(hold_exit),
     /// Play 16.
-    LateDenial,
+    LateDenial(late_denial),
     /// Play 18.
-    GuardLead,
+    GuardLead(guard_lead, slot),
     /// Play 21: a partner's death is traded on the spot.
-    Trade,
+    Trade(trade),
     /// Play 22.
-    Heal,
+    Heal(heal),
     /// Team Deathmatch's endgame: the enemy cannot respawn; hunt the last
     /// of them.
-    Hunt,
+    Hunt(hunt),
     /// Timed batteries: by a station when its battery comes.
-    Station,
+    Station(station),
     /// Play 24: take a battery out of the enemy's container and bring it
     /// home, while their container is weakly held.
-    Raid,
+    Raid(raid),
     /// Play 25: the follower of a bot pair keeps with its leader.
-    Buddy,
+    Buddy(buddy),
     /// Play 26: hold a side angle on the enemy's best way where it comes
     /// into our half.
-    Cut,
+    Cut(cut),
     /// Play 27: hold USE on the team's resupply box when short of rounds.
-    Resupply,
+    Resupply(resupply),
     /// A crosser of a Breach on a held spot (`threat.breach`, design-p1c §1): gather out of his lanes, go on one tick, hold.
-    Breach,
+    Breach(breach),
     /// [A324] The camper trap job's bot (`traps.camper_job`): to the way in of a place an enemy holds, crouched where that hides
     /// it, and stays there crouched while it puts a trap down.
-    TrapSpot,
+    TrapSpot(trap_spot),
 }
 
-impl PlayKind {
-    pub const ALL: [Self; 24] = [
-        Self::Roam,
-        Self::Collect,
-        Self::Ambush,
-        Self::Intercept,
-        Self::Escort,
-        Self::Sneak,
-        Self::Flank,
-        Self::Crossfire,
-        Self::Retreat,
-        Self::CoverHuman,
-        Self::PairUp,
-        Self::HoldExit,
-        Self::LateDenial,
-        Self::GuardLead,
-        Self::Trade,
-        Self::Heal,
-        Self::Hunt,
-        Self::Station,
-        Self::Raid,
-        Self::Buddy,
-        Self::Cut,
-        Self::Resupply,
-        Self::Breach,
-        Self::TrapSpot,
-    ];
-
+/// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
+pub struct Play {
+    pub kind: PlayKind,
     /// The personality family whose weight the play's `Personality`
     /// consideration reads.
-    pub fn family(self) -> Family {
-        match self {
-            Self::Ambush | Self::HoldExit | Self::GuardLead | Self::Crossfire | Self::Cut => {
-                Family::Hold
-            }
-            Self::Intercept | Self::Trade | Self::LateDenial | Self::Hunt | Self::Breach => Family::Push,
-            Self::Sneak | Self::Flank | Self::Raid => Family::Sneak,
-            Self::Escort | Self::CoverHuman | Self::PairUp | Self::Buddy => Family::Support,
-            Self::Roam
-            | Self::Collect
-            | Self::Retreat
-            | Self::Heal
-            | Self::Station
-            | Self::Resupply
-            | Self::TrapSpot => Family::None,
-        }
-    }
-}
-
-impl PlayKind {
+    pub family: Family,
     /// A play whose point is a fight: to wait for an enemy, go at one or
     /// stand by a teammate against one. A dry bot (nothing to fire) takes
     /// none of them; it still collects, carries, escorts, raids, stations
     /// and roams (match 0x5402a730: 4 of the human's 19 kills were of dry
     /// bots).
+    pub seeks_fight: bool,
+    /// A play that holds an angle (a lane, an exit, a cut, an ambush, a container), which it keeps when a mate
+    /// fights with `answer = nearest_mover`: the v2 bench's covers took ~28 % of the ON team's bot-time and its Crossfire and HoldExit
+    /// kills of the hunter fell 69 -> 39 and 34 -> 27 (trace 72149578, 64 pairs). A Trade on a mate (a cover running) is no hold.
+    pub holds_angle: bool,
+    /// [posts apart] A position play: each of its walkers takes its own spot round a point (Crossfire's choke, HoldExit's exit,
+    /// Cut's cut point) and waits there. Fable task D §3.4 (bench v73 A): their pairs are 38 % of the co-arrivals and come in 45 deg
+    /// or more apart 24 % of the time; Crossfire's own `apart_deg` read only Crossfire's halves on the same choke, HoldExit and Cut
+    /// none. One that is quiet may leave its post for a mate's fight (`group::idle_hold_can_pivot`).
+    pub takes_post: bool,
+    /// A play that keeps the bot alive (no `team::Commit` holds it back): healing,
+    /// and a retreat.
+    pub keeps_alive: bool,
+    /// An attack on the enemy's container: what a team behind on points
+    /// needs to win points back (the batteries home are taken only so).
+    pub attacks_container: bool,
+    /// Its default tuning: the rank band and the considerations.
+    pub tuning: fn() -> PlayTuning,
+    /// Its numbers and their defaults.
+    pub numbers: &'static [(&'static str, f32)],
+}
+
+impl PlayKind {
+    /// The play's row.
+    fn play(self) -> &'static Play {
+        &PLAYS[self as usize]
+    }
+
+    /// [`Play::family`].
+    pub fn family(self) -> Family {
+        self.play().family
+    }
+
+    /// [`Play::seeks_fight`].
     pub fn seeks_fight(self) -> bool {
-        matches!(
-            self,
-            Self::Ambush
-                | Self::Intercept
-                | Self::Flank
-                | Self::Crossfire
-                | Self::PairUp
-                | Self::HoldExit
-                | Self::GuardLead
-                | Self::Trade
-                | Self::Hunt
-                | Self::Cut
-                | Self::Breach
-        )
+        self.play().seeks_fight
+    }
+
+    /// [`Play::holds_angle`].
+    pub fn holds_angle(self) -> bool {
+        self.play().holds_angle
+    }
+
+    /// [`Play::takes_post`].
+    pub fn takes_post(self) -> bool {
+        self.play().takes_post
+    }
+
+    /// [`Play::keeps_alive`].
+    pub fn keeps_alive(self) -> bool {
+        self.play().keeps_alive
+    }
+
+    /// [`Play::attacks_container`].
+    pub fn attacks_container(self) -> bool {
+        self.play().attacks_container
     }
 }
 
@@ -1759,35 +1829,6 @@ pub fn spawner_worth_checking(
             .any(|k| k.at.distance_xz(spawner.item) <= 2.0)
 }
 
-/// The running play's state.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Running {
-    Roam(roam::State),
-    Collect(collect::State),
-    Ambush(ambush::State),
-    Intercept(intercept::State),
-    Escort(escort::State),
-    Sneak(sneak::State),
-    Flank(flank::State),
-    Crossfire(crossfire::State),
-    Retreat(retreat::State),
-    CoverHuman(cover_human::State),
-    PairUp(pair_up::State),
-    HoldExit(hold_exit::State),
-    LateDenial(late_denial::State),
-    GuardLead(guard_lead::State),
-    Trade(trade::State),
-    Heal(heal::State),
-    Hunt(hunt::State),
-    Station(station::State),
-    Raid(raid::State),
-    Buddy(buddy::State),
-    Cut(cut::State),
-    Resupply(resupply::State),
-    Breach(breach::State),
-    TrapSpot(trap_spot::State),
-}
-
 impl Running {
     /// [anomaly batteries] Whether this is a Collect take inside an energy core's zones (`team::Commit::ZoneWalk`).
     pub fn in_zone_take(&self) -> bool {
@@ -1824,35 +1865,6 @@ impl Running {
         }
     }
 
-    pub fn kind(&self) -> PlayKind {
-        match self {
-            Self::Roam(_) => PlayKind::Roam,
-            Self::Collect(_) => PlayKind::Collect,
-            Self::Ambush(_) => PlayKind::Ambush,
-            Self::Intercept(_) => PlayKind::Intercept,
-            Self::Escort(_) => PlayKind::Escort,
-            Self::Sneak(_) => PlayKind::Sneak,
-            Self::Flank(_) => PlayKind::Flank,
-            Self::Crossfire(_) => PlayKind::Crossfire,
-            Self::Retreat(_) => PlayKind::Retreat,
-            Self::CoverHuman(_) => PlayKind::CoverHuman,
-            Self::PairUp(_) => PlayKind::PairUp,
-            Self::HoldExit(_) => PlayKind::HoldExit,
-            Self::LateDenial(_) => PlayKind::LateDenial,
-            Self::GuardLead(_) => PlayKind::GuardLead,
-            Self::Trade(_) => PlayKind::Trade,
-            Self::Heal(_) => PlayKind::Heal,
-            Self::Hunt(_) => PlayKind::Hunt,
-            Self::Station(_) => PlayKind::Station,
-            Self::Raid(_) => PlayKind::Raid,
-            Self::Buddy(_) => PlayKind::Buddy,
-            Self::Cut(_) => PlayKind::Cut,
-            Self::Resupply(_) => PlayKind::Resupply,
-            Self::Breach(_) => PlayKind::Breach,
-            Self::TrapSpot(_) => PlayKind::TrapSpot,
-        }
-    }
-
     /// The state's step name, for the trace.
     pub fn step_name(&self) -> String {
         let text = format!("{self:?}");
@@ -1868,30 +1880,7 @@ impl Running {
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     #[cfg(test)]
     let scored_before = out.len();
-    roam::candidates(cx, out);
-    collect::candidates(cx, out);
-    ambush::candidates(cx, out);
-    intercept::candidates(cx, out);
-    escort::candidates(cx, out);
-    sneak::candidates(cx, out);
-    flank::candidates(cx, out);
-    crossfire::candidates(cx, out);
-    retreat::candidates(cx, out);
-    cover_human::candidates(cx, out);
-    pair_up::candidates(cx, out);
-    hold_exit::candidates(cx, out);
-    late_denial::candidates(cx, out);
-    guard_lead::candidates(cx, out);
-    trade::candidates(cx, out);
-    heal::candidates(cx, out);
-    hunt::candidates(cx, out);
-    station::candidates(cx, out);
-    raid::candidates(cx, out);
-    buddy::candidates(cx, out);
-    cut::candidates(cx, out);
-    resupply::candidates(cx, out);
-    breach::candidates(cx, out);
-    trap_spot::candidates(cx, out);
+    own_candidates(cx, out);
     behind_holds(cx, out);
     skill_shares(cx, out);
     #[cfg(test)]
@@ -1965,132 +1954,14 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     }
 }
 
-/// A play's start. `slot` is the assignment's: a play whose rules depend on
-/// the role it was given (the container holder against an end-game guard)
-/// reads it, not the state of the match at the start.
-pub fn start(
-    kind: PlayKind,
-    target: TargetRef,
-    slot: Option<SlotKey>,
-    cx: &Ctx,
-    rng: &mut Rng,
-) -> Running {
-    match kind {
-        PlayKind::Roam => Running::Roam(roam::start(target, cx, rng)),
-        PlayKind::Collect => Running::Collect(collect::start(target, cx, rng)),
-        PlayKind::Ambush => Running::Ambush(ambush::start(target, cx, rng)),
-        PlayKind::Intercept => Running::Intercept(intercept::start(target, cx, rng)),
-        PlayKind::Escort => Running::Escort(escort::start(target, cx, rng)),
-        PlayKind::Sneak => Running::Sneak(sneak::start(target, cx, rng)),
-        PlayKind::Flank => Running::Flank(flank::start(target, cx, rng)),
-        PlayKind::Crossfire => Running::Crossfire(crossfire::start(target, cx, rng)),
-        PlayKind::Retreat => Running::Retreat(retreat::start(target, cx, rng)),
-        PlayKind::CoverHuman => Running::CoverHuman(cover_human::start(target, cx, rng)),
-        PlayKind::PairUp => Running::PairUp(pair_up::start(target, cx, rng)),
-        PlayKind::HoldExit => Running::HoldExit(hold_exit::start(target, cx, rng)),
-        PlayKind::LateDenial => Running::LateDenial(late_denial::start(target, cx, rng)),
-        PlayKind::GuardLead => Running::GuardLead(guard_lead::start(target, slot, cx, rng)),
-        PlayKind::Trade => Running::Trade(trade::start(target, cx, rng)),
-        PlayKind::Heal => Running::Heal(heal::start(target, cx, rng)),
-        PlayKind::Hunt => Running::Hunt(hunt::start(target, cx, rng)),
-        PlayKind::Station => Running::Station(station::start(target, cx, rng)),
-        PlayKind::Raid => Running::Raid(raid::start(target, cx, rng)),
-        PlayKind::Buddy => Running::Buddy(buddy::start(target, cx, rng)),
-        PlayKind::Cut => Running::Cut(cut::start(target, cx, rng)),
-        PlayKind::Resupply => Running::Resupply(resupply::start(target, cx, rng)),
-        PlayKind::Breach => Running::Breach(breach::start(target, cx, rng)),
-        PlayKind::TrapSpot => Running::TrapSpot(trap_spot::start(target, cx, rng)),
-    }
-}
-
-/// A step of the running play.
-pub fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    match running {
-        Running::Roam(s) => roam::step(s, target, cx, rng),
-        Running::Collect(s) => collect::step(s, target, cx, rng),
-        Running::Ambush(s) => ambush::step(s, target, cx, rng),
-        Running::Intercept(s) => intercept::step(s, target, cx, rng),
-        Running::Escort(s) => escort::step(s, target, cx, rng),
-        Running::Sneak(s) => sneak::step(s, target, cx, rng),
-        Running::Flank(s) => flank::step(s, target, cx, rng),
-        Running::Crossfire(s) => crossfire::step(s, target, cx, rng),
-        Running::Retreat(s) => retreat::step(s, target, cx, rng),
-        Running::CoverHuman(s) => cover_human::step(s, target, cx, rng),
-        Running::PairUp(s) => pair_up::step(s, target, cx, rng),
-        Running::HoldExit(s) => hold_exit::step(s, target, cx, rng),
-        Running::LateDenial(s) => late_denial::step(s, target, cx, rng),
-        Running::GuardLead(s) => guard_lead::step(s, target, cx, rng),
-        Running::Trade(s) => trade::step(s, target, cx, rng),
-        Running::Heal(s) => heal::step(s, target, cx, rng),
-        Running::Hunt(s) => hunt::step(s, target, cx, rng),
-        Running::Station(s) => station::step(s, target, cx, rng),
-        Running::Raid(s) => raid::step(s, target, cx, rng),
-        Running::Buddy(s) => buddy::step(s, target, cx, rng),
-        Running::Cut(s) => cut::step(s, target, cx, rng),
-        Running::Resupply(s) => resupply::step(s, target, cx, rng),
-        Running::Breach(s) => breach::step(s, target, cx, rng),
-        Running::TrapSpot(s) => trap_spot::step(s, target, cx, rng),
-    }
-}
-
 /// A play's default tuning.
 pub fn default_tuning(kind: PlayKind) -> PlayTuning {
-    match kind {
-        PlayKind::Roam => roam::tuning(),
-        PlayKind::Collect => collect::tuning(),
-        PlayKind::Ambush => ambush::tuning(),
-        PlayKind::Intercept => intercept::tuning(),
-        PlayKind::Escort => escort::tuning(),
-        PlayKind::Sneak => sneak::tuning(),
-        PlayKind::Flank => flank::tuning(),
-        PlayKind::Crossfire => crossfire::tuning(),
-        PlayKind::Retreat => retreat::tuning(),
-        PlayKind::CoverHuman => cover_human::tuning(),
-        PlayKind::PairUp => pair_up::tuning(),
-        PlayKind::HoldExit => hold_exit::tuning(),
-        PlayKind::LateDenial => late_denial::tuning(),
-        PlayKind::GuardLead => guard_lead::tuning(),
-        PlayKind::Trade => trade::tuning(),
-        PlayKind::Heal => heal::tuning(),
-        PlayKind::Hunt => hunt::tuning(),
-        PlayKind::Station => station::tuning(),
-        PlayKind::Raid => raid::tuning(),
-        PlayKind::Buddy => buddy::tuning(),
-        PlayKind::Cut => cut::tuning(),
-        PlayKind::Resupply => resupply::tuning(),
-        PlayKind::Breach => breach::tuning(),
-        PlayKind::TrapSpot => trap_spot::tuning(),
-    }
+    (kind.play().tuning)()
 }
 
 /// A play's numbers and their defaults.
 pub fn numbers(kind: PlayKind) -> &'static [(&'static str, f32)] {
-    match kind {
-        PlayKind::Roam => roam::NUMBERS,
-        PlayKind::Collect => collect::NUMBERS,
-        PlayKind::Ambush => ambush::NUMBERS,
-        PlayKind::Intercept => intercept::NUMBERS,
-        PlayKind::Escort => escort::NUMBERS,
-        PlayKind::Sneak => sneak::NUMBERS,
-        PlayKind::Flank => flank::NUMBERS,
-        PlayKind::Crossfire => crossfire::NUMBERS,
-        PlayKind::Retreat => retreat::NUMBERS,
-        PlayKind::CoverHuman => cover_human::NUMBERS,
-        PlayKind::PairUp => pair_up::NUMBERS,
-        PlayKind::HoldExit => hold_exit::NUMBERS,
-        PlayKind::LateDenial => late_denial::NUMBERS,
-        PlayKind::GuardLead => guard_lead::NUMBERS,
-        PlayKind::Trade => trade::NUMBERS,
-        PlayKind::Heal => heal::NUMBERS,
-        PlayKind::Hunt => hunt::NUMBERS,
-        PlayKind::Station => station::NUMBERS,
-        PlayKind::Raid => raid::NUMBERS,
-        PlayKind::Buddy => buddy::NUMBERS,
-        PlayKind::Cut => cut::NUMBERS,
-        PlayKind::Resupply => resupply::NUMBERS,
-        PlayKind::Breach => breach::NUMBERS,
-        PlayKind::TrapSpot => trap_spot::NUMBERS,
-    }
+    kind.play().numbers
 }
 
 /// Shared considerations (research B3 rule 3): the catalogue every play's

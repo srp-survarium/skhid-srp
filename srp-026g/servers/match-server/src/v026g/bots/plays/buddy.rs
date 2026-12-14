@@ -34,7 +34,9 @@
 //! against 47 % looking only and 36 % before) but its moves churned the
 //! plays (A->B->A flips +8 %, beyond the noise).
 
-use super::{Candidate, Ctx, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
@@ -90,6 +92,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Buddy,
+    family: Family::Support,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The bot's partner, alive, when the bot follows him (the higher place
 /// of the pair follows).

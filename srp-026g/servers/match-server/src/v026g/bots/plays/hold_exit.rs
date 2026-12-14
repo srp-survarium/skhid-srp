@@ -16,7 +16,8 @@
 //!   spot is at least `moved_min_m` from where the bot stands.
 
 use super::{
-    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
@@ -85,6 +86,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::HoldExit,
+    family: Family::Hold,
+    seeks_fight: true,
+    holds_angle: true,
+    takes_post: true,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// Slot key base for own-side `Camp | High` route vantage anchors (distinct from enemy exit indices).
 const CAMP_HIGH_SLOT_BASE: u32 = 10_000;

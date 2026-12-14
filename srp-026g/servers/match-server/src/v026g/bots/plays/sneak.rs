@@ -21,8 +21,8 @@
 //!   takes it most.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step, TargetRef,
-    Vec3, considerations, goals,
+    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step,
+    TargetRef, Vec3, considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::nav_log;
@@ -95,6 +95,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Sneak,
+    family: Family::Sneak,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: true,
+    tuning,
+    numbers: NUMBERS,
+};
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {

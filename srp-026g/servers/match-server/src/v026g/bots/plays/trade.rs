@@ -12,8 +12,8 @@
 //! enemy is known near the spot: going there walks into his lane.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef,
-    Tuning, Vec3, considerations, default_tuning,
+    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Score, Step,
+    TargetRef, Tuning, Vec3, considerations, default_tuning,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
@@ -62,6 +62,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Trade,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// How near the partner's death must be to the bot for it to trade it,
 /// metres: `max_m`; at a battery's work (an objective play) `objective_m`,

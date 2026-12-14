@@ -16,8 +16,8 @@
 //! starts the count again.
 
 use super::{
-    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
-    considerations,
+    Candidate, Ctx, Explain, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
+    Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::kin;
@@ -95,6 +95,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Flank,
+    family: Family::Sneak,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`, `weight_timed`): the players' research favours the

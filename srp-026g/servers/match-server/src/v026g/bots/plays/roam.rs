@@ -58,7 +58,8 @@
 //! there (HoldExit and Crossfire with no spot) restarted them now and then.
 
 use super::{
-    Candidate, Ctx, Intent, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
@@ -159,6 +160,19 @@ pub fn tuning() -> PlayTuning {
         numbers: Default::default(),
     }
 }
+
+/// This play's row of the table.
+pub const PLAY: Play = Play {
+    kind: PlayKind::Roam,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A pair's follower keeps with its leader instead (play 25).
