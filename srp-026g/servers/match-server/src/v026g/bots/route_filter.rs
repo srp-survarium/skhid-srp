@@ -732,7 +732,7 @@ mod tests {
         // `plan_start` is not weighed: alone, the costly strip is crossed at
         // its cost when the corridor runs through it.
         let free = [regions.of(na), regions.of(nb)];
-        let room = threat::costed_corridor(grid, &regions, regions.of(na), regions.of(nb), &covered, &free, 30.0, |_| true).unwrap();
+        let room = threat::costed_corridor(&threat::LaneMap { grid, regions: &regions, covered: &covered, free: &free }, regions.of(na), regions.of(nb), 30.0, |_| true).unwrap();
         let of = regions.clone();
         let round = search(
             &RouteFilter::open()

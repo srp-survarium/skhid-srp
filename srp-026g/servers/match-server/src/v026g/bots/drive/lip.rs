@@ -125,6 +125,46 @@ pub(in crate::v026g::bots) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec
     grid.walker_ground_below(end, end.y + 0.1, GAVE_UP_GROUND_M).map_or(end, |y| Vec3::new(end.x, y, end.z))
 }
 
+/// The walk the lip guard judges: a tick's keys and turn, held `hold` ticks from the body at `me`, over the grid.
+#[derive(Clone, Copy)]
+pub(in crate::v026g::bots) struct RimWalk<'a> {
+    pub(in crate::v026g::bots) grid: &'a mapdata::WalkGrid,
+    pub(in crate::v026g::bots) kin: &'a kin::Kinematics,
+    pub(in crate::v026g::bots) me: &'a PlaceView,
+    /// The floor under its feet.
+    pub(in crate::v026g::bots) node: Option<NodeId>,
+    pub(in crate::v026g::bots) turn: f32,
+    pub(in crate::v026g::bots) keys: u32,
+    /// The landings of the drops the route makes (a fall there is the route's).
+    pub(in crate::v026g::bots) planned: &'a [Vec3],
+    pub(in crate::v026g::bots) hold: u32,
+    /// The reckoning's kept controller at the view's feet ([`body::Estimate::kept`]), which the forecast starts from (the client's
+    /// height on the rim and its crouch: the exe review of #1892); none: a standing body placed at the feet.
+    pub(in crate::v026g::bots) kept: Option<body::KeptBody>,
+    /// How far on along its way the same stop must not fall either ([`body::Stop::margin`]: the bot's measured
+    /// [`body::MeasuredError::margin_m`]).
+    pub(in crate::v026g::bots) margin: f32,
+    /// [lip client] The client reckoned estimate and its speed level ([`client_estimate`]); none: the view's.
+    pub(in crate::v026g::bots) client: Option<(body::Estimate, f32)>,
+}
+
+#[cfg(test)]
+impl<'a> RimWalk<'a> {
+    /// A walk from the view alone: no kept controller nor client body, the margin the reckoning's.
+    pub(in crate::v026g::bots) fn from_view(
+        grid: &'a mapdata::WalkGrid,
+        kin: &'a kin::Kinematics,
+        me: &'a PlaceView,
+        turn: f32,
+        keys: u32,
+        planned: &'a [Vec3],
+        hold: u32,
+    ) -> Self {
+        let node = grid.locate(me.feet, 1.5);
+        Self { grid, kin, me, node, turn, keys, planned, hold, kept: None, margin: body::RECKONING_M, client: None }
+    }
+}
+
 /// [gave-up fall] What a given-up guard does with a walk the full guard would change ([`fall_after_give_up`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum GaveUpFall {
@@ -145,23 +185,13 @@ pub(super) enum GaveUpFall {
 /// guard would have changed on 6 (the reckoning replayed on the recorded worlds and keys), and the body went 2.5 m over the rim, off
 /// its route's way (its route went west, the fall east). The team-0 spawn rim of level_01 (81.5, 19.6, 42.4): the crouched walk
 /// down it is the route's (the #2918 gate held it there 1.5 s).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn fall_after_give_up_of(
     plain: LipGuard,
-    grid: &mapdata::WalkGrid,
-    kin: &kin::Kinematics,
-    me: &PlaceView,
-    here: Option<NodeId>,
-    turn: f32,
-    keys: u32,
-    planned: &[Vec3],
-    hold: u32,
-    kept: Option<body::KeptBody>,
-    margin: f32,
-    client: Option<(body::Estimate, f32)>,
+    walk: &RimWalk<'_>,
     cached_path: Option<&[Vec3]>,
     on_way: impl Fn(Vec3) -> bool,
 ) -> GaveUpFall {
+    let RimWalk { grid, kin, me, node: here, turn, keys, planned, hold, kept, margin, client } = *walk;
     match plain {
         changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
             let owned_path;
@@ -185,23 +215,8 @@ pub(super) fn fall_after_give_up_of(
 }
 
 #[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn fall_after_give_up(
-    grid: &mapdata::WalkGrid,
-    kin: &kin::Kinematics,
-    me: &PlaceView,
-    turn: f32,
-    keys: u32,
-    planned: &[Vec3],
-    hold: u32,
-    kept: Option<body::KeptBody>,
-    margin: f32,
-    client: Option<(body::Estimate, f32)>,
-    on_way: impl Fn(Vec3) -> bool,
-) -> GaveUpFall {
-    let here = grid.locate(me.feet, 1.5);
-    let plain = lip_guard_with_node(grid, kin, me, here, turn, keys, planned, hold, false, kept, margin, client);
-    fall_after_give_up_of(plain, grid, kin, me, here, turn, keys, planned, hold, kept, margin, client, None, on_way)
+pub(super) fn fall_after_give_up(walk: &RimWalk<'_>, on_way: impl Fn(Vec3) -> bool) -> GaveUpFall {
+    fall_after_give_up_of(lip_guard_with(walk, false), walk, None, on_way)
 }
 
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
@@ -244,8 +259,8 @@ pub(super) struct LipAsk {
 }
 
 impl LipAsk {
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn of(me: &PlaceView, turn: f32, keys: u32, hold: u32, full: bool, kept: Option<body::KeptBody>, margin: f32, client: Option<(body::Estimate, f32)>) -> Self {
+    pub(super) fn of(walk: &RimWalk<'_>, full: bool) -> Self {
+        let RimWalk { me, turn, keys, hold, kept, margin, client, .. } = *walk;
         Self {
             feet: point_bits(me.feet),
             velocity: [me.velocity[0].to_bits(), me.velocity[1].to_bits()],
@@ -366,68 +381,19 @@ pub(in crate::v026g::bots) enum LipGuard {
 /// lip (`WalkGrid::near_lip`), with the keys pushing the body over or its glide carrying it.
 #[cfg(test)]
 pub(super) fn lip_guard(grid: &mapdata::WalkGrid, kin: &kin::Kinematics, me: &PlaceView, turn: f32, keys: u32, planned: &[Vec3], hold: u32) -> LipGuard {
-    lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, None, body::RECKONING_M, None)
+    lip_guard_with(&RimWalk::from_view(grid, kin, me, turn, keys, planned, hold), false)
 }
 
 /// The lip guard with the three gaps closed when `full` ([`Feel::lip_guard_full`]): a body with no move key held that still
 /// glides is asked too (its stop is played, the brake against the velocity the way out); the floors [`body::RECKONING_M`]
 /// about the reckoned feet count for a lip's floors (the reckoned floor may be off the lip's band while the body is on it); and a
 /// walk is held when the same stop from the feet [`body::RECKONING_M`] to either side, where there is a floor, would fall.
-/// `kept`: the reckoning's kept controller at the view's feet ([`body::Estimate::kept`]), which the forecast starts from (the client's
-/// height on the rim and its crouch: the exe review of #1892); none: a standing body placed at the feet. `margin`: how far on along
-/// its way the same stop must not fall either ([`body::Stop::margin`]: the bot's measured [`body::MeasuredError::margin_m`]).
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub(in crate::v026g::bots) fn lip_guard_with(
-    grid: &mapdata::WalkGrid,
-    kin: &kin::Kinematics,
-    me: &PlaceView,
-    turn: f32,
-    keys: u32,
-    planned: &[Vec3],
-    hold: u32,
-    full: bool,
-    kept: Option<body::KeptBody>,
-    margin: f32,
-    client: Option<(body::Estimate, f32)>,
-) -> LipGuard {
-    let here = grid.locate(me.feet, 1.5);
-    lip_guard_with_node(grid, kin, me, here, turn, keys, planned, hold, full, kept, margin, client)
+pub(in crate::v026g::bots) fn lip_guard_with(walk: &RimWalk<'_>, full: bool) -> LipGuard {
+    lip_guard_detail(walk, full).guard
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn lip_guard_with_node(
-    grid: &mapdata::WalkGrid,
-    kin: &kin::Kinematics,
-    me: &PlaceView,
-    node: Option<NodeId>,
-    turn: f32,
-    keys: u32,
-    planned: &[Vec3],
-    hold: u32,
-    full: bool,
-    kept: Option<body::KeptBody>,
-    margin: f32,
-    client: Option<(body::Estimate, f32)>,
-) -> LipGuard {
-    lip_guard_detail(grid, kin, me, node, turn, keys, planned, hold, full, kept, margin, client).guard
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn lip_guard_detail(
-    grid: &mapdata::WalkGrid,
-    kin: &kin::Kinematics,
-    me: &PlaceView,
-    node: Option<NodeId>,
-    turn: f32,
-    keys: u32,
-    planned: &[Vec3],
-    hold: u32,
-    full: bool,
-    kept: Option<body::KeptBody>,
-    margin: f32,
-    client: Option<(body::Estimate, f32)>,
-) -> LipOutcome {
+pub(super) fn lip_guard_detail(walk: &RimWalk<'_>, full: bool) -> LipOutcome {
+    let RimWalk { grid, kin, me, node, turn, keys, planned, hold, kept, margin, client } = *walk;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
     let clear = LipOutcome { guard: LipGuard::Clear, plain_falls: false, has_sides: false };
     let speed = me.velocity[0].hypot(me.velocity[1]);
@@ -599,7 +565,7 @@ pub(super) fn lip_ok_of<'a>(
         let client = client_estimate(bot);
         let margin = bot.reckoning.reckon_error.margin_m(me.speed());
         matches!(
-            lip_guard_with_node(&tactics.world.grid, &tuning.kin, me, here, turn, keys, planned, hold, full, kept, margin, client),
+            lip_guard_with(&RimWalk { grid: &tactics.world.grid, kin: &tuning.kin, me, node: here, turn, keys, planned, hold, kept, margin, client }, full),
             LipGuard::Clear | LipGuard::Safe
         )
     }

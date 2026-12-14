@@ -4,6 +4,22 @@ use super::{
 };
 use super::super::pitch::Pitch;
 
+/// What a drive tick goes by: the body as it is now, the map and the tuning, and the tick's time.
+#[derive(Clone, Copy)]
+pub(in crate::v026g::bots) struct DriveTick<'a> {
+    pub(in crate::v026g::bots) me: &'a PlaceView,
+    pub(in crate::v026g::bots) tactics: &'a Tactics,
+    pub(in crate::v026g::bots) tuning: &'a Tuning,
+    pub(in crate::v026g::bots) time: u32,
+}
+
+/// What a drive tick shares with the other bots' ticks: the poll's searches and press forecasts, and the team's lanes.
+pub(in crate::v026g::bots) struct DriveShared<'a> {
+    pub(in crate::v026g::bots) searching: &'a mut Searching,
+    pub(in crate::v026g::bots) press: &'a mut body::PressMatch,
+    pub(in crate::v026g::bots) lanes: &'a mut lane_draw::TeamLanes,
+}
+
 /// One drive tick under way: what it was given, and what its stages (`super::STAGES`, in that order) hand on. A field a stage
 /// sets holds its neutral value until then; no earlier stage reads it.
 pub(super) struct DriveCtx<'a> {
@@ -109,20 +125,16 @@ pub(super) fn aim_from(eye: Vec3, p: Vec3) -> (f32, f32) {
 
 impl<'a> DriveCtx<'a> {
     /// The tick begins: the weapon's update, the bot's view of itself, its intent, the floor under it and its pose.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn open(
         bot: &'a mut Bot,
-        me: &PlaceView,
+        tick: DriveTick<'a>,
         view: &'a MatchView,
-        tactics: &'a Tactics,
-        tuning: &'a Tuning,
-        time: u32,
-        searching: &'a mut Searching,
-        press: &'a mut body::PressMatch,
-        lanes: &'a mut lane_draw::TeamLanes,
+        shared: &'a mut DriveShared<'_>,
         threat: &'a threat::Picture,
         route_prog: &'a mut RouteProgressCache,
     ) -> Self {
+        let DriveTick { me, tactics, tuning, time } = tick;
+        let DriveShared { searching, press, lanes } = shared;
         // [recoil] The weapon's update first, as the client's; the view is the
         // base pitch and the kick the last tick left (the reflex takes back
         // this tick's rise itself, `Override::pull`).

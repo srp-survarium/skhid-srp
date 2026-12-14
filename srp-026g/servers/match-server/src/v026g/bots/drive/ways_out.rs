@@ -128,7 +128,7 @@ pub(super) struct EscapeResolved {
 }
 
 /// Applies [`Pace::Escape`] stripping or non-escaping `trap` / `trap_react` looks, presses and crouch.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one caller; the tick's wishes it settles, which go nowhere else together")]
 pub(super) fn resolve_escape_and_traps(
     pace: Pace,
     over: &mut reflex::Override,

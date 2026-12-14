@@ -54,7 +54,7 @@ pub use counts::{
     sniper_way_tally, spent,
 };
 pub use exposure::{
-    DETOUR_MARGIN_M, EXPOSED_M, Exposure, FREE_M, HORIZON_M, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
+    DETOUR_MARGIN_M, EXPOSED_M, Exposure, FREE_M, HORIZON_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions, hits,
 };
 pub use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,

@@ -316,7 +316,7 @@ fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
     let grid = &world.grid;
     let kin = kin::Kinematics::default();
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x, the rim at x = 56
-    let fall = |me: &PlaceView, keys: u32| fall_after_give_up(grid, &kin, me, 0.0, keys, &[], HOLD, None, body::RECKONING_M, None, |_| false);
+    let fall = |me: &PlaceView, keys: u32| fall_after_give_up(&RimWalk::from_view(grid, &kin, me, 0.0, keys, &[], HOLD), |_| false);
     let changed = |f: GaveUpFall| matches!(f, GaveUpFall::Changed(LipGuard::Swapped(_) | LipGuard::Braked(_)));
     let sprint = key::FORWARD | key::SPRINT;
     assert!(changed(fall(&on_the_slab(55.4, toward, 3.5), sprint)), "over the rim");
@@ -336,7 +336,7 @@ fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
     let top = route(&[(55.0, 2.0, 33.0), (55.5, 2.0, 30.0)]);
     let at_rim = on_the_slab(55.4, toward, 3.5);
     let by = |r: &super::super::path::Route| {
-        fall_after_give_up(grid, &kin, &at_rim, 0.0, sprint, &[], HOLD, None, body::RECKONING_M, None, |end| {
+        fall_after_give_up(&RimWalk::from_view(grid, &kin, &at_rim, 0.0, sprint, &[], HOLD), |end| {
             r.ends_on_way(0, at_rim.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
         })
     };
@@ -370,7 +370,7 @@ fn dodging_an_own_trap_never_steps_off_a_ledge() {
     let kin = kin::Kinematics::default();
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x, the rim at x = 56
     let at_rest = |x: f32| PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(x, toward, 0.0) };
-    let lip_ok = |me: &PlaceView, k: u32| matches!(lip_guard_with(grid, &kin, me, 0.0, k, &[], HOLD, true, None, body::RECKONING_M, None), LipGuard::Clear | LipGuard::Safe);
+    let lip_ok = |me: &PlaceView, k: u32| matches!(lip_guard_with(&RimWalk::from_view(grid, &kin, me, 0.0, k, &[], HOLD), true), LipGuard::Clear | LipGuard::Safe);
     // Where the walk straight on goes over and a stop stays up.
     let me = (0..20)
         .map(|k| at_rest(55.0 + 0.05 * k as f32))
@@ -896,11 +896,11 @@ fn a_glide_over_a_rim_with_no_key_held_is_braked_by_the_full_guard() {
     let toward = -std::f32::consts::FRAC_PI_2;
     let at_rim = on_the_slab(55.4, toward, 3.5);
     assert_eq!(lip_guard(grid, &kin, &at_rim, 0.0, 0, &[], HOLD), LipGuard::Clear, "as it was: nothing to let go of");
-    assert!(matches!(lip_guard_with(grid, &kin, &at_rim, 0.0, 0, &[], HOLD, true, None, body::RECKONING_M, None), LipGuard::Braked(_) | LipGuard::Swapped(_)));
-    assert_eq!(lip_guard_with(grid, &kin, &on_the_slab(55.4, toward, 0.2), 0.0, 0, &[], HOLD, true, None, body::RECKONING_M, None), LipGuard::Clear, "no glide");
-    assert_eq!(lip_guard_with(grid, &kin, &on_the_slab(52.0, toward, 3.5), 0.0, 0, &[], HOLD, true, None, body::RECKONING_M, None), LipGuard::Clear, "far from the rim");
+    assert!(matches!(lip_guard_with(&RimWalk::from_view(grid, &kin, &at_rim, 0.0, 0, &[], HOLD), true), LipGuard::Braked(_) | LipGuard::Swapped(_)));
+    assert_eq!(lip_guard_with(&RimWalk::from_view(grid, &kin, &on_the_slab(55.4, toward, 0.2), 0.0, 0, &[], HOLD), true), LipGuard::Clear, "no glide");
+    assert_eq!(lip_guard_with(&RimWalk::from_view(grid, &kin, &on_the_slab(52.0, toward, 3.5), 0.0, 0, &[], HOLD), true), LipGuard::Clear, "far from the rim");
     // With the keys held it is the same as ever.
-    let walk = |full: bool| lip_guard_with(grid, &kin, &at_rim, 0.0, key::FORWARD, &[], HOLD, full, None, body::RECKONING_M, None);
+    let walk = |full: bool| lip_guard_with(&RimWalk::from_view(grid, &kin, &at_rim, 0.0, key::FORWARD, &[], HOLD), full);
     assert_eq!(walk(true), walk(false));
 }
 
@@ -916,7 +916,7 @@ fn the_full_guard_looks_at_the_floors_about_the_reckoned_feet() {
     for k in 0..60 {
         let me = on_the_slab(50.0 + k as f32 * 0.1, toward, 0.1);
         let old = lip_guard(grid, &kin, &me, 0.0, key::FORWARD, &[], HOLD) != LipGuard::Clear;
-        let new = lip_guard_with(grid, &kin, &me, 0.0, key::FORWARD, &[], HOLD, true, None, body::RECKONING_M, None) != LipGuard::Clear;
+        let new = lip_guard_with(&RimWalk::from_view(grid, &kin, &me, 0.0, key::FORWARD, &[], HOLD), true) != LipGuard::Clear;
         wider += usize::from(new && !old);
         narrower += usize::from(old && !new);
     }
@@ -932,7 +932,7 @@ fn a_walk_along_a_rim_is_not_held_with_the_margin_at_the_bodys_edge() {
     let grid = &world.grid;
     let body = kin::Kinematics::default();
     let held = |guard: LipGuard| matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed);
-    let walk = |kin: &kin::Kinematics, x: f32, yaw: f32, full: bool| lip_guard_with(grid, kin, &on_the_slab(x, yaw, 3.5), 0.0, key::FORWARD, &[], HOLD, full, None, body::RECKONING_M, None);
+    let walk = |kin: &kin::Kinematics, x: f32, yaw: f32, full: bool| lip_guard_with(&RimWalk::from_view(grid, kin, &on_the_slab(x, yaw, 3.5), 0.0, key::FORWARD, &[], HOLD), full);
     // Along the rim on its last floor.
     assert_eq!(walk(&body, 55.875, 0.0, true), LipGuard::Safe);
     // Reckoned 0.1 m past the boundary (within the support).
@@ -1193,14 +1193,9 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     let mut route_prog = RouteProgressCache::default();
     let decision = drive_tick_inner(
         &mut bot,
-        &me,
+        DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
         &view,
-        &tactics,
-        &tuning,
-        1_000,
-        &mut searching,
-        &mut press,
-        &mut lanes,
+        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -1531,14 +1526,14 @@ fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_
     let mut bot_stat = Bot::new(0, 0, 0, None, &tuning);
     bot_stat.lips.lip_watch = LipWatch::GaveUp { feet, keys: 0 };
     let mut dec_stat = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
-    guard_keys_at(&mut bot_stat, &mut dec_stat, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
+    guard_keys_at(&mut bot_stat, &mut dec_stat, DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 }, here, &mut route_prog);
     assert_eq!(dec_stat.keys, 0, "stationary GaveUp must suppress infinite glide brake loop");
 
     // Moving `GaveUp { keys: key::FORWARD }` when bot releases keys while genuinely gliding: still brakes!
     let mut bot_mov = Bot::new(0, 0, 0, None, &tuning);
     bot_mov.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     let mut dec_mov = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
-    guard_keys_at(&mut bot_mov, &mut dec_mov, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
+    guard_keys_at(&mut bot_mov, &mut dec_mov, DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 }, here, &mut route_prog);
     assert_ne!(dec_mov.keys, 0, "genuine glide after moving GaveUp must still be braked");
 }
 

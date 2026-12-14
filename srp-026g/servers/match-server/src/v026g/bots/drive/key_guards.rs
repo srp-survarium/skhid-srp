@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use super::ctx::DriveCtx;
+use super::ctx::{DriveCtx, DriveTick};
 use super::{Decision, guard_keys_at, lip_held, lip_ok_of, traps};
 
 /// The lip guard and the own-trap guard over the move keys.
@@ -14,7 +14,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
     #[cfg(test)]
     let lip_span = super::super::bench_cpu::Span::begin();
-    guard_keys_at(bot, decision, me, here, tactics, tuning, time, route_prog);
+    guard_keys_at(bot, decision, DriveTick { me, tactics, tuning, time }, here, route_prog);
     #[cfg(test)]
     lip_span.end(super::super::bench_cpu::Part::LipGuard);
     bot.keying.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);
