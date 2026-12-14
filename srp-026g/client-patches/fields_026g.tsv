@@ -2861,3 +2861,8 @@ vostok::render::request_list	accepted	0x0	ptr<vostok::render::potential_request>
 vostok::render::request_list	accepted_end	0x4	ptr<vostok::render::potential_request>	the vector's end (0x15448A)
 vostok::render::potential_request	size	0x64	size	plain record copied by the worker, stepped by process_streaming at 0x1543C4
 vostok::render::potential_request	format	0x18	u32	pool format from streamable texture +12Ch (0x153E3C, 0x1C23CD)
+survarium::weapon_item	weapon	-0x10	obj<survarium::weapon>	the client weapon it is the inventory item of (weapon+10h: what its inventory slot holds, ECX of the item vtable 0xA0422C's methods; weapon::on_player_death 0x2453E2)
+survarium::weapon	delayed	0x9FC	obj<survarium::delayed_callbacks>	its delayed_callbacks_queue<64>: the sounds (play_from_event 0x2981A0) and particle effects (0x24427D, 0x24453A) of its states' animation events still to play; add 0x2454A0 drains it by the game clock, weapon::draw by +5A4h (0x244E20); only ~weapon empties it (0x2438BC)
+survarium::delayed_callbacks	begin	0x0	ptr<survarium::delayed_callback>	its first item (0 before the first add)
+survarium::delayed_callbacks	end	0x4	ptr<survarium::delayed_callback>	past its last item (destroy_range 0x245C50 reads it; ~weapon sets it to begin, 0x2438D4)
+survarium::delayed_callback	size	0x38	size	one queued callback: its boost::function (+0 the manager table, low bit set for one copied bytewise; +8 its storage), +20h the next of its chain, +24h the event's time, +28h when it is due, +2Ch its spacing, +30h its key, +34h a chain link not yet its head
