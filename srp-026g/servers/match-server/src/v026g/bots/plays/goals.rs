@@ -805,7 +805,7 @@ pub fn degrees_round(centre: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// [posts apart] The spots the teammates (not this bot) running a position play ([`PlayKind::takes_post`],
 /// `TeamKnowledge::posts`) claim within Crossfire's `partner_m` of `centre`: (place, spot).
 pub fn posts_round(cx: &Ctx, centre: Vec3) -> Vec<(Place, Vec3)> {
-    let near = cx.num(PlayKind::Crossfire, "partner_m");
+    let near = cx.num(super::crossfire::n::PARTNER_M);
     cx.team
         .running.posts
         .iter()
@@ -823,7 +823,7 @@ pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>)
     if posts.is_empty() || fine.is_empty() {
         return fine;
     }
-    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let apart = cx.num(super::crossfire::n::APART_DEG);
     let kept: Vec<Vec3> = fine.iter().copied().filter(|&at| posts.iter().all(|&(_, o)| degrees_round(centre, at, o) >= apart)).collect();
     let line = format!(
         "{}posts apart: {kind:?} round ({:.1}, {:.1}): {} of {} fine spots {apart:.0} deg off {} teammates' posts{}",

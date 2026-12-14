@@ -92,7 +92,7 @@ pub(super) fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3>
     if direct < APPROACH_MIN_M {
         return Vec::new();
     }
-    let near = cx.num(PlayKind::Collect, "home_danger_m");
+    let near = cx.num(n::HOME_DANGER_M);
     let dangers: Vec<Vec3> = cx
         .memory
         .tracks()
@@ -267,12 +267,12 @@ pub(super) fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3>
 /// Prefers the lowest danger, then selects with modest variety among equally
 /// safe stealth escape routes. None (the straight way) otherwise.
 pub(super) fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
-    let num = |name| cx.num(PlayKind::Collect, name);
+    let num = |number| cx.num(number);
     let Some(side) = cx.bot.side else {
         return Vec::new();
     };
     let me = cx.me.feet;
-    let near = num("home_danger_m");
+    let near = num(n::HOME_DANGER_M);
     let dangers: Vec<Vec3> = cx
         .memory
         .tracks()
@@ -299,8 +299,8 @@ pub(super) fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
         return Vec::new();
     }
     let to_home = me.distance_xz(home);
-    let base_route_m = num("home_route_m");
-    let base_detour = num("home_detour");
+    let base_route_m = num(n::HOME_ROUTE_M);
+    let base_detour = num(n::HOME_DETOUR);
     let mut candidates: Vec<(usize, bool, f32, usize, Vec<Vec3>)> = cx
         .tactics
         .routes_of(side)

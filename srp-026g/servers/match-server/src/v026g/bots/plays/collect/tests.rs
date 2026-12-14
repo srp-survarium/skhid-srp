@@ -972,7 +972,7 @@ fn looks_after_a_dropped_theft_share_one_slot_and_end_in_time() {
         .entry(PlayKind::Collect)
         .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
         .numbers
-        .insert("theft_look_weight".into(), 0.0);
+        .insert(n::THEFT_LOOK_WEIGHT.name().into(), 0.0);
     let mut out = Vec::new();
     candidates(&s.cx(0), &mut out);
     assert!(!out.iter().any(|c| matches!(c.target, TargetRef::Point(_))));
@@ -3067,7 +3067,7 @@ fn a_carrier_goes_home_by_a_human_route_clear_of_known_danger() {
             .entry(PlayKind::Collect)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
             .numbers
-            .insert("home_danger_m".into(), 6.0);
+            .insert(n::HOME_DANGER_M.name().into(), 6.0);
         s.tactics.set_routes(vec![HumanRoute {
             team: 0,
             lives: 20,
@@ -3143,7 +3143,7 @@ fn way_home_widens_reach_and_detour_for_steal_flank_escape_routes() {
             .entry(PlayKind::Collect)
             .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
             .numbers
-            .insert("home_danger_m".into(), 6.0);
+            .insert(n::HOME_DANGER_M.name().into(), 6.0);
         s.tactics.set_routes(vec![HumanRoute {
             team: 0,
             lives: 20,

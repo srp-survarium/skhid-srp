@@ -83,7 +83,7 @@ pub(super) struct ResupplyNow {
 pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Nearly {
     use crate::v026g::bots::plays::{PlayKind, Rank};
     let ammo = bot.ammo();
-    if ammo.missing() == 0 || ammo.share() > bots.tunings.of(bot.team).number(PlayKind::Resupply, "dry_share") {
+    if ammo.missing() == 0 || ammo.share() > bots.tunings.of(bot.team).number(plays::resupply::n::DRY_SHARE) {
         return Nearly::Fine;
     }
     let bound = bot

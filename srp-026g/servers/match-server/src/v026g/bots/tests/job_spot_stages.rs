@@ -104,9 +104,9 @@ impl Tally {
 }
 
 fn flank_queries(t: &Tuning, him: Vec3, yaw: f32, side: Option<i32>) -> Vec<SpotQuery> {
-    let num = |name| t.number(PlayKind::Flank, name);
-    let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
-    let bearing = (num("off_facing_deg") + num("flank_extra_deg")).min(170.0);
+    let num = |number| t.number(number);
+    let (lo, hi) = (num(plays::flank::n::SPOT_MIN_M), num(plays::flank::n::SPOT_MAX_M));
+    let bearing = (num(plays::flank::n::OFF_FACING_DEG) + num(plays::flank::n::FLANK_EXTRA_DEG)).min(170.0);
     [1.0_f32, -1.0]
         .iter()
         .map(|sign| {
@@ -119,7 +119,7 @@ fn flank_queries(t: &Tuning, him: Vec3, yaw: f32, side: Option<i32>) -> Vec<Spot
                 down_m: 0.0,
                 column_m: JOB_LEVELS_M,
                 side,
-                samples: num("samples") as usize / 2,
+                samples: num(plays::flank::n::SAMPLES) as usize / 2,
                 ..SpotQuery::ring(centre, 0.0, (hi - lo) * 0.5 + 2.0)
             }
         })
@@ -127,17 +127,17 @@ fn flank_queries(t: &Tuning, him: Vec3, yaw: f32, side: Option<i32>) -> Vec<Spot
 }
 
 fn pin_query(t: &Tuning, him: Vec3, reach_m: f32, side: Option<i32>) -> SpotQuery {
-    let num = |name| t.number(PlayKind::Crossfire, name);
-    let min_m = num("spot_min_m");
+    let num = |number| t.number(number);
+    let min_m = num(plays::crossfire::n::SPOT_MIN_M);
     let max_m = reach_m.max(min_m + 5.0);
     SpotQuery {
         sight_to: Some(him),
-        prefer_high: num("prefer_high"),
-        up_m: num("up_m"),
+        prefer_high: num(plays::crossfire::n::PREFER_HIGH),
+        up_m: num(plays::crossfire::n::UP_M),
         down_m: 0.0,
         column_m: JOB_LEVELS_M,
         side,
-        samples: num("samples") as usize,
+        samples: num(plays::crossfire::n::SAMPLES) as usize,
         exposure: Some(t.cover.hold_exposure),
         ..SpotQuery::ring(him, (max_m - PIN_DEPTH_M).max(min_m), max_m)
     }

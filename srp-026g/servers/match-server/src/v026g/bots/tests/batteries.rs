@@ -557,7 +557,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
             .entry(super::plays::PlayKind::Collect)
             .or_insert_with(|| super::plays::default_tuning(super::plays::PlayKind::Collect))
             .numbers
-            .insert("look_weight".into(), weight);
+            .insert(plays::collect::n::LOOK_WEIGHT.name().into(), weight);
     }
     let teams = [0u8, 1];
     let mut bots = Bots::new(
@@ -764,7 +764,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             .entry(super::plays::PlayKind::Collect)
             .or_insert_with(|| super::plays::default_tuning(super::plays::PlayKind::Collect))
             .numbers
-            .insert("theft_look_weight".into(), weight);
+            .insert(plays::collect::n::THEFT_LOOK_WEIGHT.name().into(), weight);
     }
     let teams = [0u8, 1];
     let mut bots = Bots::new(

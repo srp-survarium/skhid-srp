@@ -938,8 +938,8 @@ pub(super) fn draw(
         }
         return None;
     };
-    let num = |name| tuning.number(super::plays::PlayKind::Roam, name);
-    let (death, keep_ms) = (num("death_factor"), (num("fresh_s") * 1000.0) as u32);
+    let num = |number| tuning.number(number);
+    let (death, keep_ms) = (num(super::plays::roam::n::DEATH_FACTOR), (num(super::plays::roam::n::FRESH_S) * 1000.0) as u32);
     // [plateau] The second way off a first: the plateau method's ([`plateau_way`]), its cost between the ends and the regions it
     // keeps out of (all but its room); the plateaus counted and its via, for the line.
     let mut plateaus = (0, None);

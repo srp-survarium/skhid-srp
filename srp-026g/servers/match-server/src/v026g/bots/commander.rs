@@ -346,8 +346,8 @@ fn push_escape(
     held: &[threat::HeldLine],
 ) -> super::push::Escape {
     use super::path::RouteHeight;
-    let num = |name| tuning.number(plays::PlayKind::Intercept, name);
-    let step = num("meet_step_m").max(0.5);
+    let num = |number| tuning.number(number);
+    let step = num(plays::intercept::n::MEET_STEP_M).max(0.5);
     let along = |length: f32, at: &dyn Fn(f32) -> Vec3| -> Vec<(f32, Vec3)> {
         let n = (length / step).ceil() as usize;
         (0..=n).map(|i| (i as f32 * step).min(length)).map(|s| (s, at(s))).collect()
@@ -358,7 +358,7 @@ fn push_escape(
             (along(length, &|s| route.at(s, RouteHeight::Floor)), length)
         }
         None => {
-            let (straight, factor) = (from.distance_xz(home), num("path_factor"));
+            let (straight, factor) = (from.distance_xz(home), num(plays::intercept::n::PATH_FACTOR));
             let way = along(straight, &|s| if straight > 0.0 { from + (home - from) * (s / straight) } else { from });
             (way.into_iter().map(|(s, q)| (s * factor, q)).collect::<Vec<_>>(), straight * factor)
         }

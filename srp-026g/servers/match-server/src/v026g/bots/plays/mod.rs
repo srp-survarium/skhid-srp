@@ -1281,8 +1281,8 @@ impl Ctx<'_> {
     /// own threat by it ([`Self::take_threat`] with Collect's numbers: seen and not kept busy, or known by his spot), the
     /// one place every play reads it from ([`clear_first::clear_first`]). None with `take.known_threats` off.
     pub fn held_battery(&self) -> Option<HeldBattery> {
-        let num = |name| self.num(PlayKind::Collect, name);
-        let (exposed_m, reload_ms, cover_m) = (num("exposed_m"), (num("reload_cover_s") * 1000.0) as u32, num("cover_m"));
+        let num = |number| self.num(number);
+        let (exposed_m, reload_ms, cover_m) = (num(collect::n::EXPOSED_M), (num(collect::n::RELOAD_COVER_S) * 1000.0) as u32, num(collect::n::COVER_M));
         (0..self.view.batteries.len())
             .filter_map(|battery| self.battery_lying(battery).map(|at| (battery, at)))
             .filter(|&(_, at)| self.me.feet.distance_xz(at) <= exposed_m)

@@ -230,7 +230,7 @@ impl Ctx<'_> {
     /// [`Self::take_block`]'s tests past the zones, for the battery lying at `at` taken from `stand` (or a crossing's dry
     /// edge, or a zone take's entry).
     fn take_block_from(&self, at: Vec3, stand: Vec3) -> Option<&'static str> {
-        let num = |name| self.num(PlayKind::Collect, name);
+        let num = |number| self.num(number);
         // [row 9] Within the use's reach of the eye no way is needed: the client takes on the press with the ray on the box
         // (0x2D88B1, 0x2D84C0), from wherever the body stands. The route tests refused 28 batteries to bots 0-2 m from
         // them in the 16 own-play matches of 2026-11-18 ("no way to its stand lately").
@@ -252,9 +252,9 @@ impl Ctx<'_> {
             .fallen_at(
                 at,
                 self.now,
-                num("falls_aside") as usize,
-                (num("falls_window_s") * 1000.0) as u32,
-                (num("falls_aside_s") * 1000.0) as u32,
+                num(n::FALLS_ASIDE) as usize,
+                (num(n::FALLS_WINDOW_S) * 1000.0) as u32,
+                (num(n::FALLS_ASIDE_S) * 1000.0) as u32,
             )
             .then_some("the team keeps falling by it")
     }

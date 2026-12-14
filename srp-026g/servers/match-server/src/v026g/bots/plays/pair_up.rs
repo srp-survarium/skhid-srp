@@ -35,26 +35,26 @@ pub const HIDE_M: f32 = 10.0;
 /// Spot samples a query.
 const HIDE_SAMPLES: usize = 32;
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    // The scoreboard's worth: kills + this times the streak.
-    ("streak_weight", 2.0),
-    // The top player's worth is at least this.
-    ("top_min", 8.0),
-    // And this far over the next enemy's.
-    ("top_lead", 3.0),
-    // He is near when known within this of the bot, metres.
-    ("near_m", 45.0),
-    // Stand within this of the teammate, metres.
-    ("pair_m", 8.0),
-    // A teammate is nearer to him by at least this, metres.
-    ("nearer_by_m", 3.0),
-    // A teammate farther than this from the bot is not joined, metres.
-    ("mate_max_m", 50.0),
-    // No teammate: waiting this long, seconds.
-    ("wait_min_s", 5.0),
-    ("wait_max_s", 10.0),
-    ("give_up_s", 40.0),
-];
+super::num::numbers! { PairUp {
+    /// The scoreboard's worth: kills + this times the streak.
+    STREAK_WEIGHT = 2.0,
+    /// The top player's worth is at least this.
+    TOP_MIN = 8.0,
+    /// And this far over the next enemy's.
+    TOP_LEAD = 3.0,
+    /// He is near when known within this of the bot, metres.
+    NEAR_M = 45.0,
+    /// Stand within this of the teammate, metres.
+    PAIR_M = 8.0,
+    /// A teammate is nearer to him by at least this, metres.
+    NEARER_BY_M = 3.0,
+    /// A teammate farther than this from the bot is not joined, metres.
+    MATE_MAX_M = 50.0,
+    /// No teammate: waiting this long, seconds.
+    WAIT_MIN_S = 5.0,
+    WAIT_MAX_S = 10.0,
+    GIVE_UP_S = 40.0,
+}}
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -136,14 +136,14 @@ fn mate<'a>(cx: &Ctx<'a>, at: Vec3) -> Option<&'a PlaceView> {
 
 /// [`mate`], keeping out of the held lines or not (`hidden`).
 fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView> {
-    let num = |name| cx.num(PlayKind::PairUp, name);
+    let num = |number| cx.num(number);
     let mine = cx.me.feet.distance_xz(at);
     cx.view
         .team(cx.me.team)
         .filter(|p| {
             p.place != cx.me.place
-                && p.feet.distance_xz(at) + num("nearer_by_m") <= mine
-                && p.feet.distance_xz(cx.me.feet) <= num("mate_max_m")
+                && p.feet.distance_xz(at) + num(n::NEARER_BY_M) <= mine
+                && p.feet.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M)
                 && !(hidden && cx.team.orders.threat.line_at(p.feet).is_some())
         })
         .min_by(|a, b| {
@@ -203,7 +203,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(at) = cx.known_place(top) else {
         return;
     };
-    if !running && at.distance_xz(cx.me.feet) > cx.num(PlayKind::PairUp, "near_m") {
+    if !running && at.distance_xz(cx.me.feet) > cx.num(n::NEAR_M) {
         return;
     }
     let slot = mate(cx, at).map(|m| pair_key(cx.me.place, m.place));
@@ -268,8 +268,8 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         State::Pair { mate: m.place, join: None }
     } else {
         let s = rng.range(
-            cx.num(PlayKind::PairUp, "wait_min_s"),
-            cx.num(PlayKind::PairUp, "wait_max_s"),
+            cx.num(n::WAIT_MIN_S),
+            cx.num(n::WAIT_MAX_S),
         );
         let hide = him.and_then(|him| hidden_near(cx, cx.me.feet, 0.0, HIDE_M, him, rng));
         if hide.is_some() {
@@ -283,16 +283,16 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::PairUp, name);
+    let num = |number| cx.num(number);
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
     {
         return Step::Done("paired long enough");
     }
     let Some(him) = cx.point_of(target) else {
         return Step::Done("he is gone from the memory");
     };
-    if him.distance_xz(cx.me.feet) > num("near_m") * 1.5 {
+    if him.distance_xz(cx.me.feet) > num(n::NEAR_M) * 1.5 {
         return Step::Done("he is far now");
     }
     match state {
@@ -302,11 +302,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 .team(cx.me.team)
                 .find(|p| p.place == *mate)
                 .map(|p| p.feet)
-                .filter(|at| at.distance_xz(cx.me.feet) <= num("mate_max_m"))
+                .filter(|at| at.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M))
             else {
                 return Step::Done("its teammate is down or gone");
             };
-            let pair = num("pair_m");
+            let pair = num(n::PAIR_M);
             // [F3] By him, out of the top player's sight and the held lanes.
             if join.is_none_or(|j| j.mate_at.distance_xz(mate) > REJOIN_M) {
                 use crate::v026g::bots::threat::{Count, count};
