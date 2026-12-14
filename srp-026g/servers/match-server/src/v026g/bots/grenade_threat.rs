@@ -462,9 +462,19 @@ impl Avoid {
 
     /// A new life.
     pub fn died(&mut self) {
-        self.state = GrenadeThreat::default();
-        self.refusals = Refusals::default();
-        self.seen.clear();
+        let Self {
+            state,
+            // Counted over all its lives.
+            stats: _,
+            by_whose: _,
+            // The last tick's, taken by the drive.
+            decided: _,
+            refusals,
+            seen,
+        } = self;
+        *state = GrenadeThreat::default();
+        *refusals = Refusals::default();
+        seen.clear();
     }
 
     /// The enemies' throws whose swing or throw clip its eyes are on this tick ([`ThrowSeen`]: the thrower alive,

@@ -3,7 +3,7 @@
 use super::collect::FailedStand;
 use super::goals::Apart;
 use super::{PlayKind, TargetRef};
-use crate::v026g::bots::features::Feature;
+use crate::v026g::bots::features::{Feature, Life};
 
 /// Plays that failed at once at a target, what the bot remembers of giving way to a teammate on a spot, and
 /// the stands its takes of batteries gave up at lately.
@@ -20,4 +20,9 @@ pub struct BotState {
     pub clearing: Option<super::clear_first::Clearing>,
 }
 
-impl Feature for BotState {}
+impl Feature for BotState {
+    /// It remembers over its lives: each entry runs out by its own time, or the plays end it.
+    fn new_life(&mut self, _life: &Life) {
+        let Self { set_aside: _, apart: _, failed_stands: _, clearing: _ } = self;
+    }
+}

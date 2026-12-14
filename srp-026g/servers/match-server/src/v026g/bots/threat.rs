@@ -166,12 +166,22 @@ pub struct BotThreat {
 
 impl super::features::Feature for BotThreat {
     fn new_life(&mut self, _life: &super::features::Life) {
-        self.planned_with = None;
-        self.clear_with = None;
-        self.cue_due = false;
+        let Self {
+            planned_with,
+            clear_with,
+            cue_due,
+            #[cfg(test)]
+            asked,
+            // Its last search's, for the part that goes on.
+            #[cfg(test)]
+            search_tag: _,
+        } = self;
+        *planned_with = None;
+        *clear_with = None;
+        *cue_due = false;
         #[cfg(test)]
         {
-            self.asked = None;
+            *asked = None;
         }
     }
 }

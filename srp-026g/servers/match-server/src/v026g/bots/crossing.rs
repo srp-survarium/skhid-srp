@@ -881,11 +881,20 @@ pub struct PastShuts {
 
 impl Feature for BotState {
     fn new_life(&mut self, _life: &Life) {
-        let armour = std::mem::take(&mut self.armour);
-        *self = Self {
-            armour,
-            ..Self::default()
-        };
+        let Self {
+            found,
+            goal,
+            long_kept,
+            // The match's, from its kit.
+            armour: _,
+            past_shuts,
+            past_shuts_held_off,
+        } = self;
+        *found = None;
+        *goal = None;
+        *long_kept = None;
+        *past_shuts = None;
+        *past_shuts_held_off = None;
     }
 }
 
