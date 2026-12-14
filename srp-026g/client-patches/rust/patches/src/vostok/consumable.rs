@@ -51,6 +51,8 @@ pub enum Observed {
     /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
     Boosted,
     Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    /// An artefact a Coil disables (patch 109; docs/notes/coil.md), whatever its kind.
+    Disabled,
 }
 
 impl Observed {
@@ -71,7 +73,8 @@ impl Observed {
 pub enum Shown {
     Inactive,
     InUse(Course),
-    /// A bullet stopped it (patch 84): the slot's icon red.
+    /// A bullet stopped it (patch 84), or a Coil disables its artefact (patch 109): the slot's
+    /// icon red.
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
@@ -157,11 +160,11 @@ impl<'t> QuickSlotActivity<'t> {
                 Some(item) if *player.alive() != 0 && super::technical::oxygen_rush_on(player, item) => {
                     Observed::Boosted
                 }
-                _ if *player.alive() != 0 => {
-                    super::inventory::Inventory::of_player(player, ctx.thread())
-                        .and_then(|inv| inv.slot_wear(index as u32))
-                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) })
-                }
+                _ if *player.alive() != 0 => match super::inventory::Inventory::of_player(player, ctx.thread()) {
+                    Some(inv) if inv.slot_disabled(index as u32) => Observed::Disabled,
+                    inv => inv.and_then(|inv| inv.slot_wear(index as u32))
+                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) }),
+                },
                 _ => Observed::Idle,
             };
             (movie, observed, GameTime(*player.time()))

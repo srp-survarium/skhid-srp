@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Час пошуку
 st_artefact_activated_message	Артефакт активовано
 st_artefact_booster_description	Друга версія приладу, винайденого умільцями, для вилучення артефактів. Завдяки вбудованому гаснику аномальної активності артефакту дозволяє прискорити процес екстракції.
 st_artefact_booster_name	Артефакт-майстер
+st_artefact_coil_description	Вимикає артефакти всіх інших гравців у радіусі {data/active/radius} м на {data/active/duration} с: ні пасивних ефектів, ні активації.
+st_artefact_coil_name	Котушка
 st_artefact_hunt_draw	Нічия. Час вийшов
 st_artefact_hunt_enemy_delivered	Команда суперника доставила артефакт
 st_artefact_hunt_lost_collected	Поразка. Усі артефакти зібрано
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Ви впевнені, що хочете 
 st_clan_window_label	Реєстрація клану
 st_clear	Очистити
 st_close	Закрити
+st_coil_activation_hint	Котушку активовано! Артефакти всіх інших гравців у радіусі {data/active/radius} м вимкнено.
+st_coil_disabled_message	Ваші артефакти вимкнено на %s с.
+st_coil_pickup_hint	Артефакт Котушка. Активуйте його, щоб вимкнути артефакти всіх інших гравців у радіусі {data/active/radius} м.
 st_collect_statistics_option	Дозволити збирати статистику
 st_colt_m1911_description	Американський пістолет, набій: .45 ACP. Табельна зброя армії США протягом семи десятиліть.
 st_colt_m1911_name	Colt M1911

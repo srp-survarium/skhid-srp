@@ -3651,14 +3651,20 @@ found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (
 dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
-### 59. Sponge and Rattle (unreleased)
+### 59. Sponge, Rattle and Coil (unreleased)
 
-Keeper can grant [Sponge](../docs/notes/sponge.md) or
-[Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
+Keeper can grant [Sponge](../docs/notes/sponge.md),
+[Rattle](../docs/notes/rattle.md) or [Coil](../docs/notes/coil.md). All use the pool from patch 109.
 Sponge bursts on contact and releases a cloud. Rattle makes footsteps
 quieter and silences footsteps and shots while active; it wears as the
 other combat artefacts do (patch 109 counts its uses, and answers its
 quiet's code the power a worn copy has left: `artefact.rattle_power`).
+The Coil (type 13, `rust/patches/src/coil.rs`, `coil.toml`, `src/vostok/coil.rs` for the cook at
+the Sponge's sites; `rattle_026g.c` `coil_vtable`, `coil_construct`) is Rattle's object with the
+Rattle's slots in a vtable of its own; its press disables the artefacts of every other living player
+within its reach to its active's end (patch 109's `on_coil`, `power`, `own`, the press's `fire`), and
+patch 109 gives the core world's artefact registry room for 255 (`keeper.registry_room`,
+`keeper.registry_release`) so the pool's six kinds fit beside a map's own.
 
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 

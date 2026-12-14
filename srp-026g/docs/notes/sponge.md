@@ -59,7 +59,8 @@ written in the extended form (FFh, the u16 count, the state byte).
 
 ## Contact and the cloud
 
-The item key uses the existing throw animation. The pull selects the
+The item key uses the existing throw animation (not while a Coil disables its
+carrier's artefacts: [Coil](coil.md)). The pull selects the
 thrower. Holding the item has no time limit. If the animation is interrupted before launch, the item returns
 to its passive state. Removing it from the inventory during that animation
 lets it fall from the hand.

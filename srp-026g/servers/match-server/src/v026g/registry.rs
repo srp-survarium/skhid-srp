@@ -1407,7 +1407,7 @@ mod tests {
     use session::v026g::match_kind::{BotsFrom, Entry};
 
     /// The draws of matches made one after another, from the registry's own random numbers:
-    /// each kind near its share (Onyx 4 %: now and then, not every match).
+    /// each kind near its share (Onyx 5 %: now and then, not every match).
     #[test]
     fn keeper_draws_of_successive_matches_land_near_their_shares() {
         const MATCHES: u32 = 20_000;
@@ -1417,7 +1417,7 @@ mod tests {
         }
         for (n, &(kind, share)) in keeper::SHARES.iter().enumerate() {
             let (name, percent) = (kind.name(), f64::from(seen[n]) * 100.0 / f64::from(MATCHES));
-            // The largest standard deviation over 20 000 matches (Larkspur, Spring) is 0.35 points.
+            // The largest standard deviation over 20 000 matches (a 19 % kind) is 0.28 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
         }

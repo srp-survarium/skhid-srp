@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Collection time
 st_artefact_activated_message	Artifact activated
 st_artefact_booster_description	The second version of the device invented by craftsmen to retrieve artifacts. The built-in suppressor of the abnormal activity from the artifact allows you to accelerate the extraction process.
 st_artefact_booster_name	Artifact-master
+st_artefact_coil_description	Disables the artifacts of all other players within {data/active/radius} m for {data/active/duration} s: no passive effects, no activation.
+st_artefact_coil_name	Coil
 st_artefact_hunt_draw	Draw. Time is out
 st_artefact_hunt_enemy_delivered	The opponent team delivered the artifact
 st_artefact_hunt_lost_collected	Defeat. All artifacts collected
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Are you sure you want to leave the team?
 st_clan_window_label	Clan registration
 st_clear	Clear
 st_close	Close
+st_coil_activation_hint	Coil activated! The artifacts of all other players within {data/active/radius} m are disabled.
+st_coil_disabled_message	Your artifacts are disabled for %s s.
+st_coil_pickup_hint	Coil artifact. Activate it to disable the artifacts of all other players within {data/active/radius} m.
 st_collect_statistics_option	Enable statistics collection
 st_colt_m1911_description	American pistol, ammo: .45 ACP. The US Army's service pistol for seven decades.
 st_colt_m1911_name	Colt M1911

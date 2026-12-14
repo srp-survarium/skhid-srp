@@ -926,6 +926,9 @@ Cloud height	Wolkenhöhe
 Uses	Einsätze
 Step volume	Schrittlautstärke
 Shot volume	Schusslautstärke
+Disabling reach	Abschaltradius
+Disabling time	Abschaltdauer
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Spule: Ihre Aktivierung schaltet die Artefakte aller anderen Spieler in Reichweite ab, bis ihre Wirkung endet.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} der vollen Stärke pro Sekunde, von null bis voll in {time}.
 Back to full ({item})	Bis voll ({item})
 every {time}	alle {time}

@@ -923,7 +923,7 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
-                if matches!(core, srp_validate::world::Artefact::Sponge | srp_validate::world::Artefact::Rattle)
+                if core.keeper_only()
                     && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
                         || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
                 {
@@ -974,8 +974,11 @@ pub fn world_objects(
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
     };
-    if map.artefacts() > 128 {
-        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 128", map.artefacts())));
+    // The core world's artefact registry: its ids are a byte, 0xFF none; exe patch 109 gives it
+    // room for 255 where the game keeps 128 inline (the hidden Keeper pool's six kinds beside a
+    // map's own: Radar's 28 and 120).
+    if map.artefacts() > 255 {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 255", map.artefacts())));
     }
     Ok(Box::leak(Box::new(map)))
 }

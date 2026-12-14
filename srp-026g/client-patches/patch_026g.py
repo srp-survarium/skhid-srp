@@ -3634,6 +3634,19 @@ INSTALLED_VTABLES = (
         34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
         35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
     }),
+    # The Coil (patch 59, docs/notes/coil.md): the Rattle's slots in a vtable of its own, its identity.
+    ("the Coil's artefact", "rattle.code", "coil_vtable", 0xA06124, 36, 7, {
+        18: (RATTLE_CHECK, "driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
+        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), through "
+                           "generic_anomaly_core::serialize's loop 0x31B074"),
+        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), through "
+                           "generic_anomaly_core::deserialize's loop 0x31B1A0"),
+        30: (RATTLE_CHECK, "driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
+        32: (RATTLE_CHECK, "driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300"),
+        34: (RATTLE_CHECK, "driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount "
+                           "0x313530"),
+        35: (RATTLE_CHECK, "driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
+    }),
     ("Distance detail's command", "detail.code", "detail_command_vtable", 0xA28658, 7, 1, {
         1: ("check_detail_026g.py", "driven: command execute through native integer Apply at 0x2612ef"),
     }),

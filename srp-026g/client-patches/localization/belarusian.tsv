@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Час пошуку
 st_artefact_activated_message	Артэфакт актываваны
 st_artefact_booster_description	Другая версія прылады, вынайдзенай умельцамі для здабывання артэфактаў. Дзякуючы ўбудаванаму гасільніку анамальнай актыўнасці артэфакта дазваляе паскорыць працэс экстракцыі.
 st_artefact_booster_name	Артэфакт-майстар
+st_artefact_coil_description	Адключае артэфакты ўсіх іншых гульцоў у радыусе {data/active/radius} м на {data/active/duration} с: ні пасіўных эфектаў, ні актывацыі.
+st_artefact_coil_name	Катушка
 st_artefact_hunt_draw	Нічыя. Час выйшаў
 st_artefact_hunt_enemy_delivered	Каманда праціўніка даставіла артэфакт
 st_artefact_hunt_lost_collected	Паражэнне. Усе артэфакты сабраныя
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Вы ўпэўнены, што хочац�
 st_clan_window_label	Рэгістрацыя клана
 st_clear	Ачысціць
 st_close	Закрыць
+st_coil_activation_hint	Катушка актываваная! Артэфакты ўсіх іншых гульцоў у радыусе {data/active/radius} м адключаныя.
+st_coil_disabled_message	Вашы артэфакты адключаныя на %s с.
+st_coil_pickup_hint	Артэфакт Катушка. Актывуйце яго, каб адключыць артэфакты ўсіх іншых гульцоў у радыусе {data/active/radius} м.
 st_collect_statistics_option	Дазволіць збор статыстыкі
 st_colt_m1911_description	Амерыканскі пісталет, патрон: .45 ACP. Табельная зброя арміі ЗША на працягу сямі дзесяцігоддзяў.
 st_colt_m1911_name	Colt M1911

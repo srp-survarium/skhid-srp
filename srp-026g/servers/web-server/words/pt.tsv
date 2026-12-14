@@ -926,6 +926,9 @@ Cloud height	Altura da nuvem
 Uses	Usos
 Step volume	Volume dos passos
 Shot volume	Volume dos tiros
+Disabling reach	Alcance da desativação
+Disabling time	Tempo de desativação
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Bobina: sua ativação desativa os artefatos de todos os outros jogadores ao alcance até o fim do seu efeito.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} da força total por segundo, de zero ao total em {time}.
 Back to full ({item})	Até o total ({item})
 every {time}	a cada {time}

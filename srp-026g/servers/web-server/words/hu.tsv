@@ -926,6 +926,9 @@ Cloud height	Felhő magassága
 Uses	Használat
 Step volume	Léptek hangereje
 Shot volume	Lövések hangereje
+Disabling reach	Kikapcsolás hatótávja
+Disabling time	Kikapcsolás ideje
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Tekercs: aktiválása a hatótávon belül minden más játékos artefaktumait kikapcsolja, amíg a hatása tart.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: a teljes erő +{rate}-a másodpercenként, nulláról teljesre {time} alatt.
 Back to full ({item})	Teljesig ({item})
 every {time}	ciklus: {time}

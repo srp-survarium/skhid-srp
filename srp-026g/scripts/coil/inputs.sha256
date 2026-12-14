@@ -1,0 +1,8 @@
+# sha256 and the input each file is (make_pack.py --stock: 0.26g's stock resources.db), at its game path
+c94aae41d475b4664b16f31660c4baa300f02f339cddfd6e3662c92a89bab292  stock/gameplay/items/artefacts/artefact_spring.options
+0f6259f90913bec93f87efc0121e57401e7ec0289b60f51336827412bde277b1  stock/models/item/artefacts/artefact_coil.model/settings
+8adfd0e768c8bec73fc42c551833d8b0121e1a16e76f103ed5e83d7fad943a5d  stock/gameplay/effects/effect_artefact_lifebone.options
+7ecc88baff14ed71a9526204fe9f3c76c6837ca36e6060da88231a0d77cc6ef2  stock/material_instances/fx/artifacts/rays_green.material
+77afe36222dd55b5fb1cc60be91975a25c5db0d8cad83af60d5c8d1e5e04a60d  stock/material_instances/fx/artifacts/stroke_scroll_green.material
+39b0a0d4149c5e7a6ed9cdf1a09c7eb97a3902f224eb9b68b061a6436a53a2d3  stock/material_instances/fx/artifacts/up_green.material
+8c313b13a128a29c68a0ccb8a5dac334e5564258a1bdf68768821bd04e561a56  stock/particles/fx/artifacts/human_zhivokost.particle

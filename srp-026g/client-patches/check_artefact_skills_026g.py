@@ -110,6 +110,7 @@ def inventory(g):
 # enable_active (its +80h), and the one every Rattle has (patch 59's, in the arena).
 KIND_VTABLES = {0x3118D0: 0xA05F44, 0x312250: 0xA05FE4, 0x3128C0: 0xA06084}
 RATTLE_VT = base.arena().symbols["rt_vtable"] + 4
+COIL_VT = base.arena().symbols["coil_vtable"] + 4
 
 
 def kind_vtable(g, enable_active):
@@ -1677,6 +1678,85 @@ def check_pool_walk(data):
     print("Full damage model, empty walk, kit/team/roster changes, life and standalone regeneration: PASS")
 
 
+def registry(m, items):
+    """The core world's registered artefacts (+18940h begin, +18944h end), as the map's anomalies
+    register theirs (register_artefacts 0x31B8E0): `items`."""
+    g = m.g
+    table = g.block(4 * max(1, len(items)))
+    for i, item in enumerate(items):
+        g.word(table + 4 * i, item)
+    g.word(g.core + 0x18940, table)
+    g.word(g.core + 0x18944, table + 4 * len(items))
+
+
+def coil(m, player, uses):
+    """A Coil in `player`'s next container as the cook makes one (coil_construct: Rattle's object
+    with the Coil's vtable, its duration 10000 ms at +364h once its enable_active ran, its reach
+    10 m at +368h), in its active, `uses` uses spent (this activation's among them, 0x31331C); not
+    yet through the activation's hook."""
+    g = m.g
+    item = m.artefact(player, None, 4, size=0x400, activate=False, vtable=COIL_VT)
+    g.word(item + 0x364, 10000)
+    g.word(item + 0x368, bits(10.0))
+    g.emu.mem_write(item + 0x286, struct.pack('<H', uses))
+    return item
+
+
+def check_coil(data):
+    """The Coil (docs/notes/coil.md): its activation (artefact_base::action's hook 0x313333, after
+    its enable_active) takes the places of every other living player within its reach (10 m), and
+    while it is active every artefact of theirs gives nothing (a passive Spring's nodes through the
+    game's getters) and fires nothing (patch 54's press of a ready Spring through the real action
+    0x313300), and each active one of theirs (an Onyx) ends at its next tick (its time left 0); its
+    time is its power's share (two uses: 80 %); the activator's own artefacts and a player past the
+    reach keep theirs; once it ends theirs give again."""
+    near, far = (3.0, 0.0, 0.0), (0.0, 0.0, 10.5)
+    passive = 1 + SPRING_PASSIVE[4]
+    m = Match(data)
+    g = m.g
+    spring = m.spring(PLAYER, 3)
+    stone = onyx(m, PLAYER, 4)
+    g.word(stone + 0xF14, 3000)
+    activator = m.player(1, 1, near)
+    stack = m.spring(activator, 3)
+    c = coil(m, activator, uses=2)
+    registry(m, [spring, stone, stack, c])
+    close(m.getter(4), passive)
+    m.activate(c, time=20000)
+    close(m.getter(4), 1.0)
+    assert g.read(c + 0x364) == 8000, g.read(c + 0x364)
+    assert g.read(stone + 0xF14) == 0 and g.read(stone + 0x280) == 4, (g.read(stone + 0xF14), g.read(stone + 0x280))
+    uses = g.read(spring + 0x286) & 0xFFFF
+    g.call(ACTION, (1, 21000), ecx=spring)
+    assert g.read(spring + 0x280) == 3 and g.read(spring + 0x286) & 0xFFFF == uses, (g.read(spring + 0x280),)
+    # The Coil's active over: its places give again.
+    g.word(c + 0x280, 3)
+    close(m.getter(4), passive)
+    g.call(ACTION, (1, 22000), ecx=spring)
+    assert g.read(spring + 0x280) == 4, g.read(spring + 0x280)
+    # A player past the reach (10.5 m) keeps its artefacts.
+    m = Match(data)
+    spring = m.spring(PLAYER, 3)
+    activator = m.player(1, 1, far)
+    c = coil(m, activator, uses=1)
+    registry(m, [spring, c])
+    m.activate(c, time=20000)
+    close(m.getter(4), passive)
+    assert m.g.read(c + 0x364) == 10000, m.g.read(c + 0x364)
+    # The activator's own: PLAYER fires it, its own Spring gives as before.
+    m = Match(data)
+    spring = m.spring(PLAYER, 3)
+    m.player(1, 0, near)
+    c = coil(m, PLAYER, uses=1)
+    registry(m, [spring, c])
+    m.activate(c, time=20000)
+    close(m.getter(4), passive)
+    print("Coil: its activation disables every artefact of the other players within 10 m to its active's end "
+          "(their Spring's nodes left out of the game's getters, a press of theirs fires nothing, their active Onyx "
+          "ended at its next tick), for its power's share of its time (two uses: 8000 ms); the activator's own "
+          "and a player at 10.5 m keep theirs; at its end they give and fire again: PASS")
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -1699,6 +1779,7 @@ def main():
     check_cascade_seconds(patched)
     check_own_cap(patched)
     check_active_cap(patched)
+    check_coil(patched)
 
 
 if __name__ == '__main__':

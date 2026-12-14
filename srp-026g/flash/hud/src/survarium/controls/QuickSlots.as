@@ -30,7 +30,8 @@ package survarium.controls
       // This owner combines native inventory descriptions with native effect
       // snapshots. Neither callback can erase the other's presentation state.
       // Phases: 0 none, 1 waiting (the use time), 2 active, 3 stopped by a
-      // bullet (patch 84; the hook sends it for a second of game time), 4 an
+      // bullet (patch 84; the hook sends it for a second of game time), or an
+      // artefact a Coil disables (patch 109, for as long as it does), 4 an
       // oxygen tank whose Oxygen Rush runs (patch 180: its native countdown
       // in a light blue with a blue glow (Colors.SPEED_BOOST), the rest of the
       // slot as the game gives it).
@@ -117,6 +118,13 @@ package survarium.controls
          }
          else if(activity && activity.phase == ACTIVITY_BOOSTED && !nativeSlot.is_artefact)
          {
+            result.activityPhase = activity.phase;
+            result.activitySeconds = 0;
+         }
+         else if(activity && activity.phase == ACTIVITY_INTERRUPTED && nativeSlot.is_artefact)
+         {
+            // An artefact a Coil disables (exe patch 109; docs/notes/coil.md): its icon red, the
+            // rest of the slot as the game gives it, while the hook says so.
             result.activityPhase = activity.phase;
             result.activitySeconds = 0;
          }

@@ -190,6 +190,52 @@ impl Skills {
     }
 }
 
+/// The Coil's reach (docs/notes/coil.md): its config's `data/active/radius`, metres, between the
+/// feet as Resonance's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    squared: f32,
+}
+
+impl Reach {
+    pub fn of(metres: f32) -> Self {
+        Self { squared: metres * metres }
+    }
+
+    /// Whether a player `distance_squared` (square metres) away is within it.
+    pub fn holds(self, distance_squared: f32) -> bool {
+        distance_squared <= self.squared
+    }
+}
+
+/// How long a Coil fired at `power` disables (docs/notes/coil.md): its active's time as its
+/// enable_active set it (the config's duration x modifier 39) at that share, as a worn copy of every
+/// kind gives its effect.
+pub fn disabling_ms(active_ms: u32, power: f32) -> u32 {
+    (active_ms as f32 * power) as u32
+}
+
+/// The disabling a player's hud was last told of: the Coil (its registry id) and its activation's
+/// time; a new activation that reaches it is told again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Nothing,
+    Coil { id: u8, since: u32 },
+}
+
+/// The disabling the hud tells of (`Told`), its time left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Disabling {
+    pub coil: Told,
+    pub left_ms: u32,
+}
+
+/// The message a hud owes now: the disabling of its viewed player it has not told of yet; none
+/// while it is the one told, or none disables it.
+pub fn owed(told: Told, now: Option<Disabling>) -> Option<Disabling> {
+    now.filter(|now| now.coil != told && now.left_ms > 0)
+}
+
 /// An artefact kind Resonance and Cascade share (the Rattle has no passive nor active to share).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -200,13 +246,13 @@ pub enum Kind {
 
 impl Kind {
     /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
-    /// the Sponge and the Rattle.
+    /// the Sponge, the Rattle and the Coil.
     pub fn of(kind: keeper::Kind) -> Option<Kind> {
         match kind {
             keeper::Kind::Spring => Some(Kind::Spring),
             keeper::Kind::Larkspur => Some(Kind::Lifebone),
             keeper::Kind::Onyx => Some(Kind::Onyx),
-            keeper::Kind::Sponge | keeper::Kind::Rattle => None,
+            keeper::Kind::Sponge | keeper::Kind::Rattle | keeper::Kind::Coil => None,
         }
     }
 }
@@ -216,7 +262,7 @@ impl Kind {
 /// the Pilgrim container giving it back. The Sponge's key is its own (the throw, once).
 pub fn wears(kind: keeper::Kind) -> bool {
     match kind {
-        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle => true,
+        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle | keeper::Kind::Coil => true,
         keeper::Kind::Sponge => false,
     }
 }
@@ -693,6 +739,35 @@ pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
     }
 }
 
+/// The Coil's activation (artefact_base::action 0x313333, after its enable_active): the artefacts
+/// of every other living player in its reach disabled to its active's end.
+pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::coil_activated(ctx);
+    Flow::Continue
+}
+
+static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
+
+/// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
+/// activation, "Your artifacts are disabled for N s.", the message on screen for the time left.
+pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
+    let viewed = ui.viewed_place().and_then(|place| srp_validate::Place::new(place.get()));
+    let now = viewed.and_then(|place| artefact_skills::longest_disabling(thread, place));
+    let told = TOLD.get(thread);
+    if let Some(owed) = owed(told, now) {
+        let Some(movie) = ui.hud_movie() else { return Flow::Continue };
+        let mut text = [0; 0x200];
+        if movie.show_message(ui.translate(c"st_coil_disabled_message", &mut text), owed.left_ms) {
+            TOLD.set(thread, owed.coil);
+        }
+    } else if now.is_none() && told != Told::Nothing {
+        TOLD.set(thread, Told::Nothing);
+    }
+    Flow::Continue
+}
+
 /// Larkspur II at an artefact's actual activation (artefact_base::action 0x313333).
 pub fn on_larkspur(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::larkspur(ctx);
@@ -885,6 +960,36 @@ mod tests {
             shown = at;
         }
         assert_eq!((uses, shown), (0, 1_250_000.0));
+    }
+
+    #[test]
+    fn a_coil_reaches_10_m_and_disables_for_its_power_s_share_of_its_time() {
+        let reach = Reach::of(10.0);
+        assert!(reach.holds(0.0) && reach.holds(100.0) && !reach.holds(100.01));
+        assert!(!reach.holds(f32::NAN) && !Reach::of(f32::NAN).holds(0.0));
+        // 10 s fresh, 8 s after a use, 6.4 s after two (each use keeps 80 %), with Knowledge of
+        // Artifacts' +25 % in the time enable_active set.
+        let fresh = ArtefactWear::FRESH;
+        let ms = |uses: u16, active| disabling_ms(active, ArtefactWear::new(uses).power(WearRate::Standard));
+        assert_eq!((ms(0, 10_000), ms(1, 10_000), ms(2, 10_000), ms(1, 12_500)), (10_000, 8_000, 6_400, 10_000));
+        assert_eq!(disabling_ms(10_000, fresh.power(WearRate::Master)), 10_000);
+        assert_eq!(disabling_ms(10_000, 0.0), 0);
+    }
+
+    #[test]
+    fn a_hud_is_told_of_each_disabling_once() {
+        let first = Disabling { coil: Told::Coil { id: 100, since: 5_000 }, left_ms: 9_950 };
+        assert_eq!(owed(Told::Nothing, Some(first)), Some(first));
+        // Told: not again while it lasts, nor once it is over.
+        assert_eq!(owed(first.coil, Some(Disabling { left_ms: 4_000, ..first })), None);
+        assert_eq!(owed(first.coil, None), None);
+        // Another activation, of the same Coil or another: told again.
+        let again = Disabling { coil: Told::Coil { id: 100, since: 70_000 }, left_ms: 10_000 };
+        assert_eq!(owed(first.coil, Some(again)), Some(again));
+        let other = Disabling { coil: Told::Coil { id: 101, since: 5_000 }, left_ms: 3_000 };
+        assert_eq!(owed(first.coil, Some(other)), Some(other));
+        // A disabling at its end is nothing to tell.
+        assert_eq!(owed(Told::Nothing, Some(Disabling { left_ms: 0, ..first })), None);
     }
 
     #[test]

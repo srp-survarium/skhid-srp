@@ -31,7 +31,10 @@ a third-person child and a first-person twin. Each slot of
 ours is reached through the game's own caller too (the cases `driven: ...`,
 which patch_026g.py's INSTALLED_VTABLES names): the hud's quick slot
 (0x23A25B), artefact_base::action and tick, decrement_amount, and
-generic_anomaly_core's serialize and deserialize loops. Last, what a
+generic_anomaly_core's serialize and deserialize loops; the Coil (type 13, the
+cook's size and construct through patch 59's Rust at the Sponge's sites) under
+its own vtable with the same slots, each reached through the same callers.
+Last, what a
 listener hears of a carrier (SoundWorld, a fresh Run of the build and of
 the original): his animation's foot event, his landing and his fire state's
 sound run through the game's own code to the point proxy it plays, and a
@@ -51,7 +54,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 from unicorn import UC_HOOK_CODE
 
 import patch_026g as base
-from check_sponge_026g import Run, Game, pe_sections, loaded, child, f32, bcw, CORE, CONFIG, STACK
+from check_sponge_026g import Run, Game, pe_sections, loaded, child, f32, bcw, config_resource, CORE, CONFIG, STACK
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The arena's link (link_026g.py): the Rattle's entries, C functions and
@@ -87,6 +90,22 @@ def rattle_options():
                             "steps_sound_volume_3rd_person": 0},
                  "passive": {"steps_sound_volume_3rd_person": 0.5},
                  "amount": -1, "cooldown_sec": 40, "effect": "artefact_rattle", "spawn_sec": 1, "type": 8}}
+
+
+def coil_options():
+    """The pack's gameplay/items/artefacts/artefact_coil.options, value for value
+    (scripts/coil/make_pack.py: 0.26g's Spring's keys with the Coil's values)."""
+    return {
+        "parameters": {"weight": f32(0.2)},
+        "ui_desc": {"icon": [18, 1], "props_list": {},
+                    "text_descriptions": {"name": "st_artefact_coil_name",
+                                          "description": "st_artefact_coil_description"}},
+        "object": {"model": "item/artefacts/artefact_coil",
+                   "particle_on_spawn": "fx/artifacts/emergence_spring",
+                   "sound_on_spawn": [257, "artefacts/artefact_appear_default"]},
+        "data": {"activation_hint": "st_coil_activation_hint", "pickup_hint": "st_coil_pickup_hint",
+                 "active": {"duration": 10, "radius": 10}, "passive": {},
+                 "amount": -1, "cooldown_sec": 60, "effect": "artefact_coil", "spawn_sec": 1, "type": 13}}
 
 
 def quiet_of(gain):
@@ -866,6 +885,90 @@ def main():
           "every byte read, the same state written again (state 4, 4321 ms left)",
           eip == 0x31B1BB and moved == 0 and r.read(reader + 4) - source == len(direct) and again == direct
           and r.read(fresh + STATE_AT) == 4 and r.read(fresh + R_LEFT) == 4321)
+
+    # 7b. The Coil (type 13, docs/notes/coil.md): Rattle's object with a vtable of its own and the
+    # Rattle's slots, which the game reaches through the same callers.
+    print("  the Coil: type 13, the Rattle's slots in its own vtable")
+    from types import SimpleNamespace
+    coil_pointer = config_resource(r, CONFIG + 0xE000, coil_options())
+    coil_game = SimpleNamespace(cook=game.cook, resource_ptr=coil_pointer, scene=game.scene, dict_item=game.dict_item,
+                                inventory=game.inventory)
+    coil_vt = ARENA.symbols["coil_vtable"] + 4
+    size, cleanup = r.thiscall(0x25E770, game.cook, coil_pointer)
+    coil, made, cleanup = make(r, coil_game)
+    check("type 13: the cook's size the Rattle's object's (378h), and construct Rattle's object (its drawable's "
+          "vtable 0xA061B8) under the Coil's vtable (not the Rattle's), its config's duration (10000 ms), reach "
+          "(10 m) and cooldown (60000 ms); ret 4 and 10h",
+          size == R_SIZE and made == coil and cleanup == 0x10 and r.read(coil) == coil_vt
+          and coil_vt != SYMBOLS["rt_vtable"] + 4 and r.read(coil + 0x340) == 0xA061B8
+          and r.read(coil + R_DURATION) == 10000 and r.readf(coil + R_PASSIVE_STEPS) == 10.0
+          and r.read(coil + 0x274) == 60000 and r.read(coil + R_LEFT) == 0,
+          f"size {size:#x}, vtable {r.read(coil):#x}, duration {r.read(coil + R_DURATION)}, "
+          f"reach {r.readf(coil + R_PASSIVE_STEPS)}")
+    for at in [game.inventory + 0x10C + 4 * s for s in range(13, 19)]:
+        r.word(at, 0)
+    coil, _, _ = make(r, coil_game, 13)
+    entered.clear()
+    _, cleanup = r.thiscall(vt(r, coil, 11), coil, 1, 600000)
+    check("driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300: active (state "
+          "4, +2A0h the time) for its duration (10000 ms, a fresh copy's whole power), a use spent; ret 8",
+          cleanup == 8 and len(called_from("rt_enable_active", 0x313300, 0x313344)) == 1
+          and r.read(coil + STATE_AT) == 4 and r.read(coil + ACTIVATED) == 600000 and r.read(coil + R_LEFT) == 10000
+          and r.read(coil + 0x286, 2) == 1, f"state {r.read(coil + STATE_AT)}, left {r.read(coil + R_LEFT)}")
+    r.word(coil + R_LEFT, 4321)
+    r.word(shown, coil)
+    entered.clear()
+    eip, moved = r.span(0x23A25B, 0x23A267, {UC_X86_REG_ECX: coil})
+    check("driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B: ceil(4321 / 1000) "
+          "= 5 seconds at +2",
+          eip == 0x23A267 and moved == 0 and r.read(info_at + 2, 2) == 5 and called_from("rt_ui_info", 0x23A267, 0x23A268),
+          r.bytes(info_at, 8).hex())
+    direct, _ = write(r, coil)
+    writer, buffer = r.allocate(0x20), r.allocate(0x10)
+    r.word(writer + 0x14, buffer)
+    r.word(buffer + 4, r.allocate(0x10))
+    r.word(buffer + 8, 0x10)
+    artefacts_of(coil)
+    eip, moved = r.span(0x31B074, 0x31B089, {UC_X86_REG_EBX: holder, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: writer,
+                                              UC_X86_REG_EBP: r.allocate(0x20)})
+    through = r.bytes(r.read(buffer + 4), r.read(buffer + 0xC))
+    check("driven: the Coil's slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's loop "
+          "0x31B074: the bytes written directly, its time left last (the Rattle's record)",
+          eip == 0x31B089 and moved == 0 and through == direct and through.endswith(struct.pack("<I", 4321)))
+    fresh, _, _ = make(r, coil_game)
+    reader, source = r.allocate(12), r.allocate(len(direct) + 16)
+    r.emu.mem_write(source, direct)
+    r.word(reader, source)
+    r.word(reader + 8, len(direct))
+    r.word(reader + 4, source)
+    artefacts_of(fresh)
+    eip, moved = r.span(0x31B1A0, 0x31B1BB, {UC_X86_REG_EDI: holder, UC_X86_REG_ESI: 0, UC_X86_REG_EBX: reader},
+                        [0] * 8)
+    check("driven: the Coil's slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's loop "
+          "0x31B1A0: every byte read, state 4 and 4321 ms left, still a Coil",
+          eip == 0x31B1BB and moved == 0 and r.read(reader + 4) - source == len(direct)
+          and r.read(fresh + STATE_AT) == 4 and r.read(fresh + R_LEFT) == 4321 and r.read(fresh) == coil_vt)
+    time, ticks = 600000, 0
+    entered.clear()
+    while r.read(coil + STATE_AT) == 4 and ticks < 1000:
+        time += 50
+        r.thiscall(vt(r, coil, 29), coil, 50, time)
+        ticks += 1
+    check("driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200: 87 ticks of 50 ms "
+          "take its 4321 ms", len(called_from("rt_tick_impl", 0x313200, 0x313300)) == 87 and ticks == 87)
+    check("driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200: true at the 87th, "
+          "its cooldown (60000 ms) started then",
+          len(called_from("rt_active_effect_ended", 0x313200, 0x313300)) == 87 and r.read(coil + COOLDOWN) == 60000
+          and r.read(coil + STATE_AT) == 3)
+    check("driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
+          "active's end (amount -1: never used up)",
+          len(called_from("rt_disable_active", 0x313530, 0x313600)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
+    coil_pack = os.path.join(args.pack, "..", "coil-1", "files", "gameplay", "items", "artefacts", "artefact_coil.options")
+    if os.path.isfile(coil_pack):
+        check("the coil pack's artefact_coil.options is the config these cases ran on, value for value",
+              bcw.loads(open(coil_pack, "rb").read()) == bcw.loads(bcw.dump(coil_options())))
+    else:
+        print(f"  --  the coil pack's config not read (no {coil_pack})")
 
     # 8. The content pack's own config.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_rattle.options")

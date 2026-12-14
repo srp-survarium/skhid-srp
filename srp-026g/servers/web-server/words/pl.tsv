@@ -926,6 +926,9 @@ Cloud height	Wysokość chmury
 Uses	Użycia
 Step volume	Głośność kroków
 Shot volume	Głośność strzałów
+Disabling reach	Zasięg wyłączenia
+Disabling time	Czas wyłączenia
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Cewka: jej aktywacja wyłącza artefakty wszystkich innych graczy w zasięgu do końca jej działania.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pełnej mocy na sekundę, od zera do pełna w {time}.
 Back to full ({item})	Do pełna ({item})
 every {time}	co {time}

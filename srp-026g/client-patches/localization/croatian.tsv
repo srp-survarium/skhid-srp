@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Vrijeme prikupljanja
 st_artefact_activated_message	Artefakt je aktiviran
 st_artefact_booster_description	Druga inačica naprave koju su obrtnici izradili za vađenje artefakata. Ugrađeni prigušivač anomalne aktivnosti artefakta ubrzava postupak vađenja.
 st_artefact_booster_name	Majstor artefakata
+st_artefact_coil_description	Isključuje artefakte svih drugih igrača u krugu od {data/active/radius} m na {data/active/duration} s: bez pasivnih učinaka i bez aktivacije.
+st_artefact_coil_name	Zavojnica
 st_artefact_hunt_draw	Neriješeno. Vrijeme je isteklo
 st_artefact_hunt_enemy_delivered	Protivnički tim je dostavio artefakt
 st_artefact_hunt_lost_collected	Poraz. Svi artefakti su sakupljeni
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Jeste li sigurni da želite napustiti eki
 st_clan_window_label	Registracija klana
 st_clear	Očisti
 st_close	Zatvori
+st_coil_activation_hint	Zavojnica aktivirana! Artefakti svih drugih igrača u krugu od {data/active/radius} m su isključeni.
+st_coil_disabled_message	Tvoji artefakti su isključeni na %s s.
+st_coil_pickup_hint	Artefakt Zavojnica. Aktiviraj ga da isključiš artefakte svih drugih igrača u krugu od {data/active/radius} m.
 st_collect_statistics_option	Omogući prikupljanje statistike
 st_colt_m1911_description	Američki pištolj, streljivo: .45 ACP. Službeni pištolj američke vojske tijekom sedam desetljeća.
 st_colt_m1911_name	Colt M1911

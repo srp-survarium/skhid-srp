@@ -926,6 +926,9 @@ Cloud height	Вышыня воблака
 Uses	Выкарыстанняў
 Step volume	Гучнасць крокаў
 Shot volume	Гучнасць стрэлаў
+Disabling reach	Радыус адключэння
+Disabling time	Час адключэння
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Катушка: яе актывацыя адключае артэфакты ўсіх іншых гульцоў у радыусе да канца яе дзеяння.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} поўнай сілы за секунду, ад нуля да поўнай за {time}.
 Back to full ({item})	Да поўнай ({item})
 every {time}	кожныя {time}

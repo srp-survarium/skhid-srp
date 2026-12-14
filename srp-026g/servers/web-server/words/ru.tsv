@@ -926,6 +926,9 @@ Cloud height	Высота облака
 Uses	Использований
 Step volume	Громкость шагов
 Shot volume	Громкость выстрелов
+Disabling reach	Радиус отключения
+Disabling time	Время отключения
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Катушка: её активация отключает артефакты всех других игроков в радиусе до конца её действия.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} полной силы в секунду, с нуля до полной за {time}.
 Back to full ({item})	До полной ({item})
 every {time}	каждые {time}

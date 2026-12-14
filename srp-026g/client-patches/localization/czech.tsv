@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Čas sběru
 st_artefact_activated_message	Artefakt aktivován
 st_artefact_booster_description	Druhá verze podomácku vyrobeného přístroje na získávání artefaktů. Vestavěný tlumič jejich anomální aktivity urychluje sběr.
 st_artefact_booster_name	Mistr artefaktů
+st_artefact_coil_description	Vypne artefakty všech ostatních hráčů v okruhu {data/active/radius} m na {data/active/duration} s: žádné pasivní účinky, žádná aktivace.
+st_artefact_coil_name	Cívka
 st_artefact_hunt_draw	Remíza. Čas vypršel
 st_artefact_hunt_enemy_delivered	Nepřátelský tým doručil artefakt
 st_artefact_hunt_lost_collected	Porážka. Všechny artefakty sebrány
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Opravdu chceš opustit tým?
 st_clan_window_label	Registrace klanu
 st_clear	Vymazat
 st_close	Zavřít
+st_coil_activation_hint	Cívka aktivována! Artefakty všech ostatních hráčů v okruhu {data/active/radius} m jsou vypnuté.
+st_coil_disabled_message	Tvé artefakty jsou vypnuté na %s s.
+st_coil_pickup_hint	Artefakt Cívka. Aktivuj ho a vypneš artefakty všech ostatních hráčů v okruhu {data/active/radius} m.
 st_collect_statistics_option	Povolit sběr statistik
 st_colt_m1911_description	Americká pistole, náboj: .45 ACP. Sedm desetiletí služební pistole americké armády.
 st_colt_m1911_name	Colt M1911

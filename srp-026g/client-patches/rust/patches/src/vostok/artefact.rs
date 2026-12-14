@@ -80,18 +80,19 @@ impl<'t> ArtefactPickup<'t> {
     }
 }
 
-/// An item's artefact kind, by its object's vtable: the stock classes' own, the Sponge's and
-/// the Rattle's copies (patch 59: every Sponge and Rattle has its copy, none the stock Rattle
-/// vtable 0xA06124); none for any other item.
+/// An item's artefact kind, by its object's vtable: the stock classes' own, the Sponge's, the
+/// Rattle's and the Coil's copies (patch 59: every Sponge, Rattle and Coil has its copy, none the
+/// stock Rattle vtable 0xA06124); none for any other item.
 pub(super) fn kind(item: raw::Item) -> Option<Kind> {
-    // SAFETY: a live item's vtable, compared only; rattle_vtable_address returns a constant.
-    let (vtable, rattle) = unsafe { (read(item.vtable()), raw::rattle_vtable_address()) };
+    // SAFETY: a live item's vtable, compared only; the two addresses are constants.
+    let (vtable, rattle, coil) = unsafe { (read(item.vtable()), raw::rattle_vtable_address(), raw::coil_vtable_address()) };
     match vtable {
         raw::image::LIFEBONE_VTABLE => Some(Kind::Larkspur),
         raw::image::ONYX_VTABLE => Some(Kind::Onyx),
         raw::image::SPRING_VTABLE => Some(Kind::Spring),
         vt if vt == super::sponge_artefact_vtable_handle().address() => Some(Kind::Sponge),
         vt if vt == rattle => Some(Kind::Rattle),
+        vt if vt == coil => Some(Kind::Coil),
         _ => None,
     }
 }

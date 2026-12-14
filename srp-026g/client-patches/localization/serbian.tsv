@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Vreme sakupljanja
 st_artefact_activated_message	Artefakt je aktiviran
 st_artefact_booster_description	Druga verzija zanatskog uređaja za vađenje artefakata. Ugrađeni prigušivač anomalne aktivnosti ubrzava postupak izvlačenja.
 st_artefact_booster_name	Majstor za artefakte
+st_artefact_coil_description	Isključuje artefakte svih drugih igrača u krugu od {data/active/radius} m na {data/active/duration} s: bez pasivnih efekata i bez aktivacije.
+st_artefact_coil_name	Kalem
 st_artefact_hunt_draw	Nerešeno. Vreme je isteklo
 st_artefact_hunt_enemy_delivered	Protivnički tim je dostavio artefakt
 st_artefact_hunt_lost_collected	Poraz. Svi artefakti su sakupljeni
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Želite li zaista da napustite tim?
 st_clan_window_label	Registracija klana
 st_clear	Očisti
 st_close	Zatvori
+st_coil_activation_hint	Kalem je aktiviran! Artefakti svih drugih igrača u krugu od {data/active/radius} m su isključeni.
+st_coil_disabled_message	Tvoji artefakti su isključeni na %s s.
+st_coil_pickup_hint	Artefakt Kalem. Aktiviraj ga da isključiš artefakte svih drugih igrača u krugu od {data/active/radius} m.
 st_collect_statistics_option	Omogući prikupljanje statistike
 st_colt_m1911_description	Američki pištolj, municija: .45 ACP. Službeni pištolj američke vojske sedam decenija.
 st_colt_m1911_name	Colt M1911

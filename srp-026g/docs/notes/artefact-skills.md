@@ -75,8 +75,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
-  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 0 none), so every game knows it
-  from the static info. The parser takes 1..6; a draw past the kinds gives nothing.
+  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it
+  from the static info. The parser takes 1..6.
 - Bit 15 and above: nothing (a payload with one is refused).
 
 ## Quick Hands (501)
@@ -468,10 +468,11 @@ chooses each.
     kit; one taken in the countdown chooses as everyone does, and gets it at the start.
 - The table: `crates/artefact-carry/src/keeper.rs` (`KINDS`, `SHARES`, `POOL`), the one table srp
   draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76),
-  Spring (74), Sponge (758) and Rattle (759).
+  Spring (74), Sponge (758), Rattle (759) and Coil (760).
   srp refuses game data whose dictionary names them otherwise.
-- Larkspur, Spring, Sponge and Rattle each have a 24% share. Onyx has 4%.
-  Only this perk supplies [Sponge](sponge.md) and [Rattle](rattle.md).
+- Larkspur, Spring, Sponge, Rattle and Coil each have a 19% share. Onyx has 5% (until the Coil,
+  2026-12-14: 24 % each and Onyx 4 %).
+  Only this perk supplies [Sponge](sponge.md), [Rattle](rattle.md) and [Coil](coil.md).
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late
@@ -495,7 +496,7 @@ chooses each.
   - Its pool is cooked because `artefacts_enabled` is set (translate_query 0x2E9C70 cooks a pool
     only then); position under the map, layer default.
 - Native from there: register_artefacts (0x31B8E0) gives the pool ids in the core world's
-  artefact vector after the map's own (level_03 uses 25 + 100 of the 128 slots); the anomaly
+  artefact vector after the map's own; the anomaly
   ticks its pool (vfn +74h each: cooldowns, state 5 on a dead holder) and its save (0x31AF20)
   writes every pool artefact in every world; the inventory's save names the one a container
   holds. Late join, resync and replay load it as any found artefact.
@@ -559,7 +560,17 @@ chooses each.
   slots and its artefacts' records agree: set_item, remove_item and the eviction write both); a
   replay, which loads no world, computes what it did: no `next` row. Each change is logged
   ("keeper: a world's load empties / restores place p kit k slot s: artefact id n").
-- The hidden pool adds 100 objects per map. The edit list pins each project's client_objects count (a map change in between: run
+- The registry's room (patch 109, `keeper.registry_room`, `keeper.registry_release`): the game keeps
+  the vector in a buffer_vector of 128 inline in the core world (+1894Ch, the constructor 0x2CFFD1..
+  0x2CFFE8; its push 0x31C360 is a fatal "buffer overflow" past it). Six kinds of 20 (120) beside a
+  map's own do not fit there: Radar (v011e_level_03) has 28 of its own and was at 128 with five
+  kinds. The constructor's store of its capacity (0x2CFFE8) puts the vector on a block of the game's
+  allocator for 255 entries (an id is a byte, 0xFF none: register_artefacts writes the count it pushes
+  at, 0x31B942), and the destructor (0x2D0355, after its own clear released every reference) frees
+  it and puts it back on its inline buffer. The core world is pvp_match_core's (+1F8h), made and
+  destroyed at one call site each (0x2D56F4, 0x2D5761); nothing else reads the inline buffer. srp
+  refuses a map past 255 (maps.rs).
+- The hidden pool adds 120 objects per map. The edit list pins each project's client_objects count (a map change in between: run
   `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
   `srp/artefact_keeper/pool`, naming it: a map added later never silently gives Keepers nothing.

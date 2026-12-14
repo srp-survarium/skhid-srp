@@ -278,6 +278,8 @@ st_artcontainer_time_corr_perc_name	Begyűjtési idő
 st_artefact_activated_message	Artefaktum aktiválva
 st_artefact_booster_description	Az artefaktumok begyűjtésére barkácsolt eszköz második változata. A beépített anomáliaelnyomó felgyorsítja a kinyerést.
 st_artefact_booster_name	Artefaktummester
+st_artefact_coil_description	{data/active/duration} másodpercre kikapcsolja minden más játékos artefaktumait {data/active/radius} méteren belül: nincs passzív hatás, nincs aktiválás.
+st_artefact_coil_name	Tekercs
 st_artefact_hunt_draw	Döntetlen. Lejárt az idő
 st_artefact_hunt_enemy_delivered	Az ellenfél csapata leszállította az artefaktumot
 st_artefact_hunt_lost_collected	Vereség. Minden artefaktum összegyűjtve
@@ -2368,6 +2370,9 @@ st_clan_window_close_message_commander	Biztosan elhagyod a csapatot?
 st_clan_window_label	Klánregisztráció
 st_clear	Törlés
 st_close	Bezárás
+st_coil_activation_hint	Tekercs aktiválva! Minden más játékos artefaktumai ki vannak kapcsolva {data/active/radius} méteren belül.
+st_coil_disabled_message	Az artefaktumaid %s másodpercre ki vannak kapcsolva.
+st_coil_pickup_hint	Tekercs artefaktum. Aktiváld, hogy kikapcsold minden más játékos artefaktumait {data/active/radius} méteren belül.
 st_collect_statistics_option	Statisztikagyűjtés engedélyezése
 st_colt_m1911_description	Amerikai pisztoly, lőszer: .45 ACP. Hét évtizedig az amerikai hadsereg szolgálati pisztolya.
 st_colt_m1911_name	Colt M1911

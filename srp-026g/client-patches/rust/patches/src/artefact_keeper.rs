@@ -118,6 +118,18 @@ pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The core world's constructor at its artefact registry's capacity: room for 255.
+pub fn on_registry_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::keeper::registry_room(ctx);
+    Flow::Continue
+}
+
+/// Its destructor once the registry is empty: that room given back.
+pub fn on_registry_release(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::keeper::registry_release(ctx);
+    Flow::Continue
+}
+
 /// Each player's tick (base_player::tick before tick_animations, after the glow's).
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(recipient) = Recipient::at_tick(ctx) else { return Flow::Continue };

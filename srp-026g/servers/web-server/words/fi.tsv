@@ -926,6 +926,9 @@ Cloud height	Pilven korkeus
 Uses	Käyttökerrat
 Step volume	Askelten äänenvoimakkuus
 Shot volume	Laukausten äänenvoimakkuus
+Disabling reach	Poiskytkennän säde
+Disabling time	Poiskytkennän kesto
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Kela: sen aktivointi kytkee pois kaikkien muiden pelaajien artefaktit kantaman sisällä, kunnes sen vaikutus päättyy.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} täydestä voimasta sekunnissa, nollasta täyteen {time}.
 Back to full ({item})	Täyteen ({item})
 every {time}	{time} välein

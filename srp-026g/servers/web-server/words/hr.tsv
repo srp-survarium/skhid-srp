@@ -926,6 +926,9 @@ Cloud height	Visina oblaka
 Uses	Upotrebe
 Step volume	Glasnoća koraka
 Shot volume	Glasnoća pucnjeva
+Disabling reach	Domet isključivanja
+Disabling time	Trajanje isključenja
+Coil: its activation disables every other player's artefacts within its reach until its active ends.	Zavojnica: njezina aktivacija isključuje artefakte svih drugih igrača u dometu dok joj učinak ne prestane.
 {item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} pune snage u sekundi, od nule do pune za {time}.
 Back to full ({item})	Do pune ({item})
 every {time}	svakih {time}
