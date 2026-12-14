@@ -119,8 +119,14 @@ fn a_build_that_does_not_finish_in_time_is_reported_with_its_step() {
     assert!(report.contains("still running"), "{report}");
     drop(turn);
     let _ = wait_ready(&maps, project, Duration::from_secs(10));
-    // In the store: the thread ended cleanly, and its last step is on record.
-    let report = build_report(&maps, project);
+    // In the store: the thread ends cleanly (a moment after the map is there, longer on a busy machine), and its last step is on
+    // record.
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut report = build_report(&maps, project);
+    while report.contains("still running") && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+        report = build_report(&maps, project);
+    }
     assert!(report.contains("ended without a result"), "{report}");
     assert!(report.contains("putting the map in the store"), "{report}");
     let _ = std::fs::remove_dir_all(dir);
