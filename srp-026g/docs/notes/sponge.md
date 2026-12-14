@@ -23,6 +23,40 @@ pool at the next tick.
 takes 20 % off radiation and explosive damage instead (`damage_mod` -0.2,
 `protecting_from_hit_types`), which 0.26g's Sponge does not read.
 
+## In the hand
+
+H and its quick key hold it up over the palm and offer it to a teammate, and
+a carrier's death drops it to the ground, as every other kind (patch 78,
+[held artefact transfer](held_artefact_transfer.md); the owner, testing
+release 97: "holding sponge in a hand doesn't work": the carry had no draw for
+it). The carry draws Rattle's callback's model, the Sponge being Rattle's
+object. The armed draw adds the model when it is not in the scene and moves it
+when it is (its render instance's bit): a pull with no frame drawn since the
+carry ended finds it in the palm.
+
+## Its states
+
+The builds that have the Sponge keep its throw in the artefact's own state
+(artefact_base's `m_state`), in two states past every other artefact's:
+
+| Build | The others' states | Armed | Exploded (the cloud) | Then |
+|---|---|---|---|---|
+| 0.28d0 (x86, `m_state` +2ECh) | 0..5 | 6, at the release with its fuse (0x5145D8) | 7 (0x514304) | 0 at the cloud's end (0x51435B) |
+| 0.69d0 (x64, `m_state` +4F0h) | 0..6 | 7, at the pull (set_state, vtable +170h, 0x20039F84D) | 8 (0x20039FFDD) | |
+| ours | 0..5, and 6 on the ground (patch 78, every kind) | 7, at the pull | 8 | 0, or out of its slot |
+
+Both originals leave an armed Sponge as it is when it leaves the inventory
+(0.28d0's on_removed 0x513200 returns on 6, 0.69d0's 0x20039F34D on 7), and
+0.28d0's tick skips the base's while armed or exploded (0x51417A), as ours. Until this revision ours used 6 and
+7, 0.28d0's numbers, and patch 78's ground copy took 6 too: an armed Sponge
+then carried the ground's 20-byte record, empty, and a held Sponge could not
+be dropped. The ground state is now every kind's, the Sponge's two past it as
+retail's are past its base game's.
+
+0.26g's world packs the state in three bits under the use count (patch 109's
+wear, `ArtefactWear::inline`): 8 does not fit, so an exploded Sponge is
+written in the extended form (FFh, the u16 count, the state byte).
+
 ## Contact and the cloud
 
 The item key uses the existing throw animation. The pull selects the
@@ -88,8 +122,9 @@ gets no credit. The HUD uses combat log icon 17.
 - `crates/sponge/src/record.rs` writes and parses the extra item fields.
   The timestamp records only an active cloud's start. The armed state uses
   the empty timestamp and preserves a pending contact across save and load.
-  State 6 uses the carry extension with no ground release. State 7 holds
-  the active cloud and its transform, or a spent item awaiting release.
+  State 7 is armed, in the hand or the air. State 8 holds the active cloud
+  and its transform, or a spent item awaiting release. On the ground (6) it
+  is an unarmed Sponge after any artefact's ground record.
   The world validator also checks the actual item in a selected throw slot.
 - Keeper's two exclusive kinds never enter the map container states 1 and 2.
 

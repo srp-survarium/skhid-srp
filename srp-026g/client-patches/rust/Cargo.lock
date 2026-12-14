@@ -68,6 +68,9 @@ version = "0.1.0"
 [[package]]
 name = "sponge"
 version = "0.1.0"
+dependencies = [
+ "artefact-carry",
+]
 
 [[package]]
 name = "srp-modifier-kinds"

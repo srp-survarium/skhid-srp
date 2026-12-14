@@ -431,16 +431,16 @@ pub enum DrawCommand { Present([f32; 16]), Keep, Native }
 
 pub struct ArtefactDraw { callback: raw::ArtefactClient, item: raw::Artefact }
 impl ArtefactDraw {
-    /// A carried kind's draw; none for the Sponge (no carried model: its key throws it) and any
-    /// other item.
+    /// An artefact's draw, by its kind; none for any other item. The Sponge is Rattle's object
+    /// (patch 59), its model in Rattle's callback (`Sponge::client`), drawn by Rattle's draw
+    /// while it is not armed.
     pub(super) fn of_item(item: raw::Artefact) -> Option<Self> {
         // SAFETY: a live inventory artefact; its kind (its vtable) says where its callback is.
         let callback = unsafe { match super::artefact::kind(item.item())? {
             Kind::Spring => item.spring_callback(),
             Kind::Larkspur => item.lifebone_callback(),
             Kind::Onyx => item.onyx_callback(),
-            Kind::Rattle => item.rattle_callback(),
-            Kind::Sponge => return None,
+            Kind::Rattle | Kind::Sponge => item.rattle_callback(),
         }};
         Some(Self { item, callback })
     }
