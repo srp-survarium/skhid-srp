@@ -72,8 +72,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.stats(315, 402), ('parameters/unmasking_radius', []))
 
     def test_the_pellet_axes_are_one_spread(self):
-        self.assertEqual(self.stats(307, 403)[1], [('dispersion/base_dispersion', -0.2), ('parameters/aim_time', 0.03)])
-        self.assertEqual(self.stats(308, 405)[1], [('dispersion/base_dispersion', -0.15)])
+        # and a spread cut costs its aim time (SPREAD_COST), whatever 0.69d0 gives it (403's)
+        self.assertEqual(self.stats(307, 403)[1], [('dispersion/base_dispersion', -0.2),
+                                                   ('parameters/aim_time', round(0.2 * dev.SPREAD_COST, 3))])
+        self.assertEqual(self.stats(308, 405)[1], [('dispersion/base_dispersion', -0.15),
+                                                   ('parameters/aim_time', round(0.15 * dev.SPREAD_COST, 3))])
 
     def test_a_key_without_a_rule_stops_the_build(self):
         with self.assertRaises(SystemExit):
