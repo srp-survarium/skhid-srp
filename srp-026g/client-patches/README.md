@@ -3654,7 +3654,9 @@ arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 Keeper can grant [Sponge](../docs/notes/sponge.md) or
 [Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
 Sponge bursts on contact and releases a cloud. Rattle makes footsteps
-quieter and silences footsteps and shots while active.
+quieter and silences footsteps and shots while active; it wears as the
+other combat artefacts do (patch 109 counts its uses, and answers its
+quiet's code the power a worn copy has left: `artefact.rattle_power`).
 
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 
