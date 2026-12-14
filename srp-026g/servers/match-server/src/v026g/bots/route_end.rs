@@ -111,7 +111,7 @@ impl Bot {
         // [lane draw] The walk's lane ends with the walk (`lane_draw::ends_walk`), with a route or before one was found.
         self.features.lane.route_ended(why);
         if self.routing.route.take().is_some() {
-            self.motor.link_route_ended(why as usize);
+            bench!(self.motor.link_route_ended(why as usize));
             self.route_ended(why, now);
         }
     }
@@ -127,7 +127,7 @@ impl Bot {
         }
         if self.routing.route.is_some() {
             self.routing.off_spin.clear();
-            self.motor.link_route_ended(RouteEnd::Replanned as usize);
+            bench!(self.motor.link_route_ended(RouteEnd::Replanned as usize));
             self.route_ended(RouteEnd::Replanned, now);
         }
         bench!(self.bench.route_left());

@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::{Decision, Step, choose_step, motor, side_step, traps, weave};
+use super::{Decision, Step, choose_step, side_step, traps, weave};
 
 /// The fight's side step, where the ground that side is clear.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -26,7 +26,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     };
     let jump_line = bot.motor.on_jump_line();
     if jump_line && over.strafe != 0 && stepped.is_some() {
-        motor::straight_jumps::add(motor::straight_jumps::Slot::WeaveAdded);
+        bench!(super::motor::straight_jumps::add(super::motor::straight_jumps::Slot::WeaveAdded));
     }
     // [S5] On or onto a thin top no side key either: a step sideways is off it.
     if stepped.is_some() && bot.motor.steering.precise.holds_line() {

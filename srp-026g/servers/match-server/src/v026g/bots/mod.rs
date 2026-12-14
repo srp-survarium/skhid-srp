@@ -90,6 +90,7 @@ pub mod know;
 pub mod lane_ahead;
 pub mod lane_draw;
 pub mod legs;
+#[cfg(test)]
 pub mod link_time;
 pub mod live_grenades;
 pub mod live_zones;

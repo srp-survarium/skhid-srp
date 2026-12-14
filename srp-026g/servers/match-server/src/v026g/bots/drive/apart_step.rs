@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::{Decision, apart, key, motor, side_step, traps};
+use super::{Decision, apart, key, side_step, traps};
 
 /// A step away from a teammate inside the body.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -22,7 +22,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 || bot.reflex.throwing_or_smoking()
                 || decision.keys & (key::LEFT | key::RIGHT) != 0;
             if jump_line && !held_off {
-                motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
+                bench!(super::motor::straight_jumps::add(super::motor::straight_jumps::Slot::ApartAdded));
             }
             if !held_off && bot.motor.steering.precise.holds_line() {
                 super::super::precise::counts::add(super::super::precise::counts::Slot::Apart);
