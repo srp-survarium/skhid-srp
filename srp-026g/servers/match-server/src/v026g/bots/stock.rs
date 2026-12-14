@@ -489,7 +489,16 @@ impl Pantry {
     /// A new life in `kit`: the slot is filled from what the match has
     /// left of it (the client's spawn), and nothing is active.
     pub fn new_life(&mut self, kit: usize) {
-        self.kit = kit;
+        let Self {
+            kit: in_use,
+            // Filled and counted below.
+            kits: _,
+            counts: _,
+            // The match's.
+            unknown: _,
+            factors: _,
+        } = self;
+        *in_use = kit;
         let mut short = false;
         for held in self.kit_at(kit) {
             held.hand = held.slot.min(held.total);
@@ -755,8 +764,14 @@ pub struct BotState {
 
 impl super::features::Feature for BotState {
     fn new_life(&mut self, life: &super::features::Life) {
-        self.medkits_used = 0;
-        self.pantry.new_life(life.kit);
+        let Self {
+            medkits_used,
+            pantry,
+            // The last trusted world's, until the next.
+            pools: _,
+        } = self;
+        *medkits_used = 0;
+        pantry.new_life(life.kit);
     }
 }
 

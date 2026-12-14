@@ -427,7 +427,8 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
 ### Add a `Bot` field
 
 1. State of one feature goes in that feature's module: a `State` with `Default`, and one sorted line `name: module::State,` in
-   `BotFeatures` (`features.rs`), with `Feature::new_life` if a new life resets it. `Bot` does not change.
+   `BotFeatures` (`features.rs`), with `Feature::new_life`, which names each of its fields: reset, or kept (`field: _`).
+   `Bot` does not change.
 2. State that several parts of the bot read together goes in the sub-state it is about (`bot_state.rs`: `routing`, `playing`,
    `walking`, ...), and only that file changes: the field, its first value in the struct's `new`, its name in the struct's
    `new_life`. `new_life` takes the struct apart without `..`, so it does not compile until the new field is named there:
@@ -478,7 +479,7 @@ build drops it, arguments included, so the server has nothing of it.
    `tests/tallies/owner/mod.rs`, and one line in `topics()` in `tests/tallies/owner/topic.rs`. Regenerate its golden with
    `SRP_WRITE_GOLDEN=<dir>` and the test `the_counts_of_a_made_up_match_are_what_they_were`.
 4. State a feature keeps per bot, match or team: one sorted line `name: module::State,` in a list of `features.rs`, with
-   `Feature::new_life` for a reset at each life.
+   `Feature::new_life` for a bot's: it names each field, reset at a new life or kept.
 5. A log-only note must not move the digest: make it with `Note::log` (or `push_as`/`push_once_as` with `NoteKind::Log`
    on the nav log); `Decisions::note` skips it by its kind. A note that a decision follows stays `Note::decision`.
 

@@ -4,8 +4,11 @@
 //!
 //! A new feature's state is **its module and one line in a list**: `name: module::State,`, in alphabetical order (a
 //! test reads the lists). The lists make the struct, its `Default` and, for a bot's, the reset at a new life
-//! ([`Feature::new_life`], a no-op unless the state has something to reset); `Bot::new`, `Bots::new` and
-//! `Bot::new_life` do not change. Fields are read by name, `bot.features.crossing.goal`.
+//! ([`Feature::new_life`]); `Bot::new`, `Bots::new` and `Bot::new_life` do not change. Fields are read by name,
+//! `bot.features.crossing.goal`.
+//!
+//! A bot's state says of each of its fields whether a new life resets it: its `new_life` takes the struct apart by name,
+//! without `..`, so that a field left out does not compile. A field kept over lives is named there as `field: _`.
 //!
 //! Not every state is here: what several parts of a bot read together is in its sub-states (`bot_state.rs`, each with
 //! its own start and its own reset at a new life, beside its struct: a new field there is a change of that file only), and a
@@ -27,8 +30,9 @@ pub(super) struct Life {
 
 /// A bot's state of one feature: made by `Default`, reset at each new life.
 pub(super) trait Feature {
-    /// A new life begins. What is not reset is the state's of the match.
-    fn new_life(&mut self, _life: &Life) {}
+    /// A new life begins. What is not reset is the state's of the match. Written by every state, also one that keeps all
+    /// it has: it names each field (the module's header).
+    fn new_life(&mut self, life: &Life);
 }
 
 /// A struct of states, one field a feature, and its `Default`. `$reset` (`reset`) also makes `new_life`, which
@@ -145,11 +149,15 @@ mod tests {
         }
     }
 
-    /// A state that resets nothing: the default `new_life`.
+    /// A state that resets nothing.
     #[derive(Default)]
     struct Keeps(u8);
 
-    impl Feature for Keeps {}
+    impl Feature for Keeps {
+        fn new_life(&mut self, _life: &Life) {
+            let Self(_) = self;
+        }
+    }
 
     features! {
         /// A test's states.
@@ -169,7 +177,9 @@ mod tests {
         }
     }
 
-    impl Feature for Vec<String> {}
+    impl Feature for Vec<String> {
+        fn new_life(&mut self, _life: &Life) {}
+    }
 
     /// The list makes the struct with each state's `Default`, and the reset gives each its new life.
     #[test]

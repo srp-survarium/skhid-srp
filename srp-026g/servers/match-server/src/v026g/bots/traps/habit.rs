@@ -513,16 +513,30 @@ impl Habit {
 
     /// A new life: the pocket is full again, nothing placed.
     pub fn new_life(&mut self) {
+        let Self {
+            // The match's: read here.
+            kit,
+            left,
+            counted,
+            placed_life,
+            state,
+            died_placing,
+            // Counted over all its lives.
+            placed_total: _,
+            world_read: _,
+            world_changed: _,
+            outcomes: _,
+        } = self;
         // A life that ended in the middle of placing one (looking down, or the key down): the harm count. Not one that ended in
         // the cooldown after a look (`cooldown_s`: 20 s after a press, 10 s after a give-up, 5 s after a call-away): the #2081
         // bench counted those as placing, 10 of 10 in its first match (the looks' own records: no death in a look or a press).
-        if matches!(self.state, State::Looking { .. } | State::Down { .. }) {
-            self.died_placing += 1;
+        if matches!(state, State::Looking { .. } | State::Down { .. }) {
+            *died_placing += 1;
         }
-        self.left = self.kit.map_or(0, |kit| kit.count);
-        self.counted = None;
-        self.placed_life = 0;
-        self.state = State::Idle;
+        *left = kit.map_or(0, |kit| kit.count);
+        *counted = None;
+        *placed_life = 0;
+        *state = State::Idle;
     }
 
     /// Traps left in the pocket now.

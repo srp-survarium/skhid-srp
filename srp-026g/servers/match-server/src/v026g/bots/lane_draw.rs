@@ -511,10 +511,11 @@ pub enum Replan {
 
 impl super::features::Feature for LaneHold {
     fn new_life(&mut self, _life: &super::features::Life) {
-        self.held = None;
-        self.pincer = None;
-        self.refused = None;
-        self.ended = None;
+        let Self { held, pincer, refused, ended } = self;
+        *held = None;
+        *pincer = None;
+        *refused = None;
+        *ended = None;
     }
 }
 

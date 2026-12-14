@@ -225,26 +225,69 @@ impl NearMove {
 
 impl super::features::Feature for BotState {
     fn new_life(&mut self, _life: &super::features::Life) {
+        let Self {
+            habit,
+            // Taken at its next think.
+            placed: _,
+            react,
+            // The team's traps and its own: they stand over its lives, and are read again at each world and commander tick.
+            field: _,
+            mine: _,
+            mine_fields: _,
+            keep_off_open,
+            ringed: _,
+            pass_wait,
+            // Counted over all its lives.
+            tally: _,
+            pressed_at,
+            fresh,
+            fresh_shut,
+            // Not yet written to the log, and when it last noted.
+            notes: _,
+            over_heard_noted: _,
+            own_trap_noted: _,
+            #[cfg(test)]
+            near,
+            #[cfg(test)]
+            pressed: _,
+            #[cfg(test)]
+            planned_by: _,
+            #[cfg(test)]
+            near_moves,
+            #[cfg(test)]
+            guard_seen: _,
+            // The guard's and the route check's: each ends or replaces its own.
+            guard_stall: _,
+            world_armed: _,
+            fallback: _,
+            fallback_pending: _,
+            fallback_first: _,
+            fallback_field: _,
+            taken_at_contact: _,
+            refusing: _,
+            #[cfg(test)]
+            look_ctx,
+        } = self;
         #[cfg(test)]
         {
-            if matches!(self.habit.state(), State::Looking { .. } | State::Down { .. })
-                && let Some(c) = self.look_ctx
+            if matches!(habit.state(), State::Looking { .. } | State::Down { .. })
+                && let Some(c) = *look_ctx
             {
                 placing::died(c);
             }
-            self.look_ctx = None;
-            self.near_moves.clear();
+            *look_ctx = None;
+            near_moves.clear();
         }
-        self.habit.new_life();
-        self.react.new_life();
-        self.pass_wait = None;
-        self.pressed_at = None;
-        self.fresh = None;
-        self.fresh_shut = Default::default();
-        self.keep_off_open = Default::default();
+        habit.new_life();
+        react.new_life();
+        *pass_wait = None;
+        *pressed_at = None;
+        *fresh = None;
+        *fresh_shut = Default::default();
+        *keep_off_open = Default::default();
         #[cfg(test)]
         {
-            self.near = None;
+            *near = None;
         }
     }
 }
