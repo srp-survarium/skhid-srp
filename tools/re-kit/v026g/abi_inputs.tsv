@@ -8184,6 +8184,7 @@ va	name	location	role	basis
 0x0025e800	survarium::artefact_cook::query_for_derived_resources	stack+12	&resource_ptr<binary_config>	observed
 0x0025e960	survarium::artefact_cook::on_derived_resources_loaded	stack+4	the queries_result: resource i at +12Ch + i * 2E0h, the parent at +20h	observed
 0x0025e960	survarium::artefact_cook::on_derived_resources_loaded	stack+8	the artefact	observed
+0x0025e960	survarium::artefact_cook::on_derived_resources_loaded	stack+12	&resource_ptr<binary_config>, the bound copy (the cook's finish 0x2EE8D0 gets it in EDX): its data/type picks the case through a table at 0x25E9F4 of six entries, types 3 to 8 (3, 6, 7, 8 cases, 4 and 5 zero), with no bound: any other type jumps to what the following bytes hold (13: 0xF38B5550)	observed
 0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	ECX	the memory (4B8h bytes)	observed
 0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	EAX	the config's root	observed
 0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	stack+8	the render context (+4A4h)	observed

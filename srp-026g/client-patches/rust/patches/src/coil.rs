@@ -6,7 +6,7 @@
 //! other living player within its reach then give nothing and fire nothing, to its active's end.
 #![forbid(unsafe_code)]
 
-use crate::vostok::{CoilOnConstructExit, CoilOnSizeExit, Context, Flow, coil};
+use crate::vostok::{CoilOnConstructExit, CoilOnSizeExit, Context, Flow, NoExit, coil};
 
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<CoilOnConstructExit> {
     if coil::construct(ctx) { Flow::Exit(CoilOnConstructExit::Done) } else { Flow::Continue }
@@ -14,4 +14,9 @@ pub fn on_construct(ctx: &mut Context<'_>) -> Flow<CoilOnConstructExit> {
 
 pub fn on_size(ctx: &mut Context<'_>) -> Flow<CoilOnSizeExit> {
     if coil::size(ctx) { Flow::Exit(CoilOnSizeExit::Done) } else { Flow::Continue }
+}
+
+pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    coil::loaded(ctx);
+    Flow::Continue
 }
