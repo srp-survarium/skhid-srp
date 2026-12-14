@@ -156,7 +156,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `trace.rs`: the decision trace: one JSON line per bot when its play changes and every `trace_every_ms`.
 - `switch_log.rs`: the data files and environment switches the bots run on, for the logs.
-- `counters.rs`: the registry of the per-match counters the match-end report prints (`Bots::drift_report`).
+- `counters.rs`: the registry of the counters the match-end report prints (`Bots::drift_report`). Most are the process's: they count every match on the server since the last match end, and their lines say so.
 - `polls.rs`: what a match's polls and the bots' sight came to, for the match-end log line.
 - `accuracy.rs`: the bots' shooting accuracy by bot, weapon class and skill band.
 - `hit_share.rs`: the match's hit share by who fired.
@@ -206,6 +206,40 @@ Others, of the 94 `KNOWN` lists (2026-12-12): `know.rs` names `reflex::WeaponKin
 `plays::TargetRef`, `plays::collect::TeamTakes`; `tactics.rs` names `team::GangTally` and `plays::collect::contract_inputs`;
 `reflex.rs` names `plays::heal::Wish`; `objective.rs` names `know::TeamKnowledge`.
 
+## The drive tick's stages
+
+`STAGES` in `drive.rs` runs the files of `drive/` in this order. The key trail (`key_sources::Stage`, the `[keys]` lines of
+the log) has names of its own for where a tick's keys came from; a stage's line says which it notes.
+
+- `unstick`: the jump watched; an unstick replay's keys end the tick (`drive_tick` notes `Unstick`).
+- `reflex_tick`: the reflex's wish.
+- `look`: where the view goes.
+- `trap_habit`: the bear-trap habit and the reaction to a trap.
+- `fight_legs`: the reflex's legs.
+- `carrier_keep`: out of an enemy carrier's strike.
+- `grenade_avoid`: out of a grenade's blast.
+- `zone_run`: off a floor a zone hurts on.
+- `arrival`: where the walk ends.
+- `zone_exit`: out of a zone with no goal to walk.
+- `pocket_escape`: out of a pocket first.
+- `goal_step`: a straight step or a stand at once, else the `RoutePlan` begins.
+- `route_due`: whether the walk is planned again.
+- `route_search`: the search and the route it gives.
+- `walk_pace`: pace and gait.
+- `leg_check`: the next legs tested before they are walked.
+- `route_walk`: the route walked by the motor.
+- `motor_keys`: the motor's keys as made (notes `MotorPick` or `MotorOther`).
+- `strafe_step`: the fight's side step (notes `SideStep`).
+- `apart_step`: a step away from a teammate (notes `Apart`).
+- `queue`: behind a teammate ahead (notes `Queue`).
+- `key_guards`: the lip guard, then the own-trap guard (notes `LipGuard`, `OwnTrap`).
+- `stance`: the crouch and the pace's keys (notes `Stance`).
+- `reflex_keys`: the reflex's fire and keys, the play's holds and presses (notes `Reflex`).
+- `jump_keys`: lining up, the riser, the tick's jump (notes `LiningUp`, `Riser`, `Jump`).
+
+After the stages `drive_tick` has a fixed tail that runs on every path, the unstick's too: the lane's claim, the keys at a
+shot's clip end (`Sent`), the carry of a route jump (`Carry`), the legs' gate (`Legs`), the trail itself.
+
 ## Rules
 
 ### A refactor changes no behaviour
@@ -213,7 +247,7 @@ Others, of the 94 `KNOWN` lists (2026-12-12): `know.rs` names `reflex::WeaponKin
 - **Prove it with identical decision digests**: every bench cell (map, mode, size, seed) prints the same `decisions` line
   before and after. Also: the same test count and a clean clippy.
 - **The digest proves the test build, not the server.** Production files hold about 1,200 `#[cfg(test)]` attributes, and
-  `drive.rs` passes `cfg!(test)` as an argument. So a refactor also passes a non-test `cargo check --release` and clippy of
+  `drive/strafe_step.rs` passes `cfg!(test)` as an argument. So a refactor also passes a non-test `cargo check --release` and clippy of
   the lib, and it adds, removes or moves no line across a `#[cfg(test)]` or `#[cfg(not(test))]` boundary.
 - **The RNG draw order and the candidate order are behaviour.** Bodies move verbatim. Walk orders are fixed: explicit
   lists, never `inventory` or `linkme` for anything ordered or anything that draws random numbers (those are fine for
@@ -263,11 +297,38 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
 ### Parallel work
 
 - **One feature, one new file.** Its wiring is one line in a sorted list, with a test that enforces the sort:
-  `mod` lists (`tests/sorted.rs`), `use` lines of `mod.rs` and `tuning/mod.rs` (`tests/sorted_use.rs`), `features.rs`.
+  `mod` lists, the stages' too (`tests/sorted.rs`), `use` lines of `mod.rs` and `tuning/mod.rs` (`tests/sorted_use.rs`), `features.rs`.
 - **No tail appends.** Tests go into topic files; goldens keep one item per line; the bench's settings and the route
   tally's `topics()` are sorted by name (`tests/sorted.rs`). Lists whose order is behaviour (`PlayKind`, `candidates()`)
   are the exception: there the place is chosen, not the tail by habit.
-- **Pure-move PRs** land in quiet windows, announced, and ship their move script so open branches can replay it.
+- **Pure-move PRs** land in quiet windows, announced, and ship their move script so open branches can replay it. A branch
+  from before `Bot`, `Motor`, `Reflex` and `TeamKnowledge` had sub-states renames its field accesses with
+  `srp-026g/scripts/bot-refactor/split_fields.py` (the README there).
+
+### The ratchet: big files and functions do not grow
+
+`tools/check bot-ratchet` (`srp-026g/scripts/bot-refactor/ratchet.py`) compares the files a branch changed with its
+merge-base. It refuses three things:
+
+- a file over 3,000 production lines that has more of them than before (no test code, no `#[cfg(test)]` lines, no comments);
+- a production function over 300 lines of code that has more production lines than before. A bench hook in it is free. A
+  moved or renamed function is held to its old size;
+- a function that is a list of stages now (`commander`, `drive_tick_inner`, `fixed`, `drift_report`, `ticks`,
+  `real_bot_cost`) over its own small limit (`SPLIT` in `ratchet.py`).
+
+Smaller files and functions are free up to the limit, and only what your branch changed is looked at. When it refuses:
+
+1. Take the new work out: a function of its own in a file under the limit, a stage, the feature's own module. Or take as
+   much out of the big one as you put in.
+2. A fix that belongs in the middle of a big function and is worse anywhere else goes in as it is. Say so in a commit message
+   of the branch, one line an exception; the refusal prints the line to fill in:
+
+   ```text
+   Ratchet-exception: plays/collect.rs step +3: the take is asked again once the door is open
+   ```
+
+   The check prints every exception it goes by, and a reviewer reads the reason. The line of a function counts for its file
+   too. After the merge the new size is the one the next branch is held to; no list is kept.
 
 ## Recipes
 
@@ -295,7 +356,7 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
 5. Check the lists that name plays by kind and add the play where it belongs: `PlayKind::seeks_fight`, the held plays
    and commitment in `team.rs`, `pincer.rs`, `traps.rs`, `think.rs` (`git grep -n "PlayKind::LateDenial"` shows them).
 6. Tests: the play's own tests, and scenarios with the builder in `plays/tests.rs`. A bench line for the play, if any,
-   goes in `tests/bench.rs`.
+   goes in `tests/bench/report_plays.rs`.
 7. Bench it as behaviour (an A/B with `srp-026g/scripts/bot-bench/run-ab.sh`).
 
 ### Add a mode
@@ -338,7 +399,49 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    sorts in its section.
 7. A play's own numbers are not here: they go in the play's `NUMBERS`.
 
-### Add a counter or a tally
+### Add a stage
+
+Five passes are ordered lists of stages. The place in the list is behaviour: choose it, and say in the PR why there.
+
+| Pass | The list | A stage is | What the stages share |
+| --- | --- | --- | --- |
+| a drive tick | `STAGES` in `drive.rs` | `run(ctx) -> ControlFlow<Decision>` in `drive/<name>.rs` | `DriveCtx` (`drive/ctx.rs`) |
+| a commander pass | `COMMANDER_STAGES` in `commander.rs` | `CommanderPass::stage_<name>` in `commander/<name>.rs` | `CommanderPass` |
+| a world's word on a body | `STAGES` in `fixed/mod.rs` | `Bots::fix_<name>` in `fixed/<name>.rs` | `WorldFix` |
+| a bot's ticks | the calls in `Bots::ticks` (`think.rs`) | a method of `TickCtx` in `think/tick_<name>.rs` | `TickCtx` (`think/tick.rs`) |
+| the bench's report | `REPORT` in `tests/bench/report.rs` | a function in `tests/bench/report_<name>.rs` | `MatchBench` and `Report` |
+
+1. One file for the stage, with a doc line that says what it decides; its `mod` line in the sorted list (`tests/sorted.rs`).
+2. Its line in the list of stages.
+3. What it hands on is a field of the pass's context, with a doc that names the stage that writes it. Before that stage the
+   field holds a neutral value, so a stage that reads it must stand after the one that sets it. Nothing checks this: look up
+   who sets each field you read.
+4. `Break` ends the tick or the pass for every stage after it. Mind what they would have done: the fixed tail of
+   `drive_tick` still runs, the stages do not.
+5. A drive stage that changes the keys notes it: `bot.keying.key_tick.after(key_sources::Stage::<Name>, decision.keys)`, with
+   a new name in `key_sources.rs` if none fits. Add its line to "The drive tick's stages" above.
+
+### Add a `Bot` field
+
+1. State of one feature goes in that feature's module: a `State` with `Default`, and one sorted line `name: module::State,` in
+   `BotFeatures` (`features.rs`), with `Feature::new_life` if a new life resets it. `Bot` does not change.
+2. State that several parts of the bot read together goes in the sub-state it is about (`bot_state.rs`: `routing`, `playing`,
+   `walking`, ...). Give it its first value in that struct's `new` and name it in its `new_life`, reset or kept:
+   `new_life` takes the struct apart without `..`, so it does not compile until the new field has its answer.
+3. `Bot` itself gets a field only for a new sub-state, with its `new` and `new_life` called in `Bot::new` and `Bot::new_life`.
+4. `Motor`, `Reflex` and `TeamKnowledge` are grouped the same way (`motor/state.rs`, `reflex/state.rs`, `know.rs`). What only the
+   bench reads is a `bench` field, under its `#[cfg(test)]`.
+
+### Add a match-end counter
+
+1. The count lives with the code that counts: on the bot (`bot.measured`) where it is one bot's, else a static with a `take`
+   that reads it and starts it again. A static counts for every match on the server, so its line says "since the last match
+   end (every match on this server)".
+2. In `counters.rs`: a reader `fn <name>(bots: &Bots, lines: &mut Vec<String>)` that pushes the line, and its entry in
+   `REGISTRY`. The entries are in the order the report prints them; a new one goes next to the counters it is read with.
+3. No decision reads a counter. `Bots::drift_report` does not change.
+
+### Add a bench counter or a tally
 
 1. Counts kept by production code: a module in the feature's own file with a `Count` enum, `NAMES`, a `#[cfg(test)]`
    static array of atomics, and `count()`/`add()` that do nothing outside test builds (see `plays::collect::take_counts`).
@@ -367,6 +470,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
   tests, the test names), and a digest run: `run-ab.sh` with `CELLS=cells-digest-smoke.env` per PR or
   `CELLS=cells-digest-checkpoint.env` at a checkpoint (Timed batteries cells included; every cell's decisions and per-tick
   fingerprint, `SRP_BENCH_FINGERPRINT`, identical in both arms).
+- The ratchet: `tools/check bot-ratchet`; for a PR into another branch than main, `tools/check --base origin/<branch> bot-ratchet`.
 - A/B runs: `srp-026g/scripts/bot-bench/run-ab.sh` runs two builds (or two tunings with `SRP_BENCH_TUNING_A`/`_B`) over
   the same cells; `ab-read.py` prints `identical decisions: N of M` and the scorecard. `offered.env` is the 16-map preset;
   `README.md` there has the steps, `srp-026g/docs/BOT-MAPS-AND-BENCH.md` the data setup.
