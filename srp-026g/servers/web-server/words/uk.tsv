@@ -914,8 +914,23 @@ Regenerates up to	Відновлюється до
 HP	ОЗ	unit
 Carried in a container: passive. A death leaves them in that kit.	У контейнері: пасив. Після смерті вони лишаються в тому комплекті.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша активує всі готові копії свого виду й заново запускає перезарядку тих, що ще перезаряджаються.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Копії одного виду додаються (пасив Онікса множиться); діють щонайбільше 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Активація Пружини й Живокосту додається до пасиву; Онікса — замінює його.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Копії одного виду додаються (пасив Онікса й Брязкальця множиться); діють щонайбільше 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	Активація Пружини й Живокосту додається до пасиву; Онікса й Брязкальця — замінює його.
+Full in	Повністю за
+{item} speed	Швидкість: {item}
+Burst	Вибух
+Cloud	Хмара
+Kills in	Вбиває за
+Cloud radius	Радіус хмари
+Cloud height	Висота хмари
+Uses	Використань
+Step volume	Гучність кроків
+Shot volume	Гучність пострілів
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} повної сили за секунду, від нуля до повної за {time}.
+Back to full ({item})	До повної ({item})
+every {time}	кожні {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Губка: кинута, вибухає на першому гравці, якого торкнеться; новий раунд прибирає її хмару.
+min	хв	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Онікси, активовані разом: одне зменшення, на 1 с довше за кожну додаткову копію.
 Power per activation	Сила після активацій
 Activations	Активації
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Регенерує до {limit}
 {name} (skill): up to {limit}	{name} (навичка): до {limit}
 no sprint, no jump for {time}	без бігу і стрибків {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	ширший розкид; обидві: без прицілу, гранат і дворучної зброї
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Інші чують ваші кроки й приземлення з (1 − сума нижче) відстані; постріли як раніше
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: гучність, не відстань: кроки × {carried} у слоті; кроки × {steps} і постріли × {shots} під час дії; копії множаться
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Приклад: {item} ({quiet}) і {rattle} у слоті: чути з {reach} відстані, гучність {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Кроки: {reach} відстані, гучність {steps}; постріли: гучність {shots}
+{name} (artefact)	{name} (артефакт)

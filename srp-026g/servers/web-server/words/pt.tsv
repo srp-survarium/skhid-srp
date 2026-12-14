@@ -914,8 +914,23 @@ Regenerates up to	Regenera até
 HP	HP	unit
 Carried in a container: passive. A death leaves them in that kit.	Num contêiner: passivo. Após a morte ficam nesse kit.
 A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Uma tecla ativa todas as cópias prontas do seu tipo e reinicia a recarga das que ainda estão recarregando.
-Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix se multiplica); contam no máximo 4.
-Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix o substitui.
+Copies of a kind add up (Onyx's passive and Rattle's multiply); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix e do Chocalho se multiplica); contam no máximo 4.
+Spring's and Larkspur's actives add to the passive; Onyx's and Rattle's replace it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix e do Chocalho o substitui.
+Full in	Cheio em
+{item} speed	Velocidade: {item}
+Burst	Explosão
+Cloud	Nuvem
+Kills in	Mata em
+Cloud radius	Raio da nuvem
+Cloud height	Altura da nuvem
+Uses	Usos
+Step volume	Volume dos passos
+Shot volume	Volume dos tiros
+{item}: +{rate} of full power a second, from none to full in {time}.	{item}: +{rate} da força total por segundo, de zero ao total em {time}.
+Back to full ({item})	Até o total ({item})
+every {time}	a cada {time}
+Sponge: thrown, it bursts on the first player it touches; a new round clears its cloud.	Esponja: arremessada, estoura no primeiro jogador que toca; uma nova rodada remove sua nuvem.
+min	min	unit
 Onyx fired together: one reduction, 1 s longer per extra copy.	Ônix ativados juntos: uma redução, 1 s a mais por cópia extra.
 Power per activation	Força por ativação
 Activations	Ativações
@@ -1295,3 +1310,8 @@ Regenerates up to {limit}	Regenera até {limit}
 {name} (skill): up to {limit}	{name} (habilidade): até {limit}
 no sprint, no jump for {time}	sem corrida e sem pulo por {time}
 wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
+Others hear your steps and landings at (1 − the sum below) of the distance; shots as before	Os outros ouvem seus passos e aterrissagens a (1 − a soma abaixo) da distância; tiros como antes
+{rattle}: volume, not distance: steps × {carried} carried; steps × {steps} and shots × {shots} active; copies multiply	{rattle}: volume, não distância: passos × {carried} no slot; passos × {steps} e tiros × {shots} quando ativo; cópias se multiplicam
+Example: {item} ({quiet}) and a carried {rattle}: heard at {reach} of the distance, {volume} volume	Exemplo: {item} ({quiet}) e {rattle} no slot: ouvido a {reach} da distância, volume {volume}
+Steps: {reach} of the distance, {steps} volume; shots: {shots} volume	Passos: {reach} da distância, volume {steps}; tiros: volume {shots}
+{name} (artefact)	{name} (artefato)

@@ -617,6 +617,22 @@ CARDS.sway = box => {
   paint();
 };
 
+// Steps: heard × (1 − the kit's quiet steps) as far (a sum of 1 or more: as the stock, exe patch
+// 259); the Rattle's volume (none, carried, active) on top.
+CARDS.steps = box => {
+  const r = DATA.rattle, state = { quiet: 0, rattle: 0 };
+  const out = el("p", { class: "fx-result" });
+  const paint = () => {
+    const reach = state.quiet > 0 && state.quiet < 1 ? 1 - state.quiet : 1;
+    const steps = state.rattle ? r.steps[state.rattle - 1] : 1, shots = state.rattle ? r.shots[state.rattle - 1] : 1;
+    out.textContent = Tf("Steps: {reach} of the distance, {steps} volume; shots: {shots} volume", { reach: pct(reach), steps: pct(steps), shots: pct(shots) });
+  };
+  box.append(sources("srp_quiet_steps", v => { state.quiet = v; paint(); }),
+    r ? row([icon(r.icon), Tf("{name} (artefact)", { name: r.name })], chips([0, 1, 2], ["0", T("carried"), T("active")], 0, v => { state.rattle = v; paint(); })) : null,
+    out);
+  paint();
+};
+
 CARDS.pay = box => {
   const out = el("p", { class: "fx-result" });
   const top = DATA.pay.length - 1;
