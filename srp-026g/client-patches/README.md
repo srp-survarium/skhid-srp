@@ -10153,3 +10153,14 @@ nothing a match computes changes, no `simulation_changes.tsv` row. Checked with 
 game::tick's own choice of the world's tick, at 1 to 4 ms and under a millisecond. The three frames
 under a millisecond fail with the hook back at `game.tick`. Not run in a game. The reasoning:
 `../docs/notes/client_patch.md` 3.148.
+
+## A pistol at 0.69d0's place in the first person (patch 161, unreleased)
+
+The owner, 2026-12-14: the pistols are too close to the camera; 0.69d0 is the reference. At the hip
+0.26g holds a pistol on the rifles' stance, which 0.69d0's lens draws large and low, and the five
+0.46c2 pistols 22.5 cm nearer still. New site `hands_ik.placed` (0x295B00, process_hands_ik before its
+hand IK): the first-person player's Weapon bone is moved in the eye's axes by its gun's `hip_move` and
+`hip_turn` (`srp_weapon_views`, from `scripts/weapon-modules/hip_places_069.tsv`), whole at the hip,
+none fully aimed; the IK puts the hands on the gun there. Drawing only: no `simulation_changes.tsv` row.
+Checked with Unicorn (`check_attachments_026g.py`, `tools/check attachments`). Not run in a game. The
+reasoning: `../docs/notes/client_patch.md` 3.150, `../docs/notes/attachments-scopes.md`.

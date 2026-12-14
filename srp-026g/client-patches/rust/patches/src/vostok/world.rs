@@ -626,7 +626,19 @@ pub struct Skeleton<'t> {
     thread: PhantomData<&'t Thread>,
 }
 
+impl<'t> Skeleton<'t> {
+    /// The skeleton a site's frame names, on its hook's thread.
+    pub(in crate::vostok) fn at(_ctx: &'t Context<'_>, this: raw::Skeleton) -> Skeleton<'t> {
+        Skeleton { this, thread: PhantomData }
+    }
+}
+
 impl Skeleton<'_> {
+    /// The index of its first bone named `name` (object_movement's is 0).
+    pub fn bone_index(&self, name: &str) -> Option<u32> {
+        (0..self.bone_count()).find(|&index| self.bone_named(index, name))
+    }
+
     pub fn bone_computed(&self, index: u32, layer: u8) -> bool {
         // SAFETY: bounded native skeleton record.
         self.bone(index).is_some_and(|bone| unsafe { read(bone.computed_layers()) & layer != 0 })
