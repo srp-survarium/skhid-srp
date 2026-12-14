@@ -2,6 +2,7 @@
 
 use super::jumps::jumping;
 use super::lip::lip_ok_of;
+use super::ctx::DriveTick;
 use super::lip_keys::guard_keys_at;
 use super::route_rules::RouteProgressCache;
 use super::side_steps::STRAFE_CLEAR_M;
@@ -162,7 +163,7 @@ pub(super) fn unstick_replay_at(
     let mut decision = Decision { keys, ..bot.motor.rest() };
     if unstick.kind == super::super::UnstickKind::Floor && decision.keys & key::JUMP == 0 {
         let before = decision.keys;
-        guard_keys_at(bot, &mut decision, me, here, tactics, tuning, time, route_prog);
+        guard_keys_at(bot, &mut decision, DriveTick { me, tactics, tuning, time }, here, route_prog);
         if decision.keys != before {
             log::debug!(
                 "bot {} unstick_replay cancelled by lip_guard ({:#x} -> {:#x}) at ({:.2}, {:.2}, {:.2})",

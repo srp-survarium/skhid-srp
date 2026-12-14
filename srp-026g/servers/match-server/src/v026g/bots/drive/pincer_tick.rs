@@ -1,7 +1,8 @@
 //! A pincer's tick: its partner waited for, and the pincer ended.
 
+use super::ctx::DriveTick;
 use super::route_rules::RouteProgressCache;
-use super::super::{Bot, MatchView, PlaceView, Tactics, Tuning, Vec3, lane_draw};
+use super::super::{Bot, MatchView, Vec3, lane_draw};
 
 /// [pincer] Its pincer over: it goes in (alone if its teammate is not), its teammate told, a hold let go, and why on the log.
 pub(super) fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: u32, line: &str) {
@@ -18,17 +19,14 @@ pub(super) fn end_pincer(bot: &mut Bot, lanes: &mut lane_draw::TeamLanes, time: 
 /// round's end, the flank's lane dropped); at the stage the hold, or with its teammate staged both go in; holding, let go when its
 /// teammate lets both go or is gone or the round is nearly over, or the hold ends itself (a hit, a fight, an enemy seen, the cap).
 /// Every step on the log, and a walk that ended under way with its reason.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn pincer_tick(
     bot: &mut Bot,
-    me: &PlaceView,
+    tick: DriveTick<'_>,
     view: &MatchView,
-    tactics: &Tactics,
-    tuning: &Tuning,
     lanes: &mut lane_draw::TeamLanes,
-    time: u32,
     route_prog: &mut RouteProgressCache,
 ) {
+    let DriveTick { me, tactics, tuning, time } = tick;
     use super::super::pincer::{self, Phase, Pincer, Shared};
     let grid = &tactics.world.grid;
     let fighting = bot.reflex.target().is_some();

@@ -12,7 +12,7 @@ mod trap_fallback;
 
 use std::ops::ControlFlow;
 
-use super::ctx::{DriveCtx, RoutePlan};
+use super::ctx::{DriveCtx, DriveTick, RoutePlan};
 use super::{Decision, REPLAN_MOVED_M, RouteEnd, path, route_start};
 #[cfg(test)]
 use super::{in_flight_counts, search};
@@ -89,7 +89,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let route_from = route_start(&tactics.world.grid, here, me.feet, bot.motor.feel.off_walk_below_m);
     let needs_stand = route_from.stands();
     if let Some(found) = found {
-        answer::walk(bot, me, tactics, tuning, time, intent, needs_stand, found);
+        answer::walk(bot, DriveTick { me, tactics, tuning, time }, intent, needs_stand, found);
     } else if replan && (no_way || shut_in) {
         #[cfg(test)]
         if shut_in {
@@ -116,8 +116,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             path::NoRoute::Starved
         };
     } else if let Some(grant) = replan.then(|| searching.grant(bot.team, bot.place)).flatten() {
-        let mut search =
-            ctx::SearchCtx::open(bot, me, view, tactics, tuning, time, lanes, here, intent, zone_out, *plan, route_from, grant);
+        let tick = DriveTick { me, tactics, tuning, time };
+        let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, here, intent, zone_out, *plan, route_from, grant);
         for stage in SEARCH_STAGES {
             if stage(&mut search).is_break() {
                 break;
