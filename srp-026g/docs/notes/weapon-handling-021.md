@@ -408,12 +408,9 @@ refuses anything else); the tracks follow the motion between two samples within 
   4.40), their landings 1.82 m; the on-site jumps move the first clip (2.67 m forward, the diagonals as
   far) where 0.21d's body clips stand still.
 - **Events** the exe stage must follow (the first clip's):
-  the on-site jump's `jump` at frame 7 (0.26g 6), the sprint jumps' at 3 (0.26g 6); 0.21d's fire
-  clips of the runs carry `anim_intervals` only (no steps); its crouched runs step at 1 and 16
-  (0.26g 2 and 17); 0.21d's clips have `player_sound_events` where revision 96's have
-  `srp_body_contacts` and `srp_movement_audio` (the aimed and crouched aimed runs, the left runs);
-  the pistols' sprints `anim_intervals` [0, 11] in the first view, [0, 12] in the body. The other
-  directional on-site jumps have no events in either build.
+  the on-site jump's `jump` at frame 7 (0.26g 6), the sprint jumps' at 3 (0.26g 6); the pistols'
+  sprints `anim_intervals` [0, 11] in the first view, [0, 12] in the body. The other directional
+  on-site jumps have no events in either build. The steps: "A 0.21 player's steps".
 
 ## The live sets (animation-sets-1.json)
 
@@ -440,8 +437,55 @@ they name is in revision 96's archive or the pack. A kit's batch registers 233 o
 (the 0.21 set's, its hit, the 0.26 set's); the three families together 358 locomotion pairs, where
 revision 96 has 144. The guns' own state pairs come on top, under the registry's 1024: not counted.
 
-Not yet followed for a 0.21 player: the footsteps' family test (`footstep.rs` `rifle_contacts`)
-names a rifle by its body sprint's path, `.../ak/player/stand/3rd_view/sprint/sprint`, which a 0.21
-set's (`srp_set_021/rifles/...`) is not, and 0.21d's clips carry `player_sound_events` where
-revision 96's carry `srp_body_contacts` and `srp_movement_audio` ("What the simulation of a 0.21
-player gets").
+## A 0.21 player's steps (animation-set-steps-1.json)
+
+A player's steps are the events of his set's first-person clips, which his simulation runs on every
+game ("How 0.26g plays a pair"); the body clips' events are never read. A `player_sound_events` knot
+of domain 0 or 1 is a foot: `on_foot_step` and `step_manager::on_step` play the sound of his boots'
+material for his state on the ground under that foot (heard by the others to the `steps` curve's
+17 m, a crouched step at 40 %, patch 259's quiet steps nearer), its decal and its particles, once
+(patch 101's guard). A knot of 2..4 is a rustle: the equipment's own sound (`on_pants_rustle`
+0x2A6580 for 2), no ground, no mark, no quiet steps. Revision 79's channels (`srp_body_contacts`: the
+marks alone, `srp_movement_audio`: the sound alone, room-acoustics.md) end in the same `on_foot_step`.
+
+Each family's first-person clips (rifles, pistols; the PKP's set shares the rifles' but its sprints):
+
+| clips | a 0.26 player (revision 96) | a 0.21 player, pack animation-set-021@1 | a 0.21 player, with this list |
+|---|---|---|---|
+| runs, plain and aimed, 8 directions (24 frames) | steps at 2 and 14, native; the left run: marks at 2 (right), 14 (left), sound at 2 and 13 (rifles) or 14 (pistols); the aimed left run: marks at 2 and 13, sound at 2 and 14 | steps at 2 (right) and 14 (left), native, 0.21d's own, every direction | the same |
+| the runs' fire clips | the move clip's (the same clip, or a copy of it) | none of 0.21d's has a contact: silent, no marks, while he fires on the move | the move clip's: 2 (right), 14 (left) |
+| crouched walks, plain and aimed (30 frames) | steps at 2 and 17, native (crouch-steps-2); the aimed sideways and backward ones: marks at 2 and 17, sound at 2 and 17 on the other feet | two pants rustles, at 1 and 16: no step, no mark, quiet steps not applied | steps at 1 and 16, each the foot whose boot comes down nearest: forward ones left, right; backward ones right, left; left right, left; right left, right; aimed left right, left; aimed right left, right |
+| the crouched walks' fire clips | the move clip | none | the move clip's |
+| sprints | 1 (right), 10 (left; the pistols' 9) of 18, native | 1 (right), 12 (left) of 22, native | the same |
+| jumps | no contact in the clips; the landing's own step (`player::on_landing` 0x23FBE0) | the on-site jump left 6, right 8 of 24; its landing left 0, right 1 of 12; the rifles' landings into a run both feet at 4 (the pistols' none), each beside the landing's own step | the same |
+
+`scripts/weapon-handling/steps_021.py` makes the list from the pack's sets and clips: 32 crouched
+walks (16 a family) name feet where they named a rustle (`event_domains`: the knots and every other
+byte as they are), 64 fire clips take their move clip's channel (`add_event_channel`). A boot comes
+down where its ankle and toe are both within 1 cm of their lowest (`handling.boots_down`, the
+measure of room-acoustics.md); every crouched knot is 0.9 to 4.9 frames from its foot's, nearer than
+to the other's, and the two knots of a walk are its two feet (the crouch-steps-2 rule, the foot of
+the interval a knot follows, would put the forward walks' first step on the right foot, 13 frames
+from its ground). The runs' and sprints' feet are 0.21d's as it
+names them. The fire clips are the move clips' bodies to 0 mm, of their length and intervals, so
+their knots are where the move clips' are; no knot of 0.21d's moves (where a knot is, is part of how
+a player moves: room-acoustics.md). The jumps are 0.21d's as they are: a 0.21 player's on-site jump
+is heard twice at its take-off and twice more at its landing beside the landing's own step (the
+stand-jump state's foot material: its landing substates are its own, turning_and_jumps.md), where a
+0.26 player's is heard at its landing only; making them 0.26g's would take knots out of the jumps'
+clips (the jump's ticks), which is the owner's call.
+
+Rev79's rule (`scripts/room-acoustics/make_step_timing.py`) splits a clip whose own contacts are
+not its build's first-person sound track: the marks stay on the contacts, the sound goes where that
+track has it. Of 0.21d's, the first-person track is the clip's own contacts, so no 0.21 clip splits:
+each contact is one native event, its sound and its marks.
+
+The left strafe's family (`footstep.rs` `rifle_contacts`): revision 79's shared left strafe names
+the rifles' left contact (13) and the pistols' (14), the state's set choosing (its body sprint the
+AK's: the rifles). A 0.21 set is its 0.26 set's family: the test asks patch 391's table
+(`Sets::family`, read under its lock) for the 0.26 set of a 0.21 set's pair, where by its own path
+(`srp_set_021/rifles/...`) a 0.21 rifle set was the pistols'. The 0.21 sets' own clips carry no
+such marker; only a 0.26 clip still playing under a 0.21 set (a blend out of the battery carrier's)
+reaches it. `check_footsteps_026g.py`: a 0.21 rifle and pistol set cooked with their 0.26 sets
+through the hook, each holder's left contact his family's, as a 0.26 holder's; a 0.21 set in no
+pair its path's; a 0.21 player's crouched contacts sounding and marking the ground.

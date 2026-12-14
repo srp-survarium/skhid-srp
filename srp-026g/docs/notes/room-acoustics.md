@@ -91,7 +91,8 @@ Eight run and crouch clips change the sounding foot or contact frame. The rifle
 and pistol tables share the 0.26g left and left-fire run clips. Their right foot
 sounds at frame 2. A separate channel selects the left contact at frame 13 for
 the native rifle animation family or frame 14 for the pistol family. An unknown
-animation family retains the original frame 14.
+animation family retains the original frame 14. A 0.21 set is its 0.26 set's
+family (patch 391's table; weapon-handling-021.md, "A 0.21 player's steps").
 
 The six sprint clips (`ak` and `tt33`, forward and the two diagonals) are as
 revision 78 had them: their native `player_sound_events`, right 1, left 10 (9 for

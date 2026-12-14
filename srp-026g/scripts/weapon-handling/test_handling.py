@@ -7,6 +7,7 @@ import numpy as np
 import handling
 import make_pack
 import preview
+import steps_021
 
 
 class Handling(unittest.TestCase):
@@ -104,6 +105,37 @@ class Handling(unittest.TestCase):
             for name in ('ak/player/stand/1st_view/run/forward', 'ak/player/stand/3rd_view/run/forward'):
                 self.assertTrue(spec.dest(folder, make_pack.CLIPS + name).startswith(make_pack.CLIPS + 'srp_set_021/' + folder + '/'))
         self.assertEqual(spec.variant_sets['pkp'][0], make_pack.RIFLES)
+
+    def test_a_rustle_knot_steps_on_the_foot_that_comes_down_nearest(self):
+        # 0.21d's crouched walks (30 frames, knots 1 and 16): forward, left (a foot down twice), backward
+        self.assertEqual(steps_021.step_feet([1.0, 16.0], {'Left': [2.4], 'Right': [17.8]}, 30), [0, 1])
+        self.assertEqual(steps_021.step_feet([1.0, 16.0], {'Left': [4.8, 20.9], 'Right': [29.7]}, 30), [1, 0])
+        self.assertEqual(steps_021.step_feet([1.0, 16.0], {'Left': [18.8], 'Right': [3.6]}, 30), [1, 0])
+        # refused: a knot as near to both feet, a foot that never comes down, both knots on one foot
+        for down in ({'Left': [2.0], 'Right': [0.0]}, {'Left': [2.4, 17.8], 'Right': []},
+                     {'Left': [2.4, 16.5], 'Right': [9.0]}):
+            with self.assertRaises(ValueError):
+                steps_021.step_feet([1.0, 16.0], down, 30)
+
+    def test_the_fire_clip_steps_as_its_move_clip_and_no_knot_moves(self):
+        intervals = dict(name='anim_intervals', type=1, knots=[0.0, 15.0], domains=[1, 0])
+        rustle = dict(name='player_sound_events', type=2, knots=[1.0, 16.0], domains=[2, 2])
+        move = dict(path='m.b-spline', length=30.0, channels=[intervals, rustle])
+        fire = dict(path='f.b-spline', length=30.0, channels=[intervals])
+        steps, edits = steps_021.plan(move, fire, lambda path, knots: [0, 1])
+        self.assertEqual(steps, dict(rustle, domains=[0, 1]))
+        self.assertEqual(edits, [
+            ('event_domains', {'file': 'm.b-spline', 'channel': 'player_sound_events', 'knots': [1.0, 16.0],
+                               'from': [2, 2], 'to': [0, 1]}),
+            ('add_event_channel', {'file': 'f.b-spline', 'from': [intervals], 'add': dict(rustle, domains=[0, 1])})])
+        # a run's own feet stay as 0.21d names them; the aimed groups' one clip for both is one edit less
+        run = dict(rustle, knots=[2.0, 14.0], domains=[1, 0])
+        steps, edits = steps_021.plan(dict(move, channels=[intervals, run]), dict(move, channels=[intervals, run]), None)
+        self.assertEqual((steps, edits), (run, []))
+        for bad_fire in (dict(fire, length=24.0), dict(fire, channels=[dict(intervals, knots=[0.0, 12.0])]),
+                         dict(fire, channels=[intervals, run])):
+            with self.assertRaises(ValueError):
+                steps_021.plan(dict(move, channels=[intervals, run]), bad_fire, None)
 
     def test_an_added_clip_is_posed_as_the_engine_adds_one(self):
         # a bone's turn after the still pose's, places added (bone_matrices_computer 0x3B2050)

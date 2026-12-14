@@ -231,6 +231,13 @@ impl<K: Copy + Eq, H: Sibling<Set = K>, M, const N: usize> Sets<K, H, M, N> {
         self.own_of(set).map(Other::V026)
     }
 
+    /// The 0.26 set of `set`'s family: a 0.21 set's is the 0.26 set it is the
+    /// sibling of, any other set's itself (what a holder of it plays as the
+    /// rifles' or the pistols', footstep.rs).
+    pub fn family(&self, set: K) -> K {
+        self.own_of(set).unwrap_or(set)
+    }
+
     /// A 0.21 set's own melee clips.
     pub fn melee(&self, set: K) -> Option<&M> {
         self.cooked().find_map(|c| match &c.extra {
@@ -270,11 +277,13 @@ mod tests {
         assert_eq!(sets.other(1), Some(Other::V021(2)));
         assert_eq!(sets.other(2), Some(Other::V026(1)));
         assert_eq!(sets.other(3), None);
+        assert_eq!((sets.family(2), sets.family(1), sets.family(3)), (1, 1, 3));
         assert_eq!(sets.melee(2), Some(&[10, 11, 12, 13]));
         assert_eq!(sets.melee(1), None);
         assert!(matches!(sets.uncook(1), Some(Extra::Sibling(Held(2)))));
         assert_eq!(sets.other(1), None);
         assert_eq!(sets.other(2), None);
+        assert_eq!(sets.family(2), 2);
         assert!(matches!(sets.uncook(2), Some(Extra::Melee([10, 11, 12, 13]))));
         assert!(sets.uncook(2).is_none());
     }

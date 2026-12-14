@@ -304,20 +304,29 @@ pub enum MovementCue {
     Body(Foot),
 }
 
+/// Whether the state's set is the rifles' (the left strafe's rifle contact):
+/// its family's 0.26 set (patch 391's table: a 0.21 set plays as its 0.26
+/// set) sprints on the AK's body clip.
+///
 /// # Safety
 /// The state belongs to the player being animated through this callback.
-unsafe fn rifle_contacts(state: raw::PlayerLogicState) -> bool {
-    // SAFETY: 0x336901..0x336912 follows this selector and clip set. Its six
-    // managed handles live with the set; a registered name lives with its
-    // handle. The body block's names the family (the first-person block
-    // may hold another clip).
-    let path = unsafe {
-        state.animation_selector().and_then(|s| s.clips()).and_then(|clips| clips.body_sprint_forward())
-            .and_then(|clip| clip.name_entry()).and_then(|entry| super::ui::c_string(entry.name(), 160))
-    };
-    path.is_some_and(|p| {
-        let path = p.to_bytes();
-        path.strip_suffix(b".b-spline").unwrap_or(path).ends_with(b"/ak/player/stand/3rd_view/sprint/sprint")
+unsafe fn rifle_contacts(thread: &super::Thread, state: raw::PlayerLogicState) -> bool {
+    // SAFETY: 0x336901..0x336912 follows this selector and its clip set, the
+    // holder's gun's, alive while he animates.
+    let Some(set) = (unsafe { state.animation_selector().and_then(|s| s.clips()) }) else { return false };
+    super::animation_sets::with_family(thread, set, |family| {
+        // SAFETY: the family's set lives through this read (with_family). Its
+        // managed handles live with the set; a registered name lives with its
+        // handle. The body block's names the family (the first-person block
+        // holds a set's own first-person clip).
+        let path = unsafe {
+            family.body_sprint_forward().and_then(|clip| clip.name_entry())
+                .and_then(|entry| super::ui::c_string(entry.name(), 160))
+        };
+        path.is_some_and(|p| {
+            let path = p.to_bytes();
+            path.strip_suffix(b".b-spline").unwrap_or(path).ends_with(b"/ak/player/stand/3rd_view/sprint/sprint")
+        })
     })
 }
 
@@ -351,8 +360,8 @@ impl<'t> MovementEffect<'t> {
                 (1..=4, 7) => MovementCue::Body(Foot::Left),
                 (1..=4, 8) => MovementCue::Body(Foot::Right),
                 // Unknown sets retain the original 0.26 frame (14).
-                (2, 3) if rifle_contacts(state) => MovementCue::LeftStrafe,
-                (2, 4) if !rifle_contacts(state) => MovementCue::LeftStrafe,
+                (2, 3) if rifle_contacts(self.thread, state) => MovementCue::LeftStrafe,
+                (2, 4) if !rifle_contacts(self.thread, state) => MovementCue::LeftStrafe,
                 _ => return None,
             };
             Some(MovementPulse { body: StepSource(player.address()), time: SimTime(read(params.time())),

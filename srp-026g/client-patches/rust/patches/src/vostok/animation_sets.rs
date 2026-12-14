@@ -247,6 +247,14 @@ type Table = Sets<Set, KeptSet, [KeptClip; MELEE_CLIPS], ROOM>;
 
 static SETS: Lock<Table> = Lock::new(Sets::new());
 
+/// `read` of the 0.26 set of `set`'s family ([`Sets::family`]: a 0.21 set's
+/// 0.26 set, any other set itself), under the table's lock: a 0.21 set's
+/// 0.26 set is in the table from its cook until its destructor's hook, which
+/// takes the lock first, so it lives through `read`.
+pub fn with_family<R>(thread: &Thread, set: raw::LocomotionClips, read: impl FnOnce(raw::LocomotionClips) -> R) -> R {
+    SETS.with(thread, |sets| read(sets.family(Set(set)).0))
+}
+
 /// `animation_sets.made`: a set cooked with what its config added to the
 /// query (the results past its own) keeps it; one cooked without, nothing.
 pub fn made(ctx: &Context<'_>) {

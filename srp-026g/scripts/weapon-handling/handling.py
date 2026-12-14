@@ -283,6 +283,24 @@ def feet(rig, motion, samples):
     return np.array(rows)
 
 
+def boots_down(rig, motion, grid=10):
+    """Where each foot comes down in a loop: per side ('Left', 'Right') the moments (frames, on a
+    `grid`th of a frame) at which its ankle (`Foot`) and toe both come within 1 cm of their lowest
+    heights in the loop (room-acoustics.md, "Where the boots come down"; heights along the model's
+    up axis, y)."""
+    legs = rig.chain('LeftToe', 'RightToe')
+    count = int(round(motion.length * grid))
+    worlds = [rig.world(motion.local(i / grid, legs)) for i in range(count)]
+    out = {}
+    for side in SIDES:
+        down = np.ones(count, dtype=bool)
+        for bone in (side + 'Foot', side + 'Toe'):
+            heights = np.array([world[bone][3, 1] for world in worlds])
+            down &= heights - heights.min() < 0.01
+        out[side] = [i / grid for i in range(count) if down[i] and not down[i - 1]]
+    return out
+
+
 def phase_shift(rig, body, donor, samples=96, donor_rig=None):
     """Where in the donor's loop (a share of it) the body clip's frame 0 is: the turn of the donor's loop
     under which its feet go most like the body's. A loop's foot cycle is both feet's places from the

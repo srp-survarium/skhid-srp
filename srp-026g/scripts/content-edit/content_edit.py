@@ -154,6 +154,12 @@ Edits (edits.json):
   "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
                                                        frames, knots and domains at both ends are explicit;
                                                        a player_sound_events target keeps the native one.
+  "event_domains": [{"file", "channel", "knots", "from", "to"}]
+                                                       an animation clip's event channel names other
+                                                       domains at the same knots (a step's foot): `knots`
+                                                       and `from` are its live ones, `to` one domain a
+                                                       knot; the knots, every other channel and the bone
+                                                       tracks stay byte for byte (event_domains)
   "rotate_clip": [{"files", "frames", "moved"}]        a looping clip started `frames` later (rotate_clip):
                                                        every `.b-spline` a glob (or a list of globs) matches (its `.bones_names` beside
                                                        it); `moved` each event knot the bones carried away
@@ -2525,6 +2531,29 @@ def movement_sound_track(source, old, target):
     return bytes(separated)
 
 
+def event_domains(source, name, knots, old, new):
+    """`source` with its event channel `name` naming the domains `new` at its knots (`knots` and `old`
+    its live ones), every byte but the domains' as it was. A knot's time is part of how a player moves
+    (base_player::tick_animations ticks to each next event: room-acoustics.md); what it names is the
+    handler's alone (player_sound_events: 0 and 1 a foot, 2..4 the rustles)."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('event_domains: the clip does not read back byte for byte')
+    found = [c for c in channels if c['name'] == name]
+    if len(found) != 1:
+        raise ValueError(f'event_domains: the clip has {len(found)} channels {name}')
+    channel, = found
+    if channel['knots'] != f32(knots) or channel['domains'] != old:
+        raise ValueError(f'event_domains: {name} is {channel["knots"]} {channel["domains"]}, not {knots} {old}')
+    if len(new) != len(old) or not all(0 <= d < 255 for d in new):
+        raise ValueError(f'event_domains: {new} are no domains of {knots}')
+    channel['domains'] = list(new)
+    out = bytes(clip_bytes(start, heads, tracks, channels, pads))
+    if len(out) != len(source) or clip_parse(out)[3] != channels:
+        raise ValueError('event_domains: the edited clip reads back otherwise')
+    return out
+
+
 CLIP_INTERVALS = 'anim_intervals'  # the time-sync intervals (create_animation_intervals): kept where they are
 CLIP_ROOT = 'object_movement'      # the root motion: its translation re-based across the old loop seam
 # A rotated clip's event knots stay at the frames the clip had them (docs/notes/phase-aligned-runs.md):
@@ -3426,6 +3455,16 @@ def main():
             raise ValueError(f'conflicting movement sound track edit: {path}')
         clips[path] = movement_sound_track(Path(files[path]).read_bytes(), entry['from'], entry['to'])
         print(f'movement sound track {path}: {entry["to"]}')
+
+    for entry in edits.get('event_domains', []):
+        path = entry['file']
+        if path in clips or path in bufs:
+            raise ValueError(f'event_domains: {path} is edited otherwise in this list')
+        if path not in files:
+            sys.exit('%s: not in the live folder' % path)
+        clips[path] = event_domains(Path(files[path]).read_bytes(), entry['channel'], entry['knots'],
+                                    entry['from'], entry['to'])
+        print(f'event domains {path}: {entry["channel"]} at {entry["knots"]} {entry["from"]} -> {entry["to"]}')
 
     for entry in edits.get('rotate_clip', []):
         globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']

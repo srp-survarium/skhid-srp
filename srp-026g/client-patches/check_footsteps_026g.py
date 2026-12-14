@@ -21,7 +21,15 @@ core and event, on_foot_step (0x2A6520) and the three rustles (0x2A6580,
 3. in both: a rustle at a played time is dropped, a new one plays; an
    event of another object, or with the feet not read (+44h), plays nothing;
    a player without a world core (+120h) plays every step;
-4. the handler returns 0 and pops its argument, ESI, EDI, EBX and EBP kept.
+4. the handler returns 0 and pops its argument, ESI, EDI, EBX and EBP kept;
+5. in the build, the movement channels (srp_movement_audio, srp_body_contacts):
+   subscribed and released with the native one, the left strafe's left
+   contact the rifles' (13) or the pistols' (14) by the family of the
+   holder's set, its 0.26 set's for a 0.21 set (patch 391's table, the
+   sets cooked through its hook 0x2CF942): a 0.21 player plays as a 0.26
+   one of his gun's family, whose own contacts are unchanged; his steps (a
+   0.21 clip's native contacts, a crouched walk's too) sound and mark the
+   ground as a 0.26 player's.
 """
 import argparse
 import struct
@@ -43,6 +51,9 @@ CORE_SIZE = 0x20000
 STUBS = DATA + 0x30000
 THREAD, RETURN, ENVIRONMENT = STUBS, STUBS + 0x20, STUBS + 0x40
 STACK = 0x21000000
+COOK, COOK_SIZE = 0x31000000, 0x100000             # patch 391's set cooks: sets, clips, the query's results
+MADE, MADE_END = 0x2CF942, 0x2CF947                # animation_sets.made
+SLOTS = 290                                        # a set's slots, in each of its two blocks
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0E0E0E0E,
         UC_X86_REG_EBP: 0x0019FF00}
 
@@ -56,7 +67,9 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         emu.mem_map(DATA, 0x40000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
+        emu.mem_map(COOK, COOK_SIZE, UC_PROT_ALL)
         emu.mem_write(DATA, bytes(0x40000))
+        self.cooked = COOK
         emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.word(THREAD_SLOT, THREAD)
         emu.mem_write(ENVIRONMENT, bytes.fromhex("31c0c20c00"))  # GetEnvironmentVariableA: unset (xor eax,eax / ret 0Ch)
@@ -109,6 +122,40 @@ class Run:
 
     def done(self, emu, address, size, _):
         emu.emu_stop()
+
+    def cook_block(self, size):
+        at = self.cooked
+        self.cooked += (size + 0xFF) & ~0xFF
+        assert self.cooked <= COOK + COOK_SIZE
+        return at
+
+    def set_sprinting(self, path):
+        """A set whose body sprint (+8F8h, the family's clip) is named `path`."""
+        handle, entry, name = (self.cook_block(0x100) for _ in range(3))
+        at = self.cook_block(0xA28)
+        self.word(at + 0xD0, 3)
+        self.word(at + 0x8F8, handle)
+        self.word(handle + 0xB0, entry)
+        self.word(entry + 8, name)
+        self.emu.mem_write(name, f'resources/animations/single/weapons/{path}/stand/3rd_view/sprint/sprint\0'.encode())
+        return at
+
+    def cook(self, made, extra):
+        """Patch 391's hook in the set cook's callback (0x2CF942), the set `made` with the results past
+        its own `extra` ((kind, resource): 'unmanaged' its sibling, 'managed' a clip); no death list."""
+        queries, frame = COOK + COOK_SIZE - 0x70000, STACK + 0x9000
+        own = 2 * SLOTS
+        assert 0x12C + 0x2E0 * (own + len(extra)) <= 0x70000
+        self.word(frame + 0xC, 0)
+        self.word(frame + 0x10, 0)
+        self.word(queries + 0x38, own + len(extra))
+        for i, (kind, resource) in enumerate(extra):
+            self.word(queries + 0x2E0 * (own + i) + (0x12C if kind == 'unmanaged' else 0x128), resource)
+        self.emu.reg_write(UC_X86_REG_ESP, STACK + 0x8000)
+        for reg, value in ((UC_X86_REG_EBP, frame), (UC_X86_REG_ESI, made), (UC_X86_REG_EDI, queries)):
+            self.emu.reg_write(reg, value)
+        self.emu.emu_start(MADE, MADE_END, count=2000000)
+        assert self.emu.reg_read(UC_X86_REG_EIP) == MADE_END
 
     def event(self, domain, time, maximum, effect=EFFECT, obj=PLAYER, feet=1, core=True, binding=None):
         """One event through the handler: what it called."""
@@ -228,10 +275,49 @@ def movement_audio(built):
     run.word(state + 0x24, 3)
     run.event(7, 13000, 12950, effect=effect, binding=body)
     assert outputs() == (2, 3), "a run clip's ground contact in a blend into a sprint: its ground marks only"
+
+    def left_contacts(start):
+        found = []
+        for frame, tag in ((13, 3), (14, 4)):
+            time = start + round(frame * 1000 / 30)
+            calls = run.event(tag, time, time - 50, effect=effect, binding=binding)
+            found.extend((frame, which) for what, _, which in calls if what == 'step')
+        return found
+
+    # A 0.21 set (pack animation-set-021's paths) cooked alone is no family's: the pistols' contact, as
+    # before patch 391's table was asked. Cooked as the game cooks the pair (the 0.21 set first, with its
+    # gun-stock hits, then the 0.26 set naming it), the 0.21 set plays as its 0.26 set: a 0.21 rifle
+    # holder's left contact is the rifles', a 0.21 pistol holder's the pistols', as a 0.26 holder's.
+    run.word(state + 0x24, 2)
+    alone = run.set_sprinting('srp_set_021/rifles')
+    run.cook(alone, [])
+    run.word(selector + 0x40, alone)
+    assert left_contacts(15000) == [(14, LEFT)], "a set in no pair is its own path's family"
+    for start, (v026_path, v021_path, expected) in enumerate((('ak/player', 'srp_set_021/rifles', 13),
+                                                             ('tt33/player', 'srp_set_021/pistols', 14))):
+        v026, v021 = run.set_sprinting(v026_path), run.set_sprinting(v021_path)
+        run.cook(v021, [('managed', run.cook_block(0x100)) for _ in range(4)])
+        run.cook(v026, [('unmanaged', v021)])
+        for holder, played in (('0.26', v026), ('0.21', v021)):
+            run.word(selector + 0x40, played)
+            got = left_contacts(16000 + 2000 * start + (1000 if holder == '0.21' else 0))
+            assert got == [(expected, LEFT)], (holder, v026_path, got)
+    # A 0.21 player's crouched walk (movement 1): his clip's native contacts (animation-set-steps-1.json:
+    # a foot where 0.21d's rustled) sound and mark the ground as a 0.26 player's step does; the rustle
+    # (domain 2, pack animation-set-021@1's) was neither.
+    run.word(state + 0x24, 1)
+    before = outputs()
+    assert run.event(2, 21000, 20950, effect=effect) == [("rustle", 0)] and outputs() == before
+    run.event(1, 21100, 21050, effect=effect)
+    run.event(0, 21600, 21550, effect=effect)
+    assert outputs() == (before[0] + 2, before[1] + 2), "a 0.21 player's crouched steps: each its sound and ground marks"
     site(0x2FF562, 0x2FF568, [(UC_X86_REG_EBP, item)])
     assert all(run.read(r) == 0 for r in bindings.values())  # native unsubscribe released both functors
     print("ok movement channel subscription lifecycle, no sprint markers, one contact a foot through a blend into and"
           " out of a sprint, weapon-specific left strafe and split sound and ground contacts")
+    print("ok a 0.21 set plays as its 0.26 set's family (patch 391's table): a 0.21 rifle holder's left strafe the"
+          " rifles' contact, a 0.21 pistol holder's the pistols', a 0.26 holder's as before; a 0.21 player's"
+          " crouched steps sound and mark the ground")
 
 
 def main():

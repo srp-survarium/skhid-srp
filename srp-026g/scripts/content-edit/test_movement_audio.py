@@ -31,3 +31,19 @@ class MovementAudio(unittest.TestCase):
         self.assertEqual(editor.movement_sound_track(source, old, dict(old, channel='player_sound_events')), bytes(source))
         with self.assertRaises(ValueError):
             editor.movement_sound_track(source, old, dict(old, channel='player_sound_events', knots=[1, 9]))
+
+    def test_a_rustle_becomes_a_step_at_its_own_knot(self):
+        # 0.21d's crouched walk: its pants rustle (domain 2) twice a cycle, made the feet that come down there.
+        source = bytearray(clip(30, [4]))
+        editor.add_event_channel(source, editor.clip_parse(source)[3],
+                                 dict(name='player_sound_events', type=2, knots=[1, 16], domains=[2, 2]))
+        stepped = editor.event_domains(bytes(source), 'player_sound_events', [1, 16], [2, 2], [0, 1])
+        before, after = editor.clip_parse(bytes(source)), editor.clip_parse(stepped)
+        self.assertEqual(len(stepped), len(source))
+        self.assertEqual((before[0], before[1], before[2], before[4]), (after[0], after[1], after[2], after[4]))
+        self.assertEqual(after[3], [before[3][0], dict(before[3][1], domains=[0, 1])])
+        for knots, old, new in (([1, 15], [2, 2], [0, 1]), ([1, 16], [0, 1], [0, 1]), ([1, 16], [2, 2], [0])):
+            with self.assertRaises(ValueError):
+                editor.event_domains(bytes(source), 'player_sound_events', knots, old, new)
+        with self.assertRaises(ValueError):
+            editor.event_domains(bytes(source), 'srp_body_contacts', [1, 16], [2, 2], [0, 1])

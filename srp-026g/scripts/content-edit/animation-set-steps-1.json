@@ -1,0 +1,2375 @@
+{
+ "_about": "A 0.21 player's steps (docs/notes/weapon-handling-021.md, \"A 0.21 player's steps\"): the edit list\nanimation-set-steps-1.json over the 0.21 sets' first-person clips of pack animation-set-021.",
+ "event_domains": [
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_backward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_backward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_backward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_forward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_forward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_forward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/aimed_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/backward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/backward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/backward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/forward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/forward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/forward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_backward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_backward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_backward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_forward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_forward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_forward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/aimed_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/backward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/backward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/backward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/forward.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/forward_left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/forward_right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/left.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    1,
+    0
+   ]
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/right.b-spline",
+   "channel": "player_sound_events",
+   "knots": [
+    1.0,
+    16.0
+   ],
+   "from": [
+    2,
+    2
+   ],
+   "to": [
+    0,
+    1
+   ]
+  }
+ ],
+ "add_event_channel": [
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/aimed_fire_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/crouch/1st_view/hands_only/fire_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/aimed_right_fire.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/pistols/stand/1st_view/run/hands_only/right_fire.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/aimed_fire_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/crouch/1st_view/hands_only/fire_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      15.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     1.0,
+     16.0
+    ],
+    "domains": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/aimed_right_fire.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_backward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_backward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_backward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_forward.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_forward_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_forward_right.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/fire_left.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "animations/single/weapons/srp_set_021/rifles/stand/1st_view/run/hands_only/right_fire.b-spline",
+   "from": [
+    {
+     "name": "anim_intervals",
+     "type": 1,
+     "knots": [
+      0.0,
+      12.0
+     ],
+     "domains": [
+      1,
+      0
+     ]
+    }
+   ],
+   "add": {
+    "name": "player_sound_events",
+    "type": 2,
+    "knots": [
+     2.0,
+     14.0
+    ],
+    "domains": [
+     1,
+     0
+    ]
+   }
+  }
+ ]
+}
