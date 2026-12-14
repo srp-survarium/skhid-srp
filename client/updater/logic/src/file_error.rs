@@ -19,6 +19,8 @@
 //! - A file the updater has just written that is gone or denied to it when
 //!   read back ([`Stop::after_write`]): an antivirus took it as it was
 //!   written, the same stop as Windows Security's.
+//! - A read-only file that is to be deleted or replaced: Windows refuses it
+//!   with `ERROR_ACCESS_DENIED`, and the flag is cleared ([`clear_read_only`]).
 //!
 //! A stop is said in a box of the updater's own with Retry and Cancel:
 //! Retry runs the update again. Windows Security's is the box of
@@ -40,6 +42,29 @@ pub const ERROR_VIRUS_INFECTED: u32 = 225;
 /// be opened. Due to the nature of this virus or potentially unwanted
 /// software, the file has been removed from this location."
 pub const ERROR_VIRUS_DELETED: u32 = 226;
+pub const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
+pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+
+/// The attributes that let a file be deleted, or replaced by a rename,
+/// after Windows refused it with `code`; `attributes` are the file's own.
+/// Windows refuses to delete or replace a read-only file with
+/// `ERROR_ACCESS_DENIED`. The flag comes with a copy that keeps it (from an
+/// archive or a read-only disk), not from a player who wants the file kept,
+/// and every file the updater deletes or replaces is its own: the flag is
+/// cleared and the operation tried again. 2026-12-14: a player's folder,
+/// copied with the flag set, refused every patch to delete, at every start,
+/// and the log blamed "another program". `None`: the flag did not refuse it.
+pub fn clear_read_only(code: u32, attributes: u32) -> Option<u32> {
+    if code != ERROR_ACCESS_DENIED || attributes & FILE_ATTRIBUTE_READONLY == 0 {
+        return None;
+    }
+    // No attribute at all is FILE_ATTRIBUTE_NORMAL to Windows: 0 would
+    // leave them as they are.
+    match attributes & !FILE_ATTRIBUTE_READONLY {
+        0 => Some(FILE_ATTRIBUTE_NORMAL),
+        rest => Some(rest),
+    }
+}
 
 /// What an error code says of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +206,23 @@ mod tests {
         assert_eq!(Stop::of(226), Some(Stop::Virus));
         assert_eq!(Stop::of(32), Some(Stop::InUse));
         assert_eq!(Stop::of(2), None);
+    }
+
+    #[test]
+    fn a_read_only_file_refused_its_delete_has_the_flag_cleared() {
+        // As extracted (read-only, archive): archive alone.
+        assert_eq!(clear_read_only(5, 0x21), Some(0x20));
+        // Read-only alone: normal, never 0 (which changes nothing).
+        assert_eq!(clear_read_only(5, 0x1), Some(0x80));
+        // Hidden and system stay.
+        assert_eq!(clear_read_only(5, 0x7), Some(0x6));
+        // Not read-only: held or denied otherwise, the flag is not why.
+        assert_eq!(clear_read_only(5, 0x20), None);
+        assert_eq!(clear_read_only(5, 0x80), None);
+        // Another refusal of a read-only file: not the flag's.
+        for code in [2, 32, 33, 225] {
+            assert_eq!(clear_read_only(code, 0x21), None, "{code}");
+        }
     }
 
     #[test]

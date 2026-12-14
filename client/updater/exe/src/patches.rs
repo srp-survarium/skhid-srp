@@ -408,7 +408,8 @@ enum Miss {
     },
 }
 
-/// A code of a file that another program has open, or is deleting.
+/// A code of a file that another program has open or mapped, or is
+/// deleting (a read-only file's is passed by `win::delete`).
 fn held(code: Code) -> bool {
     code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION || code == ERROR_ACCESS_DENIED
 }
@@ -439,9 +440,10 @@ fn retried<T>(
 
 /// The words for a patch file that cannot be deleted, written or replaced,
 /// tried a few times. The game does not hold these (that is told by
-/// resources.db, [`Run::guard`]): another program does.
+/// resources.db, [`Run::guard`]): another program does, named when Windows
+/// can tell which.
 fn file_fail(path: &str, code: Code, what: &str) -> Fail {
-    let why = format!(
+    let mut why = format!(
         "{path} cannot be {what} ({}, error {code})",
         win::error_text(code)
     );
@@ -452,7 +454,23 @@ fn file_fail(path: &str, code: Code, what: &str) -> Fail {
         None => file.strip_suffix(PART).unwrap_or(file).into(),
     };
     if Stop::of(code) == Some(Stop::Virus) {
-        Fail::Stop(Stop::Virus, name, why)
+        return Fail::Stop(Stop::Virus, name, why);
+    }
+    let holders = win::holders(path);
+    let mut programs: Vec<&str> = Vec::new();
+    for (index, holder) in holders.iter().enumerate() {
+        why += &format!(
+            "{} {} (process {})",
+            if index == 0 { "; open in" } else { "," },
+            holder.name,
+            holder.process
+        );
+        if !programs.contains(&holder.name.as_str()) {
+            programs.push(&holder.name);
+        }
+    }
+    if !programs.is_empty() {
+        Fail::Blocked(text::patches_open_in(&name, &programs.join(", ")), why)
     } else if code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION {
         Fail::Blocked(text::patches_held(&name), why)
     } else {

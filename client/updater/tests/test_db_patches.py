@@ -27,6 +27,7 @@ import json
 import os
 import random
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -484,6 +485,24 @@ class PatchTest(WineTest):
         self.assert_patches({14: patches[14]})
         self.assertEqual(self.store_requests(), [])
         self.assertEqual(self.read("game/resources.db"), b"existing game resources")
+
+    def test_read_only_patch_files_are_deleted_and_replaced(self):
+        # A game folder copied with the read-only flag on its files
+        # (2026-12-14): Windows refuses their delete, and a rename over
+        # them, with access denied, at every start.
+        patches = self.make_patches(14)
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.write("game/resources.db.patch_16", b"stray")
+        with open(self.path(self.patch_name(14)), "r+b") as file:
+            file.write(b"damaged")
+        for name in ("game/resources.db.patch_16", self.patch_name(14)):
+            os.chmod(self.path(name), stat.S_IREAD)
+        self.site.requests.clear()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertIn("patches: deleted resources.db.patch_16", self.log())
+        self.assertEqual(self.store_requests(), ["/store/patch_14"])
+        self.assertNotIn("another program holds it", self.log())
+        self.assert_patches(patches)
 
     # --- what keeps PLAY off, and is repaired --------------------------------
 

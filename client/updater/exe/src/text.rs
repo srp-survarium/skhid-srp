@@ -376,6 +376,15 @@ pub fn patches_held(name: &str) -> String {
     )
 }
 
+/// A patch file the programs Windows names hold: a torrent program that
+/// shares the folder, an antivirus that scans it.
+pub fn patches_open_in(name: &str, programs: &str) -> String {
+    format!(
+        "game\\{name} is open in {programs}, so Skhid could not update the game's patches. \
+         Close it, or wait for it to finish, then start the launcher again.{PLAY_OFF}"
+    )
+}
+
 pub fn patches_failed() -> String {
     format!(
         "Skhid could not finish updating the game's patches (game\\resources.db.patch_*); \
