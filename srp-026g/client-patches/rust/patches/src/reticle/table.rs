@@ -444,6 +444,7 @@ pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyMessageExit
     if message.id() != MESSAGE_ID {
         return Flow::Continue;
     }
+    super::preview::acknowledge(ctx.thread());
     let read = TABLE.with(ctx.thread(), |table| table.read(message.body(), &MODELS));
     if let Err(why) = read {
         let why = match why {
@@ -526,11 +527,25 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The preview can only use an actual owned item and its validated choices.
+pub(super) fn inspection(thread: &Thread, item: u32, prediction: Option<[u32; 4]>) -> Option<(u16, Drawn)> {
+    TABLE.with(thread, |table| {
+        let held = table.item(item)?;
+        let lists = table.lists(held.dict)?;
+        let choice = prediction.and_then(|values| Choice::of(lists, values)).unwrap_or(held.choice);
+        Some((held.dict, choice.drawn(lists)?))
+    })
+}
+
 /// lobby_menu::scaleform_callback's start: `srp_set_reticle(item, pattern, size, colour,
 /// brightness)` sent as `46 05` when the table holds it; every other method to the game.
 pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyCallExit> {
     {
         let Some(call) = LobbyCall::at(ctx) else { return Flow::Continue };
+        if super::preview::input(&call) {
+            ctx.set_reg(Reg::Eax, 1);
+            return Flow::Exit(ReticleOnLobbyCallExit::Done);
+        }
         if call.method().to_bytes() != METHOD {
             return Flow::Continue;
         }
@@ -541,6 +556,7 @@ pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyCallExit> {
             let value = TABLE.with(call.thread(), |table| table.request(item, [p, s, c, b]))?;
             let inventory = call.inventory()?;
             inventory.item(item)?;
+            super::preview::predict(call.thread(), item, [p, s, c, b]);
             inventory.send_reticle(item, value);
             Some(())
         })();

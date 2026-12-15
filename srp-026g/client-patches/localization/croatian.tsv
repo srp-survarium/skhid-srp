@@ -4626,6 +4626,7 @@ st_srp_reticle_pattern_eotech_xr308	Prsten XR308
 st_srp_reticle_pattern_ncstar_bullseye	Meta
 st_srp_reticle_pattern_ncstar_cross	Križ
 st_srp_reticle_pattern_ncstar_starburst	Zvijezda
+st_srp_reticle_preview_hint	Povucite za okretanje   ·   Kotačić za zumiranje   ·   Dvoklik za početni prikaz
 st_srp_reticle_size	Veličina
 st_srp_reticle_switch	Promijeni ciljnik tijekom ciljanja ({SCOPE_NEXT})
 st_srp_reticle_title	Promjena končanice:

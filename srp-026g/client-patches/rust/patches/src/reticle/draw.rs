@@ -83,11 +83,17 @@ struct Slot<P> {
     load: Load<P>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum View {
+    Lobby,
+    Weapon(WeaponId),
+}
+
 /// The aimed optic remains the input target while its next pattern loads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Aimed<P> {
     scope: Option<table::Scope>,
-    weapon: WeaponId,
+    view: View,
     pattern: Option<P>,
 }
 
@@ -127,6 +133,10 @@ impl<P: Copy + PartialEq> Patterns<P> {
 
     /// A draw of `weapon`: `want` is what its aimed optic shows, None when it shows no reticle.
     pub fn draw(&mut self, weapon: WeaponId, want: Option<Want>) -> Steps<P> {
+        self.draw_for(View::Weapon(weapon), want)
+    }
+
+    fn draw_for(&mut self, view: View, want: Option<Want>) -> Steps<P> {
         let mut steps = Steps { hide: None, append: None, emit: None, show: None };
         let ready = want.and_then(|want| {
             let at = self.slot(want.model)?;
@@ -138,9 +148,9 @@ impl<P: Copy + PartialEq> Patterns<P> {
         let Some((at, pattern, prepared, want)) = ready else {
             // nothing to show for this weapon: its own reticle goes, another weapon's stays
             // unless this one wanted one (one aimed view at a time)
-            if want.is_some() || self.aimed.is_some_and(|aimed| aimed.weapon == weapon) {
+            if want.is_some() || self.aimed.is_some_and(|aimed| aimed.view == view) {
                 steps.hide = self.aimed.and_then(|aimed| aimed.pattern);
-                self.aimed = want.map(|want| Aimed { scope: want.scope, weapon, pattern: None });
+                self.aimed = want.map(|want| Aimed { scope: want.scope, view, pattern: None });
             }
             return steps;
         };
@@ -160,13 +170,13 @@ impl<P: Copy + PartialEq> Patterns<P> {
             load: Load::Ready { pattern, prepared: Prepared::Appended { emitting: Some(want.emission) } },
         });
         steps.show = Some((pattern, want.at));
-        self.aimed = Some(Aimed { scope: want.scope, weapon, pattern: Some(pattern) });
+        self.aimed = Some(Aimed { scope: want.scope, view, pattern: Some(pattern) });
         steps
     }
 
     /// `weapon` leaves the scene: its reticle with it.
     pub fn leave(&mut self, weapon: WeaponId) -> Option<P> {
-        let shown = self.aimed.filter(|shown| shown.weapon == weapon)?;
+        let shown = self.aimed.filter(|shown| shown.view == View::Weapon(weapon))?;
         self.aimed = None;
         shown.pattern
     }
@@ -239,7 +249,7 @@ fn wanted(gun: &DrawnGun<'_>) -> Option<Want> {
 pub(super) fn aimed(thread: &Thread, held: WeaponId) -> Option<table::Scope> {
     RETICLES.with(thread, |reticles| {
         let shown = reticles.patterns.aimed?;
-        (shown.weapon == held).then_some(shown.scope).flatten()
+        (shown.view == View::Weapon(held)).then_some(shown.scope).flatten()
     })
 }
 
@@ -250,9 +260,26 @@ pub(super) fn aimed(thread: &Thread, held: WeaponId) -> Option<table::Scope> {
 /// about y, `Placement::child`): the pattern stands upright and unmirrored before the eye.
 fn aim_place(thread: &Thread, gun: DictId, dict: DictId, kind: Kind) -> Option<Affine> {
     let module = attachments::modules(thread)?.gun(gun)?.fit(dict, kind)?;
+    lens(&module)
+}
+
+pub(super) fn lens(module: &weapon_modules::Module<'_>) -> Option<Affine> {
     let eye = module.attaches().find_map(|attach| attach.eye())?;
     let (AttachEye::Own(locator) | AttachEye::InGunPlane(locator)) = eye;
     Some(Affine { t: locator.t, ..locator.then(&Affine::HALF_TURN) })
+}
+
+/// Lobby and match are exclusive. Use the same prepared patterns and material handle,
+/// but never give the editor a gameplay input target.
+pub(super) fn inspect(thread: &Thread, scene: &ReticleScene<'_>, want: Option<Want>) {
+    RETICLES.with(thread, |reticles| {
+        let mut steps = reticles.patterns.draw_for(View::Lobby, want);
+        let show = steps.show.take();
+        run(scene, &mut reticles.emitter, steps);
+        if let Some((pattern, at)) = show {
+            scene.show_lobby_pattern(pattern, &at);
+        }
+    });
 }
 
 fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pattern>) {
@@ -360,6 +387,26 @@ mod tests {
         assert_eq!(patterns.next_ask(), Some(model));
         patterns.arrived(Some(pattern));
         patterns
+    }
+
+    #[test]
+    fn closing_the_workbench_does_not_leave_a_model_or_take_a_weapon_out() {
+        let mut patterns = Patterns::<u32>::NEW;
+        let view = Some(want(DOT, 1.0));
+        assert_eq!(patterns.draw_for(View::Lobby, view), Steps::default());
+        assert_eq!(patterns.next_ask(), Some(DOT));
+        assert_eq!(patterns.draw_for(View::Lobby, None), Steps::default());
+        patterns.arrived(Some(7));
+        assert!(patterns.aimed.is_none());
+        let shown = patterns.draw_for(View::Lobby, view);
+        assert_eq!(shown.append, Some(7));
+        assert_eq!(patterns.leave(GUN), None);
+        assert_eq!(patterns.draw_for(View::Lobby, None).hide, Some(7));
+        let game = patterns.draw(GUN, Some(want(DOT, 2.0)));
+        assert_eq!(game.append, None);
+        assert_eq!(game.emit, Some((7, Emission([2., 0., 0., 1.]))));
+        assert_eq!(patterns.draw_for(View::Lobby, None), Steps::default());
+        assert_eq!(patterns.leave(GUN), Some(7));
     }
 
     #[test]

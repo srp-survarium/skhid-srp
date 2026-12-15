@@ -4626,6 +4626,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308 gyűrű
 st_srp_reticle_pattern_ncstar_bullseye	Céltábla
 st_srp_reticle_pattern_ncstar_cross	Kereszt
 st_srp_reticle_pattern_ncstar_starburst	Csillag
+st_srp_reticle_preview_hint	Húzás az elforgatáshoz   ·   Görgő a nagyításhoz   ·   Dupla kattintás az alaphelyzethez
 st_srp_reticle_size	Méret
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
 st_srp_reticle_title	Célkép módosítása:

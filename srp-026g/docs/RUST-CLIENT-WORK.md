@@ -3,6 +3,33 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — 3D reticle workbench (#2760)
+
+- Patch 396 now renders the owned collimator in the lobby's Attachments scene.
+  Rust saves the camera and any active weapon view and restores them on close or
+  deactivation. The model and pattern rotate together around the glass. The editor
+  shares the match material and previews a change while the server saves it. The
+  movie owns the right-hand controls, drag, wheel and double-click reset.
+- Passed `patches-crate`, `reticle`, `reticle-table`, `upgrade-preview`, `reticle-steppers`,
+  `localization` and `localization-harness`. Ruffle checked the mouse events, hidden
+  layers, closing and text fit in all 12 languages. The separate patch 32 Unicorn
+  test passed all 40 checks. The patch 45 test (`check_weapon_table_026g.py`) fails
+  with `UC_ERR_READ_UNMAPPED` at line 425 in the first camera comparison. Reproduced
+  at both the previous head `1d024f5685` and base `cf01b3111b`.
+- In Wine at 1280×720, opened item 88 from Inventory and item 92 from its fitted
+  slot. Their framing matched. Drag, wheel, double-click, the four settings, Esc and
+  X worked. Returning to Attachments restored the weapon, slots and hint. The other
+  two models checked in the workbench were the EOTech 552 and the DeltaPoint.
+- Played local match `0x33b62254` on School with bots and left before the timer.
+  After using the editor, the fitted newer NcSTAR showed its green cross. Insert
+  raised its brightness from 6 to 7. Back in the lobby, the workbench showed 7 on
+  item 92. I restored it to 6 and checked that item 88 still had its blue bullseye
+  at 8. Duplicate copies in the second slot have Unicorn coverage only.
+- The stopped setup `private/local-clients-reticle-dot` uses test executable
+  `survarium_skhid.orbit.exe` (SHA-256 prefix `d883cd73b822`) and dictionaries at
+  local revision 104 over release 98. Local patch 105 supplies the final movie.
+  The workbench added 4 KiB to the executable. No release or simulation change.
+
 ## 2026-12-15 — Per-scope reticle choice (#2760)
 
 - Implemented in patch 396 and the lobby movie. Both the inventory dialog and unbound
@@ -36,9 +63,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
   In the 1280×720 Wine client, the inventory button opened the NcSTAR. Its switch to
   blue and size 2/4 persisted on item 88. The context menu opened the EOTech and the
   second slot opened the DeltaPoint. Esc returned to the attachment slots. Left/Right
-  still changed the weapon's record separately. The preview approximates in-game glow.
-  The local setup `private/local-clients-reticle-dot` uses test executable and dictionaries
-  at revision 100 over release 98, with the new movie in local test patch 103.
+  still changed the weapon's record separately. This first dialog used a schematic
+  preview. The 3D workbench above replaces it.
 - Selecting by model previously chose the oldest copy in a match. The local draw now
   reads the current kit's actual weapon item. Its packed kit holds the main sight's ID.
   The ordered lobby table supplies the exact second sight where the kit only names a
@@ -49,8 +75,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
   NcSTAR gave item 92. Its green cross at 6 and item 88's blue bullseye at 8 were
   visible together in inventory. The floating weapon card showed item 91's green ring.
   After restarting, the local profile had item 88 on weapon 68 and I fitted item 92 to
-  weapon 53. The Wine client timed out under CPU load. The local matches above predate
-  the change to how the draw picks between duplicate items.
+  weapon 53. This first trial timed out under CPU load. The December 16 match
+  verified the newer copy in play.
   Ruffle checked the two marks on the same floating weapon card, a single mark on the
   collimator's own card and no stale marks after reusing the card. The separate
   `lobby-reroll` harness passed with more time after its wrapper timed out.

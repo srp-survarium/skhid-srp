@@ -14,10 +14,12 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
-- 2026-12-15, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
-  Rust owns the ordered lobby table, validation, in-match key handling and first-person
-  drawing. Both editors use the same per-item account preference. Match simulation and
-  world data are unchanged. Tested in Unicorn, Ruffle, server tests and local Wine matches.
+- 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
+  Rust owns the ordered lobby table, validation, in-match key handling and rendering.
+  The 3D item editor borrows the Attachments camera and shares the pattern cache and
+  material with the first-person view. Both use the same per-item account preference.
+  Match simulation and world data are unchanged. Tested in Unicorn, Ruffle, server tests
+  and local Wine matches.
   Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
 
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn

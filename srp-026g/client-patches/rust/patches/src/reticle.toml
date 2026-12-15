@@ -57,3 +57,18 @@ order = 14
 [[hook]]
 site = "resources.query_done"
 handler = "on_loaded"
+
+# The editor owns the stage only while this lobby is visible.
+[[hook]]
+site = "resources.query_done"
+handler = "on_body"
+
+[[hook]]
+site = "lobby_menu.deactivate"
+handler = "on_close"
+order = 3
+
+[[hook]]
+site = "game.clear_resources"
+handler = "on_shutdown"
+order = 4

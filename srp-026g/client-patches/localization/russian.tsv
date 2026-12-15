@@ -4626,6 +4626,7 @@ st_srp_reticle_pattern_eotech_xr308	Кольцо XR308
 st_srp_reticle_pattern_ncstar_bullseye	Мишень
 st_srp_reticle_pattern_ncstar_cross	Крест
 st_srp_reticle_pattern_ncstar_starburst	Звезда
+st_srp_reticle_preview_hint	Тяните для поворота   ·   Колесо для масштаба   ·   Двойной щелчок для сброса
 st_srp_reticle_size	Размер
 st_srp_reticle_switch	Сменить прицел во время прицеливания ({SCOPE_NEXT})
 st_srp_reticle_title	Изменение метки:

@@ -352,3 +352,26 @@ impl ReticleScene<'_> {
         }
     }
 }
+
+impl ReticleScene<'_> {
+    /// Both parts of a lobby inspection use the world pass, at the same depth.
+    pub fn show_lobby_model(&self, model: KeptModel, at: &Affine) {
+        // SAFETY: the query keeps the static model for the process. This
+        // live lobby scene owns its placement until close or deactivation.
+        unsafe {
+            if !Scene::has(model.0) {
+                Scene::as_world(model.0);
+            }
+            self.scene.present(model.0, &at.matrix());
+        }
+    }
+
+    pub fn show_lobby_pattern(&self, pattern: Pattern, at: &Affine) {
+        self.show_lobby_model(pattern.model, at);
+    }
+
+    pub fn remove_lobby_model(&self, model: KeptModel) {
+        // SAFETY: the same retained model and scene as show_lobby_model.
+        unsafe { self.scene.remove(model.0) };
+    }
+}

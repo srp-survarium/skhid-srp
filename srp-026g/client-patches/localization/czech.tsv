@@ -4626,6 +4626,7 @@ st_srp_reticle_pattern_eotech_xr308	Kruh XR308
 st_srp_reticle_pattern_ncstar_bullseye	Terč
 st_srp_reticle_pattern_ncstar_cross	Kříž
 st_srp_reticle_pattern_ncstar_starburst	Hvězdice
+st_srp_reticle_preview_hint	Tažením otáčíte   ·   Kolečkem přibližujete   ·   Dvojklik obnoví pohled
 st_srp_reticle_size	Velikost
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:

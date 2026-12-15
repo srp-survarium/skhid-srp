@@ -14,7 +14,7 @@
 #   stopping at 0 and 10 (its arrow disabled there, a press sending nothing); a list of one: nothing;
 # - the panel showing what the account brings (the inventory again), not what a step asked for;
 # - members out of the contract's bounds giving no panel (ReticleChoice.parse);
-# - the centered dialog with a large preview, independent of the slot column and side switch;
+# - the 3D workbench controls, wheel and reset, restored attachment and inventory panels;
 # - every language's title, names and each pattern's and colour's text fitting their fields.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log,
 # reticle.png: the HK416's window with the panel).

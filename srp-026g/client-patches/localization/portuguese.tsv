@@ -4626,6 +4626,7 @@ st_srp_reticle_pattern_eotech_xr308	Anel XR308
 st_srp_reticle_pattern_ncstar_bullseye	Alvo
 st_srp_reticle_pattern_ncstar_cross	Cruz
 st_srp_reticle_pattern_ncstar_starburst	Estrela
+st_srp_reticle_preview_hint	Arraste para girar   ·   Role para ampliar   ·   Clique duas vezes para redefinir
 st_srp_reticle_size	Tamanho
 st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})
 st_srp_reticle_title	Mudar retículo:

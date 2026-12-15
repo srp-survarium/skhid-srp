@@ -200,6 +200,7 @@ package
             inventory.itemControlPanel.setInvenory(inventory);
             at = "the window";
             window = new (C("SrvModifiersControlReskin"))();
+            lobby.modifierWindow = window;
             lobby.addChild(window);
             window.validateNow();
             window.setInventory(inventory);
@@ -624,13 +625,16 @@ package
          require(button.enabled && button.visible,"Modification enabled for an owned collimator");
          external().calls = [];
          button.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
-         expectCalls("opening without a reroll request",[]);
+         expectCalls("open the item on the bench",["srp_inspect_reticle " + id + " 0 800 100"]);
          require(inventory.editingReticle && panel().current.itemId == id,"the button opens this item");
       }
 
       private function closeEditor() : void
       {
+         external().calls = [];
          panel().closeButton.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+         expectCalls("close the workbench",["srp_end_inspection"]);
+         require(inventory.alpha == 1 && window.alpha == 1,"previous layers restored");
          require(!inventory.editingReticle && panel() == null,"the close button removes the modal");
       }
 
@@ -640,8 +644,21 @@ package
          var bounds:Rectangle = editor.dialog.getBounds(lobby);
          var lens:Rectangle = editor.preview.getBounds(lobby);
          require(editor.current.itemId == id && editor.itemName.text == inventory.getInventoryItem(id).name,"the title names the edited item");
-         require(Math.abs(bounds.x + bounds.width / 2 - stage.stageWidth / 2) <= 2 && Math.abs(bounds.y + bounds.height / 2 - stage.stageHeight / 2) <= 2,"centered dialog " + bounds);
-         require(bounds.containsRect(lens) && lens.width > 180,"large preview inside the dialog");
+         require(bounds.left > stage.stageWidth * 0.55 && bounds.right <= stage.stageWidth && Math.abs(bounds.y + bounds.height / 2 - stage.stageHeight / 2) <= 2,"controls right of the workbench " + bounds);
+         require(bounds.containsRect(lens) && lens.width > 40,"the mark fits beside the title");
+         require(inventory.alpha == 0 && window.alpha == 0 && window.infoContainer.alpha == 0,"the workbench is clear");
+         external().calls = [];
+         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,120,160));
+         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE,true,false,180,180));
+         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true,false,180,180));
+         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE,true,false,210,210));
+         var turns:Array = external().calls as Array;
+         require(turns.length == 1 && turns[0].indexOf("srp_inspect_reticle " + id + " ") == 0 && turns[0].split(" ")[2] > 0 && turns[0].split(" ")[3] > 800,"drag orbits this item until release");
+         editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
+         external().calls = [];
+         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,120,160,null,false,false,false,false,1));
+         editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
+         expectCalls("wheel and reset preview only",["srp_inspect_reticle " + id + " 0 800 110","srp_inspect_reticle " + id + " 0 800 100"]);
          var bottom:Number = bounds.top;
          for(var row:int = 0; row < 4; row++)
          {
@@ -649,7 +666,7 @@ package
             var back:Rectangle = editor.backArrows[row].getBounds(lobby);
             var next:Rectangle = editor.nextArrows[row].getBounds(lobby);
             var value:Rectangle = editor.values[row].getBounds(lobby);
-            require(lens.right <= label.left && label.right <= back.left && back.top >= bottom && back.right <= value.left + 0.1 && value.right <= next.left + 0.1 && bounds.containsRect(next),"clear controls in row " + row);
+            require(lens.bottom <= label.top && label.right <= back.left && back.top >= bottom && back.right <= value.left + 0.1 && value.right <= next.left + 0.1 && bounds.containsRect(next),"clear controls in row " + row);
             bottom = back.bottom;
          }
       }
@@ -675,6 +692,7 @@ package
          var p:* = panel();
          require(p.visible,name + ": the steppers shown");
          fits(name,"title",p.title);
+         fits(name,"preview controls",p.hint);
          for(var i:int = 0; i < 4; i++)
          {
             fits(name,"name " + i,p.labels[i]);

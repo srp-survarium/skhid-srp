@@ -299,3 +299,122 @@ impl<'t> WeaponTableState<'t> {
         unsafe { *self.state.flight() = word as u32 }
     }
 }
+
+/// Borrow the lobby from the first inspection frame through close. The menu,
+/// camera and world survive replacement of the dressed player. Deactivation
+/// and clear_resources return them before teardown.
+#[derive(Clone, Copy)]
+struct Inspection {
+    world: raw::GameWorld,
+    ticker: raw::LobbyCameraTicker,
+    pose: CameraPose,
+    distance_target: f32,
+    speeds: [f32; 3],
+    flight: u32,
+    suspended: Option<SuspendedWeapon>,
+    bench: CameraPose,
+}
+
+#[derive(Clone, Copy)]
+struct SuspendedWeapon {
+    request: u32,
+    height: f32,
+}
+
+static INSPECTION: super::GameCell<Option<Inspection>> = super::GameCell::new(None);
+
+impl LobbyCamera<'_> {
+    /// As in patch 45, the project provides the workbench position and heading.
+    fn inspection(&self) -> Option<Inspection> {
+        use super::config::ConfigValue;
+        let menu = self.menu()?;
+        let t = self.ticker;
+        // SAFETY: the menu owns this inserted project and its immutable
+        // config, and its displayed player belongs to its active world.
+        let (world, config) = unsafe {
+            let world = menu.character()?.player()?.game_world()?;
+            let root = menu.scene().project()?.config()?.root()?;
+            (world, ConfigValue::read(root).ok()?.table().ok()?)
+        };
+        let pose = self.pose();
+        let mut bench = pose;
+        if let Some((point, yaw)) = (|| {
+            let spot = config.required(c"srp_lobby").ok()?.table().ok()?;
+            let point = spot.required(c"weapon").ok()?.vector().ok()?;
+            let yaw = spot.required(c"weapon_view").ok()?.number().ok()?;
+            Some((point, yaw))
+        })() {
+            bench.point = Vec3::new(point[0], point[1], point[2]);
+            bench.yaw = yaw;
+            bench.pitch = -0.18;
+            // The stock lobby enforces a 1.5 m minimum while the weapon
+            // editor permits 0.3 m. Keep exactly the same eye in both.
+            bench.distance = 1.5;
+            bench.point += forward(yaw, bench.pitch) * 0.45;
+        }
+        bench.side = 0.0;
+        // Patch 45's 65 degree vertical field of view at any user FOV.
+        let fov = super::settings::FieldOfView::now(self._thread).map_or(65., |v| v.degrees.clamp(50., 100.));
+        bench.zoom = (fov + 130.) / (4. * fov - 65.);
+        // SAFETY: the camera's own step fields during its tick, and the
+        // flight word of the permanent patch 45 state page.
+        let (speeds, flight) = unsafe {
+            ([*t.side_speed(), *t.height_speed(), *t.distance_speed()], *raw::image::weapon_table().flight())
+        };
+        let table = raw::image::weapon_table();
+        // SAFETY: the workbench state is owned by this thread. Patch 45
+        // places the weapon at SPOT each draw. Use the lobby decal editor's
+        // hidden height until we return this particular weapon view.
+        let suspended = unsafe {
+            (*table.table() != 0).then(|| {
+                let old = SuspendedWeapon { request: *table.request(), height: *table.spot_height() };
+                *table.spot_height() = -10.0;
+                old
+            })
+        };
+        Some(Inspection { world, ticker: t, pose, distance_target: self.targets().distance, speeds, flight, suspended, bench })
+    }
+
+    pub fn inspect(&mut self) -> Option<(CameraPose, super::reticle::ReticleScene<'_>)> {
+        let saved = match INSPECTION.get(self._thread) {
+            Some(saved) => saved,
+            None => {
+                let saved = self.inspection()?;
+                INSPECTION.set(self._thread, Some(saved));
+                saved
+            }
+        };
+        self.set(&saved.bench, Steps::Held);
+        WeaponTableState::of(self._thread).set_flight(FlightWord::Moving);
+        // SAFETY: the lobby owns this world through the hook, as above.
+        Some((saved.bench, unsafe { super::reticle::of_scene(saved.world)? }))
+    }
+}
+
+/// Restore even when the editor closes mid-flight, or a match hides the menu.
+pub fn end_inspection(thread: &Thread, remove: impl FnOnce(&super::reticle::ReticleScene<'_>)) {
+    let Some(saved) = INSPECTION.get(thread) else { return };
+    INSPECTION.set(thread, None);
+    // SAFETY: both the normal close and the menu's teardown hooks run
+    // while the saved menu, world and camera are still live, on their thread.
+    if let Some(scene) = unsafe { super::reticle::of_scene(saved.world) } {
+        remove(&scene);
+    }
+    let t = saved.ticker;
+    let mut camera = LobbyCamera { ticker: t, _thread: thread };
+    camera.set(&saved.pose, Steps::Released);
+    // SAFETY: the same live ticker and permanent flight word as above.
+    unsafe {
+        *t.distance_target() = saved.distance_target;
+        *t.side_speed() = saved.speeds[0];
+        *t.height_speed() = saved.speeds[1];
+        *t.distance_speed() = saved.speeds[2];
+        let table = raw::image::weapon_table();
+        *table.flight() = saved.flight;
+        if let Some(old) = saved.suspended
+            && *table.request() == old.request
+        {
+            *table.spot_height() = old.height;
+        }
+    }
+}
