@@ -123,6 +123,18 @@ class MapEditorEdits(unittest.TestCase):
             ce.set_vector(data, 'bounding_box/max', [2, 1, 1], [0, 0, 0])
         self.assertEqual(data, before)
 
+    def test_vertex_box_unturns_a_turned_box_and_refuses_another(self):
+        # a gun's barrel along +z in its vertices, its stored box turned behind the grip
+        points = [(-0.02, -0.03, -0.04), (0.04, 0.09, 0.59)]
+        mesh = struct.pack('<III', 3, 4 + 36 * len(points), len(points)) + b''.join(
+            struct.pack('<3f', *p) + bytes(24) for p in points)
+        data = config({'bounding_box': {'min': (-0.04, -0.03, -0.59), 'max': (0.02, 0.09, 0.04)}})
+        ce.vertex_box(data, mesh)
+        self.assertTrue(ce.same(value(data, 'bounding_box/min'), [-0.02, -0.03, -0.04]))
+        self.assertTrue(ce.same(value(data, 'bounding_box/max'), [0.04, 0.09, 0.59]))
+        with self.assertRaises(ValueError):
+            ce.vertex_box(data, mesh)
+
     def test_set_vector_preserves_native_float2_and_float4(self):
         for original, target in [((1.0, 2.0), [3.0, 4.0]),
                                  ((0.25, 0.25, 0.25, 1.0), [1.0, 1.0, 1.0, 1.0])]:
