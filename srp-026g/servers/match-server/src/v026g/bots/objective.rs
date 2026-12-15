@@ -87,15 +87,6 @@ impl Mode {
         Self::of_rules(game.rules()).map_err(|_| ModeError::NotPlayed(game))
     }
 
-    /// The mode of a match of `game` the server's bots may be put in: [`Self::of_game`] but timed batteries, which the
-    /// bots were never tried in (the bench and the suites play batteries and Team Deathmatch).
-    fn offered(game: GameMode) -> Result<Self, ModeError> {
-        match Self::of_game(game)? {
-            Self::TimedBatteries => Err(ModeError::NotOffered(game)),
-            mode => Ok(mode),
-        }
-    }
-
     /// The match rules of the mode.
     pub(super) fn rules(self) -> RuleMode {
         match self {
@@ -308,15 +299,12 @@ pub(crate) struct ModeRules {
 pub(crate) enum ModeError {
     /// The bots do not play the mode (Research, the free-for-alls, Freeze Tag, Artifact Hunt).
     NotPlayed(GameMode),
-    /// The bots play it, but not yet in a match of the server's (timed batteries: never benched).
-    NotOffered(GameMode),
 }
 
 impl fmt::Display for ModeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotPlayed(mode) => write!(f, "the bots do not play {mode:?}"),
-            Self::NotOffered(mode) => write!(f, "the bots are not offered in {mode:?}"),
         }
     }
 }
@@ -324,7 +312,8 @@ impl fmt::Display for ModeError {
 impl std::error::Error for ModeError {}
 
 impl ModeRules {
-    /// The rules of a match on `map`.
+    /// The rules of a match on `map`, of every mode the bots play. Which maps the server's bots are put on is
+    /// `session::v026g::pvb::MAPS` (`registry.rs` refuses them on any other map, and on a map this refuses).
     pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
         let mode = Mode::of_game(game)?;
@@ -348,13 +337,6 @@ impl ModeRules {
             }),
         };
         Ok(Self { mode, game, sides: shape.sides, score, respawn, items, hud: Hud::FULL })
-    }
-
-    /// The rules of a match the server's bots may be put in ([`Mode::offered`]); the registry refuses a match of
-    /// another mode with a bot of the server's in it.
-    pub(crate) fn for_match(map: &MapMode) -> Result<Self, ModeError> {
-        Mode::offered(map.mode)?;
-        Self::of(map)
     }
 
     /// Its static part.
@@ -603,42 +585,32 @@ mod tests {
         assert_eq!(parsed, Mode::ALL);
     }
 
-    /// No behaviour change at the boundary: for every mode a map can be, the bot mode the match gets
-    /// (`game/driven.rs`, `Mode::of_rules(game.rules())` before `ModeRules`) and whether the registry takes a match of it
-    /// with the server's bots (`Mode::of_match(game.rules())` before) are what they were. Blackout plays as batteries
-    /// and is taken (the offered maps keep it out).
+    /// The bot mode of a match of every mode a map can be (`game/driven.rs`, and the registry's refusal of the
+    /// server's bots in a mode without one). Blackout plays as batteries (the offered maps keep it out).
     #[test]
-    fn every_mode_gets_the_bot_mode_and_the_refusal_it_got_before() {
+    fn every_mode_gets_its_bot_mode_or_none() {
         use GameMode as G;
         let table = [
-            (G::Batteries, Some(Mode::Batteries), true),
-            (G::TimedBatteries, Some(Mode::TimedBatteries), false),
-            (G::TeamDeathmatch, Some(Mode::TeamDeathmatch), true),
-            (G::Research, None, false),
-            (G::FreeForAll, None, false),
-            (G::FreezeTag, None, false),
-            (G::Blackout, Some(Mode::Batteries), true),
-            (G::ArtefactHunt, None, false),
-            (G::CatchTheBattery, None, false),
-            (G::ArmsRace, None, false),
+            (G::Batteries, Some(Mode::Batteries)),
+            (G::TimedBatteries, Some(Mode::TimedBatteries)),
+            (G::TeamDeathmatch, Some(Mode::TeamDeathmatch)),
+            (G::Research, None),
+            (G::FreeForAll, None),
+            (G::FreezeTag, None),
+            (G::Blackout, Some(Mode::Batteries)),
+            (G::ArtefactHunt, None),
+            (G::CatchTheBattery, None),
+            (G::ArmsRace, None),
         ];
-        assert_eq!(table.map(|(game, ..)| game), GameMode::ALL);
-        for (game, mode, taken) in table {
-            // Before: the match's bot mode, and the registry's `of_match`.
-            let before = Mode::of_rules(game.rules()).ok();
-            let taken_before = before.is_some_and(|mode| mode != Mode::TimedBatteries);
-            assert_eq!((before, taken_before), (mode, taken), "{game:?}: the table is what the code did");
+        assert_eq!(table.map(|(game, _)| game), GameMode::ALL);
+        for (game, mode) in table {
+            assert_eq!(Mode::of_rules(game.rules()).ok(), mode, "{game:?}");
             assert_eq!(Mode::of_game(game).ok(), mode, "{game:?}");
-            assert_eq!(Mode::offered(game).is_ok(), taken, "{game:?}");
-            if let Ok(offered) = Mode::offered(game) {
-                assert_eq!(Some(offered), mode, "{game:?}");
-            }
         }
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. A match of the server's bots: batteries, Blackout (as batteries) and Team Deathmatch, and every
-    /// offered Player vs Bots map gives one.
+    /// by name. Every offered Player vs Bots map gives its rules, in each of the three modes the bots play.
     #[test]
     fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         use survarium::v026g::maps;
@@ -658,11 +630,6 @@ mod tests {
                     if let Some(Spawns::Clock { every_ms, stations, .. }) = rules.items {
                         assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
                     }
-                    let for_match = ModeRules::for_match(map);
-                    match rules.mode {
-                        Mode::TimedBatteries => assert_eq!(for_match, Err(ModeError::NotOffered(map.mode)), "{id:?}"),
-                        _ => assert_eq!(for_match, Ok(rules), "{id:?}"),
-                    }
                     if map.mode == GameMode::Blackout {
                         blackout += 1;
                     }
@@ -672,16 +639,19 @@ mod tests {
                     assert_eq!(mode, map.mode, "{id:?}");
                     assert!(Mode::of_rules(mode.rules()).is_err(), "{id:?}");
                 }
-                Err(error) => panic!("{id:?}: {error}"),
             }
         }
         // The data has maps of all three modes the bots play, and Blackout maps (as batteries).
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
         assert!(blackout > 0);
+        let mut offered = std::collections::BTreeSet::new();
         for id in session::v026g::pvb::MAPS {
             let map = maps::map_mode(id).expect("an offered map is in the data");
-            assert!(ModeRules::for_match(map).is_ok(), "{id:?}");
+            let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
+            assert_ne!(map.mode, GameMode::Blackout, "{id:?}");
+            offered.insert(rules.mode.id());
         }
+        assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
     }
 
     /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots play and
