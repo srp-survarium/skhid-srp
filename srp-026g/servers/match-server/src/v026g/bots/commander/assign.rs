@@ -156,6 +156,7 @@ impl CommanderPass<'_> {
                     dry: bot.reflex.dry(),
                     hit: bot.reflex.last_hit(),
                     ammo: bot.ammo(),
+                    hands: bot.hand_times(),
                     crossing: walks_crossing(bot),
                     held_choke: bot.playing.held_choke,
                     in_take: None,

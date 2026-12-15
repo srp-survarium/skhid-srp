@@ -137,6 +137,11 @@ impl Bot {
                 })
                 .collect()
         });
+        self.gear.technical = self.role.map_or_else(technical_skills::Skills::default, |role| {
+            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
+            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
+            technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default()
+        });
         self.hits.fall_scale = self.role.map(|role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
@@ -207,6 +212,15 @@ impl Bot {
         let mut all = self.measured.gun_reads;
         all += self.reflex.gun_reads();
         all
+    }
+
+    /// [faster hands] What its hands take where a play holds them: its kit's weapon 1 put away and its technical skills; the
+    /// longest holster of the game data for a bot of no role ([`guns::HandTimes::default`]).
+    pub(crate) fn hand_times(&self) -> guns::HandTimes {
+        match self.gear.kits.get(self.gear.kit) {
+            Some(&(arms, _)) => guns::HandTimes { holster_ms: arms.primary.0.hide_ms, technical: self.gear.technical },
+            None => guns::HandTimes::default(),
+        }
     }
 
     /// Its weapon 1's ammo and what a resupply could bring it to; none for

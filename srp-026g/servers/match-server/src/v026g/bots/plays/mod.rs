@@ -603,6 +603,8 @@ pub(super) struct BotFacts<'a> {
     /// Its weapon 1's ammo and what a resupply could bring it to
     /// ([`Input::Ammo`], `resupply`).
     pub(super) ammo: super::guns::Ammo,
+    /// [faster hands] What its hands take where a play holds them ([`super::guns::HandTimes`]).
+    pub(super) hands: super::guns::HandTimes,
     /// The goal its motor walks a crossing or a ring's walk out to, across
     /// zones on all match (`crossing.rs`), while it has a route there.
     pub(super) crossing: Option<Vec3>,
