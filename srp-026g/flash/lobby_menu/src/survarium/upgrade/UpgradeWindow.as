@@ -4,7 +4,6 @@ package survarium.upgrade
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.geom.Rectangle;
    import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -92,14 +91,9 @@ package survarium.upgrade
 
       public var gripSlot:UpgradeSlot;
 
-      // a weapon's second sight (CosmeticSlot.SECOND_SIGHT), under the scope's; its side's toggle under
-      // it, a button a side (SightPlace.SIDES' order), shown while it holds an optic
       public var secondSightSlot:UpgradeSlot;
 
-      public var sideButtons:Array = [];
-
-      // the reticle of the collimator in the scope's slot (its srp_reticle: ReticleChoice), under the
-      // slot's label, shown while the slot holds a scope with the choice
+      // The editor shares the space below the model with the attachment hint.
       public var reticlePanel:ReticlePanel;
 
       protected var _slotAgreements:Object = {
@@ -188,8 +182,6 @@ package survarium.upgrade
       // inventory shows dim (greyed) and where a double click puts an optic first (slotFor)
       protected var _chosenSlot:UpgradeSlot = null;
 
-      private var _reticleSlot:UpgradeSlot;
-
       // The slots showing an attachment bought from the list (buyInto) whose attach waits for its buy's
       // answer: the item's guessed id by slot. The account's updates before that answer leave such a
       // slot as it is; the attach going out hands it to them, the buy refused empties it (boughtTold).
@@ -199,23 +191,11 @@ package survarium.upgrade
       // toggle's press at once, the left for an optic put in the empty slot (the server's default)
       protected var _side:int = SightPlace.LEFT;
 
-      // the toggle under the second sight's label: SIDE_TOGGLE_WIDTH wide on the slots' middle line, its
-      // two buttons SIDE_BUTTON_HEIGHT high, SIDE_BUTTON_GAP apart and below the label
-      protected static const SIDE_TOGGLE_WIDTH:Number = 124;
-
-      protected static const SIDE_BUTTON_HEIGHT:Number = 22;
-
-      protected static const SIDE_BUTTON_GAP:Number = 4;
-
-      // the reticle's panel: RETICLE_GAP below the scope's label, ReticlePanel.HEIGHT high
-      protected static const RETICLE_GAP:Number = 4;
-
-      // the lowest a weapon's attachment slot (its label) or the side toggle reaches: 6 px above the
-      // Confirm button (its top at 527 in the window)
+      // Keep every slot's label above the Confirm button at 527.
       protected static const ATTACHMENTS_BOTTOM:Number = 521;
 
       // the least room between one attachment slot's label and the next one's square when the page is
-      // full (four slots and the toggle)
+      // full (four slots)
       protected static const ATTACHMENTS_MIN_GAP:Number = 6;
 
       // A filled attachment slot's square (its border at setTransitionSize's filled size, 105, and its
@@ -865,7 +845,6 @@ package survarium.upgrade
             this.decalSlot2.visible = this._data.decalAvailable > 2;
             this.camoSlot.visible = this._data.camoAvailable > 0;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
-            this.showSideButtons();
             this.showReticle();
             if(resetSlots)
             {
@@ -906,7 +885,6 @@ package survarium.upgrade
                this.muzzleSlot.label = LocalizationData.getName("st_srp_muzzle_slot");
                this.gripSlot.label = LocalizationData.getName("st_srp_grip_slot");
                this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
-               this.sideTexts();
                this.decalSlot2.label = LocalizationData.getName("camo_slot");
                this.decalSlot2.contentCanvas.scaleX = this.decalSlot2.contentCanvas.scaleY = 1;
             }
@@ -980,7 +958,6 @@ package survarium.upgrade
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.decalSlot2.data = this.decalSlot1.data = this.decalSlot.data = this.camoSlot.data = null;
             this.muzzleSlot.data = this.gripSlot.data = this.secondSightSlot.data = null;
-            this.showSideButtons();
             this.showReticle();
          }
       }
@@ -1035,7 +1012,6 @@ package survarium.upgrade
                slot.data = this.create_item(held);
             }
          }
-         this.showSideButtons();
          this.showReticle();
       }
 
@@ -1046,13 +1022,8 @@ package survarium.upgrade
          return [this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot];
       }
 
-      // A weapon's slots in armour's places, as its appearance window has them: on the appearance page
-      // its decal at the top, where armour's second decal is, and its camouflage at the bottom, under
-      // the line, where armour's camouflage is; on the attachments page the slots the weapon has (its
-      // scope, second sight, muzzle device, grip) one under the other from armour's top decal place,
-      // as far apart as armour's first two decals, the second sight's side toggle under its label, the
-      // scope's reticle (shown: showReticle) under the scope's;
-      // closer and smaller when they would reach below ATTACHMENTS_BOTTOM (a weapon with all four).
+      // Attachment geometry depends only on the slots available on this page. Fitting or selecting
+      // either sight must leave every drop target in place.
       protected function placeWeaponSlots() : void
       {
          var i:uint = 0;
@@ -1062,8 +1033,6 @@ package survarium.upgrade
          var y:Number = 0;
          var foot:Number = LABEL_BOTTOM - SQUARE_TOP;
          var middle:Number = SQUARE_LEFT + SQUARE_SIZE / 2;
-         var extra:Number = 0;
-         var reticle:Number = 0;
          var gap:Number = 0;
          var scale:Number = 1;
          var count:int = 0;
@@ -1086,17 +1055,14 @@ package survarium.upgrade
          {
             return;
          }
-         // a slot from its square's top to its label's bottom is `foot` high; the toggle adds `extra`
          count = this._attachmentSlots.length;
-         extra = this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? SIDE_BUTTON_GAP + SIDE_BUTTON_HEIGHT : 0;
-         reticle = this._reticleSlot != null && this._attachmentSlots.indexOf(this._reticleSlot) != -1 ? RETICLE_GAP + ReticlePanel.HEIGHT : 0;
          gap = step - foot;
          // too many for armour's spacing: the least gap, and the slots smaller if even that is too much,
          // on the same middle line, the top square where it was
-         if(top[1] + SQUARE_TOP + count * foot + (count - 1) * gap + extra + reticle > ATTACHMENTS_BOTTOM)
+         if(top[1] + SQUARE_TOP + count * foot + (count - 1) * gap > ATTACHMENTS_BOTTOM)
          {
             gap = ATTACHMENTS_MIN_GAP;
-            scale = Math.min(1,(ATTACHMENTS_BOTTOM - top[1] - SQUARE_TOP - extra - reticle - (count - 1) * gap) / (count * foot));
+            scale = Math.min(1,(ATTACHMENTS_BOTTOM - top[1] - SQUARE_TOP - (count - 1) * gap) / (count * foot));
          }
          y = top[1] + SQUARE_TOP;
          i = 0;
@@ -1104,58 +1070,26 @@ package survarium.upgrade
          {
             slot = this._attachmentSlots[i];
             this.placeSlot(slot,[top[0] + middle - middle * scale,y - SQUARE_TOP * scale,top[2] * scale,top[3] * scale]);
-            y += foot * scale + gap + (slot == this.secondSightSlot ? extra : 0) + (slot == this._reticleSlot ? reticle : 0);
-            i++;
-         }
-         this.placeSideButtons();
-         this.placeReticle();
-      }
-
-      // A filled slot's square in the window, where the slot is placed (SQUARE_*).
-      protected function squareOf(slot:UpgradeSlot) : Rectangle
-      {
-         return new Rectangle(slot.x + SQUARE_LEFT * slot.actualScaleX,slot.y + SQUARE_TOP * slot.actualScaleY,SQUARE_SIZE * slot.actualScaleX,SQUARE_SIZE * slot.actualScaleY);
-      }
-
-      // The side buttons under the second sight's label, side by side, SIDE_TOGGLE_WIDTH on the slot's
-      // middle line.
-      protected function placeSideButtons() : void
-      {
-         var square:Rectangle = this.squareOf(this.secondSightSlot);
-         var left:Number = square.left + square.width / 2 - SIDE_TOGGLE_WIDTH / 2;
-         var width:Number = (SIDE_TOGGLE_WIDTH - (this.sideButtons.length - 1) * SIDE_BUTTON_GAP) / this.sideButtons.length;
-         var button:SideButton = null;
-         var i:int = 0;
-         while(i < this.sideButtons.length)
-         {
-            button = this.sideButtons[i];
-            button.resize(Math.floor(width));
-            button.x = Math.round(left + i * (width + SIDE_BUTTON_GAP));
-            button.y = Math.round(this.secondSightSlot.y + LABEL_BOTTOM * this.secondSightSlot.actualScaleY + SIDE_BUTTON_GAP);
+            y += foot * scale + gap;
             i++;
          }
       }
 
-      // The toggle shown with the second sight's slot holding an optic: its side chosen, a side the
-      // weapon does not take the optic on disabled (SecondSights).
-      protected function showSideButtons() : void
+      private function onSightTab(event:ButtonEvent) : void
       {
-         var button:SideButton = null;
-         var shown:Boolean = Boolean(this.secondSightSlot) && this.secondSightSlot.visible && Boolean(this.secondSightSlot.data) && hostDictId >= 0;
-         var sides:int = shown ? this.heldSecondSightSides() : 0;
-         for each(button in this.sideButtons)
+         var tab:SightButton = event.currentTarget as SightButton;
+         if(tab.enabled && tab.visible)
          {
-            button.visible = shown;
-            button.chosen = shown && button.side == this._side;
-            button.enabled = shown && (sides & SightPlace.bit(button.side)) != 0;
+            this.chooseAttachment(tab == this.reticlePanel.mainTab ? this.camoSlot : this.secondSightSlot);
          }
       }
 
-      // The sides the second sight's slot's optic goes on, on the window's weapon.
-      protected function heldSecondSightSides() : int
+      // Selecting a tab has the same effect on inventory filtering as clicking its slot.
+      private function chooseAttachment(slot:UpgradeSlot) : void
       {
-         var item:Object = Boolean(this.secondSightSlot.data) ? inventoryItem(uint(this.secondSightSlot.data.itemId)) : null;
-         return Boolean(item) ? secondSightSides(hostDictId,int(item.dictId)) : 0;
+         this._chosenSlot = slot;
+         this.showReticle();
+         this._inventory.selectCategory([attachmentFilter(slot)]);
       }
 
       // A side button's press: the second sight on that side, shown at once and sent to the game
@@ -1164,57 +1098,46 @@ package survarium.upgrade
       // (keepHeldAttachments).
       private function onSideButton(event:ButtonEvent) : void
       {
-         var button:SideButton = event.currentTarget as SideButton;
-         if(!button || !button.enabled || button.side == this._side || !this._data || !this.secondSightSlot.data || this.decalControl.visible)
+         var button:SightButton = event.currentTarget as SightButton;
+         var side:int = this.reticlePanel.sideButtons.indexOf(button);
+         if(!button || !button.enabled || side < 0 || side == this._side || !this._data || !this.secondSightSlot.data || this.decalControl.visible)
          {
             return;
          }
-         this._side = button.side;
-         this.showSideButtons();
+         this._side = side;
+         this.showReticle();
          trace("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
          LocalPlayerProfile.itemCall("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
       }
 
-      // The same panel follows the selected sight, below the side buttons on the second sight.
-      protected function placeReticle() : void
-      {
-         if(!this._reticleSlot)
-         {
-            return;
-         }
-         var square:Rectangle = this.squareOf(this._reticleSlot);
-         var extra:Number = this._reticleSlot == this.secondSightSlot ? SIDE_BUTTON_GAP + SIDE_BUTTON_HEIGHT : 0;
-         this.reticlePanel.x = Math.round(square.left + square.width / 2 - ReticlePanel.WIDTH / 2);
-         this.reticlePanel.y = Math.round(this._reticleSlot.y + LABEL_BOTTOM * this._reticleSlot.actualScaleY + extra + RETICLE_GAP);
-      }
-
-      protected function heldReticle(slot:UpgradeSlot) : ReticleChoice
+      private function fittedSight(slot:UpgradeSlot) : ItemData
       {
          if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || !slot.visible || !slot.data)
          {
             return null;
          }
-         var item:ItemData = inventoryItem(uint(slot.data.itemId)) as ItemData;
-         return Boolean(item) ? item.reticle : null;
+         return inventoryItem(uint(slot.data.itemId)) as ItemData;
       }
 
-      // Prefer the main scope. If only the second sight is adjustable, show it immediately.
+      // Prefer the main sight when both are adjustable. Keep the side control for a second sight
+      // even if neither item has a choice.
       protected function showReticle() : void
       {
-         var slot:UpgradeSlot = this._chosenSlot == this.secondSightSlot ? this.secondSightSlot : this.camoSlot;
-         var choice:ReticleChoice = this.heldReticle(slot);
-         if(!choice)
+         var main:ItemData = this.fittedSight(this.camoSlot);
+         var second:ItemData = this.fittedSight(this.secondSightSlot);
+         var sides:int = second ? secondSightSides(hostDictId,int(second.dictId)) : 0;
+         var panel:ReticlePanel = this.reticlePanel;
+         panel.showSights(main,second,this._chosenSlot == this.secondSightSlot,this._side,sides);
+         if(this._data && hostDictId >= 0)
          {
-            slot = slot == this.camoSlot ? this.secondSightSlot : this.camoSlot;
-            choice = this.heldReticle(slot);
+            this.infoContainer.visible = !panel.visible && !this.decalControl.visible;
          }
-         var previous:UpgradeSlot = this._reticleSlot;
-         this._reticleSlot = choice ? slot : null;
-         this.reticlePanel.show(choice);
-         if(previous != this._reticleSlot && hostDictId >= 0 && Boolean(this._slotPlaces))
+         if(panel.visible)
          {
-            this.placeWeaponSlots();
-            this.showPageHint();
+            var room:Number = this.container.x + x;
+            panel.scaleX = panel.scaleY = Math.min(1,Math.max(1,room - 48) / ReticlePanel.WIDTH);
+            panel.x = Math.round((room - ReticlePanel.WIDTH * panel.scaleX) / 2 - x);
+            panel.y = Math.round(MainScene.stageHeight - y - 96 - panel.panelHeight * panel.scaleY);
          }
       }
 
@@ -1226,11 +1149,11 @@ package survarium.upgrade
       {
          var choice:ReticleChoice = this.reticlePanel.stepped;
          var scope:uint = 0;
-         if(!choice || !this._data || !this._reticleSlot || !this._reticleSlot.data || this.decalControl.visible)
+         if(!choice || !this._data || !this.reticlePanel.current || this.decalControl.visible)
          {
             return;
          }
-         scope = uint(this._reticleSlot.data.itemId);
+         scope = uint(this.reticlePanel.current.itemId);
          trace("srp_set_reticle",scope,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
          LocalPlayerProfile.itemCall("srp_set_reticle",scope,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
       }
@@ -1273,7 +1196,6 @@ package survarium.upgrade
          {
             slot.visible = attachments && this._attachmentSlots.indexOf(slot) != -1;
          }
-         this.showSideButtons();
          this.showReticle();
          this.decalSlot.visible = !attachments && this.weaponDecals() > 0;
          this.decalSlot1.visible = !attachments && this.weaponDecals() > 1;
@@ -1294,12 +1216,6 @@ package survarium.upgrade
       {
          var attachments:Boolean = this._page == PAGE_ATTACHMENTS;
          this.infoContainer.infoDescr.text = attachments ? LocalizationData.getName("scope_screen_hint") + (this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? "\n" + LocalizationData.getName("st_srp_second_sight_hint") : "") : LocalizationData.getName("modification_screen_hint") + (this._data.decalAvailable > 0 ? "\n" + LocalizationData.getName("modification_screen_edit_decal_hint") : "");
-         if(attachments && this._reticleSlot)
-         {
-            this.infoContainer.infoDescr.appendText("\n" + LocalizationData.getName("st_srp_reticle_title") + "   "
-               + LocalizationData.getName("st_srp_reticle_pattern") + " PgUp / PgDn   " + LocalizationData.getName("st_srp_reticle_size") + " End\n"
-               + LocalizationData.getName("st_srp_reticle_colour") + " Home   " + LocalizationData.getName("st_srp_reticle_brightness") + " Ins / Del");
-         }
          this.infoContainer.infoDescr.height = this.infoContainer.infoDescr.textHeight + 6;
          this.infoContainer.background.height = this.infoContainer.infoDescr.textHeight + 24;
          this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
@@ -1534,12 +1450,17 @@ package survarium.upgrade
          this.muzzleSlot = this.addAttachmentSlot(CosmeticSlot.MUZZLE);
          this.gripSlot = this.addAttachmentSlot(CosmeticSlot.GRIP);
          this.secondSightSlot = this.addAttachmentSlot(CosmeticSlot.SECOND_SIGHT);
-         this.addSideButtons();
          this.reticlePanel = new ReticlePanel();
          this.reticlePanel.name = "reticlePanel";
          this.reticlePanel.visible = false;
          this.reticlePanel.addEventListener(ReticlePanel.STEP,this.onReticleStep);
-         this.container.addChild(this.reticlePanel);
+         this.reticlePanel.mainTab.addEventListener(ButtonEvent.CLICK,this.onSightTab);
+         this.reticlePanel.secondTab.addEventListener(ButtonEvent.CLICK,this.onSightTab);
+         for each(var sideButton:SightButton in this.reticlePanel.sideButtons)
+         {
+            sideButton.addEventListener(ButtonEvent.CLICK,this.onSideButton);
+         }
+         addChild(this.reticlePanel);
          LocalizationData.addTextField(this.container.textField,"btn_upgrade_label");
          this.infoContainer.visible = false;
          this.btnCancel.enabled = true;
@@ -1622,9 +1543,7 @@ package survarium.upgrade
          if(kind >= 0 && event.target.name != "btnDrop")
          {
             // the slot chosen: its own attachments bright in the list, the others dim (greyed)
-            this._chosenSlot = slot;
-            this.showReticle();
-            this._inventory.selectCategory([kind]);
+            this.chooseAttachment(slot);
          }
          else if(hostDictId >= 0 && event.target.name != "btnDrop")
          {
@@ -1670,31 +1589,6 @@ package survarium.upgrade
          return slot;
       }
 
-      protected function sideTexts() : void
-      {
-         for each(var button:SideButton in this.sideButtons)
-         {
-            button.text = LocalizationData.getName(SightPlace.labelKey(button.side));
-         }
-      }
-
-      // The second sight's side toggle: a SideButton a side, hidden until its slot holds an optic.
-      protected function addSideButtons() : void
-      {
-         var side:int = 0;
-         var button:SideButton = null;
-         var width:Number = (SIDE_TOGGLE_WIDTH - SIDE_BUTTON_GAP) / SightPlace.SIDES.length;
-         for each(side in SightPlace.SIDES)
-         {
-            button = new SideButton(side,Math.floor(width),SIDE_BUTTON_HEIGHT);
-            button.name = "sideButton" + side;
-            button.visible = false;
-            button.addEventListener(ButtonEvent.CLICK,this.onSideButton);
-            this.container.addChild(button);
-            this.sideButtons.push(button);
-         }
-      }
-
       private function setScaleMode() : void
       {
       }
@@ -1730,7 +1624,7 @@ package survarium.upgrade
          this.decalControl.visible = locked && visible;
          this.btnCancel.visible = !this.decalControl.visible;
          trace("infoDescr::lock");
-         this.infoContainer.visible = !locked && visible;
+         this.infoContainer.visible = !locked && visible && !this.reticlePanel.visible;
          mouseChildren = !locked;
          mouseEnabled = !locked;
          var i:uint = 0;
@@ -1820,10 +1714,9 @@ package survarium.upgrade
          this.muzzleSlot.label = LocalizationData.getName("st_srp_muzzle_slot");
          this.gripSlot.label = LocalizationData.getName("st_srp_grip_slot");
          this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
-         this.sideTexts();
-         this.reticlePanel.show(this.reticlePanel.choice);
          if(this._data && hostDictId >= 0)
          {
+            this.showReticle();
             this.showPageHint();
             return;
          }
@@ -1959,7 +1852,7 @@ package survarium.upgrade
             if(step == Guesses.DROP && Boolean(slot.data) && uint(slot.data.itemId) == itemId)
             {
                slot.data = null;
-               window.showSideButtons();
+               window.showReticle();
             }
          };
       }
@@ -2001,7 +1894,6 @@ package survarium.upgrade
             this._side = SightPlace.LEFT;
          }
          slot.setData(item);
-         this.showSideButtons();
          this.showReticle();
          trace("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
          delete this._buying[slot];

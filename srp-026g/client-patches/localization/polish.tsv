@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Tarcza
 st_srp_reticle_pattern_ncstar_cross	Krzyż
 st_srp_reticle_pattern_ncstar_starburst	Gwiazda
 st_srp_reticle_size	Rozmiar
+st_srp_reticle_switch	Zmień celownik podczas celowania ({SCOPE_NEXT})
 st_srp_reticle_title	Zmień celownik
 st_srp_rooms_all	Wszystkie
 st_srp_rooms_all_rooms	Wszystkie pokoje

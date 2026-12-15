@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Zielscheibe
 st_srp_reticle_pattern_ncstar_cross	Kreuz
 st_srp_reticle_pattern_ncstar_starburst	Strahlenkranz
 st_srp_reticle_size	Größe
+st_srp_reticle_switch	Beim Zielen Visier wechseln ({SCOPE_NEXT})
 st_srp_reticle_title	Absehen ändern:
 st_srp_rooms_all	Alle
 st_srp_rooms_all_rooms	Alle Räume

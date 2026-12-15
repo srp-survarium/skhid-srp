@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Meta
 st_srp_reticle_pattern_ncstar_cross	Krst
 st_srp_reticle_pattern_ncstar_starburst	Zvezda
 st_srp_reticle_size	Veličina
+st_srp_reticle_switch	Promeni nišan tokom nišanjenja ({SCOPE_NEXT})
 st_srp_reticle_title	Promena končanice:
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe

@@ -8,7 +8,6 @@ package
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
-   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
@@ -114,8 +113,6 @@ package
 
       private var measured:int = 0;
 
-      private var shotX:Number = 0;
-
       public function ReticleHarness()
       {
          loader.contentLoaderInfo.addEventListener(Event.INIT,this.loaded);
@@ -187,6 +184,7 @@ package
             lobby.item_control = card;
             inventory = new (C("SrvInventoryReskin"))();
             inventory.name = "inventory_list";
+            inventory.x = 1110;
             lobby.inventory_list = inventory;
             lobby.addChild(inventory);
             lobby.addChild(card);
@@ -309,7 +307,7 @@ package
                   open(RIFLE_ID,[]);
                   break;
                case 2:
-                  require(!panel().visible,"an empty scope slot: no steppers");
+                  require(!panel().visible && window.infoContainer.visible,"an empty scope slot restores the stock hint");
                   open(RIFLE_ID,[kit(DOT_ID)]);
                   break;
                case 3:
@@ -380,7 +378,9 @@ package
                   press(PATTERN,-1);
                   expectCalls("the DeltaPoint's steps (one colour: none)",[call(OPTIC_A_ID,1,0,0,6)]);
                   checkPlace("the HK416",[window.camoSlot,window.secondSightSlot,window.muzzleSlot,window.gripSlot],window.secondSightSlot);
-                  window.secondSightSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+                  var before:Rectangle = square(window.secondSightSlot);
+                  panel().secondTab.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  require(square(window.secondSightSlot).equals(before),"a tab change keeps the slot in place");
                   expectPanel("the second sight",["dot","3/4","red","4"],[true,true,true,true],[true,true,true,true]);
                   external().calls = [];
                   press(COLOUR,1);
@@ -388,13 +388,22 @@ package
                   checkPlace("second sight",[window.camoSlot,window.secondSightSlot,window.muzzleSlot,window.gripSlot],window.secondSightSlot,1);
                   window.camoSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
                   expectPanel("back on the main sight",["dot","1/4","green","6"],[true,true,false,true],[true,true,false,true]);
-                  shotX = window.container.x;
-                  window.container.x = 640 - window.localToGlobal(new Point(0,0)).x;
+                  window.secondSightSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+                  require(panel().secondTab.chosen && !panel().mainTab.chosen,"selecting the second slot selects its tab");
+                  panel().mainTab.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  require(panel().mainTab.chosen && !panel().secondTab.chosen,"selecting the main tab again");
                   trace("RETICLE shot");
                   wait = 240;
                   break;
                case 8:
-                  window.container.x = shotX;
+                  // If only the second sight has a choice the editor opens for it without tabs.
+                  delete members[OPTIC_A_ID];
+                  account();
+                  require(panel().current.itemId == OPTIC_B_ID && !panel().mainTab.visible && !panel().secondTab.visible,"only the second sight is editable");
+                  members[OPTIC_A_ID] = opticMember(0,6);
+                  account();
+                  break;
+               case 9:
                   // every language: the texts in their fields
                   texts(ReticleText.LANGUAGES[language]);
                   if(++language < ReticleText.LANGUAGES.length)
@@ -529,22 +538,31 @@ package
          }
       }
 
-      // The slots one under the other, the panel under the scope's label and over the next slot's
-      // square (and the second sight's toggle under its label over the next), everything inside the
-      // window and above Confirm, the panel on the slots' middle line.
+      // Slots stay in the column. The model's editor and its controls stay outside it.
       private function checkPlace(what:String, shown:Array, toggled:*, anchor:int = 0) : void
       {
          var bounds:Rectangle = frame();
          var confirm:Rectangle = window.btnAccept.getBounds(window.container);
          var p:Rectangle = panel().getBounds(window.container);
-         var middle:Number = square(window.camoSlot).x + square(window.camoSlot).width / 2;
+         var editor:* = panel();
          trace("RETICLE " + what + ": the window " + bounds + ", Confirm " + confirm + ", the steppers " + p + "; " + shown.map(function(s:*, i:int, a:Array):String
          {
             return s.name + " scale " + s.actualScaleX + " square " + square(s) + " label " + label(s);
          }).join("; "));
-         require(bounds.containsRect(p) && p.bottom <= confirm.top,what + ": the steppers " + p + " inside the window " + bounds + ", above Confirm " + confirm);
-         require(p.top >= label(shown[anchor]).bottom,what + ": the steppers " + p + " under the scope's label " + label(window.camoSlot));
-         require(Math.abs(p.x + p.width / 2 - middle) <= 1.5,what + ": the steppers on the slots' middle line " + middle);
+         var screen:Rectangle = editor.getBounds(lobby);
+         require(screen.left >= 0 && screen.bottom <= stage.stageHeight && screen.top > stage.stageHeight / 2 && p.right < bounds.left,what + ": editor below the model, clear of the slots " + screen);
+         require(!window.infoContainer.visible,what + ": no hint behind the panel");
+         require(editor.mainTab.visible == (toggled != null) && editor.secondTab.visible == (toggled != null),what + ": tabs only for two editable sights");
+         require(editor.current.itemId == shown[anchor].data.itemId,what + ": editing the selected item");
+         var previous:Rectangle = editor.preview.getBounds(window.container);
+         for(var column:int = 0; column < 4; column++)
+         {
+            var back:Rectangle = editor.backArrows[column].getBounds(window.container);
+            var next:Rectangle = editor.nextArrows[column].getBounds(window.container);
+            var value:Rectangle = editor.values[column].getBounds(window.container);
+            require(previous.right <= back.left && back.right <= value.left + 0.1 && value.right <= next.left + 0.1 && next.right <= p.right,what + ": clear controls in column " + column);
+            previous = next;
+         }
          for(var i:int = 0; i < shown.length; i++)
          {
             var a:Rectangle = square(shown[i]);
@@ -556,16 +574,16 @@ package
                require(a.top >= label(shown[i - 1]).bottom,what + ": slot " + i + " under slot " + (i - 1) + "'s label");
             }
          }
-         if(shown.length > anchor + 1)
-         {
-            require(p.bottom <= square(shown[anchor + 1]).top,what + ": the steppers " + p + " over the next slot's square " + square(shown[1]));
-         }
          if(toggled != null)
          {
-            for each(var b:* in window.sideButtons)
+            require(editor.mainTab.caption.text == window.camoSlot.data.name && editor.secondTab.caption.text == toggled.data.name,what + ": names of both fitted sights");
+            require(editor.mainTab.chosen == (anchor == 0) && editor.secondTab.chosen == (anchor == 1),what + ": selected tab follows its sight");
+            var tab:Rectangle = editor.sideLabel.getBounds(window.container);
+            for each(var b:* in editor.sideButtons)
             {
                var r:Rectangle = b.getBounds(window.container);
-               require(b.visible && !r.intersects(p) && r.top >= label(toggled).bottom && bounds.containsRect(r),what + ": the side toggle " + r + " under its label, clear of the steppers");
+               require(b.visible && r.left >= tab.right && r.top >= editor.preview.getBounds(window.container).bottom && r.right <= editor.hint.getBounds(window.container).left,what + ": side control next to its label, below the settings");
+               tab = r;
             }
          }
       }
@@ -618,12 +636,25 @@ package
             fits(name,"name " + i,p.labels[i]);
             fits(name,"value " + i,p.values[i]);
          }
+         var sample:* = new (C("survarium.data.ItemData"))();
+         sample.name = "Collimator";
          for(var k:int = 0; k < ALL_PATTERNS.length; k++)
          {
-            p.show(Choice.parse({pattern:k,size:0,colour:k % ALL_COLOURS.length,brightness:10,patterns:ALL_PATTERNS,sizes:8,colours:ALL_COLOURS}));
+            sample.reticle = Choice.parse({pattern:k,size:0,colour:k % ALL_COLOURS.length,brightness:10,patterns:ALL_PATTERNS,sizes:8,colours:ALL_COLOURS});
+            p.showSights(sample,null,false,0,0);
             fits(name,"pattern " + ALL_PATTERNS[k],p.values[PATTERN]);
             fits(name,"colour " + ALL_COLOURS[k % ALL_COLOURS.length],p.values[COLOUR]);
          }
+         open(WIDE_ID,[wide(OPTIC_A_ID,DEVICE,GRIP,OPTIC_B,1)]);
+         fits(name,"primary tab",p.mainTab.caption);
+         fits(name,"secondary tab",p.secondTab.caption);
+         fits(name,"second sight label",p.sideLabel);
+         fits(name,"switch key",p.hint);
+         var other:* = new (C("survarium.data.ItemData"))();
+         other.name = sample.name;
+         other.reticle = sample.reticle;
+         p.showSights(sample,other,true,0,3);
+         require(p.current == other && p.mainTab.caption.text != p.secondTab.caption.text,name + ": distinguish two copies with the same name");
          trace("RETICLE " + name + ": " + measured + " texts, widest " + widest.what + " \"" + widest.text + "\" " + widest.used + " of " + widest.room + " px");
       }
 

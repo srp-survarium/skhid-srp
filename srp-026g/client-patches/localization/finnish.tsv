@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Maalitaulu
 st_srp_reticle_pattern_ncstar_cross	Risti
 st_srp_reticle_pattern_ncstar_starburst	Tähti
 st_srp_reticle_size	Koko
+st_srp_reticle_switch	Vaihda tähtäintä tähdätessä ({SCOPE_NEXT})
 st_srp_reticle_title	Tähtäinkuvion vaihto:
 st_srp_rooms_all	Kaikki
 st_srp_rooms_all_rooms	Kaikki huoneet

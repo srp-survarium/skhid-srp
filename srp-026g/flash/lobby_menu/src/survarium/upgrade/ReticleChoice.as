@@ -13,7 +13,7 @@ package survarium.upgrade
    public class ReticleChoice
    {
 
-      // the steppers, in the window's order (ReticlePanel's rows)
+      // the steppers, in the window's order (ReticlePanel's columns)
       public static const PATTERN:int = 0;
 
       public static const SIZE:int = 1;
@@ -164,17 +164,27 @@ package survarium.upgrade
          return LABELS[stepper];
       }
 
+      public function get patternName() : String
+      {
+         return this._patterns[this.value(PATTERN)];
+      }
+
+      public function get colourName() : String
+      {
+         return this._colours[this.value(COLOUR)];
+      }
+
       // A stepper's value as the window shows it: the pattern's and the colour's texts, the size as
       // its place in the list ("2/4"), the brightness as its number.
       public function text(stepper:int) : String
       {
          if(stepper == PATTERN)
          {
-            return LocalizationData.getName(PATTERN_TEXT + this._patterns[this.value(PATTERN)]);
+            return LocalizationData.getName(PATTERN_TEXT + patternName);
          }
          if(stepper == COLOUR)
          {
-            return LocalizationData.getName(COLOUR_TEXT + this._colours[this.value(COLOUR)]);
+            return LocalizationData.getName(COLOUR_TEXT + colourName);
          }
          if(stepper == SIZE)
          {

@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Bullseye
 st_srp_reticle_pattern_ncstar_cross	Cross
 st_srp_reticle_pattern_ncstar_starburst	Starburst
 st_srp_reticle_size	Size
+st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
 st_srp_reticle_title	Change reticle:
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms

@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Alvo
 st_srp_reticle_pattern_ncstar_cross	Cruz
 st_srp_reticle_pattern_ncstar_starburst	Estrela
 st_srp_reticle_size	Tamanho
+st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})
 st_srp_reticle_title	Mudar retículo:
 st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas

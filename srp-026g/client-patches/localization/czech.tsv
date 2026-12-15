@@ -4627,6 +4627,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Terč
 st_srp_reticle_pattern_ncstar_cross	Kříž
 st_srp_reticle_pattern_ncstar_starburst	Hvězdice
 st_srp_reticle_size	Velikost
+st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
 st_srp_rooms_all	Všechny
 st_srp_rooms_all_rooms	Všechny místnosti

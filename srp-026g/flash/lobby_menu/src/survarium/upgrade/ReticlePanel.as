@@ -3,182 +3,232 @@ package survarium.upgrade
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.text.TextField;
-   import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
    import scaleform.clik.events.ButtonEvent;
+   import survarium.data.ItemData;
    import survarium.data.LocalizationData;
 
-   // The reticle of the collimator in a weapon's scope slot (UpgradeWindow, under the slot's label):
-   // a title and four steppers, one row each (ReticleChoice.STEPPERS: pattern, size, colour,
-   // brightness), each its name, a back arrow, its value and a next arrow (PageArrow at the rows'
-   // size, the window's Confirm art). An arrow whose step changes nothing (the brightness at its end,
-   // a list of one) is disabled. A press dispatches STEP with the choice one step on (`stepped`); the
-   // panel shows only what it is given (show), the account's choice.
+   // A single editor under the model. The tabs follow the fitted items in slot order.
+   // The bottom strip belongs to the second sight, whichever tab is selected.
    public class ReticlePanel extends Sprite
    {
-
       public static const STEP:String = "reticleStep";
-
-      public static const WIDTH:Number = 180;
-
-      protected static const TITLE_HEIGHT:Number = 18;
-
-      protected static const ROW_HEIGHT:Number = 20;
-
-      protected static const ROW_GAP:Number = 3;
-
-      public static const HEIGHT:Number = TITLE_HEIGHT + 4 * ROW_HEIGHT + 3 * ROW_GAP;
-
-      // a row: its name LABEL_WIDTH wide, then the back arrow, the value and the next arrow, GAP apart
-      protected static const LABEL_WIDTH:Number = 60;
-
-      protected static const ARROW_WIDTH:Number = 16;
-
-      protected static const GAP:Number = 2;
-
-      protected static const VALUE_WIDTH:Number = WIDTH - LABEL_WIDTH - 2 * ARROW_WIDTH - 3 * GAP;
-
-      protected static const TEXT_SIZE:int = 13;
-
-      // the smallest size a long text is shrunk to (UpgradeWindow.fitText's)
-      protected static const TEXT_MIN_SIZE:int = 9;
-
-      // SideButton's colours: names grey, values light
-      protected static const NAME_COLOUR:uint = 0xB4BEC4;
-
-      protected static const VALUE_COLOUR:uint = 0xE7F1EE;
+      public static const WIDTH:Number = 896;
+      private static const STRIP:int = 56;
+      private static const HEIGHT:int = 184;
+      private static const ARROW:int = 32;
+      private static const ROW:int = 103;
+      private static const COLUMN_WIDTHS:Array = [222,144,158,168];
+      private static const KEYS:Array = ["PgUp / PgDn","End","Home","Ins / Del"];
 
       public var title:TextField;
-
-      // by stepper (ReticleChoice.STEPPERS)
+      public var mainTab:SightButton;
+      public var secondTab:SightButton;
+      public var sideButtons:Array = [];
+      public var preview:ReticlePreview = new ReticlePreview();
       public var labels:Array = [];
-
       public var values:Array = [];
-
       public var backArrows:Array = [];
-
       public var nextArrows:Array = [];
 
-      // the choice a press steps from (show's), null none
-      protected var _choice:ReticleChoice = null;
-
-      // the choice the last press asks for (STEP's)
-      public var stepped:ReticleChoice = null;
+      private var controls:Sprite = new Sprite();
+      private var singleName:TextField;
+      public var sideLabel:TextField;
+      public var hint:TextField;
+      private var _current:ItemData;
+      public var stepped:ReticleChoice;
 
       public function ReticlePanel()
       {
          super();
-         var stepper:int = 0;
-         var y:Number = TITLE_HEIGHT;
-         this.title = this.addText("reticleTitle",0,0,WIDTH,TITLE_HEIGHT,"center");
-         for each(stepper in ReticleChoice.STEPPERS)
+         addChild(controls);
+         title = addText(controls,"reticleTitle",8,13,142);
+         singleName = addText(controls,"singleSight",156,12,722);
+         mainTab = addButton("mainSight",156,358);
+         secondTab = addButton("secondSight",518,360);
+         preview.x = 78;
+         preview.y = 119;
+         controls.addChild(preview);
+         var left:int = 156;
+         for each(var stepper:int in ReticleChoice.STEPPERS)
          {
-            this.labels[stepper] = this.addText("reticleLabel" + stepper,0,y,LABEL_WIDTH,ROW_HEIGHT,"left");
-            this.backArrows[stepper] = this.addArrow("reticleBack" + stepper,LABEL_WIDTH + GAP,y,false);
-            this.values[stepper] = this.addText("reticleValue" + stepper,LABEL_WIDTH + 2 * GAP + ARROW_WIDTH,y,VALUE_WIDTH,ROW_HEIGHT,"center");
-            this.nextArrows[stepper] = this.addArrow("reticleNext" + stepper,WIDTH - ARROW_WIDTH,y,true);
-            y += ROW_HEIGHT + ROW_GAP;
+            var w:int = COLUMN_WIDTHS[stepper];
+            labels[stepper] = addText(controls,"reticleLabel" + stepper,left,67,w);
+            controls.graphics.beginFill(0x04090D,0.8);
+            controls.graphics.drawRect(left,ROW,w,38);
+            controls.graphics.endFill();
+            backArrows[stepper] = addArrow("reticleBack" + stepper,left,false);
+            values[stepper] = addText(controls,"reticleValue" + stepper,left + ARROW,ROW + 3,w - ARROW * 2);
+            nextArrows[stepper] = addArrow("reticleNext" + stepper,left + w - ARROW,true);
+            fit(addText(controls,"reticleKey" + stepper,left,147,w),KEYS[stepper],0x8FA0AA,17);
+            left += w + 10;
          }
+         sideLabel = addText(this,"sideLabel",8,0,142);
+         for each(var side:int in SightPlace.SIDES)
+         {
+            sideButtons.push(addButton("sideButton" + side,156 + side * 113,111));
+         }
+         hint = addText(this,"secondSightHint",396,0,482);
       }
 
-      // The choice shown (its texts in the current language, the arrows that step it enabled); null
-      // hides the panel.
-      public function show(choice:ReticleChoice) : void
+      public function get current() : ItemData
       {
-         var stepper:int = 0;
-         this._choice = choice;
-         visible = choice != null;
-         if(choice == null)
+         return _current;
+      }
+
+      public function get panelHeight() : Number
+      {
+         return (controls.visible ? HEIGHT : 0) + (sideLabel.visible ? STRIP : 0);
+      }
+
+      public function showSights(main:ItemData, second:ItemData, preferSecond:Boolean, side:int, sides:int) : void
+      {
+         var primary:ItemData = main && main.reticle ? main : null;
+         var secondary:ItemData = second && second.reticle ? second : null;
+         _current = secondary && (preferSecond || !primary) ? secondary : primary;
+         visible = _current != null || second != null;
+         controls.visible = _current != null;
+         mainTab.visible = secondTab.visible = primary != null && secondary != null;
+         sideLabel.visible = hint.visible = second != null;
+         var stripY:int = controls.visible ? HEIGHT : 0;
+         for each(var index:int in SightPlace.SIDES)
+         {
+            var button:SightButton = sideButtons[index];
+            button.visible = second != null;
+            button.y = stripY + 8;
+            button.chosen = button.visible && index == side;
+            button.enabled = button.visible && (sides & SightPlace.bit(index)) != 0;
+            if(button.visible)
+            {
+               button.text = LocalizationData.getName(SightPlace.labelKey(index));
+            }
+         }
+         if(!visible)
          {
             return;
          }
-         fit(this.title,LocalizationData.getName("st_srp_reticle_title"),VALUE_COLOUR);
-         for each(stepper in ReticleChoice.STEPPERS)
+
+         graphics.clear();
+         plate(0,0,WIDTH,panelHeight,0x03070A);
+         plate(2,2,WIDTH - 4,panelHeight - 4,0x344047);
+         plate(3,3,WIDTH - 6,panelHeight - 6,0x10191F);
+         if(second)
          {
-            fit(this.labels[stepper],LocalizationData.getName(ReticleChoice.labelKey(stepper)),NAME_COLOUR);
-            fit(this.values[stepper],choice.text(stepper),VALUE_COLOUR);
-            PageArrow(this.backArrows[stepper]).enabled = choice.canStep(stepper,-1);
-            PageArrow(this.nextArrows[stepper]).enabled = choice.canStep(stepper,1);
+            plate(3,stripY + 2,WIDTH - 6,STRIP - 5,0x090F14);
+            sideLabel.y = hint.y = stripY + 12;
+            fit(sideLabel,LocalizationData.getName("st_srp_second_sight"),0xDCE2E4,20);
+            fit(hint,LocalizationData.getName("st_srp_reticle_switch"),0xB4C0C7,19,"right");
+         }
+         if(!_current)
+         {
+            return;
+         }
+
+         plate(3,3,WIDTH - 6,52,0x090F14);
+         fit(title,LocalizationData.getName("st_srp_reticle_title"),0xDCE2E4,20);
+         singleName.visible = !mainTab.visible;
+         if(mainTab.visible)
+         {
+            // Different instances of the same item have independent settings.
+            var sameName:Boolean = main.name == second.name;
+            mainTab.text = sameName ? LocalizationData.getName("st_srp_scope_slot") : main.name;
+            secondTab.text = sameName ? LocalizationData.getName("st_srp_second_sight") : second.name;
+            mainTab.chosen = primary == _current;
+            secondTab.chosen = secondary == _current;
+         }
+         else
+         {
+            fit(singleName,_current.name,0xF5D6A0,22,"left");
+         }
+         showChoice(_current.reticle);
+      }
+
+      // A STEP press asks for a new choice without changing the displayed account state.
+      private function showChoice(choice:ReticleChoice) : void
+      {
+         preview.show(choice);
+         for each(var stepper:int in ReticleChoice.STEPPERS)
+         {
+            fit(labels[stepper],LocalizationData.getName(ReticleChoice.labelKey(stepper)),0xB4C0C7,20);
+            fit(values[stepper],choice.text(stepper),0xEFF3F2,22);
+            PageArrow(backArrows[stepper]).enabled = choice.canStep(stepper,-1);
+            PageArrow(nextArrows[stepper]).enabled = choice.canStep(stepper,1);
          }
       }
 
-      public function get choice() : ReticleChoice
+      private function plate(x:int, y:int, w:int, h:int, colour:uint) : void
       {
-         return this._choice;
+         graphics.beginFill(colour);
+         graphics.drawRect(x,y,w,h);
+         graphics.endFill();
       }
 
-      protected function addText(name:String, x:Number, y:Number, w:Number, h:Number, align:String) : TextField
+      private function addButton(id:String, left:int, width:int) : SightButton
+      {
+         var button:SightButton = new SightButton(width,38);
+         button.name = id;
+         button.x = left;
+         button.y = 9;
+         addChild(button);
+         return button;
+      }
+
+      private static function addText(parent:Sprite, id:String, x:int, y:int, width:int) : TextField
       {
          var field:TextField = new TextField();
-         field.name = name;
+         field.name = id;
          field.embedFonts = true;
-         field.selectable = false;
-         field.mouseEnabled = false;
-         field.multiline = false;
-         field.wordWrap = false;
-         field.autoSize = TextFieldAutoSize.NONE;
+         field.selectable = field.mouseEnabled = false;
          field.x = x;
          field.y = y;
-         field.width = w;
-         field.height = h;
-         field.defaultTextFormat = format(TEXT_SIZE,NAME_COLOUR,align);
-         addChild(field);
+         field.width = width;
+         field.height = 32;
+         parent.addChild(field);
          return field;
       }
 
-      protected function addArrow(name:String, x:Number, y:Number, pointRight:Boolean) : PageArrow
+      private function addArrow(id:String, left:int, right:Boolean) : PageArrow
       {
          var arrow:PageArrow = new PageArrow();
-         arrow.name = name;
-         arrow.pointRight = pointRight;
-         arrow.resizeArrow(ARROW_WIDTH,ROW_HEIGHT);
-         arrow.x = x;
-         arrow.y = y;
-         arrow.addEventListener(ButtonEvent.CLICK,this.onArrow);
-         addChild(arrow);
+         arrow.name = id;
+         arrow.pointRight = right;
+         arrow.resizeArrow(ARROW,38);
+         arrow.x = left;
+         arrow.y = ROW;
+         arrow.addEventListener(ButtonEvent.CLICK,onArrow);
+         controls.addChild(arrow);
          return arrow;
       }
 
-      protected static function format(size:int, colour:uint, align:String) : TextFormat
+      private static function fit(field:TextField, text:String, colour:uint, size:int, align:String = "center") : void
       {
          var f:TextFormat = new TextFormat("Calibri",size,colour,true);
          f.align = align;
-         return f;
-      }
-
-      // The text on one line in its field, its size cut until it fits.
-      protected static function fit(field:TextField, text:String, colour:uint) : void
-      {
-         var size:int = TEXT_SIZE;
-         var align:String = field.defaultTextFormat.align;
          field.text = text;
-         while(true)
+         do
          {
-            field.defaultTextFormat = format(size,colour,align);
-            field.setTextFormat(field.defaultTextFormat);
-            if(field.textWidth + 4 <= field.width && field.numLines <= 1 || size <= TEXT_MIN_SIZE)
-            {
-               break;
-            }
-            size--;
+            f.size = size--;
+            field.defaultTextFormat = f;
+            field.setTextFormat(f);
          }
+         while(field.textWidth + 4 > field.width && size >= 12);
       }
 
       private function onArrow(event:ButtonEvent) : void
       {
          var arrow:PageArrow = event.currentTarget as PageArrow;
-         var stepper:int = this.nextArrows.indexOf(arrow);
+         var stepper:int = nextArrows.indexOf(arrow);
          var direction:int = 1;
          if(stepper < 0)
          {
-            stepper = this.backArrows.indexOf(arrow);
+            stepper = backArrows.indexOf(arrow);
             direction = -1;
          }
-         if(stepper < 0 || this._choice == null || !arrow.enabled || !this._choice.canStep(stepper,direction))
+         if(stepper < 0 || !_current || !arrow.enabled || !_current.reticle.canStep(stepper,direction))
          {
             return;
          }
-         this.stepped = this._choice.stepped(stepper,direction);
+         stepped = _current.reticle.stepped(stepper,direction);
          dispatchEvent(new Event(STEP));
       }
    }

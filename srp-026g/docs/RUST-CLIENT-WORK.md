@@ -32,8 +32,14 @@ Statuses distinguish implementation, host/native testing, real play and release.
   XR308 and dot, and the repurchased DeltaPoint. Its triangle disappeared during
   sprint and returned on aim. The other seven collimators had content and server
   checks only. These were local Player vs Bots trials, exited before the timer.
-  Local test setup `private/local-clients-reticle-dot` uses test revision 99 over
-  release 98. The test server and clients are stopped.
+- Lobby follow-up in Wine at 1280×720. The editor under the model showed the EOTech
+  ring and DeltaPoint triangle on separate tabs. Changing the side and the triangle's
+  colour and size updated item 90 without changing item 91. Removing and refitting
+  both items showed the single-sight heading, separate second-sight row and original
+  hint when empty. The attachment slots stayed in place. The schematic preview does
+  not reproduce in-game bloom. No additional match was needed for this movie change.
+  `private/local-clients-reticle-dot` has the test executable and dictionaries at
+  local revision 100 over release 98, plus the final movie in test patch 101.
 - Base `cf01b3111b` reproduces the four failing tests. One session persistence fixture
   needs modification 1374. Three lobby preset tests expect room level 5 and receive 6.
   Strict Clippy also reports existing `clone_on_copy` in rewards tests and

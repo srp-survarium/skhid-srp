@@ -7,9 +7,10 @@ Tags: PROVEN (read in the data or code named), LIKELY, OPEN, [srp] our choice.
 
 ## Player controls
 
-In the Attachments window, click either fitted sight to edit it. The panel appears below the
-selected sight or below the only adjustable sight. The choice is free for every owned collimator
-with a list in its config. It follows that item to every weapon. Selling it clears the choice.
+Open Attachments to see the editor under the weapon preview. Select a fitted sight by its
+tab or slot. If only one sight is adjustable, the editor opens for it automatically. Each
+owned collimator with a list in its config can be changed for free. Its choice follows the
+item to every weapon. Selling it clears the choice.
 
 The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
 use these keys. A player's own binding takes priority.
@@ -277,13 +278,19 @@ srp_reticle = {
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
-- The Attachments page has four steppers (◀ value ▶) below the selected scope.
-  They appear for a main or second sight with a `srp_reticle` member. The panel clears the
-  second sight's side buttons. The window hint lists the in-match keys.
+- The Attachments page keeps its drop targets in place. The editor uses the space under the
+  model where the attachment hint normally appears. A single editable item gets a heading.
+  With two, the fitted names are tabs. Two identical names use the slot labels instead.
+  Clicking a tab or a slot selects the same item and inventory filter.
+- A fitted second sight gets a separate Left/Right row with the switch key (`{SCOPE_NEXT}`).
+  This row also works on its own when neither item has a `srp_reticle` member.
+- The four steppers show the in-match keys below the values. The lobby draws a schematic
+  preview from the account's pattern, size, colour and brightness. It approximates the
+  in-match material and glow at menu scale.
 - A stepper wraps around its list. Brightness goes from 0 to 10 and does not wrap.
 - A step calls `srp_set_reticle` with all four values and waits for the account to redraw.
 - The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
-  and one key for each pattern and colour name, in the 12 languages of
+  `_switch` and one key for each pattern and colour name, in the 12 languages of
   `client-patches/localization/`.
 
 ## The drawing, as built [srp]

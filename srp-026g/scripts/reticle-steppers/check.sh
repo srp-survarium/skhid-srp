@@ -14,8 +14,8 @@
 #   stopping at 0 and 10 (its arrow disabled there, a press sending nothing); a list of one: nothing;
 # - the panel showing what the account brings (the inventory again), not what a step asked for;
 # - members out of the contract's bounds giving no panel (ReticleChoice.parse);
-# - its place: under the scope's label, over the next slot, inside the window and above Confirm, on a
-#   weapon with the scope alone and on the HK416 with all four slots and the second sight's toggle;
+# - the editor clear of the slot column, the tabs following both sights, the preview and side switch
+#   clear of the controls, all slots above Confirm;
 # - every language's title, names and each pattern's and colour's text fitting their fields.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log,
 # reticle.png: the HK416's window with the panel).
