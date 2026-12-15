@@ -35,8 +35,9 @@ const TEAM_HIT_NEAR_MS: u32 = 3_000;
 /// its kills (shooter, killed) and each bot's place and play once a world,
 /// one JSON line each, in `<dir>/<level>-<mode>-<n>v<n>.jsonl`. What the
 /// plays' churn, the idle bots with a goal and the trades are counted from
-/// (`player_bots_behaviour.md` §3 "Play choice and trades").
-pub(crate) struct BenchEvents(pub(crate) Option<std::io::BufWriter<std::fs::File>>, Vec<LookTrack>, usize, Vec<Option<u32>>);
+/// (`player_bots_behaviour.md` §3 "Play choice and trades"). The last field: the batteries already said
+/// ([`Self::world`]'s `battery` lines).
+pub(crate) struct BenchEvents(pub(crate) Option<std::io::BufWriter<std::fs::File>>, Vec<LookTrack>, usize, Vec<Option<u32>>, usize);
 
 /// What the events last saw of one bot's trap habit: whether it was looking, and its outcomes so far.
 #[derive(Clone, Copy, Default)]
@@ -72,6 +73,7 @@ impl BenchEvents {
             Vec::new(),
             0,
             Vec::new(),
+            0,
         )
     }
 
@@ -258,6 +260,16 @@ impl BenchEvents {
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
         }
+        // Each battery the first world it is there (timed batteries: when the rule puts it at its spawner), and where it lies
+        // then: [index, x, y, z]; null where it is not lying (taken in the same world). The station study reads them.
+        for battery in self.4..game.batteries.len() {
+            let at = match game.batteries[battery] {
+                Lying::Free(v, _) => serde_json::json!([(v.x * 10.0).round() / 10.0, (v.y * 10.0).round() / 10.0, (v.z * 10.0).round() / 10.0]),
+                _ => serde_json::Value::Null,
+            };
+            self.line(serde_json::json!({"t": clock, "battery": [battery, at]}));
+        }
+        self.4 = game.batteries.len();
         // One line for each line of fire the pierce opened where the solid mesh had a wall (`Tactics::shot_reaches`):
         // who would shoot from where at what, the share of the damage that reaches and the faces it crosses.
         if let Some(tactics) = bots.tactics.as_ref() {
