@@ -1,10 +1,16 @@
-# Patch 220: a collimator's
+# Patch 396: a collimator's
 # reticle chosen per scope item (reticle/; docs/notes/reticle-choice.md, "The build's contract").
 # The table (reticle/table.rs): srp's A9 taken at the lobby's dispatcher before its jump table,
 # srp_set_reticle at the lobby movie's every call, each scope item's srp_reticle as the lobby
 # gives the movie its inventory.
 name = "reticle"
-patch = 220
+patch = 396
+
+# Hold bindings take priority. Only unbound key presses reach the reticle.
+[[hook]]
+site = "hold_keys.key"
+handler = "on_key"
+order = 1
 
 [[hook]]
 site = "lobby_client.dispatch"
@@ -13,7 +19,7 @@ handler = "on_lobby_message"
 [[hook]]
 site = "lobby.callback"
 handler = "on_lobby_call"
-order = 2                           # after upgrade_value.toml's (order 1): each takes its own method
+order = 6
 
 [[hook]]
 site = "lobby_menu.inventory_item"
@@ -40,13 +46,13 @@ order = 1
 [[hook]]
 site = "attachments.release"
 handler = "on_release"
-order = 1
+order = 2
 
 # a pattern's query, on the game's thread
 [[hook]]
 site = "game.tick"
 handler = "on_tick"
-order = 10
+order = 14
 
 [[hook]]
 site = "resources.query_done"

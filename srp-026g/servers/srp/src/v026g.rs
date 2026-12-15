@@ -33,11 +33,13 @@ use std::time::Duration;
 
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
+use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
 use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
 use session::v026g::replays::{ReplaySettings, Replays};
 use session::v026g::rewards::{self, Results, Terms};
+use session::v026g::offline::{self, Journal};
 use session::v026g::{GameAccounts, quests};
 use survarium::v026g::drops::Rng;
 
@@ -63,6 +65,13 @@ pub fn offered_patches() -> Vec<web_server::OfferedPatch> {
             urls: patch.urls.clone(),
         })
         .collect()
+}
+
+/// The base the offered patches go over, by its revision: the server's
+/// game data was made of `resources.db.base_<n>` (`release/build-base`);
+/// `None`: of the game's own `resources.db`.
+pub fn offered_base() -> Option<u32> {
+    survarium::v026g::game_data::shared().base_revision()
 }
 
 /// The game's archive the web page offers the players' updater (`GET
@@ -114,6 +123,10 @@ fn phase(phase: matches::LivePhase) -> session::v026g::matches_now::Phase {
 impl web_server::MatchCounter for RegistryHost {
     fn active_matches(&self) -> usize {
         self.0.match_count()
+    }
+
+    fn remove_player(&self, account_id: u32) -> Option<u32> {
+        self.0.remove_player(account_id)
     }
 
     fn live_matches(&self) -> Vec<web_server::LiveMatch> {
@@ -224,6 +237,18 @@ impl MatchHost for RegistryHost {
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
+
+    fn rejoin_hold(
+        &self,
+        match_id: u32,
+        place: usize,
+        now: std::time::Instant,
+    ) -> Option<Duration> {
+        self.0
+            .rejoin_hold(match_id)
+            .filter(|hold| usize::from(hold.place) == place)
+            .map(|hold| now.saturating_duration_since(hold.since))
+    }
 }
 
 /// The match server's result as the rewards take it: the same fields.
@@ -249,8 +274,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
-        vs_bots: result.vs_bots,
-        private: result.private,
+        paid_as: result.kind.paid_as(),
         players: result
             .players
             .into_iter()
@@ -274,6 +298,9 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
                 kit_changes: player.kit_changes,
                 supplies: player.supplies,
                 weapons: player.weapons,
+                held: player.held,
+                climb: player.climb,
+                against_humans: player.against_humans,
             })
             .collect(),
     }
@@ -287,6 +314,9 @@ pub struct Settler {
     results: Arc<Results>,
     inbox: Arc<Inbox>,
     rng: Rng,
+    /// `srp_offline`'s: where each bot match's rewards wait for the real
+    /// server (`docs/notes/offline-mode.md`); none on the real server.
+    journal: Option<Arc<Journal>>,
 }
 
 impl Settler {
@@ -302,6 +332,61 @@ impl Settler {
             results,
             inbox,
             rng: Rng::from_time(),
+            journal: None,
+        }
+    }
+
+    /// `srp_offline`'s: each settled bot match's rewards go into `journal`.
+    pub fn journaling(self, journal: Option<Arc<Journal>>) -> Self {
+        Self { journal, ..self }
+    }
+
+    /// Into the journal, if this server keeps one: what a match against bots
+    /// that ended at `end` paid each account in it (no match history row is
+    /// made offline: the offline server's repository keeps none).
+    fn journal(&self, result: &rewards::MatchResult, report: &rewards::MatchReport, end: u64) {
+        let Some(journal) = &self.journal else {
+            return;
+        };
+        if result.paid_as != session::v026g::match_kind::PaidAs::WithBots {
+            return;
+        }
+        let start = end.saturating_sub(u64::from(result.duration_ms.div_ceil(1000)));
+        for player in report.players.iter().filter(|player| player.account_id != 0) {
+            let reward = &player.reward;
+            let played = offline::BotMatch {
+                start: offline::UnixTime(start),
+                end: offline::UnixTime(end),
+                map: result.map_id,
+                silver: reward.money,
+                experience: reward.experience,
+                reputation: offline::Faction::new(reward.reputation_faction)
+                    .filter(|_| reward.reputation > 0)
+                    .map(|faction| offline::Reputation {
+                        faction,
+                        points: reward.reputation,
+                    }),
+                drop: reward.drop.map(|dropped| survarium::v026g::drops::Drop {
+                    dict_id: dropped.dict_id,
+                    count: dropped.count,
+                    rarity: dropped.rolled_rarity,
+                }),
+            };
+            if played.silver == 0
+                && played.experience == 0
+                && played.reputation.is_none()
+                && played.drop.is_none()
+            {
+                continue;
+            }
+            journal
+                .record(player.account_id, &played.record())
+                .expect("the journal keeps the match's rewards");
+            log::info!(
+                "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
+                result.match_id,
+                player.account_id
+            );
         }
     }
 }
@@ -320,6 +405,7 @@ impl matches::ResultsSink for Settler {
             .settle(&result, &self.accounts, &terms, &mut self.rng)
         {
             Some(report) => {
+                self.journal(&result, &report, terms.now);
                 log::info!(
                     "Match {match_id:#x} settled ({:?}, winner {:?}, {} players): {}",
                     result.end,
@@ -342,6 +428,9 @@ impl matches::ResultsSink for Settler {
             ),
             None => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
         }
+        // The log's buffered lines to the file now: a server closed with its window has no exit path that flushes it, and
+        // the settle line of the last match of a run was lost so (3 of 16 local matches on 2026-11-18).
+        log::logger().flush();
         // Written before anyone is told: what a player is shown is kept.
         self.accounts.flush();
         for player in &result.players {
@@ -355,13 +444,21 @@ impl matches::ResultsSink for Settler {
         });
     }
 
-    /// A player removed as idle (anti-AFK): the lobby says so in the
-    /// match's chat and the general chat, and the account counts the kick
-    /// toward its daily bans.
+    /// A player removed as idle (anti-AFK or PvB zero-activity): for normal
+    /// PvP, the lobby says so in the match's chat and general chat and the
+    /// account counts the kick toward its daily bans; for bot matches, the
+    /// lobby applies the per-account PvB re-queue cooldown instead of a PvP
+    /// account ban.
     fn idle_removed(&mut self, removed: matches::IdleRemoved) {
-        self.store.record_afk_kick(removed.account_id);
-        self.inbox
-            .idle_removed(removed.match_id, removed.account_id, &removed.name);
+        if !removed.vs_bots {
+            self.store.record_afk_kick(removed.account_id);
+        }
+        self.inbox.idle_removed(
+            removed.match_id,
+            removed.account_id,
+            &removed.name,
+            removed.vs_bots,
+        );
     }
 }
 
@@ -403,6 +500,9 @@ pub struct Options {
     /// clients are told.
     pub match_bind: String,
     pub match_public_host: String,
+    /// The folders the match server reads its bots' maps from and writes its snapshots and recordings in
+    /// (`SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`, `SRP_SNAPSHOT_DIR`, `SRP_RECORD_DIR`).
+    pub match_folders: matches::Folders,
     /// The login server's key of the sign-in cipher, or why there is none
     /// (`SRP_SIGN_IN_KEY`): without one the servers do not start.
     pub sign_in_key: Result<ServerKey, String>,
@@ -422,6 +522,8 @@ pub struct Options {
     /// the match server and voice take a peer's address from a PROXY header
     /// only when it comes from one of these tunnel addresses.
     pub relays: Result<udp_transport::relay::Relays, String>,
+    /// The real server (the default), or `srp_offline` (`docs/notes/offline-mode.md`).
+    pub profile: Arc<Profile>,
 }
 
 impl Options {
@@ -436,12 +538,14 @@ impl Options {
             lobby: lobby::Settings::from_env(),
             match_bind: config.match_server.bind_addr(),
             match_public_host: config.match_server.public_host.clone(),
+            match_folders: matches::Folders::from_env(),
             sign_in_key: login_server::sealed::key_from_env(),
             bots: session::v026g::bots::from_env(),
             replays: ReplaySettings::from_env(),
             voice: matches::voice::enabled_from_env(),
             relays: udp_transport::relay::Relays::from_env()
                 .map_err(|error| format!("SRP_RELAYS: {error}")),
+            profile: Arc::new(Profile::Online),
         }
     }
 
@@ -453,11 +557,13 @@ impl Options {
             lobby: lobby::Settings::local("127.0.0.1:0"),
             match_bind: "127.0.0.1:0".to_owned(),
             match_public_host: "127.0.0.1".to_owned(),
+            match_folders: matches::Folders::from_env(),
             sign_in_key: Ok(login_server::sealed::test_key()),
             bots: Vec::new(),
             replays: None,
             voice: false,
             relays: Ok(udp_transport::relay::Relays::default()),
+            profile: Arc::new(Profile::Online),
         }
     }
 }
@@ -480,9 +586,13 @@ pub struct Stack {
     pub voice_addr: Option<SocketAddr>,
     /// `SRP_MIN_PATCH_REVISION`, which the web page says to the updater.
     pub min_patch_revision: u8,
+    /// The bots' tuning: what each match runs on, which the admin page's Bots section changes.
+    pub bot_tuning: Arc<matches::LiveTuning>,
     /// The lobby's pools (`SRP_MATCH_MAPS`, `SRP_ROOMS_EXTRA_MAPS`), which
     /// the wiki's modes page says the rooms offer.
     pools: web_server::Pools,
+    /// The bots' data files the web page offers (`GET /bot-data`).
+    bot_data: Arc<web_server::BotData>,
     stop: Arc<AtomicBool>,
     /// The lobby's and the match server's threads: the ones [`Stack::stop`]
     /// waits for.
@@ -496,12 +606,53 @@ impl Stack {
     pub fn start(
         store: Arc<SessionStore>,
         accounts: Arc<GameAccounts>,
-        options: Options,
+        mut options: Options,
     ) -> io::Result<Self> {
+        // The bots' tuning file, read here: one the server cannot use stops srp here, with the reason, and never
+        // starts the matches on the defaults. Each match takes it again, with the admin page's changes.
+        let bot_tuning = matches::bot_tuning_from_env()?;
+        // [A197] The maps the lobby offers against bots: those whose built files are there at the match server's keys (its
+        // store, its tuning at the start). The match server builds no map at load.
+        // A lobby left `Unchecked` (`Options::local`, the end-to-end tests: no match files) stays so.
+        if options.lobby.pvb.enabled && options.lobby.pvb.map_files != lobby::pvb::MapFiles::Unchecked {
+            let mut projects: Vec<&str> = lobby::pvb::offered_maps().map(|map| map.project).collect();
+            projects.sort_unstable();
+            projects.dedup();
+            let started = std::time::Instant::now();
+            let (dir, files) = matches::bot_map_files(options.match_folders.mapdata.as_ref(), &projects, bot_tuning.at_start());
+            log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
+            options.lobby.pvb = options.lobby.pvb.clone().with_built(lobby::pvb::BuiltMaps { dir, files });
+        }
+        let bot_data = Arc::new(web_server::BotData::new(match &options.lobby.pvb.map_files {
+            lobby::pvb::MapFiles::Checked(built) if options.lobby.pvb.enabled => {
+                bot_data_files(built, options.match_folders.mapdata.as_ref())
+            }
+            _ => Vec::new(),
+        }));
         // Kept in the accounts' repository: a restart forgets neither a
         // results screen not shown yet nor an account's play period.
         let results = Results::attached(&accounts);
         let inbox = Inbox::new();
+        // TEST ONLY: the client tests tell the owner in the game's chat (channel 2, the system's), through the lobby link he
+        // keeps in a match (`docs/notes/client_tests.md`).
+        #[cfg(feature = "client-test")]
+        matches::bots::client_tests::set_say({
+            let inbox = inbox.clone();
+            Box::new(move |account_id, text| {
+                use survarium::v026g::lobby::{channel, chat_text, sender};
+                inbox.push(account_id, vec![chat_text(sender::ACCOUNT, 0, "", "", channel::SYSTEM, text)]);
+            })
+        });
+        // TEST ONLY: the client tests choose the roles of a Player vs Bots match's server bots (`lobby_server::v026g::client_test`).
+        #[cfg(feature = "client-test")]
+        if let Err(error) = lobby_server::v026g::client_test::set_roles_hook(Box::new(|roster| {
+            let Some(map) = survarium::v026g::maps::map_mode(roster.map_id) else {
+                return roster.defaults;
+            };
+            matches::bots::client_tests::bot_roles(map.level, map.mode.rules().number(), roster.per_team, roster.bot_teams, roster.defaults)
+        })) {
+            log::error!("CLIENT_TEST: the roles hook is not set: {error:?}");
+        }
         let stop = Arc::new(AtomicBool::new(false));
         // The lobby (who is a bot when a match is made), the rewards and
         // the ranking read it from the accounts.
@@ -517,13 +668,18 @@ impl Stack {
 
         // A wrong SRP_RELAYS starts nothing (fail closed).
         let relays = options.relays.clone().map_err(io::Error::other)?;
+        // A local test's Arms Race tier (docs/notes/arms-race.md): a wrong value starts nothing.
+        let pool_race_tier =
+            matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
+                .map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
-        let registry = Arc::new(MatchRegistry::new(
-            &options.match_public_host,
-            match_addr.port(),
-        ));
+        let registry = Arc::new(
+            MatchRegistry::new(&options.match_public_host, match_addr.port())
+                .with_bot_pockets(bot_tuning.at_start().kit.pockets())
+                .with_pool_race_tier(pool_race_tier),
+        );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
             let port = matches::voice::port_for(match_addr.port()).ok_or_else(|| {
@@ -571,6 +727,11 @@ impl Stack {
                 .map(|lobby| lobby.with_replays(replays.clone()))
             }
         };
+        // The lobby runs as srp does (`Options::profile`, its one setting).
+        options.lobby.profile = match options.profile.as_ref() {
+            Profile::Online => lobby::Profile::Online,
+            Profile::Offline(_) => lobby::Profile::Offline,
+        };
         let first_lobby = bind_lobby(options.lobby.clone())?;
         let lobby_addr = first_lobby.local_addr()?;
         // Started again, it is on the address it got.
@@ -597,6 +758,7 @@ impl Stack {
                 exempt: options.bots.clone(),
             },
             relays: relays.clone(),
+            profile: options.profile.clone(),
         };
 
         let mut threads = Vec::new();
@@ -605,8 +767,12 @@ impl Stack {
             Some(Err(error)) => log::error!("Replays: the conversion thread failed: {error}"),
             None => log::info!("Replays are off (SRP_REPLAY_DIR)"),
         }
+        let journal = match options.profile.as_ref() {
+            Profile::Online => None,
+            Profile::Offline(real) => Some(real.journal.clone()),
+        };
         {
-            let (registry, store, accounts, results, inbox, stop, replays, relays) = (
+            let (registry, store, accounts, results, inbox, stop, replays, relays, bot_tuning) = (
                 registry.clone(),
                 store.clone(),
                 accounts.clone(),
@@ -615,7 +781,9 @@ impl Stack {
                 stop.clone(),
                 replays.clone(),
                 relays.clone(),
+                bot_tuning.clone(),
             );
+            let folders = options.match_folders.clone();
             let mut socket = Some(match_socket);
             let flag = stop.clone();
             threads.push(supervise("match", stop, move || {
@@ -628,7 +796,8 @@ impl Stack {
                     accounts.clone(),
                     results.clone(),
                     inbox.clone(),
-                );
+                )
+                .journaling(journal.clone());
                 matches::run_on_with_replays(
                     &socket,
                     registry.clone(),
@@ -637,6 +806,8 @@ impl Stack {
                     relays.clone(),
                     &flag,
                     Some(replays.clone()),
+                    bot_tuning.clone(),
+                    folders.clone(),
                 )
             }));
         }
@@ -676,7 +847,7 @@ impl Stack {
             }));
         }
         {
-            let store = store.clone();
+            let (store, accounts) = (store.clone(), accounts.clone());
             let mut first = Some(listener);
             // Never joined: it waits in `accept`.
             supervise("login", stop.clone(), move || {
@@ -684,7 +855,7 @@ impl Stack {
                     Some(listener) => listener,
                     None => TcpListener::bind(login_addr)?,
                 };
-                login::serve(&listener, store.clone(), &endpoint)
+                login::serve(&listener, store.clone(), accounts.clone(), &endpoint)
             });
         }
         {
@@ -711,10 +882,12 @@ impl Stack {
             match_addr,
             voice_addr,
             min_patch_revision: options.lobby.min_patch_revision,
+            bot_tuning,
             pools: web_server::Pools::new(
                 &options.lobby.maps,
                 &options.lobby.rooms.extra_maps,
             ),
+            bot_data,
             stop,
             threads,
         })
@@ -729,15 +902,18 @@ impl Stack {
             lobby: Arc::new(WebLink {
                 inbox: self.inbox.clone(),
             }),
-            downloads: Arc::new(web_server::Downloads::new(
+            downloads: Arc::new(web_server::Downloads::over(
+                offered_base(),
                 offered_patches(),
                 offered_game(),
                 Some(session::persist::data_dir().join(MIRRORS_FILE)),
             )),
             min_patch_revision: self.min_patch_revision,
             replays: Some(self.replays.clone()),
+            bots: Some(self.bot_tuning.clone()),
             results: self.results.clone(),
             pools: self.pools.clone(),
+            bot_data: self.bot_data.clone(),
         }
     }
 
@@ -782,4 +958,43 @@ fn supervise(
             }
         })
         .expect("failed to spawn server thread")
+}
+
+/// `GET /bot-data`'s files (`web_server::BotData`), each under its path in the mapdata folder, where `srp_offline` reads
+/// it: of each map offered against bots whose built files are there, its map file and its three built files
+/// (`built/<name>`), then the routes, foliage and grass files the bots read (under their default names).
+fn bot_data_files(
+    built: &lobby::pvb::BuiltMaps,
+    mapdata: Option<&matches::Mapdata>,
+) -> Vec<(String, std::path::PathBuf)> {
+    use matches::bots::{foliage, grass, routes};
+    let Some(matches::Mapdata { dir, .. }) = mapdata else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for map in lobby::pvb::offered_maps().filter(|map| map.is_playable() && built.ready(map.project).is_ok()) {
+        let name = mapdata::format::file_name(map.project);
+        files.push((name.clone(), dir.join(&name)));
+        if let (Some(built_dir), Some((_, Ok(names)))) =
+            (&built.dir, built.files.iter().find(|(project, _)| project == map.project))
+        {
+            files.extend(names.iter().map(|name| (format!("built/{name}"), built_dir.join(name))));
+        }
+    }
+    let var_os = |name: &str| std::env::var_os(name);
+    if let routes::Source::Set(path) | routes::Source::Default(path) =
+        routes::Source::choose(var_os("SRP_BOT_ROUTES").as_deref(), Some(dir))
+    {
+        files.push((routes::DEFAULT_FILE.to_owned(), path));
+    }
+    for (variable, name) in [("SRP_BOT_FOLIAGE", foliage::DEFAULT_FILE), ("SRP_BOT_GRASS", grass::DEFAULT_FILE)] {
+        if let foliage::Source::Set(path) | foliage::Source::Default(path) =
+            foliage::Source::choose_file(var_os(variable).as_deref(), Some(dir), name)
+        {
+            files.push((name.to_owned(), path));
+        }
+    }
+    files.sort();
+    files.dedup();
+    files
 }

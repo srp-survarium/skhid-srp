@@ -22,246 +22,371 @@
 //! enemy carrier the team knew of died, the team looks first
 //! (`LookSpot`, `TargetRef::Point`).
 
-use super::*;
+mod carry;
+mod crossing;
+mod stand;
+mod take;
+mod take_block;
+mod ways;
+
+use super::{
+    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
+    SEEN_NOW_MS, Score, SlotKey, Step, TakeThreat, TargetRef, ThreatBy, Vec3, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::view;
 use crate::v026g::drive::key;
+use mapdata::{UsePose, UseStand};
 
-/// How far over a lying battery's position a bot aims to take it: inside
-/// its box whether the position is the box's foot or its middle (the box
-/// is about 0.25 m high).
-pub const BATTERY_AIM_M: f32 = 0.1;
-/// How near the eye comes to what it uses: the client's use is a ray of
-/// 2 m from the eye (`base_player::detect_usable_object`, PROVEN), so a
-/// bot that stopped farther (the walk's arrival is loose, the spot to stand
-/// can be off the battery) steps in closer while it presses.
-pub const USE_NEAR_M: f32 = 1.6;
-/// The steepest look down a take is tried at, radians: the view's pitch
-/// stops at 1 rad (`kin`, PROVEN), so from a crouch (the eye 0.95 m up)
-/// over a battery on the floor no ray passes within the use's 0.2 m of
-/// its middle closer than about 0.3 m on the ground (`bots::tests`): that
-/// is a look down of about 1.2 rad. Past this the bot steps off first.
-pub const TAKE_PITCH_MAX_RAD: f32 = 1.15;
-/// The look down a take stands for, radians: the eye about 1.2 m from a
-/// battery on the floor, the use's ray 1.5 m long. A take walks in to
-/// there, and of the stands round the battery prefers one near it.
-pub const TAKE_PITCH_RAD: f32 = 0.6;
+use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+#[cfg(test)]
+pub(crate) use crossing::routed_asks;
+pub(super) use crossing::stop_short;
+#[cfg(test)]
+pub(crate) use crossing::routed_crossing_to;
+pub(crate) use crossing::{
+    Crossing, CrossingAsk, ENTRY_WITHIN_M, crossing_to, needs_crossing_at, routed_crossing_ask, zone_errand, zone_spend_rows,
+};
+pub(super) use stand::aimed_at;
+#[cfg(test)]
+pub(crate) use stand::{BATTERY_AIM_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD};
+pub(crate) use stand::{BELOW_STAND_M, TakeStand};
+pub(crate) use stand::{RayMeets, meet_aim, view_ray_meets_at};
+#[cfg(test)]
+pub(crate) use take::StandFail;
+pub(crate) use take::{FailedStand, NO_STAND_LEFT, TakeEnd, TeamTakes, UsePresses, personal_failure};
+pub(crate) use take_block::contract_inputs;
+#[cfg(test)]
+pub(crate) use take_block::POCKET_BLOCK;
+pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-/// How far off a battery `below` metres under the eye the look down at
-/// it is `pitch`, on the ground.
-fn take_flat_m(below: f32, pitch: f32) -> f32 {
-    below.max(0.0) / pitch.tan()
-}
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home};
+#[cfg(test)]
+use carry::tally;
+use crossing::crossing_leaves_give_up;
+use stand::{AT_STAND_UP_M, SETTLE_MS, coast_m, upright_nearest_m, use_ray_miss};
+use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line, use_seen};
+use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
-/// A stand round a battery is this near another to be the same, metres.
-const SAME_STAND_M: f32 = 0.35;
-/// The ring of stands round a battery tried after a stand failed: eight
-/// ways at these distances off it, metres.
-const RING_M: [f32; 3] = [0.6, 0.9, 1.2];
-/// From a ring's stand the look down at the battery is at most this,
-/// radians (the view's pitch stops at 1 rad, `kin`)...
-const RING_PITCH_MAX_RAD: f32 = 0.95;
-/// ... and the eye at most this far from it (the use's ray is 2 m; the
-/// body stops up to [`AT_STAND_M`] off the stand).
-const RING_USE_M: f32 = 1.7;
-/// Where it stopped, a use is pressed if the look down is at most this,
-/// radians: the view stops at 1 rad, and in the soaks uses at the stop
-/// over a steeper look passed 0.33-0.36 m from the battery's middle.
-const FIRST_PITCH_MAX_RAD: f32 = 0.98;
-/// A stand is reached within this up or down, metres (one on a crate is
-/// not reached from the floor beside it).
-const AT_STAND_UP_M: f32 = 0.4;
-/// A stand is reached within this, metres.
-const AT_STAND_M: f32 = 0.25;
-/// A stand this near in a clear line is walked to straight, by keys
-/// (`Intent::straight`); the route's arrival (the motor's `arrive_m`,
-/// 0.6 m) is too loose for a stand.
-const STRAIGHT_M: f32 = 2.5;
-/// The line from the eye to the battery is clear if nothing is hit short
-/// of it by more than this, metres (what it lies on or against).
-const USE_LINE_SLACK_M: f32 = 0.15;
-/// The way it came: where it last stood at least this far off the
-/// battery, metres; a step back out of a nook goes that way...
-const FROM_M: f32 = 0.8;
-/// ... until this far off the battery, metres, or for at most this, ms.
-const BACKED_M: f32 = 0.6;
-const BACKING_MS: u32 = 2_000;
-/// A stand failed is kept this long, ms.
-const FAILED_KEEP_MS: u32 = 90_000;
-/// At a stand, a use is pressed once the view is on the battery within
-/// this, radians, or after this long there anyway, ms.
-const SETTLED_RAD: f32 = 0.06;
-const SETTLE_MS: u32 = 1_500;
-/// Each use at a stand aims at the next of these heights over the
-/// battery's position (as the eye's height is a GUESS, `view`).
-const AIM_LIFTS_M: [f32; 2] = [BATTERY_AIM_M, 0.0];
+/// No fire this long after a use pressed at a battery: the take may have
+/// worked, and `PlaceView::carrying` comes with the worlds, up to 2 s
+/// after it; a fire press while carrying drops the battery in the game
+/// (0x2D8E73..0x2D8EC8, PROVEN). In the bench's traces every fire drop
+/// left was 0.45-0.85 s after a take. GUESS: the worlds' 2 s.
+const TAKE_HOLD_FIRE_MS: u32 = 2_000;
+/// A carrier letting go of its battery presses again (fire, which drops it
+/// as the drop key does: 0x2D8E73..0x2D8EC8, PROVEN) if the view still
+/// shows it carried this long after: past the worlds' lag. GUESS.
+const LET_GO_AGAIN_MS: u32 = 2_500;
+/// A put-in takes this long before the battery is in, ms: the battery's put
+/// state lasts `states[2].put_time`, 0.6 s (`docs/notes/battery_pickup.md`;
+/// a take's battery is in hand at once). PROVEN that the state lasts it;
+/// LIKELY that the battery goes in at its end: in the owner's Cologne match
+/// of 2026-10-24 all 6 put-ins judged failed after [`USE_SEEN_MS`] went in
+/// 0.3-3.3 s later, by the same carrier.
+const PUT_TIME_MS: u32 = 600;
+/// A put-in's use whose ray (the client's, 2 m from the eye) passes the
+/// use box's middle farther than this, metres, missed it: no put began, and
+/// the next use need not wait for one. GUESS: the box's size is not known
+/// (the bench's stand-in takes 0.6 m); 1 m is well outside it.
+const PUT_MISS_M: f32 = 1.0;
+/// The bot is at a stand within this of its floor, metres.
+const STAND_AT_M: f32 = 0.6;
+/// At a stand this long with no press possible, it tries the next stand.
+const STAND_STILL_MS: u32 = 3_000;
 
-/// A stand a take of a battery gave up at (its uses spent, the battery
-/// still lying there): the bot keeps it for a while, so its next take of
-/// that battery stands elsewhere (in the owner's match of 2026-10-16 a
-/// bot took the same play and stand 9 times).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FailedStand {
-    pub battery: usize,
-    /// Where the battery lay.
-    pub at: Vec3,
-    pub feet: Vec3,
-    pub crouch: bool,
-    pub until: u32,
-}
-
-/// Where and how a body stands to take a battery.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TakeStand {
-    pub feet: Vec3,
-    pub crouch: bool,
-}
-
-impl TakeStand {
-    fn same(&self, feet: Vec3, crouch: bool) -> bool {
-        self.crouch == crouch && self.feet.distance_xz(feet) < SAME_STAND_M
+/// The take's counters for the bench (`tests/tallies/take.rs`): presses checked against the world, stands the world put the
+/// body off, and the team's memory at work. Nothing counts outside the tests.
+pub(crate) mod take_counts {
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) enum Count {
+        /// [take.world_stand] A press where the world had the body at the stand.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        WorldThere,
+        /// ... a press after waiting `wait_ms` with no world since the arrival.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        WorldNone,
+        /// ... a stand given up: the world had the body off it.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        WorldOff,
+        /// [take.team_memory] A battery set aside for the team after its failed plays (A394: any but "no way" last).
+        TeamAsideNoStand,
+        /// ... a battery set aside for the team after "no way to its goal".
+        TeamAsideNoWay,
+        /// ... a stand a teammate gave up, shared.
+        TeamStandShared,
+        /// [take.far_stands] A take went for a far stand (over 1.2 m).
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        FarStandUsed,
+        /// [take.cross_from_zone] A crossing's search asked from a zone floor after the plain search failed ...
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        ZoneSearchAsked,
+        /// ... and it found the way.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
+        ZoneSearchFound,
+        /// [take.pitch] A use pressed at a stand looking down past 1 rad, the view on the battery ...
+        SteepPressAimed,
+        /// ... or there only after `SETTLE_MS` (not called aimed).
+        SteepPressLate,
+        /// [take.drop_impossible] A battery the HUD showed where no floor holds it, dropped from the team's belief ...
+        ImpossibleDropped,
+        /// ... and a look set where it last lay on a floor.
+        ImpossibleLook,
+        /// [take.zone_look] A zone spawner offered to the search from a dry look spot ...
+        ZoneLookOffered,
+        /// ... and a search step walking to it.
+        ZoneLookWalk,
+        /// [commit.finish_take] A commander pass that kept a take within reach, unseen, before its first press ...
+        FinishKept,
+        /// ... and one where a heal or a retreat, the bot's best, took it.
+        FinishLeftToSurvive,
+        /// [take.on_the_move] A take's first press, made on the move (the bot's view ray met the box) ...
+        PressOnTheMove,
+        /// ... one that started no use (the old take after it) ...
+        OnTheMoveMissed,
+        /// ... and a walk in that made no press (the old take after it).
+        OnTheMoveNoPress,
+        /// [phase 2 #11] A tick of a walk in whose eye had the box within the use ray and whose view passed it by.
+        OnTheMoveRayMissed,
+        /// [phase 2 #11] A tick the view ray met the box while the view was held for a throw: no press.
+        OnTheMoveRefused,
+        /// [take.known_threats] A take step within reach that waited for a man known by the battery, out of sight ...
+        WaitKnown,
+        /// ... a commander pass that did not hold a take to finish first for one ...
+        FinishRefusedKnown,
+        /// ... and a battery's candidate whose enemies weighed more by their distance than by their count.
+        ScoreWeighed,
+        /// [OB1] A Collect candidates' test that read a carrier's way home the map keeps (`Ctx::collect_block`) ...
+        CarryWayRead,
+        /// ... and found none: the battery is no candidate.
+        NoWayHomeKept,
+        /// [take.press_on_meet] A tick of a take whose view ray met the battery's box (`drive::press_on_meet`) ...
+        MeetTick,
+        /// ... one with the key down from the tick before: let go, so the next press is a down edge ...
+        MeetLetGo,
+        /// ... a take that ended carrying the battery, and the drive's presses it made (summed) ...
+        Taken,
+        TakenPresses,
+        /// ... and its time from the play's start to the carry seen, ms (summed) ...
+        TakenMs,
+        /// ... and a stand given up with no press from it in `SETTLE_MS`: the view ray met no box there ...
+        StandNoMeet,
+        /// ... and a try at a stand begun by the drive's press on the view ray, or by the take's own press with the view settled.
+        TryByRay,
+        TryByAim,
     }
 
-    fn eye(&self) -> Vec3 {
-        let up = if self.crouch {
-            view::EYE_CROUCHED
-        } else {
-            view::EYE_STANDING
-        };
-        self.feet + Vec3::new(0.0, up, 0.0)
+    #[cfg(test)]
+    const ALL: usize = 35;
+
+    /// The names of the counts, in order, for the bench's line.
+    #[cfg(test)]
+    pub(crate) const NAMES: [&str; ALL] = [
+        "world_there",
+        "world_none",
+        "world_off",
+        "team_aside_no_stand",
+        "team_aside_no_way",
+        "team_stand_shared",
+        "far_stand_used",
+        "zone_search_asked",
+        "zone_search_found",
+        "steep_press_aimed",
+        "steep_press_late",
+        "impossible_dropped",
+        "impossible_look",
+        "zone_look_offered",
+        "zone_look_walk",
+        "finish_kept",
+        "finish_left_to_survive",
+        "press_on_the_move",
+        "on_the_move_missed",
+        "on_the_move_no_press",
+        "on_the_move_ray_missed",
+        "on_the_move_refused",
+        "wait_known",
+        "finish_refused_known",
+        "score_weighed",
+        "carry_way_read",
+        "no_way_home_kept",
+        "meet_tick",
+        "meet_let_go",
+        "taken",
+        "taken_presses",
+        "taken_ms",
+        "stand_no_meet",
+        "try_by_ray",
+        "try_by_aim",
+    ];
+
+    #[cfg(test)]
+    static COUNTS: [std::sync::atomic::AtomicU64; ALL] = [const { std::sync::atomic::AtomicU64::new(0) }; ALL];
+
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(crate) fn count(what: Count) {
+        add(what, 1);
+    }
+
+    /// `n` more of `what` (a sum: presses, ms).
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(super) fn add(what: Count, n: u64) {
+        #[cfg(test)]
+        COUNTS[what as usize].fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn counts() -> [u64; ALL] {
+        std::array::from_fn(|k| COUNTS[k].load(std::sync::atomic::Ordering::Relaxed))
     }
 }
 
-/// How a use of a battery (its point `aim`) goes from a stand.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum UseFrom {
-    /// The ray reaches it in a clear line; the look down, radians.
-    Clear(f32),
-    /// Right over it: the view does not look down that far.
-    Steep,
-    /// Farther than `max_m` from the eye.
-    Far,
-    /// Something lies between the eye and it (on the bullet mesh).
-    Blocked,
-}
-
-fn use_from(cx: &Ctx, stand: TakeStand, aim: Vec3, max_m: f32, max_pitch: f32) -> UseFrom {
-    let eye = stand.eye();
-    let d = aim - eye;
-    let length = d.length();
-    let pitch = (-d.y).atan2(d.x.hypot(d.z));
-    if pitch > max_pitch {
-        return UseFrom::Steep;
+/// [A394 (b), `commit.finish_take`] Whether a Collect play in `state` on `target` is a take to finish before another play
+/// takes the bot (the commander's `team::Commit::Finish`; the batteries findings of 2026-11-14, C2: 21 plays replaced
+/// within 3 m of their battery, 20 of those bots killed there): it goes for a battery lying within `hold_near_m` across
+/// (Fetch or Take), has pressed no use this play (a press either starts a use, which the client carries on with no key or
+/// look, or fails: the take's own stands and the commander decide again), does not carry, and no enemy within `exposed_m`
+/// sees it ([`Ctx::exposed_to`], the take's own rule for fighting first). What it reads is the bot's own: its play, its
+/// feet, the battery the team knows lying there, the enemies it sees.
+pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
+    // [anomaly batteries] A take inside an energy core's zones is finished by its own walk out: no other play takes the bot
+    // inside, where its way out is the take's.
+    if matches!(state, State::ZoneTake(_)) {
+        return true;
     }
-    if length > max_m {
-        return UseFrom::Far;
-    }
-    if length > USE_LINE_SLACK_M
-        && cx
-            .tactics
-            .world
-            .sight
-            .ray_cast(eye, d * (1.0 / length), length - USE_LINE_SLACK_M)
-            .is_some()
-    {
-        return UseFrom::Blocked;
-    }
-    UseFrom::Clear(pitch)
-}
-
-/// The stands round a battery lying at `at` (its point to use `aim`): a
-/// ring of eight ways at [`RING_M`], on floors a walk may get to, crouched
-/// and standing, from which the eye is within the use's reach in a clear
-/// line, with their look down.
-fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3) -> Vec<(TakeStand, f32)> {
-    let grid = &cx.tactics.world.grid;
-    let mut out: Vec<(TakeStand, f32)> = Vec::new();
-    for k in 0..8 {
-        let a = k as f32 * std::f32::consts::FRAC_PI_4;
-        for r in RING_M {
-            let p = Vec3::new(at.x + r * a.cos(), at.y, at.z + r * a.sin());
-            let Some(node) = grid.locate(p, 0.5) else {
-                continue;
-            };
-            let feet = grid.position(node);
-            if feet.distance_xz(p) > 0.3
-                || (feet.y - at.y).abs() > 2.5
-                || !cx.tactics.walkable(node)
-                || !cx.tactics.allowed(node, cx.now, cx.bot.side, false)
-            {
-                continue;
-            }
-            for crouch in [true, false] {
-                if out.iter().any(|(s, _)| s.same(feet, crouch)) {
-                    continue;
-                }
-                let stand = TakeStand { feet, crouch };
-                if let UseFrom::Clear(pitch) =
-                    use_from(cx, stand, aim, RING_USE_M, RING_PITCH_MAX_RAD)
-                    && cx.reachable(feet, false)
-                {
-                    out.push((stand, pitch));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Where a body right over a battery lying at `at` steps back to: a metre
-/// off it the way it came (`from`), else behind its back.
-fn back_spot(cx: &Ctx, at: Vec3, from: Option<Vec3>) -> Vec3 {
-    let (dx, dz) = match from {
-        Some(from) if from.distance_xz(at) > 0.05 => (from.x - at.x, from.z - at.z),
-        _ => {
-            let [fx, fz] = crate::v026g::bots::kin::forward(cx.me.yaw);
-            (-fx, -fz)
-        }
+    let num = |number| cx.num(number);
+    let unpressed = match state {
+        State::Fetch { .. } => true,
+        State::Take { tries, tried, first, .. } => match first {
+            FirstPress::OnTheMove => true,
+            FirstPress::Pressed(_) | FirstPress::Stands { pressed: true } => false,
+            FirstPress::Stands { pressed: false } => *tries == 0 && tried.is_empty(),
+        },
+        _ => false,
     };
-    let n = dx.hypot(dz).max(1e-3);
-    Vec3::new(at.x + dx / n, cx.me.feet.y, at.z + dz / n)
+    let TargetRef::Battery(battery) = target else {
+        return false;
+    };
+    let Some(at) = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= num(n::HOLD_NEAR_M)) else {
+        return false;
+    };
+    if !unpressed || cx.me.carrying.is_some() {
+        return false;
+    }
+    match take_threat(cx, at) {
+        None => true,
+        Some(TakeThreat { by: ThreatBy::Sight, .. }) => false,
+        // [take.known_threats] Not held against another play with a man known by the battery.
+        Some(TakeThreat { by: ThreatBy::Spot { .. }, .. }) => {
+            take_counts::count(take_counts::Count::FinishRefusedKnown);
+            false
+        }
+    }
 }
 
-pub const NUMBERS: &[(&str, f32)] = &[
-    ("reach_m", 1.5),
-    ("use_every_s", 1.2),
-    // Uses pressed at one stand; stands tried a take (the first where it
-    // stopped, then round the battery, `ring_stands`); how long it may
-    // take to reach a stand, seconds.
-    ("tries", 2.0),
-    ("stands", 4.0),
-    ("stand_walk_s", 5.0),
-    ("give_up_s", 120.0),
-    // A spawner's spot weighs this times the chance a missing battery lies
-    // in sight of it (missing batteries x spots worth a look within
-    // `cluster_m` of it / all spots worth a look), at least `search_min`.
-    ("search_weight", 0.9),
-    ("search_min", 0.25),
-    ("cluster_m", 30.0),
-    // A spot within this of one a teammate is going to look at is his.
-    ("spread_m", 20.0),
-    // A spot whose chance times its risk (below) is under this is not
-    // looked at: a search that may find nothing takeable stops.
-    ("search_cut", 0.1),
-    // The enemy clears his side: a spot's prior falls by up to this share,
-    // the more the nearer his container (from the map's middle on) and
-    // the longer the match has run (fully after `clear_s`).
-    ("clear_share", 0.8),
-    ("clear_s", 120.0),
-    // Each loss of the team within `danger_m` of a spot, or of a bot on
-    // its way to it, takes this share off (fading over `LOSS_KEEP_MS`).
-    ("danger_cut", 0.4),
-    ("danger_m", 25.0),
-    // A spot in the enemy's third loses up to this share, the deeper the
-    // more (at his container all of it).
-    ("deep_cut", 0.5),
-    // A look where an enemy carrier died with a battery (`LookSpot`):
-    // this times its score, above any spawner's spot.
-    ("look_weight", 1.0),
-    // A look round our container after a theft whose thief dropped the
-    // battery alive (`LookSpot::theft`): this times its score.
-    ("theft_look_weight", 1.0),
-];
+/// Whether the feet are over the floor a walk to `at` ends on
+/// (`path::goal_floor`) by more than `motor::ARRIVE_ABOVE_M` (an overhang, a
+/// box top), the motor's rule for a route's end (`motor::arrived`). Under
+/// it is not asked: Take goes up by the route itself once a stand there
+/// failed (`BELOW_STAND_M`), and refusing the take from under it cost the
+/// batt bench stuck +9.1 (5.4 SE) and quick ends +17.9 (2.3 SE) at 16 seeds.
+/// No floor: false.
+fn over_goal(cx: &Ctx, at: Vec3) -> bool {
+    use crate::v026g::bots::motor::ARRIVE_ABOVE_M;
+    let grid = &cx.tactics.world.grid;
+    crate::v026g::bots::path::goal_floor(grid, at)
+        .is_some_and(|node| cx.me.feet.y - grid.position(node).y > ARRIVE_ABOVE_M)
+}
+
+/// A Take over its battery's floor this near across, metres, for this long,
+/// ms, with the route down not taking it there, is a battery out of its
+/// reach for now (a drop route of 15 m at a bot's pace is 5 s; GUESS, to
+/// bench).
+const WRONG_FLOOR_ACROSS_M: f32 = 3.0;
+const WRONG_FLOOR_MS: u32 = 8_000;
+/// The failure that says so: set aside whenever it comes, not only when
+/// the play was quick ([`fails_aside`]).
+const WRONG_FLOOR: &str = "no way down to its floor";
+
+/// Whether a play that failed for `why` sets its target aside however long
+/// it had run: it proved the target out of reach for now.
+pub(crate) fn fails_aside(why: &str) -> bool {
+    why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT
+}
+
+super::num::numbers! { Collect {
+    REACH_M = 1.5,
+    /// A bot going for a battery that is over 2 m off its reckoning within
+    /// `fall_near_m` of it fell there (a ledge by it); after `falls_aside`
+    /// such falls of the team within `falls_window_s`, the battery is not
+    /// offered for `falls_aside_s` after the last (0: never).
+    FALL_NEAR_M = 8.0,
+    FALLS_ASIDE = 3.0,
+    FALLS_WINDOW_S = 120.0,
+    FALLS_ASIDE_S = 60.0,
+    /// Within `hold_near_m` of the battery, a take waits while an enemy
+    /// within `exposed_m` sees the bot, not reloading (a reload pressed
+    /// within `reload_cover_s`) and kept busy by no teammate with a clear
+    /// line to him from within `cover_m` (`Ctx::exposed_to`): it fights
+    /// first; within it and unseen, the take is finished before another play
+    /// (`commit.finish_take`, [`finishing`]). `hold_near_m` 3 m: the live
+    /// recordings had 21 Collect plays replaced within 3 m of their battery,
+    /// 20 of those bots killed there (the batteries findings of 2026-11-14,
+    /// C2). `exposed_m` 25 m: benched against 0 and 40 m on the battery soak
+    /// and the real-map bench (docs/notes/player_bots_behaviour.md §2.3: at
+    /// 25 m a third of the flat floor's takers' deaths go and the batteries
+    /// brought stay; at 40 m 9 % fewer are brought). `reload_cover_s` and
+    /// `cover_m` were not measured (§2.3).
+    HOLD_NEAR_M = 3.0,
+    EXPOSED_M = 25.0,
+    RELOAD_COVER_S = 1.5,
+    COVER_M = 40.0,
+    /// A take's try is judged this long and a world after its first press, the drive's presses going on meanwhile
+    /// ([take.press_on_meet]); a put-in's next press waits this long.
+    USE_EVERY_S = 1.2,
+    /// Uses pressed at one stand; stands tried a take (the first where it
+    /// stopped, then round the battery, `ring_stands`); how long it may
+    /// take to reach a stand, seconds.
+    TRIES = 2.0,
+    STANDS = 4.0,
+    STAND_WALK_S = 5.0,
+    GIVE_UP_S = 120.0,
+    /// A spawner's spot weighs this times the chance a missing battery lies
+    /// in sight of it (missing batteries x spots worth a look within
+    /// `cluster_m` of it / all spots worth a look), at least `search_min`.
+    SEARCH_WEIGHT = 0.9,
+    SEARCH_MIN = 0.25,
+    CLUSTER_M = 30.0,
+    /// A spot within this of one a teammate is going to look at is his.
+    SPREAD_M = 20.0,
+    /// A spot whose chance times its risk (below) is under this is not
+    /// looked at: a search that may find nothing takeable stops.
+    SEARCH_CUT = 0.1,
+    /// The enemy clears his side: a spot's prior falls by up to this share,
+    /// the more the nearer his container (from the map's middle on) and
+    /// the longer the match has run (fully after `clear_s`).
+    CLEAR_SHARE = 0.8,
+    CLEAR_S = 120.0,
+    /// Each loss of the team within `danger_m` of a spot, or of a bot on
+    /// its way to it, takes this share off (fading over `LOSS_KEEP_MS`).
+    DANGER_CUT = 0.4,
+    DANGER_M = 25.0,
+    /// A spot in the enemy's third loses up to this share, the deeper the
+    /// more (at his container all of it).
+    DEEP_CUT = 0.5,
+    /// A look where an enemy carrier died with a battery (`LookSpot`):
+    /// this times its score, above any spawner's spot.
+    LOOK_WEIGHT = 1.0,
+    /// A look round our container after a theft whose thief dropped the
+    /// battery alive (`LookSpot::theft`): this times its score.
+    THEFT_LOOK_WEIGHT = 1.0,
+    /// A carrier's way home (`way_home`): by its side's human route that
+    /// passes within `home_route_m` of it, when the straight way has known
+    /// danger (an enemy seen, a teammate killed lately) within
+    /// `home_danger_m` of it and the route's way has less, at most
+    /// `home_detour` times as long. GUESSES; measured on the real-map bench.
+    HOME_ROUTE_M = 20.0,
+    HOME_DANGER_M = 20.0,
+    HOME_DETOUR = 1.4,
+}}
 
 /// Spawners' slots come after the batteries'.
 const SPAWNER_SLOT: u32 = 0x1_0000;
@@ -291,10 +416,10 @@ fn search_prior(cx: &Ctx, at: Vec3, shut: bool) -> f32 {
     if shut {
         return 1.0;
     }
-    let num = |name| cx.num(PlayKind::Collect, name);
+    let num = |number| cx.num(number);
     let theirs = toward_enemy(cx, at).map_or(0.0, |s| ((s - 0.5) * 2.0).clamp(0.0, 1.0));
-    let ran = (cx.now as f32 / 1000.0 / num("clear_s").max(1.0)).min(1.0);
-    1.0 - num("clear_share") * theirs * ran
+    let ran = (cx.now as f32 / 1000.0 / num(n::CLEAR_S).max(1.0)).min(1.0);
+    1.0 - num(n::CLEAR_SHARE) * theirs * ran
 }
 
 /// A spot's worth for the team's deaths lately: each loss within
@@ -302,10 +427,10 @@ fn search_prior(cx: &Ctx, at: Vec3, shut: bool) -> f32 {
 /// off, fading over [`LOSS_KEEP_MS`] (the kill feed; what a team sees).
 fn search_danger(cx: &Ctx, index: usize, at: Vec3) -> f32 {
     use crate::v026g::bots::know::LOSS_KEEP_MS;
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let (cut, near) = (num("danger_cut"), num("danger_m"));
+    let num = |number| cx.num(number);
+    let (cut, near) = (num(n::DANGER_CUT), num(n::DANGER_M));
     cx.team
-        .losses
+        .combat.losses
         .iter()
         .filter(|loss| loss.spawner == Some(index) || loss.at.distance_xz(at) <= near)
         .map(|loss| {
@@ -318,59 +443,312 @@ fn search_danger(cx: &Ctx, index: usize, at: Vec3) -> f32 {
 /// A spot's worth for how deep it lies in the enemy's third.
 fn search_depth(cx: &Ctx, at: Vec3) -> f32 {
     let deep = toward_enemy(cx, at).map_or(0.0, |s| ((s - 2.0 / 3.0) * 3.0).clamp(0.0, 1.0));
-    1.0 - cx.num(PlayKind::Collect, "deep_cut") * deep
+    1.0 - cx.num(n::DEEP_CUT) * deep
 }
 
-pub fn tuning() -> PlayTuning {
+fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Objective,
         considerations: vec![
             considerations::near(200.0),
             considerations::health_above(0.25),
             considerations::modifier(Input::ObjectiveUrgency, 0.6),
-            Consideration::new(Input::EnemiesNearTarget, 0.0, 4.0, Curve::Linear).inverted(),
+            Consideration::new(Input::EnemiesNearTarget, 0.0, ENEMIES_OUT, Curve::Linear)
+                .inverted(),
         ],
         numbers: Default::default(),
     }
 }
 
-impl Ctx<'_> {
-    /// Whether a battery lying at `at` may be taken: a floor to stand on
-    /// for it (one on a shelf is taken from the floor beside it) that a way
-    /// may lead to ([`Ctx::reachable`]), and no search of this bot or its
-    /// team proved no way to it lately ([`Ctx::no_way_lately`]). A battery
-    /// no way leads to now (inside a hazard) is left for later. Ambush
-    /// asks it too: a battery nobody can take is not waited at.
-    pub fn can_take(&self, at: Vec3) -> bool {
-        self.tactics
-            .stand_to_take(at)
-            .is_some_and(|stand| self.reachable(stand, false) && !self.no_way_lately(stand))
+/// This play's row of the table.
+pub(super) const PLAY: Play = Play {
+    kind: PlayKind::Collect,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    tuning,
+    numbers: NUMBERS,
+};
+
+/// The enemies known by a battery (within 25 m, [`Input::EnemiesNearTarget`])
+/// at which it scores out of Collect: the consideration's top in [`tuning`].
+const ENEMIES_OUT: f32 = 4.0;
+
+/// [take.known_threats] The enemies known by a battery lying at `at`, for its score: a man at the battery holds it. Each
+/// whose last spot the team's own senses gave and that still lives (`Track::own`, [`Ctx::spot_lives`], as
+/// [`Ctx::take_threat`] reads him), not heard reloading within `reload_cover_s` ([`Ctx::reloading`]), and not kept busy by
+/// a teammate (only a man the bot sees now can be: a clear line to him within `cover_m`, no cloud on it, [`Ctx::covers`];
+/// a line to a spot nobody sees keeps nobody busy), with that spot within the take's `hold_near_m` of the battery, weighs
+/// [`ENEMIES_OUT`] alone and holds it ([`Weighed::held`]): there the take itself waits for him ([`Ctx::take_threat`]).
+/// Every other remembered enemy weighs as the count: one within [`ENEMIES_NEAR_M`] by his latest place, as
+/// [`Input::EnemiesNearTarget`] counts him. A man reloading or kept busy is one the take goes past, as the take itself
+/// reads him.
+///
+/// [hold near only] Between `hold_near_m` and `exposed_m` a spot weighed by a straight line from [`ENEMIES_OUT`] down to
+/// one before, so one or two men heard 4-10 m off weighed a battery out (one at 3.6 m weighed 3.9). Now beyond
+/// `hold_near_m` each man counts one, against [`ENEMIES_OUT`] as the count always went: four of them put it out.
+///
+/// [own battery] With `own` (a battery the HUD showed stolen from our container lately, `TeamKnowledge::thefts`): a man
+/// known by his spot alone, not seen now, weighs as the count does (one within [`ENEMIES_NEAR_M`]) and holds nothing. The
+/// battery stays a Collect candidate, whose walk in at his spot is `take.clear_first`'s: the look that clears his spot, then
+/// the take. Before, the thief's last spot by our own battery, dropped by our container, held it out until a mate looked the
+/// spot clear or his track dropped (about 40 s); a lone bot raided instead (the theft-drop test's (12, 0, 33) case: taken
+/// at 45 s against 14.4 s). An own flag lying loose is returned first, as the CTF bots' rule has it. A man seen weighs as
+/// before.
+fn enemies_weighed(cx: &Ctx, at: Vec3, own: bool) -> Weighed {
+    let num = |number| cx.num(number);
+    let (held_m, exposed_m, cover_m) = (num(n::HOLD_NEAR_M), num(n::EXPOSED_M), num(n::COVER_M));
+    let reload_ms = (num(n::RELOAD_COVER_S) * 1000.0) as u32;
+    let veil = Some(cx.view.smoke.veil(cx.view.clock, &cx.tuning.smoke));
+    let mates = cx.coverers();
+    let count = |t: &crate::v026g::bots::know::Track| f32::from(t.at.distance_xz(at) < ENEMIES_NEAR_M);
+    let seen_now = |t: &crate::v026g::bots::know::Track| {
+        t.source == crate::v026g::bots::know::Source::Seen && cx.now <= t.time + SEEN_NOW_MS
+    };
+    // [weigh fresh spots] A spot weighs by its distance only while it tells where he is: no fairer sensing of him came since
+    // (anything but a cheat's, `Track::time` past the spot's), and it is younger than a sprint out of the take's reach
+    // (`exposed_m` at `Kinematics::sprint`, 25 m at 4.96 m/s: 5.0 s). Past either it weighs as the count. In the four local
+    // test matches of 2026-11-19, 593 of 3,453 battery refusals for "enemies by it" rested on men more than 25 m off by then.
+    let fresh_ms = (exposed_m / cx.tuning.kin.sprint.max(0.1) * 1000.0) as u32;
+    let tells = |t: &crate::v026g::bots::know::Track, time: u32| {
+        cx.now <= time.saturating_add(fresh_ms)
+            && !(t.time > time && !matches!(t.source, crate::v026g::bots::know::Source::Cheat(_)))
+    };
+    cx.memory.tracks().iter().fold(Weighed { sum: 0.0, held: false }, |w, t| {
+        match t.own.filter(|&(_, time)| cx.spot_lives(t.who, time) && tells(t, time)) {
+            Some(_) if own && !seen_now(t) => Weighed { sum: w.sum + count(t), ..w },
+            Some((spot, _))
+                if spot.distance_xz(at) <= held_m
+                    && !cx.reloading(t.who, reload_ms)
+                    && !(seen_now(t) && mates.iter().any(|mate| cx.covers(mate, Ctx::standing_eye(spot), cover_m, veil))) =>
+            {
+                Weighed { sum: w.sum + ENEMIES_OUT, held: true }
+            }
+            _ => Weighed { sum: w.sum + count(t), ..w },
+        }
+    })
+}
+
+/// [take.known_threats] A battery's enemies weighed by their distance ([`enemies_weighed`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Weighed {
+    /// The sum of their weights: [`ENEMIES_OUT`] for a man at it, one for any other within [`ENEMIES_NEAR_M`].
+    sum: f32,
+    /// One of them stands by it: his spot within the take's `hold_near_m` (the take's own threat, [`Ctx::take_threat`]).
+    held: bool,
+}
+
+/// How many enemies over [`ENEMIES_OUT`] a bot already on a battery's
+/// Collect stands before the battery scores out for it: while
+/// [`ENEMIES_OUT`] or more are known by it, the bot reads this many fewer. A
+/// battery out comes back only below [`ENEMIES_OUT`] (hysteresis). With
+/// `take.known_threats` on the sum weighed by distance ([`enemies_weighed`]),
+/// and not while a man stands by the battery ([`Weighed::held`]).
+///
+/// GUESS (2026-10-25): one enemy. Why: the count is of the bot's remembered
+/// enemies (`Memory::tracks`), whose spots move with sight, hearing and
+/// callouts and which drop when not sensed for a while, so the 4th one's
+/// spot crossing 25 m, or his track dropping, flipped the battery in and
+/// out. level_02 day 2 10v10, 16 seeds (a182512a): 1,135 times out for
+/// "enemies by it", a median 2.5 s out, 47% back within 2 s; the bot left
+/// its Collect each time. A bot that is not on the battery yet reads the
+/// count as it is.
+///
+/// Only while the bot has no enemy in sight (noticed): one in sight with the
+/// count at the cut-off is a fight by a crowded battery, not a track's spot
+/// moving. Held at all times, the deaths on a Collect with 4 or more enemies
+/// within 25 m doubled (batt 4-5/9-10/13-15 x 16 seeds: 19 -> 40, 31 -> 48,
+/// 23 -> 40); of the deaths the bot was held through (28, 34, 24), 25, 28
+/// and 23 had an enemy in sight. A hold only near the battery would have
+/// missed the flicker: of 1,267 drop-outs for the enemies, 898 came with the
+/// bot over 25 m off it and 70 within 10 m.
+const COLLECT_ENEMY_MARGIN: f32 = 1.0;
+
+fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            cx.team.orders.push.role(cx.me.place),
+            Some(crate::v026g::bots::push::Role::Taker(t)) if t.play() == (PlayKind::Collect, target)
+        )
+}
+
+fn push_has_live_mate(cx: &Ctx) -> bool {
+    cx.team
+        .orders.push
+        .members()
+        .into_iter()
+        .any(|m| m != cx.me.place && cx.view.place(m).is_some_and(|p| p.alive))
+}
+
+fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            &cx.team.orders.push,
+            crate::v026g::bots::push::Push::Gather { target: pt, taker, .. }
+                if *taker == cx.me.place && pt.play() == (PlayKind::Collect, target)
+        )
+}
+
+fn push_stage_m(cx: &Ctx) -> f32 {
+    cx.tuning
+        .mods
+        .raid_regroup
+        .map(|r| r.stage_m)
+        .or_else(|| cx.tuning.mods.raid_approach.map(|a| a.stage_m))
+        .unwrap_or_else(|| cx.num(n::EXPOSED_M))
+}
+
+/// Nearest reachable cover spot out of a known defender's sight for a battery Push taker staging
+/// during `Push::Gather`, or `None` if already out of sight or no cover exists on the ring.
+fn push_gather_cover(cx: &Ctx, at: Vec3, rng: &mut Rng) -> Option<Vec3> {
+    let spot = cx
+        .memory
+        .tracks()
+        .iter()
+        .filter_map(|t| t.own.filter(|&(_, time)| cx.spot_lives(t.who, time)).map(|(spot, _)| spot))
+        .filter(|&spot| spot.distance_xz(at) <= ENEMIES_NEAR_M)
+        .find(|&spot| cx.tactics.sees(Ctx::standing_eye(spot), cx.me.eye()))?;
+    let me = cx.me.feet;
+    let now_m = me.distance_xz(spot);
+    let from = now_m.max(cx.num(n::HOLD_NEAR_M));
+    let to = push_stage_m(cx).max(from + 6.0);
+    let query = crate::v026g::bots::tactics::SpotQuery {
+        unseen_by: Some(spot),
+        side: cx.bot.side,
+        ..crate::v026g::bots::tactics::SpotQuery::ring(spot, from, to)
+    };
+    cx.tactics
+        .spots(&query, cx.now, query.samples, rng)
+        .into_iter()
+        .map(|s| s.at)
+        .filter(|&cover| cover.distance_xz(spot) >= now_m && cx.can_go(cover))
+        .min_by(|a, b| me.distance_xz(*a).total_cmp(&me.distance_xz(*b)))
+}
+
+/// Bot's Collect candidate for lying battery `battery` (`None`: scored out
+/// or set aside), with [`COLLECT_ENEMY_MARGIN`] for the one it is on while
+/// it has no enemy in sight.
+fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
+    let target = TargetRef::Battery(battery);
+    let slot = Some(battery as u32);
+    let on_it = matches!(cx.bot.current, Some((PlayKind::Collect, t, _)) if t == target);
+    let counted = cx.input(Input::EnemiesNearTarget, PlayKind::Collect, target);
+    let near = match cx.battery_lying(battery) {
+        Some(at) => {
+            let own = cx.team.stolen.thefts.iter().any(|theft| theft.battery == battery);
+            let weighed = enemies_weighed(cx, at, own);
+            if weighed.sum > counted {
+                take_counts::count(take_counts::Count::ScoreWeighed);
+            }
+            weighed
+        }
+        None => Weighed { sum: counted, held: false },
+    };
+    // [fix-team push `mods.push`] While a battery push has live mates, its taker is not zeroed by
+    // `Weighed::held` or defenders while escorts converge from beyond `group_m` (symmetric with
+    // `plays/raid.rs`); other push members count the guard net of live mates within `group_m`.
+    let push_grouped = is_push_taker(cx, target) && push_has_live_mate(cx);
+    let (counted, near) = if push_grouped {
+        (0.0, Weighed { sum: 0.0, held: false })
+    } else if let Some(mates) = cx.push_mates(target).filter(|&m| m > 0) {
+        let m = mates as f32;
+        ((counted - m).max(0.0), Weighed { sum: (near.sum - m).max(0.0), held: false })
+    } else {
+        (counted, near)
+    };
+    // A crossing's damage weighs against it (`Crossing::cost`): a dry
+    // battery as good wins.
+    let dry = cx
+        .battery_lying(battery)
+        .and_then(|at| cx.crossing(at))
+        .map_or(1.0, |c| (1.0 - cx.budget().reserve.share(c.cost())).max(0.0));
+    battery_candidate_given(cx, target, slot, on_it, push_grouped, counted, near).map(|mut candidate| {
+        if dry < 1.0 {
+            candidate.score = Score::new(candidate.score.get() * dry);
+        }
+        candidate
+    })
+}
+
+/// [`battery_candidate`] before a crossing's cost.
+fn battery_candidate_given(
+    cx: &Ctx,
+    target: TargetRef,
+    slot: Option<u32>,
+    on_it: bool,
+    push_grouped: bool,
+    counted: f32,
+    near: Weighed,
+) -> Option<Candidate> {
+    let mut given = [(Input::PathDist, 0.0); 2];
+    let mut n = 0;
+    let calm_on_it = on_it && cx.memory.all_seen(cx.now, cx.view.clock).is_empty();
+    if push_grouped {
+        given[n] = (Input::EnemiesNearTarget, 0.0);
+        n += 1;
+    } else {
+        let near = if calm_on_it && !near.held { near.sum - COLLECT_ENEMY_MARGIN } else { near.sum };
+        given[n] = (Input::EnemiesNearTarget, near);
+        n += 1;
+    }
+    let _ = counted;
+    if n == 0 {
+        cx.candidate(PlayKind::Collect, target, slot)
+    } else {
+        cx.candidate_given(PlayKind::Collect, target, slot, &given[..n])
     }
 }
 
-pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.mode.has_batteries() {
+/// [owner-5] A spawner the battery search skipped (`take.zone_look`, `take.zone_take`): one line per bot, spawner and
+/// filter in a match (A354, C6: which filter drops a zone's spawners). `shut`: no way to it all match, else its battery
+/// cannot be taken where it lies (a zone's).
+fn spawner_skipped(cx: &Ctx, index: usize, item: Vec3, shut: bool, filter: &str) {
+    let why = format!("{filter} ({})", if shut { "no way to it all match" } else { "not takeable where it lies" });
+    let key = crate::v026g::bots::nav_log::key(("spawner", index, filter));
+    cx.lines.push(crate::v026g::bots::nav_log::Kind::Spawner, Some(key), crate::v026g::bots::nav_log::spawner_line(index, item, &why));
+}
+
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    if !cx.view.objective().has_items() {
         return;
     }
     // Carrying already: bring it home, at the top of the objective band.
+    // Hurt or among enemies too: what scores a battery to fetch does not
+    // score one in hand, and a carrier given another play fires, which in
+    // the game drops it. In 919 human carries under fire, those who kept
+    // carrying did no worse than those who dropped.
     if let Some(battery) = cx.me.carrying {
-        if let Some(mut candidate) = cx.candidate(
-            PlayKind::Collect,
-            TargetRef::Battery(battery),
-            Some(battery as u32),
-        ) {
-            candidate.rank = Rank::Alarm;
-            out.push(candidate);
+        // Yield to a running LateDenial play so it keeps Rank::Alarm to drop its stolen battery.
+        if matches!(cx.bot.current, Some((PlayKind::LateDenial, _, _))) {
+            return;
         }
+        // Its escape from a pocket given up, the commander gives it no
+        // slotted play (`team::assign_trapped`): no slot, so its Collect
+        // stays to let go of the battery (`State::LetGo`). Nobody else can
+        // take a battery in its hands anyway.
+        // Emit directly at Rank::Alarm without gating on `set_aside` (as `Sneak` does when carrying),
+        // so a carrier is never dropped into a fight play that fires and drops the battery.
+        let gave_up = cx.trapped().is_some_and(|t| t.gave_up);
+        let slot = (!gave_up).then_some(SlotKey {
+            kind: PlayKind::Collect,
+            key: battery as u32,
+        });
+        out.push(Candidate {
+            kind: PlayKind::Collect,
+            target: TargetRef::Battery(battery),
+            rank: Rank::Alarm,
+            score: Score::ONE,
+            why: Explain::default(),
+            slot,
+        });
         return;
     }
     for battery in 0..cx.view.batteries.len() {
-        if cx.battery_lying(battery).is_some_and(|at| cx.can_take(at)) {
-            out.extend(cx.candidate(
-                PlayKind::Collect,
-                TargetRef::Battery(battery),
-                Some(battery as u32),
-            ));
+        if cx.battery_lying(battery).is_some_and(|at| cx.collect_block(at).is_none()) {
+            out.extend(battery_candidate(cx, battery));
         }
     }
     if cx.tuning.cheats.batteries {
@@ -382,22 +760,22 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A battery of ours a thief dropped alive: the spots round our
     // container and where the team last sensed him, all one bot's (one
     // slot), each spot once.
-    for (index, look) in cx.team.looks.iter().enumerate() {
+    for (index, look) in cx.team.loose.looks.iter().enumerate() {
         if cx.team.battery(look.battery).is_some()
-            || cx.team.looks[..index].iter().any(|l| l.at == look.at)
+            || cx.team.loose.looks[..index].iter().any(|l| l.at == look.at)
             || !cx.can_take(look.at)
         {
             continue;
         }
         let (slot, weight) = if look.theft {
-            (THEFT_LOOK_SLOT, "theft_look_weight")
+            (THEFT_LOOK_SLOT, n::THEFT_LOOK_WEIGHT)
         } else {
-            (LOOK_SLOT + look.battery as u32, "look_weight")
+            (LOOK_SLOT + look.battery as u32, n::LOOK_WEIGHT)
         };
         if let Some(mut candidate) =
             cx.candidate(PlayKind::Collect, TargetRef::Point(look.at), Some(slot))
         {
-            candidate.score = Score::new(candidate.score.get() * cx.num(PlayKind::Collect, weight));
+            candidate.score = Score::new(candidate.score.get() * cx.num(weight));
             if !candidate.score.is_zero() {
                 out.push(candidate);
             }
@@ -414,12 +792,24 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     );
     let others: Vec<usize> = cx
         .team
-        .searching
+        .running.searching
         .iter()
         .filter(|(place, _)| *place != cx.me.place)
         .map(|(_, index)| *index)
         .collect();
     if missing == 0 || (!searching && others.len() >= missing) {
+        return;
+    }
+    // Timed batteries: a battery just announced comes by a station in play, and the team's bots in a Station play look for
+    // it first (whether it came to their station, Station's `look_s`), as players at the stations do. No new search starts
+    // in that glance while one of them is at it: searchers sent at the message would drop the search as soon as one of the
+    // waiters sees the battery, a moment later. After it the search goes as ever.
+    let glance_ms = (cx.num(super::station::n::LOOK_S) * 1000.0) as u32;
+    if !searching
+        && cx.view.objective().refills_on_a_clock()
+        && cx.team.loose.announced.is_some_and(|announced| cx.now < announced.at.saturating_add(glance_ms))
+        && cx.team.running.stationed.iter().any(|&place| place != cx.me.place)
+    {
         return;
     }
     let spawners = &cx.tactics.world.map.battery_spawners;
@@ -429,8 +819,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if worth.is_empty() {
         return;
     }
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let (cluster, spread) = (num("cluster_m"), num("spread_m"));
+    let num = |number| cx.num(number);
+    let (cluster, spread) = (num(n::CLUSTER_M), num(n::SPREAD_M));
     // How likely each spot not yet seen still holds a missing battery
     // (`search_prior`): a spot no way leads to all match surely keeps
     // what lies there; one far on the enemy's side was likely cleared by
@@ -458,29 +848,57 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
                 .get(j)
                 .is_some_and(|s| s.item.distance_xz(item) < spread)
         });
-        if shut[k] || (taken && !own) || !cx.can_take(item) {
+        if taken && !own {
             continue;
         }
+        // [take.zone_look] A spot whose battery cannot be taken (no way to it all match, or a zone) is searched from a dry floor in
+        // sight of it, if there is one: the way there is the look spot's (no way leads into the zone). Off, such a spot is skipped.
+        let look_from = if !shut[k] && cx.can_take(item) {
+            None
+        } else {
+            let Some(spot) = cx.zone_look_at(item) else {
+                // [owner-5] The log's line: the spot the search skips, and the filter (A354, C6).
+                spawner_skipped(cx, i, item, shut[k], "take.zone_look: no dry look spot in sight of it");
+                continue;
+            };
+            // [take.zone_take] Only where a battery there could be taken (a crossing a team behind bears at the bot's pools now):
+            // no look at a fire that kills.
+            let rule = cx.tuning.take.zone_take;
+            if !cx.crossing(item).is_some_and(|c| c.fits_zone_take(&cx.budget(), &rule, cx.zone_spend())) {
+                spawner_skipped(cx, i, item, shut[k], "take.zone_take: its crossing not borne");
+                continue;
+            }
+            take_counts::count(take_counts::Count::ZoneLookOffered);
+            // [C6] The log's line where the look spot is a band floor (a margin marks it, no zone lists a body there).
+            if cx.tactics.world.grid.locate(spot, 0.5).is_some_and(|n| !cx.tactics.hazards.hazard_free(n)) {
+                let key = crate::v026g::bots::nav_log::key(("spawner band", i));
+                cx.lines.push(crate::v026g::bots::nav_log::Kind::Spawner, Some(key), crate::v026g::bots::nav_log::spawner_band_line(i, item, spot));
+            }
+            Some(spot)
+        };
         // The missing batteries a look round here may find and take: the
         // reachable spots in sight of it, by their share of all spots
         // not seen yet (the shut ones too, so the missing ones may well be
-        // there).
+        // there). [take.zone_look] A spot looked at from its dry look spot counts itself: the look tells whether a battery lies
+        // there (the team learns it), though no way leads to it.
         let near: f32 = (0..worth.len())
-            .filter(|&m| !shut[m] && spawners[worth[m]].item.distance_xz(item) <= cluster)
+            .filter(|&m| (!shut[m] || (m == k && look_from.is_some())) && spawners[worth[m]].item.distance_xz(item) <= cluster)
             .map(|m| prior[m])
             .sum();
         let chance = (missing as f32 * near / total).min(1.0);
         // Worth less where the team keeps dying lately, and deep in the
         // enemy's third.
         let risk = search_danger(cx, i, item) * search_depth(cx, item);
-        if chance * risk < num("search_cut") {
+        if chance * risk < num(n::SEARCH_CUT) {
             continue;
         }
-        let weight = (num("search_weight") * chance).max(num("search_min")) * risk;
-        if let Some(mut candidate) = cx.candidate(
+        let weight = (num(n::SEARCH_WEIGHT) * chance).max(num(n::SEARCH_MIN)) * risk;
+        let given: Vec<(Input, f32)> = look_from.map(|spot| (Input::PathDist, cx.path_dist(spot))).into_iter().collect();
+        if let Some(mut candidate) = cx.candidate_given(
             PlayKind::Collect,
             TargetRef::Spawner(i),
             Some(SPAWNER_SLOT + i as u32),
+            &given,
         ) {
             candidate.score = Score::new(candidate.score.get() * weight);
             if !candidate.score.is_zero() {
@@ -491,10 +909,25 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum State {
+pub(crate) enum State {
+    /// Outgoing route approach to a mid/far or contested battery or spawner via
+    /// own-side `Flank | Attack | Steal | Sneak` route waypoints before closing directly.
+    Approach {
+        via: Vec<Vec3>,
+        /// True when closing onto a spawner/look (`State::Search`), false for a battery (`State::Fetch`).
+        search: bool,
+    },
     /// Going to look at a spawner's spot.
     Search,
-    Fetch,
+    /// Active Push taker staged at the gather/approach ring while `Push::Gather` waits for escorts.
+    PushGather {
+        /// Optional unseen cover spot to step to while staging; `None` stages in place.
+        stand: Option<Vec3>,
+    },
+    /// Walking to the battery's stand. [pit carry] `walk_in`: the pit stand whose pit this fetch reached, the gate passed ([`WalkIn`]).
+    Fetch {
+        walk_in: WalkIn,
+    },
     Take {
         /// Uses pressed at this stand.
         tries: u8,
@@ -512,38 +945,217 @@ pub enum State {
         from: Option<Vec3>,
         /// Stepping back out of a nook since (no straight line to a stand).
         backing: Option<u32>,
+        /// A crossing's dry edge (`Crossing`): the battery lies in zones on
+        /// all match, walked into in lines.
+        crossing: Option<Vec3>,
+        /// Since when it has stood within [`WRONG_FLOOR_ACROSS_M`] across of
+        /// the battery's stand over that stand's floor ([`over_goal`]) with
+        /// the route down not taking it there.
+        over_since: Option<u32>,
+        /// [take.on_the_move] Where its first press is.
+        first: FirstPress,
+        /// Since when the take has been waiting on an out-of-sight `ThreatBy::Spot`, so it aborts cleanly instead of freezing forever.
+        wait_since: Option<u32>,
     },
-    Bring,
+    /// [anomaly batteries] A take inside an energy core's zones that switch, by its own way in and out (`zone_take`).
+    ZoneTake(super::zone_take::Take),
+    /// Home with the battery; `via`: the points of a safer way home along
+    /// a human route (`way_home`), chosen at the first step.
+    Bring {
+        via: Option<Vec<Vec3>>,
+    },
+    /// Home with the battery, and every search for the way home fails (`Ctx::no_way_lately`): waits for a way, as `Strand` says and for as long, then
+    /// lets go (`UnstickTuning::home_no_way_ms`); a way found in the time puts it back to `Bring`.
+    Stranded(Strand),
+    /// Trapped in a pocket or stranded with no way home: lets go of the battery (pressed at `pressed`)
+    /// so it may fight from where it stands; then the play ends ([`LetGoWhy`]).
+    LetGo {
+        pressed: u32,
+        why: LetGoWhy,
+    },
     PutIn {
         tries: u8,
         last_use: u32,
+        /// Since when it stands within a use of the box (`None`: walking up).
+        arrived: Option<u32>,
+        /// Its last use's ray provably passed the box ([`PUT_MISS_M`]): no
+        /// put began, so no put is waited for.
+        missed: bool,
+        /// The stand it walks to: a floor from which the game's use ray
+        /// meets the box ([`Ctx::nearest_use_stand`]).
+        stand: Option<UseStand>,
+        /// Since when it has stood at the stand with no press possible.
+        still_since: Option<u32>,
+        /// Stands it stood on that long and could not press from.
+        passed: Vec<Vec3>,
     },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
-    if cx.me.carrying.is_some() {
-        State::Bring
-    } else if matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_)) {
-        State::Search
-    } else {
-        State::Fetch
+impl State {
+    /// A fetch not begun ([`State::Fetch`] with no walk in yet).
+    pub(crate) fn fetch() -> Self {
+        State::Fetch { walk_in: None }
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let every = (num("use_every_s") * 1000.0) as u32;
-    let tries = num("tries") as u8;
+/// Why [`State::LetGo`] was entered: trapped in a pocket (ends as `Step::Done`) or stranded with
+/// no way home (ends as `Step::Failed(NO_WAY_HOME_FROM_IT)` so `set_aside` / `TeamTakes` marks it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LetGoWhy {
+    Trapped,
+    Stranded,
+}
+
+/// [take.on_the_move] A take's first press (A353; the batteries findings of 2026-11-14, C1). The client starts a use on the
+/// use key's down edge when one ray from the eye, 1.80 m long, meets the object's shape: no angle, stance, movement or
+/// look-settle test (`apply_new_input` 0x2D86E0, edge 0x2D88B1; `detect_usable_object` 0x2D84C0; `using_the_world.md`,
+/// PROVEN); a use started goes on with the eye carried within 1.80 m of the point, no key and no look (0x300830). So the
+/// first press is made on the move, upright, on the first tick the bot's view ray meets the box; the crouch, the settle
+/// wait and the ring of stands are the bots' own, and come only after a press that started nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FirstPress {
+    /// Walking in upright at the route's pace, looking at the battery ([`approach`]); pressing on the first tick the view
+    /// ray meets the box ([`view_ray_meets`]).
+    OnTheMove,
+    /// Pressed on the move at this time, ms: standing, looking at it, until the press is judged by a world
+    /// ([`use_seen`]).
+    Pressed(u32),
+    /// The take's stands (crouch, settle, ring): after a press on the move that started nothing (`pressed`), or with none
+    /// (the switch off, no walk in for this battery, or the walk in made no press).
+    Stands { pressed: bool },
+}
+
+pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    if cx.me.carrying.is_some() {
+        return State::Bring { via: None };
+    }
+    let search = matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_));
+    if matches!(target, TargetRef::Battery(_) | TargetRef::Spawner(_))
+        && let Some(goal) = cx.point_of(target)
+    {
+        let via = way_out_approach(cx, goal, rng);
+        if !via.is_empty() {
+            return State::Approach { via, search };
+        }
+    }
+    if search {
+        State::Search
+    } else {
+        State::fetch()
+    }
+}
+
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    let num = |number| cx.num(number);
+    let every = (num(n::USE_EVERY_S) * 1000.0) as u32;
+    let tries = num(n::TRIES) as u8;
+    // A carrier (or a bot finishing `LetGo`) is never given up on by `give_up_s`:
+    // stranded/trapped carriers have their own clocks (`home_no_way_ms` / `escape::GIVE_UP_MS`).
+    let keep_carrying = cx.me.carrying.is_some() || matches!(state, State::LetGo { .. });
     if let Some((_, _, started)) = cx.bot.current
-        && cx.now > started + (num("give_up_s") * 1000.0) as u32
+        && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
+        && !keep_carrying
     {
         return Step::Failed("took too long");
     }
     let home = cx.view.container_of(cx.me.team).map(|c| c.at);
     match state {
-        State::Search | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
-            *state = State::Bring;
-            step(state, target, cx, _rng)
+        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
+            if matches!(state, State::Fetch { .. } | State::Take { .. }) {
+                taken_line(cx, target);
+            }
+            *state = State::Bring { via: None };
+            step(state, target, cx, rng)
+        }
+        State::Approach { via, search } => {
+            let search = *search;
+            let Some(at) = cx.point_of(target) else {
+                return Step::Failed(if search { "no spawner" } else { "the battery is gone" });
+            };
+            if search {
+                match target {
+                    TargetRef::Spawner(index) => {
+                        let started = cx.bot.current.map_or(0, |(_, _, since)| since);
+                        if cx.team.spawner_seen(index).is_some_and(|seen| seen >= started) {
+                            return Step::Done("looked at the spot");
+                        }
+                        if !cx.spawner_worth_checking(index) {
+                            return Step::Done("the spot needs no look");
+                        }
+                    }
+                    TargetRef::Point(_) => {
+                        if !cx.team.loose.looks.iter().any(|look| look.at == at) {
+                            return Step::Done("looked where the carrier died");
+                        }
+                    }
+                    _ => return Step::Failed("no spawner"),
+                }
+            } else {
+                if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
+                    return Step::Failed("someone took it");
+                }
+                if push_gathering(cx, target) && cx.me.feet.distance_xz(at) <= push_stage_m(cx) {
+                    *state = State::fetch();
+                    return step(state, target, cx, rng);
+                }
+            }
+            let reach = num(n::REACH_M) * 3.0;
+            let near = num(n::HOME_DANGER_M) * 0.5;
+            let d_goal = cx.me.feet.distance_xz(at);
+            if d_goal <= APPROACH_CLOSE_M {
+                via.clear();
+            } else {
+                while via.first().is_some_and(|&p| {
+                    cx.me.feet.distance_xz(p) < reach
+                        || cx.no_way_lately(p)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || d_goal <= p.distance_xz(at) + 3.0
+                        || cx
+                            .team
+                            .danger_within(cx.now, 10_000)
+                            .any(|d| d.at.distance_xz(p) < near)
+                }) {
+                    via.remove(0);
+                }
+            }
+            if let Some(&wp) = via.first() {
+                if super::breach::waits_for_breach(cx, wp) {
+                    return Step::Continue(Intent::stay());
+                }
+                return Step::Continue(Intent::to(wp, cx.pace_toward(wp)).within(reach * 0.6));
+            }
+            *state = if search { State::Search } else { State::fetch() };
+            step(state, target, cx, rng)
+        }
+        State::PushGather { stand } => {
+            let Some(at) = cx.point_of(target) else {
+                return Step::Failed("the battery is gone");
+            };
+            if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
+                return Step::Failed("someone took it");
+            }
+            if !push_gathering(cx, target) {
+                log::debug!(
+                    "collect: bot {} advances from push gather toward {:?} at {} ms",
+                    cx.me.place,
+                    target,
+                    cx.now
+                );
+                *state = State::fetch();
+                return step(state, target, cx, rng);
+            }
+            if let Some(cover) = *stand {
+                if cx.me.feet.distance_xz(cover) <= num(n::REACH_M) {
+                    *stand = None;
+                } else {
+                    return Step::Continue(
+                        Intent::to(cover, cx.pace_toward(cover))
+                            .within(num(n::REACH_M) * 0.6)
+                            .looking(Look::At(at)),
+                    );
+                }
+            }
+            Step::Continue(Intent::stay().crouched().looking(Look::At(at)))
         }
         State::Search => {
             let Some(at) = cx.point_of(target) else {
@@ -568,92 +1180,597 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 // Where an enemy carrier died: looked at once a bot of the
                 // team stood by it, or the battery is known (seen there).
                 TargetRef::Point(_) => {
-                    if !cx.team.looks.iter().any(|look| look.at == at) {
+                    if !cx.team.loose.looks.iter().any(|look| look.at == at) {
                         return Step::Done("looked where the carrier died");
                     }
                 }
                 _ => return Step::Failed("no spawner"),
             }
-            let Some(stand) = cx.tactics.stand_to_take(at) else {
+            // [take.zone_look] A spawner whose battery cannot be taken is looked at from its dry look spot.
+            if matches!(target, TargetRef::Spawner(_))
+                && !cx.can_take(at)
+                && let Some(spot) = cx.zone_look_at(at)
+            {
+                take_counts::count(take_counts::Count::ZoneLookWalk);
+                return Step::Continue(Intent::to(spot, cx.zone_pace(cx.pace_toward(spot))).within(1.0).looking(Look::Use(at)));
+            }
+            let Some(stand) = cx.stand_to_take(at) else {
                 return Step::Failed("no way to it");
             };
-            if !cx.reachable(stand, false) || cx.no_way_lately(stand) {
+            // A stand in zones on all match is looked at from its crossing's dry edge, as the take is (`State::Fetch`):
+            // `take_block` admitted the spot by that crossing (`RouteCrossing::Total` offers the motor's route as one), and a
+            // walk to the stand itself has no way (the look ended at once, "no way to it", for every bot that took it).
+            let stand = if cx.needs_crossing(stand) {
+                match cx.crossing(at) {
+                    Some(crossing) if cx.crossing_bears(&crossing, &cx.budget()) => crossing.edge,
+                    Some(_) => return Step::Failed(ZONE_HURTS_TOO_MUCH),
+                    None => return Step::Failed("no way to it"),
+                }
+            } else {
+                stand
+            };
+            if !cx.can_go(stand) {
                 return Step::Failed("no way to it");
             }
-            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(num("reach_m") * 0.6))
+            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(num(n::REACH_M) * 0.6))
         }
-        State::Fetch => {
+        State::Fetch { .. } => {
             let Some(at) = cx.point_of(target) else {
                 return Step::Failed("the battery is gone");
             };
             if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
                 return Step::Failed("someone took it");
             }
+            // Active Push taker stages at the gather ring while `Push::Gather` waits for escorts.
+            let stage_m = push_stage_m(cx);
+            if push_gathering(cx, target) && cx.me.feet.distance_xz(at) <= stage_m {
+                let cover = push_gather_cover(cx, at, rng);
+                log::debug!(
+                    "collect: bot {} stages {:.1} m from {:?} for push gather (cover={:?}) at {} ms",
+                    cx.me.place,
+                    cx.me.feet.distance_xz(at),
+                    target,
+                    cover,
+                    cx.now
+                );
+                *state = State::PushGather { stand: cover };
+                return step(state, target, cx, rng);
+            }
             // A hazard switched on round it (the cloud's energy rose).
-            let Some(stand) = cx.tactics.stand_to_take(at) else {
+            let Some(stand) = cx.stand_to_take(at) else {
                 return Step::Failed("no way to it");
             };
+            // In zones on all match: to its crossing's dry edge first
+            // (`Crossing`), while the bot's health bears it.
+            let mut routed = false;
+            let crossing = if cx.needs_crossing(stand) {
+                match cx.crossing(at) {
+                    Some(crossing) if cx.crossing_bears(&crossing, &cx.budget()) => {
+                        routed = crossing.routed;
+                        Some(crossing.edge)
+                    }
+                    Some(_) => return Step::Failed(ZONE_HURTS_TOO_MUCH),
+                    // [anomaly batteries] In an energy core's zones that switch: to the way's dry entry, then the take's own walk.
+                    None if super::zone_take::in_core(cx, at) => {
+                        let plan = match super::zone_take::decide(cx, at, true) {
+                            Ok(plan) => plan,
+                            Err(why) => {
+                                super::zone_take::fetch_ended(cx, at, why);
+                                return Step::Failed("no way to it");
+                            }
+                        };
+                        let grid = &cx.tactics.world.grid;
+                        let entry = grid.position(plan.way[0]);
+                        // [OB2 pit entry] Near the entry: begun only where the take's straight first step is walked, or where the
+                        // walk to the entry ends (`zone_take::fetch_begins`); else walked on to the entry, and why written.
+                        if super::zone_take::fetch_near(grid, cx.me.feet, entry, num(n::REACH_M)) {
+                            match super::zone_take::fetch_begins(grid, cx.me.feet, &plan.way, num(n::REACH_M)) {
+                                Ok(how) => {
+                                    super::zone_take::begun_by(cx, at, plan.way[0], how);
+                                    *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
+                                    return step(state, target, cx, rng);
+                                }
+                                Err(why) => super::zone_take::not_begun(cx, at, plan.way[0], why),
+                            }
+                        }
+                        if !cx.can_go(entry) {
+                            super::zone_take::fetch_ended(cx, at, "no way to the entry (Ctx::can_go)");
+                            return Step::Failed("no way to it");
+                        }
+                        // [OB2 pit entry] Beside the entry and not begun: walked on to its own floor (`zone_take::fetch_intent`).
+                        return Step::Continue(super::zone_take::fetch_intent(grid, cx.me.feet, entry, cx.pace_toward(entry), num(n::REACH_M)));
+                    }
+                    None => return Step::Failed("no way to it"),
+                }
+            } else {
+                None
+            };
+            let _ = routed;
+            // [bot traps] Taken from its plain stand (not a crossing's edge, not a zone take's walk in, whose rules weigh the
+            // zones): the forecast of its carry home (`carrier_home.rs`), asked before the walk in (a stand the side's floors
+            // shut off from home may shut the taker in too). Taken when the way is open or a zone on it opens within the
+            // carrier's wait, left when no way home opens; a line for each verdict.
+            let mut walk_in = match state {
+                State::Fetch { walk_in } => *walk_in,
+                _ => None,
+            };
+            if crossing.is_none()
+                && let Some((forecast, rest)) = carry_forecast(cx, stand, true, &mut walk_in)
+            {
+                if let State::Fetch { walk_in: kept } = state {
+                    *kept = walk_in;
+                }
+                // [pit carry] Its line says when only the rest of the way was priced.
+                let when = if rest { "fetch (on the pit's floors: the rest, no gate)" } else { "fetch" };
+                forecast_line(cx, at, stand, &forecast, when);
+                if forecast.refused() {
+                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
+                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
+                }
+            }
+            let battery_stand = stand;
+            let stand = crossing.unwrap_or(battery_stand);
             // Or every way in crosses a hazard (a battery ringed by fire):
-            // the search said so, and the bot does something else.
-            if !cx.reachable(stand, false) || cx.no_way_lately(stand) {
+            // the search said so, and the bot does something else. [row 9] Not within the use's reach: no way is needed.
+            if !cx.in_use_reach(at) && !cx.can_go(stand) {
                 return Step::Failed("no way to it");
             }
-            if cx.me.feet.distance_xz(stand) <= num("reach_m") {
+            // [take.on_the_move, F7] The drive pressed USE on a tick of the walk in ([`meets_from_fetch`]): the take reads it.
+            let pressed = presses_at(cx, at).is_some();
+            // Within reach across and not over the stand's floor
+            // (`over_goal`, the motor's rule for a route's end).
+            let near = cx.me.feet.distance_xz(stand) <= num(n::REACH_M);
+            // [bot traps] At the take itself (in reach, or the walk in's press due): the forecast again, from now (the take may
+            // come seconds after the fetch's: a wait out of a known man's sight, a press missed). Over the way the fetch
+            // searched: no search here.
+            if crossing.is_none()
+                && (pressed || near || meets_from_fetch(cx, at, stand))
+                && let Some((forecast, _)) = carry_forecast(cx, stand, false, &mut None)
+            {
+                forecast_line(cx, at, stand, &forecast, "take");
+                if forecast.refused() {
+                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
+                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
+                }
+            }
+            if pressed || (near && !over_goal(cx, stand)) {
+                #[cfg(test)]
+                if routed {
+                    routed_asks::count(routed_asks::Ask::Begun);
+                }
+                // [take.on_the_move] A crossing's take walks its line in: its stands.
+                let on_the_move = crossing.is_none();
                 *state = State::Take {
                     tries: 0,
                     last_use: 0,
                     stand: None,
-                    since: cx.now,
+                    since: cx.now + storey_walk_ms(cx, battery_stand),
                     arrived: None,
                     tried: Vec::new(),
                     from: (cx.me.feet.distance_xz(at) >= FROM_M).then_some(cx.me.feet),
                     backing: None,
+                    crossing,
+                    over_since: None,
+                    first: if on_the_move { FirstPress::OnTheMove } else { FirstPress::Stands { pressed: false } },
+                    wait_since: None,
                 };
+                // [take.on_the_move] On the move: the take's first step at once, no stop.
+                if on_the_move {
+                    return step(state, target, cx, rng);
+                }
                 return Step::Continue(Intent::stay().looking(Look::At(at)));
             }
-            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(num("reach_m") * 0.6))
+            // Near across but over its floor (an overhang, a box top): a
+            // goal within reach across is no goal, so the walk
+            // asks for the stand itself, and the route ends there only at its
+            // floor's height (`motor::arrived`). Cologne CG-17.
+            let within = if near { 0.0 } else { num(n::REACH_M) * 0.6 };
+            // [threat.breach] §13: the objective players do not walk into a held lane alone while the team's Breach on it
+            // gathers or goes: wait out of it, on once the crossers hold.
+            if super::breach::waits_for_breach(cx, stand) {
+                return Step::Continue(Intent::stay());
+            }
+            // [take.on_the_move, F7] The last stretch of the walk in: the view on the box, the press on the tick it meets; at a
+            // walk (the client refuses a use while sprinting, `can_use` 0x300710), its keys let go where the body comes to rest
+            // still within an upright look down at a battery on the floor ([`upright_nearest_m`]), not the 0.9 m the body
+            // coasted over the battery from (0.13 m across in the full-loop test's trace).
+            if crossing.is_none() && meets_from_fetch(cx, at, stand) {
+                let within = if (stand - at).length() < 0.01 { upright_nearest_m(cx, stand, at) + coast_m(cx) } else { within };
+                return Step::Continue(
+                    Intent::to(stand, Pace::Walk).within(within).looking(Look::Use(at)).pressing_use_on_meet(at),
+                );
+            }
+            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(within))
         }
-        State::Take { .. } => take(state, target, cx),
-        State::Bring => {
+        State::Take {
+            tried,
+            crossing,
+            over_since,
+            ..
+        } => {
+            // On a crossing, the zone's floor is the play's choice
+            // (`Intent::zone_ok`): no way out of it is walked meanwhile.
+            let crossing_edge = *crossing;
+            let crossing = crossing_edge.is_some();
+            // Over the battery's floor (an overhang, a box top, the level
+            // above, or a crossing's dry rim above a pit): not a take from
+            // there, whatever the believed height was when it began
+            // (`over_goal`, as the Fetch's gate), down by the route to the
+            // stand at its floor's height. On a crossing, keep `zone_ok` and
+            // `zone_pace` so the motor descends into the pit instead of
+            // stalling on the upper rim.
+            if let TargetRef::Battery(battery) = target
+                && let Some(at) = cx.battery_lying(battery)
+                && let Some(battery_stand) = cx.stand_to_take(at)
+                && over_goal(cx, battery_stand)
+            {
+                if let Some(edge) = crossing_edge
+                    && !crossing_leaves_give_up(cx, at, edge)
+                {
+                    #[cfg(test)]
+                    if cx.crossing(at).is_some_and(|c| c.routed) {
+                        routed_asks::count(routed_asks::Ask::Aborted);
+                    }
+                    return Step::Failed(ZONE_HURTS_TOO_MUCH);
+                }
+                // Over it, within reach across, for [`WRONG_FLOOR_MS`] with
+                // the route down not taking it there: the battery is out of
+                // its reach for now (a drop it cannot make), set aside by
+                // the think step ([`WRONG_FLOOR`]), for another to take.
+                if cx.me.feet.distance_xz(battery_stand) <= WRONG_FLOOR_ACROSS_M {
+                    let since = *over_since.get_or_insert(cx.now);
+                    if cx.now >= since + WRONG_FLOOR_MS {
+                        return Step::Failed(WRONG_FLOOR);
+                    }
+                } else {
+                    *over_since = None;
+                }
+                let mut intent = Intent::to(battery_stand, cx.pace_toward(battery_stand)).within(0.0);
+                if crossing {
+                    intent = Intent { pace: cx.zone_pace(intent.pace), ..intent.zone_ok() };
+                }
+                return Step::Continue(intent);
+            }
+            *over_since = None;
+            // Under its floor (fallen, or under an overhang), a stand there
+            // failed: up by the route, however near across (a goal within
+            // reach across is no goal); the take goes on once up.
+            if !crossing
+                && !tried.is_empty()
+                && let TargetRef::Battery(battery) = target
+                && let Some(stand) = cx
+                    .battery_lying(battery)
+                    .and_then(|at| cx.stand_to_take(at))
+                && cx.me.feet.y < stand.y - BELOW_STAND_M
+            {
+                return Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(0.0));
+            }
+            let step = match take(state, target, cx) {
+                Step::Continue(intent) if crossing => Step::Continue(Intent { pace: cx.zone_pace(intent.pace), ..intent.zone_ok() }),
+                step => step,
+            };
+            // A use lately: it may carry already without knowing it.
+            // [take.press_on_meet] The last press is the drive's latest.
+            let last_press = |last_use: u32| last_use.max(cx.bot.use_pressed.map_or(0, |p| p.last));
+            match (step, &*state) {
+                (Step::Continue(intent), State::Take { last_use, .. })
+                    if last_press(*last_use) > 0 && cx.now < last_press(*last_use) + TAKE_HOLD_FIRE_MS =>
+                {
+                    Step::Continue(intent.hold_fire())
+                }
+                (step, _) => step,
+            }
+        }
+        State::ZoneTake(take) => match super::zone_take::step(take, target, cx) {
+            super::zone_take::Next::Step(step) => step,
+            super::zone_take::Next::Bring => {
+                *state = State::Bring { via: None };
+                step(state, target, cx, rng)
+            }
+        },
+        State::Bring { via } => {
             if cx.me.carrying.is_none() {
-                return Step::Done("brought home");
+                return Step::Done(carry_ended(cx, target, "brought home"));
             }
             let Some(home) = home else {
                 return Step::Failed("no container of ours");
             };
-            if cx.me.feet.distance_xz(home) <= num("reach_m") + 0.5 {
+            // Every search for the way home fails: if an own trap blocks `home`, try a clear alternate `use_stand`
+            // around the container first; otherwise wait for a way for a bound, then let go (`Stranded`).
+            if no_way_home(cx, home)
+                && cx.me.feet.distance_xz(home) > num(n::REACH_M) + 0.5
+                && let Some(stand) = clear_home_stand(cx, home)
+            {
+                return Step::Continue(Intent::to(stand.feet, Pace::Walk).within(0.4).hold_fire());
+            }
+            if let Some(wait_ms) = cx.tuning.unstick.home_no_way_ms
+                && no_way_home(cx, home)
+            {
+                let (strand, cached_why) = Strand::of_with_why(cx, home, wait_ms);
+                #[cfg(test)]
+                {
+                    use crate::v026g::bots::hazards::damage_zone_fixes::Ev;
+                    tally(cx, Ev::HomeStranded, 1);
+                    if let Strand::Gate { opens } = strand {
+                        tally(cx, Ev::HomeGate, 1);
+                        tally(cx, Ev::HomeGateMs, u64::from(opens - cx.now));
+                    }
+                }
+                // [bot traps] The carrier's line: a hold for the schedule's opening, or a wait to the bound.
+                let (key, words) = match strand {
+                    Strand::Gate { opens } => (
+                        ("gate", opens / 1_000),
+                        format!("holds for the schedule: a zone shuts its way home, open in {:.1} s", f64::from(opens - cx.now) / 1_000.0),
+                    ),
+                    _ => {
+                        let (walk, own_forecast) = match cached_why {
+                            Some(cached) => cached,
+                            None => {
+                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+                                let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
+                                let own = forecast_from_here(cx, home, max_hold_ms);
+                                (walk, own)
+                            }
+                        };
+                        // Why no gate: the first floor of the way the schedule does not open, and the soonest switch known there.
+                        let why = match walk {
+                            Err(crate::v026g::bots::tactics::NoGate::At { at, why, next_switch: next }) => format!(
+                                " ({why} at {}{})",
+                                crate::v026g::bots::nav_log::at(at),
+                                next.map_or(String::new(), |n| format!(", next switch in {:.1} s", f64::from(n.saturating_sub(cx.now)) / 1_000.0))
+                            ),
+                            Err(crate::v026g::bots::tactics::NoGate::NoWay) => " (no way over the side's floors at all)".to_owned(),
+                            Ok(opens) if opens > cx.now => format!(" (a gate in {:.1} s, past the wait)", f64::from(opens - cx.now) / 1_000.0),
+                            Ok(_) => " (no floor of the way shut now)".to_owned(),
+                        };
+                        // And the carrier's own way from where it stands (its reach, the floors open all match, the schedule).
+                        let own = own_forecast.map_or("no floor under it".to_owned(), |f| f.words(cx.now));
+                        let why = format!("{why}; the carrier's forecast from here: {own}");
+                        (
+                            ("bound", cx.now / 10_000),
+                            format!("no gate ahead{why}: waits {:.1} s for a way home, then lets go", f64::from(wait_ms) / 1_000.0),
+                        )
+                    }
+                };
+                let line = format!("carrier home: carrier at {} {words} at {:.1} s", crate::v026g::bots::nav_log::at(cx.me.feet), f64::from(cx.now) / 1_000.0);
+                // [S3] No `nav: ` on this line: the decision digest hashes it.
+                cx.lines.push_as(
+                    crate::v026g::bots::nav_log::Kind::CarrierHome,
+                    Some(crate::v026g::bots::nav_log::key(("carrier hold", key))),
+                    line,
+                    crate::v026g::bots::NoteKind::Decision,
+                );
+                *state = State::Stranded(strand);
+                return step(state, target, cx, rng);
+            }
+            // In zones on all match with no way out (a crossing's take):
+            // out first by the cheapest crossing, in a line. Not while its
+            // motor walks a crossing or a ring's walk out home (`crossing.rs`):
+            // one way at a time. On Mamayev Kurgan's acid the two took turns,
+            // a poll each (the line to a floor 0.5 m up it never stepped
+            // onto, the route 8 m on toward home), and a carrier stood 60 s
+            // in it, from 0.66 health to 0.38.
+            if cx.bot.crossing.is_none()
+                && let Some(out) = cx.way_out()
+            {
+                return Step::Continue(Intent::to(out.edge, Pace::Walk).within(0.5).straight());
+            }
+            // Trapped for good: no way home with it. Let go, and fight
+            // from here: a carrier cannot fire. A pocket some player got
+            // out of leaves it takeable (`Ctx::take_block`).
+            if cx.trapped().is_some_and(|t| t.gave_up) {
+                *state = State::LetGo {
+                    pressed: cx.now,
+                    why: LetGoWhy::Trapped,
+                };
+                return Step::Continue(Intent::stay().pressing(key::DROP).let_go());
+            }
+            if cx.me.feet.distance_xz(home) <= num(n::REACH_M) + 0.5 {
                 *state = State::PutIn {
                     tries: 0,
                     last_use: 0,
+                    arrived: None,
+                    missed: false,
+                    stand: None,
+                    still_since: None,
+                    passed: Vec::new(),
                 };
+            } else {
+                let points = via.get_or_insert_with(|| way_home(cx, home, rng));
+                // A point reached, one its search found no way to lately
+                // (`Ctx::no_way_lately`: else retried every replan), one inside
+                // an active hazard, or one a teammate was killed by since: on
+                // to the next (the straight way home when none is left).
+                let reach = num(n::REACH_M) * 3.0;
+                let near = num(n::HOME_DANGER_M) * 0.5;
+                while points.first().is_some_and(|&p| {
+                    cx.me.feet.distance_xz(p) < reach
+                        || cx.no_way_lately(p)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || cx
+                            .team
+                            .danger_within(cx.now, 10_000)
+                            .any(|d| d.at.distance_xz(p) < near)
+                }) {
+                    points.remove(0);
+                }
+                // [threat.breach] §14: the carrier waits out of a held lane on its way while the team's Breach on it gathers or
+                // goes, and crosses last, once the crossers hold.
+                if super::breach::waits_for_breach(cx, points.first().copied().unwrap_or(home)) {
+                    return Step::Continue(Intent::stay().hold_fire());
+                }
+                if let Some(&at) = points.first() {
+                    return Step::Continue(
+                        Intent::to(at, Pace::Walk).within(reach * 0.6).hold_fire(),
+                    );
+                }
             }
-            // A carrier cannot shoot, and does not sprint (LIKELY).
+            // A carrier cannot shoot, and does not sprint (PROVEN): the held item is the battery.
+            // `base_player::can_sprint` 0x2DBF40 asks the held item's (player +128h) vtable +60h, on the
+            // battery's hands vtable 0xA13DBC 0x397C20 (`xor al, al`: never); its hands `update_logic`
+            // (+2Ch) 0x301240 ticks only its own state machine and selector, never the weapon's fire (0x2E0BA0).
             Step::Continue(
                 Intent::to(home, Pace::Walk)
-                    .within(num("reach_m"))
+                    .within(num(n::REACH_M))
                     .hold_fire(),
             )
         }
-        State::PutIn { tries: n, last_use } => {
+        State::Stranded(strand) => {
             if cx.me.carrying.is_none() {
-                return Step::Done("put it in");
+                return Step::Done(carry_ended(cx, target, "stranded: the battery is gone"));
             }
-            if *n >= tries {
+            let Some(home) = home else {
+                return Step::Failed("no container of ours");
+            };
+            // [bot traps] A gate the schedule opens later: held still on its floor (the drive walks it off a zone's floors) until
+            // then, no search for the way home meanwhile; at its time the way is searched again.
+            if let Strand::Gate { opens } = *strand
+                && cx.now < opens
+            {
+                return Step::Continue(Intent::stay().hold_fire());
+            }
+            // A way found (no search fails any more), or no bound set any more: back to the way home.
+            let Some(wait_ms) = cx.tuning.unstick.home_no_way_ms.filter(|_| no_way_home(cx, home)) else {
+                #[cfg(test)]
+                if matches!(strand, Strand::Gate { .. }) {
+                    tally(cx, crate::v026g::bots::hazards::damage_zone_fixes::Ev::HomeGateOpened, 1);
+                }
+                *state = State::Bring { via: None };
+                return step(state, target, cx, rng);
+            };
+            match strand.next(cx.now, wait_ms) {
+                Some(next) => {
+                    #[cfg(test)]
+                    if matches!(next, Strand::Missed { .. }) && !matches!(strand, Strand::Missed { .. }) {
+                        tally(cx, crate::v026g::bots::hazards::damage_zone_fixes::Ev::HomeGateMissed, 1);
+                    }
+                    *strand = next;
+                    Step::Continue(Intent::to(home, Pace::Walk).within(num(n::REACH_M)).hold_fire())
+                }
+                None => {
+                    #[cfg(test)]
+                    tally(
+                        cx,
+                        if matches!(strand, Strand::Missed { .. }) {
+                            crate::v026g::bots::hazards::damage_zone_fixes::Ev::HomeLetGoMissed
+                        } else {
+                            crate::v026g::bots::hazards::damage_zone_fixes::Ev::HomeLetGo
+                        },
+                        1,
+                    );
+                    *state = State::LetGo {
+                        pressed: cx.now,
+                        why: LetGoWhy::Stranded,
+                    };
+                    Step::Continue(Intent::stay().pressing(key::DROP).let_go())
+                }
+            }
+        }
+        State::LetGo { pressed, why } => {
+            if cx.me.carrying.is_none() {
+                return match *why {
+                    LetGoWhy::Trapped => Step::Done("trapped: let go of it"),
+                    LetGoWhy::Stranded => Step::Failed(NO_WAY_HOME_FROM_IT),
+                };
+            }
+            // The view's lag (up to 2 s), or a lost press: again, by fire,
+            // which drops it in the game as the drop key does.
+            let mut intent = Intent::stay().let_go();
+            if cx.now >= *pressed + LET_GO_AGAIN_MS {
+                *pressed = cx.now;
+                intent = intent.pressing(key::FIRE);
+            }
+            Step::Continue(intent)
+        }
+        State::PutIn {
+            tries: n,
+            last_use,
+            arrived,
+            missed,
+            stand,
+            still_since,
+            passed,
+        } => {
+            if cx.me.carrying.is_none() {
+                return Step::Done(carry_ended(cx, target, "put it in"));
+            }
+            // The last use not seen yet: it may have put it in; one whose
+            // ray passed the box began no put.
+            let seen = *missed || use_seen(cx, *last_use, PUT_TIME_MS);
+            if *n >= tries && seen {
                 return Step::Failed("could not put it in");
             }
+            let container = cx.view.container_of(cx.me.team).map(|c| c.id);
             let mut intent = Intent::stay().hold_fire();
-            if let Some(home) = home {
-                // Its use box's middle is a metre over `home`
-                // (`Container::use_point`).
-                let eye = cx.me.feet + Vec3::new(0.0, view::EYE_STANDING, 0.0);
-                if (home + Vec3::new(0.0, 1.0, 0.0) - eye).length() > USE_NEAR_M {
-                    intent = Intent::to(home, Pace::Walk).within(0.5).hold_fire();
+            let mut aimed = container.is_none();
+            let mut aim = None;
+            if let Some(container) = container {
+                // The game's rule decides: the use ray from the eye meets
+                // the box. Out of it, the bot walks to the nearest stand
+                // that meets it; at one with no press possible for
+                // `STAND_STILL_MS` (its eye is not where the list put it),
+                // the next.
+                aim = cx.use_press(cx.me.eye(), container);
+                if let Some(aim) = aim {
+                    // Pressed once the view is on the box, as a take's
+                    // (or after a while there anyway): a use pressed while
+                    // still turning to it missed it.
+                    *still_since = None;
+                    let since = *arrived.get_or_insert(cx.now);
+                    aimed = aimed_at(cx, aim) || cx.now >= since + SETTLE_MS;
+                    intent = intent.looking(Look::Use(aim));
+                } else {
+                    *arrived = None;
+                    if stand.is_none() {
+                        let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
+                        *stand = cx
+                            .use_stands(container)
+                            .iter()
+                            .filter(|s| {
+                                s.fits(UsePose::Standing)
+                                    && !passed.contains(&s.feet)
+                                    && !crate::v026g::bots::traps::near_own_trap(
+                                        &discs,
+                                        s.feet,
+                                        crate::v026g::bots::traps::FALLBACK_REACH_M,
+                                    )
+                            })
+                            .min_by(|a, b| {
+                                cx.path_dist(a.feet)
+                                    .total_cmp(&cx.path_dist(b.feet))
+                                    .then(a.feet.x.total_cmp(&b.feet.x))
+                                    .then(a.feet.z.total_cmp(&b.feet.z))
+                            })
+                            .copied()
+                            .or_else(|| cx.nearest_use_stand(container, UsePose::Standing, passed));
+                    }
+                    let Some(at) = *stand else {
+                        return Step::Failed("no stand to put it in from");
+                    };
+                    if cx.me.feet.distance_xz(at.feet) <= STAND_AT_M
+                        && (cx.me.feet.y - at.feet.y).abs() <= AT_STAND_UP_M
+                    {
+                        let since = *still_since.get_or_insert(cx.now);
+                        if cx.now >= since + STAND_STILL_MS {
+                            passed.push(at.feet);
+                            *stand = None;
+                            *still_since = None;
+                        }
+                    } else {
+                        *still_since = None;
+                    }
+                    intent = Intent::to(at.feet, Pace::Walk)
+                        .within(0.4)
+                        .hold_fire()
+                        .looking(Look::Use(at.aim));
                 }
-                intent = intent.looking(Look::At(home));
             }
-            if cx.now >= *last_use + every {
+            if cx.now >= *last_use + every && seen && *n < tries && aimed {
                 *n += 1;
                 *last_use = cx.now;
+                *missed = aim.is_some_and(|aim| use_ray_miss(cx, aim) > PUT_MISS_M);
                 intent = intent.pressing(key::USE);
             }
             Step::Continue(intent)
@@ -661,1133 +1778,5 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     }
 }
 
-/// A take: uses at the stand where it stopped; when they fail (or no use
-/// reaches from there: the battery under a ledge, right under its feet),
-/// at other stands round the battery, crouched and standing in turn, none
-/// it gave up at lately (`BotFacts::failed_stands`); wedged right over
-/// it with no line to walk off by, a step back the way it came.
-fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
-    let num = |name| cx.num(PlayKind::Collect, name);
-    let every = (num("use_every_s") * 1000.0) as u32;
-    let per_stand = num("tries") as u8;
-    let stands = num("stands") as usize;
-    let walk_ms = (num("stand_walk_s") * 1000.0) as u32;
-    let State::Take {
-        tries,
-        last_use,
-        stand,
-        since,
-        arrived,
-        tried,
-        from,
-        backing,
-    } = state
-    else {
-        unreachable!("a take's state");
-    };
-    // Seen gone at last (it was taken since the team saw it), or taken.
-    let TargetRef::Battery(battery) = target else {
-        return Step::Failed("the battery is gone");
-    };
-    let Some(at) = cx.battery_lying(battery) else {
-        return Step::Failed(if cx.tuning.cheats.batteries {
-            "someone took it"
-        } else {
-            "the battery is gone"
-        });
-    };
-    let me = cx.me.feet;
-    // The use's ray from the eye must hit the battery: at it, not a metre
-    // over it as at a place (`Look::At`), which from a crouch passes over
-    // a battery on the floor.
-    let aim = at + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
-    if me.distance_xz(at) >= FROM_M {
-        *from = Some(me);
-    }
-    let gave_up = |s: TakeStand| {
-        cx.bot.failed_stands.iter().any(|f| {
-            f.until > cx.now
-                && f.battery == battery
-                && (f.at - at).length() < 0.5
-                && TakeStand {
-                    feet: f.feet,
-                    crouch: f.crouch,
-                }
-                .same(s.feet, s.crouch)
-        })
-    };
-    // Stepping back out of a nook: straight, no line looked at.
-    if let Some(started) = *backing {
-        if me.distance_xz(at) < BACKED_M && cx.now < started + BACKING_MS {
-            return Step::Continue(back_off(cx, at, aim, *from));
-        }
-        *backing = None;
-        *since = cx.now;
-    }
-    let mut failed = None;
-    // The first stand: where it stopped, if a use reaches from there.
-    if stand.is_none() && tried.is_empty() {
-        let here = TakeStand {
-            feet: me,
-            crouch: true,
-        };
-        match use_from(cx, here, aim, USE_NEAR_M, FIRST_PITCH_MAX_RAD) {
-            UseFrom::Clear(_) if !gave_up(here) => {
-                *stand = Some(here);
-                *since = cx.now;
-            }
-            UseFrom::Far if cx.now < *since + walk_ms => {
-                // On the floor: stopped short of it, where the look down
-                // is easy; on a shelf: at the floor beside it.
-                let Some(to) = cx.tactics.stand_to_take(at) else {
-                    return Step::Failed("no way to it");
-                };
-                let below = me.y + view::EYE_CROUCHED - aim.y;
-                let within = if (to - at).length() < 0.01 {
-                    take_flat_m(below, TAKE_PITCH_RAD).max(0.25)
-                } else {
-                    0.25
-                };
-                let intent = Intent::to(to, Pace::Walk).within(within).crouched();
-                return Step::Continue(straight_if_clear(cx, intent, to).looking(Look::Use(aim)));
-            }
-            _ => {
-                // Steep, blocked, too far still, or given up before.
-                tried.push(here);
-            }
-        }
-    }
-    if let Some(s) = *stand {
-        let off = me.distance_xz(s.feet);
-        let level = (me.y - s.feet.y).abs() <= AT_STAND_UP_M;
-        if level && (off <= AT_STAND_M || (arrived.is_some() && off <= AT_STAND_M * 2.0)) {
-            let arrived_at = *arrived.get_or_insert(cx.now);
-            let lift = AIM_LIFTS_M[usize::from(*tries) % AIM_LIFTS_M.len()];
-            let aim_now = at + Vec3::new(0.0, lift, 0.0);
-            let mut intent = Intent::stay().looking(Look::Use(aim_now));
-            if s.crouch {
-                intent = intent.crouched();
-            }
-            if cx.now < *last_use + every {
-                return Step::Continue(intent);
-            }
-            if *tries < per_stand {
-                // Off the stand where no use reaches (it stopped past it,
-                // or was pushed): back onto it first, a while.
-                let here = TakeStand {
-                    feet: me,
-                    crouch: s.crouch,
-                };
-                if off > 0.05
-                    && cx.now < arrived_at + SETTLE_MS
-                    && !matches!(
-                        use_from(cx, here, aim_now, RING_USE_M, FIRST_PITCH_MAX_RAD),
-                        UseFrom::Clear(_)
-                    )
-                {
-                    return Step::Continue(to_stand(cx, s, aim).within(0.05));
-                }
-                if settled(cx, s, aim_now) || cx.now >= arrived_at + SETTLE_MS {
-                    *tries += 1;
-                    *last_use = cx.now;
-                    intent = intent.pressing(key::USE);
-                }
-                return Step::Continue(intent);
-            }
-            // Its uses spent there: kept, and another stand.
-            failed = Some(FailedStand {
-                battery,
-                at,
-                feet: s.feet,
-                crouch: s.crouch,
-                until: cx.now + FAILED_KEEP_MS,
-            });
-            tried.push(s);
-            *stand = None;
-        } else if cx.now < *since + walk_ms {
-            return Step::Continue(to_stand(cx, s, aim));
-        } else {
-            // Not reached in time: another.
-            tried.push(s);
-            *stand = None;
-        }
-    }
-    // Another stand round it.
-    if tried.len() >= stands {
-        return match failed {
-            // Kept first; the play ends at the next step.
-            Some(_) => Step::Continue(Intent {
-                failed_stand: failed,
-                ..Intent::stay()
-            }),
-            None => Step::Failed("could not take it"),
-        };
-    }
-    let steep = matches!(
-        use_from(
-            cx,
-            TakeStand {
-                feet: me,
-                crouch: true
-            },
-            aim,
-            f32::INFINITY,
-            TAKE_PITCH_MAX_RAD
-        ),
-        UseFrom::Steep
-    );
-    let intent = match next_stand(cx, at, aim, tried, steep, &gave_up) {
-        Some(s) => {
-            *stand = Some(s);
-            *since = cx.now;
-            *arrived = None;
-            *tries = 0;
-            *last_use = 0;
-            to_stand(cx, s, aim)
-        }
-        None if steep && backing.is_none() => {
-            // Wedged right over it: a step back the way it came, with no
-            // line looked at (none is found from where it stands).
-            *backing = Some(cx.now);
-            back_off(cx, at, aim, *from)
-        }
-        None if failed.is_some() => Intent::stay(),
-        None => return Step::Failed("could not take it"),
-    };
-    Step::Continue(Intent {
-        failed_stand: failed,
-        ..intent
-    })
-}
-
-/// The next stand round a battery lying at `at`: of the ring's
-/// ([`ring_stands`]) not tried this play nor given up lately, the nearest
-/// in the stance not tried last, with an easy look down, on a side not
-/// tried; right over the battery (`steep`), only one it walks off to in a
-/// line.
-fn next_stand(
-    cx: &Ctx,
-    at: Vec3,
-    aim: Vec3,
-    tried: &[TakeStand],
-    steep: bool,
-    gave_up: &dyn Fn(TakeStand) -> bool,
-) -> Option<TakeStand> {
-    let me = cx.me.feet;
-    let prefer_crouch = tried.last().is_none_or(|t| !t.crouch);
-    let away = |feet: Vec3| (feet.z - at.z).atan2(feet.x - at.x);
-    ring_stands(cx, at, aim)
-        .into_iter()
-        .filter(|(s, _)| !gave_up(*s) && !tried.iter().any(|t| t.same(s.feet, s.crouch)))
-        .filter(|(s, _)| {
-            !steep
-                || (me.distance_xz(s.feet) <= STRAIGHT_M
-                    && cx
-                        .tactics
-                        .clear_line_for(me, s.feet, cx.now, cx.bot.side, false))
-        })
-        .map(|(s, pitch)| {
-            let side_tried = tried.iter().any(|t| {
-                t.feet.distance_xz(at) > 0.3
-                    && crate::v026g::bots::kin::wrap(away(t.feet) - away(s.feet)).abs() < 0.9
-            });
-            let cost = me.distance_xz(s.feet)
-                + if s.crouch == prefer_crouch { 0.0 } else { 0.6 }
-                + (pitch - TAKE_PITCH_RAD).abs() * 0.5
-                + if side_tried { 1.0 } else { 0.0 };
-            (s, cost)
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(s, _)| s)
-}
-
-/// To a stand, looking at the battery: straight if near in a clear line.
-fn to_stand(cx: &Ctx, s: TakeStand, aim: Vec3) -> Intent {
-    let mut intent = Intent::to(s.feet, Pace::Walk).within(AT_STAND_M * 0.5);
-    if s.crouch {
-        intent = intent.crouched();
-    }
-    straight_if_clear(cx, intent, s.feet).looking(Look::Use(aim))
-}
-
-/// The intent walked straight ([`Intent::straight`]) if `to` is within
-/// [`STRAIGHT_M`] in a line the walk grid clears.
-fn straight_if_clear(cx: &Ctx, intent: Intent, to: Vec3) -> Intent {
-    let me = cx.me.feet;
-    if me.distance_xz(to) <= STRAIGHT_M
-        && cx
-            .tactics
-            .clear_line_for(me, to, cx.now, cx.bot.side, false)
-    {
-        intent.straight()
-    } else {
-        intent
-    }
-}
-
-/// A step back off a battery the way it came ([`back_spot`]), straight
-/// with no line looked at, facing the battery from that side.
-fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
-    let back = back_spot(cx, at, from);
-    let (dx, dz) = (at.x - back.x, at.z - back.z);
-    let n = dx.hypot(dz).max(1e-3);
-    let ahead = Vec3::new(at.x + dx / n, aim.y, at.z + dz / n);
-    Intent::to(back, Pace::Walk)
-        .within(0.1)
-        .crouched()
-        .straight()
-        .looking(Look::Use(ahead))
-}
-
-/// Whether the view looks at `aim` from the stand's eye (its own estimate
-/// of its view, `PlaceView`), within [`SETTLED_RAD`].
-fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
-    use crate::v026g::bots::kin::{wrap, yaw_of};
-    if cx.me.crouched() != stand.crouch {
-        return false;
-    }
-    let eye = cx.me.eye();
-    let (dx, dz) = (aim.x - eye.x, aim.z - eye.z);
-    let yaw = yaw_of([dx, dz]);
-    let pitch = (aim.y - eye.y).atan2(dx.hypot(dz)).clamp(-1.0, 1.0);
-    wrap(cx.me.yaw - yaw).abs() < SETTLED_RAD && (cx.me.pitch - pitch).abs() < SETTLED_RAD
-}
-
 #[cfg(test)]
-mod tests {
-    use mapdata::{Rotation, Shape, ShapeKind, Vec3, Zone, ZoneKind};
-
-    use super::*;
-    use crate::v026g::bots::plays::tests::Scenario;
-    use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::view::{BatteryState, Mode, Team};
-
-    /// The field with a toxic zone (always on) of radius `r` round
-    /// (25, 0, 32).
-    fn with_toxic(r: f32) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
-        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-            map.zones.push(Zone {
-                kind: ZoneKind::Damage,
-                name: "toxic".into(),
-                team: -1,
-                position: Vec3::new(25.0, 0.0, 32.0),
-                damage_type: "toxic".into(),
-                damage: None,
-                shapes: vec![Shape {
-                    kind: ShapeKind::Sphere,
-                    center: Vec3::new(25.0, 1.0, 32.0),
-                    rotation: Rotation::IDENTITY,
-                    half: Vec3::new(r, r, r),
-                }],
-            });
-        });
-        s.tactics = Tactics::new(world, 1.0);
-        s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
-        s
-    }
-
-    fn collects(s: &Scenario) -> Vec<TargetRef> {
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        out.iter()
-            .filter(|c| c.kind == PlayKind::Collect)
-            .map(|c| c.target)
-            .collect()
-    }
-
-    /// A battery inside a zone the bots keep out of is no candidate (it
-    /// stood still on it before); one beside it is.
-    #[test]
-    fn a_battery_inside_a_hazard_is_left_and_one_outside_is_taken() {
-        let mut s = with_toxic(4.0);
-        s.battery(BatteryState::Free(Vec3::new(25.0, 0.0, 32.0)));
-        s.battery(BatteryState::Free(Vec3::new(25.0, 0.0, 15.0)));
-        assert_eq!(collects(&s), vec![TargetRef::Battery(1)]);
-        assert!(
-            s.tactics
-                .route(
-                    Vec3::new(10.0, 0.0, 10.0),
-                    Vec3::new(25.0, 0.0, 32.0),
-                    s.view.clock,
-                    Some(0)
-                )
-                .is_none(),
-            "no route to the one left"
-        );
-        // A battery on the marked edge of a zone (1 m, the margin 1 m): a
-        // floor let through leads to it, so it is taken.
-        let mut s = with_toxic(1.0);
-        s.battery(BatteryState::Free(Vec3::new(25.0, 0.0, 30.1)));
-        let edge = s
-            .tactics
-            .world
-            .grid
-            .locate(Vec3::new(25.0, 0.0, 30.1), 3.0)
-            .unwrap();
-        assert!(!s.tactics.allowed(edge, s.view.clock, Some(0), false));
-        assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-    }
-
-    /// A battery on a shelf 2 m up (past the jump): its own floor is no
-    /// walk's, but from the ground beside it a crouched eye is within a
-    /// use's reach in a clear line, so it is taken from there; one in the
-    /// shelf's middle, out of reach from every side, is left.
-    #[test]
-    fn a_battery_on_a_shelf_is_taken_from_the_floor_beside_it() {
-        use crate::v026g::bots::body::tests::floor;
-        use mapdata::{RayTree, WalkGrid, World};
-
-        let mut s = Scenario::field(Mode::Batteries);
-        let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
-        triangles.extend(floor(47.0, 13.0, 51.0, 17.0, 2.0));
-        let grid = WalkGrid::build(
-            &triangles,
-            [0.0, 0.0, 80.0, 40.0],
-            0.25,
-            mapdata::Body::default(),
-        );
-        let map = s.tactics.world.map.clone();
-        let world = std::sync::Arc::new(World::assemble(
-            map,
-            grid.into(),
-            RayTree::build(&triangles).into(),
-        ));
-        s.tactics = Tactics::new(world, 1.0);
-        s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
-        let edge = Vec3::new(51.0, 2.2, 15.0);
-        let middle = Vec3::new(49.0, 2.2, 15.0);
-        s.battery(BatteryState::Free(edge));
-        s.battery(BatteryState::Free(middle));
-        let stand = s.tactics.stand_to_take(edge).unwrap();
-        assert!(stand.y.abs() < 0.01 && stand.x > 51.0, "{stand:?}");
-        assert_eq!(s.tactics.stand_to_take(middle), None);
-        assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-        // The fetch walks to the floor beside it, then takes it there.
-        let target = TargetRef::Battery(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
-            panic!("goes for it");
-        };
-        assert!(matches!(intent.go, Go::To { at, .. } if at == stand));
-        s.bot(0, 0, stand);
-        step(&mut state, target, &s.cx(0), &mut rng);
-        assert!(matches!(state, State::Take { .. }));
-    }
-
-    /// A battery whose search lately proved no way (every way in crosses a
-    /// fire) is left until that is forgotten, and a fetch of it gives up.
-    #[test]
-    fn a_battery_no_way_was_found_to_lately_is_left_for_a_while() {
-        let mut s = with_toxic(0.3);
-        let at = Vec3::new(45.0, 0.0, 32.0);
-        s.battery(BatteryState::Free(at));
-        assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-        let target = TargetRef::Battery(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        s.no_way_to = vec![(at + Vec3::new(1.0, 0.0, 0.0), s.view.clock + 5_000)];
-        assert!(collects(&s).is_empty());
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("no way to it")
-        );
-        // Forgotten: fetched again.
-        s.view.clock += 5_000;
-        assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-    }
-
-    /// The field with three battery spawners (as the soaks' map), the
-    /// battery cheat off, and a bot of team 0 at (10, 0, 10).
-    fn fair() -> (Scenario, [Vec3; 3]) {
-        use mapdata::BatterySpawner;
-        let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.cheats.batteries = false;
-        let items = [(40.0, 33.0), (25.0, 12.0), (55.0, 12.0)].map(|(x, z)| Vec3::new(x, 0.3, z));
-        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-            map.battery_spawners = items
-                .iter()
-                .map(|&item| BatterySpawner {
-                    position: Vec3::new(item.x, 0.0, item.z),
-                    item,
-                    layer: "default".into(),
-                })
-                .collect();
-        });
-        s.tactics = Tactics::new(world, 1.0);
-        s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
-        (s, items)
-    }
-
-    /// With the battery cheat off a bot goes only for the batteries its
-    /// team knows of; while some are missing it looks at the spawners'
-    /// spots (no more bots than batteries missing), a known battery first;
-    /// a look ends once a bot of the team has seen the spot, and a fetch
-    /// gives up when the battery is seen gone.
-    #[test]
-    fn without_the_cheat_a_bot_takes_known_batteries_and_looks_for_the_rest() {
-        use crate::v026g::bots::know::KnownBattery;
-        let (mut s, items) = fair();
-        // Two batteries, at spawners 1 and 2; the team knows neither.
-        s.battery(BatteryState::Free(items[1]));
-        s.battery(BatteryState::Free(items[2]));
-        let spawners = (0..3).map(TargetRef::Spawner).collect::<Vec<_>>();
-        assert_eq!(collects(&s), spawners);
-        // Two bots looking already: no more.
-        s.team.searching = vec![(1, 0), (2, 1)];
-        assert!(collects(&s).is_empty());
-        // One looking at spawner 2: the others are left to this bot.
-        s.team.searching = vec![(1, 2)];
-        assert_eq!(collects(&s), spawners[..2].to_vec());
-        // A bot saw battery 0 at spawner 1: it comes first, spawner 1
-        // needs no look, and one battery is missing.
-        s.team.set_battery(
-            0,
-            Some(KnownBattery {
-                at: items[1],
-                time: s.view.clock,
-                hud: false,
-            }),
-        );
-        s.team.searching.clear();
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        out.sort_by(|a, b| b.score.get().total_cmp(&a.score.get()));
-        let targets: Vec<TargetRef> = out.iter().map(|c| c.target).collect();
-        assert_eq!(targets[0], TargetRef::Battery(0), "{out:?}");
-        assert!(!targets.contains(&TargetRef::Spawner(1)));
-        assert_eq!(s.cx(0).batteries_unaccounted(), 1);
-        s.team.searching = vec![(1, 2)];
-        assert_eq!(collects(&s), vec![TargetRef::Battery(0)]);
-        s.team.searching.clear();
-        // Looking at spawner 0: it walks there until the spot is seen.
-        let target = TargetRef::Spawner(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        assert_eq!(state, State::Search);
-        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
-            panic!("goes to look");
-        };
-        assert!(matches!(intent.go, Go::To { at, .. } if at.distance_xz(items[0]) < 2.0));
-        s.view.clock += 1_000;
-        s.team.saw_spawner(0, s.view.clock);
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Done("looked at the spot")
-        );
-        // Fetching battery 0: once its spot is seen empty (an enemy took
-        // it), the fetch gives up.
-        let target = TargetRef::Battery(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut state = start(target, &s.cx(0), &mut rng);
-        assert!(matches!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Continue(_)
-        ));
-        s.view.batteries[0] = BatteryState::Carried(Some(5));
-        assert!(
-            matches!(
-                step(&mut state, target, &s.cx(0), &mut rng),
-                Step::Continue(_)
-            ),
-            "not seen gone yet: still believed there"
-        );
-        s.team.set_battery(0, None);
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("the battery is gone")
-        );
-    }
-
-    /// The field with toxic ground (on all match) ringing a pocket round
-    /// (20, 0, 30) with four battery spawners in it (with `pocket`), and
-    /// one spawner at (55, 0, 12) on the enemy's side; the battery cheat
-    /// off, three batteries lying unseen in the pocket (level_01's swamp
-    /// in small).
-    fn swamp(pocket_spawners: bool) -> Scenario {
-        use mapdata::BatterySpawner;
-        let pocket = [(18.0, 28.0), (22.0, 28.0), (18.0, 32.0), (22.0, 32.0)];
-        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-            let wall = |x: f32, z: f32, hx: f32, hz: f32| Shape {
-                kind: ShapeKind::Box,
-                center: Vec3::new(x, 1.0, z),
-                rotation: Rotation::IDENTITY,
-                half: Vec3::new(hx, 1.0, hz),
-            };
-            {
-                map.zones.push(Zone {
-                    kind: ZoneKind::Damage,
-                    name: "toxic".into(),
-                    team: -1,
-                    position: Vec3::new(20.0, 0.0, 30.0),
-                    damage_type: "toxic".into(),
-                    damage: None,
-                    shapes: vec![
-                        wall(20.0, 25.0, 5.5, 0.5),
-                        wall(20.0, 35.0, 5.5, 0.5),
-                        wall(15.0, 30.0, 0.5, 5.5),
-                        wall(25.0, 30.0, 0.5, 5.5),
-                    ],
-                });
-            }
-            let inside = if pocket_spawners { &pocket[..] } else { &[] };
-            map.battery_spawners = inside
-                .iter()
-                .chain(&[(55.0, 12.0)])
-                .map(|&(x, z)| BatterySpawner {
-                    position: Vec3::new(x, 0.0, z),
-                    item: Vec3::new(x, 0.3, z),
-                    layer: "default".into(),
-                })
-                .collect();
-        });
-        let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.cheats.batteries = false;
-        s.tactics = Tactics::new(world, 1.0);
-        s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
-        for &(x, z) in &pocket[..3] {
-            s.battery(BatteryState::Free(Vec3::new(x, 0.3, z)));
-        }
-        s
-    }
-
-    fn score_of(s: &Scenario, target: TargetRef) -> Option<f32> {
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        out.iter()
-            .find(|c| c.target == target)
-            .map(|c| c.score.get())
-    }
-
-    /// Match 0x7db2c16a: three batteries lay in level_01's swamp (no way
-    /// in all match) and team 0 searched spawners' spots 12.4 bot-minutes
-    /// for them, 30 deaths. The shut spots count among the spots the
-    /// missing batteries may lie at (and surely keep them), so a far spot
-    /// on the enemy's side, likely cleared by him, weighs little; the
-    /// team's deaths there lately take it off the list.
-    #[test]
-    fn a_search_counts_the_spots_no_way_leads_to_and_the_teams_losses() {
-        use crate::v026g::bots::know::Loss;
-        // Without the pocket's spots the missing three must be at the far
-        // one: offered at full chance.
-        let open_far = score_of(&swamp(false), TargetRef::Spawner(0)).expect("offered");
-        // The pocket's spots, shut all match: never offered themselves,
-        // and the far spot weighs less (the three may well lie there).
-        let far = TargetRef::Spawner(4);
-        let mut s = swamp(true);
-        assert!(s.cx(0).shut_all_match(Vec3::new(18.0, 0.3, 28.0)));
-        assert!(!s.cx(0).shut_all_match(Vec3::new(55.0, 0.3, 12.0)));
-        for i in 0..4 {
-            assert_eq!(score_of(&s, TargetRef::Spawner(i)), None);
-        }
-        let shut_far = score_of(&s, far).expect("still a chance");
-        assert!(shut_far < open_far * 0.5, "{shut_far} against {open_far}");
-        // Early in the match the enemy has had no time to clear his side:
-        // more likely there.
-        s.view.clock = 30_000;
-        assert!(score_of(&s, far).unwrap() > shut_far);
-        s.view.clock = 300_000;
-        // A teammate died on the way there a moment ago: less; a few
-        // more by it, none.
-        let now = s.view.clock;
-        s.team.losses.push(Loss {
-            at: Vec3::new(45.0, 0.0, 15.0),
-            time: now - 1_000,
-            spawner: Some(4),
-        });
-        let one = score_of(&s, far).expect("one loss");
-        assert!(one < shut_far * 0.7, "{one} against {shut_far}");
-        for _ in 0..2 {
-            s.team.losses.push(Loss {
-                at: Vec3::new(53.0, 0.0, 14.0),
-                time: now - 2_000,
-                spawner: None,
-            });
-        }
-        assert_eq!(score_of(&s, far), None);
-        // Forgotten after LOSS_KEEP_MS: as before.
-        s.view.clock += crate::v026g::bots::know::LOSS_KEEP_MS + 1;
-        s.team.forget_old(s.view.clock);
-        assert!(s.team.losses.is_empty());
-        assert!(score_of(&s, far).is_some());
-    }
-
-    /// An enemy carrier the team knew of died with a battery its sight
-    /// cannot find: the look spot is offered above the spawners' spots,
-    /// one bot walks there and ends when the spot is looked at.
-    #[test]
-    fn a_look_where_a_carrier_died_comes_first_and_ends_once_looked_at() {
-        use crate::v026g::bots::know::LookSpot;
-        let (mut s, items) = fair();
-        // Battery 0 dropped at (14, 0, 33), unseen; two more at spawners.
-        let dropped = Vec3::new(14.0, 0.0, 33.0);
-        s.battery(BatteryState::Free(dropped));
-        s.battery(BatteryState::Free(items[1]));
-        s.battery(BatteryState::Free(items[2]));
-        let look = Vec3::new(13.5, 0.0, 33.5);
-        s.team.add_look(LookSpot {
-            battery: 0,
-            at: look,
-            time: s.view.clock,
-            until: s.view.clock + crate::v026g::bots::know::LOOK_KEEP_MS,
-            theft: false,
-        });
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        out.sort_by(|a, b| b.score.get().total_cmp(&a.score.get()));
-        assert_eq!(out[0].target, TargetRef::Point(look), "{out:?}");
-        assert!(
-            out.iter()
-                .any(|c| matches!(c.target, TargetRef::Spawner(_)))
-        );
-        // The play walks there.
-        let target = TargetRef::Point(look);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        assert_eq!(state, State::Search);
-        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
-            panic!("goes to look");
-        };
-        assert!(matches!(intent.go, Go::To { at, .. } if at.distance_xz(look) < 1.0));
-        // Seen there (a bot stood by it): no more look; the battery is
-        // known and fetched instead.
-        s.team.set_battery(
-            0,
-            Some(crate::v026g::bots::know::KnownBattery {
-                at: dropped,
-                time: s.view.clock,
-                hud: false,
-            }),
-        );
-        s.team.settle_looks(Team::Zero, &s.view);
-        assert!(s.team.looks.is_empty());
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Done("looked where the carrier died")
-        );
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        out.sort_by(|a, b| b.score.get().total_cmp(&a.score.get()));
-        assert_eq!(out[0].target, TargetRef::Battery(0));
-    }
-
-    /// Two batteries of ours a thief dropped alive: the spots round our
-    /// container are offered once each (both batteries' rings are the same
-    /// spots), all under one slot (one bot looks), and go at their time.
-    #[test]
-    fn looks_after_a_dropped_theft_share_one_slot_and_end_in_time() {
-        let (mut s, items) = fair();
-        s.battery(BatteryState::Free(Vec3::new(14.0, 0.0, 33.0)));
-        s.battery(BatteryState::Free(Vec3::new(10.0, 0.0, 33.0)));
-        s.battery(BatteryState::Free(items[2]));
-        let now = s.view.clock;
-        let ring = [
-            Vec3::new(16.0, 0.0, 30.0),
-            Vec3::new(12.0, 0.0, 34.0),
-            Vec3::new(8.0, 0.0, 30.0),
-        ];
-        s.team.add_theft_looks(0, &ring, now, now + 30_000);
-        s.team.add_theft_looks(1, &ring, now, now + 30_000);
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        let looks: Vec<&Candidate> = out
-            .iter()
-            .filter(|c| matches!(c.target, TargetRef::Point(_)))
-            .collect();
-        assert_eq!(looks.len(), ring.len(), "{looks:?}");
-        assert!(looks.iter().all(|c| c.slot == looks[0].slot), "{looks:?}");
-        for at in ring {
-            assert!(looks.iter().any(|c| c.target == TargetRef::Point(at)));
-        }
-        // Their weight 0: none offered.
-        s.tuning
-            .plays
-            .entry(PlayKind::Collect)
-            .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
-            .numbers
-            .insert("theft_look_weight".into(), 0.0);
-        let mut out = Vec::new();
-        candidates(&s.cx(0), &mut out);
-        assert!(!out.iter().any(|c| matches!(c.target, TargetRef::Point(_))));
-        // Gone after their time.
-        s.team.forget_old(now + 30_000);
-        assert_eq!(s.team.looks.len(), 2 * ring.len());
-        s.team.forget_old(now + 30_001);
-        assert!(s.team.looks.is_empty());
-    }
-
-    /// A battery in a pocket that toxic ground (on all match) rings: the
-    /// floor it lies on is entered from free floors (the pocket's), so the
-    /// look at its next floors said yes, while the search says no way; now
-    /// the filter says no too, and a fetch of it gives up at once. One in
-    /// a ring of a switching zone is still tried (the zone opens).
-    #[test]
-    fn a_battery_in_a_pocket_ringed_by_toxic_ground_is_left() {
-        let ring = |kind_timer: bool| {
-            let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-                let wall = |x: f32, z: f32, hx: f32, hz: f32| Shape {
-                    kind: ShapeKind::Box,
-                    center: Vec3::new(x, 1.0, z),
-                    rotation: Rotation::IDENTITY,
-                    half: Vec3::new(hx, 1.0, hz),
-                };
-                map.zones.push(Zone {
-                    kind: ZoneKind::Damage,
-                    name: "toxic".into(),
-                    team: -1,
-                    position: Vec3::new(20.0, 0.0, 30.0),
-                    damage_type: "toxic".into(),
-                    damage: None,
-                    shapes: vec![
-                        wall(20.0, 25.0, 5.5, 0.5),
-                        wall(20.0, 35.0, 5.5, 0.5),
-                        wall(15.0, 30.0, 0.5, 5.5),
-                        wall(25.0, 30.0, 0.5, 5.5),
-                    ],
-                });
-            });
-            let mut s = Scenario::field(Mode::Batteries);
-            s.tactics = Tactics::new(world, 1.0);
-            if kind_timer {
-                // As `Hazards::attach` makes a timer group's zone.
-                s.tactics.hazards.zones[0].control = crate::v026g::bots::anomalies::Control::Timer;
-            }
-            s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
-            s.battery(BatteryState::Free(Vec3::new(20.0, 0.0, 30.0)));
-            s
-        };
-        let s = ring(false);
-        let at = Vec3::new(20.0, 0.0, 30.0);
-        assert!(
-            s.tactics
-                .route(Vec3::new(10.0, 0.0, 10.0), at, s.view.clock, Some(0))
-                .is_none(),
-            "no way in"
-        );
-        let goal = s.tactics.world.grid.locate(at, 3.0).unwrap();
-        assert!(s.tactics.allowed(goal, s.view.clock, Some(0), false));
-        assert!(collects(&s).is_empty());
-        let mut s = s;
-        let target = TargetRef::Battery(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("no way to it")
-        );
-        // A switching ring: the filter leaves it to the search.
-        assert_eq!(collects(&ring(true)), vec![TargetRef::Battery(0)]);
-    }
-
-    /// The real maps (private files; `SRP_MAPDATA_DIR`, in release): for
-    /// every battery spawner of the battery modes and a bot at each side's
-    /// first spawn, Collect's filter (`Ctx::reachable`) says what the
-    /// route search says, every zone on (as before the anomalies' attach).
-    /// At 8c1ce49 they disagreed on 11 spawners (22 of 982 pairs, on
-    /// level_01, 02, 03 and 07): pockets ringed by toxic ground, where the
-    /// filter's look at the goal's next floors said yes and the search no
-    /// (battery 4 of the owner's match of 2026-10-16: 183 takes).
-    #[test]
-    #[ignore = "needs the private map files"]
-    fn collects_filter_agrees_with_the_search_on_the_real_maps() {
-        let dir = std::env::var_os("SRP_MAPDATA_DIR").expect("set SRP_MAPDATA_DIR");
-        let mut wrong = Vec::new();
-        let mut pairs = 0;
-        for level in 1..=8u8 {
-            for mode in [2u8, 3] {
-                let path =
-                    std::path::Path::new(&dir).join(format!("level_{level:02}_day_{mode}.mapdata"));
-                let map = mapdata::MapData::read(&path).unwrap();
-                let world = std::sync::Arc::new(mapdata::World::build(
-                    map,
-                    mapdata::CELL,
-                    mapdata::Body::default(),
-                ));
-                let mut s = Scenario::field(Mode::Batteries);
-                s.tactics = Tactics::new(world.clone(), 1.0);
-                let started = std::time::Instant::now();
-                let spawn = world
-                    .grid
-                    .locate(world.map.spawns[0].position, 1.5)
-                    .unwrap();
-                assert!(s.tactics.past_fixed_zones(spawn));
-                eprintln!(
-                    "level {level} mode {mode}: past the fixed zones in {:.2} ms",
-                    started.elapsed().as_secs_f64() * 1e3
-                );
-                for (i, spawner) in world.map.battery_spawners.iter().enumerate() {
-                    let Some(stand) = s.tactics.stand_to_take(spawner.item) else {
-                        continue;
-                    };
-                    for side in [0, 1] {
-                        let Some(from) = world
-                            .map
-                            .spawns
-                            .iter()
-                            .find(|spawn| spawn.team == side)
-                            .map(|spawn| spawn.position)
-                        else {
-                            continue;
-                        };
-                        s.side = Some(side);
-                        s.bot(0, side as u8, from);
-                        let filter = s.cx(0).reachable(stand, false);
-                        let search = s
-                            .tactics
-                            .route(from, stand, s.view.clock, Some(side))
-                            .is_some();
-                        pairs += 1;
-                        if filter != search {
-                            wrong.push((level, mode, i, side, filter, search));
-                        }
-                    }
-                }
-            }
-        }
-        eprintln!("{} of {pairs} disagree", wrong.len());
-        assert!(wrong.is_empty(), "{wrong:?}");
-    }
-
-    /// Fetching a battery a hazard closes round: the play gives up at once
-    /// instead of standing till `give_up_s`.
-    #[test]
-    fn a_fetch_gives_up_when_no_way_leads_to_the_battery() {
-        let mut s = with_toxic(4.0);
-        s.battery(BatteryState::Free(Vec3::new(25.0, 0.0, 32.0)));
-        let target = TargetRef::Battery(0);
-        s.current = Some((PlayKind::Collect, target, s.view.clock));
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("no way to it")
-        );
-    }
-
-    /// The field with `solids` (walls 3 m high, `body::tests::wall_x`),
-    /// a battery at (25, 0, 12) (the battery cheat on) and the bot of team
-    /// 0 at `feet`.
-    fn take_field(solids: &[mapdata::Triangle], feet: Vec3) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
-        let world = crate::v026g::bots::tactics::tests::field_with_solids(solids, |_| {});
-        s.tactics = Tactics::new(world, 1.0);
-        s.bot(0, 0, feet);
-        s.battery(BatteryState::Free(TAKE_AT));
-        s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
-        s
-    }
-
-    const TAKE_AT: Vec3 = Vec3::new(25.0, 0.0, 12.0);
-
-    /// A take's state as the fetch leaves it, the bot having come `from`.
-    fn fresh_take(s: &Scenario, from: Option<Vec3>) -> State {
-        State::Take {
-            tries: 0,
-            last_use: 0,
-            stand: None,
-            since: s.view.clock,
-            arrived: None,
-            tried: Vec::new(),
-            from,
-            backing: None,
-        }
-    }
-
-    fn intent_of(step: Step) -> Intent {
-        match step {
-            Step::Continue(intent) => intent,
-            other => panic!("{other:?}"),
-        }
-    }
-
-    /// The bot stands at `feet`, crouched, looking at `aim` from there.
-    fn stand_at(s: &mut Scenario, feet: Vec3, aim: Vec3) {
-        use crate::v026g::bots::kin::yaw_of;
-        let me = s.bot(0, 0, feet);
-        me.keys = key::CROUCH;
-        let eye = me.eye();
-        me.yaw = yaw_of([aim.x - eye.x, aim.z - eye.z]);
-        me.pitch = (aim.y - eye.y).atan2(eye.distance_xz(aim));
-    }
-
-    /// Whether the crouched eye at `feet` sees the battery's point to use.
-    fn clear_from(s: &Scenario, feet: Vec3) -> bool {
-        let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
-        let stand = TakeStand { feet, crouch: true };
-        matches!(
-            use_from(&s.cx(0), stand, aim, RING_USE_M, TAKE_PITCH_MAX_RAD),
-            UseFrom::Clear(_)
-        )
-    }
-
-    /// A wall between where the bot stopped and the battery (as in the
-    /// owner's match of 2026-10-16, b9 under a ledge: 9 uses aimed right
-    /// at it from where the bullet mesh blocks the line): no use is
-    /// pressed there; it goes round to a stand with a clear line, uses it
-    /// twice, and when that fails too keeps the stand and goes to another.
-    #[test]
-    fn a_take_blocked_where_it_stopped_goes_round_the_battery() {
-        use crate::v026g::bots::body::tests::wall_x;
-        let east = Vec3::new(26.3, 0.0, 12.0);
-        let mut s = take_field(&wall_x(25.6, 11.5, 12.5), east);
-        assert!(!clear_from(&s, east), "the wall blocks the line");
-        let target = TargetRef::Battery(0);
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        step(&mut state, target, &s.cx(0), &mut rng);
-        assert!(matches!(state, State::Take { .. }), "{state:?}");
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(
-            intent.press & key::USE,
-            0,
-            "no use where the line is blocked"
-        );
-        let State::Take {
-            stand: Some(first),
-            ref tried,
-            ..
-        } = state
-        else {
-            panic!("{state:?}");
-        };
-        assert_eq!(tried.len(), 1);
-        let off = first.feet.distance_xz(TAKE_AT);
-        assert!((0.5..1.3).contains(&off), "{first:?}");
-        assert!(clear_from(&s, first.feet), "{first:?}");
-        assert!(matches!(intent.go, Go::To { at, .. } if at == first.feet));
-        assert!(matches!(intent.look, Look::Use(_)));
-        // There, the view on the battery: two uses, 1.2 s apart.
-        let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
-        stand_at(&mut s, first.feet, aim);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "a use at the stand");
-        s.view.clock += 1_200;
-        stand_at(&mut s, first.feet, TAKE_AT);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "the second use, aimed lower");
-        // Both failed: the stand is kept, and another one taken.
-        s.view.clock += 1_200;
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        let failed = intent.failed_stand.expect("the stand is kept");
-        assert_eq!(
-            (failed.battery, failed.feet, failed.crouch),
-            (0, first.feet, true)
-        );
-        let State::Take {
-            stand: Some(second),
-            ..
-        } = state
-        else {
-            panic!("{state:?}");
-        };
-        assert!(second.feet.distance_xz(first.feet) >= SAME_STAND_M);
-        assert!(clear_from(&s, second.feet) || !second.crouch);
-        // The next take (the commander gives the play again) does not use
-        // the kept stand where it stands: it goes elsewhere at once.
-        s.failed_stands = vec![failed];
-        stand_at(&mut s, first.feet, aim);
-        let mut state = fresh_take(&s, Some(east));
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0);
-        assert!(
-            matches!(intent.go, Go::To { at, .. } if at.distance_xz(first.feet) >= SAME_STAND_M),
-            "{intent:?}"
-        );
-        // Once it is forgotten, the stand is used again.
-        s.view.clock += FAILED_KEEP_MS;
-        let mut state = fresh_take(&s, Some(east));
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0);
-    }
-
-    /// Right over the battery (the view does not look down that far) and
-    /// wedged: walls round it, no stand off it in a line. The bot steps
-    /// back the way it came, straight, with no line looked at (bot 10 of
-    /// 0x7db2c16a stood 25 s at 0.2 m from b9, the step back never taken);
-    /// out of its reach the play ends.
-    #[test]
-    fn a_take_wedged_right_over_the_battery_steps_back_the_way_it_came() {
-        use crate::v026g::bots::body::tests::wall_x;
-        let mut walls = Vec::new();
-        walls.extend(wall_x(24.6, 11.5, 12.5));
-        walls.extend(wall_x(25.4, 11.5, 12.5));
-        // Across z (the walls' x and z swapped).
-        for z in [11.6f32, 12.4] {
-            for mut t in wall_x(0.0, 24.5, 25.5) {
-                for v in &mut t.v {
-                    *v = Vec3::new(v.z, v.y, z);
-                }
-                walls.push(t);
-            }
-        }
-        let over = Vec3::new(25.05, 0.0, 12.0);
-        let mut s = take_field(&walls, over);
-        let target = TargetRef::Battery(0);
-        let mut rng = Rng::new(1);
-        let came = Vec3::new(24.0, 0.0, 12.0);
-        let mut state = fresh_take(&s, Some(came));
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert!(intent.straight, "{intent:?}");
-        assert!(
-            matches!(intent.go, Go::To { at, .. } if at.distance_xz(Vec3::new(24.0, 0.0, 12.0)) < 0.01),
-            "back the way it came: {intent:?}"
-        );
-        assert!(matches!(
-            state,
-            State::Take {
-                backing: Some(_),
-                ..
-            }
-        ));
-        // Not yet out: on back.
-        s.bot(0, 0, Vec3::new(24.8, 0.0, 12.0));
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert!(intent.straight && matches!(intent.go, Go::To { .. }));
-        // Out, and no stand round it: given up.
-        s.bot(0, 0, Vec3::new(24.3, 0.0, 12.0));
-        assert_eq!(
-            step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("could not take it")
-        );
-        // With no way it came known, behind its back.
-        let mut s = take_field(&walls, over);
-        s.view.places[0].yaw = std::f32::consts::FRAC_PI_2;
-        let [fx, fz] = crate::v026g::bots::kin::forward(s.view.places[0].yaw);
-        let mut state = fresh_take(&s, None);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        let behind = Vec3::new(TAKE_AT.x - fx, 0.0, TAKE_AT.z - fz);
-        assert!(
-            matches!(intent.go, Go::To { at, .. } if at.distance_xz(behind) < 0.01),
-            "{intent:?}"
-        );
-    }
-
-    /// Right over the battery with room round it: a stand off it in a
-    /// line, walked to straight (no route: the route's arrival is 0.6 m).
-    #[test]
-    fn a_take_right_over_the_battery_steps_to_a_stand_in_a_line() {
-        let over = Vec3::new(25.05, 0.0, 12.0);
-        let s = take_field(&[], over);
-        let target = TargetRef::Battery(0);
-        let mut rng = Rng::new(1);
-        let mut state = fresh_take(&s, Some(Vec3::new(24.0, 0.0, 12.0)));
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        let State::Take {
-            stand: Some(stand),
-            backing: None,
-            ..
-        } = state
-        else {
-            panic!("{state:?}");
-        };
-        assert!(intent.straight);
-        assert!(matches!(intent.go, Go::To { at, .. } if at == stand.feet));
-        assert!(clear_from(&s, stand.feet));
-    }
-}
+mod tests;

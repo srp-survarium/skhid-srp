@@ -135,12 +135,14 @@ impl Drop for Recipe {
 /// A profile of ours: constructed, a copy of the player's, its kit's slots
 /// other than the weapon's and the ammunition's emptied; destroyed and
 /// freed on drop.
-struct ProfileCopy(raw::PlayerProfile);
+pub(super) struct ProfileCopy(pub(super) raw::PlayerProfile);
 
 impl ProfileCopy {
+    /// A deep copy of `source` (operator=), ours to change.
+    ///
     /// # Safety
-    /// `source` is a live constructed profile (a player's, on its thread).
-    unsafe fn new(source: raw::PlayerProfile, kit: Kit, keep: WeaponSlot) -> Result<ProfileCopy, Refusal> {
+    /// `source` is a live constructed profile (a player's or the account's, on its thread).
+    pub(super) unsafe fn duplicate(source: raw::PlayerProfile) -> Result<ProfileCopy, Refusal> {
         let allocator = allocator().ok_or(Refusal::NoAllocator)?;
         // SAFETY: the game's allocator gives 4634h bytes; the constructor
         // fills them (it cannot fail: a null result is only a null input).
@@ -154,15 +156,49 @@ impl ProfileCopy {
         };
         let copy = ProfileCopy(profile);
         // SAFETY: operator= makes ours a deep copy of the live source (its
-        // self-relative buffers rebuilt, check_weapon_pickup_026g.py); then
-        // our kit's slot words (23 a kit) are ours to empty.
+        // self-relative buffers rebuilt, check_weapon_pickup_026g.py).
+        unsafe { raw::engine_profile_assign(Some(copy.0), Some(source)) };
+        Ok(copy)
+    }
+
+    /// # Safety
+    /// `source` is a live constructed profile (a player's, on its thread).
+    unsafe fn new(source: raw::PlayerProfile, kit: Kit, keep: WeaponSlot) -> Result<ProfileCopy, Refusal> {
+        // SAFETY: the caller's; then our kit's slot words (23 a kit) are ours to empty.
+        let copy = unsafe { ProfileCopy::duplicate(source) }?;
         unsafe {
-            raw::engine_profile_assign(Some(copy.0), Some(source));
             let slots = copy.0.kit_slots().at(usize::from(kit.get())).slots();
             for slot in 0..SLOTS {
                 if slot != keep.slot() && !AMMO.contains(&slot) {
                     *slots.at(usize::from(slot)).item() = EMPTY_SLOT;
                 }
+            }
+        }
+        Ok(copy)
+    }
+
+    /// A copy of `source` whose kit `kit` holds only Arms Race's ladder gun
+    /// (profile item `gun`) in slot 7 and its ammunition (item `ammo`) in
+    /// slot 8 at the kit's own slot-8 allowance (the cook makes a stack only
+    /// of a count over 0; the install sets the counts).
+    ///
+    /// # Safety
+    /// As [`new`](Self::new).
+    unsafe fn ladder(source: raw::PlayerProfile, kit: Kit, gun: u8, ammo: u8) -> Result<ProfileCopy, Refusal> {
+        // SAFETY: the caller's; then our copy's kit slot words.
+        let copy = unsafe { ProfileCopy::new(source, kit, WeaponSlot::First) }?;
+        unsafe {
+            let slots = copy.0.kit_slots().at(usize::from(kit.get())).slots();
+            let rounds = read(slots.at(8).allowance());
+            for slot in 0..SLOTS {
+                let word = slots.at(usize::from(slot));
+                let (item, allowance) = match slot {
+                    7 => (u16::from(gun), 1),
+                    8 => (u16::from(ammo), rounds.max(1)),
+                    _ => (EMPTY_SLOT, 0),
+                };
+                *word.item() = item;
+                *word.allowance() = allowance;
             }
         }
         Ok(copy)
@@ -461,12 +497,29 @@ unsafe fn match_of(player: raw::Player) -> Option<Match> {
 /// requests, user data and callback are copied by it before it returns.
 /// Holds no lock across the query (it may complete before it returns).
 pub fn start(player: &Player<'_>, kit: Kit, slot: WeaponSlot) -> Result<Gun, Refusal> {
+    // SAFETY: the player's live profile (match_of's).
+    cook(player, kit, |source| unsafe { ProfileCopy::new(source, kit, slot) })
+}
+
+/// Asks for Arms Race's ladder gun of `player`'s profile items `gun` and
+/// `ammo` alone, in slot 7 of its current kit (every profile holds the
+/// ladder's items alike, `arms-race.md`), its ammunition in slot 8. As
+/// [`start`].
+pub fn start_ladder(player: &Player<'_>, gun: u8, ammo: u8) -> Result<Gun, Refusal> {
+    let kit = player.kit().ok_or(Refusal::NoContext)?;
+    // SAFETY: the player's live profile (match_of's).
+    cook(player, kit, |source| unsafe { ProfileCopy::ladder(source, kit, gun, ammo) })
+}
+
+/// The cook of `player`'s kit `kit` from the profile copy `copy` makes of
+/// its profile.
+fn cook(player: &Player<'_>, kit: Kit, copy: impl FnOnce(raw::PlayerProfile) -> Result<ProfileCopy, Refusal>)
+        -> Result<Gun, Refusal> {
     let thread = player.thread;
     let allocator = allocator().ok_or(Refusal::NoAllocator)?;
     // SAFETY: the live player and the match objects it names, on its thread.
     let found = unsafe { match_of(player.this) }.ok_or(Refusal::NoContext)?;
-    // SAFETY: the player's live profile.
-    let profile = unsafe { ProfileCopy::new(found.profile, kit, slot) }?;
+    let profile = copy(found.profile)?;
     let recipe = Recipe::new()?;
     // SAFETY: our recipe, 1Ch bytes: its fields as the player cook fills
     // them (0x20284C..0x2028A6), the profile ours, the stage's flag 0 (a match).

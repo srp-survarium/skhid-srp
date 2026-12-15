@@ -10,14 +10,14 @@ use std::sync::OnceLock;
 
 use binary_config_parser::tree::ConfigValue;
 
-use super::dictionary::Dictionary;
+use super::dictionary::{CAMOUFLAGE_CATEGORY, Dictionary};
 use super::game_data;
-use super::loadouts::{self, Loadout, POCKET_SLOTS};
+use super::loadouts::{self, KitLayout, Loadout, POCKET_SLOTS};
 use super::lobby::limits::{KIT_SLOTS, KITS};
 use super::lobby::rooms::PRESET_COUNT;
 use super::modifications::{self, MAX_RANK, Modifications};
 use super::quests::FACTIONS;
-use super::skills::SkillsTree;
+use super::skills::{MODIFIERS, SkillsTree};
 
 /// Its path in the game's files.
 pub const PATH: &str = "gameplay/srp/new_account.options";
@@ -112,6 +112,12 @@ pub struct NewAccount {
     /// Modifications of their own the items it is given have, worn or
     /// owned, `(item, modification)`: an item of several, a row each.
     pub modifications: Vec<(String, u32)>,
+    /// The camouflages items it is given wear, `(item, camouflage)`: it
+    /// owns one of each camouflage, worn in its camouflage slot by every
+    /// item of that name it is given (a piece's own look, the owner's of
+    /// 2026-12-07: the Keeper of the Sun's on the plain Keeper vest and
+    /// trousers).
+    pub camouflages: Vec<(String, String)>,
 }
 
 impl NewAccount {
@@ -196,7 +202,7 @@ impl NewAccount {
                 (_, Some(n)) => presets.push((n, preset(key, value)?)),
                 (
                     "level" | "skills" | "silver" | "rounds" | "faction" | "reputation_level"
-                    | "own" | "own_modifications",
+                    | "own" | "own_modifications" | "camouflages",
                     None,
                 ) => {}
                 _ => return Err(format!("{PATH}: `{key}` is no key of it")),
@@ -259,12 +265,21 @@ impl NewAccount {
                 })
                 .collect::<Result<Vec<_>, String>>()?
                 .concat(),
+            camouflages: table("camouflages", at("camouflages")?)?
+                .iter()
+                .map(|(item, camouflage)| Ok((item.clone(), text(&format!("camouflages/{item}"), camouflage)?)))
+                .collect::<Result<_, String>>()?,
         })
     }
 
     /// Its presets, preset 1 (the active one) first.
     pub fn presets(&self) -> impl Iterator<Item = &Preset> {
         std::iter::once(&self.active).chain(&self.saved)
+    }
+
+    /// Whether it is given an item of `name`, worn or owned.
+    fn given(&self, name: &str) -> bool {
+        self.own.iter().any(|(own, _)| own == name) || self.presets().flat_map(Preset::worn).any(|worn| worn == name)
     }
 
     /// The modifications of its own the grant gives `name`.
@@ -282,7 +297,9 @@ impl NewAccount {
     /// that takes fewer units, or whose item is not owned with as many; a
     /// modification, of a type its item does not take, on a stack or on an
     /// item it is not given (worn or owned), or more than [`MAX_RANK`] on an
-    /// item with those it comes with; the faction's level.
+    /// item with those it comes with; a camouflage its item does not take
+    /// (no `camo_available`, another item's own) or on an item it is not
+    /// given; the faction's level.
     pub fn check(
         &self,
         dictionary: &Dictionary,
@@ -293,6 +310,11 @@ impl NewAccount {
         let mut names: Vec<&str> = self.own.iter().map(|(name, _)| name.as_str()).collect();
         names.extend(self.presets().flat_map(Preset::worn));
         names.extend(self.modifications.iter().map(|(name, _)| name.as_str()));
+        names.extend(
+            self.camouflages
+                .iter()
+                .flat_map(|(item, camouflage)| [item.as_str(), camouflage.as_str()]),
+        );
         for name in names {
             let line = format!("no item `{name}`");
             if dictionary.item_named(name).is_none() && !wrong.contains(&line) {
@@ -312,12 +334,12 @@ impl NewAccount {
                         continue;
                     }
                 };
-                let own: Vec<(u32, bool)> = preset
-                    .kit(kit)
-                    .flat_map(|(_, name)| self.modifications_of(name))
-                    .map(|id| (id, false))
-                    .collect();
-                let (count, size) = loadouts::pockets_with(&loadout, &own);
+                // Each item with the grant's modifications of it (`from_names` keeps the order).
+                let worn = loadout.items.iter().zip(preset.kit(kit)).map(|(item, (_, name))| {
+                    (item.dict_id, self.modifications_of(name).map(|id| (id, false)))
+                });
+                let layout = KitLayout::of_kit(worn, &[0.0; MODIFIERS]);
+                let (count, size) = (layout.pockets(), layout.pocket_size());
                 for item in loadout
                     .items
                     .iter()
@@ -363,15 +385,23 @@ impl NewAccount {
             } else if !takes || item.is_stack {
                 wrong.push(format!("modification {id} is none `{name}` takes"));
             }
-            let given = self.own.iter().any(|(own, _)| own == name)
-                || self
-                    .presets()
-                    .flat_map(Preset::worn)
-                    .any(|worn| worn == name);
-            if !given {
+            if !self.given(name) {
                 wrong.push(format!(
                     "modification {id} of `{name}`, which it is not given"
                 ));
+            }
+        }
+        for (name, camouflage) in &self.camouflages {
+            let item = dictionary.item_named(name).expect("checked above");
+            let look = dictionary.item_named(camouflage).expect("checked above");
+            let takes = modifications::item_mods(item.dict_id).is_some_and(|mods| mods.camo);
+            if look.category != CAMOUFLAGE_CATEGORY {
+                wrong.push(format!("`{camouflage}` is no camouflage"));
+            } else if !takes || !dictionary.own_camouflages.goes_on(look.dict_id, item.dict_id) {
+                wrong.push(format!("camouflage `{camouflage}` is none `{name}` takes"));
+            }
+            if !self.given(name) {
+                wrong.push(format!("camouflage `{camouflage}` of `{name}`, which it is not given"));
             }
         }
         // With those it comes with, an item holds at most MAX_RANK.

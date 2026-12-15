@@ -1,7 +1,7 @@
 //! Keeper of the Artifacts' match draw (docs/notes/artefact-skills.md "Keeper of the
 //! Artifacts"): srp draws one kind a match, each kind Keeper gives for its share of the matches
 //! ([`artefact_carry::keeper::SHARES`] beside [`artefact_carry::keeper::KINDS`], the one table
-//! the game takes them by too: Larkspur 48 %, Onyx 4 %, Spring 48 %), and writes it
+//! the game takes them by too: 5 % Onyx, 19 % each for the others), and writes it
 //! into modifier 40 bits 9..11 of every kit of every player of the match, bots too, with the
 //! skill or without: every game knows the match's kind from the static info, and exe patch 109
 //! gives a Keeper a dormant artefact of it from the map's hidden Keeper pool. The kits of a joiner
@@ -84,8 +84,8 @@ mod tests {
     use super::*;
 
     /// How many draws of `randoms` give each kind, in [`KINDS`] order.
-    fn tally(randoms: impl Iterator<Item = u32>) -> [u32; 3] {
-        let mut seen = [0u32; 3];
+    fn tally(randoms: impl Iterator<Item = u32>) -> [u32; KINDS.len()] {
+        let mut seen = [0u32; KINDS.len()];
         for random in randoms {
             seen[usize::from(draw(random).draw() - 1)] += 1;
         }
@@ -94,10 +94,10 @@ mod tests {
 
     #[test]
     fn the_draw_gives_each_kind_its_share_and_keeps_the_skills() {
-        // Every roll 0..100 once: exactly the shares (Larkspur, Onyx, Spring).
-        assert_eq!(tally(0..100), [48, 4, 48]);
+        // Every roll 0..100 once: exactly the shares.
+        assert_eq!(tally(0..100), [19, 5, 19, 19, 19, 19]);
         // 100 000 matches of a seeded generator (splitmix64): each kind within half a point of
-        // its share (the largest standard deviation, Larkspur's and Spring's, is 0.16 points).
+        // its share.
         let mut state = 0x5EED_u64;
         let randoms = std::iter::repeat_with(move || {
             state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -122,8 +122,9 @@ mod tests {
     }
 
     #[test]
-    fn the_test_data_names_the_kinds() {
+    fn the_old_test_archive_cannot_supply_the_three_new_kinds() {
         let data = super::super::game_data::shared();
-        check(data).unwrap();
+        let error = check(data).unwrap_err().0;
+        assert!(error.ends_with("Sponge is not dictionary item 758 (artefact_sponge), Rattle is not dictionary item 759 (artefact_rattle), Coil is not dictionary item 760 (artefact_coil)"), "{error}");
     }
 }

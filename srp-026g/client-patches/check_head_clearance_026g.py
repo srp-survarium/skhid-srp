@@ -11,7 +11,8 @@ hooks at its join (0x1F3643: the ragdoll's, then ours) and the view's
 update (0x2422B0, in the build through patch 46's death_view). A run stops
 after it, at 0x1F3650 (camera.viewed, before patch 133's hook there), the
 handler's view (+48h) written as camera_director::apply then takes it. ray_test (0x75E20) is a stand-in: planes square to the ray, each of a game
-material (the nearest is met), or nothing; the performance counter is a clock of ours (1000 ticks a second).
+material (the nearest is met), or nothing; the performance counter is a clock of ours (1000 ticks a second),
+CreateFileA a file that does not open (the patches' log a first-person frame opens).
 
 The player stands at (100, 5, -50) turned 30 degrees about up, crouched: its
 eye 1.06 m over the feet and 0.13 m ahead.
@@ -49,7 +50,7 @@ import patch_026g as base
 
 UPDATE_CAMERA, SITE, VIEWED, RAY_TEST = 0x1F3480, 0x1F3643, 0x1F3650, 0x75E20
 SPAN = bytes.fromhex("8b8b70f40000")                       # mov ecx,[ebx+0F470h]
-THREAD_SLOT, QPC_SLOT, QPF_SLOT = 0x870118, 0x870158, 0x870150
+THREAD_SLOT, QPC_SLOT, QPF_SLOT, CREATE_SLOT = 0x870118, 0x870158, 0x870150, 0x870048
 HEAP, STUBS, STACK = 0x30000000, 0x31000000, 0x32000000
 PLAYER, HANDLER, PRESENTERS = HEAP, HEAP + 0x10000, HEAP + 0x20000
 PHYSICS = 0x5A5A0000                                      # a made-up physics world (ray_test's ECX)
@@ -104,6 +105,9 @@ class Game:
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
         self.u32(THREAD_SLOT, STUBS + 0x80)
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")
+        # CreateFileA (stdcall 7): INVALID_HANDLE_VALUE, for the patches' log a first-person frame opens
+        self.u32(CREATE_SLOT, STUBS + 0xC0)
+        emu.mem_write(STUBS + 0xC0, bytes.fromhex("b8ffffffffc21c00"))
         # QueryPerformanceCounter / Frequency (stdcall 1): our clock, 1000 ticks a second
         for slot, stub, hook in ((QPC_SLOT, STUBS + 0x90, self.counter), (QPF_SLOT, STUBS + 0xA0, self.frequency)):
             self.u32(slot, stub)

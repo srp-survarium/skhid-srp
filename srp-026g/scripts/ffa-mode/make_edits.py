@@ -26,9 +26,9 @@ London (level_09, day; base patch 14):
 
 The list's row follows every TDM retune in release/content.tsv: the copies are of the TDM configs as
 every other row leaves them (a retune of modes.tsv or an edit of a _4 config reaches them at the
-next build), the dictionary rows come after Blackout's (its list pins maps_dict's count), and the
-points go into the projects as maps.tsv and the other lists leave them. A list after it that
-changes a TDM config would not reach the copies: it goes above.
+next build), the dictionary rows come after Blackout's, and the points go into the projects as
+maps.tsv and the other lists leave them. A list after it that changes a TDM config would not reach
+the copies: it goes above.
 
 checked.tsv is the collision check of every 0.31 point on the 0.26g project it goes to, made by
 check-points/ (its main.rs says how a point is kept, nudged or dropped); a dropped point is left out.
@@ -213,9 +213,8 @@ def edits(live):
             raise SystemExit(f'maps_dict id {map_id} is taken')
         if tdm[len(MODES):] not in names:
             raise SystemExit(f'maps_dict has no {tdm[len(MODES):]}')
-        # As Blackout's rows: appended, the count pinned (a map another list added meanwhile is refused).
-        out['append_entry'].append({'file': DICTIONARY, 'list': 'maps_dict', 'expected_count': len(rows) + index,
-                                    'unique_key': 'id', 'value': {'cfg_mode_name': ffa[len(MODES):], 'id': map_id}})
+        out['append_entry'].append({'file': DICTIONARY, 'list': 'maps_dict', 'unique_key': 'id',
+                                    'value': {'cfg_mode_name': ffa[len(MODES):], 'id': map_id}})
 
         path = project(level, project_weather)
         buf = read(path)

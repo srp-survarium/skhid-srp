@@ -92,8 +92,9 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(bench.clients[0].snapshots(), [(0, INITIAL_MS)]);
     assert_eq!(bench.game().generation(0), Some(0));
     assert!(bench.until(500, |bench| bench.clients[0].entered() == [0]));
-    // One player of a roster of one: the countdown starts with it.
-    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    // One player of a roster of one: play begins with its entry, no countdown
+    // (`static_info::Start::AtOnce`).
+    assert!(bench.until(500, |bench| bench.game().rule_state() == state::IN_PROCESS));
     settle(&mut bench);
 
     // Alone, its inputs go nowhere and none is turned down.
@@ -104,7 +105,6 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert!(discards(&bench.clients[0]).is_empty());
     assert!(bench.clients[0].relays_of(0).is_empty());
 
-    // 20 s of countdown, then play.
     bench.run_long(20_000);
     assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
     // Worlds are asked for now and then, and the client's own reports
@@ -115,10 +115,10 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(standing.map(|standing| standing.winner), Some(DRAW));
     assert!(bench.results.try_recv().is_err());
 
-    // 900 s of play, then the end: the client is told it left.
-    bench.run_long(895_000);
+    // 900 s of play from its entry, then the end: the client is told it left.
+    bench.run_long(870_000);
     assert!(!bench.clients[0].closed);
-    assert!(bench.until(20_000, |bench| bench.clients[0].closed));
+    assert!(bench.until(30_000, |bench| bench.clients[0].closed));
     let result = bench.results.try_recv().expect("the match's result");
     assert_eq!(result.match_id, bench.match_id);
     assert_eq!(result.end, MatchEnd::TimeLimit);
@@ -130,7 +130,7 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(result.trusted_by, 1);
     let played = result.played_ms.expect("play began");
     assert!((900_000..903_500).contains(&played), "{played}");
-    assert!(result.duration_ms > 920_000);
+    assert!(result.duration_ms > 900_000);
     assert!(result.trusted_snapshot_ms.unwrap() + 3_000 > result.duration_ms);
     let player = &result.players[0];
     assert_eq!(
@@ -138,7 +138,7 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
         (0, session_of(0), 100)
     );
     assert!(player.entered && player.present_at_end && !player.left);
-    assert!(player.time_in_match_ms > 900_000);
+    assert!(player.time_in_match_ms >= 900_000);
     assert!(player.statistics.is_some());
     assert!(bench.results.try_recv().is_err(), "one result a match");
 
@@ -467,6 +467,106 @@ fn a_late_input_a_far_game_could_not_take_is_dropped() {
     assert!(bench.clients[1].relays_of(0).is_empty());
     assert!(bench.clients[2].relays_of(0).is_empty());
     bench.assert_no_faults();
+}
+
+/// A dropped input's owner hears of it for as long as its game can still
+/// take the order: it keeps the last second of its world (client patch
+/// 353), so an order whose first copies a dead line took lands all the
+/// same. (With the 450 ms an order had, the line's silence that made the
+/// input late also outlasted the order: live, 2026-12-10, 79 resyncs of
+/// 250.)
+#[test]
+fn a_drop_order_outlasts_a_line_that_carries_nothing_for_half_a_second() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    let late = bench.clients[0].input(-300, 0x1);
+    // Nothing reaches the game for 500 ms: the input is 800 ms old then.
+    bench.run(500);
+    assert!(discards(&bench.clients[0]).is_empty());
+    dead.store(false, Ordering::Relaxed);
+    bench.run(100);
+    assert_eq!(discards(&bench.clients[0]), [late.time]);
+    assert!(bench.clients[1].relays_of(0).is_empty());
+    // Acked: nothing of it stands against the game.
+    bench.run(3_000);
+    assert_eq!(bench.game().resyncs(0), 0);
+    assert_eq!(bench.stages(), "LL");
+    bench.assert_no_faults();
+}
+
+/// Another player's input goes to a game for as long as the game can
+/// still play it at its tick: it keeps the last second of its world and
+/// plays a relay from the server there (client patches 353 and 354). A
+/// line that carries nothing for 700 ms no longer costs the game the
+/// relay, and nothing stands against it. (A relay went for 450 ms at the
+/// most; live, 2026-12-07 to 12-11, 72 resyncs of 250.)
+#[test]
+fn a_relay_outlasts_a_line_that_carries_nothing_for_700_ms() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[2].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    let input = bench.clients[0].input(0, 0x1);
+    bench.run(700);
+    assert!(bench.clients[2].relays_of(0).is_empty());
+    assert_eq!(bench.clients[1].relays_of(0), [input]);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(100);
+    assert_eq!(bench.clients[2].relays_of(0), [input]);
+    bench.run(4_000);
+    assert_eq!(bench.game().resyncs(2), 0);
+    assert_eq!(bench.game().resync_floor(2), 0);
+    assert_eq!(bench.stages(), "LLL");
+    bench.assert_no_faults();
+}
+
+/// ... and not past that: a relay the line kept from a game for longer
+/// than the game's history is given up, and counts as one it missed.
+#[test]
+fn a_relay_is_given_up_once_the_games_history_has_passed_its_tick() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[2].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    bench.clients[0].input(0, 0x1);
+    bench.run(1_000);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(200);
+    assert!(bench.clients[2].relays_of(0).is_empty());
+}
+
+/// ... and no longer than that: past its history the game refuses the
+/// order, and the server stops sending it.
+#[test]
+fn a_drop_order_stops_once_its_owners_history_has_passed_the_tick() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    bench.clients[0].input(-300, 0x1);
+    // 1 000 ms after its tick the game has no state before it.
+    bench.run(750);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(200);
+    assert!(discards(&bench.clients[0]).is_empty());
 }
 
 #[test]
@@ -2226,7 +2326,7 @@ fn with_no_majority_the_client_that_never_got_a_relay_is_the_one_resynced() {
 
     // The first player's link drops every datagram with a relay in it for
     // a moment: the second player's input never reaches it (a relay goes
-    // until its game's history has passed its tick, some 450 ms), and its
+    // until its game's history has passed its tick, some 950 ms), and its
     // world goes on without that input.
     let losing = Arc::new(AtomicBool::new(true));
     let lost = losing.clone();
@@ -2241,7 +2341,7 @@ fn with_no_majority_the_client_that_never_got_a_relay_is_the_one_resynced() {
     }));
     let from = bench.clients[0].clock();
     bench.clients[1].input(50, 0x21);
-    bench.run(600);
+    bench.run(1_100);
     losing.store(false, Ordering::Relaxed);
     assert!(bench.clients[0].relays_of(1).is_empty());
     bench.clients[0].sim.salt_from = Some((from, 3));
@@ -2281,7 +2381,7 @@ fn with_no_majority_a_relay_missed_long_before_names_nobody() {
             })
     }));
     bench.clients[1].input(50, 0x21);
-    bench.run(600);
+    bench.run(1_100);
     losing.store(false, Ordering::Relaxed);
     assert!(bench.clients[0].relays_of(1).is_empty());
 
@@ -2913,6 +3013,50 @@ fn own_input(bench: &mut Bench, time: u32) -> PlayerInput {
     input
 }
 
+#[test]
+fn late_inputs_are_counted_against_the_bound_and_relayed_as_ever() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    until_playing(&mut bench, 3_000, |_| false);
+    assert_eq!(bench.game().late_measured(2), (0, 0, 0, 0));
+    // The third game's inputs: one in time; one for a tick 130 to 180 ms
+    // behind the match clock, past the least allowance (100 ms), which the
+    // bound would move to the first tick inside it; and after it a burst
+    // of shots held for 300 ms, which it would refuse (the ticks inside
+    // the allowance are not a tick behind the game's clock for an input
+    // that keeps its ms into the tick, as `place` wants of a move).
+    let clock = bench.clock();
+    let in_time = own_input(&mut bench, clock - 20);
+    let late = PlayerInput {
+        time: WireTime::tick((clock - 130) / 50 * 50),
+        rotation: [0x00, 0x3C, 0x00, 0xC0],
+        actions: 0x23,
+    };
+    bench.clients[2].send_input(late);
+    bench.step(5);
+    let clock = bench.clock();
+    let burst: Vec<PlayerInput> = (0..4)
+        .map(|n| own_input(&mut bench, clock - 300 + n * 50 + 7))
+        .collect();
+    until_playing(&mut bench, 500, |_| false);
+    let (inputs, past, moved, refused) = bench.game().late_measured(2);
+    assert_eq!((inputs, past), (6, 5));
+    assert_eq!(moved + refused, 5);
+    assert!(moved >= 1 && refused >= 2, "{moved} moved, {refused} refused");
+    // Nothing of it was done: every one of them went to the others at its
+    // own tick (the setting is `relay`, and 300 ms is within its reach),
+    // and the third game was told to move or drop none.
+    for client in &bench.clients[..2] {
+        let relays = client.relays_of(2);
+        for input in [in_time, late].iter().chain(&burst) {
+            assert!(relays.contains(input), "{input:?}");
+        }
+    }
+    assert!(answers(&bench.clients[2].taken).is_empty());
+    bench.assert_no_faults();
+}
+
 /// The answers to its own inputs a client took: dropped or moved.
 fn answers(messages: &[ServerMessage]) -> Vec<&ServerMessage> {
     messages
@@ -3004,7 +3148,8 @@ fn a_resynced_clients_inputs_are_relayed_throughout_and_their_answers_wait_for_i
         .map(|input| input.time.resolve(match_time).unwrap())
         .max()
         .unwrap();
-    assert!(match_time >= newest_own + 50, "{match_time} {newest_own}");
+    // By its line's margin: the least, 20 ms, on a steady one.
+    assert!(match_time >= newest_own + 20, "{match_time} {newest_own}");
     // Nothing that answers an input of its own while it stood still ...
     assert!(answers(&client.taken[time..world]).is_empty());
     // ... and right after its world, the drop of the late one, past the
@@ -3080,13 +3225,15 @@ fn a_player_out_of_step_is_asked_for_its_world_ahead_of_its_resync() {
 #[test]
 fn an_answer_a_resynced_game_could_no_longer_take_has_it_started_from_a_newer_world() {
     let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
-    let holding = hold(&mut bench, 2, &[id::INPUT_RELAY]);
+    // Its world is held with its replay: it is loaded late.
+    let holding = hold(&mut bench, 2, &[id::INPUT_RELAY, id::SNAPSHOT]);
     resync_third(&mut bench, &holding, None);
     let newest = hold_replay(&mut bench, &holding);
     // A late input past the world, which comes when the game's history
-    // will not reach back to it once it has its world (500 ms).
+    // will not reach back to it once it has its world (a second, client
+    // patch 353).
     let late_time = newest + 3;
-    assert!(until_playing(&mut bench, 2_000, |bench| bench.clock() >= late_time + 480));
+    assert!(until_playing(&mut bench, 2_000, |bench| bench.clock() >= late_time + 950));
     let late = own_input(&mut bench, late_time);
     bench.step(5);
     release(&mut bench, &holding);
@@ -3099,6 +3246,7 @@ fn an_answer_a_resynced_game_could_no_longer_take_has_it_started_from_a_newer_wo
     assert_eq!(snapshots.len(), 3, "{snapshots:?}");
     assert_eq!(snapshots[1], (1, newest));
     assert!(snapshots[2].1 >= late_time, "{snapshots:?}");
+    assert_eq!(bench.game().resync_floor(2), late_time);
     // It never had to be told to drop it: the next world is past it.
     assert!(answers(&client.taken).is_empty());
     assert!(!bench.clients[0].relays_of(2).contains(&late));
@@ -3367,8 +3515,8 @@ fn a_relay_that_reached_a_game_past_its_history_keeps_its_resync_past_it() {
     let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
     bench.join_all();
     settle(&mut bench);
-    // Player 2's clock runs 600 ms ahead: the others' inputs reach its
-    // game more than 500 ms past their ticks, and the game moves them.
+    // Player 2's clock runs 1 100 ms ahead: the others' inputs reach its
+    // game past the second of states it keeps, and the game moves them.
     let match_id = bench.match_id;
     bench
         .server
@@ -3376,7 +3524,7 @@ fn a_relay_that_reached_a_game_past_its_history_keeps_its_resync_past_it() {
         .get_mut(&match_id)
         .unwrap()
         .set_clock_correction(false);
-    bench.clients[2].model.advance(600);
+    bench.clients[2].model.advance(1_100);
     bench.run(2_000);
     until_playing(&mut bench, 1_000, |_| false);
     let floor = bench.game().resync_floor(2);
@@ -3442,6 +3590,80 @@ fn a_resync_on_a_line_of_300_ms_takes_one_generation() {
 fn a_resync_on_a_line_of_500_ms_takes_one_generation() {
     let generations = far_resync(500);
     assert_eq!(generations.len(), 1, "{generations:?}");
+}
+
+/// The third client, on a line whose way is `one_way(ms)` at the bench's
+/// `ms`, goes its own way and is resynced once its line is measured.
+/// Returns how far its 0xE5s put its clock past the match clock as they
+/// reached it, the least of them and the most, and the 0xE7s it got from
+/// its resync on. Its clock is never put back.
+fn resync_lead(one_way: impl Fn(u64) -> u64) -> ((i64, i64), Vec<i16>) {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let line = |bench: &mut Bench| bench.one_way = vec![0, 0, one_way(bench.ms)];
+    // Its clock has been corrected since it entered, as every game's that
+    // enters a running match is: its resync's 0xE5 is then a first
+    // assignment, with the margin (one after a 0xE5 with no 0xE7 since
+    // goes by that 0xE5's bound, `AssignedClock`).
+    bench.clients[2].model.advance(40);
+    // Its round trips are measured, all 32 of them on this line, and its
+    // clock put right.
+    for _ in 0..7_200 {
+        line(&mut bench);
+        step_playing(&mut bench);
+    }
+    let offsets = |bench: &Bench| {
+        bench.clients[2].got(|message| match message {
+            ServerMessage::ClockOffset(offset) => Some(*offset),
+            _ => None,
+        })
+    };
+    let (before, sets) = (offsets(&bench).len(), set_times(&bench.clients[2]).len());
+    let from = bench.clients[2].clock();
+    bench.clients[2].sim.salt_from = Some((from, 7));
+    let (mut least, mut most) = (i64::MAX, i64::MIN);
+    let mut taken = sets;
+    for _ in 0..6_000 {
+        let had = bench.clients[2].clock();
+        line(&mut bench);
+        step_playing(&mut bench);
+        let has = bench.clients[2].clock();
+        assert!(has >= had, "its clock was put back from {had} to {has} ms");
+        let now = set_times(&bench.clients[2]).len();
+        if now > taken {
+            taken = now;
+            let lead = i64::from(has) - i64::from(bench.clock());
+            (least, most) = (least.min(lead), most.max(lead));
+        }
+        if bench.game().resyncs(2) == 1 && bench.stages() == "LLL" && bench.clients[2].model.syncs == 2 {
+            break;
+        }
+    }
+    assert_eq!(bench.clients[2].model.syncs, 2, "{}", bench.stages());
+    until_playing(&mut bench, 5_000, |_| false);
+    assert_eq!(bench.game().resyncs(2), 1);
+    bench.assert_no_faults();
+    ((least, most), offsets(&bench)[before..].to_vec())
+}
+
+#[test]
+fn a_resync_on_a_steady_line_puts_its_clock_a_little_ahead() {
+    // A round trip of 60 ms, every one the same: the least margin, 20 ms,
+    // and the steps of the bench (5 ms). With 100 ms for every line the
+    // 0xE7 after was of 100, a third of a second of slow motion.
+    let ((least, most), after) = resync_lead(|_| 30);
+    assert!((15..=35).contains(&least) && most <= 35, "{least} to {most} ms ahead");
+    let walked: i32 = after.iter().map(|offset| i32::from(*offset)).sum();
+    assert!((-35..=0).contains(&walked), "{after:?}");
+}
+
+#[test]
+fn a_resync_on_an_uneven_line_puts_its_clock_further_ahead() {
+    // Its way is 30 ms, and 80 ms for a second in every four: a slow round
+    // trip takes 100 ms longer than the shortest, which gives 70 ms.
+    let ((least, most), _) = resync_lead(|ms| if ms / 1_000 % 4 == 0 { 80 } else { 30 });
+    assert!(least >= 15 && (55..=100).contains(&most), "{least} to {most} ms ahead");
 }
 
 #[test]

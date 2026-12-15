@@ -40,7 +40,7 @@ ln -s "$(readlink -f "$tree/../../scripts")" "$work/repo/srp-026g/scripts"
 cp "$here/../weapon-kit/HarnessExternal.as" "$copy/src/HarnessExternal.as"
 grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import flash\.external\.ExternalInterface;\n//; s/\bExternalInterface\./HarnessExternal./g'
 "${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" "$original" \
-    "$work/lobby_menu.built.swf" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
+    "$work/lobby_menu.built.swf" --derived "$here/../weapon-kit/derived" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
 lobby=$work/lobby_menu.built.swf
 
 # The window's texts in each language as the exe gives them (set_localization_data), as

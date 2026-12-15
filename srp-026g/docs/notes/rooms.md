@@ -10,14 +10,22 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
 - **Only way to PvP:** every PvP match is a room's. The old queue, its level search, the
   Matches tab and its JOIN, the skewed map draw and PvP server bots are gone. Play vs Bots
   and clan-team matches stay (clan matches: a uniform random map, no bots).
-- **Public rooms (2026-10-28):** none at startup. Play uses two equipment brackets:
-  up to level 10 (including the starter's internal level 0), and above 10 up to 15.
-  It creates the first room of that bracket only when needed. Each public room is
-  8 v 8, starts from 1 v 1, uses the standard non-experimental map pool, and keeps
-  the existing 15 s vote plus 30 s wait.
-  - Play fills an eligible room in its bracket first (nearest level, then fullest).
-    When all are full it queues, choosing a shortest queue. Repeated Play keeps
-    the same queue position.
+- **Public rooms** (2026-12-13). With PvB enabled, ready maps and capacity
+  for eight per side, the lobby keeps Level 6, Level 10 and Level 15 open
+  alongside FFA-only. The level is the maximum equipment level for entry.
+  These four rooms survive an empty roster. Servers without bot support keep
+  the on-demand PvP rooms at caps 10 and 15.
+  - PLAY picks the eligible room with the most human members and room for
+    the party. Ties favor the lower cap, then the lower room key. A squad
+    uses its higher gear level. Bots never increase a room's priority.
+  - If PLAY would enter an empty room, a saved loadout can unlock another
+    option. The popup shows the busiest alternative's cap and human count.
+    The player can enter the empty room with current gear, switch and enter,
+    or switch and queue if the alternative is full. Without a suitable saved
+    preset the same prompt offers a return to the lobby to change gear. A commander's switch must
+    also leave the room accessible to their squadmate. See [presets](presets.md).
+  - When all compatible rooms are full, PLAY uses the shortest queue in the
+    party's own bracket and keeps its place on a repeated press.
   - Three ready players waiting across that bracket's queues open another room
     (owner 2026-11-14: a public room's Queue counts as Play does);
     up to 16 transfer together, oldest first. This repeats with demand: no fixed
@@ -25,13 +33,76 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     at that limit, or if creation fails, everyone keeps waiting.
   - Only Play's waiters are routed again on a changed loadout. Disconnected games, restarted games not yet told their queue, and unplayable
     loadouts do not count. A changed equipment bracket is routed again.
-  - Players up to level 10 may explicitly join a level-15 room through Rooms.
-    Play does not put them there automatically. The switch suggestion is only
-    from a level-15 room to an available level-10 room the player can enter.
-  - No member and no queue: the room disappears. An empty public room with
-    waiters survives to admit them, including when everyone leaves after a match.
-- **Making one:** players may create private rooms only, with a required 4-digit
-  PIN and a chosen map/mode pool. No team-size, minimum, max-level or countdown
+  - An overflow room disappears when its last member and waiter leave.
+- **The lobby's own room, "FFA-only"** (the owner's of 2026-12-01: "one always open room on
+  lvl 15 which is just ffa everywhere", "it should be named FFA-only and should be join
+  only"; `Host::Lobby`, `Rooms::stand`, the lobby's `room_stand`):
+  - One, always there: made at the lobby's first tick with nobody in it, and it stays when
+    its last member leaves and when its last waiter does; its chat goes with its members (who
+    comes into it empty reads none of theirs). Its name in the list is "FFA-only" (a player's room has its
+    maker's), the same in every language.
+  - Open, no PIN, max level 15 (`level_most`); otherwise as a room Play makes: 8 v 8 places
+    (16 players), from 2 players, the 15 s vote and the 30 s wait, paid as any open room.
+  - Its pool is the match pool's Free for All maps alone, every map and weather. Its vote has 8
+    cards, every free-for-all version once (the owner's of 2026-12-08: "can we make the FFA room
+    give 8 options for map voting", "so all FFA modes are always there"), in the wiki's order
+    (its Modes page, `twist::versions_in_order`: plain, Arms Race, Catch the Battery, Racket,
+    Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
+    (Military Warehouses a twist only, Station Racket alone, Catch the Battery and Arms Race only
+    where the map has its own), drawn map first, then weather, no map on two cards
+    (`twist::deal_each`). A version no map of the pool plays has no card. This
+    room shares the two-row layout with normal public rooms.
+  - Join and Queue are available from the list. PLAY excludes FFA-only.
+    Its waiters remain in its own queue and do not open overflow rooms.
+  - No "Switch: max 10" out of it (that is from one public room to another).
+  - A maintenance near: disbanded with the other rooms (after its match, if one is played);
+    it is made again by the restart, or at once if the maintenance does not come.
+  - No Free for All map in the match pool (`SRP_MATCH_MODES`, `SRP_MATCH_MAPS`): no such room.
+  - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
+    frees no room's place: with the most rooms there, its only member makes no other.
+- **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
+  - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
+    followed by up to four maps for humans from the whole pool. A card's row
+    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
+    a day map may be on either row, or on both of one ballot (the owner's of
+    2026-12-13: "Let the day maps be both"), never twice in one row. On a
+    PvP card it is played humans-only, on a BOTS card with bots; a day map
+    whose bots' files are not ready is still a PvP card. The top row has gold
+    “With bots” labels. The lower row has blue “PvP” labels. A short pool
+    leaves gaps in its own row. The next ballot uses the same split.
+  - A player or lone squad must vote for bots. An empty vote, a human lead
+    or a tie across both rows waits for opponents. Choosing bots starts a
+    5 s countdown, however the player came in (the owner's of 2026-12-14:
+    "if you are alone in a room and vote for a bot map countdown should be
+    5 seconds, not 60"; `LONE_COUNTDOWN`). Another player coming during it
+    starts the room's full countdown from then; the room down to one
+    player or squad again has 5 s left at the most. Losing the required
+    opposition stops the countdown without clearing any votes. With
+    opponents, all cards can win.
+  - A PvP win requires two opposing players and pays normal rewards. A bot
+    win uses the PvB limits, cooldown and rewards even if humans fill all
+    the starting places. The cooldown is checked once at the start, by the
+    card that starts (a BOTS card, or any card of a room with bots): a
+    member on it sits that round out and is told why. A late join into a
+    round with bots is refused while it lasts.
+  - Play fills the level rooms where the server's bots may play a public
+    round (online, Player vs Bots on, a match at once, eight a side, a map of
+    the pool whose bots' files are ready), else the brackets: never by which
+    rooms are there. The room tick alone makes the permanent rooms.
+  - At match start bots fill each side up to five. With one human, the first
+    six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
+    bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.
+    A joining player gets a fresh roster index. The server waits
+    until the newcomer has caught up and a bot can leave safely. It keeps
+    objective carriers and living bots that cannot respawn.
+  - A round has 20 roster indices including departed players, retired bots
+    and failed reservations. Once used, an index stays used through the end
+    of the map. Further arrivals queue for the next vote. The room list
+    appends the number of bots and the queue flag to mixed rows. The room
+    header appends the bot count and the number of bot cards. Member
+    indices still refer to humans.
+- **Making one:** players may create private rooms only, with a 4-digit PIN (required
+  for a room of players alone, optional with bots: "With bots", below) and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
   older movies, without changing the player's current room or queue.
   - **One request** (the owner's of 2026-11-20: "a single very fast request"): Create sends
@@ -67,29 +138,33 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - **A PIN: no rewards** (the owner's of 2026-10-20: "let's remove rewards for private (pin)
     games"; players farmed silver in 1 v 1 PIN rooms): every match of a room with a PIN pays
     nobody in it anything, late joiners too. No experience, silver (the match's or a quest's),
-    reputation, quest progress, daily bonus, drop (silver's dict 214 too), rating or balance
+    reputation, quest progress, daily bonus, drop (silver's dict 214 too) or balance
     rating; its results screen takes no drop card (refused and logged: "private match"). It
     takes nothing either (srp's choice: nothing paid, nothing charged): no wear, no ammo or
     consumables used, no autobuy or auto-repair after it. The results screen still opens with
     the match's numbers (winner, rows, scores) and nothing paid. Its map still counts as
     played (feeds nothing now). The lobby knows it when it makes the match (a PIN is the
-    room's for its whole life) and tells the match server (`MatchSetup::private`); the result
-    carries it to the rewards (`rewards::MatchResult::private`), which log once
+    room's for its whole life) and tells the match server (`MatchKind::PrivateRoom`); the result
+    carries it to the rewards (`rewards::MatchResult::paid_as`), which log once
     "Match …: private room, no rewards". Rooms without a PIN, clan matches and Play vs Bots
     pay as before. The site's room rules say so; no in-game text (it needs the lobby movie,
     parked).
+  - **A PIN: the collision view** (the owner's of 2026-11-28: "collision fill only works in
+    private lobbies", then the line view too): every match of a room with a PIN, with bots or
+    without (a room with bots and no PIN does not), tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
+    only there (and in replays) does the console's `collision` draw anything (`collision-view.md`).
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
   A room's running match is joined through the existing late-join flow. A player
   with a seat in a match goes back to it.
 - **Members:** stay in their room from match to match until they press Leave, the owner
-  kicks them (only in a room with a PIN; they may not come back), the room is disbanded,
+  kicks them (only in a private room; they may not come back), the room is disbanded,
   or their game is gone for good.
 - **However they came in, members are alike** (the owner's of 2026-10-31: who came by Play
   stays in the room after the match, "like we did at the beginning", "then there is a single
   pass in code"): Play only picks, makes or queues for the room (above); after that a member
   by Play is a member as one that joined. When the room's match ends every member is back in
   the room for its next vote. This replaces the rule of 2026-10-20 (#254: who came by Play
-  left after its match). A room with no members or queue is gone.
+  left after its match). An overflow room with no members or queue is gone.
 - **Lost (game crashed, killed, link silent; or started anew):** the place is kept for about 90 s (the link's
   30 s + the session's 60 s), the member shown grey (`away`); within it the room's own way in
   goes back to the same seat, state kept, as Play does (Play stays usable while their row says
@@ -113,7 +188,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   started anew, a dropped link) keeps the member and its seat (Late joins). Joining again while that match is
   played puts it into the same match as a late join (15 s or "Join match") as a new place,
   fresh (new index, zero stats), never its old one; only an account's latest place in a match
-  counts (results, rewards, ratings, quests, map plays), the place it left for nothing.
+  counts (results, rewards, quests, map plays), the place it left for nothing.
 - **After a match (the owner's of 2026-10-20):** the results screen opens over the room's
   window: closing the results shows the room, not the lobby. A player in no room sees the
   lobby after them, as before. The movie has the room of its last state when the results
@@ -124,15 +199,27 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   follows it as they close (`RoomsWindow.resultsClosed`). Live 2026-10-30: one let in from a
   room's queue as that room's match ended (and its results sent) had them closed by the
   window opening (`scripts/results-stay/check.sh`).
-- **Before each match:** once the minimum of players who can play is in, a vote on 4 cards (3
-  until the owner's of 2026-11-26: "Change the number of vote options to 4"; `CARDS`)
-  (map + weather + mode) for the room's time to start: 15 s and the owner's wait together,
-  10 s more after a match (players come back from results first), always whole, a full
-  room too. The vote is open until the match starts (the owner's of 2026-10-19: its time
-  adds to the wait, nothing is fixed before the start); votes may change; the match starts
-  on the card with most votes then, a tie or none drawn at random. Fewer members than the
-  minimum stop it; a member changing kit stops nothing. A match that could not be made
-  gives the room its wait again, the vote open, its votes kept.
+- **Map voting.** Normal public rooms draw up to eight choices (`PUBLIC_CARDS`).
+  Private rooms, including rooms with bots regardless of PIN, draw up to four
+  (`PRIVATE_CARDS`). A smaller pool offers each distinct map ID once. The same
+  rules apply when the next ballot opens during a match.
+  The lobby shows five to eight options in two rows of up to four. Each picture
+  shows the mode and vote count at the top and the map name and weather at the
+  bottom. A gold frame and check mark identify the player's vote. Shorter ballots
+  use one row unless they have separate bot and PvP choices. A mixed room's PvP
+  row is the first, its BOTS row the second (the owner's of 2026-12-14: "pvp is
+  more dominant"); the server still sends the bot cards first, the header's
+  bot-card count telling the movie where they end (`RoomsRoom.ballot`).
+- **Public match countdown.** Once enough eligible players have joined, the
+  countdown runs for 15 s plus the room's wait (5 s for a player or squad alone
+  on a bot card, above). After a match, players get an
+  extra 10 s to return from the results screen. Even a full room waits the entire
+  time. Players can change their vote until the match starts. The card with the
+  most votes wins. Ties and empty votes are resolved at random. Dropping below
+  the minimum stops the countdown. Mixed rooms recheck readiness when
+  equipment changes. If the
+  match cannot start, the countdown restarts, full (a lone player's too), and the
+  room keeps its votes.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new
@@ -145,7 +232,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     weather (the STALKER maps, London, the ports) comes as often as a levels 1-8 map of three
     (before 2026-11-15, every id alike: a third as often). A pool with too few (a private room's
     maker ticked one mode or few maps) draws the shown ones again once no other is left (a shown
-    mode on a map no card shows first, below), never a card fewer (`rooms::Left`).
+    mode on a map no card shows first, below), until the ballot is full or all distinct IDs are used (`rooms::Left`).
   - **Every version of a map is one map** (the owner's of 2026-11-26: "Rudnya maps of different
     versions all count like a single Rudnya", "for example stock Rudnya and the ported Rudnya";
     players had been given three Rudnyas to choose from; then of every map). A card's map is its
@@ -172,19 +259,39 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     ("ffa should be a third pane always"), and Blackout had that card from 2026-11-02
     (`ffa.md`, "Where it is played").
   - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card
-    draws "FFA: Racket", "FFA: Roulette" (one of its bands, not shown: `ffa-roulette.md`), "FFA: Saloon
-    (Winchester)", "FFA: Saloon" (the Colt alone) or none by the owner's shares (30 / 30 / 5 / 5 /
-    30 since 2026-11-22; the two Saloons by their own names since 2026-11-15, "so
-    people know what they get and can vote based on this"); a private
+    draws "FFA: Racket", "FFA: Roulette" (one of its bands, not shown: `ffa-roulette.md`), "FFA:
+    Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
+    Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
+    weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
+    Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
+    common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
+    5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
+    names since 2026-11-15, "so people know what they get and can vote based on this"); a private
     room's is always plain Free for all, and the create window has no twist tick (the owner's of
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
+    **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
+    should never repeat, every single FFA should be different"): the plain mode once, each twist and Catch the Battery once, Saloon of either
+    variation one, Roulette of any band one. A card draws by the shares of what the others have left it; the
+    card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
+    so each has one left. Only a room with fewer to play than free-for-all cards plays one
+    again (below level 5 there is no Roulette or Pistols: four, three on a map without a Catch
+    the Battery map).
+    The lobby's own room deals every version once instead, both Saloons each (`twist::deal_each`,
+    "The lobby's own room", above).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
-    `ffa.md`, "Twists"): its config's `srp_twists_only`. An open room's card on it draws a twist
-    alone, by the twists' shares (the map drawn first, as any); a private room never has it: the
-    create window does not list it (`Core::private_entries`) and its pool leaves it out
-    (`Rooms::create_with_pool`).
+    `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An
+    open room's card on it draws a twist alone, by the twists' shares (the map drawn first, as
+    any). A private room may hold it as any map and plays it plain, as its every free-for-all
+    (the owner, 2026-11-27: "when creating private room… this is because we removed FFA from
+    them, which is fine for pub lobbies, not for private ones"): the create window lists it and
+    a private room's pool keeps it. From 2026-11-22 to 2026-11-27 no private room had it.
+  - **The pool the movie is sent** (`S1;M`) lists every entry, each `offered` 1: the movie names
+    and draws every card, room and match by it (from 2026-11-22 to 2026-11-27 Military Warehouses
+    was left out, and a card on it was empty: no picture, name or mode; the owner, 2026-11-27:
+    "they don't get an icon in room voting"). Its `offered` 0, a map only an open room's card
+    shows and no create window lists, is read by the movie but not sent now.
   - **Free for All and Blackout are each on one card at the most** (the owner's of 2026-11-12:
     "Make it so blackout cannot be on two cards at the same time"; of 2026-11-22: "there can
     only be one ffa (or none)", plain or with any twist). A case of no mode repeats (above): a
@@ -201,11 +308,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     play in it (an older game started anew) counts for nothing.
   - Fewer than the minimum, or nobody of a side, in or still able to come (everyone left
     too): the match is called off before its countdown, as one that could not be made
-    (the vote and the wait again, whole); nothing of it counts (no results, pay, rating,
+    (the vote and the wait again, whole); nothing of it counts (no results, pay,
     quest, wear); its players see the results screen's spinner until they close it.
 - **A private room is started by its owner** (the owner's of 2026-10-26: "in private lobbies
   it should be possible to start the game 1vs0"; then no "from N v N", no countdown, no team
-  size). Private is a room with a PIN.
+  size). Private is a room with a PIN, or one with bots (with a PIN or without, since
+  2026-12-07).
   - No team size and no players to start: it takes the most a match has, 20 (10 v 10, every
     map and mode). The create window hides Team size, Players to start, Max level and Time
     to start once a PIN is typed (their values kept for the next open room) and says
@@ -213,7 +321,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - No countdown: it waits however many are in. Its owner (its maker, or the member who came
     first after it left) has Start beside Leave; the others read "Waiting for the creator to
     start." Start makes the match at once with whoever can play, 1 v 0 too, on the vote's
-    winner then: the 4 cards are there and voted for as in any room, Start ends the vote.
+    winner at that point. Start ends the vote on up to four cards.
+  - **Started alone, it plays at once** (the owner's of 2026-12-06: "awaiting match in 1vs0
+    should not happen at all if possible"): a match made for one place has no 20 s
+    "Awaiting match start" before play (exe patch 310 and the server's copy of the time
+    rule: `modes_maps.md` §10). In every mode; a match of two places or more, bots
+    included, counts down as before. A member who comes later joins the match in play, as
+    into any match in play: its clock and score go on, there is no second start (to begin
+    together with the countdown, Start with everyone in the room).
   - **Its owner arranges the teams** (the owner's of 2026-10-26: "the owner should be able to
     arrange both teams (even 1 vs 10), there should be a button to move the player into any
     team"): the room shows its members in two columns, Team 1 and Team 2. Its owner has a
@@ -254,7 +369,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     out of it. The create window hides Max level with the other sliders (its value kept for
     the next open room); the room's info line, its list row and the facts beside the list
     show no max level (the server tells 0). On the server a private room's settings have no
-    max level at all (`rooms::Door::Pin`).
+    max level at all (`rooms::Door::Private`).
   - **With bots** (the owner's of 2026-11-05: "private room should receive a with bots
     toggle", "the room doesn't show bots", "when you enter the game, whoever is in which team
     replaces bots"):
@@ -267,23 +382,48 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       match server refuses them, nor Blackout, which Play vs Bots never offered) on a map with a
       bots' map file in `SRP_MAPDATA_DIR`, and only with Player vs Bots on (`SRP_PVB`). The
       server keeps only those maps of the pool sent; none of them: refused (code 8).
+    - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
+      facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
+      (`RoomKind { entry, players }`). Turned on, "With bots" leaves the PIN field optional, its
+      hint "4 digits or empty: open"; empty, Create makes a room anyone joins from the list with
+      no PIN, its Join as an open room's (a friend's menu, its queue too). Still a private room:
+      its owner starts it, arranges its teams and may kick; no max level.
     - The room shows no bots: its list, teams, moves and Start are a private room's. The list
-      and its info line say "BOT" where a PIN room's say "PIN" (the owner's of 2026-11-05:
-      "PIN * should be replaced with BOT *").
-    - Always 8 v 8 (the owner's of 2026-11-05: "i wish matches were always 8vs8", "let's keep
-      it simple for now"): a team takes 8 members at most (`pvb/default_size`, the room's
-      size: 16 members, "TEAM 1 k / 8"), and Start fills each team with bots up to 8, the
-      members on it in bots' places (5 members split 3 v 2: 5 and 6 bots). Its match takes no
+      and its info line say "BOT" for one without a PIN, "BOT · PIN" for one with (the owner's
+      of 2026-12-07: "BOT * PIN or just BOT"), where a PIN room's say "PIN" (the owner's of
+      2026-11-05: "PIN * should be replaced with BOT *").
+    - **The list's order** (the owner's of 2026-12-06 and 2026-12-07: "properly sorted BOT comes
+      first, so others could join in when there is free space"): open level-15 rooms, open
+      level-10 rooms, level-5 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN, each by key
+      (`ListGroup`).
+    - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
+      10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a
+      size under it, the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6, 8 v 8, 10 v 10), its
+      first (`pvb/default_size`, 8) checked; the pool's header tells them
+      (`S1;M;<total>;<page>;<sizes>;<first>`) and the create carries the one chosen
+      (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
+      members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
+      fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
+      split 3 v 2: 5 and 6 bots). Its match takes no
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
       bot's place at the next Start. No bot leaves a match being played (a match's 20 places
       are never used twice).
+      - Not yet: a newcomer taking a bot's place in the match being played (a bot giving its
+        place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
+        many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
+        profiles); the bot would vanish from the Tab list.
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or rating (`MatchSetup::vs_bots`). No kill caps, as against
-      bots. With more than one player, the match server's stall rule of Play vs Bots (its one
-      player uploads no world) does not apply: the others upload.
+      at most, no quest, daily bonus or balance rating (`MatchKind::WithBots`, as Play vs Bots); its
+      results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
+      room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
+      "play vs bots is always its enum"). With more than one player in it, the match server
+      holds its pay to the farm caps of any match (repeated kills, objectives;
+      `reward_caps.rs`); Play vs Bots alone has none. The match server's stall rule of Play
+      vs Bots (its one player uploads no world) does not apply to it then either: the others
+      upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
   - Open rooms and Play keep their size, players to start, max level and countdown.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):
@@ -365,9 +505,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
 - **In the match (Tab list), to do:** a lost player's row stays grey for the 90 s; one who
   left to the lobby, or is lost past the 90 s, has its row removed; coming back after the
   90 s is a new person (a new place, fresh state).
-- **Switch to a lower max level:** a member of a level-15 public room, free to
-  join and equipped at level 10 or below, is offered an available level-10 room
-  (fullest first). No other better-room suggestions. One click joins it.
+- **Switch to a lower max level** offers a populated room with a lower
+  cap and space for the party, busiest first. One click joins it.
 - **Queue:** a full room offers "Queue": from no room only, one queue at a time, PIN asked
   up front. The first who still may come is put in when a place frees (straight into a
   running match); its place shown in the window and the Rooms tab ("Queue 2"). Joining or
@@ -422,11 +561,27 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - Entering the room any way (make, join, Play, the queue, Switch room, a late join) puts a
     member in it; leaving, a kick, a switch, the room gone (disbanded, nobody left) take it
     out. A switch shows the new room's chat.
-  - A newcomer's tab gets the room's last 20 lines (kept with the room; nothing outlives
-    it).
-  - "X joined the room" / "X left the room" lines, in blue, in the player's language.
-  - In a match it gets nothing (the match chat is untouched); after it, the tab is given the
-    last 20 lines again, what was said during the match among them.
+  - A newcomer's tab gets the room's last 100 lines, said in the room and in its matches
+    together, in order (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
+    kept with the room; nothing outlives it), each with the time it was said (`social.md`
+    §9.6).
+  - Who joined or left is not said (the owner's of 2026-11-06).
+  - In a match the tab is sent no line as it is said (the match chat is its own); after it,
+    the tab is given the room's last lines again, what was said during the match among them.
+  - A match's chat shows only that match's lines (the owner's of 2026-12-05, replacing the
+    room's last lines at the start of 2026-11-06: "they should only be shown if they are from
+    the current match", "otherwise they are misdirected, since they might be very old"; "only
+    room preserves messages to see what people were discussing at some point"). Nothing of
+    the room's own chat or of an earlier match goes into it: each line is kept where it was
+    said (the room, or a match and its room), and a match gives only its own. Its hud is
+    given the match's last 10 lines (as many as its log shows), in every tab, as players'
+    lines: at the start, to a late joiner and to a rejoiner whose game started anew alike.
+    An ignored player's are left out, and none with "Hide chat in match" checked.
+  - The match's all-chat (the owner's of 2026-11-06: "show history across the previous
+    match of messages to all"): a member's line to all in its room's match is kept in the
+    room's chat too, so the tab shows it after the match. Team lines are not kept, nor
+    another match's (one against bots). A member in the lobby meanwhile (one who came
+    during the match) sees it as it is said.
   - Moderation is the other channels': the lobby's flood limit, an ignored player's lines
     not shown, the game's length limit and its censor.
   - Wire: `social.md` §9.8, `lobby.md` §2.16.3 (2 060 000 030).
@@ -526,6 +681,3 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     - How: the new sounds into `gameplay/ui_sounds` (ids 19 and up) by a content edit; the rooms
       window plays them by id (`sound_play`), driven from one end time each frame; a big 10...1
       over the lobby; stopped at once when the vote stops.
-  - **Some of a match's chat in the Room Chat tab** (the owner's of 2026-10-21: "match messages
-    should be preserved and shown in room chat (not all, but some)"): which lines (for example
-    all-chat lines, not team or system lines) to decide with the owner.

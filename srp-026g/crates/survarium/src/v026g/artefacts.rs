@@ -1,8 +1,9 @@
 //! What an artefact's config says it does, for srp's site (the wiki's artefacts;
 //! docs/notes/artefacts.md): each item of `gameplay/items/artefacts/` read as the game's loader
-//! of its kind (`data.type`, [`ItemClass::Artefact`]) and exe patch 54 read it. A kind's
-//! bonuses are its own type; the keys no code reads (Spring's `max_carried_weight_mod`, patch
-//! 54's aim-time node since) are left out. [`super::tables::check`] reads them all at start.
+//! of its kind (`data.type`, [`ItemClass::Artefact`]) and exe patches 54 and 59 (the Sponge, the
+//! Rattle and the Coil: docs/notes/sponge.md, rattle.md, coil.md) read it. A kind's bonuses are its own type; the
+//! keys no code reads (Spring's `max_carried_weight_mod`, patch 54's aim-time node since) are
+//! left out. [`super::tables::check`] reads them all at start.
 
 use std::sync::OnceLock;
 
@@ -10,12 +11,15 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::Artefact as Kind;
 
 use super::armour::{BodyPart, HitType};
+use super::damage::SplashParams;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
 
 /// The folder of the artefacts' configs.
 const FOLDER: &str = "gameplay/items/artefacts/";
+/// The Sponge's burst's name (`SplashParams::name`): its item's in the dictionary.
+const SPONGE: &str = "artefact_sponge";
 
 /// A change of a player modifier: a node of the kit's list, summed with the others of the list
 /// (every carried copy's, the skills', the gear's), the value `base × max(0, 1 + sum)`
@@ -30,7 +34,8 @@ pub struct Affine {
     pub mul: f32,
 }
 
-/// A damage-model pool a Lifebone heals (`body_part` of its lists).
+/// A damage-model pool a Lifebone heals (`body_part` of its lists), the Sponge's (the toxins'),
+/// or a pool its cloud hits (`hit_parts_filter`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Pool {
     Body,
@@ -40,20 +45,37 @@ pub enum Pool {
     RightHand,
     LeftLeg,
     RightLeg,
+    Infection,
 }
 
 impl Pool {
-    fn parse(key: &str) -> Option<Self> {
-        Some(match key {
-            "body" => Self::Body,
-            "head" => Self::Head,
-            "pain" => Self::Pain,
-            "left_hand" => Self::LeftHand,
-            "right_hand" => Self::RightHand,
-            "left_leg" => Self::LeftLeg,
-            "right_leg" => Self::RightLeg,
-            _ => return None,
-        })
+    const ALL: [Self; 8] = [
+        Self::Body,
+        Self::Head,
+        Self::Pain,
+        Self::LeftHand,
+        Self::RightHand,
+        Self::LeftLeg,
+        Self::RightLeg,
+        Self::Infection,
+    ];
+
+    /// Its name in `human_hit_params`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Body => "body",
+            Self::Head => "head",
+            Self::Pain => "pain",
+            Self::LeftHand => "left_hand",
+            Self::RightHand => "right_hand",
+            Self::LeftLeg => "left_leg",
+            Self::RightLeg => "right_leg",
+            Self::Infection => "infection",
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|pool| pool.key() == key)
     }
 }
 
@@ -77,9 +99,65 @@ pub struct Reduction {
     pub piercing: Affine,
 }
 
+/// A Sponge's cloud (`data/active/damage_zone`, a damage zone the burst switches on for the
+/// active's duration): what it hits and how hard, as a map's damage zone (`damage_zone_core`,
+/// `mapdata::project::Damage`), and its cylinder (its collision mesh: the scale is the half
+/// extents; docs/notes/sponge.md "Contact and the cloud").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cloud {
+    /// `max_hit`: what each part it hits takes, at full curve, a second (`continuous_hit`) or once
+    /// an interval.
+    pub max_hit: f32,
+    /// `interval_in_msec`.
+    pub interval_ms: u32,
+    /// `continuous_hit`.
+    pub continuous: bool,
+    /// `max_armor_piercing`.
+    pub armor_piercing: f32,
+    /// `hit_parts_filter`: the pools it hits.
+    pub pools: Vec<Pool>,
+    /// `hit_curve` keys as `(d, value)`, `d` from the centre (0) to the edge (1), sorted by `d`.
+    pub hit_curve: Vec<(f32, f32)>,
+    /// The cylinder's radius and height, metres.
+    pub radius: f32,
+    pub height: f32,
+}
+
+/// A factor of a sound's volume (`*_sound_volume_3rd_person`): 1 the stock, 0 silent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Volume(pub f32);
+
+/// A Rattle's active, in place of its passive (each copy is one or the other: rattle_026g.c
+/// `gains`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RattleActive {
+    pub steps: Volume,
+    pub shots: Volume,
+}
+
 /// What a kind does, carried (its passive) and fired (its active).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effects {
+    /// Thrown once: its passive heals the toxin pool, as a Lifebone its pools (exe patch 59 links
+    /// `data/passive` to `infection`); a contact bursts it and starts its cloud.
+    Sponge {
+        toxins: Regeneration,
+        /// `data/active/splash_*`.
+        burst: SplashParams,
+        cloud: Cloud,
+    },
+    /// Carried, its carrier's steps heard less far: `quiet_steps`, its
+    /// `data/passive/srp_quiet_steps_modifier`, added to his kit's quiet steps (the boots'
+    /// `srp_quiet_steps_modifier`) by each copy in its passive, of his first 4 (exe patch 259: heard
+    /// 1 - the sum as far). Active, his steps (and movement noise) and shots quieter; each active
+    /// copy's factor multiplies the others' (exe patch 59).
+    Rattle { quiet_steps: f32, active: RattleActive },
+    /// Carried, its Interference: every artefact of the other players within `passive_reach`
+    /// metres of its carrier loses `interference` of its power a copy (at the copy's own power, at
+    /// most 4 in all). Its active disables every artefact of the other players within `reach`
+    /// metres of its carrier at the press for `seconds` (its active's duration, times the copy's
+    /// power and modifier 39), passive and active (exe patches 59 and 109; coil.md).
+    Coil { passive_reach: f32, interference: f32, reach: f32, seconds: f32 },
     Lifebone {
         regeneration: Vec<Regeneration>,
         /// The pools whose injury (`affect`) its active removes; exe patch 54 also fills every
@@ -142,6 +220,59 @@ fn affine(table: &ConfigValue, add: &str, mul: &str) -> Result<Affine, ConfigErr
     })
 }
 
+fn volume(table: &ConfigValue, key: &str) -> Result<Volume, ConfigError> {
+    table.f32_at(key).map(Volume)
+}
+
+/// The keys of a `hit_curve` (`key0`, `key1`, ...: each its `position` (d, value)), sorted by d.
+fn curve(table: &ConfigValue) -> Result<Vec<(f32, f32)>, ConfigError> {
+    let mut keys = table
+        .children()
+        .into_iter()
+        .map(|key| match key.req("position")? {
+            ConfigValue::Float2([d, value]) => Ok((*d, *value)),
+            _ => Err(ConfigError(
+                "a `hit_curve` key's `position` is no pair".into(),
+            )),
+        })
+        .collect::<Result<Vec<_>, ConfigError>>()?;
+    keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(keys)
+}
+
+fn cloud(zone: &ConfigValue) -> Result<Cloud, ConfigError> {
+    let geometries = zone.req("collision_geometries")?.children();
+    let mesh = geometries
+        .first()
+        .and_then(|geometry| geometry.get("meshes")?.children().into_iter().next())
+        .ok_or_else(|| ConfigError("the cloud has no collision mesh".into()))?;
+    let [radius, half_height, _] = mesh.float3_at("scale")?;
+    Ok(Cloud {
+        max_hit: zone.f32_at("max_hit")?,
+        interval_ms: u32::try_from(zone.i32_at("interval_in_msec")?)
+            .map_err(|_| ConfigError("`interval_in_msec` is below 0".into()))?,
+        continuous: zone
+            .req("continuous_hit")?
+            .as_bool()
+            .ok_or_else(|| ConfigError("`continuous_hit` is no bool".into()))?,
+        armor_piercing: zone.f32_at("max_armor_piercing")?,
+        pools: zone
+            .req("hit_parts_filter")?
+            .children()
+            .into_iter()
+            .map(|part| {
+                let key = part
+                    .as_str()
+                    .ok_or_else(|| ConfigError("`hit_parts_filter` holds no name".into()))?;
+                Pool::parse(key).ok_or_else(|| ConfigError(format!("`{key}` is no pool")))
+            })
+            .collect::<Result<_, ConfigError>>()?,
+        hit_curve: curve(zone.req("hit_curve")?)?,
+        radius,
+        height: 2.0 * half_height,
+    })
+}
+
 fn reduction(table: &ConfigValue) -> Result<Reduction, ConfigError> {
     Ok(Reduction {
         damage: affine(table, "damage_add", "damage_mul")?,
@@ -168,6 +299,30 @@ impl ArtefactConfig {
         let passive = data.req("passive")?;
         let active = data.req("active")?;
         let effects = match kind {
+            Kind::Sponge => Effects::Sponge {
+                toxins: Regeneration {
+                    pool: Pool::Infection,
+                    speed: affine(passive, "regen_add", "regen_mul")?,
+                    delay: affine(passive, "timeout_add", "timeout_mul")?,
+                    limit: affine(passive, "threshold_add", "threshold_mul")?,
+                },
+                burst: SplashParams::from_table(SPONGE, active)?
+                    .ok_or_else(|| ConfigError("`data.active` has no splash".into()))?,
+                cloud: cloud(active.req("damage_zone")?)?,
+            },
+            Kind::Rattle => Effects::Rattle {
+                quiet_steps: passive.f32_at("srp_quiet_steps_modifier")?,
+                active: RattleActive {
+                    steps: volume(active, "steps_sound_volume_3rd_person")?,
+                    shots: volume(active, "shots_sound_volume_3rd_person")?,
+                },
+            },
+            Kind::Coil => Effects::Coil {
+                passive_reach: passive.f32_at("radius")?,
+                interference: passive.f32_at("interference")?,
+                reach: active.f32_at("radius")?,
+                seconds: active.f32_at("duration")?,
+            },
             Kind::Lifebone => Effects::Lifebone {
                 regeneration: passive
                     .req("regeneration_modifiers")?
@@ -223,7 +378,7 @@ impl ArtefactConfig {
             dict_id,
             kind,
             weight: config.req("parameters")?.f32_at("weight")?,
-            active_s: active.f32_at("duration")?,
+            active_s: active.f32_at(if kind == Kind::Sponge { "duration_s" } else { "duration" })?,
             cooldown_s: data.f32_at("cooldown_sec")?,
             pickup_hint: data.str_at("pickup_hint")?.to_owned(),
             effects,
@@ -281,6 +436,9 @@ mod tests {
                 "{row:?}"
             );
             match &row.effects {
+                Effects::Sponge { .. } | Effects::Rattle { .. } | Effects::Coil { .. } => {
+                    panic!("missing from the test archive")
+                }
                 Effects::Lifebone {
                     regeneration,
                     cures,

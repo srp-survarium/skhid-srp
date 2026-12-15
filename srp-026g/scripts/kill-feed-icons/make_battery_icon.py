@@ -4,11 +4,11 @@
 
 usage: python3 -I make_battery_icon.py --model <converted_model> [--out <folder>] [--svg <file>]
 
---model  0.26g's battery mesh, models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model
-         (`vostok-port extract`, or scripts/battery-hit/extract.sh's folder; sha256 checked)
---out    srp-026g/flash/hud/bitmaps (flash_tree.py adds each <class>.png to the movie)
---svg    the same battery without the burst as an SVG, the website map's battery marker (the Maps
-         tab's build, scripts/maps-tab/build.py, calls `marker` itself)
+--model      0.26g's battery mesh, models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model
+             (`vostok-port extract`, or scripts/battery-hit/extract.sh's folder; sha256 checked)
+--out        srp-026g/flash/hud/bitmaps (flash_tree.py adds each <class>.png to the movie)
+--svg        the same battery without the burst as an SVG, the website map's battery marker (the Maps
+             tab's build, scripts/maps-tab/build.py, calls `marker` itself)
 
 CombatLogBatteryIcon.png is drawn as the weapon icons are (frames of the hud's sprite 698): a white
 silhouette, its details cut out of it, a black shadow at 40 % one pixel right and two down. The

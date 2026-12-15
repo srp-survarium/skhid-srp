@@ -28,9 +28,9 @@ pub enum Readiness {
     Busy,
 }
 
-/// The class of an item, where a patch tells classes apart: an artefact (an
-/// artefact container's), a medicine (medkit's vtable: every drug), an oxygen
-/// pack (oxygen_tank's vtable, whatever its dictionary id), or another.
+/// The class of a quick slot's item, where a patch tells classes apart: an
+/// artefact (an artefact container's), a medicine (medkit's vtable: every
+/// drug), or another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemClass {
     /// Ready: passive (state 3) with no cooldown left, what artefact_base::action
@@ -40,7 +40,6 @@ pub enum ItemClass {
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
     /// (0x33D700) uses.
     Medicine(Readiness),
-    OxygenTank,
     Other,
 }
 
@@ -137,6 +136,30 @@ impl<'t> Inventory<'t> {
         self.passive_item(expected).map(|item| item.address())
     }
 
+    /// The oxygen tank worn on the back (slot 3), which has no quick key (patch 254).
+    fn worn_tank(&self) -> Option<raw::OxygenTank> {
+        // SAFETY: slot 3 is the back slot of this live inventory. Its vtable identifies the tank.
+        unsafe {
+            let item = self.this.slots().at(3).item()?;
+            (read(item.vtable()) == raw::image::OXYGEN_TANK_VTABLE).then(|| item.oxygen_tank())
+        }
+    }
+
+    /// Ready: off (+268h) with air left (+26Ch), what a press (oxygen_tank::action
+    /// 0x33E3A0, a toggle) switches on.
+    pub fn tank_readiness(&self) -> Option<Readiness> {
+        let tank = self.worn_tank()?;
+        // SAFETY: the inventory holds this tank for the duration of the hook.
+        Some(unsafe { tank_readiness(tank) })
+    }
+
+    pub fn press_tank(&self, time: u32) {
+        if let Some(tank) = self.worn_tank() {
+            // SAFETY: the back slot owns this tank. Use its normal press at this input's game time.
+            unsafe { raw::engine_oxygen_tank_action(Some(tank), 1, time) };
+        }
+    }
+
     /// Where quick-use ordinal `quick` is, by the game's ordering
     /// (quick_slot_to_inventory_slot 0x2FE7F0, as the hud's quick slots and
     /// process_quick_slots read it: the pockets, the gear's quick items, then
@@ -148,6 +171,33 @@ impl<'t> Inventory<'t> {
         // SAFETY: native lookup, verified ABI; it only reads this inventory.
         let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
         self.place_of_slot(slot)
+    }
+
+    /// Quick-use ordinal `quick` as a kit's quick keys name it (patch 256, `quick_order::Place`):
+    /// a pocket (13 + its index), a container; `Some(None)` for another slot the walk counted;
+    /// none past the walk.
+    pub fn walk_place(&self, quick: QuickSlot) -> Option<Option<quick_order::Place>> {
+        use quick_order::{Index, Place};
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        if slot == u32::from(SLOTS) {
+            return None;
+        }
+        Some(match self.place_of_slot(slot) {
+            Some(QuickPlace::Container(index)) => Index::parse(index.get()).map(Place::Container),
+            _ => match slot {
+                13..=18 => Index::parse((slot - 13) as u8).map(Place::Pocket),
+                _ => None,
+            },
+        })
+    }
+
+    /// The inventory slot the game's walk gives quick-use ordinal `quick` (what the hud's cell is
+    /// drawn from: `inventory + 10Ch + 4 x slot`), for the hud's cell alone (`quick_keys::show`).
+    pub(super) fn walk_slot(&self, quick: QuickSlot) -> Option<u32> {
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        (slot != u32::from(SLOTS)).then_some(slot)
     }
 
     fn place_of_slot(&self, slot: u32) -> Option<QuickPlace> {
@@ -171,12 +221,26 @@ impl<'t> Inventory<'t> {
         container.or_else(|| (slot < u32::from(SLOTS)).then(|| QuickPlace::Slot(unsafe { self.this.slots().at(slot as usize) })))
     }
 
-    pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear)> {
+    /// Whether quick slot `slot` is an artefact container holding an artefact a Coil disables (its
+    /// holder's, `artefact_skills::disabled`: it gives nothing, its key does nothing): the hud shows
+    /// it grey.
+    pub(super) fn slot_disabled(&self, slot: u32) -> bool {
+        let held = match self.place_of_slot(slot) {
+            Some(QuickPlace::Container(index)) => self.item_in(index).is_some(),
+            _ => false,
+        };
+        held && super::artefact_skills::disabled(self.thread, self.player)
+    }
+
+    /// The artefact quick slot `slot` holds, of a kind that wears: its id, wear, rate and shown
+    /// share of full power.
+    pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear, srp_validate::world::WearRate, f32)> {
         let QuickPlace::Container(index) = self.place_of_slot(slot)? else { return None };
         let item = self.item_in(index)?;
-        super::artefact_skills::kind_of(item)?;
+        super::artefact_skills::worn_kind(item).then_some(())?;
         // SAFETY: the live container holds this registered artefact.
-        Some((unsafe { *item.id() }, super::artefact_skills::wear(item)))
+        Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item),
+            super::artefact_skills::shown_power(self.thread, item)))
     }
 
     /// The item quick-use ordinal `quick` holds, as the hud shows it
@@ -191,20 +255,19 @@ impl<'t> Inventory<'t> {
         };
         // SAFETY: a slot of this live inventory, its item alive while the slot
         // holds it, its vtable its own, its dictionary entry the game's (static
-        // data); a container's item is an artefact, a medkit's fields read only
-        // after its vtable says it is one.
+        // data); a container's item is an artefact, a medkit's fields read
+        // only after its vtable says it is one.
         unsafe {
             let item = entry.item()?;
             let dictionary = item.entry()?;
             let class = if let QuickPlace::Container(_) = place {
                 let artefact = item.artefact();
                 ItemClass::Artefact(ready(read(artefact.state()) == 3 && read(artefact.cooldown_left()) == 0
-                    && !super::artefact_skills::uncounted(artefact)))
+                    && !super::artefact_skills::uncounted(self.thread, artefact)))
             } else {
                 match read(item.vtable()) {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
                         read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
-                    raw::image::OXYGEN_TANK_VTABLE => ItemClass::OxygenTank,
                     _ => ItemClass::Other,
                 }
             };
@@ -223,7 +286,8 @@ impl<'t> Inventory<'t> {
         // SAFETY: the item came from a native artefact slot, not a drug slot.
         let id = ArtefactId::parse(unsafe { read(item.id()) })?;
         let artefact = Artefact { id, slot };
-        self.passive_item(artefact).map(|_| artefact)
+        // Only the kinds the carry can present (ArtefactDraw::of_item).
+        self.passive_item(artefact).and_then(super::carry_runtime::ArtefactDraw::of_item).map(|_| artefact)
     }
 
     /// Keeper's gift: an unused pool artefact (state 0, in no inventory, never given: keeper's
@@ -547,4 +611,11 @@ impl Drop for RetainedItem<'_> {
             }
         }
     }
+}
+
+/// # Safety
+/// `tank` is a live oxygen tank owned by the inventory on this thread.
+unsafe fn tank_readiness(tank: raw::OxygenTank) -> Readiness {
+    // SAFETY: the caller holds the tank while its two state fields are read.
+    if unsafe { read(tank.active()) == 0 && read(tank.amount()) > 0 } { Readiness::Ready } else { Readiness::Busy }
 }

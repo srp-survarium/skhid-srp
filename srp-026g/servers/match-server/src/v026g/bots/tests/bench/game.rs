@@ -1,0 +1,150 @@
+//! The stand-in game of one match, as the run's settings have it.
+
+use super::*;
+use super::seat::Seats;
+use survarium::v026g::maps::RuleMode;
+
+/// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
+/// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
+/// (before version 9, or a station the draw cannot use) keeps the stand-in's old rule: one battery every 20 s
+/// by the stations in turn.
+pub(super) fn timed_rule(run: &Run, map: &MapBench, per_team: usize) -> Option<standin_timed::TimedRule> {
+    let Run { seed, .. } = *run;
+    let MapBench { level, mode, ref world, .. } = *map;
+    (mode == RuleMode::TimedBatteries).then(|| {
+        let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
+            .expect("the timed batteries' config of the map");
+        let match_id = crate::v026g::registry::static_id((per_team as u32).wrapping_add(seed.wrapping_mul(1000)).wrapping_mul(0x9E37_79B9));
+        match mapdata::stations::draw(&world.map.stations, match_id, row.spawn_points_count, row.victory_items_count as usize) {
+            Some(drawn) => {
+                eprintln!("  timed batteries: match id {match_id:#x}, stations in play {:?}", drawn.in_play);
+                let places: Vec<Vec3> = world.map.battery_spawners.iter().map(|s| s.item).collect();
+                super::super::standin_timed::TimedRule::Drawn(super::super::standin_timed::TimedSpawns::new(
+                    drawn,
+                    &places,
+                    row.vi_spawn_time * 1000,
+                    row.vi_spawn_variation * 1000,
+                ))
+            }
+            None => {
+                eprintln!("  timed batteries: no stations' draw in this map data (before version 9): one every 20 s by the stations in turn");
+                super::super::standin_timed::TimedRule::InTurn(super::super::standin_timed::InTurn::new(
+                    world.map.stations.iter().map(|s| s.position).collect(),
+                    20_000,
+                ))
+            }
+        }
+    })
+}
+
+/// The stand-in game, with the match's rules and the run's models.
+pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &mut Seats) -> Game {
+    let Seats { ref teams, ref mut bots, protection_on, spawn_protection_ms, .. } = *seats;
+    let Run { live_data, seed, .. } = *run;
+    let MapBench { level, mode, ref world, .. } = *map;
+    let timed = timed_rule(run, map, per_team);
+    // The stations the minimap shows from the start, as the live server hands them (`game/driven.rs`).
+    if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
+        bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
+    }
+    let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
+    let mut game = Game::new(
+        world.clone(),
+        teams,
+        per_team as u64 + u64::from(seed) * 1000,
+        tickets,
+        timed,
+    );
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
+    game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
+    if protection_on {
+        game.protection = Some(super::super::standin_protection::Rule {
+            spawn_ms: spawn_protection_ms,
+            bases: crate::v026g::bots::protection::Base::of_map(&world.map),
+        });
+    }
+    // The respawn delay from the live data's mode config and the radio.
+    if live_data {
+        game.respawn_rule = respawn_rule_from_data(level, survarium::v026g::maps::weather::DAY, mode);
+        eprintln!(
+            "  respawn from the game data: {:?} ms with the radio",
+            game.respawn_rule.map(|(time_s, modifier)| respawn_ms_of(time_s, modifier))
+        );
+    }
+    if let Some(m) = bench_settings().number("SRP_BENCH_TAKE_M")
+    {
+        game.take_m = m;
+    }
+    if let Some(n) = bench_settings().number("SRP_BENCH_UNTAKEABLE")
+    {
+        game.untakeable = n;
+    }
+    game.camp_m = bench_settings().number("SRP_BENCH_CAMP");
+    game.nudge = bench_settings().number("SRP_BENCH_NUDGE")
+        .map(|m| (m, NUDGE_EVERY_MS));
+    game.spread = bench_settings().flag("SRP_BENCH_SPREAD");
+    game.gates = super::super::bench_spread::ClientGates {
+        sprint_ms: bench_settings().number("SRP_BENCH_SPRINT_GATE"),
+        jump_ms: bench_settings().number("SRP_BENCH_JUMP_GATE"),
+    };
+    // [A241] The client's aim sway on the stand-in's aimed automatic shots.
+    game.aim_sway = bench_client_sway();
+    game.volume = HitVolume::bench();
+    // The client's bullet flies (standin.rs `nearest_shape_flown`) in every hit model that tests shapes, unless `SRP_BENCH_HIT_FLIGHT=0`.
+    game.flight = standin_hitbox::BulletPath::bench();
+    // Bullets go through cover by the client's rule when either side's cover tests go by it (the stand-in's physics
+    // is shared by both sides of a head-to-head); with `cover.pierce` off on both, the first surface stops them.
+    game.pierce = true;
+    drawn_batteries(&mut game, run, map, per_team);
+    game
+}
+
+/// As the game does (`gather_victory_items_rule::select_spawners`):
+/// this many batteries at spawners drawn at random (the mode's
+/// count is 10), not one at every spawner.
+fn drawn_batteries(game: &mut Game, run: &Run, map: &MapBench, per_team: usize) {
+    let Run { seed, .. } = *run;
+    let MapBench { mode, ref world, .. } = *map;
+    if let Some(count) = bench_settings().number::<usize>("SRP_BENCH_BATTERIES")
+        && mode != RuleMode::TimedBatteries
+        && mode != RuleMode::TeamDeathmatch
+    {
+        let mut items: Vec<Vec3> =
+            world.map.battery_spawners.iter().map(|s| s.item).collect();
+        let mut draw = Rng::new(0x5EED + per_team as u64 + u64::from(seed) * 1000);
+        for i in (1..items.len()).rev() {
+            let j = draw.below(i + 1);
+            items.swap(i, j);
+        }
+        items.truncate(count);
+        game.batteries = items.into_iter().map(|at| Lying::Free(at, 0)).collect();
+    }
+}
+
+/// One side behind from the start (F0): `SRP_BENCH_START=a,b`
+/// puts `a` of the lying batteries in team 0's container and
+/// `b` in team 1's, with the points, the rest left lying.
+pub(super) fn head_start(game: &mut Game, mode: RuleMode) -> [u32; 2] {
+    let start: [u32; 2] = bench_settings().var("SRP_BENCH_START")
+        .ok()
+        .and_then(|s| {
+            let (a, b) = s.split_once(',')?;
+            Some([a.trim().parse().ok()?, b.trim().parse().ok()?])
+        })
+        .filter(|_| mode != RuleMode::TeamDeathmatch)
+        .unwrap_or([0, 0]);
+    let mut lying = 0..game.batteries.len();
+    for team in 0..2u8 {
+        let Some(id) = game.containers.iter().position(|(t, _)| *t == team) else {
+            continue;
+        };
+        for _ in 0..start[usize::from(team)] {
+            let Some(battery) = lying.next() else {
+                break;
+            };
+            game.batteries[battery] = Lying::Home(id as u8);
+            game.points[usize::from(team)] += 1;
+        }
+    }
+    game.points
+}

@@ -180,7 +180,12 @@ package survarium.chat
       {
          var _finalText:String;
          trace("chat_got_message::",value.type,value.text);
-         var _date:Date = new Date();
+         var _date:Date = this.saidAt(value);
+         if(_date == null)
+         {
+            trace("chat_got_message:: a kept line without its age");
+            return;
+         }
          value.time = "" + Util.getZeroString(_date.getHours()) + ":" + Util.getZeroString(_date.getMinutes()) + ":" + Util.getZeroString(_date.getSeconds()) + " ";
          _finalText = this.get_styled_text(value);
          var slected:int = (this._data.tabs[this._activeMode][this._activeTab != -1 ? this._activeTab : 0].id);
@@ -234,6 +239,50 @@ package survarium.chat
             k++;
          }
          this.findAppropriateTab(value,_finalText);
+      }
+      
+      // When `value` was said, by this clock. The game gives a line's channel, sender and text, and a
+      // line is shown with the time it comes; so a line the lobby kept and gives later (the general
+      // channel's last lines at sign-in, a room's when its tab comes up) comes on its channel's kept
+      // twin with its age before its text, "<seconds> <text>" (social.md 9.6): `value` becomes its
+      // channel's line, said that long ago. Any other line was said now. Null: a kept line without
+      // its age, no line.
+      protected function saidAt(value:Object) : Date
+      {
+         var now:Date = new Date();
+         var channel:int;
+         switch(int(value.type))
+         {
+            case ChatChannel.GENERAL_KEPT:
+               channel = ChatChannel.GENERAL;
+               break;
+            case ChatChannel.ROOM_KEPT:
+               channel = ChatChannel.ROOM;
+               break;
+            default:
+               return now;
+         }
+         var text:String = String(value.text);
+         var end:int = text.indexOf(" ");
+         if(end < 1 || end > 9)
+         {
+            return null;
+         }
+         var age:Number = 0;
+         var i:int = 0;
+         while(i < end)
+         {
+            var digit:int = text.charCodeAt(i) - 48;
+            if(digit < 0 || digit > 9)
+            {
+               return null;
+            }
+            age = age * 10 + digit;
+            i++;
+         }
+         value.type = channel;
+         value.text = text.substr(end + 1);
+         return new Date(now.getTime() - age * 1000);
       }
       
       public function clearChannel(value:uint) : void

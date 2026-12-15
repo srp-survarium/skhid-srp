@@ -1,5 +1,5 @@
 {
- "_about": "The 0.69d0 first-person weapon projection (patch 161): under each gun's dict id (weapon-modules-1.json), its 0.69d0 item's parameters/weapon_fov_factor and aimed_weapon_fov_factor (view_factors_069.tsv; made by scripts/weapon-modules/view_profiles.py).",
+ "_about": "The 0.69d0 first-person weapon projection (patch 161): under each gun's dict id (weapon-modules-1.json), its 0.69d0 item's parameters/weapon_fov_factor and aimed_weapon_fov_factor (view_factors_069.tsv), and for each pistol 0.69d0 holds on its pistol stance its place at the hip, hip_move and hip_turn (hip_places_069.tsv); made by scripts/weapon-modules/view_profiles.py.",
  "add_value": [
   {
    "files": [
@@ -126,7 +126,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": -0.1
+     "aim_offset_026g": -0.1,
+     "hip_move": [
+      -0.06125,
+      0.029921,
+      0.030815
+     ],
+     "hip_turn": [
+      -0.002345,
+      0.025292,
+      0.000238,
+      0.999677
+     ]
     },
     "wpn_ash_12": {
      "gun": 364,
@@ -150,7 +161,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.073471,
+      0.03428,
+      0.231722
+     ],
+     "hip_turn": [
+      -0.010599,
+      0.031846,
+      0.006496,
+      0.999415
+     ]
     },
     "wpn_colt_m1911": {
      "gun": 2284,
@@ -158,7 +180,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.073509,
+      0.026457,
+      0.233186
+     ],
+     "hip_turn": [
+      -0.004385,
+      0.031774,
+      0.006695,
+      0.999463
+     ]
     },
     "wpn_cz_75": {
      "gun": 2280,
@@ -166,7 +199,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.073471,
+      0.03428,
+      0.231722
+     ],
+     "hip_turn": [
+      -0.010599,
+      0.031846,
+      0.006496,
+      0.999415
+     ]
     },
     "wpn_famas": {
      "gun": 2291,
@@ -205,7 +249,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": -0.1
+     "aim_offset_026g": -0.1,
+     "hip_move": [
+      -0.061246,
+      0.039792,
+      0.030868
+     ],
+     "hip_turn": [
+      -0.002105,
+      0.025291,
+      0.000251,
+      0.999678
+     ]
     },
     "wpn_fort_401": {
      "gun": 2273,
@@ -229,7 +284,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.073506,
+      0.026435,
+      0.233103
+     ],
+     "hip_turn": [
+      -0.004476,
+      0.031763,
+      0.00669,
+      0.999463
+     ]
     },
     "wpn_hk416": {
      "gun": 2218,
@@ -331,7 +397,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.014439,
+      0.0229,
+      0.081487
+     ],
+     "hip_turn": [
+      -0.001758,
+      0.020974,
+      -0.001791,
+      0.999777
+     ]
     },
     "wpn_mauser_m712": {
      "gun": 2293,
@@ -355,7 +432,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": 0.0
+     "aim_offset_026g": 0.0,
+     "hip_move": [
+      -0.073471,
+      0.03428,
+      0.231722
+     ],
+     "hip_turn": [
+      -0.010599,
+      0.031846,
+      0.006496,
+      0.999415
+     ]
     },
     "wpn_mp5a1": {
      "gun": 2270,
@@ -442,7 +530,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": -0.05
+     "aim_offset_026g": -0.05,
+     "hip_move": [
+      -0.061249,
+      0.039631,
+      0.030811
+     ],
+     "hip_turn": [
+      -0.002345,
+      0.025292,
+      0.000254,
+      0.999677
+     ]
     },
     "wpn_pp2000": {
      "gun": 367,
@@ -654,7 +753,18 @@
       0.75,
       0.6
      ],
-     "aim_offset_026g": -0.05
+     "aim_offset_026g": -0.05,
+     "hip_move": [
+      -0.061325,
+      0.035469,
+      0.029354
+     ],
+     "hip_turn": [
+      -0.008562,
+      0.025326,
+      0.000326,
+      0.999643
+     ]
     },
     "wpn_ump45": {
      "gun": 324,

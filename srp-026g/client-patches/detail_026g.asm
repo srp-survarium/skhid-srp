@@ -9,6 +9,7 @@ global detail_model_screen, detail_model_distance, detail_grass_screen, detail_g
 global detail_grass_model, detail_grass_distance, detail_commit
 global detail_shadow_cull, detail_shadow_threshold, detail_grass_shadow_lod, detail_grass_shadow_distance
 global detail_preset_compare, detail_preset_address, detail_default_next
+global detail_grass_limit
 section .text
 
 ; Both graphics-tab constructor exits, after all original items were stored.
@@ -66,7 +67,11 @@ detail_register:
     add esp, 28
     mov dword [detail_command+0x10], detail_command_vtable+4
     mov eax, [0x2260498]
-    mov byte [eax+0x132], 1        ; the stock default (not read in the game)
+    ; A fresh profile starts at Medium. The saved command, when present,
+    ; runs after registration and overrides this initial choice.
+    mov dword [detail_state], 2
+    mov dword [detail_previous], 2
+    mov byte [eax+0x132], 0
     popad
     mov esi, 1                    ; original registration's outgoing value
     jmp 0x3ce2f7
@@ -91,6 +96,16 @@ detail_commit:
     mov ecx, 0x4b
     jmp 0x3cf3da
 
+; Both the picker and its Custom comparison use this rule. Minimum is
+; preset zero. For comparison the preset index is multiplied by ten.
+%macro detail_preset 2
+    mov %1, detail_preset_normal
+    test %2, %2
+    jz %%done
+    mov %1, detail_preset_maximum
+%%done:
+%endmacro
+
 ; The game's first ten entries are populated from its graphics preset data.
 ; Keep those exact entries and append detail to the same native loops.
 detail_preset_compare:
@@ -101,15 +116,7 @@ detail_preset_compare:
     lea eax, [eax*8+0x1f1b188]
     jmp .compare
 .detail:
-    mov eax, detail_preset_normal
-    cmp edi, 30                    ; High row index 3 * original stride 10
-    jne .ultra
-    mov eax, detail_preset_high
-    jmp .compare
-.ultra:
-    cmp edi, 40                    ; Ultra row index 4 * original stride 10
-    jne .compare
-    mov eax, detail_preset_maximum
+    detail_preset eax, edi
 .compare:
     cmp [eax], ebp
     jmp 0x261363
@@ -122,16 +129,7 @@ detail_preset_address:
     lea edi, [edi*8+0x1f1b188]
     jmp 0x2620e7
 .detail:
-    mov edi, detail_preset_normal
-    cmp eax, 3
-    jne .ultra
-    mov edi, detail_preset_high
-    jmp .done
-.ultra:
-    cmp eax, 4
-    jne .done
-    mov edi, detail_preset_maximum
-.done:
+    detail_preset edi, eax
     jmp 0x2620e7
 
 detail_default_next:
@@ -356,7 +354,6 @@ detail_command_vtable:
     dd 0x3cf4a0, detail_execute, 0xece00, 0xece20, 0xece40, 0x75af0, 0xec6e0
 detail_values: dd detail_normal_key, detail_high_key, detail_maximum_key
 detail_preset_normal: dd 19, 0
-detail_preset_high: dd 19, 1
 detail_preset_maximum: dd 19, 2
 detail_high_scale: dd 1.5
 detail_high_inverse: dd 0.6666666666666667

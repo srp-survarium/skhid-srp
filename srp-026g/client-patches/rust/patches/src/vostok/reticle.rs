@@ -111,9 +111,9 @@ pub fn arrived(assets: &resources::ArrivedAssets) -> Option<Pattern> {
         v.set_begin(Some(first));
         v.set_end(Some(first));
         v.set_capacity(Some(first.at(SURFACES)));
-        raw::engine_model_surfaces(Some(instance), Some(v));
+        raw::engine_get_all_surfaces(Some(instance), Some(v));
         let pushed = v.end()?.index_from(first)?.min(SURFACES);
-        let effects = (0..pushed).find_map(|n| first.at(n).instance()?.surface()?.material_effects())?;
+        let effects = (0..pushed).find_map(|n| first.at(n).instance()?.surface()?.material())?;
         Some(Pattern { model, effects: Effects(effects) })
     }
 }
@@ -151,6 +151,12 @@ impl<'t> DrawnGun<'t> {
         self.ctx.thread()
     }
 
+    /// A spectator can see another player's foreground model.
+    pub fn local(&self) -> bool {
+        // SAFETY: the draw's weapon has a live user or none.
+        unsafe { self.weapon.user().is_some_and(|user| read(user.local()) != 0) }
+    }
+
     /// The frame the optic's aimed model was put at this draw (+660h, the
     /// update at 0x245012), while it is in the scene (the local player's gun
     /// aimed in the first person).
@@ -166,6 +172,13 @@ impl<'t> DrawnGun<'t> {
     /// The frame of a fitted part's aimed model in the scene (the second
     /// sight looked through), as patch 161's draw put it this frame.
     pub fn part_aimed(&self) -> Option<Affine> {
+        let sight = super::sight_view::SightedGun::at_draw(self.ctx)?;
+        // The second model can stay in the scene at the hip. The marking
+        // appears only as the view rises to the eye, like the main optic.
+        let aim = sight.progress();
+        if aim <= 0.0 || aim < sight.change_scope_factor().unwrap_or(1.0) {
+            return None;
+        }
         attachments::aimed_part_frame(self.ctx)
     }
 
@@ -280,8 +293,9 @@ impl ReticleScene<'_> {
         // material are held by us, the material's word read (and a reference
         // taken) before the call returns (0x25034).
         unsafe {
-            let mut material = Some(pattern.effects.0);
-            raw::engine_append_model_material(Some(self.scene.renderer()), Some(pattern.model.0.render_instance()), &mut material, APPENDED);
+            let mut material = raw::ModelMaterialSlotStorage::zeroed();
+            material.handle().set_effects(Some(pattern.effects.0));
+            raw::engine_append_model_material(Some(self.scene.renderer()), Some(pattern.model.0.render_instance()), Some(material.handle()), APPENDED);
         }
     }
 
@@ -290,12 +304,13 @@ impl ReticleScene<'_> {
         // SAFETY: as append; the value is copied into the command before the
         // call returns (0x24F4A); the parameter's room is ours for the process.
         unsafe {
-            let mut material = Some(pattern.effects.0);
+            let mut material = raw::ModelMaterialSlotStorage::zeroed();
+            material.handle().set_effects(Some(pattern.effects.0));
             let value = emission.0;
             raw::engine_set_model_material_parameter(
                 Some(self.scene.renderer()),
                 Some(pattern.model.0.render_instance()),
-                &mut material,
+                Some(material.handle()),
                 APPENDED,
                 Some(emitter.0),
                 value.as_ptr().cast(),

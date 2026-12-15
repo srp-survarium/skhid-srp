@@ -13,8 +13,9 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 
 - on_configs_loaded's start (0x1EA210 to 0x1EA216, the chain: patch 79's
   hook, then this one): the console variables
-  `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
-  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu` registered once, after patch 79's `localization`, with
+  `srp_hide_scores`, `srp_map_names`, `srp_minimap_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
+  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu`, and patch 252's
+  `srp_tank_autostart` and patch 285's `srp_perf_readout`, registered once, after patch 79's `localization`, with
   the game's own cc_value<bool>::cc_value (a cc_bool, saved, kind 2: user.cfg's
   lines set them), off (`srp_dxvk_dedicated_gpu` on); the game's own cc_bool::execute sets each from a
   user.cfg line's value; then the three lists `srp_dxvk_frame_limit`, `srp_dxvk_overlay` and
@@ -23,7 +24,7 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 - the process's start (memory::platform::allocate_arenas 0xE9580 to past its
   first instruction, `mov eax,11A8h`), kernel32's and shell32's imports and
   the four Vulkan functions stubbed (`Run.kernel`): user.cfg read from
-  SHGetFolderPathA(CSIDL_PERSONAL)\\survarium, the four dxvk\\ files it loads
+  patch 390's user folder (game\\user, there already), the four dxvk\\ files it loads
   looked for by full path, the marker; Vulkan/DXVK picked with all four, no marker
   and a 1.4 device: the marker written first, vulkan-1.dll loaded, an
   instance made and destroyed, the DLL let go, each vendor's drivers alone
@@ -82,7 +83,7 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 - each frame's player icons update (update_ui's `push edi / call 0x23AA10`
   at 0x23B206 to update_player_icons' prologue's end 0x23AA16, through patch
   65's hook): the hud movie told root.srp_hud_options(hit markers 0 all, 1
-  the kill's only, 2 none, hide scores, hide crosshair, map names), after patch 65's root.force_interface_hidden, exactly at a change
+  the kill's only, 2 none, hide scores, hide crosshair, map names, minimap names), after patch 65's root.force_interface_hidden, exactly at a change
   of the hud movie or of a setting, and again at the next frame while the
   movie refuses it (Invoke answering 0), and again after a match's or a
   replay's options read (a new match's hud can be made at the last one's
@@ -101,12 +102,15 @@ import patch_026g as base
 import check_hide_ui_026g as hide
 import check_blackout_026g as blackout
 import check_language_026g as language
+from localization_026g import CATALOG, read_translations
 
 EXECUTE_BOOL, CC_BOOL_VTABLE = 0xECA30, 0x9E7C4C
 SETTINGS = {"srp_hide_scores": "Hide player scores",
-            "srp_map_names": "Names on map", "srp_hide_crosshair": "Hidden crosshair",
+            "srp_map_names": "Names on map", "srp_minimap_names": "Names on minimap", "srp_hide_crosshair": "Hidden crosshair",
             "srp_dxvk": "Renderer", "srp_dxvk_low_latency": "Reduce input lag",
-            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU"}
+            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
+            "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless",
+            "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
@@ -116,24 +120,32 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
                                   ("Off", "60", "120", "144", "165", "240")),
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
+         "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers"))}
-# the group's own texts, in root.srp_hud_texts' order
-TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests", "st_srp_crosshair_dynamic": "Dynamic crosshair",
-         "st_srp_crosshair_static": "Static crosshair", "st_srp_crosshair_hidden": "Hidden crosshair",
-         "st_srp_static_minimap_option": "Static minimap", "st_srp_renderer_dx11": "DirectX 11",
-         "st_srp_renderer_dxvk": "Vulkan/DXVK", "st_srp_language_restart": "Applies after restart.",
-         "st_srp_vulkan_options": "Vulkan options",
-         "st_srp_vulkan_frame_limit_hint": "Caps how many frames per second the game draws.",
-         "st_srp_vulkan_overlay_hint": "Shows the game's speed on screen.",
-         "st_srp_vulkan_low_latency_hint": "Makes the game react sooner to your mouse.\n+ Aim reacts faster\n- May feel less smooth on some PCs",
-         "st_srp_vulkan_tear_free_hint": "Keeps the picture whole when vertical sync is off.\n+ No torn lines when turning fast\n- A bit more input delay than plain vsync off",
-         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery",
-         "st_srp_key_bindings": "Bindings", "st_srp_keys_movement": "Movement", "st_srp_keys_combat": "Combat",
-         "st_srp_keys_items": "Items", "st_srp_keys_talk": "Communication", "st_srp_keys_interface": "Interface"}
-language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})
-language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
+# Keep the expected callback order independent of the client. Use the actual
+# English dictionary so the test exercises the same strings as the movie.
+HUD_KEYS = (
+    "st_srp_options_hud", "st_srp_hide_quests_option", "st_srp_crosshair_dynamic",
+    "st_srp_crosshair_static", "st_srp_crosshair_hidden", "st_srp_static_minimap_option",
+    "st_srp_renderer_dx11", "st_srp_renderer_dxvk", "st_srp_language_restart",
+    "st_srp_vulkan_options", "st_srp_vulkan_frame_limit_hint", "st_srp_vulkan_overlay_hint",
+    "st_srp_vulkan_low_latency_hint", "st_srp_vulkan_tear_free_hint", "st_srp_vulkan_dedicated_gpu_hint",
+    "st_srp_key_bindings", "st_srp_keys_movement", "st_srp_keys_combat",
+    "st_srp_keys_items", "st_srp_keys_talk", "st_srp_keys_interface",
+    "st_srp_borderless_hint", "st_srp_vsync_hint", "st_srp_resolution_hint",
+    "st_srp_fullscreen_hint", "st_srp_antialiasing_hint", "st_srp_graphics_preset_hint",
+    "st_srp_shadow_quality_hint", "st_srp_lighting_quality_hint", "st_srp_shading_quality_hint",
+    "st_srp_post_process_quality_hint", "st_srp_ao_quality_hint", "st_srp_particles_quality_hint",
+    "st_srp_motion_blur_quality_hint", "st_srp_distance_detail_hint", "st_srp_texture_filtering_hint",
+    "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint",
+)
+language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
-                         "st_srp_map_names_option": b"Names on map",
+                         "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
+                         "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
+                         "st_srp_borderless_option": b"Borderless",
+                         "st_srp_perf_readout_option": b"Performance readout",
+                         "st_srp_perf_collect_option": b"Measure performance",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",
@@ -152,7 +164,8 @@ LOGIN, LOGIN_PAST = 0x21EAC8, 0x21EACE                # login_menu::on_activate'
 MALLOC = 0xE4F90                                      # the engine's allocator: never called at the process's start
 DOCUMENTS = b"C:\\Users\\p\\Documents"
 EXE_PATH = b"C:\\Game\\game\\binaries\\x86\\survarium_skhid.exe"
-USER_CFG = "C:\\Users\\p\\Documents\\survarium\\user.cfg"
+USER_FOLDER = "C:\\Game\\game\\user"          # patch 390's, of EXE_PATH
+USER_CFG = USER_FOLDER + "\\user.cfg"
 DXVK_DIR = "C:\\Game\\game\\binaries\\x86\\dxvk\\"
 PATCHES_LOGS = "..\\..\\logs\\"   # the patches' run logs' folder, game\logs, from the exe's
 DXVK = ("dxgi.dll", "d3d11.dll", "d3d10core.dll", "d3d9.dll")   # the load order (d3d8.dll shipped, never loaded)
@@ -424,6 +437,8 @@ class Run(language.Run):
             assert arg(1) == 5, arg(1)                 # CSIDL_PERSONAL
             emu.mem_write(arg(4), DOCUMENTS + b"\0")
             result = 0
+        elif name == "CreateDirectoryA" and self.text(arg(0)).decode() == USER_FOLDER:
+            result = 0                                 # patch 390's user folder: there already
         elif name == "vkCreateInstance":
             self.calls_made.append((name,))
             # the drivers the loader takes: VK_DRIVER_FILES' manifest alone when it is set, else those whose
@@ -705,14 +720,23 @@ def key_bindings(stock, ours, expect):
     table, count = ours.read(0x2013C0), ours.read(0x20140D) & 0xFF
     rows = [f"A\t{ours.read(table + 0x68 * i)}\t{ours.text(ours.read(table + 0x68 * i + 0x10)).decode()}"
             for i in range(count)]
-    answer = "\n".join(keys + rows) + "\n"
+    # patch 258's holds in the same table (key_bindings.rs): the hold rows' three texts (the harness's
+    # dictionary has neither: the keys themselves), then each action a hold may fire, none with a key,
+    # each a press a hold key can have as its own action but use (35h)
+    holds = list(range(0x39, 0x3F)) + list(range(0x4A, 0x5A)) + [0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35]
+    texts = ["T\thold\tst_srp_hold_row", "T\tmove\tst_srp_hold_move", "T\tkey\tst_srp_key_hold"]
+    answer = "\n".join(keys + rows + texts + [f"H\t{action}\t\t{int(action != 0x35)}" for action in holds]) + "\n"
     menu = language.GAME + 0x57F4
     waiting = lambda: (ours.read(menu + 0x3C), ours.read(menu + 0x30))
     invokes, count = ours.callback("srp_keys")
+    # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
+    actions = [int(row.split("\t")[1]) for row in rows]
+    voice = actions.index(0x37) if 0x37 in actions else -1
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 62,
+           and len(rows) == 63 and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
-           f"{len(rows)} rows, their keys none yet, one string")
+           f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
+           f"none yet, the hold rows' texts and the {len(holds)} holds, none bound, one string")
     for argument, state, why in (("4 57", (0, 0), "a key wait running (the menu's +3Ch not 48h)"),
                                  ("4 57", (0x48, 0), "no scene for the menu's cursor movie"),
                                  ("4 1", (0x48, 0x31313131), "Esc's code"),
@@ -741,6 +765,9 @@ def key_bindings(stock, ours, expect):
 
 
 def main():
+    english = read_translations(CATALOG / "english.tsv")
+    texts = {key: english[key] for key in HUD_KEYS}
+    language.ENGLISH.update({key: text.encode() for key, text in texts.items()})
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())
@@ -753,20 +780,20 @@ def main():
     b_regs, b_sp, b_head = ours.start()
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6), then patch 66's voice variables (order 7), the game volume's and patch 156's
-    # `collision`, then patch 219's five (order 10) last, at the head
+    # `collision`, then patch 219's five (order 10), then patch 258's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
+           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_dxvk_dedicated_gpu",
-                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_map_names",
+                         "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
-           "configs.start: registers and stack as the original's; the seven settings, "
+           "configs.start: registers and stack as the original's; the ten settings, "
            "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
@@ -802,8 +829,10 @@ def main():
             invokes, count = ours.callback(name, argument)
             after = state()
             # the Renderer's answer says the renderer running too: DirectX here (no DXVK loaded at the start);
-            # a Vulkan option's the value it runs, without DXVK the saved one
-            running = ("0",) if name == "srp_dxvk" else ("1" if on else "0",) if name in RUNNING else ()
+            # Borderless whether the start made this run borderless (no start here); a Vulkan option's the
+            # value it runs, without DXVK the saved one
+            running = ("0",) if name in ("srp_dxvk", "srp_borderless") \
+                else ("1" if on else "0",) if name in RUNNING else ()
             answer = (name, label, "1" if on else "0") + running
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)]
                    and count == saves and after[name] == on and all(after[n] == before[n] for n in others),
@@ -828,7 +857,8 @@ def main():
             before_others = others(name)
             invokes, count = ours.callback(name, argument)
             saved = ours.text(buffers[name][0]).decode()
-            answer = (name, label, str(index), str(index)) + choices
+            running_index = 0 if name == "srp_render_scale" else index
+            answer = (name, label, str(index), str(running_index)) + choices
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)] and count == saves
                    and saved == words[index] and others(name) == before_others,
                    f"{name} with {case}: user.cfg's word {words[index]!r} (the other lists unchanged), user.cfg written "
@@ -837,13 +867,15 @@ def main():
             stock_invokes, stock_saves = stock.callback(name, argument)
             expect(stock_invokes == [] and stock_saves == 0, f"the original ignores {name} ({case})")
     before = state()
+    # Read the full translation buffer here. The harness's ordinary 64-byte
+    # read misses the benefit and cost at the end of a hint.
+    ours.text = lambda at: ours.read(at, 0x200).split(b"\0", 1)[0]
     invokes, count = ours.callback("srp_hud_texts")
-    # (the harness reads a string's first 64 bytes: a hint's first line and some)
-    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(t[:64] for t in TEXTS.values()))] and count == 0
+    del ours.text
+    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(texts.values()))] and count == 0
            and state() == before,
            "srp_hud_texts: the group's texts (heading, Hide quests, the crosshair list's three choices, Static minimap) "
-           "and the Renderer list's two, its note, the Vulkan options' button and its five hints, "
-           "nothing set or saved")
+           "and all settings labels and hints through 3D render scale, nothing set or saved")
     stock_invokes, _ = stock.callback("srp_hud_texts")
     expect(stock_invokes == [], "the original ignores srp_hud_texts")
     key_bindings(stock, ours, expect)
@@ -855,7 +887,7 @@ def main():
         expect(invokes == [] and count == 0, f"{which}: another method returns, nothing invoked or saved")
 
     # each frame: the hud told the settings at a change
-    told = lambda movie, hits, scores, crosshair=0, names=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names))]
+    told = lambda movie, hits, scores, crosshair=0, names=0, minimap=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names, minimap))]
     frames = [
         # (what, the Settings' calls made first (None: a new match's options read, "replay" a replay's),
         # the hud movie (0 none), it refuses, the hud's Invokes wanted)
@@ -876,6 +908,8 @@ def main():
         ("Static crosshair chosen again", [("srp_hide_crosshair", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0)),
         ("Names on map checked", [("srp_map_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 1)),
         ("Names on map unchecked", [("srp_map_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0)),
+        ("Names on minimap checked", [("srp_minimap_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 1)),
+        ("Names on minimap unchecked", [("srp_minimap_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 0)),
         ("the hud back, refusing (no root yet)", [], hide.HUD_MOVIE, True, told(hide.HUD_MOVIE, 0, 0)),
         ("the next frame, the movie taking it", [], hide.HUD_MOVIE, False, told(hide.HUD_MOVIE, 0, 0)),
         ("the frame after", [], hide.HUD_MOVIE, False, []),

@@ -19,7 +19,8 @@ site = "project.destroy"
 handler = "on_project_destroy"
 order = 2
 
-# The compiles: each effect compiles the 0.21 twins of its techniques after its own.
+# The compiles: each effect compiles the 0.21 twins of its techniques after its own;
+# effect_wet_surface the 0.11 weathers' too (patch 350's scenes draw them).
 [[hook]]
 site = "wet_surface.compiled"
 handler = "on_wet_surface_compiled"
@@ -27,13 +28,17 @@ handler = "on_wet_surface_compiled"
 site = "wet_surface.begin_pass"
 handler = "on_wet_surface_pass"
 [[hook]]
+site = "wet_surface.flow_textures"
+handler = "on_wet_surface_textures"
+[[hook]]
 site = "rain.compiled"
 handler = "on_rain_compiled"
 [[hook]]
 site = "rain.drop_texture"
 handler = "on_rain_drop_texture"
 
-# The draws: on a 0.21 map's scene, the twins and 0.21's numbers.
+# The draws: on a 0.21 map's scene, the twins and 0.21's numbers; the wet pass's 0.11
+# twin on a 0.11 weather's scene.
 [[hook]]
 site = "pre_rain.wet_gate"
 handler = "on_wet_gate"
@@ -51,11 +56,14 @@ handler = "on_drops_apply"
 [[hook]]
 site = "material.begin_pass"
 handler = "on_material_pass"
+order = 1
 [[hook]]
 site = "water.normal_texture"
 handler = "on_water_texture"
+order = 2
 
 # The god rays: once a frame, as 0.21 draws them (0.26 draws them for the sky stage too).
 [[hook]]
 site = "atmosphere.god_rays"
 handler = "on_god_rays"
+order = 1

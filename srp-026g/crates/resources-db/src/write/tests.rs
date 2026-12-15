@@ -303,3 +303,16 @@ fn what_cannot_be_written_is_a_write_error() {
     let error = write_to(&mut out, &table, &BTreeSet::new(), |_| Ok(b"two".to_vec())).unwrap_err();
     assert!(matches!(error, Error::Write(_)), "{error:?}");
 }
+
+#[test]
+fn the_same_bytes_at_several_paths_are_stored_once() {
+    let shared = [9u8; 5000];
+    let once = write(&files(&[("a/one", &shared), ("b", b"other")])).unwrap();
+    let twice = files(&[("a/one", &shared), ("b", b"other"), ("c/copy", &shared)]);
+    let bytes = write(&twice).unwrap();
+    assert_eq!(read_all(&bytes), twice);
+    // The copy costs a node in the table, not its 5000 bytes.
+    assert!(bytes.len() < once.len() + 2048, "{} vs {}", bytes.len(), once.len());
+    let archive = Archive::new(Cursor::new(bytes)).unwrap();
+    assert_eq!(archive.entry("a/one").unwrap().offset, archive.entry("c/copy").unwrap().offset);
+}

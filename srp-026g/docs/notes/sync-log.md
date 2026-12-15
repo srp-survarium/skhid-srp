@@ -2,8 +2,10 @@
 
 A diagnostic, never players': the owner's own game, started with `SKHID_SYNC_LOG=on`, writes to the
 run's patch log (`game\logs\srp_patches.<run's start>.log`) what can tick a player at a time off the
-50 ms grid. It is in every build and only reads; off, each of its three hooks tests one cell and
-returns.
+50 ms grid. The first of six hooks to run reads the setting once and handles that event.
+When the log is off, the animation and minimap listing entries bypass the machine save.
+The input, world load, minimap test and frame entries still run their other handlers.
+For example, the world load always advances the generation used by side state.
 
 ## Why
 
@@ -114,9 +116,10 @@ next step of the reading.
 
 ## Checked
 
-`tools/check sync-log` (`check_sync_log_026g.py`, Unicorn): the three sites from their entry to
+`tools/check sync-log` (`check_sync_log_026g.py`, Unicorn): all six sites from their entry to
 their span's end in the default build beside the original, on a made-up player, core and history
 item: the registers and every byte of the made-up memory the original's, the log off and on; off,
-the switch read once and nothing written; on, the lines above for 334697 and none for an input or an
+one switch read, no writes, and machine saves only at shared entries. Both dedicated
+entries are also exercised as the first event. With the log on, the lines above for 334697 and none for an input or an
 input's tick at 334700 or for a step to a frame's part; the budget. The patches crate's tests
 (`sync_log::tests`) cover the same rules and the line formats.

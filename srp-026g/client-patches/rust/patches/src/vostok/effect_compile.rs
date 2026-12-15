@@ -28,25 +28,169 @@ impl CompilerId {
     }
 }
 
+/// A compiler between an effect's end and its second end: compiling the
+/// twins `T` names (patches 130 and 350: an effect compiles its techniques
+/// again, with a name changed, after its own).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Round<T> {
+    compiler: CompilerId,
+    twins: T,
+}
+
+/// What a compile does at its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// Compile the twins: back to the techniques' start.
+    Twins,
+    /// Return, the twins compiled.
+    Return,
+}
+
+/// Compiles at once: one per resource thread at most; past this many the
+/// game stops (a round lost would leave an effect without its twin).
+pub const ROUNDS: usize = 64;
+
+/// The compilers compiling twins.
+pub struct Rounds<T>([Option<Round<T>>; ROUNDS]);
+
+impl<T: Copy + Eq + core::fmt::Debug> Default for Rounds<T> {
+    fn default() -> Rounds<T> {
+        Rounds::new()
+    }
+}
+
+impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
+    pub const fn new() -> Rounds<T> {
+        Rounds([None; ROUNDS])
+    }
+
+    fn find(&self, compiler: CompilerId) -> Option<(usize, Round<T>)> {
+        self.0.iter().enumerate().find_map(|(i, slot)| slot.filter(|round| round.compiler == compiler).map(|round| (i, round)))
+    }
+
+    /// The compile of `twins`'s effect by `compiler` is at its end.
+    pub fn end(&mut self, compiler: CompilerId, twins: T) -> End {
+        self.end_rounds(compiler, twins, |round| {
+            assert_eq!(round, twins, "a compiler compiles one effect at a time");
+            None
+        })
+    }
+
+    /// The compile by `compiler` of an effect with several rounds of twins
+    /// is at its end: `first` after its own techniques, then each round's
+    /// `next`, until there is none.
+    pub fn end_rounds(&mut self, compiler: CompilerId, first: T, next: impl Fn(T) -> Option<T>) -> End {
+        match self.find(compiler) {
+            None => {
+                let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
+                *free = Some(Round { compiler, twins: first });
+                End::Twins
+            }
+            Some((i, round)) => {
+                self.0[i] = next(round.twins).map(|twins| Round { compiler, twins });
+                if self.0[i].is_some() { End::Twins } else { End::Return }
+            }
+        }
+    }
+
+    /// The twins `compiler` compiles now, if any.
+    pub fn twins(&self, compiler: CompilerId) -> Option<T> {
+        self.find(compiler).map(|(_, round)| round.twins)
+    }
+}
+
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    BloomGather,
+    BloomGatherInputs,
+    BloomFlare,
+    BloomFlareInputs,
+    BloomCombine,
+    BloomCompiled,
+    MotionEnd,
+    MotionPass,
+    MotionAfterFirst,
+    MotionFrame,
+    SphereEnd,
+    SphereFront,
+    SphereBack,
     /// `wet_surface.compiled`: effect_wet_surface::compile's epilogue.
     WetSurfaceEnd,
     /// `wet_surface.begin_pass`: its technique 0's begin_pass.
     WetSurfacePass,
+    /// `wet_surface.flow_textures`: its technique 0's four engine textures.
+    WetSurfaceTextures,
     /// `rain.compiled`: effect_rain::compile's epilogue.
     RainEnd,
     /// `rain.drop_texture`: its technique 1's t_rain_drop.
     RainDropTexture,
     /// `water.normal_texture`: the forward water's t_normal_map.
     WaterTexture,
+    /// `scattering.compiled`: effect_atmospheric_scattering::compile's epilogue.
+    ScatteringEnd,
+    /// `scattering.tables_pass`: its technique 0's begin_pass.
+    ScatteringTablesPass,
+    /// `scattering.sky_pass`: its technique 1's begin_pass.
+    ScatteringSkyPass,
+    TemporalPass,
+    TemporalEnd,
+    /// effect_aberration_and_sharpen<1,0,0>, before begin_pass and after end_technique.
+    AberrationPass,
+    AberrationEnd,
+    /// `post_blend_<ab>.compiled`: effect_complex_post_process_blend<a,b>::compile's epilogue.
+    PostBlend00End,
+    PostBlend10End,
+    PostBlend11End,
+    /// `post_blend_<ab>.pass`: its one technique's begin_pass.
+    PostBlend00Pass,
+    PostBlend10Pass,
+    PostBlend11Pass,
+    /// `post_blend_<ab>.grain`: the open pass before t_frame_color.
+    PostBlend00Grain,
+    PostBlend10Grain,
+    PostBlend11Grain,
+    /// `skylight.compiled`: effect_skylight::compile's epilogue.
+    SkylightEnd,
+    /// `skylight.pass_<n>`: its technique n's begin_pass.
+    SkylightPass0,
+    SkylightPass1,
+    /// `copy.compiled`: effect_copy_image::compile's epilogue.
+    CopyEnd,
+    /// `copy.pass_0`: its technique 0's (the gamma copy's) begin_pass.
+    CopyPass0,
+    /// `god_rays.compiled`: effect_god_rays::compile's epilogue.
+    GodRaysEnd,
+    /// `god_rays.pass_1`: its technique 1's (the rays') begin_pass.
+    GodRaysPass1,
+    /// `clouds_<ab>.compiled`: effect_atmosphere_clouds<a,b>::compile's ret.
+    CloudsEnd(CloudEffect),
+    /// `clouds_<ab>.pass_<n>`: its technique n's begin_pass.
+    CloudsPass(CloudEffect, CloudPass),
     /// `composition_<abc>.compiled`: the composition effect's epilogue.
     CompositionEnd(Composition),
     /// `composition_<abc>.begin_pass`: its technique's begin_pass.
     CompositionPass(Composition),
     /// `composition_<abc>.sun_shadow`: its t_sun_shadow_and_scattering.
     CompositionSunShadow(Composition),
+}
+
+/// effect_atmosphere_clouds's four instances, `<a,b>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudEffect {
+    C00,
+    C10,
+    C01,
+    C11,
+}
+
+/// Its two cloud techniques (the third lights them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudPass {
+    /// Technique 0: alpha blended.
+    AlphaBlend,
+    /// Technique 1: modulating.
+    Modulate,
 }
 
 /// One of stage_composition's eight effects, effect_composition<a,b,c>
@@ -65,16 +209,71 @@ pub enum Composition {
 }
 
 fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
-    // SAFETY: the context is the site's own; EBX is the compile's
-    // effect_compiler there (each compile loads it from its first argument,
+    // SAFETY: the context is the site's own; EBX (ESI in bloom and post blends'
+    // compiles; at a cloud compile's ret its first argument, ESP+4) is the
+    // compile's effect_compiler there (each compile loads it from its first argument,
     // 0x1CE10A, 0x1D3B9A), alive while its compile runs.
     unsafe {
         match site {
             CompileSite::WetSurfaceEnd => raw::site::wet_surface_compiled::compiler(ctx),
             CompileSite::WetSurfacePass => raw::site::wet_surface_begin_pass::compiler(ctx),
+            CompileSite::WetSurfaceTextures => raw::site::wet_surface_flow_textures::compiler(ctx),
             CompileSite::RainEnd => raw::site::rain_compiled::compiler(ctx),
             CompileSite::RainDropTexture => raw::site::rain_drop_texture::compiler(ctx),
             CompileSite::WaterTexture => raw::site::water_normal_texture::compiler(ctx),
+            CompileSite::ScatteringEnd => raw::site::scattering_compiled::compiler(ctx),
+            CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
+            CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
+            CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
+            CompileSite::BloomGatherInputs => raw::site::bloom_gather_inputs::compiler(ctx),
+            CompileSite::BloomFlare => raw::site::bloom_flare::compiler(ctx),
+            CompileSite::BloomFlareInputs => raw::site::bloom_flare_inputs::compiler(ctx),
+            CompileSite::BloomCombine => raw::site::bloom_combine::compiler(ctx),
+            CompileSite::BloomCompiled => raw::site::bloom_compiled::compiler(ctx),
+            CompileSite::MotionEnd => raw::site::motion_blur_compiled::compiler(ctx),
+            CompileSite::MotionPass => raw::site::motion_blur_pass_0::compiler(ctx),
+            CompileSite::MotionAfterFirst => raw::site::motion_blur_after_first::compiler(ctx),
+            CompileSite::SphereEnd => raw::site::probe_lighting_0001_compiled::compiler(ctx),
+            CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
+            CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
+            CompileSite::TemporalPass => raw::site::temporal_pass::compiler(ctx),
+            CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
+            CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
+            CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
+            CompileSite::PostBlend00End => raw::site::post_blend_00_compiled::compiler(ctx),
+            CompileSite::PostBlend10End => raw::site::post_blend_10_compiled::compiler(ctx),
+            CompileSite::PostBlend11End => raw::site::post_blend_11_compiled::compiler(ctx),
+            CompileSite::PostBlend00Pass => raw::site::post_blend_00_pass::compiler(ctx),
+            CompileSite::PostBlend10Pass => raw::site::post_blend_10_pass::compiler(ctx),
+            CompileSite::PostBlend11Pass => raw::site::post_blend_11_pass::compiler(ctx),
+            CompileSite::PostBlend00Grain => raw::site::post_blend_00_grain::compiler(ctx),
+            CompileSite::PostBlend10Grain => raw::site::post_blend_10_grain::compiler(ctx),
+            CompileSite::PostBlend11Grain => raw::site::post_blend_11_grain::compiler(ctx),
+            CompileSite::SkylightEnd => raw::site::skylight_compiled::compiler(ctx),
+            CompileSite::SkylightPass0 => raw::site::skylight_pass_0::compiler(ctx),
+            CompileSite::SkylightPass1 => raw::site::skylight_pass_1::compiler(ctx),
+            CompileSite::CopyEnd => raw::site::copy_compiled::compiler(ctx),
+            CompileSite::CopyPass0 => raw::site::copy_pass_0::compiler(ctx),
+            CompileSite::GodRaysEnd => raw::site::god_rays_compiled::compiler(ctx),
+            CompileSite::GodRaysPass1 => raw::site::god_rays_pass_1::compiler(ctx),
+            CompileSite::CloudsEnd(effect) => match effect {
+                CloudEffect::C00 => raw::site::clouds_00_compiled::frame(ctx),
+                CloudEffect::C10 => raw::site::clouds_10_compiled::frame(ctx),
+                CloudEffect::C01 => raw::site::clouds_01_compiled::frame(ctx),
+                CloudEffect::C11 => raw::site::clouds_11_compiled::frame(ctx),
+            }
+            .and_then(|frame| frame.compiler()),
+            CompileSite::CloudsPass(effect, pass) => match (effect, pass) {
+                (CloudEffect::C00, CloudPass::AlphaBlend) => raw::site::clouds_00_pass_0::compiler(ctx),
+                (CloudEffect::C00, CloudPass::Modulate) => raw::site::clouds_00_pass_1::compiler(ctx),
+                (CloudEffect::C10, CloudPass::AlphaBlend) => raw::site::clouds_10_pass_0::compiler(ctx),
+                (CloudEffect::C10, CloudPass::Modulate) => raw::site::clouds_10_pass_1::compiler(ctx),
+                (CloudEffect::C01, CloudPass::AlphaBlend) => raw::site::clouds_01_pass_0::compiler(ctx),
+                (CloudEffect::C01, CloudPass::Modulate) => raw::site::clouds_01_pass_1::compiler(ctx),
+                (CloudEffect::C11, CloudPass::AlphaBlend) => raw::site::clouds_11_pass_0::compiler(ctx),
+                (CloudEffect::C11, CloudPass::Modulate) => raw::site::clouds_11_pass_1::compiler(ctx),
+            },
             CompileSite::CompositionEnd(composition) => composition_end_compiler(ctx, composition),
             CompileSite::CompositionPass(composition) => composition_pass_compiler(ctx, composition),
             CompileSite::CompositionSunShadow(composition) => composition_sun_shadow_compiler(ctx, composition),
@@ -167,13 +366,78 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Esi, 0);
 }
 
-/// Makes `name` the pixel shader of the begin_pass at `wet_surface.begin_pass`
-/// (its pushed argument; the VS and the configuration stay).
-pub fn set_wet_surface_pixel_shader(ctx: &Context<'_>, name: &'static CStr) {
+/// The begin_pass sites a patch names its own pixel shader at: each is
+/// while the pass's arguments are pushed, ESP the PS name's slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassSite {
+    BloomGather,
+    BloomFlare,
+    BloomCombine,
+    Motion,
+    SphereFront,
+    SphereBack,
+    /// `wet_surface.begin_pass`: effect_wet_surface's technique 0.
+    WetSurface,
+    /// `scattering.tables_pass`: effect_atmospheric_scattering's technique 0.
+    ScatteringTables,
+    /// `scattering.sky_pass`: its technique 1.
+    ScatteringSky,
+    Temporal,
+    Aberration,
+    /// `post_blend_<ab>.pass`: effect_complex_post_process_blend<a,b>'s technique.
+    PostBlend00,
+    PostBlend10,
+    PostBlend11,
+    /// `skylight.pass_<n>`: effect_skylight's technique n.
+    Skylight0,
+    Skylight1,
+    /// `clouds_<ab>.pass_<n>`: effect_atmosphere_clouds<a,b>'s technique n.
+    Clouds(CloudEffect, CloudPass),
+    /// `copy.pass_0`: effect_copy_image's technique 0.
+    Copy,
+    /// `god_rays.pass_1`: effect_god_rays's technique 1.
+    GodRays,
+}
+
+/// Makes `name` the pixel shader of the begin_pass at `site` (its pushed
+/// argument; the VS and the configuration stay).
+pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) {
     // SAFETY: the site's ESP: the PS name begin_pass's caller pushed (its
     // third argument once the gs name and the compiler follow), which only
     // begin_pass reads.
-    unsafe { raw::site::wet_surface_begin_pass::frame(ctx).expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+    unsafe {
+        let frame = match site {
+            PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
+            PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
+            PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::BloomGather => raw::site::bloom_gather::frame(ctx),
+            PassSite::BloomFlare => raw::site::bloom_flare::frame(ctx),
+            PassSite::BloomCombine => raw::site::bloom_combine::frame(ctx),
+            PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
+            PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
+            PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
+            PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
+            PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
+            PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
+            PassSite::PostBlend10 => raw::site::post_blend_10_pass::frame(ctx),
+            PassSite::PostBlend11 => raw::site::post_blend_11_pass::frame(ctx),
+            PassSite::Skylight0 => raw::site::skylight_pass_0::frame(ctx),
+            PassSite::Skylight1 => raw::site::skylight_pass_1::frame(ctx),
+            PassSite::Copy => raw::site::copy_pass_0::frame(ctx),
+            PassSite::GodRays => raw::site::god_rays_pass_1::frame(ctx),
+            PassSite::Clouds(effect, pass) => match (effect, pass) {
+                (CloudEffect::C00, CloudPass::AlphaBlend) => raw::site::clouds_00_pass_0::frame(ctx),
+                (CloudEffect::C00, CloudPass::Modulate) => raw::site::clouds_00_pass_1::frame(ctx),
+                (CloudEffect::C10, CloudPass::AlphaBlend) => raw::site::clouds_10_pass_0::frame(ctx),
+                (CloudEffect::C10, CloudPass::Modulate) => raw::site::clouds_10_pass_1::frame(ctx),
+                (CloudEffect::C01, CloudPass::AlphaBlend) => raw::site::clouds_01_pass_0::frame(ctx),
+                (CloudEffect::C01, CloudPass::Modulate) => raw::site::clouds_01_pass_1::frame(ctx),
+                (CloudEffect::C11, CloudPass::AlphaBlend) => raw::site::clouds_11_pass_0::frame(ctx),
+                (CloudEffect::C11, CloudPass::Modulate) => raw::site::clouds_11_pass_1::frame(ctx),
+            },
+        };
+        frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast())
+    }
 }
 
 /// Makes `name` the pixel shader of the composition technique's begin_pass
@@ -217,6 +481,48 @@ pub fn bind_composition_sun_shadow(ctx: &Context<'_>, composition: Composition, 
     }
 }
 
+/// Bind the 0.11e noise tile before the post blend's first input.
+pub fn bind_grain(ctx: &Context<'_>, site: CompileSite) {
+    let compiler = compiler(ctx, site);
+    // SAFETY: the live effect compiler has begun this pass on the resource
+    // thread. Both names are static, with the same binding as engine/bokeh_image.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_grain_noise".as_ptr().cast(), c"engine/noise_64x64_v011w".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 1);
+    }
+}
+
+/// The original gather reads the full HDR frame and its luminance. The
+/// flare then reads the quarter-size scratch target after combining levels.
+pub fn bind_bloom_gather(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::BloomGatherInputs);
+    // SAFETY: the live gathering pass's compiler on its resource thread.
+    // These are the post blend's named textures at 0x1B527C and 0x1B538A.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$generic0".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+        raw::engine_set_texture(Some(compiler), c"t_frame_luminance".as_ptr().cast(), c"$user$frame_luminance".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+    }
+}
+
+pub fn bind_bloom_flare(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::BloomFlareInputs);
+    // SAFETY: the flare pass is being built on this compiler. Target 2Eh
+    // lives in the context. The stage binds the other input, t_lensdirt.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_blurred_frame_bloom_only_color".as_ptr().cast(), c"$user$bloom_temp_4x".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+    }
+}
+
+/// Technique 4 reads the full-size copy made at the blur gate. The native
+/// technique keeps t_frame_color bound to $user$present_downsampled.
+pub fn bind_motion_frame(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::MotionFrame);
+    // SAFETY: the live effect compiler on its resource thread, with the
+    // arguments of 0x1D6283..0x1D629E and static names. ESI is zero here.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$albedo".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+    }
+}
+
 /// The set_texture blocks a patch binds its own texture at instead: each
 /// site is before the block's pushes, its exit `bound` after its call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,6 +531,37 @@ pub enum TextureSite {
     RainDrop,
     /// `water.normal_texture`: the forward water's t_normal_map, engine/water_waves2.
     WaterWaves,
+    /// `wet_surface.flow_textures`: one of effect_wet_surface's four.
+    WetSurface(WetTexture),
+}
+
+/// effect_wet_surface's technique 0 binds these four in this order, one
+/// block each (0x1CE254..0x1CE2C0); `wet_surface.flow_textures` skips all
+/// four, so a patch taking its `bound` exit binds each of [`WetTexture::ALL`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WetTexture {
+    /// t_water_flowing_normals, engine/water_flowing_nmap.
+    FlowingNormals,
+    /// t_water_flowing_specular, engine/water_flowing_spec.
+    FlowingSpecular,
+    /// t_puddle_rings, engine/rain_puddle_rings.
+    PuddleRings,
+    /// t_rain_stream, engine/rain_stream.
+    RainStream,
+}
+
+impl WetTexture {
+    pub const ALL: [WetTexture; 4] =
+        [WetTexture::FlowingNormals, WetTexture::FlowingSpecular, WetTexture::PuddleRings, WetTexture::RainStream];
+
+    fn slot(self) -> &'static CStr {
+        match self {
+            WetTexture::FlowingNormals => c"t_water_flowing_normals",
+            WetTexture::FlowingSpecular => c"t_water_flowing_specular",
+            WetTexture::PuddleRings => c"t_puddle_rings",
+            WetTexture::RainStream => c"t_rain_stream",
+        }
+    }
 }
 
 /// Binds `texture` where the block at `site` binds its own: the game's
@@ -236,6 +573,7 @@ pub fn bind_texture(ctx: &Context<'_>, site: TextureSite, texture: &'static CStr
     let (compiler, slot) = match site {
         TextureSite::RainDrop => (compiler(ctx, CompileSite::RainDropTexture), c"t_rain_drop"),
         TextureSite::WaterWaves => (compiler(ctx, CompileSite::WaterTexture), c"t_normal_map"),
+        TextureSite::WetSurface(wet) => (compiler(ctx, CompileSite::WetSurfaceTextures), wet.slot()),
     };
     let esi = ctx.reg(Reg::Esi);
     // SAFETY: set_texture (stdcall, its eight arguments on the stack), on the
@@ -263,6 +601,11 @@ impl VertexInput {
 
     pub fn parse(byte: u8) -> VertexInput {
         VertexInput(byte & 0x3F)
+    }
+
+    /// The type's number (CONFIG_VERTEX_INPUT_TYPE).
+    pub fn number(self) -> u8 {
+        self.0
     }
 }
 
@@ -310,6 +653,57 @@ impl<'c> MaterialPass<'c> {
     pub fn set_vertex_shader(&mut self, name: &'static CStr) {
         // SAFETY: compile_begin's own argument slot (see `at`).
         unsafe { self.frame.set_vertex_shader(name.as_ptr().cast_mut().cast()) }
+    }
+
+    /// The PS family name the pass is about to begin with.
+    pub fn pixel_shader(&self) -> Option<&'c CStr> {
+        // SAFETY: the PS name compile_begin pushed for begin_pass (its second
+        // argument: a C string of the exe's, or one of ours).
+        unsafe { super::ui::c_string(self.frame.pixel_shader(), 128) }
+    }
+
+    /// Makes `name` the PS family of this pass (the pushed slot begin_pass
+    /// takes it from; nothing reads it after).
+    pub fn set_pixel_shader(&mut self, name: &'static CStr) {
+        // SAFETY: begin_pass's argument slot compile_begin pushed (see `at`).
+        unsafe { self.frame.set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+    }
+}
+
+/// A material effect's pass at compile_begin's end (`material.begun`): its
+/// pass begun and its states set, before the effect's own textures and
+/// constants.
+pub struct MaterialBegun<'c> {
+    compiler: raw::EffectCompiler,
+    config: Option<ConfigTable<'c>>,
+}
+
+impl<'c> MaterialBegun<'c> {
+    pub fn at(ctx: &'c Context<'_>) -> MaterialBegun<'c> {
+        use raw::site::material_begun as site;
+        // SAFETY: the site's EBP is compile_begin's compiler (its third
+        // argument, 0x1CD0B7); the ESP frame holds its arguments, the config
+        // tree the compile data's, immutable while the effect compiles.
+        unsafe {
+            let compiler = site::compiler(ctx).expect("the compile's compiler");
+            let config = site::frame(ctx).and_then(|frame| frame.config()).and_then(|tree| ConfigValue::read(tree).ok()?.table().ok());
+            MaterialBegun { compiler, config }
+        }
+    }
+
+    /// The material effect's merged config (its <stage>.effect table), if a table.
+    pub fn config(&self) -> Option<&ConfigTable<'c>> {
+        self.config.as_ref()
+    }
+
+    /// Sets a float4 constant of the pass: the game's set_constant<float4>,
+    /// which binds it only while building and only when no binding has the
+    /// name, and which a program without the name skips.
+    pub fn send_float4(&self, name: &'static CStr, value: [f32; 4]) {
+        // SAFETY: set_constant<float4> (thiscall: ECX the value, then the
+        // compiler and the name), on the compile's own thread and compiler;
+        // it copies the value and interns the name.
+        unsafe { raw::engine_set_constant_float4(value.as_ptr(), Some(self.compiler), name.as_ptr().cast()) }
     }
 }
 

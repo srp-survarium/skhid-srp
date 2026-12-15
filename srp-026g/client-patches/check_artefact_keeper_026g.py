@@ -31,15 +31,20 @@ in them, and a replayed spawn's on_taken (setup_from_profile's last loop) meets 
 inventory: the countdown's world (the kit's count 0) after the start's gift, a world from before a
 respawn into another kit (a late joiner's and another place's gifts after it, a kept artefact), a
 world without the place, several loads in a row, an artefact the world has in a kit whose object
-lost it. Says nothing of the
+lost it. The registry's room (patch 109's two hooks in game_world_core's constructor 0x2CFFE8 and
+destructor 0x2D0355, the game's own code around them): a block of the game's allocator for 255
+entries where the game keeps 128 inline, Radar's 148 (its 28 and the pool's six kinds' 120)
+registered by the game's own register_artefacts with no overflow, the block freed after the
+destructor's own clear released each reference, the vector on its inline buffer again. Says nothing of the
 cook, the save (check_artefact_carry_026g.py saves and loads the activation time) or a real
 match.
 """
 import struct
 import sys
 
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_MXCSR
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_ESI, \
+    UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_MXCSR
 
 import patch_026g as base
 from check_artefacts_026g import Game, STOP
@@ -126,7 +131,7 @@ class Keeper(Game):
         return self.emu.reg_read(UC_X86_REG_ECX)
 
     def artefact(self, kind):
-        at = self.block(0x400)
+        at = self.block(0x6C8 if kind == "Sponge" else 0x400)
         self.word(at, VTABLES[kind])
         self.emu.mem_write(at + 0x27C, struct.pack('<H', 0xFFFF))
         self.emu.mem_write(at + 0x27E, b'\xff')
@@ -135,6 +140,8 @@ class Keeper(Game):
         self.word(at + 0x2A0, NEVER)            # its activation time, the constructor's
         self.word(at + 0xD0, 10)                # references (the vector's, a container's)
         config = self.block(0x240)              # its config: +22Ah 0, not a stack
+        if kind in ('Sponge', 'Rattle', 'Coil'):
+            self.word(config, {'Sponge': 758, 'Rattle': 759, 'Coil': 760}[kind])
         self.word(at + 0x25C, config)
         return at
 
@@ -203,6 +210,33 @@ class Keeper(Game):
         self.word(vtable + 0xC, code)
         self.word(holder, vtable)
         self.word(inventory + 0x174, holder)
+
+
+def keeper_exclusives(data):
+    # Use the actual linked vtables. As for stock artifacts, stub resource registration
+    # and passive effects here. The two artifact harnesses exercise those methods.
+    for number, name, symbol in [(4, 'Sponge', 'sponge_artefact_vtable'), (5, 'Rattle', 'rt_vtable'),
+                                 (6, 'Coil', 'coil_vtable')]:
+        g = Keeper(data)
+        table = base.arena().symbols[symbol] + 4
+        VTABLES[name] = table
+        for offset, targets in [(0x70, CLIENT_REGISTER), (0x7C, PASSIVE_LINK)]:
+            method = g.read(table + offset)
+            targets.add(method)
+            if method > 0x313000:
+                g.emu.hook_add(UC_HOOK_CODE, g.on_stub, begin=method, end=method)
+        hidden, pool = g.anomaly([name, name], containers=0)
+        g.register(hidden)
+        g.statistics(0, 2, 1, 0)
+        g.started()
+        for place, skill in enumerate((0, KEEPER)):
+            player, _, slots = g.player(place, skill + draw(number))
+            g.tick(player)
+            g.tick(player)
+            assert g.read(slots) == (pool[place] if skill else 0)
+            assert g.read(slots + 4) == 0
+        assert g.state(pool[0]) == 0 and g.state(pool[1]) == 3
+        print(f'{name} given once to the Keeper and never to the other player')
 
 
 def check(data):
@@ -296,7 +330,7 @@ def check(data):
     assert given(p4, slots4) == spring[2]
     # Nothing: no skill (a draw alone), a draw of no kind, a place past the pool.
     p5, _, slots5 = g.player(5, draw(3))
-    p6, _, slots6 = g.player(6, KEEPER + draw(5))
+    p6, _, slots6 = g.player(6, KEEPER + draw(6))
     p7, _, slots7 = g.player(7, KEEPER + draw(3))
     assert (given(p5, slots5), given(p6, slots6), given(p7, slots7)) == (0, 0, 0)
     for want in ['keeper: place 0 takes Larkspur id 3', 'keeper: place 1 takes Larkspur id 4',
@@ -642,7 +676,92 @@ def restored(data):
     print("Keeper: the world has an artefact in a kit whose object lost it: the load puts it back: PASS")
 
 
+def registry_walk(data):
+    g = Worlds(data)
+    for kit in range(3):
+        g.kit(0, 0, kit)
+    # Isolate the final hook. No current-kit deserializer reads the vectors first.
+    place_reads, id_reads = [], []
+    def watch(out, begin, size):
+        g.emu.hook_add(UC_HOOK_MEM_READ, lambda emu, access, addr, n, value, user: out.append((addr, n)),
+                       begin=begin, end=begin + size - 1)
+    watch(place_reads, g.places, 20 * 0x30)
+    watch(id_reads, g.storage, 0x200)
+    for holes in (0, 3):
+        g.word(g.world + 0x18944, g.storage + 4 * holes)
+        g.emu.mem_write(g.world + 0x18FE0, b'\x01')
+        g.load(({}, {}, 0))
+        assert not place_reads and not g.mends()
+        assert g.read(g.world + 0x18FE0) & 0xFF == 0
+    g.word(g.world + 0x18944, g.storage)
+    first, second = pools(g)
+    id_reads.clear()
+    g.load(({}, {}, 0))
+    assert place_reads and not g.mends()
+    assert id_reads == [(g.storage + 4 * n, 4) for n in range(len(first) + len(second))], id_reads
+    print("Keeper: empty and all-null registries skip the roster, a populated one read once across three kits: PASS")
+
+
+ROOM_AT, ROOM_END = 0x2CFFD1, 0x2CFFEE        # game_world_core's constructor: the registry's begin, end, capacity
+RELEASE_AT, RELEASE_END = 0x2D0330, 0x2D035B  # its destructor: two vectors cleared (the registry's references released)
+GAME_ALLOCATOR = 0x1F1D9C4                    # the game's allocator (the cooks')
+MALLOC, FREE = 0xE4F90, 0x1539D0              # doug_lea_allocator's malloc_impl (ESI, EAX the size; `ret 4`) and free_impl
+
+
+def registry_room(data):
+    g = Keeper(data)
+    allocated, freed = [], []
+    allocator = g.block(0x40)
+    g.word(GAME_ALLOCATOR, allocator)
+
+    def malloc(emu, address, size, _):
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        block = g.block(emu.reg_read(UC_X86_REG_EAX))
+        allocated.append((emu.reg_read(UC_X86_REG_ESI), emu.reg_read(UC_X86_REG_EAX), block))
+        emu.reg_write(UC_X86_REG_EAX, block)
+        emu.reg_write(UC_X86_REG_ESP, esp + 8)
+        emu.reg_write(UC_X86_REG_EIP, g.read(esp))
+
+    def free(emu, address, size, _):
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        freed.append((emu.reg_read(UC_X86_REG_ECX), emu.reg_read(UC_X86_REG_EAX)))
+        emu.reg_write(UC_X86_REG_ESP, esp + 4)
+        emu.reg_write(UC_X86_REG_EIP, g.read(esp))
+    g.emu.hook_add(UC_HOOK_CODE, malloc, begin=MALLOC, end=MALLOC)
+    g.emu.hook_add(UC_HOOK_CODE, free, begin=FREE, end=FREE)
+    world = g.world                             # its registry made again by the constructor's own code
+    inline = world + 0x1894C
+    g.emu.reg_write(UC_X86_REG_EBX, world)
+    g.emu.reg_write(UC_X86_REG_ESP, 0x2100F000)
+    g.emu.emu_start(ROOM_AT, ROOM_END, count=100_000)
+    begin, end, capacity = (g.read(world + off) for off in (0x18940, 0x18944, 0x18948))
+    assert allocated == [(allocator, 255 * 4, begin)] and end == begin and capacity == begin + 255 * 4, \
+        (allocated, hex(begin), hex(end), hex(capacity))
+    mine, own = g.anomaly(['Spring'] * 28, containers=2)
+    hidden, pool = g.anomaly(['Larkspur', 'Onyx', 'Spring'] * 40, containers=0)
+    g.register(mine)
+    g.register(hidden)
+    assert g.ids() == own + pool and [g.read(a + 0x27E) & 0xFF for a in own + pool] == list(range(148))
+    assert all(g.read(a + 0xD0) == 11 for a in own + pool), 'each held by the registry once'
+    g.emu.reg_write(UC_X86_REG_EBP, world)
+    g.emu.reg_write(UC_X86_REG_EBX, 0)
+    g.emu.reg_write(UC_X86_REG_ESP, 0x2100F000)
+    g.emu.emu_start(RELEASE_AT, RELEASE_END, count=1_000_000)
+    assert all(g.read(a + 0xD0) == 10 for a in own + pool), 'each reference released by the game\'s clear'
+    assert freed == [(allocator, begin)], freed
+    assert [g.read(world + off) for off in (0x18940, 0x18944, 0x18948)] == [inline, inline, inline + 0x200]
+    # A core world whose registry stayed inline (no block given) is left to the game.
+    freed.clear()
+    g.emu.reg_write(UC_X86_REG_EBP, world)
+    g.emu.reg_write(UC_X86_REG_ESP, 0x2100F000)
+    g.emu.emu_start(RELEASE_AT, RELEASE_END, count=1_000_000)
+    assert not freed
+    print("Keeper: the core world's artefact registry has room for 255 (a block of the game's allocator), Radar's "
+          "148 registered by the game's own register_artefacts, the block freed after the destructor's clear: PASS")
+
+
 def loads(data):
+    registry_walk(data)
     start(data)
     other_kit(data)
     departed(data)
@@ -654,6 +773,8 @@ def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
+    keeper_exclusives(patched)
+    registry_room(patched)
     check(patched)
     late_join(patched)
     loads(patched)

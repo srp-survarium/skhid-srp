@@ -15,7 +15,7 @@ use core::ffi::CStr;
 use super::context::Context;
 use super::hook::Thread;
 use super::parse::Reader;
-use super::ui::{self, GFX_ARRAY, GFX_OBJECT, set_element, set_member, string_value, uint_value};
+use super::ui::{self, GFX_ARRAY, GFX_OBJECT, set_element, set_value_member, string_value, set_uint_member};
 use crate::raw;
 
 /// A lobby message at `lobby_client.dispatch`, read once.
@@ -95,11 +95,9 @@ impl<'t> InventoryItemObject<'t> {
         let Some(movie) = (unsafe { ui::movie_of(self.menu.movie()) }) else { return false };
         // SAFETY: the frame's own item object, alive until the function releases it (0x2886B0).
         let target = unsafe { self.frame.object() };
-        let mut rooms = [const { raw::GfxValueStorage::zeroed() }; 3];
-        let [object_room, patterns_room, colours_room] = &mut rooms;
-        let Some(object) = movie.made(object_room, GFX_OBJECT) else { return false };
-        let Some(patterns) = movie.made(patterns_room, GFX_ARRAY) else { return false };
-        let Some(colours) = movie.made(colours_room, GFX_ARRAY) else { return false };
+        let Some(mut object) = movie.make(GFX_OBJECT) else { return false };
+        let Some(mut patterns) = movie.make(GFX_ARRAY) else { return false };
+        let Some(mut colours) = movie.make(GFX_ARRAY) else { return false };
         let mut room = raw::GfxValueStorage::zeroed();
         let uints = [
             (c"pattern", member.pattern),
@@ -112,20 +110,20 @@ impl<'t> InventoryItemObject<'t> {
         // for the calls (the movie copies a string where it is set).
         unsafe {
             for (name, number) in uints {
-                if !set_member(object.value(), name, uint_value(&mut room, number)) {
+                if !set_uint_member(object.value(), name, number) {
                     return false;
                 }
             }
-            for (array, names) in [(&patterns, member.patterns), (&colours, member.colours)] {
+            for (array, names) in [(&mut patterns, member.patterns), (&mut colours, member.colours)] {
                 for (index, name) in names.iter().enumerate() {
                     if !set_element(array.value(), index as u32, string_value(&mut room, name)) {
                         return false;
                     }
                 }
             }
-            set_member(object.value(), c"patterns", patterns.value())
-                && set_member(object.value(), c"colours", colours.value())
-                && set_member(target, c"srp_reticle", object.value())
+            set_value_member(object.value(), c"patterns", patterns.value())
+                && set_value_member(object.value(), c"colours", colours.value())
+                && set_value_member(target, c"srp_reticle", object.value())
         }
     }
 }

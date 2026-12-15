@@ -1,0 +1,23 @@
+# Patch 59, the Coil (artefact type 13, items_dict 760; docs/notes/coil.md): an artefact no build
+# implemented, built as the Rattle was: Rattle's object with a vtable of its own and the Rattle's
+# slots (rattle_026g.c coil_vtable, coil_construct). What its press does, the artefacts within its
+# reach disabled to its active's end, is patch 109's (artefact_skills.toml on_coil).
+name = "coil"
+patch = 59
+
+# the artefact cook: type 13 constructed and sized as a Coil, after the Sponge's type 12
+[[hook]]
+site = "sponge.construct"
+handler = "on_construct"
+order = 2
+
+[[hook]]
+site = "sponge.size"
+handler = "on_size"
+order = 2
+
+# the artefact cook's callback once a Coil's model, particle and sound are loaded: the Rattle's case
+# (its object is Rattle's); the callback's switch on the type has no case past 8
+[[hook]]
+site = "coil.loaded"
+handler = "on_loaded"

@@ -43,6 +43,46 @@ the recipe's gun, the bug `fix/pickup-state-length` (#1246) fixes; no separate r
 - A resource's name: `resource_base::m_name_registry_entry` at +B0h, the entry's name at +8
   (0.10b `name_registry_entry { class_id, associated, name, ... }`).
 
+## Pairs (read in the exe, 2026-12-13)
+
+- A gun's clip set (`user_animations`, `[weapon+278h]+48h`) is two blocks of handles: the
+  first-person (`_hud`) block at +108h and the body block at +598h, the same 290 slots (stand,
+  aimed_stand, crouch, aimed_crouch 54 each, sprint 6, jump 60, stand_hit 8), then the death list;
+  the `_hud` block is loaded first (0x2CF11A..0x2CF293).
+- A pair is made in two places with one convention (EAX the first handle, the stack argument the
+  second, ESI the pair): `animations_pair` 0x296F60 (the states' getters 0x2DEFA0, 0x336AC0,
+  0x335A2D, 0x3377ED, 0x330166, the id resolver 0x2D7C09, `register_animation`'s lookup key
+  0x2EF1A6, the registration's walk 0x3388AB, `get_death_animations` 0x338280 at 0x338303), and
+  the registry entry's constructor 0x2EEFE0, which `register_animation` calls at 0x2EF257 with the
+  two handles it was given. The map is ordered by the two clips' names (0x2EF060), so ids are too.
+- The player's own animation player resolves an id to the pair's **first** clip
+  (`base_player::animation_resolver` 0x2D7C50, bound by `set_resolvers` 0x2D7DB0): every player's
+  tick, on every game, runs on the first clips (their root motion, their events, their `Item` bone
+  as the eye, `computed_head_transform` 0x2DA4B0). `player::mt_draw` 0x2474A0 draws a player who is
+  not looked through with the **second** (`first_third_person_animations_resolver` 0x1F2640 picks
+  `game_world::animation_resolver` 0x1F18B0), and `recompute_damage_collision_bones` 0x2DA5B0 (at
+  0x2DA6D4) sets the hit model's bones from the second.
+- `mt_draw` pushes the resolver by reference at 0x247684; the bone computer has both the resolver
+  and the interval at 0x3B1985 (an empty resolver takes the interval's own clip) and keeps the
+  clip at 0x3B19AA.
+- The registry's entries come from a pool of 800h (0x1F9A60). Its allocator 0x2EF8D0 gives 0 once
+  it is empty, and the insert reads that unchecked (0x2EF764).
+- A sprint jump's run-up has a time scale made when its step starts (`jump_logic_state_prepare::initialize`
+  0x3425C7 calls 0x3375A0, kept at +28h and saved in the world): a
+  `fwd_animation_interval_end_time_calculator` (0x344440) over the player's tree
+  (`dump_animation_states` 0x2D78B0) whose list is the **first** clips of 15 pairs (stand and aimed
+  stand slots 6, 7, 12, 13, 48, 49 by 0x335990, read at 0x34451D; the sprints 0, 2, 4 by 0x2DEFA0,
+  read at 0x3445AA). `dump_state` 0x344640 looks for the clip the tree's node plays among them
+  (0x34466D): found, A is the seconds left of its interval and B a float of the node (+234h), and
+  the scale is (A / C + B) / 2, C `jump_prepare_interval_length` (0.040 in `startup.cfg`), so the
+  run-up lasts 2AC / (A + BC), under 80 ms; not found, the scale is 0.5. The jump's steps:
+  `sprint_state.md`, "Not read".
+- The gun-stock hit (`weapon_core_melee_state::weapon_and_hands_expression` 0x310B10): on site and
+  in a run `kick` is added over the movement clip (the lexeme's layer +54h is 1); in a sprint
+  `kick_sprint` is a pose on the bones of mask 3 (layer 0) mixed with the movement clip by weight,
+  bone by bone (`computed_local_bone_transform` 0x3B2050). Its weight comes in over 0.1 s
+  (`weapon_core::state_transition_time` 0x2E1050), the clip plays in `melee_time` (0.2 s).
+
 ## What the dumps show
 
 - The 2026-11-03 full-memory dump (rev44 build, `local-clients-rev43-new-weapons`): 221
@@ -128,3 +168,45 @@ point its object enters the match, the same tick on every client.
 
 Checked: `check_animation_id_log_026g.py` (Unicorn) runs the lookup from its entry in the
 original and the patched exe on a made-up registry. **Not run in a game.**
+
+## The registry's count (2026-12-14)
+
+A world names each clip by its id: an index into the registry's ids (+E044h), bounded by their
+count. The world check holds every clip id of a world below the pairs its match registered
+(`Frame::clips_within`, `snapshot_rules.md` 7.2.1), with the same code on both sides:
+
+- **The game** reads its own registry: the ids' vector of its match (`pvp_match` +19238h), numbered
+  (+10050h). Patch 87 bounds a world by it after `weapon_pickup::before_world_load`, which registers
+  the Arms Race ladder guns a world names (patch 279). A world naming a pair this game has not
+  registered yet (a late joiner it has not installed) is refused and asked for again.
+- **The server** counts the same pairs from the game data and the match's kits
+  (`survarium::v026g::animation_registry`), for each count of installed late joiners
+  (`world_validation::with_contexts`), every ladder gun of an Arms Race match included.
+
+What registers, in order (the batch numbering above):
+
+- the match's rules (vtable +28h at 0x2CBE19): the battery rules' (gather and vi_spawn, 0x313FD0; the
+  patches' Catch the Battery and Arms Race rules are gather rules) each battery
+  (`victory_item_core::register_animations` 0x3018E0: its set, then each of its
+  states, the battery hit's too); TDM's and the respawn rule's nothing (0x75AF0). These have their ids with the first kit's;
+- each place in roster order, each kit it has a player for: its slot 7 and 10 guns
+  (`weapon_core::register_animations` 0x2DF720): the gun's set (0x3388A0: the 290 slots, the first
+  view's clip with the body's, then the deaths), its states (vtable +1Ch: each state's
+  `user_animations`, the first half each with the one half after it, then each of its `animations`
+  with itself; the round-by-round reload and the grenade throw by their three sub-states), its
+  recoil clips (0x330090, the gun's +4BCh: the first twelve of `recoil_animations` each with the one
+  twelve after it);
+- Arms Race's ladder guns past the kits', each a batch, as a game reaches them (patch 279).
+
+Patch 219's `animations.registry_entry` makes a pair whose first clip is the 0.21 movement pack's
+its body clip twice (#3883). Two configs that name one clip name one resource: a pair is its two
+clips' names.
+
+Read against real worlds (the scratch reader of 2026-12-14, the worlds' node records decoded with
+the model's numbering): the uploads of 43 live matches of revisions 92 to 94 (19,398 worlds, every
+mode, 1.8 million intervals) with revision 94's server data: every id below its match's count, the
+highest the count less one in 8 matches, and each id's pair an item's clip exactly where its node
+animates the item. The four local matches of `local-clients-rel97` (2026-12-13, written by
+test exes without #3883, which numbered the pack's pairs as their own) agree with the model without
+patch 219's rule (204 ids in the solo match 0x75b5e2a0, as #3883 logged) and are past main's count
+with it: worlds of those exes are no worlds of main's games.

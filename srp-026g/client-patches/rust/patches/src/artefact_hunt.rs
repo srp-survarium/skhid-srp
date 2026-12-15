@@ -15,7 +15,7 @@
 //! - the carrier: his two modifiers (patch 109's getter sites), no sprint;
 //!   his dot on the minimaps for both teams; the artefact's mark on his
 //!   marker (which only his teammates see);
-//! - the hud: `root.artefact_hunt_update`, the messages, the welcome.
+//! - the hud: `root.artefact_hunt_update`, the messages (the welcome: `mode_welcome`).
 //!
 //! Every game computes the same: what the simulation's hooks read is the
 //! world's (the rule's state, the places, the eye, the level) and the map's
@@ -27,14 +27,14 @@ use core::ffi::CStr;
 use artefact_hunt_rule::{
     Action, After, ArtefactView, BaseDef, Cue, Event, Hud, Line, Message, Params, Place, Position, RawParams,
     RawShape, Reason, Rule, Spawner, SuddenShown, Team, Time, View, Viewer, MAX_SHAPES, MAX_SPAWNERS,
-    PLAYERS, REACH, along,
+    PLAYERS, REACH, along, seconds_shown,
 };
 
 use crate::vostok::artefact_hunt::{
     self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifierTerm, RespawnTick, RuleCore,
     RuleEvent, RuleKey, RuleQuery, RuleReader, RuleWriter, TickRule,
 };
-use crate::vostok::artefact_hunt::ArtefactScene;
+use crate::vostok::artefact_hunt::{ArtefactScene, CarrierBody, CarrierId};
 use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::resources::{self, Arrived, ArrivedAssets, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
@@ -48,6 +48,7 @@ use crate::vostok::{
     OrigTdmRuleFillHud, OrigTdmRuleLeft, OrigTdmRuleOnEvent, OrigTdmRuleSerialize, OrigTdmRuleSetCore,
     Thread,
 };
+use crate::mode_welcome::Welcome;
 
 /// A resource path or name of the config, kept as a C string (the config
 /// may go before a query is asked).
@@ -128,9 +129,16 @@ struct Hunt {
 static COOK: Cook = Cook::new();
 static HUNT: Lock<Option<Hunt>> = Lock::new(None);
 
+/// What `f` reads of the hunt playing in `world`, in its lock: none of
+/// the hunt (its texts are kilobytes) is copied for it, nor when no hunt
+/// plays there, which every apply_modifier of every other mode asks.
+fn hunt_ref<R>(thread: &Thread, world: WorldKey, f: impl FnOnce(&Hunt) -> Option<R>) -> Option<R> {
+    HUNT.with(thread, |hunt| hunt.as_ref().filter(|hunt| hunt.world == Some(world)).and_then(f))
+}
+
 /// The state of the hunt playing in `world`.
 fn hunt_in(thread: &Thread, world: WorldKey) -> Option<Hunt> {
-    HUNT.with(thread, |hunt| *hunt).filter(|hunt| hunt.world == Some(world))
+    hunt_ref(thread, world, |hunt| Some(*hunt))
 }
 
 /// The parameters of the match being played, for patch 87's check of a
@@ -534,11 +542,12 @@ pub fn on_deserialize(_: &OrigTdmRuleDeserialize, rule: &mut HuntRule<'_>, reade
 }
 
 /// Slot 17: the teams' points and the clock's seconds (the match time's,
-/// sudden death's own), after the time rule's fill.
+/// sudden death's own; rounded up as the wave's, `Hud::clock_seconds`),
+/// after the time rule's fill.
 pub fn on_fill_hud(_: &OrigTdmRuleFillHud, rule: &mut HuntRule<'_>, hud: &HudState<'_>, time: u32) {
     with_rule(rule, |hunt| {
         let shown = hunt.state.hud(&hunt.params, Time::from_ms(time));
-        hud.fill(hunt.state.score(), shown.clock_ms / 1000);
+        hud.fill(hunt.state.score(), shown.clock_seconds());
     });
 }
 
@@ -715,18 +724,18 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 /// The carrier of the match being played and his kit's modifiers.
 fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
     let world = HuntWorld::of_match(term.thread())?;
-    let hunt = hunt_in(term.thread(), world.key())?;
-    let carrier = hunt.state.carrier()?;
+    let (carrier, movement, regeneration) =
+        hunt_ref(term.thread(), world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
     if world.modifiers(carrier.get())? != term.modifiers() {
         return None;
     }
     let term = match term.index() {
-        MOVEMENT_LIST => Some(hunt.item.movement),
-        REGENERATION_LIST => Some(hunt.item.regeneration),
+        MOVEMENT_LIST => Some(movement),
+        REGENERATION_LIST => Some(regeneration),
         _ => None,
     };
     if term.is_some() {
-        carrier_line(&world, carrier, if term == Some(hunt.item.movement) { "movement term" } else { "regeneration term" });
+        carrier_line(&world, carrier, if term == Some(movement) { "movement term" } else { "regeneration term" });
     }
     term
 }
@@ -753,8 +762,7 @@ pub fn shared_modifiers(ctx: &mut Context<'_>) {
 /// Whether `player` is the carrier of the hunt in his world.
 fn carries(player: &Player<'_>) -> bool {
     let Some(world) = HuntWorld::of_player(player) else { return false };
-    hunt_in(player.thread(), world.key())
-        .and_then(|hunt| hunt.state.carrier())
+    hunt_ref(player.thread(), world.key(), |hunt| hunt.state.carrier())
         .is_some_and(|carrier| carrier.get() == player.hunt_place())
 }
 
@@ -855,11 +863,6 @@ fn message_key(message: Message) -> &'static CStr {
     }
 }
 
-/// The ms a value is told in: whole seconds, rounded up.
-fn seconds(ms: u32) -> u32 {
-    ms.div_ceil(1000)
-}
-
 /// The update call's 30 values ("HUD calls").
 fn update_values(hud: &Hud, params: &Params, viewer: Viewer, viewed_carries: bool) -> [f64; 30] {
     let own = viewer.team.unwrap_or(Team::Zero);
@@ -922,7 +925,7 @@ fn update_values(hud: &Hud, params: &Params, viewer: Viewer, viewed_carries: boo
 /// A checksum of what the movie was told: the ms values as whole seconds.
 fn checksum(values: &[f64; 30]) -> u32 {
     values.iter().enumerate().fold(0u32, |sum, (i, &value)| {
-        let value = if matches!(i, 5 | 8 | 21) { f64::from(seconds(value as u32)) } else { value };
+        let value = if matches!(i, 5 | 8 | 21) { f64::from(seconds_shown(value as u32)) } else { value };
         let bits = value.to_bits();
         (sum.rotate_left(7) ^ (bits as u32)).rotate_left(11) ^ ((bits >> 32) as u32)
     })
@@ -1043,6 +1046,7 @@ fn update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let key = if prompt == Prompt::None { c"" } else { prompt.key() };
         if movie.invoke_text(c"root.show_artefact_offer", key) {
             shown.prompt = Some((movie.id(), prompt));
+            crate::artefact_carry::forget_offer(thread);
         }
     }
     SHOWN.set(thread, shown);
@@ -1055,15 +1059,10 @@ pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// update_ui's mark of the welcome message: mode 13's text.
-pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
+/// The start line of a match of this mode (`mode_welcome`).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
     let hunting = HuntWorld::of_match(thread).is_some_and(|world| hunt_in(thread, world.key()).is_some());
-    if hunting && let Some(ui) = GameWorldUi::at_welcome(ctx) && let Some(movie) = ui.hud_movie() {
-        let mut text = [0; 0x200];
-        movie.show_message(ui.translate(c"st_start_match_welcome_message_13", &mut text), 6000);
-    }
-    Flow::Continue
+    hunting.then_some(Welcome::ArtefactHunt)
 }
 
 // ---- the artefact in the world, the glow, the announcer, the mark ------------
@@ -1079,18 +1078,21 @@ enum Load<T> {
 }
 
 static ASSETS: GameCell<Load<ArrivedAssets>> = GameCell::new(Load::Unasked);
-/// The carrier's glow as this game draws it: whose, and which of the two.
+/// The carrier's glow as this game draws it: whose, which of the two, and the bones it was
+/// played on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Glow {
     Off,
-    On { place: Place, view: GlowView },
+    On { place: Place, view: GlowView, body: CarrierId },
 }
 
+/// Both are played on his body (his bones), as 0.26g's effects' presenters play an artefact's
+/// glow on a player (play_effect 0x2AC290), the first-person one too.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GlowView {
-    /// On his body: everyone else's view of him.
+    /// Everyone else's view of him.
     Body,
-    /// At the camera: his own first-person view.
+    /// His own first-person view: the twin without head, face and neck.
     FirstPerson,
 }
 
@@ -1253,34 +1255,32 @@ fn after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The carrier's glow, drawn by this game for itself each frame (never in the
 /// simulation: the 2026-11-21 test's carrier's game parted from the others'
 /// while the glow went into his effect list at a tick that hung on when each
-/// game had loaded it): on his body for the others, at the camera for him.
+/// game had loaded it): on his body, following his bones (its emitters are
+/// body-shaped: played without his bones they all start at his feet), the
+/// first-person twin in his own game.
 fn draw_glow(scene: &ArtefactScene<'_>, assets: &ArrivedAssets, hunt: &Hunt, world: &HuntWorld<'_>,
              game_world: &GameWorld<'_>, thread: &Thread) {
     let local = game_world.network_client().and_then(|client| client.local_place());
-    let target = hunt.state.carrier()
+    let carrier = hunt.state.carrier()
         .filter(|place| world.body(place.get()).is_some_and(|body| body.alive))
-        .map_or(Glow::Off, |place| Glow::On {
-            place,
-            view: if local == Some(place.get()) { GlowView::FirstPerson } else { GlowView::Body },
-        });
-    let shown = GLOWING.get(thread);
-    let matrix = |place: Place, view: GlowView| {
-        let player = world.player(place.get())?;
-        let (body, eye) = native::transforms(&player);
-        Some(if view == GlowView::Body { body } else { eye })
+        .and_then(|place| Some((place, CarrierBody::of(&world.player(place.get())?))));
+    let target = carrier.map_or(Glow::Off, |(place, body)| Glow::On {
+        place,
+        view: if local == Some(place.get()) { GlowView::FirstPerson } else { GlowView::Body },
+        body: body.id(),
+    });
+    let particle = |glow: Glow| match glow {
+        Glow::On { view, .. } => assets.particles[view.particle()],
+        Glow::Off => None,
     };
-    if shown != target {
+    if GLOWING.get(thread) != target {
         stop_glow(scene, assets, thread);
-        if let Glow::On { place, view } = target
-            && let (Some(particle), Some(at)) = (assets.particles[view.particle()], matrix(place, view))
-        {
-            scene.play_at(particle, &at);
+        if let (Some(particle), Some((_, body))) = (particle(target), carrier) {
+            scene.play_on(particle, &body);
         }
         GLOWING.set(thread, target);
-    } else if let Glow::On { place, view } = target
-        && let (Some(particle), Some(at)) = (assets.particles[view.particle()], matrix(place, view))
-    {
-        scene.move_to(particle, &at);
+    } else if let (Some(particle), Some((_, body))) = (particle(target), carrier) {
+        scene.move_to(particle, &body.transform);
     }
 }
 
@@ -1442,5 +1442,21 @@ mod tests {
         assert_eq!(checksum(&shown), checksum(&later));
         later[8] = 3600.0;
         assert_ne!(checksum(&shown), checksum(&later));
+        // Both teams are told one clock and one wave (the owner, 2026-11-27:
+        // "make sure both teams have the timer synchronized").
+        let mut rule = rule;
+        for (raw, team) in [(0, Team::Zero), (10, Team::One)] {
+            let place = Place::new(raw).unwrap();
+            rule = rule.step(&params, Event::Entered { place, team, now: Time::from_ms(0) }).0;
+        }
+        rule = rule.step(&params, Event::Start { now: Time::from_ms(20_000) }).0;
+        for at in [20_000, 26_500, 34_950, 35_000] {
+            let hud = rule.hud(&params, Time::from_ms(at));
+            let told = |team| update_values(&hud, &params, Viewer { place: None, team: Some(team) }, false);
+            let (zero, one) = (told(Team::Zero), told(Team::One));
+            assert_eq!(zero[8..11], one[8..11], "the clock at {at}");
+            assert_eq!(zero[21..23], one[21..23], "the wave at {at}");
+            assert!(zero[22] == 15_000.0 && zero[21] > 0.0, "a wave comes at {at}");
+        }
     }
 }

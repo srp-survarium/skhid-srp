@@ -60,8 +60,7 @@ pub enum FaceDone {
 pub fn face_state(done: FaceDone, face: Face, faces: Faces) -> Result<ServerMessage, WireError> {
     let row = Ranked {
         name: state_name(done, face, faces),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(FACES_FIRST, &row)])
 }

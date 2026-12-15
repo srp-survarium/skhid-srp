@@ -21,8 +21,10 @@ approved the name, level 0 in the low band and every recommendation below (2026-
   rifle and an SMG).
 - **Nothing of the players' is used or charged**: no item, no ammo, no medkit. Their skills still
   apply (more pockets, more ammo bags, Deep Pockets' one weapon).
-- **Share:** 30 % of the free-for-all cards (the owner, 2026-11-22): plain 30, Racket 30, Roulette
-  30, Saloon (Winchester) 5, Saloon 5.
+- **Share:** 25 % of the free-for-all cards since 2026-11-27 (the owner, of FFA: Pistols, "take 5%
+  from roulette and 5% from FFA normal": plain 25, Racket 30, Roulette 25, Pistols 10, the Saloons
+  5 and 5; `ffa-pistols.md`); 30 % from 2026-11-22 (plain 30, Racket 30, Roulette 30, Saloon
+  (Winchester) 5, Saloon 5).
 - **Name on the card:** "FFA: Roulette", the same for every band (the owner, 2026-11-22, the day it
   went live with the band in the name: "roulette shouldn't show its level", "it should just be
   roulette").
@@ -112,10 +114,28 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   empty. The back slot takes what the band has there: backpacks, the artefact containers, the
   oxygen cylinders, the field radio. Every slot has pieces in every band (`docs/data/equipment.tsv`:
   5 to 17 a slot and band).
-- **Weight:** a kit weighs at most a player's `max_carried_weight` (30 kg, without skills), guns,
-  ammo and pockets in. A kit over it draws its armour again (up to 16 times, the same draw); after
-  that its heaviest pieces are left out, one by one, until it fits. (The high band's
-  exoskeletons weigh 33 kg alone.)
+- **Weight:** a kit must be carried by a player of no skills: what it weighs (guns, ammo and
+  pockets in, the weight modifications counted) at most `max_carried_weight` (30 kg) plus what its
+  worn pieces add to it (`max_carried_weight_modifier`, their own and their modifications'); the
+  players' own carry skills do not count, the kit is everyone's (`Dealt::fits`). An overloaded
+  kit (the owner, 2026-12-05: "yes, sometimes it happens that you are overloaded, if this happens
+  instead of dropping items, we can set -15% weight on all items and +3 weight on what supports
+  them, until we fit, everything else is filled as always by random") is drawn again as ever (16
+  times, the same draw); one still over after that keeps every piece **(mine: the redraws kept,
+  his "as always"; without them 64 % of the 11-15 band's kits would be dealt relieved, most
+  with 7 to 10 of these modifications, against 1 in about 1,250 now: 0.64 to the 16th; the 6-10
+  band 3.7 % a draw, the 0-5 band none)**: its pieces, the heaviest first, each get the -15 % weight modification (1064, the type's top grade)
+  where their type takes it, then each the +3 kg carry modification (1124) in the same order, one
+  at a time until it fits (`roulette::relieved`; the order mine: the largest weight first, the
+  capacity after). They take places of the piece's three; its other places are rolled as ever.
+  The gun takes neither in today's data and is not given them. A kit that does not fit even so
+  is drawn again and relieved again (16 times at most): the 11-15 band's heaviest piece of every
+  slot, all relieved, weighs 39.7 kg against 39 kg of capacity before the gun, so it can occur.
+  - **Why (the owner, 2026-12-05: "also for some reason in roulette players some times end up in
+    sweaters")**: until then an overloaded kit was drawn again 16 times and then had its heaviest
+    pieces left out until it fit; the heaviest is the torso (11 to 15: 7 to 20 kg), so the
+    player wore his bare body, the sweater. Arms Race drew its kit the same way: live match
+    `0x0cab3267` (2026-12-05 01:01 UTC) dealt helmet, gloves and boots only.
 - **Ammo** of a gun: of the ammunition the dictionary pairs with it (`compatible`) that fits its
   ammo slot and the shop sells, the highest level (the lower dict id of two alike), whatever the
   band. A shotgun (category 14) a mix: its highest buckshot (a round of more than one pellet,
@@ -159,7 +179,14 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   of module it takes by the game data's modules table (the scope, the muzzle device, the grip:
   `weapon_modules::Modules::fits`), none half the time (my pick), else one of the modules of that
   kind that fit it beside those drawn before it (`Modules::check`, the one fit check), each as
-  likely (`Attachments::roll`). A sniper rifle gets no scope: its own stays. The modules have no
+  likely but a scope of 4x or more, a third as likely as each other scope (the owner,
+  2026-12-05: "4x scopes should be 3 times as rare", "also for roulette should be the same rules
+  to reduce x4 scopes"; `scopes::weight`, `roulette::module_weight`, the one rule of Roulette's,
+  FFA: Pistols' and Arms Race's draws: weight 1 against 3; the magnification is the scope
+  config's `data.fov_factor` inverted: the 4x PSO-1, PSO-1 (old), 1P69, Leupold Mk4, ACOG TA31,
+  ACOG TA01, Elcan SpecterDR, and the Leupold 3-7 at 6x, as rare as a 4x **(mine)**; the 3.5x PU
+  and the 3x aperture sight are ordinary) (`Attachments::roll`). Racket keeps its own EOTech
+  sight and Saloon its guns as they are. A sniper rifle gets no scope: its own stays. The modules have no
   levels (`match_making_level` 0 for all 84), so any band takes any. Drawn once with the hand;
   they reach the game as an owned module does, the gun's records (`weapon_kit::pack`, as Racket's
   sight), their item ids from 1,000,000 up (no item of the profile, as an owned module is in no
@@ -216,7 +243,7 @@ pockets  military medkit, RGD-5, bandages, antitoxin, ...   (as many as each kit
   zeroing the modifiers, would take the whole skill tree out of the match, not only the layout.
 - **The rooms' doors are as now:** a player still needs a playable kit of his own, within the
   room's max level, to be in the room; the card is drawn after.
-- **Pay:** as any free-for-all (score, win, rating). The items' bonuses (the pay's equipment
+- **Pay:** as any free-for-all (score, win). The items' bonuses (the pay's equipment
   block, `items_rules::kit_bonuses`) are none: the kits were not the account's. The history keeps
   no kit items for a twist's match already (`rewards::kit_items`).
 

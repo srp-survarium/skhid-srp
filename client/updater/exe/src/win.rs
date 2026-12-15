@@ -6,9 +6,10 @@ use alloc::vec::Vec;
 use core::ptr::{null, null_mut};
 
 use updater_logic::checked::Identity;
+use updater_logic::file_error::clear_read_only;
 use updater_logic::sha256::Sha256;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND,
+    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA,
     ERROR_PATH_NOT_FOUND, FILETIME,
     GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, SYSTEMTIME,
 };
@@ -19,12 +20,15 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_WRITE, FindClose, FindFirstFileW, FindNextFileW, FlushFileBuffers,
     GetDiskFreeSpaceExW, GetFileAttributesW, GetFileInformationByHandle, GetFileSizeEx,
     INVALID_FILE_ATTRIBUTES, MOVEFILE_REPLACE_EXISTING, MoveFileExW, OPEN_ALWAYS, OPEN_EXISTING,
-    ReadFile, SetEndOfFile, SetFilePointerEx, WIN32_FIND_DATAW, WriteFile,
+    ReadFile, SetEndOfFile, SetFileAttributesW, SetFilePointerEx, WIN32_FIND_DATAW, WriteFile,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::{
     FORMAT_MESSAGE_FROM_SYSTEM, FORMAT_MESSAGE_IGNORE_INSERTS, FormatMessageW,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
+use windows_sys::Win32::System::RestartManager::{
+    CCH_RM_SESSION_KEY, RM_PROCESS_INFO, RmEndSession, RmGetList, RmRegisterResources, RmStartSession,
+};
 use windows_sys::Win32::System::SystemInformation::{
     GetLocalTime, GetSystemTimeAsFileTime, GetTickCount64,
 };
@@ -319,28 +323,101 @@ pub fn is_folder(path: &str) -> bool {
     attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
 }
 
-/// Deletes a file; one that is not there is no error.
-pub fn delete(path: &str) -> Result<(), Code> {
-    if unsafe { DeleteFileW(wide(path).as_ptr()) } != 0 {
+/// `operation` (true: done) on the file `target`, tried once more without
+/// the file's read-only flag when that flag refused it (`clear_read_only`).
+fn past_read_only(target: &[u16], operation: impl Fn() -> bool) -> Result<(), Code> {
+    if operation() {
         return Ok(());
     }
-    match last_error() {
-        code if is_missing(code) => Ok(()),
-        code => Err(code),
+    let code = last_error();
+    // SAFETY: `target` is a zero-ended UTF-16 path that outlives the call.
+    let attributes = unsafe { GetFileAttributesW(target.as_ptr()) };
+    let Some(cleared) = Some(attributes)
+        .filter(|&attributes| attributes != INVALID_FILE_ATTRIBUTES)
+        .and_then(|attributes| clear_read_only(code, attributes))
+    else {
+        return Err(code);
+    };
+    // SAFETY: as above.
+    if unsafe { SetFileAttributesW(target.as_ptr(), cleared) } == 0 {
+        return Err(code);
+    }
+    if operation() { Ok(()) } else { Err(last_error()) }
+}
+
+/// Deletes a file, a read-only one too; one that is not there is no error.
+pub fn delete(path: &str) -> Result<(), Code> {
+    let path = wide(path);
+    // SAFETY: `path` is a zero-ended UTF-16 path that outlives the call.
+    match past_read_only(&path, || unsafe { DeleteFileW(path.as_ptr()) } != 0) {
+        Err(code) if is_missing(code) => Ok(()),
+        result => result,
     }
 }
 
-/// Renames a file within its disk, over `to` when `replace`.
+/// Renames a file within its disk, over `to` (a read-only one too) when
+/// `replace`.
 pub fn rename(from: &str, to: &str, replace: bool) -> Result<(), Code> {
     let flags = if replace {
         MOVEFILE_REPLACE_EXISTING
     } else {
         0
     };
-    if unsafe { MoveFileExW(wide(from).as_ptr(), wide(to).as_ptr(), flags) } == 0 {
-        Err(last_error())
-    } else {
-        Ok(())
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both are zero-ended UTF-16 paths that outlive the call.
+    past_read_only(&to, || unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) } != 0)
+}
+
+/// A program that has a file open, as Windows' Restart Manager names it
+/// (Explorer's "the file is open in ...").
+pub struct Holder {
+    pub name: String,
+    pub process: u32,
+}
+
+/// The programs that have `path` open; none when Windows cannot tell.
+pub fn holders(path: &str) -> Vec<Holder> {
+    let mut session = 0;
+    let mut key = [0_u16; CCH_RM_SESSION_KEY as usize + 1];
+    // SAFETY: `session` and `key` (the key's characters and its zero) are
+    // writable for the call.
+    if unsafe { RmStartSession(&mut session, 0, key.as_mut_ptr()) } != 0 {
+        return Vec::new();
+    }
+    let path = wide(path);
+    let files = [path.as_ptr()];
+    // SAFETY: one zero-ended UTF-16 path that outlives the call; no
+    // programs or services.
+    let registered = unsafe { RmRegisterResources(session, 1, files.as_ptr(), 0, null(), 0, null()) } == 0;
+    let found = if registered { listed(session) } else { Vec::new() };
+    // SAFETY: the session started above, ended once.
+    unsafe { RmEndSession(session) };
+    found
+}
+
+/// The programs of a Restart Manager session's files.
+fn listed(session: u32) -> Vec<Holder> {
+    let mut room = 4;
+    loop {
+        let mut programs = alloc::vec![RM_PROCESS_INFO::default(); room];
+        let (mut needed, mut count, mut reasons) = (0, room as u32, 0);
+        // SAFETY: `programs` has room for `count` entries; the counts and
+        // the reasons are writable for the call.
+        match unsafe { RmGetList(session, &mut needed, &mut count, programs.as_mut_ptr(), &mut reasons) } {
+            0 => {
+                programs.truncate(count as usize);
+                return programs
+                    .iter()
+                    .map(|program| Holder {
+                        name: from_wide(&program.strAppName),
+                        process: program.Process.dwProcessId,
+                    })
+                    .collect();
+            }
+            // More programs than room: again with room for them all.
+            ERROR_MORE_DATA if needed as usize > room => room = needed as usize,
+            _ => return Vec::new(),
+        }
     }
 }
 
@@ -683,30 +760,16 @@ pub fn list_with_times(folder: &str, pattern: &str) -> Vec<(String, u64)> {
     out
 }
 
-/// The player's Documents folder, the one the game keeps its settings and
-/// baked textures in (CSIDL_PERSONAL).
-pub fn documents() -> Option<String> {
-    use windows_sys::Win32::UI::Shell::SHGetFolderPathW;
-    const CSIDL_PERSONAL: i32 = 5;
-    let mut folder = [0_u16; 260];
-    let status = unsafe { SHGetFolderPathW(null_mut(), CSIDL_PERSONAL, null_mut(), 0, folder.as_mut_ptr()) };
-    if status != 0 {
-        return None;
-    }
-    let end = folder.iter().position(|&unit| unit == 0)?;
-    Some(from_wide(&folder[..end]))
-}
-
-/// The game's `<documents>\survarium\user.cfg`, as the launcher reads it
-/// (64 KiB at most); read only.
-fn user_cfg(documents: &str) -> Option<Vec<u8>> {
-    read_file(&alloc::format!("{documents}\\survarium\\user.cfg"), 1 << 16).ok()
+/// The game's `<user>\user.cfg` (`Layout::user_dir`), as the launcher reads
+/// it (64 KiB at most); read only.
+fn user_cfg(user_dir: &str) -> Option<Vec<u8>> {
+    read_file(&alloc::format!("{user_dir}\\user.cfg"), 1 << 16).ok()
 }
 
 /// The game's language, which its Settings and the launcher's menu keep
 /// (`localization` of user.cfg), as a number of `replay::LANGUAGES`.
-pub fn game_language(documents: &str) -> Option<u32> {
-    updater_logic::replay::language_of_user_cfg(&user_cfg(documents)?)
+pub fn game_language(user_dir: &str) -> Option<u32> {
+    updater_logic::replay::language_of_user_cfg(&user_cfg(user_dir)?)
 }
 
 /// Whether the game, which reads its command line as ANSI text
@@ -946,9 +1009,7 @@ pub fn run_wait(
 /// The launcher's "Allow torrent" in user.cfg (`updater_logic::user_cfg`).
 /// Off until the launcher's one-time reset of the original game's default
 /// `on` (launcher patch 15), so a line the player never chose is never taken.
-pub fn launcher_torrent_allowed() -> bool {
-    documents().is_some_and(|documents| {
-        let reset = alloc::format!("{documents}\\survarium\\{}", updater_logic::user_cfg::RESET_FILE);
-        exists(&reset) && user_cfg(&documents).is_some_and(|text| updater_logic::user_cfg::torrent_allowed(&text))
-    })
+pub fn launcher_torrent_allowed(user_dir: &str) -> bool {
+    let reset = alloc::format!("{user_dir}\\{}", updater_logic::user_cfg::RESET_FILE);
+    exists(&reset) && user_cfg(user_dir).is_some_and(|text| updater_logic::user_cfg::torrent_allowed(&text))
 }

@@ -1,0 +1,33 @@
+name = "tank_place"
+patch = 254
+
+[[hook]]
+site = "inventory.quick_item_count"
+source = "tank_place_026g.asm"
+symbol = "tank_place_count_item"
+limit = 32
+
+# the tank's hud cell (cell 6, after the six quick keys' cells; display only)
+[[hook]]
+site = "hud.quick_loop_end"
+source = "tank_place_026g.asm"
+symbol = "tank_cell_pass"
+limit = 80
+
+[[hook]]
+site = "hud.quick_slot_update"
+source = "tank_place_026g.asm"
+symbol = "tank_cell_slot"
+limit = 32
+
+[[hook]]
+site = "hud.quick_cells_reset"
+source = "tank_place_026g.asm"
+symbol = "tank_cell_reset"
+limit = 48
+
+[[hook]]
+site = "initialize_match.quick_cells"
+source = "tank_place_026g.asm"
+symbol = "tank_cell_match"
+limit = 48

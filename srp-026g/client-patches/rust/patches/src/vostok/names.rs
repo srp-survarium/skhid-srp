@@ -1,66 +1,100 @@
-//! Names kept for the process: a pool a patch fills from what it parsed (a server message's model
-//! paths, patch `reticle`) and hands out as `&'static CStr`. An entry, once in, is never written
-//! again, so its C string may be read from any thread for as long as the process runs; a new one
-//! goes into the next free slot, under the pool's own lock. Nothing allocates: the pool is a
-//! static of `N` slots of `LEN` bytes.
+//! Names a patch hands the engine for good. begin_pass and set_texture keep
+//! the names they are given by name (the resource registries are keyed by
+//! them), so a name read from a material's config, which lives only as long
+//! as its compile data, is copied here first: an append-only pool in the
+//! arena, each name once, alive as long as the process.
 
-use core::cell::UnsafeCell;
 use core::ffi::CStr;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 
-pub struct NamePool<const N: usize, const LEN: usize> {
-    /// A writer holds it while it looks for an entry and adds one.
-    writing: AtomicBool,
-    /// The slots published, `0..count`: each a C string that never changes.
-    count: AtomicUsize,
-    slots: UnsafeCell<[[u8; LEN]; N]>,
+use super::hook::Thread;
+use super::sync::Lock;
+
+/// The pool's bytes: a few dozen names of materials' shaders, textures and
+/// constants fit many times over.
+const POOL: usize = 4096;
+
+/// The names, each with its zero, one after another. A byte is written once,
+/// before its name is handed out, and never again.
+static BYTES: [AtomicU8; POOL] = [const { AtomicU8::new(0) }; POOL];
+/// How many of the bytes hold names.
+static USED: Lock<usize> = Lock::new(0);
+
+/// The name at `at` (a start the pool handed out).
+fn name_at(at: usize) -> &'static CStr {
+    // SAFETY: a name's bytes up to its zero were written before its start
+    // was handed out and are never written again (appends go past `USED`);
+    // AtomicU8 is u8 in memory; the static lives as long as the process.
+    // (c_string, not CStr::from_ptr: the arena has no strlen.)
+    unsafe { super::ui::c_string(BYTES.as_ptr().add(at).cast(), POOL - at) }.expect("a pool name ends with its zero")
 }
 
-// SAFETY: a slot is written only before it is published (count raised with Release, under the
-// lock), and read only after (count loaded with Acquire); a published slot is never written.
-unsafe impl<const N: usize, const LEN: usize> Sync for NamePool<N, LEN> {}
+/// `name` for good: the pool's copy of it (the same copy for the same name),
+/// or None when the pool is full.
+pub fn intern(thread: &Thread, name: &CStr) -> Option<&'static CStr> {
+    let wanted = name.to_bytes_with_nul();
+    USED.with(thread, |used| {
+        let mut at = 0;
+        while at < *used {
+            let held = name_at(at);
+            if held.to_bytes_with_nul() == wanted {
+                return Some(at);
+            }
+            at += held.to_bytes_with_nul().len();
+        }
+        if *used + wanted.len() > POOL {
+            return None;
+        }
+        let start = *used;
+        for (i, &byte) in wanted.iter().enumerate() {
+            BYTES[start + i].store(byte, Ordering::Relaxed);
+        }
+        *used += wanted.len();
+        Some(start)
+    })
+    .map(name_at)
+}
+
+/// A separate budget for model names from lobby messages. Keep slots
+/// stable across inventory refreshes, as the engine retains their names.
+pub struct NamePool<const N: usize, const LEN: usize> {
+    count: Lock<usize>,
+    slots: [[AtomicU8; LEN]; N],
+}
 
 impl<const N: usize, const LEN: usize> NamePool<N, LEN> {
-    pub const fn new() -> NamePool<N, LEN> {
-        NamePool { writing: AtomicBool::new(false), count: AtomicUsize::new(0), slots: UnsafeCell::new([[0; LEN]; N]) }
+    pub const fn new() -> Self {
+        Self { count: Lock::new(0), slots: [const { [const { AtomicU8::new(0) }; LEN] }; N] }
     }
 
-    /// The published slot `index` (below the count the caller loaded).
+    /// The caller holds the lock and only passes a published index.
     fn slot(&'static self, index: usize) -> Option<&'static CStr> {
-        // SAFETY: a published slot (index below the Acquire-loaded count): written once, before it
-        // was published, and never again; its bytes hold a zero (intern writes one).
-        let bytes: &'static [u8; LEN] = unsafe { &*self.slots.get().cast::<[u8; LEN]>().add(index) };
-        CStr::from_bytes_until_nul(bytes).ok()
+        let bytes = self.slots.get(index)?;
+        // SAFETY: as for name_at, a published slot belongs to the static pool
+        // and never changes. Its zero-initialised terminator stays in place.
+        unsafe { super::ui::c_string(bytes.as_ptr().cast(), LEN) }
     }
 
-    /// `text` as a C string that lives for the process: the entry of the same bytes, or a new
-    /// one. None for a text with a zero in it or of `LEN` bytes or more, or when the pool is full.
+    /// Keep a name once. Reject embedded zeros and names that cannot fit.
     pub fn intern(&'static self, text: &[u8]) -> Option<&'static CStr> {
         if text.len() >= LEN || text.contains(&0) {
             return None;
         }
-        while self.writing.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-            core::hint::spin_loop();
-        }
-        let count = self.count.load(Ordering::Acquire);
-        let found = (0..count).filter_map(|i| self.slot(i)).find(|name| name.to_bytes() == text);
-        let interned = match found {
-            Some(name) => Some(name),
-            None if count < N => {
-                // SAFETY: slot `count` is past every published one: nothing refers to it, and the
-                // lock makes this the only writer; the text fits with its zero.
-                unsafe {
-                    let place = self.slots.get().cast::<[u8; LEN]>().add(count).cast::<u8>();
-                    core::ptr::copy_nonoverlapping(text.as_ptr(), place, text.len());
-                    place.add(text.len()).write(0);
+        self.count.with_current(|count| {
+            for index in 0..*count {
+                let name = self.slot(index)?;
+                if name.to_bytes() == text {
+                    return Some(name);
                 }
-                self.count.store(count + 1, Ordering::Release);
-                self.slot(count)
             }
-            None => None,
-        };
-        self.writing.store(false, Ordering::Release);
-        interned
+            let index = *count;
+            let slot = self.slots.get(index)?;
+            for (dest, &byte) in slot.iter().zip(text) {
+                dest.store(byte, Ordering::Relaxed);
+            }
+            *count += 1;
+            self.slot(index)
+        })
     }
 }
 

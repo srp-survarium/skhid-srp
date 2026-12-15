@@ -44,7 +44,7 @@ without the patch; section 4 is the patch built from them (patch 165, 2026-11-20
   and the static info names each kit's slot items (`static_info.md` 3.1). So the per-kit events
   are **exactly per weapon for a kit with one gun** (slot 10 empty): kills (event 0 less grenade
   kills 25; melee 13 is the gun's own butt, `[bullet+40h] == weapon+53Ch` at 0x2DA2CD), shots 22,
-  hits 23 (LIKELY: grenade shrapnel hits may count as event 23 too, see 3).
+  hits 23 (grenades and traps never count: 3).
 - A kit with two guns mixes them; a gun picked up off the ground (patch 85) is counted under the
   picker's kit. So the no-patch split is right for one-gun kits and a mix for the rest.
 
@@ -66,7 +66,9 @@ The statistics handler (`base_game_statistics_handler`, vtable 0xA0755C, the sam
   passes `[bullet+0Ch]` (0x32D9E6) as `base_player::hit`'s last argument, which `hit_info::hit_info`
   stores at +40h (0x32BA47), which hit_impl passes on (0x2D9F03); the bullet's +0Ch is the weapon
   core + 10h (0x32BB12, the weapon from instant_fire's `mov edi,ebx` 0x2E2518). For a grenade or a
-  trap it is that item (0x2D9AE0's own argument, stored at hit +40h; LIKELY that it is the item).
+  trap it is the grenade's or trap's set, an inventory item (`[grenade+0Ch]` 0x2E85C4, `[trap+194h]` 0x2E6694,
+  passed by `bullet_manager::explode` 0x33985C to `base_player::hit` 0x2D9A60, stored at hit +40h; 0x2D9AE0 is
+  the anomalies' path, with no source) (PROVEN).
 - **The instance id** (PROVEN): `profile [player+6B8h]`, kit `[player+115h]`, slot `[weapon item+254h]`
   (hit, kill: the bullet's weapon, 0x2D9F97, 0x2DA1EA) or the inventory's selected slot
   `[[player+10Ch]+170h]` (shot, 0x2D7854): `item = word [profile + 98h + (kit x 1C1h + slot) x 4]`
@@ -88,16 +90,21 @@ The statistics handler (`base_game_statistics_handler`, vtable 0xA0755C, the sam
 - **Hits** (PROVEN): every hit that took health (hit_impl, `hit_impl` row of `abi_inputs.tsv`) ends in
   `generate_hit_event` 0x2D9F40; its handler call reaches 0x2F5450, which adds 1 to
   `events[23][attacker kit]` (`[record + kit x 2 + 8Ah]`) when the attacker is a place, of the other
-  team, the call's flag (0x2D9F40's 7th argument) is set and the hit is not melee. One hit a pellet.
-  A hit with no bullet (0x2D9AE0's path: grenades, traps) also reaches it (LIKELY counted the same).
+  team, the call's flag (0x2D9F40's 7th argument) is set and the hit is not melee. At most one hit a
+  pellet. The flag is set only for a bullet's first damaging hit (`hit_impl` 0x2D9C84..0x2D9C9A: the hit
+  source's vtable slot 0 gives a bullet and its `m_max_damage_dealt` +54h is still 0, which
+  `hit_body_part` raises at 0x2E50EC). A grenade's or trap's hit (their source's slot 0 is 0x300040,
+  `return 0`), an anomaly's (no attacker) and a bullet's later hits are never counted (PROVEN).
 - **Kills** (PROVEN, `results.md` 9): 0x2F4EB0 counts event 0 under the killer's kit for an enemy,
   4 for a teammate, 3 for no killer or oneself, plus 15, 13, 10 and 25 (the category test at
   0x2F514E).
 - **Per kit in memory, never per weapon** (PROVEN for the record: `events[28][3]` of u16 in each
   0x1F8-byte place record from `shared_statistics`+0, 20 places, then the battery manager at
   +2760h). The three handler thunks are the only sites that see the weapon, and they keep nothing.
-  That no other object counts per weapon: LIKELY (the statistics are the only counters of these
-  events that the hud and the results read).
+  That no other object counts per weapon: PROVEN (the handler slots are only 0x26DA00 / 0x26DA50 /
+  0x26DA80, vtables 0xA0755C and 0xA07FBC, both dropping the weapon; the statistics' saved fields are per
+  preset, named by their writer strings 0x335750, 0x3353C0; the hud's only `weapon_stats` call is the ammo
+  panel, `HUD.as:1024`).
 
 ## 4. The patch that reports it: patch 165, `weapon_stats` (built 2026-11-20)
 
@@ -223,7 +230,44 @@ is `snapshot_rules.md` 3.5.
   `snapshot::WeaponCounts` of the place, empty when no world was trusted or its games count none.
   A dict id's name is the game data's (`Dictionary::item`), never a table in code.
 
-### 4.5 Not run in a game: what a local test match must show
+### 4.5 Who killed whom (2026-12-14)
+
+The same patch keeps a second table of the statistics counted: every death by its victim and the
+place the game credits with it (the owner, 2026-12-14: "we can do it properly by modifying exe
+and passing who killed whom"; before it the match server compared the kill and death counts of
+worlds 2 s apart and dropped what it could not tell). `snapshot_rules.md` 3.6 has the wire,
+`crates/srp-validate/src/world/deaths.rs` the type, its layout and domains.
+
+- **Where** (PROVEN): the one kill call, `weapon_stats.killed` 0x26DA00, with the victim's death
+  of 4.1. The killer is the call's second argument (+8): generate_killed_event's own, the dying
+  hit's attacker (`hit_impl` gives the hit's +44h to 0x2DA170 at 0x2D9EDC; `hit_info::hit_info`
+  0x32BA52 stores the attacker's place there), the place `shared_statistics::on_player_killed`
+  counts event 0 or 4 for and the kill feed names. There is no other kill event in the game.
+- **Nobody's:** no killer (0xFF: a fall, an anomaly, a zone) and the victim itself (0x2F4F38: the
+  game's suicide, event 3; its own grenade). One entry, as the server needs no more of them.
+- **How** (PROVEN for the reads): the call's headshot byte (+38h, event 15's), its melee byte
+  (+3Ch, the gun's own stock, event 13's) and the damage source's item category (+14h: the 5th
+  argument, `movzx edi,byte [[source+25Ch]+228h]` 0x2DA3FD, 0 with no source; the handler passes
+  it on as 0x2F4EB0's 9th, 0x26DA17) when it is the grenades': the first byte at `[0x1F1DA1C]`,
+  `item_category_grenades` of `gameplay/item_categories`, which the items dictionary's
+  constructor stores (0x2CA5FB, 0x2CA631) and on_player_killed compares with for event 25
+  (0x2F5141..0x2F514C). The three are independent, as the game's events are.
+- **The sums** (PROVEN for the counting sites): a death is counted where event 2 is (always,
+  0x2F4F4E, 0x2F4FA4), and at a place's hand where on_player_killed counts that place's event 0
+  (another team, 0x2F5084) or 4 (the victim's team, 0x2F52C0): a killer that is a place and not
+  the victim (0x2F5028..0x2F5034). No patch of ours counts events 0, 2 or 4.
+- **The states** are 4.3's: the two tables are counted, saved and loaded together. A world with
+  the weapons' block and no deaths' is an older game's and leaves the statistics uncounted; so
+  this change has a `simulation_changes.tsv` row, and replays of before it are refused.
+- **The server** (`match-server` `against_humans`, `kd-balance.md`): of a public match against
+  the server's bots, the last trusted world's table, by the roster (who is a bot, the sides): a
+  death whose victim and killer are humans of different sides is the one's kill and the other's
+  death. Places are never reused in a match, so a place is one player's from start to end.
+- `check_weapon_stats_026g.py` runs the kill call in the original and the build for a death at
+  an enemy's hand, at a teammate's, at the world's and at its own, by a headshot, a stock and a
+  grenade, and holds the table to the records' events 2, 0 and 4.
+
+### 4.6 Not run in a game: what a local test match must show
 
 - Two patched games play a match to its end with no resync that a match without the patch has
   not: the block is the same in both games' worlds (the server's hashes agree), through a
@@ -238,3 +282,6 @@ is `snapshot_rules.md` 3.5.
   1.0 a kill's worth (10000), the time held is about the time alive.
 - A kill through a wall and one by a ricochet (the kill feed's icons name them) count.
 - What is in the hands with a grenade, a medkit and a battery reads as written above.
+- Who killed whom (4.5): no upload is refused for the deaths block through a team kill, a
+  suicide, a fall, a grenade and a stock kill; after a match against bots with two humans, each
+  human's site totals rise by its kills of the other and its deaths to him, by none of the bots'.

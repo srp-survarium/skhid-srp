@@ -38,6 +38,24 @@ Version scope: client **0.26g build 2777**. Read from the exe (VAs of that build
 
 Code: `crates/survarium/src/v026g/{shop_offers,awards}.rs`, `crates/session/src/v026g/{premium,bonus,tutorial,names,autobuy,notices,extras}.rs`, `servers/lobby-server/src/v026g/shop.rs`.
 
+## The bundles: gone (2026-12-04)
+
+The owner: "we need to also get rid of sellable bundles". srp sends 0x95 with no record and refuses
+every `47 02` (`st_cannot_buy_item`). A bundle was never an item: buying one put its contents into
+the inventory, so no account holds one. What they held and cost, and how each content is sold now
+(the owner: "if something is not sellable, we should sell it for the normal silver price from that
+bundle", "if a bundle contains body/legs the price is split"):
+
+| bundle (id, silver) | held | now |
+|---|---|---|
+| Bandit (8, 200,000) | Bandit jacket and trousers (premium copies), Uzi (premium copy), 2000 × 9x19 | the copies are retired: the plain jacket and trousers (Black Market, 9,450 / 4,730), the Uzi and the rounds, as sold before |
+| AK-74N (9, 150,000) | AK-74N (premium copy), 2000 × 5.45 7N6M | the plain AK-74N, sold one by one at 150,000 as before |
+| Lancaster (10, 30,000) | MP-27M (premium copy), 1000 × 12x70 buckshot | the plain MP-27M, as sold before |
+| SR-3M (11, 500,000) | SR-3M golden copy (own camouflage, kept), 2000 × SP-6 | the golden copy one by one at its own price, 250,000 |
+| Vityaz (12, 70,000) | Vityaz (premium copy), 2000 × 9x19 | the plain Vityaz, as sold before |
+| VSS (13, 500,000) | VSS (premium copy), 1000 × SP-5 | the plain VSS, sold by no shop until now: everyone at its own price, 112,000 (`shop.tsv`) |
+| Survivor (14, 200,000) | Survivor jacket and trousers (premium copies), Kiparis (premium copy), 1000 × 9x18 | the plain jacket and trousers, one by one at the bundle's 200,000 split by their prices (475,000 : 238,000): 133,200 and 66,800 (`items.tsv`); the Kiparis and the rounds as sold before |
+
 ## 1. The shop record of 0x95 (corrects lobby.md §2.18)
 
 Record 0xD0 bytes, reader of the UI 0x227F60. PROVEN:

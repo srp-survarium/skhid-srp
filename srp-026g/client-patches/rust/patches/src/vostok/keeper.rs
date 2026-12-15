@@ -13,12 +13,11 @@
 //!   every world (their activation time too, the gift's mark), the inventory's save names the one
 //!   a container holds.
 use super::world::read;
-use super::{Context, GameCell, Thread, artefact_skills, statistics};
+use super::{Context, GameCell, Reg, Thread, artefact_skills, statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
 use crate::artefact_skills::Skills;
 use crate::raw;
 use artefact_carry::ArtefactId;
-use artefact_carry::keeper::Kind;
 
 /// The map's Keeper pool: its world's ids `first .. first + count`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,6 +28,63 @@ struct Pool {
 }
 
 static POOL: GameCell<Option<Pool>> = GameCell::new(None);
+
+/// The entries a core world's artefact registry has room for: an artefact's id is a byte, 0xFF
+/// none (register_artefacts writes the count it is pushed at, 0x31B942). The game's inline buffer
+/// holds 128 (the constructor's 0x2CFFE3); the hidden pool's six kinds (120 artefacts) beside a
+/// map's own (Radar's 28) need more, and srp refuses a map past this (maps.rs).
+pub const REGISTRY_ROOM: usize = 255;
+
+const REGISTRY_LABEL: &core::ffi::CStr = c"srp keeper registry";
+
+/// game_world_core's constructor at its registry's capacity store (0x2CFFE8, EBX the core world,
+/// EAX the inline buffer's end): the registry on a block of the game's allocator of
+/// [`REGISTRY_ROOM`] entries, empty, EAX its end (the replayed store writes it as the capacity).
+/// Without the allocator or a block it stays inline (128).
+pub fn registry_room(ctx: &mut Context<'_>) {
+    use raw::site::keeper_registry_room as site;
+    // SAFETY: the constructor's own core world, its registry not yet used.
+    let Some(core) = (unsafe { site::core(ctx) }) else { return };
+    let Some(allocator) = super::gun_cook::allocator() else { return };
+    let bytes = (REGISTRY_ROOM * 4) as u32;
+    // SAFETY: the game's allocator, set before any match; the block is the registry's alone until
+    // registry_release frees it.
+    let block = unsafe { raw::engine_malloc(allocator, bytes, REGISTRY_LABEL.as_ptr().cast()) } as usize as u32;
+    if block == 0 {
+        return;
+    }
+    // SAFETY: the constructor's core world: its registry's begin and end, written as the
+    // constructor wrote them (0x2CFFD7, 0x2CFFDD), now the block's.
+    unsafe {
+        *core.registry_begin() = block;
+        *core.registry_end() = block;
+    }
+    ctx.set_reg(Reg::Eax, block + bytes);
+}
+
+/// game_world_core's destructor after its registry's clear (0x2D0355, EBP the core world, every
+/// reference released, end = begin): the block registry_room gave back to the allocator, the
+/// registry on its inline buffer again (empty, 128) for the members' destructors after.
+pub fn registry_release(ctx: &mut Context<'_>) {
+    use raw::site::keeper_registry_release as site;
+    // SAFETY: the destructor's own core world.
+    let Some(core) = (unsafe { site::core(ctx) }) else { return };
+    // SAFETY: its registry's begin and its inline buffer's address.
+    let (begin, inline) = unsafe { (*core.registry_begin(), core.registry_inline().address()) };
+    if begin == inline {
+        return;
+    }
+    let Some(allocator) = super::gun_cook::allocator() else { return };
+    // SAFETY: the core world's registry, empty; its block the allocator's (registry_room), freed
+    // once, no reference left in it.
+    unsafe {
+        *core.registry_begin() = inline;
+        *core.registry_end() = inline;
+        *core.registry_capacity() = inline + 0x200;
+        let mut pointer = begin as usize as *mut core::ffi::c_void;
+        raw::engine_free(allocator, pointer, &mut pointer);
+    }
+}
 
 /// The core world's registered artefacts (+18940h), each with its id.
 pub(super) fn registered(world: raw::CoreWorld) -> impl Iterator<Item = (ArtefactId, raw::Artefact)> + Clone {
@@ -45,18 +101,6 @@ pub(super) fn registered(world: raw::CoreWorld) -> impl Iterator<Item = (Artefac
         let item = unsafe { first?.at(n).item()?.artefact() };
         Some((ArtefactId::parse(n as u8)?, item))
     })
-}
-
-/// A registered artefact's kind, by its client class's vtable; none for another kind (the
-/// Rattle).
-fn kind(item: raw::Artefact) -> Option<Kind> {
-    // SAFETY: a registered artefact's primary vtable.
-    match unsafe { read(item.item().vtable()) } {
-        raw::image::LIFEBONE_VTABLE => Some(Kind::Larkspur),
-        raw::image::ONYX_VTABLE => Some(Kind::Onyx),
-        raw::image::SPRING_VTABLE => Some(Kind::Spring),
-        _ => None,
-    }
 }
 
 /// The mark a gift leaves (artefact +2A0h, its activation time): the constructor's u32::MAX
@@ -94,7 +138,7 @@ pub fn register(ctx: &Context<'_>) {
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
         let start = world.artefacts_begin().zip(world.artefacts_end()).and_then(|(b, e)| e.index_from(b));
-        (start, read(anomaly.containers_begin()) == read(anomaly.containers_end()), read(anomaly.pool_count()))
+        (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
     POOL.update(ctx.thread(), |pool| {
@@ -167,7 +211,9 @@ impl<'t> Recipient<'t> {
         registered(self.world).filter_map(move |(id, item)| {
             let pool = pool?;
             (pool.first..pool.first.saturating_add(pool.count)).contains(&id.get()).then_some(())?;
-            Some(Registered { id, kind: kind(item)?, history: history(item) })
+            // SAFETY: a registered artefact's inventory_item, at its start.
+            let kind = super::artefact::kind(unsafe { item.item() })?;
+            Some(Registered { id, kind, history: history(item) })
         })
     }
 
@@ -201,13 +247,23 @@ pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
     let thread = ctx.thread();
     // The registered artefacts by address, for the slots' items (no item is read as an artefact
     // before it is found here).
+    // Take one snapshot of the registered items. The world owns them for this
+    // load. KitSlots changes slot pointers and references only, so neither the
+    // assigned inventories nor their slot numbers change while we mend them.
+    let mut assigned = super::collection::BoundedVec::<_, 255>::new();
     let mut known = [(0u32, 0u8); 255];
     let mut count = 0;
     for (id, item) in registered(world) {
-        if let Some(entry) = known.get_mut(count) {
-            *entry = (item.address(), id.get());
-            count += 1;
+        known[count] = (item.address(), id.get());
+        count += 1;
+        // SAFETY: this live registered artefact's inventory_item fields.
+        let (owner, index) = unsafe { (item.item().inventory(), read(item.item().inventory_slot())) };
+        if let (Some(owner), Ok(slot)) = (owner, u8::try_from(index)) && slot < SLOTS {
+            assigned.push((owner, slot, id, item)).expect("registered is bounded by the 255 artefact ids");
         }
+    }
+    if count == 0 {
+        return;
     }
     let known = &mut known[..count];
     known.sort_unstable();
@@ -240,11 +296,9 @@ pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
                     mended(at(slot, id, Mend::Emptied));
                 }
             }
-            for (id, item) in registered(world) {
-                // SAFETY: as above.
-                let (owner, index) = unsafe { (item.item().inventory(), read(item.item().inventory_slot())) };
-                let Ok(slot) = u8::try_from(index) else { continue };
-                if owner == Some(slots.inventory()) && slot < SLOTS && slots.item(slot).is_none() {
+            // Restore in the original registration order, including ties on a slot.
+            for &(owner, slot, id, item) in assigned.iter() {
+                if owner == slots.inventory() && slots.item(slot).is_none() {
                     slots.fill(slot, item);
                     mended(at(slot, id.get(), Mend::Restored));
                 }

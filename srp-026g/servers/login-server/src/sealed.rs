@@ -70,21 +70,21 @@ pub fn log_key(key: &ServerKey) {
     }
 }
 
-pub struct Sealed {
-    stream: TcpStream,
+pub struct Sealed<S> {
+    stream: S,
     channel: Channel,
     /// The last record's message, and what of it is not read yet.
     message: [u8; MAX_BODY],
     unread: std::ops::Range<usize>,
 }
 
-impl Sealed {
+impl<S: Read + Write> Sealed<S> {
     /// The hellos: the game's read, the server's sent.
-    pub fn accept(key: &ServerKey, mut stream: TcpStream) -> io::Result<Self> {
+    pub fn accept(key: &ServerKey, mut stream: S) -> io::Result<Self> {
         let mut hello = [0; HELLO];
         stream.read_exact(&mut hello)?;
         let mut random = [0; 32];
-        openssl::rand::rand_bytes(&mut random).map_err(io::Error::other)?;
+        getrandom::getrandom(&mut random).expect("the system's random bytes");
         let (answer, channel) = sign_in_cipher::accept(key, Random::from_generator(random), &hello)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a hello no game sends"))?;
         stream.write_all(&answer)?;
@@ -97,7 +97,7 @@ impl Sealed {
     }
 }
 
-impl Read for Sealed {
+impl<S: Read> Read for Sealed<S> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if self.unread.is_empty() {
             let mut header = [0; HEADER];
@@ -120,7 +120,7 @@ impl Read for Sealed {
     }
 }
 
-impl Write for Sealed {
+impl<S: Write> Write for Sealed<S> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         for message in bytes.chunks(MAX_MESSAGE) {
             // A chunk is at most MAX_MESSAGE: never too long.
@@ -143,7 +143,7 @@ impl Write for Sealed {
 /// closes the connection.
 pub fn ask(mut stream: TcpStream, server: ServerPublicKey, message: &[u8]) -> io::Result<Vec<u8>> {
     let mut random = [0; 32];
-    openssl::rand::rand_bytes(&mut random).map_err(io::Error::other)?;
+    getrandom::getrandom(&mut random).expect("the system's random bytes");
     let hello = sign_in_cipher::ClientHello::new(Random::from_generator(random), server);
     stream.write_all(&hello.message())?;
     let mut answer = [0; HELLO];

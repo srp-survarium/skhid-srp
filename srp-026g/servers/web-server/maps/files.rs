@@ -1,6 +1,7 @@
 // Built by srp-026g/scripts/maps-tab/build.py; do not edit. The files maps.html names.
 files! {
     "maps.js" => "text/javascript; charset=utf-8",
+    "minimap/cop_close_combat.webp" => "image/webp",
     "minimap/cs_mp_bath.webp" => "image/webp",
     "minimap/cs_mp_firestation.webp" => "image/webp",
     "minimap/cs_mp_military_1.webp" => "image/webp",
@@ -16,6 +17,9 @@ files! {
     "minimap/soc_ug_station.webp" => "image/webp",
     "minimap/v011e_level_03.webp" => "image/webp",
     "minimap/v011e_level_04.webp" => "image/webp",
+    "minimap/v021d_level_03.webp" => "image/webp",
+    "minimap/v021d_level_05.webp" => "image/webp",
+    "minimap/v021d_level_06.webp" => "image/webp",
     "minimap/v032a_level_09.webp" => "image/webp",
     "minimap/v044a_level_09.webp" => "image/webp",
     "icons/battery.svg" => "image/svg+xml",

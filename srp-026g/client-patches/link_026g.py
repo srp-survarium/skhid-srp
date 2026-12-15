@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The arena's linker: `.srpx` built from its patches' C and NASM sources
-(client_patch.md section 0.3, README "The arena").
+"""The arena's linker: `.srpx` (its code) and `.srpxd` (its data and state)
+built from its patches' C, NASM and Rust sources (client_patch.md section 0.3,
+README "The arena").
 
     python link_026g.py
         links patch_026g.py's ARENA from its sources: each block's VA and
@@ -19,19 +20,25 @@ Each block of ARENA names its sources. Every source becomes a relocatable
 ELF32 object, once: NASM (`-f elf32`) for `.asm`, gcc for `.c` (`-m32 -c`,
 CFLAGS below, no Nix hardening). GNU ld links all of them together at
 ARENA_VA with a linker script made from ARENA: an output section per block,
-in ARENA's order, each at the next multiple of its alignment, holding of each
-of its sources, in the order given:
+the code blocks first, then from the next page the data and state blocks
+(each part in ARENA's order), each at the next multiple of its alignment,
+holding of each of its sources, in the order given:
 
     code   their .text, then their .rodata
     data   their .data
     state  their .bss (zeros: in the file as zeros, as every state was)
 
-A block's VA and size are what the link gives it; nothing is reserved or
-pinned. A patch reaches another's code by name (the engine library's
-`engine_...`, a C function from NASM): ordinary ELF symbols. The game's
-functions and data are absolute addresses in the sources (the exe is never
-rebased). patch_026g.py takes each hook's target from the link by its
-symbol.
+The code part, from ARENA_VA, is the exe's section `.srpx`, read and execute;
+the data part, from Linked.data_va, its section `.srpxd`, read and write
+(patch_026g.py add_arena). So no page of the arena is both writable and
+executable: what a source writes at run time is in its .data or .bss, never
+in its .text or .rodata (a write there is an access violation), and nothing
+in .data or .bss is run. A block's VA and size are what the link gives it;
+nothing is reserved or pinned. A patch reaches another's code by name (the
+engine library's `engine_...`, a C function from NASM): ordinary ELF symbols.
+The game's functions and data are absolute addresses in the sources (the exe
+is never rebased). patch_026g.py takes each hook's target from the link by
+its symbol.
 
 Refused, loudly: a missing tool; NASM other than 2.16 (NASM 3 assembles
 `jmp near` to a label as a two-byte short jump); a section with bytes no
@@ -97,10 +104,13 @@ ArenaBlock = collections.namedtuple("ArenaBlock", "name kind align sources")
 RustEntry = collections.namedtuple("RustEntry", "symbol function macro argument")
 # Where the link put a block.
 Block = collections.namedtuple("Block", "name kind va size")
-Linked = collections.namedtuple("Linked", "va size image blocks symbols every built_with sha256")
-# blocks: {name: Block}; symbols: {global name: VA}; every: [(name, VA, block,
-# global)] of every defined symbol (locals too); image: the arena's bytes from
-# `va` (code blocks' gaps int3, the rest zeros).
+Linked = collections.namedtuple("Linked", "va size image blocks symbols every built_with sha256 data_va")
+# blocks: {name: Block}, in the order placed; symbols: {global name: VA};
+# every: [(name, VA, block, global)] of every defined symbol (locals too);
+# image: the arena's bytes from `va` (code blocks' gaps int3, the rest zeros);
+# data_va: where the data part begins, the page after the last code block
+# (every code block is before it, every data and state block at or after it;
+# the arena's end when there is none).
 
 
 class LinkError(Exception):
@@ -266,6 +276,12 @@ def check_blocks(blocks):
             raise LinkError(f"{', '.join(map(source_name, twice))}: named by two {kind} blocks")
 
 
+def placed(blocks):
+    """The blocks in the order the link places them: the code blocks, then
+    the data and state blocks, each part in ARENA's order."""
+    return [b for b in blocks if b.kind == "code"] + [b for b in blocks if b.kind != "code"]
+
+
 def rodata_symbol(block):
     """The symbol at the start of a code block's .rodata (its .text's end;
     the block's end when it has no .rodata, then not in Linked.symbols): what
@@ -274,9 +290,14 @@ def rodata_symbol(block):
 
 
 def script_text(blocks, objects, va, limit):
-    """The linker script: one output section per block, at ARENA's order."""
+    """The linker script: one output section per block, the code blocks
+    first, then from the next page the data and state blocks (placed())."""
     lines = ["SECTIONS", "{", f"  . = {va:#x};"]
-    for block in blocks:
+    data = False
+    for block in placed(blocks):
+        if block.kind != "code" and not data:
+            lines.append("  . = ALIGN(0x1000);")                    # the data part: pages of its own
+            data = True
         rules = []
         for at, group in enumerate(TAKES[block.kind]):
             if block.kind == "code" and at == 1:
@@ -680,10 +701,12 @@ def link(blocks, va, limit, tools=None):
 
 def layout(blocks, out, va, limit, built_with):
     """The Linked of the linked ELF `out`: each block's section where the
-    link put it, checked (in ARENA's order, aligned, none overlapping, inside
-    the arena), and the arena's bytes."""
+    link put it, checked (in placed()'s order, aligned, none overlapping,
+    inside the arena, the code blocks before data_va and the others from it),
+    and the arena's bytes."""
     by_name = {s["name"]: s for s in out["sections"]}
-    placed, at = {}, va
+    blocks = placed(blocks)
+    found, at = {}, va
     for block in blocks:
         s = by_name.get("." + block.name)
         if s is None or not s["size"]:
@@ -692,16 +715,24 @@ def layout(blocks, out, va, limit, built_with):
         if s["addr"] < at or s["addr"] % block.align:
             raise LinkError(f"block {block.name} at {s['addr']:#x}: not after the block before it ({at:#x}) or "
                             f"not aligned to {block.align:#x}")
-        placed[block.name] = (Block(block.name, block.kind, s["addr"], s["size"]), s["bytes"])
+        found[block.name] = (Block(block.name, block.kind, s["addr"], s["size"]), s["bytes"])
         at = s["addr"] + s["size"]
+    code_end = max((b.va + b.size for b, _ in found.values() if b.kind == "code"), default=va)
+    data_va = (code_end + 0xFFF) & ~0xFFF
+    early = [b.name for b, _ in found.values() if b.kind != "code" and b.va < data_va]
+    if early:
+        raise LinkError(f"{', '.join(early)}: before {data_va:#x}, the page after the last code block (a page "
+                        "would hold code and data)")
+    if not any(b.kind != "code" for b in blocks):
+        data_va = at
     if at - va > limit:
         raise LinkError(f"the arena is {at - va:#x} bytes, past its limit {limit:#x} (ARENA_LIMIT)")
     stray = [s["name"] for s in out["sections"] if s["flags"] & 2 and s["size"]
-             and s["name"][1:] not in placed]
+             and s["name"][1:] not in found]
     if stray:
         raise LinkError(f"the link has sections of no block: {', '.join(stray)}")
     image = bytearray(at - va)
-    order = [placed[b.name] for b in blocks]
+    order = [found[b.name] for b in blocks]
     for (block, body), following in zip(order, order[1:] + [None]):
         start = block.va - va
         end = (following[0].va - va) if following else len(image)
@@ -721,7 +752,7 @@ def layout(blocks, out, va, limit, built_with):
             symbols[sym["name"]] = sym["value"]
     image = bytes(image)
     return Linked(va, len(image), image, {b.name: b for b, _ in order}, dict(sorted(symbols.items())),
-                  sorted(every), built_with, hashlib.sha256(image).hexdigest())
+                  sorted(every), built_with, hashlib.sha256(image).hexdigest(), data_va)
 
 
 def block_bytes(linked, name):
@@ -786,8 +817,12 @@ def sizes_text(blocks, linked, limit, patches=()):
         if block.kind == "code" and any(language(s) == "Rust" for s in block.sources):
             for owner, size in sorted(patch_sizes(linked, block.name, patches).items(), key=lambda o: -o[1]):
                 lines.append(f"      {owner:<24} {size:>7}")
+    code, data = linked.data_va - linked.va, linked.va + linked.size - linked.data_va
+    lines.append(f"its code (.srpx, read and execute): {code} bytes ({code:#x}), to {linked.data_va:#x}; its data "
+                 f"and state (.srpxd, read and write): {data} bytes ({data:#x})")
     lines.append(f"the arena: {linked.size} bytes ({linked.size:#x}) of its limit {limit:#x}, "
-                 f"{100 * linked.size / limit:.1f}%")
+                 f"{100 * linked.size / limit:.1f}%: {limit - linked.size} bytes ({limit - linked.size:#x}) left, "
+                 "for code and data together (the data follows the code)")
     return "\n".join(lines)
 
 
@@ -811,6 +846,8 @@ def main():
     else:
         for block in linked.blocks.values():
             print(f"  {block.name:<16} {block.kind:<5} {block.va:#x} {block.size:#7x} bytes")
+        print(f"  code {linked.va:#x}..{linked.data_va:#x} (.srpx, read and execute), data and state "
+              f"{linked.data_va:#x}..{linked.va + linked.size:#x} (.srpxd, read and write)")
         print(f"the arena: {linked.size:#x} bytes at {linked.va:#x}, SHA-256 {linked.sha256}; built with "
               + ", ".join(linked.built_with.values()))
 

@@ -1,0 +1,26 @@
+name = "system_report"
+patch = 227
+
+# the lobby shown, at the start and back from each match (after patch 88's music, order 1):
+# the read starts on its own thread, the first time
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_lobby"
+order = 2
+
+# after patch 218's file check offer (order 8): the connection's first world is in
+[[hook]]
+site = "world_load.loaded"
+handler = "on_loaded"
+order = 9
+
+# every frame (after patch 218's, order 9): a report not done yet, again
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 10
+
+# the reading thread
+[[windows_callback]]
+handler = "worker"
+signature = "ThreadProc"

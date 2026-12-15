@@ -70,13 +70,13 @@ fn a_client_cannot_create_a_public_room_or_leave_its_room_by_trying() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     assert_eq!(
-        rows(&mut world, alice, create_start(spec(8)), 1),
+        rows(&mut world, alice, create_start(spec(8), Entry::Open), 1),
         ["S1;N;16;0;0"]
     );
     assert!(world.core.rooms.is_empty());
     play(&mut world, alice);
     let room = key(&world, alice);
-    let refused = rows(&mut world, alice, create_start(spec(8)), 1);
+    let refused = rows(&mut world, alice, create_start(spec(8), Entry::Open), 1);
     assert_eq!(header(&refused)[CODE], "16");
     assert_eq!(key(&world, alice), room);
     let private = create(&mut world, alice, spec(8), Some(1234));
@@ -113,7 +113,16 @@ fn two_wait_but_three_open_another_room_and_all_stay_in_it_after_its_match() {
     world
         .core
         .rooms
-        .started(next, 123, survarium::v026g::twist::Played::plain(survarium::v026g::maps::MatchMap::of(MapId::new(61)).unwrap()), &accounts, world.now);
+        .started(
+            next,
+            123,
+            session::v026g::rooms::Card {
+                row: session::v026g::rooms::Row::Room,
+                played: survarium::v026g::twist::Played::plain(survarium::v026g::maps::MatchMap::of(MapId::new(61)).unwrap()),
+            },
+            &accounts,
+            world.now,
+        );
     world.core.room_match_over(123);
     assert!(waiting.iter().all(|&player| key(&world, player) == next));
 }

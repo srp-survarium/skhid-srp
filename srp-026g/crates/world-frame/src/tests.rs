@@ -22,6 +22,9 @@ fn body(blocks: &[(u8, &[u8])], sections: [&[u8]; 6]) -> Vec<u8> {
 
 const STATE: &[u8] = &[0xAB; 33];
 
+/// What a tree of no node names.
+const NO_NODE: Tree = Tree { highest_clip: None };
+
 fn world() -> Vec<u8> {
     body(
         &[(0, STATE), (1, STATE)],
@@ -237,7 +240,7 @@ fn animation_validate_accepts_a_minimal_tree() {
     for _ in 0..12 {
         w.put(0, 32);
     }
-    assert_eq!(animation_validate(w.bytes()), Ok(()));
+    assert_eq!(animation_validate(w.bytes()), Ok(NO_NODE));
 }
 
 #[test]
@@ -267,6 +270,48 @@ fn animation_validate_rejects_a_non_finite_float() {
         w.put(if i == 5 { 0x7F80_0000 } else { 0 }, 32);
     }
     assert_eq!(animation_validate(w.bytes()), Err(AnimFault::FloatNotNumber));
+}
+
+#[test]
+fn float_check_reads_the_whole_value_at_each_bit_alignment() {
+    for start in 0..8 {
+        for value in [0u32, 0xff7f_ffff, 0x7f80_0000, 0xffc0_0000] {
+            let mut w = BitW::new();
+            w.put(0, start).put(value, 32);
+            let bytes = w.bytes();
+            let mut b = Bits { bytes, at: start };
+            let expected = if f32::from_bits(value).is_finite() {
+                Ok(())
+            } else {
+                Err(AnimFault::FloatNotNumber)
+            };
+            assert_eq!(finite_floats(&mut b, 1), expected);
+            assert_eq!(b.at, start + 32);
+            let mut missing_next = Bits { bytes, at: start };
+            assert_eq!(finite_floats(&mut missing_next, 2), expected.and(Err(AnimFault::Short)));
+            let mut short = Bits { bytes: &bytes[..bytes.len() - 1], at: start };
+            assert_eq!(finite_floats(&mut short, 1), Err(AnimFault::Short));
+        }
+    }
+}
+
+#[test]
+fn float_scan_checks_each_lane_and_stops_before_the_next_field() {
+    for start in 0..8 {
+        for invalid_at in 0..=17 {
+            let mut w = BitW::new();
+            w.put(0, start);
+            for i in 0..18 {
+                w.put(if i == invalid_at { f32::NAN.to_bits() } else { 0xff7f_ffff }, 32);
+            }
+            let mut b = Bits { bytes: w.bytes(), at: start };
+            assert_eq!(finite_floats(&mut b, 0), Ok(()));
+            assert_eq!(b.at, start);
+            let expected = if invalid_at < 17 { Err(AnimFault::FloatNotNumber) } else { Ok(()) };
+            assert_eq!(finite_floats(&mut b, 17), expected);
+            assert_eq!(b.at, start + 17 * 32);
+        }
+    }
 }
 
 #[test]
@@ -311,8 +356,8 @@ fn indexed_floats(last: u32) -> Vec<u8> {
 
 #[test]
 fn animation_validate_bounds_a_floats_index_below_the_unique_count() {
-    assert_eq!(animation_validate(&indexed_floats(0)), Ok(()));
-    assert_eq!(animation_validate(&indexed_floats(1)), Ok(()));
+    assert_eq!(animation_validate(&indexed_floats(0)), Ok(NO_NODE));
+    assert_eq!(animation_validate(&indexed_floats(1)), Ok(NO_NODE));
     // The unique count: the index `save_floats` (0x397040) wrote for a NaN,
     // which its `find` never matches (rec026g_20261106-211841_03439962, a
     // revision-50 game); a game with exe patch 117 has no NaN to save.
@@ -409,6 +454,81 @@ fn animation_validate_rejects_runaway_recursion() {
     assert_eq!(animation_validate(w.bytes()), Err(AnimFault::Recursion));
 }
 
+/// A tree of one node, one channel and no operand whose intervals are the
+/// clips `ids`, behind its exact length, and the tables it pops: the
+/// duration time, the node's two base floats and the matrix's 12.
+fn one_node_tree(ids: &[u32]) -> Vec<u8> {
+    let mut tree = BitW::new();
+    tree.put(1, 6).put(0, 1).put(0b0001, 4); // one node, one matrix, one channel
+    tree.put(0, 4); // its base bits
+    tree.put(0, 6).put(0, 2); // no animation event, no weight event
+    tree.put(0, 4).put(0, 1).put(ids.len() as u32 - 1, 1); // the record's head, its intervals less one
+    for (interval, &id) in ids.iter().enumerate() {
+        tree.put(id, CLIP_ID_BITS).put(interval as u32, 1); // its clip id, which of the clip's intervals
+    }
+    tree.put(0, 1); // the list's flag (the picks read no bits)
+    for width in [1, 5, 2, 1, 3, 3, 2, 1, 1] {
+        tree.put(0, width);
+    }
+    tree.put(0, 2); // no operand
+    let mut w = BitW::new();
+    w.put(tree.at as u32, 16);
+    for i in 0..tree.at {
+        w.put(u32::from(tree.bytes[i / 8] >> (7 - i % 8) & 1), 1);
+    }
+    w.put(1, 10).put(0, 1).put(0, 32); // times: count 1, the duration time
+    w.put(0, 1).put(14, 10); // floats: not indexed, 14 of them
+    for _ in 0..14 {
+        w.put(0, 32);
+    }
+    w.bytes
+}
+
+#[test]
+fn animation_validate_keeps_the_highest_clip_id() {
+    assert_eq!(animation_validate(&one_node_tree(&[5])), Ok(Tree { highest_clip: Some(5) }));
+    assert_eq!(
+        animation_validate(&one_node_tree(&[812, 1023])),
+        Ok(Tree { highest_clip: Some(1023) })
+    );
+}
+
+#[test]
+fn a_clip_id_is_bounded_by_the_registered_pairs() {
+    // Slot 0 animated with clip 3, slot 1 with clips 700 and 12.
+    let mut animated = 0b11u32.to_le_bytes().to_vec();
+    let mut trees = std::vec![];
+    for ids in [&[3][..], &[700, 12]] {
+        animated.extend(u16::try_from(STATE.len()).unwrap().to_le_bytes());
+        animated.extend_from_slice(STATE);
+        animated.push(1);
+        trees.push(animated.len());
+        animated.extend(one_node_tree(ids));
+    }
+    for _ in 0..6 {
+        animated.extend(0u16.to_le_bytes());
+    }
+    let frame = Frame::parse(&animated, Places::of(2)).unwrap();
+    let named = NamedClip { id: 700, slot: Slot(1), at: trees[1] };
+    assert_eq!(frame.highest_clip(), Some(named));
+    // An index is bounded by its table: 701 pairs hold id 700, 700 do not.
+    assert_eq!(frame.clips_within(Clips::registered(701)), Ok(()));
+    let past = frame.clips_within(Clips::registered(700));
+    assert_eq!(
+        past,
+        Err(Refusal::ClipPastRegistry { slot: Slot(1), at: trees[1], id: 700, clips: Clips::registered(700) })
+    );
+    assert_eq!(
+        format!("{}", past.unwrap_err()),
+        format!("player 1 at {:#x}: clip id 700, past the 700 pairs the match registered", trees[1])
+    );
+    // A world whose trees have no node names no clip: any registry holds it.
+    let still = world();
+    let frame = Frame::parse(&still, Places::of(2)).unwrap();
+    assert_eq!(frame.highest_clip(), None);
+    assert_eq!(frame.clips_within(Clips::registered(0)), Ok(()));
+}
+
 #[test]
 fn a_refusal_says_part_offset_and_reason() {
     let line = |refusal: Refusal| format!("{refusal}");
@@ -473,7 +593,7 @@ fn animation_validate_accepts_the_world_check_fixture() {
     // is driven with: the host build must take the same bytes.
     let mut bytes = std::vec![0x00, 0x0b, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x06];
     bytes.extend_from_slice(&[0; 49]);
-    assert_eq!(animation_validate(&bytes), Ok(()));
+    assert_eq!(animation_validate(&bytes), Ok(NO_NODE));
     // The fixture before the duration time was counted is refused now.
     let mut old = std::vec![0x00, 0x0b, 0x00, 0x00, 0x00, 0x0c];
     old.extend_from_slice(&[0; 48]);

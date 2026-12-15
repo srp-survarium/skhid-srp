@@ -16,7 +16,13 @@ Each gun's aim_offset becomes it, so that with nothing fitted, and with only a m
 grip, the eye is 0.69d0's; a fitted optic's modification sets aim_offset to 0 as before
 (scope-fits/modules_edit.py), its eye the table's. Left as they are: the guns with an optic of their
 own (addons/rifle_scope_dict_id), whose aim_offset is that optic's eye relief and whose iron sights
-are never seen.
+are never seen. The table's records of the weapons' own camouflages (keyed by the camouflage) have
+their rows too; no config is theirs.
+
+The table takes the gun at its own pose; the game poses it by its item clip, and 0.26g's pistol clips (the
+TT-33's, PM's, Fort-17's, the APS's, the Magnum's) hold the body 17 to 20 cm from the root bone their
+`aim` hangs on: their eye goes the last column of hip_places_069.tsv nearer (hip_places.py measures it
+against 0.69d0's own aimed gun), so that the aimed gun is where 0.69d0 has it.
 """
 import json
 import re
@@ -28,20 +34,37 @@ EDITS = HERE.parent / 'content-edit'
 OUT = EDITS / 'iron-sights-1.json'
 PATH = 'parameters/aim_offset'
 ABOUT = ("Each gun's parameters/aim_offset is its iron sights' 0.69d0 eye: the whole body's eye along its line to "
-         "the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv (made by iron_sights.py); a gun "
-         "with an optic of its own keeps its own (_left_out).")
+         "the gun's eye plane (body_aim), from scripts/weapon-modules/iron_sights.tsv, a pistol's the nearer "
+         "hip_places_069.tsv says (its 0.26g item clip poses the body away from its aim's bone; made by "
+         "iron_sights.py); a gun with an optic of its own keeps its own (_left_out).")
 
 
 def offsets():
-    """{gun dict id: aim_offset} of iron_sights.tsv."""
+    """{gun dict id: aim_offset}: iron_sights.tsv's, and a pistol's eye the nearer hip_places_069.tsv says."""
     rows = [line.split('\t') for line in (HERE / 'iron_sights.tsv').read_text().splitlines() if not line.startswith('#')]
-    return {int(gun): float(value) for gun, value in rows}
+    out = {int(gun): float(value) for gun, value in rows}
+    named = guns()
+    for line in (HERE / 'hip_places_069.tsv').read_text().splitlines():
+        if not line.startswith('#'):
+            stem, *_, nearer = line.split('\t')
+            gun = named['gameplay/items/weapons/%s.options' % stem]
+            out[gun] = round(out[gun] + float(nearer), 4) + 0.0
+    return out
 
 
 def guns():
     """{config's game path: its gun's dict id}, as weapon-modules-1.json names them."""
     lists = json.loads((EDITS / 'weapon-modules-1.json').read_text())['add_value']
     return {path: edit['value'] for edit in lists if edit['key'] == 'srp_gun' for path in edit['files']}
+
+
+def paints():
+    """The dict ids of the weapons' own camouflages that make an item: the table's records keyed by them
+    (../weapon-own-camo/make_pack.py), which no config names."""
+    def ids(name):
+        lines = (HERE.parent / 'weapon-own-camo' / name).read_text(encoding='utf-8').splitlines()
+        return {int(line.split('\t')[0]) for line in lines if line[:1].isdigit()}
+    return ids('camouflages.tsv') - ids('held.tsv')
 
 
 def make(live):
@@ -81,8 +104,8 @@ def check():
                 for path, value in taken if path in named and value != want[named[path]]]
     if sorted(files) != sorted(named) or len(edits['set']) + len(edits['add_value']) != len(taken):
         problems.append(f'{OUT.name} is not one edit or one left-out row for each of the {len(named)} guns')
-    if set(want) != set(named.values()):
-        problems.append('iron_sights.tsv is not of the guns weapon-modules-1.json names')
+    if set(want) != set(named.values()) | paints():
+        problems.append('iron_sights.tsv is not of the guns weapon-modules-1.json names and the own camouflages')
     if problems:
         sys.exit('\n'.join(problems + ['(python3 -I iron_sights.py <the players files>)']))
     print(f'{OUT.name}: the {len(taken)} guns without an optic of their own at iron_sights.tsv, {len(left)} left out')

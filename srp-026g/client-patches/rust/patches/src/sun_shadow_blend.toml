@@ -1,0 +1,13 @@
+# Patch 341: a sun cascade's shadow pass is also given the next cascade's map,
+# matrix and bias, for the sun_shadow programs that draw a cascade's rim from
+# both (renderer-026g.md 4.6). The sites are sites_026g.tsv's; the logic is
+# sun_shadow_blend.rs.
+name = "sun_shadow_blend"
+patch = 341
+
+[[hook]]
+site = "shadow_mask.constructed"
+handler = "on_constructed"
+[[hook]]
+site = "shadow_mask.cascade_constants"
+handler = "on_cascade_constants"

@@ -14,13 +14,15 @@ Checks:
     code comes back to the byte after the replaced instructions; the same
     for the Enter key's jump in the message loop; each language site and
     each site of the Allow torrent box (patch 15) and of the Relay row
-    (16) calls or jumps to its entry, and each entry jumps into the new
+    (16), of the file count (17), the perf menu (18) and OFFLINE (19) calls
+    or jumps to its entry, and each entry jumps into the new
     code; message 0A's dispatch entry is the relay row's, still relocated;
  4. the two addresses the launcher opens are the site's, where their
     operands point, and the operands are still relocated;
  5. no relocation touches a changed instruction (but the five disabled ones);
  6. no address of the game's old sites is left in the file;
- 7. all original native artwork and localized text resources are unchanged.
+ 7. all original native artwork and localized text resources are unchanged,
+    but string 0xC3 of the five string tables: OFFLINE's caption.
 """
 
 import hashlib
@@ -62,7 +64,11 @@ def ranges_of_the_patch(original, patched, section_size):
         allowed.append((image.offset(va, 1), 8, what))
     for va, _, what in L.MESSAGE_TABLES:
         allowed.append((image.offset(va, 1), 4, what))
+    for va, _, _, what in L.RELOCATED_OPERANDS:
+        allowed.append((image.offset(va, 1), 4, what))
     allowed.append((headers.table + 40 * L.DATA_SECTION[0] + 8, 4, ".data's VirtualSize"))
+    for langid, (at, size, _) in L.string_block(original, L.CAPTION).items():
+        allowed.append((at, size, f"OFFLINE's caption: the strings of {langid:#06x} from {L.CAPTION:#x}"))
     # Headers: section count, size of code, size of image, checksum, the
     # security directory, the sixth section table entry.
     allowed += [(headers.count_at, 2, "section count"), (headers.size_of_code_at, 4, "size of code"),
@@ -171,6 +177,14 @@ def main():
     check("3b", slots == {"exe_name": L.DEFAULT_GAME_EXE, "arguments": L.DEFAULT_ARGUMENTS,
                           "server": "selftest.example"},
           f"the new code's values: {slots}")
+    tail = section[len(code) - L.OFFLINE_TAIL_SIZE:len(code)].split(b"\0")[0].decode("ascii")
+    check("3e", tail == " offline " + L.DEFAULT_ARGUMENTS
+          and L.offline_tail(L.UPDATER_NAME, "play -x") == b" offline -x",
+          f"OFFLINE's command line after the updater: {tail!r}")
+    operands = [(struct.unpack_from("<I", patched, image.offset(va, 4))[0], va in L.relocated(patched))
+                for va, _, _, _ in L.RELOCATED_OPERANDS]
+    check("3f", operands == [(new, True) for _, _, new, _ in L.RELOCATED_OPERANDS],
+          f"OFFLINE's pictures are PLAY's PNGs: {len(operands)} type operands, still relocated")
 
     # 4. The addresses the launcher opens.
     relocations = L.relocated(patched)
@@ -210,9 +224,17 @@ def main():
     resource = next(section for section in old_headers.sections(original)
                     if section[0].rstrip(b"\0") == b".rsrc")
     resource_at, resource_size = resource[3], resource[4]
-    check(7, original[resource_at:resource_at + resource_size]
-          == patched[resource_at:resource_at + resource_size],
-          f"all {resource_size} bytes of the native window's artwork and text resources are unchanged")
+    # But OFFLINE's caption: the five blocks read as before with that one string another.
+    block, new_block = L.string_block(original, L.CAPTION), L.string_block(patched, L.CAPTION)
+    rest = bytearray(patched[resource_at:resource_at + resource_size])
+    for langid, _, caption in L.CAPTIONS:
+        at, size, texts = block[langid]
+        rest[at - resource_at:at - resource_at + size] = original[at:at + size]
+        texts[L.CAPTION % 16] = caption
+    check(7, rest == original[resource_at:resource_at + resource_size] and new_block == block,
+          f"all {resource_size} bytes of the native window's artwork and text resources are unchanged, but "
+          f"string {L.CAPTION:#x} of the {len(new_block)} string tables: "
+          + ", ".join(f"{langid:#06x} {new_block[langid][2][L.CAPTION % 16]}" for langid in sorted(new_block)))
 
     print(f"result: {len(patched)} bytes, sha256 {hashlib.sha256(patched).hexdigest()}")
     if failures:

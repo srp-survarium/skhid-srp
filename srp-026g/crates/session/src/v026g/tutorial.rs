@@ -44,16 +44,18 @@
 //! 2026-11-06, `docs/notes/no-tutorial.md`). It is the account's state
 //! when the client first hears of it: no window, no notice.
 
+use std::sync::OnceLock;
+
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::{self, shop_unit};
-use survarium::v026g::loadouts::POCKET_SLOTS;
+use survarium::v026g::loadouts::{Loadout, POCKET_SLOTS};
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
 use survarium::v026g::lobby::{self, FULL_CONDITION, ServerMessage};
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::new_account::Preset;
 pub use survarium::v026g::new_account::shared as new_account;
 
-use super::account::{Account, KITS, level_start};
+use super::account::{Account, KIT_SLOTS, KITS, KitSlot, level_start};
 
 /// The bits of the tutorial's state (`a` of `9D`).
 pub mod flag {
@@ -166,6 +168,13 @@ pub fn start_experience() -> u32 {
     level_start(new_account().level.saturating_add(1)) - 1
 }
 
+/// A new account named `name`, with what it is given ([`signup_grant`]).
+pub fn granted(name: &str) -> Account {
+    let mut account = Account::with_loadout(name, &Loadout { items: Vec::new() });
+    signup_grant(&mut account);
+    account
+}
+
 /// A new account's start, before its client first hears of it
 /// ([`new_account`]): its level and skills, its money, the rounds of every
 /// ammo, the faction's reputation level and its quests (the tutorial ended
@@ -198,7 +207,8 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
         // The levels below it pay nothing. Before the kits: they carry the
         // skills' modifiers.
         account.exp_total = start_experience();
-        account.skills = grant.skills.clone();
+        // Build 1, every loadout's (`skill-loadouts.md`).
+        account.skill_builds = super::skill_builds::SkillBuilds::single(grant.skills.clone());
     }
     for dict_id in starter_ammo(dictionary) {
         let owned = account
@@ -225,7 +235,8 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
 /// [`full_rounds`]), a pocket with what one of the preset's `pocket_units` holds of it. Every item
 /// given, owned or worn, has the modifications of its own the grant names
 /// for it (`NewAccount::modifications`) before a kit wears it (they may
-/// open a pocket). An item the game data lacks is left out: srp starts
+/// open a pocket), and wears the camouflage it names for it
+/// (`NewAccount::camouflages`, one item of each). An item the game data lacks is left out: srp starts
 /// only on data with all of them (`known::check_code`); the test data
 /// predates the Keeper of the Sun, the Novice's backpack and more.
 pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
@@ -271,6 +282,26 @@ pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
         for &(_, item_id) in given.iter().chain(&bought).filter(|(id, _)| *id == dict_id) {
             if let Some(item) = account.item_mut(item_id) {
                 item.modifications.push((*modification, false));
+            }
+        }
+    }
+    // One of each camouflage, worn by every item given of its name.
+    let mut camouflages: Vec<(u16, u32)> = Vec::new();
+    for (name, camouflage) in &grant.camouflages {
+        let (Some(host), Some(look)) = (dictionary.item_named(name), dictionary.item_named(camouflage)) else {
+            continue;
+        };
+        let look_id = match camouflages.iter().find(|(id, _)| *id == look.dict_id) {
+            Some(&(_, item_id)) => item_id,
+            None => {
+                let item_id = account.add_item(look.dict_id, FULL_CONDITION);
+                camouflages.push((look.dict_id, item_id));
+                item_id
+            }
+        };
+        for &(_, item_id) in given.iter().chain(&bought).filter(|(id, _)| *id == host.dict_id) {
+            if !super::items_rules::wear_camouflage(account, item_id, look_id) {
+                log::error!("starter kit: {name} could not wear {camouflage}");
             }
         }
     }
@@ -320,6 +351,70 @@ pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
     }
     wear(account, 1, &grant.active);
     account.sync_kits();
+}
+
+/// What a kit holds, slot by slot: each item's dict id, the units the kit takes of it, its
+/// modifications and its upgrades (a camouflage or a decal, by dict id). Not the account's item
+/// ids, which number its own items.
+#[derive(Debug, PartialEq, Eq)]
+struct Contents(Vec<Option<Held>>);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Held {
+    dict_id: u16,
+    count: u32,
+    modifications: Vec<(u32, bool)>,
+    upgrades: Vec<(u8, u32, u64)>,
+}
+
+impl Contents {
+    fn of(account: &Account, slots: &[Option<KitSlot>; KIT_SLOTS]) -> Self {
+        Self(
+            slots
+                .iter()
+                .map(|slot| {
+                    let slot = (*slot)?;
+                    let item = account.item(slot.item_id)?;
+                    Some(Held {
+                        dict_id: item.dict_id,
+                        count: slot.count,
+                        modifications: item.modifications.clone(),
+                        upgrades: item
+                            .upgrades
+                            .iter()
+                            .map(|held| (held.param, held.a, held.value))
+                            .collect(),
+                    })
+                })
+                .collect(),
+        )
+    }
+}
+
+/// Whether `slots`, a kit of `account`, hold exactly what a kit of one of the grant's presets
+/// is given ([`granted`]). The grant is the game data's: an account given an earlier one carries
+/// no mark of it.
+pub fn is_given(account: &Account, slots: &[Option<KitSlot>; KIT_SLOTS]) -> bool {
+    static GIVEN: OnceLock<Vec<Contents>> = OnceLock::new();
+    let given = GIVEN.get_or_init(|| {
+        let account = granted("");
+        let saved = account
+            .presets
+            .iter()
+            .flatten()
+            .flat_map(|preset| preset.kits);
+        let saved = saved.map(|kit| {
+            kit.map(|held| {
+                held.map(|held| KitSlot {
+                    item_id: held.item_id,
+                    count: held.count,
+                })
+            })
+        });
+        let kits = account.kits.iter().map(|kit| kit.slots).chain(saved);
+        kits.map(|slots| Contents::of(&account, &slots)).collect()
+    });
+    given.contains(&Contents::of(account, slots))
 }
 
 /// `9D`: every step done (see the module). `show` on at sign-in, off for

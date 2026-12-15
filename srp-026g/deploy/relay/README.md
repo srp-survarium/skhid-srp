@@ -36,9 +36,11 @@ per-address budgets carry the burst. A successful route is passed as
 uses match + 1. Explicit `-server=` and replay options bypass route selection.
 A failed route never switches a running match: launch again to choose anew.
 
-The updater's HTTPS requests to the configured login hostname on port 443 also
-fall back (Automatic), on network errors only, to the relay's port 8080 CONNECT
-service; with the relay chosen they go through it only, with direct never.
+The updater's HTTPS requests to the configured login hostname on port 443 go by
+the run's one route (`client/updater/README.md`, "The route"): through the
+relay's port 8080 CONNECT service when the relay is chosen, or in Automatic
+when the run's check picked it; directly otherwise. No request tries the other
+way after a failure.
 Under Wine a request through it has the whole address in its request line
 (`GET https://skhid.link:443/...`), which Caddy answers as the path alone.
 It permits only `skhid.link:443` (or the configured `--https-origin`). TLS stays

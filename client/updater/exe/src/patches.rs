@@ -41,16 +41,20 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use updater_logic::base::Base;
 use updater_logic::checked::{Identity, Record, parse_record, write_record};
 use updater_logic::download::{Action, Decision, Event, Failure, Mirrors};
 use updater_logic::file_error::Stop;
 use updater_logic::patches::{
-    Address, FILE_PREFIX, Fetch, List, ListError, Local, MAX_LIST, Next, PART_PATTERN, Part, Patch,
-    Problem, Tried, after, check, overlay_patch, parse_list, todo, write_list,
+    Address, FILE_PREFIX, Fetch, List, ListError, Local, MAX_LIST, MAX_SIZES, Next, PART_PATTERN,
+    Part, Patch, Problem, Sizes, Tried, after, check, overlay_patch, parse_list, parse_sizes, todo,
+    write_list,
 };
 use updater_logic::pipe::{FileOf, ToLauncher, state, step};
 use updater_logic::problem::{self, Fault};
+use updater_logic::progress::{Bar, Step};
 use updater_logic::sha256::to_hex;
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION,
@@ -330,6 +334,7 @@ fn numbers(list: &List) -> Vec<u8> {
 /// for the player) unless the last run ended with every patch in place and
 /// the folder still is so.
 pub fn ready(layout: &Layout) -> Result<(), String> {
+    crate::base::ready(layout)?;
     let mut record = read_record(layout, Look::Quick);
     match kept_in_place(layout, None, &mut record, Look::Quick) {
         Ok(()) => {
@@ -403,7 +408,8 @@ enum Miss {
     },
 }
 
-/// A code of a file that another program has open, or is deleting.
+/// A code of a file that another program has open or mapped, or is
+/// deleting (a read-only file's is passed by `win::delete`).
 fn held(code: Code) -> bool {
     code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION || code == ERROR_ACCESS_DENIED
 }
@@ -434,9 +440,10 @@ fn retried<T>(
 
 /// The words for a patch file that cannot be deleted, written or replaced,
 /// tried a few times. The game does not hold these (that is told by
-/// resources.db, [`Run::guard`]): another program does.
+/// resources.db, [`Run::guard`]): another program does, named when Windows
+/// can tell which.
 fn file_fail(path: &str, code: Code, what: &str) -> Fail {
-    let why = format!(
+    let mut why = format!(
         "{path} cannot be {what} ({}, error {code})",
         win::error_text(code)
     );
@@ -447,7 +454,23 @@ fn file_fail(path: &str, code: Code, what: &str) -> Fail {
         None => file.strip_suffix(PART).unwrap_or(file).into(),
     };
     if Stop::of(code) == Some(Stop::Virus) {
-        Fail::Stop(Stop::Virus, name, why)
+        return Fail::Stop(Stop::Virus, name, why);
+    }
+    let holders = win::holders(path);
+    let mut programs: Vec<&str> = Vec::new();
+    for (index, holder) in holders.iter().enumerate() {
+        why += &format!(
+            "{} {} (process {})",
+            if index == 0 { "; open in" } else { "," },
+            holder.name,
+            holder.process
+        );
+        if !programs.contains(&holder.name.as_str()) {
+            programs.push(&holder.name);
+        }
+    }
+    if !programs.is_empty() {
+        Fail::Blocked(text::patches_open_in(&name, &programs.join(", ")), why)
     } else if code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION {
         Fail::Blocked(text::patches_held(&name), why)
     } else {
@@ -458,6 +481,8 @@ fn file_fail(path: &str, code: Code, what: &str) -> Fail {
 struct Run<'a> {
     session: &'a mut Session,
     layout: &'a Layout,
+    /// The run's route to the update server, which a request to it goes by.
+    site: &'a SiteRoute,
     /// Where the list comes from: the server, or the list built into this
     /// updater ([`built_in`]) when the server could not be reached.
     source: Source<'a>,
@@ -476,11 +501,18 @@ impl Run<'_> {
         let server = match &self.source {
             Source::Server(server) => *server,
             Source::BuiltIn(list) | Source::Torrent(list) => return Ok(list.clone()),
+            Source::Base(base) => return Ok(base.patches.clone()),
+        };
+        // Over a base (`crate::base`) the server gives its list only to who
+        // names that base: the patches go over it and no other db.
+        let path = match crate::base::named(self.layout) {
+            Ok(Some(base)) => format!("/patches?base={}", base.revision),
+            _ => String::from("/patches"),
         };
         let mut last = String::new();
         for attempt in 1..=LIST_TRIES {
             let session = &mut *self.session;
-            let result = http::get(server, "/patches", MAX_LIST, &mut |_, _| session.pump());
+            let result = http::get(self.site, server, &path, MAX_LIST, &mut |_, _| session.pump());
             self.session.reached(server, result.as_ref().map(|_| ()));
             let error = match result {
                 Ok(body) => {
@@ -569,8 +601,9 @@ impl Run<'_> {
 
     /// Downloads one patch into its place, from the first of its addresses
     /// that gives it, unless the launcher turns torrent on meanwhile. Each
-    /// try goes on from what its part holds.
-    fn fetch(&mut self, fetch: &Fetch) -> Result<bool, Fail> {
+    /// try goes on from what its part holds. `bar`: what the launcher's bar
+    /// shows of it, the file alone or the step's.
+    fn fetch(&mut self, fetch: &Fetch, bar: Bar) -> Result<bool, Fail> {
         let patch = &fetch.patch;
         let name = patch.file_name();
         let target = place(self.layout, &name);
@@ -598,7 +631,10 @@ impl Run<'_> {
         let mut mirrors = Mirrors::new(count, FETCH_TRIES);
         let mut first: Option<(String, problem::Miss, &Address)> = None;
         let mut misses: Vec<Option<problem::Miss>> = alloc::vec![None; count];
-        self.session.begin_progress();
+        // The step's bar goes on from the file before.
+        if bar == Bar::File {
+            self.session.begin_file();
+        }
         loop {
             if !self.session.pump() {
                 return Err(Fail::Stopped);
@@ -619,7 +655,7 @@ impl Run<'_> {
                 ticks: win::ticks(),
                 done: held.from(),
             });
-            let (result, now) = self.download(&part, patch, &mut mirrors, held);
+            let (result, now) = self.download(&part, patch, &mut mirrors, held, bar);
             held = now;
             let (reason, why, miss, failure) = match result {
                 Ok(identity) => {
@@ -697,13 +733,14 @@ impl Run<'_> {
     /// One try of one address, from what `part` holds (`held`): its bytes
     /// on into the part, flushed, read back and checked once whole. What
     /// Windows says of the part then (to know it in its place); and what the
-    /// part holds after the try.
+    /// part holds after the try. The launcher's bar shows it as `bar` says.
     fn download(
         &mut self,
         part: &str,
         patch: &Patch,
         mirrors: &mut Mirrors,
         held: Part,
+        bar: Bar,
     ) -> (Result<Option<Identity>, Miss>, Part) {
         let from = held.from();
         let at = mirrors.at();
@@ -721,6 +758,7 @@ impl Run<'_> {
         let session = &mut *self.session;
         let saved = http::get_file_into(
             &output,
+            self.site,
             &address.url,
             from,
             MAX_PATCH,
@@ -744,7 +782,8 @@ impl Run<'_> {
                         return false;
                     }
                 }
-                if !session.progress(done, total.unwrap_or(0)) {
+                let (shown, of) = bar.shown(done, total);
+                if !session.progress(shown, of) {
                     return false;
                 }
                 let event = Event::Progress {
@@ -948,9 +987,13 @@ impl Run<'_> {
 
     /// Downloads every patch of `files`, the launcher's line saying which
     /// of how many: each one's number, and whether it is known in place by
-    /// the file ID.
-    fn fetch_all(&mut self, files: &[Fetch]) -> Result<Vec<(u8, bool)>, Fail> {
+    /// the file ID. With `step` the bar is over them all, and so the time
+    /// left the launcher shows; else each file's.
+    fn fetch_all(&mut self, files: &[Fetch], step: Option<&Step>) -> Result<Vec<(u8, bool)>, Fail> {
         let mut downloaded = Vec::new();
+        if !files.is_empty() {
+            self.session.begin_progress();
+        }
         for (index, fetch) in files.iter().enumerate() {
             if !self.session.pump() {
                 return Err(Fail::Stopped);
@@ -963,10 +1006,85 @@ impl Run<'_> {
                 self.delete(&fetch.patch.file_name())?;
             }
             self.session.send(ToLauncher::FileOf(FileOf::at(index, files.len())));
-            let known = self.fetch(fetch)?;
+            let bar = step.map_or(Bar::File, |step| step.bar(index));
+            let known = self.fetch(fetch, bar)?;
             downloaded.push((fetch.patch.number, known));
         }
         Ok(downloaded)
+    }
+
+    /// The bar over every patch of `files` (`fetch_all`), when two or more
+    /// are to be downloaded and each one's size is known: what the launcher
+    /// says is left is then theirs, not the file's. The sizes are the server's
+    /// (`GET /patch-sizes`, asked briefly; any failure leaves them to the
+    /// ones built in), else those built into this updater, each taken only
+    /// for the file of its SHA-256. `None`: the bar is each file's, as
+    /// before (an older server, an updater built without them).
+    fn plan(&mut self, files: &[Fetch]) -> Option<Step> {
+        // The patches to download, and those the torrent gave (nothing to
+        // download, nothing on the bar).
+        let given: Vec<bool> = files
+            .iter()
+            .map(|fetch| self.torrented.iter().any(|(number, _)| *number == fetch.patch.number))
+            .collect();
+        let downloads = given.iter().filter(|given| !**given).count();
+        if downloads < 2 {
+            return None;
+        }
+        let server = match &self.source {
+            Source::Server(server) => Some(*server),
+            Source::Torrent(_) | Source::BuiltIn(_) | Source::Base(_) => None,
+        };
+        let asked = server.and_then(|server| self.sizes(server));
+        let built = match &self.source {
+            Source::Base(base) => base.sizes.clone(),
+            _ => built_in_sizes(),
+        };
+        let size = |patch: &Patch| asked.as_ref().and_then(|sizes| sizes.of(patch)).or_else(|| built.of(patch));
+        let step = Step::new(files.iter().zip(&given).map(|(fetch, given)| {
+            if *given {
+                (Some(0), 0)
+            } else {
+                (size(&fetch.patch), fetch.part.from())
+            }
+        }));
+        match &step {
+            Some(step) => log!(
+                "patches: the launcher's bar is over the {downloads} downloads, {} bytes in all",
+                step.total()
+            ),
+            None => {
+                let unknown: Vec<String> = files
+                    .iter()
+                    .zip(&given)
+                    .filter(|(fetch, given)| !**given && size(&fetch.patch).is_none())
+                    .map(|(fetch, _)| fetch.patch.file_name())
+                    .collect();
+                log!(
+                    "patches: the size of {} is not known: the launcher's bar is each file's",
+                    unknown.join(", ")
+                );
+            }
+        }
+        step
+    }
+
+    /// `GET /patch-sizes` of the server, or `None` (logged): not needed for
+    /// the update, so asked once, briefly, and nothing of the run's
+    /// trouble.
+    fn sizes(&mut self, server: &Url) -> Option<Sizes> {
+        let session = &mut *self.session;
+        let error = match http::get_briefly(self.site, server, "/patch-sizes", MAX_SIZES, &mut |_, _| session.pump()) {
+            Ok(body) => match parse_sizes(&body) {
+                Ok(sizes) => return Some(sizes),
+                Err(error) => format!("not an answer ({error:?})"),
+            },
+            // The stop is seen by the next pump.
+            Err(HttpError::Stopped) => return None,
+            Err(error) => text::http(server, "/patch-sizes", &error),
+        };
+        log!("patches: the sizes from the server: {error}: those built in");
+        None
     }
 
     /// What the torrent has of `fetch`, into parts checked against the
@@ -1064,10 +1182,12 @@ impl Run<'_> {
         // may be newer than this updater (one restored from an old archive,
         // or the .bat's install, which keeps the updater it has) and need
         // patches this list does not name. Nor is it kept as the server's.
-        let built_in = matches!(self.source, Source::BuiltIn(_));
+        // So does a base's list (`crate::base`): the patches it is made of
+        // are completed, and the server's newer ones are let be.
+        let built_in = matches!(self.source, Source::BuiltIn(_) | Source::Base(_));
         if built_in && !todo.delete.is_empty() {
             log!(
-                "patches: the list built in: {} patch file(s) it has not are kept ({})",
+                "patches: a list that only adds: {} patch file(s) it has not are kept ({})",
                 todo.delete.len(),
                 todo.delete.join(", ")
             );
@@ -1134,7 +1254,8 @@ impl Run<'_> {
             let wanted: Vec<&Patch> = todo.fetch.iter().map(|fetch| &fetch.patch).collect();
             self.by_torrent(&wanted)?;
         }
-        let fetched = self.fetch_all(&todo.fetch);
+        let step = self.plan(&todo.fetch);
+        let fetched = self.fetch_all(&todo.fetch, step.as_ref());
         self.session.send(ToLauncher::FileOf(None));
         let downloaded = fetched?;
         // The folder against the list, as `ready` checks it: no other patch
@@ -1195,6 +1316,8 @@ enum Source<'a> {
     Torrent(List),
     /// The server could not be reached: the list built in ([`built_in`]).
     BuiltIn(List),
+    /// The patches a base is made of ([`complete`]), with their sizes.
+    Base(&'a Base),
 }
 
 /// The list of the release this updater was built for (`SKHID_BUILTIN_PATCHES`,
@@ -1208,8 +1331,18 @@ fn built_in() -> Option<List> {
         .filter(|list| !list.patches.is_empty())
 }
 
+/// The sizes of the files of [`built_in`]'s list (`SKHID_BUILTIN_PATCH_SIZES`,
+/// the `/patch-sizes` of `release/patches.tsv`, which `release/build-zip`
+/// passes to the build), for the launcher's bar when the server does not
+/// say them; none without.
+fn built_in_sizes() -> Sizes {
+    option_env!("SKHID_BUILTIN_PATCH_SIZES")
+        .and_then(|text| parse_sizes(text.as_bytes()).ok())
+        .unwrap_or_default()
+}
+
 /// Writes `data` beside, then renames it over `path`.
-fn save(path: &str, data: &[u8]) -> Result<(), Code> {
+pub(crate) fn save(path: &str, data: &[u8]) -> Result<(), Code> {
     if win::read_file(path, data.len() + 1).ok().as_deref() == Some(data) {
         return Ok(());
     }
@@ -1228,6 +1361,7 @@ fn save(path: &str, data: &[u8]) -> Result<(), Code> {
 fn offline(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     overlay: &[&str],
     record: &mut Record,
     look: Look,
@@ -1245,7 +1379,7 @@ fn offline(
         Err(Some(why)) => match torrent_list(session, layout) {
             Ok(Some(list)) => {
                 log!("patches: the server could not be asked and {why}: the torrent's patches");
-                step(session, layout, Source::Torrent(list), overlay, look, record)
+                step(session, layout, site, Source::Torrent(list), overlay, look, record)
             }
             Err(None) => {
                 log!("patches: stopped");
@@ -1255,42 +1389,22 @@ fn offline(
                 log!("patches: BLOCKED: {fail}. The player is told: {message}");
                 Outcome::Blocked(message.into())
             }
-            // No torrent, or it gave nothing.
-            Ok(None) => offline_built_in(session, layout, overlay, record, look, message, &why),
+            // No torrent, or it gave nothing: the list built into this
+            // updater, when nothing else can be checked against.
+            Ok(None) => match built_in() {
+                Some(list) => {
+                    log!(
+                        "patches: the server could not be asked and {why}: the list built into this \
+                         updater is used"
+                    );
+                    step(session, layout, site, Source::BuiltIn(list), overlay, look, record)
+                }
+                None => {
+                    log!("patches: BLOCKED: {why}. The player is told: {message}");
+                    Outcome::Blocked(message.into())
+                }
+            },
         },
-    }
-}
-
-/// The list built into this updater, when the server could not be asked
-/// and nothing else can be checked against.
-fn offline_built_in(
-    session: &mut Session,
-    layout: &Layout,
-    overlay: &[&str],
-    record: &mut Record,
-    look: Look,
-    message: &str,
-    why: &str,
-) -> Outcome {
-    match built_in() {
-            Some(list) => {
-                log!(
-                    "patches: the server could not be asked and {why}: the list built into this \
-                     updater is used"
-                );
-                step(
-                    session,
-                    layout,
-                    Source::BuiltIn(list),
-                    overlay,
-                    look,
-                    record,
-                )
-            }
-            None => {
-                log!("patches: BLOCKED: {why}. The player is told: {message}");
-                Outcome::Blocked(message.into())
-            }
     }
 }
 
@@ -1381,14 +1495,31 @@ fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, 
     Ok(Some(List { patches }))
 }
 
+/// The patches a base is made of, made whole in the folder before the base
+/// is made of them (`crate::base`): each one checked as the step checks a
+/// listed patch, a missing or damaged one downloaded from its addresses,
+/// no patch file deleted, and neither the server's list kept nor the
+/// status touched. [`Outcome::Ready`]: every one of them is in place.
+pub fn complete(session: &mut Session, layout: &Layout, site: &SiteRoute, base: &Base, look: Look) -> Outcome {
+    let mut record = read_record(layout, look);
+    let before = record.clone();
+    let outcome = step(session, layout, site, Source::Base(base), &[], look, &mut record);
+    if record != before {
+        save_record(layout, &record);
+    }
+    outcome
+}
+
 /// The patch step. `server`: `Err(why)` when the server could not be asked
 /// this run: the folder is then checked against the list kept from the last
 /// run. `overlay`: the files the overlay installed (the ZIP's names).
 /// `look`: [`Look::Full`] hashes every file.
+/// `site`: the run's route to the update server.
 pub fn run(
     session: &mut Session,
     layout: &Layout,
     server: Result<&Url, &str>,
+    site: &SiteRoute,
     overlay: &[&str],
     look: Look,
 ) -> Outcome {
@@ -1401,6 +1532,7 @@ pub fn run(
         Ok(server) => step(
             session,
             layout,
+            site,
             Source::Server(server),
             overlay,
             look,
@@ -1409,6 +1541,7 @@ pub fn run(
         Err(reason) => offline(
             session,
             layout,
+            site,
             overlay,
             &mut record,
             look,
@@ -1424,15 +1557,17 @@ pub fn run(
 fn step(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     source: Source,
     overlay: &[&str],
     look: Look,
     record: &mut Record,
 ) -> Outcome {
-    let built_in = matches!(source, Source::BuiltIn(_));
+    let built_in = matches!(source, Source::BuiltIn(_) | Source::Base(_));
     let mut run = Run {
         session,
         layout,
+        site,
         source,
         look,
         record,
@@ -1462,7 +1597,7 @@ fn step(
         }
         Err(Fail::Offline(message, why)) => {
             log!("patches: {why}: the folder is checked against the list kept");
-            offline(session, layout, overlay, record, look, &message)
+            offline(session, layout, site, overlay, record, look, &message)
         }
         Err(Fail::Stopped) => {
             log!("patches: stopped; the rest next time");

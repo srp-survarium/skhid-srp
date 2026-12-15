@@ -53,6 +53,66 @@ fn kept_death_animation(index: u32, count: u32) -> Option<u32> {
     (index != 0 && index >= count).then_some(0)
 }
 
+/// At `deserialize.ammo_current`: a weapon's `m_current_ammo_id` (CL, as
+/// read from the world) past its ammo slots becomes 0, before the load
+/// stores it and indexes the slots with it.
+pub fn keep_current_ammo_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: the context is this site's: weapon_core::deserialize on the
+    // game's thread, EDI its live weapon. Only the list's count is read.
+    let count = unsafe { raw::site::deserialize_ammo_current::weapon(ctx).map(|w| read(w.ammo_count())) };
+    keep_ammo_in_list(ctx, Reg::Ecx, count);
+}
+
+/// At `deserialize.ammo_next`: as [`keep_current_ammo_in_list`], for
+/// `m_next_ammo_id` (AL) before it is stored.
+pub fn keep_next_ammo_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: as keep_current_ammo_in_list, at this site (EDI the weapon).
+    let count = unsafe { raw::site::deserialize_ammo_next::weapon(ctx).map(|w| read(w.ammo_count())) };
+    keep_ammo_in_list(ctx, Reg::Eax, count);
+}
+
+fn keep_ammo_in_list(ctx: &mut Context<'_>, reg: Reg, count: Option<u8>) {
+    let Some(count) = count else { return };
+    if let Some(kept) = kept_ammo((ctx.reg(reg) & 0xff) as u8, count) {
+        ctx.set_reg8(reg, kept);
+    }
+}
+
+/// The ammo id to store instead of `index` for a list of `count` slots:
+/// `None` keeps it. Past the list it is 0, the id a spawn gives (0x2E421B);
+/// 0 is always kept (a list of none is not read: its slots are null).
+fn kept_ammo(index: u8, count: u8) -> Option<u8> {
+    (index != 0 && index >= count).then_some(0)
+}
+
+/// At `deserialize.magazine`: a weapon's `m_ammo_in_magazine` (CL, as read
+/// from the world) past its magazine capacity becomes the capacity, before
+/// the store, so the double-barrel's idle animation picks a handle by no
+/// more than the gun holds (the state has three, 0x30F0EF).
+pub fn keep_magazine_in_capacity(ctx: &mut Context<'_>) {
+    // SAFETY: the context is this site's: weapon_core::deserialize on the
+    // game's thread, EDI its live weapon, its config (capacity) cooked
+    // before the load. Only the capacity is read.
+    let capacity = unsafe { raw::site::deserialize_magazine::weapon(ctx).map(|w| read(w.capacity())) };
+    let Some(capacity) = capacity else { return };
+    if (ctx.reg(Reg::Ecx) & 0xff) as u8 > capacity {
+        ctx.set_reg8(Reg::Ecx, capacity);
+    }
+}
+
+/// At `deserialize.fire_queue`: a weapon's `m_fire_queue_type` (CL) past its
+/// fire-queue descriptor array becomes 0, its first entry, before the store,
+/// so the draw and the fire states never index the array past it.
+pub fn keep_fire_queue_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: as keep_magazine_in_capacity, at this site; only the array's
+    // entry count is read.
+    let count = unsafe { raw::site::deserialize_fire_queue::weapon(ctx).map(|w| read(w.fire_queue_count())) };
+    let Some(count) = count else { return };
+    if let Some(kept) = kept_ammo((ctx.reg(Reg::Ecx) & 0xff) as u8, count) {
+        ctx.set_reg8(Reg::Ecx, kept);
+    }
+}
+
 /// A double-barrel's or a pistol's fire state holds exactly two fire
 /// animations, in the object at +164h (both constructors, 0x30F660 and
 /// 0x30FF40, make an array of 2 there): a layout, not content.
@@ -81,6 +141,8 @@ pub enum Grenade {
     None,
     /// One of the set's grenades.
     InSet,
+    /// A Sponge has its own throw path. Only its active cloud is ready.
+    Sponge { ready: bool },
     /// Past the set's grenades, or a state with no grenade set.
     Outside,
 }
@@ -88,23 +150,30 @@ pub enum Grenade {
 /// At `deserialize.grenade_ready`: the grenade the throw state in ESI names.
 pub fn grenade_when_ready(ctx: &Context<'_>) -> Grenade {
     // SAFETY: the context is this site's, ESI its live throw grenade state.
-    unsafe { grenade_of(raw::site::deserialize_grenade_ready::state(ctx)) }
+    unsafe { grenade_of(ctx, raw::site::deserialize_grenade_ready::state(ctx)) }
 }
 
 /// At `deserialize.grenade_throw`: the grenade the throw state in ESI names.
 pub fn grenade_to_throw(ctx: &Context<'_>) -> Grenade {
     // SAFETY: the context is this site's, ESI its live throw grenade state.
-    unsafe { grenade_of(raw::site::deserialize_grenade_throw::state(ctx)) }
+    unsafe { grenade_of(ctx, raw::site::deserialize_grenade_throw::state(ctx)) }
 }
 
 /// # Safety
 /// `state` is a live throw grenade state on the game's thread, whose set
 /// (if any) the native reads next. Only the index and the set's vector
 /// bounds are read, never a grenade.
-unsafe fn grenade_of(state: Option<raw::ThrowGrenadeState>) -> Grenade {
+unsafe fn grenade_of(ctx: &Context<'_>, state: Option<raw::ThrowGrenadeState>) -> Grenade {
     let Some(state) = state else { return Grenade::Outside };
     // SAFETY: as the caller promises.
     unsafe {
+        if let Some(sponge) = super::sponge::sponge_item(ctx.thread(), state.grenade()) {
+            return match read(state.grenade_index()) {
+                0 => Grenade::Sponge { ready: sponge.zone_active() },
+                0xff => Grenade::None,
+                _ => Grenade::Outside,
+            };
+        }
         let set = grenade_set(state)
             .map(|set| (read(set.grenades_begin()) as usize, read(set.grenades_end()) as usize));
         grenade(read(state.grenade_index()), set)
@@ -123,17 +192,23 @@ unsafe fn grenade_set(state: raw::ThrowGrenadeState) -> Option<raw::GrenadeSetCo
     unsafe { state.grenade_set().filter(|set| is_grenade_set(read(set.vtable()))) }
 }
 
+/// Both throwables have an inventory slot. Only a stock set has a grenade vector.
+fn has_throwable(state: raw::ThrowGrenadeState) -> bool {
+    // SAFETY: the live throw state keeps its item's reference.
+    unsafe { state.grenade().is_some_and(|item| is_grenade_set(read(item.vtable())) || super::sponge::is_sponge(item)) }
+}
+
 /// Whether the inventory's `slot` (its grenade slot, the world's word) holds
 /// a grenade set.
 ///
 /// # Safety
 /// `inventory` is a live inventory on the game's thread.
-unsafe fn slot_holds_grenade_set(inventory: Option<raw::Inventory>, slot: u32) -> bool {
+unsafe fn slot_holds_throwable(inventory: Option<raw::Inventory>, slot: u32) -> bool {
     let Some(inventory) = inventory else { return false };
     // SAFETY: as the caller promises; one of its 23 slots (+10Ch + 4 x slot),
     // and only the vtable word of the item there.
     slot < u32::from(super::inventory::SLOTS) && unsafe {
-        inventory.slots().at(slot as usize).item().is_some_and(|item| is_grenade_set(read(item.vtable())))
+        inventory.slots().at(slot as usize).item().is_some_and(|item| is_grenade_set(read(item.vtable())) || super::sponge::is_sponge(item))
     }
 }
 
@@ -141,14 +216,14 @@ unsafe fn slot_holds_grenade_set(inventory: Option<raw::Inventory>, slot: u32) -
 /// grenade set in its grenade slot (ECX).
 pub fn can_throw_selected(ctx: &Context<'_>) -> bool {
     // SAFETY: the context is this site's, EAX the user's live inventory.
-    unsafe { slot_holds_grenade_set(raw::site::deserialize_grenade_can_throw::inventory(ctx), ctx.reg(Reg::Ecx)) }
+    unsafe { slot_holds_throwable(raw::site::deserialize_grenade_can_throw::inventory(ctx), ctx.reg(Reg::Ecx)) }
 }
 
 /// At `deserialize.grenade_attach`: whether the inventory in EAX has a
 /// grenade set in its grenade slot (ECX) for the throw to take.
 pub fn attaches_selected(ctx: &Context<'_>) -> bool {
     // SAFETY: the context is this site's, EAX the user's live inventory.
-    unsafe { slot_holds_grenade_set(raw::site::deserialize_grenade_attach::inventory(ctx), ctx.reg(Reg::Ecx)) }
+    unsafe { slot_holds_throwable(raw::site::deserialize_grenade_attach::inventory(ctx), ctx.reg(Reg::Ecx)) }
 }
 
 /// What a state with no grenade set saves and compares as its set's slot:
@@ -185,7 +260,7 @@ pub fn idle_without_set(ctx: &Context<'_>) -> Option<bool> {
     // user's inventory (its grenade slot word read).
     unsafe {
         let state = raw::site::deserialize_grenade_idle::state(ctx)?;
-        if grenade_set(state).is_some() { return None; }
+        if has_throwable(state) { return None; }
         let slot = raw::site::deserialize_grenade_idle::inventory(ctx)?.grenade_slot();
         Some(read(slot) != NO_GRENADE_SLOT)
     }
@@ -199,7 +274,7 @@ pub fn choice_without_set(ctx: &Context<'_>) -> Option<bool> {
     // user's inventory, the frame its call's (the argument at +4).
     unsafe {
         let state = raw::site::deserialize_grenade_choice::state(ctx)?;
-        if grenade_set(state).is_some() { return None; }
+        if has_throwable(state) { return None; }
         let slot = read(raw::site::deserialize_grenade_choice::inventory(ctx)?.grenade_slot());
         let wanted = read(raw::site::deserialize_grenade_choice::frame(ctx)?.wanted());
         Some(wanted == u8::from(slot == NO_GRENADE_SLOT))
@@ -213,7 +288,7 @@ pub fn serialized_without_set(ctx: &Context<'_>) -> Option<(u32, u8)> {
     // SAFETY: the context is this site's, EBX the live throw state.
     unsafe {
         let state = raw::site::deserialize_grenade_serialize::state(ctx)?;
-        if grenade_set(state).is_some() { return None; }
+        if has_throwable(state) { return None; }
         Some((state.grenade_set().map_or(0, |set| set.address()), NO_GRENADE_SLOT as u8))
     }
 }
@@ -304,6 +379,16 @@ mod tests {
         for (begin, end, index) in [(100,112,3), (0,12,0), (100,100,0),
             (100,99,0), (100,111,0), (100,112,u32::MAX)] {
             assert!(!contains(begin, end, index));
+        }
+    }
+
+    #[test]
+    fn an_ammo_id_past_the_list_is_the_first() {
+        for (index, count) in [(0, 0), (0, 1), (0, 3), (2, 3), (7, 8)] {
+            assert_eq!(kept_ammo(index, count), None);
+        }
+        for (index, count) in [(1, 0), (255, 0), (1, 1), (7, 1), (3, 3), (8, 8), (255, 8)] {
+            assert_eq!(kept_ammo(index, count), Some(0));
         }
     }
 

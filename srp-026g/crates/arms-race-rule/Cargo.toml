@@ -1,0 +1,12 @@
+[package]
+name = "arms-race-rule"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies, and no crate that `mapdata` reaches depends on this one: srp-validate compiles
+# `src/rule.rs` in by path (`srp_validate::arms_race_rule`), so no Cargo.lock entry that names the
+# bots' built map files changes (`mapdata-srchash`'s outside inputs; release 82).
+[dependencies]

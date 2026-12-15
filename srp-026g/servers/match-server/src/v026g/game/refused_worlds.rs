@@ -298,6 +298,8 @@ pub(super) enum Removal {
     UploadsRefused,
     /// Invalid inputs in a stretch (`input_safety`).
     InvalidInputs,
+    /// The admin took it out (the admin page's Online tab).
+    ByAdmin,
 }
 
 impl fmt::Display for Removal {
@@ -313,6 +315,7 @@ impl fmt::Display for Removal {
             }
             Self::UploadsRefused => "its uploads were refused again and again",
             Self::InvalidInputs => "it repeatedly sent invalid inputs",
+            Self::ByAdmin => "the admin took it out",
         })
     }
 }

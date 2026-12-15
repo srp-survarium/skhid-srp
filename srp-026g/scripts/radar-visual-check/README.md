@@ -44,7 +44,7 @@ Build the two packs from the pinned published patch 22:
 python3 srp-026g/scripts/radar-visual-check/build_geometry_pack.py \
   --porter private/release-tools/vostok-port \
   --patch22 ~/.cache/skhid-release/patches/resources.db.patch_22 \
-  --out private/content-packs/radar-v011e-seams-1
+  --out private/content-packs/radar-v011e-seams-2
 python3 srp-026g/scripts/radar-visual-check/build_texture_pack.py \
   --porter private/release-tools/vostok-port \
   --patch22 ~/.cache/skhid-release/patches/resources.db.patch_22 \
@@ -55,12 +55,19 @@ The scripts refuse unexpected source hashes. Their output belongs in
 `SKHID_PACKS_DIR`; the normal release content manifest lists each pack's
 manifest SHA. The release builder assembles the final patch.
 
-`geometry.json` changes three render meshes. Fourteen wall-side boundary
-vertices move 10 cm into the wall in both render LODs. The high-detail
-barrel-side boundary vertex moves to the neighboring terrain mesh's
+`geometry.json` changes four render meshes and two collision meshes. Fourteen
+wall-side boundary vertices move 10 cm into the wall in both render LODs. The
+high-detail barrel-side boundary vertex moves to the neighboring terrain mesh's
 position, matching the alignment already present in the low-detail mesh.
-The builders check that bounds, indices, UVs and vertex bases stay unchanged.
-Collision and scene placement are untouched.
+Version 2 adds the owner's 2026-12-14 rain screenshot (-4.5 5.6 -23.4): sky
+through a wedge between terrain_p_08 and the antenna base's low west wall.
+0.11e's own meshes have it (a render of 0.11e's level_03_rain there shows the
+same 872 void pixels as the port's): the terrain corner (-4.259, -21.527)
+stops 8 cm short of the wall's face, and its two edges reach the wall 0.3 m and
+1.2 m from it. That corner moves 10 cm into the wall, in both render LODs and
+in both collision meshes (`collision`, `hq_collision`), where the same slit
+let a ray through to nothing below. The builders check that bounds, indices,
+UVs and vertex bases stay unchanged. Scene placement is untouched.
 
 `textures.json` identifies the shared vehicle atlas's diffuse, normal and
 Fresnel DDSs. Their source dimensions are 4096². The native streaming-pool

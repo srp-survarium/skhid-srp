@@ -27,207 +27,373 @@
 //! on bodies and statistics, the map once its grid is built; and the
 //! inputs the bots make.
 
-pub mod aimpoint;
+#![warn(unreachable_pub)]
+
+/// A line of the bench's inside production code: a call that only watches ([`bench_probe::Probe`], the tallies). A build without
+/// `cfg(test)` has nothing of it, its arguments included. A line that changes what a bot does is never one: it stands under a
+/// `#[cfg(test)]` of its own.
+#[cfg(test)]
+macro_rules! bench {
+    ($hook:expr) => {
+        $hook;
+    };
+}
+#[cfg(not(test))]
+macro_rules! bench {
+    ($hook:expr) => {};
+}
+
+pub(super) mod accuracy;
+mod aim_settle;
+mod aimpoint;
 pub mod anomalies;
-pub mod body;
-pub mod cheats;
-pub mod curve;
-pub mod encode;
+mod apart;
+mod arc;
+mod artefact_know;
+pub(super) mod body;
+mod breach;
+mod carrier_ahead;
+mod carrier_home;
+mod carrier_strike;
+mod cheats;
+#[cfg(any(test, feature = "client-test"))]
+#[cfg_attr(not(feature = "client-test"), allow(dead_code, reason = "a test build without the feature runs no client test"))]
+pub mod client_tests;
+mod client_walker;
+pub(super) mod clip_tree;
+mod concede;
+mod contact;
+mod control;
+#[cfg(test)]
+mod cpu_time;
+mod crossing;
+mod curve;
+mod dead_links;
+mod death_log;
+mod encode;
+mod escape;
+mod field_source;
+pub mod foliage;
+mod friends;
+pub mod grass;
+mod grenade_threat;
+mod group;
 pub mod guns;
-pub mod hazards;
-pub mod kin;
-pub mod know;
+pub(super) mod hands;
+pub(super) mod hazards;
+mod hit_kind;
+mod hit_share;
+pub(super) mod jump_arc;
+mod jump_carry;
+#[cfg(feature = "jump-test")]
+mod jump_test;
+mod key_sources;
+pub(super) mod kin;
+mod know;
+mod lane_ahead;
+mod lane_draw;
+pub(super) mod legs;
+#[cfg(test)]
+mod link_time;
+pub(super) mod live_grenades;
+mod live_zones;
 pub mod maps;
-pub mod motor;
+pub mod maps_cache;
+pub(super) mod motor;
+mod nav_drift;
+mod nav_log;
+pub(super) mod objective;
 pub mod path;
-pub mod plays;
-pub mod recoil;
-pub mod reflex;
-pub mod rng;
+mod pincer;
+mod pitch;
+mod plays;
+pub(super) mod pockets;
+pub(super) mod pools;
+mod precise;
+mod press_plan;
+mod protection;
+mod push;
+pub(super) mod recoil;
+pub(super) mod reflex;
+mod rest;
+mod rng;
+mod route_end;
+pub mod route_filter;
 pub mod routes;
-pub mod sense;
-pub mod signals;
-pub mod stuck;
+mod sense;
+pub(super) mod shot_reach;
+mod signals;
+mod smoke;
+pub(super) mod sprint_gates;
+pub(super) mod stamina;
+pub(super) mod stock;
+mod stuck;
+pub(super) mod switch_log;
+mod switch_take;
 pub mod tactics;
-pub mod team;
-pub mod trace;
+mod tdm_strike;
+mod team;
+mod threat;
+pub(super) mod trace;
+mod trap_clear;
+mod trap_know;
+mod trap_react;
+pub mod traps;
 pub mod tuning;
-pub mod view;
+mod unreachable;
+pub(super) mod view;
+mod view_schedule;
+mod walk_off;
+mod worth;
+pub(super) mod zone_cost;
+mod zone_search;
+
+#[cfg(test)]
+mod bench_cpu;
+#[cfg(test)]
+mod bench_probe;
+#[cfg(test)]
+mod bench_work;
+mod bot_state;
+mod commander;
+mod counters;
+mod drive;
+mod facts;
+mod fairness;
+mod features;
+mod fixed;
+mod geom;
+#[cfg(test)]
+mod hold_trace;
+mod layers;
+mod pace;
+#[cfg(test)]
+mod pair_counts;
+mod polls;
+mod rays;
+mod root;
+#[cfg(test)]
+mod route_twins;
+mod search;
+mod think;
 
 use std::sync::Arc;
 
-use mapdata::{NodeId, Vec3, World};
-use survarium::v026g::maps::RuleMode;
+use mapdata::NodeId;
+use mapdata::Vec3;
+use mapdata::World;
+use survarium::v026g::loadouts::BotRole;
+#[cfg(test)]
+use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::match_msgs::PlayerInput;
 
-use crate::v026g::drive::{half_value, key};
+use crate::v026g::drive::half_value;
+use crate::v026g::drive::key;
 use body::Fix;
 use cheats::CheatClock;
-use encode::{Decision, Encoder};
-use know::{DangerSpot, LookSpot, Loss, Memory, Percept, Source, TeamKnowledge, Theft};
-use motor::{Motor, Pose, Walked};
+use commander::TeamState;
+use control::Driver;
+pub(super) use counters::MatchCounts;
+#[cfg(test)]
+use drive::JUMP_HOLD_MS;
+use drive::JumpWatch;
+use drive::Landed;
+use drive::REPLAN_ERROR_M;
+#[cfg(test)]
+use drive::REPLAN_MOVED_M;
+use drive::drive_tick;
+#[cfg(test)]
+use drive::jumping;
+use drive::unstick_step;
+#[cfg(test)]
+use drive::weave;
+use encode::Decision;
+use encode::Encoder;
+use features::BotFeatures;
+use features::MatchFeatures;
+use features::TeamFeatures;
+use know::DangerSpot;
+use know::LookSpot;
+use know::Loss;
+use know::Memory;
+use know::Percept;
+use know::Source;
+use know::TeamKnowledge;
+use layers::MapLayers;
+use motor::Hurt;
+use motor::JumpBy;
+use motor::Motor;
+use motor::Pose;
+use motor::RoutePress;
+use motor::Walked;
+use objective::Mode;
 use path::Route;
-use plays::{BotFacts, Ctx, Go, Intent, Look, Pace, PlayKind, Running, Step};
+use plays::BotFacts;
+use plays::Ctx;
+use plays::EscapeWhy;
+use plays::Go;
+use plays::Intent;
+use plays::Look;
+use plays::Pace;
+use plays::PlayKind;
+use plays::Running;
+use plays::Step;
+use plays::goals::goal_shut;
 use reflex::Reflex;
 use rng::Rng;
+use route_end::RouteEnd;
+use route_filter::RouteFilter;
+use search::NO_WAY_KEEP_MS;
+use search::Pending;
+use search::SearchMemory;
+use search::Searching;
+#[cfg(test)]
+use search::TEAM_NO_WAY_KEEP_MS;
+use search::long_kept;
 use sense::RayBudget;
-use signals::{Duel, MatchSignals, Mods, Skill};
-use stuck::{Recovery, Stuck};
+use signals::Duel;
+use signals::MatchSignals;
+use signals::Mods;
+use signals::Skill;
+use stuck::Recovery;
+use stuck::Stuck;
 use tactics::Tactics;
-use team::{Asking, Assignment};
+use team::Asking;
+use team::Assignment;
 use trace::Trace;
 use tuning::Tuning;
-use view::{
-    BatteryState, Clock, MatchView, Place, PlaceView, Side, Sides, Team, Tracker, WorldFacts,
-};
+use view::BatteryState;
+use view::Clock;
+use view::MatchView;
+use view::Place;
+use view::PlaceView;
+use view::Tracker;
+use view::WorldFacts;
 
 /// From a bot's entry to its first move, ms.
 const START_AFTER_MS: u32 = 2_000;
-/// A body farther than this off its route plans again, metres.
-const OFF_ROUTE_M: f32 = 3.0;
-/// A goal that moved this much is planned to again, metres.
-const REPLAN_MOVED_M: f32 = 2.0;
-/// A world that puts the body this far from its reckoning plans again.
-const REPLAN_ERROR_M: f32 = 2.0;
-/// The reflex's side step is taken only with a clear walk this far that
-/// side, metres (no step off a ledge or into a wall).
-const STRAFE_CLEAR_M: f32 = 1.5;
-/// A goal no way was found to is not planned to again for this long, ms.
-const NO_WAY_RETRY_MS: u32 = 500;
-/// How long the plays leave a goal no way was found to (`Bot::no_way_to`):
-/// a zone on a timer may open meanwhile, and the bot does something else.
-pub const NO_WAY_KEEP_MS: u32 = 20_000;
-/// How long the whole team leaves a goal one of its bots proved no way to
-/// (`TeamState::no_way_to`): in the owner's match of 2026-10-16 all six
-/// bots tried one battery 183 times, each learning on its own, for 20 s.
-/// A pocket that zones on all match close is left for the match anyway
-/// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn
-/// area's).
-pub const TEAM_NO_WAY_KEEP_MS: u32 = 60_000;
-/// Grid searches a poll may make for all the match's bots: a search costs
-/// up to tens of ms on the host, and the match loop is the server's one
-/// thread. A bot left without one plans at its next tick, its old route
-/// meanwhile. The floors they expand are bounded too
-/// ([`tuning::ThinkTuning::search_floors_per_poll`], [`Searching`]).
-const SEARCHES_PER_POLL: u32 = 2;
-/// A dead enemy carrier's look spot is made only from a sense of him this
-/// recent, ms.
-const LOOK_SENSED_MS: u32 = 30_000;
-/// After a theft whose thief dropped the battery alive ([`Bots::theft_drop`]):
-/// the team looks round its container at this many spots this far off it
-/// (each looked at within `battery_near_m`, 3 m: the ring 1-7 m off),
-/// while the theft is this recent (ms); the looks go after
-/// [`THEFT_LOOK_KEEP_MS`].
-const THEFT_RING_POINTS: usize = 6;
-const THEFT_RING_M: f32 = 4.0;
-const THEFT_RING_MS: u32 = 20_000;
-const THEFT_LOOK_KEEP_MS: u32 = 30_000;
 /// An input a bot made.
 #[derive(Clone, Debug)]
-pub struct Made {
-    pub place: usize,
+pub(super) struct Made {
+    pub(super) place: usize,
     /// Its tick's time on the match clock.
-    pub time: u32,
-    pub input: PlayerInput,
+    pub(super) time: u32,
+    pub(super) input: PlayerInput,
+}
+
+/// [S3] What a [`Note`] is to the bench's decision digest (`tests/tallies/decisions.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoteKind {
+    /// A note that records what a bot decided: hashed into the decision digest.
+    Decision,
+    /// A line for the log only, made from what was already decided: never hashed.
+    Log,
 }
 
 /// Something worth a line in the log.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Note {
-    pub place: usize,
-    pub time: u32,
-    pub text: String,
+pub(super) struct Note {
+    pub(super) place: usize,
+    pub(super) time: u32,
+    pub(super) text: String,
+    /// [S3] Whether the decision digest hashes it.
+    kind: NoteKind,
 }
 
-/// A side's shared state (a team's; in a free-for-all each place's own, and
-/// nobody else's): knowledge, modifiers, skill, the commander's
-/// clock.
-struct TeamState {
-    knowledge: TeamKnowledge,
-    mods: Mods,
-    skill: Skill,
-    cheats: CheatClock,
-    signals: MatchSignals,
-    next_commander: u32,
-    /// Goals a bot of the team proved no way to, and until when the
-    /// team's plays leave them ([`TEAM_NO_WAY_KEEP_MS`]).
-    no_way_to: Vec<(Vec3, u32)>,
-}
+impl Note {
+    /// A note of what a bot decided ([`NoteKind::Decision`]).
+    fn decision(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Decision }
+    }
 
-impl TeamState {
-    fn new(tuning: &Tuning) -> Self {
-        Self {
-            knowledge: TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            no_way_to: Vec::new(),
-        }
+    /// A line for the log only ([`NoteKind::Log`]).
+    fn log(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Log }
     }
 }
 
-/// Every side's state, by side: a team mode's two teams', a free-for-all's
-/// one a place. Read by a [`Side`] alone, and every side of a match is one
-/// its [`Tracker`] gave ([`Tracker::side`], [`Tracker::push_place`]), so
-/// each has its state here.
-struct SideStates {
-    sides: Sides,
-    /// By [`Side::index`].
-    states: Vec<TeamState>,
+/// [Gap 5] The line for a body's world gates as they change: its keys' SPRINT and AIM and what the world saves.
+fn gates_line(keys: u32, gates: sprint_gates::WorldGates) -> String {
+    let held = |k: u32| if keys & k != 0 { "held" } else { "up" };
+    format!(
+        "world gates: keys SPRINT {} AIM {}, world sprinting {}, hands {:?}",
+        held(crate::v026g::drive::key::SPRINT),
+        held(crate::v026g::drive::key::AIM),
+        gates.sprinting,
+        gates.hands
+    )
 }
 
-impl SideStates {
-    /// The states of a match of `places` places.
-    fn new(sides: Sides, places: usize, tuning: &Tuning) -> Self {
-        Self {
-            sides,
-            states: sides
-                .all(places)
-                .iter()
-                .map(|_| TeamState::new(tuning))
-                .collect(),
-        }
-    }
-
-    /// A place was added to the match, on `side`: a free-for-all's is a
-    /// side more, with a state of its own; a team's has its team's.
-    fn joined(&mut self, side: Side, tuning: &Tuning) {
-        while self.states.len() <= side.index() {
-            self.states.push(TeamState::new(tuning));
-        }
-    }
-
-    /// Every side, in the order of the teams' numbers or the places.
-    fn sides(&self) -> Vec<Side> {
-        self.sides.all(self.states.len())
-    }
-
-    fn iter_mut(&mut self) -> impl Iterator<Item = &mut TeamState> {
-        self.states.iter_mut()
-    }
+/// [S6] What may lower a lethal fall's hit, as a bot's latest world shows it, so that a fall is closed as lethal
+/// ([`mapdata::FallRoom::Survives`]) only with [`Self::Nothing`]:
+/// - the damage model's second chance armed (`m_have_second_chance`: `damage_model::second_chance` 0x332940 runs in every
+///   `hit_by_type`, 0x32A121, and zeroes the first part's hit, the right foot's, halving the fall's pain; never armed in 0.26g,
+///   `docs/notes/hand-kill.md`).
+///
+/// No artefact lowers a bot's fall: Onyx's own protection acts only on its configured hit type (`artefact_onyx_core` protect
+/// 0x312BF0 compares the hit's +1Ch with +EE8h; ranged in the data), and Onyx II's (exe patch 54, `artefact.landing` at
+/// 0x2D8220) only for a player with skill 532 and his own Onyx active (`docs/notes/artefact-skills.md`): no bot tier has 532
+/// (`bot_skills::BOT_SKILL_TIERS`).
+///
+/// A drug course does not: `medkit::reduce_damage` 0x33DB30 lowers a hit only by the drug's protection for that part and
+/// type (0x33DAC0; none, unchanged at 0x33DB4A), and the stock drugs protect pain from ranged hits and infection from toxic
+/// ones only (`drugs_zones_artefacts.md`, PROVEN), never a fall's blunt hit (the exe review of #1969).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FallSave {
+    /// No world read yet.
+    Unread,
+    /// Not armed: the fall's hit lands whole.
+    Nothing,
+    /// The second chance armed: no fall is closed.
+    SecondChance,
 }
 
-impl std::ops::Index<Side> for SideStates {
-    type Output = TeamState;
-
-    fn index(&self, side: Side) -> &TeamState {
-        &self.states[side.index()]
-    }
+/// [A395a] A bot's walk over a zone's floors (`Bot::zone_walk`): since when (ms) its lines are tested over them,
+/// whether the route it walks was planned since (`Tactics::route_shut_ahead`), and its ticks on floors a zone on hurts
+/// by the client's contact test (`Hazards::hits_at`), for the log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ZoneWalk {
+    since: u32,
+    route: tactics::WalkRoute,
+    hurt_ticks: u32,
 }
 
-impl std::ops::IndexMut<Side> for SideStates {
-    fn index_mut(&mut self, side: Side) -> &mut TeamState {
-        &mut self.states[side.index()]
-    }
+/// How an active unstick replay interacts with the lip guard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UnstickKind {
+    /// Normal escape on flat or known floor: guarded by `lip_guard` so it cannot walk off a ledge.
+    Floor,
+    /// Intentional harmless drop off a lip (`Tactics::drop_free_step` on `Recovery::GiveUp`):
+    /// skips `lip_guard` because dropping off the ledge is the escape.
+    LedgeDrop,
+}
+
+/// When an armed unstick's keys go out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum UnstickPress {
+    /// From its first tick (a JUMP in them on that tick only).
+    Now,
+    /// [NV1] A hop along `yaw`: the view turns to it first with no key, at the bots' own turn limits (`Motor::turn_to`), and
+    /// the keys go out on the first tick it faces the way (`stuck::HOP_FACE_RAD`); a turn not done within `turn_ticks`
+    /// presses nothing.
+    Facing { yaw: f32, turn_ticks: u32 },
+}
+
+/// Active unstick replay: the keys to hold, remaining ticks, starting feet position for early exit
+/// once the bot clears the spot, whether `lip_guard` governs the replay, and when its keys go out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Unstick {
+    keys: u32,
+    ticks: u32,
+    start: Vec3,
+    kind: UnstickKind,
+    press: UnstickPress,
 }
 
 /// One bot.
-pub struct Bot {
+struct Bot {
     place: Place,
-    /// Its side: its team, or in a free-for-all its own.
-    team: Side,
+    team: u8,
     rng: Rng,
     encoder: Encoder,
     motor: Motor,
@@ -237,268 +403,57 @@ pub struct Bot {
     personality: usize,
     /// The skill it took at its last spawn.
     skill: f32,
-    /// Its map side (the spawns' team it first came out of). A
-    /// free-for-all's bot has none: it comes out anywhere on the map, and
-    /// neither base is its own or its enemies'.
+    /// Its map side (the spawns' team it first came out of).
     side: Option<i32>,
-    running: Option<Running>,
-    assignment: Option<Assignment>,
-    last_ran: Vec<(PlayKind, u32)>,
-    intent: Intent,
-    /// The route and the goal it was planned to.
-    route: Option<(Route, Vec3)>,
-    /// A goal no way was found to, and until when it is not tried again.
-    no_way: Option<(Vec3, u32)>,
-    /// Goals a search from its own floor proved no way to (over the floors
-    /// it may walk on then), and until when the plays leave them
-    /// ([`NO_WAY_KEEP_MS`]): a battery ringed by fire is not fetched again
-    /// and again, standing.
-    no_way_to: Vec<(Vec3, u32)>,
-    /// Keys to press for one tick.
-    press: u32,
-    /// Keys held for a few ticks to get unstuck.
-    unstick: Option<(u32, u32)>,
-    /// Standing still until, after giving a spot up.
-    pause_until: u32,
-    next_think: u32,
-    /// Sounds up to this time were heard already.
-    heard_until: u32,
-    entered: Option<u32>,
-    last_trace: u32,
-    partner: Option<Place>,
-    /// Whether its partner has it for partner too (a pair); a team's odd
-    /// bot has a partner one way, for its trades only.
-    paired: bool,
-    /// Medkits used this life.
-    medkits_used: u8,
-    /// The answer of its route search that went on over several polls
-    /// ([`Pending`]): the goal and the route, or none. Taken at its next
-    /// tick, and used if it still heads there.
-    found: Option<(Vec3, Option<Route>)>,
-    /// Its kits by index (its profile's, [`Bots::wear`]: its role's, then
-    /// the backup's weapon, `session::v026g::bot_kits`; until then its
-    /// role's fixed kits) and the rounds of weapon 1 each has left: a
-    /// place's ammo lasts the match, a spawn does not refill it. Empty for
-    /// a bot of no role.
-    kits: Vec<(guns::Arms, u32)>,
-    /// Plays that failed at once at a target, and until when they are not
-    /// taken there again (`plays::SET_ASIDE_MS`).
-    set_aside: Vec<(PlayKind, plays::TargetRef, u32)>,
-    /// Stands its takes of batteries gave up at lately
-    /// (`plays::collect::FailedStand`): its next take stands elsewhere.
-    failed_stands: Vec<plays::collect::FailedStand>,
-    /// The kit of this life, and the one it picked for its next (a kit
-    /// choice, 0xF3, takes effect at the spawn).
-    kit: usize,
-    kit_chosen: usize,
-}
-
-impl Bot {
-    fn new(match_id: u32, place: Place, team: Side, role: Option<&str>, tuning: &Tuning) -> Self {
-        let mut rng = Rng::for_bot(match_id, place);
-        let motor = Motor::new(tuning.feel.clone(), &mut rng);
-        // The personality of its role (play 14: the lobby gave it that
-        // role's gear, `survarium::v026g::loadouts::BotRole`), else one
-        // drawn by the shares.
-        let mut pick = rng.unit();
-        let personality = role
-            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role))
-            .unwrap_or_else(|| {
-                tuning
-                    .personalities
-                    .iter()
-                    .position(|p| {
-                        pick -= p.share;
-                        pick < 0.0
-                    })
-                    .unwrap_or(0)
-            });
-        // What it carries: its role's gear, else its personality's name as
-        // a role (the tests' bots), else the fallback.
-        let kits: Vec<(guns::Arms, u32)> = role
-            .and_then(|role| {
-                let role = survarium::v026g::loadouts::BotRole::ALL
-                    .into_iter()
-                    .find(|each| each.name() == role)?;
-                Some([role, role.backup()])
-            })
-            .into_iter()
-            .flatten()
-            .filter_map(|role| guns::Arms::of_role(role.name()))
-            .map(|arms| (*arms, arms.primary.1))
-            .collect();
-        let arms = role.and_then(guns::Arms::of_role).or_else(|| {
-            tuning
-                .personalities
-                .get(personality)
-                .and_then(|p| guns::Arms::of_role(&p.name))
-        });
-        Self {
-            place,
-            team,
-            rng,
-            encoder: Encoder::default(),
-            motor,
-            reflex: Reflex::armed(arms.copied()),
-            memory: Memory::default(),
-            stuck: Stuck::default(),
-            personality,
-            skill: tuning.skill.start,
-            side: None,
-            running: None,
-            assignment: None,
-            last_ran: Vec::new(),
-            intent: Intent::stay(),
-            route: None,
-            no_way: None,
-            no_way_to: Vec::new(),
-            press: 0,
-            unstick: None,
-            pause_until: 0,
-            next_think: 0,
-            heard_until: 0,
-            entered: None,
-            last_trace: 0,
-            partner: None,
-            paired: false,
-            medkits_used: 0,
-            found: None,
-            kits,
-            set_aside: Vec::new(),
-            failed_stands: Vec::new(),
-            kit: 0,
-            kit_chosen: 0,
-        }
-    }
-
-    /// The kit for its next life, when it changes: the present one runs
-    /// low (less than a magazine left) and another has more than a
-    /// magazine (the owner's word, 2026-10-16: a second kit with another
-    /// ammo, switched to when the first is spent). Its index, and the
-    /// rounds left in the two.
-    fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
-        let left = |bot: &Self, i: usize| {
-            if i == bot.kit {
-                bot.reflex.left()
-            } else {
-                bot.kits[i].1
-            }
-        };
-        let low = |bot: &Self, i: usize| left(bot, i) < bot.kits[i].0.primary.0.magazine;
-        if self.kits.len() < 2 || !low(self, self.kit) {
-            return None;
-        }
-        let best = (0..self.kits.len())
-            .filter(|&i| i != self.kit && !low(self, i))
-            .max_by_key(|&i| left(self, i))?;
-        if best == self.kit_chosen {
-            return None;
-        }
-        self.kit_chosen = best;
-        Some((best, left(self, self.kit), left(self, best)))
-    }
-
-    fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
-        notes.push(Note {
-            place: self.place,
-            time,
-            text,
-        });
-    }
-
-    fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
-        &tuning.personalities[self.personality.min(tuning.personalities.len() - 1)]
-    }
-
-    /// Its play ended: remembered, and the commander asked again.
-    fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
-        if let Some(running) = self.running.take() {
-            let kind = running.kind();
-            self.last_ran.retain(|(k, _)| *k != kind);
-            self.last_ran.push((kind, now));
-            self.note(notes, now, format!("ends {kind:?}: {why}"));
-        }
-        self.assignment = None;
-        self.route = None;
-        self.intent = Intent::stay();
-    }
-
-    /// A new life: a fresh start with the team's present skill (it changes
-    /// only at a spawn, play 23). The radio needs no key: it shortens the
-    /// respawn by being carried (owner's word; being checked in the
-    /// client's code).
-    fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
-        self.running = None;
-        self.assignment = None;
-        self.route = None;
-        self.found = None;
-        self.intent = Intent::stay();
-        self.stuck.reset();
-        self.unstick = None;
-        // The kit it picked is the one it spawned in, with what it left.
-        if let Some(kit) = self.kits.get_mut(self.kit) {
-            kit.1 = self.reflex.left();
-        }
-        self.kit = self.kit_chosen.min(self.kits.len().saturating_sub(1));
-        self.reflex = match self.kits.get(self.kit) {
-            Some(&(arms, left)) => Reflex::armed_carrying(Some(arms), left),
-            None => Reflex::armed(self.reflex.arms()),
-        };
-        self.memory = Memory::default();
-        self.skill = skill;
-        self.medkits_used = 0;
-        // A team's bot is of the base it first comes out of.
-        if self.side.is_none()
-            && let Side::Team(_) = self.team
-        {
-            self.side = tactics.and_then(|tactics| tactics.side_at(feet));
-        }
-    }
-}
-
-/// A poll's route searches, as Detour's crowd runs its path queue: at most
-/// [`SEARCHES_PER_POLL`] searches and `floors` floors expanded, all the
-/// match's bots together. A search that runs past the floors is left under
-/// way (`pending`, one a match) and goes on first at the next polls; no
-/// other search starts meanwhile, and its bot keeps its old route. The
-/// floors are counted, not timed, so the bots stay deterministic.
-struct Searching {
-    left: u32,
-    floors: usize,
-    pending: Option<Pending>,
-}
-
-/// A match's hold on its thread's search arrays (8 bytes a floor of the
-/// largest grid searched, twice while a search is left under way): when
-/// the thread's last match with bots ends, they are given back
-/// ([`mapdata::free_search_memory`]), so the match loop keeps none between
-/// matches with bots.
-struct SearchMemory;
-
-impl SearchMemory {
-    fn hold() -> Self {
-        let _ = MATCHES_WITH_BOTS.try_with(|n| n.set(n.get() + 1));
-        Self
-    }
-}
-
-impl Drop for SearchMemory {
-    fn drop(&mut self) {
-        let left = MATCHES_WITH_BOTS.try_with(|n| {
-            n.set(n.get().saturating_sub(1));
-            n.get()
-        });
-        if left == Ok(0) {
-            let bytes = mapdata::search_memory_bytes();
-            mapdata::free_search_memory();
-            if bytes > 0 {
-                log::info!(
-                    "No match with bots left: their search arrays given back ({:.1} MB)",
-                    bytes as f64 / 1e6
-                );
-            }
-        }
-    }
+    /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
+    control: Driver,
+    /// Its role, read from its gear (`Bots::new`'s `roles`).
+    role: Option<BotRole>,
+    /// The smoke clouds it knows of, and the plans it refused.
+    smokes: bot_state::BotSmokes,
+    /// What it looked at, heard and was shot at by lately.
+    sensing: bot_state::BotSensing,
+    /// Its stamina bar as it reckons it, and the sprint gate.
+    effort: bot_state::BotEffort,
+    /// The keys it sent and where they came from, and the keys it is to press.
+    keying: bot_state::BotKeys,
+    /// The lip guard: its hold, its watch and its last forecast.
+    lips: bot_state::BotLips,
+    /// How it walks: its rest, what it presses against, its lane and queue, its view, a hold or a creep under way.
+    walking: bot_state::BotWalking,
+    /// What gets it unstuck: the replay under way, and its last resort.
+    freeing: bot_state::BotFreeing,
+    /// What the team told it of the held threat spots, and the jobs it was offered on them.
+    dangers: bot_state::BotDangers,
+    /// This life: its key, where the first one began, when it came in.
+    life: bot_state::BotLife,
+    /// Its hurts and hits as the worlds showed them, and what a fall does to it.
+    hits: bot_state::BotHits,
+    /// The play it runs, what it means to do for it, and whom it runs it with.
+    playing: bot_state::BotPlaying,
+    /// Its route and what ended the last one, the goals with no way, and the zone floors it walks over.
+    routing: bot_state::BotRouting,
+    /// Its own reckoned body, set before each drive.
+    reckoning: bot_state::BotReckoning,
+    /// The jump under way: the key held, the riser, the carry, the flight and its watch.
+    jumping: bot_state::BotJumping,
+    /// Its kits, the one in hand and the next, and what each has left.
+    gear: bot_state::BotGear,
+    /// What it counts over the match, for the report.
+    measured: bot_state::BotMeasured,
+    /// Its log and trace lines.
+    logs: bot_state::BotLogs,
+    /// When it thinks next, and what it waits for.
+    clocks: bot_state::BotClocks,
+    /// The bench's probe of it.
+    #[cfg(test)]
+    bench: bench_probe::Probe,
+    /// Why the reflex wished for the legs at the last motor tick, a use in hand aside, for a client test's `Mind` and the falls
+    /// probe. The next tick writes it again.
+    #[cfg(any(test, feature = "client-test"))]
+    legs_seen: Option<reflex::LegsWhy>,
+    /// What each feature keeps of it ([`features`]).
+    features: BotFeatures,
 }
 
 thread_local! {
@@ -506,272 +461,135 @@ thread_local! {
     static MATCHES_WITH_BOTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// A route search left under way, and what it is for: it lets through the
-/// floors it started with ([`Tactics::resume_route`]).
-struct Pending {
-    place: Place,
-    goal: Vec3,
-    time: u32,
-    side: Option<i32>,
-    objective: bool,
-    /// From and to.
-    ends: (NodeId, NodeId),
-    /// The spots it got stuck at, kept clear of: the first search of two
-    /// (the second goes through them).
-    spots: Option<Vec<Vec3>>,
-    /// [`hazards::Hazards::version`] when it started.
-    hazards: u64,
-    planning: path::Planning,
-}
-
-/// Whether `point` is near one of `spots` ([`Stuck::near_spot`]).
-fn near_any(spots: &[Vec3], point: Vec3) -> bool {
-    spots
-        .iter()
-        .any(|spot| spot.distance_xz(point) < stuck::SPOT_M)
+/// [sliced load] A map's tactics and their load under way.
+struct Loading {
+    tactics: Tactics,
+    work: plays::memo::MapLoad,
 }
 
 /// A match's bots.
-pub struct Bots {
+pub(super) struct Bots {
     level: u8,
-    mode: RuleMode,
+    mode: Mode,
     /// Whose the battery containers are, by id, as the server's game
     /// data has the map (`MapMode::container_teams`); without it, as the
     /// built map has them ([`Self::with_container_teams`]).
-    container_teams: Option<[Team; 2]>,
+    container_teams: Option<[u8; 2]>,
     /// The static info's seed (`registry::static_id`): every anomaly's
     /// random stream starts from it (`anomalies.rs`).
     static_seed: u32,
-    pub tuning: Arc<Tuning>,
+    /// The tuning each team plays by: `tunings.of(team)` for a decision, `tunings.match_wide()` for what exists once
+    /// for both teams ([`tuning::TeamTunings`]).
+    tunings: tuning::TeamTunings,
+    /// The real-map bench's human stand-in (`SRP_BENCH_HUMAN`, CG-12):
+    /// the plays take this bot for a human, and its commander gives it
+    /// Raid whenever Raid is a candidate.
+    #[cfg(test)]
+    bench_human: Option<Place>,
+    /// [A244] The self-balancing counts the stand-in human's duels as a human's (`SRP_BENCH_HUMAN_DIAL=on`): the tracker
+    /// takes his place for a bot, so without it the bench's dial never moves.
+    #[cfg(test)]
+    bench_human_dial: bool,
+    /// The real-map bench's model of Player vs Bots for the team's lanes of enemy humans (`SRP_BENCH_ENEMY_HUMAN_LANES`,
+    /// **model**): every body of the other team counts as a human in [`know::HumanLanes`]; nothing else reads it.
+    #[cfg(test)]
+    bench_enemy_lanes: tests::EnemyLanes,
+    /// Teams whose opening commander pass of the start countdown was made (`roam.fresh_claims`).
+    opened: [bool; 2],
+    /// The commander's pass in progress is the start countdown's (for its notes).
+    opening_pass: bool,
+    /// The real-map bench's stand-in camper (`SRP_BENCH_CAMPER`, `campers.md` K1 §4, `tests/camper_move.rs`): one bot holds a
+    /// spot (or works an area), and plays by a tuning of its own.
+    #[cfg(test)]
+    bench_camper: Option<tests::BenchCamper>,
+    /// [A318] The route points of the stand-in camper [0] and of the bots [1], folded each decided tick (the bench's line).
+    #[cfg(test)]
+    bench_route_hash: [u64; 2],
     tracker: Tracker,
+    /// TEST ONLY: the jump test for the real client (`jump_test.rs`).
+    #[cfg(feature = "jump-test")]
+    pub(super) jump_test: Option<jump_test::JumpTest>,
+    /// TEST ONLY: the client-test runner of this match (`client_tests`), when `SRP_CLIENT_TEST` has steps for it.
+    #[cfg(any(test, feature = "client-test"))]
+    client_tests: Option<client_tests::Link>,
+    polls: polls::PollStats,
     tactics: Option<Tactics>,
-    teams: SideStates,
+    /// [sliced load] The map's tactics while its load runs in the polls (`plays::memo::MapLoad`), before they are the bots'
+    /// ([`Self::tactics`] is none until then, so nothing asks a memo half made); the clock and the worlds still reach them.
+    loading: Option<Box<Loading>>,
+    /// Whether `Self::step_load` already ran a load slice for the current poll (so `Self::poll` does not run a second).
+    load_stepped: bool,
+    /// [carrier ahead] The carriers' static ways home searched ahead of the ask, in the polls after the load
+    /// (`carrier_ahead.rs`): begun when the load ends.
+    carrier_ahead: Option<Box<carrier_ahead::CarrierAhead>>,
+    /// [item 4] The map's team bases with their protection ([`protection::Base`]), from the map at `tactics_ready`.
+    bases: Vec<protection::Base>,
+    /// [item 4] The base rule's entries so far: added to a bot's list, and spawn-rule ends it moved later.
+    base_counts: (u32, u32),
+    /// [patch 179] Enemy lives whose protection a shot a bot heard or saw ended, a bot each.
+    shot_ends: u32,
+    /// The plays' kept answers about these tactics (`plays::memo`), made
+    /// anew with them.
+    memo: plays::memo::Memo,
+    /// [crossing prewarm] Each place's kits' armours against zones ([`Self::set_kit_armours`]): what its crossings can be
+    /// asked with all match, made at map load ([`Self::crossing_asks`]).
+    kit_armours: Vec<Vec<std::sync::Arc<zone_cost::ZoneArmour>>>,
+    teams: [TeamState; 2],
     bots: Vec<Option<Bot>>,
     trace: Trace,
-    /// Every place's weapon 1 kind, where known (play 11).
-    weapons: Vec<Option<reflex::WeaponKind>>,
-    /// Votes on the frame of a lying battery's position in the worlds: as
-    /// written, or with z mirrored (physics); settled against the map's
-    /// battery places.
-    battery_votes: (u32, u32),
-    /// The human routes of this map and mode (play 17), till the map is
-    /// built and they are put on its floors.
-    routes: Vec<routes::HumanRoute>,
-    /// This poll's route searches ([`Searching`]).
-    searching: Searching,
-    /// Kit choices made since they were last taken
-    /// ([`Bots::take_kit_choices`]): the place and the kit's index.
-    kit_choices: Vec<(Place, u8)>,
+    /// The map's layers told before the map is built ([`layers`]).
+    layers: MapLayers,
+    /// What each feature keeps of the match ([`features`]).
+    features: MatchFeatures,
+    /// By place, the time of the last bullet hit its worlds showed, to see a new one ([`Self::bullet_hit`]).
+    seen_hits: Vec<u32>,
+    /// [fix-team logging] By place, its statistics' kills by kind at the last world (`death_log::KillCounts`), and the hits its
+    /// body took this life (the life's start, the hits' world ms), for the death record ([`Self::facts`]).
+    kill_kinds: Vec<death_log::KillCounts>,
+    life_hits: Vec<(u32, Vec<u32>)>,
+    /// [Gap 9] By place, its statistics' enemy-hit count at the last world, and whether it rose in that world.
+    hit_counts: Vec<u32>,
+    hit_marked: Vec<bool>,
+    /// The match's bullets and hits by shooter: bot teams by skill band, and the humans ([`hit_share`]).
+    hit_share: hit_share::HitShare,
+    /// [accuracy] The bots' bullets and hits as the game counts them, by bot, weapon class and skill band, at humans and at
+    /// bots ([`accuracy`]).
+    accuracy: accuracy::Accuracy,
+    /// [Gap 14] The last world's received damage from enemies by place ([`Bots::received_damage`]).
+    received: Option<Vec<f32>>,
+    /// What the report at the match's end counts ([`counters`]).
+    counts: MatchCounts,
     /// Last, so a search left under way is dropped before it.
     _search_memory: SearchMemory,
 }
 
 impl Bots {
-    /// `teams[place]` as the match gives them (a free-for-all's place is
-    /// its own side whatever its team: `view::Sides::side`),
-    /// `driven[place]` (a bot's place), `roles[place]` (a bot's role by
-    /// its gear); `mode` and `level` the map's.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        match_id: u32,
-        mode: RuleMode,
-        level: u8,
-        teams: &[u8],
-        driven: &[bool],
-        roles: &[Option<&str>],
-        tuning: Arc<Tuning>,
-        trace: Trace,
-    ) -> Self {
-        let tracker = Tracker::new(mode, teams, driven, Vec::new());
-        let bots = teams
-            .iter()
-            .zip(driven)
-            .enumerate()
-            .map(|(place, (_, &driven))| {
-                let role = roles.get(place).copied().flatten();
-                let team = tracker.side(place).filter(|_| driven)?;
-                Some(Bot::new(match_id, place, team, role, &tuning))
-            })
-            .collect();
-        Self {
-            level,
-            mode,
-            container_teams: None,
-            static_seed: crate::v026g::registry::static_id(match_id),
-            teams: SideStates::new(tracker.sides(), teams.len(), &tuning),
-            tracker,
-            tactics: None,
-            bots,
-            trace,
-            tuning,
-            battery_votes: (0, 0),
-            routes: Vec::new(),
-            weapons: Vec::new(),
-            searching: Searching {
-                left: SEARCHES_PER_POLL,
-                floors: 0,
-                pending: None,
-            },
-            kit_choices: Vec::new(),
-            _search_memory: SearchMemory::hold(),
-        }
-    }
-
-    /// The map's battery containers' teams by container id, as the
-    /// server's game data has them (`MapMode::container_teams`): they win
-    /// over the built map's, which may be of other data.
-    pub fn with_container_teams(mut self, teams: Option<[u8; 2]>) -> Self {
-        self.container_teams = teams.map(|teams| teams.map(Team::of));
-        self
-    }
-
     /// The kit choices the bots made since the last call: each place and
     /// the index of the kit for its next life, to be relayed as a
     /// player's 0xDE is (0xF3).
-    pub fn take_kit_choices(&mut self) -> Vec<(Place, u8)> {
-        std::mem::take(&mut self.kit_choices)
+    pub(super) fn take_kit_choices(&mut self) -> Vec<(Place, u8)> {
+        std::mem::take(&mut self.features.kit_choices)
     }
 
-    /// Every place's weapon 1 kind (the matchup, play 11).
-    pub fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
-        self.weapons = weapons;
-    }
-
-    /// The bot at `place` wears the kits its profile has (each kit's weapon
-    /// 1 and rounds, `guns::Arms::of_kit`), in place of its role's fixed
-    /// ones: from its first life. Nothing for a place that is no bot, or
-    /// none of whose kits has a weapon the bots know.
-    pub fn wear(&mut self, place: usize, kits: Vec<guns::Arms>) {
-        let Some(Some(bot)) = self.bots.get_mut(place) else {
-            return;
-        };
-        if let Some(&arms) = kits.first() {
-            bot.reflex = Reflex::armed(Some(arms));
-            bot.kits = kits
-                .into_iter()
-                .map(|arms| (arms, arms.primary.1))
-                .collect();
-            bot.kit = 0;
-            bot.kit_chosen = 0;
-        }
-    }
-
-    /// A lying battery's position from a world, in the map's frame: its
-    /// frame is settled by which reading lies nearer the map's battery
-    /// places (the worlds' frame is LIKELY the physics', z mirrored).
-    fn battery_frame(&mut self, raw: Vec3) -> Vec3 {
-        let mirrored = Vec3::new(raw.x, raw.y, -raw.z);
-        if let Some(tactics) = self.tactics.as_ref() {
-            let nearest = |p: Vec3| {
-                tactics
-                    .world
-                    .map
-                    .battery_spawners
-                    .iter()
-                    .map(|s| s.item.distance_xz(p))
-                    .fold(f32::INFINITY, f32::min)
-            };
-            let (a, b) = (nearest(raw), nearest(mirrored));
-            if a < 3.0 && b > 10.0 {
-                self.battery_votes.0 += 1;
-            } else if b < 3.0 && a > 10.0 {
-                self.battery_votes.1 += 1;
-            }
-        }
-        if self.battery_votes.0 > self.battery_votes.1 {
-            raw
-        } else {
-            mirrored
-        }
-    }
-
-    pub fn tracker(&self) -> &Tracker {
+    #[cfg(test)]
+    fn tracker(&self) -> &Tracker {
         &self.tracker
     }
 
-    pub fn tactics(&self) -> Option<&Tactics> {
+    #[cfg(test)]
+    fn tactics(&self) -> Option<&Tactics> {
         self.tactics.as_ref()
     }
 
-    /// The map's walk grid is built: the tactics (hazards, exits, the
-    /// regions) and the containers. 0.15-0.3 s on the big maps on a fast
-    /// machine: the match server builds the tactics on a thread of its own
-    /// ([`Self::tactics_ready`]). Returns a line for the log.
-    pub fn map_ready(&mut self, world: Arc<World>) -> String {
-        let tactics = Tactics::new(world, self.tuning.hazard_margin);
-        self.tactics_ready(tactics)
-    }
-
-    /// [`Self::map_ready`] with the tactics built ([`Tactics::new`] with
-    /// this match's `tuning.hazard_margin`): the routes, the anomalies'
-    /// clocks and the containers, a few ms.
-    pub fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
-        tactics.set_routes(std::mem::take(&mut self.routes));
-        // The anomalies that switch (level_03's electric pairs, level_02's
-        // cloud) run on the match clock from the seed.
-        let anomalies = anomalies::Anomalies::new(&tactics.world.map, self.static_seed);
-        tactics.hazards.attach(anomalies);
-        let teams = self.container_teams;
-        let mut containers: Vec<(Team, Vec3)> = Vec::new();
-        // The teams' containers: a free-for-all has no team, and none.
-        let of_teams = match self.tracker.sides() {
-            Sides::Teams => tactics.world.map.containers.as_slice(),
-            Sides::Solo => &[],
-        };
-        for container in of_teams {
-            let id = container.id.max(0) as usize;
-            if containers.len() <= id {
-                containers.resize(id + 1, (Team::Zero, Vec3::ZERO));
-            }
-            let team = teams.map_or(Team::of(container.team.clamp(0, 1) as u8), |teams| {
-                teams[id.min(1)]
-            });
-            containers[id] = (team, container.use_point());
-        }
-        self.tracker.set_containers(containers);
-        let sides: std::collections::BTreeSet<i32> =
-            tactics.world.map.spawns.iter().map(|s| s.team).collect();
-        let summary = format!(
-            "{} damage zones over {} floors; exits by side {:?}; human routes by side {:?}",
-            tactics.hazards.zones.len(),
-            tactics.hazards.marked(),
-            sides
-                .iter()
-                .map(|side| (*side, tactics.exits(*side).len()))
-                .collect::<Vec<_>>(),
-            sides
-                .iter()
-                .map(|side| (*side, tactics.routes_of(*side).count()))
-                .collect::<Vec<_>>()
-        );
-        self.tactics = Some(tactics);
-        summary
-    }
-
-    /// The human routes of the match's map and mode (play 17), from
-    /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
-    pub fn set_routes(&mut self, table: &routes::RouteTable) {
-        self.routes = table.for_map(self.level, self.mode);
-    }
-
-    pub fn has_map(&self) -> bool {
+    pub(super) fn has_map(&self) -> bool {
         self.tactics.is_some()
     }
 
-    /// A place added to the match (a late joiner: never a bot), whose team
-    /// the match gave as `team`: in a free-for-all one side more, every
-    /// bot's enemy as every other place is.
-    pub fn push_place(&mut self, team: u8) {
-        self.bots.push(None);
-        let side = self.tracker.push_place(team);
-        self.teams.joined(side, &self.tuning);
-    }
-
-    pub fn is_bot(&self, place: Place) -> bool {
+    fn is_bot(&self, place: Place) -> bool {
         self.bots.get(place).is_some_and(Option::is_some)
     }
 
-    pub fn any(&self) -> bool {
+    pub(super) fn any(&self) -> bool {
         self.bots.iter().any(Option::is_some)
     }
 
@@ -782,11 +600,11 @@ impl Bots {
     /// so it makes no input, holds no play, is nobody's partner and is in
     /// no commander's count. Whoever leaves, a bot's memory of it and its
     /// team's callouts about it go: nobody is to be hunted where it stood.
-    pub fn entered(&mut self, place: Place, entered: bool, time: u32) {
+    pub(super) fn entered(&mut self, place: Place, entered: bool, time: u32) {
         self.tracker.entered(place, entered);
         if entered {
             if let Some(Some(bot)) = self.bots.get_mut(place) {
-                bot.entered = Some(time);
+                bot.life.entered = Some(time);
             }
             return;
         }
@@ -794,25 +612,25 @@ impl Bots {
             && let Some(bot) = slot.take()
         {
             self.trace.line(serde_json::json!({
-                "t": time, "bot": place, "team": bot.team.index(), "left": true,
+                "t": time, "bot": place, "team": bot.team, "left": true,
             }));
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.memory.forget(place);
-            if bot.partner == Some(place) {
-                bot.partner = None;
+            if bot.playing.partner == Some(place) {
+                bot.playing.partner = None;
             }
         }
-        for team in self.teams.iter_mut() {
+        for team in &mut self.teams {
             team.knowledge.forget(place);
         }
     }
 
     /// Whether a bot waits to see its body in a world (just entered, or
     /// dead).
-    pub fn need_world(&self) -> bool {
+    pub(super) fn need_world(&self) -> bool {
         self.bots.iter().flatten().any(|bot| {
-            bot.entered.is_some()
+            bot.life.entered.is_some()
                 && self
                     .tracker
                     .body(bot.place)
@@ -820,11 +638,13 @@ impl Bots {
         })
     }
 
-    /// A human's input as relayed.
-    pub fn input(&mut self, place: Place, time: u32, input: &PlayerInput) {
+    /// A human's input as relayed, which reached the server `late_ms` after
+    /// its tick.
+    pub(super) fn input(&mut self, place: Place, time: u32, late_ms: u32, input: &PlayerInput) {
         if self.is_bot(place) {
             return;
         }
+        self.tracker.lateness(place, late_ms);
         let r = input.rotation;
         let turn = (
             half_value(u16::from_le_bytes([r[0], r[1]])),
@@ -838,491 +658,198 @@ impl Bots {
             input.actions,
             turn,
             0.0,
-            &self.tuning.kin,
+            &self.tunings.match_wide().kin,
             world.as_deref(),
         );
     }
 
-    /// A trusted world's word on one place's body.
-    pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
-        let mut notes = Vec::new();
-        let (time, feet) = (fix.time, fix.feet);
+    /// A human's profile input as relayed for `time`: client patch 180's Dead Man's Switch is one
+    /// ([`view::Tracker::profile_input`]).
+    pub(super) fn profile_input(&mut self, place: Place, time: u32, value: u8) {
+        if self.is_bot(place) {
+            return;
+        }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        let new_life = self
-            .tracker
-            .fixed(place, fix, health, &self.tuning.kin, world.as_deref());
-        let Some(Some(bot)) = self.bots.get_mut(place) else {
-            return notes;
-        };
-        let team = bot.team;
-        if new_life && let Some(feet) = feet {
-            bot.new_life(self.teams[team].skill.skill, self.tactics.as_ref(), feet);
-            bot.note(
-                &mut notes,
-                time,
-                format!("is alive at {:?} (side {:?})", feet.to_array(), bot.side),
-            );
-            return notes;
-        }
-        let (Some(feet), Some((_, goal))) = (feet, bot.route.as_ref()) else {
-            return notes;
-        };
-        let goal = *goal;
-        if let Some(recovery) = bot.stuck.walking(time, feet) {
-            bot.note(
-                &mut notes,
-                time,
-                format!("is stuck at {:?}: {recovery:?}", feet.to_array()),
-            );
-            let side = if bot.rng.unit() < 0.5 {
-                key::LEFT
-            } else {
-                key::RIGHT
-            };
-            let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
-            match recovery {
-                Recovery::BackOff => {
-                    bot.unstick = Some((
-                        key::BACK | side | key::JUMP,
-                        ticks(&mut bot.rng, (0.5, 0.8)),
-                    ));
-                    bot.route = None;
-                }
-                Recovery::Sidestep => {
-                    bot.unstick = Some((side | key::JUMP, ticks(&mut bot.rng, (0.8, 1.3))));
-                    bot.end_play(time, "stuck twice there", &mut notes);
-                    self.teams[team].next_commander = time;
-                }
-                Recovery::GiveUp => {
-                    bot.end_play(time, "stuck there again", &mut notes);
-                    bot.pause_until = time + 3_000;
-                }
-            }
-            return notes;
-        }
-        let error = self
-            .tracker
-            .body(place)
-            .and_then(|body| body.last_error())
-            .unwrap_or(0.0);
-        if error > REPLAN_ERROR_M {
-            bot.note(
-                &mut notes,
-                time,
-                format!(
-                    "was {error:.1} m off its reckoning; plans again to {:?}",
-                    goal.to_array()
-                ),
-            );
-            bot.route = None;
-        }
-        notes
+        self.tracker.profile_input(place, time, value, world.as_deref());
     }
 
-    /// A trusted world's objects section: the anomalies' states put right.
-    /// Returns (cores read, cores missed).
-    pub fn anomalies_from_world(&mut self, objects: &[u8], time: u32) -> (usize, usize) {
-        self.tactics.as_mut().map_or((0, 0), |tactics| {
-            let report = tactics.hazards.sync_from_world(objects, time);
-            (report.synced.len(), report.missed.len())
-        })
+    /// TEST ONLY: the bot at `place`'s turn cap now, radians a second: its motor's `max_turn_speed` raised by its skill
+    /// toward `max_turn_speed_top` (A416d, as `Motor::turn_fed` caps it).
+    #[cfg(test)]
+    pub(super) fn turn_cap_of(&self, place: Place) -> Option<f32> {
+        let motor = &self.bots.get(place)?.as_ref()?.motor;
+        let feel = &motor.feel;
+        Some(feel.max_turn_speed + motor.view.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
     }
 
-    /// The rest of a trusted world: deaths become danger spots and duels,
-    /// a battery of ours carried off is a theft.
-    pub fn facts(&mut self, facts: WorldFacts) -> Vec<Note> {
+    /// What the bot at `place` counts of its drugs, for the tests.
+    #[cfg(test)]
+    pub(super) fn pantry_of(&self, place: Place) -> Option<&stock::Pantry> {
+        self.bots.get(place)?.as_ref().map(|bot| &bot.features.stock.pantry)
+    }
+
+    /// The bodies of the jump test's last asked world as the reckoning's worlds: the game passes an asked world on to
+    /// nobody, and with the test asking all the time the bots would get none.
+    #[cfg(feature = "jump-test")]
+    pub(super) fn fix_from_burst(&mut self) -> Vec<Note> {
+        let rows = self.jump_test.as_mut().map(jump_test::JumpTest::take_fresh).unwrap_or_default();
         let mut notes = Vec::new();
-        let time = facts.time;
-        let mut facts = facts;
-        for battery in &mut facts.batteries {
-            if let BatteryState::Free(raw) = battery {
-                *battery = BatteryState::Free(self.battery_frame(*raw));
-            }
-        }
-        let at = |clock| Clock {
-            clock,
-            time_left_s: 0.0,
-            total_s: 0.0,
-            playing: true,
-        };
-        let before = self.tracker.view(&at(time), &self.tuning.kin, None);
-        let new_deaths = self.tracker.facts(facts);
-        let after = self.tracker.view(&at(time), &self.tuning.kin, None);
-        let kills_by = |bot: bool| {
-            after
-                .places
-                .iter()
-                .zip(&before.places)
-                .any(|(a, b)| a.bot == bot && a.kills > b.kills)
-        };
-        let (human_kills, bot_kills) = (kills_by(false), kills_by(true));
-        for (a, b) in after.places.iter().zip(&before.places) {
-            if a.deaths <= b.deaths {
-                continue;
-            }
-            let team = a.team;
-            // The kill feed's spot: where the body was last reckoned alive
-            // (the world showing the death has it without feet, and was
-            // fixed first: `before` has none). A body never placed gives
-            // no spot.
-            if let Some(death) = new_deaths.iter().find(|d| d.place == a.place) {
-                self.teams[team].knowledge.danger.push(DangerSpot {
-                    at: death.at,
-                    time,
-                    victim: a.place,
-                });
-                // And a loss for the spawners' search: the spot the bot
-                // was sent to look at, if it was.
-                let spawner = self
-                    .bots
-                    .iter()
-                    .flatten()
-                    .find(|b| b.place == a.place)
-                    .and_then(|b| b.assignment.as_ref())
-                    .and_then(|a| match (a.kind, a.target) {
-                        (plays::PlayKind::Collect, plays::TargetRef::Spawner(i)) => Some(i),
-                        _ => None,
-                    });
-                self.teams[team].knowledge.losses.push(Loss {
-                    at: death.at,
-                    time,
-                    spawner,
-                });
-            }
-            // An enemy known to carry a battery died: his team's HUD shows
-            // where it fell, ours does not. The team looks where it last
-            // sensed him itself (never the thief cheat's place).
-            if !self.tuning.cheats.batteries
-                && let Side::Team(team) = team
-            {
-                self.lost_carrier(a.place, team.other(), (&before, &after), time, &mut notes);
-            }
-            // Self-balancing counts duels between bots and humans.
-            if a.bot && human_kills {
-                self.teams[team].skill.duel(Duel {
-                    time,
-                    bot_won: false,
-                });
-            }
-            if !a.bot && bot_kills {
-                // Won by the bots against him: the other team's; in a
-                // free-for-all each bot whose kills this world added to.
-                let winners = match team {
-                    Side::Team(team) => vec![Side::Team(team.other())],
-                    Side::Solo(_) => after
-                        .places
-                        .iter()
-                        .zip(&before.places)
-                        .filter(|(now, then)| now.bot && now.kills > then.kills)
-                        .map(|(now, _)| now.team)
-                        .collect(),
-                };
-                for winner in winners {
-                    self.teams[winner].skill.duel(Duel {
-                        time,
-                        bot_won: true,
-                    });
-                }
-            }
-            for bot in self.bots.iter_mut().flatten() {
-                bot.memory.forget(a.place);
-            }
-            // Nor do the team's callouts of him bring him back (match
-            // 0x5402a730: 115 of 125 bot lines 1.5-5 s after a death still
-            // knew the dead enemy, told).
-            for state in self.teams.iter_mut() {
-                state.knowledge.forget_callouts(a.place);
-            }
-        }
-        // With the battery cheat off, what each team's HUD shows of the
-        // batteries.
-        if !self.tuning.cheats.batteries {
-            for side in self.teams.sides() {
-                let Side::Team(team) = side else {
-                    continue;
-                };
-                let knowledge = &mut self.teams[side].knowledge;
-                knowledge.hud_update(team, &before, &after, time);
-                knowledge.settle_looks(team, &after);
-            }
-        }
-        // A battery of ours taken from home.
-        for (battery, (now, then)) in after.batteries.iter().zip(&before.batteries).enumerate() {
-            if let (BatteryState::Carried(thief), BatteryState::Home(id)) = (now, then)
-                && let Some(container) = after.containers.iter().find(|c| c.id == *id)
-            {
-                let team = container.team;
-                self.teams[Side::Team(team)].knowledge.thefts.push(Theft {
-                    battery,
-                    at: container.at,
-                    time,
-                    thief: *thief,
-                });
-                notes.push(Note {
-                    place: usize::MAX,
-                    time,
-                    text: format!("team {team}'s battery {battery} is stolen"),
-                });
-            }
-        }
-        // A battery of ours stolen and dropped by its thief alive, or (in
-        // one world) taken from home and dropped: the team looks for it.
-        if !self.tuning.cheats.batteries {
-            for (battery, (now, then)) in after.batteries.iter().zip(&before.batteries).enumerate()
-            {
-                if !matches!(now, BatteryState::Free(_)) {
-                    continue;
-                }
-                match *then {
-                    BatteryState::Carried(Some(thief))
-                        if after.place(thief).is_some_and(|p| p.alive) =>
-                    {
-                        let Some(Side::Team(thief_team)) = after.place(thief).map(|p| p.team)
-                        else {
-                            continue;
-                        };
-                        let team = thief_team.other();
-                        let Some(theft) = self.teams[Side::Team(team)]
-                            .knowledge
-                            .thefts
-                            .iter()
-                            .rev()
-                            .find(|t| t.battery == battery && t.thief.is_none_or(|p| p == thief))
-                            .copied()
-                        else {
-                            continue;
-                        };
-                        self.theft_drop(
-                            team,
-                            battery,
-                            theft.at,
-                            theft.time,
-                            Some(thief),
-                            time,
-                            &mut notes,
-                        );
-                    }
-                    BatteryState::Home(id) => {
-                        let Some(container) = after.containers.iter().find(|c| c.id == id) else {
-                            continue;
-                        };
-                        let team = container.team;
-                        self.theft_drop(team, battery, container.at, time, None, time, &mut notes);
-                    }
-                    _ => {}
-                }
-            }
+        for row in rows {
+            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+                time: row.time,
+                alive: row.alive,
+                inserted: row.inserted,
+                feet: row.alive.then_some(row.feet),
+                yaw: row.yaw,
+                pitch: row.pitch,
+                keys: row.keys,
+                speed: Some(row.speed),
+            };
+            notes.extend(self.fixed(row.place, fix, None));
         }
         notes
     }
 
-    /// The enemy at `who` died, and team `team` (his enemies) knew he
-    /// carried a battery: it stole from us (the HUD's theft), or a bot of
-    /// the team saw him carrying it. The battery fell where he died, shown
-    /// on his team's HUD only (`TeamKnowledge::hud_update`), and a nook may
-    /// hide it from sight (match 0x15aa5b99: 126 s 3.6 m from our
-    /// container). The team gets a spot to look at: where it last sensed
-    /// him itself, the killer's own sight first, else the newest sight,
-    /// hearing or callout of him (never the thief cheat's place).
-    fn lost_carrier(
-        &mut self,
-        who: Place,
-        team: Team,
-        (before, after): (&MatchView, &MatchView),
-        time: u32,
-        notes: &mut Vec<Note>,
-    ) {
-        let knowledge = &self.teams[Side::Team(team)].knowledge;
-        // His battery: carried by him, or (a world showed him dead first,
-        // and the carrier went with it) one carried by nobody known that
-        // he was known to carry, lying now or still carried.
-        let battery = (0..after.batteries.len()).find(|&b| {
-            let was = before.batteries.get(b).copied();
-            let carried = was == Some(BatteryState::Carried(Some(who)));
-            let fell = was == Some(BatteryState::Carried(None))
-                && matches!(
-                    after.batteries[b],
-                    BatteryState::Free(_) | BatteryState::Carried(None)
-                );
-            (carried || fell) && knowledge.knew_carrying(who, b)
-        });
-        let Some(battery) = battery else {
-            return;
-        };
-        if knowledge.battery(battery).is_some() {
-            return;
-        }
-        let killers: Vec<Place> = after
-            .places
-            .iter()
-            .zip(&before.places)
-            .filter(|(a, b)| a.team == team && a.kills > b.kills)
-            .map(|(a, _)| a.place)
-            .collect();
-        let Some((killer, sensed, at)) = self.last_sensed(who, team, &killers) else {
-            return;
-        };
-        if sensed + LOOK_SENSED_MS < time {
-            return;
-        }
-        self.teams[Side::Team(team)].knowledge.add_look(LookSpot {
-            battery,
-            at,
-            time,
-            until: time + know::LOOK_KEEP_MS,
-            theft: false,
-        });
-        notes.push(Note {
-            place: usize::MAX,
-            time,
-            text: format!(
-                "team {team} looks for battery {battery} where its carrier died ({}, {:.1} s before)",
-                if killer { "the killer's sight" } else { "last sensed" },
-                time.saturating_sub(sensed) as f32 / 1000.0
-            ),
-        });
-    }
-
-    /// Where team `team` last sensed the enemy at `who` itself: the sight
-    /// of one of `killers` first, else the newest sight, hearing or
-    /// callout of him (never the thief cheat's place). (Whether a killer's
-    /// sight, when, where.)
-    fn last_sensed(&self, who: Place, team: Team, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
-        let knowledge = &self.teams[Side::Team(team)].knowledge;
-        // (the killer's sight, when, where)
-        let mut best: Option<(bool, u32, Vec3)> = None;
-        let mut take = |killer: bool, sensed: u32, at: Vec3| {
-            if best.is_none_or(|(k, t, _)| (killer, sensed) > (k, t)) {
-                best = Some((killer, sensed, at));
-            }
-        };
-        for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
-            if let Some(track) = bot.memory.tracks().iter().find(|t| t.who == who)
-                && let Some((at, sensed)) = track.own
-            {
-                let killer = killers.contains(&bot.place) && track.source == Source::Seen;
-                take(killer, sensed, at);
+    /// A trusted world's word on one place's body.
+    pub(super) fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
+        let mut ctx = self.fix_read(place, fix, health);
+        for stage in fixed::STAGES {
+            if stage(self, &mut ctx).is_break() {
+                break;
             }
         }
-        for seen in knowledge.carriers_seen.iter().filter(|s| s.who == who) {
-            take(false, seen.time, seen.at);
-        }
-        best
+        ctx.notes
     }
 
-    /// F2 of the analysis of the owner's matches 0x652d/0x1a09 of
-    /// 2026-10-16: a battery of team `team` stolen at `theft_time` from its
-    /// container at `container` lies now, and its thief (`thief`, if the
-    /// team can tell) lives: he dropped it (the owner took batteries out
-    /// and dropped them 2-5 m off; they lay unknown 23-40 s). The HUD gave
-    /// the theft and the container's count; the drop is on his team's HUD
-    /// only. Unless the team knows where it lies, it looks round its
-    /// container (a ring of [`THEFT_RING_POINTS`] spots [`THEFT_RING_M`]
-    /// off it, while the theft is [`THEFT_RING_MS`] recent) and where it
-    /// last sensed him itself, if that is off the ring; one bot does it
-    /// (Collect), and the spots go after [`THEFT_LOOK_KEEP_MS`].
-    #[allow(clippy::too_many_arguments)]
-    fn theft_drop(
-        &mut self,
-        team: Team,
-        battery: usize,
-        container: Vec3,
-        theft_time: u32,
-        thief: Option<Place>,
-        time: u32,
-        notes: &mut Vec<Note>,
-    ) {
-        if self.teams[Side::Team(team)]
-            .knowledge
-            .battery(battery)
-            .is_some()
+    /// The match's counts, to count for this match while its [`counters::Scope`] is open ([`MatchCounts::enter`]).
+    pub(super) fn counts(&self) -> MatchCounts {
+        self.counts.clone()
+    }
+
+    /// The match-end lines: every counter's, in the order of [`counters::REGISTRY`].
+    pub(super) fn drift_report(&self) -> Vec<String> {
+        let _counting = self.counts.enter();
+        let mut lines = Vec::new();
+        for (_, read) in counters::REGISTRY {
+            read(self, &mut lines);
+        }
+        lines
+    }
+
+    /// A285: `index`'s falls and route jumps since the last poll, as its notes (`nav_log.rs`). Called by [`Self::poll`] and the
+    /// bench's own poll.
+    fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
+        if let Some(bot) = self.bots[index].as_mut() {
+            for (time, text, kind) in bot.logs.nav_log.take() {
+                notes.push(match kind {
+                    NoteKind::Log => nav_log::note(bot.place, time, text),
+                    // [S3] The few nav lines without `nav: ` (`NavLog::push_as`): hashed as before.
+                    NoteKind::Decision => Note::decision(bot.place, time, text),
+                });
+            }
+        }
+    }
+
+    /// The note of `index`'s walk over a zone's floors, if its tick began or ended one (said once, at the change).
+    fn zone_walk_note(&mut self, index: usize, now: u32, notes: &mut Vec<Note>) {
+        if let Some(bot) = self.bots[index].as_mut()
+            && let Some(text) = bot.routing.zone_note.take()
         {
-            return;
+            bot.note(notes, now, text);
         }
-        let mut spots = Vec::new();
-        let ring = time.saturating_sub(theft_time) <= THEFT_RING_MS;
-        if ring {
-            spots.extend((0..THEFT_RING_POINTS).map(|i| {
-                let angle = i as f32 * std::f32::consts::TAU / THEFT_RING_POINTS as f32;
-                container + Vec3::new(angle.cos(), 0.0, angle.sin()) * THEFT_RING_M
-            }));
-        }
-        let sensed = thief
-            .and_then(|who| self.last_sensed(who, team, &[]))
-            .filter(|&(_, sensed, _)| sensed + LOOK_SENSED_MS >= time)
-            .map(|(_, sensed, at)| (sensed, at));
-        let far = THEFT_RING_M + self.tuning.sense.battery_near_m;
-        if let Some((_, at)) = sensed
-            && (!ring || at.distance_xz(container) > far)
+    }
+
+    /// [sliced load] The tactics the clock and the worlds reach: the bots', or the map's while its load runs.
+    fn clocked_tactics(&mut self) -> Option<&mut Tactics> {
+        self.tactics.as_mut().or(self.loading.as_mut().map(|l| &mut l.tactics))
+    }
+
+    /// Whether the other team's bodies all count as humans for `team`'s lanes (the bench's model; never in the game).
+    fn bench_enemy_human_lanes(&self, team: u8) -> bool {
+        #[cfg(test)]
         {
-            spots.push(at);
+            self.bench_enemy_lanes.applies_to(team)
         }
-        if spots.is_empty() {
-            return;
+        #[cfg(not(test))]
+        {
+            let _ = team;
+            false
         }
-        self.teams[Side::Team(team)].knowledge.add_theft_looks(
-            battery,
-            &spots,
-            time,
-            time + THEFT_LOOK_KEEP_MS,
-        );
-        notes.push(Note {
-            place: usize::MAX,
-            time,
-            text: format!(
-                "team {team} looks for battery {battery}, stolen {:.1} s before, its thief no longer carrying it ({}{})",
-                time.saturating_sub(theft_time) as f32 / 1000.0,
-                if ring { "round the container" } else { "" },
-                match sensed {
-                    Some((sensed, _)) if spots.len() > THEFT_RING_POINTS || !ring => format!(
-                        "{}where last sensed {:.1} s before",
-                        if ring { ", " } else { "" },
-                        time.saturating_sub(sensed) as f32 / 1000.0
-                    ),
-                    _ => String::new(),
-                }
-            ),
-        });
+    }
+
+    /// What each bot's kit can throw now, told to its reflex: the frags it holds (`CombatTuning::grenade_kit_cap`) and the
+    /// quick-use key of its smoke (`smoke`). At the start of every poll (`poll`, and the bench's `timed_poll`).
+    fn tell_kit(&mut self) {
+        for bot in self.bots.iter_mut().flatten() {
+            bot.reflex.set_frags_left(self.tracker.frags_left(bot.place));
+            bot.reflex.set_smoke_key(self.tracker.smoke_key(bot.place));
+        }
+    }
+
+    /// [A334] The per-poll budgets a poll starts with: the pulled legs' client walks share [`path::PULL_WALK_TICKS_A_POLL`]
+    /// walk ticks (the worst poll's walk work is bounded). Called by [`Self::poll`] and by the bench's timed copy of it, so
+    /// the bench measures the server's budget.
+    /// [entry slices] And the routed crossings' entry searches share [`plays::memo::ENTRY_POPS_A_POLL`] floor pops; the searches
+    /// under way run first with them, so an answer comes in while no commander pass asks. [core ways] The energy cores' way-in
+    /// searches have as many of their own ([`plays::memo::WAY_POPS_A_POLL`]), run the same way.
+    fn poll_budgets(&self) {
+        mapdata::grid::controlled::set_pull_walk_budget(path::PULL_WALK_TICKS_A_POLL);
+        self.memo.new_poll(self.tactics.as_ref(), plays::memo::ENTRY_POPS_A_POLL);
+        self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
     }
 
     /// The inputs due with the clock at `clock`.
-    pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
+    pub(super) fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
+        bench!(bench_work::set(bench_work::Who::Shared));
+        self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;
+        if !std::mem::take(&mut self.load_stepped) {
+            self.load_poll(now, &mut notes);
+        }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        self.tracker.held_sounds(now);
-        if let Some(tactics) = self.tactics.as_mut() {
+        self.tracker.held_sounds(now, self.tunings.match_wide().sense.sprint_body_mps);
+        self.tracker.note_listings(true);
+        self.tell_kit();
+        self.tracker.launch_grenades(now, world.as_deref());
+        if let Some(tactics) = self.clocked_tactics() {
             tactics.hazards.advance(now);
         }
         let view = self
             .tracker
-            .view(&clock, &self.tuning.kin, world.as_deref());
-        if self.tactics.is_some() && clock.playing {
-            for team in self.teams.sides() {
-                if now >= self.teams[team].next_commander {
+            .view(&clock, &self.tunings.match_wide().kin, world.as_deref());
+        if self.tactics.is_some() {
+            for team in 0..2u8 {
+                if self.commander_due(team, &clock, &view) {
+                    bench!(bench_work::set(bench_work::Who::Team(team)));
                     self.commander(team, &view, &mut notes);
+                    bench!(bench_work::set(bench_work::Who::Shared));
                 }
             }
         }
-        let mut rays = RayBudget(self.tuning.think.rays_per_poll);
-        self.searching.left = SEARCHES_PER_POLL;
-        self.searching.floors = self.tuning.think.search_floors_per_poll as usize;
-        self.go_on_searching();
-        for index in 0..self.bots.len() {
-            if self.bots[index].is_none() {
-                continue;
-            }
+        let mut rays = RayBudget::new(self.tunings.match_wide().think.rays_per_poll);
+        rays.thinks_left = self.thinks_due(&view);
+        let claims_on = [true, true];
+        self.each_bot(&view, |bots, index| {
             // Before play begins: no plays, no routes, only rest.
             if clock.playing {
-                self.think(index, &view, &mut rays, &mut notes);
+                bots.think(index, &view, &mut rays, &mut notes);
             }
-            self.ticks(index, &clock, &view, &mut made);
+            bots.sync_route_claim(index, now, claims_on);
+            bots.ticks(index, &clock, &view, &mut made);
+            if let Some(bot) = bots.bots[index].as_mut()
+                && let Some(text) = bot.routing.dropped.take()
+            {
+                bot.note(&mut notes, now, text);
+            }
+            bots.zone_walk_note(index, now, &mut notes);
+            bots.nav_notes(index, &mut notes);
             // A kit picked before play begins would respawn the bot where
             // it stands at once (the games' patch 31), not at its next
             // life: the bot picks once play has begun, for its next life.
             if clock.playing
-                && let Some(bot) = self.bots[index].as_mut()
-                && bot.entered.is_some()
+                && let Some(bot) = bots.bots[index].as_mut()
+                && bot.life.entered.is_some()
                 && let Some((kit, left, other)) = bot.pick_kit()
             {
                 bot.note(
@@ -1331,938 +858,319 @@ impl Bots {
                     format!(
                         "picks kit {} for its next life: kit {} has {left} rounds left, kit {} {other}",
                         kit + 1,
-                        bot.kit + 1,
+                        bot.gear.kit + 1,
                         kit + 1
                     ),
                 );
-                self.kit_choices.push((bot.place, kit as u8));
+                bots.features.kit_choices.push((bot.place, kit as u8));
             }
-        }
+        });
+        bench!(bench_work::set(bench_work::Who::Idle));
+        self.polls.record(now, &rays);
+        #[cfg(any(test, feature = "client-test"))]
+        self.client_tests_tick(&clock, &view, &notes);
         (made, notes)
     }
 
-    /// The route search left under way goes on, first in the poll (as
-    /// Detour's path queue goes on with its head): its answer to its bot,
-    /// for its next tick. Dropped when its bot left or the hazards changed.
-    fn go_on_searching(&mut self) {
-        let Some(mut pending) = self.searching.pending.take() else {
-            return;
-        };
-        let Some(tactics) = self.tactics.as_ref() else {
-            return;
-        };
-        if tactics.hazards.version() != pending.hazards
-            || self.bots.get(pending.place).is_none_or(Option::is_none)
-        {
-            return;
+    /// A poll's bots, each given to `each` in the route-search queue's order
+    /// (`search::Searching`): the poll's searches and floors first, the
+    /// searches under way going on, each team done once its last bot went
+    /// (its rest the other's), and the searches under way going on again at
+    /// the poll's end on what both teams left (`SearchQueue::Fair`). The one
+    /// loop of [`Self::poll`] and of the bench's timed copy of it.
+    fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
+        let floors = self.tunings.match_wide().think.search_floors_per_poll as usize;
+        self.features.searching.new_poll(floors, search::living(&self.bots, view));
+        // [CPU] The bench's split of a poll (`bench_cpu`): the queue's slices. Timing only.
+        #[cfg(test)]
+        let queue_span = bench_cpu::Span::begin();
+        self.go_on_searching();
+        #[cfg(test)]
+        queue_span.end(bench_cpu::Part::Queue);
+        let mut to_go = [0usize; 2];
+        for bot in self.bots.iter().flatten() {
+            to_go[usize::from(bot.team & 1)] += 1;
         }
-        if self.searching.left == 0 {
-            self.searching.pending = Some(pending);
-            return;
-        }
-        self.searching.left -= 1;
-        let floors = &mut self.searching.floors;
-        let (time, side, objective) = (pending.time, pending.side, pending.objective);
-        let grid = &tactics.world.grid;
-        let spots = pending.spots.take();
-        let open = |node: NodeId| {
-            spots
-                .as_deref()
-                .is_none_or(|spots| !near_any(spots, grid.position(node)))
-        };
-        let ended =
-            tactics.resume_route(&mut pending.planning, time, side, objective, open, floors);
-        let Some(mut route) = ended else {
-            pending.spots = spots;
-            self.searching.pending = Some(pending);
-            return;
-        };
-        // None round the spots it got stuck at: through them.
-        if route.is_none() && spots.is_some() {
-            let (from, to) = pending.ends;
-            match tactics.start_route(from, to, time, side, objective, |_| true, floors) {
-                Ok(through) => route = through,
-                Err(planning) => {
-                    pending.planning = planning;
-                    self.searching.pending = Some(pending);
-                    return;
-                }
+        for index in self.features.searching.order(&self.bots) {
+            let Some(team) = self.bots[index].as_ref().map(|b| b.team) else {
+                continue;
+            };
+            bench!(bench_work::set(bench_work::Who::Team(team)));
+            each(self, index);
+            let left = &mut to_go[usize::from(team & 1)];
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                self.features.searching.team_done(team);
             }
         }
-        if let Some(Some(bot)) = self.bots.get_mut(pending.place) {
-            bot.found = Some((pending.goal, route));
+        bench!(bench_work::set(bench_work::Who::Shared));
+        if self.features.searching.goes_on_at_poll_end() {
+            #[cfg(test)]
+            let queue_span = bench_cpu::Span::begin();
+            self.go_on_searching();
+            #[cfg(test)]
+            queue_span.end(bench_cpu::Part::Queue);
         }
+        bench!(self.features.searching.count_idle());
     }
 
-    /// A side's commander tick (a team's; in a free-for-all each place's
-    /// own, over the one bot it may be): signals, modifiers, skill, and a
-    /// play for each living bot.
-    fn commander(&mut self, team: Side, view: &MatchView, notes: &mut Vec<Note>) {
-        let Some(tactics) = self.tactics.as_ref() else {
-            return;
-        };
-        let tuning = self.tuning.clone();
-        let now = view.clock;
-        let state = &mut self.teams[team];
-        state.next_commander = now + tuning.think.commander_ms;
-        state.knowledge.forget_old(now);
-        if let Side::Team(team) = team {
-            state.knowledge.settle_looks(team, view);
+    /// Whether `team`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
+    /// in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) before go,
+    /// while the bots rest (no think runs before play begins).
+    fn commander_due(&mut self, team: u8, clock: &Clock, view: &MatchView) -> bool {
+        if clock.clock < self.teams[usize::from(team)].next_commander {
+            return false;
         }
-        // What a bot of the team proved no way to lately, the whole team
-        // leaves for longer, from the proof on.
-        state.no_way_to.retain(|&(_, until)| now < until);
-        for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
-            learn_no_way(&mut state.no_way_to, &bot.no_way_to, now);
-        }
-        let since_theft = state
-            .knowledge
-            .thefts
-            .iter()
-            .map(|t| now.saturating_sub(t.time) as f32 / 1000.0)
-            .fold(1e6, f32::min);
-        state.signals = MatchSignals::read(view, team, since_theft);
-        state.mods.update(&state.signals, &tuning.mods);
-        // A team that can no longer respawn (Team Deathmatch, its tickets
-        // out) plays it safe.
-        if let Side::Team(team) = team
-            && !view.can_respawn(team)
-        {
-            state.mods.aggression = state.mods.aggression.min(0.2);
-        }
-        if let Some((before, after, kd)) = state.skill.balance(now, &tuning.skill) {
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!(
-                    "{team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2})"
-                ),
-            });
-        }
-        // Partners for play 21: the team's bots two by two (pairs, play
-        // 25); an odd one out partners its nearest living teammate bot one
-        // way, so a third bot too trades its partner's death.
-        let mates: Vec<Place> = self
-            .bots
-            .iter()
-            .flatten()
-            .filter(|b| b.team == team)
-            .map(|b| b.place)
-            .collect();
-        for pair in mates.chunks(2) {
-            match pair {
-                [a, b] => {
-                    for (me, other) in [(*a, *b), (*b, *a)] {
-                        if let Some(Some(bot)) = self.bots.get_mut(me) {
-                            bot.partner = Some(other);
-                            bot.paired = true;
-                        }
-                    }
-                }
-                [odd] => {
-                    let alive = |place: Place| view.place(place).filter(|p| p.alive);
-                    let nearest = alive(*odd).and_then(|me| {
-                        mates
-                            .iter()
-                            .filter(|&&other| other != *odd)
-                            .filter_map(|&other| alive(other))
-                            .min_by(|a, b| {
-                                a.feet
-                                    .distance_xz(me.feet)
-                                    .total_cmp(&b.feet.distance_xz(me.feet))
-                            })
-                            .map(|p| p.place)
-                    });
-                    if let Some(Some(bot)) = self.bots.get_mut(*odd) {
-                        // A partner down is kept (its death is the one to
-                        // trade); dead itself, or none alive: the one it
-                        // had, else the previous bot.
-                        let kept = bot.partner.filter(|p| mates.contains(p) && p != odd);
-                        let down = kept.filter(|&p| alive(p).is_none());
-                        bot.partner = down
-                            .or(nearest)
-                            .or(kept)
-                            .or_else(|| mates.len().checked_sub(2).map(|i| mates[i]));
-                        bot.paired = false;
-                    }
-                }
-                _ => {}
-            }
-        }
-        // The bots checking spawners' spots now, and where (no more of
-        // them than batteries missing, and apart, `plays::collect`).
-        let searching = self
-            .bots
-            .iter()
-            .flatten()
-            .filter(|b| b.team == team)
-            .filter_map(|b| match b.assignment.as_ref()? {
-                a if a.kind == plays::PlayKind::Collect => match a.target {
-                    plays::TargetRef::Spawner(index) => Some((b.place, index)),
-                    _ => None,
-                },
-                _ => None,
-            })
-            .collect();
-        self.teams[team].knowledge.searching = searching;
-        let state = &self.teams[team];
-        let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
-        for bot in self
-            .bots
-            .iter()
-            .flatten()
-            .filter(|b| b.team == team && b.entered.is_some())
-        {
-            let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
-                continue;
-            };
-            let no_way = team_no_way(&bot.no_way_to, &state.no_way_to);
-            let cx = Ctx {
-                now,
-                view,
-                me,
-                bot: BotFacts {
-                    personality: bot.personality(&tuning),
-                    side: bot.side,
-                    current: bot.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
-                    last_ran: &bot.last_ran,
-                    partner: bot.partner,
-                    paired: bot.paired,
-                    medkits: bot
-                        .reflex
-                        .arms()
-                        .unwrap_or_else(|| *guns::Arms::fallback())
-                        .medkits,
-                    medkits_used: bot.medkits_used,
-                    no_way_to: &no_way,
-                    set_aside: &bot.set_aside,
-                    failed_stands: &bot.failed_stands,
-                    dry: bot.reflex.dry(),
-                },
-                memory: &bot.memory,
-                team: &state.knowledge,
-                sig: &state.signals,
-                mods: &state.mods,
-                tactics,
-                tuning: &tuning,
-            };
-            let mut candidates = Vec::new();
-            plays::candidates(&cx, &mut candidates);
-            asked.push((bot.place, candidates, bot.assignment.clone()));
-        }
-        let asking = asked
-            .iter()
-            .map(|(place, candidates, current)| Asking {
-                place: *place,
-                candidates: candidates.clone(),
-                current: current.as_ref(),
-            })
-            .collect();
-        let gap = state.signals.score_gap;
-        for (place, assignment, changed) in team::assign_at(asking, now, gap) {
-            let Some(me) = view.place(place) else {
-                continue;
-            };
-            let Some(Some(bot)) = self.bots.get_mut(place) else {
-                continue;
-            };
-            if !changed {
-                bot.assignment = Some(assignment);
-                continue;
-            }
-            // The new play starts.
-            if let Some(running) = bot.running.take() {
-                let kind = running.kind();
-                bot.last_ran.retain(|(k, _)| *k != kind);
-                bot.last_ran.push((kind, now));
-            }
-            let no_way = team_no_way(&bot.no_way_to, &state.no_way_to);
-            let cx = Ctx {
-                now,
-                view,
-                me,
-                bot: BotFacts {
-                    personality: bot.personality(&tuning),
-                    side: bot.side,
-                    current: Some((assignment.kind, assignment.target, now)),
-                    last_ran: &bot.last_ran,
-                    partner: bot.partner,
-                    paired: bot.paired,
-                    medkits: bot
-                        .reflex
-                        .arms()
-                        .unwrap_or_else(|| *guns::Arms::fallback())
-                        .medkits,
-                    medkits_used: bot.medkits_used,
-                    no_way_to: &no_way,
-                    set_aside: &bot.set_aside,
-                    failed_stands: &bot.failed_stands,
-                    dry: bot.reflex.dry(),
-                },
-                memory: &bot.memory,
-                team: &state.knowledge,
-                sig: &state.signals,
-                mods: &state.mods,
-                tactics,
-                tuning: &tuning,
-            };
-            let mut rng = bot.rng.clone();
-            let running = plays::start(assignment.kind, assignment.target, &cx, &mut rng);
-            bot.rng = rng;
-            bot.note(
-                notes,
-                now,
-                format!(
-                    "takes {:?} {:?} (score {:.2}: {})",
-                    assignment.kind, assignment.target, assignment.score, assignment.reason
-                ),
-            );
-            if self.trace.enabled() {
-                let mut top = asked
-                    .iter()
-                    .find(|(p, _, _)| *p == place)
-                    .map(|(_, c, _)| c.clone())
-                    .unwrap_or_default();
-                let bands = team::Bands::used();
-                top.sort_by(|a, b| bands.better(a, b, gap < 0.0));
-                let top: Vec<serde_json::Value> = top
-                    .into_iter()
-                    .take(5)
-                    .map(|c| {
-                        serde_json::json!({
-                            "play": format!("{:?}", c.kind),
-                            "target": format!("{:?}", c.target),
-                            "rank": format!("{:?}", c.rank),
-                            "score": c.score.get(),
-                            "parts": c.why.parts.iter()
-                                .map(|(i, v, s)| serde_json::json!([format!("{i:?}"), v, s]))
-                                .collect::<Vec<_>>(),
-                        })
-                    })
-                    .collect();
-                self.trace.line(serde_json::json!({
-                    "t": now, "bot": place, "team": team.index(),
-                    "pos": me.feet.to_array(), "health": me.health,
-                    "takes": format!("{:?}", assignment.kind),
-                    "reason": assignment.reason,
-                    "top": top,
-                    "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
-                    "skill": state.skill.skill,
-                }));
-            }
-            bot.running = Some(running);
-            bot.route = None;
-            bot.assignment = Some(assignment);
-        }
-    }
-
-    /// A bot's think, when due: senses, memory, reflex, the play's step.
-    fn think(
-        &mut self,
-        index: usize,
-        view: &MatchView,
-        rays: &mut RayBudget,
-        notes: &mut Vec<Note>,
-    ) {
-        let Some(tactics) = self.tactics.as_ref() else {
-            return;
-        };
-        let tuning = self.tuning.clone();
-        let now = view.clock;
-        let Some(bot) = self.bots[index].as_mut() else {
-            return;
-        };
-        if bot.entered.is_none() || now < bot.next_think {
-            return;
-        }
-        bot.next_think = now
-            + bot.rng.range(
-                tuning.think.think_ms.0 as f32,
-                tuning.think.think_ms.1 as f32,
-            ) as u32;
-        let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
-            return;
-        };
-        let team = bot.team;
-        // Senses: sight (the order turns each think, so no enemy waits
-        // long for a ray), hearing, the cheats, the team's callouts.
-        let mut order: Vec<Place> = view.enemies_of(bot.team).map(|p| p.place).collect();
-        if !order.is_empty() {
-            let k = (now / 100) as usize % order.len();
-            order.rotate_left(k);
-        }
-        let mut percepts = sense::sense(
-            me,
-            view,
-            &tactics.world.sight,
-            &tuning.sense,
-            &tuning.cheats,
-            bot.heard_until,
-            &order,
-            rays,
-            &mut bot.rng,
-        );
-        bot.heard_until = now;
-        let quiet = percepts.is_empty() && bot.memory.all_seen(now).is_empty();
-        let state = &mut self.teams[team];
-        for percept in &percepts {
-            state
-                .knowledge
-                .call_out(bot.place, percept, tuning.sense.callout_ms);
-            // An enemy seen carrying a battery (it is in his hands).
-            if percept.source == Source::Seen
-                && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying)
+        self.opening_pass = !clock.playing;
+        if clock.playing {
+            // Avoid running both teams' commanders on the exact same poll after a simultaneous
+            // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
+            // keeping the match-start opening pass symmetric (team 1 has not run yet).
+            if team == 1
+                && self.teams[0].last_commander == Some(clock.clock)
+                && self.teams[1].last_commander.is_some()
+                && self.teams[1].commander_deferred < 2
             {
-                state
-                    .knowledge
-                    .saw_carrying(percept.who, battery, percept.at, percept.time);
-            }
-        }
-        percepts.extend(cheats::cheat_percepts(
-            bot.team,
-            view,
-            &tuning.cheats,
-            &mut state.cheats,
-            me.feet,
-            quiet,
-            &mut bot.rng,
-        ));
-        percepts.extend(state.knowledge.heard_by(bot.place, now));
-        // With the battery cheat off, the batteries and spawners' spots it
-        // sees become its team's knowledge.
-        if !tuning.cheats.batteries && view.mode.has_batteries() {
-            // Spawners only while some battery is missing.
-            let missing = plays::batteries_unaccounted(view, bot.team, &state.knowledge) > 0;
-            let worth: Vec<bool> = (0..tactics.world.map.battery_spawners.len())
-                .map(|index| {
-                    missing
-                        && plays::spawner_worth_checking(
-                            view,
-                            &state.knowledge,
-                            tactics,
-                            &tuning,
-                            index,
-                        )
-                })
-                .collect();
-            sense::sense_batteries(
-                me,
-                view,
-                &tactics.world.sight,
-                &tactics.world.map.battery_spawners,
-                &tuning.sense,
-                &mut state.knowledge,
-                |index| worth[index],
-                rays,
-            );
-        }
-        let skill = bot.skill;
-        let notice_factor = signals::mix(tuning.aim.notice, skill);
-        let feet = me.feet;
-        bot.memory.update(
-            &percepts,
-            now,
-            |p: &Percept| {
-                sense::notice_ms(&tuning.sense, p.at.distance_xz(feet), p.busy, notice_factor)
-            },
-            tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
-            tuning.sense.drop_ms,
-        );
-        let sit = reflex::Situation {
-            view,
-            tactics: Some(tactics),
-            team: Some(&self.teams[team].knowledge),
-            side: bot.side,
-            partner: bot.partner,
-            weapon: reflex::WeaponKind::of_role(&bot.personality(&tuning).name),
-            weapons: &self.weapons,
-        };
-        bot.reflex
-            .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);
-        // Hit from a direction alone (the HUD's marker): its callout.
-        if let Some((at, bearing)) = bot.reflex.take_hit_note() {
-            self.teams[team].knowledge.shots_from.push(know::ShotFrom {
-                by: bot.place,
-                at,
-                bearing,
-                time: now + tuning.sense.callout_ms,
-            });
-        }
-        if now < bot.pause_until {
-            bot.intent = Intent::stay();
-            return;
-        }
-        // The play's step.
-        let state = &self.teams[team];
-        let Some(mut running) = bot.running.take() else {
-            bot.intent = Intent::stay();
-            return;
-        };
-        let target = bot
-            .assignment
-            .as_ref()
-            .map_or(plays::TargetRef::None, |a| a.target);
-        let cx = Ctx {
-            now,
-            view,
-            me,
-            bot: BotFacts {
-                personality: bot.personality(&tuning),
-                side: bot.side,
-                current: bot.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
-                last_ran: &bot.last_ran,
-                partner: bot.partner,
-                paired: bot.paired,
-                medkits: bot
-                    .reflex
-                    .arms()
-                    .unwrap_or_else(|| *guns::Arms::fallback())
-                    .medkits,
-                medkits_used: bot.medkits_used,
-                no_way_to: &bot.no_way_to,
-                set_aside: &bot.set_aside,
-                failed_stands: &bot.failed_stands,
-                dry: bot.reflex.dry(),
-            },
-            memory: &bot.memory,
-            team: &state.knowledge,
-            sig: &state.signals,
-            mods: &state.mods,
-            tactics,
-            tuning: &tuning,
-        };
-        let mut rng = bot.rng.clone();
-        let step = plays::step(&mut running, target, &cx, &mut rng);
-        bot.rng = rng;
-        let step_name = running.step_name();
-        bot.running = Some(running);
-        match step {
-            Step::Continue(mut intent) => {
-                bot.press |= intent.press;
-                if let Some(failed) = intent.failed_stand.take() {
-                    bot.failed_stands.retain(|f| f.until > now);
-                    bot.failed_stands.push(failed);
-                    bot.note(
-                        notes,
-                        now,
-                        format!(
-                            "took no battery {} from a stand {:.1} m off it ({})",
-                            failed.battery,
-                            failed.feet.distance_xz(failed.at),
-                            if failed.crouch { "crouched" } else { "standing" }
-                        ),
+                let tick_ms = survarium::v026g::match_msgs::TICK_MS;
+                let c0 = self.tuning_of(0).think.commander_ms;
+                let c1 = self.tuning_of(1).think.commander_ms;
+                if c0 == c1 && c0 > tick_ms {
+                    let deferred_to = clock.clock.saturating_add(tick_ms);
+                    self.teams[1].next_commander = deferred_to;
+                    self.teams[1].commander_deferred += 1;
+                    log::trace!(
+                        "commander: team 1 deferred from {} ms to {} ms (team 0 ran on this tick, deferred={})",
+                        clock.clock,
+                        deferred_to,
+                        self.teams[1].commander_deferred
                     );
+                    return false;
                 }
-                bot.intent = intent;
             }
-            Step::Done(why) => {
-                bot.end_play(now, why, notes);
-                self.teams[team].next_commander = now;
-            }
-            Step::Failed(why) => {
-                if let Some(a) = bot.assignment.as_ref()
-                    && now < a.since + plays::QUICK_FAIL_MS
-                {
-                    bot.set_aside.retain(|&(_, _, until)| until > now);
-                    bot.set_aside
-                        .push((a.kind, a.target, now + plays::SET_ASIDE_MS));
-                }
-                bot.end_play(now, why, notes);
-                self.teams[team].next_commander = now;
-            }
+            return true;
         }
-        if self.trace.enabled() && now >= bot.last_trace + tuning.think.trace_every_ms {
-            bot.last_trace = now;
-            let line = serde_json::json!({
-                "t": now, "bot": bot.place, "pos": me.feet.to_array(), "health": me.health,
-                "play": format!("{:?}", bot.assignment.as_ref().map(|a| a.kind)),
-                "step": step_name,
-                "aim_at": bot.reflex.target(),
-                "known": bot.memory.tracks().iter()
-                    .map(|t| serde_json::json!([t.who, format!("{:?}", t.source), t.error_m]))
-                    .collect::<Vec<_>>(),
-            });
-            self.trace.line(line);
-        }
+        // Once, when the team's bots are in the match (alive in the view), not before.
+        let opening = !self.opened[usize::from(team)]
+            && self
+                .bots
+                .iter()
+                .flatten()
+                .any(|b| b.team == team && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
+        self.opened[usize::from(team)] |= opening;
+        opening
     }
 
-    /// A bot's ticks due: the motor drives the intent (the reflex
-    /// overriding the look and the trigger), the encoder makes inputs.
-    fn ticks(&mut self, index: usize, clock: &Clock, view: &MatchView, made: &mut Vec<Made>) {
-        let tuning = self.tuning.clone();
-        let Some(bot) = self.bots[index].as_mut() else {
+    /// A bot's drawn route is the team's to count while its run is on it, and not a moment after (`roam.fresh_claims`): the run
+    /// ended for any reason (a new play, death, arrival, a replan), the claim goes in the same poll.
+    fn sync_route_claim(&mut self, index: usize, now: u32, on: [bool; 2]) {
+        let Some(bot) = self.bots[index].as_ref() else {
             return;
         };
-        let Some(entered) = bot.entered else {
+        if !on.get(usize::from(bot.team)).copied().unwrap_or(false) {
             return;
-        };
-        let world = self.tactics.as_ref().map(|t| t.world.clone());
-        let searching = &mut self.searching;
-        for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
-            let estimate = self
-                .tracker
-                .body(bot.place)
-                .and_then(|body| body.estimate().copied());
-            let me = view.place(bot.place).filter(|p| p.alive);
-            let decision = match (estimate, me, self.tactics.as_ref()) {
-                (Some(at), Some(me), Some(tactics)) if clock.playing => {
-                    // The base pitch: `drive_tick` adds the kick.
-                    let me = PlaceView {
-                        feet: at.feet,
-                        yaw: at.yaw,
-                        pitch: at.pitch,
-                        velocity: at.velocity,
-                        ..me.clone()
-                    };
-                    drive_tick(bot, &me, view, tactics, &tuning, time, searching)
-                }
-                _ => bot.motor.rest(),
-            };
-            let (input, turn) = bot.encoder.encode(time, decision);
-            let keys = bot.encoder.keys();
-            // [recoil] The part of the pitch turn the kick takes, and the
-            // tick's shots: the base pitch moves by the rest.
-            let taken = bot.reflex.sent(time, keys, turn.1);
-            self.tracker.input(
-                bot.place,
-                time,
-                keys,
-                (turn.0, turn.1 + taken),
-                bot.reflex.kick(),
-                &tuning.kin,
-                world.as_deref(),
-            );
-            if let Some(input) = input {
-                made.push(Made {
-                    place: bot.place,
-                    time,
-                    input,
-                });
-            }
+        }
+        let knowledge = &mut self.teams[usize::from(bot.team)].knowledge;
+        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.side) {
+            (Some((route, drawn)), Some(side)) => knowledge.claim_route(bot.place, side, route, drawn, now),
+            _ => knowledge.release_route(bot.place),
         }
     }
-}
 
-/// A team learns its bot's goals with no way lately (`Bot::no_way_to`,
-/// kept [`NO_WAY_KEEP_MS`] from the proof): each is left by the team
-/// [`TEAM_NO_WAY_KEEP_MS`] from its latest proof.
-fn learn_no_way(team: &mut Vec<(Vec3, u32)>, own: &[(Vec3, u32)], now: u32) {
-    for &(goal, until) in own {
-        let until = until - NO_WAY_KEEP_MS.min(until) + TEAM_NO_WAY_KEEP_MS;
-        if now >= until {
-            continue;
+    /// The thinks that run in a poll at `view`: the bots that have entered,
+    /// are alive and whose next think has come, counted before any ray is
+    /// cast (`sense::fair_share`). None before play begins or the map is
+    /// ready.
+    fn thinks_due(&self, view: &MatchView) -> u32 {
+        if self.tactics.is_none() {
+            return 0;
         }
-        match team
-            .iter_mut()
-            .find(|(old, _)| old.distance_xz(goal) <= REPLAN_MOVED_M)
-        {
-            Some(old) => old.1 = old.1.max(until),
-            None => team.push((goal, until)),
-        }
-    }
-}
-
-/// A bot's goals with no way lately and its team's
-/// ([`TEAM_NO_WAY_KEEP_MS`]), for the commander's choice.
-fn team_no_way(own: &[(Vec3, u32)], team: &[(Vec3, u32)]) -> Vec<(Vec3, u32)> {
-    own.iter().chain(team).copied().collect()
-}
-
-/// One tick of a living bot (`me` with its base pitch): the reflex's look
-/// and trigger, the play's legs and stance, the presses.
-fn drive_tick(
-    bot: &mut Bot,
-    me: &PlaceView,
-    view: &MatchView,
-    tactics: &Tactics,
-    tuning: &Tuning,
-    time: u32,
-    searching: &mut Searching,
-) -> Decision {
-    // [recoil] The weapon's update first, as the client's; the view is the
-    // base pitch and the kick the last tick left (the reflex takes back
-    // this tick's rise itself, `Override::pull`).
-    let kick = bot.reflex.weapon_tick(me, time);
-    let me = &PlaceView {
-        pitch: (me.pitch + kick).clamp(-1.0, 1.0),
-        ..me.clone()
-    };
-    let intent = bot.intent;
-    let pose = Pose {
-        feet: me.feet,
-        yaw: me.yaw,
-        pitch: me.pitch,
-        speed: me.speed(),
-    };
-    // Getting unstuck overrides the rest: the keys for a few ticks, the
-    // jump on the first.
-    if let Some((keys, ticks)) = bot.unstick {
-        bot.unstick = (ticks > 1).then_some((keys & !key::JUMP, ticks - 1));
-        bot.motor.turn_time = None;
-        let decision = bot.motor.rest();
-        return Decision { keys, ..decision };
-    }
-    // [aimpoint] What of its target shows, before the reflex aims.
-    bot.reflex.look(me, view, &tactics.world, time);
-    let over = bot.reflex.tick(
-        me,
-        view,
-        &bot.memory,
-        time,
-        intent.fire,
-        &tuning.aim,
-        bot.skill,
-        &mut bot.rng,
-    );
-    bot.motor.turn_time = over.turn_time_s;
-    let eye = me.eye();
-    let aim_at = |p: Vec3| {
-        let (dx, dz) = (p.x - eye.x, p.z - eye.z);
-        (kin::yaw_of([dx, dz]), (p.y - eye.y).atan2(dx.hypot(dz)))
-    };
-    // A glance at a heard shot gives way to a play that uses something or
-    // carries (`Override::glance`), and with `glance_run_yields` to one
-    // that runs somewhere (a turned view slows the legs).
-    let running = tuning.aim.combat.glance_run_yields
-        && intent.pace == Pace::Run
-        && matches!(intent.go, Go::To { at, within_m } if me.feet.distance_xz(at) > within_m);
-    let glance_yields = over.glance
-        && (matches!(intent.look, Look::Use(_)) || me.carrying.is_some() || running);
-    let aim = over
-        .look_at
-        .filter(|_| !glance_yields)
-        .map(|p| {
-            let (yaw, pitch) = aim_at(p);
-            (yaw + over.error.0, pitch + over.error.1)
-        })
-        .or(match intent.look {
-            Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
-            Look::Use(p) => Some(aim_at(p)),
-            _ => None,
+        let due = self.bots.iter().flatten().filter(|bot| {
+            bot.life.entered.is_some()
+                && view.clock >= bot.clocks.next_think
+                && view.place(bot.place).is_some_and(|p| p.alive)
         });
-    // The legs: the reflex's when it takes them (a push, breaking sight,
-    // a re-peek, the weapon's range, in after a grenade), else the play's.
-    let mut intent = intent;
-    if let Some(legs) = over.legs {
-        intent.go = Go::To {
-            at: legs.at,
-            within_m: legs.within_m,
-        };
-        intent.crouch = legs.crouch;
-        intent.pace = if legs.run { Pace::Run } else { Pace::Walk };
-        intent.objective = false;
-        intent.straight = false;
+        due.count() as u32
     }
-    let goal = match intent.go {
-        Go::To { at, within_m } if me.feet.distance_xz(at) > within_m => Some(at),
-        _ => None,
-    };
-    // Standing to aim (no way to walk): the reflex's side step may move it.
-    let mut aiming_still = false;
-    let mut decision = match goal {
-        // A step or two in a line the play vouches for: by keys, no route.
-        Some(at) if intent.straight => {
-            bot.route = None;
-            bot.motor.step_to(&pose, at, aim)
+
+    /// [A318] The bench only: the stand-in camper's place reckoned by his own kin and world (`Tracker::place_override`).
+    #[cfg(test)]
+    fn bench_pin_place(&mut self, place: Place, kin: kin::Kinematics, world: Arc<World>) {
+        self.tracker.place_override = Some((place, kin, world));
+    }
+
+    /// The tuning team `team` plays by: the match's (the bench's one-sided
+    /// runs give team 1 another).
+    fn tuning_of(&self, team: u8) -> Arc<Tuning> {
+        self.tunings.of(team).clone()
+    }
+
+    /// The tuning the bot at `place` of `team` plays by: its team's, except the bench's stand-in camper, who plays by a fixed one
+    /// (`BenchCamper::tuning`) so that the two runs of a head-to-head bench face the same opponent.
+    #[cfg_attr(not(test), allow(unused_variables))]
+    fn tuning_for(&self, place: Place, team: u8) -> Arc<Tuning> {
+        #[cfg(test)]
+        if let Some(camper) = self.bench_camper.as_ref().filter(|camper| camper.place() == place) {
+            return camper.tuning().clone();
         }
-        Some(at) => {
-            let replan = bot
-                .route
-                .as_ref()
-                .is_none_or(|(_, planned)| planned.distance_xz(at) > REPLAN_MOVED_M);
-            // A goal with no way lately: not searched again every tick.
-            let no_way = bot.no_way.is_some_and(|(goal, until)| {
-                time < until && goal.distance_xz(at) <= REPLAN_MOVED_M
-            });
-            // The answer of its search that went on over several polls, if
-            // it is for this goal (it walks the way so far meanwhile).
-            let found = bot
-                .found
-                .take()
-                .filter(|(goal, _)| goal.distance_xz(at) <= REPLAN_MOVED_M);
-            // Its own search under way: for this goal, else no longer
-            // wanted.
-            let waiting = match searching.pending.as_ref() {
-                Some(pending) if pending.place == bot.place => {
-                    let still = pending.goal.distance_xz(at) <= REPLAN_MOVED_M;
-                    if !still {
-                        searching.pending = None;
-                    }
-                    still
-                }
-                _ => false,
-            };
-            if let Some((goal, route)) = found {
-                bot.no_way = route.is_none().then_some((goal, time + NO_WAY_RETRY_MS));
-                // Both ends were on floors, from one it may walk on: proven.
-                if route.is_none() {
-                    bot.no_way_to.retain(|&(old, until)| {
-                        time < until && old.distance_xz(goal) > REPLAN_MOVED_M
-                    });
-                    bot.no_way_to.push((goal, time + NO_WAY_KEEP_MS));
-                }
-                bot.route = route.map(|route| (route, goal));
-            } else if replan && no_way {
-                bot.route = None;
-            } else if waiting
-                || (replan
-                    && (searching.left == 0
-                        || searching.floors == 0
-                        || searching.pending.is_some()))
-            {
-                // Its search goes on, or none left to this poll: the old
-                // route meanwhile.
-            } else if replan {
-                searching.left -= 1;
-                let grid = &tactics.world.grid;
-                let side = bot.side;
-                let objective = intent.objective;
-                // Round the spots it got stuck at, if there is a way; else
-                // through them (a second search only when there are any).
-                let spots: Vec<Vec3> = bot.stuck.avoided(time).collect();
-                let avoiding = !spots.is_empty();
-                let ends = grid.locate(me.feet, 1.5).zip(grid.locate(at, 3.0));
-                // On a floor it may not walk on (in a fire it stepped
-                // into): out to the nearest one it may first; the goal is
-                // planned from there.
-                let escaping =
-                    ends.is_some_and(|(from, _)| !tactics.allowed(from, time, side, objective));
-                let floors = &mut searching.floors;
-                // Left under way past this poll's floors: whether round the
-                // spots, and the search.
-                let mut left = None;
-                let route = if escaping {
-                    ends.and_then(|(from, _)| tactics.escape(from, time, side, objective))
-                } else if let Some((from, to)) = ends {
-                    let open = |node: NodeId| !(avoiding && near_any(&spots, grid.position(node)));
-                    match tactics.start_route(from, to, time, side, objective, open, floors) {
-                        Ok(None) if avoiding => {
-                            match tactics.start_route(
-                                from,
-                                to,
-                                time,
-                                side,
-                                objective,
-                                |_| true,
-                                floors,
-                            ) {
-                                Ok(route) => route,
-                                Err(planning) => {
-                                    left = Some((false, planning));
-                                    None
-                                }
-                            }
-                        }
-                        Ok(route) => route,
-                        Err(planning) => {
-                            left = Some((avoiding, planning));
-                            None
-                        }
-                    }
-                } else {
-                    None
-                };
-                if let (Some((round, planning)), Some(ends)) = (left, ends) {
-                    // It goes on at the next polls (`Bots::go_on_searching`).
-                    // Meanwhile the way so far, as Detour's partial paths:
-                    // toward the goal, not standing (else the old route).
-                    let open = |node: NodeId| !(round && near_any(&spots, grid.position(node)));
-                    if let Some(partial) =
-                        tactics.partial_route(&planning, time, side, objective, open)
-                    {
-                        bot.route = Some((partial, at));
-                    }
-                    searching.pending = Some(Pending {
-                        place: bot.place,
-                        goal: at,
-                        time,
-                        side,
-                        objective,
-                        ends,
-                        spots: round.then_some(spots),
-                        hazards: tactics.hazards.version(),
-                        planning,
-                    });
-                } else {
-                    bot.no_way = route.is_none().then_some((at, time + NO_WAY_RETRY_MS));
-                    // Both ends on floors, from one it may walk on, and no way:
-                    // proven, for the plays.
-                    if route.is_none() && ends.is_some() && !escaping {
-                        bot.no_way_to.retain(|&(goal, until)| {
-                            time < until && goal.distance_xz(at) > REPLAN_MOVED_M
-                        });
-                        bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
-                    }
-                    bot.route = route.map(|route| (route, at));
-                }
+        self.tuning_of(team)
+    }
+
+    /// The tuning of what exists once for both teams (see [`tuning::TeamTunings::match_wide`]): for the server's map
+    /// build and the bench's per-poll setup, never for a decision of a bot or a team ([`Self::tuning_of`]).
+    pub(super) fn match_wide_tuning(&self) -> &Tuning {
+        self.tunings.match_wide()
+    }
+
+}
+
+/// The goal of the crossing (or a ring's walk out) a bot's motor walks now:
+/// `Bot::crossing` while it has a route. The plays' `BotFacts::crossing`:
+/// a carrier's line way out yields to it (`collect.rs`). A crossing left
+/// with no route (the unstick's back-off and the other places that drop the
+/// route, a search that found none) holds nothing back.
+fn walks_crossing(bot: &Bot) -> Option<Vec3> {
+    bot.features.crossing.goal.filter(|_| bot.routing.route.is_some())
+}
+
+/// [stale intent] The bench's counts of drive ticks run on an intent made for the play before the one the commander gave last:
+/// plays given, such ticks, those of them going to a point, the route searches and routes put in place in them, the thinks
+/// that put a new intent in place of such a one, and of those the ones whose goal was another (over 1 m, or stay against go).
+#[cfg(test)]
+mod intent_counts {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    pub(super) const GIVEN: usize = 0;
+    pub(super) const TICKS: usize = 1;
+    pub(super) const MOVING: usize = 2;
+    pub(super) const SEARCHES: usize = 3;
+    pub(super) const ROUTES: usize = 4;
+    pub(super) const REFRESHED: usize = 5;
+    pub(super) const OTHER_GOAL: usize = 6;
+    const N: usize = 7;
+    // The drive holds a tick on an old intent in place (`drive_tick_inner`): `TICKS` counts those it held.
+    static COUNTS: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
+    thread_local! {
+        static STALE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn count(what: usize) {
+        COUNTS[what].fetch_add(1, Relaxed);
+    }
+
+    fn counts() -> [u64; N] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
+    }
+
+    /// A drive tick begins (`stale`: its intent is not its play's) or ends (false): the searches in it are counted.
+    pub(super) fn set_stale(stale: bool) {
+        STALE.with(|s| s.set(stale));
+    }
+
+    pub(super) fn stale() -> bool {
+        STALE.with(Cell::get)
+    }
+
+    pub(super) fn line() -> String {
+        let c = counts();
+        format!(
+            "plays given {} drive ticks on the old intent (held in place) {} of them going {} searches {} routes {} thinks refreshing it {} to another goal {}",
+            c[GIVEN], c[TICKS], c[MOVING], c[SEARCHES], c[ROUTES], c[REFRESHED], c[OTHER_GOAL]
+        )
+    }
+}
+
+/// [A362] The bench's measure of a respawn's pause: from the world that starts a life to its first think, its first think with a
+/// play, its first drive tick,
+/// its first goal (a drive tick that asks for a way), its first route and its first move key, ms, in 100 ms bins up to 3 s (the
+/// last bin: 3 s or more); and its drive ticks before the first route by why it had none ([`path::NoRoute`], then no goal). Live
+/// (owner-5): the world to the first move key a median 1.05 s, against the owner's 0.95 s from the spawn.
+#[cfg(test)]
+mod life_start {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub(super) const BINS: usize = 31;
+    /// The rows: think, play (its first think with a play), drive, goal, route, move.
+    pub(super) const ROWS: usize = 6;
+    /// The why counts: the six [`super::path::NoRoute`] in order, then no goal.
+    pub(super) const WHYS: usize = 7;
+    static BIN: [[AtomicU64; BINS]; ROWS] = [const { [const { AtomicU64::new(0) }; BINS] }; ROWS];
+    static WHY: [AtomicU64; WHYS] = [const { AtomicU64::new(0) }; WHYS];
+
+    #[derive(Clone, Copy, Debug)]
+    pub(super) struct Life {
+        start: u32,
+        pub(super) think: Option<u32>,
+        pub(super) play: Option<u32>,
+        drive: Option<u32>,
+        goal: Option<u32>,
+        pub(super) route: Option<u32>,
+        why: [u32; WHYS],
+    }
+
+    impl Life {
+        pub(super) fn new(start: u32) -> Self {
+            Self { start, think: None, play: None, drive: None, goal: None, route: None, why: [0; WHYS] }
+        }
+
+        /// A drive tick at `now` before the life's first route: `asked` is why it had none, if it asked for a way.
+        pub(super) fn drove(&mut self, now: u32, asked: Option<super::path::NoRoute>) {
+            if self.route.is_some() {
+                return;
             }
-            match bot.route.as_mut() {
-                Some((route, _)) => {
-                    let side = bot.side;
-                    let objective = intent.objective;
-                    let clear = |p: Vec3| tactics.clear_line_for(me.feet, p, time, side, objective);
-                    let (decision, walked) = match aim {
-                        Some(aim) => bot.motor.walk_aiming(route, &pose, OFF_ROUTE_M, clear, aim),
-                        None => bot.motor.walk(route, &pose, OFF_ROUTE_M, clear),
-                    };
-                    if walked != Walked::OnTheWay {
-                        bot.route = None;
-                    }
-                    decision
+            self.drive.get_or_insert(now);
+            match asked {
+                Some(why) => {
+                    self.goal.get_or_insert(now);
+                    self.why[why as usize] += 1;
                 }
-                None => match aim {
-                    Some(aim) => {
-                        aiming_still = true;
-                        bot.motor.aim_still(&pose, aim)
-                    }
-                    None => bot.motor.stand(&pose, &mut bot.rng),
-                },
+                None => self.why[WHYS - 1] += 1,
             }
         }
-        None => {
-            bot.route = None;
-            match aim {
-                Some(aim) => {
-                    aiming_still = true;
-                    bot.motor.aim_still(&pose, aim)
-                }
-                None => bot.motor.stand(&pose, &mut bot.rng),
+    }
+
+    fn bin(ms: u32) -> usize {
+        ((ms / 100) as usize).min(BINS - 1)
+    }
+
+    /// The life's first move key at `now`: its times and whys are counted and the life's measure ends.
+    pub(super) fn moved(life: Life, now: u32) {
+        let since = |at: Option<u32>| at.map(|at| at.saturating_sub(life.start));
+        let rows = [since(life.think), since(life.play), since(life.drive), since(life.goal.or(life.route)), since(life.route), Some(now.saturating_sub(life.start))];
+        for (k, ms) in rows.into_iter().enumerate() {
+            if let Some(ms) = ms {
+                BIN[k][bin(ms)].fetch_add(1, Ordering::Relaxed);
             }
         }
-    };
-    // The side step, where the ground that side is clear for a stride.
-    if aiming_still && over.strafe != 0 {
-        let left = over.strafe == key::LEFT;
-        let [sx, sz] = kin::forward(me.yaw + std::f32::consts::FRAC_PI_2);
-        let sign = if left { 1.0 } else { -1.0 };
-        let to = me.feet + Vec3::new(sign * sx * STRAFE_CLEAR_M, 0.0, sign * sz * STRAFE_CLEAR_M);
-        if tactics.clear_line_for(me.feet, to, time, bot.side, intent.objective) {
-            decision.keys |= over.strafe;
+        for (k, n) in life.why.iter().enumerate() {
+            WHY[k].fetch_add(u64::from(*n), Ordering::Relaxed);
         }
     }
-    // The stance and pace.
-    if intent.crouch || intent.pace == Pace::Sneak {
-        decision.keys |= key::CROUCH;
-        decision.keys &= !key::SPRINT;
+
+    pub(super) fn bins() -> Vec<u64> {
+        BIN.iter()
+            .flat_map(|row| row.iter().map(|b| b.load(Ordering::Relaxed)))
+            .chain(WHY.iter().map(|w| w.load(Ordering::Relaxed)))
+            .collect()
     }
-    if intent.pace != Pace::Run {
-        decision.keys &= !key::SPRINT;
+
+    /// The `share` quantile of one row of [`bins`], ms (the bin's upper end).
+    pub(super) fn quantile(row: &[u64], share: f64) -> Option<u32> {
+        let total: u64 = row.iter().sum();
+        if total == 0 {
+            return None;
+        }
+        let mut seen = 0;
+        for (k, &n) in row.iter().enumerate() {
+            seen += n;
+            if seen as f64 >= share * total as f64 {
+                return Some(((k + 1) * 100) as u32);
+            }
+        }
+        None
     }
-    decision.turn.1 += over.pull;
-    if over.fire {
-        decision.keys |= key::FIRE;
-        decision.keys &= !key::SPRINT;
-    }
-    decision.keys |= over.keys;
-    if over.keys & (key::GRENADE | key::RELOAD | key::AIM | key::CROUCH) != 0 {
-        decision.keys &= !key::SPRINT;
-    }
-    decision.keys |= intent.hold | std::mem::take(&mut bot.press);
-    if decision.keys & key::QUICK[0] != 0 {
-        bot.medkits_used = bot.medkits_used.saturating_add(1);
-    }
-    decision
 }
 
 #[cfg(test)]
 mod tests;
+

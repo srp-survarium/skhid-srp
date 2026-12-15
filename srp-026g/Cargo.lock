@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "anstream"
 version = "0.6.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -65,6 +71,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "arms-race-rule"
+version = "0.1.0"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -87,6 +97,12 @@ checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 [[package]]
 name = "ban-reason"
 version = "0.1.0"
+
+[[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "base64ct"
@@ -170,6 +186,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "catch-battery-rule"
+version = "0.1.0"
+
+[[package]]
 name = "cc"
 version = "1.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -229,6 +249,13 @@ name = "clap_lex"
 version = "0.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b94f61472cee1439c0b966b47e3aca9ae07e45d070759512cd390ea2bebc6675"
+
+[[package]]
+name = "client-body"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+]
 
 [[package]]
 name = "colorchoice"
@@ -328,25 +355,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "flate2"
+version = "1.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
+]
+
+[[package]]
 name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
-
-[[package]]
-name = "foreign-types"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
-dependencies = [
- "foreign-types-shared",
-]
-
-[[package]]
-name = "foreign-types-shared"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
 name = "generic-array"
@@ -428,6 +450,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "mapdata",
+ "quick-order",
  "session",
  "survarium",
  "udp-transport",
@@ -445,10 +468,12 @@ name = "login-server"
 version = "0.1.0"
 dependencies = [
  "ban-reason",
+ "getrandom",
  "log",
- "openssl",
  "session",
+ "sha1",
  "sign-in-cipher",
+ "survarium",
  "udp-transport",
  "vostok",
 ]
@@ -460,15 +485,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7277c9742229dc25243236d578b6471a798c554512c6f6a04365ec2e87c2a3bb"
 
 [[package]]
+name = "map-cache"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+ "sha2",
+]
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "binary-config-parser",
  "clap",
- "resources-db 0.1.0 (git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c)",
+ "mapdata-srchash",
+ "resources-db",
  "serde_json",
  "survarium",
+]
+
+[[package]]
+name = "mapdata-srchash"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
@@ -476,17 +519,23 @@ name = "match-server"
 version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
+ "client-body",
  "crc32fast",
+ "getrandom",
  "libc",
  "log",
+ "map-cache",
  "mapdata",
- "openssl",
- "resources-db 0.1.0",
+ "mapdata-srchash",
+ "recoil",
+ "resources-db",
  "rusqlite",
  "serde",
  "serde_json",
  "session",
+ "sha2",
  "skhid-voice",
+ "srp-modifier-kinds",
  "srp-validate",
  "survarium",
  "technical-skills",
@@ -502,6 +551,16 @@ name = "memchr"
 version = "2.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a282da65faaf38286cf3be983213fcf1d2e2a58700e808f83f4ea9a4804bc0"
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
 
 [[package]]
 name = "nix"
@@ -551,54 +610,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
 
 [[package]]
-name = "once_cell"
-version = "1.21.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42f5e15c9953c5e4ccceeb2e7382a716482c34515315f7b03532b8b4e8393d2d"
-
-[[package]]
 name = "once_cell_polyfill"
 version = "1.70.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4895175b425cb1f87721b59f0f286c2092bd4af812243672510e1ac53e2e0ad"
-
-[[package]]
-name = "openssl"
-version = "0.10.73"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8505734d46c8ab1e19a1dce3aef597ad87dcb4c37e7188231769bd6bd51cebf8"
-dependencies = [
- "bitflags",
- "cfg-if",
- "foreign-types",
- "libc",
- "once_cell",
- "openssl-macros",
- "openssl-sys",
-]
-
-[[package]]
-name = "openssl-macros"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
-]
-
-[[package]]
-name = "openssl-sys"
-version = "0.9.109"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90096e2e47630d78b7d1c20952dc621f957103f8bc2c8359ec81290d75238571"
-dependencies = [
- "cc",
- "libc",
- "pkg-config",
- "vcpkg",
-]
 
 [[package]]
 name = "password-hash"
@@ -627,6 +642,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-order"
+version = "0.1.0"
+
+[[package]]
 name = "quote"
 version = "1.0.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -649,6 +668,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "recoil"
+version = "0.1.0"
+
+[[package]]
 name = "research-rule"
 version = "0.1.0"
 
@@ -657,17 +680,8 @@ name = "resources-db"
 version = "0.1.0"
 dependencies = [
  "binary-config-parser",
+ "crc32fast",
  "sha2",
-]
-
-[[package]]
-name = "resources-db"
-version = "0.1.0"
-source = "git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c#9498aca14014ef74460429f51eb41a6af333522c"
-dependencies = [
- "bitflags",
- "bytemuck",
- "clap",
 ]
 
 [[package]]
@@ -734,13 +748,28 @@ name = "session"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "ban-reason",
+ "flate2",
  "log",
  "password-hash",
+ "quick-order",
  "rusqlite",
  "serde",
  "serde_json",
  "survarium",
  "thiserror",
+ "unicode-general-category",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
@@ -763,6 +792,12 @@ checksum = "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64"
 [[package]]
 name = "sign-in-cipher"
 version = "0.1.0"
+
+[[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "skhid-voice"
@@ -789,6 +824,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sponge"
+version = "0.1.0"
+dependencies = [
+ "artefact-carry",
+]
+
+[[package]]
 name = "srp"
 version = "0.1.0"
 dependencies = [
@@ -797,9 +839,12 @@ dependencies = [
  "lobby-server",
  "log",
  "login-server",
+ "mapdata",
  "match-server",
- "openssl",
+ "resources-db",
  "session",
+ "sha1",
+ "sign-in-cipher",
  "socket2",
  "survarium",
  "udp-transport",
@@ -808,12 +853,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "srp-modifier-kinds"
+version = "0.1.0"
+
+[[package]]
 name = "srp-validate"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
+ "quick-order",
+ "recoil",
  "second-sight",
+ "sponge",
  "survarium",
  "technical-skills",
  "weapon-pickup",
@@ -846,13 +899,17 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "catch-battery-rule",
  "encoding_rs",
  "log",
  "lzma-rust2",
- "resources-db 0.1.0",
+ "quick-order",
+ "recoil",
+ "resources-db",
  "second-sight",
  "serde",
  "serde_json",
+ "srp-modifier-kinds",
  "srp-validate",
  "technical-skills",
  "udp-transport",
@@ -915,6 +972,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-general-category"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -973,11 +1036,18 @@ version = "0.1.0"
 name = "web-server"
 version = "0.1.0"
 dependencies = [
+ "ban-reason",
+ "base64",
+ "binary-config-parser",
+ "flate2",
+ "getrandom",
  "log",
- "openssl",
- "resources-db 0.1.0",
+ "mapdata",
+ "resources-db",
  "serde_json",
  "session",
+ "sha1",
+ "sha2",
  "srp-validate",
  "survarium",
 ]

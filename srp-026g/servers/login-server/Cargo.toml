@@ -10,12 +10,15 @@ workspace = true
 default = []
 
 [dependencies]
-openssl = { workspace = true }
+getrandom = { workspace = true }
+sha1 = { workspace = true }
 log = { workspace = true }
 
 ban-reason = { workspace = true }
 sign-in-cipher = { workspace = true }
 session = { workspace = true }
+# An offline sync's drops (`offline_sync`).
+survarium = { workspace = true }
 vostok = { workspace = true }
 udp-transport = { workspace = true }
 

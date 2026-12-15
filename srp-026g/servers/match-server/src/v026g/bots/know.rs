@@ -11,294 +11,266 @@
 //! - an enemy not sensed for a while becomes a last known position that
 //!   fades, then is dropped.
 
+mod lanes;
+mod memory;
+mod region_field;
+
 use mapdata::Vec3;
 
-use super::view::{BatteryState, MatchView, Place, Team};
+use super::view::{BatteryState, MatchView, Place};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CheatKind {
-    Thief,
-    Radar,
-}
-
-/// How a fact came to the bot.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Source {
-    Seen,
-    Heard,
-    /// A bot teammate's callout.
-    Told {
-        by: Place,
-    },
-    /// What a human's HUD shows (the kill feed, markers).
-    Hud,
-    Cheat(CheatKind),
-}
-
-impl Source {
-    /// How much the bot trusts a report of this kind: its own sight over
-    /// its own hearing over a teammate's word (and the HUD) over a cheat.
-    pub fn strength(self) -> u8 {
-        match self {
-            Self::Seen => 3,
-            Self::Heard => 2,
-            Self::Told { .. } | Self::Hud => 1,
-            Self::Cheat(_) => 0,
-        }
-    }
-
-    /// The team's own senses: a bot's sight or hearing, a teammate's word.
-    pub fn own(self) -> bool {
-        matches!(self, Self::Seen | Self::Heard | Self::Told { .. })
-    }
-
-    /// A track of this kind sensed within this, ms, is fresh: a weaker
-    /// report does not replace it. A sight for a moment (as before: a heard
-    /// shot from where he went is better than a sight half a second old),
-    /// the rest for [`FRESH_MS`].
-    pub fn fresh_ms(self) -> u32 {
-        match self {
-            Self::Seen => 500,
-            _ => FRESH_MS,
-        }
-    }
-}
-
-/// A heard or told track sensed within this, ms, is fresh: a weaker report
-/// does not replace it (a teammate's callout does not wipe what the bot
-/// heard itself a moment ago; play 6's heard shot is as long).
-pub const FRESH_MS: u32 = 1_500;
-
-/// A sense's report: who, where (with its error), when.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Percept {
-    pub who: Place,
-    pub at: Vec3,
-    pub error_m: f32,
-    pub time: u32,
-    pub source: Source,
-    /// Seen moving or firing: noticed sooner.
-    pub busy: bool,
-}
-
-/// What a bot knows of one enemy.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Track {
-    pub who: Place,
-    pub at: Vec3,
-    pub error_m: f32,
-    /// When it was last sensed.
-    pub time: u32,
-    pub source: Source,
-    /// Since when it has been in sight without a break (`Seen` only).
-    pub sight_since: Option<u32>,
-    /// The noticing delay for this sight, ms.
-    pub notice_ms: u32,
-    /// The last place the bot's or its team's own senses gave (seen,
-    /// heard, told) and when: a cheat's place does not count.
-    pub own: Option<(Vec3, u32)>,
-}
-
-/// An enemy seen, and noticed: the only thing the motor may aim at. Made
-/// only by [`Memory::seen`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SeenTrack(Track);
-
-impl SeenTrack {
-    pub fn track(&self) -> &Track {
-        &self.0
-    }
-
-    pub fn who(&self) -> Place {
-        self.0.who
-    }
-
-    pub fn at(&self) -> Vec3 {
-        self.0.at
-    }
-}
-
-/// One bot's memory of the enemies.
-#[derive(Clone, Debug, Default)]
-pub struct Memory {
-    tracks: Vec<Track>,
-}
-
-impl Memory {
-    /// Takes in a think's percepts. `notice_ms(percept)` is the noticing
-    /// delay for a new sight; `forget_ms` and `drop_ms` the fading.
-    pub fn update(
-        &mut self,
-        percepts: &[Percept],
-        now: u32,
-        notice_ms: impl Fn(&Percept) -> u32,
-        forget_ms: u32,
-        drop_ms: u32,
-    ) {
-        for percept in percepts {
-            let notice = notice_ms(percept);
-            match self.tracks.iter_mut().find(|t| t.who == percept.who) {
-                Some(track) => {
-                    let seen = percept.source == Source::Seen;
-                    // A report replaces the place only if it is no older
-                    // than the track and not weaker than a fresh one: a
-                    // teammate's callout (sensed a second or more ago) does
-                    // not wipe the bot's own hearing, a cheat not a
-                    // callout, and nothing a sight.
-                    let fresh = track.time + track.source.fresh_ms() >= now;
-                    let weaker = percept.source.strength() < track.source.strength();
-                    let replaces = percept.time >= track.time && !(fresh && weaker);
-                    if replaces {
-                        track.at = percept.at;
-                        track.error_m = percept.error_m;
-                        track.source = percept.source;
-                    }
-                    if percept.source.own()
-                        && track.own.is_none_or(|(_, time)| percept.time >= time)
-                    {
-                        track.own = Some((percept.at, percept.time));
-                    }
-                    if seen {
-                        // A sight goes on if the last one was a moment ago.
-                        let continuing =
-                            track.sight_since.is_some() && track.time + 400 >= percept.time;
-                        if !continuing {
-                            track.sight_since = Some(percept.time);
-                            track.notice_ms = notice;
-                        }
-                    } else if track.time + 400 < percept.time {
-                        track.sight_since = None;
-                    }
-                    // When it was last sensed by a report it took: a weaker
-                    // one it did not take keeps no sight alive (a cheat's
-                    // place of a thief is no sight of him).
-                    if replaces {
-                        track.time = percept.time;
-                    }
-                }
-                None => self.tracks.push(Track {
-                    who: percept.who,
-                    at: percept.at,
-                    error_m: percept.error_m,
-                    time: percept.time,
-                    source: percept.source,
-                    sight_since: (percept.source == Source::Seen).then_some(percept.time),
-                    notice_ms: notice,
-                    own: percept.source.own().then_some((percept.at, percept.time)),
-                }),
-            }
-        }
-        for track in &mut self.tracks {
-            // Out of sight now.
-            if track.sight_since.is_some() && track.time + 400 < now {
-                track.sight_since = None;
-            }
-            // Not sensed for a while: a last known position, fading.
-            if track.time + forget_ms < now {
-                track.error_m += 0.5;
-            }
-        }
-        self.tracks.retain(|track| track.time + drop_ms >= now);
-    }
-
-    /// The enemy at `who` seen now and noticed.
-    pub fn seen(&self, who: Place, now: u32) -> Option<SeenTrack> {
-        let track = self.tracks.iter().find(|t| t.who == who)?;
-        let since = track.sight_since?;
-        (track.source == Source::Seen && now >= since + track.notice_ms && track.time + 400 >= now)
-            .then_some(SeenTrack(*track))
-    }
-
-    /// Every enemy seen now and noticed.
-    pub fn all_seen(&self, now: u32) -> Vec<SeenTrack> {
-        self.tracks
-            .iter()
-            .filter_map(|track| self.seen(track.who, now))
-            .collect()
-    }
-
-    /// Everything known, however it came and however old.
-    pub fn tracks(&self) -> &[Track] {
-        &self.tracks
-    }
-
-    /// An enemy died: it is not where it was.
-    pub fn forget(&mut self, who: Place) {
-        self.tracks.retain(|track| track.who != who);
-    }
-}
+pub(super) use lanes::{HumanLanes, LANE_CELL_M};
+pub(super) use memory::{
+    CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
+};
+#[cfg(test)]
+pub(super) use memory::SIGHT_HOLD_MS;
+use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
 /// make).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DangerSpot {
-    pub at: Vec3,
-    pub time: u32,
-    pub victim: Place,
+pub(super) struct DangerSpot {
+    pub(super) at: Vec3,
+    pub(super) time: u32,
+    pub(super) victim: Place,
 }
 
 /// A teammate's callout "shot from there": hit with no shooter it sensed,
 /// it gives the direction its HUD's hit marker showed (no distance, no
 /// shooter), from where it stood.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShotFrom {
-    pub by: Place,
-    pub at: Vec3,
+pub(super) struct ShotFrom {
+    pub(super) by: Place,
+    pub(super) at: Vec3,
     /// The marker's direction (a yaw, radians, with the marker's error).
-    pub bearing: f32,
+    pub(super) bearing: f32,
     /// When the team knows it (the callout's delay after the hit).
-    pub time: u32,
+    pub(super) time: u32,
 }
 
 /// A battery of ours taken.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Theft {
-    pub battery: usize,
+pub(super) struct Theft {
+    pub(super) battery: usize,
     /// Where it was last known.
-    pub at: Vec3,
-    pub time: u32,
-    pub thief: Option<Place>,
+    pub(super) at: Vec3,
+    pub(super) time: u32,
+    pub(super) thief: Option<Place>,
 }
 
 /// Where a team believes a battery lies (the fair battery knowledge,
 /// `player_bots_behaviour.md` §2), used with the battery cheat off.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KnownBattery {
-    pub at: Vec3,
+pub(super) struct KnownBattery {
+    pub(super) at: Vec3,
     /// When it was last put right.
-    pub time: u32,
+    pub(super) time: u32,
     /// Shown on the team's HUD: it follows the battery while it lies about
     /// and goes when the game takes it off the HUD. Else seen by a bot of
     /// the team, and left where it was seen until a bot sees that spot
     /// empty.
-    pub hud: bool,
+    pub(super) hud: bool,
+}
+
+/// A known battery's spot for a note: where, and whether the HUD shows it.
+fn spot(known: KnownBattery) -> String {
+    let at = known.at;
+    let how = if known.hud { "on the HUD" } else { "seen" };
+    format!("[{:.1}, {:.1}, {:.1}] {how}", at.x, at.y, at.z)
 }
 
 /// A teammate's death (the kill feed), kept longer than a danger spot for
 /// the spawners' search: a spot where the team keeps dying is worth less.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Loss {
-    pub at: Vec3,
-    pub time: u32,
+pub(super) struct Loss {
+    pub(super) at: Vec3,
+    pub(super) time: u32,
     /// The spawner the bot was going to look at, if it was.
-    pub spawner: Option<usize>,
+    pub(super) spawner: Option<usize>,
+}
+
+/// [A297 `tdm.group`] A teammate bot in a fight: the enemy its reflex targets and since when. Its mates know of it as a
+/// human hears his teammate fire and his callout; where the enemy is, each knows only from its own memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Fighting {
+    pub(super) mate: Place,
+    pub(super) enemy: Place,
+    pub(super) since: u32,
+}
+
+/// [A297, fix-team `threat.support_attackers`] A mate's fight given to a bot: the mate, the enemy it covers him from, the bot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Answer {
+    pub(super) mate: Place,
+    pub(super) enemy: Place,
+    pub(super) bot: Place,
+}
+
+/// Fair hearing distance cap (metres) for opening a [`VulnerableCue`] (`Reload`/`Switch`/`PinPull`/`Use`).
+pub(super) const VULN_HEARD_MAX_M: f32 = 10.0;
+/// Fair visual distance cap (metres) for opening a [`VulnerableCue`] when directly seeing the enemy.
+pub(super) const VULN_SEEN_MAX_M: f32 = 22.0;
+
+/// Disarming or channeling action that opens a fair short rush window on an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum VulnerableKind {
+    Reload,
+    Use,
+    PinPull,
+    Switch,
+}
+
+impl VulnerableKind {
+    /// Duration of the vulnerable window from observation, ms.
+    pub(super) const fn window_ms(self) -> u32 {
+        match self {
+            Self::Reload | Self::Use => 2_500,
+            Self::PinPull | Self::Switch => 1_500,
+        }
+    }
+}
+
+/// A fair team-shared vulnerability cue (`0` extra raycasts), unlocked at `ready_at = time + callout_ms`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct VulnerableCue {
+    pub(super) who: Place,
+    pub(super) at: Vec3,
+    pub(super) kind: VulnerableKind,
+    pub(super) ready_at: u32,
+    pub(super) until: u32,
 }
 
 /// Losses are kept this long, ms.
-pub const LOSS_KEEP_MS: u32 = 120_000;
+pub(super) const LOSS_KEEP_MS: u32 = 120_000;
+
+/// [A324, `TrapTuning::camper_job`] A held place's way-in point the team wants a trap on, and how far its job has come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CamperTrap {
+    /// The job's key: the held line's id (`threat::HeldLine::id`: a held spot's, or a battery hold's).
+    pub(super) spot: u32,
+    pub(super) shooter: Place,
+    /// The place he holds (held), where his eye is for the "out of his sight" tests.
+    pub(super) held: Vec3,
+    /// The point on his way in.
+    pub(super) at: Vec3,
+    pub(super) kind: CamperTrapKind,
+    pub(super) state: CamperTrapState,
+    /// [bot traps T1] Whether its place is held still, or since when it is not: the point outlives the hold.
+    pub(super) hold: CamperHold,
+    /// The sent bot's "enemy seen" refusals at the point, this job.
+    pub(super) seen: SeenRefusals,
+}
+
+/// [bot traps T1] A camper trap point's place: held (a K2 job runs on it, or the man is held off from at a loose battery), or no
+/// longer, since `since`. A point whose hold is over is kept for the team's memory of a camp place
+/// (`threat::CAMP_KILLS_KEPT_MS`): no bot is sent to it, a mate whose walk passes it lays the trap (`traps::think`), the human
+/// record's way (every holder a human trap caught was caught by one laid before his hold, `docs/notes/bear_traps.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CamperHold {
+    Held,
+    Over { since: u32 },
+}
+
+/// Why the team wants the point, and so for how long.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CamperTrapKind {
+    /// A held spot the team's K2 job runs on: while it runs.
+    Job,
+    /// A man the team holds off from at a loose battery (`take.clear_first`): while his hold lives.
+    Battery,
+}
+
+/// Its job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CamperTrapState {
+    /// No bot sent (none free with a trap within reach).
+    Open,
+    /// `placer` was sent at `since`; it had put `placed_before` traps down this life then (one more: trapped).
+    Sent { placer: Place, since: u32, placed_before: u8 },
+    /// A trap of the team stands on the point (its bot's, or one there already): nothing is sent and the place is not searched
+    /// again while the trap stands and the place lasts; when the trap is gone the point is open again.
+    Trapped,
+}
+
+/// [A324] What a sent bot's job gate saw when it refused for an enemy seen at the point: its camper (the point's holder) or
+/// another enemy, with the bot crouched or standing, and the nearest enemy seen, metres.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct SeenRefusals {
+    /// [crouched, standing]
+    camper: [u16; 2],
+    other: [u16; 2],
+    nearest_m: Option<f32>,
+}
+
+impl SeenRefusals {
+    /// One refusal: whether its camper was among the enemies seen, the bot's pose, the nearest enemy seen (metres).
+    pub(super) fn add(&mut self, camper: bool, crouched: bool, nearest_m: f32) {
+        let pose = usize::from(!crouched);
+        let n = if camper { &mut self.camper[pose] } else { &mut self.other[pose] };
+        *n = n.saturating_add(1);
+        self.nearest_m = Some(self.nearest_m.map_or(nearest_m, |m| m.min(nearest_m)));
+    }
+
+    pub(super) fn total(&self) -> u32 {
+        self.camper.iter().chain(&self.other).map(|&n| u32::from(n)).sum()
+    }
+
+    /// For a note: `its camper crouched N / standing N, another enemy crouched N / standing N, nearest N m`.
+    pub(super) fn said(&self) -> String {
+        format!(
+            "its camper crouched {} / standing {}, another enemy crouched {} / standing {}{}",
+            self.camper[0],
+            self.camper[1],
+            self.other[0],
+            self.other[1],
+            self.nearest_m.map_or(String::new(), |m| format!(", nearest {m:.1} m")),
+        )
+    }
+}
 
 /// An enemy a bot of the team saw carrying a battery (a carrier holds it in
 /// his hands, in sight).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CarrierSeen {
-    pub who: Place,
-    pub battery: usize,
-    pub at: Vec3,
-    pub time: u32,
+pub(super) struct CarrierSeen {
+    pub(super) who: Place,
+    pub(super) battery: usize,
+    pub(super) at: Vec3,
+    pub(super) time: u32,
 }
 
 /// Seen carriers are kept this long, ms.
-pub const CARRIER_SEEN_KEEP_MS: u32 = 60_000;
+const CARRIER_SEEN_KEEP_MS: u32 = 60_000;
+
+/// An enemy carrier's place as a bot of the team sensed it (seen, heard,
+/// or the thief cheat), with its error: whether he stays put
+/// ([`TeamKnowledge::carrier_still`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CarrierPlace {
+    who: Place,
+    at: Vec3,
+    error_m: f32,
+    time: u32,
+}
+
+/// Carriers' places are kept this long, ms.
+const CARRIER_PLACES_KEEP_MS: u32 = 30_000;
+
+/// A bot of the team fell near a battery it went for: it was far off its
+/// reckoning there (a ledge by the battery; [`TeamKnowledge::fell_near`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fall {
+    who: Place,
+    at: Vec3,
+    time: u32,
+}
+
+/// Falls are kept this long, ms; a bot's falls this near in time are one.
+const FALLS_KEEP_MS: u32 = 120_000;
+const FALL_SAME_MS: u32 = 5_000;
+/// Falls this near a spot are at it, metres across and up or down.
+const FALL_SPOT_M: f32 = 1.5;
+const FALL_SPOT_UP_M: f32 = 2.0;
 
 /// A battery an enemy carrier dropped where he died, unseen: the kill feed
 /// says he died, the team knew he carried it (a theft of ours, or seen
@@ -311,57 +283,397 @@ pub const CARRIER_SEEN_KEEP_MS: u32 = 60_000;
 /// on his team's HUD only. The team looks round its container and where it
 /// last sensed him (`theft`: one bot for all these spots).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LookSpot {
-    pub battery: usize,
+pub(super) struct LookSpot {
+    pub(super) battery: usize,
     /// His last place the team itself sensed (the killer's sight, else
     /// its last own sight, hearing or callout of him); or a spot of the
     /// ring round our container.
-    pub at: Vec3,
-    pub time: u32,
+    pub(super) at: Vec3,
+    pub(super) time: u32,
     /// Dropped after this (match ms) if nobody has looked.
-    pub until: u32,
+    pub(super) until: u32,
     /// A spot after a theft whose thief dropped the battery alive.
-    pub theft: bool,
+    pub(super) theft: bool,
+}
+
+/// [take.drop_impossible] A battery's HUD place against the grid's floors.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum FloorBelief {
+    /// Not shown on the HUD on a floor yet.
+    #[default]
+    Unknown,
+    /// Last shown lying on a floor, here.
+    OnFloor(Vec3),
+    /// Shown where no floor holds it: the belief was dropped, and stays dropped while the HUD shows it in such a place (the
+    /// floor it last lay on, if any).
+    Impossible { last_floor: Option<Vec3> },
 }
 
 /// A look spot nobody has looked at is dropped after this, ms.
-pub const LOOK_KEEP_MS: u32 = 120_000;
+pub(super) const LOOK_KEEP_MS: u32 = 120_000;
+
+/// A bot's claim on a spot: where its play means it to be (its goal, or
+/// its feet when it holds), stamped when it was made. A bot makes it again
+/// at every think; one not renewed for [`CLAIM_KEEP_MS`] (the bot died or
+/// left) is dropped.
+///
+/// Root cause (`push-record.md` S1): two teammates chose the same spot in
+/// one pass, each seeing only the other's feet, and a standing body is not
+/// steered off another. A shared list of goals lets every spot choice skip
+/// a spot a teammate already means to take (Jack, GAP ch. 26.6.2, "Hidespot
+/// Contention").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Claim {
+    pub(super) who: Place,
+    pub(super) at: Vec3,
+    time: u32,
+}
+
+/// [take.clear_first] A man one of the team's bots knows by his spot alone holding a loose battery (`Ctx::held_battery`): who,
+/// his last spot and when the team's own senses gave it, the battery and where it lies, and what the team's looks at his
+/// spot found. The commander makes it a held line for a Breach (`threat::HeldLine::at_battery`) while it is not cleared, and
+/// keeps it while his track lives ([`keep_hold`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct BatteryHold {
+    pub(super) who: Place,
+    pub(super) at: Vec3,
+    pub(super) sensed: u32,
+    pub(super) battery: usize,
+    battery_at: Vec3,
+    pub(super) look: HoldLook,
+}
+
+impl BatteryHold {
+    /// A hold no look has tested yet.
+    pub(super) fn new(who: Place, at: Vec3, sensed: u32, battery: usize, battery_at: Vec3) -> Self {
+        Self { who, at, sensed, battery, battery_at, look: HoldLook::Open }
+    }
+}
+
+/// What the team's looks at a held battery's man's spot found (the held spots' clearing rule, `threat::seen_empty_now`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HoldLook {
+    /// Not seen empty (no teammate's line to it, or a man sensed on it).
+    Open,
+    /// Seen empty since then, for less than `threat::CLEAR_MS`.
+    EmptySince(u32),
+    /// Seen empty for `threat::CLEAR_MS`: he is not there; no Breach, no wait, until he is sensed again.
+    Cleared,
+}
+
+/// [take.clear_first] A commander tick's verdict on `hold`, true to keep it: kept while his track lives (`drop_ms` from its
+/// sensing: a player remembers where a man was until he sees otherwise), moved to a newer sensing of him (`newer`: his
+/// spot and its time) within `exposed_m` of the battery (the look starts over), dropped when he is dead, sensed elsewhere
+/// (a newer sensing farther than `exposed_m` from the battery) or his track is gone. `empty`: a teammate sees his spot empty
+/// now (`threat::seen_empty_now`); empty for `threat::CLEAR_MS` it is cleared, and kept so (a bot's own spot of him no newer
+/// is no threat, `TeamKnowledge::hold_cleared`).
+pub(super) fn keep_hold(hold: &mut BatteryHold, alive: bool, newer: Option<(Vec3, u32)>, empty: bool, now: u32, drop_ms: u32, exposed_m: f32) -> bool {
+    if !alive {
+        return false;
+    }
+    if let Some((at, sensed)) = newer.filter(|&(_, t)| t > hold.sensed) {
+        if at.distance_xz(hold.battery_at) > exposed_m {
+            return false;
+        }
+        (hold.at, hold.sensed, hold.look) = (at, sensed, HoldLook::Open);
+    }
+    hold.look = match hold.look {
+        HoldLook::Cleared => HoldLook::Cleared,
+        _ if !empty => HoldLook::Open,
+        HoldLook::EmptySince(since) if now >= since.saturating_add(super::threat::CLEAR_MS) => HoldLook::Cleared,
+        HoldLook::EmptySince(since) => HoldLook::EmptySince(since),
+        HoldLook::Open => HoldLook::EmptySince(now),
+    };
+    now <= hold.sensed.saturating_add(drop_ms)
+}
+
+/// A claim is dropped when not renewed for this long, ms.
+pub(super) const CLAIM_KEEP_MS: u32 = 2_000;
+
+/// The human route a bot's Roam run was drawn on (`plays::roam`, `fresh_claims`): the side's route
+/// number and when it was drawn. Renewed at every think of the run, dropped with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RouteClaim {
+    pub(super) who: Place,
+    side: i32,
+    route: usize,
+    drawn: u32,
+    seen: u32,
+}
+
+/// A bot's claim on a throw spot: the place it decided to throw a grenade
+/// at, stamped when it decided. A teammate's roll skips places within
+/// `CombatTuning::grenade_claim_m` of one for `grenade_claim_ms`.
+///
+/// Root cause (`grenades-record.md` 2.4): two bots of a team throwing at
+/// one spot waste the second grenade (the blast is 10 m; humans' same-team
+/// throws land within 8 m of a teammate's during the next 5 s in 1.7 % of
+/// throws, twice the chance level, so they do not avoid it by design). The
+/// owner: do not make several bots throw at the same spots. A spot claim
+/// is a place where a bot stands, 1.5 m apart ([`Claim`]); a throw claim
+/// a blast, metres apart, kept for the fuse and what follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ThrowClaim {
+    who: Place,
+    pub(super) at: Vec3,
+    time: u32,
+}
+
+/// [smoke.spot_rules] A bot's claim on a smoke it planned: where it is to land and the shooter's eye it is against, stamped
+/// when planned. A mate plans no smoke within `smoke.claim_m` of it or against the same shooter for `smoke.claim_ms` (the
+/// owner: "several bots at a time should not plan to smoke near same spot"); once thrown, the cloud in the air counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SmokeClaim {
+    pub(super) who: Place,
+    pub(super) at: Vec3,
+    pub(super) against: Vec3,
+    pub(super) time: u32,
+}
+
+/// A throw claim is dropped after this, ms, whatever the roll's own window
+/// asks (the fuse is 4 s; `grenade_claim_ms` is 6 s).
+const THROW_CLAIM_KEEP_MS: u32 = 30_000;
+
+/// The weapon kind a team knows of each enemy: the kind his hands showed when one of the team's bots last saw him, or the
+/// kind of the weapon whose shot it last heard (a player sees the gun in another's hands and tells a sniper rifle's shot).
+/// A footstep, a callout's place or the HUD's tells no weapon.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct KnownWeapons {
+    by_place: Vec<Option<(super::reflex::WeaponKind, u32)>>,
+}
+
+impl KnownWeapons {
+    /// A sight of `who` (or his shot heard) at `time` showed `kind` (the weapon in his hands then; `None`: not known).
+    pub(super) fn learn(&mut self, who: Place, kind: Option<super::reflex::WeaponKind>, time: u32) {
+        let Some(kind) = kind else {
+            return;
+        };
+        if self.by_place.len() <= who {
+            self.by_place.resize(who + 1, None);
+        }
+        if self.by_place[who].is_none_or(|(_, was)| was <= time) {
+            self.by_place[who] = Some((kind, time));
+        }
+    }
+
+    /// `who` died or left: what his hands showed is no longer his (a new life may bring another kit). Returns the kind
+    /// forgotten, for the log.
+    pub(super) fn forget(&mut self, who: Place) -> Option<super::reflex::WeaponKind> {
+        self.by_place.get_mut(who).and_then(Option::take).map(|(kind, _)| kind)
+    }
+
+    /// The kind the team last saw or heard `who` with; `None`: never.
+    pub(super) fn kind(&self, who: Place) -> Option<super::reflex::WeaponKind> {
+        self.by_place.get(who).copied().flatten().map(|(kind, _)| kind)
+    }
+}
+
+/// Timed batteries: the batteries announced so far (`placed`) and the match time (ms) the team first saw that count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Announced {
+    pub(super) placed: u32,
+    pub(super) at: u32,
+}
+
+/// What the team's bots call out to each other: sights and sounds, shots from out of sight, an enemy's weak moment.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TeamCalls {
+    /// Callouts: (when the others know it, the percept, the places that
+    /// took it already as a bit mask).
+    callouts: Vec<(u32, Percept, u64)>,
+    /// "Shot from there" callouts of the last 20 s.
+    pub(super) shots_from: Vec<ShotFrom>,
+    /// Fair audio/visual enemy vulnerability cues shared at `ready_at = time + callout_ms`.
+    vulnerable: Vec<VulnerableCue>,
+}
+
+/// What the team knows of each enemy: his wounds, his weapon, a human's ways.
+#[derive(Clone, Debug, Default)]
+pub(super) struct EnemyRecord {
+    /// What the team saw land on its enemies, and who goes after a hurt one ([`super::worth`]).
+    pub(super) wounds: super::worth::Wounds,
+    /// [#1861] The weapon kind the team knows of each enemy ([`KnownWeapons`]).
+    pub(super) weapons: KnownWeapons,
+    /// Each enemy human's lanes, thefts and kills, for the match (CG-12).
+    pub(super) humans: HumanLanes,
+}
+
+/// The batteries taken from our container.
+#[derive(Clone, Debug, Default)]
+pub(super) struct HomeThefts {
+    pub(super) thefts: Vec<Theft>,
+    /// Batteries of ours taken from home this match, by anyone (the
+    /// container holder's need, `guard_lead`; [`Self::thefts`] keeps 60 s).
+    pub(super) thefts_match: u32,
+    /// Match time (ms) of the most recent theft from our container, for
+    /// decaying `guard_lead` holder need after a quiet window.
+    pub(super) last_theft_ms: Option<u32>,
+}
+
+/// Where the fighting was: deaths, losses, the danger of each region, the zones a frag just cleared.
+#[derive(Clone, Debug, Default)]
+pub(super) struct CombatGround {
+    pub(super) danger: Vec<DangerSpot>,
+    /// The team's deaths of the last [`LOSS_KEEP_MS`].
+    pub(super) losses: Vec<Loss>,
+    /// Compact per-region decayed combat danger & live presence field.
+    pub(super) region_field: RegionField,
+    /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` (zero heap allocations).
+    pub(super) flushed_zones: [(Vec3, u32, u32); 4],
+}
+
+/// The team's bear traps, and the points it wants a trap on.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TrapSites {
+    /// The bear traps the team's bots put down (`trap_know.rs`).
+    pub(super) traps: super::trap_know::TrapList,
+    /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
+    pub(super) camper_traps: Vec<CamperTrap>,
+    /// [A324] Held places (their line's id) not searched again while held: no way in out of his sight was found, or [bot traps
+    /// T1] the way in found is another place's kept point (within `near_own_m`).
+    pub(super) camper_no_way: Vec<u32>,
+}
+
+/// Where the team believes the batteries lie, and where it looks for them.
+#[derive(Clone, Debug, Default)]
+pub(super) struct BatteryWhereabouts {
+    /// By battery number.
+    pub(super) batteries: Vec<Option<KnownBattery>>,
+    /// By battery spawner: when a bot of the team last saw its spot.
+    spawners_seen: Vec<Option<u32>>,
+    /// Timed batteries: the batteries announced so far and when the team first saw that count (the commander's, from the
+    /// HUD's clock, [`super::view::BatteryClock::placed`]).
+    pub(super) announced: Option<Announced>,
+    /// Where enemy carriers died with a battery the team cannot see.
+    pub(super) looks: Vec<LookSpot>,
+    /// [take.drop_impossible] What the HUD last showed of each battery against the floors (by battery).
+    floor_beliefs: Vec<FloorBelief>,
+    /// What changed in [`Self::batteries`] and why, for the log (taken by
+    /// the bots' notes; [`TeamKnowledge::change_battery`]).
+    pub(super) battery_notes: Vec<String>,
+}
+
+/// How the team's takes of lying batteries go: failed, kept off, fallen at, held by an enemy.
+#[derive(Clone, Debug, Default)]
+pub(super) struct BatteryTakes {
+    /// The team's falls by batteries of the last [`FALLS_KEEP_MS`].
+    falls: Vec<Fall>,
+    /// [take.team_memory] The team's failed takes: stands given up and batteries set aside (`collect::TeamTakes`).
+    pub(super) takes: super::plays::collect::TeamTakes,
+    /// The known lying batteries of each bot of the team: why it may not
+    /// take one now (`None`: it may), and since when (match ms), for the
+    /// notes (`collect::take_blocks`): a note goes out when it changes.
+    pub(super) take_blocked: Vec<(Place, usize, Option<&'static str>, u32)>,
+    /// [take.clear_first] The men the team's bots hold off from at a loose battery ([`BatteryHold`]), one a man, the latest.
+    pub(super) battery_holds: Vec<BatteryHold>,
+}
+
+/// The enemies who carry a battery, as the team sensed them.
+#[derive(Clone, Debug, Default)]
+pub(super) struct EnemyCarriers {
+    /// Enemies seen carrying lately.
+    pub(super) carriers_seen: Vec<CarrierSeen>,
+    /// Enemy carriers' places of the last [`CARRIER_PLACES_KEEP_MS`].
+    carrier_places: Vec<CarrierPlace>,
+}
+
+/// The team's bots by the play they run now (the commander's, from the plays it handed out).
+#[derive(Clone, Debug, Default)]
+pub(super) struct PlaysRunning {
+    /// The team's bots checking spawners now and the spawner each looks
+    /// at (the commander's, from the plays it handed out).
+    pub(super) searching: Vec<(Place, usize)>,
+    /// The team's bots in a Station play now (the commander's, from the plays it handed out): in timed batteries they look
+    /// for a battery just announced first (`plays::collect`'s spawner search waits for them a moment).
+    pub(super) stationed: Vec<Place>,
+    /// [A192] The team's bots running Crossfire now and the choke each
+    /// covers (the commander's, from the plays it handed out).
+    pub(super) crossfiring: Vec<(Place, super::plays::TargetRef)>,
+    /// [posts apart] The team's bots running a position play now (Crossfire, HoldExit, Cut: each takes its own spot round a
+    /// point; the commander's, from the plays it handed out): their claimed spots are the bearings a new spot keeps apart from
+    /// (`plays::goals::apart_from_posts`).
+    pub(super) posts: Vec<(Place, super::plays::PlayKind)>,
+    /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
+    pub(super) raiders: Vec<(Place, Vec3)>,
+}
+
+/// The team's fights now and who answers them (the commander's).
+#[derive(Clone, Debug, Default)]
+pub(super) struct TeamFights {
+    /// [fix-team 3 `threat.support`] The team's bots in a fight now (the commander's, from each one's reflex target): the team hears
+    /// their shots and their callouts.
+    pub(super) fighting: Vec<Fighting>,
+    /// [fix-team 3 `threat.support`] Who answers which fight now: the commander's (`group::answerers`, [fix-team `threat.support_attackers`]
+    /// `group::answer_each`).
+    pub(super) answers: Vec<Answer>,
+}
+
+/// The team's joint moves as the plays read them (the commander's): held spots, Breaches, the push, the strike.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TeamOrders {
+    /// The team's held threat spots and the jobs on them, as the plays read
+    /// them (the commander's, `threat::Picture`).
+    pub(super) threat: std::sync::Arc<super::threat::Picture>,
+    /// [threat.breach] The team's Breaches on held spots, as the plays read them (the commander's, `breach.rs`).
+    pub(super) breaches: std::sync::Arc<Vec<super::breach::Breach>>,
+    /// [fix-team push `mods.push`] The team's push (`push::Push`), set by the commander at its tick.
+    pub(super) push: super::push::Push,
+    /// Coordinated TDM strike state (`tdm.strike`), set by the commander at its tick.
+    pub(super) tdm_strike: super::tdm_strike::TdmStrike,
+}
+
+/// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.
+#[derive(Clone, Debug, Default)]
+struct TeamClaims {
+    /// The team's bots' claims on spots, one a bot ([`TeamKnowledge::claim`]).
+    claims: Vec<Claim>,
+    /// The routes the team's Roam runs were drawn on, one a bot ([`TeamKnowledge::claim_route`]).
+    route_claims: Vec<RouteClaim>,
+    /// The places the team's bots decided to throw at, each throw a claim
+    /// ([`TeamKnowledge::claim_throw`]).
+    throws: Vec<ThrowClaim>,
+    /// [smoke.spot_rules] The smokes the team's bots planned ([`SmokeClaim`]).
+    smoke_claims: Vec<SmokeClaim>,
+}
 
 /// What a team's bots share: callouts (one bot's sense, the others' a
 /// moment later), danger spots, thefts, and with the battery cheat off
 /// what they know of the batteries and the spawners they have looked at.
 #[derive(Clone, Debug, Default)]
 pub struct TeamKnowledge {
-    /// Callouts: (when the others know it, the percept, the places that
-    /// took it already as a bit mask).
-    callouts: Vec<(u32, Percept, u64)>,
-    pub danger: Vec<DangerSpot>,
-    /// "Shot from there" callouts of the last 20 s.
-    pub shots_from: Vec<ShotFrom>,
-    pub thefts: Vec<Theft>,
-    /// By battery number.
-    pub batteries: Vec<Option<KnownBattery>>,
-    /// By battery spawner: when a bot of the team last saw its spot.
-    pub spawners_seen: Vec<Option<u32>>,
-    /// The team's bots checking spawners now and the spawner each looks
-    /// at (the commander's, from the plays it handed out).
-    pub searching: Vec<(Place, usize)>,
-    /// The team's deaths of the last [`LOSS_KEEP_MS`].
-    pub losses: Vec<Loss>,
-    /// Enemies seen carrying lately.
-    pub carriers_seen: Vec<CarrierSeen>,
-    /// Where enemy carriers died with a battery the team cannot see.
-    pub looks: Vec<LookSpot>,
+    pub(super) calls: TeamCalls,
+    pub(super) enemies: EnemyRecord,
+    pub(super) stolen: HomeThefts,
+    pub(super) combat: CombatGround,
+    pub(super) trapping: TrapSites,
+    pub(super) loose: BatteryWhereabouts,
+    pub(super) taking: BatteryTakes,
+    pub(super) carriers: EnemyCarriers,
+    pub(super) running: PlaysRunning,
+    pub(super) fights: TeamFights,
+    pub(super) orders: TeamOrders,
+    claimed: TeamClaims,
+}
+
+/// Whether any slot in `zones` is inside its post-blast `[from, until)` swing window near `at`.
+pub(super) fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32, radius_m: f32) -> bool {
+    zones.iter().any(|&(z, from, until)| {
+        until > 0
+            && from <= now
+            && now < until
+            && z.distance_xz(at) <= radius_m
+            && (z.y - at.y).abs() <= super::threat::RELOCATE_DY_M
+    })
 }
 
 impl TeamKnowledge {
     /// A bot of the team sensed something: its teammates know it after
     /// `delay_ms`. Only first-hand senses are called out.
-    pub fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
+    pub(super) fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
         if !matches!(percept.source, Source::Seen | Source::Heard) {
             return;
         }
-        self.callouts.push((
+        self.calls.callouts.push((
             percept.time + delay_ms,
             Percept {
                 source: Source::Told { by },
@@ -375,13 +687,13 @@ impl TeamKnowledge {
     /// once (handed back at every think, a callout came again with its old
     /// time and place over what the bot sensed since), and the old ones
     /// dropped.
-    pub fn heard_by(&mut self, me: Place, now: u32) -> Vec<Percept> {
-        self.callouts.retain(|(at, _, _)| *at + 3_000 >= now);
+    pub(super) fn heard_by(&mut self, me: Place, now: u32) -> Vec<Percept> {
+        self.calls.callouts.retain(|(at, _, _)| *at + 3_000 >= now);
         // Places past the mask's 64 take a callout at every think, as
         // before (the memory takes none older than what it knows).
         let bit = (me < 64).then(|| 1u64 << me);
         let mut out = Vec::new();
-        for (at, percept, taken) in &mut self.callouts {
+        for (at, percept, taken) in &mut self.calls.callouts {
             if *at > now
                 || percept.source == (Source::Told { by: me })
                 || bit.is_some_and(|bit| *taken & bit != 0)
@@ -395,16 +707,125 @@ impl TeamKnowledge {
     }
 
     /// Danger spots of the last `ms`.
-    pub fn danger_within(&self, now: u32, ms: u32) -> impl Iterator<Item = &DangerSpot> {
-        self.danger.iter().filter(move |spot| spot.time + ms >= now)
+    pub(super) fn danger_within(&self, now: u32, ms: u32) -> impl Iterator<Item = &DangerSpot> {
+        self.combat.danger.iter().filter(move |spot| spot.time + ms >= now)
+    }
+
+    /// [take.clear_first] A bot knows `hold`'s man by his spot at a loose battery: kept, one a man, the latest sensing (a
+    /// newer one starts the look over; the same one keeps what the looks found).
+    pub(super) fn hold_battery(&mut self, hold: BatteryHold) {
+        match self.taking.battery_holds.iter_mut().find(|h| h.who == hold.who) {
+            Some(h) if h.sensed < hold.sensed => *h = hold,
+            Some(_) => {}
+            None => self.taking.battery_holds.push(hold),
+        }
+    }
+
+    /// [take.clear_first] Whether the team saw `who`'s spot sensed at `sensed` (or later) empty: that spot of him is no threat.
+    pub(super) fn hold_cleared(&self, who: Place, sensed: u32) -> bool {
+        self.taking.battery_holds.iter().any(|h| h.who == who && h.look == HoldLook::Cleared && h.sensed >= sensed)
+    }
+
+    /// `who` means to be at `at` (made again at every think).
+    pub(super) fn claim(&mut self, who: Place, at: Vec3, now: u32) {
+        match self.claimed.claims.iter_mut().find(|c| c.who == who) {
+            Some(c) => (c.at, c.time) = (at, now),
+            None => self.claimed.claims.push(Claim { who, at, time: now }),
+        }
+    }
+
+    /// `who` runs along route `route` of `side`'s, drawn at `drawn`, and is on it at `now`.
+    pub(super) fn claim_route(&mut self, who: Place, side: i32, route: usize, drawn: u32, now: u32) {
+        let claim = RouteClaim { who, side, route, drawn, seen: now };
+        match self.claimed.route_claims.iter_mut().find(|c| c.who == who) {
+            Some(c) => *c = claim,
+            None => self.claimed.route_claims.push(claim),
+        }
+    }
+
+    /// `who` runs along no route any more.
+    pub(super) fn release_route(&mut self, who: Place) {
+        self.claimed.route_claims.retain(|c| c.who != who);
+    }
+
+    /// The runs of bots other than `except` on `side`'s route `route`, drawn within `fresh_ms` of `now`.
+    pub(super) fn route_claims_of_others(
+        &self,
+        except: Place,
+        side: i32,
+        route: usize,
+        now: u32,
+        fresh_ms: u32,
+    ) -> impl Iterator<Item = &RouteClaim> {
+        self.claimed.route_claims.iter().filter(move |c| {
+            c.who != except
+                && c.side == side
+                && c.route == route
+                && c.seen + CLAIM_KEEP_MS >= now
+                && c.drawn <= now
+                && now - c.drawn <= fresh_ms
+        })
+    }
+
+    /// The claims of bots other than `except` that are still kept at `now`.
+    pub(super) fn claims_of_others(&self, except: Place, now: u32) -> impl Iterator<Item = &Claim> {
+        self.claimed.claims
+            .iter()
+            .filter(move |c| c.who != except && c.time + CLAIM_KEEP_MS >= now)
+    }
+
+    /// `who` planned a smoke to land at `at` against the shooter whose eye is `against`.
+    pub(super) fn claim_smoke(&mut self, claim: SmokeClaim) {
+        self.claimed.smoke_claims.retain(|c| claim.time.saturating_sub(c.time) <= THROW_CLAIM_KEEP_MS);
+        self.claimed.smoke_claims.push(claim);
+    }
+
+    /// Whether a smoke landing at `at` against `against` is a mate's (not `except`'s) within `m` of his landing or
+    /// against his shooter (within 2 m), planned within `ms` of `now`.
+    pub(super) fn smoke_claimed(&self, except: Place, at: Vec3, against: Vec3, now: u32, m: f32, ms: u32) -> bool {
+        self.claimed.smoke_claims.iter().any(|c| {
+            c.who != except
+                && now.saturating_sub(c.time) <= ms
+                && (c.at.distance_xz(at) <= m || (c.against.distance_xz(against) <= 2.0 && (c.against.y - against.y).abs() <= 2.0))
+        })
+    }
+
+    /// `who` decided to throw a grenade at `at` (one claim a throw: a bot's
+    /// own volley is not held against it, [`Self::throws_of_others`]).
+    pub(super) fn claim_throw(&mut self, who: Place, at: Vec3, now: u32) {
+        self.claimed.throws.push(ThrowClaim { who, at, time: now });
+    }
+
+    /// The throw claims of bots other than `except` made within `ms` of
+    /// `now`.
+    pub(super) fn throws_of_others(
+        &self,
+        except: Place,
+        now: u32,
+        ms: u32,
+    ) -> impl Iterator<Item = &ThrowClaim> {
+        self.claimed.throws
+            .iter()
+            .filter(move |c| c.who != except && c.time + ms >= now)
+    }
+
+    /// Record a theft of `battery` from our container at `at` at match time `time`.
+    pub(super) fn record_theft(&mut self, battery: usize, at: Vec3, time: u32, thief: Option<Place>) {
+        self.stolen.thefts_match += 1;
+        self.stolen.last_theft_ms = Some(time);
+        self.stolen.thefts.push(Theft { battery, at, time, thief });
     }
 
     /// The player at `who` left the match: no callout about it is heard,
     /// and no theft names it. The battery it took is still where it was
     /// last known.
-    pub fn forget(&mut self, who: Place) {
+    pub(super) fn forget(&mut self, who: Place) {
         self.forget_callouts(who);
-        for theft in &mut self.thefts {
+        self.enemies.weapons.forget(who);
+        self.claimed.claims.retain(|c| c.who != who);
+        self.release_route(who);
+        self.enemies.wounds.forget(who);
+        for theft in &mut self.stolen.thefts {
             if theft.thief == Some(who) {
                 theft.thief = None;
             }
@@ -413,26 +834,129 @@ impl TeamKnowledge {
 
     /// The enemy at `who` died: no callout about him is heard any more (he
     /// is not where he was; a callout of the moment before his death would
-    /// bring him back to the memories that forgot him).
-    pub fn forget_callouts(&mut self, who: Place) {
-        self.callouts.retain(|(_, percept, _)| percept.who != who);
+    /// bring him back to the memories that forgot him), and any battery hold
+    /// attributed to him is pruned immediately.
+    pub(super) fn forget_callouts(&mut self, who: Place) {
+        self.calls.callouts.retain(|(_, percept, _)| percept.who != who);
+        self.taking.battery_holds.retain(|h| h.who != who);
+        self.calls.vulnerable.retain(|c| c.who != who);
+    }
+
+    /// Records a fair vulnerability cue for `cue.who`, replacing any earlier expired/shorter cue on the same player.
+    pub(super) fn note_vulnerable(&mut self, cue: VulnerableCue, now: u32) {
+        self.calls.vulnerable.retain(|c| c.until > now);
+        match self.calls.vulnerable.iter_mut().find(|c| c.who == cue.who) {
+            Some(existing) => {
+                existing.at = cue.at;
+                existing.kind = cue.kind;
+                existing.ready_at = existing.ready_at.min(cue.ready_at);
+                existing.until = existing.until.max(cue.until);
+            }
+            None => self.calls.vulnerable.push(cue),
+        }
+    }
+
+    /// Active vulnerability cue for `who` at `now` (`ready_at <= now < until`).
+    pub(super) fn vulnerable_for(&self, who: Place, now: u32) -> Option<VulnerableCue> {
+        self.calls.vulnerable
+            .iter()
+            .copied()
+            .find(|c| c.who == who && c.ready_at <= now && now < c.until)
+    }
+
+    /// Nearest active vulnerability cue within `max_m` of `from` at `now`.
+    pub(super) fn nearest_vulnerable(&self, from: Vec3, now: u32, max_m: f32) -> Option<VulnerableCue> {
+        self.calls.vulnerable
+            .iter()
+            .copied()
+            .filter(|c| c.ready_at <= now && now < c.until && c.at.distance_xz(from) <= max_m)
+            .min_by(|a, b| a.at.distance_xz(from).total_cmp(&b.at.distance_xz(from)))
+    }
+
+    /// Stamps a post-detonation flush window `(at, blast_at + FLUSH_SAFETY_MS, blast_at + FLUSH_POST_BLAST_MS)`
+    /// into the fixed 4-slot `flushed_zones` table (zero heap allocations).
+    pub(super) fn note_flushed_zone(&mut self, at: Vec3, blast_at: u32) {
+        let from = blast_at.saturating_add(super::threat::FLUSH_SAFETY_MS);
+        let until = blast_at.saturating_add(super::threat::FLUSH_POST_BLAST_MS);
+        if let Some(slot) = self.combat.flushed_zones.iter_mut().find(|(z, _, u)| {
+            *u > 0
+                && z.distance_xz(at) <= super::threat::AREA_M
+                && (z.y - at.y).abs() <= super::threat::RELOCATE_DY_M
+        }) {
+            *slot = (at, slot.1.min(from), slot.2.max(until));
+            return;
+        }
+        let target_idx = self
+            .combat.flushed_zones
+            .iter()
+            .position(|&(_, _, u)| u == 0)
+            .unwrap_or_else(|| {
+                self.combat.flushed_zones
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, (_, _, u))| *u)
+                    .map_or(0, |(idx, _)| idx)
+            });
+        self.combat.flushed_zones[target_idx] = (at, from, until);
+    }
+
+    /// Whether any friendly frag blast within `radius_m` (same floor band) is in its safe post-blast
+    /// swing window `[from, until)` at `now`.
+    pub(super) fn zone_flushed(&self, at: Vec3, now: u32, radius_m: f32) -> bool {
+        zone_flushed_in(&self.combat.flushed_zones, at, now, radius_m)
     }
 
     /// Where the team believes battery `battery` lies.
-    pub fn battery(&self, battery: usize) -> Option<&KnownBattery> {
-        self.batteries.get(battery)?.as_ref()
+    pub(super) fn battery(&self, battery: usize) -> Option<&KnownBattery> {
+        self.loose.batteries.get(battery)?.as_ref()
     }
 
     /// Battery `battery` lies at `at` as far as the team knows (`None`:
     /// it does not know).
-    pub fn set_battery(&mut self, battery: usize, known: Option<KnownBattery>) {
-        if self.batteries.len() <= battery {
+    pub(super) fn set_battery(&mut self, battery: usize, known: Option<KnownBattery>) {
+        if self.loose.batteries.len() <= battery {
             if known.is_none() {
                 return;
             }
-            self.batteries.resize(battery + 1, None);
+            self.loose.batteries.resize(battery + 1, None);
         }
-        self.batteries[battery] = known;
+        self.loose.batteries[battery] = known;
+    }
+
+    /// [`Self::set_battery`], with a note of the change and `why` when the
+    /// team comes to know the battery, forgets it, sees it moved over 1 m,
+    /// or it comes onto or goes off the HUD; a spot only put right again
+    /// writes nothing.
+    pub(super) fn change_battery(
+        &mut self,
+        battery: usize,
+        known: Option<KnownBattery>,
+        why: impl FnOnce() -> String,
+    ) {
+        let was = self.battery(battery).copied();
+        let text = match (was, known) {
+            (None, Some(now)) => Some(format!(
+                "battery {battery} known at {} ({})",
+                spot(now),
+                why()
+            )),
+            (Some(then), None) => Some(format!(
+                "battery {battery} no longer known at {} ({})",
+                spot(then),
+                why()
+            )),
+            (Some(then), Some(now)) if (then.at - now.at).length() > 1.0 || then.hud != now.hud => {
+                Some(format!(
+                    "battery {battery} known at {}, was {} ({})",
+                    spot(now),
+                    spot(then),
+                    why()
+                ))
+            }
+            _ => None,
+        };
+        self.loose.battery_notes.extend(text);
+        self.set_battery(battery, known);
     }
 
     /// The batteries on the HUD of team `team`, from two worlds' states
@@ -462,12 +986,89 @@ impl TeamKnowledge {
     /// A view without the masks (a tool or test that gives none) reckons
     /// the HUD from the states: our carrier's drop is ours, and a battery
     /// that moved more than 1 m between two worlds left the HUD.
-    pub fn hud_update(&mut self, team: Team, before: &MatchView, after: &MatchView, time: u32) {
-        let ours = |carrier: Option<Place>| {
-            carrier
-                .and_then(|p| after.place(p))
-                .is_some_and(|p| p.team == team)
+    /// The commander's poll: what team `team`'s bots know of each enemy
+    /// human goes into [`EnemyRecord::humans`] (CG-12). His places from their
+    /// own senses and callouts (`tracks`: the bots' memories; the latest of
+    /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD
+    /// told, and his kills on the scoreboard placed at our latest death of
+    /// the last 2 s (the kill feed).
+    #[cfg(test)]
+    fn learn_humans<'a>(
+        &mut self,
+        team: u8,
+        view: &MatchView,
+        tracks: impl Iterator<Item = &'a Track>,
+        now: u32,
+    ) {
+        self.learn_humans_as(team, view, tracks, now, false);
+    }
+
+    /// [`Self::learn_humans`], with every body of the other team taken for a human if `enemy_all` (the bench's model of
+    /// Player vs Bots, where every enemy of a bot is one: `SRP_BENCH_ENEMY_HUMAN_LANES`; only the lanes read it).
+    pub(super) fn learn_humans_as<'a>(
+        &mut self,
+        team: u8,
+        view: &MatchView,
+        tracks: impl Iterator<Item = &'a Track>,
+        now: u32,
+        enemy_all: bool,
+    ) {
+        let human = |who: Place| {
+            view.place(who)
+                .is_some_and(|p| (enemy_all || !p.bot) && p.team & 1 != team & 1)
         };
+        let mut latest: Vec<(Place, Vec3, u32, f32)> = Vec::new();
+        for t in tracks {
+            if !t.source.own() || t.error_m > LANE_CELL_M || !human(t.who) {
+                continue;
+            }
+            match latest.iter_mut().find(|l| l.0 == t.who) {
+                Some(l) if (t.time, -t.error_m) > (l.2, -l.3) => {
+                    *l = (t.who, t.at, t.time, t.error_m)
+                }
+                Some(_) => {}
+                None => latest.push((t.who, t.at, t.time, t.error_m)),
+            }
+        }
+        latest.sort_by_key(|l| l.0);
+        for (who, at, time, _) in latest {
+            self.enemies.humans.knew(who, at, time);
+        }
+        for theft in &self.stolen.thefts {
+            if let Some(thief) = theft.thief.filter(|&p| human(p)) {
+                self.enemies.humans.stole(thief, theft.battery, theft.time);
+            }
+        }
+        let death = self
+            .combat.losses
+            .iter()
+            .filter(|l| l.time + 2_000 >= now)
+            .max_by_key(|l| l.time)
+            .map(|l| l.at);
+        for p in view.places.iter().filter(|p| p.present && human(p.place)) {
+            self.enemies.humans.shown_kills(p.place, p.kills, death, now);
+        }
+    }
+
+    #[cfg(test)]
+    fn hud_update(&mut self, team: u8, before: &MatchView, after: &MatchView, time: u32) {
+        self.hud_update_on(team, before, after, time, None);
+    }
+
+    /// [`Self::hud_update`], with `on_floor` (`take.drop_impossible`): whether a floor can hold a battery lying at a spot. A HUD
+    /// spot none can is no belief: the team forgets the battery there and looks where the HUD last showed it on a floor.
+    pub(super) fn hud_update_on(
+        &mut self,
+        team: u8,
+        before: &MatchView,
+        after: &MatchView,
+        time: u32,
+        on_floor: Option<&dyn Fn(Vec3) -> bool>,
+    ) {
+        let team_of = |carrier: Option<Place>| carrier.and_then(|p| after.place(p)).map(|p| p.team);
+        if on_floor.is_some() && self.loose.floor_beliefs.len() < after.batteries.len() {
+            self.loose.floor_beliefs.resize(after.batteries.len(), FloorBelief::Unknown);
+        }
         for (battery, now) in after.batteries.iter().enumerate() {
             let was = before.batteries.get(battery).copied();
             let known = self.battery(battery).copied();
@@ -475,29 +1076,59 @@ impl TeamKnowledge {
                 BatteryState::Free(at) => {
                     let hud = match (after.marks.get(battery), was) {
                         // The client's own HUD.
-                        (Some(&mask), _) => mask & (1 << team.index()) != 0,
+                        (Some(&mask), _) => mask & (1 << (team & 1)) != 0,
                         // Lying still: as it was.
                         (None, Some(BatteryState::Free(then))) if then.distance_xz(at) <= 1.0 => {
                             known.is_some_and(|k| k.hud)
                         }
-                        (None, Some(BatteryState::Carried(carrier))) => ours(carrier),
+                        (None, Some(BatteryState::Carried(carrier))) => {
+                            team_of(carrier) == Some(team)
+                        }
                         // New, moved unseen, or out of a container.
                         _ => false,
                     };
+                    if hud && let Some(on_floor) = on_floor {
+                        let belief = self.loose.floor_beliefs[battery];
+                        if on_floor(at) {
+                            self.loose.floor_beliefs[battery] = FloorBelief::OnFloor(at);
+                        } else {
+                            let last_floor = match belief {
+                                FloorBelief::OnFloor(p) => Some(p),
+                                FloorBelief::Impossible { last_floor } => last_floor,
+                                FloorBelief::Unknown => None,
+                            };
+                            self.loose.floor_beliefs[battery] = FloorBelief::Impossible { last_floor };
+                            if !matches!(belief, FloorBelief::Impossible { .. }) {
+                                self.drop_impossible(battery, at, last_floor, time);
+                            }
+                            continue;
+                        }
+                    }
                     if hud {
-                        self.set_battery(battery, Some(KnownBattery { at, time, hud }));
+                        self.change_battery(battery, Some(KnownBattery { at, time, hud }), || {
+                            "the HUD shows it".into()
+                        });
                     } else if known.is_some_and(|k| k.hud) {
-                        self.set_battery(battery, None);
+                        self.change_battery(battery, None, || "the HUD no longer shows it".into());
                     }
                 }
                 BatteryState::Carried(carrier) => {
-                    if known.is_some_and(|k| k.hud) || ours(carrier) {
-                        self.set_battery(battery, None);
+                    if let Some(belief) = self.loose.floor_beliefs.get_mut(battery) {
+                        *belief = FloorBelief::Unknown;
+                    }
+                    if known.is_some_and(|k| k.hud) || team_of(carrier) == Some(team) {
+                        self.change_battery(battery, None, || match carrier {
+                            Some(p) => format!("carried by player {p}"),
+                            None => "carried".into(),
+                        });
                     }
                 }
-                BatteryState::Home(_) => {
+                BatteryState::Home(id) => {
+                    if let Some(belief) = self.loose.floor_beliefs.get_mut(battery) {
+                        *belief = FloorBelief::Unknown;
+                    }
                     if known.is_some_and(|k| k.hud) {
-                        self.set_battery(battery, None);
+                        self.change_battery(battery, None, || format!("put in container {id}"));
                     }
                 }
             }
@@ -505,31 +1136,132 @@ impl TeamKnowledge {
     }
 
     /// When a bot of the team last saw spawner `spawner`'s spot.
-    pub fn spawner_seen(&self, spawner: usize) -> Option<u32> {
-        self.spawners_seen.get(spawner).copied().flatten()
+    pub(super) fn spawner_seen(&self, spawner: usize) -> Option<u32> {
+        self.loose.spawners_seen.get(spawner).copied().flatten()
     }
 
-    pub fn saw_spawner(&mut self, spawner: usize, now: u32) {
-        if self.spawners_seen.len() <= spawner {
-            self.spawners_seen.resize(spawner + 1, None);
+    pub(super) fn saw_spawner(&mut self, spawner: usize, now: u32) {
+        if self.loose.spawners_seen.len() <= spawner {
+            self.loose.spawners_seen.resize(spawner + 1, None);
         }
-        self.spawners_seen[spawner] = Some(now);
+        self.loose.spawners_seen[spawner] = Some(now);
     }
 
-    pub fn forget_old(&mut self, now: u32) {
-        self.danger.retain(|spot| spot.time + 30_000 >= now);
-        self.shots_from.retain(|shot| shot.time + 20_000 >= now);
-        self.thefts.retain(|theft| theft.time + 60_000 >= now);
-        self.losses.retain(|loss| loss.time + LOSS_KEEP_MS >= now);
-        self.carriers_seen
+    pub(super) fn forget_old(&mut self, now: u32) {
+        self.combat.danger.retain(|spot| spot.time + 30_000 >= now);
+        self.calls.shots_from.retain(|shot| shot.time + 20_000 >= now);
+        self.stolen.thefts.retain(|theft| theft.time + 60_000 >= now);
+        self.enemies.wounds.forget_old(now);
+        self.combat.losses.retain(|loss| loss.time + LOSS_KEEP_MS >= now);
+        self.carriers.carriers_seen
             .retain(|seen| seen.time + CARRIER_SEEN_KEEP_MS >= now);
-        self.looks.retain(|look| look.until >= now);
+        self.loose.looks.retain(|look| look.until >= now);
+        self.carriers.carrier_places
+            .retain(|p| p.time + CARRIER_PLACES_KEEP_MS >= now);
+        self.taking.falls.retain(|f| f.time + FALLS_KEEP_MS >= now);
+        self.claimed.claims.retain(|c| c.time + CLAIM_KEEP_MS >= now);
+        self.claimed.route_claims.retain(|c| c.seen + CLAIM_KEEP_MS >= now);
+        self.claimed.throws.retain(|c| c.time + THROW_CLAIM_KEEP_MS >= now);
+        self.calls.vulnerable.retain(|c| c.until > now);
+        for slot in &mut self.combat.flushed_zones {
+            if slot.2 > 0 && slot.2 <= now {
+                *slot = (Vec3::ZERO, 0, 0);
+            }
+        }
+    }
+
+    /// `who`, going for a battery lying at `at`, fell near it (once in
+    /// [`FALL_SAME_MS`] a bot).
+    pub(super) fn fell_near(&mut self, who: Place, at: Vec3, time: u32) {
+        if self
+            .taking.falls
+            .iter()
+            .any(|f| f.who == who && f.time + FALL_SAME_MS > time)
+        {
+            return;
+        }
+        self.taking.falls.push(Fall { who, at, time });
+    }
+
+    /// Whether a battery lying at `at` is set aside for the team: `count`
+    /// falls at it within `window_ms`, the last less than `aside_ms` ago
+    /// (0x1b8ee975: battery 6 lay 455 s by a ledge, 166 Collect plays, 17
+    /// falls, 7 of them deaths).
+    pub(super) fn fallen_at(
+        &self,
+        at: Vec3,
+        now: u32,
+        count: usize,
+        window_ms: u32,
+        aside_ms: u32,
+    ) -> bool {
+        let falls: Vec<u32> = self
+            .taking.falls
+            .iter()
+            .filter(|f| {
+                f.at.distance_xz(at) <= FALL_SPOT_M
+                    && (f.at.y - at.y).abs() <= FALL_SPOT_UP_M
+                    && f.time + window_ms >= now
+            })
+            .map(|f| f.time)
+            .collect();
+        count > 0
+            && falls.len() >= count
+            && falls
+                .iter()
+                .max()
+                .is_some_and(|&last| now < last + aside_ms)
+    }
+
+    /// A bot of the team sensed the enemy carrier at `who` at `at`, within
+    /// `error_m`. `carrying(place)`: whether a place carries now; the
+    /// places of one who no longer does are dropped (a new carry starts
+    /// afresh).
+    pub(super) fn carrier_at(
+        &mut self,
+        who: Place,
+        at: Vec3,
+        error_m: f32,
+        time: u32,
+        carrying: impl Fn(Place) -> bool,
+    ) {
+        self.carriers.carrier_places.retain(|p| carrying(p.who));
+        self.carriers.carrier_places.push(CarrierPlace {
+            who,
+            at,
+            error_m,
+            time,
+        });
+    }
+
+    /// Where the enemy carrier at `who` has stayed: his places of the last
+    /// `window_ms` and more (the first at least that old) all lie within
+    /// their error and `still_m` of their middle, three of them at least;
+    /// that middle. A thief cheat's place (10 m off) is drawn every 3 s,
+    /// so a carrier who walks home on it is seen to move within seconds.
+    pub(super) fn carrier_still(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
+        let places: Vec<&CarrierPlace> = self
+            .carriers.carrier_places
+            .iter()
+            .filter(|p| p.who == who)
+            .collect();
+        let first = places.iter().map(|p| p.time).min()?;
+        if places.len() < 3 || first + window_ms > now {
+            return None;
+        }
+        let n = places.len() as f32;
+        let sum = places.iter().fold(Vec3::ZERO, |sum, p| sum + p.at);
+        let middle = sum * (1.0 / n);
+        places
+            .iter()
+            .all(|p| p.at.distance_xz(middle) <= p.error_m + still_m)
+            .then_some(middle)
     }
 
     /// A bot of the team saw the enemy at `who` carrying `battery`.
-    pub fn saw_carrying(&mut self, who: Place, battery: usize, at: Vec3, time: u32) {
-        self.carriers_seen.retain(|seen| seen.who != who);
-        self.carriers_seen.push(CarrierSeen {
+    pub(super) fn saw_carrying(&mut self, who: Place, battery: usize, at: Vec3, time: u32) {
+        self.carriers.carriers_seen.retain(|seen| seen.who != who);
+        self.carriers.carriers_seen.push(CarrierSeen {
             who,
             battery,
             at,
@@ -537,29 +1269,106 @@ impl TeamKnowledge {
         });
     }
 
+    /// Whether a bot of the team saw the enemy at `who` carrying a battery within `within_ms` of `now`.
+    pub(super) fn seen_carrying(&self, who: Place, now: u32, within_ms: u32) -> bool {
+        self.carriers.carriers_seen.iter().any(|s| s.who == who && now <= s.time.saturating_add(within_ms))
+    }
+
     /// Whether the team knows the enemy at `who` carried `battery`: he
     /// stole it from us (the HUD's theft), or a bot saw him carrying it.
-    pub fn knew_carrying(&self, who: Place, battery: usize) -> bool {
-        self.thefts
+    pub(super) fn knew_carrying(&self, who: Place, battery: usize) -> bool {
+        self.stolen.thefts
             .iter()
             .any(|t| t.battery == battery && t.thief == Some(who))
             || self
-                .carriers_seen
+                .carriers.carriers_seen
                 .iter()
                 .any(|s| s.who == who && s.battery == battery)
     }
 
+    /// Whether an enemy currently carries a battery stolen from OUR container (`self.thefts`).
+    /// Ignores neutral spawner batteries carried by enemies so `Push` never deadlocks on neutral pickups.
+    pub(super) fn has_stolen_carrier(&self, view: &MatchView, team: u8) -> bool {
+        self.stolen.thefts.iter().any(|theft| {
+            matches!(
+                view.batteries.get(theft.battery),
+                Some(BatteryState::Carried(carrier))
+                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.team != team))
+            )
+        })
+    }
+
+    /// Decayed enemy combat danger in `region_id` (O(1)).
+    pub(super) fn region_danger(&self, region_id: u32) -> f32 {
+        self.combat.region_field.region_danger(region_id)
+    }
+
+    /// Weak-side score (`enemy_danger - 0.5 * friendly_presence`) in `region_id` (O(1)).
+    fn weak_side_score(&self, region_id: u32) -> f32 {
+        self.combat.region_field.weak_side_score(region_id)
+    }
+
+    /// Weak-side score at `at` (0.0 if off the grid or uninitialized).
+    pub(super) fn weak_side_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
+        if self.combat.region_field.enemy_danger.is_empty() && self.combat.region_field.friendly_presence.is_empty() {
+            return 0.0;
+        }
+        tactics
+            .world
+            .grid
+            .locate(at, 3.0)
+            .map_or(0.0, |node| self.weak_side_score(tactics.regions().of(node)))
+    }
+
+    /// Step the team's decaying per-region danger & presence field.
+    pub(super) fn update_region_field(
+        &mut self,
+        tactics: &super::tactics::Tactics,
+        now: u32,
+        friendlies: &[Vec3],
+        tracks: &[(Place, Vec3, u32)],
+        heavy_hits: &[(Vec3, u32)],
+    ) {
+        let CombatGround {
+            losses,
+            region_field,
+            ..
+        } = &mut self.combat;
+        region_field.update(tactics, now, friendlies, tracks, losses, heavy_hits);
+    }
+
     /// Where the team looks for `battery`, dropped by a carrier it lost.
-    pub fn add_look(&mut self, look: LookSpot) {
-        self.looks.retain(|l| l.battery != look.battery);
-        self.looks.push(look);
+    /// [take.drop_impossible] The HUD shows `battery` at `at`, where no floor holds it: the team forgets it there, and looks where
+    /// it last lay on a floor (`last_floor`), if the HUD ever showed it on one.
+    fn drop_impossible(&mut self, battery: usize, at: Vec3, last_floor: Option<Vec3>, time: u32) {
+        use super::plays::collect::take_counts::{Count, count};
+        count(Count::ImpossibleDropped);
+        let why = format!("the HUD shows it at [{:.1}, {:.1}, {:.1}], where no floor holds it", at.x, at.y, at.z);
+        if self.battery(battery).is_some() {
+            self.change_battery(battery, None, || why);
+        } else {
+            self.loose.battery_notes.push(format!("battery {battery} not taken in: {why}"));
+        }
+        if let Some(floor) = last_floor {
+            count(Count::ImpossibleLook);
+            self.add_look(LookSpot { battery, at: floor, time, until: time + LOOK_KEEP_MS, theft: false });
+            self.loose.battery_notes.push(format!(
+                "looks for battery {battery} where it last lay on a floor, [{:.1}, {:.1}, {:.1}]",
+                floor.x, floor.y, floor.z
+            ));
+        }
+    }
+
+    pub(super) fn add_look(&mut self, look: LookSpot) {
+        self.loose.looks.retain(|l| l.battery != look.battery);
+        self.loose.looks.push(look);
     }
 
     /// Where the team looks for `battery`, dropped by a thief alive: the
     /// spots `at`, until `until`.
-    pub fn add_theft_looks(&mut self, battery: usize, at: &[Vec3], time: u32, until: u32) {
-        self.looks.retain(|l| l.battery != battery);
-        self.looks.extend(at.iter().map(|&at| LookSpot {
+    pub(super) fn add_theft_looks(&mut self, battery: usize, at: &[Vec3], time: u32, until: u32) {
+        self.loose.looks.retain(|l| l.battery != battery);
+        self.loose.looks.extend(at.iter().map(|&at| LookSpot {
             battery,
             at,
             time,
@@ -571,8 +1380,8 @@ impl TeamKnowledge {
     /// The look spots still worth a look for team `team`: not the ones
     /// whose battery the team knows of now (seen lying, on its HUD, home,
     /// or carried by a teammate).
-    pub fn settle_looks(&mut self, team: Team, view: &MatchView) {
-        if self.looks.is_empty() {
+    pub(super) fn settle_looks(&mut self, team: u8, view: &MatchView) {
+        if self.loose.looks.is_empty() {
             return;
         }
         let known: Vec<bool> = (0..view.batteries.len())
@@ -587,322 +1396,10 @@ impl TeamKnowledge {
                     }
             })
             .collect();
-        self.looks
+        self.loose.looks
             .retain(|look| !known.get(look.battery).copied().unwrap_or(true));
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn seen(who: Place, time: u32) -> Percept {
-        Percept {
-            who,
-            at: Vec3::new(10.0, 0.0, 0.0),
-            error_m: 0.0,
-            time,
-            source: Source::Seen,
-            busy: false,
-        }
-    }
-
-    #[test]
-    fn a_sight_is_a_seen_track_only_after_the_noticing_delay() {
-        let mut memory = Memory::default();
-        memory.update(&[seen(3, 1_000)], 1_000, |_| 300, 3_000, 20_000);
-        assert!(memory.seen(3, 1_000).is_none());
-        assert!(memory.seen(3, 1_200).is_none());
-        memory.update(&[seen(3, 1_300)], 1_300, |_| 300, 3_000, 20_000);
-        assert_eq!(memory.seen(3, 1_300).map(|t| t.who()), Some(3));
-        // Out of sight: no seen track, but it is still known.
-        memory.update(&[], 2_000, |_| 300, 3_000, 20_000);
-        assert!(memory.seen(3, 2_000).is_none());
-        assert_eq!(memory.tracks().len(), 1);
-        // Seen again: a new noticing delay.
-        memory.update(&[seen(3, 2_500)], 2_500, |_| 300, 3_000, 20_000);
-        assert!(memory.seen(3, 2_600).is_none());
-        // A heard report does not make a seen track, and old ones go.
-        let heard = Percept {
-            source: Source::Heard,
-            ..seen(4, 3_000)
-        };
-        memory.update(&[heard], 3_000, |_| 300, 3_000, 20_000);
-        assert!(memory.seen(4, 9_000).is_none());
-        memory.update(&[], 30_000, |_| 300, 3_000, 20_000);
-        assert!(memory.tracks().is_empty());
-    }
-
-    fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
-        use crate::v026g::bots::view::{Mode, PlaceView, Side};
-        let place = |place: Place, team: Team| PlaceView {
-            place,
-            team: Side::Team(team),
-            bot: true,
-            present: true,
-            alive: true,
-            feet: Vec3::ZERO,
-            yaw: 0.0,
-            pitch: 0.0,
-            velocity: [0.0, 0.0],
-            keys: 0,
-            health: 1.0,
-            spawned: 0,
-            kills: 0,
-            deaths: 0,
-            streak: 0,
-            carrying: None,
-            seen_at: 0,
-        };
-        MatchView {
-            clock: 10_000,
-            mode: Mode::Batteries,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: vec![place(0, Team::Zero), place(1, Team::One)],
-            batteries,
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 10_000,
-            can_respawn: [true, true],
-            next_battery: None,
-        }
-    }
-
-    /// The client's HUD mask (`hud_update`): a battery that appears is on
-    /// no HUD; one our carrier dropped is on ours where it lies, not on
-    /// theirs; picked up by them it leaves our HUD, and put in it is on
-    /// none. A battery only seen stays where it was seen.
-    #[test]
-    fn the_hud_shows_what_the_team_last_carried_and_drops_it_when_taken() {
-        let (a, b) = (Vec3::new(10.0, 0.0, 10.0), Vec3::new(20.0, 0.0, 5.0));
-        let mut ours = TeamKnowledge::default();
-        let mut theirs = TeamKnowledge::default();
-        let step = |ours: &mut TeamKnowledge, theirs: &mut TeamKnowledge, from, to| {
-            let (before, after) = (battery_view(from), battery_view(to));
-            ours.hud_update(Team::Zero, &before, &after, 1);
-            theirs.hud_update(Team::One, &before, &after, 1);
-        };
-        // It appears: nobody's HUD.
-        step(&mut ours, &mut theirs, vec![], vec![BatteryState::Free(a)]);
-        assert!(ours.battery(0).is_none() && theirs.battery(0).is_none());
-        // Our carrier (place 0) takes it and drops it at b (he died).
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Free(a)],
-            vec![BatteryState::Carried(Some(0))],
-        );
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Carried(Some(0))],
-            vec![BatteryState::Free(b)],
-        );
-        assert_eq!(ours.battery(0).map(|k| (k.at, k.hud)), Some((b, true)));
-        assert!(theirs.battery(0).is_none());
-        // Lying still: still on our HUD.
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Free(b)],
-            vec![BatteryState::Free(b)],
-        );
-        assert!(ours.battery(0).is_some_and(|k| k.hud));
-        // Their player takes it: off our HUD; dropped, on theirs.
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Free(b)],
-            vec![BatteryState::Carried(Some(1))],
-        );
-        assert!(ours.battery(0).is_none());
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Carried(Some(1))],
-            vec![BatteryState::Free(a)],
-        );
-        assert!(ours.battery(0).is_none());
-        assert!(theirs.battery(0).is_some_and(|k| k.hud && k.at == a));
-        // Put in: on no HUD.
-        step(
-            &mut ours,
-            &mut theirs,
-            vec![BatteryState::Free(a)],
-            vec![BatteryState::Home(1)],
-        );
-        assert!(theirs.battery(0).is_none());
-        // Seen by one of our bots, then taken by them: still believed
-        // where it was seen (no HUD said otherwise); taken by our own
-        // teammate, known to be his.
-        ours.set_battery(
-            1,
-            Some(KnownBattery {
-                at: a,
-                time: 1,
-                hud: false,
-            }),
-        );
-        let lying = vec![BatteryState::Home(1), BatteryState::Free(a)];
-        let taken = vec![BatteryState::Home(1), BatteryState::Carried(Some(1))];
-        step(&mut ours, &mut theirs, lying.clone(), taken);
-        assert_eq!(ours.battery(1).map(|k| k.at), Some(a));
-        let ours_taken = vec![BatteryState::Home(1), BatteryState::Carried(Some(0))];
-        step(&mut ours, &mut theirs, lying, ours_taken);
-        assert!(ours.battery(1).is_none());
-    }
-
-    /// Matches 0x1a09…/0x7298… (level_01's floor hole at about (-43.5,
-    /// 3.8)): team 1's carrier died, the battery fell (y 19.6 -> -86) and
-    /// the game put it back 2 m away; the world's mask stayed 2 (team 1's
-    /// HUD) all the while, and so does the team's knowledge. Team 0's HUD
-    /// never had it. An enemy who picks it up and drops it between two
-    /// worlds within a metre takes it off our HUD (the mask says his team).
-    #[test]
-    fn the_hud_follows_the_worlds_mask_through_a_fall_and_a_reset() {
-        let marked = |batteries: Vec<BatteryState>, marks: Vec<u32>| MatchView {
-            marks,
-            ..battery_view(batteries)
-        };
-        let mut teams = [TeamKnowledge::default(), TeamKnowledge::default()];
-        let mut step = |from: &MatchView, to: &MatchView, time| {
-            for (team, knowledge) in Team::BOTH.into_iter().zip(teams.iter_mut()) {
-                knowledge.hud_update(team, from, to, time);
-            }
-            teams.clone().map(|k| k.battery(0).copied())
-        };
-        let dropped = Vec3::new(-43.58, 19.55, 3.80);
-        let fallen = Vec3::new(-43.58, -86.0, 3.80);
-        let reset = Vec3::new(-41.6, 21.6, 3.5);
-        let spawned = marked(vec![BatteryState::Free(Vec3::ZERO)], vec![0]);
-        let carried = marked(vec![BatteryState::Carried(Some(1))], vec![0]);
-        let lying = |at| marked(vec![BatteryState::Free(at)], vec![2]);
-        assert_eq!(step(&spawned, &spawned, 1), [None, None]);
-        step(&spawned, &carried, 2);
-        let [ours, theirs] = step(&carried, &lying(dropped), 3);
-        assert!(ours.is_none());
-        assert_eq!(theirs.map(|k| (k.at, k.hud)), Some((dropped, true)));
-        // It falls, and the game puts it back 2 m away: still on team 1's
-        // HUD, where it lies now.
-        step(&lying(dropped), &lying(fallen), 4);
-        let [ours, theirs] = step(&lying(fallen), &lying(reset), 5);
-        assert!(ours.is_none());
-        assert!(dropped.distance_xz(reset) > 1.9);
-        assert_eq!(
-            theirs.map(|k| (k.at, k.time, k.hud)),
-            Some((reset, 5, true))
-        );
-        let [_, theirs] = step(&lying(reset), &lying(reset), 6);
-        assert_eq!(theirs.map(|k| k.at), Some(reset));
-        // Team 0's player picks it up and drops it within a metre between
-        // two worlds: the mask is team 0's now.
-        let near = reset + Vec3::new(0.5, 0.0, 0.0);
-        let theirs_now = marked(vec![BatteryState::Free(near)], vec![1]);
-        let [ours, theirs] = step(&lying(reset), &theirs_now, 7);
-        assert_eq!(ours.map(|k| (k.at, k.hud)), Some((near, true)));
-        assert!(theirs.is_none());
-        // Put in: on no HUD.
-        let home = marked(vec![BatteryState::Home(0)], vec![0]);
-        assert_eq!(step(&theirs_now, &home, 8), [None, None]);
-    }
-
-    #[test]
-    fn callouts_reach_teammates_later_and_never_cheats() {
-        let mut team = TeamKnowledge::default();
-        team.call_out(1, &seen(5, 1_000), 1_000);
-        let cheat = Percept {
-            source: Source::Cheat(CheatKind::Radar),
-            ..seen(6, 1_000)
-        };
-        team.call_out(1, &cheat, 1_000);
-        assert!(team.heard_by(2, 1_500).is_empty());
-        let heard = team.heard_by(2, 2_000);
-        assert_eq!(heard.len(), 1);
-        assert_eq!(heard[0].source, Source::Told { by: 1 });
-        assert!(team.heard_by(1, 2_000).is_empty(), "not its own");
-    }
-
-    /// Match 0x5402a730: the human's track in the enemy bots' memories was
-    /// told 252 times, heard 3. A teammate's callout (older, or weaker
-    /// than a fresh report) does not replace what the bot heard itself; a
-    /// cheat does not replace a fresh callout; a stale report gives way to
-    /// a newer one of any kind.
-    #[test]
-    fn a_callout_does_not_wipe_the_bots_own_hearing() {
-        let at = |x: f32| Vec3::new(x, 0.0, 0.0);
-        let report = |source, x, time| Percept {
-            source,
-            at: at(x),
-            ..seen(7, time)
-        };
-        let told = Source::Told { by: 2 };
-        let mut memory = Memory::default();
-        let update = |memory: &mut Memory, p: Percept, now| {
-            memory.update(&[p], now, |_| 300, 3_000, 20_000);
-            let t = memory.tracks()[0];
-            (t.source, t.at.x, t.time)
-        };
-        assert_eq!(
-            update(&mut memory, report(Source::Heard, 1.0, 5_000), 5_000),
-            (Source::Heard, 1.0, 5_000)
-        );
-        // A callout of a moment before (its old time and place): kept.
-        assert_eq!(
-            update(&mut memory, report(told, 2.0, 4_200), 5_200),
-            (Source::Heard, 1.0, 5_000)
-        );
-        // A callout newer but weaker while the hearing is fresh: kept.
-        assert_eq!(
-            update(&mut memory, report(told, 3.0, 5_100), 5_400),
-            (Source::Heard, 1.0, 5_000)
-        );
-        // Heard again: the newer hearing.
-        assert_eq!(
-            update(&mut memory, report(Source::Heard, 4.0, 5_500), 5_500),
-            (Source::Heard, 4.0, 5_500)
-        );
-        // The hearing stale (1.5 s): a newer callout takes it.
-        assert_eq!(
-            update(&mut memory, report(told, 5.0, 6_100), 7_100),
-            (told, 5.0, 6_100)
-        );
-        // A cheat does not replace a fresh callout, then does.
-        let radar = Source::Cheat(CheatKind::Radar);
-        assert_eq!(
-            update(&mut memory, report(radar, 6.0, 7_200), 7_200),
-            (told, 5.0, 6_100)
-        );
-        assert_eq!(
-            update(&mut memory, report(radar, 6.0, 7_700), 7_700),
-            (radar, 6.0, 7_700)
-        );
-        // A sight replaces anything; a cheat's newer place keeps no sight
-        // alive.
-        assert_eq!(
-            update(&mut memory, report(Source::Seen, 8.0, 7_800), 7_800),
-            (Source::Seen, 8.0, 7_800)
-        );
-        update(&mut memory, report(Source::Seen, 8.0, 8_100), 8_100);
-        assert!(memory.seen(7, 8_150).is_some());
-        let thief = Source::Cheat(CheatKind::Thief);
-        update(&mut memory, report(thief, 9.0, 8_300), 8_300);
-        assert!(memory.seen(7, 8_550).is_none(), "no sight since 8.1 s");
-    }
-
-    #[test]
-    fn a_callout_is_heard_once_and_a_dead_enemys_not_at_all() {
-        let mut team = TeamKnowledge::default();
-        team.call_out(1, &seen(5, 1_000), 1_000);
-        team.call_out(1, &seen(6, 1_000), 1_000);
-        assert_eq!(team.heard_by(2, 2_000).len(), 2);
-        assert!(team.heard_by(2, 2_200).is_empty(), "taken already");
-        assert_eq!(team.heard_by(3, 2_200).len(), 2, "another bot's own");
-        team.forget_callouts(5);
-        let left: Vec<Place> = team.heard_by(4, 2_300).iter().map(|p| p.who).collect();
-        assert_eq!(left, vec![6]);
-    }
-}
+mod tests;

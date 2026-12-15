@@ -11,7 +11,7 @@ use survarium::v021d::account::{Account as GameAccount, Item, Profile};
 use survarium::v021d::quests::QuestInstance;
 
 use crate::nickname_key::{Named, Rename, renames};
-use crate::{Ban, IpBan, Net};
+use crate::{Ban, IpBan, Net, Password};
 
 use super::{
     AccountRecord, AccountRepository, BACKUPS_KEPT, Loaded, PersistError, StoredSession,
@@ -198,6 +198,18 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // 8: one nickname per Unicode-case/Cyrillic-lookalike key. The accounts
     // that share one are renamed first ([`rename_shared_nicknames`]).
     "CREATE UNIQUE INDEX accounts_unique_nickname ON accounts(name COLLATE skhid_nickname);",
+    // 9: an account the admin made that nobody signed in to yet: the Unix
+    // second its first sign-in must come before (password_hash is NULL).
+    "ALTER TABLE accounts ADD COLUMN unclaimed_until INTEGER;",
+    // 10: who may use the admin page (`roles`): every account a player until
+    // made an admin.
+    "ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin'));",
+    // 11: the reason a banned player is told, chosen by the admin
+    // (`Ban::told`): a `ban_reason::BanReason` id; NULL: none chosen.
+    "
+    ALTER TABLE accounts ADD COLUMN ban_told INTEGER CHECK (ban_told BETWEEN 0 AND 255);
+    ALTER TABLE ip_bans ADD COLUMN told INTEGER CHECK (told BETWEEN 0 AND 255);
+    ",
 ];
 
 /// The child tables of an account, children of children first.
@@ -226,7 +238,11 @@ impl SqliteRepository {
     /// Open (or create) the database at `path` and bring it to the newest
     /// schema. Refuses a database newer than this code.
     pub fn open(path: &Path) -> Result<Self, PersistError> {
-        let connection = connect(path)?;
+        Self::open_keeping(path, Scratch::Files)
+    }
+
+    fn open_keeping(path: &Path, scratch: Scratch) -> Result<Self, PersistError> {
+        let connection = connect(path, scratch)?;
         migrate(&connection, MIGRATIONS.len())?;
         Ok(Self {
             connection,
@@ -238,13 +254,17 @@ impl SqliteRepository {
     /// `backups/srp-<unix>.db` (the newest [`BACKUPS_KEPT`] are kept). The
     /// copy is made with `VACUUM INTO`, so it holds what the write-ahead log
     /// had too.
-    pub fn open_with_backup(path: &Path, backups: &Path) -> Result<Self, PersistError> {
+    pub(crate) fn open_with_backup(
+        path: &Path,
+        backups: &Path,
+        scratch: Scratch,
+    ) -> Result<Self, PersistError> {
         if path.exists() {
-            let connection = connect(path)?;
+            let connection = connect(path, scratch)?;
             check_version(&connection)?;
             backup(&connection, backups);
         }
-        Self::open(path)
+        Self::open_keeping(path, scratch)
     }
 
     /// The schema version of the file.
@@ -253,11 +273,34 @@ impl SqliteRepository {
     }
 }
 
+/// Where a connection keeps what SQLite would put in a temporary file (a
+/// sort that outgrows its memory, a statement's journal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scratch {
+    /// SQLite's own way, files in the system's temporary folder: the real
+    /// server's, whose sorts and migrations may be larger than its memory.
+    Files,
+    /// In memory: `srp_offline`'s, which writes nothing outside the game
+    /// folder (its database is one player's).
+    Memory,
+}
+
+impl Scratch {
+    /// `PRAGMA temp_store`'s value.
+    pub(crate) fn temp_store(self) -> &'static str {
+        match self {
+            Scratch::Files => "DEFAULT",
+            Scratch::Memory => "MEMORY",
+        }
+    }
+}
+
 /// A connection to srp.db, for the account store and the 0.26g tables alike.
 /// Every one knows the collation of the nickname index: without it SQLite
 /// refuses a write to `accounts` and a `VACUUM`.
-pub(crate) fn connect(path: &Path) -> Result<Connection, PersistError> {
+pub(crate) fn connect(path: &Path, scratch: Scratch) -> Result<Connection, PersistError> {
     let connection = Connection::open(path)?;
+    connection.pragma_update(None, "temp_store", scratch.temp_store())?;
     crate::nickname_key::sqlite_collation(&connection)?;
     let _mode: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
     connection.execute_batch(
@@ -368,13 +411,46 @@ fn backup(connection: &Connection, dir: &Path) {
     prune_backups(dir, BACKUPS_KEPT);
 }
 
+/// What a banned player is told, of a `ban_told` or `told` column
+/// (migration 11): NULL, none chosen.
+fn told(id: Option<u8>) -> rusqlite::Result<Option<ban_reason::BanReason>> {
+    id.map(|id| {
+        ban_reason::BanReason::from_id(id)
+            .ok_or(rusqlite::Error::IntegralValueOutOfRange(0, i64::from(id)))
+    })
+    .transpose()
+}
+
+/// The column of what a banned player is told ([`told`]).
+fn told_column(told: Option<ban_reason::BanReason>) -> Option<u8> {
+    told.map(ban_reason::BanReason::id)
+}
+
 /// The chat mute of the columns `chat_ban_reason`, `chat_ban_until`
 /// (migration 6): none without a reason.
 fn chat_ban(reason: Option<String>, until: Option<i64>) -> Option<Ban> {
     Some(Ban {
         until: until.map(|until| until.max(0) as u64),
         reason: reason?,
+        told: None,
     })
+}
+
+/// What an account's sign-in is checked against, from its row's
+/// `password_hash` (column 2) and `unclaimed_until`: one or neither.
+fn password(hash: Option<String>, until: Option<i64>) -> rusqlite::Result<Password> {
+    match (hash, until) {
+        (Some(hash), None) => Ok(Password::Hash(hash)),
+        (None, None) => Ok(Password::Unset),
+        (None, Some(until)) => Ok(Password::Unclaimed {
+            until: until.max(0) as u64,
+        }),
+        (Some(_), Some(_)) => Err(rusqlite::Error::FromSqlConversionFailure(
+            2,
+            rusqlite::types::Type::Text,
+            "a password and an unclaimed deadline both".into(),
+        )),
+    }
 }
 
 fn meta_next_account_id(connection: &Connection) -> Result<u32, PersistError> {
@@ -398,14 +474,14 @@ impl AccountRepository for SqliteRepository {
                         premium_money, premium_until, rating, rating_before,
                         next_item_id, next_quest_instance, active_profile,
                         banned, banned_until, ban_reason, last_ip,
-                        chat_ban_reason, chat_ban_until
+                        chat_ban_reason, chat_ban_until, unclaimed_until, role, ban_told
                  FROM accounts ORDER BY id",
             )?;
             let rows = statement.query_map([], |row| {
                 Ok(AccountRecord {
                     id: row.get(0)?,
                     login: row.get(1)?,
-                    password_hash: row.get(2)?,
+                    password: password(row.get(2)?, row.get(19)?)?,
                     name: row.get(3)?,
                     game: GameAccount {
                         name: row.get(4)?,
@@ -435,6 +511,7 @@ impl AccountRepository for SqliteRepository {
                                     .get::<_, Option<i64>>(14)?
                                     .map(|until| until.max(0) as u64),
                                 reason: row.get(15)?,
+                                told: told(row.get(21)?)?,
                             })
                         })
                         .transpose()?,
@@ -443,6 +520,9 @@ impl AccountRepository for SqliteRepository {
                         .and_then(|ip| ip.parse().ok()),
                     chat_ban: chat_ban(row.get(17)?, row.get(18)?),
                     afk_kicks: None,
+                    role: crate::Role::of_column(&row.get::<_, String>(20)?).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(20, "role".into(), rusqlite::types::Type::Text)
+                    })?,
                 })
             })?;
             for row in rows {
@@ -535,13 +615,13 @@ impl AccountRepository for SqliteRepository {
     fn load_ip_bans(&mut self) -> Result<Vec<IpBan>, PersistError> {
         let mut statement = self
             .connection
-            .prepare("SELECT net, until, reason FROM ip_bans ORDER BY net")?;
-        let rows: Vec<(String, Option<i64>, String)> = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .prepare("SELECT net, until, reason, told FROM ip_bans ORDER BY net")?;
+        let rows: Vec<(String, Option<i64>, String, Option<ban_reason::BanReason>)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, told(row.get(3)?)?)))?
             .collect::<Result<_, _>>()?;
         Ok(rows
             .into_iter()
-            .filter_map(|(net, until, reason)| {
+            .filter_map(|(net, until, reason, told)| {
                 let Some(net) = Net::parse(&net) else {
                     log::warn!("Ignored an address ban of {net:?}: not an address");
                     return None;
@@ -551,6 +631,7 @@ impl AccountRepository for SqliteRepository {
                     ban: Ban {
                         until: until.map(|until| until.max(0) as u64),
                         reason,
+                        told,
                     },
                 })
             })
@@ -559,12 +640,14 @@ impl AccountRepository for SqliteRepository {
 
     fn save_ip_ban(&mut self, ban: &IpBan) -> Result<(), PersistError> {
         self.connection.execute(
-            "INSERT INTO ip_bans (net, until, reason) VALUES (?1, ?2, ?3)
-             ON CONFLICT (net) DO UPDATE SET until = excluded.until, reason = excluded.reason",
+            "INSERT INTO ip_bans (net, until, reason, told) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (net) DO UPDATE SET until = excluded.until, reason = excluded.reason,
+                 told = excluded.told",
             params![
                 ban.net.to_string(),
                 ban.ban.until.map(|until| until.min(i64::MAX as u64) as i64),
                 ban.ban.reason,
+                told_column(ban.ban.told),
             ],
         )?;
         Ok(())
@@ -787,7 +870,7 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
     let AccountRecord {
         id,
         login,
-        password_hash,
+        password,
         name,
         game,
         friends,
@@ -797,6 +880,7 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
         ban,
         chat_ban,
         afk_kicks,
+        role,
         last_ip,
     } = record;
     let GameAccount {
@@ -821,9 +905,9 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                                premium_money, premium_until, rating, rating_before,
                                next_item_id, next_quest_instance, active_profile,
                                banned, banned_until, ban_reason, last_ip,
-                               chat_ban_reason, chat_ban_until)
+                               chat_ban_reason, chat_ban_until, unclaimed_until, role, ban_told)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                 ?14, ?15, ?16, ?17, ?18, ?19)
+                 ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
          ON CONFLICT (id) DO UPDATE SET
              login = excluded.login, password_hash = excluded.password_hash,
              name = excluded.name, game_name = excluded.game_name,
@@ -835,11 +919,13 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
              banned = excluded.banned, banned_until = excluded.banned_until,
              ban_reason = excluded.ban_reason, last_ip = excluded.last_ip,
              chat_ban_reason = excluded.chat_ban_reason,
-             chat_ban_until = excluded.chat_ban_until",
+             chat_ban_until = excluded.chat_ban_until,
+             unclaimed_until = excluded.unclaimed_until,
+             role = excluded.role, ban_told = excluded.ban_told",
         params![
             id,
             login,
-            password_hash,
+            password.hash(),
             name,
             game_name,
             generic_money,
@@ -861,6 +947,12 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                 .as_ref()
                 .and_then(|ban| ban.until)
                 .map(|until| until.min(i64::MAX as u64) as i64),
+            match password {
+                Password::Unclaimed { until } => Some((*until).min(i64::MAX as u64) as i64),
+                Password::Hash(_) | Password::Unset => None,
+            },
+            role.column(),
+            ban.as_ref().and_then(|ban| told_column(ban.told)),
         ],
     )?;
     for table in CHILD_TABLES {

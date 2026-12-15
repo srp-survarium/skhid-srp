@@ -5,7 +5,7 @@ package survarium.upgrade
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.geom.Rectangle;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.utils.Dictionary;
@@ -19,10 +19,13 @@ package survarium.upgrade
    import survarium.core.Icon;
    import survarium.data.IconContainer;
    import survarium.data.ItemData;
+   import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
+   import survarium.data.Guesses;
+   import survarium.constants.ItemPlace;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemDictId;
@@ -35,6 +38,12 @@ package survarium.upgrade
       // What goes on each weapon, by the dictionary's items_compatibility pairs: the shop's scopes
       // and the muzzle devices and grips (the modules table's fits, docs/notes/attachments.md).
       public static var attachmentPairs:Dictionary = new Dictionary();
+
+      // A weapon's own camouflages, by the dictionary's items_compatibility pairs of a camouflage with
+      // a weapon: {camouflage dict id: [weapon dict ids]}. One with a row goes on those weapons only,
+      // and their Appearance pages list it; a camouflage without one goes on anything
+      // (docs/notes/weapon-camo.md, "A weapon's own camouflage").
+      public static var ownCamouflages:Dictionary = new Dictionary();
 
       // ModuleKinds by dict id: CosmeticSlot.MUZZLE or GRIP
       protected static var _moduleSlots:Dictionary;
@@ -179,6 +188,13 @@ package survarium.upgrade
       // inventory shows dim (greyed) and where a double click puts an optic first (slotFor)
       protected var _chosenSlot:UpgradeSlot = null;
 
+      private var _reticleSlot:UpgradeSlot;
+
+      // The slots showing an attachment bought from the list (buyInto) whose attach waits for its buy's
+      // answer: the item's guessed id by slot. The account's updates before that answer leave such a
+      // slot as it is; the attach going out hands it to them, the buy refused empties it (boughtTold).
+      protected var _buying:Dictionary = new Dictionary();
+
       // the side the second sight's slot shows its optic on (SightPlace): the kit's (kit_side), a
       // toggle's press at once, the left for an optic put in the empty slot (the server's default)
       protected var _side:int = SightPlace.LEFT;
@@ -222,6 +238,19 @@ package survarium.upgrade
       public static function addCompatibility(weaponDictId:int, scopeDictId:int) : Boolean
       {
          var attachments:Array = null;
+         var weapons:Array = null;
+         var camouflage:int = isCamouflage(scopeDictId) ? scopeDictId : (isCamouflage(weaponDictId) ? weaponDictId : -1);
+         if(camouflage >= 0)
+         {
+            weapons = ownCamouflages[camouflage] as Array;
+            if(!weapons)
+            {
+               weapons = new Array();
+               ownCamouflages[camouflage] = weapons;
+            }
+            weapons.push(camouflage == scopeDictId ? weaponDictId : scopeDictId);
+            return true;
+         }
          if(attachmentSlot(scopeDictId) >= 0)
          {
             attachments = attachmentPairs[weaponDictId] as Array;
@@ -244,6 +273,26 @@ package survarium.upgrade
          return false;
       }
       
+      // A camouflage item, by the items' dictionary (set before the pairs: lobby_menu's init).
+      protected static function isCamouflage(dictId:int) : Boolean
+      {
+         var items:ItemDescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
+         return Boolean(items) && items.categoryOf(dictId) == ItemCategory.CAMOUFLAGES;
+      }
+
+      // A camouflage that is some weapons' or an armour piece's own (ownCamouflages).
+      public static function isOwnCamouflage(dictId:int) : Boolean
+      {
+         return dictId in ownCamouflages;
+      }
+
+      // Whether a camouflage goes on an item by the pairs: any camouflage that is no item's own,
+      // and an item's own (a weapon's, an armour piece's) on that item.
+      public static function camouflageGoesOn(itemDictId:int, camouflageDictId:int) : Boolean
+      {
+         return !(camouflageDictId in ownCamouflages) || (ownCamouflages[camouflageDictId] as Array).indexOf(itemDictId) != -1;
+      }
+
       public static function isWeaponCategory(category:int) : Boolean
       {
          return category == ItemCategory.ASSAULT_RIFLES || category == ItemCategory.SNIPER_RIFLES || category == ItemCategory.SHOTGUNS || category == ItemCategory.SUBMACHINE_GUNS || category == ItemCategory.MACHINE_GUNS || category == ItemCategory.PISTOLS;
@@ -363,10 +412,29 @@ package survarium.upgrade
 
       // Whether the inventory lists an item: while the window is open for a weapon, a scope, muzzle
       // device or grip only where it fits that weapon (the owner, 2026-11-22: "you don't even see
-      // attachments you cannot put on the weapon"); anything else as always.
+      // attachments you cannot put on the weapon"); while it is open for any item, a camouflage that
+      // is some weapons' own only for those weapons (the owner, 2026-12-06: "only that camo + all
+      // generic ones are shown"); anything else as always.
       public static function listsItem(item:Object) : Boolean
       {
-         return !(Boolean(instance) && instance.visible && hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
+         if(!instance || !instance.visible || !instance._data)
+         {
+            return true;
+         }
+         if(int(item.category) == ItemCategory.CAMOUFLAGES)
+         {
+            return camouflageGoesOn(int(instance._data.dictId),int(item.dictId));
+         }
+         return !(hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
+      }
+
+      // Whether the inventory lists a shop entry beside the owned items: while the window is open for a
+      // weapon, an attachment the shop sells that fits it (the owner, 2026-12-05: "it should show all
+      // attachments, even the ones that are not bought but can be placed on the weapon"), as the
+      // shop's own tile with its price; a double click or a drop buys it into a slot (buyInto).
+      public static function offersToBuy(item:Object) : Boolean
+      {
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(item) && int(item.descriptor) == ItemPlace.SHOP && int(item.category) == ItemCategory.SCOPES && fits(hostDictId,int(item.dictId));
       }
 
       // Whether an attachment goes on the weapon in any of its slots: the items_compatibility pairs
@@ -387,6 +455,12 @@ package survarium.upgrade
          var weaponKey:String = null;
          var row:Object = null;
          var weapons:Array = new Array();
+         if(attachmentDictId in ownCamouflages)
+         {
+            weapons = (ownCamouflages[attachmentDictId] as Array).concat();
+            weapons.sort(Array.NUMERIC);
+            return weapons;
+         }
          for(weaponKey in attachmentPairs)
          {
             if((attachmentPairs[weaponKey] as Array).indexOf(attachmentDictId) != -1)
@@ -439,6 +513,40 @@ package survarium.upgrade
             return false;
          }
          instance.put(slot,uint(item.itemId));
+         return true;
+      }
+
+      // The weapon the window is open for (its item id), 0 when it is open for none.
+      public static function openWeapon() : uint
+      {
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(instance._data) && !instance.decalControl.visible ? uint(instance._data.itemId) : 0;
+      }
+
+      // The window's slot a double click on an owned item would put it in (slotFor), -1 for none:
+      // what the exe's lobby character makes ahead of that click (srp_near_modules,
+      // docs/notes/lobby-dress.md, "The attachments window").
+      public static function nearSlot(item:Object) : int
+      {
+         var slot:UpgradeSlot = openWeapon() != 0 && Boolean(item) ? instance.slotFor(item) : null;
+         return Boolean(slot) ? int(slot.index) : -1;
+      }
+
+      // A double click on a shop entry of the list while the window is open (offersToBuy): bought into
+      // the slot a double click on an owned one would take (slotFor), as buyInto. False, and nothing
+      // done, when the entry is no such attachment or no slot shown takes it.
+      public static function buyAttachment(item:Object) : Boolean
+      {
+         var slot:UpgradeSlot = null;
+         if(!offersToBuy(item) || !instance._data || instance.decalControl.visible)
+         {
+            return false;
+         }
+         slot = instance.slotFor(item);
+         if(slot == null)
+         {
+            return false;
+         }
+         instance.buyInto(slot,item);
          return true;
       }
 
@@ -762,6 +870,7 @@ package survarium.upgrade
             if(resetSlots)
             {
                this._chosenSlot = null;
+               this._buying = new Dictionary();
             }
             if(hostDictId >= 0)
             {
@@ -856,6 +965,14 @@ package survarium.upgrade
             {
                this.showPage(this._page,resetSlots);
             }
+            else if(resetSlots && Boolean(this._inventory))
+            {
+               // armour's: its decals and camouflages, listed once the window shows this item, so
+               // what does not go on it is left out (listsItem). The lobby chose them before the
+               // window had the item, and armour's list kept every weapon's own camouflage (the
+               // owner, 2026-12-07: "why do I see those at all, if they are not equippable on armour")
+               this._inventory.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
+            }
          }
          else
          {
@@ -892,6 +1009,10 @@ package survarium.upgrade
          var upgrades:Array = kitUpgrades(this._data.upgrades);
          for each(slot in this.weaponAttachmentSlots())
          {
+            if(slot in this._buying)
+            {
+               continue;
+            }
             held = 0;
             for each(upgrade in upgrades)
             {
@@ -968,7 +1089,7 @@ package survarium.upgrade
          // a slot from its square's top to its label's bottom is `foot` high; the toggle adds `extra`
          count = this._attachmentSlots.length;
          extra = this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? SIDE_BUTTON_GAP + SIDE_BUTTON_HEIGHT : 0;
-         reticle = this.reticlePanel.choice != null && this._attachmentSlots.indexOf(this.camoSlot) != -1 ? RETICLE_GAP + ReticlePanel.HEIGHT : 0;
+         reticle = this._reticleSlot != null && this._attachmentSlots.indexOf(this._reticleSlot) != -1 ? RETICLE_GAP + ReticlePanel.HEIGHT : 0;
          gap = step - foot;
          // too many for armour's spacing: the least gap, and the slots smaller if even that is too much,
          // on the same middle line, the top square where it was
@@ -983,7 +1104,7 @@ package survarium.upgrade
          {
             slot = this._attachmentSlots[i];
             this.placeSlot(slot,[top[0] + middle - middle * scale,y - SQUARE_TOP * scale,top[2] * scale,top[3] * scale]);
-            y += foot * scale + gap + (slot == this.secondSightSlot ? extra : 0) + (slot == this.camoSlot ? reticle : 0);
+            y += foot * scale + gap + (slot == this.secondSightSlot ? extra : 0) + (slot == this._reticleSlot ? reticle : 0);
             i++;
          }
          this.placeSideButtons();
@@ -1051,40 +1172,49 @@ package survarium.upgrade
          this._side = button.side;
          this.showSideButtons();
          trace("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
-         ExternalInterface.call("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
+         LocalPlayerProfile.itemCall("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
       }
 
-      // The reticle's panel under the scope's label, on the slots' middle line.
+      // The same panel follows the selected sight, below the side buttons on the second sight.
       protected function placeReticle() : void
       {
-         var square:Rectangle = this.squareOf(this.camoSlot);
+         if(!this._reticleSlot)
+         {
+            return;
+         }
+         var square:Rectangle = this.squareOf(this._reticleSlot);
+         var extra:Number = this._reticleSlot == this.secondSightSlot ? SIDE_BUTTON_GAP + SIDE_BUTTON_HEIGHT : 0;
          this.reticlePanel.x = Math.round(square.left + square.width / 2 - ReticlePanel.WIDTH / 2);
-         this.reticlePanel.y = Math.round(this.camoSlot.y + LABEL_BOTTOM * this.camoSlot.actualScaleY + RETICLE_GAP);
+         this.reticlePanel.y = Math.round(this._reticleSlot.y + LABEL_BOTTOM * this._reticleSlot.actualScaleY + extra + RETICLE_GAP);
       }
 
-      // The reticle of the scope the scope's slot holds, on a weapon's Attachments page; null for none
-      // (an empty slot, a stock scope, a scope without the choice).
-      protected function heldReticle() : ReticleChoice
+      protected function heldReticle(slot:UpgradeSlot) : ReticleChoice
       {
-         var item:ItemData = null;
-         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || !this.camoSlot.visible || !this.camoSlot.data)
+         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || !slot.visible || !slot.data)
          {
             return null;
          }
-         item = inventoryItem(uint(this.camoSlot.data.itemId)) as ItemData;
+         var item:ItemData = inventoryItem(uint(slot.data.itemId)) as ItemData;
          return Boolean(item) ? item.reticle : null;
       }
 
-      // The panel shows the scope slot's reticle, as the inventory has it now (the account's); the
-      // slots are laid out again when it comes or goes (placeWeaponSlots leaves it room).
+      // Prefer the main scope. If only the second sight is adjustable, show it immediately.
       protected function showReticle() : void
       {
-         var choice:ReticleChoice = this.heldReticle();
-         var placed:Boolean = this.reticlePanel.choice != null;
+         var slot:UpgradeSlot = this._chosenSlot == this.secondSightSlot ? this.secondSightSlot : this.camoSlot;
+         var choice:ReticleChoice = this.heldReticle(slot);
+         if(!choice)
+         {
+            slot = slot == this.camoSlot ? this.secondSightSlot : this.camoSlot;
+            choice = this.heldReticle(slot);
+         }
+         var previous:UpgradeSlot = this._reticleSlot;
+         this._reticleSlot = choice ? slot : null;
          this.reticlePanel.show(choice);
-         if(placed != (choice != null) && hostDictId >= 0 && Boolean(this._slotPlaces))
+         if(previous != this._reticleSlot && hostDictId >= 0 && Boolean(this._slotPlaces))
          {
             this.placeWeaponSlots();
+            this.showPageHint();
          }
       }
 
@@ -1096,13 +1226,13 @@ package survarium.upgrade
       {
          var choice:ReticleChoice = this.reticlePanel.stepped;
          var scope:uint = 0;
-         if(!choice || !this._data || !this.camoSlot.data || this.decalControl.visible)
+         if(!choice || !this._data || !this._reticleSlot || !this._reticleSlot.data || this.decalControl.visible)
          {
             return;
          }
-         scope = uint(this.camoSlot.data.itemId);
+         scope = uint(this._reticleSlot.data.itemId);
          trace("srp_set_reticle",scope,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
-         ExternalInterface.call("srp_set_reticle",scope,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
+         LocalPlayerProfile.itemCall("srp_set_reticle",scope,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
       }
 
       protected function placeSlot(slot:UpgradeSlot, place:Array) : void
@@ -1128,13 +1258,17 @@ package survarium.upgrade
 
       // A weapon's page: its slots, the title between the arrows (none when the weapon has only one
       // page), the hint, and, when `selectFilter`, the inventory's filter on what goes in them, as the
-      // window's opening chooses it (scopes; camouflages and decals, armour's appearance filter).
+      // window's opening chooses it (its scopes, or its camouflages and decals; armour's: updateData).
       protected function showPage(page:int, selectFilter:Boolean) : void
       {
          var attachments:Boolean = page == PAGE_ATTACHMENTS;
          var slot:UpgradeSlot = null;
          var hasAttachments:Boolean = this._attachmentSlots.length > 0;
          this._page = page;
+         if(selectFilter)
+         {
+            this._chosenSlot = null;
+         }
          for each(slot in this.weaponAttachmentSlots())
          {
             slot.visible = attachments && this._attachmentSlots.indexOf(slot) != -1;
@@ -1149,14 +1283,26 @@ package survarium.upgrade
             this._separator.visible = !attachments;
          }
          this.showTitle(LocalizationData.getName(attachments ? "scope_window_title" : "btn_upgrade_label"),hasAttachments && this._hasAppearance);
-         this.infoContainer.infoDescr.text = attachments ? LocalizationData.getName("scope_screen_hint") + (this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? "\n" + LocalizationData.getName("st_srp_second_sight_hint") : "") : LocalizationData.getName("modification_screen_hint") + (this._data.decalAvailable > 0 ? "\n" + LocalizationData.getName("modification_screen_edit_decal_hint") : "");
-         this.infoContainer.background.height = this.infoContainer.infoDescr.textHeight + 24;
-         this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
+         this.showPageHint();
          if(selectFilter && Boolean(this._inventory))
          {
-            this._chosenSlot = null;
             this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
          }
+      }
+
+      private function showPageHint() : void
+      {
+         var attachments:Boolean = this._page == PAGE_ATTACHMENTS;
+         this.infoContainer.infoDescr.text = attachments ? LocalizationData.getName("scope_screen_hint") + (this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? "\n" + LocalizationData.getName("st_srp_second_sight_hint") : "") : LocalizationData.getName("modification_screen_hint") + (this._data.decalAvailable > 0 ? "\n" + LocalizationData.getName("modification_screen_edit_decal_hint") : "");
+         if(attachments && this._reticleSlot)
+         {
+            this.infoContainer.infoDescr.appendText("\n" + LocalizationData.getName("st_srp_reticle_title") + "   "
+               + LocalizationData.getName("st_srp_reticle_pattern") + " PgUp / PgDn   " + LocalizationData.getName("st_srp_reticle_size") + " End\n"
+               + LocalizationData.getName("st_srp_reticle_colour") + " Home   " + LocalizationData.getName("st_srp_reticle_brightness") + " Ins / Del");
+         }
+         this.infoContainer.infoDescr.height = this.infoContainer.infoDescr.textHeight + 6;
+         this.infoContainer.background.height = this.infoContainer.infoDescr.textHeight + 24;
+         this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
       }
 
       // The decal slots a weapon's window shows: the item's, at most WEAPON_DECALS.
@@ -1261,6 +1407,10 @@ package survarium.upgrade
       protected function takes(slot:UpgradeSlot, category:int, dictId:int) : Boolean
       {
          if(!slot.visible || !slot.enabled)
+         {
+            return false;
+         }
+         if(category == ItemCategory.CAMOUFLAGES && Boolean(this._data) && !camouflageGoesOn(int(this._data.dictId),dictId))
          {
             return false;
          }
@@ -1473,11 +1623,22 @@ package survarium.upgrade
          {
             // the slot chosen: its own attachments bright in the list, the others dim (greyed)
             this._chosenSlot = slot;
+            this.showReticle();
             this._inventory.selectCategory([kind]);
          }
-         else if(!slot.data)
+         else if(hostDictId >= 0 && event.target.name != "btnDrop")
          {
-            category = hostDictId >= 0 ? this.weaponSlotCategory(slot) : int(this._slotAgreements[slot.index]);
+            // a weapon's camouflage or decal slot, empty or not (a click on a filled slot's middle is
+            // its change button): its own kind listed. Only an empty one listed it, and a filled
+            // camouflage's click left the list on what it showed, the decals after a decal slot's
+            // click (the owner, 2026-11-27: "when clicking camouflage slot in appearance of weapons
+            // opens decals", "should open camo instead")
+            this._inventory.selectCategory([this.weaponSlotCategory(slot)]);
+         }
+         else if(hostDictId < 0 && !slot.data)
+         {
+            // armour's empty slot, as the stock movie lists it
+            category = int(this._slotAgreements[slot.index]);
             this._inventory.selectCategory([category]);
          }
       }
@@ -1545,7 +1706,7 @@ package survarium.upgrade
             return;
          }
          trace("cancel_decal_edit",this._data.itemId,this.editData.itemId,event);
-         ExternalInterface.call("cancel_decal_edit",this._data.itemId,this.editData.itemId);
+         LocalPlayerProfile.itemCall("cancel_decal_edit",this._data.itemId,this.editData.itemId);
          editData = null;
          this.lockControls(false);
       }
@@ -1557,7 +1718,7 @@ package survarium.upgrade
             return;
          }
          trace("accept_decal_edit",this._data.itemId,this.editData.itemId);
-         ExternalInterface.call("accept_decal_edit",this._data.itemId,this.editData.itemId);
+         LocalPlayerProfile.itemCall("accept_decal_edit",this._data.itemId,this.editData.itemId);
          editData = null;
          this.lockControls(false);
       }
@@ -1645,7 +1806,7 @@ package survarium.upgrade
                editData = slotData;
                trace("enter_decal_editor",this._data.itemId,slotData.itemId);
                this.lockControls(true,event.currentTarget);
-               ExternalInterface.call("start_decal_edit",this._data.itemId,slotData.itemId);
+               LocalPlayerProfile.itemCall("start_decal_edit",this._data.itemId,slotData.itemId);
             }
          }
       }
@@ -1661,6 +1822,11 @@ package survarium.upgrade
          this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
          this.sideTexts();
          this.reticlePanel.show(this.reticlePanel.choice);
+         if(this._data && hostDictId >= 0)
+         {
+            this.showPageHint();
+            return;
+         }
          this.infoContainer.infoDescr.text = LocalizationData.getName("modification_screen_hint") + "\n" + LocalizationData.getName("modification_screen_edit_decal_hint");
          this.infoContainer.background.height = this.infoContainer.infoDescr.textHeight + 24;
       }
@@ -1717,10 +1883,10 @@ package survarium.upgrade
          if(lastData && !slot.data && !this._moving && !this.holds(slot,uint(lastData.itemId)))
          {
             trace("drop_upgrade_item::updated",this._data.itemId,lastData.itemId);
-            ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(lastData.itemId));
+            LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(lastData.itemId));
          }
          // a scope taken out or put in: its reticle
-         if(slot == this.camoSlot)
+         if(slot == this.camoSlot || slot == this.secondSightSlot)
          {
             this.showReticle();
          }
@@ -1746,10 +1912,56 @@ package survarium.upgrade
       private function onItemDropped(event:DragEvent) : void
       {
          trace("onItemDropped::",event.dragData);
-         if(event.dragData)
+         if(!event.dragData)
          {
-            this.put(event.target as UpgradeSlot,uint(event.dragData.itemId));
+            return;
          }
+         if(int(event.dragData.descriptor) == ItemPlace.SHOP)
+         {
+            this.buyInto(event.target as UpgradeSlot,event.dragData);
+            return;
+         }
+         this.put(event.target as UpgradeSlot,uint(event.dragData.itemId));
+      }
+
+      // A shop entry of the list (offersToBuy) into a slot, by a drop or a double click: the shop's buy
+      // dialog (its price, its OK greyed when the silver is short), and on its OK the item, owned at
+      // once by guess (lobby-prediction.md), goes into the slot as an owned one's drop puts it, while
+      // the window is still on that weapon. Its attach goes out at the buy's answer with the server's
+      // id (LocalPlayerProfile.itemCall); until then the slot keeps it (_buying).
+      protected function buyInto(slot:UpgradeSlot, item:Object) : void
+      {
+         var weapon:uint = uint(this._data.itemId);
+         var window:UpgradeWindow = this;
+         this._inventory.buyForWindow(item,function(ids:Array):void
+         {
+            if(ids == null || ids.length == 0 || !window.visible || !window._data || uint(window._data.itemId) != weapon || !window.takes(slot,int(item.category),int(item.dictId)))
+            {
+               return;
+            }
+            window.put(slot,uint(ids[0]));
+         });
+      }
+
+      // What became of the attach of an item bought into a slot (buyInto): sent (its buy answered, the
+      // item the server's), the account's updates show the slot from then on; dropped (the buy made no
+      // item), the slot empties.
+      protected function boughtTold(slot:UpgradeSlot, itemId:uint) : Function
+      {
+         var window:UpgradeWindow = this;
+         return function(step:int):void
+         {
+            if(window._buying[slot] !== itemId)
+            {
+               return;
+            }
+            delete window._buying[slot];
+            if(step == Guesses.DROP && Boolean(slot.data) && uint(slot.data.itemId) == itemId)
+            {
+               slot.data = null;
+               window.showSideButtons();
+            }
+         };
       }
 
       // An owned item into a slot, as a drop (onItemDropped) or a double click (attach) puts it:
@@ -1792,7 +2004,14 @@ package survarium.upgrade
          this.showSideButtons();
          this.showReticle();
          trace("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
-         ExternalInterface.call("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
+         delete this._buying[slot];
+         if(Guesses.guessedId(itemId))
+         {
+            this._buying[slot] = itemId;
+            LocalPlayerProfile.itemCallTold(this.boughtTold(slot,itemId),"relocate_upgrade_item",this._data.itemId,itemId,uint(slot.index));
+            return;
+         }
+         LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
       }
       
       private function completeRelocate(result:Object) : void
@@ -1831,21 +2050,21 @@ package survarium.upgrade
                   if(slotData.itemId != startData.itemId)
                   {
                      trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-                     ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+                     LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
                      trace("cancel:relocate_upgrade_item",this._data.itemId,uint(startData.itemId));
-                     ExternalInterface.call("relocate_upgrade_item",this._data.itemId,uint(startData.itemId),uint(slot.index));
+                     LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(startData.itemId),uint(slot.index));
                   }
                }
                else
                {
                   trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-                  ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+                  LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
                }
             }
             else if(slotData)
             {
                trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-               ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+               LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
             }
             i++;
          }

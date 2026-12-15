@@ -3,19 +3,26 @@
 //! with the same worlds (`docs/notes/player_bots_research.md` B3).
 
 #[derive(Clone, Debug)]
-pub struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    pub fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64) -> Self {
         Self(seed)
     }
 
     /// The bot at `place` of match `match_id`.
-    pub fn for_bot(match_id: u32, place: usize) -> Self {
+    pub(super) fn for_bot(match_id: u32, place: usize) -> Self {
         Self::new((u64::from(match_id) << 32) ^ (place as u64).wrapping_mul(0x9E37_79B9))
     }
 
-    pub fn next_u64(&mut self) -> u64 {
+    /// The stream's state: what a test hashes to see that two runs drew the same numbers (the bench's per-tick
+    /// fingerprint), without depending on the `Debug` text.
+    #[cfg(test)]
+    pub(super) fn state(&self) -> u64 {
+        self.0
+    }
+
+    pub(super) fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -24,17 +31,17 @@ impl Rng {
     }
 
     /// In `[0, 1)`.
-    pub fn unit(&mut self) -> f32 {
+    pub(super) fn unit(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
 
     /// In `[low, high)`.
-    pub fn range(&mut self, low: f32, high: f32) -> f32 {
+    pub(super) fn range(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * self.unit()
     }
 
     /// In `0..n`; 0 when `n` is 0.
-    pub fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         if n == 0 {
             0
         } else {

@@ -13,6 +13,15 @@ more info and history on what crashes or not."
   of the same stamp (a second program started in the same second, a log's next part) is
   `<kind>.<stamp>_2.log` .. `_99`, past the highest the stamp has: a name a file has, or had
   before it was deleted, is never taken.
+  - **The engine's file is made when it is named** (CREATE_NEW, empty; the engine then opens it
+    create_always), not only when the engine opens it: two games started in the same second (two
+    local clients sharing one game folder) both took the first name and wrote one file, and each
+    one's console was empty. The console (`console_impl::tick` 0x1D0D0) shows the log file by
+    its own count of lines (+4438h) and of bytes written (+4450h), reading from the file's start
+    (`goto_line` 0x112740); with the other game's lines in it, its last lines lie past its own
+    byte count, where `process_next_line` (0x1129A0) reads empty lines. A name another game made
+    after the walk refuses the CREATE_NEW and the next is taken. If creation fails and
+    the name is still free, the engine keeps its original path.
 - **Retention:** before a run's file is made, files of its kind are deleted, the least recently
   written first, while there are 100 or more or they hold 500 MiB or more, so a kind keeps at
   most the newest 100 runs or 500 MiB, whichever is smaller. A kind's files are only the names
@@ -39,11 +48,11 @@ in `game\logs\` now, the folder beside `game\torrent\`:
 game\
   binaries\x86\     the programs
   logs\             Survarium_<user>.<stamp>.log, srp_patches.<stamp>.log,
-                    updater_skhid.<stamp>.log, skhid-wine.log
+                    updater_skhid.<stamp>.log, skhid-wine.log, the launcher's own
+                    survarium_launcher_<user>...log
     seed\           the seeding updater's updater_skhid.<stamp>.log
   torrent\          the torrents and their state
-Documents\Survarium\  user.cfg, replays, ... and survarium_launcher_<user>.log (the original
-                    launcher still rewrites it), left as they were
+  user\             user.cfg, replays, ... (Documents\Survarium until 2026-12)
 ```
 
 - **Who makes it:** whichever writes first. The updater (`Layout::logs_dir`) makes it at its every
@@ -69,8 +78,8 @@ Documents\Survarium\  user.cfg, replays, ... and survarium_launcher_<user>.log (
     is) and its unstamped `Survarium_<user>.log` (written no more since #1964), by DeleteFileA
     (`Kind::delete_all`); the patches' line says how many. The game, not the updater: it knows the
     engine's folder and its user's stem, and the updater's tests run with the tester's own
-    Documents. The journal, `survarium_launcher_<user>.log` (the original launcher still writes
-    it), another user's logs, user.cfg, the replays and the rest of Documents stay.
+    Documents. The journal, `survarium_launcher_<user>.log` (the launcher's own log, in `game\logs`
+    since launcher patch 21), another user's logs, user.cfg, the replays and the rest of Documents stay.
   - **Beside the updater, by the updater:** every updater run (the launcher, `ready` in
     `play_skhid.bat` / `Skhid.sh`, a replay link, a seed), before its own file is made, deletes in
     `game\binaries\x86` the stamped `srp_patches.<stamp>[_<n>].log` and
@@ -127,8 +136,8 @@ Documents\Survarium\  user.cfg, replays, ... and survarium_launcher_<user>.log (
 - **The crashed run's patches' log first:** the newest (last written) `srp_patches.<stamp>[_<n>].log`
   in `game\logs` (none there: none taken), its last 2 MiB from the first whole line, as
   `logs/game-logs/<that name>`. crash.txt's "Patch log" tail is the same file and names it.
-- **Where it looks:** Documents\Survarium, the exe's folder, and for the standard layout
-  `game\`, `game\logs\` (the scope `game-logs`), the install folder and its `temp\`; never
+- **Where it looks:** the exe's folder, and for the standard layout `game\user\` (the scope
+  `user`), `game\`, `game\logs\` (the scope `game-logs`), the install folder and its `temp\`; never
   recursively (the seeding runs in `game\logs\seed\` are not taken).
 - **The game log tail** in crash.txt: the newest-written run's `Survarium[_<user>].<stamp>.log` in
   `game\logs`, which is the crashed run's (none there: none).
@@ -143,7 +152,7 @@ Documents\Survarium\  user.cfg, replays, ... and survarium_launcher_<user>.log (
 
 - **Skhid-collect-logs.cmd** takes the run files of each kind as well as the old names, from
   `game\logs` (`logs/game-logs/` in its ZIP), and the other logs of the exe's folder and
-  Documents\Survarium (DXVK's, the launcher's).
+  `game\user` (DXVK's, the launcher's).
 - **Reading a player's logs:** the run's engine log, patches' log and updater log share the stamp
   of their start (the updater's is its own process's, a few seconds before the game's).
   "srp_patches.log" in the other notes means the run's `srp_patches.<stamp>.log` now.

@@ -57,7 +57,7 @@ asset pack depends on it and writes no shared shaders.
 Copy the two generated pack directories to `SKHID_PACKS_DIR`, pin their
 `pack.json` checksums in `release/content.tsv`, and regenerate the twenty
 weather rows of `modes.tsv` with `content_edit.py --dump-stats modes` over
-the weather pack's `files` directory. `tools/check v021d-weather` rebuilds
+the weather pack's `files` directory. `CHECK_WORK=$(mktemp -d) bash tools/checks/v021d_weather.sh`, run by hand when this pipeline changes (it is not a `tools/check` row: the packs are made, and new edit lists for the 0.21 maps broke it without a fault), rebuilds
 the authored day source and checks preservation, registration, fixture
 bindings and all fifteen shader markers. It also checks every weather entry
 through the server’s actual `MatchMap::of(MapId)` parser over composed server

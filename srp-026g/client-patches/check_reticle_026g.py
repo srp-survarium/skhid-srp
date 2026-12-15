@@ -46,6 +46,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP, UC
 
 import patch_026g as base
 import check_attachments_026g as A
+import check_sight_view_026g as S
 
 REGISTER, SET_PARAMETER, APPEND, SURFACES, QUERY = 0x24D30, 0x24E60, 0x24FE0, 0x159700, 0xE5B60
 DISPATCH, DISPATCH_DONE, DISPATCH_JUMP = 0x274A39, 0x274A30, 0x274A3F
@@ -56,6 +57,7 @@ SIZES = (1.0, 0.8, 0.6, 0.4)
 RED, GREEN = ("red", (1.0, 0.0, 0.0)), ("green", (0.0, 1.0, 0.0))
 MULTIPLIERS = {6: 20.0, 9: 56.568542, 0: 2.5}
 SCOPE_ITEM = 90
+KEY, KEY_END, SEND = 0x23FE37, 0x23FE3C, 0x270950
 
 
 def text(value):
@@ -73,7 +75,7 @@ def message(choices, scopes=(1771,)):
         out += bytes([2]) + b"".join(text(name) + struct.pack("<3f", *rgb) for name, rgb in (RED, GREEN))
     out += struct.pack("<H", len(choices))
     for item, numbers in choices:
-        out += struct.pack("<IH", item, EOTECH) + bytes(numbers)
+        out += struct.pack("<IH", item, scopes[0]) + bytes(numbers)
     return out
 
 
@@ -87,13 +89,13 @@ def inverse(m):
             it[0], it[1], it[2], 1]
 
 
-class Run(A.Run):
+class Run(S.Run):
     def __init__(self, data):
-        super().__init__(data)
+        super().__init__(data, (A.SAMPLE / "sample-v4.srpm").read_bytes())
         self.calls, self.queries = [], []
         for at in (REGISTER, SET_PARAMETER, APPEND, SURFACES, QUERY):
             self.emu.hook_add(UC_HOOK_CODE, self.render_stub, begin=at, end=at)
-        for at in (DISPATCH_DONE, DISPATCH_JUMP):
+        for at in (DISPATCH_DONE, DISPATCH_JUMP, KEY_END, SEND):
             self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
         self.surface_instance = 0
 
@@ -136,7 +138,7 @@ class Run(A.Run):
         sp = A.STACK - 0x8000
         return self.run(DISPATCH, (DISPATCH_DONE, DISPATCH_JUMP), sp, edx=0xA9, ebx=client, ebp=frame)
 
-    def tick(self):
+    def query(self):
         """The patch's handler of game::tick's frame site (0x1EC8EC), through its generated shim
         (cdecl, the entry's saved machine: zeroed, EBX a zeroed game); the site's other handlers
         are other patches'."""
@@ -160,6 +162,31 @@ class Run(A.Run):
         self.emu.mem_write(sp, struct.pack("<3I", A.STOP, results, ASSETS_WORD))
         self.run(base.arena().symbols["reticle_on_loaded"], (A.STOP,), sp)
         return holder, instance, effects
+
+    def connect(self, weapon):
+        client = self.block(0x1F2000)
+        self.u32(self.game + 0x53AC, client)
+        self.u32(client, 0x9FFB14)
+        self.u32(client + 4, self.player)
+        self.emu.mem_write(self.player + 0x33F, bytes([1]))
+        self.u32(self.handler + 0x334, self.u32(weapon + 0x180C))
+        lobby, link = client + 0x1E0, self.block(4)
+        self.u32(lobby + 0x1E55C8, link)
+        self.u32(link, self.block(0xB0200))
+        self.u32(lobby + 0x1EA964, 2)
+        return client, lobby
+
+    def key(self, dik, kind=1, action=0x49):
+        """The keyboard handler just past the game's binding lookup, up to send_apply_decal."""
+        frame = self.block(0x20)
+        self.u32(frame + 0x0C, dik)
+        self.u32(frame + 0x10, kind)
+        end = self.run(KEY, (KEY_END, SEND), A.STACK - 0x8000, eax=action, ebx=self.handler, ebp=frame)
+        if end == KEY_END:
+            return None
+        assert end == SEND, hex(end)
+        sp = self.emu.reg_read(UC_X86_REG_ESP)
+        return struct.unpack("<4I4BI", self.emu.mem_read(sp + 4, 24))
 
     def hidden(self, weapon):
         return self.run(A.HIDDEN, (A.HIDDEN_END,), A.STACK - 0x5000, esi=weapon)
@@ -194,6 +221,9 @@ def main():
         case = cases[key]
         weapon, _ = run.weapon(4, [(1, A.translate(0.0, 0.042, -0.636)), (1, A.translate(0.0, 0.07, 0.02)),
                                    (0, A.translate(0.0, 0.08, 0.1))])
+        player = run.block(0x10000)
+        run.u32(weapon + 8, player)
+        run.emu.mem_write(player + 0x116, b"\1")
         resource, _ = run.config(named(*key[:2]))
         if run.cook(resource, weapon) is None:
             return None
@@ -228,9 +258,9 @@ def main():
     stopped, calls, rendered = draw(run, weapon, W1)
     report(stopped == A.DRAW_END and calls == [] and run.queries == [],
            "the first draw: the pattern wanted, nothing drawn, nothing asked yet")
-    run.tick()
+    run.query()
     report(run.queries == [[("weapons/reticles_069/dot", 15)]], f"the frame site asks for the dot's model alone, class 15 ({run.queries})")
-    run.tick()
+    run.query()
     report(len(run.queries) == 1, "one query at a time: the next frame asks nothing more")
     holder, instance, effects = run.answer()
     report(run.u32(holder + 0xD0) == 2, "the callback keeps the model (a reference of its own)")
@@ -299,7 +329,7 @@ def main():
         run, weapon, _ = made
         run.dispatch(message([], scopes=(PSO1,)))
         draw(run, weapon, W1)
-        run.tick()
+        run.query()
         holder, instance, _ = run.answer()
         stopped, calls, rendered = draw(run, weapon, W1)
         ours = [at for _, inst, at in rendered if inst == instance]
@@ -321,8 +351,54 @@ def main():
         run, weapon, _ = made
         run.dispatch(message([], scopes=(PSO1,)))
         stopped, calls, rendered = draw(run, weapon, W1)
-        run.tick()
+        run.query()
         report(calls == [] and run.queries == [], "a scope the table has no lists for: nothing drawn, nothing asked")
+
+    print("second sight, live input and send_apply_decal")
+    run = Run(built)
+    key = (S.HK416, 0, 0, 0, S.DPPRO, 1)
+    run.dictionary([(S.DPPRO, (0.8, 0.5))], [(S.HK416, (1.0, 0.5))])
+    weapon, gun, _, _, _ = run.fitted(cases[key], key)
+    run.time(S.T - 20, 50_000)
+    run.emu.mem_write(run.player + 0x116, bytes([1]))
+    client, lobby = run.connect(weapon)
+    run.dispatch(message([(SCOPE_ITEM, (0, 1, 1, 6))], scopes=(S.DPPRO, EOTECH)))
+    run.draw(weapon, S.WORLD, S.BONES)
+    run.press(S.T)
+    run.tick(weapon, S.T + 500)
+    run.time(S.T + 500, 50_500)
+    run.draw(weapon, S.WORLD, S.BONES)
+    run.query()
+    report(not run.queries and run.key(0xC7) is None, "switched at the hip: no reticle or input")
+    run.put_floats(weapon + 0x5FC, [1.0])
+    run.draw(weapon, S.WORLD, S.BONES)
+    run.query()
+    report(run.queries == [[("weapons/reticles_069/dot", 15)]], "aimed through the second sight: its dot")
+    _, instance, _ = run.answer()
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(any(c[0] == "set" and c[-1] == (0.0, 20.0, 0.0, 1.0) for c in run.calls)
+           and any(inst == instance and op == "add" for op, inst, _ in run.rendered),
+           "the owned second sight's green dot added")
+    report(all(run.key(0xC7, kind=k) is None for k in (2, 3)) and run.key(0xC7, action=2) is None,
+           "up, hold and a bound key leave the choice alone")
+    run.u32(client, 0x9FF344)
+    report(run.key(0xC7) is None, "no edits in a replay")
+    run.u32(client, 0x9FFB14)
+    run.u32(run.player + 0x128, 0)
+    report(run.key(0xC7) is None, "no edits after switching away")
+    run.u32(run.player + 0x128, weapon)
+    for code, choice in [(0xC9, (1, 1, 1, 6)), (0xCF, (1, 2, 1, 6)), (0xC7, (1, 2, 0, 6)),
+                         (0xD2, (1, 2, 0, 7)), (0xD3, (1, 2, 0, 6)), (0xD1, (0, 2, 0, 6))]:
+        request = run.key(code)
+        report(request == (lobby, 2, SCOPE_ITEM, SCOPE_ITEM, *choice, 0x52000000),
+               f"key {code:#x} sends this scope's latest choice {choice}, even during loading ({request})")
+        run.draw(weapon, S.WORLD, S.BONES)
+    report(any(c[0] == "set" and c[-1] == (20.0, 0.0, 0.0, 1.0) for c in run.calls),
+           "the updated red dot appears without an inventory echo")
+    run.emu.mem_write(gun + 0x114, bytes([0]))
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(run.key(0xC7) is None and any(op == "remove" and inst == instance for op, inst, _ in run.rendered),
+           "out of first person: the reticle and its input leave")
 
     made = fitted(original, (AK, EOTECH, 0, 0))
     if made is None:

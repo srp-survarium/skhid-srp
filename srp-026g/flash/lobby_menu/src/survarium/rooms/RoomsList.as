@@ -14,7 +14,9 @@ package survarium.rooms
     import flash.ui.Keyboard;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
+    import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
+    import survarium.data.LocalizationData;
     import survarium.player.LocalPlayerProfile;
 
     // The list, after the design: the table of the rooms on the left, the
@@ -118,24 +120,30 @@ package survarium.rooms
                 var mine:Boolean = win._room != null && room.key == win._room.key;
                 // A long name cut to its column, as the members' names are.
                 RoomsLook.fitName(look.text(row, "", 10, 10, columnW(0, tw) - 10, 17, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT),
-                    (room.bots ? "BOT · " : room.pin ? "PIN · " : "") + room.name, "");
+                    RoomKind.marks(room.kind).concat([room.name]).join(" · "), "");
                 look.text(row, String(room.level), columnX(1, tw), 10, columnW(1, tw), 17, RoomsLook.LIGHT);
                 // A private room has no max level: its cell empty.
-                look.text(row, room.pin ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
+                look.text(row, RoomKind.isPrivate(room.kind) ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
                 var e:Object = win.entry(room.map);
                 // The next map, its weather under it; no card leads alone yet
                 // (a tie, no votes): the start draws one.
                 if (e != null)
                 {
-                    RoomsLook.fitName(look.text(row, "", columnX(3, tw), 4, columnW(3, tw), 14, RoomsLook.GREY), win.levelName(e.level), "");
+                    // A long name smaller first, at most to its weather's size, then cut.
+                    var mapName:TextField = look.text(row, win.levelName(e.level), columnX(3, tw), 4, columnW(3, tw), 14, RoomsLook.GREY);
+                    mapName.y += RoomsLook.fitSize(mapName, 12) / 2;
                     look.text(row, win.weatherName(e.weather), columnX(3, tw), 21, columnW(3, tw), 12, RoomsLook.DIM);
                 }
                 else
                     look.text(row, room.phase == RoomPhase.VOTE ? win.say("st_srp_rooms_voting") : "", columnX(3, tw), 10, columnW(3, tw), 15,
                         RoomsLook.GREY);
-                look.text(row, room.players + " / " + room.size * 2, columnX(4, tw), 10, columnW(4, tw), 17, RoomsLook.LIGHT);
+                // Its players, its free places under them as the map's weather is (the owner's of
+                // 2026-12-14: "it is still not obvious how many free places are in the room").
+                look.text(row, RoomsLook.fill(room, room.players), columnX(4, tw), 4, columnW(4, tw), 14, RoomsLook.LIGHT);
+                look.text(row, LocalizationData.format("st_srp_rooms_open_slots", room.free), columnX(4, tw), 21, columnW(4, tw), 12,
+                    room.free > 0 ? RoomsLook.GREEN : RoomsLook.DIM);
                 _stateCells[String(room.key)] = look.text(row, win.phaseText(room), columnX(5, tw), 10, columnW(5, tw), 15,
-                    room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? 0x8FD18F : RoomsLook.GREY);
+                    room.phase == RoomPhase.IN_MATCH ? RoomsLook.GOLD : room.phase == RoomPhase.VOTE || room.phase == RoomPhase.COUNTDOWN ? RoomsLook.GREEN : RoomsLook.GREY);
                 row.buttonMode = true;
                 row.mouseChildren = false;
                 row.name = String(room.key);
@@ -161,7 +169,7 @@ package survarium.rooms
             // a full room and for its own.
             var queuedHere:Boolean = queuedFor(joinable);
             var joinWord:String = queuedHere ? win.say("st_srp_rooms_leave_queue")
-                : joinable != null && joinable.players >= joinable.size * 2 && win._room == null
+                : joinable != null && (joinable.rosterFull || joinable.players >= joinable.size * 2) && win._room == null
                     ? win.say("st_srp_rooms_queue") : win.say("st_srp_rooms_join");
             var made:Array = look.footer(joinable != null ? [[win.say("st_srp_rooms_new"), win.createView.onNew, null], [joinWord, onJoin, joinable]]
                 : [[win.say("st_srp_rooms_new"), win.createView.onNew, null]]);
@@ -183,9 +191,9 @@ package survarium.rooms
 
         // The table's columns (name, level, max level, next map, players,
         // state) as shares of its width: each as wide as its header and its
-        // texts are in every language (the longest map name, "Any", a vote's
-        // time), the name the rest (cut to it).
-        private static const COLS:Array = [0, 0.215, 0.303, 0.444, 0.731, 0.827, 1];
+        // texts are in every language (the longest map name at the size it shrinks to, "Any", "11 (+5) / 16"
+        // over "свободно: 13", a vote's time), the name the rest (cut to it).
+        private static const COLS:Array = [0, 0.189, 0.277, 0.418, 0.715, 0.827, 1];
 
         private static function columnX(c:int, w:Number):Number
         {
@@ -216,14 +224,15 @@ package survarium.rooms
             var e:Object = win.entry(room.map);
             // A private room has no max level (the owner's of 2026-10-26).
             var facts:Array = [[win.say("st_srp_rooms_level"), String(room.level)]];
-            if (!room.pin)
+            if (!RoomKind.isPrivate(room.kind))
                 facts.push([win.say("st_srp_rooms_max"), win.levelText(room.max)]);
-            facts.push([win.say("st_srp_rooms_players"), room.players + " / " + room.size * 2], [win.say("st_srp_rooms_state"), win.phaseText(room)]);
+            facts.push([win.say("st_srp_rooms_players"), RoomsLook.fill(room, room.players)],
+                [win.say("st_srp_rooms_state"), win.phaseText(room)]);
             // Its members below the facts (the owner's of 2026-10-20, "below
             // state"): the map's render made up to 60 lower when the panel is
             // short for the rows its players need at 18 each (two columns).
             var bottom:Number = look._h - RoomsLook.FOOT_H - 14;
-            var above:Number = 12 + 30 + 48 + facts.length * 26 + (room.pin ? 36 : 0) + 10;
+            var above:Number = 12 + 30 + 48 + facts.length * 26 + (RoomKind.hasPin(room.kind) ? 36 : 0) + 10;
             var need:int = memberRows(room) * 18;
             var picH:int = 150 - int(Math.max(0, Math.min(60, need - (bottom - 52 - 150 - above))));
             if (e != null)
@@ -276,7 +285,7 @@ package survarium.rooms
                     _stateCells["side"] = cell;
                 y += 26;
             }
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 y += 6;
                 look.text(look._content, win.say("st_srp_rooms_pin"), x + 16, y + 4, 60, 15, RoomsLook.DIM);
@@ -298,7 +307,7 @@ package survarium.rooms
         // render above is made lower for them): half its players.
         private function memberRows(room:Object):int
         {
-            var n:int = Math.min(RoomsWire.MEMBERS_MAX, int(room.players));
+            var n:int = Math.min(RoomsWire.MEMBERS_MAX, RoomsLook.occupied(room, room.players));
             return Math.max(1, int((n + 1) / 2));
         }
 
@@ -320,16 +329,22 @@ package survarium.rooms
             if (win._view != "list" || room == null || win._seen == null || win._seen.key != room.key)
                 return;
             var all:Array = win._seen.members;
-            var cols:Array = [all.slice(0, int((all.length + 1) / 2)), all.slice(int((all.length + 1) / 2))];
-            var rows:int = Math.max(1, cols[0].length);
+            var occupied:int = RoomsLook.occupied(room, all.length);
+            var rows:int = Math.max(1, Math.ceil(occupied / 2));
             var rowH:int = int(Math.max(12, Math.min(22, _membersH / rows)));
             var size:int = rowH >= 20 ? 14 : rowH >= 17 ? 13 : 12;
             var colW:Number = (MEMBERS_W - 12) / 2;
-            for (var c:int = 0; c < cols.length; c++)
-                for (var r:int = 0; r < cols[c].length; r++)
-                    // Never past the panel's bottom (a window at its least).
-                    if ((r + 1) * rowH <= _membersH + 2)
-                        drawMember(box, cols[c][r], c * (colW + 12), r * rowH, colW, rowH, size);
+            for (var i:int = 0; i < occupied; i++)
+            {
+                var x:Number = int(i / rows) * (colW + 12);
+                var y:Number = (i % rows) * rowH;
+                if (y + rowH > _membersH + 2)
+                    continue;
+                if (i < all.length)
+                    drawMember(box, all[i], x, y, colW, rowH, size);
+                else
+                    look.botSlot(box, x + 30, y + int((rowH - size - 4) / 2), colW - 30, size, room.phase == RoomPhase.IN_MATCH);
+            }
         }
 
         private function drawMember(box:Sprite, m:Object, x:Number, y:Number, w:Number, rowH:int, size:int):void
@@ -477,7 +492,7 @@ package survarium.rooms
         // its own room, nor a full one (its queue is from no room only).
         private function joins(room:Object):Boolean
         {
-            return win._room == null || (room.key != win._room.key && room.players < room.size * 2);
+            return win._room == null || (room.key != win._room.key && !room.rosterFull && room.players < room.size * 2);
         }
 
         // Join (or Queue for a full room) as the button does; the PIN typed
@@ -498,11 +513,11 @@ package survarium.rooms
             win._stepsAt = win._busyAt;
             // A full room: wait in its queue (the server joins one a place
             // has freed for meanwhile).
-            var start:int = room.players >= room.size * 2 ? RoomsWire.QUEUE : RoomsWire.JOIN;
+            var start:int = room.rosterFull || room.players >= room.size * 2 ? RoomsWire.QUEUE : RoomsWire.JOIN;
             win._code = RoomCode.NONE;
             win._steps = [];
             var typed:String = _joinPin != null ? _joinPin.text : _pinText;
-            if (room.pin && typed.length != RoomsWire.PIN_DIGITS)
+            if (RoomKind.hasPin(room.kind) && typed.length != RoomsWire.PIN_DIGITS)
             {
                 win.pinRefused();
                 return;
@@ -515,7 +530,7 @@ package survarium.rooms
             var at:int = start + room.key;
             if (preset > 0)
                 at = RoomsWire.PRESET + (preset - 1) * RoomsWire.PRESET_STEP + room.key;
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 win._steps.push(at);
                 win.ask(RoomsWire.PIN + int(typed), 1);
@@ -540,7 +555,7 @@ package survarium.rooms
         {
             _selKey = int(room.key);
             look._scrollPx = 0;
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 _pinFor = _selKey;
                 _pinForAt = getTimer();

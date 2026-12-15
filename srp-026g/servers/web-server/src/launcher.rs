@@ -6,7 +6,8 @@
 //!   (`SRP_MIN_PATCH_REVISION`). The updater compares the archive with what
 //!   it installed last, and the revision with what the game exe says.
 //! - `GET /launcher/…`: the page the launcher shows in its window, in the
-//!   place of the original game's news page: the best players and the
+//!   place of the original game's news page: the Players page's first (by
+//!   their favourite weapon's kills, `GameAccounts::board`) and the
 //!   matches being played, as two tabs, what the server counts, and the
 //!   legal notice. It is made for the launcher's embedded browser (Internet
 //!   Explorer's engine, 899 by 335 pixels): fixed sizes, old CSS only, and
@@ -16,6 +17,8 @@
 //! - `GET /launcher/places/<language>`: what changes on that page, each part
 //!   behind the name of its place, which that script asks for.
 
+use base64::Engine as _;
+use sha2::Digest as _;
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
@@ -132,7 +135,7 @@ static BOARD: Mutex<Option<(Instant, Board)>> = Mutex::new(None);
 /// are in it, in one read.
 fn read_through(file: &PathBuf) -> Option<(String, bool, bool)> {
     let mut open = File::open(file).ok()?;
-    let mut hash = openssl::sha::Sha256::new();
+    let mut hash = sha2::Sha256::new();
     // The end of what was read before stays in front of each new piece, so
     // a name that lies across two pieces is found too.
     let keep = LAUNCHER_NAME.len().max(EXTRACTOR_NAME.len()) - 1;
@@ -154,7 +157,7 @@ fn read_through(file: &PathBuf) -> Option<(String, bool, bool)> {
         }
     }
     let sha256 = hash
-        .finish()
+        .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -314,7 +317,7 @@ pub(super) fn policy() -> &'static str {
         format!(
             "{}; img-src data:; script-src 'sha256-{}'; connect-src 'self'",
             crate::POLICY,
-            openssl::base64::encode_block(&openssl::sha::sha256(SCRIPT.as_bytes()))
+            base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(SCRIPT.as_bytes()))
         )
     })
 }
@@ -326,7 +329,7 @@ fn current(store: &SessionStore, game: &Game) -> (Board, Vec<LiveMatch>, Counts)
         match kept.as_ref() {
             Some((at, board)) if at.elapsed() < BOARD_AGE => board.clone(),
             _ => {
-                let board = game.accounts.board(TOP_PLAYERS);
+                let board = game.accounts.board(TOP_PLAYERS, session::v026g::quests::now());
                 *kept = Some((Instant::now(), board.clone()));
                 board
             }
@@ -429,10 +432,13 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
         LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
         LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
         LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),
+        LobbyMode::Plain(GameMode::CatchTheBattery) => lang.t("FFA: Catch the Artifact"),
+        LobbyMode::Plain(GameMode::ArmsRace) => lang.t("FFA: Arms Race"),
         LobbyMode::Racket => lang.t("FFA: Racket"),
         LobbyMode::Cowboy(Variation::Colt) => lang.t("FFA: Saloon"),
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => lang.t("FFA: Saloon (Winchester)"),
         LobbyMode::Roulette(_) => lang.t("FFA: Roulette"),
+        LobbyMode::Pistols => lang.t("FFA: Pistols"),
     }
 }
 
@@ -507,9 +513,9 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             escape(&format!("{map} · {mode}")),
             escape(&map),
             escape(&mode),
-            // A free-for-all has no two sides: its players in all.
+            // A mode of each for himself has no two sides: its players in all.
             if maps::map_mode(each.map_id)
-                .is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
+                .is_some_and(|map| map.mode.sides() == maps::Sides::Own)
             {
                 (each.players[0] + each.players[1]).to_string()
             } else {
@@ -547,12 +553,13 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
             format!("<i>[{}]</i> ", escape(&row.clan_tag))
         };
         rows += &format!(
-            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=r>{}</td></tr>",
+            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=w>{} <b>{}</b></td></tr>",
             if index % 2 == 1 { " class=o" } else { "" },
             index + 1,
             escape(&row.name),
             row.level,
-            row.rating,
+            escape(&crate::modifiers::item_name(lang, row.favourite.weapon)),
+            row.favourite.kills,
         );
     }
     let table = if board.top.is_empty() {
@@ -563,10 +570,10 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
     } else {
         format!(
             "<table cellspacing=0 cellpadding=0><tr><th class=n>#</th><th class=p>{}</th>\
-             <th class=l>{}</th><th class=r>{}</th></tr>{rows}</table>",
+             <th class=l>{}</th><th class=w>{}</th></tr>{rows}</table>",
             lang.t("Player"),
             lang.t("Level"),
-            lang.t("Rating"),
+            lang.t("Favourite weapon"),
         )
     };
     let cell = |value: u64, label: String| {
@@ -655,14 +662,14 @@ fn style() -> &'static str {
                 "@BACKGROUND@",
                 &format!(
                     "data:image/jpeg;base64,{}",
-                    openssl::base64::encode_block(include_bytes!("../launcher-skin/back.jpg"))
+                    base64::engine::general_purpose::STANDARD.encode(include_bytes!("../launcher-skin/back.jpg"))
                 ),
             )
             .replace(
                 "@SHADOW@",
                 &format!(
                     "data:image/png;base64,{}",
-                    openssl::base64::encode_block(include_bytes!("../launcher-skin/shadow.png"))
+                    base64::engine::general_purpose::STANDARD.encode(include_bytes!("../launcher-skin/shadow.png"))
                 ),
             )
     })
@@ -673,6 +680,7 @@ mod tests {
     use super::*;
     use crate::{LiveKind, LiveStanding};
     use session::v026g::BoardRow;
+    use survarium::v026g::lobby::FavouriteWeapon;
     use session::v026g::matches_now::SCORE_AGE;
 
     /// Team Deathmatch and batteries on Rudnya, Team Deathmatch on School.
@@ -737,20 +745,27 @@ mod tests {
         }
     }
 
+    fn ak_74m() -> u16 {
+        survarium::v026g::dictionary::Dictionary::shared()
+            .item_named("ak_74m")
+            .unwrap()
+            .dict_id
+    }
+
     fn board() -> Board {
         Board {
             top: vec![
                 BoardRow {
                     name: "Sasha".into(),
                     clan_tag: "TAG".into(),
-                    rating: 1420,
                     level: 31,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 42 },
                 },
                 BoardRow {
                     name: "<b>x</b>".into(),
                     clan_tag: String::new(),
-                    rating: 1300,
                     level: 4,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 7 },
                 },
             ],
             battles: 1_234_567,
@@ -770,8 +785,8 @@ mod tests {
                 .map(|i| BoardRow {
                     name: format!("ДужеДовгеІм'яГравця_ABCDEFGHIJKLMNOPQRSTUVWXYZ_{i}"),
                     clan_tag: "ДОВГИЙТЕГ".into(),
-                    rating: 12345 - i,
                     level: 100,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), kills: 9999 - i as u16 },
                 })
                 .collect(),
             battles: 1_234_567,
@@ -822,7 +837,10 @@ mod tests {
     #[test]
     fn the_page_lists_the_board_and_the_counts() {
         let page = render(Lang::En, &board(), &live(), counts(), false);
-        assert!(page.contains("<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=r>1420</td>"));
+        let weapon = crate::modifiers::item_name(Lang::En, ak_74m());
+        assert!(page.contains(&format!(
+            "<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=w>{weapon} <b>42</b></td>"
+        )));
         // A name is text, never markup.
         assert!(page.contains("&lt;b&gt;x&lt;/b&gt;"));
         assert!(!page.contains("<b>x</b>"));
@@ -978,7 +996,7 @@ mod tests {
             ),
         ] {
             assert!(url.len() <= 32768, "IE8 silently discards longer data URLs");
-            let decoded = openssl::base64::decode_block(url.strip_prefix(prefix).unwrap()).unwrap();
+            let decoded = base64::engine::general_purpose::STANDARD.decode(url.strip_prefix(prefix).unwrap()).unwrap();
             assert_eq!(decoded, original);
         }
         let css = skin.to_ascii_lowercase();
@@ -1125,7 +1143,7 @@ mod tests {
     fn the_launchers_policy_lets_its_script_run_and_no_other() {
         let policy = policy();
         assert!(policy.starts_with(crate::POLICY));
-        let hash = openssl::base64::encode_block(&openssl::sha::sha256(SCRIPT.as_bytes()));
+        let hash = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(SCRIPT.as_bytes()));
         assert!(policy.contains(&format!("script-src 'sha256-{hash}';")));
         assert!(policy.contains("connect-src 'self'"));
         assert!(policy.contains("img-src data:;"));
@@ -1267,7 +1285,7 @@ mod tests {
             let (sha256, launcher, extractor) = read_through(&file).unwrap();
             assert!(launcher, "{before}");
             assert!(!extractor, "{before}");
-            let whole: String = openssl::sha::sha256(&bytes)
+            let whole: String = sha2::Sha256::digest(&bytes)
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();

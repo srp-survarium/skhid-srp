@@ -222,6 +222,7 @@ pub fn with_maps(maps: &[AddedMap]) -> GameData {
 fn map_files(map: &AddedMap) -> [(String, Vec<u8>); 2] {
     let mut config = stock_config(match RuleMode::of_config(map.mode) {
         Some(RuleMode::Research | RuleMode::FreezeTag | RuleMode::ArtefactHunt) => RuleMode::TeamDeathmatch,
+        Some(RuleMode::CatchTheBattery | RuleMode::ArmsRace) => RuleMode::FreeForAll,
         Some(other) => other,
         None => RuleMode::Batteries,
     });
@@ -253,6 +254,16 @@ fn map_files(map: &AddedMap) -> [(String, Vec<u8>); 2] {
             *entry_or_new(root, &key) = value;
         }
     }
+    // Arms Race as `make.py --arms-race` makes it of a Free for All config: class 482, a battery a
+    // place, no kill target. Mode 19 the same rules, its own parameters left to the test.
+    if map.mode == RuleMode::ArmsRace.number() || map.mode == RuleMode::CatchTheBattery.number() {
+        *entry(root, "rules") = ConfigValue::Indexed([93, 91, 482, 94].into_iter().map(ConfigValue::Integer).collect());
+        let parameters = entry(root, "parameters");
+        if let ConfigValue::Named(entries) = parameters {
+            entries.retain(|(name, _)| name != "kills_to_win");
+        }
+        *entry_or_new(parameters, "victory_items_count") = ConfigValue::Integer(20);
+    }
     let making = entry(root, "match_making_params");
     *entry(making, "map_id") = ConfigValue::Integer(map.level.into());
     *entry(making, "map_weather_id") = ConfigValue::Integer(map.weather.into());
@@ -263,6 +274,8 @@ fn map_files(map: &AddedMap) -> [(String, Vec<u8>); 2] {
         *entry_or_new(root, "srp_build") = ConfigValue::String(tag.into());
     }
 
+    // Modes 19 and 20 spawn at team-2 points (Free for all's, as their projects have).
+    let own_sides = matches!(RuleMode::of_config(map.mode), Some(RuleMode::CatchTheBattery | RuleMode::ArmsRace));
     let point = |team: i32| {
         ConfigValue::Named(vec![
             ("team".into(), ConfigValue::Integer(team)),
@@ -276,7 +289,7 @@ fn map_files(map: &AddedMap) -> [(String, Vec<u8>); 2] {
         "respawn_points".to_owned(),
         ConfigValue::Indexed(
             (0..map.respawn_points)
-                .map(|n| point(n as i32 % 2))
+                .map(|n| point(if own_sides { n as i32 % 3 } else { n as i32 % 2 }))
                 .collect(),
         ),
     )];

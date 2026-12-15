@@ -71,6 +71,9 @@ impl Dik {
     /// DIK_PRIOR, DIK_NEXT, DIK_END: the arrow block's Page Up, Page Down and End.
     pub const PAGE_UP: Dik = Dik(0xC9);
     pub const PAGE_DOWN: Dik = Dik(0xD1);
+    pub const HOME: Dik = Dik(0xC7);
+    pub const INSERT: Dik = Dik(0xD2);
+    pub const DELETE: Dik = Dik(0xD3);
     pub const END: Dik = Dik(0xCF);
 
     /// Its code.

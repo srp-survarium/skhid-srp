@@ -217,7 +217,7 @@ install_status:
 
 ; ---------------------------------------------------------------------------
 ; The language: the game's own choice, `localization <name>` in
-; <Documents>\survarium\user.cfg (the line the game's Settings write, exe
+; <game>\user\user.cfg (the line the game's Settings write, exe
 ; patch 79, docs/notes/language-option.md), is the launcher's too. Its menu
 ; lists every language of the game (launcher_languages_026g.inc, generated
 ; from localization_026g.py's LANGUAGES) and writes that line; at its start
@@ -238,9 +238,9 @@ install_status:
 ;   pick_language     0x19A08  the button's click: a menu of every language (it opened
 ;                              the five-row drop-down)
 ;
-; user.cfg is in SHGetFolderPath(CSIDL_PERSONAL) + "\survarium", the game's
-; folder (client_patch.md, the user folder); paths are UTF-16 here, so that a
-; Documents folder outside the ANSI code page works.
+; user.cfg is in the game's user folder, `<game>\user` (config_path, exe
+; patch 390; client_patch.md, the user folder); paths are UTF-16 here, so
+; that a folder outside the ANSI code page works.
 
 IAT_CloseHandle         equ 0x3B098
 IAT_ReadFile            equ 0x3B0EC
@@ -308,6 +308,26 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then COUNT_HOOKS ("(5/69)", patch 17)
         jmp     near count_text
         align   8, db 0xCC
+                                        ; then PERF_HOOKS ("Measure performance", patch 18)
+        jmp     near perf_click
+        align   8, db 0xCC
+                                        ; then OFFLINE_HOOKS ("OFFLINE", patch 19)
+        jmp     near offline_made
+        align   8, db 0xCC
+        jmp     near offline_click
+        align   8, db 0xCC
+        jmp     near offline_caption
+        align   8, db 0xCC
+                                        ; then DOWNLOAD_HOOKS (the bots' data under PLAY, patch 20)
+        jmp     near download_state
+        align   8, db 0xCC
+        jmp     near status_texts
+        align   8, db 0xCC
+        jmp     near play_kept
+        align   8, db 0xCC
+                                        ; then LOG_HOOKS (the launcher's own log in game\logs)
+        jmp     near log_folder
+        align   8, db 0xCC
                                         ; and the dispatch table's entries of messages 0A and 0B
         jmp     near route_message
         align   8, db 0xCC
@@ -351,57 +371,165 @@ language_page:
         pop     ebx
         ret
 
-; edi = a PATH_SIZE buffer, dl = 1 to make the folder -> the path of user.cfg
-; in it, eax = 1; eax = 0 when there is no Documents folder. edi kept.
+; edi = a PATH_SIZE buffer -> the path of user.cfg in it, eax = 1; eax = 0
+; when Windows does not say where the launcher is. The folder is the game's
+; user folder, `user` in the game folder two above the launcher's
+; `binaries\x86` (exe patch 390's); made when it is not there, and then the
+; settings an earlier game kept in <Documents>\survarium copied into it
+; (copy_settings). edi kept.
 config_path:
         push    esi
+        push    PATH_SIZE / 2
         push    edi
-        movzx   eax, dl
-        push    eax                     ; [esp]: make the folder
-        lea     esi, [ebx + shell32_name]
-        lea     edi, [ebx + folder_path_name]
-        call    procedure               ; SHGetFolderPathW: not imported
-        mov     edi, [esp + 4]
+        push    0
+        call    [ebx + IAT_GetModuleFileNameW]
+        cmp     eax, PATH_SIZE / 2 - 8  ; 0, or no room for the longest name
+        jae     .fail
         test    eax, eax
         jz      .fail
+        lea     ecx, [edi + eax*2]
+        mov     edx, 3                  ; <game>\binaries\x86\<launcher>: three names off
+.back:  sub     ecx, 2
+        cmp     ecx, edi
+        jb      .fail
+        cmp     word [ecx], 0x5C
+        jne     .back
+        dec     edx
+        jnz     .back
+        lea     edx, [ebx + user_name]
+        call    append                  ; ecx = the folder's zero
+        push    ecx
         push    edi
+        lea     esi, [ebx + shell32_name]
+        lea     edi, [ebx + make_folder_name]
+        call    procedure               ; SHCreateDirectoryExW
+        pop     edi
+        push    0
+        push    edi
+        push    0
+        call    eax                     ; 0: made now; ERROR_ALREADY_EXISTS: there
+        test    eax, eax
+        mov     ecx, [esp]
+        jnz     .file
+        call    copy_settings
+.file:  pop     ecx
+        lea     edx, [ebx + file_name]
+        call    append
+        mov     eax, 1
+        pop     esi
+        ret
+.fail:  xor     eax, eax
+        pop     esi
+        ret
+
+; edi = the user folder, made now, ecx = its zero: the settings of
+; <Documents>\survarium (settings_names) copied into it, each that is there
+; (CopyFileW, never over a file that is there). A copy, never a move: it
+; reads through a link (under Wine user.cfg there is a link to the player's
+; own file, which a move would take away) and leaves Documents as it is, for
+; an earlier build that still reads it and for another Survarium build that
+; shares the folder. No Documents folder: nothing. Every register kept.
+COPY_FROM               equ 0                   ; locals: the path in Documents
+COPY_END                equ PATH_SIZE           ; the folder's zero
+COPY_FUNCTION           equ PATH_SIZE + 4       ; CopyFileW
+COPY_LOCALS             equ PATH_SIZE + 8
+
+copy_settings:
+        pushad
+        sub     esp, COPY_LOCALS
+        mov     ebp, esp
+        mov     [ebp + COPY_END], ecx
+        lea     esi, [ebx + shell32_name]
+        lea     edi, [ebx + folder_path_name]
+        call    procedure               ; SHGetFolderPathW
+        lea     ecx, [ebp + COPY_FROM]
+        push    ecx
         push    0
         push    0
         push    CSIDL_PERSONAL
         push    0
         call    eax
         test    eax, eax
-        jnz     .fail
-        mov     ecx, edi
+        jnz     .done
+        lea     ecx, [ebp + COPY_FROM]
 .end:   cmp     word [ecx], 0
-        je      .folder
+        je      .documents
         add     ecx, 2
         jmp     .end
-.folder:
+.documents:
         lea     edx, [ebx + folder_name]
-        call    append
-        cmp     dword [esp], 0
-        je      .file
-        push    ecx
-        lea     esi, [ebx + shell32_name]
-        lea     edi, [ebx + make_folder_name]
-        call    procedure               ; SHCreateDirectoryExW
-        mov     edi, [esp + 8]
-        test    eax, eax
-        jz      .made
-        push    0
-        push    edi
-        push    0
-        call    eax                     ; or it is there already
-.made:  pop     ecx
-.file:  lea     edx, [ebx + file_name]
-        call    append
-        mov     eax, 1
-        jmp     .out
-.fail:  xor     eax, eax
-.out:   add     esp, 4
-        pop     edi
+        call    append                  ; <Documents>\survarium
+        mov     word [ecx], 0x5C
+        add     ecx, 2
+        mov     esi, ecx                ; where a name goes
+        mov     edi, [ebp + COPY_END]
+        mov     word [edi], 0x5C
+        push    esi
+        lea     esi, [ebx + kernel32_name]
+        lea     edi, [ebx + copy_name]
+        call    procedure               ; CopyFileW
         pop     esi
+        mov     [ebp + COPY_FUNCTION], eax
+        lea     edi, [ebx + settings_names]
+.copy:  cmp     word [edi], 0
+        je      .copied
+        mov     ecx, esi
+        mov     edx, edi
+        call    append                  ; <Documents>\survarium\<name>
+        mov     ecx, [ebp + COPY_END]
+        add     ecx, 2
+        mov     edx, edi
+        call    append                  ; <user folder>\<name>; edx = the name's zero
+        lea     edi, [edx + 2]          ; the next name
+        push    1                       ; never over a file that is there
+        push    dword [ebp + COPY_LOCALS]       ; pushad's edi: the folder
+        lea     eax, [ebp + COPY_FROM]
+        push    eax
+        call    [ebp + COPY_FUNCTION]
+        jmp     .copy
+.copied:
+        mov     edi, [ebp + COPY_END]
+        mov     word [edi], 0           ; the folder's path again
+.done:  add     esp, COPY_LOCALS
+        popad
+        ret
+
+; get_user_data_folder (0x11000), where the launcher makes its own log
+; (logging::initialize 0x1DFFB, its name made at 0x1DE16; the log's writer
+; 0x11443): `<game>\logs`, the run logs' folder two above the launcher's
+; `binaries\x86`, not <Documents>\<product>. -> eax = the folder (ANSI, in the
+; launcher's own static, worked out at the first call as the original's
+; was). Every other register kept.
+LOG_FOLDER              equ 0x488E0     ; the original's static, MAX_PATH bytes
+LOG_FOLDER_MADE         equ 0x47044     ; its flag: the static is made
+IAT_GetModuleFileNameA  equ 0x3B1A4
+
+log_folder:
+        push    ebx
+        push    ecx
+        push    edx
+        DELTA
+        lea     eax, [ebx + LOG_FOLDER]
+        cmp     byte [ebx + LOG_FOLDER_MADE], 0
+        jne     .done
+        push    260 - 8                 ; room for \logs past the three names off
+        push    eax
+        push    0
+        call    [ebx + IAT_GetModuleFileNameA]
+        lea     ecx, [ebx + LOG_FOLDER + eax]
+        mov     edx, 3                  ; <game>\binaries\x86\<launcher>: three names off
+.back:  dec     ecx
+        cmp     byte [ecx], 0x5C
+        jne     .back
+        dec     edx
+        jnz     .back
+        mov     dword [ecx], '\log'
+        mov     word [ecx + 4], 's'
+        mov     byte [ebx + LOG_FOLDER_MADE], 1
+        lea     eax, [ebx + LOG_FOLDER]
+.done:  pop     edx
+        pop     ecx
+        pop     ebx
         ret
 
 ; The zero-ended UTF-16 text at edx to ecx, its zero included; ecx = that zero.
@@ -596,7 +724,6 @@ reload_language:
         DELTA
         sub     esp, PATH_SIZE
         mov     edi, esp
-        xor     edx, edx
         call    config_path
         test    eax, eax
         jz      .locale
@@ -659,7 +786,6 @@ reload_torrent:
         test    eax, eax
         jz      .set                    ; no reset: the line is not the player's
         lea     edi, [esp + 4]
-        xor     edx, edx
         call    config_path
         test    eax, eax
         jz      .set
@@ -687,7 +813,7 @@ reload_torrent:
         ret
 
 ; The one-time reset: the original game saved `enable_torrent_seeding on` for
-; every player. RESET_NAME beside user.cfg (both are the Windows user's) says
+; every player. RESET_NAME beside user.cfg (in the game's user folder) says
 ; the line was written `off` once; it is made first and removed again when the
 ; line cannot be written, so the next start tries again. -> eax = 1 when the
 ; reset is done; every other register kept.
@@ -696,7 +822,6 @@ torrent_reset:
         DELTA
         sub     esp, PATH_SIZE
         mov     edi, esp
-        xor     edx, edx
         call    marker_path
         test    eax, eax
         jz      .done
@@ -706,13 +831,7 @@ torrent_reset:
         jne     .reset                  ; there: done before
         call    [ebx + IAT_GetLastError]
         cmp     eax, 2                  ; ERROR_FILE_NOT_FOUND
-        je      .make
-        cmp     eax, 3                  ; ERROR_PATH_NOT_FOUND: no folder yet
         jne     .not
-.make:  mov     dl, 1
-        call    marker_path
-        test    eax, eax
-        jz      .done
         push    0
         push    0x80                    ; FILE_ATTRIBUTE_NORMAL
         push    1                       ; CREATE_NEW
@@ -748,8 +867,8 @@ torrent_reset:
         popad
         ret
 
-; edi = a PATH_SIZE buffer, dl = 1 to make the folder -> RESET_NAME's path
-; beside user.cfg, eax = 1; eax = 0 when there is no Documents folder.
+; edi = a PATH_SIZE buffer -> RESET_NAME's path beside user.cfg, eax = 1;
+; eax = 0 when config_path's is 0.
 marker_path:
         call    config_path
         test    eax, eax
@@ -829,7 +948,6 @@ save_setting:
         mov     [esp + SAVE_VALUE], eax
         mov     dword [esp + SAVE_DONE], 0
         lea     edi, [esp + SAVE_PATH]
-        mov     dl, 1
         call    config_path
         test    eax, eax
         jz      .done
@@ -1945,6 +2063,496 @@ common_controls:
 .out:   pop     edi
         ret
 
+; ---------------------------------------------------------------------------
+; "Measure performance": the settings gear (form+1DCh, at its own place in the
+; top bar again, its rect 0x45814 819, 12) opens a menu of one row, ticked
+; while user.cfg says `srp_perf_collect on`; a pick writes the line the other
+; way (the game, exe patch 286, then writes each match's seconds to game\logs
+; and sends the server a summary: the row says so). The gear's click
+; (0x1B810, its callback, the form at [esp+4]) comes here; nothing is kept but
+; the line.
+FORM_GEAR               equ 0x1DC       ; the settings gear's control
+PERF_CREATE             equ 0           ; locals: CreatePopupMenu
+PERF_APPEND             equ 4           ; AppendMenuW
+PERF_TRACK              equ 8           ; TrackPopupMenu
+PERF_DESTROY            equ 12          ; DestroyMenu
+PERF_MENU               equ 16          ; the menu made
+PERF_ON                 equ 20          ; 1 while the line says on
+PERF_BUTTON             equ 24          ; the gear's rectangle: left, top, right, bottom
+PERF_PATH               equ 40          ; user.cfg's path
+PERF_LOCALS             equ 40 + PATH_SIZE
+
+perf_click:
+        pushad
+        DELTA
+        sub     esp, PERF_LOCALS
+        mov     dword [esp + PERF_ON], 0
+        lea     edi, [esp + PERF_PATH]
+        call    config_path
+        test    eax, eax
+        jz      .menu
+        call    load_config
+        test    esi, esi
+        jz      .menu
+        lea     eax, [ebx + perf_key]
+        push    eax
+        call    find_setting
+        cmp     eax, -1
+        je      .free
+        sub     edi, edx                ; the value's length
+        cmp     edi, 2
+        jne     .free
+        cmp     word [esi + edx], 'on'
+        jne     .free
+        mov     dword [esp + PERF_ON], 1
+.free:  call    free_buffer
+.menu:  mov     ebp, [esp + PERF_LOCALS + 36]   ; the form (find_setting takes ebp)
+        lea     esi, [ebx + user32_name]
+        lea     edi, [ebx + create_name]
+        call    procedure
+        mov     [esp + PERF_CREATE], eax
+        lea     edi, [ebx + append_name]
+        call    procedure
+        mov     [esp + PERF_APPEND], eax
+        lea     edi, [ebx + track_name]
+        call    procedure
+        mov     [esp + PERF_TRACK], eax
+        lea     edi, [ebx + destroy_name]
+        call    procedure
+        mov     [esp + PERF_DESTROY], eax
+        cmp     dword [esp + PERF_CREATE], 0
+        je      .done
+        cmp     dword [esp + PERF_APPEND], 0
+        je      .done
+        cmp     dword [esp + PERF_TRACK], 0
+        je      .done
+        cmp     dword [esp + PERF_DESTROY], 0
+        je      .done
+        call    [esp + PERF_CREATE]
+        mov     [esp + PERF_MENU], eax
+        test    eax, eax
+        jz      .done
+        call    relay_language          ; the launcher's five texts' language
+        mov     eax, [ebx + perf_rows + eax*4]
+        add     eax, ebx
+        push    eax                     ; its text
+        push    1                       ; the command
+        xor     eax, eax
+        cmp     dword [esp + 8 + PERF_ON], 0
+        je      .unchecked
+        mov     eax, MF_CHECKED
+.unchecked:
+        push    eax
+        push    dword [esp + 12 + PERF_MENU]
+        call    [esp + 16 + PERF_APPEND]
+        lea     eax, [esp + PERF_BUTTON]
+        push    eax
+        push    dword [ebp + FORM_GEAR + 4]
+        call    [ebx + IAT_GetWindowRect]
+        push    0
+        push    dword [ebp + FORM_GEAR + 4]
+        push    0
+        push    dword [esp + 12 + PERF_BUTTON + 12]     ; bottom
+        push    dword [esp + 16 + PERF_BUTTON]          ; left
+        push    TPM_FLAGS
+        push    dword [esp + 24 + PERF_MENU]
+        call    [esp + 28 + PERF_TRACK]
+        mov     esi, eax                ; 0, or 1: the row picked
+        push    dword [esp + PERF_MENU]
+        call    [esp + 4 + PERF_DESTROY]
+        test    esi, esi
+        jz      .done
+        lea     ecx, [ebx + on_text]
+        cmp     dword [esp + PERF_ON], 0
+        je      .save
+        lea     ecx, [ebx + off_text]
+.save:  push    ecx
+        lea     eax, [ebx + perf_key]
+        push    eax
+        call    save_setting
+.done:  add     esp, PERF_LOCALS
+        popad
+        ret
+
+; ---------------------------------------------------------------------------
+; OFFLINE (patch 19, docs/notes/offline-mode.md): a button left of PLAY, in
+; PLAY's style and smaller, always enabled, that starts
+; `updater_skhid.exe offline <PLAY's game arguments>` beside the launcher and
+; closes the launcher as PLAY does. The updater runs the local server
+; (srp_offline.exe) and the game; the launcher only starts it.
+;
+; Facebook's control (form+670h, out of sight since patch 8) is the button,
+; in the bottom panel at its rect (OFFLINE_RECT, static: patch_launcher_026g.py).
+; Its pictures are PLAY's three PNGs (315 to 317), loaded into CREATE
+; ACCOUNT's slots (CREATE ACCOUNT, out of sight too, takes Facebook's unused
+; two), each cut to the button's size (`offline_made`: PLAY's pictures are
+; the same in every column between their frames, FRAME_COLUMNS wide). Its
+; caption is the launcher's string that was CREATE ACCOUNT's (0C3h), painted
+; where draw_button_texts painted that (`offline_caption`), centred in
+; PLAY's colour as PLAY's, in the smaller font of its "UPDATING...". Nothing
+; enables or disables it: it is there whatever the updater says, servers
+; down included.
+
+FORM_OFFLINE            equ 0x670       ; Facebook's control
+OFFLINE_RECT            equ 0x458B4     ; its place in the bottom panel: left, top, right, bottom
+PLAY_RECT               equ 0x45894     ; PLAY's: its pictures' width
+FRAME_COLUMNS           equ 6           ; PLAY's pictures: their right frame
+CAPTION_HEIGHT          equ 28          ; draw_button_texts' font of "UPDATING..."
+PLAY_COLOUR             equ 0xD1D1D3    ; draw_button_texts' PLAY
+CENTRED                 equ 0x25        ; DT_CENTER | DT_VCENTER | DT_SINGLELINE, as PLAY's
+DRAW_CONTROL_TEXT       equ 0x1381C     ; esi = a control: (text, &font, colour, format, left,
+                                        ;   right margin, top) into its three pictures; cdecl
+SRCCOPY                 equ 0xCC0020
+MB_ICONERROR            equ 0x10
+MAX_PATH                equ 260
+IAT_CreateCompatibleDC  equ 0x3B070
+IAT_SelectObject        equ 0x3B06C
+IAT_BitBlt              equ 0x3B060
+IAT_DeleteDC            equ 0x3B05C
+IAT_CreateProcessW      equ 0x3B0DC
+IAT_PostQuitMessage     equ 0x3B2D4
+IAT_MessageBoxW         equ 0x3B388
+UPDATER_FILE            equ 0x3DF6C     ; L"updater_skhid.exe" (patch 6)
+CANNOT_START            equ 0x3EA90     ; L"Cannot start updater_skhid.exe. Copy the files again." (patch 10)
+LAUNCHER_TITLE          equ 0x3E944     ; L"Launcher": the title of the launcher's own boxes
+
+; In place of transparent_control::transparent_control for Facebook's
+; control (0x1AE61): ebx = the form, the control's eight arguments on the
+; stack. Its picture, the one under the pointer and the pressed one are
+; PLAY's, cut to the button's size; the form keeps them (and deletes them as
+; it deleted the PNGs').
+offline_made:
+        pushad
+        mov     esi, ebx                ; the form
+        DELTA
+        xor     edi, edi
+.each:  mov     ebp, [ebx + offline_slots + edi*4]
+        mov     eax, [esi + ebp]
+        call    offline_picture
+        xchg    eax, [esi + ebp]
+        push    eax
+        call    [ebx + IAT_DeleteObject]
+        mov     eax, [esi + ebp]
+        mov     [esp + 32 + 4 + 12 + edi*4], eax
+        inc     edi
+        cmp     edi, 3
+        jb      .each
+        popad
+        jmp     TRANSPARENT_CONTROL
+
+; eax = one of PLAY's pictures, ebx = DELTA -> eax = a new picture of the
+; button's size (OFFLINE_RECT): PLAY's left part, and PLAY's right frame
+; where the button ends. esi, edi, ebp kept.
+CUT_RECT                equ 0           ; locals: 0, 0, the button's width, height
+CUT_SOURCE              equ 16          ; PLAY's picture
+CUT_NEW                 equ 20
+CUT_FROM                equ 24          ; the two DCs
+CUT_TO                  equ 28
+CUT_LOCALS              equ 32
+
+offline_picture:
+        push    esi
+        push    edi
+        push    ebp
+        sub     esp, CUT_LOCALS
+        mov     [esp + CUT_SOURCE], eax
+        xor     ecx, ecx
+        mov     [esp + CUT_RECT], ecx
+        mov     [esp + CUT_RECT + 4], ecx
+        mov     ecx, [ebx + OFFLINE_RECT + 8]
+        sub     ecx, [ebx + OFFLINE_RECT]
+        mov     [esp + CUT_RECT + 8], ecx
+        mov     ecx, [ebx + OFFLINE_RECT + 12]
+        sub     ecx, [ebx + OFFLINE_RECT + 4]
+        mov     [esp + CUT_RECT + 12], ecx
+        push    eax
+        lea     eax, [esp + 4 + CUT_RECT]
+        call    CROP_PICTURE            ; the left part
+        add     esp, 4
+        mov     [esp + CUT_NEW], eax
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CUT_FROM], eax
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CUT_TO], eax
+        push    dword [esp + CUT_SOURCE]
+        push    dword [esp + 4 + CUT_FROM]
+        call    [ebx + IAT_SelectObject]
+        mov     esi, eax                ; the DCs' own, put back after
+        push    dword [esp + CUT_NEW]
+        push    dword [esp + 4 + CUT_TO]
+        call    [ebx + IAT_SelectObject]
+        mov     edi, eax
+        push    SRCCOPY                 ; every byte, the alpha too
+        push    0
+        mov     eax, [ebx + PLAY_RECT + 8]
+        sub     eax, [ebx + PLAY_RECT]
+        sub     eax, FRAME_COLUMNS
+        push    eax                     ; PLAY's right frame
+        push    dword [esp + 12 + CUT_FROM]
+        push    dword [esp + 16 + CUT_RECT + 12]
+        push    FRAME_COLUMNS
+        push    0
+        mov     eax, [esp + 28 + CUT_RECT + 8]
+        sub     eax, FRAME_COLUMNS
+        push    eax                     ; where the button ends
+        push    dword [esp + 32 + CUT_TO]
+        call    [ebx + IAT_BitBlt]
+        push    edi
+        push    dword [esp + 4 + CUT_TO]
+        call    [ebx + IAT_SelectObject]
+        push    esi
+        push    dword [esp + 4 + CUT_FROM]
+        call    [ebx + IAT_SelectObject]
+        push    dword [esp + CUT_TO]
+        call    [ebx + IAT_DeleteDC]
+        push    dword [esp + CUT_FROM]
+        call    [ebx + IAT_DeleteDC]
+        mov     eax, [esp + CUT_NEW]
+        add     esp, CUT_LOCALS
+        pop     ebp
+        pop     edi
+        pop     esi
+        ret
+
+; In place of draw_button_texts' painting of CREATE ACCOUNT's caption
+; (0x1BA64): the text it loaded for it, the first of its seven cdecl
+; arguments (the caller takes them off), into OFFLINE's three pictures. The
+; text is the launcher's string 0C3h, OFFLINE's caption in each of its five
+; string tables (patch_launcher_026g.py CAPTIONS), loaded as PLAY's is: in
+; the language of the launcher's other texts. edi = the form. Every
+; register kept.
+OFFLINE_TEXT            equ 4 + 32 + 4  ; past the font, pushad's and the return address
+offline_caption:
+        pushad
+        mov     ebp, edi                ; the form
+        DELTA
+        push    0                       ; the font
+        mov     esi, esp
+        lea     eax, [ebx + CALIBRI]
+        push    eax
+        push    FONT_BOLD
+        push    CAPTION_HEIGHT
+        call    MAKE_FONT
+        mov     edi, [esp + OFFLINE_TEXT]
+        lea     esi, [ebp + FORM_OFFLINE]
+        mov     eax, esp                ; the font
+        push    0                       ; top
+        push    0                       ; right margin
+        push    0                       ; left
+        push    CENTRED
+        push    PLAY_COLOUR
+        push    eax
+        push    edi
+        call    DRAW_CONTROL_TEXT
+        add     esp, 28
+        call    [ebx + IAT_DeleteObject]        ; the font: its argument, on the stack
+        popad
+        ret
+
+; The button's click (Facebook's click handler 0x1BD16, cdecl, the form):
+; `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game
+; arguments>` (offline_tail) started in the launcher's folder, as PLAY's game
+; is, then PostQuitMessage(0), as PLAY. Not started: the launcher's box of
+; an updater it cannot start (patch 10), and the launcher stays.
+CLICK_FOLDER            equ 0                   ; the launcher's folder, UTF-16
+CLICK_LINE              equ 2*MAX_PATH          ; the command line, UTF-16
+CLICK_LINE_CHARS        equ 512
+CLICK_STARTUP           equ CLICK_LINE + 2*CLICK_LINE_CHARS     ; STARTUPINFOW
+STARTUP_SIZE            equ 68
+CLICK_PROCESS           equ CLICK_STARTUP + STARTUP_SIZE        ; PROCESS_INFORMATION
+CLICK_LOCALS            equ CLICK_PROCESS + 16
+
+offline_click:
+        pushad
+        DELTA
+        sub     esp, CLICK_LOCALS
+        lea     edi, [esp + CLICK_FOLDER]
+        push    MAX_PATH
+        push    edi
+        push    0
+        call    [ebx + IAT_GetModuleFileNameW]
+        test    eax, eax
+        jz      .failed
+        cmp     eax, MAX_PATH
+        jae     .failed                 ; cut short
+        lea     ecx, [edi + eax*2]
+.back:  sub     ecx, 2
+        cmp     word [ecx], '\'
+        jne     .back
+        mov     word [ecx], 0           ; the folder
+        lea     edx, [esp + CLICK_LINE]
+        mov     word [edx], '"'
+        add     edx, 2
+        mov     esi, edi
+        call    copy_wide
+        mov     word [edx], '\'
+        add     edx, 2
+        lea     esi, [ebx + UPDATER_FILE]
+        call    copy_wide
+        mov     word [edx], '"'
+        add     edx, 2
+        lea     esi, [ebx + offline_tail]
+.tail:  movzx   eax, byte [esi]         ; ASCII, its zero too
+        mov     [edx], ax
+        inc     esi
+        add     edx, 2
+        test    eax, eax
+        jnz     .tail
+        lea     edi, [esp + CLICK_STARTUP]
+        xor     eax, eax
+        mov     ecx, (STARTUP_SIZE + 16) / 4
+        rep     stosd
+        mov     dword [esp + CLICK_STARTUP], STARTUP_SIZE
+        lea     eax, [esp + CLICK_PROCESS]
+        push    eax
+        lea     eax, [esp + 4 + CLICK_STARTUP]
+        push    eax
+        lea     eax, [esp + 8 + CLICK_FOLDER]
+        push    eax                     ; its folder: the launcher's
+        push    0                       ; the launcher's environment
+        push    0                       ; no flags
+        push    0                       ; no handle inherited
+        push    0
+        push    0
+        lea     eax, [esp + 32 + CLICK_LINE]
+        push    eax
+        push    0
+        call    [ebx + IAT_CreateProcessW]
+        test    eax, eax
+        jz      .failed
+        push    dword [esp + CLICK_PROCESS + 4]
+        call    [ebx + IAT_CloseHandle]         ; its thread
+        push    dword [esp + CLICK_PROCESS]
+        call    [ebx + IAT_CloseHandle]         ; and the process
+        push    0
+        call    [ebx + IAT_PostQuitMessage]
+        jmp     .done
+.failed:
+        push    MB_ICONERROR
+        lea     eax, [ebx + LAUNCHER_TITLE]
+        push    eax
+        lea     eax, [ebx + CANNOT_START]
+        push    eax
+        mov     eax, [esp + 12 + CLICK_LOCALS + 36]     ; the form
+        push    dword [eax + 4]                         ; its window
+        call    [ebx + IAT_MessageBoxW]
+.done:  add     esp, CLICK_LOCALS
+        popad
+        ret
+
+; esi = a UTF-16 text -> copied to edx, without its zero; edx past it. eax changed.
+copy_wide:
+        mov     ax, [esi]
+        test    ax, ax
+        jz      .done
+        mov     [edx], ax
+        add     esi, 2
+        add     edx, 2
+        jmp     copy_wide
+.done:  ret
+
+; ---------------------------------------------------------------------------
+; The bots' data under PLAY (patch 20): after "The latest version of the game
+; is installed" (launcher state 6, PLAY on) the updater downloads offline
+; mode's bot data and says so with its states 8 and 9 and their progress,
+; which the launcher draws only in its state 4. on_updater_state_changed's
+; branch of the states it does nothing for (`sub eax,5 / jnz` at 0x16143,
+; after 13, 14 and 17) comes here: 8 or 9 in launcher state 6 is launcher
+; state 4, its bar (`status_texts` below) and lines drawn by refresh_status
+; as for any download. PLAY is not touched (only 14 and 22 set it), so it
+; stays on; the updater's 14 at the end is state 6 again. The same in
+; launcher state 7 ("Server maintenance...", PLAY off): a launcher opened
+; while the server restarts downloads the release once it answers
+; (client/updater main.rs: 22, the wait, the update again), and the download
+; is drawn; PLAY stays off until the 14 at its end, and a 22 (the server
+; gone again: the updater says it at each wait) is state 7 again. Every
+; other state is as it was.
+LAUNCHER_STATE          equ 0x2DD4
+UPDATER_STATE           equ 0x2DD8
+STATE_MAINTENANCE       equ 0x16148     ; on_updater_state_changed: its 22
+STATE_CHANGED_END       equ 0x16197
+
+download_state:
+        sub     eax, 5                  ; the replaced instruction: 22?
+        jz      STATE_MAINTENANCE
+        mov     eax, [esi + UPDATER_STATE]
+        cmp     eax, 8                  ; checking downloaded files
+        jb      .done
+        cmp     eax, 9                  ; downloading
+        ja      .done
+        mov     eax, [esi + LAUNCHER_STATE]
+        sub     eax, 6                  ; up to date
+        cmp     eax, 7 - 6              ; "Server maintenance..."
+        ja      .done
+        mov     dword [esi + LAUNCHER_STATE], 4
+.done:  jmp     STATE_CHANGED_END
+
+; The bar's window (the status bar, form+4E8h, its window at +4) at every
+; refresh: shown while the updater downloads or installs (launcher state 4,
+; updater state 8 checking downloaded files, 9 downloading, 16 installing:
+; the states with a progress), hidden otherwise: while it checks (4), retries
+; (5, 10), says its errors (1) or "Download complete" (12), before it
+; answers, and in launcher states 6, 7 and 8. The original hid it only in
+; set_status_texts for state 6's one line (0x1B4E6, now jumped over) and
+; showed it nowhere: from the first 6 on, a download drew its texts without
+; the bar. refresh_status' call of set_status_texts (0x16F67) comes here for
+; each of its forms: edi the form, esi the launcher, set_status_texts' four
+; arguments on the stack. Every register kept.
+SET_STATUS_TEXTS        equ 0x1B48D
+FORM_STATUS_BAR         equ 0x4E8
+IAT_ShowWindow          equ 0x3B358
+
+status_texts:
+        pushad
+        DELTA
+        mov     ecx, SW_HIDE
+        cmp     dword [esi + LAUNCHER_STATE], 4
+        jne     .show
+        mov     eax, [esi + UPDATER_STATE]
+        cmp     eax, 16                 ; installing
+        je      .shown
+        sub     eax, 8                  ; checking downloaded files
+        cmp     eax, 9 - 8              ; downloading
+        ja      .show
+.shown: mov     ecx, SW_SHOWNA
+.show:  push    ecx
+        push    dword [edi + FORM_STATUS_BAR + 4]
+        call    [ebx + IAT_ShowWindow]
+        popad
+        jmp     SET_STATUS_TEXTS
+
+; A form made anew (a language picked, or restart_launcher's rebuild:
+; launcher::on_message_processed, 0x14FED) gets PLAY as the form shown has
+; it: on while its click callback is there (the updater's 14 set it, its 22
+; took it off). The original gave it "launcher state 6", and the bots' data
+; downloads in state 4 with PLAY on: a language picked then turned PLAY off
+; until the download ended. In place of `cmp dword [ebx+2DD4h],6 / mov
+; edi,[ebx+2DC8h] / sete al / movzx eax,al`, before set_play_button_active's
+; `push eax`: ebx = the launcher -> edi = the new form, eax = 1 while the
+; form shown has PLAY on, else 0. Every other register kept.
+LAUNCHER_FORM_NEW       equ 0x2DC8
+
+play_kept:
+        mov     eax, [ebx + LAUNCHER_FORM]
+        mov     edi, [ebx + LAUNCHER_FORM_NEW]
+        cmp     dword [eax + PLAY_CALLBACK], 1
+        sbb     eax, eax                ; -1 while PLAY is off
+        inc     eax
+        ret
+
+        align   4, db 0
+offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317
+
+perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl
+perf_en:        dw __utf16__('Measure performance (sent to the server)'), 0
+perf_ru:        dw __utf16__('Замерять производительность (отправляется на сервер)'), 0
+perf_uk:        dw __utf16__('Вимірювати продуктивність (надсилається на сервер)'), 0
+perf_de:        dw __utf16__('Leistung messen (wird an den Server gesendet)'), 0
+perf_pl:        dw __utf16__('Mierz wydajność (wysyłane na serwer)'), 0
+perf_key:       db 16, 'srp_perf_collect'
+
 relay_langids:  dw 0x0409, 0x0419, 0x0422, 0x0407, 0x0415
 
 ; The texts, every language of the launcher's own (English for the others).
@@ -2063,6 +2671,10 @@ comctl32_wide:  dw __utf16__('comctl32.dll'), 0
 tooltips_class: dw __utf16__('tooltips_class32'), 0
 reset_name:     dw __utf16__('launcher_skhid.torrent_reset'), 0
 folder_name:    dw __utf16__('\survarium'), 0
+user_name:      dw __utf16__('\user'), 0
+; the settings copy_settings takes from <Documents>\survarium; an empty name ends them
+settings_names: dw __utf16__('user.cfg'), 0, __utf16__('launcher_skhid.route'), 0
+                dw __utf16__('launcher_skhid.route_played'), 0, __utf16__('launcher_skhid.torrent_reset'), 0, 0
 file_name:      dw __utf16__('\user.cfg'), 0
 new_suffix:     dw __utf16__('.new'), 0
 shell32_name:   db 'shell32.dll', 0
@@ -2073,6 +2685,7 @@ kernel32_name:  db 'kernel32.dll', 0
 user32_name:    db 'user32.dll', 0
 lcid_name:      db 'GetUserDefaultLCID', 0
 move_name:      db 'MoveFileExW', 0
+copy_name:      db 'CopyFileW', 0
 create_name:    db 'CreatePopupMenu', 0
 append_name:    db 'AppendMenuW', 0
 track_name:     db 'TrackPopupMenu', 0
@@ -2088,3 +2701,10 @@ init_controls_name: db 'InitCommonControlsEx', 0
 
         align   2, db 0
 %include "launcher_languages_026g.inc"
+
+; The last bytes of the code: OFFLINE's command line after the updater's
+; name, ASCII with a zero at its end (` offline <PLAY's game arguments>`),
+; written by patch_launcher_026g.py (OFFLINE_TAIL_SIZE from the end).
+OFFLINE_TAIL_SIZE       equ 192
+offline_tail:
+        times OFFLINE_TAIL_SIZE db 0

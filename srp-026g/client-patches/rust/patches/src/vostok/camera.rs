@@ -6,7 +6,7 @@
 
 use core::cell::UnsafeCell;
 
-use ragdoll::math::Vec3;
+use ragdoll::math::{Quat, Vec3};
 
 use super::context::{Context, Reg};
 use super::world::{Player, floats, write_floats};
@@ -182,19 +182,32 @@ impl<'t> Orbit<'t> {
         place(&self.view())
     }
 
-    /// The view's turn: its rows right, up and forward.
-    pub fn turn(&self) -> [Vec3; 3] {
-        let v = self.view();
-        [0, 4, 8].map(|row| Vec3::new(v[row], v[row + 1], v[row + 2]))
-    }
-
-    /// The view the director gives on is `turn` (the rows right, up and
-    /// forward) from `eye`.
-    pub fn look(&mut self, turn: [Vec3; 3], eye: Vec3) {
+    /// Turns the orbit `angle` rad about the level's up, from this frame on:
+    /// this frame's view about the pivot, and the handler's warmup yaw
+    /// (+34Ch, which process_warmup_mode adds the drag to), so the next
+    /// frames the game's own orbit is there and the drag goes on from it.
+    pub fn turn_about_up(&mut self, angle: f32) {
+        let q = Quat::from_axis_angle(Vec3::Y, angle);
         let mut v = self.view();
-        for (row, axis) in [0, 4, 8, 12].into_iter().zip(turn.into_iter().chain([eye])) {
+        for row in [0, 4, 8] {
+            let axis = q.rotate(Vec3::new(v[row], v[row + 1], v[row + 2]));
             v[row..row + 3].copy_from_slice(&[axis.x, axis.y, axis.z]);
         }
+        let eye = self.pivot + q.rotate(place(&v) - self.pivot);
+        v[12..15].copy_from_slice(&[eye.x, eye.y, eye.z]);
+        // SAFETY: as view; the yaw is the handler's own f32, read by the
+        // view's next update on this thread (rotY(yaw): +d turns it -d).
+        unsafe {
+            write_floats(self.view.view(), v);
+            *self.view.warmup_yaw() -= angle;
+        }
+    }
+
+    /// Puts the eye at `eye`, the view's turn kept; the view the director
+    /// gives on is this one.
+    pub fn set_eye(&mut self, eye: Vec3) {
+        let mut v = self.view();
+        v[12..15].copy_from_slice(&[eye.x, eye.y, eye.z]);
         // SAFETY: as view.
         unsafe { write_floats(self.view.view(), v) }
     }
@@ -203,4 +216,29 @@ impl<'t> Orbit<'t> {
 /// A row-vector 4x4's place (its row 3).
 fn place(m: &[f32; 16]) -> Vec3 {
     Vec3::new(m[12], m[13], m[14])
+}
+
+/// The camera a frame was drawn with, as stage_postprocess::execute holds it
+/// at its end (`postprocess.view_kept`, the render thread's): the renderer
+/// context's eye (world), its view's forward (world) and its projection's
+/// third row's x and y, the temporal anti-aliasing jitter in clip units (0
+/// without it; push_jittering 0x1BE4A0 sets the jittered projection for the
+/// frame's draw).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drawn {
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+    pub jitter: [f32; 2],
+}
+
+/// The frame's camera at `postprocess.view_kept`.
+pub fn drawn(ctx: &Context<'_>) -> Option<Drawn> {
+    // SAFETY: the context is this site's: ESI the renderer context the
+    // post-process stage draws with, alive for the renderer's life, its eye,
+    // view and projection written for this frame on this thread.
+    let (eye, view, projection): ([f32; 3], [f32; 16], [f32; 16]) = unsafe {
+        let context = raw::site::postprocess_view_kept::context(ctx)?;
+        (floats(context.eye()), floats(context.view()), floats(context.projection()))
+    };
+    Some(Drawn { eye, forward: [view[2], view[6], view[10]], jitter: [projection[8], projection[9]] })
 }

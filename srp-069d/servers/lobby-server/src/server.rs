@@ -51,7 +51,10 @@ impl Server {
         // a connection that is over (its FB / FD not sent yet: poll) only lets the transport answer a repeated FA
         let over = peer.transport.is_gone(now);
         let refused = peer.phase == Phase::Refused;
-        for ev in peer.transport.receive(datagram, now) {
+        let events = peer.transport.receive(datagram, now);
+        // the acks it carried: does the client hold its last squad AE (before its requests are handled)
+        crate::squads::ae_delivered(cx.registry, peer);
+        for ev in events {
             match ev {
                 Event::Message { id, payload, .. } if !over => handle(&mut cx, peer, id, &payload),
                 // dropped by the next poll, after the FB that confirms the client's FA went out
@@ -93,6 +96,9 @@ impl Server {
             self.lobby.sessions.touch(&[s], crate::sessions::unix_now());
         }
         crate::squads::on_disconnect(&self.lobby, &mut self.registry, &mut self.peers, addr);
+        if let Some(id) = account {
+            crate::squads::forget_client(&mut self.registry.squads, id, "gone");
+        }
         self.registry.remove_addr(addr);
         // the friends see the account offline (a replaced connection keeps the account online: no entry above)
         if let Some(id) = account {

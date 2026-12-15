@@ -192,6 +192,56 @@ pub fn place_open_joiner(
     })
 }
 
+/// Reserve fresh roster places for humans. A bot can leave only on a
+/// side that would exceed eight, including seats held for reconnects.
+pub fn retire_bots(total: [usize; 2], bots: [usize; 2]) -> Option<[usize; 2]> {
+    let excess = total.map(|n| n.saturating_sub(crate::v026g::rooms::BOT_SIDE));
+    (excess[0] <= bots[0] && excess[1] <= bots[1]).then_some(excess)
+}
+
+/// Prefer filling open slots, then even teams and even human counts.
+/// A squad joining a member already playing must stay on that side.
+pub fn place_with_bots(
+    sides: [Worth; 2],
+    bots: [usize; 2],
+    joiner: Worth,
+    previous: Option<u8>,
+    beside: Option<u8>,
+    rule: &LateRule,
+) -> Option<LatePlacement> {
+    let preferred =
+        place_open_joiner(sides, joiner, previous, rule).map(|p| usize::from(p.assignments[0].1));
+    (0..2)
+        .filter_map(|side| {
+            if beside.is_some_and(|team| usize::from(team) != side) {
+                return None;
+            }
+            let room = LateRule {
+                capacity: rule.capacity + bots[side],
+                ..*rule
+            };
+            let placement = placed(sides, joiner, side, &room)?;
+            let total = std::array::from_fn(|i| placement.sides[i].players + rule.kept[i].players);
+            let retire = retire_bots(total, bots)?;
+            let apart = (total[0] - retire[0]).abs_diff(total[1] - retire[1]);
+            // Keep a pair together at 8 v 7 if neither side can fit both.
+            // An unaccompanied player fills the open place first.
+            let squad = beside.is_some() || joiner.players > 1;
+            if retire[side] > 0 && apart > usize::from(squad) {
+                return None;
+            }
+            let humans = total[0]
+                .checked_sub(bots[0])?
+                .abs_diff(total[1].checked_sub(bots[1])?);
+            Some((
+                (retire[side], apart, humans, preferred != Some(side)),
+                placement,
+            ))
+        })
+        .min_by_key(|(score, _)| *score)
+        .map(|(_, p)| p)
+}
+
 /// Where an open room's match takes `joiner` beside its squad mate on
 /// `side`: [`place_joiner_beside`], and for one with a strong player not
 /// past [`too_far`] (it waits, "never 7vs4").
@@ -271,6 +321,85 @@ fn placed(sides: [Worth; 2], joiner: Worth, side: usize, rule: &LateRule) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standing_room_grows_to_eight_then_replaces_four_bots() {
+        let mut bots = [4, 5];
+        let mut total = [5, 5];
+        for humans in 2..=11 {
+            let rule = LateRule {
+                capacity: 8,
+                room: 12 - humans,
+                ..rule()
+            };
+            let placed = place_with_bots(
+                total.map(|n| side(n, 0)),
+                bots,
+                side(1, 0),
+                None,
+                None,
+                &rule,
+            )
+            .unwrap();
+            let team = usize::from(placed.assignments[0].1);
+            total[team] += 1;
+            let retire = retire_bots(total, bots).unwrap();
+            for i in 0..2 {
+                bots[i] -= retire[i];
+                total[i] -= retire[i];
+            }
+            assert_eq!(bots.iter().sum::<usize>(), (16 - humans).min(9));
+            assert!(total[0].abs_diff(total[1]) <= 1);
+            assert!((total[0] - bots[0]).abs_diff(total[1] - bots[1]) <= 1);
+        }
+        assert_eq!(total, [8, 8]);
+        assert_eq!(retire_bots([9, 8], [2, 3]), Some([1, 0]));
+        assert_eq!(retire_bots([8, 10], [2, 3]), Some([0, 2]));
+        assert_eq!(retire_bots([9, 7], [0, 3]), None);
+        let full = LateRule {
+            capacity: 8,
+            room: 0,
+            ..rule()
+        };
+        assert!(
+            place_with_bots(
+                total.map(|n| side(n, 0)),
+                bots,
+                side(1, 0),
+                None,
+                None,
+                &full
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn standing_room_keeps_a_squad_together_at_eight_against_seven() {
+        let rule = LateRule {
+            capacity: 8,
+            room: 5,
+            ..rule()
+        };
+        let bots = [4, 5];
+        let join = |sizes: [usize; 2], count, mate| {
+            place_with_bots(
+                sizes.map(|n| side(n, 0)),
+                bots,
+                side(count, 0),
+                None,
+                mate,
+                &rule,
+            )
+        };
+        assert!(join([8, 6], 1, Some(0)).is_none());
+        assert_eq!(join([8, 7], 1, Some(0)).unwrap().assignments[0].1, 0);
+        assert_eq!(join([8, 7], 1, None).unwrap().assignments[0].1, 1);
+        assert!(join([7, 7], 2, None).is_some());
+        assert_eq!(join([7, 6], 2, None).unwrap().assignments[0].1, 1);
+        assert_eq!(join([7, 8], 2, None).unwrap().assignments[0].1, 0);
+        assert!(join([8, 8], 1, Some(0)).is_some());
+    }
 
     fn side(players: usize, strength: i64) -> Worth {
         Worth {

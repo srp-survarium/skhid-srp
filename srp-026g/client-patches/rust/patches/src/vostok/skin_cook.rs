@@ -314,6 +314,13 @@ impl<'t> ItemDone<'t> {
         self.count - self.item - 1
     }
 
+    /// `text` added at the end of the skin's name (its cache key), after the
+    /// slot's dict id (`%d_`, 0x2051AC), when its room takes it all.
+    pub fn name_skin(&mut self, text: &[u8]) -> Result<(), NameFull> {
+        // SAFETY: the frame's name buffer, alive while the cook runs.
+        unsafe { append(self.frame.skin_name(), text) }
+    }
+
     /// The item's entry, the records' models were read from (`data`, or the
     /// key `skin_cook.item_data` chose).
     pub fn entry(&self) -> Option<ConfigTable<'t>> {

@@ -1086,4 +1086,5 @@ middles:          GUN 12, 5, -2, 240     ; toz_122 (weapons/toz_122)
                   GUN 2244, -5, -31, 21  ; vepr_premium (weapons/vepr_camo/vepr_camo)
                   GUN 2249, 15, -4, 270  ; rem_700_premium (weapons/rem_700_camo_st)
                   GUN 2251, 0, -31, 276  ; izh_27_lancaster_premium_2 (weapons/izh_27_lancaster_camo/izh_27_lancaster_camo_st)
+                  GUN 2300, -28, -39, 231 ; rpd_bipod (weapons/remodel_069/rpd_bipod/rpd_bipod): the RPD's, the bipod left out
                   dw 0

@@ -7,20 +7,23 @@
 the launcher and itself) the same as the ZIP the server's page offers, and
 the game folder's `resources.db.patch_<n>` files, which the game mounts
 over its own `resources.db`, the ones the server lists ("Patches" below).
-New content reaches the players in those patches alone; the updater never
-changes the game's `resources.db` (it unpacks the original's only into a
-folder without the game; an earlier updater changed parts of it in place:
-"What earlier updaters left" below).
+New content reaches the players in those patches alone. The game's
+`resources.db` is the original's (unpacked only into a folder without the
+game), or, from the release that names one, the base: one archive of the
+original db and the patches up to a revision, which the updater makes in the
+player's folder of the files there, or downloads into a new one ("The base"
+below). It never changes bytes inside a `resources.db` (an earlier updater
+did: "What earlier updaters left" below).
 
 An ordinary 32-bit Windows program of about 800 KB, like `../bugtrap`: Rust's
 standard library and Microsoft's C runtime, linked in (`+crt-static`, as
 `cl /MT`; no runtime DLL beside it), the game's icon, a version resource
 (Skhid, "Skhid updater", the release revision) and its `asInvoker` manifest.
 Windows 10 and later. It imports `kernel32.dll`, `user32.dll` (its message
-box), `winhttp.dll`, `advapi32.dll` (per-user replay registration), `shell32.dll` (file associations and the Documents folder, where the game's
-user.cfg says the language its messages are in), `ole32.dll` (Network List
+box), `winhttp.dll`, `ole32.dll` (Network List
 Manager's connectivity test, "The player's boxes"), `ws2_32.dll` (the route's
-probes, "The route"), and `ntdll.dll` and
+probes, "The route"), `rstrtmgr.dll` (Restart Manager: the programs that
+hold a patch file, "Patches"), and `ntdll.dll` and
 `api-ms-win-core-synch-l1-2-0.dll` (the standard library's). Its BitTorrent is
 libtorrent, in `skhid_torrent.dll` beside it (Windows 10 and later), loaded
 only when torrent is on ("BitTorrent" below).
@@ -53,8 +56,9 @@ only when torrent is on ("BitTorrent" below).
   patches left beside this one (their record of `resources.db`, its journal,
   copies and blobs) is deleted, best effort ("What earlier updaters left"
   below).
-- Before PLAY, the drive of the Documents folder needs 5 GB free
-  (`logic/src/disk.rs`; patch 70 keeps up to 3 GB of baked textures there).
+- Before PLAY, the drive of the game folder needs 5 GB free
+  (`logic/src/disk.rs`; patch 70 keeps up to 3 GB of baked textures in
+  `game\user`).
   With less, PLAY stays off and a box in the game's language says so; Retry
   asks again, Cancel leaves PLAY off until the next start.
 - Then, at every start, the patch step: `GET /patches`, the server's list
@@ -118,7 +122,7 @@ before kept beside the updater (their history is not kept): the stamped
 `updater_skhid.log`, `srp_patches.log` and `srp_patches.old.log` (written no
 more), and the seeding runs of `updater_skhid.seed-logs\` (the folder removed
 once empty). A file a program holds is skipped. The engine's old logs in
-`Documents\Survarium` the game deletes itself (`srp-026g/docs/notes/run-logs.md`).
+its user folder the game deletes itself (`srp-026g/docs/notes/run-logs.md`).
 The updater does nothing else with `game\logs`: it
 is no file of the ZIP or of a torrent, never hashed, checked or deleted as
 one.
@@ -131,9 +135,10 @@ one.
 | `"<exe>" "copy" "<pipe>" ...` | the unpatched launcher | Answers "copy done" at once: nothing needs copying |
 | `updater_skhid.exe check` | a person, a script | The update without a launcher, every patch file hashed whole whatever the quick check's record says: the repair, when a patch file may be damaged in a way the quick check does not see (bytes changed in place with the size and the time kept, as no program does by chance). When the ZIP replaces the updater itself, the new one is run at once (`check`, `quiet` as given) to do the patch step, and its exit code is this one's. An error is a message box |
 | `updater_skhid.exe check quiet` | a script | No box either. Exit code 0: done or nothing to do; 1: failed (the reason is in the log) |
-| `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`<Documents>\survarium\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
+| `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`game\user\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
 | `updater_skhid.exe ready` (`quiet`: no box) | `play_skhid.bat`, `play_skhid.sh` before they start the game | Reads only: no lock, no server, nothing written but the log. Exit code 1 (and a box that says to start the launcher) when the last patch step did not end `ready` (a new overlay since, too), or the patch files are not now what its list says (one missing, damaged, or one more; looked at with the quick check); else 0 |
 | `updater_skhid.exe play [<game options>]` (`quiet`: no box; `wait`: stays until the game ends, exit code 1 when it ended with an error) | the launcher's PLAY and the play scripts (`wait quiet`), in a download with `updater_skhid.relay` | Starts the game on the player's route ("The route" below): the relay, unprobed; direct, probed; Automatic: the server itself when it answers, else the relay (`srp-026g/deploy/relay/README.md`). A round of a route answers when its login TCP, lobby UDP and match UDP each echo 64 KiB each way within 5 s (`route/src/lib.rs` `PROBE_BYTES`, `ROUND`; "The check" below): some providers cut a flow to foreign hosting after its first tens of KB. A route that does not answer is told apart in a box with Retry (no internet, the server offline, the relay down); blocked here while the relay answers, the launcher's row turns to auto and Retry goes through the relay (`quiet`: at once); a server that restarts is probed every 5 s while its box counts the seconds, and the game starts by itself once it answers. With `-server=` or `-match_replay=` among the options, or no `updater_skhid.relay`, the game is started as given. Exit code 1 when the route does not answer or the patches are not ready |
+| `updater_skhid.exe offline [<game options>]` | the launcher's OFFLINE (its patch 19), with PLAY's game options | Bot matches against `srp_offline.exe` on this computer ("Offline" below). No download, no lock. Exit code 1 when it could not be played |
 | `updater_skhid.exe replay <id> <token> <sha256> <size>` | the patched game (patch revision 14) | "Watch replay": fetches one replay and starts a second game that plays it (below). A problem is a message box |
 | `updater_skhid.exe replay <id> <token> <sha256> <size> quiet` | the tests | The same with no window at all: the problem is in the log and the exit code (1) |
 | `"<exe>" seed \\.\pipe\skhid_seed-<pid>` | the patched game, started by the launcher with "Allow torrent" on: from its login screen on, matches too | Shares the folder's revision torrent until the game closes its pipe (the game's end); answers the game's stats switch. No window, no box, no lock, nothing fetched or installed; its own run logs, in `game\logs\seed\` ("BitTorrent" below). Anything after `seed` but the game's pipe: exit code 1 |
@@ -275,21 +280,43 @@ one of three (`logic/src/route.rs`, `exe/src/route.rs`, the one owner):
 
 - **Automatic**: PLAY checks the server's own login and lobby/match ports
   and starts the game there when they answer, and through the relay only
-  when the direct route fails its check ("The check" below); the
-  updater's HTTPS asks the site directly, then through the relay's CONNECT
-  service (the way that answered last first).
+  when the direct route fails its check ("The check" below). The update's
+  own check decides the update's route the same way, once a run.
 - **Relay**: PLAY starts the game through the relay, unprobed; HTTPS goes
   through the relay only.
 - **Direct**: never the relay. PLAY probes (a direct route that does not
   answer is told why).
+
+A run has one route (`Shown::route`): the pick, or in Automatic what the
+check found (neither answered: direct), as if the player had picked it.
+Every HTTPS request of the run to the site goes by it (`SiteRoute`, which
+the HTTP layer takes with every request): through the relay's CONNECT
+service (port 8080 of the relay, to the site's own address alone; TLS still
+checks the site's name) or straight, never the other way after a failure.
+In Automatic the first request to the site waits for the check (a few
+seconds; up to some 15 s when the direct route is blocked). Hosts that are
+not the site (Google Drive, Dropbox, archive.org, the patches server) are
+asked straight, in their lists' order. A replay opened from a link decides
+its route the same way when it has to download (`route::decide`).
+
+**Why one route.** Until 2026-12, Automatic asked the site directly and went
+through the relay only when a request failed before its answer. A player
+whose provider cuts flows to the server after some 15-20 KB (2026-12-05,
+Windows region Russia) got every answer's headers directly; the 19.7 MB
+ZIP's body then stalled until WinHTTP's 30 s timeout (error 12002), four
+tries, while the same run's check had found the direct route blocked and
+the relay answering.
 
 Found blocked (the direct route does not answer, the relay does:
 "Blocked on this network"), the choice moves to Automatic by itself,
 saved: the launcher's row reads "Relay: auto (on)" from then on, as the
 message says, and the player's to change.
 
-It is kept in `<Documents>\survarium\launcher_skhid.route` (one word:
-`automatic`, `relay`, `direct`; the Windows user's, as user.cfg). Before
+It is kept in `game\user\launcher_skhid.route` (one word:
+`automatic`, `relay`, `direct`; beside user.cfg). The updater never makes
+`game\user` (the launcher and the game make it, copying the player's settings
+from `Documents\survarium` once): without it, nothing is saved and the log
+says so. Before
 the player has chosen, the updater decides once by the Windows region
 (`GetUserGeoID(GEOCLASS_NATION)`, not the language: Russian speakers
 elsewhere are not blocked): Russia (203) Automatic, any other Direct, and
@@ -334,7 +361,7 @@ server's name is asked of DNS once for a check: a slow answer is waited for
 by the next round, not asked anew.
 
 The route PLAY starts a game by after a check is kept beside the choice, in
-`<Documents>\survarium\launcher_skhid.route_played` (one word: `direct` or
+`game\user\launcher_skhid.route_played` (one word: `direct` or
 `relay`; written when it changes; not written for the relay chosen, which
 is not checked). It is the next check's evidence (the one more round after
 `direct`), never a shortcut past it.
@@ -469,6 +496,69 @@ the server was down, the right only sometimes; the boxes now tell the
 server down, restarting, no internet and a block apart, and a block's way out
 is the relay.
 
+## Offline
+
+The launcher's OFFLINE (`srp-026g/client-patches/launcher/README.md`, patch 19;
+`srp-026g/docs/notes/offline-mode.md`) starts `updater_skhid.exe offline` with PLAY's game options and
+closes. The updater (`exe/src/offline.rs`, every choice in `logic/src/offline.rs`'s machine):
+
+1. Refuses what PLAY refuses, with PLAY's box (`patches::ready`: the folder's files not those the
+   last update checked), a relay file that cannot be read included; and, in the game's language, a
+   folder without `srp_offline.exe`. Closes a game of this folder left running, as PLAY does. Never
+   downloads, never takes the install lock.
+2. The real server: the route PLAY would take, without its check (a download with
+   `updater_skhid.relay`: the relay when chosen, or when PLAY last went through it on Automatic, else
+   direct), else the `-server=` of PLAY's options. None known (a build with its server built in and no
+   relay): no sync, and `serve` without `--real` signs in locally only.
+3. `srp_offline.exe sync --real <it>` (no window), until it ends, however; then `srp_offline.exe serve
+   [--real <it>]`, its standard input and output pipes the updater holds, until it says `ready` on its
+   output (once it listens; a second OFFLINE's waits there for the first one's hold of the data). A box
+   says which of the two runs and for how long (the first start prepares the game's data: minutes);
+   its one button, Cancel, stops the server and the updater.
+4. The game, PLAY's options without their `-server=`, then `-server=127.0.0.1:47234 -skhid_offline`, in
+   `game\binaries\x86`. Once it ends the server's input is closed: it saves and stops.
+5. A server that ends before it listens, while the game plays, or with an error when asked to stop:
+   a box (its exit code, its log `game\logs\srp_offline.<date>.log`), exit code 1.
+
+PLAY (`updater_skhid.exe play`, a relay download): just before the game starts,
+`srp_offline.exe sync --real <the address the game gets>` in the background, no window, never waited
+for: the offline bot rewards reach the account. `srp_offline.exe` serialises its runs itself.
+
+Checked: `logic/src/offline.rs`'s tests (the command, the game's options, the real server by the
+route, every transition); `tests/check_offline.py` under Wine (stand-ins for srp_offline.exe and the
+game: sync, serve, the game, the server stopped; no real server; a relay download, and a relay file
+PLAY refuses; a server that cannot start; a folder PLAY refuses; none there).
+
+### The bots' data
+
+Player vs Bots offline needs the bots' map files, `game\offline\mapdata\` (1.45 GB: the 16 maps'
+`.mapdata`, the built grids, sight and tactics, the routes; `srp-026g/docs/notes/offline-mode.md`, "The
+bots' data"). The update brings the folder in line with the server's list (`exe/src/bot_data.rs`, the
+rules in `logic/src/bot_data.rs`), after it said "The latest version of the game is installed", in
+the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the watch goes on meanwhile.
+
+- `GET /bot-data`: lines `<path> <sha256> <size>`. A 404: the server offers none, nothing is done. A
+  list that cannot be read changes nothing. Paths are checked before any is joined to the folder.
+- `mapdata\bot-data.txt` is the ledger of the files in place, in the list's form: a file's line is
+  added once it landed checked, and taken out before it is replaced or deleted, or once the file is
+  found not to be the listed one. `srp_offline` reads it, and never writes a path it names.
+- A listed file is hashed only when it changed since the updater put it there (size, last-write time,
+  file ID: the record `updater_skhid.botdata` beside the updater); missing or not the listed file:
+  `GET /bot-data/<path>` into `<file>.skhid-new`, from where an earlier download stopped (`Range`),
+  checked by its SHA-256 and moved into place. A 503 (the server's downloads are taken): again in
+  15 s. A file that fails 4 times, or a disk error, ends the step for this run.
+- A file of the ledger that the list no longer has is deleted; no other file of the folder is
+  touched (`srp_offline` keeps its own there).
+- The launcher's bar shows the download (states 9 and its progress, "(2/40)"), PLAY on (launcher patch
+  20); a click on PLAY closes the launcher, which stops it, and the next start goes on. Not while
+  "Server maintenance..." holds PLAY off.
+
+Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file);
+`tests/test_bot_data.py` under Wine (downloaded after "latest" with PLAY on; nothing read again at the
+next start; a file gone from the list deleted, a changed one downloaded, another file of the folder
+kept; a damaged file the ledger named downloaded again, a partial one resumed, a ledger file no longer
+listed deleted; no list).
+
 ## Watch replay
 
 The lobby's History offers a replay of a match the player played. The
@@ -518,7 +608,7 @@ nothing else with it. The updater (`exe/src/replay.rs`, the rules in
    is told to move the game to a folder with Latin letters.
 
 Every problem is a message box in the game's language (the `localization`
-line of `<Documents>\survarium\user.cfg`, which the game's Settings and the
+line of `game\user\user.cfg`, which the game's Settings and the
 launcher's menu write, read only; English for a language the messages are
 not written in, or without one) and a line `replay: FAILED (<problem>): <text>`
 in the run's log. The log names the token by its first 6 hex digits
@@ -892,6 +982,132 @@ is in place) and the game takes a file from the last patch that has it,
 over the db. A player who wants the stock db back replaces
 `game/resources.db` with the original's.
 
+## The base
+
+By revision 87 a game mounted the original 6.3 GB `resources.db` and 67
+patches over it, 28.1 GB in all; the files it sees of them, each stored
+once, are 17.3 GB (the rest: files a later patch replaced, and the same
+bytes at several paths). A release may name a **base**
+(`release/base.tsv`, made by `release/build-base`): one archive that holds
+what the db and the patches up to a revision show together, each file once.
+The game then mounts that one file as its `resources.db`, and the server's
+list of patches starts anew over it. Its ZIP brings
+`updater_skhid.base` beside the updater, which says what the base is (its
+revision, SHA-256, size and addresses) and what it is made of (the size of
+the original db, the patches with their SHA-256, sizes and addresses, and
+what it leaves out of them: the `drop` rows of `release/content.tsv` when it
+was made, a path or a folder each, such as a retired map's files);
+`logic/src/base.rs` has the form. Without that file nothing here runs: the
+original db with its patches, as before (a local build).
+With a base the ZIP also brings the original `survarium.exe` and splash
+image (`make_client_026g.py --base`): a new folder then has the game
+(`game::present`) and never fetches the 2.9 GB game archive, whose
+`resources.db` the base replaces; it downloads the base alone.
+
+**The step** (`exe/src/base.rs`), under the installation lock, before the
+patch step, which runs only when it ended with the base in place:
+
+1. `game\resources.db` is the base already: nothing to do. It is told by the
+   record of its hash (`updater_skhid.base.checked`: its size, time and file
+   ID as when it was hashed, a week at most, as the patches' quick check),
+   else, when it has the base's size, hashed.
+2. `game\.skhid-base.<sha256>.part` is the whole base (a run before made it
+   and could not put it in place): step 5.
+3. The db has the original's size, and the patches the base is made of that
+   are missing here are less to download than the base, none of them retired
+   (its row has no address: the release no longer offers it): those patches are
+   completed as the patch step completes a list (each checked by the quick
+   check or hashed, a missing or damaged one downloaded from its addresses;
+   no patch file deleted, the kept list and the status untouched), and **the
+   base is made here** of the db and them (`logic/src/compact.rs`): for each
+   path the file of the last archive that has one, none the base leaves out,
+   files of one size and CRC-32 stored once, written to the part from its
+   first byte to its last.
+   The launcher shows "Extracting file resources.db" with its bar. A player
+   of the release before downloads nothing for it; one who skipped releases
+   downloads the patches skipped.
+4. Else (a new folder: no db; a db that is neither; a patch it is made of
+   that is not here and no longer offered; archives that do not
+   make an archive of the base's size, a file of them that cannot be read,
+   bytes that are not their checksum): **the base is downloaded** into the
+   part from its addresses, as the game's archive is (`game::fetch_whole`:
+   each address in turn, a slow one left for the fastest, a part gone on
+   from with `Range`).
+5. The part is flushed, read back and hashed. Only the base's SHA-256 is
+   taken: the part is renamed over `resources.db` (one rename: the db is the
+   old file or the new one), after `resources.db` was opened by the updater
+   alone (a running game holds it: "The game is running ..."). Its record is
+   kept. A part of another SHA-256 is deleted, and what step 3 made is then
+   downloaded (step 4).
+
+The patches the base replaced are deleted by the patch step that follows,
+as any patch file the server's list has not: the lowest number first
+(`patches::extra`), so what is left of them over the base at any moment is
+the end of their row, which shows the base's own files. And over a base the
+list is asked as `GET /patches?base=<revision>`: srp gives a list that goes
+over a base only to who names that base, so a program from before it (an
+old `Skhid-without-updater.bat`) gets no list instead of patches for a db
+it does not have.
+
+**Nothing is lost by a stop.** Until the rename, the db and every patch
+file are as they were: a run that is stopped, fails, or loses power starts
+again from the same files (a part that making left is made anew; a part a
+download left is gone on from). After it, the db is the base, and the
+patch step deletes what it replaced. The exe of that release requires the
+patches over the base (patch 49), which a folder gets only after its db is
+the base: a game started by hand before that stops at its start, "Cannot
+open resources.db.patch_<n> ... run the Skhid launcher again".
+
+**The disk.** Making the base needs its size, the patches still to
+download and 1 GB free beside the files that are there (17.3 GB and more
+for the base of revision 87's files); downloading it, its size less what its
+part holds, and 1 GB (`base::room`). After it the original db and the old
+patches are gone: 10.8 GB less than before in that example. With too little,
+before anything is fetched or made, the player is asked in a box of the
+updater's own, in the game's language (each of the launcher's twelve), with
+the drive and the numbers:
+
+- when deleting the old resources (`resources.db` and every patch in the
+  folder) makes room for the download: "free X GB on drive D: and try
+  again, or continue: the old resources (Z GB) are deleted and Y GB
+  downloaded instead" (Windows' Cancel, Try Again, Continue). A player of
+  the release before always has that room once they go (28.1 GB of old
+  files for a 17.3 GB base); one who skipped releases or whose deletion
+  broke off may not;
+- else "free X GB on drive D:, then try again" (Retry, Cancel).
+
+Try Again looks at the drive again. Continue deletes the db first (not
+while a game holds it), then the patches lowest first, and downloads the
+base; the game has no resources until that download is done, and a
+download broken off goes on at the next start (the db is missing: the
+base is downloaded, from the part's bytes). Cancel: PLAY off, nothing
+deleted. Nothing is deleted without Continue; `check quiet` asks nothing
+and stops with the words.
+
+**The time.** The archives are read once each, from their start to their
+end (the base keeps its files in that order), the part is written forwards,
+then read back for its hash: about three passes of the base's size. On a
+disk of 100 MB/s that is about 10 minutes for 17.3 GB; on an SSD two or
+three.
+
+**The same bytes.** `release/build-base` runs this same code
+(`skhid-compact`, `logic/src/bin/`) over the same archives, checks the
+result file by file with the other reader of this repo (`srp-game-data
+same`: every path, the same bytes, no other path, no byte that is no
+file's), and records its SHA-256. A player's updater takes its own result
+only with that SHA-256, so what a folder ends with is that checked file,
+made here or downloaded. Files stored once: the table's size and CRC-32
+name them, which could merge two different files of one size and CRC-32;
+the release's check reads every path back and refuses such a base, so its
+SHA-256 is never offered.
+
+`updater_skhid.exe ready` (and PLAY, and a replay) refuse until
+`resources.db` is the base: by its record, else hashed. `updater_skhid.exe
+check` hashes it whatever the record says.
+
+Not by torrent: the base comes from its addresses or is made here. A
+revision's torrent has it as `game/resources.db` and shares it.
+
 ## Patches
 
 The game (client patch revision 12, patch 27 of
@@ -901,7 +1117,8 @@ a missing number skipped; a later patch's file wins. n is the patch
 revision that brought the patch. The updater keeps those files the ones the
 server lists (`logic/src/patches.rs`, `exe/src/patches.rs`).
 
-**The list.** `GET <server>/patches`, from the server the updater asks for
+**The list.** `GET <server>/patches` (over a base, `GET
+<server>/patches?base=<its revision>`: "The base"), from the server the updater asks for
 everything else (`updater_skhid.url`, else the built-in
 `SKHID_UPDATE_URL`; so HTTPS in production). srp writes it so:
 
@@ -981,8 +1198,9 @@ list's SHA-256, and the list came from the update server over HTTPS.
   ```
 
   (the game's archive: `skhid-game  speed    <host>: ...`). The launcher's
-  bar keeps its bytes across a move, and its speed and time left are those
-  of the address in use.
+  bar keeps its bytes across a move, and its speed is that
+  of the address in use (the one before for its first 2 s, below "The
+  launcher's bar").
 - **Redirects** are followed, up to 5 a download (the 6th is a failure),
   WinHTTP's own following being off: each `Location` (absolute, `//host`,
   `/path`, `?query` or relative) is resolved against the address it came
@@ -1102,14 +1320,55 @@ the installation lock):
    read back and hashed, and renamed to its name only when it has the
    list's SHA-256. When every address failed, the run ends; the part
    stays for the next start (one of no byte is deleted). The launcher's
-   line says which of them it is at, "(5/69)" after what is left of the
-   file (message `0B`, launcher patch 17; taken back when the downloads
-   end).
+   line says which of them it is at, "(5/69)" after what is left (message
+   `0B`, launcher patch 17; taken back when the downloads end). What is
+   left and the bar are of every patch still to come when
+   their sizes are known ("The launcher's bar", below), else of the file.
 6. The folder is checked against the list as `ready` checks it: no other
    patch file, the downloaded files as they were hashed (by their file ID
    in place; hashed again there if the rename did not keep it), the
    others as step 2 found them (nothing touched them since). Then the
    status says `ready`, and the record of the hashes is written.
+
+**The launcher's bar.** The launcher's downloading line is "... left",
+`total - done` of the progress message `01`, at its left, and the
+message's speed at its right while it has one: none once a download's
+bytes are all in (launcher patch 22; `srp-026g/docs/notes/launcher.md`
+5.4, updater state 9; the message's own seconds left are shown only while
+it installs, "Extracting file ..."). So for what is left to be that of
+every patch, the bar is over them all (`logic/src/progress.rs`, `Step`): done is the
+bytes of the patches already in place this run, of the one downloading,
+and what the later ones' parts hold; total is all their sizes. It goes on
+from one patch to the next without a jump or a return to 0; "(5/69)"
+says which file it is at. That needs every size, which the list does
+not give (an entry of exactly `sha256` and `urls`: the updaters
+installed refuse any other member, and PLAY would stay off for them).
+So, when two patches or more are to be downloaded (and only then), the
+updater asks for them apart, once and briefly (5 s a step):
+
+```json
+{"patch_14": {"sha256": "<64 hex>", "size": 848021018}, "patch_17": {"sha256": "<64 hex>", "size": 76740663}}
+```
+
+`GET <server>/patch-sizes` (`patches::parse_sizes`: the list's keys,
+each value exactly `sha256` and `size`, a number of bytes above 0, at
+most 64 KB). A size counts only for the file of its number and SHA-256.
+No answer, another status, another form: the sizes built into the updater
+at release time (`SKHID_BUILTIN_PATCH_SIZES`, the `/patch-sizes` of
+`release/patches.tsv`, which `release/build-zip` passes to the build;
+also those of a run with the list built in). A patch to download whose
+size neither gives leaves the bar each file's, as before; a patch the
+torrent gave counts for nothing. The log says which (`patches: the
+launcher's bar is over the 5 downloads, <n> bytes in all`, or `patches:
+the size of resources.db.patch_<n> is not known: the launcher's bar is
+each file's`). Updaters before this one never ask; servers before it
+answer 404, and the bar is each file's.
+
+The speed is measured anew for each request (each patch, each address,
+each try) from its first report, and until it has run 2 s the speed
+measured of the one before is shown (`progress::Meter`): the speed
+does not vanish or jump at each patch's start. Another kind of progress
+(checking, the game's archive, an install) measures from nothing.
 
 Before each delete and each rename, `resources.db` is opened by the updater
 alone and closed again: the game keeps the db open while it runs (not its
@@ -1117,6 +1376,14 @@ patches), so that is how a running game is told. A file that another
 program holds a moment (an antivirus scanning the new file) is tried again,
 six times 200 ms apart, for a delete, a create and a rename; so is the db's
 open. "The game is running" is said only when the db itself stays held.
+A patch file still held after that: the log and the player's box name the
+programs that hold it when Windows' Restart Manager can tell
+(`game\resources.db.patch_16 is open in qBittorrent`). A read-only file is
+deleted or replaced as any other, its flag cleared first: a folder copied
+from an archive or a read-only disk keeps the flag, and Windows refuses the
+delete of such a file, and a rename over it, with access denied
+(`file_error::clear_read_only`; every file the updater deletes or replaces
+is its own).
 
 The status is written only by a run that got a list it can use: a run that
 cannot fetch the list, gets one it cannot read, or is stopped before the
@@ -1396,17 +1663,14 @@ trackers.
 
 ## Opening local .sur files
 
-Double-click a `.sur` file and choose **Skhid Replay** if Windows asks which
-app to use; select the option to remember the choice. Successful launcher
-updates register this handler for the current user. A portable installation
-can register it with `updater_skhid.exe register-replays`. The registration
-uses `Software\Classes\Skhid.Replay.1`, `.sur\OpenWithProgids`, the updater's
-Applications entry, and `Software\RegisteredApplications` / Skhid capabilities
-under HKCU. Existing extension defaults and Explorer's UserChoice are untouched.
-Windows controls the default-app chooser; registration does not force a choice.
+Choose `updater_skhid.exe` (in `game\binaries\x86`) in Windows' "Open with"
+for a `.sur` file, or drop the file on it: the updater registers nothing
+itself. Earlier updaters registered a per-user handler (`Skhid.Replay.1` and
+its entries under `HKCU\Software`); those keys are left as they are and still
+open files through it: `"<x86>\updater_skhid.exe" open-replay "%1"`.
 
-The handler is `"<x86>\updater_skhid.exe" open-replay "%1"`. It locates the
-game beside itself and starts it from `game\binaries\x86` with:
+The updater locates the game beside itself and starts it from
+`game\binaries\x86` with:
 
 ```text
 survarium_skhid.exe -match_replay="<selected absolute path>"
@@ -1414,20 +1678,17 @@ survarium_skhid.exe -match_replay="<selected absolute path>"
 
 Memory budgets come from the game executable, including future changes to its defaults.
 
-Opening a file through Open With's executable picker or dropping it onto the
-updater works too. One absolute `.sur` path is accepted, including spaces and
-UNC paths. The existing ANSI/short-path conversion and installed-patch gate
-are shared with Watch replay. Unreadable/missing files show their path and
-Windows' reason in the game language. This does not validate replay contents
-or guarantee compatibility with the installed simulation revision.
+One absolute `.sur` path is accepted, including spaces and UNC paths. The
+existing ANSI/short-path conversion and installed-patch gate are shared with
+Watch replay. Unreadable/missing files show their path and Windows' reason in
+the game language. This does not validate replay contents or guarantee
+compatibility with the installed simulation revision.
 
 Local files are never downloaded, copied, pruned or deleted, and opening them
-makes no network request. `ready` and `check` do not register file handlers;
-registration happens after a successful launcher-driven update or the explicit
-registration command. A registration failure is logged without blocking Play.
-`open-replay <path> quiet` and `register-replays quiet` suppress error dialogs.
+makes no network request. `open-replay <path> quiet` suppresses error dialogs.
 
 `tests/check_local_replay.py --wine <wine>` builds its own temporary game folder
 with the test stand-in, creates a fresh Wine prefix, exercises local/drop/Shell
-launch and the remote replay regression, and retains its evidence under `/tmp`.
+launch (through the handler earlier updaters registered, written by the test)
+and the remote replay regression, and retains its evidence under `/tmp`.
 Run it under a virtual display for shell activation. It does not run a real game.

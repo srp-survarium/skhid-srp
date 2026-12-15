@@ -72,6 +72,49 @@ class RenameTests(unittest.TestCase):
         admin.assert_not_called()
 
 
+class AddAccountTests(unittest.TestCase):
+    def args(self, **changes):
+        return argparse.Namespace(**dict(dict(login="Newcomer@mail.example", name="", reason="asked on the forum",
+                                             dry_run=False, json=False), **changes))
+
+    def test_posts_the_new_account_tab(self):
+        answer = {"answer": "Account #812 made: user name newcomer@mail.example, shown as Newcomer. Its first "
+                            "sign-in sets the password; unused, it expires at 2026-11-30 12:00 UTC."}
+        with patch.object(moderate, "admin", return_value=answer) as admin, \
+                patch.object(moderate, "remote") as remote, contextlib.redirect_stdout(io.StringIO()):
+            moderate.add_account(self.args(name="Нович"))
+        remote.assert_not_called()
+        self.assertEqual(dict(admin.call_args.args[1]), {"tab": "new", "new_login": "Newcomer@mail.example",
+                                                          "new_name": "Нович", "new_reason": "asked on the forum"})
+
+    def test_refusal_and_unsaved_account_are_not_success(self):
+        for message, code in [
+            ("An account signs in with that user name already.", 1),
+            ("A user name: 1 to 99 characters, no control characters.", 1),
+            ("Account #812 made: user name a, shown as a. Error: the change stands in memory only: disk full.", 2),
+        ]:
+            with patch.object(moderate, "admin", return_value={"answer": message}), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                moderate.add_account(self.args())
+            self.assertEqual(caught.exception.code, code)
+
+    def test_cli_dry_run_sends_nothing(self):
+        out = io.StringIO()
+        with patch.dict(os.environ, {"SKHID_SITE": "https://example.invalid", "SKHID_JUMP": "root@jump.invalid"}), \
+                patch.object(moderate.sys, "argv", ["moderate", "add-account", "newcomer", "--reason", "asked",
+                                                   "--dry-run"]), \
+                patch.object(moderate.subprocess, "run") as run, contextlib.redirect_stdout(out):
+            moderate.main()
+        run.assert_not_called()
+        self.assertIn("new_login=newcomer", out.getvalue())
+
+    def test_empty_reason_or_login_does_not_send(self):
+        for changes in ({"reason": " "}, {"login": " "}):
+            with patch.object(moderate, "admin") as admin, self.assertRaises(SystemExit):
+                moderate.add_account(self.args(**changes))
+            admin.assert_not_called()
+
+
 class JoinLineTests(unittest.TestCase):
     def test_a_relayed_sign_in_is_the_clients_address(self):
         for route in ("", " via relay 203.0.113.8"):
@@ -79,6 +122,24 @@ class JoinLineTests(unittest.TestCase):
                                (f"Sign-in of bob from 198.51.100.9:5000{route} refused: TooManyFromAddress", "refused")):
                 found = [(k, p.match(line)["addr"]) for k, _, p in moderate.JOIN_LINES if p.match(line)]
                 self.assertEqual(found[0], (kind, "198.51.100.9:5000"))
+
+
+class NetworkNoteTests(unittest.TestCase):
+    def test_a_known_network_is_named_and_another_is_not(self):
+        with patch.object(moderate, "_countries", {4: ([], []), 6: ([], [])}):
+            for addr in ("1.1.1.1", "1.1.1.1:5000", "[::ffff:1.1.1.1]:5000"):
+                self.assertEqual(moderate.network_note(addr), " [VPN: Cloudflare WARP]", addr)
+            for addr in ("192.0.2.1:5000", "10.0.0.1", "", None, "not an address"):
+                self.assertEqual(moderate.network_note(addr), "", addr)
+
+    def test_the_country_is_the_addresses_and_a_vpns_is_its_exits(self):
+        # 1.0.0.0 on: AU; 5.0.0.0 on: UA; 6.0.0.0 on: none.
+        table = {4: ([0x01000000, 0x05000000, 0x06000000], ["AU", "UA", None]), 6: ([], [])}
+        with patch.object(moderate, "_countries", table):
+            self.assertEqual(moderate.network_note("5.1.2.3:5000"), " [UA]")
+            self.assertEqual(moderate.network_note("[::ffff:5.1.2.3]:5000"), " [UA]")
+            self.assertEqual(moderate.network_note("1.1.1.1"), " [VPN: Cloudflare WARP, exit in AU]")
+            self.assertEqual(moderate.network_note("6.0.0.1"), "")
 
 
 class ResourcesTests(unittest.TestCase):

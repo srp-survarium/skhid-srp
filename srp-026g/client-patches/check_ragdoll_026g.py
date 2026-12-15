@@ -81,7 +81,7 @@ import math
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_MODE_32, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
@@ -95,6 +95,12 @@ EYE_SITE, EYE_NEXT = 0x1F3643, 0x1F3649
 BULLET_SITE, BULLET_NEXT = 0x32D627, 0x32D631
 HELD_SITE, HELD_NEXT, NO_BONES = 0x24754F, 0x24755D, 0x24781E      # mt_draw's read of the held item, its je's target
 UPDATE_SKELETON = 0x22490
+QUERY_RESOURCES = 0xE5B60
+# Patch 196 asks for the five individual recordings in death-sound-021d@7.
+DEATH_TAKES = [f"animations/death/v021d/scream_0{i}_m" for i in range(1, 5)] + [
+    "animations/death/v069d/bm_01/death/death_05"]
+DEATH_QUERIES = [[(path, 256)] for path in DEATH_TAKES]
+WORLD_PLAY_SOUND = 0x25B940
 POST_SITE, POST_NEXT = 0x2477DF, 0x2477E8
 RENDER_SITE, RENDER_NEXT = 0x15A950, 0x15A957
 KILLED_SITE, KILLED_NEXT = 0x2DA3DF, 0x2DA3E5
@@ -213,6 +219,9 @@ class Game:
         # GetCurrentThreadId (stdcall, none): one thread, id 1
         emu.mem_write(THREAD_SLOT, struct.pack("<I", STUBS + 0x80))
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")
+        # The capture handler shares the frame hook. SKHID_CAPTURE is unset.
+        self.u32(0x8701B4, STUBS + 0x90)
+        emu.mem_write(STUBS + 0x90, bytes.fromhex("31 c0 c2 0c 00"))  # GetEnvironmentVariableA
         # the trace's file: CreateFileA, WriteFile (stdcall 7 and 5), the user data folder
         self.files, self.written = [], b""
         emu.mem_write(CREATE_FILE_SLOT, struct.pack("<I", STUBS + 0x20))
@@ -230,6 +239,9 @@ class Game:
         # twice, the count; pops 16): records its arguments and the matrices
         self.skeletons = []
         emu.hook_add(UC_HOOK_CODE, self.update_skeleton, begin=UPDATE_SKELETON, end=UPDATE_SKELETON)
+        self.death_queries, self.voices = {}, []
+        emu.hook_add(UC_HOOK_CODE, self.death_sound_query, begin=QUERY_RESOURCES, end=QUERY_RESOURCES)
+        emu.hook_add(UC_HOOK_CODE, self.play_voice, begin=WORLD_PLAY_SOUND, end=WORLD_PLAY_SOUND)
         self.u32(WEAPON_ITEM, 0x11110000)
         self.u32(BATTERY_ITEM, VICTORY_ITEM_VTABLE)
         self.u32(GAME + 0x5360, RENDERER)
@@ -355,6 +367,25 @@ class Game:
         emu.reg_write(UC_X86_REG_ESP, esp + 4 + 0x14)
         emu.reg_write(UC_X86_REG_EIP, ret)
 
+    def death_sound_query(self, emu, *_):
+        # Keep the bound callbacks so each listener can complete them in its own order.
+        request = emu.reg_read(UC_X86_REG_EAX)
+        assert emu.reg_read(UC_X86_REG_ECX) == 1 and self.u32(request + 4) == 256
+        path = bytes(emu.mem_read(self.u32(request), 64)).split(b"\0")[0].decode()
+        assert path in DEATH_TAKES and path not in self.death_queries, path
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        self.death_queries[path] = bytes(emu.mem_read(self.u32(esp + 4), 0x20))
+        emu.reg_write(UC_X86_REG_EAX, 0)
+        emu.reg_write(UC_X86_REG_ESP, esp + 4)
+        emu.reg_write(UC_X86_REG_EIP, self.u32(esp))
+
+    def play_voice(self, emu, *_):
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        assert emu.reg_read(UC_X86_REG_ECX) == WORLD
+        self.voices.append((self.u32(self.u32(esp + 4)), self.floats(self.u32(esp + 8), 3)))
+        emu.reg_write(UC_X86_REG_ESP, esp + 12)
+        emu.reg_write(UC_X86_REG_EIP, self.u32(esp))
+
     def update_skeleton(self, emu, *_):
         esp = emu.reg_read(UC_X86_REG_ESP)
         ret, instance, bones, second, count = (self.u32(esp + 4 * i) for i in range(5))
@@ -436,7 +467,8 @@ class Game:
         self.u32(player + 0xF474, WORLD)                # its game world (the renderer's way)
         self.u32(player + PHYSICS_WORLD, PHYSICS)
         self.u32(player + MODEL_FIELD, model)
-        self.u32(player + INPUT, 0x1A2B3C4D)
+        # The shared bones hook reads the input handler's camera mode at +358h.
+        self.u32(player + INPUT, HEAP + 0x600000 + 0x1000 * place)
         self.u8(player + INSERTED, 1)
         # its hit model's body in the physics world (actor), and its inventory:
         # a 9 kg torso armour (slot 2) and a stack of 3 x 0.5 kg (slot 9)
@@ -479,7 +511,7 @@ class Game:
         self.u32(CLIENT + 4, player)
 
     # -- the hooks -------------------------------------------------------------
-    def run(self, site, stop, regs, stack=b""):
+    def run(self, site, stop, regs, stack=b"", *, pushed=0):
         emu = self.emu
         esp = STACK - 0x1000
         emu.mem_write(esp, stack.ljust(0x40, b"\0"))
@@ -503,7 +535,7 @@ class Game:
                      f"(esp {emu.reg_read(UC_X86_REG_ESP):#x}); the last blocks "
                      + " ".join(f"{a:#x}" for a in trail[-12:]))
         assert emu.reg_read(UC_X86_REG_EIP) == stop, f"{site:#x}: stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
-        assert emu.reg_read(UC_X86_REG_ESP) == esp, f"{site:#x}: the stack is not balanced"
+        assert emu.reg_read(UC_X86_REG_ESP) == esp - pushed, f"{site:#x}: the stack is not balanced"
         return {r: emu.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
                                               UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_EFLAGS)}
 
@@ -606,6 +638,7 @@ def main():
               and built[at:at + len(new)] == new and block.va <= target < block.va + block.size,
               f"{va:#x}: {old.hex()} in the original and the build without the late join, `jmp {symbol}` here")
 
+    check_corpse_voices(built)
     game = Game(built)
     stock = Game(original)
     # the bullet's site: the build's hook against the original's two moves, all alive
@@ -849,6 +882,20 @@ def main():
           f"three bullets through one body, three segments each: three hits (the first segment's, 0.1 kg at 850 m/s "
           f"pushing 27.2 N s, as 0.04 kg), one death of three hits and its spike line: {lines[-6:]}")
 
+    # The native ray hit a living player behind another player's ragdoll.
+    target = traced.add_player(2, 6.0, 0.0)
+    traced.step()
+    x, y, z = traced.draw(runner)[0][7][12:15]
+    traced.u32(BULLET + 4, 7100)
+    before_effects = len(traced.particles), len(traced.sounds)
+    for _ in range(2):  # the same segment replayed
+        traced.shoot((x - 3.0, y, z), (1.0, 0.0, 0.0), 10.0, hit=(5.88, y, z), body=traced.hit_body(target))
+    traced.step()
+    living = [line.split(",") for line in traced.written.decode().splitlines() if line.startswith("hit,")]
+    check(sum(row[2] == "2" and row[8] == "7100" for row in living) == 1
+          and (len(traced.particles), len(traced.sounds)) == (before_effects[0] + 1, before_effects[1] + 1),
+          "one segment crossing a corpse and hitting a living player records the living hit and plays the corpse effects once")
+
     # a running player's death carries its speed: 5 m/s along +z while alive
     runner, calm = game.add_player(6, 50.0, 0.0), game.add_player(7, 60.0, 0.0)
     for k in range(12):
@@ -906,6 +953,48 @@ def main():
     check_replay(built)
     check_headwear(built)
     print("all checks passed")
+
+
+def check_corpse_voices(built):
+    """Same notices on the shooter, victim and replay, different query completion and draw order."""
+    for listener, client in enumerate((CLIENT_VTABLE, CLIENT_VTABLE, REPLAY_CLIENT_VTABLE)):
+        game = Game(built, client)
+        game.u32(game.options + 0x577B0, 123)  # match seed
+        victim = game.add_player(0, 10.0 * listener, 0.0)
+        shooter = game.add_player(1, 50.0, 0.0)
+        game.u32(shooter + 0x120, game.core)
+        game.set_local((shooter, victim, 0)[listener])
+        game.step()
+        assert list(game.death_queries) == DEATH_TAKES
+        # Return one distinct emitter per recording via the game's bound callback invoker.
+        function, results, sp = STUBS + 0x500, STUBS + 0x600, STACK - 0x400
+        emitters = [STUBS + 0x1000 * (i + 1) for i in range(len(DEATH_TAKES))]
+        for i in ((0, 1, 2, 3, 4), (4, 3, 2, 1, 0), (1, 3, 0, 4, 2))[listener]:
+            game.emu.mem_write(function, game.death_queries[DEATH_TAKES[i]])
+            game.u32(results + 0x38, 1)
+            game.u32(results + 0x12C, emitters[i])
+            game.emu.mem_write(sp, struct.pack("<III", RET, function + 8, results))
+            game.emu.reg_write(UC_X86_REG_ESP, sp)
+            game.emu.emu_start(0x3AAA20, RET, count=100_000)
+            assert game.u32(emitters[i] + REFS) == 1
+
+        for spawned, take in ((1000, 2), (16500, 4)):
+            game.set_alive(victim, True, spawned)
+            game.step()
+            game.set_alive(victim, False, spawned)
+            for _ in range(4 + listener):
+                game.step()
+                game.draw(victim)
+            game.voices.clear()
+            for _ in range(2):  # reapply the same corpse-shot input, as in a rollback
+                game.u32(shooter + 0x330, (1 << 29) | (26 << 14))  # pattern 20 names victim 0
+                # carry.filter replays push eax before the next instruction.
+                game.run(0x2D876F, 0x2D8774, {UC_X86_REG_EDI: shooter, UC_X86_REG_EAX: shooter + 0x32C}, pushed=4)
+                game.step()
+            assert len(game.voices) == 1, (listener, spawned, game.voices, game.written)
+            emitter, point = game.voices[0]
+            assert emitter == emitters[take] and abs(point[0] - 10.0 * listener) < 1, game.voices
+    check(True, "shooter, victim and replay each play the same scream and then the rare line once at their own body")
 
 
 def check_replay(built):
@@ -987,8 +1076,13 @@ def check_headwear(built):
     game.run(RENDER_SITE, RENDER_NEXT, {UC_X86_REG_EDI: instance, UC_X86_REG_EDX: 69})
     check(bytes(game.emu.mem_read(current, 80 * 64)) == before, 'stock render binds are left untouched')
     game.draw(player)
+    reads = []
+    watch = game.emu.hook_add(UC_HOOK_MEM_READ, lambda _e, _access, address, *_: reads.append(address),
+                              begin=ARRAY, end=ARRAY + 69 * 64 - 1)
+    game.emu.ctl_flush_tb()
     game.run(POST_SITE, POST_NEXT, {UC_X86_REG_EBX: player, UC_X86_REG_EBP: FRAME})
-    check(not game.skeletons, 'stock content keeps the original skeleton command path')
+    game.emu.hook_del(watch)
+    check(not game.skeletons and not reads, 'stock content leaves all 69 matrices to the original command')
     game.u32(model + 0x144, binds + 70 * 64)
 
     def post():

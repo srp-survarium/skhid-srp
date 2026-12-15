@@ -43,6 +43,9 @@ RUN=$(printf '%s\n' "$CHECK" | sed -n 's/^run  *//p')
 [ -n "$LOG" ] && [ -n "$RUN" ] || { printf '%s\n' "$CHECK"; exit 2; }
 mkdir -p "$LOG" "$RUN"
 PID=$RUN/srp.pid
+# RLIMIT_NICE soft limit up to the hard one: with 20 (limits.conf `<user> - nice 0`, systemd LimitNICE=+0) the world
+# host runs loads at nice +10 and puts each match back to nice 0 (docs/guide-server.md, CPU priority); a no-op otherwise
+ulimit -S -e "$(ulimit -H -e)" 2>/dev/null
 running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
 case "$cmd" in
   start)

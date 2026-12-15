@@ -245,7 +245,7 @@ unsafe fn shade_scene(menu: raw::LobbyMenu, shade: Shade) {
 /// Resets the eye adaptation: the next frame takes its own luminance as the
 /// last one's (stage_postprocess 0x1B14A6: the byte set, `t_previous_luminance`
 /// the frame's own, then cleared), as the game's first frame does.
-fn reset_eye_adaptation(_: &Thread) {
+pub fn reset_eye_adaptation(_: &Thread) {
     // SAFETY: the image's byte (the render thread reads and clears it, a
     // byte written whole).
     unsafe { *raw::image::postprocess().reset_eye_adaptation() = 1 };
@@ -353,6 +353,21 @@ impl<'t> DrawnLobby<'t> {
 
     pub fn reset_eye_adaptation(&self) {
         reset_eye_adaptation(self.thread);
+    }
+
+    /// The lobby movie's id (another movie is another id), to tell it once.
+    pub fn movie_id(&self) -> Option<usize> {
+        // SAFETY: as shade.
+        unsafe { lobby_movie(self.menu) }.map(|movie| movie.id())
+    }
+
+    /// Tells the lobby movie the game plays offline (`root.srp_offline`,
+    /// patch 389).
+    pub fn tell_offline(&self) {
+        // SAFETY: as shade.
+        if let Some(movie) = unsafe { lobby_movie(self.menu) } {
+            movie.invoke_uints(c"root.srp_offline", &[]);
+        }
     }
 }
 

@@ -15,9 +15,10 @@ it for good and still gets the new one after a rebuild.
 <revision>: the Skhid patch revision the configs were read at (stock 0.26g
 when left out); the page says so in its header.
 
-assets/ (next to this script) gives the HUD doll, the modification icons and
-the font; the icons dir holds the item icons as <config name>.webp
-(assets/tools/regenerate.sh). Without it the page has no item pictures.
+assets/ (next to this script) gives the HUD doll and the font; the icons dir
+holds the item icons as <config name>.webp, and the modification icons are in
+mods/ beside it (assets/tools/build_icons.py). Without it the page has no item
+or modification pictures.
 """
 import base64
 import hashlib
@@ -90,16 +91,21 @@ skill_icons = os.path.join(here, "..", "..", "servers", "web-server", "skills", 
 data["skill_icons"] = {str(s["id"]): uri(os.path.join(skill_icons, f"{s['id']}.webp"), "image/webp")
                        for s in (data.get("skills") or {}).values()
                        if os.path.isfile(os.path.join(skill_icons, f"{s['id']}.webp"))}
-data["mod_icons"] = {name.removeprefix("mod_icon_").removesuffix(".png"): uri(os.path.join(assets, "mod_icons", name), "image/png")
-                     for name in os.listdir(os.path.join(assets, "mod_icons"))}
-# assets/mod_icons are cells of lobby_menu.swf's LobbyMenu_ModifierIcons
-# (character 3279, 38 px, column-major): one for each the page shows.
+# The modification icons the page shows: cells of lobby_menu.swf's
+# LobbyMenu_ModifierIcons as the build cuts them (mods/ beside the icons dir),
+# the recovery gear's white (<n>.glyph.png).
 recovery = data.get("recovery") or {}
-shown = {m["icon"] for m in data["mods"].values()} | {(recovery.get("gear") or {}).get("icon")} \
+gear = (recovery.get("gear") or {}).get("icon")
+shown = {m["icon"] for m in data["mods"].values()} | {gear} \
     | {line.get("icon") for b in (recovery.get("boosters") or {}).values() for line in b["card"]}
-missing = sorted(str(i) for i in shown - {None} if str(i) not in data["mod_icons"])
-if missing:
-    sys.exit(f"no assets/mod_icons/mod_icon_<n>.png for modification icons {', '.join(missing)}")
+data["mod_icons"] = {}
+if icons_dir:
+    mods_dir = os.path.join(os.path.dirname(os.path.normpath(icons_dir)), "mods")
+    for icon in sorted(shown - {None}):
+        path = os.path.join(mods_dir, f"{icon}{'.glyph' if icon == gear else ''}.png")
+        if not os.path.isfile(path):
+            sys.exit(f"no {path} for modification icon {icon}: no such cell of LobbyMenu_ModifierIcons")
+        data["mod_icons"][str(icon)] = uri(path, "image/png")
 # Top-down maps: the scale and heights go in the page, the images ship beside
 # it as maps/<key>.webp and load when a map is picked.
 with open(os.path.join(assets, "maps", "maps.json"), encoding="utf-8") as f:
@@ -125,6 +131,8 @@ if revision:
     data["revision"] = int(revision)
 # The page's words come first (site-texts/words.js).
 engine = read(os.path.join("..", "site-texts", "words.js")) + read("engine.js").split('if (typeof module !== "undefined")')[0]
+# The kept state's reader, without its node export.
+state = read("state.js").split('if (typeof module !== "undefined")')[0]
 
 
 def site_texts(markup, texts):
@@ -155,16 +163,25 @@ if site:
                        for family, weight, style, file in FONTS)
     # The Maps tab's build (srp-026g/scripts/maps-tab, run first): its maps
     # (a render of a map no longer played is left out), each one's name from
-    # the game's modes and its HUD minimap, in its order.
+    # the game's modes, its version and its HUD minimap, in its order, and its
+    # grouping (each map once, its versions inside it).
     tab = os.path.join(out_path, "..", "maps", "maps.js")
     if os.path.isfile(tab):
         with open(tab, encoding="utf-8") as f:
-            tab_maps = json.loads(re.search(r"const MAPS = (.*);\n", f.read()).group(1))["maps"]
+            tab_data = json.loads(re.search(r"const MAPS = (.*);\n", f.read()).group(1))
+        tab_maps = tab_data["maps"]
         data["maps"] = {t["key"]: data["maps"][t["key"]] for t in tab_maps if t["key"] in data["maps"]}
         for t in tab_maps:
             if t["key"] in data["maps"]:
-                data["maps"][t["key"]].update(name=t["name"]["en"], minimap=t["minimap"],
+                data["maps"][t["key"]].update(name=t["name"]["en"], minimap=t["minimap"], version=t.get("version"),
                                               **{f"name_{code}": t["name"].get(code) for code in CODES[1:]})
+        # (A tab built before it had its groups: the calculator's first build of build-site, before
+        # the tab's own, reads the one before; its second, the tab's.)
+        groups = [{"name": g["name"], "places": [
+            {"name": p["name"]["en"], **{f"name_{code}": p["name"].get(code) for code in CODES[1:]},
+             "maps": [key for key in p["maps"] if key in data["maps"]]} for p in g["places"]]} for g in tab_data.get("groups", [])]
+        data["groups"] = [{**g, "places": [p for p in g["places"] if p["maps"]]} for g in groups]
+        data["groups"] = [g for g in data["groups"] if g["places"]] or None
     images = {}
     for key, m in data["maps"].items():
         name = m["image"].rsplit("/", 1)[1]
@@ -180,7 +197,7 @@ if site:
                             f'<script type="application/json" id="page-words">{WORDS}</script>')
     script = ('"use strict";\n// Built by srp-026g/scripts/damage-calc/build_page.py --site; do not edit.\n'
               f"const DATA = {json.dumps(data, ensure_ascii=False, separators=(',', ':'))};\n"
-              f'{engine}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
+              f'{engine}\n{state}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
     page = ('<!doctype html>\n<html lang="{{LANG}}">\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
             f"{title}\n<style>\n{style.replace('/*__FONT__*/', faces).replace('/*__HUD__*/', read('hud.css'))}</style>\n<!--SITE-HEADER-->\n"
@@ -208,7 +225,7 @@ page = (english(read("template.html"))
         .replace("/*__HUD__*/", read("hud.css"))
         .replace("/*__ENGINE__*/", engine)
         .replace("/*__RULES__*/", read("hud.js") + "\n" + read("rules.js"))
-        .replace("/*__UI__*/", read("ui.js")))
+        .replace("/*__UI__*/", state + "\n" + read("ui.js")))
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(page)
 print(f"{out_path}: {len(page) / 1024:.0f} KB")

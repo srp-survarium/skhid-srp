@@ -11,10 +11,10 @@ On a handled crash it writes
 `SRP-crash-YYYYMMDD-HHMMSS-mmm-pPID-tTID-N.dmp` **beside the game EXE**, then
 zips it with recent logs to `SRP-crash-…-N.zip` (see Zipped dumps), before callbacks or the
 dialog. Closing the dialog keeps the file. Existing files are
-never overwritten. Each folder keeps the newest ten crashes' files (see Old
-crashes). If the EXE folder is unwritable, it tries the Windows temporary
-folder; the dialog shows the filename and folder in separate labeled fields,
-or a failure message. Long folders use middle ellipsis. It uses static text
+never overwritten. The folder keeps the newest ten crashes' files (see Old
+crashes). Nothing is written outside the game folder: if the EXE folder is
+unwritable, no dump is saved; the dialog shows the filename and folder in
+separate labeled fields, or a failure message. Long folders use middle ellipsis. It uses static text
 without scrollbars; only the crash details (see Crash details) can be
 selected. The layout follows the original C++
 `IDD_SIMPLE_DLG`: an explicit 8-point Tahoma font with smoothing, white message panel, thin divider,
@@ -35,7 +35,7 @@ shows the invite address and manual instructions.
 
 Open folder, only when clicked, shows the saved file (the ZIP, the raw dump
 kept when compression failed, the text report when no dump was saved, or a
-full dump's report) selected in its folder, the game's or the temporary one:
+full dump's report) selected in its folder, the game's:
 `explorer.exe /select,"<path>"` from the Windows folder, through
 `ShellExecuteW` (already imported for the browser link). Explorer runs as a
 process of its own, so a slow shell cannot hold the dialog. If it cannot be
@@ -107,12 +107,12 @@ srp: ...
   the first 12 hex digits of the exe file's SHA-256. Reporter: the
   `SKHID_REVISION` this DLL was built for. Windows: `RtlGetVersion`, and
   Wine's version under Wine.
-- Paths (only when it applies): non-ASCII letters in the game folder or the
-  temporary folder, and whether they are outside the ANSI code page. The
-  folders themselves are not written.
+- Paths (only when it applies): non-ASCII letters in the game folder, and
+  whether they are outside the ANSI code page. The folder itself is not
+  written.
 - Match and Events (only when the game keeps breadcrumbs, client patch
   revisions with `vostok/breadcrumbs.rs`): the client patches keep the last
-  1024 notable events in the exe's arena (`.srpx`, its state block: 32 KiB
+  1024 notable events in the exe's arena (`.srpxd`, its state block: 32 KiB
   and a 64-byte header, zeros at load, never allocated): a match's options
   (the static info's or a replay's), a world about to be loaded (its game
   time, bytes, packed or not, loaded or refused by patch 87, the local
@@ -120,7 +120,8 @@ srp: ...
   death (place, life, game time) and patch 85's pickup steps. Each is an
   entry of 32 bytes {number, kind, values, QueryPerformanceCounter}, written
   by hooks the patches already had, at those events only (never a frame).
-  The reporter finds the ring in the `.srpx` section by its header (its own
+  The reporter finds the ring in a writable `.srp*` section (`.srpxd`, the arena's data;
+  `.srpx` in an exe from before the arena's code and data were two sections) by its header (its own
   address, then that xor "BRCS", written at the first record), copies it
   with `ReadProcessMemory` and prints the last match's options and local
   place (`Match:`, in what Copy copies), and after the dump's line the
@@ -159,8 +160,8 @@ srp: ...
 
 Where it goes: `SRP-crash-…-N.txt` beside the dump (the same name), and into
 the ZIP as `crash.txt`; with no dump, as a new `SRP-crash-…-N.txt` beside the
-exe or else in the temporary folder, and the dialog names it in the dump's
-place; when neither takes it, it is only shown.
+exe, and the dialog names it in the dump's place; when that folder does not
+take it, it is only shown.
 
 The dialog shows the first two lines (code, name, module+offset) in a
 selectable field. **Copy** puts everything above the game log on the
@@ -170,7 +171,7 @@ clipboard it selects the field for Ctrl+C.
 The first line of the dialog tells why a dump is missing:
 
 - the file could not be made or written (folder, permission, a full disk):
-  "Could not save a crash dump beside the game or in the temporary folder.";
+  "Could not save a crash dump beside the game.";
 - the file was made, but `MiniDumpWriteDump` could not read the game
   (an HRESULT such as `0x8007001F` or `0x8007012B`, access denied on the
   process: an antivirus, EDR or Windows' exploit protection): "An antivirus
@@ -186,20 +187,21 @@ All file and folder calls of this DLL are the Windows wide (W) calls.
 Nothing is uploaded automatically. Email/upload entry points fail with
 `ERROR_NOT_SUPPORTED`, and legacy support destinations are discarded. The DLL
 imports `kernel32.dll`, `user32.dll`, `gdi32.dll`, `shell32.dll` (for the browser
-link, Open folder and the Documents folder of the start-up notice), and `ntdll.dll` and
+link and Open folder), and `ntdll.dll` and
 `api-ms-win-core-synch-l1-2-0.dll` (the standard library's), no C runtime DLL; it loads `dbghelp.dll` by absolute path from beside the EXE or the Windows
 system directory when capturing a dump.
 
 ## Old crashes
 
-A folder keeps the files of its newest ten crashes (`KEEP` in
+The folder keeps the files of its newest ten crashes (`KEEP` in
 `src/crash_files.rs`); nothing tells the player.
 
 - When: at every capture (a crash or `BT_SaveSnapshot`), on the report worker,
   once this crash's files are written, closed and zipped, and before the
   callbacks and the dialog.
-- Where: beside the game exe and in the temporary folder, each counted on its
-  own: one listing of `SRP-crash-*` in each, no subfolder.
+- Where: beside the game exe: one listing of `SRP-crash-*`, no subfolder.
+  Crash files earlier reporters left in the temporary folder are left as
+  they are.
 - Ours: only names the reporter writes, exactly:
   `SRP-crash-YYYYMMDD-HHMMSS-mmm-p<pid>-t<tid>-<n>` (the numbers as it
   writes them, no leading zero) and `.zip`, `.dmp`, `.txt` or `.zip.part`. The
@@ -221,16 +223,17 @@ A folder keeps the files of its newest ten crashes (`KEEP` in
 
 ## Start-up notice: the game cannot save its files
 
-The game keeps its settings and its log in the folder `Survarium` of the
-player's Documents folder, and has no word for a folder Windows does not let
-it write to: before client patch revision 4 it stopped two seconds after its
+The game keeps its settings in its user folder, `<game>\user`, and has no
+word for a folder Windows does not let it write to: before client patch revision 4 it stopped two seconds after its
 start, and since then it runs on with settings that are not saved
 (`srp-026g/docs/notes/client_patch.md` section 3.10).
 
 When the game names itself (`BT_SetAppName`, once, early in its start, on its
-main thread), the DLL makes that folder if it is missing, as the game does,
-and makes a file `skhid-write-test-<process id>.tmp` in it that is gone when
-its handle closes. If either is refused, one message box says so before the
+main thread), the DLL makes a file `skhid-write-test-<process id>.tmp` in the
+game's folder `<game>\` that is gone when its handle closes (never
+`<game>\user` itself: the game's first start makes it, moving the player's
+files out of Documents, keyed on its absence). If it is refused, one message
+box says so before the
 game goes on, in the Windows user’s UI language (automatically;
 English, Russian, Ukrainian, German, Polish; English for unsupported languages):
 
@@ -266,9 +269,10 @@ English, Russian, Ukrainian, German, Polish; English for unsupported languages):
   languages they are that window's labels as far as known when written; a
   reader with a Windows in that language should correct one that differs
   (`src/notice_text.rs`).
-- Tried on Windows 11 with the 0.26g game (2026-10-13): a Documents folder
-  that refuses new folders, and a folder `Survarium` that refuses new files
-  (a deny entry in its access list): the box in each of the five languages,
+- Tried on Windows 11 with the 0.26g game (2026-10-13), when the folder
+  tested was `Documents\Survarium`: a Documents folder that refuses new
+  folders, and a folder `Survarium` that refuses new files (a deny entry in
+  its access list): the box in each of the five languages,
   the game goes on after OK; an ordinary folder: no box. Not tried: Windows'
   Controlled folder access itself, Wine, the launcher's own start.
 
@@ -277,9 +281,13 @@ English, Russian, Ukrainian, German, Polish; English for unsupported languages):
 `src/dump.rs`, `Kind`: read once, when the DLL is loaded, from the game's
 environment variable `SKHID_CRASH_DUMP`.
 
-- **Players' dumps** (unset): `MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory`
-  (0x41): every thread's stack and registers, the modules, their writable data
-  sections, and the memory the stacks point to. Its memory callback also adds,
+- **Players' dumps** (unset): `MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory |
+  FullMemoryInfo | ThreadInfo` (0x1841): every thread's stack and registers, the modules, their
+  writable data sections, and the memory the stacks point to. The last two add no memory, only
+  two lists: every region of the address space (base, size, state, protection, type: stream 16)
+  and each thread's start address and times (stream 17). They are for a game that ran out of
+  address space (`E_OUTOFMEMORY` in `create_texture2d_impl`, 2026-11-17): that crash's dump
+  said the space was full, not what held it. Its memory callback also adds,
   for the crashing thread's EAX, EBX, ECX, EDX, ESI, EDI and EBP, the range
   `[value - 256, value + 2048)` cut to the committed readable region holding
   it: the object behind a faulting `mov eax, [esi+116h]`, which no stack slot
@@ -320,15 +328,16 @@ pointers; not yet measured on Windows: see Dump contents).
   worker, before callbacks and the dialog; for crashes and for
   `BT_SaveSnapshot[Ex]` alike, and also for a stack overflow (no dialog).
 - Files: `SRP-crash-…-N.zip` beside its `SRP-crash-…-N.dmp` (the same folder:
-  the EXE's or the temporary one), holding the dump under its own name, the text report as `crash.txt` (see Crash details), the game's breadcrumbs as `breadcrumbs.txt` (when it keeps them) and recent game logs under `logs/`
+  the EXE's), holding the dump under its own name, the text report as `crash.txt` (see Crash details), the game's breadcrumbs as `breadcrumbs.txt` (when it keeps them) and recent game logs under `logs/`
   (DEFLATE; Unicode log names use the ZIP UTF-8 flag). It is written as
   `SRP-crash-…-N.zip.part`, never over an existing file, and renamed to `.zip`
   when complete.
 - Recent logs: up to 32 newest matching files modified in the last 48 hours,
   from fixed locations (never from an arbitrary working directory or recursive
-  scan): Windows Documents/Survarium and the game EXE's folder. For the standard
-  `game/binaries/x86` installation layout, also `game/`, the installation root,
-  its `temp/` folder, and `game/logs/` (the run logs, beside `game/torrent/`). Matching is case-insensitive: `Survarium.log`,
+  scan): the game EXE's folder and, for the standard `game/binaries/x86`
+  installation layout, `game/user/` (the game's user folder), `game/`, the
+  installation root, its `temp/` folder, and `game/logs/` (the run logs,
+  beside `game/torrent/`). Matching is case-insensitive: `Survarium.log`,
   `Survarium_*.log`, `Survarium.journal`, `Survarium_*.journal`,
   `updater_skhid.log`, `launcher_skhid.log`, `launcher.log`, and every run's
   log (below). This covers the
@@ -404,7 +413,7 @@ pointers; not yet measured on Windows: see Dump contents).
   A source exceeding the compressed, input or time budget is omitted whole;
   no head/tail fragments or retry are substituted. Failed output is removed,
   and later small files remain eligible when time and input budget permit.
-  Each location has its own ZIP subfolder (`logs/documents/`, `logs/game-exe/`,
+  Each location has its own ZIP subfolder (`logs/user/`, `logs/game-exe/`,
   etc.). Entries use anonymous `source-01.txt` IDs, never original filenames or
   full paths, so a filename containing a username or secret cannot echo into
   ZIP metadata or the summary. A run's log adds its kind's fixed word and the
@@ -618,8 +627,9 @@ Every crash case reads its dump out of the `.zip` with `zipfile` (CRC checked,
 one dump member named like the ZIP, not UTF-8 flagged; up to 32 filtered log members and the collection summary) and checks that no `.dmp` or
 `.part` file is left. The twenty crash cases verify exception codes and thread
 IDs, module presence, the game error comment, callback ordering, stack overflow, dialog closure, repeated
-crashes, Unicode paths, a different working directory, read-only EXE fallback,
-and explicit failure when neither folder is writable. They also cover all three
+crashes, Unicode paths, a different working directory, and explicit failure
+when the EXE folder is not writable (nothing written to the temporary
+folder). They also cover all three
 synthetic entry points in continue-search/execute-handler modes, recursive worker
 callbacks, and a second crash while a test-only DbgHelp shim holds the primary
 writer behind a gate. The concurrency case verifies that the dump survives and
@@ -635,15 +645,14 @@ changes and checks all 82 legacy ordinals.
 
 Log collection has a separate integration test. Build `tests/logs_probe.cpp`
 with MinGW (`i686-w64-mingw32-g++ -static -municode -O2 tests/logs_probe.cpp
--o target/i686-pc-windows-msvc/release/logs_probe.exe -ladvapi32`) or MSVC
-(`cl tests\logs_probe.cpp advapi32.lib`). Then run:
+-o target/i686-pc-windows-msvc/release/logs_probe.exe`) or MSVC
+(`cl tests\logs_probe.cpp`). Then run:
 
 ```sh
 WINEPREFIX=/path/to/disposable-prefix python3 tests/check_logs.py target/i686-pc-windows-msvc/release
 ```
 
-This test redirects **that disposable prefix's Documents folder** to temporary
-fixtures. It checks absent logs, Documents and game-folder coverage, age and
+It checks absent logs, the game folders' coverage (`game\user` among them), age and
 filename filtering, Unicode paths/names, journals, manifest outcomes, writer
 sharing and exclusive locks, injected read/time failures with whole-source
 rollback and input accounting, directory exclusion and unchanged originals.
@@ -694,13 +703,13 @@ Python `zipfile` checks every member and its CRC.
 
 The text report of a real, unhandled crash: build `tests/report_probe.cpp`
 (`i686-w64-mingw32-g++ -static -municode -O2 tests/report_probe.cpp -o
-target/i686-pc-windows-msvc/release/report_probe.exe -ladvapi32`), then
+target/i686-pc-windows-msvc/release/report_probe.exe`), then
 
 ```sh
 WINEPREFIX=/path/to/disposable-prefix python3 tests/check_report.py target/i686-pc-windows-msvc/release
 ```
 
-It redirects that prefix's Documents to a folder with a game log, crashes
+It puts an older game log in `game\user`, crashes
 with a null write two calls deep, with an uncaught MSVC-style
 `std::bad_alloc`, and with a null write 400 KB down the stack, ESP 4-aligned
 or not (the scan once hung there), and checks the report beside the ZIP and in it: the
@@ -708,7 +717,7 @@ exception line, the address inside the faulting function as module+offset,
 the caller on the stack scan, the other lines, and the log tail with a
 password's record and its continuation removed and the records after it kept.
 The game log is the run's `Survarium_tester.<stamp>.log` in `game\logs`, not a later-written
-unstamped `Survarium_tester.log` in Documents. It also puts a 3 MB
+unstamped `Survarium_tester.log` in `game\user`. It also puts a 3 MB
 `srp_patches.2026-11-15_14-03-07.log` in `game\logs` (the probe in
 `game\binaries\x86`), with an older run's there and an old `srp_patches.log`
 beside the probe, and checks the UTC header with its offset, the
@@ -717,7 +726,7 @@ removed), and the ZIP's `logs/game-logs/srp_patches.2026-11-15_14-03-07.log`:
 at most 2 MiB, from a whole line, ending with the file's last line. (Nix's MinGW g++ links
 mcfgthread: add `-L` of `nixpkgs#pkgsCross.mingw32.windows.mcfgthreads`'s
 `lib`.)
-The probe also keeps a breadcrumb ring in a `.srpx` section of its own (after
+The probe also keeps a breadcrumb ring in a `.srpxd` section of its own (after
 words that look like a header and are not one), and the check reads its
 `Match:` line, the three events and their ages, and the ZIP's
 `breadcrumbs.txt`.

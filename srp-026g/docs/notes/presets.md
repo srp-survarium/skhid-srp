@@ -24,6 +24,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     (`persist/presets.rs`, `NAMES_MIGRATION`) gave every saved preset the kits' names as they
     were then, so nothing players saw changed at that release (the owner's choice); an empty
     preset stays unnamed.
+- **Each preset carries a skill build** (since 2026-12-06, `skill-loadouts.md`): one of the account's five, build 1 until it picks another in the skills window; choosing a preset puts its build in effect before its kits are put on.
 - **The active preset is the kits.** It is kept nowhere else, so every change of a kit (a move,
   the ammo window, a purchase dropped onto a slot, a sale or craft that takes an item, a match's
   ammo, a repair of the kits at load) is the active preset's, with nothing to save and no path
@@ -136,16 +137,18 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   | empty | empty | порожній | пустой | leer | pusty |
   | can't play | can't play | не для бою | не для боя | nicht spielbar | nie do gry |
   | refused | The loadout could not be chosen. | Не вдалося обрати комплект. | Не удалось выбрать комплект. | Das Loadout ließ sich nicht wählen. | Nie udało się wybrać zestawu. |
-  | sale, one | Used in Loadout 2. Sell anyway? | Використовується в комплекті 2. Продати? | Используется в комплекте 2. Продать? | Wird in Loadout 2 genutzt. Trotzdem verkaufen? | Używany w zestawie 2. Sprzedać? |
-  | sale, more | Used in Loadout 2 and Loadout 4. Sell anyway? | Використовується в комплектах 2 і 4. Продати? | Используется в комплектах 2 и 4. Продать? | Wird in Loadout 2 und 4 genutzt. Trotzdem verkaufen? | Używany w zestawach 2 i 4. Sprzedać? |
+  | sale | Used in Loadout 2 and Snipers. Sell anyway? | Використовується: Комплект 2 і Snipers. Продати? | Используется: Комплект 2 и Snipers. Продать? | Genutzt in: Loadout 2 und Snipers. Trotzdem verkaufen? | Używany w: Zestaw 2 i Snipers. Sprzedać? |
 
-  The level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). The join popup's
-  lines (`st_srp_rooms_offer_higher`, `_offer_fits`, `_code_14`) say "Loadout" too. The movie's fonts
+  A loadout renamed (since 2026-12-07, `item-names.md`) is called by its own name wherever the
+  lobby names it: the title, the list, the sale's question, the join popup's lines
+  (`st_srp_rooms_offer_higher`, `_offer_fits`, `_offer_unfit`, which take the name whole). The
+  level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). `_code_14` says
+  "Loadout" too. The movie's fonts
   (CalibriBold, Calibri Bold) have every glyph of them.
 - **A sale asks first** (the owner's, 2026-10-23: "when selling an item which is equipped in any
   kit of any preset I should get a warning"): selling an item a preset uses, the active one's
   kits or another's (an item it would put on now), the game's own sell dialog shows one more line
-  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?"; Sell sells, Cancel
+  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?" (`st_srp_loadout_sell_used`); Sell sells, Cancel
   sells nothing. An item in no preset sells as before. The list (`lobby.md` 2.16.4) carries the
   items the presets use; the server sells as ever (the question is the client's).
 - **The inventory marks what the loadouts use** (the owner's, 2026-10-23): an owned item (stacks
@@ -153,8 +156,9 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   bottom-left corner, above its name: "II", "I IV", a run of three or more joined ("I-V",
   "II-IV V"). Every loadout that uses it, the active one too [choice: the badge says where an
   item is, as the sale's question does; the game's own equipped mark still tells the kits worn].
-  The data is the sale's (the list's U rows); the inventory is drawn again when they change (a
-  list after a move, a choice, a sale). The badge: the stack count's font and size (CalibriBold
+  The data is the sale's (the list's U rows), shown with the kit as the panel shows it: a kit
+  change moves the marks at the click (`lobby-prediction.md`, "The loadout marks follow the kit
+  shown"); the tiles whose mark changed are drawn again. The badge: the stack count's font and size (CalibriBold
   14), the equipped green, on a dark backing so it reads over any icon; it covers neither the
   level (top-left) nor the count (bottom-right) (`ItemRendererBase.updateLoadoutBadge`,
   `LocalPlayerProfile.loadoutMark`). The Upgrade window's item and donor slots show it too, at the
@@ -210,22 +214,21 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     its first button is "Queue" (the queue with the kits as they are); "gear over the max" and
     "can't play" keep "Exit". "Switch and enter" chooses the loadout, then queues (a place kept
     if already queued there), or joins if a place has freed.
-  - **Play that would queue** (the owner's of 2026-10-30: "I want exactly the same
-    recommendation when I join a room with lower/higher gear"): no room of its bracket takes
-    it now and Play would wait in a queue. Play then offers what a Join of the other bracket's
-    room with a place would (the room Play would take with that gear), when the loadout offered
-    is of that bracket:
-    - gear 11-15, a level-10 room with a place, a saved loadout of level 10 or less: Join's
-      "gear over the max" offer;
-    - gear 10 or less, a level-15 room with a place, a saved loadout of level 11-15: Join's
-      "room allows more" offer.
-    - The same popup and text as that Join. Its first button is "Queue": Play as before, into
-      the queue. "Switch and enter" chooses the loadout; Play then takes that room by the new
-      gear.
-    - Nothing is offered when the Join would offer nothing, or only a loadout of the player's
-      own bracket (a gear-5 player whose best loadout is level 9, say). Then Play queues as
-      before: Play does not put a level-10 player into a level-15 room as it is. Nothing is
-      offered when Play makes its bracket's first room either.
+  - **PLAY and empty rooms.** PLAY considers all compatible public levels.
+    If the best available room is empty, the lobby checks the saved presets
+    against occupied rooms. A proposed switch can raise or lower the gear
+    level. The room must also accept the mate's current gear. The busiest
+    suitable alternative wins. Its human count appears in the popup.
+    If no saved preset works, the manual offer shows the gear limit and
+    provides a way back to the lobby to change equipment.
+    “Enter empty room” runs normal PLAY with unchanged equipment.
+    “Switch and enter” and “Switch and queue” name the offered room so the
+    server can recheck space there after selecting the preset. The server
+    sends `about` 2 for a join and 3 for a queue, followed by the human count.
+  - **PLAY and queues.** If the party cannot enter a compatible room, a
+    solo player may be offered a loadout that fits a room with space.
+    “Queue” keeps the current gear. “Switch and enter” chooses the loadout
+    and runs PLAY again.
   - The server decides the popup (the movie asks before joining); it shows over the Rooms window
     (Play opens it), the view under it inactive until a button. "Switch and enter" is one server
     action: choose, then the join; a choice refused joins nothing (code 14).

@@ -6,6 +6,44 @@ Where the work stands and how to continue: `stalker-maps-handoff.md`.
 FFA points and mode-8 configs for Pool, Military Warehouses and Training Camp:
 `stalker-ffa.md` (depends on the current FFA runtime; not released).
 
+## Close Combat (Call of Pripyat)
+
+`close-combat@1` imports the original PC multiplayer level `mp_close_combat`.
+The GOG 2.1.0.17 installation includes the level, shared resources and patch.
+Its `mp/mp_close_combat.db` has SHA-256
+`ff61cb563f151d0140ca903be77006a456b4beddc47aa5c92e6c24aaffb79200`,
+identical to the standalone multiplayer patch. Set `COP` to the installation
+and run resource-porter's `scripts/stalker-tdm/port-map.sh cop-mp_close_combat`
+with the same build environment as the other STALKER packs.
+
+Map 250 offers Free for All on level 34, `v010b_cop_close_combat/day_8`.
+The edit copies Fire Station's mode rules and seeds the project with its
+12 original Deathmatch starts. The final spawn edit applies the other
+STALKER maps' cover rule: one source start passed,
+seven were in the perimeter band and four lacked cover. The fit moved those
+eleven and added 38, selecting from 691 candidates. The 50-point layout
+uses IDs 0–49 from `to_cover --times 5` on the original project, with
+candidate 50 replacing point 34 after the independent walker check. Of the 50 final
+starts, 36 have side cover, eight have overhead cover and six have corner
+cover. They keep the 20 m enemy exclusion and 500 ms spawn protection. The room tile and loading picture
+44 use the level's own intro art. The HUD uses the walkable-area minimap.
+The porter's source project retains 26 and 19 team starts. Source rpoint 47
+has no standing floor in the converted collision and was omitted.
+
+The porter emitted 117,225 render triangles and 72,730 solid collision
+triangles, added the bush collision and seven interior light probes. Since
+`close-combat@2` every step among a bush's leaves rustles ("Bushes rustle",
+"Every step among the leaves"). Its
+initial reachability check found 4,010 m² accessible on foot. It also reported nine drop-in pockets of 4.9–20.2 m²
+without a return route under its movement model. No solo start is in one.
+
+Both Close Combat projects use the 0.69d sound profiles. The same
+`room-acoustics/imported.py` fit used for Fire Station found 51 covered
+regions from Close Combat's original CFORM and mounted collision. The
+day_4 and day_8 collision exports are byte-identical. Their 109 acoustic
+meshes select 14 profiles, including Rudnya's outdoor ambience. The
+`close-combat-acoustics-1.json` edit runs after the Free for All copy.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All
@@ -237,8 +275,8 @@ areas the minimaps' frames) made twice as many by the spawn rule
 47 (its point 14 stood on the roof only clmbl#4 reaches and is left out,
 `EXCLUDED_2`). Run on that build, `to_cover --times 1` keeps all 191 as
 they are, and the released Free for All maps test passes on its server data.
-Fire Station's 48 are replaced by the owner's 42 picks (`ffa-fire-station-picks-1`,
-`ffa.md`).
+Fire Station's 48 are replaced by the owner's 51 picks (`ffa-fire-station-picks-1`,
+`ffa.md`; 42 on 2026-11-16, 9 more on 2026-11-27).
 
 ```sh
 stalker-ffa-points <layers> --project v010b_cs_mp_<map>/day_4 ... --plots P > planned.tsv
@@ -362,7 +400,7 @@ and no step names a map. `stalker-maps@7` and `stalker-maps-2@4` are built so
 | terrain relief | `build-soc-map` (resource-porter d92d7cc) | the THM detail scale, terrain normal strength, no unrelated template height map |
 | no mirror | `tools/playable-map-pack/gloss_check.py`, every build | stops a build with a ported material over gloss 0.3 but the glass template's |
 | grass check | `release/build-content` | stops a patch where a map players get has more than 120,000 instances |
-| bushes | `tools/stalker-tdm/bushes.py`, every map of a pack | the leaves drawn within 1.2 m above a floor as a foliage_deciduous collision object (cgroup 8, cmask 20h); more than 64,801 triangles split into models |
+| bushes | `tools/stalker-tdm/bushes.py`, every map of a pack | a foliage_deciduous collision object (cgroup 8, cmask 20h): since `close-combat@2` a floor 0.5 m above the level's wherever the walker is within 0.38 m of a leaf drawn within 1.2 m above a floor, before it those leaves themselves; more than 64,801 triangles split into models |
 
 - Grass: the client cooks a map's whole vegetation on one 2 MiB thread with
   16 bytes of stack an instance (`grass_cook::on_layers_loaded` 0x12A820,
@@ -664,6 +702,35 @@ filter from elsewhere would not be in it; none was found.
   group is 414h now (`LEVEL_GROUP`, `rust/patches/src/ragdoll.rs`): of every
   group and mask in the live data, the bushes' are the one pair that 434h met
   and 414h does not (`ragdoll.md` section 19).
+
+### Every step among the leaves (`close-combat@2`, the owner, 2026-12-14)
+
+"On closed combat map not all bushes rustle." Up to `close-combat@1` the model
+was the leaves themselves, and a step's ray is a vertical line: it meets a leaf
+card only where the card lies across it. Close Combat's 18 big bushes
+(`trees_vetkagreen1`, 4.4 to 9.4 m across) are a few dozen cards of up to
+15 m², most within 4° of upright: at the standing places inside X-Ray's own
+outlines of them (its `level.cform` triangles of `materials\bush`, which the
+converter drops; two nested outlines a bush), 0.25 m apart, the ray met a leaf
+at 30 % (16 to 57 % an outline). The other bushes, of smaller cards more of
+which lie across, met it at 92 %.
+
+The model is now a floor in the leaves: the squares of a 0.5 m grid whose
+middles are within 0.38 m (the character controller's capsule radius) of a leaf
+drawn at most 1.2 m above a floor, each flat 0.5 m above the floor under its
+middle and facing up. The ray, from 1 m above the foot, meets it before the
+ground wherever the walker stands among the leaves: 96 % of the places in the
+big bushes' outlines (87 to 100 % an outline), 100 % in the others'. The same
+leaves, game material and object (cgroup 8, cmask 20h): 18,420 triangles in one
+model (9,210 squares, 2,302 m²), where @1 had 6,747. Close Combat has no
+walker-only collision, so no spot goes otherwise.
+
+`close-combat@2` is @1's folder with that model made by resource-porter
+`bushes.py` (#147, 5294a63) over @1's own level, in place of @1's under the same
+name: its `pack.json` differs in the version, its files in the bushes'
+collision alone. Call of Pripyat's installation, which `port-map.sh` reads, is
+not on this machine any more; a build from it makes the same model. The packs
+built before (`stalker-maps@7`, `stalker-maps-2@5`) keep the leaves themselves.
 
 ### Not done
 

@@ -111,6 +111,12 @@ pub(crate) fn text(lang: Lang, context: &str, english: &str) -> Option<&'static 
         .map(|(_, text)| text.as_str())
 }
 
+/// A unit as one piece: no line break at a slash in it ("выстр./мин", "m/s"), a word joiner
+/// after each.
+pub(crate) fn unit(text: &str) -> String {
+    text.replace('/', "/\u{2060}")
+}
+
 /// The names of a text's `{places}`, in its order.
 #[cfg(test)]
 fn places(text: &str) -> Vec<&str> {

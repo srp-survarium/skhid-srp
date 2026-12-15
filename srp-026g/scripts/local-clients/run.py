@@ -164,7 +164,8 @@ class Config:
     def client_environment(self, index: int) -> dict[str, str]:
         # run.py's own environment goes on to the clients: SKHID_MEMORY_PROFILE=on there
         # profiles them (patch 127, docs/notes/memory-profile.md), SKHID_SYNC_LOG=on logs their
-        # off-grid ticks (patch 210, docs/notes/sync-log.md); unset, nothing is set.
+        # off-grid ticks (patch 210, docs/notes/sync-log.md), SKHID_LOBBY_TIMING=on times the
+        # lobby's movie calls (patch 294, docs/notes/lobby-prediction.md); unset, nothing is set.
         return dict(os.environ, **(self.client_env | {
             "WINEPREFIX": str(self.prefix(index)), "WINEDEBUG": "-all",
             # Full-memory crash dumps (client/bugtrap/README.md, "Dump contents").
@@ -228,7 +229,8 @@ def prepare_prefix(config: Config, index: int) -> None:
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
-    # Keep Documents in the clone even when the template redirects it outside Wine.
+    # Exes before patch 390 keep user.cfg in Documents: keep Documents in the clone even when
+    # the template redirects it outside Wine.
     for user in (prefix / "drive_c/users").iterdir():
         if not user.is_dir() or user.name in ("Public", "All Users"):
             continue
@@ -239,14 +241,31 @@ def prepare_prefix(config: Config, index: int) -> None:
             documents.mkdir(exist_ok=True)
             game_settings = documents / "Survarium"
             game_settings.mkdir(exist_ok=True)
-            cfg = game_settings / "user.cfg"
-            lines = cfg.read_text().splitlines() if cfg.exists() else []
-            # account_digest is machine-key XORed, NOT plain SHA-1. Always
-            # prefill through the native account_name/account_password options.
-            managed = {"account_name", "account_password", "account_digest", "r_fullscreen", "r_resolution", "store_user_password"}
-            lines = [line for line in lines if (line.split(maxsplit=1) or [""])[0] not in managed]
-            cfg.write_text("\n".join(lines + ["store_user_password on", f"r_fullscreen {'on' if config.fullscreen else 'off'}",
-                                     f"r_resolution {config.resolution}"]) + "\n")
+            write_settings(config, game_settings / "user.cfg")
+
+
+def write_settings(config: Config, cfg: Path) -> None:
+    """user.cfg with this run's managed lines, the rest kept."""
+    lines = cfg.read_text().splitlines() if cfg.exists() else []
+    # account_digest is machine-key XORed, NOT plain SHA-1. Always
+    # prefill through the native account_name/account_password options.
+    managed = {"account_name", "account_password", "account_digest", "r_fullscreen", "r_resolution", "store_user_password"}
+    lines = [line for line in lines if (line.split(maxsplit=1) or [""])[0] not in managed]
+    cfg.write_text("\n".join(lines + ["store_user_password on", f"r_fullscreen {'on' if config.fullscreen else 'off'}",
+                             f"r_resolution {config.resolution}"]) + "\n")
+
+
+def prepare_game_settings(config: Config) -> None:
+    """The game folder's user folder (exe patch 390: every client's, made here so no game copies
+    a prefix's Documents into it) and its user.cfg with this run's managed lines. A user.cfg
+    made now starts as the prefix template's (its keys and settings)."""
+    folder = config.game / "user"
+    folder.mkdir(exist_ok=True)
+    cfg = folder / "user.cfg"
+    template = next(config.template.glob("drive_c/users/*/Documents/Survarium/user.cfg"), None)
+    if template and not cfg.exists():
+        shutil.copyfile(template, cfg)
+    write_settings(config, cfg)
 
 
 def preflight(config: Config, with_server: bool) -> None:
@@ -368,6 +387,7 @@ def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
     revisions = check_revisions(config, count)
     for index in range(count):
         prepare_prefix(config, index)
+    prepare_game_settings(config)
     try:
         if not clients_only:
             server = config.server
@@ -386,7 +406,8 @@ def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
                 env[f"SRP_{service}_PUBLIC_HOST"] = "127.0.0.1"
             state["server"] = launch([str(server["binary"])], server["working_dir"], env, config.runtime / "server.log")
             write_json(state_path(config), state)
-            deadline = time.monotonic() + 10
+            # the debug server reads its game data for 20 to 30 s before it opens the login port
+            deadline = time.monotonic() + 90
             while True:
                 if not alive(state["server"]):
                     raise RuntimeError(server_exit(config, config.runtime / "server.log"))

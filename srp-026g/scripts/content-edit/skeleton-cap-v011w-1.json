@@ -1,0 +1,1339 @@
+{
+  "_about": "Vostok Radar Station (v0.11)'s day, evening and rain, every mode's project (v011w_level_03*), which name the live Vostok v0.11 port's models (pack v011e-radar-weather@9) and so take what its projects took, by the same rule: the sitting skeleton's cap of skeleton-cap-2.json (scripts/skeleton-cap/make_other_edits.py over them after breakable-lamps-v011w-1.json). The list comes after every list that makes these projects' modes, so it covers each mode's copy itself (the live day's copies inherit it from the projects they are made from); its indices are those of the final render_visuals.",
+  "add_entry": [
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -8.669655697387169,
+          6.906211352592111,
+          -18.475542097665027
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -48.122480144627424,
+          4.520783981867059,
+          -69.61828131623412
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -8.669655697387169,
+          6.906211352592111,
+          -18.475542097665027
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -48.122480144627424,
+          4.520783981867059,
+          -69.61828131623412
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -8.916999816894531,
+          6.140999794006348,
+          -18.69099998474121
+        ],
+        "rotation": [
+          0.0010000000474974513,
+          -0.09700000286102295,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -8.669655697387169,
+          6.906211352592111,
+          -18.475542097665027
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare",
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_bare"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/character/human/remains/skeleton_sitting1",
+        "position": [
+          -48.042999267578125,
+          3.75600004196167,
+          -69.29900360107422
+        ],
+        "rotation": [
+          3.1410000324249268,
+          -0.5120000243186951,
+          3.1410000324249268
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/character/human/remains/skeleton_sitting1"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap",
+        "position": [
+          -48.122480144627424,
+          4.520783981867059,
+          -69.61828131623412
+        ],
+        "visual_name": "ported/v011e/character/human/remains/srp_skeleton_sitting1_cap"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    }
+  ],
+  "add_value": [
+    {
+      "files": [
+        "projects/v011w_level_03/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1271
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1270,
+            "state": 1
+          },
+          "intact0": {
+            "index": 588,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1273
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1272,
+            "state": 1
+          },
+          "intact0": {
+            "index": 732,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_4/client_project",
+        "projects/v011w_level_03/day_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1269
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1268,
+            "state": 1
+          },
+          "intact0": {
+            "index": 587,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_4/client_project",
+        "projects/v011w_level_03/day_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1271
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1270,
+            "state": 1
+          },
+          "intact0": {
+            "index": 731,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1323
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1322,
+            "state": 1
+          },
+          "intact0": {
+            "index": 586,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1325
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1324,
+            "state": 1
+          },
+          "intact0": {
+            "index": 730,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1271
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1270,
+            "state": 1
+          },
+          "intact0": {
+            "index": 587,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1273
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1272,
+            "state": 1
+          },
+          "intact0": {
+            "index": 731,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1270
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1269,
+            "state": 1
+          },
+          "intact0": {
+            "index": 584,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1272
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1271,
+            "state": 1
+          },
+          "intact0": {
+            "index": 721,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_4/client_project",
+        "projects/v011w_level_03_evn/evening_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1268
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1267,
+            "state": 1
+          },
+          "intact0": {
+            "index": 583,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_4/client_project",
+        "projects/v011w_level_03_evn/evening_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1270
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1269,
+            "state": 1
+          },
+          "intact0": {
+            "index": 720,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1323
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1322,
+            "state": 1
+          },
+          "intact0": {
+            "index": 583,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1325
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1324,
+            "state": 1
+          },
+          "intact0": {
+            "index": 720,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1270
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1269,
+            "state": 1
+          },
+          "intact0": {
+            "index": 583,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1272
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1271,
+            "state": 1
+          },
+          "intact0": {
+            "index": 720,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1261
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1260,
+            "state": 1
+          },
+          "intact0": {
+            "index": 581,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1263
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1262,
+            "state": 1
+          },
+          "intact0": {
+            "index": 719,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_4/client_project",
+        "projects/v011w_level_03_rain/rain_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1259
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1258,
+            "state": 1
+          },
+          "intact0": {
+            "index": 580,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_4/client_project",
+        "projects/v011w_level_03_rain/rain_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1261
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1260,
+            "state": 1
+          },
+          "intact0": {
+            "index": 718,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1314
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1313,
+            "state": 1
+          },
+          "intact0": {
+            "index": 580,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1316
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1315,
+            "state": 1
+          },
+          "intact0": {
+            "index": 718,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap0",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -8.669655697387169,
+        "glass_from_y": 6.906211352592111,
+        "glass_from_z": -18.475542097665027,
+        "glass_to_x": -8.669655697387169,
+        "glass_to_y": 6.906211352592111,
+        "glass_to_z": -18.475542097665027,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1261
+          }
+        },
+        "max_x": -8.539815717302455,
+        "max_y": 7.030445693795599,
+        "max_z": -18.34438352150565,
+        "min_x": -8.799495677471883,
+        "min_y": 6.781977011388623,
+        "min_z": -18.606700673824403,
+        "visuals": {
+          "broken0": {
+            "index": 1260,
+            "state": 1
+          },
+          "intact0": {
+            "index": 580,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "skeleton_cap1",
+      "value": {
+        "break_material": 21,
+        "effect_material": 7,
+        "glass_from_x": -48.122480144627424,
+        "glass_from_y": 4.520783981867059,
+        "glass_from_z": -69.61828131623412,
+        "glass_to_x": -48.122480144627424,
+        "glass_to_y": 4.520783981867059,
+        "glass_to_z": -69.61828131623412,
+        "leftover": "body",
+        "lights": {},
+        "loose": {
+          "cap0": {
+            "index": 1263
+          }
+        },
+        "max_x": -47.96007721065313,
+        "max_y": 4.644995920174885,
+        "max_z": -69.455338762745,
+        "min_x": -48.284883078601716,
+        "min_y": 4.3965720435592335,
+        "min_z": -69.78122386972323,
+        "visuals": {
+          "broken0": {
+            "index": 1262,
+            "state": 1
+          },
+          "intact0": {
+            "index": 718,
+            "state": 0
+          }
+        }
+      }
+    }
+  ]
+}

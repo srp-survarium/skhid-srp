@@ -8,9 +8,9 @@ Each scope item of reticles.tsv gets `data/srp_reticle` (docs/notes/reticle-choi
 
     patterns: [ { name, model: weapons/reticles_069/<name> }, ... ]   index 0 the default
     sizes:    [ 1.0, 0.8, 0.6, 0.4 ]                                   0.69d0's dot sizes
-    colours:  [ { name, rgb: float3 }, ... ]                           index 0 the default
+    colours:  [ { name, rgb: [r, g, b] }, ... ]                           index 0 the default
 
-In the config, `patterns`, `sizes` and `colours` are indexed tables, `rgb` a float3. A pattern's model
+In the config, `patterns`, `sizes` and `colours` are indexed tables, as is each `rgb` triple. A pattern's model
 is a static model of pack weapon-modules (resource-porter's port-modules, RETICLE_PATTERNS), drawn
 by the exe at the optic's `aim` place. The sizes are 0.69d0's `ncstar_4_dot_04` .. `_01` quads'
 widths as ratios to `dot_04` (2.32, 1.86, 1.40 and 0.92 mm: 1, 0.80, 0.60, 0.40), the same scale for
@@ -62,7 +62,7 @@ def make():
             'value': {
                 'patterns': [{'name': name, 'model': f'{MODELS}/{name}'} for name in patterns],
                 'sizes': SIZES,
-                'colours': [{'name': name, 'rgb': {'float3': COLOURS[name]}} for name in colours],
+                'colours': [{'name': name, 'rgb': COLOURS[name]} for name in colours],
             },
         })
     return json.dumps(edits, indent=1, ensure_ascii=False) + '\n'

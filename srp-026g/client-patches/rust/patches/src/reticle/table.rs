@@ -218,6 +218,16 @@ enum Malformed {
     Models,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Previous,
+    Next,
+    Size,
+    Colour,
+    Brighter,
+    Dimmer,
+}
+
 /// The table: every scope type's lists and the account's scope items.
 pub struct Table {
     lists: Bounded<Lists, MAX_SCOPES>,
@@ -320,18 +330,38 @@ impl Table {
         Ok(())
     }
 
+    fn owned(&self, dict: u16) -> Option<&Item> {
+        self.items.as_slice().iter().filter(|held| held.dict == dict).min_by_key(|held| held.item)
+    }
+
+    /// Step the very item used for drawing. Successive presses build on
+    /// the last choice immediately, before the next account refresh.
+    fn step(&mut self, dict: u16, step: Step) -> Option<Item> {
+        let held = *self.owned(dict)?;
+        let lists = self.lists(dict)?;
+        let mut choice = held.choice;
+        match step {
+            Step::Next => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
+            Step::Previous => choice.pattern = (choice.pattern + lists.patterns.len as u8 - 1) % lists.patterns.len as u8,
+            Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
+            Step::Colour => choice.colour = (choice.colour + 1) % lists.colours.len as u8,
+            Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
+            Step::Dimmer => choice.brightness = Brightness::new(choice.brightness.get().checked_sub(1)?)?,
+        }
+        if choice == held.choice {
+            return None;
+        }
+        let item = self.items.items[..self.items.len].iter_mut().find(|row| row.item == held.item)?;
+        item.choice = choice;
+        Some(*item)
+    }
+
     /// The optic `dict`'s reticle: that of the account's item of it with the lowest item id, or
     /// its lists' default when the account holds none (a weapon picked up in a match); none
     /// for a scope without lists.
     fn drawn_for_dict(&self, dict: u16) -> Option<Drawn> {
         let lists = self.lists(dict)?;
-        let choice = self
-            .items
-            .as_slice()
-            .iter()
-            .filter(|held| held.dict == dict)
-            .min_by_key(|held| held.item)
-            .map_or(Choice::DEFAULT, |held| held.choice);
+        let choice = self.owned(dict).map_or(Choice::DEFAULT, |held| held.choice);
         choice.drawn(lists)
     }
 
@@ -426,6 +456,34 @@ pub fn on_inventory_item(ctx: &mut Context<'_>) -> Flow<NoExit> {
             log::refusal(ctx.thread(), &[Piece::Text("reticle: scope item "), Piece::Dec(item),
                                          Piece::Text("'s srp_reticle not set (no AS3 object)")]);
         }
+    }
+    Flow::Continue
+}
+
+/// The player's key handler after hold bindings. Leave all gameplay
+/// actions, holds and releases to their existing handlers. These keys
+/// never add an action to the input history or the world.
+pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    use crate::vostok::{Action, Dik, KeyAction, KeyboardAction, LobbyInventory};
+
+    let Some(mut key) = KeyAction::at(ctx) else { return Flow::Continue };
+    if key.kind() != KeyboardAction::Down || key.action() != Action::NONE {
+        return Flow::Continue;
+    }
+    let step = match key.keyboard_key() {
+        Some(Dik::PAGE_UP) => Step::Next,
+        Some(Dik::PAGE_DOWN) => Step::Previous,
+        Some(Dik::END) => Step::Size,
+        Some(Dik::HOME) => Step::Colour,
+        Some(Dik::INSERT) => Step::Brighter,
+        Some(Dik::DELETE) => Step::Dimmer,
+        _ => return Flow::Continue,
+    };
+    if let Some((inventory, weapon)) = LobbyInventory::during_play(key.handler())
+        && let Some(dict) = super::draw::aimed(ctx.thread(), weapon)
+        && let Some(item) = TABLE.with(ctx.thread(), |table| table.step(dict.get(), step))
+    {
+        inventory.send_reticle(item.item, item.choice.value());
     }
     Flow::Continue
 }
@@ -543,6 +601,25 @@ mod tests {
         assert!(core::ptr::eq(again.model, cobra.model));
         // A scope with no lists draws as it is.
         assert_eq!(table.drawn_for_dict(2101), None);
+    }
+
+    #[test]
+    fn presses_wrap_the_owned_lists_and_stop_at_both_brightness_limits() {
+        let (mut table, _) = table_of(&two_scopes(&[(41, NCSTAR, [1, 0, 0, 9]), (40, NCSTAR, [0, 3, 2, 0])]));
+        assert_eq!(table.step(COBRA, Step::Next), None);
+        assert_eq!(table.step(NCSTAR, Step::Dimmer), None);
+        assert_eq!(table.step(NCSTAR, Step::Previous).unwrap().choice.pattern, 2);
+        assert_eq!(table.step(NCSTAR, Step::Next).unwrap().choice.pattern, 0);
+        assert_eq!(table.step(NCSTAR, Step::Size).unwrap().choice.size, 0);
+        assert_eq!(table.step(NCSTAR, Step::Colour).unwrap().choice.colour, 0);
+        for b in 1..=10 {
+            let item = table.step(NCSTAR, Step::Brighter).unwrap();
+            assert_eq!(item.item, 40);
+            assert_eq!(item.choice.brightness.get(), b);
+        }
+        assert_eq!(table.step(NCSTAR, Step::Brighter), None);
+        assert_eq!(table.item(41).unwrap().choice.pattern, 1);
+        assert_eq!(table.drawn_for_dict(NCSTAR).unwrap().brightness.get(), 10);
     }
 
     #[test]

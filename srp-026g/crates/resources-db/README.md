@@ -44,6 +44,7 @@ srp-game-data pack --dir <folder> --out resources.db.patch_<n>
 srp-game-data files --db resources.db [--patch resources.db.patch_<n>]...
 srp-game-data get --db resources.db [--patch ...]... --out <folder> [--paths <file>] [<path>...]
 srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
+srp-game-data same --db resources.db [--patch ...]... --as <archive>
 ```
 
 - `--dir` takes what the game mounts from that folder, by the exe's own rule:
@@ -115,6 +116,17 @@ srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
   content patch with them: the base files its edit lists start from, the
   movies' originals, and what players have.
 
+- `same` says whether one archive is what the game sees of the archives
+  given: every path with the same bytes, no other path, the same empty
+  folders, the table's size and checksum of each file, and no byte after
+  the table that is no file's (exit status 1, with the first 40 differences,
+  if not). It is the check of a base (`release/build-base`): that archive is
+  written by the players' updater's code (`client/updater/logic/src/compact.rs`),
+  which shares none of this crate's, so the reader here is an independent
+  one. Server data made of a base names it (`db resources.db.base_<n> ...`,
+  `server::base_revision`), and srp then gives its patch list only to who
+  names that base (`web-server/src/patches.rs`).
+
 For example, on the release machine:
 
 ```
@@ -138,6 +150,12 @@ srp reads, of the archive the players mount:
 - the game's texts in the languages of srp's web page,
   `localization/english/localization` and `localization/ukrainian/localization`
   (`server::LOCALIZATIONS`): the names of the maps and modes it shows;
+- the options of the game's sounds, not their recordings (`server::SOUND_OPTIONS`:
+  `sounds/spl/*.spl`, `sounds/composite/*.composite_sound`,
+  `sounds/collections/*.sound_collection`, `sounds/single/*.raw_options`; 7 MB
+  live) and the materials with their pairs (`server::SOUND_MATERIALS`): how far
+  the others hear a step or a shot (`survarium::v026g::sounds`, the wiki's
+  formulas page). Data without them is refused at the start;
 - each project's `projects/<project>/client_project`, cut to its
   `server_objects` and the `client_objects` a world saves (`server::objects_of`:
   its damage zones, resupply zones and anomalies, `server::WORLD_OBJECTS`): a

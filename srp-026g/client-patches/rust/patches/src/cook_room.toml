@@ -1,0 +1,22 @@
+# Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the
+# image's data; the resources helper, survarium and network arenas are made in
+# the rest instead of reserved and committed from the address space (README
+# "The cook's room hosts three arenas").
+name = "cook_room"
+patch = 355
+
+# the cook's room is the bytes it keeps
+[[hook]]
+site = "cook.room_made"
+handler = "on_room_made"
+
+# the fixed arenas counted, none reserved yet: the hosted ones taken off the list
+[[hook]]
+site = "memory.fixed_counted"
+handler = "on_fixed_counted"
+
+# after patch 353's count: never more states than the room holds
+[[hook]]
+site = "match_core.history_sized"
+handler = "on_history_sized"
+order = 1

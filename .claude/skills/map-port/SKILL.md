@@ -12,6 +12,29 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 - `srp-026g/docs/notes/rudnya-069d.md`: the map's ids, modes, names and what was checked;
 - `srp-026g/docs/notes/modes_maps.md`: the maps table.
 
+## One branch for maps and lighting
+
+Build the 0.69d map packs (rudnya-069d, vostok-069d, school-069d,
+cologne-069d and water-069d) and three-maps-021-lighting from the
+resource-porter default branch, `v0.10b`.
+
+- Merge fixes into `v0.10b` first. Rebuild every affected pack from that branch
+  so all maps share the same conversion rules.
+- Build the 0.69d maps in `release/content.tsv` order (Rudnya, Vostok, School, Cologne), each with
+  the packs built before it as `--shared-pack <pack folder>` (resource-porter #126): a texture an
+  earlier pack ships with the same bytes and options is drawn from it, not copied, and the
+  bundle's `shared-packs.json` lists the packs it then `requires` (put them in pack.json's
+  `requires`; from-bundle does not) and records as `shares <id>@<v> <earlier id>@<v>` rows of
+  `release/pack-sources.tsv`. A rebuild of an earlier map means rebuilding the later ones against
+  it: the `pack-sources` check fails while a later pack's row names an earlier version than the
+  one listed.
+- Before a pack ships, rebuild it from the tip of `v0.10b` and compare it with the listed version.
+  Trace each differing file to the commit that changed the rule.
+- A new or bumped pack row records the commit it was built from in `release/pack-sources.tsv`
+  (`built <id>@<v> <full sha>`) in the same skhid PR; the `pack-sources` check
+  (`tools/check pack-sources`) fails unless that commit is on the pipeline's branch. Versions
+  listed before 2026-11-29 are `pending` there.
+
 ## The pipeline
 
 1. **The manifest** (resource-porter `ports/<donor>-<map>-to-026g.json`): `map` (ids,
@@ -21,7 +44,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
    `lod1_shares_lod0`, `namespace`. No `lod_distances`, `terrain_simplify` or
    `decimate_terrain` for a 0.69d map (see the pitfalls).
 2. **The build** (donor volumes as a `.split` list, the stock db, published patches that
-   templates come from; checked by sha256):
+   templates come from; checked by sha256; for a 0.69d map, from a `v0.10b` checkout):
    ```sh
    vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
      --donor-db donor-069d.split --target-db <stock 0.26g resources.db> \
@@ -51,8 +74,20 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 6. **Ids** (check stock, every published patch, every pack and parked branches):
    - `maps_dict` id (204; the server reads maps from the game data, not from code);
    - level, `match_making_params.map_id` (14): names, room tiles and play counts key on it;
-   - loading-screen id (30), `st_level_<n>_name`, `st_srp_map_*`, the lobby tile and
-     loading picture (`flash/lobby_menu`), the minimap;
+   - loading-screen id (30) and `st_level_<n>_name` in its configs (`ui`): the lobby names and
+     draws the map by them (its table `Maps`, made of the game data at the build), nothing in
+     code; a new loading picture is a bitmap of `flash/lobby_menu` and its row in
+     `tables/survarium/rooms/LoadingPictures.tsv`;
+   - the minimap: the HUD picks picture and frame by the project's `project_name` alone
+     (`flash/hud` `survarium.controls.Minimap`: `MAP_CLASSES`, `_minimapProps`). A port that
+     keeps the donor's name (`level_05`) shows native's picture: compare the donor's hud.swf
+     with native's, and where the picture or the frame differs give the projects their own
+     name and the donor's bitmap and frame (v0.21 Vostok, Fort, Mamayev: `v021d-minimaps-1`);
+   - batteries: `spawned_item/position` is the spawner's position plus 0.12 m along its up
+     (the model's origin over its base). A donor without `spawned_item` (0.21d) has the
+     battery at the spawner: written as it is, it lies in the floor (`v021d-battery-lift-1`).
+     `cargo run -p mapdata --example check_places` gives every place's height over the
+     map's own collision;
    - clashes: `feat/stalker-maps` claims levels 14-19 and loading ids 30-35 too; the second
      to land renumbers. Duga's local package used 205.
 7. **Modes** are map ids of their own (216 Protective device, 217 with charging stations,
@@ -110,10 +145,12 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
     pack (`three-maps-021-lighting`, its `exposure_profiles` row with the numbers the
     build's "tone:" note prints; the scene's `mie_fog_base_height` is the marker) and the
     scene's own colour grading texture. A new 0.69d map needs its row in that pack's
-    manifest and a new version of that pack in the same skhid PR;
+    manifest (on `v0.10b`) and a new version of that pack in the same skhid PR;
   - materials: gloss by the two builds' GGX alpha, Fresnel 0.04, a metalness map as the
     surface's own diffuse and Fresnel maps made texel by texel (never the metalness map as
-    0.26g's Fresnel map: a dark pipe mirrored the sky); every category's template must draw
+    0.26g's Fresnel map: a dark pipe mirrored the sky); a constant metalness above 0.1 with no
+    map is a metal surface too, its maps made with that value (Vostok's barbed wire, 0.7);
+    every category's template must draw
     a gloss map (`use_troughness`) where the donor binds a smoothness map: without one the
     donor's unused constant was drawn (Rudnya's rusty roofs "greasy" at gloss 0.62; the build
     now stops on such a template);
@@ -157,6 +194,10 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
     `<rig>/../poses-sweep.json`: interiors from the probe and light volumes,
     roofs, the fog, the horizon (the backdrop), terrain overlay edges, every mode object,
     spawns; cameras inside geometry or buried are skipped (`geoq` ray-casts the collision).
+  - The port's shots: `srp-026g/scripts/capture/capture.py` (exe patch 176, `capture.md`:
+    straight into the map from a replay with nobody in it, no server or input; at most 64
+    poses a run). The camera-hook rigs refuse an exe with patch 176 ("apply_camera bytes
+    differ"). Vostok (v0.69)'s run of it over the kept poses: `vostok-069d.md`.
   - `sweep.py run --build <name> --content <content dir> [--fresh]`, then
     `<rig>/../report-<name>/index.html`, worst first, with black / dark /
     hole / cast / gap flags on an 8 x 6 tile grid. `sweep.py compare --build <name>` redoes

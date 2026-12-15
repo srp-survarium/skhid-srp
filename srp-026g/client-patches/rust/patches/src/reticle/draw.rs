@@ -51,6 +51,7 @@ pub fn place(scale: f32, aim: &Affine, aimed: &Affine) -> Affine {
 /// What a draw wants shown: a pattern's model, where, and its emission.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Want {
+    pub dict: DictId,
     pub model: &'static CStr,
     pub at: Affine,
     pub emission: Emission,
@@ -82,11 +83,12 @@ struct Slot<P> {
     load: Load<P>,
 }
 
-/// The reticle shown: whose weapon's aimed optic it is in, and which pattern.
+/// The aimed optic remains the input target while its next pattern loads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Shown<P> {
+struct Aimed<P> {
+    dict: DictId,
     weapon: WeaponId,
-    pattern: P,
+    pattern: Option<P>,
 }
 
 /// What a draw does to the scene, in this order.
@@ -106,11 +108,11 @@ pub struct Steps<P> {
 #[derive(Debug)]
 pub struct Patterns<P> {
     slots: [Option<Slot<P>>; MOST],
-    shown: Option<Shown<P>>,
+    aimed: Option<Aimed<P>>,
 }
 
 impl<P: Copy + PartialEq> Patterns<P> {
-    pub const NEW: Patterns<P> = Patterns { slots: [const { None }; MOST], shown: None };
+    pub const NEW: Patterns<P> = Patterns { slots: [const { None }; MOST], aimed: None };
 
     /// The place of `model`'s slot, a new one (wanted) when it has none; None when every place
     /// is taken.
@@ -136,19 +138,13 @@ impl<P: Copy + PartialEq> Patterns<P> {
         let Some((at, pattern, prepared, want)) = ready else {
             // nothing to show for this weapon: its own reticle goes, another weapon's stays
             // unless this one wanted one (one aimed view at a time)
-            if let Some(shown) = self.shown
-                && (shown.weapon == weapon || want.is_some())
-            {
-                steps.hide = Some(shown.pattern);
-                self.shown = None;
+            if want.is_some() || self.aimed.is_some_and(|aimed| aimed.weapon == weapon) {
+                steps.hide = self.aimed.and_then(|aimed| aimed.pattern);
+                self.aimed = want.map(|want| Aimed { dict: want.dict, weapon, pattern: None });
             }
             return steps;
         };
-        if let Some(shown) = self.shown
-            && shown.pattern != pattern
-        {
-            steps.hide = Some(shown.pattern);
-        }
+        steps.hide = self.aimed.and_then(|aimed| aimed.pattern).filter(|old| *old != pattern);
         let emitting = match prepared {
             Prepared::NotAppended => {
                 steps.append = Some(pattern);
@@ -164,15 +160,15 @@ impl<P: Copy + PartialEq> Patterns<P> {
             load: Load::Ready { pattern, prepared: Prepared::Appended { emitting: Some(want.emission) } },
         });
         steps.show = Some((pattern, want.at));
-        self.shown = Some(Shown { weapon, pattern });
+        self.aimed = Some(Aimed { dict: want.dict, weapon, pattern: Some(pattern) });
         steps
     }
 
     /// `weapon` leaves the scene: its reticle with it.
     pub fn leave(&mut self, weapon: WeaponId) -> Option<P> {
-        let shown = self.shown.filter(|shown| shown.weapon == weapon)?;
-        self.shown = None;
-        Some(shown.pattern)
+        let shown = self.aimed.filter(|shown| shown.weapon == weapon)?;
+        self.aimed = None;
+        shown.pattern
     }
 
     /// The next pattern to ask for, when no query is out.
@@ -209,6 +205,9 @@ static RETICLES: Lock<Reticles> = Lock::new(Reticles { patterns: Patterns::NEW, 
 fn wanted(gun: &DrawnGun<'_>) -> Option<Want> {
     let thread = gun.thread();
     let named = attachments::kept(thread, gun.id())?.named;
+    if !gun.local() {
+        return None;
+    }
     let (dict, kind, aimed) = match (gun.optic_aimed(), named.wanted.scope) {
         (Some(aimed), Some(scope)) => (scope, Kind::Scope, aimed),
         _ => (named.wanted.second_sight?.0, Kind::SecondSight, gun.part_aimed()?),
@@ -216,9 +215,19 @@ fn wanted(gun: &DrawnGun<'_>) -> Option<Want> {
     let aim = aim_place(thread, named.gun, dict, kind)?;
     let drawn = table::drawn_for_dict(thread, dict.get())?;
     Some(Want {
+        dict,
         model: drawn.model,
         at: place(drawn.scale, &aim, &aimed),
         emission: emission(drawn.rgb, drawn.brightness),
+    })
+}
+
+/// Only the sight the local player actually sees can receive a press.
+/// A switch, a hide or a pending model load cannot target the previous sight.
+pub(super) fn aimed(thread: &Thread, held: WeaponId) -> Option<DictId> {
+    RETICLES.with(thread, |reticles| {
+        let shown = reticles.patterns.aimed?;
+        (shown.weapon == held).then_some(shown.dict)
     })
 }
 
@@ -330,7 +339,7 @@ mod tests {
     const OTHER: WeaponId = WeaponId::numbered(2);
 
     fn want(model: &'static CStr, red: f32) -> Want {
-        Want { model, at: Affine::translation(0.0, 0.0, 1.0), emission: Emission([red, 0.0, 0.0, 1.0]) }
+        Want { dict: DictId::new(1).unwrap(), model, at: Affine::translation(0.0, 0.0, 1.0), emission: Emission([red, 0.0, 0.0, 1.0]) }
     }
 
     fn loaded(model: &'static CStr, pattern: u32) -> Patterns<u32> {

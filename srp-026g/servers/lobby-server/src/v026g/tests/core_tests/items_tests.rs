@@ -714,6 +714,30 @@ fn a_scope_is_refused_while_the_game_data_has_no_modules_table() {
 }
 
 #[test]
+fn reopening_keeps_the_item_cursor_and_payment_advances_it_once() {
+    use survarium::v026g::{lobby::REROLL_PREVIEW, modifications::ItemRoll};
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.change(alice, |account| account.generic_money = 100_000);
+    let rifle = give(&mut world, alice, "ak_74m", &[2000, 2010]);
+    let seed = ItemRoll(world.account(alice).item(rifle).unwrap().roll_seed);
+    world.ask(alice, request::ranking(REROLL_PREVIEW, 1));
+    world.take(alice);
+    for _ in 0..2 {
+        world.ask(alice, ask::open_reroll(rifle));
+        let opened = world.take(alice);
+        let Decoded::EloList(rows) = &opened[0] else { panic!("{opened:?}") };
+        assert!(rows[0].0.starts_with(&format!("W2{rifle:08x}{:08x}", seed.0)));
+    }
+    for _ in 0..2 {
+        world.ask(alice, ask::reroll(rifle, 2010, false));
+        world.take(alice);
+        assert_eq!(world.account(alice).item(rifle).unwrap().roll_seed, seed.next().0);
+    }
+
+}
+
+#[test]
 fn a_modification_is_rerolled_and_chosen() {
     let mut world = World::new();
     let alice = world.connect("Alice");
@@ -798,7 +822,7 @@ fn a_modification_is_rerolled_and_chosen() {
     };
     assert_eq!(
         (item_id, old_modification, new_modification),
-        (rifle, 2000, choices[2])
+        (rifle, 2000, choices.ids()[2])
     );
     // The next change costs the same (the owner's rule of 2026-10-25).
     assert_eq!(rest[..2], [ak_reroll(), 0]);
@@ -809,11 +833,11 @@ fn a_modification_is_rerolled_and_chosen() {
     assert_same_items(&mut world, alice);
     assert_eq!(
         items_rules::own_modifications(world.account(alice).item(rifle).unwrap()),
-        [choices[2], 2010]
+        [choices.ids()[2], 2010]
     );
 
     // Silver again at once: no wait (the owner's rule of 2026-10-22).
-    world.ask(alice, ask::reroll(rifle, choices[2], false));
+    world.ask(alice, ask::reroll(rifle, choices.ids()[2], false));
     let decoded = world.take(alice);
     assert!(matches!(
         decoded[0],
@@ -943,7 +967,7 @@ fn another_modification_is_rerolled_after_the_first() {
     assert!(matches!(
         decoded[0],
         Decoded::Permitted(Permitted::ModifierChosen { new_modification, .. })
-            if new_modification == first[0]
+            if new_modification == first.ids()[0]
     ));
 
     // 2010 now: not refused, at the same price.
@@ -997,12 +1021,12 @@ fn another_modification_is_rerolled_after_the_first() {
     else {
         panic!("{:?}", decoded[0]);
     };
-    assert_eq!((old_modification, new_modification), (2010, second[1]));
+    assert_eq!((old_modification, new_modification), (2010, second.ids()[1]));
     assert_eq!(rest, [ak_reroll(), 0, 0]);
     assert_same_items(&mut world, alice);
     assert_eq!(
         items_rules::own_modifications(world.account(alice).item(rifle).unwrap()),
-        [first[0], second[1]]
+        [first.ids()[0], second.ids()[1]]
     );
     world.ask(alice, ask::open_reroll(rifle));
     assert_eq!(
@@ -1011,7 +1035,7 @@ fn another_modification_is_rerolled_after_the_first() {
             item_id: rifle,
             a: ak_reroll(),
             b: 0,
-            more: Some((second[1], 0))
+            more: Some((second.ids()[1], 0))
         })]
     );
     world.assert_clean();
@@ -1067,6 +1091,70 @@ fn an_item_is_crafted_with_a_donor() {
     world.assert_clean();
 }
 
+/// A modification chosen for a piece a kit wears changes the kit, as putting the piece on does:
+/// the ammo bag a body armour rolls (`built-in-bonuses.md`) fills with the kit's ammunition, and
+/// the account goes after the answer, so the lobby shows the kit's bags again (it counts them
+/// only with the account, `on_profile_changed`). Rolled away again, the ammunition comes down to
+/// the bags left (as taking the piece off brings it) and the account goes too.
+#[test]
+fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
+    use session::v026g::account::KitSlot;
+    use survarium::v026g::item_params::item_params;
+    use survarium::v026g::modifications::RerollChoices;
+    const ARMOUR: u32 = 1001;
+    const AMMO_BAG: u32 = 1050;
+    let rounds = dict("ammo_5.45x39_7n6m");
+    let clip = item_params(rounds).unwrap().clip_size;
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    // A torso with no bags of its own, worn, and the kit's three bags full.
+    let torso = give(&mut world, alice, "ren_torso_5", &[ARMOUR]);
+    let offer = |account: &mut Account, old: u32, new: u32| {
+        account.item_mut(torso).unwrap().reroll.offer = Some((old, RerollChoices::new(&[new]).unwrap()));
+    };
+    world.change(alice, |account| {
+        let ammo = account.add_item(rounds, 1000);
+        account.kits[0].slots[2] = Some(KitSlot { item_id: torso, count: 1 });
+        account.kits[0].slots[8] = Some(KitSlot { item_id: ammo, count: 3 * clip });
+        offer(account, ARMOUR, AMMO_BAG);
+    });
+    let sent_rounds = |decoded: &[Decoded]| {
+        decoded.iter().find_map(|message| match message {
+            Decoded::Account(own) => Some(own.body.kits[0].slots[8].map_or(0, |slot| u32::from(slot.count))),
+            _ => None,
+        })
+    };
+
+    world.ask(alice, ask::choose(torso, ARMOUR, 0));
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
+    let decoded = world.take(alice);
+    assert!(matches!(
+        decoded[0],
+        Decoded::Permitted(Permitted::ModifierChosen { new_modification: AMMO_BAG, .. })
+    ));
+    assert_eq!(sent_rounds(&decoded), Some(4 * clip));
+    assert_eq!(world.account(alice).kits[0].slots[8].unwrap().count, 4 * clip);
+    assert_same_items(&mut world, alice);
+
+    world.change(alice, |account| offer(account, AMMO_BAG, ARMOUR));
+    world.ask(alice, ask::choose(torso, AMMO_BAG, 0));
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
+    assert_eq!(sent_rounds(&world.take(alice)), Some(3 * clip));
+    assert_eq!(world.account(alice).kits[0].slots[8].unwrap().count, 3 * clip);
+
+    // A piece no kit wears: the answer alone, as before.
+    let spare = give(&mut world, alice, "ren_torso_5", &[ARMOUR]);
+    world.change(alice, |account| {
+        account.item_mut(spare).unwrap().reroll.offer =
+            Some((ARMOUR, RerollChoices::new(&[AMMO_BAG]).unwrap()));
+    });
+    world.ask(alice, ask::choose(spare, ARMOUR, 0));
+    assert_eq!(world.client(alice).ids, [0x83]);
+    world.take(alice);
+    assert_same_items(&mut world, alice);
+    world.assert_clean();
+}
+
 /// `46 05` with a scope item as host and upgrade is a reticle (`session::v026g::reticles`): the
 /// test data's scopes have no lists, so it is refused, and the client gets the reticles, the
 /// inventory and the account to put its steppers right.
@@ -1084,5 +1172,61 @@ fn a_reticle_for_a_scope_without_lists_is_refused_with_the_account() {
     assert_eq!(world.client(alice).ids, [0x84, 0xA9, 0x89, 0x87, 0x8B]);
     world.take(alice);
     assert_eq!(world.account(alice).reticles.chosen().count(), 0);
+    world.assert_clean();
+}
+
+/// Run alone with SRP_GAME_DATA pointing at the built content. The stock
+/// test archive has no selectable scopes. Initialising the real dictionary
+/// is process-wide, so it cannot share the stock tests' process.
+#[test]
+#[ignore = "requires server-game-data.db built with scope-reticles-1"]
+fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
+    use survarium::v026g::reticles::{Numbers, Reticles};
+
+    survarium::v026g::game_data::init().unwrap();
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let mut scopes = Vec::new();
+    world.change(alice, |account| {
+        for (dict, lists) in Reticles::shared().iter() {
+            let item = account.add_item(dict, FULL_CONDITION);
+            let choice = Numbers {
+                pattern: (lists.patterns().len() - 1) as u8,
+                size: (lists.sizes().len() - 1) as u8,
+                colour: (lists.colours().len() - 1) as u8,
+                brightness: 10,
+            };
+            scopes.push((item, dict, choice));
+        }
+    });
+    assert_eq!(scopes.len(), 10);
+    for &(item, dict, choice) in &scopes {
+        world.ask(alice, ask::place(item, item, choice.value()));
+        let received = world.take(alice);
+        assert!(received.iter().any(|message| matches!(message,
+            Decoded::ScopeReticles { lists, items }
+                if lists.len() == scopes.len() && items.contains(&(item, dict, choice))
+        )));
+    }
+    let (match_id, team) = world.match_of(alice, bob);
+    for &(item, _, choice) in &scopes {
+        for brightness in [9, 8, 7] {
+            let next = Numbers { brightness, ..choice };
+            world.ask(alice, ask::place(item, item, next.value()));
+            let ids = &world.client(alice).ids;
+            assert!(!ids.contains(&0xA9) && !ids.contains(&0x89), "{ids:?}");
+            world.take(alice);
+            assert_eq!(world.account(alice).reticles.of(item).numbers(), next);
+        }
+    }
+    world.end_match(match_id, team);
+    world.settle();
+    let messages = world.take(alice);
+    assert!(messages.iter().any(|message| matches!(message,
+        Decoded::ScopeReticles { items, .. } if scopes.iter().all(|&(item, dict, choice)| {
+            items.contains(&(item, dict, Numbers { brightness: 7, ..choice }))
+        })
+    )));
     world.assert_clean();
 }

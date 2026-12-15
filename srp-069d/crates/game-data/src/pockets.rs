@@ -20,6 +20,15 @@ pub const QUICK_SLOTS: std::ops::RangeInclusive<u8> = QUICK_SLOT_FIRST..=QUICK_S
 pub const MOD_POCKET_SLOTS: u32 = 173;
 /// modification group: total cells an armour opens
 pub const MOD_POCKET_DEPTH: u32 = 174;
+/// The highest grade of group 173 / 174 with a row in game.options `modifications` (rows 0..5 / 0..8: modifier 62
+/// `pocket_slots_count` / 63 `pocket_slots_total_depth` = + grade). The client adds a worn item's (group, grade) pairs
+/// (its default modifications and the record's crafted ones) through that table and adds nothing for a pair without a
+/// row (0x20031FA10). PROVEN (exe + game.options).
+pub const POCKET_SLOTS_MAX_GRADE: u32 = 5;
+pub const POCKET_DEPTH_MAX_GRADE: u32 = 8;
+/// skill modifier ids of the profile block the pocket evaluator reads (0x20031FD00): pocket count, total depth
+pub const BLOCK_POCKET_SLOTS: u16 = 62;
+pub const BLOCK_POCKET_DEPTH: u16 = 63;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PocketGroup {
@@ -75,12 +84,24 @@ impl CraftData {
         let crafted = extra_mods.iter().map(|&(g, v)| (g as u32, v as u32));
         for (g, v) in defaults.chain(crafted) {
             match g {
-                MOD_POCKET_SLOTS => cap.slots += v,
-                MOD_POCKET_DEPTH => cap.cells += v,
+                MOD_POCKET_SLOTS if v <= POCKET_SLOTS_MAX_GRADE => cap.slots += v,
+                MOD_POCKET_DEPTH if v <= POCKET_DEPTH_MAX_GRADE => cap.cells += v,
                 _ => {}
             }
         }
         cap
+    }
+
+    /// The client's pocket evaluator (0x20031FD00): slot count = int(block 62 + the worn items' 173 grades), depth =
+    /// int(block 63 + their 174 grades), base 0 for both (0x20031FD39 / 0x20031FD64; 0x20031F930 = the profile block +
+    /// the 7 worn slots 0..6, table 0x20098D3B0). `block_slots` / `block_cells` are the profile modifier block's 62 / 63
+    /// (the 87 block: the learned skills, Supply Pocket 353 = 62 +1).
+    pub fn pocket_capacity_with_block(&self, armour: &[u16], extra_mods: &[(u16, u16)], block_slots: f32, block_cells: f32) -> PocketCapacity {
+        let items = self.pocket_capacity(armour, extra_mods);
+        PocketCapacity {
+            slots: (block_slots + items.slots as f32).max(0.0) as u32,
+            cells: (block_cells + items.cells as f32).max(0.0) as u32,
+        }
     }
 
     /// May `add` (one more pocket holding `count` units of an item) be placed next to `placed`?

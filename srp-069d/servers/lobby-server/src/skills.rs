@@ -21,12 +21,18 @@ pub fn apply(cx: &mut Ctx, peer: &mut Peer, requested: &[(u16, u8)]) {
         p.skills = new;
         Ok::<u32, game_data::SkillError>(p.skill_points_spent())
     });
-    match res {
-        Some(Ok(spent)) => log::info!("{}: 47 00 skills learned: {} skills, {spent} points", peer.addr, requested.len()),
-        Some(Err(e)) => log::info!("{}: 47 00 refused: {e}", peer.addr),
-        None => {}
-    }
-    resync(cx, peer, false);
+    let changed = match res {
+        Some(Ok(spent)) => {
+            log::info!("{}: 47 00 skills learned: {} skills, {spent} points: 8C and 87 (the skill block)", peer.addr, requested.len());
+            true
+        }
+        Some(Err(e)) => {
+            log::info!("{}: 47 00 refused: {e}", peer.addr);
+            false
+        }
+        None => false,
+    };
+    resync(cx, peer, false, changed);
 }
 
 /// 47 01 `u8 branch (0..4 = id / 100 - 1), u8 payment (0 silver, 1 gold)`: take the points of a branch back for money.
@@ -46,21 +52,43 @@ pub fn reset(cx: &mut Ctx, peer: &mut Peer, branch: u8, payment: u8) {
         p.skills = gd.skills.without_branch(&p.skills, branch);
         Ok::<(u32, u64), game_data::SkillError>((points, cost))
     });
-    match res {
-        Some(Ok((0, _))) => log::info!("{}: 47 01 branch {branch}: nothing learned", peer.addr),
-        Some(Ok((points, cost))) => log::info!("{}: 47 01 branch {branch} reset: {points} points back for {cost} (payment {payment})", peer.addr),
-        Some(Err(e)) => log::info!("{}: 47 01 refused: {e}", peer.addr),
-        None => {}
+    let changed = match res {
+        Some(Ok((0, _))) => {
+            log::info!("{}: 47 01 branch {branch}: nothing learned", peer.addr);
+            false
+        }
+        Some(Ok((points, cost))) => {
+            log::info!("{}: 47 01 branch {branch} reset: {points} points back for {cost} (payment {payment}): 8B, 8C and 87 (the skill block)", peer.addr);
+            true
+        }
+        Some(Err(e)) => {
+            log::info!("{}: 47 01 refused: {e}", peer.addr);
+            false
+        }
+        None => false,
+    };
+    // a reset that took Supply Pocket away lowers the pockets now, so the one 87 below shows them within the capacity
+    if changed {
+        if let Some(id) = peer.account {
+            crate::equip::clamp_stored(cx, id, "skill reset");
+        }
     }
-    resync(cx, peer, true);
+    resync(cx, peer, true, changed);
 }
 
-fn resync(cx: &mut Ctx, peer: &mut Peer, money: bool) {
+/// 8B (a reset), 8C; after a change of the learned set also 87: the lobby reads the skill block (ammo bags, pocket
+/// count, stats panel) only from the 87 profile and recomputes it only on 87 / `83 48 02` (`fill_player_profile_items`
+/// 0x2001BEC60 from the 87 handler; the 8C handler 0x20018E5C2 only stores the list), so without it a learn or reset
+/// shows in the lobby only after the next 87 (build::skill_block).
+fn resync(cx: &mut Ctx, peer: &mut Peer, money: bool, changed: bool) {
     let Some(id) = peer.account else { return };
     let Ok(p) = cx.lobby.store.load_profile(id) else { return };
     if money {
         peer.push(&S2c::Money(build::money_8b(&p)));
     }
     peer.push(&S2c::Level(build::level_8c(&cx.lobby.data, &p)));
+    if changed {
+        peer.push(&S2c::Account(build::account_87(&cx.lobby.data, &p, &peer.name)));
+    }
     crate::achievements::after_skills(cx, peer);
 }

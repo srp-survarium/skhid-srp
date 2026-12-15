@@ -18,6 +18,8 @@ fn context(places: usize, game_mode: u8, batteries: usize) -> Context<'static> {
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
+        clips: None,
     }
 }
 
@@ -51,6 +53,7 @@ fn current_statistics_include_battery_progress_and_sparse_held_steps() {
                 ],
                 tail: native::StatisticsTail::default(),
                 weapons: None,
+                deaths: None,
             };
             let bytes = stats.encode();
             assert_eq!(
@@ -139,6 +142,8 @@ fn current_tdm_rules_and_time_are_checked() {
         free_for_all: None,
         freeze_tag: None,
         artefact_hunt: None,
+        catch_the_battery: None,
+        arms_race: None,
         kills_deaths: vec![
             native::KillsDeaths {
                 kills: 0,
@@ -234,4 +239,34 @@ fn player_fields_follow_the_current_pickup_record() {
         )
         .is_err()
     );
+}
+
+/// A tree of one node whose one interval is clip 700 (`world_frame`'s tests' `one_node_tree(&[700])`).
+const TREE_NAMING_700: &str = "003e0420000578000000010000000000e000000000000000000000000000000000000000000000\
+                               00000000000000000000000000000000000000000000000000000000000000000000";
+
+#[test]
+fn the_context_bounds_the_clip_ids_by_the_registered_pairs() {
+    use srp_validate::world::Clips;
+    use srp_validate::{Part, Reason, Refusal};
+    let tree: Vec<u8> = (0..TREE_NAMING_700.len() / 2)
+        .map(|i| u8::from_str_radix(&TREE_NAMING_700[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    let mut body = 1u32.to_le_bytes().to_vec();
+    body.extend(4u16.to_le_bytes());
+    body.extend([0; 4]);
+    body.push(1);
+    let at = body.len();
+    body.extend(&tree);
+    body.extend([0; 12]);
+    let past = Refusal::new(Part::Player(0), at, Reason::ClipPastRegistry { id: 700, clips: 700 });
+    let with = |clips| Context { clips, ..context(1, mode::TEAM_DEATHMATCH, 0) };
+    // Past 700 pairs: refused before the state is read. Within 701, or with no count (the game's,
+    // which bounds it by its own registry), the walk goes on to the state.
+    assert_eq!(world::validate(&body, &with(Some(Clips::registered(700)))), Err(past));
+    assert_eq!(past.to_string(), format!("player 0 at {at:#x}: clip id 700, past the 700 pairs the match registered"));
+    for clips in [Some(Clips::registered(701)), None] {
+        let refused = world::validate(&body, &with(clips)).unwrap_err();
+        assert_ne!(refused.reason, past.reason);
+    }
 }

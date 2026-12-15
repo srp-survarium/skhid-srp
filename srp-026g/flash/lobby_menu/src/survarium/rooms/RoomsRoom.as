@@ -1,14 +1,17 @@
 package survarium.rooms
 {
     import flash.display.DisplayObject;
+    import flash.display.GradientType;
     import flash.display.Shape;
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
+    import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
     import survarium.constants.UiSound;
     import survarium.data.LocalizationData;
@@ -30,10 +33,16 @@ package survarium.rooms
         private static const CHIP_W:int = 22;
         // The vote cards' gap, and the smallest sizes a card's map name and
         // mode tag shrink to before a name too long is cut (a narrower card
-        // since the fourth: "Stacja Radarowa "Vostok" (v0.21)").
+        // since the fourth; the longest name, in either layout: "Stacja Radarowa "Vostok" (v0.11-skhid)").
         private static const CARD_GAP:int = 14;
-        private static const CARD_NAME_SMALLEST:int = 14;
+        private static const CARD_NAME_SMALLEST:int = 12;
         private static const CARD_MODE_SMALLEST:int = 10;
+        // The cards a row holds, and the gap between two rows of them.
+        private static const CARD_COLUMNS:int = 4;
+        private static const CARD_ROW_GAP:int = 10;
+        // Where a card cuts its map's picture, of the picture's height: a
+        // little above its middle, so the skyline stays.
+        private static const CARD_PICTURE_TOP:Number = 0.4;
         // The chosen card's "NEXT MAP" label's line, under the mode tag (10 to 34).
         private static const NEXT_MAP_Y:int = 40;
 
@@ -67,9 +76,8 @@ package survarium.rooms
             // A private room has no size or max level of its own (the owner's
             // of 2026-10-26).
             var info:String = win.say("st_srp_rooms_level") + " " + String(room.level)
-                + (room.pin ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
-                + "  ·  " + win.say("st_srp_rooms_pool") + " " + room.pool + "  ·  " + win.say("st_srp_rooms_code_label") + " " + room.key
-                + (room.bots ? "  ·  BOT" : room.pin ? "  ·  PIN" : "");
+                + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
+                + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
             var band:Shape = new Shape();
@@ -84,83 +92,7 @@ package survarium.rooms
             _bannerHint = look.text(look._content, "", 440, playing ? 81 : 91, look._w - 456, 15, RoomsLook.GREY);
             _bannerMap = look.text(look._content, "", 440, 101, look._w - 456, 13, RoomsLook.LIGHT);
             banner();
-            var y:Number = 140;
-            look.text(look._content, win.say("st_srp_rooms_vote").toUpperCase(), 16, y, 400, 16, RoomsLook.LIGHT);
-            y += 28;
-            // The cards side by side across the window, as many as the vote
-            // has (RoomsWire.CARDS: four since the owner's of 2026-11-26).
-            var cw:int = int((look._w - 32 - (RoomsWire.CARDS - 1) * CARD_GAP) / RoomsWire.CARDS);
-            // A private room's teams take a line more under the cards.
-            var ch:int = Math.min(190, int((look._h - y) * 0.48)) - (room.pin && room.teams != null ? TEAM_HEAD : 0);
-            for (var i:int = 0; i < room.cards.length; i++)
-            {
-                var card:Object = room.cards[i];
-                var e:Object = win.entry(card.map);
-                var cell:Sprite = new Sprite();
-                cell.x = 16 + i * (cw + CARD_GAP);
-                cell.y = y;
-                if (e != null)
-                    cell.addChild(look.mapRender(e.level, e.weather, cw, ch));
-                var shade:Shape = new Shape();
-                shade.graphics.beginFill(0x000000, 0.01);
-                shade.graphics.drawRect(0, 0, cw, ch);
-                shade.graphics.endFill();
-                shade.graphics.beginFill(0x000000, 0.62);
-                shade.graphics.drawRect(0, ch - 58, cw, 58);
-                shade.graphics.endFill();
-                var share:Number = room.members.length > 0 ? card.votes / room.members.length : 0;
-                shade.graphics.beginFill(0xFFFFFF, 0.14);
-                shade.graphics.drawRect(12, ch - 10, cw - 24, 5);
-                shade.graphics.endFill();
-                shade.graphics.beginFill(RoomsLook.GOLD, 1);
-                shade.graphics.drawRect(12, ch - 10, (cw - 24) * Math.min(1, share), 5);
-                shade.graphics.endFill();
-                var chosen:Boolean = room.phase == RoomPhase.COUNTDOWN && card.map == room.next;
-                shade.graphics.lineStyle(card.mine || chosen ? 3 : 1, chosen ? 0xFFFFFF : card.mine ? RoomsLook.GOLD : 0x26323C);
-                shade.graphics.drawRect(0, 0, cw, ch);
-                cell.addChild(shade);
-                // The vote is shut during the wait: its map marked, the rest dim.
-                if (room.phase == RoomPhase.COUNTDOWN && !chosen)
-                    cell.alpha = 0.45;
-                // The chosen card's label on its own line under the mode tag
-                // (beside it, a card a quarter of the window wide had no room
-                // for either).
-                if (chosen)
-                    RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12, NEXT_MAP_Y,
-                        cw - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
-                var votes:TextField = look.text(cell, String(card.votes), cw - 70, ch - 52, 58, 24, RoomsLook.GOLD, "right");
-                if (e != null)
-                {
-                    // The mode's tag as wide as its name (at most the card's
-                    // width less its margins); the map's name up to the votes;
-                    // each a smaller size where the card is too narrow for it,
-                    // in the middle of its line.
-                    var cardMode:int = card.mode != 0 ? card.mode : e.mode;
-                    var mode:TextField = look.text(cell, win.modeName(cardMode).toUpperCase(), 16, 13, cw - 44, 13, 0xFFFFFF);
-                    mode.y += RoomsLook.fitSize(mode, CARD_MODE_SMALLEST) / 2;
-                    var tag:Shape = new Shape();
-                    tag.graphics.lineStyle(1, RoomsLook.modeColour(cardMode));
-                    tag.graphics.beginFill(0x000000, 0.7);
-                    tag.graphics.drawRect(10, 10, Math.min(cw - 20, mode.textWidth + 16), 24);
-                    tag.graphics.endFill();
-                    cell.addChildAt(tag, cell.getChildIndex(mode));
-                    var mapName:TextField = look.text(cell, win.levelName(e.level), 12, ch - 54, cw - 12 - votes.textWidth - 22, 21, 0xFFFFFF);
-                    mapName.y += RoomsLook.fitSize(mapName, CARD_NAME_SMALLEST) / 2;
-                    RoomsLook.fitSize(look.text(cell, win.weatherName(e.weather).toUpperCase(), 12, ch - 30, cw - 80, 13, 0xCDD8E0),
-                        CARD_MODE_SMALLEST);
-                }
-                cell.buttonMode = true;
-                cell.mouseChildren = false;
-                cell.name = String(i);
-                cell.addEventListener(MouseEvent.CLICK, onVote, false, 0, true);
-                look.route(cell, function(control:DisplayObject, e:MouseEvent):void
-                {
-                    RoomsLook.clickSound();
-                    win.ask(RoomsWire.VOTE + Math.max(0, Math.min(RoomsWire.CARDS - 1, int(control.name))), 1);
-                });
-                look._content.addChild(cell);
-            }
-            y += ch + 16;
+            var y:Number = ballot(room);
             // The players: one list, the sides drawn when the match starts.
             var panel:Shape = new Shape();
             panel.graphics.lineStyle(1, 0x26323C);
@@ -171,11 +103,15 @@ package survarium.rooms
             look.text(look._content, win.say("st_srp_rooms_players").toUpperCase(), 28, y + 10, 140, 15, RoomsLook.LIGHT);
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
-            var arranged:Boolean = room.pin && room.teams != null;
-            var hint:String = !arranged ? win.say("st_srp_rooms_teams") : !room.owner ? win.say("st_srp_rooms_teams_member")
-                : room.phase == RoomPhase.WAITING ? win.say("st_srp_rooms_teams_owner") : win.say("st_srp_rooms_teams_later");
-            look.text(look._content, room.members.length + " / " + room.size * 2 + "   ·   " + hint,
-                160, y + 11, look._w - 200, 14, RoomsLook.GREY);
+            var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
+            var roster:String = RoomsLook.fill(room, room.members.length);
+            if (arranged)
+            {
+                var hint:String = !room.owner ? "st_srp_rooms_teams_member"
+                    : room.phase == RoomPhase.WAITING ? "st_srp_rooms_teams_owner" : "st_srp_rooms_teams_later";
+                roster += "   ·   " + win.say(hint);
+            }
+            look.text(look._content, roster, 160, y + 11, look._w - 200, 14, RoomsLook.GREY);
             look.line(look._content, 17, y + 38, look._w - 34);
             // Every place at once (20 at most): the rows share the panel's
             // height, 34 at most, no scrolling.
@@ -229,7 +165,7 @@ package survarium.rooms
                 colW = (look._w - 32 - 24) / 4;
                 rowH = Math.min(34, int((look._h - RoomsLook.FOOT_H - y - 8 - 46) / Math.ceil(slots / 4)));
                 for (m = 0; m < slots; m++)
-                    memberRow(inner, room, m < room.members.length ? m : -1, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
+                    memberRow(inner, room, m, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
             }
             // A room of a lower max level that takes us: one click there
             // (the server offers it only while we play no match).
@@ -262,13 +198,13 @@ package survarium.rooms
         }
 
         // A place of the room's list at (mx, my): the member at `m` of the
-        // state (-1: a free place), its gear, red mark and name; for the
+        // state (indices after the members are bots or free), its gear, red mark and name; for the
         // owner of a private room its kick and, with `move`, its move to the
         // other team.
         private function memberRow(inner:Sprite, room:Object, m:int, mx:Number, my:Number, colW:Number, rowH:int,
             move:String):void
         {
-            var member:Object = m >= 0 ? room.members[m] : null;
+            var member:Object = m < room.members.length ? room.members[m] : null;
             var mid:int = int((rowH - 20) / 2);
             var under:Shape = new Shape();
             under.graphics.beginFill(0x1A232B, 1);
@@ -277,7 +213,10 @@ package survarium.rooms
             inner.addChild(under);
             if (member == null)
             {
-                look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
+                if (m < RoomsLook.occupied(room, room.members.length))
+                    look.botSlot(inner, mx + 34, my + mid, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
+                else
+                    look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
                 return;
             }
             // A right-click on it: its equipment, by its place and the
@@ -305,7 +244,7 @@ package survarium.rooms
                 nameX = mx + 52;
             }
             // The buttons at the row's right end: the move, then the kick.
-            var buttons:int = (move != null ? 1 : 0) + (room.owner && room.pin && !member.me ? 1 : 0);
+            var buttons:int = (move != null ? 1 : 0) + (room.owner && RoomKind.isPrivate(room.kind) && !member.me ? 1 : 0);
             // A long name cut to its place, the owner's tag kept whole.
             // Away (its game gone for now): grey until it is back, or out
             // of the room after about 90 s (`memberColour`).
@@ -316,12 +255,12 @@ package survarium.rooms
             // The creator is named only in a private room: a public room (made from Play) has no owner
             // (the owner, 2026-11-15: "we should also remove from public lobbies ... the (owner) tag",
             // "since there are no room owners right now").
-            RoomsLook.fitName(nameField, member.name, member.owner && room.pin ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
+            RoomsLook.fitName(nameField, member.name, member.owner && RoomKind.isPrivate(room.kind) ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
             look.squadIcon(inner, nameField, member.squad, member.squad == RoomsLook.ourSquad(room.members), 16);
             var bx:Number = mx + colW - 44;
             // A private room's teams: small buttons inside the row (its rows
             // are lower than the game's button).
-            if (room.pin && room.teams != null)
+            if (RoomKind.isPrivate(room.kind) && room.teams != null)
             {
                 var ch:int = Math.min(22, rowH - 4);
                 var cy:Number = my + int((rowH - ch) / 2);
@@ -336,7 +275,7 @@ package survarium.rooms
             }
             var by:Number = my + int((rowH - 28) / 2);
             // Only a private room (a PIN) turns a member out.
-            if (room.owner && room.pin && !member.me)
+            if (room.owner && RoomKind.isPrivate(room.kind) && !member.me)
                 look.button(inner, "×", bx, by, 30, onKick, m, 28);
         }
 
@@ -394,7 +333,7 @@ package survarium.rooms
         internal function startsByOwner():Boolean
         {
             var room:Object = win._room;
-            return room != null && room.pin && room.owner && room.phase == RoomPhase.WAITING;
+            return room != null && RoomKind.isPrivate(room.kind) && room.owner && room.phase == RoomPhase.WAITING;
         }
 
         private function myFit():int
@@ -457,7 +396,7 @@ package survarium.rooms
                     : why != "" ? why
                     : unfit != "" ? unfit : win.say("st_srp_rooms_late_hint");
             }
-            else if (win._room.pin)
+            else if (RoomKind.isPrivate(win._room.kind))
             {
                 // A private room: its owner's Start, nobody's count.
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
@@ -467,8 +406,9 @@ package survarium.rooms
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + win._room.min;
-                _bannerHint.text = win.say("st_srp_rooms_waiting");
+                _banner.text = win._room.members.length + " / " + (win._room.mixed ? win._room.size * 2 : win._room.min);
+                _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
+                RoomsLook.fitSize(_bannerHint, 11);
             }
         }
 
@@ -512,10 +452,170 @@ package survarium.rooms
             win._fastUntil = getTimer() + 5000;
         }
 
-        private function onVote(e:Event):void
+        // A second row uses the space below the countdown. Keep the roster
+        // at the same height as a single-row vote, even with all 16 seats full.
+        private function ballot(room:Object):int
+        {
+            var count:int = room.cards.length;
+            var grid:Boolean = room.mixed ? room.botCards > 0 : count > CARD_COLUMNS;
+            var title:String = win.say("st_srp_rooms_vote").toUpperCase();
+            if (grid)
+                look.text(look._content, title, look._w - 416, 50, 400, 15, RoomsLook.LIGHT, "right");
+            else
+                look.text(look._content, title, 16, 140, 400, 16, RoomsLook.LIGHT);
+            var top:int = grid ? 138 : 168;
+            var width:int = int((look._w - 32 - (CARD_COLUMNS - 1) * CARD_GAP) / CARD_COLUMNS);
+            var area:int = Math.min(190, int((look._h - 168) * 0.48));
+            if (RoomKind.isPrivate(room.kind) && room.teams != null)
+                area -= TEAM_HEAD;
+            var bottom:int = 168 + area;
+            var height:int = grid ? int((bottom - top - CARD_ROW_GAP) / 2) : area;
+            for (var i:int = 0; i < count; i++)
+            {
+                // The server sends the bot cards first; PvP is the first row (the owner, 2026-12-14:
+                // "pvp is more dominant"), the bots' its own second even with fewer than four PvP
+                // maps. The click still sends the actual card index.
+                var slot:int = !room.mixed ? i : i < room.botCards ? CARD_COLUMNS + i : i - room.botCards;
+                var cell:Sprite = voteCard(room, room.cards[i], width, height, grid, i);
+                cell.x = 16 + (slot % CARD_COLUMNS) * (width + CARD_GAP);
+                cell.y = top + int(slot / CARD_COLUMNS) * (height + CARD_ROW_GAP);
+                cell.name = String(i);
+                cell.buttonMode = true;
+                cell.mouseChildren = false;
+                cell.addEventListener(MouseEvent.CLICK, onVote, false, 0, true);
+                look.route(cell, castVote);
+                look._content.addChild(cell);
+            }
+            return bottom + 16;
+        }
+
+        private function voteCard(room:Object, card:Object, w:int, h:int, grid:Boolean, index:int):Sprite
+        {
+            var cell:Sprite = new Sprite();
+            var entry:Object = win.entry(card.map);
+            if (entry != null)
+                cell.addChild(look.mapRender(entry.level, entry.weather, w, h, 2, CARD_PICTURE_TOP));
+            var chosen:Boolean = room.phase == RoomPhase.COUNTDOWN && card.map == room.next;
+            if (room.phase == RoomPhase.COUNTDOWN && !chosen)
+                cell.alpha = 0.45;
+
+            var shade:Shape = new Shape();
+            cell.addChild(shade);
+            if (grid)
+            {
+                // A clear middle band for the landscape, fading into the map name.
+                var fade:Matrix = new Matrix();
+                fade.createGradientBox(w, h, Math.PI / 2);
+                shade.graphics.beginGradientFill(GradientType.LINEAR, [0x04090D, 0x04090D, 0x04090D, 0x04090D],
+                    [0.68, 0.04, 0.78, 0.97], [0, 88, 186, 255], fade);
+                shade.graphics.drawRect(0, 0, w, h);
+                shade.graphics.endFill();
+            }
+            else
+            {
+                shade.graphics.beginFill(0x000000, 0.62);
+                shade.graphics.drawRect(0, h - 58, w, 58);
+                shade.graphics.endFill();
+            }
+            var share:Number = room.members.length > 0 ? card.votes / room.members.length : 0;
+            // The progress bar sits inside the selection frame on all four sides.
+            var barY:int = h - (grid ? 8 : 10);
+            var barH:int = grid ? 3 : 5;
+            shade.graphics.beginFill(0xFFFFFF, 0.14);
+            shade.graphics.drawRect(12, barY, w - 24, barH);
+            shade.graphics.endFill();
+            shade.graphics.beginFill(RoomsLook.GOLD);
+            shade.graphics.drawRect(12, barY, (w - 24) * share, barH);
+            shade.graphics.endFill();
+            shade.graphics.lineStyle(card.mine || chosen ? 3 : 1, chosen ? 0xFFFFFF : card.mine ? RoomsLook.GOLD : 0x26323C);
+            shade.graphics.drawRect(0, 0, w, h);
+
+            var nameWidth:int = w - 24;
+            var modeWidth:int = w - 44;
+            if (grid)
+            {
+                modeWidth = voteBadge(cell, card, w) - 26;
+            }
+            else
+            {
+                var votes:TextField = look.text(cell, String(card.votes), w - 70, h - 52, 58, 24, RoomsLook.GOLD, "right");
+                nameWidth = w - votes.textWidth - 34;
+            }
+            if (chosen)
+                RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12,
+                    grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
+            if (room.mixed)
+            {
+                // The row's kind as plain text on the weather's line (the owner, 2026-12-13: filled
+                // plates were "too heavy for this ui").
+                var bots:Boolean = index < room.botCards;
+                RoomsLook.fitSize(look.text(cell, bots ? win.say("st_srp_rooms_bots").toUpperCase() : "PvP",
+                    w - 106, h - 28, 94, 12, bots ? RoomsLook.GOLD : 0xCDD8E0, "right"), CARD_MODE_SMALLEST);
+            }
+            if (entry == null)
+                return cell;
+
+            var mode:int = card.mode != 0 ? card.mode : entry.mode;
+            var label:TextField = look.text(cell, win.modeName(mode).toUpperCase(), 16, grid ? 10 : 13,
+                modeWidth, 13, 0xFFFFFF);
+            label.y += RoomsLook.fitSize(label, CARD_MODE_SMALLEST) / 2;
+            var tag:Shape = new Shape();
+            if (grid)
+            {
+                tag.graphics.beginFill(0x050A0E, 0.8);
+                tag.graphics.drawRect(8, 7, label.textWidth + 18, 24);
+                tag.graphics.endFill();
+                tag.graphics.beginFill(RoomsLook.modeColour(mode));
+                tag.graphics.drawRect(8, 7, 3, 24);
+            }
+            else
+            {
+                tag.graphics.lineStyle(1, RoomsLook.modeColour(mode));
+                tag.graphics.beginFill(0x000000, 0.7);
+                tag.graphics.drawRect(10, 10, Math.min(w - 20, label.textWidth + 16), 24);
+            }
+            tag.graphics.endFill();
+            cell.addChildAt(tag, cell.getChildIndex(label));
+            var mapName:TextField = look.text(cell, win.levelName(entry.level), 12, h - (grid ? 49 : 54),
+                nameWidth, grid ? 19 : 21, 0xFFFFFF);
+            mapName.y += RoomsLook.fitSize(mapName, CARD_NAME_SMALLEST) / 2;
+            RoomsLook.fitSize(look.text(cell, win.weatherName(entry.weather).toUpperCase(), 12, h - (grid ? 28 : 30),
+                w - (room.mixed ? 122 : 80), grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
+            return cell;
+        }
+
+        // The badge's left edge is the space available for the mode tag.
+        private function voteBadge(cell:Sprite, card:Object, w:int):int
+        {
+            const numberWidth:int = 29;
+            var badge:int = numberWidth + (card.mine ? 20 : 0);
+            var left:int = w - badge - 7;
+            var plate:Shape = new Shape();
+            plate.graphics.beginFill(card.mine ? RoomsLook.GOLD : 0x050A0E, card.mine ? 1 : 0.84);
+            plate.graphics.drawRect(left, 7, badge, 24);
+            plate.graphics.endFill();
+            if (card.mine)
+            {
+                plate.graphics.lineStyle(2.5, 0x101418);
+                plate.graphics.moveTo(left + 7, 19);
+                plate.graphics.lineTo(left + 11, 23);
+                plate.graphics.lineTo(left + 18, 15);
+            }
+            cell.addChild(plate);
+            look.text(cell, String(card.votes), w - 7 - numberWidth, 7, numberWidth, 17,
+                card.mine ? 0x101418 : RoomsLook.LIGHT, "center");
+            return left;
+        }
+
+        private function onVote(e:MouseEvent):void
+        {
+            castVote(e.currentTarget as DisplayObject, e);
+        }
+
+        private function castVote(control:DisplayObject, e:MouseEvent):void
         {
             RoomsLook.clickSound();
-            win.ask(RoomsWire.VOTE + Math.max(0, Math.min(RoomsWire.CARDS - 1, int(e.currentTarget.name))), 1);
+            win.ask(RoomsWire.VOTE + int(control.name), 1);
         }
 
         private function onKick(e:Event):void

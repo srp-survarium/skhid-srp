@@ -880,7 +880,7 @@ cinematic". 464c's model stays; this is the proof of its push and small tuning.
 **The opt-in diagnostics** (`patch_026g.py ... --ragdoll-trace`; a local build only, never a
 release's: release/build-zip does not pass it, and the self-test checks the default build has
 it off). The crate's `SRP_DIAGNOSTICS` (`vostok::trace`) is "OFF" in every build and 1 in this one; then the
-step writes lines to `srp_ragdoll.csv` in the user data folder (Documents\survarium, the
+step writes lines to `srp_ragdoll.csv` in the user data folder (game\user, the
 game's own `get_user_data_directory` 0x18BD0) through the game's CreateFileA and WriteFile:
 - `hit,time,place,mass kg,speed m/s,push N s`: each bullet in a living player, when the step
   gives it to its place;

@@ -1,0 +1,8 @@
+{
+  "keep_last_resorts": false,
+  "jump_cap_m": 0.998,
+  "capsule_steps": false,
+  "give_back_in_cell": false,
+  "jump_window_cut": false,
+  "landing_walk_on": false
+}

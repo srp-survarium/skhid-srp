@@ -19,13 +19,14 @@ use super::types::Place;
 use super::world::read;
 use crate::raw;
 
-/// A bullet as a value kept between hooks: its id (the manager's count) and
-/// the time it was fired. A world reloaded under a rollback gives the bullet
-/// both again, so the key outlives the object.
+/// A bullet as a value kept between hooks: its id, the manager's count of
+/// bullets fired (emit_bullet 0x322872), which a world reloaded under a
+/// rollback gives it again, so the key outlives the object. Not its +5Ch:
+/// change_trajectory moves that on at every pierce (0x32EE7E), between the
+/// wall and the body behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BulletKey {
     id: u32,
-    born: u32,
 }
 
 impl BulletKey {
@@ -33,12 +34,12 @@ impl BulletKey {
     /// `bullet` is alive on this hook's thread.
     unsafe fn of(bullet: raw::Bullet) -> BulletKey {
         // SAFETY: the caller's.
-        unsafe { BulletKey { id: read(bullet.id()), born: read(bullet.born()) } }
+        unsafe { BulletKey { id: read(bullet.id()) } }
     }
 
     #[cfg(test)]
-    pub fn for_test(id: u32, born: u32) -> BulletKey {
-        BulletKey { id, born }
+    pub fn for_test(id: u32) -> BulletKey {
+        BulletKey { id }
     }
 }
 
@@ -109,6 +110,16 @@ impl Collected {
         self.collector
     }
 
+    /// Whom its last hits went into (the game's place byte, 0FFh none).
+    pub fn victim(self) -> u8 {
+        self.victim
+    }
+
+    /// When the last of them was.
+    pub fn time(self) -> u32 {
+        self.time
+    }
+
     #[cfg(test)]
     pub fn for_test(collector: u32, victim: u8, time: u32) -> Collected {
         Collected { collector: CollectorId(collector), victim, time }
@@ -152,4 +163,27 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Collected> {
     // SAFETY: the context is this site's: the drawn player's collector,
     // alive while it draws, on its thread.
     unsafe { Some(collected(raw::site::damage_collector_draw::collector(ctx)?)) }
+}
+
+/// A bullet just emitted (`bullet.emitted`): its shooter's place, and its
+/// fire time (its +5Ch, m_born_time_in_ms, as the constructor wrote it: no
+/// pierce has moved it on yet). A shot's pellets share the time; a
+/// re-simulation emits the same shot at the same time, though maybe with
+/// another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Emitted {
+    pub shooter: Place,
+    pub fired: u32,
+}
+
+/// The bullet at `bullet.emitted`, when it has a shooter.
+pub fn emitted(ctx: &Context<'_>) -> Option<Emitted> {
+    // SAFETY: the context is this site's: EAX the bullet emit_bullet just
+    // made (0 without one), alive while it runs, on its thread; its shooter
+    // (a player's +110h, or 0) as long as the bullet.
+    unsafe {
+        let bullet = raw::site::bullet_emitted::bullet(ctx)?;
+        let shooter = Place::new(u32::from(read(bullet.shooter()?.place())))?;
+        Some(Emitted { shooter, fired: read(bullet.born()) })
+    }
 }

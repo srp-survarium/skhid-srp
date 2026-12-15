@@ -1,0 +1,245 @@
+//! The map comes to the bots: its tactics made ready, its load run a slice a poll, and the carriers' ways home searched
+//! ahead.
+
+#[cfg(test)]
+use std::sync::Arc;
+
+use mapdata::Vec3;
+#[cfg(test)]
+use mapdata::World;
+
+use super::super::tactics::Tactics;
+#[cfg(test)]
+use super::super::hazards;
+use super::super::{Bots, Loading, Note, anomalies, artefact_know, carrier_ahead, plays, protection, zone_cost};
+
+impl Bots {
+    /// The map's walk grid is built: the tactics (hazards, exits, the
+    /// regions) and the containers. 0.15-0.3 s on the big maps on a fast
+    /// machine: the match server builds the tactics on a thread of its own
+    /// ([`Self::tactics_ready`]). Returns a line for the log.
+    #[cfg(test)]
+    pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
+        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
+        let line = self.tactics_ready(tactics);
+        // [sliced load] Made at once, as the map's load was: the bots have their map now.
+        let parts = self.finish_load_now();
+        format!("{line}{parts}")
+    }
+
+    /// [`Self::map_ready`] with the tactics built ([`Tactics::new`] with
+    /// this match's `tuning.hazard.margin_m`): the routes, the anomalies'
+    /// clocks and the containers, a few ms.
+    pub(crate) fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
+        std::mem::take(&mut self.layers).attach(&mut tactics);
+        self.tracker.set_walker_walls(tactics.walker_walls());
+        // The anomalies that switch (level_03's electric pairs, level_02's
+        // cloud) run on the match clock from the seed.
+        self.bases = protection::Base::of_map(&tactics.world.map);
+        let anomalies = anomalies::Anomalies::new(&tactics.world.map, self.static_seed);
+        tactics.hazards.attach(anomalies);
+        // [bot CPU] The parts off the floors no zone opens, made here at load and not at a commander's first ask.
+        let _ = tactics.never_open_parts();
+        self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
+        // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
+        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
+        let teams = self.container_teams;
+        let mut containers: Vec<(u8, Vec3)> = Vec::new();
+        for container in &tactics.world.map.containers {
+            let id = container.id.max(0) as usize;
+            if containers.len() <= id {
+                containers.resize(id + 1, (0, Vec3::ZERO));
+            }
+            let team = teams.map_or(container.team.clamp(0, 1) as u8, |teams| teams[id.min(1)]);
+            containers[id] = (team, container.use_point());
+        }
+        self.tracker.set_containers(containers);
+        let sides: std::collections::BTreeSet<i32> =
+            tactics.world.map.spawns.iter().map(|s| s.team).collect();
+        let summary = format!(
+            "{} damage zones over {} floors ({}); exits by side {:?}; human routes by side {:?}",
+            tactics.hazards.zones.len(),
+            tactics.hazards.marked(),
+            tactics.base_exit_fields_line(),
+            sides
+                .iter()
+                .map(|side| (*side, tactics.exits(*side).len()))
+                .collect::<Vec<_>>(),
+            sides
+                .iter()
+                .map(|side| (*side, tactics.routes_of(*side).count()))
+                .collect::<Vec<_>>()
+        );
+        let summary = match &self.features.artefacts {
+            Some(know) => format!(
+                "{summary}; {} artefact spots ({} names unlinked)",
+                know.spots().len(),
+                know.unlinked()
+            ),
+            None => summary,
+        };
+        let summary = format!("{summary}; {carried} dead links carried from earlier matches on the map");
+        // What the bullet mesh is made of: a file before format 5 gives every face as solid (no material), so the cover
+        // tests are the old ones; a v5 file has the armor of the face.
+        let census = tactics.world.sight.armor_census();
+        let summary = format!(
+            "{summary}; bullet mesh {} faces: {} with armor, {} free, {} without a material (solid){}",
+            census.total,
+            census.armored,
+            census.free,
+            census.unknown,
+            if census.armored == 0 && census.total > 0 { " [no materials: cover is solid, load format 5 files]" } else { "" }
+        );
+        // Bots that spawned before the map (built cold) take their side now, from where their first life began.
+        let mut late = 0;
+        for bot in self.bots.iter_mut().flatten() {
+            late += usize::from(bot.side_from_first_life(&tactics));
+        }
+        let summary = if late > 0 { format!("{summary}; {late} bots spawned before the map, sides read now") } else { summary };
+        self.memo = Default::default();
+        // [sliced load] The load's work for the memo (the energy cores' ways in, both sides, before any live field; the use
+        // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
+        // game's eyes and the match-wide tuning's use ray, which the tactics carry for every later ask (the tunings are fixed
+        // from `Bots::new`), so they are those of the first ask.
+        let ray_m = self.tunings.match_wide().sense.use_ray_m;
+        tactics.use_ray_m = ray_m;
+        let asks = self.crossing_asks(&tactics);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m);
+        self.loading = Some(Box::new(Loading { tactics, work }));
+        format!("{summary}; the map's load runs in the polls before the bots enter")
+    }
+
+    /// [sliced load] The map's load run to its end now (the map made at once: the tests' and the bench's [`Self::map_ready`]),
+    /// the tactics the bots': the parts of its line.
+    #[cfg(test)]
+    fn finish_load_now(&mut self) -> String {
+        let Some(mut loading) = self.loading.take() else {
+            return String::new();
+        };
+        loading.work.run(&self.memo, &mut loading.tactics, None, 0);
+        let parts = loading.work.parts_line(&loading.tactics);
+        self.tactics = Some(loading.tactics);
+        parts
+    }
+
+    /// [sliced load] Advance the map's load by one poll slice before entering bots so the poll that finishes loading
+    /// hands the map over before entries are stamped; `Self::poll` skips its own load slice for the same poll.
+    pub(crate) fn step_load(&mut self, now: u32) -> Vec<Note> {
+        if self.loading.is_none() {
+            return Vec::new();
+        }
+        let mut notes = Vec::new();
+        self.load_poll(now, &mut notes);
+        self.load_stepped = true;
+        notes
+    }
+
+    /// [sliced load] A poll's part of the map's load, with a poll's budgets (`plays::memo::MapLoad::run`); once it ends the
+    /// tactics are the bots' (from this poll on) and its line is a note. At the start of every poll (`poll`, and the bench's
+    /// `timed_poll`).
+    pub(crate) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
+        let Some(loading) = self.loading.as_mut() else {
+            self.carrier_ahead_poll();
+            return;
+        };
+        if !loading.work.run(&self.memo, &mut loading.tactics, Some(plays::memo::LoadBudget::POLL), now) {
+            return;
+        }
+        let Some(loading) = self.loading.take() else {
+            return;
+        };
+        let text = loading.work.done_line(&loading.tactics);
+        self.tactics = Some(loading.tactics);
+        notes.push(Note::decision(usize::MAX, now, text));
+    }
+
+    /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
+    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::side`, from its first life): the
+    /// fetches ask with it. Whether it is begun.
+    fn begin_carrier_ahead(&mut self) -> bool {
+        if self.carrier_ahead.is_some() {
+            return true;
+        }
+        if self.tactics.is_none() {
+            return false;
+        }
+        let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
+        for bot in self.bots.iter().flatten() {
+            if bot.side.is_none() {
+                return false;
+            }
+            if !sides.contains(&(bot.team, bot.side)) {
+                sides.push((bot.team, bot.side));
+            }
+        }
+        let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
+        self.carrier_ahead = Some(Box::new(ahead));
+        true
+    }
+
+    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, then
+    /// [`carrier_ahead::POPS_A_POLL`] floors of its searches.
+    fn carrier_ahead_poll(&mut self) {
+        if !self.begin_carrier_ahead() {
+            return;
+        }
+        let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
+            return;
+        };
+        ahead.watch(tactics, self.tracker.batteries());
+        ahead.run(tactics, carrier_ahead::POPS_A_POLL);
+    }
+
+    /// [carrier ahead] The queue's line and the ways' (the bench's).
+    #[cfg(test)]
+    pub(crate) fn carrier_ways_lines(&self) -> Option<String> {
+        let tactics = self.tactics.as_ref()?;
+        let ahead = self.carrier_ahead.as_ref().map_or_else(|| "no queue".to_owned(), |a| a.line());
+        Some(format!("{ahead}; {}", tactics.carrier_ways_line()))
+    }
+
+    /// [sliced load] The map's load as the server runs it: [`Self::tactics_ready`] and then polls `poll_ms` apart that run the
+    /// load alone, from the clock's 0, until it ends (the bench, before its match begins). The two lines.
+    #[cfg(test)]
+    pub(crate) fn map_ready_in_polls(&mut self, world: Arc<World>, poll_ms: u32) -> String {
+        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
+        let line = self.tactics_ready(tactics);
+        let (mut notes, mut clock) = (Vec::new(), 0);
+        while self.loading.is_some() {
+            clock += poll_ms;
+            self.load_poll(clock, &mut notes);
+        }
+        let done: Vec<&str> = notes.iter().map(|n| n.text.as_str()).collect();
+        format!("{line}; {}", done.join("; "))
+    }
+
+    /// [sliced load] The map's load's counts, while it runs or once it ran in the polls (none for a load made at once).
+    #[cfg(test)]
+    pub(crate) fn loading(&self) -> bool {
+        self.loading.is_some()
+    }
+
+    /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
+    /// ([`plays::memo::MapLoad`]): each bot's present armour and its kits', under its team's rule; the armour none where its
+    /// team's `hazard.zone_pools` is raw (`Ctx::zone_armour`).
+    fn crossing_asks(&self, tactics: &Tactics) -> Vec<(Option<std::sync::Arc<zone_cost::ZoneArmour>>, plays::memo::RoutedRule)> {
+        let radius = tactics.world.grid.body().radius;
+        let mut asks: Vec<(Option<std::sync::Arc<zone_cost::ZoneArmour>>, plays::memo::RoutedRule)> = Vec::new();
+        let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
+        for (place, bot) in self.bots.iter().enumerate() {
+            let Some(bot) = bot else { continue };
+            let tuning = self.tunings.of(bot.team);
+            let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
+            let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
+            for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {
+                let armour = Some(armour.clone());
+                let key = (armour.as_deref().map_or(0, zone_cost::ZoneArmour::key), rule);
+                if !keys.contains(&key) {
+                    keys.push(key);
+                    asks.push((armour, rule));
+                }
+            }
+        }
+        asks
+    }
+}

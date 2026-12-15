@@ -2,7 +2,9 @@
 //! `/api/history/modes`): the counted public matches of a period, as
 //! [`MatchHistory::plays`] adds them up, by map and mode. A map is its
 //! level, as the rooms' create window lists maps: every ported version its
-//! own map, its weathers told apart under it.
+//! own map, its weathers told apart under it. The boards show what the
+//! server offers: a mode it offers no map of is on neither
+//! ([`Atlas::of_modes`]), nor is a map it does not offer ([`Atlas::on_maps`]).
 
 use std::collections::BTreeMap;
 
@@ -107,7 +109,7 @@ impl Tally {
             Winner::SecondTeam => self.wins[1] += played.matches,
             Winner::Draw => self.draws += played.matches,
             Winner::Unknown => self.unknown += played.matches,
-            Winner::MostKills => self.solo += played.matches,
+            Winner::Solo => self.solo += played.matches,
         }
     }
 
@@ -160,23 +162,70 @@ impl<'a> Atlas<'a> {
             .ok()
             .map(|index| &self.all[index])
     }
+
+    /// Whether the server offers a map of `mode` ([`MapMode::is_playable`];
+    /// a twist's are its mode's): a mode srp no longer knows has none.
+    fn offers(&self, mode: KeptMode) -> bool {
+        matches!(mode, KeptMode::Known(lobby)
+            if self.all.iter().any(|map| map.is_playable() && map.mode == lobby.mode()))
+    }
+
+    /// The matches the boards count: those of a mode the server offers a map
+    /// of, on whatever map (a match on a map since retired was still one of
+    /// its mode).
+    fn of_modes<'p>(&self, played: &'p [Played]) -> impl Iterator<Item = &'p Played> {
+        played.iter().filter(|played| self.offers(played.mode))
+    }
+
+    /// Of those, the matches the boards by map count, each with its map:
+    /// those on a map the server offers. One taken out of the game data
+    /// (Training Camp's Team Deathmatch 212 and Freeze Tag 450, revision 76)
+    /// or retired (its config kept, its project gone: the 0.69 maps, revision
+    /// 96) is named and counted by no board by map (the owner, 2026-12-05:
+    /// "i'd rather it didn't display them at all"; 2026-12-13, of the retired
+    /// ones: "sure").
+    fn on_maps<'p>(&self, played: &'p [Played]) -> Vec<(&'a MapMode, &'p Played)> {
+        self.of_modes(played)
+            .filter_map(|played| Some((self.map(played.map_id).filter(|map| map.is_playable())?, played)))
+            .collect()
+    }
 }
 
 /// A match's map as the boards tell maps apart: its level
 /// (`match_making_params.map_id`, as the rooms' create window has it: every
 /// ported version its own, "Rudnya (v0.69)" apart from Rudnya; the owner,
 /// 2026-11-26: "those are separate maps with separate balancing"), its
-/// weathers and modes under it; or, for an id the game data no longer has,
-/// the id alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Spot {
-    Level(u8),
-    Gone(MapId),
+/// weathers and modes under it; named and drawn by its `face` ([`Order::face`],
+/// the same for every id of the level), one and the same spot by its level.
+#[derive(Clone, Copy, Debug)]
+struct Spot<'a> {
+    level: u8,
+    face: &'a MapMode,
+}
+
+impl PartialEq for Spot<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.level == other.level
+    }
+}
+
+impl Eq for Spot<'_> {}
+
+impl PartialOrd for Spot<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Spot<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.level.cmp(&other.level)
+    }
 }
 
 /// The order of the rooms' create window, for the Maps board: its maps
 /// (levels) where they come in it, then the others played by build and
-/// level, then those gone from the game data.
+/// level.
 struct Order<'a> {
     atlas: &'a Atlas<'a>,
     /// The window's ids, in its order.
@@ -184,31 +233,26 @@ struct Order<'a> {
 }
 
 impl<'a> Order<'a> {
-    fn spot(&self, id: MapId) -> Spot {
-        self.atlas.map(id).map_or(Spot::Gone(id), |map| Spot::Level(map.level))
+    fn spot(&self, map: &'a MapMode) -> Spot<'a> {
+        Spot { level: map.level, face: self.face(map) }
     }
 
     /// Where `spot` stands among the maps.
-    fn rank(&self, spot: Spot) -> (u8, usize, Option<Build>, u64) {
-        match spot {
-            Spot::Level(level) => match self
-                .rooms
-                .iter()
-                .position(|&id| self.spot(id) == spot)
-            {
-                Some(at) => (0, at, None, 0),
-                None => (1, 0, self.face(spot).map(|map| map.build), u64::from(level)),
-            },
-            Spot::Gone(id) => (2, 0, None, u64::from(id.get())),
+    fn rank(&self, spot: Spot) -> (u8, usize, Option<Build>, u8) {
+        match self
+            .rooms
+            .iter()
+            .position(|&id| self.atlas.map(id).is_some_and(|map| map.level == spot.level))
+        {
+            Some(at) => (0, at, None, 0),
+            None => (1, 0, Some(spot.face.build), spot.level),
         }
     }
 
-    /// The id that names a map and draws it: its first in the window, else
-    /// its first playable one (day first), else any.
-    fn face(&self, spot: Spot) -> Option<&'a MapMode> {
-        let Spot::Level(level) = spot else {
-            return None;
-        };
+    /// The id that names `map`'s level and draws it: its first in the
+    /// window, else its first playable one (day first), else any.
+    fn face(&self, map: &'a MapMode) -> &'a MapMode {
+        let level = map.level;
         self.rooms
             .iter()
             .filter_map(|&id| self.atlas.map(id))
@@ -220,12 +264,14 @@ impl<'a> Order<'a> {
                     .filter(|map| map.level == level)
                     .min_by_key(|map| (!map.is_playable(), maps::weather::list_place(map.weather), map.id))
             })
+            .unwrap_or(map)
     }
 }
 
-/// A map's key in the wiki's Maps page: its project's folder.
-fn map_key(map: &MapMode) -> Option<&'static str> {
-    map.project.split('/').next()
+/// A map's key in the wiki's Maps page: its project's folder. The page lists the maps the server
+/// offers ([`MapMode::is_playable`]); a retired map's matches keep its name and have no key.
+pub(super) fn map_key(map: &MapMode) -> Option<&'static str> {
+    map.project.split('/').next().filter(|_| map.is_playable())
 }
 
 /// The rooms' picture of a map's level and weather.
@@ -249,7 +295,7 @@ pub(super) fn weather_name(lang: Lang, weather: u8) -> Option<String> {
 /// A mode as the boards name it: as the rooms do, its section of the
 /// wiki's Modes page and its rules' number (the Maps page's mode); a mode
 /// srp no longer knows by its number, with neither.
-fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
+pub(super) fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     match mode {
         KeptMode::Known(mode) => json!({
             "mode": launcher::lobby_mode_name(lang, mode),
@@ -264,14 +310,15 @@ fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     }
 }
 
-/// Whether a mode is a free-for-all, plain or with a twist.
+/// Whether a mode is a free-for-all's version: plain, with a twist, or Catch the Artifact.
 fn is_free_for_all(mode: KeptMode) -> bool {
-    matches!(mode, KeptMode::Known(lobby) if lobby.mode() == GameMode::FreeForAll)
+    matches!(mode, KeptMode::Known(lobby) if lobby.is_free_for_all_version())
 }
 
 /// A match's mode as the boards count it: its own, but every free-for-all
-/// (plain, the Racket, the Saloon, the Roulette) one, the free-for-all (the
-/// owner, 2026-11-26: all of them one Free for all, each version under it).
+/// (plain, the Racket, the Saloon, the Roulette, the Pistols, Catch the Artifact, Arms Race) one, the
+/// free-for-all (the owner, 2026-11-26: all of them one Free for all, each version under it;
+/// 2026-12-02: "it should be ffa: catch the battery").
 /// The match lists still name a match by its own.
 fn counted_as(mode: KeptMode) -> KeptMode {
     if is_free_for_all(mode) {
@@ -291,11 +338,11 @@ fn version_of(mode: KeptMode) -> KeptMode {
 }
 
 /// The modes in the order the rooms' create window lists them
-/// (`RoomsCreate.as`, `MODE_ORDER`; a test holds the two together): the
+/// (the lobby's table `Modes.tsv`; a test holds the two together): the
 /// protective device's three kinds together, then Team Deathmatch, Research,
-/// Freeze Tag, the free-for-all and Artifact Hunt (the owner, 2026-11-26:
+/// Freeze Tag, the free-for-all, Artifact Hunt, Catch the Artifact and Arms Race (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
-const MODE_ORDER: [GameMode; 8] = [
+const MODE_ORDER: [GameMode; 10] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
@@ -304,6 +351,8 @@ const MODE_ORDER: [GameMode; 8] = [
     GameMode::FreezeTag,
     GameMode::FreeForAll,
     GameMode::ArtefactHunt,
+    GameMode::CatchTheBattery,
+    GameMode::ArmsRace,
 ];
 
 /// Where a mode stands in the boards' lists: its mode's place in
@@ -325,6 +374,21 @@ fn mode_rank(mode: KeptMode) -> (usize, u8) {
     }
 }
 
+/// A free-for-all's versions in the site's order ([`crate::modes::versions_in_order`]: the plain
+/// one first, then by their share of the cards); one no card draws now after them, in
+/// [`mode_rank`]'s.
+fn in_version_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Tally)> {
+    let mut list: Vec<(KeptMode, Tally)> = tallies.values().copied().collect();
+    list.sort_by_key(|(mode, _)| {
+        let place = match mode {
+            KeptMode::Known(lobby) => crate::modes::version_place(*lobby),
+            KeptMode::Unknown(_) => None,
+        };
+        (place.unwrap_or(usize::MAX), mode_rank(*mode))
+    });
+    list
+}
+
 /// Adds `more`'s fields to `value` (both objects).
 fn with(mut value: Value, more: Value) -> Value {
     super::extend(&mut value, more);
@@ -338,34 +402,33 @@ fn by_matches<K: Ord + Copy>(tallies: &BTreeMap<K, Tally>) -> Vec<(K, Tally)> {
     list
 }
 
-/// A map's name and pictures' fields: `null` for one gone from the game data.
-fn map_fields(face: Option<&MapMode>, lang: Lang) -> Value {
+/// A map's name and pictures' fields.
+pub(super) fn map_fields(face: &MapMode, lang: Lang) -> Value {
     json!({
-        "map": face.map(|map| launcher::map_name(lang, map)),
-        "map_key": face.and_then(map_key),
-        "map_icon": face.and_then(map_icon),
+        "map": launcher::map_name(lang, face),
+        "map_key": map_key(face),
+        "map_icon": map_icon(face),
     })
 }
 
 /// Whether a match had sides: not a free-for-all (nor any of its twists).
 fn team_match(mode: KeptMode, winner: Winner) -> bool {
-    !is_free_for_all(mode) && winner != Winner::MostKills
+    !is_free_for_all(mode) && winner != Winner::Solo
 }
 
 /// The weathers of a map's matches in `ids`' tallies (each its map id), day,
 /// evening, rain, as the window lists them.
-fn weather_rows(of: &BTreeMap<MapId, Tally>, atlas: &Atlas, lang: Lang) -> Vec<Value> {
-    let mut rows: Vec<(MapId, Tally)> = of.iter().map(|(id, tally)| (*id, *tally)).collect();
-    rows.sort_by_key(|(id, _)| (atlas.map(*id).map(|map| maps::weather::list_place(map.weather)), *id));
+fn weather_rows(of: &BTreeMap<MapId, (&MapMode, Tally)>, lang: Lang) -> Vec<Value> {
+    let mut rows: Vec<(&MapMode, Tally)> = of.values().copied().collect();
+    rows.sort_by_key(|(map, _)| (maps::weather::list_place(map.weather), map.id));
     rows.iter()
-        .map(|(id, tally)| {
-            let map = atlas.map(*id);
+        .map(|(map, tally)| {
             with(
                 json!({
-                    "map_id": id.get(),
-                    "weather": map.and_then(|map| weather_name(lang, map.weather)),
-                    "map_key": map.and_then(map_key),
-                    "map_icon": map.and_then(map_icon),
+                    "map_id": map.id.get(),
+                    "weather": weather_name(lang, map.weather),
+                    "map_key": map_key(map),
+                    "map_icon": map_icon(map),
                 }),
                 tally.json(),
             )
@@ -387,19 +450,21 @@ fn in_mode_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Ta
 /// length and how its sides fared (the owner: "a map just shows general team
 /// 1 vs team 2"). Under it, for more, each mode played on it in the create
 /// window's order ([`MODE_ORDER`]; every free-for-all one, its versions
-/// under it), with its own, and under that each weather of it (each its map
-/// id).
+/// under it in [`in_version_order`]), with its own, and under that each
+/// weather of it (each its map id). Only maps the server offers
+/// ([`Atlas::on_maps`]); `matches` is the matches of the maps listed.
 pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: &[MapId]) -> Value {
     let order = Order { atlas, rooms };
     let mut spots: BTreeMap<Spot, Tally> = BTreeMap::new();
     // By map and mode as counted; by map, mode and version; each one's weathers.
     let mut modes: BTreeMap<Spot, BTreeMap<u8, (KeptMode, Tally)>> = BTreeMap::new();
     let mut versions: BTreeMap<(Spot, u8), BTreeMap<u8, (KeptMode, Tally)>> = BTreeMap::new();
-    let mut mode_weathers: BTreeMap<(Spot, u8), BTreeMap<MapId, Tally>> = BTreeMap::new();
-    let mut version_weathers: BTreeMap<(Spot, u8), BTreeMap<MapId, Tally>> = BTreeMap::new();
+    type Weathers<'a> = BTreeMap<MapId, (&'a MapMode, Tally)>;
+    let mut mode_weathers: BTreeMap<(Spot, u8), Weathers> = BTreeMap::new();
+    let mut version_weathers: BTreeMap<(Spot, u8), Weathers> = BTreeMap::new();
     let mut all = Tally::default();
-    for played in &plays.played {
-        let spot = order.spot(played.map_id);
+    for (map, played) in atlas.on_maps(&plays.played) {
+        let spot = order.spot(map);
         let counted = counted_as(played.mode);
         let version = version_of(played.mode);
         let of_map = spots.entry(spot).or_default();
@@ -415,12 +480,19 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
             .or_insert((version, Tally::default()))
             .1
             .add(played);
-        mode_weathers.entry((spot, mode)).or_default().entry(played.map_id).or_default().add(played);
+        mode_weathers
+            .entry((spot, mode))
+            .or_default()
+            .entry(map.id)
+            .or_insert((map, Tally::default()))
+            .1
+            .add(played);
         version_weathers
             .entry((spot, version.number()))
             .or_default()
-            .entry(played.map_id)
-            .or_default()
+            .entry(map.id)
+            .or_insert((map, Tally::default()))
+            .1
             .add(played);
         all.add(played);
     }
@@ -434,23 +506,19 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
                 .map(|(mode, tally)| {
                     let weathers = &mode_weathers[&(spot, mode.number())];
                     // The wiki's Maps page shows the mode on the map's first weather of it.
-                    let key = weather_rows(weathers, atlas, lang)
-                        .first()
-                        .and_then(|row| row["map_key"].as_str().map(str::to_owned));
+                    let rows = weather_rows(weathers, lang);
+                    let key = rows.first().map(|row| row["map_key"].clone());
                     let mut value = with(
-                        with(
-                            mode_fields(mode, lang),
-                            json!({ "map_key": key, "weathers": weather_rows(weathers, atlas, lang) }),
-                        ),
+                        with(mode_fields(mode, lang), json!({ "map_key": key, "weathers": rows })),
                         tally.json(),
                     );
                     if is_free_for_all(mode) {
-                        let rows: Vec<Value> = in_mode_order(&versions[&(spot, mode.number())])
+                        let rows: Vec<Value> = in_version_order(&versions[&(spot, mode.number())])
                             .into_iter()
                             .map(|(version, tally)| {
                                 let weathers = &version_weathers[&(spot, version.number())];
                                 with(
-                                    with(mode_fields(version, lang), json!({ "weathers": weather_rows(weathers, atlas, lang) })),
+                                    with(mode_fields(version, lang), json!({ "weathers": weather_rows(weathers, lang) })),
                                     tally.json(),
                                 )
                             })
@@ -460,7 +528,7 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
                     value
                 })
                 .collect();
-            with(with(map_fields(order.face(spot), lang), tally.json()), json!({ "modes": of_modes }))
+            with(with(map_fields(spot.face, lang), tally.json()), json!({ "modes": of_modes }))
         })
         .collect();
     json!({ "period": span.name(), "matches": all.matches, "maps": list })
@@ -470,9 +538,15 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
 /// popularity's `rank` (1: the most played) and its average length, in the
 /// create window's order ([`MODE_ORDER`]), with its matches in each step of the
 /// trend (`steps`: each step's start, Unix seconds); every free-for-all one
-/// mode, its versions under it (`versions`, each with its own); then the
+/// mode, its versions under it (`versions`, each with its own, in
+/// [`in_version_order`]); then the
 /// [`PAIRS`] most played map + mode pairs (every ported version its own map,
-/// its weathers one; the free-for-alls one).
+/// its weathers one; the free-for-alls one), of the maps the server offers
+/// ([`Atlas::on_maps`]). Only the modes it offers a map of
+/// ([`Atlas::of_modes`]): `matches` is the matches of the modes listed, and
+/// the shares are of them. A mode's matches, share and trend are all of its
+/// matches, those on a map since retired too (the trend is kept by mode
+/// alone, and a match there was still one of the mode).
 pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atlas) -> Value {
     let order = Order { atlas, rooms: &[] };
     let window = span.window(now);
@@ -483,7 +557,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
     let mut versions: BTreeMap<u8, (KeptMode, Tally)> = BTreeMap::new();
     let mut pairs: BTreeMap<(Spot, u8), Tally> = BTreeMap::new();
     let mut all = Tally::default();
-    for played in &plays.played {
+    for played in atlas.of_modes(&plays.played) {
         let counted = counted_as(played.mode);
         kept.insert(counted.number(), counted);
         modes.entry(counted.number()).or_default().add(played);
@@ -491,15 +565,17 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
             let version = version_of(played.mode);
             versions.entry(version.number()).or_insert((version, Tally::default())).1.add(played);
         }
+        all.add(played);
+    }
+    for (map, played) in atlas.on_maps(&plays.played) {
         pairs
-            .entry((order.spot(played.map_id), counted.number()))
+            .entry((order.spot(map), counted_as(played.mode).number()))
             .or_default()
             .add(played);
-        all.add(played);
     }
     let mut trend: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
     let mut version_trend: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
-    for step in &plays.steps {
+    for step in plays.steps.iter().filter(|step| atlas.offers(step.mode)) {
         if step.step < count {
             let at = step.step as usize;
             trend.entry(counted_as(step.mode).number()).or_insert_with(|| vec![0; count as usize])[at] += step.matches;
@@ -539,7 +615,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
                 numbers(mode, &tally, &trend),
             );
             if is_free_for_all(kept[&mode]) {
-                let rows: Vec<Value> = in_mode_order(&versions)
+                let rows: Vec<Value> = in_version_order(&versions)
                     .into_iter()
                     .map(|(version, tally)| {
                         with(mode_fields(version, lang), numbers(version.number(), &tally, &version_trend))
@@ -555,7 +631,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
         .take(PAIRS)
         .map(|((spot, mode), tally)| {
             with(
-                with(mode_fields(kept[&mode], lang), map_fields(order.face(spot), lang)),
+                with(mode_fields(kept[&mode], lang), map_fields(spot.face, lang)),
                 json!({ "matches": tally.matches, "share": share(tally.matches) }),
             )
         })
@@ -673,7 +749,7 @@ mod tests {
                 played(rain.id, tdm, Winner::Draw, 2),
                 played(port_day.id, tdm, Winner::SecondTeam, 1),
                 played(port_rain.id, tdm, Winner::FirstTeam, 1),
-                played(free.id, LobbyMode::Racket, Winner::MostKills, 5),
+                played(free.id, LobbyMode::Racket, Winner::Solo, 5),
             ],
             steps: Vec::new(),
         };
@@ -720,33 +796,89 @@ mod tests {
         assert_eq!(list[0]["modes"][0]["versions"][0]["mode"], "FFA: Racket");
     }
 
-    /// Maps the window does not list come after it, by build and level; a
-    /// map the game data no longer has last, unnamed; a mode srp no longer
-    /// knows by its number.
+    /// Maps the window does not list come after it, by build and level.
     #[test]
-    fn maps_off_the_window_and_gone_come_after_it() {
+    fn maps_off_the_window_come_after_it() {
         let (first, _, other) = two_weathers(GameMode::TeamDeathmatch);
         let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
         let plays = Plays {
-            played: vec![
-                played(MapId::new(60_000), tdm, Winner::Unknown, 2),
-                played(first, tdm, Winner::FirstTeam, 1),
-                Played { mode: KeptMode::Unknown(200), ..played(other, tdm, Winner::FirstTeam, 1) },
-            ],
+            played: vec![played(first, tdm, Winner::FirstTeam, 1), played(other, tdm, Winner::FirstTeam, 1)],
             steps: Vec::new(),
         };
         let atlas = Atlas::shared();
         let answer = maps(&plays, Span::Week, Lang::En, &atlas, &[other]);
         let list = answer["maps"].as_array().unwrap();
         assert_eq!(list[0]["map"], json!(launcher::map_name(Lang::En, atlas.map(other).unwrap())), "the window's first");
-        assert_eq!(list[0]["modes"][0]["mode"], "Mode 200");
-        assert!(list[0]["modes"][0]["mode_url"].is_null());
         assert_eq!(list[1]["map"], json!(launcher::map_name(Lang::En, atlas.map(first).unwrap())));
-        let gone = &list[2];
-        assert!(gone["map"].is_null() && gone["map_icon"].is_null());
-        assert_eq!(gone["modes"][0]["sides"]["unknown"], 2);
-        assert_eq!(gone["modes"][0]["sides"]["win_rates"], json!([0.0, 0.0]));
-        assert_eq!(gone["modes"][0]["weathers"][0]["weather"], Value::Null);
+    }
+
+    /// The boards show what the server offers (the owner, 2026-12-05: "i'd
+    /// rather it didn't display them at all"). A map it does not offer makes
+    /// no row of the Maps board and no pair of the Modes board: one taken out
+    /// of the game data (Training Camp's Team Deathmatch 212 and Freeze Tag
+    /// 450, until revision 76) and a retired one, its config kept and its
+    /// project gone (Cologne at night, 107). A mode's matches on the Modes
+    /// board are still all of its matches. A mode it offers no map of (Freeze
+    /// Tag in the test data, one srp no longer knows) has no row on either
+    /// board, and its matches are in no total, share or trend.
+    #[test]
+    fn the_boards_show_what_the_server_offers() {
+        let atlas = Atlas::shared();
+        let (tdm_gone, freeze_gone) = (MapId::new(212), MapId::new(450));
+        assert!(atlas.map(tdm_gone).is_none() && atlas.map(freeze_gone).is_none(), "out of the game data");
+        let retired = atlas.map(MapId::new(107)).unwrap();
+        assert!(!retired.is_playable(), "its config without its project");
+        let of_retired = LobbyMode::Plain(retired.mode);
+        assert!(maps::playable_in(retired.mode).next().is_some() && maps::playable_in(GameMode::FreezeTag).next().is_none());
+        let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
+        let freeze = LobbyMode::Plain(GameMode::FreezeTag);
+        let (first, _, _) = two_weathers(GameMode::TeamDeathmatch);
+        let plays = Plays {
+            played: vec![
+                played(tdm_gone, tdm, Winner::FirstTeam, 5),
+                played(freeze_gone, freeze, Winner::SecondTeam, 4),
+                played(retired.id, of_retired, Winner::FirstTeam, 2),
+                played(first, tdm, Winner::FirstTeam, 1),
+                Played { mode: KeptMode::Unknown(200), ..played(first, tdm, Winner::FirstTeam, 3) },
+            ],
+            steps: vec![
+                ModeStep { mode: KeptMode::Known(tdm), step: 0, matches: 6 },
+                ModeStep { mode: KeptMode::Known(freeze), step: 0, matches: 4 },
+                ModeStep { mode: KeptMode::Unknown(200), step: 0, matches: 3 },
+            ],
+        };
+        let board = maps(&plays, Span::All, Lang::En, &atlas, &[]);
+        let list = board["maps"].as_array().unwrap();
+        assert_eq!(list.len(), 1, "{board}");
+        assert_eq!(list[0]["map"], json!(launcher::map_name(Lang::En, atlas.map(first).unwrap())));
+        assert_eq!(list[0]["modes"].as_array().unwrap().len(), 1, "{board}");
+        assert_eq!(board["matches"], 1, "the matches of the maps listed");
+        let board = modes(&plays, Span::All, NOW, Lang::En, &atlas);
+        let pairs = board["pairs"].as_array().unwrap();
+        assert_eq!(pairs.len(), 1, "{board}");
+        assert_eq!(pairs[0]["matches"], 1);
+        let rows: Vec<(String, u64, f64, u64)> = board["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|mode| {
+                (
+                    mode["mode"].as_str().unwrap().to_owned(),
+                    mode["matches"].as_u64().unwrap(),
+                    mode["share"].as_f64().unwrap(),
+                    mode["trend"].as_array().unwrap().iter().map(|step| step.as_u64().unwrap()).sum(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (launcher::lobby_mode_name(Lang::En, of_retired), 2, 0.25, 0),
+                ("Team Deathmatch".to_owned(), 6, 0.75, 6),
+            ],
+            "a mode's every match, of the modes offered"
+        );
+        assert_eq!(board["matches"], 8, "the matches of the modes listed");
     }
 
     /// Each mode's matches and share of them all, the most played first,
@@ -811,10 +943,11 @@ mod tests {
         let tdm = maps::playable().find(|map| map.mode == GameMode::TeamDeathmatch && map.level == free.level);
         let plain = LobbyMode::Plain(GameMode::FreeForAll);
         let mut played_list = vec![
-            played(free.id, plain, Winner::MostKills, 2),
-            played(free.id, LobbyMode::Roulette(Band::Low), Winner::MostKills, 1),
-            played(free.id, LobbyMode::Roulette(Band::High), Winner::MostKills, 3),
-            played(free.id, LobbyMode::Racket, Winner::MostKills, 1),
+            played(free.id, plain, Winner::Solo, 2),
+            played(free.id, LobbyMode::Roulette(Band::Low), Winner::Solo, 1),
+            played(free.id, LobbyMode::Roulette(Band::High), Winner::Solo, 3),
+            played(free.id, LobbyMode::Racket, Winner::Solo, 1),
+            played(free.id, LobbyMode::Pistols, Winner::Solo, 1),
         ];
         if let Some(tdm) = tdm {
             played_list.push(played(tdm.id, LobbyMode::Plain(GameMode::TeamDeathmatch), Winner::FirstTeam, 1));
@@ -836,7 +969,7 @@ mod tests {
             .find(|mode| mode["mode"] == "Free for all")
             .unwrap();
         assert!(board["modes"].as_array().unwrap().iter().all(|mode| !mode["mode"].as_str().unwrap().starts_with("FFA:")), "no version a mode of its own");
-        assert_eq!(ffa["matches"], 7, "the plain, the Roulette's and the Racket's");
+        assert_eq!(ffa["matches"], 8, "the plain, the Roulette's, the Racket's and the Pistols'");
         assert_eq!(ffa["trend"][6], 6);
         assert_eq!(ffa["trend"][5], 1);
         assert_eq!(ffa["mode_url"], json!(crate::modes::url(Lang::En, plain)));
@@ -846,12 +979,16 @@ mod tests {
             .iter()
             .map(|row| (row["mode"].as_str().unwrap(), row["matches"].as_u64().unwrap(), row["trend"][6].as_u64().unwrap()))
             .collect();
-        assert_eq!(versions, [("Free for all", 2, 2), ("FFA: Racket", 1, 0), ("FFA: Roulette", 4, 4)], "each version, the Roulette's bands one");
+        assert_eq!(
+            versions,
+            [("Free for all", 2, 2), ("FFA: Racket", 1, 0), ("FFA: Roulette", 4, 4), ("FFA: Pistols", 1, 0)],
+            "each version, the Roulette's bands one"
+        );
         assert_eq!(ffa["versions"][1]["trend"][5], 1);
         let shares: f64 = ffa["versions"].as_array().unwrap().iter().map(|row| row["share"].as_f64().unwrap()).sum();
         assert!((shares - ffa["share"].as_f64().unwrap()).abs() < 0.002);
         let pair = board["pairs"].as_array().unwrap().iter().find(|pair| pair["mode"] == "Free for all").unwrap();
-        assert_eq!(pair["matches"], 7);
+        assert_eq!(pair["matches"], 8);
         // On its map: one Free for all, its versions under it, each with its weathers.
         let board = maps(&plays, Span::Week, Lang::En, &atlas, &[]);
         let map = board["maps"]
@@ -862,41 +999,33 @@ mod tests {
             .unwrap();
         assert_eq!(map["matches"], if tdm.is_some() { 1 } else { 0 }, "a free-for-all has no sides on the map's row");
         let ffa = map["modes"].as_array().unwrap().iter().find(|mode| mode["mode"] == "Free for all").unwrap();
-        assert_eq!(ffa["matches"], 7);
+        assert_eq!(ffa["matches"], 8);
         assert!(ffa["sides"].is_null());
-        assert_eq!(ffa["weathers"][0]["matches"], 7);
+        assert_eq!(ffa["weathers"][0]["matches"], 8);
         let versions: Vec<(&str, u64)> = ffa["versions"]
             .as_array()
             .unwrap()
             .iter()
             .map(|row| (row["mode"].as_str().unwrap(), row["matches"].as_u64().unwrap()))
             .collect();
-        assert_eq!(versions, [("Free for all", 2), ("FFA: Racket", 1), ("FFA: Roulette", 4)]);
+        assert_eq!(versions, [("Free for all", 2), ("FFA: Racket", 1), ("FFA: Roulette", 4), ("FFA: Pistols", 1)]);
         assert_eq!(ffa["versions"][2]["weathers"][0]["matches"], 4);
         assert!(map["modes"].as_array().unwrap().iter().all(|mode| mode["mode"] == "Free for all" || mode.get("versions").is_none()), "only the free-for-all has versions");
     }
 
-    /// The modes come in the rooms' create window's order (`RoomsCreate.as`'s
-    /// `MODE_ORDER`, read here so that the two cannot drift): Blackout right
+    /// The modes come in the rooms' create window's order (the lobby's table
+    /// `Modes.tsv`, read here so that the two cannot drift): Blackout right
     /// after the protective device's other kinds, a free-for-all's twists
     /// right after it, a mode srp no longer knows last.
     #[test]
     fn modes_come_in_the_create_windows_order() {
-        let create = include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsCreate.as");
-        let constants = include_str!("../../../../flash/lobby_menu/src/survarium/constants/GameMode.as");
-        let list = create
-            .split_once("MODE_ORDER:Array = [")
-            .and_then(|(_, rest)| rest.split_once("];"))
-            .expect("MODE_ORDER")
-            .0;
-        let number = |name: &str| -> u8 {
-            let head = format!("public static const {name}:int = ");
-            let at = constants.find(&head).unwrap_or_else(|| panic!("{name}")) + head.len();
-            constants[at..].split(';').next().unwrap().trim().parse().unwrap()
-        };
-        let window: Vec<u8> = list
-            .split(',')
-            .map(|item| number(item.trim().strip_prefix("GameMode.").unwrap()))
+        let table = include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
+        let plain = MODE_ORDER.map(GameMode::lobby_number);
+        let window: Vec<u8> = table
+            .lines()
+            .filter_map(|line| line.strip_prefix("MODES\t"))
+            .map(|line| line.split('\t').next().unwrap().parse().unwrap())
+            .filter(|number| plain.contains(number))
             .collect();
         assert_eq!(window, MODE_ORDER.map(GameMode::lobby_number));
         let mut all: Vec<KeptMode> = LobbyMode::ALL.into_iter().map(|mode| counted_as(KeptMode::Known(mode))).collect();
@@ -925,23 +1054,18 @@ mod tests {
             ],
             "every free-for-all one"
         );
-        // The free-for-all's versions in their own order under it.
-        let mut versions: Vec<KeptMode> = LobbyMode::ALL
+        // The free-for-all's versions under it in the site's order of the cards, every one a card's.
+        let versions: BTreeMap<u8, (KeptMode, Tally)> = LobbyMode::ALL
             .into_iter()
             .map(KeptMode::Known)
             .filter(|mode| is_free_for_all(*mode))
             .map(version_of)
+            .map(|mode| (mode.number(), (mode, Tally::default())))
             .collect();
-        versions.sort_by_key(|mode| mode_rank(*mode));
-        versions.dedup();
-        let names: Vec<String> = versions
-            .iter()
-            .map(|mode| match mode {
-                KeptMode::Known(mode) => launcher::lobby_mode_name(Lang::En, *mode),
-                KeptMode::Unknown(_) => unreachable!(),
-            })
-            .collect();
-        assert_eq!(names, ["Free for all", "FFA: Racket", "FFA: Saloon", "FFA: Saloon (Winchester)", "FFA: Roulette"]);
+        let listed: Vec<KeptMode> = in_version_order(&versions).into_iter().map(|(mode, _)| mode).collect();
+        let cards: Vec<KeptMode> =
+            crate::modes::versions_in_order().into_iter().map(|(mode, _)| KeptMode::Known(mode)).collect();
+        assert_eq!(listed, cards);
     }
 
     /// Every mode and weather is named in the site's own words, and those

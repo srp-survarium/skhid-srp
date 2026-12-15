@@ -21,11 +21,11 @@ use std::sync::{Arc, Mutex};
 
 use survarium::v021d;
 
-use crate::{Account, Ban, IpBan, LockExt};
+use crate::{Account, Ban, IpBan, LockExt, Password};
 
 mod sqlite;
 pub use sqlite::SqliteRepository;
-pub(crate) use sqlite::connect;
+pub(crate) use sqlite::{Scratch, connect};
 
 /// Where srp keeps its database: `SRP_DATA_DIR`, by default `./data`.
 pub const DATA_DIR_VAR: &str = "SRP_DATA_DIR";
@@ -65,11 +65,10 @@ pub enum PersistError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRecord {
     pub id: u32,
-    /// What the account is found by at sign-in (see [`login_key`]).
+    /// What the account is found by at sign-in (see [`crate::UserName::key`]).
     pub login: String,
-    /// The argon2id PHC string of its password; `None` until its next
-    /// sign-in sets one (see `SessionStore::sign_in`).
-    pub password_hash: Option<String>,
+    /// What its sign-in is checked against (see `SessionStore::sign_in`).
+    pub password: Password,
     pub name: String,
     pub game: v021d::account::Account,
     pub friends: Vec<u32>,
@@ -79,6 +78,8 @@ pub struct AccountRecord {
     pub ban: Option<Ban>,
     pub chat_ban: Option<Ban>,
     pub(crate) afk_kicks: Option<crate::afk::DailyKicks>,
+    /// `accounts.role`.
+    pub role: crate::Role,
     pub last_ip: Option<IpAddr>,
 }
 
@@ -90,7 +91,7 @@ impl AccountRecord {
         let Account {
             id,
             login,
-            password_hash,
+            password,
             name,
             game,
             friends,
@@ -102,6 +103,7 @@ impl AccountRecord {
             ban,
             chat_ban,
             afk_kicks,
+            role,
             last_ip,
             // Not kept: only the admin's password reset shows the first,
             // and the second orders sign-ins against resets while srp runs.
@@ -111,7 +113,7 @@ impl AccountRecord {
         Self {
             id: *id,
             login: login.clone(),
-            password_hash: password_hash.clone(),
+            password: password.clone(),
             name: name.clone(),
             game: game.clone(),
             friends: friends.clone(),
@@ -121,6 +123,7 @@ impl AccountRecord {
             ban: ban.clone(),
             chat_ban: chat_ban.clone(),
             afk_kicks: *afk_kicks,
+            role: *role,
             last_ip: *last_ip,
         }
     }
@@ -129,7 +132,7 @@ impl AccountRecord {
         Account {
             id: self.id,
             login: self.login,
-            password_hash: self.password_hash,
+            password: self.password,
             name: self.name,
             game: self.game,
             friends: self.friends,
@@ -140,6 +143,7 @@ impl AccountRecord {
             ban: self.ban,
             chat_ban: self.chat_ban,
             afk_kicks: self.afk_kicks,
+            role: self.role,
             last_ip: self.last_ip,
             last_sign_in: None,
             password_epoch: 0,
@@ -362,28 +366,6 @@ impl AccountRepository for MemoryRepository {
     }
 }
 
-/// The longest user name the client sends: its `m_account_email` buffer is
-/// 100 bytes, zero-terminated (`../srp-021d/docs/notes/login.md`).
-pub const MAX_USER_NAME_LEN: usize = 99;
-
-/// What an account is found by at sign-in: the user name the client sent
-/// (an email or not; srp doesn't care), trimmed and in lower case, so
-/// `Stepan`, `stepan ` and `STEPAN` are one account wherever they sign in
-/// from. `None` for an empty or over-long name.
-pub fn user_name_key(user_name: &str) -> Option<String> {
-    let user_name = user_name.trim();
-    if user_name.is_empty() || user_name.len() > MAX_USER_NAME_LEN {
-        return None;
-    }
-    Some(user_name.to_lowercase())
-}
-
-/// [`user_name_key`], with an empty name falling back to the address it
-/// came from (an account made without signing in, as tests do).
-pub fn login_key(ip: std::net::IpAddr, user_name: &str) -> String {
-    user_name_key(user_name).unwrap_or_else(|| format!("ip:{ip}"))
-}
-
 /// The repository srp's environment asks for: `None` with `SRP_DB=off` (or
 /// empty), else `<SRP_DATA_DIR>/srp.db`, backed up first.
 pub fn open_from_env() -> Result<Option<SqliteRepository>, PersistError> {
@@ -406,9 +388,19 @@ pub fn data_dir() -> PathBuf {
 /// `<dir>/srp.db`, the directory made if missing, after a backup of what
 /// was there.
 pub fn open_in(dir: &Path) -> Result<SqliteRepository, PersistError> {
+    open_in_keeping(dir, Scratch::Files)
+}
+
+/// [`open_in`] for `srp_offline`: nothing of SQLite's is written outside
+/// `dir` ([`Scratch::Memory`]).
+pub fn open_offline_in(dir: &Path) -> Result<SqliteRepository, PersistError> {
+    open_in_keeping(dir, Scratch::Memory)
+}
+
+fn open_in_keeping(dir: &Path, scratch: Scratch) -> Result<SqliteRepository, PersistError> {
     std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
     let path = dir.join(DB_FILE);
-    SqliteRepository::open_with_backup(&path, &dir.join("backups"))
+    SqliteRepository::open_with_backup(&path, &dir.join("backups"), scratch)
 }
 
 /// The newest of `srp-<unix>.db` in `dir` kept, `keep` of them.

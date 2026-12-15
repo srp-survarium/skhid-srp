@@ -46,8 +46,7 @@ pub fn usage() -> String {
     "The Skhid updater is started by launcher_skhid.exe. To update by hand, every patch file \
      hashed again, start it as: updater_skhid.exe check (to see whether the game's files are \
      updated: updater_skhid.exe ready). To watch a local replay: \
-     updater_skhid.exe open-replay \"C:\\path\\match.sur\". \
-     To register Skhid Replay in Windows: updater_skhid.exe register-replays"
+     updater_skhid.exe open-replay \"C:\\path\\match.sur\"."
         .into()
 }
 
@@ -377,6 +376,15 @@ pub fn patches_held(name: &str) -> String {
     )
 }
 
+/// A patch file the programs Windows names hold: a torrent program that
+/// shares the folder, an antivirus that scans it.
+pub fn patches_open_in(name: &str, programs: &str) -> String {
+    format!(
+        "game\\{name} is open in {programs}, so Skhid could not update the game's patches. \
+         Close it, or wait for it to finish, then start the launcher again.{PLAY_OFF}"
+    )
+}
+
 pub fn patches_failed() -> String {
     format!(
         "Skhid could not finish updating the game's patches (game\\resources.db.patch_*); \
@@ -437,6 +445,40 @@ pub fn patches_not_ready() -> String {
      game is not started. Start Skhid.bat (the launcher): it finishes the update, or says \
      what is in the way. Details: the newest game\\logs\\updater_skhid.<date>.log."
         .into()
+}
+
+/// The base step (game\\resources.db made one file, `crate::base`) could
+/// not finish. PLAY stays off.
+pub fn base_failed() -> String {
+    format!(
+        "Skhid could not finish preparing the game's resources (game\\resources.db); the reason \
+         is in the newest game\\logs\\updater_skhid.<date>.log. Start the launcher again, or send \
+         that file to the server's operator.{PLAY_OFF}"
+    )
+}
+
+pub fn base_game_running() -> String {
+    format!(
+        "The game is running, so Skhid could not replace the game's resources \
+         (game\\resources.db). Close the game, then start the launcher again.{PLAY_OFF}"
+    )
+}
+
+/// `updater_skhid.base` beside the updater is not the file the Skhid
+/// archive brings.
+pub fn base_unreadable() -> String {
+    format!(
+        "updater_skhid.base beside the updater cannot be used. It comes with the Skhid archive: \
+         unpack that archive again.{PLAY_OFF}"
+    )
+}
+
+/// None of the base's addresses gave it: each one's host and why.
+pub fn base_download_failed(failures: &str) -> String {
+    format!(
+        "The game's resources (game\\resources.db) could not be downloaded: {failures}. Start \
+         the launcher again: it goes on from where it stopped."
+    )
 }
 
 /// The server lets in only games of revision `need` and up, and the game

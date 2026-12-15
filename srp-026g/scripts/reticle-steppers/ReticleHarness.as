@@ -6,6 +6,7 @@ package
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.geom.Point;
    import flash.geom.Rectangle;
@@ -296,6 +297,7 @@ package
                   inventory.setupBundleData([]);
                   members[DOT_ID] = dotMember(0,0,0,6);
                   members[OPTIC_A_ID] = opticMember(0,6);
+                  members[OPTIC_B_ID] = dotMember(0,2,0,4);
                   account();
                   checkParse();
                   require(inventory.getInventoryItem(DOT_ID).reticle != null && inventory.getInventoryItem(PLAIN_ID).reticle == null,"the inventory keeps the collimator's choice, none for the plain scope");
@@ -378,6 +380,14 @@ package
                   press(PATTERN,-1);
                   expectCalls("the DeltaPoint's steps (one colour: none)",[call(OPTIC_A_ID,1,0,0,6)]);
                   checkPlace("the HK416",[window.camoSlot,window.secondSightSlot,window.muzzleSlot,window.gripSlot],window.secondSightSlot);
+                  window.secondSightSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+                  expectPanel("the second sight",["dot","3/4","red","4"],[true,true,true,true],[true,true,true,true]);
+                  external().calls = [];
+                  press(COLOUR,1);
+                  expectCalls("the second sight edits its own item",[call(OPTIC_B_ID,0,2,1,4)]);
+                  checkPlace("second sight",[window.camoSlot,window.secondSightSlot,window.muzzleSlot,window.gripSlot],window.secondSightSlot,1);
+                  window.camoSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+                  expectPanel("back on the main sight",["dot","1/4","green","6"],[true,true,false,true],[true,true,false,true]);
                   shotX = window.container.x;
                   window.container.x = 640 - window.localToGlobal(new Point(0,0)).x;
                   trace("RETICLE shot");
@@ -522,7 +532,7 @@ package
       // The slots one under the other, the panel under the scope's label and over the next slot's
       // square (and the second sight's toggle under its label over the next), everything inside the
       // window and above Confirm, the panel on the slots' middle line.
-      private function checkPlace(what:String, shown:Array, toggled:*) : void
+      private function checkPlace(what:String, shown:Array, toggled:*, anchor:int = 0) : void
       {
          var bounds:Rectangle = frame();
          var confirm:Rectangle = window.btnAccept.getBounds(window.container);
@@ -533,7 +543,7 @@ package
             return s.name + " scale " + s.actualScaleX + " square " + square(s) + " label " + label(s);
          }).join("; "));
          require(bounds.containsRect(p) && p.bottom <= confirm.top,what + ": the steppers " + p + " inside the window " + bounds + ", above Confirm " + confirm);
-         require(p.top >= label(window.camoSlot).bottom,what + ": the steppers " + p + " under the scope's label " + label(window.camoSlot));
+         require(p.top >= label(shown[anchor]).bottom,what + ": the steppers " + p + " under the scope's label " + label(window.camoSlot));
          require(Math.abs(p.x + p.width / 2 - middle) <= 1.5,what + ": the steppers on the slots' middle line " + middle);
          for(var i:int = 0; i < shown.length; i++)
          {
@@ -546,9 +556,9 @@ package
                require(a.top >= label(shown[i - 1]).bottom,what + ": slot " + i + " under slot " + (i - 1) + "'s label");
             }
          }
-         if(shown.length > 1)
+         if(shown.length > anchor + 1)
          {
-            require(p.bottom <= square(shown[1]).top,what + ": the steppers " + p + " over the next slot's square " + square(shown[1]));
+            require(p.bottom <= square(shown[anchor + 1]).top,what + ": the steppers " + p + " over the next slot's square " + square(shown[1]));
          }
          if(toggled != null)
          {

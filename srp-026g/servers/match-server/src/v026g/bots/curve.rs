@@ -15,13 +15,13 @@ use serde::{Deserialize, Serialize};
 
 /// A number in `[0, 1]`, made only by clamping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd, Serialize)]
-pub struct Score(f32);
+pub(super) struct Score(f32);
 
 impl Score {
-    pub const ZERO: Self = Self(0.0);
-    pub const ONE: Self = Self(1.0);
+    const ZERO: Self = Self(0.0);
+    pub(super) const ONE: Self = Self(1.0);
 
-    pub fn new(value: f32) -> Self {
+    pub(super) fn new(value: f32) -> Self {
         Self(if value.is_nan() {
             0.0
         } else {
@@ -29,11 +29,11 @@ impl Score {
         })
     }
 
-    pub fn get(self) -> f32 {
+    pub(super) fn get(self) -> f32 {
         self.0
     }
 
-    pub fn is_zero(self) -> bool {
+    pub(super) fn is_zero(self) -> bool {
         self.0 <= 0.0
     }
 }
@@ -41,7 +41,7 @@ impl Score {
 /// A response curve over `x` in `[0, 1]`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum Curve {
+pub(super) enum Curve {
     Linear,
     /// `x^k`.
     Poly {
@@ -63,7 +63,7 @@ pub enum Curve {
 }
 
 impl Curve {
-    pub fn eval(&self, x: f32) -> f32 {
+    fn eval(&self, x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
         match self {
             Self::Linear => x,
@@ -102,7 +102,7 @@ impl Curve {
 /// metres, batteries, `[0, 1]`); the bookends bring them to `[0, 1]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Input {
+pub(super) enum Input {
     /// Seconds left in the match.
     TimeLeft,
     /// Our points minus theirs (batteries, or tickets / 10 in Team
@@ -112,6 +112,11 @@ pub enum Input {
     PathDist,
     /// The bot's health, `[0, 1]`.
     Health,
+    /// The share of its kit's rounds for a life that it holds, `[0, 1]`.
+    Ammo,
+    /// How much of the pools a consumable treats is missing, weighted by
+    /// what the loss costs, `[0, 1]` (`plays/heal.rs`).
+    Need,
     /// Enemies known within 25 m of the target.
     EnemiesNearTarget,
     /// Teammates (bots and humans) within 25 m of the target.
@@ -145,17 +150,17 @@ pub enum Input {
 /// inverted if asked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Consideration {
-    pub input: Input,
-    pub lo: f32,
-    pub hi: f32,
-    pub curve: Curve,
+pub(super) struct Consideration {
+    pub(super) input: Input,
+    lo: f32,
+    hi: f32,
+    curve: Curve,
     #[serde(default)]
-    pub invert: bool,
+    invert: bool,
 }
 
 impl Consideration {
-    pub fn new(input: Input, lo: f32, hi: f32, curve: Curve) -> Self {
+    pub(super) fn new(input: Input, lo: f32, hi: f32, curve: Curve) -> Self {
         Self {
             input,
             lo,
@@ -165,14 +170,14 @@ impl Consideration {
         }
     }
 
-    pub fn inverted(self) -> Self {
+    pub(super) fn inverted(self) -> Self {
         Self {
             invert: true,
             ..self
         }
     }
 
-    pub fn eval(&self, value: f32) -> Score {
+    pub(super) fn eval(&self, value: f32) -> Score {
         let span = self.hi - self.lo;
         let x = if span.abs() < 1e-9 {
             f32::from(u8::from(value >= self.hi))
@@ -187,13 +192,13 @@ impl Consideration {
 /// Why a score is what it is: each consideration's input value and result,
 /// for the trace.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Explain {
-    pub parts: Vec<(Input, f32, f32)>,
+pub(super) struct Explain {
+    pub(super) parts: Vec<(Input, f32, f32)>,
 }
 
 /// The considerations multiplied, with compensation; 0 at the first 0.
 /// `value(input)` is the input's present value.
-pub fn score(
+pub(super) fn score(
     considerations: &[Consideration],
     mut value: impl FnMut(Input) -> f32,
 ) -> (Score, Explain) {
@@ -210,14 +215,38 @@ pub fn score(
         }
         product *= result.get();
     }
-    let n = considerations.len() as f32;
-    if n > 0.0 {
-        // The make-up factor: each consideration's loss is partly given
-        // back, so the count of considerations does not decide alone.
-        let make_up = 1.0 - 1.0 / n;
+    (Score::new(made_up(product, considerations.len())), explain)
+}
+
+/// The product of `n` considerations' results with the make-up factor:
+/// each consideration's loss is partly given back, so the count of
+/// considerations does not decide alone.
+fn made_up(mut product: f32, n: usize) -> f32 {
+    if n > 0 {
+        let make_up = 1.0 - 1.0 / n as f32;
         product += (1.0 - product) * make_up * product;
     }
-    (Score::new(product), explain)
+    product
+}
+
+impl Explain {
+    /// By how much the score would change were some results others: the
+    /// made-up product with `with(input, result)` for each result, over the
+    /// one with the results as they are. 1 when the parts stop at a zero (the
+    /// score is 0 then) or come to 0.
+    pub(super) fn rescaled(&self, mut with: impl FnMut(Input, f32) -> f32) -> f32 {
+        let n = self.parts.len();
+        let (mut now, mut then) = (1.0_f32, 1.0_f32);
+        for &(input, _, result) in &self.parts {
+            now *= result;
+            then *= with(input, result);
+        }
+        let now = made_up(now, n);
+        if now <= 0.0 || self.parts.iter().any(|p| p.2 <= 0.0) {
+            return 1.0;
+        }
+        made_up(then, n) / now
+    }
 }
 
 #[cfg(test)]

@@ -82,6 +82,8 @@ def menu(emu):
     assert u32(emu,command-4)==4 # native texture reload reason
     state=detail_symbols()['detail_state']
     previous=detail_symbols()['detail_previous']
+    assert u32(emu,state)==u32(emu,previous)==2, 'new profile follows the Medium preset'
+    assert bytes(emu.mem_read(OPTIONS+0x132,1))==bytes([0])
     def returned(uc,value=0,cleanup=0):
         esp=uc.reg_read(UC_X86_REG_ESP)
         uc.reg_write(UC_X86_REG_EAX,value)
@@ -170,15 +172,15 @@ def menu(emu):
         fov.call(emu,entry,[params],{UC_X86_REG_ECX:receiver})
         assert u32(emu,ret+4)==4 and u32(emu,ret+8)==index, 'native integer result'
     traces=[]; manual=[]
-    for quality in range(5):
+    for quality,detail in enumerate((0,2,2,2,2)):
         updates.clear(); choose(preset,quality,0x2620a0)
-        expected=[[2,9+i,quality,0] for i in range(10)]+[[2,19,max(0,quality-2),0]]
+        expected=[[2,9+i,quality,0] for i in range(10)]+[[2,19,detail,0]]
         assert updates==expected,(quality,updates)
         traces.append(list(updates))
         for choice in range(3):
             choose(preset,quality,0x2620a0)
             updates.clear(); choose(item,choice)
-            expected_updates=[] if choice==max(0,quality-2) else [[2,8,5,0]]
+            expected_updates=[] if choice==detail else [[2,8,5,0]]
             assert updates==expected_updates,(quality,choice,updates)
             manual.append({'preset':quality,'choice':choice,'updates':list(updates)})
     updates.clear(); choose(preset,5,0x2620a0)
@@ -226,6 +228,15 @@ def menu(emu):
         run_until(emu,0xec6e0,0xec6fd)
         buffer=emu.reg_read(UC_X86_REG_EBP)-0x23c
         assert bytes(emu.mem_read(buffer,2))==str(choice).encode()+b'\0'
+        # Replay the serialized value through the registered command from
+        # the new-profile baseline, as a saved override does on startup.
+        saved=fov.WORK+0x3800
+        emu.mem_write(saved,bytes(emu.mem_read(buffer,2)))
+        write32(emu,state,2); write32(emu,previous,2)
+        emu.mem_write(OPTIONS+0x132,bytes([0]))
+        fov.call(emu,u32(emu,u32(emu,command)+4),[saved],{UC_X86_REG_ECX:command})
+        assert u32(emu,state)==choice and bytes(emu.mem_read(OPTIONS+0x132,1))==bytes([choice!=2])
+        fov.call(emu,0x3cf310,[0,0],{UC_X86_REG_EAX:OPTIONS})
         # Reopen reads the command written by Apply.
         emu.mem_write(item+0x1d,b'\xff\xff')
         emu.reg_write(UC_X86_REG_EDI,tab); emu.reg_write(UC_X86_REG_ESI,19)

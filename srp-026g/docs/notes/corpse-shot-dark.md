@@ -5,7 +5,7 @@ sounds and blackens the camera, also add from 0.21 death sound there too"; the s
 in the environment"; "at respawn all sounds are back, radio is heard/usable even when dead".
 Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the step are patch 76's
 (`ragdoll.rs`), the black view the hud movie's (`death-eyes.md`), the cut patch 144's
-(`game-volume.md`), the sound the pack `death-sound-021d@2`. Not part of PR #1618.
+(`game-volume.md`), the sound the pack `death-sound-021d@7`. Not part of PR #1618.
 
 ## When and who
 
@@ -39,9 +39,22 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
   by the shooter, the dead player, bystanders and spectators alike. A game that draws no ragdoll
   of it plays nothing. The scream alone, 0.21's composite without its body fall (the owner,
   2026-11-23: the drop cut out; `@1` had it, its thud 1.1 s in; no scream take has an impact).
+- **"Колбаску", 3%** (the owner, 2026-11-29: "this single phrase at 3%"): in the scream's stead,
+  0.69d's Black Market voice `vo/npc_ru/black_market/bm_01/death/death_05` (`resources.02.db`,
+  2.69 s, byte for byte), "...колбаску не наел!" (no subtitle of it in 0.69d's texts; told by
+  Whisper's transcript of it, the only one of 0.69d's 50 Russian NPC death takes with the word).
+  The line uses the screams' 9 m preset. Versions `@3` to `@6` tested a wider mix on
+  `content/rare-pve-corpse-voices` and never went live.
+- **The same recording for every listener** (2026-12-13). The composite in `death-sound-021d@7`
+  picked a random item independently on each machine. The client now queries its five single
+  sounds at the first match step. Each has a separate callback tag so they can load in any order.
+  `death_take` mixes the match ID, victim's place and life start time (`DeathKey`) using wrapping
+  32-bit arithmetic. Of 400 possible draws, each scream gets 97 and the line gets 12. Neither the
+  local ragdoll pose nor the order of notices affects the choice. A listener missing the selected
+  recording stays silent for that event. The input, playback timing and local positioning are unchanged.
 - **The dead player's own game:** the screen black at once (the hud movie's black view, under the
   hud: the respawn countdown and the kill feed stay); the game's sounds cut once 0.21's sound has
-  played (3 s, its longest take), so he hears it (my reading: it plays before the cut).
+  played (3 s, its longest take; the 3% line is 2.69 s), so he hears it (my reading: it plays before the cut).
 - **The cut** is patch 144's Game slider's share set to 0 (every scene but the music's): the world's
   sounds and the menus' interface sounds. The volume sliders' own values are untouched.
 - **The radio** (the voice chat, patch 66) plays outside the engine and XAudio2 altogether, on its
@@ -70,14 +83,16 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
 
 ## Release
 
-- The exe (patch 196), the hud movie (`root.set_dead_black`), the pack `death-sound-021d@2` (its
+- The exe (patch 196), the hud movie (`root.set_dead_black`), the pack `death-sound-021d@7` (its
   row in `release/content.tsv`), and the server (its refusal of a victim of no place; an older
   server relays one).
 - **No `simulation_changes.tsv` row:** patch 78's filter takes the marker and the quick bits out of
   every input before the game's handling, as for a pickup, and nothing is written to the world;
   replays of older games carry no such pattern.
 
-## Not run
+## Verification
 
-- Nothing has run in a game: the shot's age, the input, the sound and its reach, the black view and
-  the cut are read, not seen. Checked: the transition's test (`cargo test -p patches corpse_shot_dark`).
+- The Rust tests cover all 400 draws, fixed choices across matches, places and lives, and the
+  once-per-death and blackout transitions. `tools/check ragdoll-native` exercises the input filter,
+  resource callbacks and point sound calls in the linked client. The fixture supplies the emitters
+  and intercepts playback. It cannot verify audible range or timing in a live match.

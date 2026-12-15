@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="50" height="120" viewBox="-25 70 50 120">
+ <defs>
+  <g id="star">
+   <path d="M-7 0L-2 -2L0 -8L2 -2L7 0L2 2L0 8L-2 2Z" fill="#e9b470" stroke="#181d1e" stroke-width="1"/>
+   <circle r="2" fill="#ffe5ab"/>
+  </g>
+ </defs>
+ <path d="M-20 159C-15 127 17 141 18 115C18 89 -14 89 -17 96C11 85 25 113 10 125Q-20 138 -20 159" fill="#b68e59"/>
+ <path d="M8 191Q11 176 -4 155C-10 146 0 135 5 132C-6 147 16 156 14 174L17 161L14 183L4 191L5 179L-1 190L1 171Z" fill="#b4462c"/>
+ <g>
+  <use xlink:href="#star" transform="translate(-15 151) scale(.66)"/>
+  <use xlink:href="#star" transform="translate(-8 140) scale(.8)"/>
+  <use xlink:href="#star" transform="translate(3 134) scale(.81)"/>
+  <use xlink:href="#star" transform="translate(14 125) scale(1.18)"/>
+  <use xlink:href="#star" transform="translate(15 108) scale(.87)"/>
+  <use xlink:href="#star" transform="translate(5 97) scale(.8)"/>
+  <use xlink:href="#star" transform="translate(-10 94) scale(.7)"/>
+ </g>
+</svg>

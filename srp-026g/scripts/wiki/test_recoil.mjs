@@ -10,11 +10,58 @@ const model = WeaponRecoil.parse(raw);
 const reference = WeaponRecoil.parse({...raw, min_top_recoil:1.9, max_top_recoil:1.9,
   min_left_recoil:1.6, max_left_recoil:1.6, min_right_recoil:1.6, max_right_recoil:1.6});
 const run = WeaponRecoil.simulate(reference,12);
-// Independent reference table from the native-code research, also checked by
-// match-server bots/recoil.rs::an_ak_74m_burst_rises_and_comes_back_as_the_clients_code_does.
-for (const [time, expected] of [[.1,1.8],[.2,3.2],[.3,4.1],[.5,4.4],[.7,5.7],[.9,7.5],[1.1,7.3],[1.3,1.5],[1.5,-.9],[1.8,-1.4]]) {
-  const frame=run.frames.find(frame=>Math.abs(frame.time-time)<1e-6);
-  assert.ok(Math.abs(frame.vertical-expected)<.05, `${time}: ${frame.vertical} vs ${expected}`);
+// Exe patch 274's rule (the recoil crate's own tests have the same cases): every
+// kick arrives whole at any rate of fire, each on top of the last, shrunk by
+// 1 - y^power; nothing comes back while the trigger is held.
+{
+  let y = 0;
+  for (let shot = 0; shot < 12; shot++) y += 1.9 / 63.735 * (1 - y ** .8);
+  for (const rpm of [600, 650, 750, 900]) {
+    const burst = WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm, min_top_recoil:1.9, max_top_recoil:1.9}), 12);
+    const top = Math.max(...burst.frames.map(frame => frame.vertical));
+    assert.ok(Math.abs(top - y * 63.735) < 1e-6, `${rpm} rpm: ${top} vs ${y * 63.735}`);
+    const fired = burst.frames.filter(frame => frame.time <= 11 * 60 / rpm);
+    assert.ok(fired.every((frame, i) => i === 0 || frame.vertical >= fired[i - 1].vertical), `${rpm} rpm: a held trigger only climbs`);
+  }
+  const tuned = keys => WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2, max_top_recoil:2, ...keys});
+  const second = (keys, firing) => WeaponRecoil.simulate(tuned(keys), 2, 1, firing).frames.find(frame => Math.abs(frame.time - .1) < 1e-6).vertical;
+  const keys = {first_shot_recoil_scale:2, first_shot_reset_time:.2, aimed_recoil_scale:.5, crouch_recoil_scale:.8};
+  assert.ok(Math.abs(second(keys, {aim:'hip'}) - 4) < 1e-6, 'the first shot kicks twice');
+  assert.ok(Math.abs(second(keys, {aim:'aimed'}) - 2) < 1e-6, 'aimed: half');
+  assert.ok(Math.abs(second(keys, {aim:'aimed', stance:'crouch_walk'}) - 1.6) < 1e-6, 'aimed and crouched');
+  const limited = Math.max(...WeaponRecoil.simulate(tuned({recoil_limit:10}), 30).frames.map(frame => frame.vertical));
+  assert.ok(limited > 8 && limited <= 10, `a limit is where the climb stops: ${limited}`);
+  assert.equal(tuned({recoil_limit:-1}), null, 'a key that is no value: no model');
+  // A limit on each axis, also over the clip's range or none (0); the clip's range stops the view either way.
+  const most = (keys, axis) => Math.max(...WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2,
+    max_top_recoil:2, min_left_recoil:0, max_left_recoil:0, min_right_recoil:10, max_right_recoil:10, kick_time:0, ...keys}), 30)
+    .frames.map(frame => frame[axis]));
+  assert.ok(Math.abs(most({recoil_limit:0}, 'vertical') - 60) < 1e-6, 'no limit: 30 whole kicks of 2');
+  assert.ok(most({recoil_limit:4 * 63.735}, 'vertical') > most({}, 'vertical'), 'a limit over the range: the kick fades later');
+  const side = most({}, 'horizontal');
+  assert.ok(side > 15 && side < 21.48, `the side tapers against 21.48: ${side}`);
+  const short = most({side_recoil_limit:15}, 'horizontal');
+  assert.ok(short > 12 && short <= 15, `a side limit is where the side stops: ${short}`);
+  assert.equal(most({side_recoil_limit:4 * 21.48}, 'horizontal'), 21.48, 'over the range: stopped at the clip\'s range');
+  assert.equal(most({side_recoil_limit:0}, 'horizontal'), 21.48, 'none: stopped at the clip\'s range');
+  assert.equal(tuned({shake_recoil_limit:0}).tuning.shakeLimit, null);
+  // A run's growth of each kick from the first shot's scale, stopped at its limit and at 0; a pause starts another run.
+  const steps = (keys, shots = 6, click = 0) => {
+    const frames = WeaponRecoil.simulate(tuned({recoil_limit:0, kick_time:0, first_shot_recoil_scale:.5, ...keys}), shots, 1, {aim:'hip'}, click).frames;
+    const at = shot => frames.find(frame => frame.shots === shot).vertical;
+    return Array.from({length: shots}, (_, n) => +((at(n + 1) - (n ? at(n) : 0)) / 2).toFixed(4));
+  };
+  assert.deepEqual(steps({}), [.5, 1, 1, 1, 1, 1], 'no growth: the first times its scale, every other 1');
+  assert.deepEqual(steps({top_recoil_growth:.5, top_recoil_growth_limit:2}), [.5, 1, 1.5, 2, 2, 2], 'growing to its limit');
+  assert.deepEqual(steps({top_recoil_growth:-.25}), [.5, .25, 0, 0, 0, 0], 'shrinking, never below 0');
+  const clicked = keys => WeaponRecoil.simulate(tuned({first_shot_recoil_scale:.5, ...keys}), 4, 1, {aim:'hip'}, .5).frames;
+  assert.deepEqual(clicked({top_recoil_growth:.5}), clicked({}), 'clicks past the reset time: each a run of its own');
+  assert.equal(tuned({left_recoil_growth_limit:1}), null, 'a limit without a growth is no value');
+  const sideways = keys => WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_left_recoil:.5, max_left_recoil:.5,
+    min_right_recoil:1, max_right_recoil:1, side_recoil_limit:0, kick_time:0, ...keys}), 3, 1, {aim:'hip'}).frames
+    .reduce((most, frame) => Math.max(most, frame.horizontal), 0);
+  assert.ok(Math.abs(sideways({right_recoil_growth:1}) - 4.5) < 1e-9, 'the side: right times its ramp, less left times its own');
+  assert.equal(tuned({kick_time:0, compensation_delay:.1}).tuning.kickMs, 0);
 }
 const fixed=WeaponRecoil.parse({...raw,min_left_recoil:3,max_left_recoil:3,min_right_recoil:3,max_right_recoil:3});
 assert.ok(WeaponRecoil.simulate(fixed,12).frames.every(frame=>frame.horizontal===0), 'fixed symmetric side inputs cancel');
@@ -103,9 +150,12 @@ console.log('PASS: native recoil reference, cancellation, recovery, magazine/sin
 if (process.argv[2]) {
   const source=fs.readFileSync(process.argv[2], 'utf8');
   const data=JSON.parse(source.match(/^const DATA = (.+);$/m)[1]);
-  // The weapon's Dispersion row: five strengths on the base, every weapon's.
+  // The weapon's Dispersion row: its strengths on the base, every weapon's: the three strongest
+  // (2022..2024) since the three grades of 2026-12-04, five in data built before.
   const rolls=data.simulators.mods.filter(m=>m.kind==='mod'&&m.weapon?.spread!==undefined);
-  assert.deepEqual(rolls.map(m=>[m.id,m.weapon]).sort(),[['2020',{spread:-.02}],['2021',{spread:-.04}],['2022',{spread:-.06}],['2023',{spread:-.08}],['2024',{spread:-.1}]],'the Dispersion modifications, on the base spread');
+  const three=[['2022',{spread:-.06}],['2023',{spread:-.08}],['2024',{spread:-.1}]];
+  const got=rolls.map(m=>[m.id,m.weapon]).sort();
+  assert.ok([JSON.stringify(three),JSON.stringify([['2020',{spread:-.02}],['2021',{spread:-.04}],...three])].includes(JSON.stringify(got)),`the Dispersion modifications, on the base spread: ${JSON.stringify(got)}`);
   for (const m of rolls) assert.deepEqual(m.weapons,Object.keys(data.weapons).sort(),`${m.id}: every weapon rolls it`);
   for (const [id,weapon] of Object.entries(data.weapons)) {
     const parsed=WeaponRecoil.parse({rpm:weapon.rounds_per_minute,magazine:weapon.magazine_capacity,...weapon.recoil});

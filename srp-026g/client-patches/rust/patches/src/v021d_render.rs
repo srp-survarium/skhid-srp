@@ -25,6 +25,11 @@
 //! ([`MAP_KEY`]); the lobby's projects stay loaded during a match, so the
 //! map is that project's own scene, never a time.
 //!
+//! effect_wet_surface compiles a second round of twins, 0.11e's (6 is its
+//! technique 0's: 0.11e's wet program, `wet_sufrace_normal_modify_v011w.ps`,
+//! with 0.11e's puddle rings, rain streams and flowing water normals), which
+//! the wet pass applies on a 0.11 weather's scene (patch 350's map).
+//!
 //! Two of the ported materials say so themselves, so it holds wherever they
 //! are compiled (material effects compile asynchronously and again on an
 //! options change, the map aside): grass ([`GRASS_KEY`], instanced grassmesh
@@ -39,7 +44,7 @@
 use core::ffi::CStr;
 
 use crate::vostok::config::{ConfigTable, ConfigValue};
-use crate::vostok::effect_compile::{self, CompileSite, CompilerId, MaterialPass, Pass, TextureSite, VertexInput};
+use crate::vostok::effect_compile::{self, CompileSite, End, MaterialPass, Pass, Rounds, TextureSite, VertexInput, WetTexture};
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, ApplySite, AtmosphereStage, RenderSceneId, StageSite, Technique};
@@ -62,9 +67,56 @@ const RAIN_DROP: &CStr = c"ported/v021d/engine/rain_drop";
 /// 0.21d's wave normals (textures/ported/v021d/engine/water_waves2).
 const WATER_WAVES: &CStr = c"ported/v021d/engine/water_waves2";
 
-/// The wet pass's twin: effect_wet_surface compiles techniques 0 wet, 1
-/// write_normal, 2 copy, then the three again, 0's with 0.21's shader.
-const WET_TWIN: Technique = Technique::new(3);
+/// The rounds of effect_wet_surface's twins: it compiles techniques 0 wet,
+/// 1 write_normal, 2 copy, then the three again for each round, 0's with
+/// the round's pixel shader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WetTwin {
+    /// 3..5: 0.21d's wet program.
+    V021d,
+    /// 6..8: 0.11e's wet program and its three textures ([`v011w_texture`]).
+    V011w,
+}
+
+impl WetTwin {
+    fn next(self) -> Option<WetTwin> {
+        match self {
+            WetTwin::V021d => Some(WetTwin::V011w),
+            WetTwin::V011w => None,
+        }
+    }
+
+    fn pixel_shader(self) -> &'static CStr {
+        match self {
+            WetTwin::V021d => WET_SURFACE_PS,
+            WetTwin::V011w => WET_SURFACE_V011W_PS,
+        }
+    }
+
+    /// The round's wet pass.
+    fn technique(self) -> Technique {
+        match self {
+            WetTwin::V021d => Technique::new(3),
+            WetTwin::V011w => Technique::new(6),
+        }
+    }
+}
+
+/// 0.11e's wet program on 0.26g's targets (shaders/sm_4_0/<name>.ps/ + 67 `_`,
+/// the pack v011e-radar-fog's build of srp-026g/shaders/v011w).
+const WET_SURFACE_V011W_PS: &CStr = c"wet_sufrace_normal_modify_v011w";
+
+/// The texture 0.11e's round binds where technique 0 binds `texture`:
+/// 0.11e's own for the three its program reads (the pack's copies), the
+/// game's for the specular one nothing reads.
+fn v011w_texture(texture: WetTexture) -> &'static CStr {
+    match texture {
+        WetTexture::FlowingNormals => c"ported/v011w/engine/water_flowing_nmap",
+        WetTexture::FlowingSpecular => c"engine/water_flowing_spec",
+        WetTexture::PuddleRings => c"ported/v011w/engine/rain_puddle_rings",
+        WetTexture::RainStream => c"ported/v011w/engine/rain_stream",
+    }
+}
 /// The drops' twin: effect_rain compiles 0 rain (never drawn), 1 the sprite
 /// drops, then 1 again with 0.21's texture.
 const DROPS_TWIN: Technique = Technique::new(2);
@@ -125,68 +177,14 @@ impl Map {
 
 static MAP: Lock<Map> = Lock::new(Map::Native);
 
-/// An effect this patch compiles twins for.
+/// An effect this patch compiles twins for, and its round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Twins {
-    WetSurface,
+    WetSurface(WetTwin),
     RainDrops,
 }
 
-/// A compiler between an effect's end and its second end: compiling the twins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Round {
-    compiler: CompilerId,
-    twins: Twins,
-}
-
-/// What a compile does at its end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum End {
-    /// Compile the twins: back to the techniques' start.
-    Twins,
-    /// Return, the twins compiled.
-    Return,
-}
-
-/// Compiles at once: one per resource thread at most; past this many the
-/// game stops (a round lost would leave an effect without its twin).
-const ROUNDS: usize = 64;
-
-/// The compilers compiling twins.
-struct Rounds([Option<Round>; ROUNDS]);
-
-impl Rounds {
-    const fn new() -> Rounds {
-        Rounds([None; ROUNDS])
-    }
-
-    fn find(&self, compiler: CompilerId) -> Option<(usize, Round)> {
-        self.0.iter().enumerate().find_map(|(i, slot)| slot.filter(|round| round.compiler == compiler).map(|round| (i, round)))
-    }
-
-    /// The compile of `twins`'s effect by `compiler` is at its end.
-    fn end(&mut self, compiler: CompilerId, twins: Twins) -> End {
-        match self.find(compiler) {
-            None => {
-                let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
-                *free = Some(Round { compiler, twins });
-                End::Twins
-            }
-            Some((i, round)) => {
-                assert_eq!(round.twins, twins, "a compiler compiles one effect at a time");
-                self.0[i] = None;
-                End::Return
-            }
-        }
-    }
-
-    /// The twins `compiler` compiles now, if any.
-    fn twins(&self, compiler: CompilerId) -> Option<Twins> {
-        self.find(compiler).map(|(_, round)| round.twins)
-    }
-}
-
-static ROUNDS_NOW: Lock<Rounds> = Lock::new(Rounds::new());
+static ROUNDS_NOW: Lock<Rounds<Twins>> = Lock::new(Rounds::new());
 
 /// A float's mantissa bits, and its implicit leading one.
 const MANTISSA: u32 = (1 << 23) - 1;
@@ -309,12 +307,21 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// effect_wet_surface::compile's end: the first time back to technique 0,
-/// for the twins; the second time its return.
+/// The round after `twins` of effect_wet_surface's compile.
+fn next_wet_round(twins: Twins) -> Option<Twins> {
+    match twins {
+        Twins::WetSurface(round) => round.next().map(Twins::WetSurface),
+        Twins::RainDrops => panic!("a compiler compiles one effect at a time"),
+    }
+}
+
+/// effect_wet_surface::compile's end: back to technique 0 for each round of
+/// twins; after the last, its return.
 pub fn on_wet_surface_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V021DRenderOnWetSurfaceCompiledExit> {
     use vostok::V021DRenderOnWetSurfaceCompiledExit as Exit;
     let compiler = effect_compile::compiler_id(ctx, CompileSite::WetSurfaceEnd);
-    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::WetSurface)) {
+    let first = Twins::WetSurface(WetTwin::V021d);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end_rounds(compiler, first, next_wet_round)) {
         End::Return => Flow::Continue,
         End::Twins => Flow::Exit(match effect_compile::pass(ctx, CompileSite::WetSurfaceEnd) {
             Pass::Building => Exit::Begin,
@@ -323,12 +330,25 @@ pub fn on_wet_surface_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V021DRende
     }
 }
 
-/// effect_wet_surface's technique 0 (wet) begins its pass: the twin's with
-/// 0.21's pixel shader.
+/// effect_wet_surface's technique 0 (wet) begins its pass: a twin's with
+/// its round's pixel shader.
 pub fn on_wet_surface_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::WetSurfacePass);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::WetSurface) {
-        effect_compile::set_wet_surface_pixel_shader(ctx, WET_SURFACE_PS);
+    if let Some(Twins::WetSurface(round)) = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        effect_compile::set_pixel_shader(ctx, effect_compile::PassSite::WetSurface, round.pixel_shader());
+    }
+    Flow::Continue
+}
+
+/// effect_wet_surface's technique 0 binds its engine textures: 0.11e's
+/// twin's are 0.11e's.
+pub fn on_wet_surface_textures(ctx: &mut Context<'_>) -> Flow<vostok::V021DRenderOnWetSurfaceTexturesExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::WetSurfaceTextures);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::WetSurface(WetTwin::V011w)) {
+        for texture in WetTexture::ALL {
+            effect_compile::bind_texture(ctx, TextureSite::WetSurface(texture), v011w_texture(texture));
+        }
+        return Flow::Exit(vostok::V021DRenderOnWetSurfaceTexturesExit::Bound);
     }
     Flow::Continue
 }
@@ -365,14 +385,20 @@ pub fn on_wet_gate(ctx: &mut Context<'_>) -> Flow<vostok::V021DRenderOnWetGateEx
     }
 }
 
-/// stage_pre_rain's wet pass: the twin on the 0.21 map's scene.
+/// stage_pre_rain's wet pass: 0.21d's twin on the 0.21 map's scene, 0.11e's
+/// on a 0.11 weather's.
 pub fn on_wet_apply(ctx: &mut Context<'_>) -> Flow<vostok::V021DRenderOnWetApplyExit> {
-    match look(ctx, StageSite::WetApply) {
-        Look::V021d => {
-            render_stage::apply_technique(ctx, ApplySite::Wet, WET_TWIN);
+    let twin = match look(ctx, StageSite::WetApply) {
+        Look::V021d => Some(WetTwin::V021d),
+        Look::Native if crate::v011w_render::draws_weather(ctx, StageSite::WetApply) => Some(WetTwin::V011w),
+        Look::Native => None,
+    };
+    match twin {
+        Some(round) => {
+            render_stage::apply_technique(ctx, ApplySite::Wet, round.technique());
             Flow::Exit(vostok::V021DRenderOnWetApplyExit::Apply)
         }
-        Look::Native => Flow::Continue,
+        None => Flow::Continue,
     }
 }
 
@@ -430,6 +456,7 @@ pub fn on_water_texture(ctx: &mut Context<'_>) -> Flow<vostok::V021DRenderOnWate
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vostok::effect_compile::CompilerId;
 
     fn project(n: u32) -> ProjectId {
         ProjectId::for_test(n)
@@ -465,29 +492,44 @@ mod tests {
     }
 
     #[test]
-    fn a_compile_ends_twice_once_for_its_twins() {
-        let mut rounds = Rounds::new();
+    fn a_compile_ends_once_more_for_each_round() {
+        let mut rounds = Rounds::<Twins>::new();
         let (a, b) = (CompilerId::for_test(0x100), CompilerId::for_test(0x200));
         assert_eq!(rounds.twins(a), None);
-        assert_eq!(rounds.end(a, Twins::WetSurface), End::Twins);
-        assert_eq!(rounds.twins(a), Some(Twins::WetSurface));
+        let wet = |rounds: &mut Rounds<Twins>, compiler| {
+            rounds.end_rounds(compiler, Twins::WetSurface(WetTwin::V021d), next_wet_round)
+        };
+        assert_eq!(wet(&mut rounds, a), End::Twins);
+        assert_eq!(rounds.twins(a), Some(Twins::WetSurface(WetTwin::V021d)));
         // another thread's compile meanwhile
         assert_eq!(rounds.end(b, Twins::RainDrops), End::Twins);
         assert_eq!(rounds.twins(b), Some(Twins::RainDrops));
-        assert_eq!(rounds.end(a, Twins::WetSurface), End::Return);
-        assert_eq!(rounds.twins(a), None);
+        assert_eq!(wet(&mut rounds, a), End::Twins);
+        assert_eq!(rounds.twins(a), Some(Twins::WetSurface(WetTwin::V011w)));
         assert_eq!(rounds.end(b, Twins::RainDrops), End::Return);
+        assert_eq!(wet(&mut rounds, a), End::Return);
+        assert_eq!(rounds.twins(a), None);
         // the next compile of the same compiler starts over
         assert_eq!(rounds.end(a, Twins::RainDrops), End::Twins);
         assert_eq!(rounds.end(a, Twins::RainDrops), End::Return);
+        assert_eq!(wet(&mut rounds, a), End::Twins);
+        assert_eq!(rounds.twins(a), Some(Twins::WetSurface(WetTwin::V021d)));
+    }
+
+    #[test]
+    fn the_wet_rounds_are_0_21ds_then_0_11es() {
+        assert_eq!(WetTwin::V021d.technique(), Technique::new(3));
+        assert_eq!(WetTwin::V011w.technique(), Technique::new(6));
+        assert_eq!(WetTwin::V021d.next(), Some(WetTwin::V011w));
+        assert_eq!(WetTwin::V011w.next(), None);
     }
 
     #[test]
     #[should_panic(expected = "fewer compiles at once")]
     fn too_many_compiles_at_once_stop() {
-        let mut rounds = Rounds::new();
-        for i in 1..=ROUNDS as u32 + 1 {
-            rounds.end(CompilerId::for_test(i), Twins::WetSurface);
+        let mut rounds = Rounds::<Twins>::new();
+        for i in 1..=effect_compile::ROUNDS as u32 + 1 {
+            rounds.end(CompilerId::for_test(i), Twins::RainDrops);
         }
     }
 

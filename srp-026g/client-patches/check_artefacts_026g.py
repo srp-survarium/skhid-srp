@@ -432,9 +432,7 @@ def run(data, patched):
     # pushed.
     g = Game(data)
     inventory = g.inventory()
-    spring_vt = g.block(0x100)
-    g.word(spring_vt + 0x2C, ACTION)
-    g.word(spring_vt + 0x80, SPRING_ENABLE)
+    spring_vt = 0xA05F44                             # the image's Spring vtable: +2Ch ACTION, +80h SPRING_ENABLE
     one, two = g.spring(SPRING), g.spring(SPRING)
     for slot, s in ((13, one), (14, two)):
         g.word(s, spring_vt)
@@ -468,9 +466,7 @@ def run(data, patched):
     def onyx_game(states):
         g = Game(data)
         inventory = g.inventory()
-        vt = g.block(0x100)
-        g.word(vt + 0x2C, ACTION)
-        g.word(vt + 0x80, ONYX_ENABLE)
+        vt = 0xA06084                                # the image's Onyx vtable: +2Ch ACTION, +80h ONYX_ENABLE
         stones = []
         for slot, (state, cooldown) in enumerate(states, 13):
             o = g.block(0xF40)

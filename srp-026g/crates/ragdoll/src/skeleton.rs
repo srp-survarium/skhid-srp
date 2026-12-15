@@ -137,15 +137,16 @@ pub const ITEM: Bone = Bone(68);
 /// A loose hand's fingers (nothing held, no muscle): each joint's turn on
 /// its parent, the splines' Euler angles in rad, the knuckle first. Both
 /// hands' finger bones are laid out alike (a curl is +Z), so one table
-/// serves both. The spread of the knuckles and the thumb are the open
-/// palm's of the artefact carry (`scripts/artefact-carry/pose.json`); the
-/// curls are a resting hand's, more toward the little finger.
+/// serves both. The knuckles' spread and roll (X, Y) are 0.69d's open hand
+/// (the last frame of its first-person key_objects `hide`), as the artefact
+/// carry's open palm, and the thumb is that palm's; the curls are a resting
+/// hand's, more toward the little finger.
 const LOOSE_FINGERS: [(&str, [[f32; 3]; 3]); 5] = [
     ("Thumb", [[1.5, -0.65, 0.45], [0.0, 0.0, 0.35], [0.0, 0.0, 0.25]]),
-    ("Index", [[0.02, -0.06, 0.45], [0.0, 0.0, 0.65], [0.0, 0.0, 0.35]]),
-    ("Middle", [[-0.03, -0.05, 0.5], [0.0, 0.0, 0.7], [0.0, 0.0, 0.4]]),
-    ("Ring", [[-0.07, -0.02, 0.55], [0.0, 0.0, 0.75], [0.0, 0.0, 0.4]]),
-    ("Pinky", [[-0.12, 0.0, 0.6], [0.0, 0.0, 0.8], [0.0, 0.0, 0.45]]),
+    ("Index", [[0.043, -0.113, 0.45], [0.0, 0.0, 0.65], [0.0, 0.0, 0.35]]),
+    ("Middle", [[-0.095, 0.035, 0.5], [0.0, 0.0, 0.7], [0.0, 0.0, 0.4]]),
+    ("Ring", [[-0.295, 0.197, 0.55], [0.0, 0.0, 0.75], [0.0, 0.0, 0.4]]),
+    ("Pinky", [[-0.282, 0.271, 0.6], [0.0, 0.0, 0.8], [0.0, 0.0, 0.45]]),
 ];
 
 impl Bone {
@@ -323,9 +324,19 @@ pub const JOINT_TABLE: [(Part, Part, Bone, JointKind); JOINTS] = [
 
 /// Whether two parts share a joint (they do not collide with each other).
 pub fn adjacent(a: Part, b: Part) -> bool {
-    JOINT_TABLE
-        .iter()
-        .any(|&(p, c, _, _)| (p == a && c == b) || (p == b && c == a))
+    const NEIGHBOURS: [u16; PARTS] = {
+        assert!(PARTS <= u16::BITS as usize);
+        let mut rows = [0; PARTS];
+        let mut joint = 0;
+        while joint < JOINTS {
+            let (parent, child, _, _) = JOINT_TABLE[joint];
+            rows[parent.index()] |= 1 << child.index();
+            rows[child.index()] |= 1 << parent.index();
+            joint += 1;
+        }
+        rows
+    };
+    NEIGHBOURS[a.index()] & (1 << b.index()) != 0
 }
 
 #[cfg(test)]

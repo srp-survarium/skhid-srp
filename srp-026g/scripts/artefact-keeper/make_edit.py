@@ -32,8 +32,8 @@ from content_edit import rec, name_at, children, T_NAMED, T_INDEXED  # noqa: E40
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'content-edit', 'artefact-keeper-1.json')
 FULL_NAME = 'srp/artefact_keeper/pool'
-# keeper.rs's KINDS in draw order: Larkspur (artefact_lifebone), Onyx, Spring; POOL of each.
-KINDS = [54, 76, 74]
+# keeper.rs's KINDS in draw order: Larkspur (artefact_lifebone), Onyx, Spring, Sponge, Rattle, Coil; POOL of each.
+KINDS = [54, 76, 74, 758, 759, 760]
 POOL = 20
 
 ANOMALY = {
@@ -110,7 +110,7 @@ def main(folder):
     about = ('Keeper of the Artifacts\' hidden anomaly on every map (docs/notes/artefact-skills.md; '
              'scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, '
              f'{FULL_NAME}, with no container, energy off and one empty state, and a pool of {POOL} '
-             'dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74) that only exe '
+             'dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759, Coil 760) that only exe '
              'patch 109 takes from. Changes the simulation (simulation_changes.tsv).')
     entry = {'files': files, 'expected_counts': counts, 'list': 'client_objects', 'unique_key': 'full_name',
              'vectors': True, 'value': ANOMALY}

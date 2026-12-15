@@ -636,6 +636,8 @@ mod tests {
             inventory,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
+            clips: None,
         }
     }
     fn checked(records: &[u8], count: u32, context: &Context<'_>) -> Result<(), Refusal> {
@@ -711,6 +713,7 @@ mod tests {
         let kits: [[&[Item]; KITS]; 3] = [[&[]; KITS], [&[]; KITS], [&rifle, &none, &rifle]];
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: 1,
         };
         let usable = |kits| Profile {

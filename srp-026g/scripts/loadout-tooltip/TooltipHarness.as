@@ -303,21 +303,28 @@ package
                   break;
                case 7:
                   out("HEAD");
-                  // a list row's card, compared with the kit's rifle; then the kit comes again
+                  // a list row's card (built once the pointer rests: LobbyMenu.CARD_REST), compared
+                  // with the kit's rifle; then the kit comes again
                   rowOver(OWNED_RIFLE_OLD);
+                  wait = 40;
+                  break;
+               case 8:
                   expect("the old rifle's row card",shown() + " | " + compared(),"AK-74M | VSK-94 Guardian");
                   kit(OWNED_RIFLE_NEW);
                   break;
-               case 8:
+               case 9:
                   expect("the old rifle's row card once the kit comes again",shown() + " | " + compared(),"AK-74M | VSK-94 Guardian");
                   rowOut(OWNED_RIFLE_OLD);
                   // the same with Compare items off: the row's card alone
                   C("survarium.controls.InventoryList").AllOW_COMPARE = false;
                   rowOver(OWNED_RIFLE_OLD);
+                  wait = 40;
+                  break;
+               case 10:
                   expect("the old rifle's row card, no comparison",shown() + " | " + compared(),"AK-74M | none");
                   kit(OWNED_RIFLE_NEW);
                   break;
-               case 9:
+               case 11:
                   expect("the old rifle's row card, no comparison, once the kit comes again",shown() + " | " + compared(),"AK-74M | none");
                   trace("LOADOUT SHOT row-after-kit");
                   wait = 60;

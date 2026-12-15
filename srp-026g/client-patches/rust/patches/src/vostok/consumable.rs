@@ -6,6 +6,7 @@
 use super::{Context, Reg};
 use super::ui::{Movie, movie_of};
 use crate::raw;
+use srp_validate::world::WearRate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Milliseconds(u32);
@@ -49,7 +50,9 @@ pub enum Observed {
     Stopped { drug: DrugId },
     /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear },
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    /// An artefact a Coil disables (patch 109; docs/notes/coil.md), whatever its kind.
+    Disabled,
 }
 
 impl Observed {
@@ -74,7 +77,20 @@ pub enum Shown {
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear },
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    /// An artefact a Coil disables (patch 109; docs/notes/coil.md): the slot's icon grey.
+    Disabled,
+}
+
+/// A copy's shown power in millionths of full (the movie's unit): a restoring copy's climbs between
+/// the powers of its use count (patch 109's restoration line).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Power(u32);
+
+impl Power {
+    pub fn of(share: f32) -> Self {
+        Self((share.clamp(0.0, 1.0) * 1_000_000.0 + 0.5) as u32)
+    }
 }
 
 impl Shown {
@@ -85,7 +101,12 @@ impl Shown {
             Self::InUse(Course::Active { remaining, duration }) => [2, remaining.0, duration.0],
             Self::Interrupted => [3, 0, 0],
             Self::Boosted => [4, 0, 0],
-            Self::Artefact { id, wear } => [5, u32::from(wear.uses()), u32::from(id)],
+            Self::Disabled => [7, 0, 0],
+            // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
+            Self::Artefact { id, wear, rate, .. } => {
+                let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };
+                [phase, u32::from(wear.uses()), u32::from(id)]
+            }
         }
     }
 }
@@ -141,11 +162,11 @@ impl<'t> QuickSlotActivity<'t> {
                 Some(item) if *player.alive() != 0 && super::technical::oxygen_rush_on(player, item) => {
                     Observed::Boosted
                 }
-                _ if *player.alive() != 0 => {
-                    super::inventory::Inventory::of_player(player, ctx.thread())
-                        .and_then(|inv| inv.slot_wear(index as u32))
-                        .map_or(Observed::Idle, |(id, wear)| Observed::Artefact { id, wear })
-                }
+                _ if *player.alive() != 0 => match super::inventory::Inventory::of_player(player, ctx.thread()) {
+                    Some(inv) if inv.slot_disabled(index as u32) => Observed::Disabled,
+                    inv => inv.and_then(|inv| inv.slot_wear(index as u32))
+                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) }),
+                },
                 _ => Observed::Idle,
             };
             (movie, observed, GameTime(*player.time()))
@@ -153,7 +174,7 @@ impl<'t> QuickSlotActivity<'t> {
         Some(Self { movie, slot, observed, now })
     }
 
-    /// The quick slot, 0..5 (update_local_player_state's loop, 0x23B7AE).
+    /// The hud cell: quick keys 0..5, the worn tank 6 (update_local_player_state's loop, 0x23B7AE; patch 254).
     pub fn slot(&self) -> usize {
         self.slot as usize
     }
@@ -168,7 +189,12 @@ impl<'t> QuickSlotActivity<'t> {
 
     pub fn publish(self, shown: Shown) {
         let [phase, remaining, duration] = shown.arguments();
-        self.movie.invoke_uints(c"root.set_quick_slot_activity", &[self.slot, phase, remaining, duration]);
+        let method = c"root.set_quick_slot_activity";
+        // A worn copy's power after them (patch 109's restoration line).
+        match shown {
+            Shown::Artefact { power, .. } => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.0]),
+            _ => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration]),
+        };
     }
 }
 

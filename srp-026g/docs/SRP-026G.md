@@ -82,7 +82,7 @@ start them: the two login servers share one port.
    in that match; then the one that counts for less (the lead counts
    too). After the match everyone is in the room again for the next vote; a player leaves by
    itself, or when its game is gone. A player's level is the client's own
-   "equipment level" (its highest kit, moved up by its rating); the
+   "equipment level" (its highest kit); the
    match's level (the reward multipliers) is the mean of its players'.
    Only a game of patch revision 5 or later plays in rooms. A clan team's
    match is drawn uniformly from `SRP_MATCH_MODES` / `SRP_MATCH_MAPS`.
@@ -185,7 +185,7 @@ that rule is mended when the accounts load, and never plays.
 | `SRP_SNAPSHOT_DIR` | `logs/snapshots` | Where the match server keeps the worlds it is sent (accepted, refused, out of step; no cap), and in `captures/` the desync captures (`docs/notes/desync_capture.md`); `off`: nowhere |
 | `SRP_CAPTURE_MAX_MB` | `200` | The desync captures (`<SRP_SNAPSHOT_DIR>/captures`, a folder of 0.05 to 0.2 MB each) over this together: the oldest folders are deleted after each capture |
 | `SRP_RECORD_DIR` | unset (off; the compose file sets `/srv/srp/data/recordings`) | Match recordings: every datagram of a match in and out (no addresses), one LZMA2-packed file per match (`servers/match-server/src/v026g/record.rs` has the format); read with `srp-recording` |
-| `SRP_RECORD_MIN_PLAYERS` | `6` | PvP recordings are kept after this many human players enter, including late joiners. PvE recordings need one human regardless of this setting. Empty matches are discarded |
+| `SRP_RECORD_MIN_PLAYERS` | `2` | PvP recordings are kept after this many human players enter, including late joiners. The default is the players a public match counts in the stats with (`history::Eligibility::MIN_HUMANS`), so every counted match has its replay; local test setups set `1`. PvE recordings need one human regardless of this setting. Empty matches are discarded |
 | `SRP_RECORD_MAX_MB` | `5000` | Kept recordings over this together: the oldest are deleted |
 | `SRP_REPLAY_DIR` | unset (off; the compose file sets `/srv/srp/data/replays`) | "Watch replay" (`docs/notes/replay_watch.md`): a kept recording is made into the game's replay file here (`<match id>.sur` and its sidecar `.json`) when a player first asks for it (never at a match's end; one at a time, 20 waiting at most, at nice 19 on Linux), kept for later asks, served only at `/replays/<token>`. Must be a folder of its own: not `SRP_RECORD_DIR`, inside it or around it (then replays are off, said in the log). The mode's config in a replay is the game data's own (`SRP_GAME_DATA`). Off without `SRP_RECORD_DIR` (the lobby answers `off`) |
 | `SRP_REPLAY_MAX_RECORDING_MB` | `24` | A larger recording is not converted (status `failed`, not tried again until a restart): the conversion's memory grows with it (123 MiB for 13.5 MB, `replay_watch.md`) |
@@ -223,10 +223,17 @@ One player against the server's own bots, chosen in srp's changed lobby movie (`
 
 | Variable | Default | What |
 |---|---|---|
-| `SRP_PVB` | off (the compose file sets `on`) | `on`: the mode is offered |
+| `SRP_PVB` | on (the compose file sets it too) | `off`: the mode is not offered |
 | `SRP_PVB_MAX_MATCHES` | 5 | The most matches against bots at once, 1 to 20 (choices held for a Play count too). With `SRP_PVB=on` the match server keeps up to this many bots' maps in memory (or `SRP_MAPDATA_AT_ONCE` if more): about 35-70 MB each |
-| `SRP_PVB_PAY` | 0.5 | The share of a match's silver and experience such a match pays, 0 to 1. It counts for no quest and no daily bonus, and moves no rating |
+| `SRP_PVB_PAY` | 0.25 | The share of a match's silver and experience such a match gives, 0 to 1 (its drop comes every time, as in any match, but not for a score of 0). Only a match that came to its own end (the mode's rule or the time limit) with its player in it pays at all: one left, lost or stalled pays nothing. It counts for no quest and no daily bonus, and moves no balance rating |
 | `SRP_PVB_STALL_S` | 60 | A match against bots whose player has been asked for its world this long and uploaded none while it plays is over (as deserted), 10 to 3600 |
+| `SRP_PVB_REJOIN_S` | 30 | A match against bots whose last player times out (its link went silent; not its own Leave, nor a removal as idle) goes on this long with that place held, 0 to 300 (0: over at once, as before). The player's game, started anew, comes back to its place by Play; nobody back in time, the match is over as deserted. `match.log` says when the place is held, when its player is back and when the hold runs out; `lobby.log` says when the lobby sends the player back to it |
+| `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | The kit the rusher bots of the tiers 9-10 and 13-15 wear (`docs/notes/pvb-tiers.md` §3.1): the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs or buckshot and the SMG kit's helmet). One word for both tiers or `9-10=alt,13-15=smg`; read when the server starts. A kit whose items the game data lacks is the old kit |
+| `SRP_PVB_MASKS` | top | Whether every bot wears the respirator the top players of its tier wear (`docs/notes/pvb-tiers.md` §3.2): `top` (the default) puts `ren_mask_3` at 9-10, `edge_resp_3` at 13-15 in the mask slot of every role, in place of the table's piece; the lowest tier has none (two in three of its top players wear none). Read when the server starts. An item the game data lacks: none |
+| `SRP_BOT_TRACE_DIR` | unset (off) | Where each match's bots write their decision trace, one JSON line a decision (`bots_<match>.jsonl`, `servers/match-server/src/v026g/bots/trace.rs`): what a stuck or odd bot was doing and why |
+| `SRP_BOT_TRACE_MAX_MB` | 2000 | The traces over this many MB together go, the oldest first, when a match opens its own |
+| `SRP_BOT_TUNING` | unset (the shipped defaults) | The bots' tuning: a JSON merge patch over the defaults (`servers/match-server/src/v026g/bots/tuning/mod.rs`). A file the server cannot use stops it at the start; it is read again before each match, and one refused then (unreadable, a value refused, or a change of the maps' grid or the bots' kits, which needs a restart) keeps the last good tuning, logged and shown on the admin page |
+| `SRP_BOT_ADMIN_TUNING` | `/srv/srp/data/bot-admin-tuning.json` (the compose file; unset: in memory only) | Where the admin page's Bots tab keeps its changes over the tuning (a JSON merge patch of the tab's knobs only, from the next match), with their audit beside it (`<name>.audit.jsonl`: when, from which address, the knob, old and new). One that cannot be used at the start is left out and shown on the tab (`bots/tuning/live.rs`) |
 
 ### Match server (`servers/match-server/src/v026g/mod.rs`)
 
@@ -241,9 +248,13 @@ Each is an escape hatch for one thing not proven against a live client.
 | `SRP_COMPRESS_STATE` | on | `off`: the world (0xE8) goes to the clients as it is, not as LZMA2 (since 2026-10-13; `docs/notes/match.md` section 27) |
 | `SRP_ANTI_AFK` | 180 | A player without input for this many seconds of play (at least 60) is removed from the match as one who leaves; never in a private room's match nor one against bots; `off` or `0`: never (`docs/notes/anti-afk.md`) |
 | `SRP_MAPDATA_DIR` | unset (off; the compose file sets `/srv/srp/data/mapdata`) | The bots' maps: the `<project>.mapdata` files (`docs/notes/player_bots_mapdata.md` section 6; game data, copied into the data volume by hand). A folder that is not there, or a project with no file: bots without maps (a warning) |
-| `SRP_MAPDATA_BUILT` | `<SRP_MAPDATA_DIR>/built` | Where the server writes the grids and trees it builds of the maps and reads them the next time; `off`: built at each load |
+| `SRP_MAPDATA_BUILT` | `<SRP_MAPDATA_DIR>/built` | Where the server reads the bots' maps' pre-built grids, sight trees and tactics (`release/build-bot-maps`); `off`: none, so no map is offered against bots |
+| `SRP_BOT_MAPS_BUILD_AT_LOAD` | off | `on` (local servers only): a map whose built files are not there is built at load and written to `SRP_MAPDATA_BUILT`. Off, it is not built: an ERROR line, and the lobby offers against bots only maps whose files are there |
 | `SRP_MAPDATA_KEEP` | 1 | Built maps kept that no match holds |
 | `SRP_MAPDATA_AT_ONCE` | 1 | The most bots' maps in memory at once (with `SRP_PVB=on`, at least `SRP_PVB_MAX_MATCHES`) |
+| `SRP_BOT_ROUTES` | `<SRP_MAPDATA_DIR>/bot-routes.json` when present | Optional human-routes table for play 17 (`bots/routes.rs`). A path overrides the file; empty or `off` disables it (bots roam to exits) |
+| `SRP_BOT_FOLIAGE` | `<SRP_MAPDATA_DIR>/bot-foliage.json` when present | Optional bush-occlusion boxes (`bots/foliage.rs`, made by `scripts/foliage-volumes/foliage_volumes.py`). A path overrides the file; empty or `off` disables bush occlusion |
+| `SRP_BOT_GRASS` | `<SRP_MAPDATA_DIR>/bot-grass.json` when present | Optional grass-occlusion cells (`bots/grass.rs`, made by `scripts/foliage-volumes/foliage_volumes.py --grass`). A path overrides the file; empty or `off` disables grass occlusion |
 | `SRP_ENTRY_STATE_SECONDS` | 4 | How long the first world of a game that has none yet is kept on its way before its sync starts over; 2 to 5, and less for an old snapshot (the ticks on the wire reach 6.35 s from the clock the game waits at). A game that plays is resynced within 1.75 s |
 | `SRP_RELAY_PACK_MS` | 15 | How long a relay or a drop order may wait for others to share its datagram (at most 50; 0: each goes at once). Anything else queued, a full datagram or an ack due sends them at once (since 2026-10-14; `docs/notes/transport.md` section 11.1) |
 
@@ -270,8 +281,8 @@ up. With its account named here the server knows that instead:
   (`trusted_by` 1), within the plausibility limits. A match with bots and no
   real client connected for 45 s is over.
 - **Rewards**: a bot's account is settled as any account. A match with a bot
-  in it moves nobody's rating; a bot gets no daily bonus and starts no run
-  of bonus days; bots are not in the ranking.
+  in it moves nobody's balance rating; a bot gets no daily bonus and starts
+  no run of bonus days; bots are not on the Players page.
 
 Without the setting a bot is a player like any other, and a match of one
 real client and one bot never gets a trusted world after the first (two
@@ -309,6 +320,7 @@ name belongs to whoever registers it first, as any name does.
 | `SRP_ADMIN_TOKEN` | unset | The admin page is off without it … |
 | `SRP_ADMIN_PATH` | unset | … and without this: it is served at `/<SRP_ADMIN_PATH>` (a long random name) |
 | `SRP_ADMIN_IPS` | `127.0.0.1,::1` | Addresses or ranges that may open it; anyone else gets the plain 404 |
+| (none) | | `/admin`: the same forms for game accounts whose role is admin (`release/moderate admin <name> on`), signed in with their game login (`docs/notes/account-moderation.md`, "The two admin pages") |
 | `SRP_WEB_TRUST_PROXY` | off | `on`: the client is the last `X-Forwarded-For` entry (a reverse proxy in front) |
 | `SRP_DOWNLOAD_FILE` | unset | A file handed out at `/download` (5 at a time, resumable) |
 | `SRP_DOWNLOAD_URL` | unset | Or a `https://` link for the download button |
@@ -358,9 +370,9 @@ read by the 0.21d browser server and by the compose file's caddy, not by the
   lines of text (and `min-revision`); the file is read again when its size or time changes,
   so a new ZIP put in its place is seen without a restart. The second is the
   page the launcher shows in its window (899 by 335, made for Internet
-  Explorer's engine, one script of its own, nothing from another host): the ten best
-  players by rating among those who were in a match (name, clan tag, level,
-  rating; test bots left out), players online, searching, matches running,
+  Explorer's engine, one script of its own, nothing from another host): the first ten
+  of the Players page with a favourite weapon (name, clan tag, level, the
+  weapon and its kills; test bots left out; `notes/match_history.md`), players online, searching, matches running,
   accounts, battles fought (how often an account was put in a match, all
   accounts together), clans, a planned maintenance, the legal notice.
   Ukrainian for `?lang=ua`, else as every page. Its numbers are counted again
@@ -437,7 +449,7 @@ Implemented (coded and tested):
 | Skills | Set, reset for silver |
 | Quests | Choosing a faction, daily quests, progress and pay after a match |
 | Queue and matches | Play alone or as a squad, leave, rejoin after a new sign-in (`MatchRegistry::reseat`) |
-| Results | Rewards (experience, silver, reputation, levels, rating, drops, item wear), the results screen, player details, the drop card |
+| Results | Rewards (experience, silver, reputation, levels, drops, item wear), the results screen, player details, the drop card |
 | Social | Chat (one general channel for every language: the owner's rule, as on 0.21d; private, squad), friends, ignore list, squads, important messages, online counts, the ranking. A name that is no player gets the game's "Player not found." (`social.md` §9) |
 | Operator | The web page above; the operator's text |
 

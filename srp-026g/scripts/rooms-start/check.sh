@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check.sh <lobby_menu.swf> [work dir]: rooms and player actions
+# check.sh <lobby_menu.swf> [work dir] [--cards-only]: rooms and player actions
 # (docs/notes/rooms.md) in Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU).
 # RoomsHarness.as makes the lobby movie's own rooms window and tells it room states: Start and the
 # move buttons (» «) for a private room's owner only, never for a member, an open room or a room
@@ -14,7 +14,7 @@
 # label cut by its field and no two on one line meeting (a "ROOMS OVERLAP" line each); and the top
 # bar's Play as the rooms' Leave (LEAVE ROOM, LEAVE QUEUE) and IN SQUAD, whole. A second run
 # checks the player menu (friend, Mute chat and its choices, message, squad) and the server-pushed
-# friend and ignore lists, on a copy adapted by medical-cards/ruffle_movie.py. Before them, the vote's four
+# friend and ignore lists, on a copy adapted by medical-cards/ruffle_movie.py. Before them, the vote's four or eight
 # cards at the game's 1920x1080 and 1280x720, the window laid out as the game lays it out: each
 # whole in the window, apart, over the players' panel, its texts whole, in every language.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
@@ -31,7 +31,7 @@ harness_compile "$here/RoomsHarness.as" 1280,720 -source-path+="$work"
 # Big enough for the 1920x1080 run of the cards (Ruffle's window has its menu bar too).
 harness_display 1920x1300
 
-# The vote's four cards at the game's resolutions first (RoomsHarness.checkCardsAt): the window
+# The vote's four or eight cards at the game's resolutions first (RoomsHarness.checkCardsAt): the window
 # laid out and scaled as in the game, every card whole, apart and over the players in every language.
 cp "$lobby" "$work/lobby_menu.swf"
 for size in 1920x1080 1280x720; do
@@ -44,6 +44,10 @@ ruffle_pid=
 harness_report 'ROOMS .*' "$log"
 grep -q 'ROOMS RESULT pass' "$work/$log"
 done
+
+if [[ ${3:-} == --cards-only ]]; then
+    exit 0
+fi
 
 for players in 0 1; do
 if [[ $players == 0 ]]; then

@@ -1,0 +1,14 @@
+name = "item_roll"
+patch = 283
+
+[[hook]]
+site = "item_roll.pay"
+handler = "on_pay"
+
+[[hook]]
+site = "item_roll.choose"
+handler = "on_choose"
+
+[[hook]]
+site = "item_roll.describe"
+handler = "on_describe"

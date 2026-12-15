@@ -152,7 +152,7 @@ impl Game {
         for (index, place) in self.formed.places.iter().enumerate() {
             let team = usize::from(place.team.min(1));
             // A test bot (`SRP_BOT_ACCOUNTS`) is a member of its room as a
-            // player is; the server's own bots are in no room's match.
+            // player is. Server-driven bots do not count toward the human minimum.
             let human = !place.driven;
             let connected = self.peers[index]
                 .as_ref()
@@ -176,16 +176,16 @@ impl Game {
                     humans_able[team] += 1;
                 }
             }
-            if !connected && self.admissions[index].is_none() {
+            if human && !connected && self.admissions[index].is_none() {
                 free.push((!given_up, index));
             }
         }
         let minimum = usize::from(minimum);
         // A player a side, except in a match of one's minimum (a private
-        // room's 1 v 0): one side may be empty there. A free-for-all has no
+        // room's 1 v 0): one side may be empty there. A mode of each for himself has no
         // two sides to fill: each place is a side of its own
         // (`maps::free_for_all_team`), all counted as one here.
-        let both_sides = minimum > 1 && self.game_mode() != RuleMode::FreeForAll;
+        let both_sides = minimum > 1 && self.game_mode().sides() == Sides::Teams;
         let (now_in, could) = (humans_in[0] + humans_in[1], humans_able[0] + humans_able[1]);
         if could < minimum || (both_sides && humans_able.contains(&0)) {
             log::warn!(
@@ -197,6 +197,11 @@ impl Game {
                 humans_able[1]
             );
             self.finish(MatchEnd::NotMade, now);
+            return;
+        }
+        // The bots will enter themselves once the map loads. Starting with
+        // stand-ins here would bypass that wait on a slow first load.
+        if self.waiting_for_bot_map() {
             return;
         }
         let needed = self.rule.params.players_needed() as usize;

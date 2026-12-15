@@ -7,6 +7,7 @@ use artefact_carry::carry::QuickSlot;
 use super::context::{Context, Reg};
 use super::hook::{Handle, Thread};
 use super::inventory::Inventory;
+use super::ui::{Movie, movie_of};
 use super::world::GameWorld;
 use crate::raw;
 
@@ -32,6 +33,10 @@ impl Action {
     /// ptt (entry 0xA74F8C, kind 8, default P): patch 66's push-to-talk of
     /// the radio.
     pub const PTT: Action = Action(0x47);
+    /// ptt_all (a row of patch 66's in the moved action table,
+    /// item_hotkeys_026g.asm, kind 8, default I): push-to-talk of the radio
+    /// to all, both teams.
+    pub const PTT_ALL: Action = Action(0x5B);
     /// screenshot: the action table's entry 0xA74CBC, the game's `torch`,
     /// which nothing in the game reads; patch 152 names it and gives it F11.
     pub const SCREENSHOT: Action = Action(0x1A);
@@ -62,6 +67,15 @@ pub enum ActionState {
 pub struct UnknownActionState(pub u32);
 
 impl ActionState {
+    /// The game's value of it, as on_keyboard_action pushes it.
+    const fn raw(self) -> u32 {
+        match self {
+            ActionState::Down => 0,
+            ActionState::Up => 1,
+            ActionState::Hold => 2,
+        }
+    }
+
     pub fn parse(raw: u32) -> Result<ActionState, UnknownActionState> {
         match raw {
             0 => Ok(ActionState::Down),
@@ -187,11 +201,60 @@ impl<'t> InputHandler<'t> {
         let world = unsafe { self.this.game_world() }?;
         GameWorld::of(world, self.thread).network_client()?.local_player()?.inventory()
     }
+
+    /// The player whose quick slots the hud shows ([`Self::local_inventory`]'s).
+    pub fn local_player(&self) -> Option<super::world::Player<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        GameWorld::of(world, self.thread).network_client()?.local_player()
+    }
+
+    /// The game world it builds the input for (+334h).
+    pub fn game_world(&self) -> Option<GameWorld<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        Some(GameWorld::of(world, self.thread))
+    }
+}
+
+impl<'t> InputHandler<'t> {
+    /// At `hold_keys.frame` (on_after_processing's start): once a frame, the
+    /// frame's keys handed out and its input not yet built.
+    pub fn at_frame_keys_done(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
+        // SAFETY: the context is this site's: ECX the handler whose
+        // on_after_processing starts, alive for the call, on the hook's thread.
+        let this = unsafe { raw::site::hold_keys_frame::handler(ctx) }?;
+        Some(InputHandler { this, thread: ctx.thread() })
+    }
+
+    /// The hud movie of the handler's game world, when the hud has one.
+    pub fn hud_movie(&self) -> Option<Movie<'t>> {
+        // SAFETY: the handler's game world (+334h) and the hud inside it, alive
+        // while the handler runs, on the hook's thread.
+        unsafe { movie_of(self.this.game_world()?.ui().hud_movie()) }
+    }
 }
 
 impl InputHandler<'_> {
     pub(in crate::vostok) fn raw(&self) -> raw::PlayerInputHandler {
         self.this
+    }
+
+    /// Puts an action's event among the frame's, as on_keyboard_action does
+    /// for a key's (0x23FE9A..0x23FEB5): into the ring the input builder
+    /// reads this frame (push_back 0x242580), then the actions that depend
+    /// on it (process_dependent_actions 0x240170).
+    pub fn push_event(&mut self, action: Action, state: ActionState) {
+        let event = [action.0, state.raw()];
+        // SAFETY: the handler is alive for the hook, on the game's thread;
+        // its ring is inside it, and push_back copies the two dwords it is
+        // given (a full ring loses its oldest event, never writes past its
+        // 41h pairs). process_dependent_actions reads the handler's held
+        // actions and its rules' static table alone.
+        unsafe {
+            raw::engine_action_push(Some(self.this.events()), event.as_ptr());
+            raw::engine_dependent_actions(Some(self.this), action.0, state.raw());
+        }
     }
 
     /// The state of `action`: `None` when the handler has none, or when it
@@ -216,6 +279,14 @@ impl InputHandler<'_> {
         unsafe { raw::engine_action_present(Some(self.this), action.0, &mut state) != 0 }
     }
 
+    /// The turn of the input being built (+338h): what on_mouse_move
+    /// (0x240200) and the turn keys (0x2413D2..0x24151F) added up this frame,
+    /// on_before_processing (0x241107) having set it to 0 at the frame's start.
+    pub fn turn(&self) -> Rotation {
+        // SAFETY: as actions.
+        Rotation(unsafe { *self.this.turn() })
+    }
+
     /// The action mask of the input being built.
     pub fn actions(&self) -> ActionMask {
         // SAFETY: the handler is alive for the hook, on its thread.
@@ -232,6 +303,56 @@ impl InputHandler<'_> {
         // SAFETY: as actions; the mask is the handler's own, which the input
         // builder goes on filling after the hook.
         unsafe { *self.this.actions() |= actions.0 }
+    }
+}
+
+/// A key's event at player_input_handler::on_keyboard_action once the key
+/// binder answered (`hold_keys.key`, 0x23FE37): the key, what happened to it,
+/// the action its binding gives it (`Action::NONE` for none), and the handler
+/// about to take the event.
+pub struct KeyAction<'t> {
+    handler: InputHandler<'t>,
+    key: u32,
+    kind: KeyboardAction,
+    action: Action,
+}
+
+impl<'t> KeyAction<'t> {
+    /// None for a kind the engine does not define (the game ignores it too).
+    pub fn at(ctx: &'t Context<'_>) -> Option<KeyAction<'t>> {
+        use raw::site::hold_keys_key as site;
+        // SAFETY: the context is this site's: EAX the binder's answer, EBX
+        // the handler and EBP on_keyboard_action's frame (its arguments the
+        // key at +0Ch and its kind at +10h), alive while it runs on the
+        // game's thread.
+        let (action, this, key, kind) = unsafe {
+            let frame = site::frame(ctx)?;
+            (site::action(ctx), site::handler(ctx)?, *frame.key(), *frame.state())
+        };
+        let handler = InputHandler { this, thread: ctx.thread() };
+        Some(KeyAction { handler, key, kind: KeyboardAction::parse(kind)?, action: Action(action) })
+    }
+
+    /// The key's code: a DirectInput key.
+    pub fn key(&self) -> u32 {
+        self.key
+    }
+
+    pub fn kind(&self) -> KeyboardAction {
+        self.kind
+    }
+
+    pub fn keyboard_key(&self) -> Option<super::Dik> {
+        super::Dik::of(self.key)
+    }
+
+    /// The action the key's own binding gives it, for the kinds the handler asks.
+    pub fn action(&self) -> Action {
+        self.action
+    }
+
+    pub fn handler(&mut self) -> &mut InputHandler<'t> {
+        &mut self.handler
     }
 }
 
@@ -263,6 +384,29 @@ impl Rotation {
     /// infinity.
     pub fn is_sane(self) -> bool {
         [self.0 as u16, (self.0 >> 16) as u16].iter().all(|half| half & HALF_EXPONENT < HALF_EXPONENT_1024)
+    }
+
+    /// The two halves' values, yaw (radians) and pitch (look-pitch units),
+    /// as half_to_float (0x0F66D0) makes them: for reading only, never to
+    /// encode an input again.
+    pub fn values(self) -> (f32, f32) {
+        (half_value(self.0 as u16), half_value((self.0 >> 16) as u16))
+    }
+}
+
+/// An IEEE half float's value.
+fn half_value(half: u16) -> f32 {
+    let sign = u32::from(half >> 15) << 31;
+    let exponent = u32::from(half >> 10 & 0x1F);
+    let fraction = u32::from(half & 0x3FF);
+    match exponent {
+        // 0 and the subnormals: the fraction times 2^-24
+        0 => {
+            let value = fraction as f32 * f32::from_bits((127 - 24) << 23);
+            if sign != 0 { -value } else { value }
+        }
+        0x1F => f32::from_bits(sign | 0xFF << 23 | fraction << 13),
+        _ => f32::from_bits(sign | (exponent + 127 - 15) << 23 | fraction << 13),
     }
 }
 
@@ -329,6 +473,24 @@ mod tests {
             assert!(!both(wrong, 0), "{wrong:#x} as the yaw");
             assert!(!both(0, wrong), "{wrong:#x} as the pitch");
         }
+    }
+
+    #[test]
+    fn halves_read_as_their_values() {
+        for (half, value) in [
+            (0x0000, 0.0),
+            (0x3C00, 1.0),
+            (0xBC00, -1.0),
+            (0x3555, 0.333_251_95),
+            (0x63FF, 1023.5),
+            (0x0001, 5.960_464_5e-8),
+            (0x83FF, -6.097_555e-5),
+        ] {
+            assert_eq!(half_value(half), value, "{half:#x}");
+        }
+        assert_eq!(half_value(0x7C00), f32::INFINITY);
+        assert!(half_value(0x7E00).is_nan());
+        assert_eq!(Rotation::from_bits(0xBC00_3C00).values(), (1.0, -1.0));
     }
 
     #[test]

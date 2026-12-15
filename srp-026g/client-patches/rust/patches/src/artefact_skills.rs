@@ -6,9 +6,15 @@
 
 use crate::vostok::{
     ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, GameCell, NoExit, artefact_skills,
-    types::{Place, Tick},
+    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, NoExit, artefact_skills,
+    carry_runtime,
+    side::{PlayerRecords, Slot},
 };
+
+use artefact_carry::keeper;
+use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
+
+use crate::vostok::types::GameTime;
 
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
@@ -95,14 +101,15 @@ impl Skills {
     const SIGHT: u16 = 1 << 12;
     const LATE: u16 = 1 << 13;
     const COURIER: u16 = 1 << 14;
+    const COIL_II: u16 = 1 << 15;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
-    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier.
-    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 14) is no skill
+    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15
+    /// Coil II. Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 15) is no skill
     /// at all.
     pub fn parse(value: f32) -> Option<Self> {
-        if !(0.0..32768.0).contains(&value) || value != (value as u32) as f32 {
+        if !(0.0..65536.0).contains(&value) || value != (value as u32) as f32 {
             return None;
         }
         let bits = value as u16;
@@ -137,6 +144,11 @@ impl Skills {
 
     /// Courier taken: at a respawn into another kit, the artefacts of the kit that died come
     /// along into the new kit's empty containers (crate::artefact_courier).
+    /// Coil II (535; the owner, 2026-12-14): its holder's Coils weaken only enemies ([`Weakens`]).
+    pub fn coil_ii(self) -> bool {
+        self.has(Self::COIL_II)
+    }
+
     pub fn courier(self) -> bool {
         self.has(Self::COURIER)
     }
@@ -184,12 +196,156 @@ impl Skills {
     }
 }
 
+/// The Coil's reach (docs/notes/coil.md): its config's `data/active/radius`, metres, between the
+/// feet as Resonance's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    squared: f32,
+}
+
+impl Reach {
+    pub fn of(metres: f32) -> Self {
+        Self { squared: metres * metres }
+    }
+
+    /// Whether a player `distance_squared` (square metres) away is within it.
+    pub fn holds(self, distance_squared: f32) -> bool {
+        distance_squared <= self.squared
+    }
+}
+
+/// How long a Coil fired at `power` disables (docs/notes/coil.md): its active's time as its
+/// enable_active set it (the config's duration x modifier 39) at that share, as a worn copy of every
+/// kind gives its effect.
+pub fn disabling_ms(active_ms: u32, power: f32) -> u32 {
+    (active_ms as f32 * power) as u32
+}
+
+/// Whom a carrier's Coils weaken (its Interference; the owner, 2026-12-14: "and coil II makes it so
+/// weaker part is only applied to enemies, not teammates"): every other player, or with Coil II
+/// (535, row IV) its enemies alone (in Free for All everyone is an enemy).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weakens {
+    Everyone,
+    Enemies,
+}
+
+impl Weakens {
+    /// A carrier's, by its kit's skills.
+    pub fn of(skills: Skills) -> Self {
+        if skills.coil_ii() { Self::Enemies } else { Self::Everyone }
+    }
+
+    /// Whether a carrier's Coils weaken a player who is (or is not) its teammate.
+    pub fn reaches(self, teammate: bool) -> bool {
+        match self {
+            Self::Everyone => true,
+            Self::Enemies => !teammate,
+        }
+    }
+}
+
+/// The Coil's Interference (the owner, 2026-12-14: "other players' artefacts within 10 m of you
+/// work at 90%, every single new coil stacks those 10%"; "this should work from the same logic we
+/// already have for making artifacts weaker"): the share of power the Coils other players carry
+/// near a player take off every artefact of its, each copy its config's share (0.1) times its own
+/// wear power, at most [`Room::MOST`] copies in all (a carrier's first 4); what the player's copies
+/// keep scales their wear power, the one factor of every effect (`vostok::artefact_skills::power`):
+/// a copy worn to 90 % near one Coil works at 81 %.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Interference {
+    room: Room,
+    cut: f32,
+}
+
+impl Interference {
+    pub fn new() -> Self {
+        Self { room: Room::after(0), cut: 0.0 }
+    }
+
+    /// Whether one more Coil would count.
+    pub fn open(&self) -> bool {
+        self.room.open()
+    }
+
+    /// A carried Coil's share (its config's share at its wear power), if there is room for it.
+    pub fn offer(&mut self, share: f32) {
+        if self.room.take() {
+            self.cut += share;
+        }
+    }
+
+    /// The share of their power the player's copies keep.
+    pub fn kept(self) -> f32 {
+        (1.0 - self.cut).clamp(0.0, 1.0)
+    }
+}
+
+impl Default for Interference {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The disabling a player's hud was last told of: the Coil (its registry id) and its activation's
+/// time; a new activation that reaches it is told again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Nothing,
+    Coil { id: u8, since: u32 },
+}
+
+/// The disabling the hud tells of (`Told`), its time left and its Coil's reach (data/active/radius,
+/// whole metres).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Disabling {
+    pub coil: Told,
+    pub left_ms: u32,
+    pub reach_m: u16,
+}
+
+impl Disabling {
+    /// A Coil's disabling, its reach in metres as its config gives it, to the nearest metre.
+    pub fn new(coil: Told, left_ms: u32, reach: f32) -> Self {
+        Self { coil, left_ms, reach_m: (reach + 0.5) as u16 }
+    }
+}
+
+/// The message a hud owes now: the disabling of its viewed player it has not told of yet; none
+/// while it is the one told, or none disables it.
+pub fn owed(told: Told, now: Option<Disabling>) -> Option<Disabling> {
+    now.filter(|now| now.coil != told && now.left_ms > 0)
+}
+
 /// An artefact kind Resonance and Cascade share (the Rattle has no passive nor active to share).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Spring,
     Lifebone,
     Onyx,
+}
+
+impl Kind {
+    /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
+    /// the Sponge, the Rattle and the Coil.
+    pub fn of(kind: keeper::Kind) -> Option<Kind> {
+        match kind {
+            keeper::Kind::Spring => Some(Kind::Spring),
+            keeper::Kind::Larkspur => Some(Kind::Lifebone),
+            keeper::Kind::Onyx => Some(Kind::Onyx),
+            keeper::Kind::Sponge | keeper::Kind::Rattle | keeper::Kind::Coil => None,
+        }
+    }
+}
+
+/// Whether a kind's copies wear (artefacts.md, "Wear from activation"): every kind fired through
+/// artefact_base::action, each activation a use spent, its quick slot showing the power left and
+/// the Pilgrim container giving it back. The Sponge's key is its own (the throw, once).
+pub fn wears(kind: keeper::Kind) -> bool {
+    match kind {
+        keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle | keeper::Kind::Coil => true,
+        keeper::Kind::Sponge => false,
+    }
 }
 
 /// An artefact's state (+280h) as the tree reads it: 3 its passive (ready or cooling), 4 its
@@ -386,93 +542,169 @@ impl LifeboneRegeneration {
     }
 }
 
+/// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`; the owner,
+/// 2026-12-06: "1% per 20 seconds?", then "every 15s"; 2026-12-07: 0.08 %/s): a resting copy's
+/// power, kept^uses of full (the quick slot's percent), climbs back at the kit's share of full power
+/// per second of game time, a whole use at a time. Its level is the time a line rising at that speed takes from no power to its power
+/// (`full_ms` x kept^uses), and a use comes back when the line reaches the next level up.
+///
+/// The world keeps only the count, so the instants are a function of game time: the use from `u`
+/// to `u - 1` comes back at the t with t mod P = level(u - 1) mod P, P the longest step (level(0) -
+/// level(1), the first use's). After one comes back, the next follows by the levels' difference
+/// exactly; only the first after a use or a pause (an active copy, no kit) waits 0 to P. A tick split
+/// anywhere, a rollback and re-simulation, a late join or a replay seek give back the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restoration {
+    full_ms: core::num::NonZeroU32,
+}
+
+impl Restoration {
+    /// A kit's restoration of `share` of full power per second (its items' summed modifier); none
+    /// at or below 0.
+    pub fn per_second(share: f32) -> Option<Self> {
+        if share.is_nan() || share <= 0.0 {
+            return None;
+        }
+        // The time from no power to full in whole ms, to the nearest (no `round` in no_std; `as`
+        // saturates: a share too small for u32 ms takes the longest, one too large a ms). 0.0008
+        // is 1 250 000 ms exactly, so every level and step after it is whole ms.
+        let ms = (1_000.0 / share + 0.5) as u32;
+        Some(Self { full_ms: core::num::NonZeroU32::new(ms).unwrap_or(core::num::NonZeroU32::MIN) })
+    }
+
+    pub fn full_ms(self) -> u32 {
+        self.full_ms.get()
+    }
+
+    /// A copy's level at `uses`: full x kept^uses ms, each step rounded down, 0 once below a ms.
+    pub fn level(self, uses: u16, rate: WearRate) -> u32 {
+        let mut level = self.full_ms.get();
+        for _ in 0..uses {
+            if level == 0 {
+                break;
+            }
+            level = Self::kept(level, rate);
+        }
+        level
+    }
+
+    /// floor(level x kept), in u32 alone (the arena has no 64-bit division).
+    fn kept(level: u32, rate: WearRate) -> u32 {
+        let (kept, of) = rate.kept_ratio();
+        level / of * kept + level % of * kept / of
+    }
+
+    /// The fewest uses whose level is 0 (at most a few hundred).
+    fn empty(self, rate: WearRate) -> u16 {
+        let (mut level, mut uses) = (self.full_ms.get(), 0);
+        while level != 0 {
+            level = Self::kept(level, rate);
+            uses += 1;
+        }
+        uses
+    }
+
+    /// A resting copy's wear after the tick of `elapsed` ms that ends at `now`, at its holder's
+    /// `rate`: the uses that come back at the instants in (now - elapsed, now].
+    pub fn restored(self, wear: ArtefactWear, rate: WearRate, now: GameTime, elapsed: u32) -> ArtefactWear {
+        if elapsed == 0 {
+            return wear;
+        }
+        let first = now.0.wrapping_sub(elapsed).wrapping_add(1);
+        if first <= now.0 {
+            self.restored_in(wear, rate, first, now.0)
+        } else {
+            // The clock wrapped in the tick: up to its top, then from zero.
+            self.restored_in(self.restored_in(wear, rate, first, u32::MAX), rate, 0, now.0)
+        }
+    }
+
+    /// A resting copy's share of full power at `now` (its holder's time, every use up to it
+    /// given back): the line, its level plus what it has made up towards the use that comes back
+    /// next, reached at that use's instant. Shown in the quick slot only; the world keeps the count.
+    pub fn line(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> f32 {
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return 1.0;
+        }
+        let next = now.0.wrapping_add(1);
+        let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
+        let left = self.wait(uses, rate, next) + 1;
+        above.saturating_sub(left).max(level) as f32 / self.full_ms.get() as f32
+    }
+
+    /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
+    /// comes back (`uses` above 0, at most one past `empty`).
+    fn wait(self, uses: u16, rate: WearRate, first: u32) -> u32 {
+        // In u32 alone (the arena has no 64-bit division).
+        let period = self.full_ms.get() - self.level(1, rate);
+        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
+        if phase >= past { phase - past } else { phase + (period - past) }
+    }
+
+    /// The uses that come back at the instants in first..=last.
+    fn restored_in(self, wear: ArtefactWear, rate: WearRate, first: u32, last: u32) -> ArtefactWear {
+        // Every count past the first at level 0 comes back at the same instant as that one.
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return wear;
+        }
+        // Past the clock's top is past `last`.
+        let Some(mut at) = first.checked_add(self.wait(uses, rate, first)).filter(|&at| at <= last) else {
+            return wear;
+        };
+        let mut uses = uses - 1;
+        while uses != 0 {
+            match at.checked_add(self.level(uses - 1, rate) - self.level(uses, rate)) {
+                Some(next) if next <= last => at = next,
+                _ => break,
+            }
+            uses -= 1;
+        }
+        ArtefactWear::new(uses)
+    }
+}
+
 /// The kit list a Spring's movement nodes are in: movement_speed (0x2DBB50) reads it when the
 /// player's animations are selected (select_animations 0x2D9690), not every tick.
 pub const MOVEMENT_LIST: u32 = 4;
 
-/// The ticks of a place's shared movement kept (3.2 s): a re-simulated tick finds the tick
-/// before it.
-const HISTORY: usize = 64;
+/// One sample per place, owned by its active kit and player life. The native player snapshot saves and
+/// restores the sample for predictions, history rollbacks, replay seeks and joins; a sample the latest
+/// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
+static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
-/// One place's shared movement (what the shared Springs add to its list 4) at its recent ticks,
-/// each in the slot of its tick. Patch memory, not the world's: a game that loads a world (a late
-/// join, a resync) forgets it ([`MovementHistory::EMPTY`] at `world_load.loaded`), and a tick
-/// whose tick before is not kept is no change, so the loading game decides its first ticks as
-/// the games that went on.
-#[derive(Clone, Copy)]
-pub struct MovementHistory {
-    slots: [Option<(Tick, f32)>; HISTORY],
-}
-
-/// What a game knows of a place's shared movement at the tick before.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Before {
-    /// Not simulated here since this game's world was loaded (or the place's first tick, or one
-    /// past the history).
-    Unknown,
-    Known(f32),
-}
-
-impl MovementHistory {
-    pub const EMPTY: Self = Self { slots: [None; HISTORY] };
-
-    fn slot(tick: Tick) -> usize {
-        tick.0 as usize % HISTORY
-    }
-
-    fn before(&self, tick: Tick) -> Before {
-        let before = Tick(tick.0.wrapping_sub(1));
-        match self.slots[Self::slot(before)] {
-            Some((at, value)) if at == before => Before::Known(value),
-            _ => Before::Unknown,
-        }
-    }
-
-    /// Records `shared` at `tick`; whether it differs from the tick before's. A tick before that
-    /// is not kept is no change: every game answers so at a place's first tick, and a game that
-    /// just loaded the world answers so where the others compare with the tick they simulated
-    /// (the same answer unless the movement changed at exactly the load's tick). A function of
-    /// the two ticks' worlds otherwise: a re-simulated tick answers as its first simulation did.
-    pub fn changed(&mut self, tick: Tick, shared: f32) -> bool {
-        let before = self.before(tick);
-        self.slots[Self::slot(tick)] = Some((tick, shared));
-        match before {
-            Before::Unknown => false,
-            Before::Known(was) => was != shared,
-        }
-    }
-}
-
-/// Every place's shared movement history (the game's thread alone runs base_player::tick).
-static MOVEMENTS: [GameCell<MovementHistory>; Place::COUNT] =
-    [const { GameCell::new(MovementHistory::EMPTY) }; Place::COUNT];
-
-/// Resonance and Cascade at each player's tick before its animations (battery.carrier_tick
-/// 0x2DAAD3, right before tick_animations 0x2D8EE0): when the shared Springs' movement changed
-/// since the tick before (a carrier came into reach or left it, died, a Spring's state changed),
-/// the player's animations are selected again this tick, which takes the new movement speed
-/// in, as patch 94 does for Adrenalin. No change, no re-selection.
 pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tick) = artefact_skills::MovementTick::at(ctx) else {
-        return Flow::Continue;
-    };
-    let history = &MOVEMENTS[tick.place().index()];
-    let mut kept = history.get(ctx.thread());
-    let changed = kept.changed(tick.tick(), tick.shared());
-    history.set(ctx.thread(), kept);
-    if changed {
-        tick.reselect();
+    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
+        let key = tick.owner();
+        let value = tick.shared();
+        let previous = MOVEMENTS.get(ctx.thread(), key);
+        MOVEMENTS.set(ctx.thread(), key, value);
+        if previous.is_some_and(|previous| previous != value) {
+            tick.reselect();
+        }
     }
     Flow::Continue
 }
 
-/// A world loaded (`world_load.loaded`: a late join, a resync, a match's first world): every
-/// place's shared movement history forgotten, for the loaded world's ticks are not the ones it
-/// kept.
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    for history in &MOVEMENTS {
-        history.set(ctx.thread(), MovementHistory::EMPTY);
+pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = artefact_skills::saving_player(ctx)
+        && let Some(value) = MOVEMENTS.get(ctx.thread(), key)
+    {
+        artefact_skills::write_movement(ctx, value);
     }
+    Flow::Continue
+}
+
+pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
+        MOVEMENTS.loaded(ctx.thread(), key, value);
+    }
+    Flow::Continue
+}
+
+pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    MOVEMENTS.constructed(ctx.thread(), carry_runtime::constructed(ctx));
     Flow::Continue
 }
 
@@ -494,6 +726,31 @@ pub fn on_shared_modifiers(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
 pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_protection(ctx);
+    Flow::Continue
+}
+
+/// Only the logic thread visits the pools of a damage model. Kit, team
+/// and place selection stay fixed during this one walk. Any standalone
+/// call, including one after an empty walk, must consult the live roster.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pools {
+    Outside,
+    Candidates(srp_validate::Places),
+}
+
+impl crate::vostok::GateState for Pools {
+    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
+    const FIRST_CALL: Option<Self> = Some(Self::Outside);
+}
+
+pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let scope = Pools::Candidates(artefact_skills::resonance_candidates(ctx));
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
+    Flow::Continue
+}
+
+pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
     Flow::Continue
 }
 
@@ -531,8 +788,8 @@ pub fn on_own_modifier(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifie
 }
 
 /// The same in apply_modifiers' loop (0x2D5C46), for each of its indices.
-pub fn on_own_modifiers(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
-    if artefact_skills::own_modifiers(ctx) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
+pub fn on_own_modifiers(ctx: &mut Context<'_>, index: u32) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
+    if artefact_skills::own_modifiers(ctx, index) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
 }
 
 /// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its
@@ -561,6 +818,38 @@ pub fn on_landing(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnLandingExit> {
     } else {
         Flow::Continue
     }
+}
+
+/// The Coil's activation (artefact_base::action 0x313333, after its enable_active): the artefacts
+/// of every other living player in its reach disabled to its active's end.
+pub fn on_coil(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::coil_activated(ctx);
+    Flow::Continue
+}
+
+static TOLD: crate::vostok::GameCell<Told> = crate::vostok::GameCell::new(Told::Nothing);
+
+/// Every frame of a match: the viewed player whose artefacts a Coil disables is told once an
+/// activation, "Artifacts disabled for everyone within R m for N s." (the Coil's reach, `%1$s`, and
+/// the time left, the movie's `%s`), the message on screen for the time left.
+pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
+    let viewed = ui.viewed_place().and_then(|place| srp_validate::Place::new(place.get()));
+    let now = viewed.and_then(|place| artefact_skills::longest_disabling(thread, place));
+    let told = TOLD.get(thread);
+    if let Some(owed) = owed(told, now) {
+        let Some(movie) = ui.hud_movie() else { return Flow::Continue };
+        let (mut text, mut filled) = ([0; 0x200], [0; 0x200]);
+        let text = ui.translate(c"st_coil_disabled_message", &mut text);
+        let text = crate::mode_welcome::with_number(text.to_bytes(), owed.reach_m, &mut filled);
+        if movie.show_message(text, owed.left_ms) {
+            TOLD.set(thread, owed.coil);
+        }
+    } else if now.is_none() && told != Told::Nothing {
+        TOLD.set(thread, Told::Nothing);
+    }
+    Flow::Continue
 }
 
 /// Larkspur II at an artefact's actual activation (artefact_base::action 0x313333).
@@ -613,6 +902,12 @@ pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Patch 59's quiet (rattle_026g.c) asks a carried Rattle's share of full power.
+pub fn on_rattle_power(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::rattle_power(ctx);
+    Flow::Continue
+}
+
 pub fn on_wear_glow(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnWearGlowExit> {
     if artefact_skills::wear_glow(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnWearGlowExit::Selected) }
     else { Flow::Continue }
@@ -628,46 +923,194 @@ pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
+pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::restore(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_shared_movement_reselects_on_a_change_only() {
-        let mut history = MovementHistory::EMPTY;
-        // The first tick (nothing kept before it) is no change; then each against the one before.
-        assert!(!history.changed(Tick(19), 0.05), "a first tick: no change, whatever is shared");
-        let mut history = MovementHistory::EMPTY;
-        assert!(!history.changed(Tick(20), 0.0));
-        assert!(history.changed(Tick(21), 0.05), "a carrier came into reach");
-        assert!(!history.changed(Tick(22), 0.05), "no change");
-        assert!(history.changed(Tick(23), 0.0), "the carrier left or died");
-        assert!(!history.changed(Tick(24), 0.0));
-        // A re-simulation from tick 21: each tick against its own tick before, as at first.
-        assert!(history.changed(Tick(21), 0.05));
-        assert!(!history.changed(Tick(22), 0.05));
-        assert!(history.changed(Tick(23), 0.0));
-        // ...and a re-simulated world where the carrier stayed: tick 23 no longer changes.
-        assert!(!history.changed(Tick(23), 0.05));
-        assert!(history.changed(Tick(24), 0.0), "tick 24 now sees tick 23's 0.05");
-        // A gap (one past the history): no change.
-        assert!(!history.changed(Tick(24 + HISTORY as u32), 0.15));
-        assert!(!history.changed(Tick(1000), 0.0));
-        // A load forgets it: the loading game's first tick is no change, as for a game that went
-        // on through a steady 0.05; its next ticks compare as everyone's.
-        let mut went_on = MovementHistory::EMPTY;
-        for at in 30..40 {
-            went_on.changed(Tick(at), 0.05);
+    fn a_restoration_brings_power_back_at_its_share_per_second() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_second(0.0008).unwrap();
+        assert_eq!(one.full_ms(), 1_250_000);
+        assert_eq!(Restoration::per_second(0.0016).unwrap().full_ms(), 625_000);
+        for none in [0.0, -1.0, f32::NAN, f32::NEG_INFINITY] {
+            assert_eq!(Restoration::per_second(none), None, "{none}");
         }
-        let mut loaded = MovementHistory::EMPTY;
-        assert_eq!(loaded.changed(Tick(40), 0.05), went_on.changed(Tick(40), 0.05));
-        assert_eq!(loaded.changed(Tick(41), 0.0), went_on.changed(Tick(41), 0.0));
-        assert!(loaded.changed(Tick(42), 0.05) && went_on.changed(Tick(42), 0.05));
+        assert_eq!(Restoration::per_second(f32::INFINITY).unwrap().full_ms(), 1);
+        assert_eq!(Restoration::per_second(1e-9).unwrap().full_ms(), u32::MAX);
+        // A level is the time from no power to the copy's: 1250 s x kept^uses.
+        let levels = |rate| (0..5).map(|uses| one.level(uses, rate)).collect::<std::vec::Vec<_>>();
+        assert_eq!(levels(Standard), [1_250_000, 1_000_000, 800_000, 640_000, 512_000]);
+        assert_eq!(levels(Master), [1_250_000, 1_125_000, 1_012_500, 911_250, 820_125]);
+        // Each tick's uses back, ending at `now`.
+        let tick = |rate, uses: u16, now: u32, elapsed| one.restored(ArtefactWear::new(uses), rate, GameTime(now), elapsed).uses();
+        // One use spent: back at the multiples of 250 s (the step from 80 % to full), 125 s at the
+        // Master's (90 %).
+        assert_eq!((tick(Standard, 1, 249_950, 50), tick(Standard, 1, 250_000, 50), tick(Standard, 1, 250_050, 50)), (1, 0, 1));
+        assert_eq!((tick(Master, 1, 124_999, 50), tick(Master, 1, 125_049, 50)), (1, 0));
+        assert_eq!(tick(Standard, 1, 250_000, 0), 1);
+        assert_eq!(tick(Standard, 0, 250_000, 50), 0);
+        // Three spent: the first back when the line reaches 64 % (50 s past a multiple of 250 s), the
+        // next 200 s later (64 % to 80 %), the last 250 s after that.
+        let mut uses = 3;
+        let mut changes = std::vec::Vec::new();
+        for now in (1_050..=1_000_000).step_by(50) {
+            let next = tick(Standard, uses, now, 50);
+            if next != uses {
+                changes.push((now, next));
+            }
+            uses = next;
+        }
+        assert_eq!(changes, [(50_000, 2), (250_000, 1), (500_000, 0)]);
+        // Any split of the same time gives back the same: 50 ms ticks, uneven ones, one long one.
+        let run = |rate, uses, steps: &[u32]| {
+            let mut now = 1_000u32;
+            steps.iter().fold(uses, |uses, &step| {
+                now += step;
+                tick(rate, uses, now, step)
+            })
+        };
+        for total in [49_000, 50_000, 250_000, 1_000_000, 1_700_000] {
+            let even = std::vec![50; total as usize / 50];
+            let mut uneven = std::vec::Vec::new();
+            let mut left = total;
+            for step in [33, 17, 50, 1, 49, 7, 4_000].iter().cycle() {
+                if left == 0 {
+                    break;
+                }
+                let step = (*step).min(left);
+                uneven.push(step);
+                left -= step;
+            }
+            for rate in [Standard, Master] {
+                for uses in [1, 2, 7, 40, 500] {
+                    let all = [run(rate, uses, &even), run(rate, uses, &uneven), run(rate, uses, &[total])];
+                    assert!(all.iter().all(|&left| left == all[0]), "{total} {rate:?} {uses}: {all:?}");
+                }
+            }
+        }
+        // However many are spent, it is full within 1250 s and the first step (P: 250 s).
+        for rate in [Standard, Master] {
+            for uses in [1, 5, 63, 64, 1_000, u16::MAX] {
+                assert_eq!(tick(rate, uses, 1_500_000, 1_500_000), 0, "{rate:?} {uses}");
+            }
+        }
+        // Spent without end: the uses below a ms of the line all come back at once, at the first
+        // multiple of 250 s; the next one by the step above them.
+        let empty = one.empty(Standard);
+        assert_eq!((one.level(empty - 1, Standard) > 0, one.level(empty, Standard)), (true, 0));
+        assert_eq!(tick(Standard, 1_000, 249_999, 249_999), 1_000);
+        assert_eq!(tick(Standard, 1_000, 250_000, 250_000), empty);
+        // The clock's wrap: a tick over it gives back what the two ticks either side do.
+        for (uses, now, elapsed) in [(1, 10, 20), (5, 300_000, 900_000), (60, 5, 2_000_000)] {
+            let first = elapsed - now - 1;
+            let split = tick(Standard, tick(Standard, uses, u32::MAX, first), now, now + 1);
+            assert_eq!(tick(Standard, uses, now, elapsed), split, "{uses} {now} {elapsed}");
+        }
+    }
+
+    #[test]
+    fn the_shown_line_climbs_to_each_use_as_it_comes_back() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_second(0.0008).unwrap();
+        let line = |rate, uses, now| one.line(ArtefactWear::new(uses), rate, GameTime(now)) * 1_250_000.0;
+        // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
+        assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
+        assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
+        assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
+        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms.
+        // At 36250 ms the line is still 33875 ms short of the fourth level.
+        assert_eq!(line(Master, 5, 36_250), 786_250.0);
+        let five = ArtefactWear::new(5);
+        let before = one.restored(five, Master, GameTime(70_124), 33_874);
+        assert_eq!((before.uses(), line(Master, before.uses(), 70_124)), (5, 820_124.0));
+        let after = one.restored(before, Master, GameTime(70_125), 1);
+        assert_eq!((after.uses(), line(Master, after.uses(), 70_125)), (4, 820_125.0));
+        // Spend it again immediately. The next return is a whole period away,
+        // so the display stays at the fifth level until the line catches up.
+        assert_eq!(one.line(five, Master, GameTime(70_125)), 738_112.0 / 1_250_000.0);
+        // Ticked and shown together, the line only climbs, and to full.
+        let (mut uses, mut shown) = (3, 0.0);
+        for now in (50..=500_000).step_by(50) {
+            uses = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
+            let at = line(Standard, uses, now);
+            assert!(at >= shown, "{now}: {at} < {shown}");
+            shown = at;
+        }
+        assert_eq!((uses, shown), (0, 1_250_000.0));
+    }
+
+    #[test]
+    fn a_coil_reaches_10_m_and_disables_for_its_power_s_share_of_its_time() {
+        let reach = Reach::of(10.0);
+        assert!(reach.holds(0.0) && reach.holds(100.0) && !reach.holds(100.01));
+        assert!(!reach.holds(f32::NAN) && !Reach::of(f32::NAN).holds(0.0));
+        // 10 s fresh, 8 s after a use, 6.4 s after two (each use keeps 80 %), with Knowledge of
+        // Artifacts' +25 % in the time enable_active set.
+        let fresh = ArtefactWear::FRESH;
+        let ms = |uses: u16, active| disabling_ms(active, ArtefactWear::new(uses).power(WearRate::Standard));
+        assert_eq!((ms(0, 10_000), ms(1, 10_000), ms(2, 10_000), ms(1, 12_500)), (10_000, 8_000, 6_400, 10_000));
+        assert_eq!(disabling_ms(10_000, fresh.power(WearRate::Master)), 10_000);
+        assert_eq!(disabling_ms(10_000, 0.0), 0);
+    }
+
+    #[test]
+    fn interference_takes_10_percent_a_coil_at_most_four_scaled_by_each_one_s_wear() {
+        let kept = |shares: &[f32]| {
+            let mut taken = Interference::new();
+            for &share in shares {
+                taken.offer(share);
+            }
+            taken.kept()
+        };
+        let worn = |uses: u16| 0.1 * ArtefactWear::new(uses).power(WearRate::Standard);
+        assert_eq!(kept(&[]), 1.0);
+        assert!((kept(&[0.1]) - 0.9).abs() < 1e-6 && (kept(&[0.1, 0.1]) - 0.8).abs() < 1e-6);
+        assert!((kept(&[0.1, 0.1, 0.1]) - 0.7).abs() < 1e-6);
+        // At most 4 count, whoever carries them: a fifth takes nothing.
+        assert!((kept(&[0.1; 5]) - 0.6).abs() < 1e-6 && (kept(&[0.1; 8]) - 0.6).abs() < 1e-6);
+        // A worn Coil's share is its power's share of 10 %: two uses, 6.4 %.
+        assert!((kept(&[worn(2)]) - 0.936).abs() < 1e-6);
+        // Never below none, whatever the config says.
+        assert_eq!(kept(&[0.5, 0.5, 0.5]), 0.0);
+        // It scales the wear power: a copy at 90 % near one Coil works at 81 %.
+        assert!((0.9 * kept(&[0.1]) - 0.81).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_hud_is_told_of_each_disabling_once() {
+        let first = Disabling::new(Told::Coil { id: 100, since: 5_000 }, 9_950, 10.0);
+        assert_eq!(first.reach_m, 10);
+        assert_eq!(owed(Told::Nothing, Some(first)), Some(first));
+        // Told: not again while it lasts, nor once it is over.
+        assert_eq!(owed(first.coil, Some(Disabling { left_ms: 4_000, ..first })), None);
+        assert_eq!(owed(first.coil, None), None);
+        // Another activation, of the same Coil or another: told again.
+        let again = Disabling::new(Told::Coil { id: 100, since: 70_000 }, 10_000, 10.0);
+        assert_eq!(owed(first.coil, Some(again)), Some(again));
+        let other = Disabling::new(Told::Coil { id: 101, since: 5_000 }, 3_000, 10.0);
+        assert_eq!(owed(first.coil, Some(other)), Some(other));
+        // A disabling at its end is nothing to tell.
+        assert_eq!(owed(Told::Nothing, Some(Disabling { left_ms: 0, ..first })), None);
+    }
+
+    #[test]
+    fn coil_ii_s_interference_weakens_enemies_alone() {
+        assert!(Weakens::Everyone.reaches(true) && Weakens::Everyone.reaches(false));
+        assert!(!Weakens::Enemies.reaches(true) && Weakens::Enemies.reaches(false));
+        assert_eq!(Weakens::of(Skills::parse(32768.0).unwrap()), Weakens::Enemies);
+        assert_eq!(Weakens::of(Skills::parse(16384.0 + 8.0).unwrap()), Weakens::Everyone);
     }
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 32768.0, 32768.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 65536.0, 65536.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -702,7 +1145,7 @@ mod tests {
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..32768u32 {
+        for bits in 0..65536u32 {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
@@ -710,8 +1153,8 @@ mod tests {
             let bit = |n: u32| bits & (1 << n) != 0;
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
-            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier()],
-                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14)], "{bits}");
+            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii()],
+                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15)], "{bits}");
             assert_eq!(skills.spring_reload(), if bit(5) { (0.05, 0.10) } else { (0.0, 0.0) });
             assert_eq!((skills.reach(Phase::Passive).is_some(), skills.reach(Phase::Active).is_some()), (bit(4), bit(8)));
             assert_eq!(Skills::parse(bits as f32 + 0.5), None);

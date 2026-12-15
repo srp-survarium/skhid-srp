@@ -1,0 +1,11 @@
+{
+ "_about": "The L85A2's shot heard far away like the other guns' (the owner, 2026-12-14: \"let's make it normal, this is silly for l85\"). 0.69d's third-view l85a2_m nests the first-view room set weapons_1st_view, which has only the near tails: other players stopped hearing it at 23.6 m outdoors. Of the 39 other guns' third-view composites whose first view nests weapons_1st_view, 36 nest weapons_3rd_view (the Vepr's too, whose layers the L85A2 plays) and 3 weapons_3rd_view_smg (M4A1, HK416, SR-2M); weapons_3rd_view adds the distant layers. The L85A2's own layers stay as 0.69d has them. Its silenced composite is not in the data (the L85A2 plays its normal shot), and 0.69d has no third-view suppressed set: all 50 silenced guns nest weapons_1st_view_suppressed.",
+ "set_string": [
+  {
+   "file": "sounds/composite/v069d/weapons/l85a2_m.composite_sound",
+   "path": "composite_sound/sound_items[3]/filename",
+   "from": "v069d/weapons/environments/weapons_1st_view",
+   "to": "v069d/weapons/environments/weapons_3rd_view"
+  }
+ ]
+}

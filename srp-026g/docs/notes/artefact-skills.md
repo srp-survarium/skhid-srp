@@ -7,8 +7,9 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 ## The tree
 
 - The fifth skills tab, "Knowledge of the Forest" (`st_anomaly_skills_label`, the stock text in
-  every language), ids 501..542 (branch 5, the tens digit the row). Eleven skills: the owner's ten and Artifact Container
-  (the owner, 2026-11-05, retail 0.31a2's 513). My pick: the fourth tab ("Technical skills") stays
+  every language), ids 501..542 (branch 5, the tens digit the row a skill was made in: Courier
+  keeps 534 in row III, the id saved builds name). Eleven skills: the owner's ten and Artifact
+  Container (the owner, 2026-11-05, retail 0.31a2's 513). My pick: the fourth tab ("Technical skills") stays
   for the equipment skills.
 - Source: `scripts/content-edit/artefact-skills-1.json` (`release/content.tsv`), names and
   descriptions in `client-patches/localization/*.tsv` (`st_srp_artefact_<id>_name` /
@@ -25,32 +26,47 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 3 | 10 | 521 | Keeper of the Artifacts | 1 | starts with a random artefact | server + exe |
 | 3 | 10 | 522 | Artifact Container | 1 | a pocket becomes an artefact container | data: modifiers 14, 15 |
 | 3 | 10 | 523 | Forest Protection | 4 | bullet and fragment damage -5% in an anomaly | data: modifier 41 |
+| 3 | 10 | 534 | Courier | 1 | at a respawn into another kit, the dead kit's artefacts come along | exe |
 | 4 | 15 | 531 | Spring II | 1 | Spring: reload +5% passive, +15% active | exe (patch 54's Spring) |
 | 4 | 15 | 532 | Onyx II | 1 | no fall damage while Onyx is active | exe (patch 54's Onyx) |
 | 4 | 15 | 533 | Larkspur II | 1 | activation restores all energy | exe |
-| 4 | 15 | 534 | Courier | 1 | at a respawn into another kit, the dead kit's artefacts come along | exe |
-| 5 | 20 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
-| 5 | 20 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
+| 4 | 15 | 535 | Coil II | 1 | your Coils weaken only enemies' artefacts (coil.md) | exe |
+| 5 | 17 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
+| 5 | 17 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
 
 - Layout, four columns (1..4) (the owner, 2026-11-06: Artifact Container beside Keeper, Resonance
   and Cascade an either/or pair in row V, as every tree's last row; 2026-11-07: Artifact Sight in
   row II, Forest Protection moved to row III (511 became 523), beside Keeper as an either/or
-  pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other):
+  pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other; 2026-12-14:
+  Courier from row IV to row III's free column 4, "move courier to lvl 3"; Coil II in row IV's
+  column 4, "like all other artis II"):
 
 ```text
 | - Q R - |    Quick Hands, Resistance
 | - - K S |    Knowledge of Artifacts, Artifact Sight
-| F P A - |    Forest Protection, Keeper of the Artifacts, Artifact Container
-| S O L C |    Spring II, Onyx II, Larkspur II, Courier
+| F P A C |    Forest Protection, Keeper of the Artifacts, Artifact Container, Courier
+| S O L I |    Spring II, Onyx II, Larkspur II, Coil II
 | - N X - |    Resonance or Cascade (antiskills of each other)
 ```
 
-- Points (26 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
-  I-III 20, rows I-IV 24, a full build 25. Without Forest Protection rows I-IV hold 20: row V
-  opens without it.
+- Points (27 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
+  I-III 21 (20 with Courier in row IV), rows I-IV 25 (24 before Coil II), a full build 26. Without
+  Forest Protection rows I-IV hold 21: row V opens without it. Coil II (2026-12-14) is a new skill:
+  no saved build has it, and every saved build stays as it is.
 - Thresholds 0/5/10/15/17 (the owner, 2026-11-14: row V at 17; the stock 0/5/10/15/20 from
   2026-11-07): every row opens (row I holds 8 for 5; rows I-IV hold 24 for 17, 20 without Forest
   Protection).
+- Saved builds when Courier moved up (2026-12-14): a build that had Courier reached row IV, so
+  rows I-II held row III's 10; its point now counts above row IV (rows I-III only gain it), and
+  rows I-IV are the same skills, so row V's sum is unchanged. Every build the tree allowed before
+  is allowed as it is: the server's `settle_skills` (`SkillsTree::settle`, at an account's load)
+  takes nothing back and refunds nothing, as for Second Wind's move up in the medical tree
+  (`skills.rs`, `second_wind_in_row_one_keeps_every_build_saved_before`). Checked once over every
+  rank combination of the tree's two edit lists (368,640; 17,799 valid before, 9,218 of them
+  with Courier: all valid after, `settle` unchanged, at the level of their own points); 3,496
+  builds are new, each with Courier in rows I-III (from 11 points: Quick Hands 3, Resistance 5,
+  Knowledge of Artifacts 2, Courier). Courier keeps its id 534, so nothing is renamed in saved
+  builds, texts, icons or the lobby (`SkillIcon069`).
 - Quick Hands: 3 ranks of -8% search time (max -24%; the owner, 2026-11-09, "should be 3", with
   more a rank; 4 of -6% from 2026-11-07, the saved ranks past 3 settled and refunded). Resistance: 5 ranks
   of +5 isolation (max +25; the owner, 2026-11-07, back from 4 of +6).
@@ -68,16 +84,18 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   in the patch); invalid (fractional, negative, too large, a rank past its levels) is no
   artefact skill at all. Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
   6 Onyx II, 7 Larkspur II, 8 Cascade, 9..11 Keeper's draw, 12 Artifact Sight, 13 a late
-  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier.
+  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier, 15 Coil II.
 - Modifier 40 evidence (the exact 0.26g exe, 2026-11-05): all 94 calls of `apply_modifier` and
   its wrapper 0x2D5B80 resolve to an index, none 40; `artefact_power_modifier` is referenced
   only by the two name tables (0x9284E8, 0x9C9C88); no other config, edit list or code
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
-  1 Larkspur, 2 Onyx, 3 Spring; 4 the Sponge once it is on main; 0 none), so every game knows it
-  from the static info. The parser takes 1..6; a draw past the kinds gives nothing.
-- Bit 15 and above: nothing (a payload with one is refused).
+  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it
+  from the static info. The parser takes 1..6.
+- Bit 16 and above: nothing (a payload with one is refused). The bots' Resistance estimate
+  (`bots/zone_cost.rs` `resistance_rank`) still reads payloads below 16384 only, so a kit with
+  Courier or Coil II counts no Resistance there (since Courier, not changed here).
 
 ## Quick Hands (501)
 
@@ -381,10 +399,7 @@ chooses each.
   can appear for a moment", "there is data race there somewhere"): while a click is asked, a right
   click on any perk's slot or red lock is not taken (nor while a slot shakes). srp itself handles a
   client's requests in order and sends each switch's account before its list (lobby-server's
-  `a_kit_takes_or_declines_a_perks_slot`). The harness (`scripts/perk-slots`) records every frame
-  of each switch and fails on any frame that is neither the old drawing nor the new one (each
-  place's slot, its visibility and alpha, the marks and locks), with quick clicks, a list asked
-  before arriving between, a refused switch and another kit shown meanwhile.
+  `a_kit_takes_or_declines_a_perks_slot`).
 - **Its tip**, the game's tooltip above the slot, names the slot's skill (the owner, 2026-11-22:
   "pop up helper messages even on items should say which skill this 'slot' corresponds to"), in
   the game's own names (`st_srp_artefact_522_name`, `st_srp_deep_pockets_name`, the stock
@@ -396,10 +411,7 @@ chooses each.
   (`st_srp_loadout_slot_skill`). A right click on the container makes it the
   pocket; a right click on the empty pocket makes it the container; on the pocket holding an
   item it is the item's, as any pocket's (the owner's pick of 2026-11-22: empty it first, so a stray
-  click never moves an item). One ask at a time. Checked in Ruffle:
-  `scripts/perk-slots/check.sh` (its zoom.png, Artifact Container's slot before and after; its
-  weapon.png, the weapon perk's slots before and after with their tips, a pocket holding an item
-  among them).
+  click never moves an item). One ask at a time.
 
 ```text
  Container (default)              Pocket (after a click)
@@ -444,7 +456,7 @@ chooses each.
   0x31192B (+394h), Lifebone 0x312300, Onyx 0x31291B (+F14h). Rank 5: Spring 10 -> 12.5 s,
   Onyx and Lifebone 3 -> 3.75 s. Patch 54's +1 s for each extra Onyx fired together is added
   after it, unscaled.
-- The Sponge (#1280, not on main): its active time is checked when it lands.
+- Rattle uses modifier 39 on its 10-second active. Sponge has a fixed 15-second cloud.
 - The active duration alone (the owner, 2026-11-07): the leg quarters it showed from 2026-11-06
   are Artifact Sight's now.
 
@@ -473,11 +485,12 @@ chooses each.
     taken into the match after it has begun (the countdown's end), who could not choose its
     kit; one taken in the countdown chooses as everyone does, and gets it at the start.
 - The table: `crates/artefact-carry/src/keeper.rs` (`KINDS`, `SHARES`, `POOL`), the one table srp
-  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76), Spring (74).
+  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76),
+  Spring (74), Sponge (758), Rattle (759) and Coil (760).
   srp refuses game data whose dictionary names them otherwise.
-- The shares (the owner, 2026-11-07: Onyx rare, "they should still happen, but not always";
-  2026-11-09: Onyx 4 %, not 10 %):
-  Spring 48 %, Larkspur 48 %, Onyx 4 % of the matches (`SHARES`).
+- Larkspur, Spring, Sponge, Rattle and Coil each have a 19% share. Onyx has 5% (until the Coil,
+  2026-12-14: 24 % each and Onyx 4 %).
+  Only this perk supplies [Sponge](sponge.md), [Rattle](rattle.md) and [Coil](coil.md).
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late
@@ -501,7 +514,7 @@ chooses each.
   - Its pool is cooked because `artefacts_enabled` is set (translate_query 0x2E9C70 cooks a pool
     only then); position under the map, layer default.
 - Native from there: register_artefacts (0x31B8E0) gives the pool ids in the core world's
-  artefact vector after the map's own (85 of its 128 at most: level_03's 25 + 60); the anomaly
+  artefact vector after the map's own; the anomaly
   ticks its pool (vfn +74h each: cooldowns, state 5 on a dead holder) and its save (0x31AF20)
   writes every pool artefact in every world; the inventory's save names the one a container
   holds. Late join, resync and replay load it as any found artefact.
@@ -565,9 +578,17 @@ chooses each.
   slots and its artefacts' records agree: set_item, remove_item and the eviction write both); a
   replay, which loads no world, computes what it did: no `next` row. Each change is logged
   ("keeper: a world's load empties / restores place p kit k slot s: artefact id n").
-- Costs: every world about 735 bytes more (the 60 dormant artefacts and the core, about +13 % of
-  a 5-6 KB world); 60 more artefact objects a match, the three kinds' models loaded on every
-  map; the edit list pins each project's client_objects count (a map change in between: run
+- The registry's room (patch 109, `keeper.registry_room`, `keeper.registry_release`): the game keeps
+  the vector in a buffer_vector of 128 inline in the core world (+1894Ch, the constructor 0x2CFFD1..
+  0x2CFFE8; its push 0x31C360 is a fatal "buffer overflow" past it). Six kinds of 20 (120) beside a
+  map's own do not fit there: Radar (v011e_level_03) has 28 of its own and was at 128 with five
+  kinds. The constructor's store of its capacity (0x2CFFE8) puts the vector on a block of the game's
+  allocator for 255 entries (an id is a byte, 0xFF none: register_artefacts writes the count it pushes
+  at, 0x31B942), and the destructor (0x2D0355, after its own clear released every reference) frees
+  it and puts it back on its inline buffer. The core world is pvp_match_core's (+1F8h), made and
+  destroyed at one call site each (0x2D56F4, 0x2D5761); nothing else reads the inline buffer. srp
+  refuses a map past 255 (maps.rs).
+- The hidden pool adds 120 objects per map. The edit list pins each project's client_objects count (a map change in between: run
   `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
   `srp/artefact_keeper/pool`, naming it: a map added later never silently gives Keepers nothing.
@@ -605,8 +626,9 @@ chooses each.
   fade's end spawns everyone, a survivor in the kit he picked), both with the kit alive; a match
   start's countdown switch, in every mode, is the same. Until then only an artefact a death
   switched off (state 5) moved, so nothing moved there.
-- Row IV, column 4, 15 points, one rank: modifier 40 bit 14 (`artefact-skills-1.json`'s last
-  entry). Icon 0.69d0 anomaly/10 (a hooded figure holding an artefact close; my pick, first
+- Row III, column 4, 10 points (the owner, 2026-12-14: "move courier to lvl 3"; row IV and 15
+  points until then, saved builds kept: "The tree"), one rank: modifier 40 bit 14
+  (`artefact-skills-1.json`'s last entry). Icon 0.69d0 anomaly/10 (a hooded figure holding an artefact close; my pick, first
   chosen for the parked Hidden Stash, which would take another).
 - Where (exe patch 109, `artefact_courier.rs`, `vostok/courier.rs`): the respawn rule's spawn
   (0x316DA0), every spawn of a match, the first too, in every game and every replay of its tick.
@@ -774,8 +796,8 @@ chooses each.
   the first); each Lifebone links one regeneration modifier into each part it heals (0x3121A0),
   each called at the part's tick (0x32A527). Nothing capped them because at most 4 containers
   could be had before 522 (the owner); the stock code itself has no limit. The
-  Rattle's core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
-  passive to cap.
+  Rattle’s stock core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
+  passive to cap. Patch 59 supplies its own Rattle core for Keeper.
 - Which count (one definition, `vostok::artefact_skills::own` with `Room::counts_own`): the
   player's own copies of the kind in their passive or active (state 3 or 4), in container
   order; the first 4 count. A copy past them gives nothing: no passive, and no active (the
@@ -903,14 +925,16 @@ chooses each.
   would keep its old speed. So at each player's tick before tick_animations
   (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
-  for Adrenalin. The one thing kept: each place's sums of its last 64 ticks (a 50 ms tick's own
-  slot), so a re-simulated tick compares with the tick before it as its first simulation did;
-  a tick before that is not kept (a place's first, or since this game loaded its world) is no
-  change. The sums are patch memory, not the world's: a game that loads a world (a late join, a
-  resync) forgets them at `world_load.loaded`, so it decides the next ticks as the games that went
-  on (the same answer unless the shared movement changed at exactly the load's tick; before, a
-  loading game compared with 0 and selected the animations of a player getting shared movement
-  where the others did not, a split of the world).
+  for Adrenalin.
+  Each completed 50 ms tick records the shared movement sum for this place's current
+  kit and life. The getter can see a different aura during a predicted frame between
+  ticks. That frame leaves the saved sample alone.
+  The player snapshot stores the last sample after the carry and optional second sights.
+  A receiver can distinguish a sampled zero from a player that has never sampled.
+  The first tick without a sample establishes the baseline. Core deserialize clears
+  the old world's samples before reading the players present in the restored world.
+  Rollback, replay seeking, resync and joining therefore compare against the same
+  previous value, including on the tick a Spring enters or leaves range.
 - Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
@@ -959,3 +983,71 @@ chooses each.
   6 m. Implemented and checked with Unicorn, not played, not released.
 - Courier (534, 2026-11-21): implemented and checked with Unicorn
   (`check_artefact_courier_026g.py`, the owner's two runs); not played, not released.
+- Courier in row III (2026-12-14): the edit list's place and threshold only (its effect, cost,
+  bit and id as before); every saved build checked valid on the new tree (above); not built,
+  not played, not released.
+
+
+### Shared Spring movement at 25400 ms
+
+On revision 76, all 15 reporting clients in match `0x22ae4ed7` agreed on the world at
+25.350 s (CRC `2a1f65ac`). At 25.400 s place 12 reported `a37e593b` and eleven peers
+reported `40854459`. Places 13 and 14 had different animation trees. Place 14 also had
+a different measured horizontal speed. Every recipient got the same Battle Stance and
+boot modifiers for place 14 (+8% and +5%).
+
+Replaying place 12's quick-use input gave places 13 and 14 a shared Spring increase of
+0.10 on movement list 4. The original movement history indexed every step by milliseconds
+divided by 50. A predicted observation between 25.350 and 25.400 s could thus replace
+the sample for 25.350, even after the game restored that tick. Seeing the same bonus
+at 25.400 then skipped the animation refresh.
+
+| Offline native client at 25.400 s | Place 14 speed bits | Live world reproduced |
+|---|---|---|
+| Recorded inputs, ordinary prediction | `4077d7ff` | Majority |
+| Same inputs, observe the shared activation on a discarded frame | `4075950d` | Place 12 |
+| Same observation with only grid ticks updating the history | `4077d7ff` | Majority |
+
+The replay roster includes a later joiner. Removing its six empty object bytes and
+adjusting the section length permits a byte comparison against the 15-player capture.
+Both animation blocks and the rest of each world can then be compared directly.
+Switching the aimed bonus off in the control run first changed measured speed at
+25.450 s. Loading the 25.350 s key frame or changing the frame cap from 60 to 21 also
+reproduced the majority at 25.400. The recording carries the relayed inputs and the
+worlds each side hashed. The original client’s discarded frames are unavailable.
+
+
+The earlier grid-only fix still disagreed after a fresh join or resync exactly at a
+change, and after predicting more than 64 ticks into the future. The native regression
+saves the player before the change. It checks the next tick for both a gain and a loss,
+and for a steady bonus, against a client that played through uninterrupted.
+
+In the build with the serialized samples, all 15 players had a known zero at
+25.350 s. At 25.400 s only places 13 and 14 held 0.10. Removing the 75 new
+bytes (and updating each player's length) reproduced the original replay
+world at both ticks. Removing the replay's six extra roster-object bytes at
+25.400 s then reproduced the live majority world, CRC `40854459`.
+
+## Cost of the getter and regeneration hooks
+
+The weighted getter's list sort at 0x2D5C32 can overwrite EAX. At 0x2D5C46
+the list in EDI still belongs to the container in EBX. The generated index
+filter uses those registers on both paths. Only the six Spring lists enter
+the existing handler. The handler still decides how wear and the cap affect
+the sum. A hidden set of leg quarters no longer requests three copy counts.
+
+The logic thread calls damage_model::update at 0x2DAAF3. Between its first
+pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's
+linked list, calling body_part::regenerate at 0x2E505A. Its back edge jumps
+to 0x2E5058. The active kit, team and roster membership stay fixed during
+that walk. The part handlers read modifiers, apply regeneration and update
+health and effects. They do not spawn players, change kits or load worlds.
+
+At the first lookup remember which active roster slots are allies with
+Resonance. An empty set skips only the sharing handler in medical.regenerate.
+The medical handler always runs. For a nonempty set intersect the current
+roster with those indices and recheck the living players, range, inventory,
+power and part records as usual. Even a part with zero initial regeneration
+can gain a rate from a Lifebone. The common exit, including an empty walk,
+restores the full lookup. No native pointer survives a call, and no derived
+set carries over to another tick, kit, rollback or world.

@@ -34,7 +34,81 @@ pub struct Item {
     pub like: Option<u16>,
     /// The modifications of its own a new item comes with (`srp_start`).
     pub start: Vec<u32>,
+    /// The item this one is another form of (`srp_form`, by its name): the
+    /// same item switched in the lobby (`docs/notes/visor-switch.md`), the
+    /// closed Keeper of the open one. The named item is no form itself and
+    /// has no other.
+    pub form_of: Option<u16>,
+    /// What an owned one is made at an account's load, for a copy no longer
+    /// in the game (`srp_retired`). No shop, bundle, drop or reward gives
+    /// one, and the wiki lists none.
+    pub retired_for: Option<Retired>,
 }
+
+/// [srp] A copy no longer in the game (`srp_retired`): what an owned one
+/// becomes at an account's load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retired {
+    /// Its plain item ([`Item::like`]): an owned copy becomes it.
+    pub plain: u16,
+    /// The copy's look, a camouflage that is the plain item's own
+    /// ([`OwnCamouflages`]): `srp_retired` names it. Its owner gets it once,
+    /// on what became the plain item. `None` (`srp_retired` true): nothing.
+    pub look: Option<u16>,
+}
+
+/// [srp] The camouflages that are one item's own: a weapon's
+/// (`docs/notes/weapon-camo.md`, "A weapon's own camouflage") or an armour
+/// piece's (`docs/notes/premium_armour.md`, "Looks"): each `(camouflage,
+/// host)` the file's `items_compatibility` pairs, sorted. A camouflage with
+/// a pair goes on its hosts only; one without is any item's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnCamouflages(Vec<(u16, u16)>);
+
+impl OwnCamouflages {
+    /// The pairs of `compatibility` (either order) of a camouflage with a
+    /// weapon or an armour piece, by the items' categories.
+    pub fn derive(items: &[Item], compatibility: &[(u16, u16)]) -> Self {
+        let category = |id: u16| {
+            items
+                .binary_search_by_key(&id, |item| item.dict_id)
+                .ok()
+                .map(|index| items[index].category)
+        };
+        let is_host = |id: u16| {
+            category(id).is_some_and(|category| {
+                super::weapon::CATEGORIES.contains(&category) || super::armour::CATEGORIES.contains(&category)
+            })
+        };
+        let mut pairs: Vec<(u16, u16)> = compatibility
+            .iter()
+            .flat_map(|&(a, b)| [(a, b), (b, a)])
+            .filter(|&(camouflage, host)| category(camouflage) == Some(CAMOUFLAGE_CATEGORY) && is_host(host))
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        Self(pairs)
+    }
+
+    /// The items the camouflage is the own one of; empty for a camouflage
+    /// of any item.
+    pub fn hosts(&self, camouflage: u16) -> impl Iterator<Item = u16> + '_ {
+        let from = self.0.partition_point(|&(own, _)| own < camouflage);
+        self.0[from..]
+            .iter()
+            .take_while(move |&&(own, _)| own == camouflage)
+            .map(|&(_, host)| host)
+    }
+
+    /// Whether the camouflage goes on the item `host` by the pairs: any
+    /// camouflage without a pair, and an item's own on that item.
+    pub fn goes_on(&self, camouflage: u16, host: u16) -> bool {
+        self.hosts(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
+    }
+}
+
+/// The camouflages' category.
+pub const CAMOUFLAGE_CATEGORY: u8 = 25;
 
 /// A row of `shop_bundles_dict`. The bundle's config has only its name,
 /// description and icon; what it holds and costs is the server's.
@@ -156,6 +230,9 @@ pub struct Dictionary {
     pub compatibility: Vec<(u16, u16)>,
     /// The pairs left out of `compatibility`.
     pub dangling_compatibility: Vec<(u16, u16)>,
+    /// [srp] The pairs of `compatibility` that make a camouflage one
+    /// weapon's own.
+    pub own_camouflages: OwnCamouflages,
     /// By `id`.
     pub categories: Vec<Category>,
     /// `(category_id, profile_slot_id)`: the categories each slot accepts.
@@ -205,11 +282,24 @@ impl Dictionary {
         let root = ConfigValue::parse(dictionaries)?;
 
         let mut entries = rows(&root, "items_dict", |item| {
-            let like = item.get("srp_like").map(|name| {
-                name.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| ConfigError("`srp_like` is not a name".into()))
-            });
+            let name_at = |key: &str| {
+                item.get(key).map(|name| {
+                    name.as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| ConfigError(format!("`{key}` is not a name")))
+                })
+            };
+            let like = name_at("srp_like");
+            let form = name_at("srp_form").transpose()?;
+            // `true`, or the name of the camouflage that is the copy's look.
+            let retired = match item.get("srp_retired") {
+                None => None,
+                Some(ConfigValue::Boolean(true)) => Some(None),
+                Some(ConfigValue::String(look)) => Some(Some(look.clone())),
+                Some(_) => {
+                    return Err(ConfigError("`srp_retired` is neither true nor a name".into()));
+                }
+            };
             let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
                 let ConfigValue::Indexed(ids) = ids else {
                     return Err(ConfigError("`srp_start` is not a list of ids".into()));
@@ -232,8 +322,10 @@ impl Dictionary {
                 cfg_name: item.str_at("cfg_name")?.to_owned(),
                 like: None,
                 start,
+                form_of: None,
+                retired_for: None,
             };
-            Ok((entry, like.transpose()?))
+            Ok((entry, (like.transpose()?, form, retired)))
         })?;
         entries.sort_by_key(|(item, _)| item.dict_id);
         let plain = |item: &Item, name: &str| {
@@ -245,7 +337,7 @@ impl Dictionary {
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
             match (named.next(), named.next()) {
-                (Some((plain, None)), None)
+                (Some((plain, (None, _, _))), None)
                     if plain.dict_id != item.dict_id && plain.category == item.category =>
                 {
                     Ok(plain.dict_id)
@@ -257,12 +349,67 @@ impl Dictionary {
         };
         let likes = entries
             .iter()
-            .map(|(item, like)| like.as_deref().map(|name| plain(item, name)).transpose())
+            .map(|(item, (like, _, _))| like.as_deref().map(|name| plain(item, name)).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
+        // A retired copy is made its plain item: one with no `srp_like` has
+        // none. Its look names a camouflage (whose pair with the plain item
+        // is checked once the pairs are read, below).
+        let look = |item: &Item, name: &str| {
+            let mut named = entries.iter().filter(|(other, _)| other.name == name);
+            match (named.next(), named.next()) {
+                (Some((camouflage, _)), None) if camouflage.category == CAMOUFLAGE_CATEGORY => {
+                    Ok(camouflage.dict_id)
+                }
+                _ => Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired `{name}` is not one camouflage",
+                    item.dict_id, item.name
+                ))),
+            }
+        };
+        let retired_for = entries
+            .iter()
+            .zip(&likes)
+            .map(|((item, (_, _, retired)), like)| match (retired, like) {
+                (None, _) => Ok(None),
+                (Some(named), Some(plain)) => Ok(Some(Retired {
+                    plain: *plain,
+                    look: named.as_deref().map(|name| look(item, name)).transpose()?,
+                })),
+                (Some(_), None) => Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired without srp_like: nothing to make an owned one",
+                    item.dict_id, item.name
+                ))),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        // A form names another item of its category that names none itself,
+        // and no other form names it.
+        let base = |item: &Item, name: &str| {
+            let refuse = |why: &str| {
+                ConfigError(format!("item {} `{}`: srp_form `{name}` {why}", item.dict_id, item.name))
+            };
+            let mut named = entries.iter().filter(|(other, _)| other.name == name);
+            let others = entries.iter().filter(|(other, (_, form, _))| {
+                other.dict_id != item.dict_id && form.as_deref() == Some(name)
+            });
+            match (named.next(), named.next()) {
+                (Some((base, (_, None, _))), None)
+                    if base.dict_id != item.dict_id && base.category == item.category =>
+                {
+                    if others.count() == 0 { Ok(base.dict_id) } else { Err(refuse("has another form")) }
+                }
+                (Some(_), None) => Err(refuse("is not another item of its category without a form")),
+                (None, _) => Err(refuse("is no item")),
+                _ => Err(refuse("names two items")),
+            }
+        };
+        let forms = entries
+            .iter()
+            .map(|(item, (_, form, _))| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
         let items: Vec<Item> = entries
             .into_iter()
-            .zip(likes)
-            .map(|((item, _), like)| Item { like, ..item })
+            .zip(likes.into_iter().zip(forms).zip(retired_for))
+            .map(|((item, _), ((like, form_of), retired_for))| Item { like, form_of, retired_for, ..item })
             .collect();
 
         let pairs = rows(&root, "items_compatibility", |pair| {
@@ -276,6 +423,19 @@ impl Dictionary {
             .into_iter()
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
+        let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
+        // A retired copy's look is its plain item's own camouflage: the one
+        // thing it may be put on.
+        for item in &items {
+            if let Some(Retired { plain, look: Some(look) }) = item.retired_for
+                && !own_camouflages.hosts(look).any(|host| host == plain)
+            {
+                return Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired names camouflage {look}, which is not item {plain}'s own",
+                    item.dict_id, item.name
+                )));
+            }
+        }
 
         let mut categories = rows(&root, "categories_dict", |category| {
             Ok(Category {
@@ -357,6 +517,7 @@ impl Dictionary {
             items,
             compatibility,
             dangling_compatibility,
+            own_camouflages,
             categories,
             slot_restrictions,
             factions,
@@ -372,6 +533,14 @@ impl Dictionary {
             .binary_search_by_key(&dict_id, |item| item.dict_id)
             .ok()
             .map(|index| &self.items[index])
+    }
+
+    /// The other form of the item `dict_id` (`srp_form`, either way): what
+    /// the lobby's switch makes of it.
+    pub fn other_form(&self, dict_id: u16) -> Option<u16> {
+        self.item(dict_id).and_then(|item| item.form_of).or_else(|| {
+            self.items.iter().find(|item| item.form_of == Some(dict_id)).map(|item| item.dict_id)
+        })
     }
 
     pub fn item_named(&self, name: &str) -> Option<&Item> {
@@ -511,6 +680,60 @@ mod tests {
         assert!(of(25).chain(of(26)).all(|item| !item.is_stack));
         // An unknown id reads as a stack, as the client's reader does.
         assert!(dictionary.is_stack(9999));
+    }
+
+    #[test]
+    fn an_items_own_camouflage_goes_on_it_alone() {
+        let item = |dict_id: u16, category: u8| Item {
+            dict_id,
+            name: String::new(),
+            category,
+            is_stack: false,
+            is_premium: false,
+            base_cost: 0,
+            cfg_name: String::new(),
+            like: None,
+            start: Vec::new(),
+            form_of: None,
+            retired_for: None,
+        };
+        // A rifle, its round, a submachine gun, a vest, trousers, a medkit, four camouflages.
+        let (rifle, round, smg, vest, trousers, medkit) = (3, 7, 19, 30, 31, 40);
+        let (own, shared, vest_own, generic) = (3300, 3301, 3400, 2800);
+        let items = [
+            item(rifle, 8),
+            item(round, 9),
+            item(smg, 15),
+            item(vest, 3),
+            item(trousers, 5),
+            item(medkit, 11),
+            item(generic, CAMOUFLAGE_CATEGORY),
+            item(own, CAMOUFLAGE_CATEGORY),
+            item(shared, CAMOUFLAGE_CATEGORY),
+            item(vest_own, CAMOUFLAGE_CATEGORY),
+        ];
+        // Either order; a pair with no weapon or armour piece (a round, a medkit) makes none.
+        let pairs = [
+            (rifle, round),
+            (rifle, own),
+            (shared, rifle),
+            (smg, shared),
+            (vest, vest_own),
+            (round, generic),
+            (medkit, generic),
+        ];
+        let camouflages = OwnCamouflages::derive(&items, &pairs);
+        assert_eq!(camouflages.hosts(own).collect::<Vec<_>>(), [rifle]);
+        assert_eq!(camouflages.hosts(shared).collect::<Vec<_>>(), [rifle, smg]);
+        assert_eq!(camouflages.hosts(vest_own).collect::<Vec<_>>(), [vest]);
+        assert_eq!(camouflages.hosts(generic).count(), 0);
+        assert!(camouflages.goes_on(own, rifle) && !camouflages.goes_on(own, smg) && !camouflages.goes_on(own, vest));
+        assert!(camouflages.goes_on(shared, rifle) && camouflages.goes_on(shared, smg));
+        assert!(camouflages.goes_on(vest_own, vest) && !camouflages.goes_on(vest_own, trousers));
+        assert!(!camouflages.goes_on(vest_own, rifle));
+        assert!(camouflages.goes_on(generic, rifle) && camouflages.goes_on(generic, vest));
+        // The stock file pairs no camouflage with anything.
+        assert_eq!(OwnCamouflages::derive(&items, &[(rifle, round)]), OwnCamouflages::default());
     }
 
     #[test]

@@ -22,6 +22,19 @@
 ; game sends no input for a dead local player (game_world::tick, 0x1F7883:
 ; the input is built only while player+33Ch is set).
 ;
+; The main menu (Esc) over the kits takes the moves first (game_options,
+; priority 5) and gives each to this handler's on_mouse_move as well
+; (game_options::on_mouse_move 0x2017A0 -> the scene's handler +0Ch) to move
+; its own pointer, while the mouse's buttons stay the mouse's: a click on the
+; menu that moved past CLICK was a drag of patch 31 or 46 here, the menu's
+; pointer taken off the screen (its press let go outside what it pressed)
+; and put back where the drag began at the next move (the owner,
+; 2026-12-02: "it got reset to the center", Esc while the match waited).
+; So while the menu is shown (game+57F4h+44h) every move is the original's,
+; the cursor's, before patch 46's and patch 31's tests (ORIGINAL: warmup_
+; look's own way to the original, its first four instructions and the jump
+; back, which patch_026g.py checks).
+;
 ; Here, while the kits are shown, the player's handler is in the first
 ; person mode and the local player (game+53ACh, the client, +4) is dead:
 ; - a button held: a drag as warmup_look's (the lobby's buttons, right, 5th
@@ -59,6 +72,8 @@ ORG CAVE
 %define POINTER     -0x16C         ; handler: the hud's pointer, x and y (game world+8Ch, +90h)
 %define CLIENT      0x53AC         ; game: the network client
 %define LOCAL        4             ; network client: the local player
+%define MENU_SHOWN  0x5838         ; game: the main menu shown (game_options +57F4h, its +44h)
+%define ORIGINAL    (LOOK + 0x1C)  ; warmup_look's .original: the original's start, then 0x25D0EA
 %define ALIVE       0x33C          ; player: m_is_alive
 %define MODE        0x358          ; player's input handler: its mode, 0 the first person
 %define VIEW_WORLD  0x334          ; player's input handler: the game world
@@ -89,6 +104,11 @@ ORG CAVE
 death_look:
     cmp byte [ecx+KITS], 0
     je .warmup
+    mov eax, [ecx+GAME]
+    test eax, eax
+    jz .warmup
+    cmp byte [eax+MENU_SHOWN], 0
+    jne ORIGINAL                    ; the main menu's move: its pointer's, never a drag
     mov eax, [ecx+INPUT]
     test eax, eax
     jz .warmup

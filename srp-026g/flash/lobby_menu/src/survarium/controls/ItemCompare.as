@@ -94,14 +94,44 @@ package survarium.controls
          }
       }
       
-      // A card property a modifier of another property changes: a weapon's aim-time roll (102,
-      // 2070..2074) scales its aim time (133, parameters/aim_time) since weapon-rolls-1.
-      private static const MODIFIED_BY:Object = {133:102};
+      // The card properties modifiers of other properties change: a weapon's aim-time roll (102,
+      // 2070..2074) scales its aim time (133, parameters/aim_time) since weapon-rolls-1; the armour
+      // roll (6) adds to every zone of an armour piece (armour-zones-1), and a backpack's back-armour
+      // roll (186) to the back.
+      private static const MODIFIED_BY:Object = {133:[102],194:[6],195:[6,186],196:[6],197:[6],198:[6],199:[6],200:[6],201:[6]};
 
       // Whether a modifier of `modifierProp` changes the card property `prop`.
       private static function modifies(modifierProp:int, prop:int) : Boolean
       {
-         return modifierProp == prop || MODIFIED_BY[prop] === modifierProp;
+         return modifierProp == prop || MODIFIED_BY[prop] != null && MODIFIED_BY[prop].indexOf(modifierProp) != -1;
+      }
+
+      // An armour piece's bullet armour (armour-zones-1): one line (6) where its zones are alike,
+      // else a line a zone it covers (194 chest & neck .. 201 face).
+      private static const ARMOUR:int = 6, FIRST_ZONE:int = 194, LAST_ZONE:int = 201;
+
+      // `item`'s properties beside `other`'s (of its category): where `other` has a line a zone and
+      // `item` one armour line, that line as those zones, each with its armour, so the two cards
+      // compare zone by zone (a piece of a category covers the zones another of it does).
+      private static function byZone(item:Object, other:Object) : Array
+      {
+         var zones:Array = [];
+         var prop:Object;
+         for each(prop in other.properties)
+         {
+            if(prop.prop_id >= FIRST_ZONE && prop.prop_id <= LAST_ZONE) zones.push(prop.prop_id);
+         }
+         var rows:Array = [];
+         for each(prop in item.properties)
+         {
+            if(prop.prop_id != ARMOUR || zones.length == 0)
+            {
+               rows.push(prop);
+               continue;
+            }
+            for each(var zone:int in zones) rows.push({prop_id:zone,prop_value:prop.prop_value});
+         }
+         return rows;
       }
 
       public static function setPropsDescriptor(descriptor:PropertiesDescriptor) : void
@@ -294,10 +324,13 @@ package survarium.controls
             // a number before any sum, where "175" + 0 would be "1750". A weapon's damage and armour
             // piercing with its best round (WeaponDetails.bestRoundFactor), whole as the card shows
             // them (Util.getNumberString cuts a fraction's float tail: 34 x 1.2 read 40.79).
-            var base:Number = ModificationRolls.value(baseProperty);
-            var roundFactor:Number = WeaponDetails.bestRoundFactor(owner,propDescription.prop_id);
-            if(roundFactor != 1) base = Math.round(base * roundFactor);
-            base_value = base;
+            // Held Alt, with the round the kit loads it with (WeaponDetails.roundFactor): "the best
+            // round's -> the kit's".
+            var own:Number = ModificationRolls.value(baseProperty);
+            var bestFactor:Number = WeaponDetails.bestRoundFactor(owner,propDescription.prop_id);
+            var loadedFactor:Number = WeaponDetails.roundFactor(owner,propDescription.prop_id,effects);
+            base_value = bestFactor != 1 ? Math.round(own * bestFactor) : own;
+            var base:Number = loadedFactor != 1 ? Math.round(own * loadedFactor) : own;
             if(modifierType == ModifierType.ADD)
             {
                total = base + modifier_value;
@@ -374,8 +407,8 @@ package survarium.controls
                {
                   initPropValues(_valueObject,this._primary);
                   // A stat only the compared item has (cardRows): the item has none of it, so it
-                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller
-                  // gave a medkit beside a painkiller "Pain protection 0 -> 3%").
+                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller,
+                  // when it added protection, gave a medkit beside a painkiller "Pain protection 0 -> 3%").
                   if(_valueObject.absent)
                   {
                      _value = base_value = 0;
@@ -431,7 +464,7 @@ package survarium.controls
             }
             index++;
          }
-         for each(s in weightLast(this._secondary.properties))
+         for each(s in weightLast(byZone(this._secondary,this._primary)))
          {
             if(ammoDetails || weaponDetails && s.prop_id == 24) continue;
             _valueObject = s;
@@ -498,12 +531,12 @@ package survarium.controls
          var theirs:Array = [];
          var prop:Object;
          var mine:Object = {};
-         for each(prop in this._primary.properties)
+         for each(prop in byZone(this._primary,other))
          {
             own.push(prop);
             if(mine[prop.prop_id] == undefined) mine[prop.prop_id] = prop;
          }
-         for each(prop in other.properties) theirs.push(prop);
+         for each(prop in byZone(other,this._primary)) theirs.push(prop);
          var otherLeads:Boolean = theirs.length > own.length || theirs.length == own.length && int(other.dictId) < int(this._primary.dictId);
          var rows:Array = [];
          var seen:Object = {};

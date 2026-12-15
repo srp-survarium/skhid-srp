@@ -74,7 +74,8 @@ pub struct FormedMatch {
     pub id: u32,
     pub pool: QueuePool,
     pub fixed_teams: bool,
-    /// The roster: a seat's index is the player's index in the match.
+    /// Account seats in roster order. Use the seat lookups for match indices,
+    /// which also count the server's bots.
     pub seats: Vec<Seat>,
 }
 
@@ -223,7 +224,9 @@ struct Inner {
     gathering_since: Option<Instant>,
     next_match_id: u32,
     queue: Vec<QueuedGroup>,
-    matches: HashMap<u32, Vec<Seat>>,
+    /// One entry per lifetime match place. Only accounts hold a seat.
+    /// A server bot reserves its index even after it leaves.
+    matches: HashMap<u32, Vec<Option<Seat>>>,
     match_pools: HashMap<u32, QueuePool>,
     fixed_teams: HashSet<u32>,
     formed_at: HashMap<u32, Instant>,
@@ -329,16 +332,23 @@ impl Matchmaking {
         team: u8,
         reserve: impl FnOnce(usize, &[Seat]) -> bool,
     ) -> bool {
-        self.append_players(match_id, &[(player, team)], reserve)
+        self.append_players(match_id, &[(player, team)], None, reserve)
     }
 
     /// [`Self::append_player`] for players who go in together (a squad,
     /// each on its team): all seated, on places one after the other, or
-    /// none; `reserve` reserves them all at once.
+    /// none; `reserve` reserves them all at once. Two or more are a squad
+    /// of their own in the match. One alone with a squad `mate` (its lobby
+    /// squad mate's account) plays in its mate's seat's squad when that
+    /// seat is in this match, on its team, and the only live place of its
+    /// squad (one given up keeps its id), and else in a squad
+    /// of its own, so that a mate who comes later takes it; one in no
+    /// squad plays in none.
     pub fn append_players(
         &self,
         match_id: u32,
         players: &[(Player, u8)],
+        mate: Option<u32>,
         reserve: impl FnOnce(usize, &[Seat]) -> bool,
     ) -> bool {
         let mut inner = self.inner.locked();
@@ -353,7 +363,7 @@ impl Matchmaking {
         if queued {
             return false;
         }
-        let Some((first, seats)) = inner.late_seats(match_id, players) else {
+        let Some((first, seats)) = inner.late_seats(match_id, players, mate) else {
             return false;
         };
         if !reserve(first, &seats) {
@@ -363,7 +373,7 @@ impl Matchmaking {
             .matches
             .get_mut(&match_id)
             .expect("match checked under lock")
-            .extend(seats);
+            .extend(seats.into_iter().map(Some));
         true
     }
 
@@ -439,7 +449,7 @@ impl Matchmaking {
         now: Instant,
         pool: QueuePool,
     ) -> Option<u32> {
-        self.seat_given_sides(teams, now, pool, true, &|_| 0)
+        self.seat_given_sides(teams, now, pool, true, &|_| 0, 0)
     }
 
     /// Seat the two sides of a room's match at once, as
@@ -455,7 +465,20 @@ impl Matchmaking {
         pool: QueuePool,
         squad_of: &dyn Fn(u32) -> u8,
     ) -> Option<u32> {
-        self.seat_given_sides(teams, now, pool, false, squad_of)
+        self.seat_room(teams, now, pool, squad_of, 0)
+    }
+
+    /// The server appends its bots immediately after the starting players.
+    /// Reserve their places before the first late account can be seated.
+    pub fn seat_room(
+        &self,
+        teams: [&[Player]; 2],
+        now: Instant,
+        pool: QueuePool,
+        squad_of: &dyn Fn(u32) -> u8,
+        bots: usize,
+    ) -> Option<u32> {
+        self.seat_given_sides(teams, now, pool, false, squad_of, bots)
     }
 
     fn seat_given_sides(
@@ -465,6 +488,7 @@ impl Matchmaking {
         pool: QueuePool,
         fixed: bool,
         squad_of: &dyn Fn(u32) -> u8,
+        bots: usize,
     ) -> Option<u32> {
         let mut inner = self.inner.locked();
         let players = || teams.iter().flat_map(|team| team.iter());
@@ -472,7 +496,7 @@ impl Matchmaking {
         // private room's 1 v 0: the room decides), its whole match never.
         if (fixed && teams.iter().any(|team| team.is_empty()))
             || players().next().is_none()
-            || players().count() > MAX_PLAYERS_PER_MATCH
+            || players().count().saturating_add(bots) > MAX_PLAYERS_PER_MATCH
             || players().any(|player| inner.seat_of_account_mut(player.account_id).is_some())
         {
             return None;
@@ -503,7 +527,9 @@ impl Matchmaking {
             teams[0].len(),
             teams[1].len()
         );
-        inner.matches.insert(id, seats);
+        let mut places: Vec<_> = seats.into_iter().map(Some).collect();
+        places.resize(places.len() + bots, None);
+        inner.matches.insert(id, places);
         inner.match_pools.insert(id, pool);
         if fixed {
             inner.fixed_teams.insert(id);
@@ -542,11 +568,11 @@ impl Matchmaking {
         log::info!("Match {id:#x} formed for one player against the server's bots");
         inner.matches.insert(
             id,
-            vec![Seat {
+            vec![Some(Seat {
                 player,
                 team,
                 squad: 0,
-            }],
+            })],
         );
         inner.match_pools.insert(id, pool);
         inner.fixed_teams.insert(id);
@@ -565,8 +591,8 @@ impl Matchmaking {
     /// [`Self::give_up_seat`] for a player that left its match by its own
     /// word (its client's 0xE0): the lobby hears of it once
     /// ([`Self::take_left`]) and takes it out of its room (the owner's of
-    /// 2026-10-19).
-    pub fn leave_match(&self, account_id: u32) -> Option<u32> {
+    /// 2026-10-19). Its squad hears of it too: `SessionStore::leave_match`.
+    pub(crate) fn leave_match(&self, account_id: u32) -> Option<u32> {
         let mut inner = self.inner.locked();
         let match_id = inner.give_up_seat(account_id)?;
         inner.left.push((match_id, account_id));
@@ -606,6 +632,21 @@ impl Matchmaking {
         self.inner.locked().told.contains(&session_id)
     }
 
+    /// The match being played whose seat the account keeps (not given up).
+    pub fn seated_match(&self, account_id: u32) -> Option<u32> {
+        let inner = self.inner.locked();
+        inner.live_seat_of_account(account_id).map(|(id, _, _)| id)
+    }
+
+    /// The match and roster index of the seat the account keeps (not given
+    /// up), whatever its session now.
+    pub fn seat_of_account(&self, account_id: u32) -> Option<(u32, usize)> {
+        let inner = self.inner.locked();
+        inner
+            .live_seat_of_account(account_id)
+            .map(|(id, index, _)| (id, index))
+    }
+
     /// Compatibility of an account's retained seat, if it has one.
     pub fn pool_of_account(&self, account_id: u32) -> Option<QueuePool> {
         let inner = self.inner.locked();
@@ -634,14 +675,20 @@ impl Matchmaking {
             .iter()
             .enumerate()
             .filter(|(index, _)| !inner.given_up.contains(&(match_id, *index)))
-            .map(|(index, seat)| (index, seat.player.account_id))
+            .filter_map(|(index, seat)| Some((index, seat.as_ref()?.player.account_id)))
             .collect()
     }
 
     /// A match being played, as it was formed.
     pub fn formed_match(&self, match_id: u32) -> Option<FormedMatch> {
         let inner = self.inner.locked();
-        let seats = inner.matches.get(&match_id)?.clone();
+        let seats = inner
+            .matches
+            .get(&match_id)?
+            .iter()
+            .flatten()
+            .copied()
+            .collect();
         Some(FormedMatch {
             id: match_id,
             pool: inner
@@ -658,10 +705,11 @@ impl Matchmaking {
     /// up and sits in another match keeps being told of that one: clearing
     /// it sent the game to the match it was already playing again (it
     /// reloaded it, or started a match nobody simulated).
-    pub fn end_match(&self, match_id: u32) {
+    pub(crate) fn end_match(&self, match_id: u32) {
         let mut inner = self.inner.locked();
         if let Some(seats) = inner.matches.remove(&match_id) {
             for (index, seat) in seats.into_iter().enumerate() {
+                let Some(seat) = seat else { continue };
                 let session_id = seat.player.session_id;
                 if inner.given_up.contains(&(match_id, index))
                     || inner.seat_of_session(session_id).is_some()
@@ -692,7 +740,12 @@ impl Matchmaking {
     pub fn busy_sessions(&self) -> HashSet<u32> {
         let inner = self.inner.locked();
         let waiting = inner.queue.iter().flat_map(|group| &group.players);
-        let seated = inner.matches.values().flatten().map(|seat| &seat.player);
+        let seated = inner
+            .matches
+            .values()
+            .flatten()
+            .flatten()
+            .map(|seat| &seat.player);
         waiting
             .chain(seated)
             .map(|player| player.session_id)
@@ -711,8 +764,13 @@ impl Inner {
     /// of them: it is no match of growing rosters, its teams are fixed, a
     /// `team` is over 1, a player has a place in a match (one it gave up
     /// aside: it comes again as a new place) or comes twice, or there are
-    /// not places enough.
-    fn late_seats(&self, match_id: u32, players: &[(Player, u8)]) -> Option<(usize, Vec<Seat>)> {
+    /// not places enough. Their squad: [`Matchmaking::append_players`].
+    fn late_seats(
+        &self,
+        match_id: u32,
+        players: &[(Player, u8)],
+        mate: Option<u32>,
+    ) -> Option<(usize, Vec<Seat>)> {
         let accounts: HashSet<u32> = players
             .iter()
             .map(|(player, _)| player.account_id)
@@ -732,12 +790,44 @@ impl Inner {
         if first + players.len() > MAX_PLAYERS_PER_MATCH {
             return None;
         }
+        // Their own squad: the smallest id no place of the match has (a
+        // place given up keeps its own).
+        let own = || {
+            (1..=u8::MAX)
+                .find(|id| roster.iter().flatten().all(|seat| seat.squad != *id))
+                .unwrap_or(0)
+        };
+        let squad = match (players, mate) {
+            ([_], None) => 0,
+            // The mate's on its team, while it is the only live place of it:
+            // a squad in a match is two at most, on one team. A place given
+            // up keeps its id: one that comes again beside its mate (a late
+            // join the match server let go) takes the squad as a new place.
+            ([(_, team)], Some(mate)) => self
+                .live_seat_of_account(mate)
+                .map(|(id, _, seat)| (id, seat.team, seat.squad))
+                .filter(|&(id, mate_team, squad)| {
+                    id == match_id
+                        && mate_team == *team
+                        && squad != 0
+                        && roster
+                            .iter()
+                            .enumerate()
+                            .filter(|(index, seat)| {
+                                seat.is_some_and(|s| s.squad == squad) && !self.given_up.contains(&(match_id, *index))
+                            })
+                            .count()
+                            == 1
+                })
+                .map_or_else(own, |(_, _, squad)| squad),
+            _ => own(),
+        };
         let seats = players
             .iter()
             .map(|&(player, team)| Seat {
                 player,
                 team,
-                squad: 0,
+                squad,
             })
             .collect();
         Some((first, seats))
@@ -748,7 +838,7 @@ impl Inner {
         let (match_id, index) = self
             .live_seat_of_account(account_id)
             .map(|(match_id, index, _)| (match_id, index))?;
-        self.matches.get_mut(&match_id)?.get_mut(index)
+        self.matches.get_mut(&match_id)?.get_mut(index)?.as_mut()
     }
 
     /// [`Matchmaking::give_up_seat`].
@@ -777,10 +867,10 @@ impl Inner {
     fn live_seat_of_account(&self, account_id: u32) -> Option<(u32, usize, &Seat)> {
         self.matches.iter().find_map(|(match_id, seats)| {
             let index = (0..seats.len()).rev().find(|&index| {
-                seats[index].player.account_id == account_id
+                seats[index].is_some_and(|seat| seat.player.account_id == account_id)
                     && !self.given_up.contains(&(*match_id, index))
             })?;
-            Some((*match_id, index, &seats[index]))
+            Some((*match_id, index, seats[index].as_ref()?))
         })
     }
 
@@ -788,10 +878,10 @@ impl Inner {
     fn seat_of_session(&self, session_id: u32) -> Option<(u32, usize, &Seat)> {
         self.matches.iter().find_map(|(match_id, seats)| {
             let index = (0..seats.len()).rev().find(|&index| {
-                seats[index].player.session_id == session_id
+                seats[index].is_some_and(|seat| seat.player.session_id == session_id)
                     && !self.given_up.contains(&(*match_id, index))
             })?;
-            Some((*match_id, index, &seats[index]))
+            Some((*match_id, index, seats[index].as_ref()?))
         })
     }
 
@@ -860,7 +950,8 @@ impl Inner {
                     .map(|seat| (seat.player.session_id, seat.team))
                     .collect::<Vec<_>>()
             );
-            self.matches.insert(id, seats);
+            self.matches
+                .insert(id, seats.into_iter().map(Some).collect());
             self.match_pools.insert(id, QueuePool::Standard);
             self.formed_at.insert(id, now);
             // Whoever is left waits a new window.
@@ -941,6 +1032,32 @@ mod tests {
     }
 
     #[test]
+    fn server_bots_reserve_indices_without_owning_account_seats() {
+        let mm = Matchmaking::new(Duration::ZERO);
+        let id = mm
+            .seat_room(
+                [&[player(1)], &[]],
+                Instant::now(),
+                QueuePool::GrowingRoster,
+                &|_| 0,
+                5,
+            )
+            .unwrap();
+        assert_eq!(mm.held_places(id), [(0, player(1).account_id)]);
+        assert_eq!(mm.seat(0), None);
+        let join = |p| mm.append_players(id, &[(p, 1)], None, |place, _| place == 6);
+        assert!(join(player(2)));
+        assert_eq!(mm.seat(player(2).session_id), Some((id, 6)));
+        assert_eq!(mm.seat_of_account(player(2).account_id), Some((id, 6)));
+        assert_eq!(mm.held_places(id)[1], (6, player(2).account_id));
+        mm.join_failed(player(2).account_id);
+        assert!(!join(player(2)));
+        assert!(mm.append_players(id, &[(player(2), 1)], None, |place, _| place == 7));
+        mm.end_match(id);
+        assert!(mm.busy_sessions().is_empty());
+    }
+
+    #[test]
     fn queued_players_counts_members_without_forming_matches() {
         let mm = Matchmaking::new(Duration::ZERO);
         let now = Instant::now();
@@ -960,6 +1077,83 @@ mod tests {
         assert_eq!(mm.match_count(), 1);
         mm.end_match(match_id);
         assert_eq!(mm.queued_players(), 0);
+    }
+
+    /// Live 2026-11-28: two squad mates who went in late together had no
+    /// squad in the match (no squad icon).
+    #[test]
+    fn late_joiners_play_in_a_squad_their_own_or_their_mates() {
+        let mm = Matchmaking::new(Duration::ZERO);
+        let now = Instant::now();
+        let pool = QueuePool::GrowingRoster;
+        let squad_of = |account_id: u32| u8::from(account_id == player(1).account_id);
+        let id = mm
+            .seat_sides_in_pool([&[player(1)], &[player(2)]], now, pool, &squad_of)
+            .expect("seated");
+        let squads = || -> Vec<u8> {
+            let seats = mm.formed_match(id).unwrap().seats;
+            seats.iter().map(|seat| seat.squad).collect()
+        };
+        let account = |n: u32| Some(player(n).account_id);
+        // Two together: a squad of their own, the smallest id not taken.
+        let pair = [(player(3), 1), (player(4), 1)];
+        assert!(mm.append_players(id, &pair, None, |_, seats| seats[0].squad == 2));
+        // One in a lobby squad whose mate is not in: a squad of its own
+        // (T205), which its mate, coming later, takes.
+        assert!(mm.append_players(id, &[(player(5), 1)], account(6), |_, _| true));
+        assert!(mm.append_players(id, &[(player(6), 1)], account(5), |_, _| true));
+        // Beside a mate whose squad has two places already: its own; in no
+        // lobby squad: none.
+        assert!(mm.append_players(id, &[(player(7), 1)], account(3), |_, _| true));
+        assert!(mm.append_players(id, &[(player(8), 1)], None, |_, _| true));
+        assert_eq!(squads(), [1, 0, 2, 2, 3, 3, 4, 0]);
+    }
+
+    /// One whose place was given up (keeping its squad id) and still in its
+    /// lobby squad (a late join the match server let go: one that left by
+    /// its own word is in none, `SessionStore::leave_match`) and comes back
+    /// beside its mate plays in its squad again: the place given up is no
+    /// live place of it. Both coming back together are a new
+    /// squad; one whose lobby mate is another now has a squad of its own.
+    #[test]
+    fn one_who_comes_back_beside_its_mate_takes_its_squad_again() {
+        let pool = QueuePool::GrowingRoster;
+        let (a, b, c) = (player(1), player(2), player(3));
+        let seated = |mm: &Matchmaking| {
+            let squad_of = |account_id: u32| u8::from(account_id != c.account_id);
+            mm.seat_sides_in_pool([&[a, b], &[c]], Instant::now(), pool, &squad_of)
+                .expect("seated")
+        };
+        let squads = |mm: &Matchmaking, id: u32| -> Vec<u8> {
+            let seats = mm.formed_match(id).unwrap().seats;
+            seats.iter().map(|seat| seat.squad).collect()
+        };
+        let back = |mm: &Matchmaking, id: u32, who: &[Player], mate: Option<Player>| {
+            let players: Vec<(Player, u8)> = who.iter().map(|player| (*player, 0)).collect();
+            let mate = mate.map(|mate| mate.account_id);
+            assert!(mm.append_players(id, &players, mate, |_, _| true));
+        };
+        // A, then B, leaves and comes back beside the other.
+        for (gone, mate) in [(a, b), (b, a)] {
+            let mm = Matchmaking::new(Duration::ZERO);
+            let id = seated(&mm);
+            assert_eq!(mm.give_up_seat(gone.account_id), Some(id));
+            back(&mm, id, &[gone], Some(mate));
+            assert_eq!(squads(&mm, id), [1, 1, 0, 1]);
+        }
+        // Both, back together: a squad of their own.
+        let mm = Matchmaking::new(Duration::ZERO);
+        let id = seated(&mm);
+        mm.give_up_seat(a.account_id);
+        mm.give_up_seat(b.account_id);
+        back(&mm, id, &[a, b], None);
+        assert_eq!(squads(&mm, id), [1, 1, 0, 2, 2]);
+        // A, its lobby mate C now (in the match, in no squad there): its own.
+        let mm = Matchmaking::new(Duration::ZERO);
+        let id = seated(&mm);
+        mm.give_up_seat(a.account_id);
+        back(&mm, id, &[a], Some(c));
+        assert_eq!(squads(&mm, id), [1, 1, 0, 2]);
     }
 
     /// A room's member who comes while its match is played is seated in

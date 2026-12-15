@@ -1,0 +1,61 @@
+# Patch 275: borderless fullscreen (borderless.rs; docs/notes/borderless.md).
+# The sites are sites_026g.tsv's; each acts only in a run whose user.cfg had
+# `srp_borderless on` at the start (patch 83 reads it).
+name = "borderless"
+patch = 275
+uses = ["hud_options"]
+
+# initialize_swap_chain before the engine's CreateSwapChain: the flip model
+[[hook]]
+site = "render_output.create_swap_chain"
+handler = "on_create"
+
+# show at the first frame and set_size's fullscreen branch: the window over
+# its monitor, no SetFullscreenState, no topmost window
+[[hook]]
+site = "render_output.show"
+handler = "on_show"
+
+[[hook]]
+site = "render_output.fullscreen_size"
+handler = "on_fullscreen_size"
+
+[[hook]]
+site = "render_output.windowed_size"
+handler = "on_windowed_size"
+
+# the exclusive fullscreen's state, exit and check, none of which it has
+[[hook]]
+site = "render_output.apply_state"
+handler = "on_apply"
+
+[[hook]]
+site = "render_output.minimize"
+handler = "on_minimize"
+
+[[hook]]
+site = "render_output.present_check"
+handler = "on_present_check"
+
+# the flip swap chain's ResizeBuffers flags and Present
+[[hook]]
+site = "render_output.resize_buffers"
+handler = "on_resize_buffers"
+
+[[hook]]
+site = "render_output.swap_present"
+handler = "on_swap_present"
+
+# the cursor and the window size the game asks, the back buffer's
+[[hook]]
+site = "cursor.read"
+handler = "on_cursor_read"
+
+[[hook]]
+site = "cursor.set"
+handler = "on_cursor_set"
+order = 0                           # before raw_mouse's line of it
+
+[[hook]]
+site = "engine.client_size"
+handler = "on_client_size"

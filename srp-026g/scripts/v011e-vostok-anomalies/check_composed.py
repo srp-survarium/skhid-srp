@@ -51,11 +51,28 @@ def without_set_values(root, released, project):
     return replace_child(root, 'client_objects', (table[0], objects, table[2]))
 
 
+def released_with_keeper(reference, path):
+    """The shared Keeper edit appends to the released pool on both Radar maps.
+    Expect exactly its current list, retaining the rest of the released object.
+    """
+    recipe = json.loads((pack.HERE.parent / 'content-edit/artefact-keeper-1.json').read_text())
+    keeper, = (row['value'] for row in recipe['append_entry'] if str(path) in row['files'])
+    root = pack.bcw.read((reference / path).read_bytes())
+    table = pack.child(root, 'client_objects')
+    objects = list(table[1])
+    index, = (i for i, obj in enumerate(objects)
+              if pack.bcw.to_py(pack.child(obj, 'full_name')) == keeper['full_name'])
+    released = pack.bcw.to_py(pack.child(objects[index], 'artefacts'))
+    assert released == keeper['artefacts'][:len(released)], f'{path}: released Keeper entries changed'
+    objects[index] = replace_child(objects[index], 'artefacts', pack.bcw.from_py(keeper['artefacts']))
+    return replace_child(root, 'client_objects', (table[0], objects, table[2]))
+
+
 def check(reference, composed, packs):
     prefixes = tuple(prefix for _, prefix, _ in pack.GROUPS)
     for mode in pack.MODES:
         path = pack.project('v011e_level_03', mode)
-        before = pack.bcw.read((reference / path).read_bytes())
+        before = released_with_keeper(reference, path)
         # Free for All is on its own projects (day_8, #1756): ffa-maps checks its spawns.
         after = without_set_values(pack.bcw.read((composed / path).read_bytes()), before, f'v011e_level_03/{mode}')
         original_objects = pack.child(before, 'client_objects')
@@ -87,8 +104,8 @@ def check(reference, composed, packs):
         parsed = pack.bcw.to_py(after)
         assert any(o['full_name'] == 'srp/artefact_keeper/pool' for o in parsed['client_objects'])
         for donor, prefix, _ in pack.GROUPS:
-            source = pack.bcw.load(reference / pack.project(donor, mode))
             if donor == 'v021d_level_03':
+                source = pack.bcw.to_py(released_with_keeper(reference, pack.project(donor, mode)))
                 # Both ports restore the original transformer pulse. Corridor
                 # tuning remains in the current 0.21d map, outside this group.
                 raw = pack.bcw.load(packs / 'v011e-vostok-anomalies-1/files' / path)
@@ -109,6 +126,8 @@ def check(reference, composed, packs):
                 source['client_objects'] = [replacements.get(o['full_name'], o) for o in source['client_objects']]
                 actual_donor = pack.bcw.load(composed / pack.project(donor, mode))
                 assert actual_donor == source, '0.21d changed beyond its transformer pulse and coverage fixes'
+            else:
+                source = pack.bcw.load(reference / pack.project(donor, mode))
             expected = [copy.deepcopy(o) for o in source['client_objects'] if o['full_name'].startswith(prefix)]
             # maps.tsv gives v0.11 a six-second search; v0.21 uses five.
             for obj in expected:
@@ -128,7 +147,7 @@ def check(reference, composed, packs):
               '28 player spawns, protection, lamps and Keeper retained; 70 additions match current donors')
     check_research(reference, composed)
     repaired = 0
-    for ident in ('radar-v011e-seams-1', 'radar-v011e-textures-1'):
+    for ident in ('radar-v011e-seams-2', 'radar-v011e-textures-1'):
         folder = packs / ident
         manifest = json.loads((folder / 'pack.json').read_text())
         for op in manifest['operations']:
@@ -164,13 +183,22 @@ def check_research(reference, composed):
         expected_map = replace_child(expected_map, section, new)
     assert removed_visual is not None
     lamps = pack.bcw.to_py(day4)['srp_lamps']['lamps']
+    # A lamp's visuals and loose pieces by their render_visuals index: one less past the crate, and
+    # in Research past its own run of 55 (made below) as many more.
+    research_at = len(pack.child(expected_map, 'render_visuals')[1])
+    research_at = next((i for i, (m, o) in enumerate(zip(pack.child(day5, 'render_visuals')[1],
+                                                          pack.child(expected_map, 'render_visuals')[1]))
+                        if m != o), research_at)
     for name, lamp in lamps.items():
-        for ref, value in lamp['visuals'].items():
-            index = value['index']
-            assert index != removed_visual
-            if index > removed_visual:
-                expected_map = change_path(expected_map, ['srp_lamps', 'lamps', name, 'visuals', ref, 'index'],
-                                           lambda node: (node[0], node[1] - 1, node[2]))
+        for part in ('visuals', 'loose'):
+            for ref, value in lamp.get(part, {}).items():
+                index = value['index']
+                assert index != removed_visual
+                moved = index - (index > removed_visual)
+                moved += 55 if moved >= research_at else 0
+                if moved != index:
+                    expected_map = change_path(expected_map, ['srp_lamps', 'lamps', name, part, ref, 'index'],
+                                               lambda node, by=moved - index: (node[0], node[1] + by, node[2]))
     # The edit list carries pinned native station records. Check their exact
     # values and every existing typed node after normal content composition.
     edit = json.loads((pack.HERE.parent / 'content-edit/v011e-vostok-modes-1.json').read_text())
@@ -179,11 +207,14 @@ def check_research(reference, composed):
         original = pack.child(expected_map, section)
         made = pack.child(day5, section)
         assert len(made[1]) == len(original[1]) + count
-        assert made[1][:-count] == original[1], f'Research changed existing {section}'
+        # Research's entries one run where the edit list put them: the lists after it that both
+        # projects take (the shot-off things of #2751) come after them.
+        at = next((i for i, (m, o) in enumerate(zip(made[1], original[1])) if m != o), len(original[1]))
+        assert made[1][:at] + made[1][at + count:] == original[1], f'Research changed existing {section}'
         operation = 'append_entry' if section == 'client_objects' else 'add_entry'
         value_key = 'value' if section == 'client_objects' else 'values'
         expected = [e[value_key] for e in edit[operation] if e['list'] == section]
-        actual = [pack.bcw.to_py(node) for node in made[1][-count:]]
+        actual = [pack.bcw.to_py(node) for node in made[1][at:at + count]]
         assert json.loads(json.dumps(actual)) == expected
         restored = replace_child(restored, section, original)
     assert restored == expected_map, 'Research changed more than the station C crate and its lamp index shifts'

@@ -14,7 +14,11 @@
 //!
 //! What the model does not know: other bodies in the way, being hit
 //! (`stopping speed`), slides off steep ground, a jump's arc. Each is put
-//! right by the next world.
+//! right by the next world. A jump it reckons only as the grid has it:
+//! pressed, the body is up a jump link it walks into within
+//! [`JUMP_AIR_MS`] ([`jumped_to`]), as a player who jumped takes himself to
+//! be up the ledge until he sees he is not; a jump that did not get it up
+//! is put right by the next world as the rest.
 //!
 //! The pitch is the base pitch (`m_look_pitch`), which a world saves; the
 //! view is that plus the weapon's kick ([`super::recoil`]: PROVEN,
@@ -23,58 +27,444 @@
 //! downward turn the kick took (0x2E0FB0), so the base pitch is the
 //! world's. A human's kick is not known: 0.
 
-use std::collections::VecDeque;
+mod advance;
+mod counters;
+mod kept;
+mod press;
+mod slide;
+mod stop;
+mod track;
 
-use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
-use survarium::v026g::match_msgs::TICK_MS;
+use std::sync::Arc;
 
-use super::kin::{Blend, Kinematics, TICK_S, to_world, wrap};
+use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
+use mapdata::controller::tick::Saved;
+
+use super::kin::{Blend, TICK_S, wrap};
+use super::pitch::Pitch;
+use crate::v026g::drive::key;
+use kept::Jump;
+
+#[cfg(test)]
+pub(super) use advance::CLIENT_BLOCKED_M;
+pub(crate) use kept::{Creep, KeptBody};
+pub(super) use press::{
+    AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
+    press_tap,
+};
+#[cfg(test)]
+pub(super) use slide::{slide, slide_supported, slide_supported_with};
+pub(super) use slide::SUPPORT_M;
+#[cfg(test)]
+pub(super) use stop::stays_up;
+pub(super) use stop::{Stop, StopStep0, stop_path};
+pub(super) use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
+#[cfg(test)]
+pub(super) use advance::{STEP_UP_RISE_M, jumped_to};
+#[cfg(test)]
+pub(super) use counters::counts;
+#[cfg(test)]
+pub(super) use kept::{FlownJump, KEPT_SAME_M};
+#[cfg(test)]
+pub(super) use press::{PressLearned, TAP_STOP_TICKS};
+#[cfg(test)]
+pub(super) use slide::{Bridges, slide_capped};
+pub(super) use advance::client_fall_tick;
+pub(super) use counters::{
+    carrier_levels, creep_steps, flown_jumps, kept_clock, kept_edges, lip_fixpoint, margin_walk_offs,
+};
+pub(super) use press::PRESS_FLIGHT_STEPS;
+pub(super) use stop::clear_rests;
+#[cfg(test)]
+pub(super) use counters::{client_steps, open_walks, walker_holds};
+#[cfg(test)]
+pub(super) use kept::{FlownStep, KeptOff, crouch_input, kept_off_ground, kept_step};
+#[cfg(test)]
+pub(super) use stop::{client_rest_at, rest_cache_len};
+pub(super) use press::is_up;
+#[cfg(test)]
+pub(super) use advance::CLIENT;
+#[cfg(test)]
+pub(super) use stop::PLANNED_LANDING_M;
 
 /// A world's word on the bot's body.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Fix {
+pub(crate) struct Fix {
     /// The world's tick.
-    pub time: u32,
-    pub alive: bool,
+    pub(crate) time: u32,
+    pub(crate) alive: bool,
     /// When this body was spawned: another value is another life.
-    pub inserted: u32,
+    pub(crate) inserted: u32,
     /// The feet, map frame (alive only).
-    pub feet: Option<Vec3>,
+    pub(crate) feet: Option<Vec3>,
     /// The game's yaw: never wrapped.
-    pub yaw: f32,
-    pub pitch: f32,
+    pub(crate) yaw: f32,
+    pub(crate) pitch: f32,
     /// The keys the world has the body hold (`actions_mask`).
-    pub keys: u32,
+    pub(crate) keys: u32,
     /// `m_linear_horizontal_speed`, if it was read.
-    pub speed: Option<f32>,
+    pub(crate) speed: Option<f32>,
+    /// [A318] The body's speed down, m/s (the world's `fall_and_slide_velocity` y, negated: the controller's own velocity), if it
+    /// was read.
+    pub(crate) fall: Option<f32>,
+    /// The world's controller block (`serialize` 0x7F7F0), if it was read: the kept controller ([`KeptBody`]) starts from
+    /// it at this world, crouched where the client is crouched ([`WalkGrid::kept_controller_saved`]).
+    pub(crate) controller: Option<Saved>,
+    /// [Gap 5] The body's sprint and aim gates as the world saves them ([`super::sprint_gates::WorldGates`]), if its controller
+    /// block was read: every body's, a human's too.
+    pub(crate) gates: Option<super::sprint_gates::WorldGates>,
+    /// [Gap 10] The body's jump as the world's animation selector saves it ([`super::jump_arc::WorldJump`]), if the held
+    /// object's selector was read: every body's, a human's too.
+    pub(crate) jump: Option<super::jump_arc::WorldJump>,
+    /// Whether this world's place block carried a battery (`m_carried_item` present), if read.
+    pub(crate) carrying: Option<bool>,
 }
 
 /// The body as the bot reckons it at a tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Estimate {
-    pub time: u32,
-    pub feet: Vec3,
+pub(super) struct Estimate {
+    pub(super) time: u32,
+    pub(super) feet: Vec3,
     /// The ground velocity, map frame.
-    pub velocity: [f32; 2],
+    pub(super) velocity: [f32; 2],
     /// The velocity's blend, in the body's frame (`kin::Blend`).
-    pub blend: Blend,
+    pub(super) blend: Blend,
     /// In `(-π, π]`.
-    pub yaw: f32,
-    /// The base pitch (the world's).
-    pub pitch: f32,
+    pub(super) yaw: f32,
+    /// The base pitch (the world's), in the game's unit ([`Pitch`]).
+    pub(super) pitch: f32,
     /// The weapon's kick over it after the tick (a bot's own prediction).
-    pub kick: f32,
+    pub(super) kick: f32,
     /// The keys held: they move the body from the next tick on (a world
     /// does not show its own tick's keys yet, `kin`).
-    pub keys: u32,
+    pub(super) keys: u32,
     /// The grid floor it stands on, where the map is known.
-    pub node: Option<NodeId>,
+    pub(super) node: Option<NodeId>,
+    /// Until when (ms) a jump pressed keeps it in the air: walking into a
+    /// floor its floor jumps to, it gets up on it ([`JUMP_AIR_MS`]); 0 on
+    /// the ground.
+    pub(super) air_until: u32,
+    /// The highest rise (m) the jump in the air can make ([`Kinematics::jump_snap`]; infinite: any).
+    pub(super) air_cap: f32,
+    /// [A318] The client's jump under way: the clip's arc, or [A388 step 3] the client's own flight
+    /// ([`Jump`]), moves the body until it lands; none on the ground.
+    pub(super) arc: Option<Jump>,
+    /// [A318] In the air over its floor after a drop (the client's fall, [`client_fall_tick`]): `feet.y` is the falling height, `node` the floor it
+    /// comes down on.
+    pub(super) fall: Fall,
+    /// [A318] The keys and yaw (after its turn) of the input before [`Self::keys`]'s, which move the
+    /// body over the next step; `None` where the input before is not known (then [`Self::keys`] and
+    /// [`Self::yaw`]).
+    pub(super) step: Option<(u32, f32)>,
+    /// [A318] What the grid's slide alone would have added over the last advance's steps where the kept controller took the
+    /// client's walk tick instead (zero where none did): the stuck watch's meaning of the keys stays the grid's ([`BodyTrack::last_meant`]).
+    pub(super) grid_extra: GridExtra,
+    /// [A364 P9] The controller kept across the reckoned steps; none without the grid's walker, before the first
+    /// ground step and where the feet were placed otherwise since.
+    pub(super) kept: Option<KeptBody>,
+    /// [F42] The crouch selector's state after [`Self::keys`]'s input ([`Creep`]), and after the input the next step moves by
+    /// ([`Self::step`]'s; [`Self::creep`] with [`StepInput::Same`]).
+    pub(super) creep: Creep,
+    pub(super) step_creep: Creep,
+    /// [landing walk] A flown jump just landed, its travel (m/s, straight ahead): the next step still walks at it whatever its
+    /// input (the client's landing substate, in the jump state still: recorded, the first ground step after 17 of 17 short
+    /// landings moves within 0.06 m/s of the landing step, with forward held or let go), and the walk blends from it after.
+    pub(super) landing_walk: Option<f32>,
+    /// [body physics S3] The client's body: its kept controller owns the feet, and its tick (the client's
+    /// walk blend, the controller's step, a forward jump's flight) moves the reckoning and the stop forecasts that step as it does
+    /// ([`client_advance`]). While it is set, [`Self::feet`], [`Self::velocity`], [`Self::node`] (named by `locate` only),
+    /// [`Self::fall`] and [`Self::kept`] are read off it; [`Self::arc`] holds only a side or back jump's clip, during which it is
+    /// none. None without the grid's client walker, before the first world and for the press forecast's copies (S4).
+    pub(super) client: Option<client_body::ClientBody>,
+    /// [body physics S3] A forward press the client's body takes after its next step (the keys of the input that pressed it): its
+    /// input stream runs one input behind the estimate's ticks, as a world shows the body ([`client_steps`]).
+    pub(super) client_due: Option<ClientPress>,
+}
+
+/// [body physics S4] A forward press the client's body takes after its next step ([`Estimate::client_due`]): the pressing input's
+/// keys, and for a sprint jump the leg and the first air frame it flies (the client's own pick: the reckoning flies the left leg at
+/// 6.57, 13 of the 16 traced; the press forecast flies all six, `mapdata::controller::jump::sprint_variants`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ClientPress {
+    keys: u32,
+    leg: mapdata::controller::jump::Leg,
+    first_air_frame: f32,
+}
+
+impl ClientPress {
+    /// The press of `keys` as the reckoning flies it.
+    fn of(keys: u32) -> Self {
+        Self { keys, leg: mapdata::controller::jump::Leg::Left, first_air_frame: mapdata::controller::jump::SPRINT_FIRST_AIR_FRAMES[0] }
+    }
 }
 
 impl Estimate {
-    /// The view's pitch: the base pitch and the kick (0x2E0F60).
-    pub fn view_pitch(&self) -> f32 {
-        (self.pitch + self.kick).clamp(-MAX_PITCH, MAX_PITCH)
+    /// [lip fixpoint] Whether `other` is this body bit for bit, its time aside, with no jump under way in either (no arc, no
+    /// press due: no fixpoint there) and a client body on the ground where there is one. Every field is named (no `..`): a
+    /// field added later must be added here.
+    fn same_bits_but_time(&self, other: &Self) -> bool {
+        let Estimate {
+            time: _,
+            feet,
+            velocity,
+            blend,
+            yaw,
+            pitch,
+            kick,
+            keys,
+            node,
+            air_until,
+            air_cap,
+            arc,
+            fall,
+            step,
+            grid_extra,
+            kept,
+            creep,
+            step_creep,
+            landing_walk,
+            client,
+            client_due,
+        } = self;
+        let f = |a: f32, b: f32| a.to_bits() == b.to_bits();
+        let GridExtra { way_m, net, up_m } = grid_extra;
+        arc.is_none()
+            && other.arc.is_none()
+            && client_due.is_none()
+            && other.client_due.is_none()
+            && feet.same_bits(&other.feet)
+            && f(velocity[0], other.velocity[0])
+            && f(velocity[1], other.velocity[1])
+            && blend.same_bits(&other.blend)
+            && f(*yaw, other.yaw)
+            && f(*pitch, other.pitch)
+            && f(*kick, other.kick)
+            && *keys == other.keys
+            && *node == other.node
+            && *air_until == other.air_until
+            && f(*air_cap, other.air_cap)
+            && match (fall, other.fall) {
+                (Fall::Ground, Fall::Ground) => true,
+                (Fall::Falling { speed: a }, Fall::Falling { speed: b }) => f(*a, b),
+                _ => false,
+            }
+            && match (step, other.step) {
+                (None, None) => true,
+                (Some((k, y)), Some((k2, y2))) => *k == k2 && f(*y, y2),
+                _ => false,
+            }
+            && f(*way_m, other.grid_extra.way_m)
+            && net.same_bits(&other.grid_extra.net)
+            && f(*up_m, other.grid_extra.up_m)
+            && match (kept, other.kept) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_bits(&b),
+                _ => false,
+            }
+            && *creep == other.creep
+            && *step_creep == other.step_creep
+            && match (landing_walk, other.landing_walk) {
+                (None, None) => true,
+                (Some(a), Some(b)) => f(*a, b),
+                _ => false,
+            }
+            && match (client, other.client) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_bits_on_ground(&b),
+                _ => false,
+            }
+    }
+
+    /// [body physics S3] Whether the body is in a jump: a clip under way, or the client's body flying a forward jump.
+    pub(super) fn in_jump(&self) -> bool {
+        self.arc.is_some() || self.client.is_some_and(|c| c.flying()) || self.client_due.is_some()
+    }
+}
+
+/// [A318] The grid's own step less the client tick's, for one reckoned step: its flat length (m, may be negative) and its flat net.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct GridExtra {
+    way_m: f32,
+    net: Vec3,
+    /// The share of [`Self::way_m`] on steps the grid had rising (a step it walks up, more than [`STEP_UP_RISE_M`]): what the
+    /// hop reads (a body caught on a step), not a wall's slide.
+    up_m: f32,
+}
+
+impl Estimate {
+    /// [A318] The keys and yaw the next step moves by (the previous input, else the current).
+    fn step_by(&self) -> (u32, f32) {
+        self.step.unwrap_or((self.keys, self.yaw))
+    }
+}
+
+/// [A318] Whether the reckoned body is on its floor or coming down onto it ([`fall_step`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Fall {
+    #[default]
+    Ground,
+    /// Falling at `speed` m/s (down), the client's `step_down` velocity.
+    Falling { speed: f32 },
+}
+
+/// Who plays the body on: the reckoning ([`BodyTrack`]), the lip guard's stop forecast ([`stays_up`]), which keeps the floor
+/// below at once (no fall of its own) whatever the reckoning does, or [press forecast] the press forecast ([`press_forecast`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    Reckoning,
+    Forecast,
+    /// [press forecast] The reckoning's own steps (its kept controller on the ground, the client's flight for a forward press, the
+    /// client's fall), on its own clock ([`kept_clock::Of::Press`]) and with none of the reckoning's counters: what the body does
+    /// with these keys is what the reckoning will say it did.
+    Press,
+}
+
+impl Role {
+    /// [press forecast] Whether it steps the body as the reckoning does ([`Self::Press`] too).
+    fn steps_as_reckoning(self) -> bool {
+        matches!(self, Self::Reckoning | Self::Press)
+    }
+
+    /// Its kept controller's clock ([`kept_clock`]).
+    fn clock(self) -> kept_clock::Of {
+        match self {
+            Self::Reckoning => kept_clock::Of::Reckoning,
+            Self::Forecast => kept_clock::Of::Forecast,
+            Self::Press => kept_clock::Of::Press,
+        }
+    }
+}
+
+impl Estimate {
+    /// This body on the floor it comes down on, if it is falling ([`Fall`]): what the stop forecast plays on from.
+    fn landed(mut self, grid: &WalkGrid) -> Self {
+        // [body physics S3] The client's body is played on as it is: its controller falls and lands by its own steps.
+        if self.client.is_some() {
+            return self;
+        }
+        if let (Fall::Falling { .. }, Some(node)) = (self.fall, self.node) {
+            self.feet.y = grid.position(node).y;
+        }
+        self.fall = Fall::Ground;
+        self
+    }
+
+    /// The view's pitch as the game has it: the base pitch and the kick (0x2E0F60).
+    fn view(&self) -> Pitch {
+        Pitch::view(self.pitch, self.kick)
+    }
+
+    /// The elevation the view looks along, radians: the geometry's pitch ([`Pitch::elevation`]).
+    pub(super) fn view_pitch(&self) -> f32 {
+        self.view().elevation()
+    }
+}
+
+/// How far off its reckoned place the body may be (m): the median of the bench is 0.17, the 90th percentile 0.33.
+pub(super) const RECKONING_M: f32 = 0.3;
+/// [fix-lip] The worlds whose reckoning error sets the lip guard's margin ([`MeasuredError`]).
+const MARGIN_WORLDS: usize = 3;
+
+/// [fix-lip] The reckoning's own error, measured at the bot's last worlds (the flat distance from the reckoned feet to the world's):
+/// the lip guard's stop forecast's margin ([`Stop::margin`]). The fixed [`RECKONING_M`] braked bodies the game stops on the floor:
+/// in the spot suite (887697d4a) 26 lip-guard brakes came from the margin point alone, 0.47 m (median) ahead of the feet over the
+/// gap, while the reckoning was 0.05 m (median) off the stand-in's feet and the game's body glided 0.0-0.31 m and stopped up.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct MeasuredError {
+    /// The last worlds' errors, newest first; none until that many worlds of this life were measured.
+    worlds: [Option<f32>; MARGIN_WORLDS],
+}
+
+impl MeasuredError {
+    /// A world of this life: its reckoning error (m, flat).
+    pub(super) fn world(&mut self, flat_m: f32) {
+        self.worlds.rotate_right(1);
+        self.worlds[0] = Some(flat_m);
+    }
+
+    /// A new life: nothing measured yet.
+    pub(super) fn new_life(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The margin (m) for a body moving at `speed` m/s: the largest error of the last [`MARGIN_WORLDS`] worlds, and at least one
+    /// step's travel at that speed, at most [`RECKONING_M`]; [`RECKONING_M`] until that many worlds were measured.
+    /// [body physics S3] The step's floor: the client body's reckoning is exact at most worlds (p50 0 cm) and one step off at about a
+    /// fifth (the S3 gate's cells: 288 of 1,538 moving worlds), so three exact worlds in a row (about half the time) left the guard no
+    /// margin at all. Bodies sprinting onto level_04's rim at (68.5, 10.5, 67.5) were swapped at margin 0.00 and went over into a
+    /// pocket they never left, while the lattice's errors gave it 0.11-0.30 m there and no body went over.
+    pub(super) fn margin_m(&self, speed: f32) -> f32 {
+        self.worlds
+            .iter()
+            .try_fold(0.0f32, |most, error| error.map(|e| most.max(e)))
+            .map_or(RECKONING_M, |most| most.max(speed * TICK_S).min(RECKONING_M))
+    }
+}
+
+/// The keys that move the body on the ground.
+const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
+
+impl Estimate {
+    /// The body as the view has it now (`me`), on the floor `node`, its velocity already blended in: what
+    /// [`stays_up`] plays forward from.
+    pub(super) fn of_view(me: &super::view::PlaceView, node: Option<NodeId>) -> Self {
+        let [fx, fz] = super::kin::forward(me.yaw);
+        let local = [
+            me.velocity[0] * fx + me.velocity[1] * fz,
+            -me.velocity[0] * fz + me.velocity[1] * fx,
+        ];
+        Self {
+            time: me.known_at,
+            feet: me.feet,
+            velocity: me.velocity,
+            blend: Blend::at(local),
+            yaw: wrap(me.yaw),
+            pitch: me.pitch,
+            kick: 0.0,
+            keys: me.keys,
+            node,
+            air_until: 0,
+            air_cap: f32::INFINITY,
+            arc: None,
+            fall: Fall::Ground,
+            step: None,
+            grid_extra: GridExtra::default(),
+            kept: None,
+            // [F42] A forecast from a view does not know the crouch selector's state: moved as before.
+            creep: Creep::Unknown,
+            step_creep: Creep::Unknown,
+            landing_walk: None,
+            client: None,
+            client_due: None,
+        }
+    }
+
+    /// TEST ONLY: a body standing at `feet` facing `yaw`, no keys, on no known floor.
+    #[cfg(test)]
+    pub(super) fn at_rest(feet: Vec3, yaw: f32) -> Self {
+        Self {
+            time: 0,
+            feet,
+            velocity: [0.0, 0.0],
+            blend: Blend::at([0.0, 0.0]),
+            yaw: wrap(yaw),
+            pitch: 0.0,
+            kick: 0.0,
+            keys: 0,
+            node: None,
+            air_until: 0,
+            air_cap: f32::INFINITY,
+            arc: None,
+            fall: Fall::Ground,
+            step: None,
+            grid_extra: GridExtra::default(),
+            kept: None,
+            creep: Creep::Unknown,
+            step_creep: Creep::Unknown,
+            landing_walk: None,
+            client: None,
+            client_due: None,
+        }
     }
 }
 
@@ -86,528 +476,55 @@ struct Tick {
     keys: u32,
     turn: (f32, f32),
     kick: f32,
+    /// [A318] Whether a jump pressed in this tick goes ([`JumpGate`]).
+    jump: JumpGate,
+    /// [A388 (e) gap 16] Both legs hold `leg_damage` at this tick (`damage_model` +388h == 2, [`LegGate::Stand`]): the client's logic
+    /// asks for the crouch whatever the key (0x2FBDF0 / 0x2FBE50, `CrouchInput::Tested`'s `legs_broken`). Set by
+    /// [`BodyTrack::as_taken`] from the legs a world showed; false for a tick as decided.
+    legs_broken: bool,
 }
 
-/// Ticks kept to be played again from a world: worlds come at most a few
-/// seconds behind (a world older than this has no use).
-const KEPT_MS: u32 = 20_000;
+/// [A318] The map's walls for a jump in the air ([`BodyTrack::set_walls`]): its walker mesh's rays, shared.
+#[derive(Clone)]
+struct Walls(Arc<RayTree>);
+
+impl std::fmt::Debug for Walls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Walls")
+    }
+}
+
+/// [A318] Rays on `world`'s walker mesh (what the walking body bumps into; a map without walker triangles: its sight tree), as
+/// the bench's stand-in casts its walls: the jump arc's walls. Built from the map's triangles (once a match: the view keeps it).
+pub(super) fn walker_walls(world: &mapdata::World) -> Arc<RayTree> {
+    let walker = world.map.walker_triangles();
+    if walker.is_empty() {
+        world.sight.clone()
+    } else {
+        Arc::new(RayTree::build(&walker))
+    }
+}
+
+/// [A318] The client's jump gate for a press, past what the reckoned body itself knows (standing, uncrouched, no jump under
+/// way): `player_logic_jump_state` starts only with the bar at the jump's cost and not low (`player_stamina`, 0x2FC230) and legs
+/// that may jump (`motor::Hurt::may_jump`); it has no held-item test (0x2FC230..0x2FC293, PROVEN: a carrier jumps, 668 of 56,753
+/// carrying rows in a jump, exactness 2026-11-12T16:20Z; only the sprint's `can_sprint` refuses a carrier). A bot's is its own
+/// reckoning's ([`super::stamina::Reckoning::may_jump`]); a human's is not known: open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum JumpGate {
+    #[default]
+    Open,
+    Shut,
+}
+
+impl JumpGate {
+    fn of(may: bool) -> Self {
+        if may { Self::Open } else { Self::Shut }
+    }
+}
+
 /// A floor this far from the feet is not the body's.
 const LOCATE_M: f32 = 1.5;
-/// A body is reckoned on this far past its last known tick at most, ms.
-const PROJECT_MS: u32 = 3_000;
-/// The pitch's limit, radians (LIKELY, `kin`).
-const MAX_PITCH: f32 = 1.0;
-
-#[derive(Clone, Debug, Default)]
-pub struct BodyTrack {
-    ticks: VecDeque<Tick>,
-    /// The reckoned feet at each decided tick, to compare with a world.
-    trail: VecDeque<(u32, Vec3)>,
-    fix: Option<Fix>,
-    estimate: Option<Estimate>,
-    /// The distance between the reckoned feet and a world's, at the
-    /// world's tick, for the last world that had both.
-    last_error: Option<f32>,
-    /// This life's speeds over the nominal ones (`Kinematics::level_of`).
-    level: Option<f32>,
-    /// The lives the worlds showed, the present one counted.
-    lives: u32,
-    /// Where the body was last reckoned alive, and which life that was:
-    /// kept past its death, as a world shows a dead body without feet.
-    last_alive: Option<(u32, Vec3)>,
-}
-
-impl BodyTrack {
-    /// The body now (at the last decided tick), if it is alive and was seen.
-    pub fn estimate(&self) -> Option<&Estimate> {
-        self.estimate.as_ref()
-    }
-
-    pub fn fix(&self) -> Option<&Fix> {
-        self.fix.as_ref()
-    }
-
-    pub fn last_error(&self) -> Option<f32> {
-        self.last_error
-    }
-
-    /// The body reckoned on to `time` with the keys it holds (a human's,
-    /// between two of its inputs); at most [`PROJECT_MS`] past the last
-    /// tick known, as its inputs may have stopped coming.
-    pub fn at(&self, time: u32, kin: &Kinematics, grid: Option<&WalkGrid>) -> Option<Estimate> {
-        let estimate = *self.estimate.as_ref()?;
-        let until = time.min(estimate.time + PROJECT_MS);
-        let ticks = until.saturating_sub(estimate.time) / TICK_MS;
-        if ticks == 0 {
-            return Some(estimate);
-        }
-        let tick = Tick {
-            time: estimate.time + ticks * TICK_MS,
-            keys: estimate.keys,
-            turn: (0.0, 0.0),
-            kick: estimate.kick,
-        };
-        Some(advance(
-            estimate,
-            tick,
-            kin,
-            self.level.unwrap_or(1.0),
-            grid,
-        ))
-    }
-
-    /// Where the body is, or was last reckoned alive, and in which of its
-    /// lives (counted from 1 as the worlds showed them): its feet now while
-    /// it lives, else where its last life was reckoned when a world first
-    /// showed it dead (that world has no feet for it: the kill feed's spot
-    /// of a death the world already shows). None for a body never placed.
-    pub fn last_alive(&self) -> Option<(u32, Vec3)> {
-        match self.estimate.as_ref() {
-            Some(estimate) => Some((self.lives, estimate.feet)),
-            None => self.last_alive,
-        }
-    }
-
-    /// Whether the last world showed the body dead.
-    pub fn dead(&self) -> bool {
-        self.fix.as_ref().is_some_and(|fix| !fix.alive)
-    }
-
-    /// The bot decided the tick at `time`: its keys, the turn as sent (the
-    /// pitch's with the part the kick took) and the kick after it.
-    pub fn decided(
-        &mut self,
-        time: u32,
-        keys: u32,
-        turn: (f32, f32),
-        kick: f32,
-        kin: &Kinematics,
-        grid: Option<&WalkGrid>,
-    ) {
-        let tick = Tick {
-            time,
-            keys,
-            turn,
-            kick,
-        };
-        self.ticks.push_back(tick);
-        while self
-            .ticks
-            .front()
-            .is_some_and(|tick| tick.time + KEPT_MS < time)
-        {
-            self.ticks.pop_front();
-        }
-        if let Some(estimate) = self.estimate.as_mut() {
-            let level = self.level.unwrap_or(1.0);
-            *estimate = advance(*estimate, tick, kin, level, grid);
-            self.trail.push_back((time, estimate.feet));
-            while self
-                .trail
-                .front()
-                .is_some_and(|(at, _)| at + KEPT_MS < time)
-            {
-                self.trail.pop_front();
-            }
-        }
-    }
-
-    /// A world showed the body. An older world than the last is not used.
-    /// Returns whether it starts a new life (or the first one).
-    pub fn fixed(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>) -> bool {
-        if self.fix.as_ref().is_some_and(|last| last.time >= fix.time) {
-            return false;
-        }
-        let new_life = fix.alive
-            && self
-                .fix
-                .as_ref()
-                .is_none_or(|last| !last.alive || last.inserted != fix.inserted);
-        let feet = match (fix.alive, fix.feet) {
-            (true, Some(feet)) => feet,
-            _ => {
-                // Where it fell, as near as is known: the reckoning at the
-                // world's tick (it was dead by then), else the last world's
-                // feet, else the reckoning now.
-                if let Some(estimate) = self.estimate.take() {
-                    let feet = self
-                        .trail
-                        .iter()
-                        .rev()
-                        .find(|(at, _)| *at <= fix.time)
-                        .map(|(_, feet)| *feet)
-                        .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
-                        .unwrap_or(estimate.feet);
-                    self.last_alive = Some((self.lives, feet));
-                }
-                self.trail.clear();
-                self.level = None;
-                self.fix = Some(fix);
-                return false;
-            }
-        };
-        if new_life {
-            self.level = None;
-            self.lives += 1;
-        }
-        if let Some(level) = fix.speed.and_then(|speed| kin.level_of(fix.keys, speed)) {
-            self.level = Some(level);
-        }
-        let level = self.level.unwrap_or(1.0);
-        self.last_error = (!new_life)
-            .then(|| {
-                self.trail
-                    .iter()
-                    .find(|(at, _)| *at == fix.time)
-                    .map(|(_, reckoned)| reckoned.distance_xz(feet))
-            })
-            .flatten();
-        let node = grid.and_then(|grid| grid.locate(feet, LOCATE_M));
-        // The world has its own tick's keys (PROVEN, `kin`); its velocity
-        // is its speed along the way the keys before were taking it.
-        let held = fix.keys;
-        let before = self
-            .ticks
-            .iter()
-            .rev()
-            .find(|tick| tick.time < fix.time)
-            .map_or(fix.keys, |tick| tick.keys);
-        let mut local = kin.target_local(before, level);
-        if let Some(speed) = fix.speed.filter(|speed| speed.is_finite()) {
-            let now = local[0].hypot(local[1]);
-            local = if now > 1e-3 {
-                [local[0] / now * speed, local[1] / now * speed]
-            } else {
-                [speed, 0.0]
-            };
-        }
-        let mut estimate = Estimate {
-            time: fix.time,
-            feet,
-            velocity: to_world(local, fix.yaw),
-            blend: Blend::at(local),
-            yaw: wrap(fix.yaw),
-            pitch: fix.pitch,
-            // The world has no kick; the bot's own for that tick.
-            kick: self
-                .ticks
-                .iter()
-                .find(|tick| tick.time == fix.time)
-                .map_or(0.0, |tick| tick.kick),
-            keys: held,
-            node,
-        };
-        self.trail.clear();
-        // The ticks after the world's, again from where the world has it.
-        for tick in self.ticks.iter().filter(|tick| tick.time > fix.time) {
-            estimate = advance(estimate, *tick, kin, level, grid);
-            self.trail.push_back((tick.time, estimate.feet));
-        }
-        // A world newer than every decided tick: the body is as it shows.
-        self.estimate = Some(estimate);
-        self.fix = Some(fix);
-        new_life
-    }
-}
-
-/// The body at the next decided tick: moved by the keys it held (a tick
-/// missed between two decided ones, a stall, held the same keys), then the
-/// tick's turn and keys taken.
-fn advance(
-    mut at: Estimate,
-    tick: Tick,
-    kin: &Kinematics,
-    level: f32,
-    grid: Option<&WalkGrid>,
-) -> Estimate {
-    let steps = (tick.time.saturating_sub(at.time) / TICK_MS).max(1);
-    let target = kin.target_local(at.keys, level);
-    for _ in 0..steps {
-        let local = at.blend.tick(target, kin.blend_ticks);
-        at.velocity = to_world(local, at.yaw);
-        let to = Vec3::new(
-            at.feet.x + at.velocity[0] * TICK_S,
-            at.feet.y,
-            at.feet.z + at.velocity[1] * TICK_S,
-        );
-        match (grid, at.node) {
-            (Some(grid), Some(node)) => {
-                let (node, feet, stopped) = slide(grid, node, at.feet, to);
-                at.node = Some(node);
-                at.feet = feet;
-                if stopped {
-                    at.velocity = [0.0, 0.0];
-                }
-            }
-            _ => at.feet = to,
-        }
-    }
-    at.yaw = wrap(at.yaw + tick.turn.0);
-    at.pitch = (at.pitch + tick.turn.1).clamp(-MAX_PITCH, MAX_PITCH);
-    at.kick = tick.kick;
-    at.keys = tick.keys;
-    at.time = tick.time;
-    at
-}
-
-/// A move from `from` (on `node`) toward `to` over the grid, in steps of
-/// at most half a cell: each step goes to a floor linked to the one it is
-/// on, or along one axis only (a body slides along a wall), or not at all.
-/// Returns the floor, the feet, and whether the move was stopped before
-/// it got anywhere.
-pub fn slide(grid: &WalkGrid, mut node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Vec3, bool) {
-    let half = grid.cell_size() * 0.5;
-    let (dx, dz) = (to.x - from.x, to.z - from.z);
-    let steps = ((dx.abs().max(dz.abs()) / half).ceil() as usize).max(1);
-    let (sx, sz) = (dx / steps as f32, dz / steps as f32);
-    let mut at = from;
-    for _ in 0..steps {
-        let tries = [(sx, sz), (sx, 0.0), (0.0, sz)];
-        let moved = tries.iter().find_map(|&(mx, mz)| {
-            if mx == 0.0 && mz == 0.0 {
-                return None;
-            }
-            let point = Vec3::new(at.x + mx, at.y, at.z + mz);
-            floor_under(grid, node, point).map(|next| (next, point))
-        });
-        let Some((next, point)) = moved else {
-            break;
-        };
-        node = next;
-        at = Vec3::new(point.x, grid.position(next).y, point.z);
-    }
-    (node, at, at == from)
-}
-
-/// The floor whose cell holds `point`: `node` itself or one it walks or
-/// drops to.
-fn floor_under(grid: &WalkGrid, node: NodeId, point: Vec3) -> Option<NodeId> {
-    let half = grid.cell_size() * 0.5 + 1e-4;
-    let holds = |n: NodeId| {
-        let p = grid.position(n);
-        (p.x - point.x).abs() <= half && (p.z - point.z).abs() <= half
-    };
-    if holds(node) {
-        return Some(node);
-    }
-    grid.links(node)
-        .filter(|(_, kind)| *kind != LinkKind::Jump)
-        .map(|(next, _)| next)
-        .find(|&next| holds(next))
-}
 
 #[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-    use crate::v026g::drive::key;
-    use mapdata::{Body, Triangle, WalkerBehaviour};
-
-    /// A flat floor from (x0, z0) to (x1, z1) at height y (as the mapdata
-    /// crate's tests make one).
-    pub fn floor(x0: f32, z0: f32, x1: f32, z1: f32, y: f32) -> [Triangle; 2] {
-        let walker = WalkerBehaviour::BySlope;
-        let (a, b, c, d) = (
-            Vec3::new(x0, y, z0),
-            Vec3::new(x1, y, z0),
-            Vec3::new(x1, y, z1),
-            Vec3::new(x0, y, z1),
-        );
-        [
-            Triangle {
-                v: [a, b, c],
-                walker,
-            },
-            Triangle {
-                v: [a, c, d],
-                walker,
-            },
-        ]
-    }
-
-    /// A wall across x at `x` from z0 to z1, 3 m high.
-    pub fn wall_x(x: f32, z0: f32, z1: f32) -> [Triangle; 2] {
-        let walker = WalkerBehaviour::BySlope;
-        let (a, b, c, d) = (
-            Vec3::new(x, 0.0, z0),
-            Vec3::new(x, 0.0, z1),
-            Vec3::new(x, 3.0, z1),
-            Vec3::new(x, 3.0, z0),
-        );
-        [
-            Triangle {
-                v: [a, b, c],
-                walker,
-            },
-            Triangle {
-                v: [a, c, d],
-                walker,
-            },
-        ]
-    }
-
-    /// A 40 x 40 m floor with a wall along x = 20 from z = 0 to z = 30:
-    /// the way round is past z = 30.
-    pub fn walled() -> WalkGrid {
-        let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 40.0, 40.0, 0.0).to_vec();
-        triangles.extend(wall_x(20.0, 0.0, 30.0));
-        WalkGrid::build(&triangles, [0.0, 0.0, 40.0, 40.0], 0.25, Body::default())
-    }
-
-    fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
-        Fix {
-            time,
-            alive: true,
-            inserted: 100,
-            feet: Some(feet),
-            yaw,
-            pitch: 0.0,
-            keys: 0,
-            speed: None,
-        }
-    }
-
-    #[test]
-    fn the_body_is_moved_on_by_its_inputs_and_put_back_by_a_world() {
-        // Speeds reached at once, to count the metres.
-        let kin = Kinematics {
-            blend_ticks: 1,
-            ..Kinematics::default()
-        };
-        let mut track = BodyTrack::default();
-        assert!(track.estimate().is_none());
-        // Inputs before any world are kept for when one comes.
-        for time in (1_050..=2_000).step_by(50) {
-            track.decided(time, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
-        }
-        assert!(track.fixed(fix(1_000, Vec3::new(5.0, 0.0, 5.0), 0.0), &kin, None));
-        let at = *track.estimate().unwrap();
-        assert_eq!(at.time, 2_000);
-        // Forward at yaw 0 is +z; the keys of a tick move the body from the
-        // next one: 19 ticks of walking.
-        assert!(
-            (at.feet.z - (5.0 + kin.walk[0] * 0.95)).abs() < 1e-3,
-            "{at:?}"
-        );
-        assert!((at.feet.x - 5.0).abs() < 1e-3);
-        // A world of a later tick: the body is put where it shows, the
-        // ticks after it played again, and how far off the reckoning was is
-        // kept.
-        track.decided(2_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
-        // The world has its tick's keys: forward.
-        let walking = Fix {
-            keys: key::FORWARD,
-            ..fix(1_500, Vec3::new(5.0, 0.0, 6.0), 0.0)
-        };
-        assert!(!track.fixed(walking, &kin, None));
-        let error = track.last_error().unwrap();
-        assert!(
-            (error - (kin.walk[0] * 0.45 - 1.0).abs()).abs() < 1e-3,
-            "{error}"
-        );
-        let at = *track.estimate().unwrap();
-        assert!(
-            (at.feet.z - (6.0 + kin.walk[0] * 0.55)).abs() < 1e-3,
-            "{at:?}"
-        );
-        // An older world is not used.
-        assert!(!track.fixed(fix(1_400, Vec3::new(0.0, 0.0, 0.0), 0.0), &kin, None));
-        // A turn is applied at its tick: a quarter turn, then forward goes
-        // to -x.
-        track.decided(
-            2_100,
-            0,
-            (std::f32::consts::FRAC_PI_2, 0.0),
-            0.0,
-            &kin,
-            None,
-        );
-        let before = track.estimate().unwrap().feet;
-        track.decided(2_150, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
-        assert_eq!(
-            track.estimate().unwrap().feet,
-            before,
-            "the keys move it a tick later"
-        );
-        track.decided(2_200, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
-        let after = track.estimate().unwrap().feet;
-        assert!(after.x < before.x - 0.1 && (after.z - before.z).abs() < 1e-3);
-        // Dead: nothing reckoned; alive again with a new spawn time is a
-        // new life.
-        track.fixed(
-            Fix {
-                alive: false,
-                feet: None,
-                ..fix(2_000, Vec3::ZERO, 0.0)
-            },
-            &kin,
-            None,
-        );
-        assert!(track.dead() && track.estimate().is_none());
-        assert!(track.fixed(
-            Fix {
-                inserted: 3_000,
-                ..fix(3_200, Vec3::new(1.0, 0.0, 1.0), 0.0)
-            },
-            &kin,
-            None
-        ));
-    }
-
-    #[test]
-    fn a_wall_stops_the_reckoned_body_and_it_slides_along() {
-        let grid = walled();
-        // Speeds reached at once, to count the metres.
-        let kin = Kinematics {
-            blend_ticks: 1,
-            ..Kinematics::default()
-        };
-        let mut track = BodyTrack::default();
-        // At x = 17, facing +x (yaw -π/2), walking into the wall for 2 s.
-        let yaw = -std::f32::consts::FRAC_PI_2;
-        assert!((crate::v026g::bots::kin::forward(yaw)[0] - 1.0).abs() < 1e-5);
-        track.fixed(fix(0, Vec3::new(17.0, 0.0, 10.0), yaw), &kin, Some(&grid));
-        assert!(track.estimate().unwrap().node.is_some());
-        for time in (50..=2_000).step_by(50) {
-            track.decided(time, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&grid));
-        }
-        let at = track.estimate().unwrap();
-        // The body's radius keeps it short of the wall.
-        assert!(at.feet.x < 19.8 && at.feet.x > 19.0, "{at:?}");
-        assert!((at.feet.z - 10.0).abs() < 0.2);
-        // Diagonally into it: it slides along the wall in z.
-        let yaw = -std::f32::consts::FRAC_PI_4;
-        let mut track = BodyTrack::default();
-        track.fixed(fix(0, Vec3::new(18.5, 0.0, 10.0), yaw), &kin, Some(&grid));
-        for time in (50..=2_000).step_by(50) {
-            track.decided(time, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&grid));
-        }
-        let at = track.estimate().unwrap();
-        assert!(at.feet.x < 19.8 && at.feet.z > 13.0, "{at:?}");
-    }
-
-    #[test]
-    fn the_view_is_the_base_pitch_and_the_kick_of_the_last_tick() {
-        let kin = Kinematics::default();
-        let mut track = BodyTrack::default();
-        track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
-        // Up 0.02 with no kick; then the kick at 0.03 and a pull of 0.01
-        // all taken off it (the base turn 0).
-        track.decided(50, 0, (0.0, 0.02), 0.0, &kin, None);
-        track.decided(100, key::FIRE, (0.0, 0.0), 0.03, &kin, None);
-        track.decided(150, key::FIRE, (0.0, 0.0), 0.02, &kin, None);
-        let at = track.estimate().unwrap();
-        assert!((at.pitch - 0.02).abs() < 1e-6 && (at.view_pitch() - 0.04).abs() < 1e-6);
-        // A world of tick 100: its base pitch, the bot's kick of that tick,
-        // the ticks after played again.
-        let world = Fix {
-            pitch: 0.025,
-            ..fix(100, Vec3::ZERO, 0.0)
-        };
-        track.fixed(world, &kin, None);
-        let at = track.estimate().unwrap();
-        assert!((at.view_pitch() - 0.045).abs() < 1e-6, "{at:?}");
-        // The view is clamped as the client clamps it.
-        track.decided(200, 0, (0.0, 0.97), 0.1, &kin, None);
-        assert_eq!(track.estimate().unwrap().view_pitch(), 1.0);
-    }
-}
+pub(super) mod tests;

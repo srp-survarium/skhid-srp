@@ -6,8 +6,11 @@
 extern crate alloc;
 
 pub mod args;
+pub mod base;
 pub mod bencode;
+pub mod bot_data;
 pub mod checked;
+pub mod compact;
 pub mod diagnosis;
 pub mod disk;
 pub mod download;
@@ -18,10 +21,12 @@ pub mod leftover;
 pub mod local_replay;
 pub mod manifest;
 pub mod newest;
+pub mod offline;
 pub mod network;
 pub mod patches;
 pub mod pipe;
 pub mod problem;
+pub mod progress;
 pub mod replay;
 pub mod revision;
 pub mod route;

@@ -5,18 +5,25 @@ owner (2026-11-27): "implement dot modification for scopes like 0.69 had it"; "d
 sizes, patterns"; "you set it on a scope, which then applies to every weapon which has this scope".
 Tags: PROVEN (read in the data or code named), LIKELY, OPEN, [srp] our choice.
 
-Status: research and a design; the server and the exe's table and window side built on `feat/reticle-server` (tested with cargo and Unicorn, `tools/check reticle-table`; not run in a game). The drawing, the content and the movie are built elsewhere.
+## Player controls
 
-The owner's answers (2026-11-27):
+In the Attachments window, click either fitted sight to edit it. The panel appears below the
+selected sight or below the only adjustable sight. The choice is free for every owned collimator
+with a list in its config. It follows that item to every weapon. Selling it clears the choice.
 
-- free for every owned collimator;
-- brightness 0 to 10 is included;
-- the choice is made in the lobby only, with no keys in a match;
-- the optics and the patterns: "as many as possible, but we can start with" the ten collimators,
-  each with its own 0.69d0 lists.
+The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
+use these keys. A player's own binding takes priority.
 
-So the lists are data, kept in each scope's content (`data/srp_reticle`). The exe and the server
-handle any scope that has them, and nothing names the ten ids.
+| Setting | Keys | Behaviour |
+|---|---|---|
+| Pattern | Page Up / Page Down | Next / previous in the scope's list |
+| Size | End | Cycle 100%, 80%, 60%, 40% |
+| Colour | Home | Cycle the scope's colours |
+| Brightness | Insert / Delete | Raise / lower by one, limited to 0–10, default 6 |
+
+The ten shop collimators keep their individual lists. Built-in and magnified optics keep their
+original markings. The server and client use the lists in `data/srp_reticle` without hardcoded
+scope IDs. This is a local visual preference. It changes no match simulation, world or replay data.
 
 An earlier branch, `feat/scope-reticles` (983949c51, 2026-11-15, not merged), kept the choice per
 weapon in the scope variant's kit bits. The variants are retired since then, and the owner now wants
@@ -109,7 +116,7 @@ So in 0.69d0 the reticle was neither a modification, an upgrade slot nor a shop 
 was free. Shape and size came with an orange module, and colour with a gold or legendary one. All
 three were changed in a match with keys and remembered per module type in a local file.
 
-## How 0.26g draws a collimator's reticle now (PROVEN, `attachments-scopes.md`)
+## Before this change, how 0.26g drew a collimator's reticle (PROVEN, `attachments-scopes.md`)
 
 - Each collimator's aimed model (pack `weapon-modules`) has the players' emitter baked in: a dot
   0.66 mm across, or the EOTech ring. It sits at the optic's `aim` place, scaled to the lit size of
@@ -123,86 +130,10 @@ three were changed in a match with keys and remembered per module type in a loca
   appended to a model (`scene_renderer::set_model_material_parameter_impl` 0x24E60). So a colour is
   a material of its own, and a shape or size is a mesh of its own.
 
-## Proposed design [srp]
-
-### The choice
-
-- A reticle is three independent choices, as the owner asked, each an index into the scope's own
-  lists:
-  - **Pattern:** 0.69d0's shapes for that optic, the dot first and each family once (the EOTech
-    ring, the XR308, the cross, bullseye, starburst, tick, tick with dot, triangle).
-  - **Size:** four steps, 0.69d0's four dot sizes (`dot_04` to `dot_01`, `dot_04` the default).
-    The same scale applies to every pattern.
-  - **Colour:** the optic's 0.69d0 colours in its order. The first one is the default, red or
-    green as 0.69d0 had it.
-- The default (0, 0, 0) is what each optic shows today, so nobody's view changes until they choose.
-- **Brightness:** not offered (see the questions).
-- **Kept** per account and per owned scope item. A scope item is one item that can be on several
-  weapons, so every gun with that scope shows the choice, which matches 0.69d0 keying by dict id.
-
-### The server
-
-- Store it in a new table `g26_scope_reticles(account, item id, pattern, size, colour)`. The type
-  is `Reticle { pattern: PatternIndex, size: SizeIndex, colour: ColourIndex }`, parsed against the
-  scope's lists, which the server reads from the game data: the scope item's config gets
-  `data/srp_reticle { patterns: [...], sizes: 4, colours: [...] }` from an edit list.
-- A request for a scope without lists, or an index past a list, is refused, and the server sends
-  the account again.
-- A choice that a later release's lists no longer cover becomes the default when the account loads.
-- Selling the scope removes its row.
-- No world change and no `simulation_changes` row: only the holder's first-person aimed model shows
-  the reticle, and a match computes the same.
-
-### Getting the choice to the client
-
-The weapon kit's value is full: the wide layout has 3 spare bits (52..54), and its records cannot
-grow. The plan is to send the choice with the scope item itself in the account's inventory, one
-code per scope item. Which inventory field can carry it without the cook or the movie misreading it
-is still OPEN, to be read at the start of the build. The fallback is a small srp lobby message. The
-patch keeps a table of {scope dict id, reticle} for the local account, which serves the lobby
-preview and the match in the same process.
-
-### The exe
-
-- The reticle becomes a model of its own, as in 0.69d0, owned by the patch.
-- It is in the scene exactly while the optic's aimed model is: added after
-  `add_aimed_rifle_scope_to_scene`, removed with `remove_aimed_rifle_scope_from_scene`, removed in
-  `on_hide`, and moved with the aimed model (`weapon+660h`).
-- Its transform is translate(the optic's reticle place) × scale(size) × [weapon+660h].
-- Which model: (pattern, colour) of the fitted optic's dict id (`data/srp_scope`), looked up in the
-  table. The second sight's aimed model gets its own optic's reticle the same way.
-- The C or Rust follows the arena rules: one state enum for none, shown or hidden, and one
-  transition function.
-
-### The content (resource-porter, `weapon-modules@10`)
-
-- The aimed models without the baked dot.
-- 0.69d0's reticle meshes and atlas, one model per pattern for each of the three colours
-  (13 × 3 at most). Each colour is a material of its own, made from version 8's unfaded emitter
-  with only the colour changed.
-- The record's reticle place for each optic, which is the `aim` place already measured.
-- Check each pattern's centre against 0.69d0's, as the dot is checked today.
-
-### The window
-
-- The Attachments page, with a collimator in the scope slot, shows three steppers: Pattern, Size
-  and Colour, each with ◀ ▶. Changing one calls a new ExternalInterface `srp_set_reticle(scope item, code)`,
-  which the patch sends to the server; the window redraws from the account the server sends.
-- The texts are new `st_srp_reticle_*` keys in the 12 languages. 0.69d0's own words seed the
-  English, Russian, Ukrainian, German, French, Polish, Spanish and Chinese texts.
-
-### What it takes
-
-- resource-porter: the reticle port and the pack version.
-- Patches: the reticle model's lifecycle, the table and the call, with Unicorn checks.
-- Server: the type, the table, the request, the load and tests.
-- Movie: the steppers and a Ruffle check.
-- Localization, an edit list, `tools/test-patch`, and an in-game check of every pattern's centre.
-
 ## The build's contract [srp]
 
-The parts are built separately and meet only here. The patch is 220 and the pack `weapon-modules@12`
-(@10 and @11 are claimed by the open #2314 and #2717); both were claimed when the PR was nearly done.
+The client patch is 396. Pack `weapon-modules@53` supplies the models and
+`scope-reticles-1.json` supplies the lists.
 
 ### The data: `data/srp_reticle` in a scope item's config
 
@@ -221,7 +152,7 @@ data/srp_reticle {
 
 - `name` is ASCII `[a-z0-9_]`, at most 23 bytes. The window's text for a pattern is
   `st_srp_reticle_pattern_<name>` and for a colour `st_srp_reticle_colour_<name>`.
-- `model` is a static model of pack `weapon-modules@12`. It is a quad lit by its own emission, centred at its
+- `model` is a static model of pack `weapon-modules@53`. It is a quad lit by its own emission, centred at its
   local origin, with its sight line along the model's +z as the aimed model's. Its size at scale 1.0
   is 0.69d0's. Its one material is `weapons/reticles_069/reticle`, whose `constant_emissive` and
   `constant_emissive_multiplier` are model parameters.
@@ -239,7 +170,7 @@ Built on `feat/reticle-server` (`survarium::v026g::reticles`, `session::v026g::r
 `persist/reticles.rs`, `lobby::reticles`).
 
 - `g26_scope_reticles(account_id, item_id, pattern, size, colour, brightness, PRIMARY KEY
-  (account_id, item_id))` (schema step 28), one row for each scope item whose choice is not the
+  (account_id, item_id))` (schema step 38), one row for each scope item whose choice is not the
   default. A save writes the account's choices whole.
 - `survarium::v026g::reticles` reads `data/srp_reticle` of every scope item (category 22) into
   `Reticles` (by dict id, at most 32 scope items with lists; a malformed table stops srp at start).
@@ -253,7 +184,9 @@ Built on `feat/reticle-server` (`survarium::v026g::reticles`, `session::v026g::r
   `pattern | size << 8 | colour << 16 | brightness << 24 | 0x52 << 56` (0x52 'R' marks it; bytes
   4 to 6 zero) must be held by the lists (`items_rules::place_upgrade_with` → `Placed::Reticle`).
   Otherwise the second sight's side or a decal's place, as before.
-  - Taken: the server sends `A9`, the inventory, the account and the money (`wire::after_change`).
+  - In the lobby, the server sends `A9`, the inventory, the account and the money (`wire::after_change`).
+  - In a match, the client steps the choice locally and the server marks the account dirty.
+    The next inventory includes the last choice. This avoids an older echo overriding rapid presses.
   - Refused: `84 46 st_cannot_upgrade_item`, then the same.
 - **The answer: `A9`.** 0.26g's premium-discount id, which srp never sends. Its transport class is
   "reliable, unique and ordered", so it keeps its order with the inventory and the account. It is
@@ -280,7 +213,7 @@ u16 n items (0..128) × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colo
 - Selling the scope (any change that takes the item out of the inventory) drops its choice
   (`Account::sync_kits` → `ScopeReticles::keep_owned`), and the next save deletes its row.
 
-### The exe (patch 220, Rust module `reticle`)
+### The exe (patch 396, Rust module `reticle`)
 
 - **The table** (`reticle/table.rs`, built on `feat/reticle-server`). `A9` is taken at
   `lobby_client.dispatch`: on_message_received 0x274A39, past the messaging ids and before the
@@ -297,7 +230,7 @@ u16 n items (0..128) × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colo
 - **The window's side.**
   - `srp_set_reticle(item, pattern, size, colour, brightness)`, five AS3 uints (ints and Numbers
     are taken too). It is hooked at `lobby.callback` after patch 207's `srp_set_upgrade_value`
-    (chain orders 1 and 2). It sends `46 05 <kit> <item> <item> <value>` through
+    (reticle at order 6). It sends `46 05 <kit> <item> <item> <value>` through
     `engine_send_apply_decal` only when the table has the item with lists that hold the choice
     and the inventory has the item. Otherwise it sends nothing and writes a log line (at most one
     a second). Either way it returns al 1 without the native dispatch.
@@ -326,7 +259,7 @@ srp_reticle = {
   - The same applies to a second sight's aimed model with its own optic.
   - Models are queried when first needed and kept for the process.
 
-### The content (pack `weapon-modules@12`)
+### The content (pack `weapon-modules@53`)
 
 - 0.69d0's 13 reticle meshes as ten pattern models (the dot's four sizes are one model, the
   size list its scales), each as 0.69d0's (its origin the aiming point, its size 0.69d0's), under
@@ -337,19 +270,23 @@ srp_reticle = {
 - The atlas (the noise texture is not used: 0.26g's forward stage has one transparency map, which
   is the atlas's alpha).
 - The one material.
-- The ten collimators' aimed models without the baked dot.
+- `scripts/scope-reticles/pack.py` overlays the project's @12 patterns on @51. It gives the
+  ten fixed emitters zero-area triangles while preserving the original settings and surface names.
+  An older archive still mounts the old surface when a patch omits it. Removing its settings alone
+  made the native model reader reject all the materials and draw the sight body grey.
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
-- The Attachments page has four steppers (◀ value ▶) under the scope slot: Pattern, Size, Colour
-  and Brightness. They appear when the item in the scope slot has a `srp_reticle` member.
+- The Attachments page has four steppers (◀ value ▶) below the selected scope.
+  They appear for a main or second sight with a `srp_reticle` member. The panel clears the
+  second sight's side buttons. The window hint lists the in-match keys.
 - A stepper wraps around its list. Brightness goes from 0 to 10 and does not wrap.
 - A step calls `srp_set_reticle` with all four values and waits for the account to redraw.
 - The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
   and one key for each pattern and colour name, in the 12 languages of
   `client-patches/localization/`.
 
-## The drawing, as built [srp] (`feat/reticle-draw`)
+## The drawing, as built [srp]
 
 **Decision: (a), the renderer's appended material.** One model a pattern, one material for every
 pattern; colour, size and brightness are the exe's. Seen in a game (headless capture rig,
@@ -363,8 +300,7 @@ each drawn, its aiming point on the screen's centre (the dot's, the rings' and t
 the XR308's top dot), upright (the ticks' and the triangle's tips up, the Cobra cross's post down,
 as in the atlas) and not mirrored (the XR308's 6 and 12k right of their dots, 9 left,
 `xr308-x8.png` beside `xr308-atlas.png`). A pattern asked for the first time shows a frame or
-two later (its query). Not seen yet: the real table's choice (the server's A9; the captures ran
-the stub), a second sight's reticle (neither in a game nor in the Unicorn check).
+two later (its query). These early captures used a stub. The integrated checks below exercise the server table.
 
 **How the renderer draws an appended material** (PROVEN, instructions read; rows in the re-kit):
 
@@ -410,7 +346,33 @@ hiding of the gun. One reticle is shown at a time. A pattern's model is asked fo
 thread (`game.tick`, one query at a time) the first time a draw wants it, and kept for the process
 with its material appended once; the emission is set when it changes.
 
-**Checks**: `check_reticle_026g.py` (Unicorn, row `reticle`); `scope-reticles` (the edit list).
+### In-match changes and checks
+
+The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes an unbound key down only.
+It requires a live match, a connected lobby and an alive, inserted local player. The last
+aimed draw identifies the sight by dict ID and the weapon by identity. The held item must still
+match. The second model can stay present at the hip, so its aim progress is checked as well.
+Switching patterns keeps the sight selected even during a model query. A hide, release or change
+of view clears it. The client sends the same validated `46 05` value used from the window.
+
+- `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
+  It checks the material, frame, removal, key presses during loading and the outgoing arguments.
+- `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.
+  `tools/check reticle-steppers` runs the movie in Ruffle with both slots and all 12 languages.
+- The lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors` runs alone
+  with `SRP_GAME_DATA` set to the built archive. Use the lobby-server library tests with that
+  filter and `-- --ignored`. It enters and ends a simulated match and checks the resulting
+  inventory for all ten scopes. The stock test archive has no selectable scopes.
+
+### Local play on 2026-12-15
+
+The integrated client used the server's real table. The first run exposed incompatible
+model settings on the NcSTAR. Keeping the original surface list in @53 restored the body
+textures. In a local Player vs Bots match, the NcSTAR and DeltaPoint switched with Y.
+After editing both during play, the window showed a green bullseye at 8 and a green dot
+at 10. The same NcSTAR on the AK-74M showed the same values. The last run checked the
+EOTech 552 ring, XR308 and dot and the repurchased DeltaPoint's default red dot. See
+[the work log](../RUST-CLIENT-WORK.md) for the match IDs and limits of the checks.
 
 ## More optics and patterns later
 
@@ -421,9 +383,6 @@ Each of these is a content change once the first build is in place. Rough sizes:
   place, and the size scale is an angle that does not depend on the optic. Size: S (an hour, plus a
   look in the game).
 - **The PK-01VI** (2115) is one of the ten already.
-- **The second sights' dots** (DeltaPoint 2112, RSA-S 2116 on the MPR45). They take their own
-  item's choice. The exe also has to draw the reticle at the second sight's place, where patch 161
-  draws its aimed model. Size: S to M (exe and Unicorn).
 - **The magnified scopes' own reticles in other colours** (PSO-1 old and new, ACOG TA31 and TA01,
   Elcan, aperture, Leupold 3-7 and Mk4, 1P69). Their grid is a surface of their aimed model
   (`scope_aimgrid_s`, `scope_reddot_s`). Each scope would need:
@@ -435,19 +394,3 @@ Each of these is a content change once the first build is in place. Rough sizes:
 - **The guns' own default optics** (the HK416's and MSBS's EOTech, the Kriss's and P90's Walther,
   and the other patch-19-era aimed models with a baked dot). Each needs the dot taken out of its
   aimed model and a reticle place. Size: M each.
-
-## Questions for the owner (answered above)
-
-1. **Which optics:** only the ten collimators, as in 0.69d0? Or should the magnified scopes (PSO-1,
-   ACOG, Leupold, Elcan, aperture and the others) also get a reticle colour? 0.69d0 had no choice
-   for them, and new reticles for them would be new content.
-2. **Cost:** 0.69d0 locked shape and size behind an orange module and colour behind a gold or
-   legendary one. Skhid's scopes have no rarity. The proposal is free for every owned collimator.
-   The other option is a paid unlock per scope, and then its price.
-3. **Patterns on every optic, or each optic's own:** 0.69d0 gave the cross, bullseye and starburst
-   only to the NcSTAR, the ticks only to the Cobra, the triangle only to the DeltaPoint, and blue
-   only to the NcSTAR. The proposal keeps each optic's own list. The other option is every pattern
-   and colour on every collimator.
-4. **Brightness:** 0.69d0 also had brightness 0 to 10, which was free. Should it be included?
-5. **Keys in a match:** 0.69d0 changed the reticle in a match with PageUp, PageDown, Home, Insert
-   and Delete. The proposal is the lobby window only, as the owner described.

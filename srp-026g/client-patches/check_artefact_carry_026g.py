@@ -43,7 +43,7 @@ def palm_turned(model, hand, scale):
 
 
 class Run(InventoryGame):
-    def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86)):
+    def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86), vtable=None):
         super().__init__(data)
         self.ends, self.saved, self.rendered = (), bytearray(), []
         self.wall = False
@@ -58,6 +58,9 @@ class Run(InventoryGame):
                                          (0x870108, 'b801000000 c21400'), (0x870040, 'b801000000 c20400'))):
             self.word(iat, stub + 0x10 * (n + 1))
             self.emu.mem_write(stub + 0x10 * (n + 1), bytes.fromhex(code))
+        # GetEnvironmentVariableA (the diagnostics' switches): unset.
+        self.word(0x8701B4, stub + 0xA0)
+        self.emu.mem_write(stub + 0xA0, bytes.fromhex('31c0 c20c00'))
         # The crash breadcrumbs' clock (vostok/breadcrumbs.rs): QueryPerformanceCounter
         # and -Frequency, each writing 1 to its out-pointer.
         for n, iat in enumerate((0x870158, 0x870150)):
@@ -81,7 +84,10 @@ class Run(InventoryGame):
         self.emu.mem_write(self.item_ptr + 0x27E, bytes([7]))
         self.word(self.item_ptr + 0x28C, 12345)
         self.inventories = [self.slots([self.item_ptr]), self.slots([0])]
-        client_vt = {0x340: 0xA06124, 0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
+        # The Rattle's is the arena's copy every Rattle has (rt_construct), not 0xA06124; a
+        # Sponge or a Coil (`vtable`) is Rattle's object under the arena's vtable of its kind.
+        client_vt = vtable or {0x340: base.arena().symbols['rt_vtable'] + 4,
+                               0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
         self.word(self.item_ptr, client_vt)
         for n in (0x28, 0x30, 0x34, 0x58): self.word(client_vt + n, self.read(self.vtable + n))
         self.word(client_vt + 0x30, 0x313470)
@@ -175,16 +181,18 @@ class Run(InventoryGame):
         self.site(0x2DAAC1, [0x2DAAC7], ebx=player)
 
     def save(self, player):
+        """The player's record the save site's chain writes: the carry's 32 bytes
+        first (observer_turn writes none here), then the other patches'."""
         self.saved.clear()
         self.site(0x2DB47E, [0x2DB483], ebx=player, edi=self.snapshot, ebp=STACK)
-        assert len(self.saved) == 32
+        assert len(self.saved) >= 32
         return bytes(self.saved)
 
     def load(self, player, snapshot):
         self.emu.mem_write(self.snapshot, snapshot)
         for offset, value in ((0, self.snapshot), (4, self.snapshot), (8, len(snapshot))): self.word(self.reader + offset, value)
         self.site(0x2DBAB5, [0x2DBABC], ebx=player, esi=self.reader)
-        assert self.read(self.reader + 4) == self.snapshot + 32
+        assert self.read(self.reader + 4) == self.snapshot + len(snapshot)
 
     def static_instance(self):
         instance, resource = self.block(0x300), self.block(0x140)
@@ -300,6 +308,8 @@ def main():
     death_drop(bytes(built), death=0x2D77C0)
     death_drop(bytes(built))
     death_drop(bytes(built), (0x498, 0x25F100, 0x25F106))
+    rattle_object_held(bytes(built), 'Sponge', 'sponge_artefact_vtable')
+    rattle_object_held(bytes(built), 'Coil', 'coil_vtable')
     moving_draw(bytes(built))
     death_with_optics_hidden(bytes(built))
     death_rolled_back(bytes(built))
@@ -634,8 +644,8 @@ def switch_items(built):
     print('ok: switching lowers old model, raises new model, restores both snapshots, and offers only the new item after raising')
 
 
-def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0):
-    g = Run(built, callback); donor, recipient = g.players
+def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0, vtable=None):
+    g = Run(built, callback, vtable); donor, recipient = g.players
     g.input(donor, 0, COMMAND); g.tick(donor, 800)
     artifact, _ = g.renderer()
     flower = None
@@ -712,6 +722,24 @@ def death_drop(built, callback=(0x340, 0x25FB80, 0x25FB86), death=0x1F28E0):
     g.rendered.clear(); g.site(g.draw_entry, [g.draw_past, STOP], ecx=g.callback)
     assert [(op,model) for op,model,_ in g.rendered] == [('remove', artifact)]
     print('ok: held death drops same resource; synchronized fall, ground pickup, enemy recipient and container refusals')
+
+
+def rattle_object_held(built, name, vtable):
+    """The Sponge and the Coil (patch 59: Rattle's object under a vtable of its own, its model
+    Rattle's callback's) are held up, handed over and dropped at a death as the other kinds: their
+    ground state is every kind's (6), the Sponge's armed and exploded ones past it (7, 8)."""
+    vtable = base.arena().symbols[vtable] + 4
+    g = Run(built, vtable=vtable); donor, recipient = g.players
+    g.input(donor, 0, COMMAND); g.tick(donor, 800)
+    artefact, weapon = g.renderer(); g.draw()
+    assert [(op, model) for op, model, _ in g.rendered] == [('add', artefact), ('remove', weapon)], \
+        f'the {name} was not held up: {g.rendered}'
+    assert g.save(donor)[13] == 3
+    assert g.input(recipient, 900, USE) & USE == 0
+    assert g.contents(g.inventories[0], 1) == [0] and g.contents(g.inventories[1], 1) == [g.item_ptr]
+    assert g.read(g.item_ptr + 0x280) == 3, 'native on_taken did not make it passive'
+    print(f'ok: the {name} is held up over the palm and a teammate takes it with Use')
+    death_drop(built, vtable=vtable)
 
 
 def recipient_hud(built):

@@ -134,6 +134,14 @@ impl Aabb {
     pub fn within(self, point: WorldPoint, distance: Distance) -> bool {
         box_within(self.low.0, self.high.0, point.0, distance.0)
     }
+    /// Whether `point` is in the box.
+    pub fn holds(self, point: WorldPoint) -> bool {
+        box_within(self.low.0, self.high.0, point.0, 0.0)
+    }
+    /// The box's middle.
+    pub fn centre(self) -> WorldPoint {
+        WorldPoint(core::array::from_fn(|k| (self.low.0[k] + self.high.0[k]) * 0.5))
+    }
 }
 
 /// Whether `point` is at most `reach` from the box `low`..`high` (inside it: 0).

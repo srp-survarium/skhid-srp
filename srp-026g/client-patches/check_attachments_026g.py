@@ -94,10 +94,18 @@ BARREL, SCOPE, AIM, FRAME, HAND_RECORDS, FINGER_SETS = 0x6E0, 0x744, 0x7A8, 0x66
 
 VIEW_CAMERA, VIEW_NO_GUN, VIEW_SUBMIT, VIEW_BEGIN, VIEW_END, FOREGROUND = 0x1F3505, 0x1F3579, 0x1F8F7, 0x1F796, 0x1F7BA, 0x13E0C2
 VIEW_ENDS = (VIEW_CAMERA + 6, VIEW_NO_GUN + 6, VIEW_SUBMIT + 6, VIEW_BEGIN + 8, VIEW_END + 6, FOREGROUND + 7)
+# game::tick's start (the game.tick site), its frame's milliseconds (EDI the clock's step, 0x1ECA40) past its
+# choice of the world's tick (0x1ECB77; the call 0x1ECBE1), and that tick's start (game_world::tick, the
+# site after its prologue)
+GAME_TICK, GAME_STEP, GAME_STEPPED, WORLD_TICK = 0x1EC8EC, 0x1ECA2D, 0x1ECBFF, 0x1F77EC
+FRAME_ENDS = (GAME_TICK + 6, GAME_STEPPED, WORLD_TICK + 6)
+QPC_SLOT, QPF_SLOT = 0x870158, 0x870150                   # kernel32's, read by game.tick's other handlers
 CONFIGS_START, CONFIGS_START_END = 0x1EA210, 0x1EA216     # on_configs_loaded's start, after its replayed prologue
 ALIGN, ALIGNED = 0x295AA5, 0x295AB8                       # process_hands_ik before calculate_aim_alignment; after
+PLACED, PLACED_END = 0x295B00, 0x295B17                   # process_hands_ik where its ways join; its hand IK's call
 LIST_HEAD = 0x1F1D66C                                     # the console's list of variables
-ENDS = VIEW_ENDS + (CONFIGS_START_END, ALIGNED, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
+COOKED_SHOT, COOKED_SHOT_END = 0x2F1FD3, 0x2F1FD8
+ENDS = VIEW_ENDS + FRAME_ENDS + (COOKED_SHOT_END, CONFIGS_START_END, ALIGNED, PLACED_END, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
         HIDDEN_END, HANDS_END, FINGERS_VIEW_END, SHELLS_END, RELEASE_END, SCOPE_RESULT_END, SCOPE_RESULT_SCOPED)
 
 AK_ID = 3        # the sample's AK-74M
@@ -698,10 +706,74 @@ def weapon_projection(exe, patched, report):
            f"the constructor leaves +14h ({r.u32(made + 0x14):#x} after the submit), on_defer_execution is handed the "
            f"command itself, execute its payload at +98h (patched={patched})")
 
-    for command, angle, what in [(aimed + 0x98, 32.5, "aimed"), (other_view + 0x98, None, "another view"),
-                                 (moving + 0x98, 48.75, "half aimed"), (own_optic + 0x98, None, "its own optic"),
-                                 (unknown + 0x98, 65.0, "a gun with no profile"), (no_gun + 0x98, 65.0, "no gun"),
-                                 (payload, 32.5, "the deferred one")]:
+    # Frames as game::tick runs them: its start (the game.tick site, every patch's handlers there), then
+    # its own code from the frame's game clock (integer milliseconds of QueryPerformanceCounter,
+    # 0x1EEA90) on: the world's tick, whose players' draw puts the gun in the scene and samples the
+    # camera, only when the clock moved a millisecond or more since the last frame (or while paused);
+    # the scene drawn on every frame (0x1ECD57). Above 1000 frames a second, or in a burst of quick
+    # frames, a frame skips the world's tick and draws the scene as the last tick left it.
+    for slot, at, code in ((QPC_SLOT, STOP + 0x920, "8b442404c70000000000c7400400000000"),
+                           (QPF_SLOT, STOP + 0x940, "8b442404c70080969800c7400400000000")):
+        r.u32(slot, at)
+        r.emu.mem_write(at, bytes.fromhex(code + "b801000000c20400"))   # (out) -> TRUE, ret 4
+    game, world_object, sp = r.block(0x5900), r.block(0x10), STACK - 0x900
+    world_tick, step_vfn = STOP + 0x900, STOP + 0x910
+    r.u32(game + 0x539C, world_object)
+    r.u32(world_object, r.block(0x10))
+    r.u32(r.u32(world_object) + 8, world_tick)            # game_world vtable+8
+    r.u32(game + 0x5358, r.block(0x10))
+    r.u32(r.u32(game + 0x5358), r.block(0x10))
+    r.u32(r.u32(r.u32(game + 0x5358)), step_vfn)
+    r.emu.mem_write(step_vfn, bytes.fromhex("c20400"))    # its one argument, the frame's time
+    r.u32(game + 0x5854, 0xFFFFFFFF)                      # no frame yet: the first one steps 0 ms
+    ticks = []
+
+    def leave(pops, value=0):
+        sp_ = r.emu.reg_read(UC_X86_REG_ESP)
+        r.emu.reg_write(UC_X86_REG_EAX, value)
+        r.emu.reg_write(UC_X86_REG_EIP, r.u32(sp_))
+        r.emu.reg_write(UC_X86_REG_ESP, sp_ + 4 + pops)
+
+    def on_world_tick(emu, *_):
+        sp_ = emu.reg_read(UC_X86_REG_ESP)
+        ticks.append((r.u32(sp_ + 4), r.u32(sp_ + 8)))   # the step, the time
+        leave(12)
+
+    r.emu.hook_add(UC_HOOK_CODE, on_world_tick, begin=world_tick, end=world_tick)
+    r.emu.hook_add(UC_HOOK_CODE, lambda *_: leave(0), begin=0xDDE70, end=0xDDE70)   # no stats here
+
+    def frame(now, camera=None):
+        """One frame at `now` ms: whether the game ticked its world; the scene's draw command."""
+        ticked = len(ticks)
+        stopped = r.run(GAME_TICK, (GAME_TICK + 6,), sp, ebx=game)
+        assert stopped == GAME_TICK + 6, hex(stopped)
+        r.u32(sp + 0x10, now)
+        stopped = r.run(GAME_STEP, (GAME_STEPPED,), sp, ebx=game)
+        assert stopped == GAME_STEPPED, hex(stopped)
+        r.u32(game + 0x5854, now)                         # the frame's end (0x1ECC47)
+        ticked = len(ticks) > ticked
+        if ticked:
+            r.run(WORLD_TICK, FRAME_ENDS, sp - 0x100, ecx=world, ebp=sp)
+            if camera is not None:
+                sample(camera)
+        return ticked, submit(view)
+
+    sequence = [(1000, None, False), (1004, 1.0, True), (1004, None, False), (1004, None, False),
+                (1005, 1.0, True), (1005, None, False), (1009, None, True), (1009, None, False)]
+    made = [frame(now, camera) for now, camera, _ in sequence]
+    report([ticked for ticked, _ in made] == [want for *_, want in sequence],
+           f"game::tick ticks its world on the frames whose game clock moved and on no other "
+           f"({[ticked for ticked, _ in made]}, patched={patched})")
+    names = ["4 ms after the last, aimed", "under a millisecond after it, no world tick",
+             "again under a millisecond after it", "the next millisecond, aimed", "under a millisecond after it",
+             "4 ms on, the world ticked without a first-person camera", "under a millisecond after that"]
+    lenses = [32.5, 32.5, 32.5, 32.5, 32.5, None, None]
+    frames = [(command + 0x98, angle, f"a frame {what}") for (_, command), angle, what in zip(made[1:], lenses, names)]
+    cases = [(aimed + 0x98, 32.5, "aimed"), (other_view + 0x98, None, "another view"),
+             (moving + 0x98, 48.75, "half aimed"), (own_optic + 0x98, None, "its own optic"),
+             (unknown + 0x98, 65.0, "a gun with no profile"), (no_gun + 0x98, 65.0, "no gun"),
+             (payload, 32.5, "the deferred one")] + frames
+    for command, angle, what in cases:
         got, after = drawn(command)
         want = f"{angle} degrees" if patched and angle else "the world's"
         report(close(got, lens(angle)) and close(after, world_projection),
@@ -880,6 +952,151 @@ def weapon_view_settings(original, built, report):
     report(stopped == ALIGNED and ours == theirs, "a weapon the camera did not sample: its alignment the original's")
 
 
+def quaternion_rows(x, y, z, w):
+    """The row-vector 3x3 of a unit quaternion's turn (it turns column vectors; its transpose rows)."""
+    return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
+            2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+            2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]
+
+
+def rigid_inverse(m):
+    r = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]]
+    t = [-sum(m[12 + k] * r[3 * k + c] for k in range(3)) for c in range(3)]
+    return [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, *t, 1]
+
+
+def pistol_hip(original, built, report):
+    """A pistol at 0.69d0's place at the hip (view.rs, HipPlace): process_hands_ik from where its ways join
+    to its hand IK's call (0x295B00 to 0x295B17), a made-up user of five bones (object_movement, Root,
+    Hip, Item, Weapon; the bones' array without the first), the gun's row with hip_move and hip_turn (the
+    TT-33's of hip_places_069.tsv). The Weapon bone moved in the camera's axes by the row's move at the
+    hip, half of it half aimed, not at all fully aimed; nothing for a gun without the row's place, a
+    user not seen in the first person or no weapon; rows of a half place or a turn of no unit length left
+    out with a line."""
+    move, turn = (-0.061325, 0.035469, 0.029354), (-0.008562, 0.025326, 0.000326, 0.999643)
+    item_bone = multiply(rotation_y(0.4), translate(0.12, 1.46, -0.3))
+    tilt = [1, 0, 0, 0, 0, math.cos(0.2), math.sin(0.2), 0, 0, -math.sin(0.2), math.cos(0.2), 0, 0, 0, 0, 1]
+    weapon_bone = multiply(multiply(rotation_y(2.9), tilt), translate(0.31, 1.18, 0.05))
+
+    def setup(data):
+        r = Run(data)
+        entry, config = r.block(0x118), r.block(0x10C)
+
+        def vector(kind, values):
+            at = r.block(4 * len(values))
+            r.put_floats(at, values)
+            return r.node(kind, at, 4 * len(values))
+
+        rows = [{"gun": r.node(T_INT, 220), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move), "hip_turn": vector(8, turn)},
+                {"gun": r.node(T_INT, 221), "fov": vector(6, (0.75, 0.6))},
+                {"gun": r.node(T_INT, 222), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move)},
+                {"gun": r.node(T_INT, 223), "fov": vector(6, (0.75, 0.6)), "hip_move": vector(7, move),
+                 "hip_turn": vector(8, (0.0, 0.0, 0.5, 1.0))}]
+        array = r.block(0x18 * len(rows))
+        for n, entries in enumerate(rows):
+            at = array + 0x18 * n
+            r.u32(at, r.block(0x18 * len(entries)))
+            r.emu.mem_write(at + 0x14, struct.pack("<HH", T_TABLE, len(entries)))
+            for name, child in entries.items():
+                r.children[(at, name.encode())] = child
+        r.u32(config + 0x108, r.table({"srp_weapon_views": r.node(T_TABLE, array, len(rows))}))
+        r.dictionary_configs(5, None, config)
+        names = ("object_movement", "Root", "Hip", "Item", "Weapon")
+        skeleton, slot = r.block(0x110 + 0x1C * len(names)), r.block(4)
+        r.u32(skeleton + 0x108, len(names))
+        for n, name in enumerate(names):
+            r.u32(skeleton + 0x110 + 0x1C * n, r.string(name))
+        r.u32(slot, skeleton)
+        return r, entry, slot
+
+    def placed(r, entry, slot, gun=220, progress=0.0, first_person=1, weapon=True):
+        bones = r.block(0x40 * 4)
+        for n, bone in enumerate((translate(0, 1, 0), translate(0, 0.9, 0.02), item_bone, weapon_bone)):
+            r.put_floats(bones + 0x40 * n, bone)
+        held = 0
+        if weapon:
+            held = r.block(0x1900)
+            r.u32(held + 0x26C, entry)
+            r.u32(entry, gun)
+            r.put_floats(held + 0x5FC, [progress])
+        sp, bp = STACK - 0x3000, STACK - 0x2E00
+        r.emu.mem_write(sp, bytes(0x200))
+        r.u32(sp + 0x10, 0x77770000)
+        r.emu.mem_write(sp + 0x14, bytes([first_person, 0xCC, 0xCC, 0xCC]))
+        r.u32(sp + 0x18, held)
+        for at, value in ((bp + 8, 0x5150), (bp + 0xC, bones), (bp + 0x10, 0x6160), (bp + 0x14, slot)):
+            r.u32(at, value)
+        stopped = r.run(PLACED, (PLACED_END,), sp, ebp=bp, esi=0x10000, ebx=0x3B3B, edi=0xE0E0, eax=0, ecx=0, edx=0)
+        regs = {name: r.emu.reg_read(reg) for name, reg in REGS.items()}
+        return stopped, [r.floats(bones + 0x40 * n) for n in range(4)], regs
+
+    r, entry, slot = setup(built)
+    said = r.logged.decode(errors="replace")
+    report("row 2" in said and "row 3" in said and "hip_move and hip_turn" in said and "row 0" not in said
+           and "row 1" not in said, "srp_weapon_views: a row with hip_move alone and one with a turn of no unit "
+                                    "length each left out with a line, the others kept")
+    stock, stock_entry, stock_slot = setup(original)
+    _, before, stock_regs = placed(stock, stock_entry, stock_slot)
+    d = matrix([*quaternion_rows(*turn), *move])
+    want = multiply(multiply(multiply(weapon_bone, rigid_inverse(item_bone)), d), item_bone)
+    stopped, after, regs = placed(r, entry, slot)
+    report(stopped == PLACED_END and close(after[3], want, 1e-5) and after[:3] == before[:3] and regs == stock_regs,
+           "at the hip: the Weapon bone is the bone x Item^-1 x the row's move x Item, every other bone and the "
+           "registers at the IK's call the original's")
+    report(close(before[3], weapon_bone, 1e-6), "the original leaves the Weapon bone")
+    _, half, _ = placed(r, entry, slot, progress=0.5)
+    middle = [(a + b) / 2 for a, b in zip(weapon_bone[12:15], want[12:15])]
+    report(close(half[3][12:15], middle, 1e-3), "half aimed: the bone half way (the move's half, its turn's half)")
+    for what, kwargs in (("fully aimed", dict(progress=1.0)), ("a gun whose row has no place", dict(gun=221)),
+                         ("a gun whose row was left out", dict(gun=222)), ("a gun with no row", dict(gun=999)),
+                         ("not the first person", dict(first_person=0)), ("no weapon", dict(weapon=False))):
+        stopped, got, regs = placed(r, entry, slot, **kwargs)
+        _, theirs, stock_regs = placed(stock, stock_entry, stock_slot, **kwargs)
+        report(stopped == PLACED_END and got == theirs and regs == stock_regs,
+               f"{what}: every bone and the registers the original's bit for bit")
+
+
+def factory_muzzle_shots(built, report):
+    """Run the hook on distinct private loadout configs, just before publication."""
+    run = Run(built)
+    def array(nodes):
+        children = run.block(0x18 * len(nodes))
+        for index, node in enumerate(nodes):
+            run.emu.mem_write(children + 0x18 * index, bytes(run.emu.mem_read(node, 0x18)))
+        return run.node(4, children, len(nodes))
+
+    for gun, fitted, muzzle_data, expected in (
+        ('factory', {}, True, 'quiet'),
+        ('factory with an optic', {'srp_scope': 2101}, True, 'quiet'),
+        ('replacement', {'srp_muzzle': 2634}, True, 'loud'),
+        ('factory after removal', {}, True, 'quiet'),
+        ('ordinary gun', {'srp_muzzle': 2634}, False, 'quiet'),
+        ('missing observer mix', {'srp_muzzle': 2634}, 'partial', 'quiet'),
+    ):
+        data = {k: run.node(T_INT, v) for k, v in fitted.items()}
+        views = ('first_view', 'third_view')
+        if muzzle_data:
+            alternatives = {v: run.text_node('loud_' + v) for v in views}
+            if muzzle_data == 'partial':
+                del alternatives['third_view']
+            data['srp_muzzle_shot'] = run.table(alternatives)
+        sound_nodes, destinations = {}, {}
+        for v in views:
+            event = array([run.node(T_INT, 257), run.text_node('quiet_' + v)])
+            destinations[v] = run.u32(event) + 0x18
+            sound_nodes[v] = array([event])
+        fire = run.table({'sounds': run.table(sound_nodes)})
+        root = run.table({'states': run.table({'fire': fire}), 'data': run.table(data)})
+        resource = run.block(0x110)
+        run.u32(resource + 0x108, root)
+        run.run(COOKED_SHOT, [COOKED_SHOT_END], STACK, esi=resource)
+        def selected(v):
+            node = destinations[v]
+            return bytes(run.emu.mem_read(run.u32(node), run.u16(node + 0x16)))
+        report(all(selected(v) == (expected + '_' + v).encode() + bytes(1) for v in views),
+               f'{gun}: both firing views keep the correct sound in the cooked config')
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -899,6 +1116,8 @@ def main():
     for data, patched in [(original, False), (built, True)]:
         weapon_projection(data, patched, report)
     weapon_view_settings(original, built, report)
+    pistol_hip(original, built, report)
+    factory_muzzle_shots(built, report)
 
     def with_table(data=built):
         run = Run(data)

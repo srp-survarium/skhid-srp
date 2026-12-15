@@ -98,6 +98,9 @@ fn write_recording(path: &Path, secrets: &[&str]) -> String {
         match_id: MATCH | 0x8000_0000,
         match_level: 1,
         score_weights: [0.0; SCORE_EVENTS],
+        privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+        ladder: None,
+        start: survarium::v026g::match_msgs::static_info::Start::Countdown,
     };
     let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
     let note =
@@ -205,7 +208,7 @@ fn a_kept_recording_becomes_a_replay_and_its_sidecar() {
     assert_eq!(sidecar.size, file.len() as u64);
     assert_eq!(
         sidecar.sha256,
-        openssl::sha::sha256(&file)
+        sha2::Sha256::digest(&file)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>()

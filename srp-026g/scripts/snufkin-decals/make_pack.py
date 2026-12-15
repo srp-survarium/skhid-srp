@@ -15,12 +15,14 @@ usage: python3 -I make_pack.py --cutouts <folder> --stock <folder> --out <packs 
 --preview  also writes the diffuse, normal and specular maps of both decals there as PNGs.
 
 What the pack holds:
-- char_decal_4_77 "Snufkin" and char_decal_4_78 "Snufkin sitting": the frames printed on cloth as
-  0.26g's flags are (4_41): the picture fitted in the texture, its edge colours carried out under the
+- char_decal_art_77 "Snufkin" and char_decal_art_78 "Snufkin sitting": the frames printed on cloth
+  as 0.26g's flags are (4_41): the picture fitted in the texture, its edge colours carried out under the
   transparent part (no background colour bleeds in through filtering or mips), the cloth's weave in
   the normal map, 4_41's dull specular;
 - their item configs from char_decal_4_41 (prm_decl, level 4, no drop): the modification id,
-  texture, name key and icon cell changed;
+  texture, name key and icon cell changed; named char_decal_art_<n>, a row of the pictures' own and
+  not the flags' 4 (version 2; the wiki shelves by it), their item names, modification ids,
+  textures and name keys still 4_<n>'s;
 - the textures in 4_41's formats (DXT5 diffuse and normal map, DXT1 specular, 512x512, 8 mips, its
   headers), 4_41's fresnel map and .options;
 - the dictionary rows (no price: never bought, sold back for nothing; content-edit/shop.tsv says
@@ -51,7 +53,7 @@ decals_069d = load('decals_069d', HERE.parent / 'decals-069d' / 'make_pack.py')
 kosovo = load('kosovo_decals', HERE.parent / 'kosovo-decals' / 'make_pack.py')
 
 PACK_ID = 'snufkin-decals'
-VERSION = '1'
+VERSION = '2'
 LANGUAGES = decals_069d.LANGUAGES
 DECAL_CONFIGS = decals_069d.DECAL_CONFIGS
 T = decals_069d.DECAL_TEXTURES
@@ -150,7 +152,8 @@ def build(out, preview, cutouts, stock, items, pack_id, version, description, no
     items = [item.copy() for item in items]
     for item in items:
         rc = item['rc']
-        item.update(kind='flag', name='decals_' + rc, config=DECAL_CONFIGS + f'char_decal_{rc}.options',
+        art = 'art_' + rc.split('_')[1]
+        item.update(kind='picture', name='decals_' + rc, config=DECAL_CONFIGS + f'char_decal_{art}.options',
                     modification=200000 + 100 * int(rc.split('_')[0]) + int(rc.split('_')[1]),
                     texture='character/human/decal/' + rc, key=f'st_character_decals_{rc}_name')
         diffuse = picture(cutouts[item['cutout']])

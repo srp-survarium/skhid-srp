@@ -76,6 +76,8 @@ fn main() {
                         inventory: None,
                         dict_ids: None,
                         artefact_hunt: None,
+                        catch_the_battery: None,
+                        clips: None,
                     };
                     match world::validate(body, &context) {
                         Ok(()) => println!("  check: OK"),

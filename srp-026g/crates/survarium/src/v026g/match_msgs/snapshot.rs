@@ -30,8 +30,10 @@
 use srp_validate::world::freeze::FreezeTag;
 use std::collections::HashMap;
 
-use super::super::maps::RuleMode;
-use srp_validate::world::SpawnHistory;
+use super::super::arms_race;
+use super::super::catch_battery;
+use super::super::maps::{RuleMode, Sides};
+use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -63,6 +65,9 @@ pub mod event {
     pub const BRING_VICTORY_ITEM: usize = 6;
     pub const TEAMMATE_CURE: usize = 7;
     pub const TEAMMATE_RESCUE: usize = 8;
+    /// A battery's carrier killed, by ones (`victory_item_carrier_kill`; Research's
+    /// [`KILL_INVADER`]).
+    pub const CARRIER_KILL: usize = 10;
     pub const PARTICIPATING: usize = 11;
     pub const WON: usize = 12;
     pub const MELEE_KILL: usize = 13;
@@ -101,7 +106,7 @@ pub mod event {
     pub const RESEARCH_NEUTRALISE: usize = RECOVER_VICTORY_ITEM;
     /// an enemy killed inside a unit his team does not own, by ones (a
     /// battery carrier killed).
-    pub const KILL_INVADER: usize = 10;
+    pub const KILL_INVADER: usize = CARRIER_KILL;
 }
 
 /// The CRC a client reports in 0xDF for a world: boost's CRC-32 (the
@@ -746,6 +751,10 @@ pub struct Statistics {
     /// By roster place, its weapons in rising dict id (exe patch 165).
     /// `None`: the world's game counts none.
     pub weapons: Option<Vec<Vec<WeaponCounts>>>,
+    /// Who killed whom (exe patch 165): by roster place, the victim, its
+    /// deaths by the place that killed it. It follows the weapons: `None`
+    /// without them, and from a game of before the table.
+    pub deaths: Option<Vec<PlaceDeaths>>,
 }
 
 impl Statistics {
@@ -767,23 +776,29 @@ impl Statistics {
             return None;
         }
         let mut reader = Reader::new(bytes);
+        let records = (0..players)
+            .map(|_| PlayerStatistics::read(&mut reader))
+            .collect::<Option<_>>()?;
+        let victory_items = (0..batteries)
+            .map(|_| VictoryItemStatus::read(&mut reader, players, layout))
+            .collect::<Option<_>>()?;
+        let tail = StatisticsTail::read(&mut reader)?;
+        // To the section's exact end, by the blocks' own lengths.
+        let counted = srp_validate::world::Counted::read(reader.take_rest(), players).ok()?;
         Some(Self {
-            players: (0..players)
-                .map(|_| PlayerStatistics::read(&mut reader))
-                .collect::<Option<_>>()?,
-            victory_items: (0..batteries)
-                .map(|_| VictoryItemStatus::read(&mut reader, players, layout))
-                .collect::<Option<_>>()?,
-            tail: StatisticsTail::read(&mut reader)?,
-            // To the section's exact end, by the block's own length.
-            weapons: srp_validate::world::Weapons::read(reader.take_rest(), players)
-                .ok()?
-                .map(|weapons| {
-                    weapons
-                        .places()
-                        .map(|place| place.counts().iter().map(WeaponCounts::of).collect())
-                        .collect()
-                }),
+            players: records,
+            victory_items,
+            tail,
+            weapons: counted.map(|counted| {
+                counted
+                    .weapons()
+                    .places()
+                    .map(|place| place.counts().iter().map(WeaponCounts::of).collect())
+                    .collect()
+            }),
+            deaths: counted
+                .and_then(|counted| counted.deaths())
+                .map(|deaths| deaths.places().collect()),
         })
     }
 
@@ -809,6 +824,9 @@ impl Statistics {
             out.push(srp_validate::world::weapon_block::VERSION);
             out.extend((places.len() as u16).to_le_bytes());
             out.extend(places);
+            if let Some(deaths) = &self.deaths {
+                out.extend(death_block::encode(deaths, &mut [0; death_block::MAX_BLOCK]));
+            }
         }
         out
     }
@@ -1439,12 +1457,16 @@ pub struct Rules {
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
     /// Mode 8: the 40 bytes before the kd stats, exe patch 142's spawn
-    /// history.
+    /// history; mode 19: the 40 before its rule.
     pub free_for_all: Option<SpawnHistory>,
     pub freeze_tag: Option<FreezeTag>,
     /// Mode 13: the bytes before the kd stats that the rule's last byte
     /// counts.
     pub artefact_hunt: Option<ArtefactHunt>,
+    /// Mode 19: Catch the Artifact's rule, as [`catch_battery::read_back`] reads it.
+    pub catch_the_battery: Option<catch_battery::Rule>,
+    /// Mode 20: Arms Race's rule, as [`arms_race::read_back`] reads it.
+    pub arms_race: Option<arms_race::Rule>,
     /// One for each roster place.
     pub kills_deaths: Vec<KillsDeaths>,
     /// The blackboard's `team_1_respawn`, `team_2_respawn`: whether each
@@ -1535,10 +1557,24 @@ impl Rules {
             Some((at, rule)) => (Some(at), Some(rule)),
             None => (None, None),
         };
-        let free_for_all = (game_mode == RuleMode::FreeForAll)
-            .then(|| middle.len().checked_sub(SpawnHistory::LEN))
-            .flatten()
-            .and_then(|at| SpawnHistory::read(&middle[at..]));
+        // Catch the Battery's rule, read from its end, and Free for all's spawn history before it.
+        let (catch_the_battery_at, catch_battery_spawns, catch_the_battery) =
+            match (game_mode == RuleMode::CatchTheBattery).then(|| catch_battery::read_back(middle)).flatten() {
+                Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
+                None => (None, None, None),
+            };
+        // Arms Race's rule, read from its end, and Free for all's spawn history before it.
+        let (arms_race_at, arms_race_spawns, arms_race) =
+            match (game_mode == RuleMode::ArmsRace).then(|| arms_race::read_back(middle)).flatten() {
+                Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
+                None => (None, None, None),
+            };
+        let free_for_all = match game_mode {
+            RuleMode::FreeForAll => middle.len().checked_sub(SpawnHistory::LEN).map(|at| &middle[at..]),
+            RuleMode::ArmsRace => arms_race_spawns,
+            _ => catch_battery_spawns,
+        }
+        .and_then(SpawnHistory::read);
         let (artefact_hunt_at, artefact_hunt) = match (game_mode == RuleMode::ArtefactHunt)
             .then(|| ArtefactHunt::read_back(middle))
             .flatten()
@@ -1559,6 +1595,8 @@ impl Rules {
                 // history begins.
                 RuleMode::FreeForAll => Some(middle.len().checked_sub(SpawnHistory::LEN)),
                 RuleMode::ArtefactHunt => Some(artefact_hunt_at),
+                RuleMode::CatchTheBattery => Some(catch_the_battery_at),
+                RuleMode::ArmsRace => Some(arms_race_at),
                 RuleMode::Batteries | RuleMode::TimedBatteries => None,
             };
             if let Some(end) = fixed_at {
@@ -1589,6 +1627,8 @@ impl Rules {
             free_for_all,
             freeze_tag,
             artefact_hunt,
+            catch_the_battery,
+            arms_race,
             kills_deaths,
             team_respawn,
         })
@@ -1617,6 +1657,22 @@ impl Rules {
         if let Some(hunt) = &self.artefact_hunt {
             mode_rule.extend(hunt.bytes());
         }
+        if let Some(rule) = &self.arms_race {
+            let mut size = 0u16;
+            rule.fields(&mut |field| match field.value {
+                srp_validate::arms_race_rule::Value::U8(byte) => {
+                    mode_rule.push(byte);
+                    size += 1;
+                }
+                srp_validate::arms_race_rule::Value::U16(word) => {
+                    mode_rule.extend(word.to_le_bytes());
+                    size += 2;
+                }
+            });
+            mode_rule.extend(size.to_le_bytes());
+        }
+        // Catch the Artifact's rule is not written: a read keeps the rule, not its bytes
+        // ([`catch_battery::read_back`]).
         self.encode(&respawn, &mode_rule)
     }
 
@@ -1673,8 +1729,8 @@ impl Decoded<'_> {
     /// Research's shown points when its rule was read (the rule copies
     /// them into the statistics in play only), else the statistics'.
     pub fn standing(&self, game_mode: RuleMode, teams: &[u8]) -> Option<Standing> {
-        // A free-for-all has no teams' standing: its players rank by the kd
-        // rule's kills.
+        // A mode of each for himself has no teams' standing: its players rank by the kd rule's
+        // kills (a free-for-all) or the held times (Catch the Battery).
         if game_mode == RuleMode::FreezeTag {
             // The leader by round wins, as the game's statistics have it: a match won at the
             // wins, and one the time limit ends (`FreezeTag::leader`), even a draw.
@@ -1682,7 +1738,7 @@ impl Decoded<'_> {
             let winner = rule.leader().map_or(rules::DRAW, |team| team.index() as u8);
             return Some(Standing { points: rule.points(), winner });
         }
-        if game_mode == RuleMode::FreeForAll {
+        if game_mode.sides() == Sides::Own {
             return None;
         }
         let tail = self.statistics.as_ref().map(|statistics| statistics.tail);
@@ -2055,6 +2111,7 @@ mod tests {
             victory_items: Vec::new(),
             tail: tail(),
             weapons: None,
+            deaths: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 3, 0), Some(statistics));
@@ -2082,6 +2139,37 @@ mod tests {
         bytes.extend([0; 8]);
         bytes.extend([0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x40, 0x40, 1, 0, 4, 0, 2, 3, 2, 10, 5]);
         bytes
+    }
+
+    #[test]
+    fn a_section_before_revision_41_reads_its_batteries_without_progress() {
+        // Revision 40's record: today's without patch 92's progress and held steps (the last 7 bytes of the
+        // test battery); an untouched battery is 22 bytes, not 25.
+        let today = battery_bytes();
+        let old = today[..today.len() - 7].to_vec();
+        let mut bytes = EMPTY_PLAYER.to_vec();
+        bytes.extend(EMPTY_PLAYER);
+        bytes.extend(&old);
+        bytes.extend([0; 22]);
+        bytes.extend(TAIL);
+        assert_eq!(Statistics::decode(&bytes, 2, 2), None, "today's reader refuses it");
+        let statistics = Statistics::decode_as(&bytes, 2, 2, BatteryRecords::BeforePatch92).unwrap();
+        let first = &statistics.victory_items[0];
+        assert_eq!(first.carried_distances[0][1], 2.0);
+        assert_eq!(first.nearest_positions, [1.0, 3.0]);
+        assert_eq!((first.owner_team, first.first_finder), (1, 0));
+        assert_eq!((first.progress, first.held.len()), ([0, 0], 0), "no progress, no held steps");
+        assert_eq!(statistics.victory_items[1], VictoryItemStatus::default());
+        assert_eq!(statistics.tail, Statistics::decode_as(&bytes, 2, 2, BatteryRecords::BeforePatch92).unwrap().tail);
+        // From revision 41 it is today's reader.
+        assert_eq!(Statistics::decode_as(&bytes, 2, 2, BatteryRecords::Patch92), None);
+        let mut now = EMPTY_PLAYER.to_vec();
+        now.extend(EMPTY_PLAYER);
+        now.extend(&today);
+        now.extend([0; 25]);
+        now.extend(TAIL);
+        assert_eq!(Statistics::decode_as(&now, 2, 2, BatteryRecords::Patch92), Statistics::decode(&now, 2, 2));
+        assert!(Statistics::decode(&now, 2, 2).is_some());
     }
 
     #[test]
@@ -2223,6 +2311,7 @@ mod tests {
                     WeaponCounts { dict_id: 21, deaths: 2, ..WeaponCounts::default() },
                 ],
             ]),
+            deaths: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&statistics));
@@ -2240,6 +2329,24 @@ mod tests {
         wrong.weapons.as_mut().unwrap()[0][1].kills = 2;
         assert!(check(&wrong.encode()).is_err());
         assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0), None);
+        // Who killed whom follows the weapons: the victim's three deaths at
+        // the shooter's hand, one by a headshot.
+        use srp_validate::{Place, world::Death};
+        let shot = Death { killer: Place::new(0), ..Death::default() };
+        let mut table = death_block::Table::NONE;
+        for death in [Death { headshot: true, ..shot }, shot, shot] {
+            table.count(Place::new(1).unwrap(), death);
+        }
+        let killed = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };
+        let bytes = killed.encode();
+        assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&killed));
+        assert_eq!(check(&bytes), Ok(()));
+        let died = killed.deaths.as_ref().unwrap()[1].by(Place::new(0));
+        assert_eq!((died.deaths(), died.headshots()), (3, 1));
+        // A death the records do not count: refused.
+        table.count(Place::new(1).unwrap(), shot);
+        let wrong = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };
+        assert!(check(&wrong.encode()).is_err());
     }
 
     /// The timelimit rule at 539 650 ms (snapshot_rules.md §2.2): in
@@ -2819,6 +2926,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2848,6 +2956,7 @@ mod tests {
             free_for_all: Some(history),
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2883,6 +2992,7 @@ mod tests {
                 free_for_all: None,
                 freeze_tag: None,
                 artefact_hunt: Some(ArtefactHunt::of(&rule)),
+                catch_the_battery: None, arms_race: None,
                 kills_deaths: vec![KillsDeaths::default(); 2],
                 team_respawn: [true, true],
             };
@@ -2937,7 +3047,7 @@ mod tests {
             timelimit: Timelimit::read(&TIMELIMIT).unwrap(),
             respawn: Some(Respawn { times: vec![], seed: 7, points: vec![[0, 0]; 22] }),
             gather: None, tdm: None, research: None, free_for_all: None,
-            freeze_tag: Some(freeze), artefact_hunt: None,
+            freeze_tag: Some(freeze), artefact_hunt: None, catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2], team_respawn: [true, true],
         };
         let bytes = rules.to_bytes();
@@ -3162,6 +3272,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         }

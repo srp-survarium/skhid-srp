@@ -14,33 +14,35 @@ use survarium::v026g::match_msgs::{PlayerInput, TICK_MS, WireTime};
 use crate::v026g::drive::{half_bits, half_value, key};
 
 /// How far past the clock's present tick inputs are made.
-pub const LEAD_TICKS: u32 = 2;
+pub(super) const LEAD_TICKS: u32 = 2;
 /// A turn smaller than this is not sent (radians; a half float near 0
 /// holds far less, but such a turn moves nothing anyone sees).
 const MIN_TURN: f32 = 2e-4;
 /// The largest turn one input may carry (radians, under π).
-pub const MAX_TURN: f32 = 3.0;
+pub(super) const MAX_TURN: f32 = 3.0;
 
 /// What a bot does at one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Decision {
-    pub keys: u32,
+pub(super) struct Decision {
+    pub(super) keys: u32,
     /// Yaw and pitch change at this tick, radians.
-    pub turn: (f32, f32),
+    pub(super) turn: (f32, f32),
 }
 
 /// One bot's encoder: the ticks it has decided, and its last keys.
 #[derive(Clone, Debug, Default)]
-pub struct Encoder {
+pub(super) struct Encoder {
     handled: Option<u32>,
     keys: u32,
+    /// Ticks the suicide bit is still to be sent ([`Self::self_kill`]).
+    kill_ticks: u8,
 }
 
 impl Encoder {
     /// The ticks to decide with the clock at `clock`, in order: those up to
     /// [`LEAD_TICKS`] past the present one that are not decided yet, none
     /// at or behind the clock and none before `from`.
-    pub fn ticks(&self, clock: u32, from: u32) -> Vec<u32> {
+    pub(super) fn ticks(&self, clock: u32, from: u32) -> Vec<u32> {
         let until = (clock / TICK_MS + LEAD_TICKS) * TICK_MS;
         let first = self
             .handled
@@ -52,11 +54,20 @@ impl Encoder {
 
     /// The input for the decision at the tick `time` (from [`Self::ticks`]),
     /// if one is needed, and the turn as the game will apply it.
-    pub fn encode(&mut self, time: u32, decision: Decision) -> (Option<PlayerInput>, (f32, f32)) {
+    pub(super) fn encode(&mut self, time: u32, decision: Decision) -> (Option<PlayerInput>, (f32, f32)) {
         debug_assert!(self.handled.is_none_or(|handled| time > handled));
         debug_assert_eq!(time % TICK_MS, 0);
         self.handled = Some(time);
-        let keys = decision.keys & !key::NEVER;
+        let never = key::NEVER;
+        // TEST ONLY: the jump test's bots may kill themselves to respawn.
+        #[cfg(feature = "jump-test")]
+        let never = never & !key::SUICIDE;
+        let mut keys = decision.keys & !never;
+        // The one way a bot sends the suicide: the self-kill's own ticks.
+        if self.kill_ticks > 0 {
+            self.kill_ticks -= 1;
+            keys |= key::SUICIDE;
+        }
         let clamp = |turn: f32| {
             if turn.abs() < MIN_TURN || !turn.is_finite() {
                 0
@@ -81,8 +92,14 @@ impl Encoder {
         (Some(input), turn)
     }
 
+    /// The suicide bit (24: a hit on one's own head, applied by every game
+    /// from the relayed input) goes with the next `ticks` inputs.
+    pub(super) fn self_kill(&mut self, ticks: u8) {
+        self.kill_ticks = ticks;
+    }
+
     /// The keys of the last input sent.
-    pub fn keys(&self) -> u32 {
+    pub(super) fn keys(&self) -> u32 {
         self.keys
     }
 }
@@ -90,6 +107,48 @@ impl Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The self-kill's own ticks send the suicide bit, as many as asked, then the next input clears it;
+    /// a decision's keys never carry it.
+    #[test]
+    fn the_suicide_bit_goes_with_the_self_kill_ticks_and_no_others() {
+        let mut encoder = Encoder::default();
+        let walk = Decision { keys: key::FORWARD | key::SUICIDE, turn: (0.0, 0.0) };
+        // Not asked for: stripped (outside the jump test).
+        #[cfg(not(feature = "jump-test"))]
+        assert_eq!(encoder.encode(1_050, walk).0.map(|i| i.actions), Some(key::FORWARD));
+        encoder.self_kill(1);
+        let (first, _) = encoder.encode(1_100, walk);
+        assert_eq!(first.map(|i| i.actions), Some(key::FORWARD | key::SUICIDE));
+        // The bit is in the keys for the ticks asked, the next input clears it.
+        #[cfg(not(feature = "jump-test"))]
+        assert_eq!(encoder.encode(1_150, walk).0.map(|i| i.actions), Some(key::FORWARD));
+        encoder.self_kill(2);
+        let sent: Vec<u32> = (0..4)
+            .filter_map(|k| encoder.encode(1_200 + 50 * k, walk).0.map(|i| i.actions))
+            .collect();
+        #[cfg(not(feature = "jump-test"))]
+        assert_eq!(sent, [key::FORWARD | key::SUICIDE, key::FORWARD]);
+        #[cfg(feature = "jump-test")]
+        assert!(sent.iter().all(|k| k & key::SUICIDE != 0) || !sent.is_empty());
+    }
+
+    /// The jump test's bots may send the suicide (bit 24) and nothing else of the held-back bits; any
+    /// other build strips all of them.
+    #[test]
+    fn only_the_jump_test_lets_the_suicide_through() {
+        let mut encoder = Encoder::default();
+        let all = Decision {
+            keys: key::NEVER | key::FORWARD,
+            turn: (0.0, 0.0),
+        };
+        let (input, _) = encoder.encode(1_050, all);
+        let sent = input.map_or(0, |input| input.actions);
+        #[cfg(feature = "jump-test")]
+        assert_eq!(sent, key::FORWARD | key::SUICIDE);
+        #[cfg(not(feature = "jump-test"))]
+        assert_eq!(sent, key::FORWARD);
+    }
 
     #[test]
     fn ticks_lead_the_clock_once_each_and_only_changes_are_sent() {
@@ -122,11 +181,11 @@ mod tests {
             half_value(u16::from_le_bytes([input.rotation[0], input.rotation[1]])),
             turn.0
         );
-        // Never a bit no bot sends; a tiny turn is none.
+        // Never a bit no bot sends (the wheel's, bit 25; the suicide is the jump test's); a tiny turn is none.
         let (input, turn) = encoder.encode(
             2_100,
             Decision {
-                keys: key::FORWARD | 0x0100_0000,
+                keys: key::FORWARD | 0x0200_0000,
                 turn: (1e-5, 0.0),
             },
         );

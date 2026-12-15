@@ -1,0 +1,467 @@
+//! One bot's own state: made ([`Bot::new`]), given its kits, armed and worn, its ammunition and the next kit, its play's end,
+//! the arming of an unstick replay, and what a new life starts from.
+
+use crate::v026g::drive::key;
+use mapdata::Vec3;
+use survarium::v026g::loadouts::BotEquipment;
+use survarium::v026g::loadouts::BotRole;
+use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::loadouts::RusherKits;
+
+use super::super::control::Driver;
+use super::super::encode::Encoder;
+use super::super::features::BotFeatures;
+use super::super::features::Life;
+use super::super::know::Memory;
+use super::super::motor::Motor;
+#[cfg(test)]
+use super::super::plays::Go;
+use super::super::plays::Intent;
+use super::super::plays::PlayKind;
+use super::super::reflex::Reflex;
+use super::super::rng::Rng;
+use super::super::route_end::RouteEnd;
+use super::super::stuck::Stuck;
+use super::super::tactics::Tactics;
+use super::super::tuning::Tuning;
+use super::super::view::Place;
+use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
+#[cfg(test)]
+use super::super::{bench_probe, hold_trace, tests};
+
+impl Bot {
+    pub(crate) fn new(match_id: u32, place: Place, team: u8, role: Option<&str>, tuning: &Tuning) -> Self {
+        let mut rng = Rng::for_bot(match_id, place);
+        let motor = Motor::new(tuning.feel.clone(), &mut rng);
+        // The personality of its role (play 14: the lobby gave it that
+        // role's gear, `survarium::v026g::loadouts::BotRole`), else one
+        // drawn by the shares.
+        let mut pick = rng.unit();
+        let personality = role
+            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role))
+            .unwrap_or_else(|| {
+                tuning
+                    .personalities
+                    .iter()
+                    .position(|p| {
+                        pick -= p.share;
+                        pick < 0.0
+                    })
+                    .unwrap_or(0)
+            });
+        // What it carries: its role's gear (the lowest tier's until
+        // `Bots::with_tiers` says another), else its personality's name as
+        // a role (the tests' bots), else the fallback.
+        let kits = Self::kits_of(role, BotEquipment::of(BotTier::Low, RusherKits::default()));
+        let arms = role.and_then(guns::Arms::of_role).or_else(|| {
+            tuning
+                .personalities
+                .get(personality)
+                .and_then(|p| guns::Arms::of_role(&p.name))
+        });
+        let life_carried = kits
+            .first()
+            .map_or(arms.map_or(0, |arms| arms.primary.1), |&(arms, _)| {
+                arms.primary.1
+            });
+        Self {
+            place,
+            team,
+            rng,
+            encoder: Encoder::default(),
+            motor,
+            reflex: Reflex::armed(arms),
+            memory: Memory::default(),
+            stuck: Stuck::default(),
+            personality,
+            skill: tuning.skill.of_tier(BotTier::default()).start,
+            side: None,
+            control: Driver::Own,
+            role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
+            smokes: bot_state::BotSmokes::new(),
+            sensing: bot_state::BotSensing::new(),
+            effort: bot_state::BotEffort::new(),
+            keying: bot_state::BotKeys::new(),
+            lips: bot_state::BotLips::new(),
+            walking: bot_state::BotWalking::new(),
+            freeing: bot_state::BotFreeing::new(),
+            dangers: bot_state::BotDangers::new(),
+            life: bot_state::BotLife::new(),
+            hits: bot_state::BotHits::new(),
+            playing: bot_state::BotPlaying::new(),
+            routing: bot_state::BotRouting::new(),
+            reckoning: bot_state::BotReckoning::new(),
+            jumping: bot_state::BotJumping::new(),
+            gear: bot_state::BotGear::new(kits, life_carried),
+            measured: bot_state::BotMeasured::new(),
+            logs: bot_state::BotLogs::new(),
+            clocks: bot_state::BotClocks::new(),
+            #[cfg(test)]
+            bench: bench_probe::Probe::new(),
+            #[cfg(any(test, feature = "client-test"))]
+            legs_seen: None,
+            features: BotFeatures::default(),
+        }
+    }
+
+    /// The kits of a bot of `role` (a personality's name) with `equipment`,
+    /// each with its whole storage; none for no role.
+    fn kits_of(role: Option<&str>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
+        role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role))
+            .map(|role| guns::Arms::kits_of(equipment, role))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|arms| (arms, arms.reserve))
+            .collect()
+    }
+
+    /// Its kits are those of `equipment` (its role's): each full, the first
+    /// in hand. For a bot made before its life begins.
+    pub(super) fn arm(&mut self, equipment: BotEquipment) {
+        // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
+        #[cfg(test)]
+        let _kit = tests::team_kit_scope(self.team);
+        let kits = Self::kits_of(self.role.map(BotRole::name), equipment);
+        if kits.is_empty() {
+            return;
+        }
+        self.gear.kits = kits;
+        self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
+            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
+            // The kits `kits_of` kept (those with arms), in its order.
+            (0..role.kit_roles().len())
+                .filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some())
+                .map(|k| {
+                    let modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
+                    stamina::Rates::of_kit(loadouts[k], &modifiers)
+                })
+                .collect()
+        });
+        self.hits.fall_scale = self.role.map(|role| {
+            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
+            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
+            let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
+            (1.0 + modifiers[fall]).max(0.0)
+        });
+        self.gear.kit = 0;
+        self.gear.kit_chosen = 0;
+        // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
+        self.features.traps.habit = traps::Habit::of_kit(self.role.and_then(|role| {
+            survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role))
+        }));
+        let (arms, reserve) = self.gear.kits[0];
+        self.gear.life_carried = reserve.min(arms.primary.1);
+        self.features.weapon_mods.0.add(&self.reflex.mod_counts());
+        self.measured.new_life(&self.reflex);
+        self.reflex = Reflex::armed_carrying(Some(arms), self.gear.life_carried);
+    }
+
+    /// [Gap 15] This life is in kit `kit` (the world's kit in use), not the one it counts on: its arms and this life's
+    /// ammo become that kit's, as at a spawn in it (0x2FCB70: the slot's rounds, at most what the storage has). The kit it
+    /// counted on keeps its storage whole (this life fired none of it). Whether it moved: not for its present kit, nor
+    /// for a kit it has no arms of.
+    pub(super) fn wear(&mut self, kit: usize) -> bool {
+        if kit == self.gear.kit {
+            return false;
+        }
+        let Some(&(arms, left)) = self.gear.kits.get(kit) else {
+            return false;
+        };
+        self.gear.kit = kit;
+        self.gear.life_carried = left.min(arms.primary.1);
+        self.reflex.rearm(arms, self.gear.life_carried);
+        self.gear.worn_kit_moves += 1;
+        true
+    }
+
+    /// [A277] [measure] Its reloads at an emptying shot's clip end in the match (`CombatTuning::empty_reload`).
+    #[cfg(test)]
+    pub(crate) fn empty_reloads(&self) -> reflex::EmptyReloads {
+        let mut all = self.measured.empty_reloads;
+        all += self.reflex.empty_reloads();
+        all
+    }
+
+    /// [Gap 15] [measure] Lives it was put in the world's kit in use, not the one it counted on.
+    #[cfg(test)]
+    pub(crate) fn worn_kit_moves(&self) -> u32 {
+        self.gear.worn_kit_moves
+    }
+
+    /// [G624] [measure] Its grenade logic's counts in the match, every life's ([`reflex::GrenadeStats`]).
+    pub(super) fn grenade_stats(&self) -> reflex::GrenadeStats {
+        let mut all = self.measured.grenade_stats;
+        all.add(&self.reflex.grenade_stats());
+        all
+    }
+
+    /// [measure] [range-fire] Its bursts begun in the match: the lives before this one's and this one's.
+    pub(super) fn burst_stats(&self) -> reflex::BurstStats {
+        let mut all = self.measured.burst_stats;
+        all.add(&self.reflex.burst_stats());
+        all
+    }
+
+    /// [Gap 3] [measure] What the worlds did to its gun ledger in the match (`CombatTuning::gun_from_world`).
+    pub(super) fn gun_reads(&self) -> guns::GunReads {
+        let mut all = self.measured.gun_reads;
+        all += self.reflex.gun_reads();
+        all
+    }
+
+    /// Its weapon 1's ammo and what a resupply could bring it to; none for
+    /// a bot of no role.
+    pub(crate) fn ammo(&self) -> guns::Ammo {
+        let Some(&(arms, _)) = self.gear.kits.get(self.gear.kit) else {
+            return guns::Ammo::default();
+        };
+        let have = self.reflex.left();
+        guns::Ammo {
+            have,
+            whole: arms.primary.1,
+            storage: self.kit_left(self.gear.kit).saturating_sub(have),
+        }
+    }
+
+    /// A resupply zone's top-up came: the rounds go from the kit's storage
+    /// to the stack (what the kit has for the match is the same), and how
+    /// many.
+    pub(crate) fn top_up(&mut self) -> u32 {
+        let take = self.ammo().missing();
+        if take > 0 {
+            self.reflex.top_up(take);
+            self.gear.life_carried += take;
+        }
+        take
+    }
+
+    /// The rounds kit `i` has left for the match: the present kit's
+    /// storage less what this life fired.
+    pub(crate) fn kit_left(&self, i: usize) -> u32 {
+        let Some(&(_, left)) = self.gear.kits.get(i) else {
+            return 0;
+        };
+        if i == self.gear.kit {
+            left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
+        } else {
+            left
+        }
+    }
+
+    /// The kit for its next life, when it changes (the owner's words,
+    /// 2026-10-16 and 2026-10-23: another kit, with its own ammo, when the
+    /// present one is spent). Only when the present kit has less than a
+    /// magazine left for the match: the kit of the others with the most
+    /// rounds; when every other has less than a magazine too, that one
+    /// only if it has more rounds than the present one; none with no
+    /// round. Ties go to the lower index. Chosen once: a choice is not
+    /// made again while it stands, so the choice does not go back and
+    /// forth. Its index, and the rounds left in the present kit and in
+    /// it.
+    pub(crate) fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
+        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.gear.kits[i].0.primary.0.magazine;
+        if self.gear.kits.len() < 2 || !low(self, self.gear.kit) {
+            return None;
+        }
+        let present = self.kit_left(self.gear.kit);
+        let mut best: Option<usize> = None;
+        for i in (0..self.gear.kits.len()).filter(|&i| i != self.gear.kit && self.kit_left(i) > 0) {
+            if best.is_none_or(|b| self.kit_left(i) > self.kit_left(b)) {
+                best = Some(i);
+            }
+        }
+        let best = best?;
+        if low(self, best) && self.kit_left(best) <= present {
+            return None;
+        }
+        if best == self.gear.kit_chosen {
+            return None;
+        }
+        self.gear.kit_chosen = best;
+        Some((best, present, self.kit_left(best)))
+    }
+
+    pub(crate) fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
+        notes.push(Note::decision(self.place, time, text));
+    }
+
+    pub(crate) fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
+        &tuning.personalities[self.personality.min(tuning.personalities.len() - 1)]
+    }
+
+    /// The kind of its weapon 1: the one the match gave its place
+    /// (`weapons`, the kit it wears: an SMG rusher is an SMG), else its
+    /// personality's name as a role (the tests' bots, whose place has none).
+    /// With `weapon_class_by_data` on, the kind of the weapon it holds, by
+    /// the game data's class (it follows a change of kit).
+    pub(crate) fn weapon(
+        &self,
+        weapons: &[Option<reflex::WeaponKind>],
+        tuning: &Tuning,
+    ) -> Option<reflex::WeaponKind> {
+        self.weapon_by(weapons, tuning, true)
+    }
+
+    /// [`Self::weapon`] with the choice made: `by_data` or not.
+    pub(super) fn weapon_by(
+        &self,
+        weapons: &[Option<reflex::WeaponKind>],
+        tuning: &Tuning,
+        by_data: bool,
+    ) -> Option<reflex::WeaponKind> {
+        let held = if by_data {
+            self.reflex
+                .arms()
+                .map(|_| reflex::WeaponKind::of_class(self.reflex.held_gun().class))
+        } else {
+            None
+        };
+        held.or_else(|| weapons.get(self.place).copied().flatten())
+            .or_else(|| reflex::WeaponKind::of_role(&self.personality(tuning).name))
+    }
+
+    /// The commander gave it play `next`: the running play stops, and its
+    /// cooldown counts from now. A switch to another target of the same
+    /// play goes on with it, so the cooldown counts from the play's own end
+    /// instead: stamped at the switch, it zeroed the new run's candidate at
+    /// the next poll and the run was dropped within the second (Crossfire
+    /// to Crossfire 88-93 % of the time in the owner's matches 4-7 of
+    /// 2026-10-24, Cut to Cut 70-89 %).
+    pub(crate) fn give_way(&mut self, next: PlayKind, now: u32) {
+        if let Some(running) = self.playing.running.take()
+            && running.kind() != next
+        {
+            let kind = running.kind();
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
+        }
+    }
+
+    /// Its play ended: remembered, and the commander asked again.
+    pub(crate) fn end_play(&mut self, now: u32, why: &str, notes: &mut Vec<Note>) {
+        #[cfg(test)]
+        if let Some(a) = self.playing.assignment.as_ref() {
+            let dist = match self.playing.intent.go {
+                Go::To { at, .. } => Some(hold_trace::feet().distance_xz(at)),
+                _ => None,
+            };
+            hold_trace::ended(a.kind, a.target, now.saturating_sub(a.since), why, dist);
+        }
+        if let Some(running) = self.playing.running.take() {
+            let kind = running.kind();
+            self.playing.last_ran.retain(|(k, _)| *k != kind);
+            self.playing.last_ran.push((kind, now));
+            self.note(notes, now, format!("ends {kind:?}: {why}"));
+        }
+        self.playing.assignment = None;
+        self.playing.held_choke = None;
+        // [take.press_on_meet] The play's presses end with it.
+        self.playing.use_pressed = None;
+        self.end_route(RouteEnd::EndPlay, now);
+        self.set_intent(Intent::stay());
+    }
+
+    /// Arms an unstick replay. Refuses `keys == 0` or `ticks == 0` so a failed escape lookup
+    /// never freezes the bot or suppresses combat via `reflex.skipped_tick`.
+    pub(crate) fn arm_unstick(&mut self, keys: u32, ticks: u32, start: Vec3, kind: UnstickKind) -> bool {
+        if keys == 0 || ticks == 0 {
+            log::debug!(
+                "bot {} skipped zero-key unstick arm (keys={:#x}, ticks={ticks}) at ({:.2}, {:.2}, {:.2})",
+                self.place,
+                keys,
+                start.x,
+                start.y,
+                start.z
+            );
+            self.freeing.unstick = None;
+            return false;
+        }
+        self.freeing.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
+        true
+    }
+
+    /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
+    /// `ticks`.
+    pub(crate) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
+        self.freeing.unstick = Some(Unstick {
+            keys: stuck::HOP_KEYS | key::JUMP,
+            ticks,
+            start,
+            kind,
+            press: UnstickPress::Facing { yaw, turn_ticks },
+        });
+    }
+
+    /// [NV1] Arm the ladder's step: the hop along `hop`'s yaw, with its turn's ticks, where there is one; else the keys.
+    pub(crate) fn arm_step(&mut self, keys: u32, hop: Option<(f32, u32)>, ticks: u32, start: Vec3, kind: UnstickKind) {
+        match hop {
+            Some((yaw, turn_ticks)) => self.arm_hop(yaw, turn_ticks, ticks, start, kind),
+            None => {
+                self.arm_unstick(keys, ticks, start, kind);
+            }
+        }
+    }
+
+    /// A new life: a fresh start with the team's present skill (it changes
+    /// only at a spawn, play 23). The radio needs no key: it shortens the
+    /// respawn by being carried (owner's word; being checked in the
+    /// client's code).
+    pub(crate) fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
+        if self.motor.new_life() {
+            log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
+        }
+        self.stuck.reset();
+        // What each sub-state has of a life goes, and what it keeps is named there (`bot_state.rs`): none reads another,
+        // logs or draws.
+        self.smokes.new_life();
+        self.sensing.new_life();
+        self.effort.new_life();
+        self.keying.new_life();
+        self.lips.new_life();
+        self.walking.new_life();
+        self.freeing.new_life();
+        self.dangers.new_life();
+        self.life.new_life(feet);
+        self.hits.new_life();
+        self.playing.new_life();
+        self.routing.new_life();
+        self.reckoning.new_life();
+        self.jumping.new_life();
+        self.logs.new_life();
+        self.clocks.new_life();
+        // From here the order counts: the last life's reflex says what that life used, and the next one is made of the kit
+        // the life starts in.
+        let left = self.kit_left(self.gear.kit);
+        self.gear.new_life(left);
+        self.features.weapon_mods.0.add(&self.reflex.mod_counts());
+        self.measured.new_life(&self.reflex);
+        self.reflex = match self.gear.kits.get(self.gear.kit) {
+            Some(&(arms, _)) => Reflex::armed_carrying(Some(arms), self.gear.life_carried),
+            None => Reflex::armed(self.reflex.arms()),
+        };
+        self.memory = Memory::default();
+        self.skill = skill;
+        self.features.new_life(&Life { kit: self.gear.kit });
+        if self.side.is_none() {
+            self.side = tactics.and_then(|tactics| tactics.side_at(feet));
+        }
+    }
+
+    /// The map came after its first spawn: its side from where that life began. Whether it was read now.
+    pub(super) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
+        if self.side.is_some() {
+            return false;
+        }
+        self.side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
+        self.side.is_some()
+    }
+    /// Puts `intent` in place, made for the play it has now.
+    pub(crate) fn set_intent(&mut self, intent: Intent) {
+        self.playing.set_intent(intent);
+    }
+
+    /// Whether its intent was made for the play it has now: not when the commander has given it a play since.
+    pub(crate) fn intent_is_current(&self) -> bool {
+        self.playing.intent_for == self.playing.plays_given
+    }
+}

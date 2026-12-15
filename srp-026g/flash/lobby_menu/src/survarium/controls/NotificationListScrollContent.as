@@ -1457,9 +1457,6 @@ package survarium.controls
             "result":"38:41",
             "match_result":3,
             "reward":[{
-               "type":Reward.RATING,
-               "amount":12
-            },{
                "type":Reward.EXPERIENCE,
                "amount":6500
             },{

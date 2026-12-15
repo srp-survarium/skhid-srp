@@ -1,6 +1,8 @@
 package survarium.controls
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import flash.utils.getTimer;
    import scaleform.clik.controls.TileList;
@@ -32,49 +34,68 @@ package survarium.controls
       // oxygen tank whose Oxygen Rush runs (patch 180: its native countdown
       // in a light blue with a blue glow (Colors.SPEED_BOOST), the rest of the
       // slot as the game gives it).
+      // The worn oxygen tank's cell, after the six quick keys' (exe patch 254): display only.
+      public static const TANK_CELL:uint = 6;
       public static const ACTIVITY_INTERRUPTED:uint = 3;
       public static const ACTIVITY_BOOSTED:uint = 4;
       public static const ACTIVITY_WEAR:uint = 5;
+      // A worn copy whose holder carries the Artifact-master: 90% kept per use, not 80%.
+      public static const ACTIVITY_WEAR_MASTER:uint = 6;
+      // An artefact a Coil disables (patch 109, as long as it does): its grey icon, its own
+      // cooldown's sweep as the game gives it.
+      public static const ACTIVITY_DISABLED:uint = 7;
       // A use is paid for at the press, but its drop (old -> new power) waits for the copy's
       // cooldown: until then the slot keeps the power it fires with, then shows the switch.
       public static const WEAR_SWITCH_MS:int = 1200;
       private var _nativeSlots:Array = [];
       private var _activities:Array = [];
 
-      public static function powerLabel(uses:uint) : String
+      // power: in millionths of full, as the hook sends it.
+      public static function powerLabel(power:uint) : String
       {
-         var percent:Number = 100 * Math.pow(0.8,uses);
+         var percent:Number = power / 10000;
          return percent < 1 ? "<1%" : Math.round(percent) + "%";
       }
 
-      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint) : Boolean
+      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint, power:uint = 0) : Boolean
       {
-         if(slot >= 6) return false;
+         if(slot > TANK_CELL) return false;
          var seconds:uint = phase == 2 ? Math.ceil(remaining / 1000) : 0;
          var activation:uint = phase == 1 && duration > 0 ? Math.min(100,Math.ceil(100 * remaining / duration)) : 0;
          var old:Object = _activities[slot];
-         if(phase == ACTIVITY_WEAR)
+         if(phase == ACTIVITY_WEAR || phase == ACTIVITY_WEAR_MASTER)
          {
+            var kept:Number = phase == ACTIVITY_WEAR_MASTER ? 0.9 : 0.8;
+            phase = ACTIVITY_WEAR;
             var now:int = getTimer();
-            var copy:Boolean = old && old.phase == phase && old.id == duration;
+            var copy:Boolean = old && old.phase == phase && old.id == duration && old.kept == kept;
+            var label:String = powerLabel(power);
             if(copy && old.uses == remaining)
             {
+               // The same uses: a restoring copy's power climbs (patch 109) between them.
+               var changed:Boolean = old.power != label;
+               old.power = label;
                // previous: the power shown before the drop; since: when the switch began (null
                // while the copy is still active).
-               if(!old.previous) return false;
-               if(old.since == null)
+               if(old.previous && old.since == null)
                {
                   var native:Object = _nativeSlots[slot];
-                  if(!native || !(native.cooldown > 0)) return false;
-                  old.since = now;
+                  if(native && native.cooldown > 0)
+                  {
+                     old.since = now;
+                     changed = true;
+                  }
                }
-               else if(now - old.since < WEAR_SWITCH_MS) return false;
-               else old.previous = null;
+               else if(old.previous && now - old.since >= WEAR_SWITCH_MS)
+               {
+                  old.previous = null;
+                  changed = true;
+               }
+               if(!changed) return false;
                return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
             }
-            var label:String = powerLabel(remaining);
             var shown:String = copy ? (old.previous && old.since == null ? old.previous : old.power) : null;
-            _activities[slot] = {phase:phase, uses:remaining, power:label, id:duration,
+            _activities[slot] = {phase:phase, kept:kept, uses:remaining, power:label, id:duration,
                previous:copy && old.uses < remaining && shown != label ? shown : null, since:null};
             return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
          }
@@ -99,6 +120,14 @@ package survarium.controls
          }
          else if(activity && activity.phase == ACTIVITY_BOOSTED && !nativeSlot.is_artefact)
          {
+            result.activityPhase = activity.phase;
+            result.activitySeconds = 0;
+         }
+         else if(activity && activity.phase == ACTIVITY_DISABLED && nativeSlot.is_artefact)
+         {
+            // An artefact a Coil disables (exe patch 109; docs/notes/coil.md): greyed out (the
+            // slot's object takes its grey icon, create_object), the rest of the slot as the game
+            // gives it, while the hook says so.
             result.activityPhase = activity.phase;
             result.activitySeconds = 0;
          }
@@ -236,6 +265,26 @@ package survarium.controls
          return this._slots_items.length != len;
       }
       
+      // The drawn cell of quick slot `slot` (its renderer's background) in this clip's space; null
+      // for a slot that is not drawn (no item in it).
+      public function cellBounds(slot:uint) : Rectangle
+      {
+         for(var i:uint = 0; i < this._slots_items.length; i++)
+         {
+            if(this._slots_items[i].slot_id == slot)
+            {
+               var renderer:DisplayObject = this.slots_list.getRendererAt(i) as DisplayObject;
+               if(renderer == null)
+               {
+                  return null;
+               }
+               var ground:DisplayObject = Object(renderer).background as DisplayObject;
+               return (ground != null ? ground : renderer).getBounds(this);
+            }
+         }
+         return null;
+      }
+
       public function clean() : void
       {
          trace("QS::clean");
@@ -291,6 +340,7 @@ package survarium.controls
                   dictId:currentItemDescr.dictId,
                   name:currentItemDescr.name,
                   icon:icon,
+                  coloredIcon:icon,
                   grayIcon:grayIcon,
                   icon_id:currentItemDescr.icon,
                   count:currentItemDescr.count,
@@ -318,16 +368,19 @@ package survarium.controls
          value.icon = iconId;
          var isSame:Boolean = current_value && value.icon == current_value.icon_id;
          var iconIndex:int = this.hudIcons.indexOf(value.icon);
-         var icon:Icon = isSame ? current_value.icon : this._iconContainer.getIcon(iconIndex);
+         var icon:Icon = isSame ? current_value.coloredIcon : this._iconContainer.getIcon(iconIndex);
          var grayIcon:Icon = null;
          if(this._grayBitmaps[iconIndex])
          {
             grayIcon = isSame ? current_value.grayIcon : (this._grayBitmaps[iconIndex] as Icon).clone();
          }
+         // An artefact a Coil disables shows its grey icon (ACTIVITY_DISABLED, presentation).
+         var disabled:Boolean = value.activityPhase == ACTIVITY_DISABLED && grayIcon != null;
          return {
             id:value.id,
             slot_id:value.slot_id,
-            icon:icon,
+            icon:disabled ? grayIcon : icon,
+            coloredIcon:icon,
             grayIcon:grayIcon,
             icon_id:value.icon,
             count:value.count,

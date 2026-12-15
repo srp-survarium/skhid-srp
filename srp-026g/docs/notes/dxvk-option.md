@@ -20,7 +20,7 @@ The owner (2026-11-05): let Windows players try DXVK; off by default.
   start or not, the options DXVK was given). Its room is kept whether it shows or not, so nothing
   moves when it appears; the lists' open popups lie over it.
 - **DirectX 11 by default.** Apply saves it as `srp_dxvk on|off` (on: Vulkan) in
-  `Documents\survarium\user.cfg`, as the HUD crosshair list keeps its Hidden choice (exe patch 83's
+  `game\user\user.cfg`, as the HUD crosshair list keeps its Hidden choice (exe patch 83's
   saved bools, `hide-hit-markers-scores.md`); Cancel puts the saved choice back.
 - **At the next start:** the game's Direct3D DLLs (d3d9, dxgi, d3d11) are delayed imports, so a
   module of the same name loaded first serves them. Nothing changes in a running game.
@@ -99,10 +99,15 @@ window keeping its size.
   hints only (every other control of the movie sets no tip renderer).
 - **The five** (each kept in user.cfg, `st_srp_vulkan_*` texts in ten languages):
   - Frame rate limit: Off, 60, 120, 144, 165, 240 (`srp_dxvk_frame_limit 0|60|...`) ->
-    `dxvk.maxFrameRate = <n>`.
+    `dxvk.maxFrameRate = <n>`. Since 2026-11-29 a row of the column, not of the panel, and a limit of
+    either renderer ("Frame rate limit" below); the panel holds the other four, since patch 349's
+    column row ("Reduce input lag" below) three.
   - Performance overlay: Off, FPS, FPS+graph, Full (`srp_dxvk_overlay off|fps|frametimes|full`) ->
     `dxvk.hud = fps`, `fps,frametimes`, `fps,frametimes,gpuload,compiler,memory`.
-  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`.
+  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`. Since patch 349
+    the same setting also keeps the engine's logic from running a frame ahead of the render, with either
+    renderer and at once (low-latency.md), and its checkbox is a row of the tab ("Reduce input lag"
+    below), not of the panel.
   - Tear-free with vsync off, off by default (`srp_dxvk_tear_free`) -> `dxvk.tearFree = True`.
   - Prefer the dedicated GPU, on by default: no line in user.cfg is on (`srp_dxvk_dedicated_gpu`) ->
     `dxvk.hideIntegratedGraphics = True`. DXVK 3.1.1 hides the integrated GPUs only when it finds a
@@ -126,6 +131,51 @@ window keeping its size.
 - `srp_patches.log` says what was given: `dxvk: DXVK_CONFIG "<value>"` (an option is written whole or
   not at all; one left out for want of room, none ever with these five, is counted on the line). Nothing changes in a running
   game; DirectX 11 runs ignore the five.
+
+## Frame rate limit
+
+Players' ask (the owner, 2026-11-29: "people asked for frame rate limit on dx render"): the limit of
+the Vulkan options with the default DirectX 11 too. One setting, `srp_dxvk_frame_limit` (its name kept,
+so a saved limit stays): with DXVK, DXVK's own limiter as before (given at the start); with DirectX 11,
+exe patch 255's.
+
+- **Where:** the Graphics tab's left column, a row under Vertical sync: "Frame rate limit" (its
+  `st_srp_vulkan_frame_limit` label, the Off/60/120/144/165/240 choices and its hint, unchanged), a
+  list built as Monitor's, enabled with either renderer (`flash/main_menu/src/SrpFrameLimit.as`).
+  Antialiasing is a list step under it, Texture filtering the quality rows' step (30, the same arrow
+  picker's) under Antialiasing, so the gamma slider moves 23 px and the preset panel stays where it
+  was. The Vulkan options' panel holds the overlay and the three checkboxes. Part of the Renderer's
+  change of the tab: pending until Apply, Cancel puts the saved one back; "Applies after restart."
+  shows for it only while DXVK runs another limit (the exe answers DXVK's of the start as the
+  running one; without DXVK the saved one, which runs at once).
+- **Reduce input lag** (the owner, 2026-12-11: "dx11 player should be able to turn it too"): a checkbox row
+  of the right column under "Performance readout" (`SrpRendererChoice.lowLatency`, an `SrpCheckOption`, placed
+  by `Settings.placePerfReadout`), enabled with either renderer, the same `srp_dxvk_low_latency`; at the
+  readout's x, a checkbox row's step (Fullscreen's to Vertical sync's) under it. Not under "Frame rate
+  limit": the left column has no row to spare (a row there leaves the preset buttons' panel 11 px, the
+  harness's measure). Its hint (`st_srp_vulkan_low_latency_hint`, every language) says
+  what it does, its "+" (aim up to a frame sooner) and "-" (a lower frame rate when the processor is the
+  limit: a few ms a frame in low-latency.md's runs), and that with Vulkan part of it applies after a
+  restart (DXVK's latency sleep); no "Applies after restart." note for it, as the box's own part applies
+  at once. Part of the Renderer's change of the tab: pending until Apply, Cancel puts the saved one back.
+- **The limiter** (patch 255, `frame_limit.rs`; a lohook at `render_output.present` 0x3CF8FF, the
+  last of its chain, right before the swap chain's Present, on the window's thread that renders):
+  without DXVK, the saved limit at each Present (an Apply takes effect at the next frame). Each
+  Present is due one period (the counter's ticks a second / the limit) after the last one's due
+  moment, not after the last one: the rate holds without drift. A Present before its due moment
+  waits for it; one late by less than a period goes at once and keeps the schedule; one later (a
+  stall, a load) starts it again from itself. So with vsync or a GPU under the limit every frame is
+  late and nothing waits. The wait: a high-resolution waitable timer (CreateWaitableTimerExW with
+  CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803 and later) to about 1 ms before, else
+  Sleep with the process's timer at 1 ms (timeBeginPeriod, once) to about 2 ms before; the rest a
+  spin on QueryPerformanceCounter. Every Present of the swap chain is held, as DXVK's limiter holds
+  every one (the loading screen's too).
+- **What it touches:** the render's Present only. The logic thread runs at most one frame ahead of
+  the render (it did with vsync and DXVK's limit too), the match's simulation steps by its own clock,
+  so nothing a match computes changes. The wait is before the Present of a finished frame, as DXVK's:
+  a frame waits at most its share of the period, no queue grows.
+- `srp_patches.log`: `frame limit: <n> a second before each Present (a high-resolution timer)` (or
+  `(Sleep at 1 ms)`) when a limit starts, `frame limit: off` when it ends.
 
 ## Performance: what DXVK is given, and why
 
@@ -204,8 +254,13 @@ logs (`survarium_skhid_d3d11.log`, `_dxgi.log` beside the exe) would tell, none 
 - The swap chain: one buffer, DISCARD (bit-block transfer), windowed, fullscreen by
   SetFullscreenState. Windowed on Windows 10 the desktop compositor copies each frame; Windows 11
   turns such swap chains into flip model itself ("Optimizations for windowed games"). A flip-model
-  swap chain of our own (FLIP_DISCARD, two buffers, tearing allowed) would be an exe change tested on
-  Windows, and would raise DXVK's frame latency to 2: not done.
+  swap chain of our own (FLIP_DISCARD, two buffers, tearing allowed) is made only for the opt-in
+  borderless fullscreen with Windows' own DXGI (`borderless.md`, patch 275); under DXVK it would raise
+  the frame latency to 2, so DXVK keeps the engine's one buffer.
+- At the start in fullscreen the engine's set_size places nothing: render_output_window::set_size
+  (0x119AB0) returns before res_render_output::set_size when the size and the mode are those the
+  constructor just read from the window, which translate_query placed at 0,0 at r_resolution
+  (0x13818C, not topmost); the fullscreen is show's SetFullscreenState alone (`client_patch.md` 3.126).
 
 ## The files
 

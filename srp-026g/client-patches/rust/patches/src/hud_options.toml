@@ -16,11 +16,12 @@ order = 2
 
 # the process's start, before any Direct3D DLL is loaded: the renderer chosen,
 # DXVK loaded from dxvk\ when picked (docs/notes/dxvk-option.md); after patch
-# 147's start of the run (order 1), so its lines go to the run's log
+# 147's start of the run (order 1), so its lines go to the run's log, and
+# patch 390's user folder (order 2), where user.cfg is
 [[hook]]
 site = "memory.allocate_arenas"
 handler = "on_process_start"
-order = 2
+order = 3
 
 # every Present of the game's swap chain, right before it: with DXVK, a window
 # DXGI's flip model refuses (topmost, no frame style: DXVK's fullscreen) made a
@@ -70,3 +71,33 @@ order = 2
 site = "replay.options_read"
 handler = "on_replay_options"
 order = 2
+
+[[hook]]
+site = "render_window.targets_size"
+handler = "on_targets_size"
+install = "on_demand"
+
+[[hook]]
+site = "render.output_set"
+handler = "on_output_set"
+install = "on_demand"
+
+[[hook]]
+site = "gbuffer.depth_texture"
+handler = "on_depth_texture"
+install = "on_demand"
+
+[[hook]]
+site = "render.present_stage"
+handler = "on_present_stage"
+install = "on_demand"
+
+[[hook]]
+site = "render.scene_dimensions"
+handler = "on_scene_dimensions"
+install = "on_demand"
+
+[[hook]]
+site = "render.output_setup"
+handler = "on_output_setup"
+install = "on_demand"

@@ -1,0 +1,12 @@
+# Patch 276: the lobby movie's srp_switch_form(item) becomes srp's lobby
+# request 46 0B <u32 item>, an item's form switched (switch_form.rs;
+# client_patch.md 3.127). The site is lobby_menu::scaleform_callback's start
+# (sites_026g.tsv), after patch 207 (order 1); every other call of the lobby
+# movie goes on to the game.
+name = "switch_form"
+patch = 276
+
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 2

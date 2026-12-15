@@ -24,8 +24,9 @@ def main():
     rows = {int(line.split('\t')[0]): line for line in lines[head:-1]}
     if list(rows) != sorted(rows):
         sys.exit(f'{TABLE}: its rows are not in dict id order')
+    columns = len(lines[head - 1].split('\t'))
     for device in dev.read_table():
-        row = '\t'.join([str(device['dict_id']), device['item'], str(device['price']), 'false', '', ''])
+        row = '\t'.join([str(device['dict_id']), device['item'], str(device['price']), 'false'] + [''] * (columns - 4))
         other = rows.get(device['dict_id'])
         if other is not None and other.split('\t')[1] != device['item']:
             sys.exit(f'{TABLE}: {device["dict_id"]} is {other.split(chr(9))[1]}')

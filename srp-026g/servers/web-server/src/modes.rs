@@ -9,17 +9,20 @@
 //!   ([`maps::playable_in`], [`maps::MapMode`]): a span where maps differ;
 //! - Freeze Tag's are its rule's ([`freeze`]), a free-for-all's versions
 //!   their shares and arms ([`twist::SHARES`], [`racket`], [`cowboy`],
-//!   [`roulette`]);
+//!   [`roulette`], [`pistols`]), Catch the Artifact, a version of its own
+//!   maps and rules, its configs';
 //! - the rooms' offer is the running lobby's pools ([`Pools`]).
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use srp_validate::world::freeze;
+use survarium::v026g::arms_race;
 use survarium::v026g::cowboy::{self, Variation};
 use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::item_params;
 use survarium::v026g::maps::{self, GameMode, MapMode};
+use survarium::v026g::pistols;
 use survarium::v026g::racket::{self, Arms, Gun};
 use survarium::v026g::roulette::{self, Band};
 use survarium::v026g::twist::{self, LobbyMode, Pick};
@@ -33,7 +36,7 @@ pub(crate) const PATH: &str = "/wiki/modes";
 
 /// Where the rooms offer the maps: the lobby's pools as the server runs
 /// them (`SRP_MATCH_MAPS` and `SRP_ROOMS_EXTRA_MAPS`; the lobby's
-/// `Core::room_entries` and `private_entries`).
+/// `Core::room_entries`).
 #[derive(Clone, Debug)]
 pub struct Pools {
     /// The match pool: every public room's, and a private room's too.
@@ -94,12 +97,12 @@ impl Pools {
         Self::new(&ids, &[])
     }
 
-    /// Where `map` is offered: a map played with a free-for-all's versions
-    /// only is never a private room's (`private_entries`).
+    /// Where `map` is offered (a map played with a free-for-all's versions
+    /// only too: a private room plays it plain).
     fn offer(&self, map: &MapMode) -> Option<Offer> {
         if self.public.contains(&map.id) {
             Some(Offer::Public)
-        } else if self.experimental.contains(&map.id) && !map.twists_only {
+        } else if self.experimental.contains(&map.id) {
             Some(Offer::PrivateOnly)
         } else {
             None
@@ -111,26 +114,22 @@ impl Pools {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rooms {
     Both,
-    PublicOnly,
     PrivateOnly,
     None,
 }
 
 impl Rooms {
-    /// A mode's, from its maps: public with a map of the match pool, private
-    /// with one a private room may hold.
+    /// A mode's, from its maps: in every room with a map of the match pool
+    /// (a private room may hold any map a public one plays), in private rooms
+    /// only with an experimental map alone.
     fn of(pools: &Pools, maps: &[&MapMode]) -> Self {
-        let offers: Vec<(Offer, bool)> = maps
-            .iter()
-            .filter_map(|map| pools.offer(map).map(|offer| (offer, map.twists_only)))
-            .collect();
-        let public = offers.iter().any(|&(offer, _)| offer == Offer::Public);
-        let private = offers.iter().any(|&(_, twists_only)| !twists_only);
-        match (public, private) {
-            (true, true) => Self::Both,
-            (true, false) => Self::PublicOnly,
-            (false, true) => Self::PrivateOnly,
-            (false, false) => Self::None,
+        let offers: Vec<Offer> = maps.iter().filter_map(|map| pools.offer(map)).collect();
+        if offers.contains(&Offer::Public) {
+            Self::Both
+        } else if offers.is_empty() {
+            Self::None
+        } else {
+            Self::PrivateOnly
         }
     }
 
@@ -138,7 +137,6 @@ impl Rooms {
     fn line(self, lang: Lang) -> String {
         let text = match self {
             Self::Both => return String::new(),
-            Self::PublicOnly => lang.t("Public rooms only"),
             Self::PrivateOnly => lang.t("Private rooms only"),
             Self::None => lang.t("Not offered now"),
         };
@@ -162,15 +160,24 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::FreeForAll) => "free-for-all",
         LobbyMode::Plain(GameMode::FreezeTag) => "freeze-tag",
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
+        LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
+        LobbyMode::Plain(GameMode::ArmsRace) => "arms-race",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
         LobbyMode::Roulette(_) => "roulette",
+        LobbyMode::Pistols => "pistols",
     }
 }
 
+/// The plain free-for-all's plaque among its versions: its own anchor, the mode's
+/// section having the mode's.
+const PLAIN_VERSION: &str = "plain";
+
 /// The modes in the order the lobby lists them: the protective device's
-/// kinds, then the rest.
+/// kinds, then the rest. Catch the Artifact is a free-for-all's version
+/// ([`versions`]: the owner, 2026-12-02, "it should be ffa: catch the
+/// battery").
 const MODES: [GameMode; 8] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
@@ -211,11 +218,15 @@ fn mode_icon(maps: &[&MapMode]) -> String {
         })
 }
 
-/// A version's icon: the one the loading screen shows for it.
+/// A version's icon: the one the loading screen shows for it; the plain
+/// free-for-all's its maps' ([`mode_icon`]).
 fn version_icon(mode: LobbyMode) -> String {
-    icons::url(IconSet::Mode, &format!("twist-{}", mode.number())).map_or_else(String::new, |url| {
-        format!("<img class=mode-icon src=\"{}\" alt=\"\">", escape(&url))
-    })
+    match mode {
+        LobbyMode::Plain(mode) => mode_icon(&maps::playable_in(mode).collect::<Vec<_>>()),
+        twist => icons::url(IconSet::Mode, &format!("twist-{}", twist.number())).map_or_else(String::new, |url| {
+            format!("<img class=mode-icon src=\"{}\" alt=\"\">", escape(&url))
+        }),
+    }
 }
 
 /// A list of rules, a line each.
@@ -296,6 +307,30 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.t("Public rooms: each FFA card draws a version."),
             lang.t("Private rooms: plain FFA only."),
         ],
+        GameMode::CatchTheBattery => vec![
+            lang.t("Carry an artifact: your held time counts, through deaths and drops."),
+            lang.tf(
+                "First to hold an artifact for {0} in all wins.",
+                &[(
+                    "0",
+                    &span(
+                        maps.iter().filter_map(|map| map.catch_battery).map(|params| params.limits().target().seconds()),
+                        clock,
+                    ),
+                )],
+            ),
+            lang.tf("Time limit {0}: the longest held time wins.", &[("0", &time)]),
+            respawn_line,
+        ],
+        GameMode::ArmsRace => vec![
+            lang.tf(
+                "Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.",
+                &[("0", &arms_race::GUNS.to_string())],
+            ),
+            lang.t("Then the battery, which you cannot put away or drop: one kill with its strike wins."),
+            lang.tf("Time limit {0}: the highest on the ladder wins.", &[("0", &time)]),
+            respawn_line,
+        ],
         GameMode::FreezeTag => vec![
             lang.t("A lethal hit freezes you in place."),
             lang.tf(
@@ -356,8 +391,7 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
     }
 }
 
-/// An item's name as the game shows it, without the lists' "(premium)":
-/// what a version gives is the same gun whatever copy it is.
+/// An item's name as the game shows it, its Latin words in Latin letters alone.
 fn item_name(lang: Lang, dict_id: u16) -> String {
     let name = item_params::item_params(dict_id)
         .and_then(|params| params.name_key)
@@ -446,6 +480,44 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
                 ),
             ]
         }
+        LobbyMode::Pistols => {
+            let mut lines = vec![lang.tf(
+                "Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.",
+                &[("0", &pistols::KITS)],
+            )];
+            // Each band's pistols, as the data has them.
+            // 0-5 and 6-10 alone: an 11-15 room plays one of them (the owner, 2026-11-27).
+            lines.extend(pistols::Band::ALL.iter().map(|&band| {
+                let (low, top) = band.levels();
+                let names: Vec<String> = pistols::pistols(band)
+                    .into_iter()
+                    .map(|gun| escape(&item_name(lang, gun)))
+                    .collect();
+                lang.tf(
+                    "Pistols of levels {0}: {1}.",
+                    &[("0", &format!("{low}–{top}")), ("1", &names.join(", "))],
+                )
+            }));
+            lines.push(lang.t("A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10."));
+            let (low, top) = (pistols::ARMOUR.start(), pistols::ARMOUR.end());
+            lines.push(lang.tf(
+                "Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.",
+                &[("0", &format!("{low}–{top}"))],
+            ));
+            lines
+        }
+        LobbyMode::Plain(GameMode::FreeForAll) => vec![lang.t("Everyone plays his own kits.")],
+        // Its own maps and rules, their numbers its configs'.
+        LobbyMode::Plain(GameMode::CatchTheBattery) => mode_rules(
+            lang,
+            GameMode::CatchTheBattery,
+            &maps::playable_in(GameMode::CatchTheBattery).collect::<Vec<_>>(),
+        ),
+        LobbyMode::Plain(GameMode::ArmsRace) => mode_rules(
+            lang,
+            GameMode::ArmsRace,
+            &maps::playable_in(GameMode::ArmsRace).collect::<Vec<_>>(),
+        ),
         LobbyMode::Plain(_) => Vec::new(),
     }
 }
@@ -460,33 +532,60 @@ fn share(pick: Pick) -> u32 {
         .sum()
 }
 
-/// The free-for-all's versions: their subsections.
+/// What a card's pick is in the lobby: Roulette's bands one, as the site names them.
+const fn version_mode(pick: Pick) -> LobbyMode {
+    match pick {
+        Pick::Plain => LobbyMode::Plain(GameMode::FreeForAll),
+        Pick::Racket => LobbyMode::Racket,
+        Pick::Cowboy(variation) => LobbyMode::Cowboy(variation),
+        Pick::Roulette => LobbyMode::Roulette(Band::Low),
+        Pick::Pistols => LobbyMode::Pistols,
+        Pick::CatchTheBattery => LobbyMode::Plain(GameMode::CatchTheBattery),
+        Pick::ArmsRace => LobbyMode::Plain(GameMode::ArmsRace),
+    }
+}
+
+/// The free-for-all's versions in the site's order, each with its card pick
+/// ([`twist::versions_in_order`]: the plain one first, then by their share of the cards, the most
+/// drawn first; the lobby's own room deals its cards in the same order).
+pub(crate) fn versions_in_order() -> Vec<(LobbyMode, Pick)> {
+    twist::versions_in_order()
+        .into_iter()
+        .map(|pick| (version_mode(pick), pick))
+        .collect()
+}
+
+/// A free-for-all version's place in [`versions_in_order`]; `None` for one no card draws now.
+pub(crate) fn version_place(mode: LobbyMode) -> Option<usize> {
+    versions_in_order().iter().position(|&(each, _)| each == mode)
+}
+
+/// The free-for-all's versions: their subsections in [`versions_in_order`]
+/// (the owner, 2026-11-27: the plain FFA had no plaque of its own), a mode
+/// of its own maps (Catch the Artifact) where the data has them.
 fn versions(lang: Lang, out: &mut String) {
-    let _ = write!(
-        out,
-        "<h3 class=mode-versions>{}</h3><ul class=mode-rules><li>{}</li></ul>",
-        lang.t("Versions"),
-        lang.tf("Plain FFA: {0} % of FFA cards.", &[("0", &share(Pick::Plain))]),
-    );
-    for (mode, pick) in [
-        (LobbyMode::Racket, Pick::Racket),
-        (LobbyMode::Cowboy(Variation::Colt), Pick::Cowboy(Variation::Colt)),
-        (
-            LobbyMode::Cowboy(Variation::WinchesterAndColt),
-            Pick::Cowboy(Variation::WinchesterAndColt),
-        ),
-        (LobbyMode::Roulette(Band::Low), Pick::Roulette),
-    ] {
+    let _ = write!(out, "<h3 class=mode-versions>{}</h3>", lang.t("Versions"));
+    for (mode, pick) in versions_in_order() {
+        if let LobbyMode::Plain(own) = mode
+            && own != GameMode::FreeForAll
+            && maps::playable_in(own).next().is_none()
+        {
+            continue;
+        }
         let name = match mode {
             LobbyMode::Roulette(_) => lang.t("FFA: Roulette"),
             other => lobby_mode_name(lang, other),
         };
         let mut lines = vec![lang.tf("{0} % of FFA cards.", &[("0", &share(pick))])];
         lines.extend(version_rules(lang, mode));
+        let id = match mode {
+            LobbyMode::Plain(GameMode::FreeForAll) => PLAIN_VERSION,
+            other => anchor(other),
+        };
         let _ = write!(
             out,
             "<section class=mode-version id={}><h3>{}{}</h3>{}</section>",
-            anchor(mode),
+            id,
             version_icon(mode),
             escape(&name),
             rules(&lines),
@@ -588,5 +687,46 @@ mod tests {
             1 + usize::from(Dictionary::shared().item_named(racket::SIGHT).is_some()),
             "the sight's line where the data has it"
         );
+    }
+
+    /// Every version of the free-for-all is a plaque alike (the owner, 2026-11-27: the plain FFA
+    /// had none), in [`versions_in_order`], each with its icon, its name and its share of the
+    /// cards, in every language.
+    #[test]
+    fn every_version_has_its_plaque_the_plain_one_first() {
+        for lang in Lang::ALL {
+            let page = body(lang, &Pools::every_playable());
+            let versions = page.split_once("<h3 class=mode-versions>").unwrap().1;
+            let versions = versions.split_once("</h3>").unwrap().1;
+            assert!(versions.starts_with("<section class=mode-version id=plain>"), "{}: {versions:.80}", lang.code());
+            let plaques: Vec<&str> = versions
+                .split("<section class=mode-version id=")
+                .skip(1)
+                .map(|plaque| plaque.split_once("</section>").unwrap().0)
+                .collect();
+            let ids: Vec<&str> = plaques.iter().map(|plaque| plaque.split_once('>').unwrap().0).collect();
+            let expected: Vec<&str> = versions_in_order()
+                .into_iter()
+                .filter(|&(mode, _)| !matches!(mode, LobbyMode::Plain(GameMode::CatchTheBattery | GameMode::ArmsRace)))
+                .map(|(mode, _)| if mode == LobbyMode::Plain(GameMode::FreeForAll) { PLAIN_VERSION } else { anchor(mode) })
+                .collect();
+            assert_eq!(ids, expected, "the tests' data has no Catch the Artifact or Arms Race maps");
+            for plaque in plaques {
+                assert!(plaque.contains("><h3><img class=mode-icon src=\"/wiki/icons/modes/"), "{}: {plaque}", lang.code());
+                assert!(plaque.contains("<ul class=mode-rules><li>"), "{}: {plaque}", lang.code());
+            }
+        }
+        let page = body(Lang::En, &Pools::every_playable());
+        let plain = page.split_once("<section class=mode-version id=plain>").unwrap().1;
+        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>15 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
+        // The plain one's icon is the mode's own (its maps' `ui.icon`).
+        let section = page.split_once("<section class=\"modifiers mode\" id=free-for-all><h2>").unwrap().1;
+        let icon = section.split_once("alt=\"\">").unwrap().0;
+        assert!(icon.starts_with("<img class=mode-icon src=\"/wiki/icons/modes/"), "{icon}");
+        assert!(plain.starts_with(&format!("<h3>{icon}alt=\"\">Free for all</h3>")), "Free for All's own icon: {plain:.200}");
+        let pistols = page.split_once("<section class=mode-version id=pistols>").unwrap().1;
+        assert!(pistols.contains("src=\"/wiki/icons/modes/twist-18.webp"), "{pistols:.200}");
+        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Pistols of levels 0–5: TT-33, "), "{pistols:.600}");
+        assert!(!page.contains("Kashtan"), "the Kashtan is no pistol");
     }
 }

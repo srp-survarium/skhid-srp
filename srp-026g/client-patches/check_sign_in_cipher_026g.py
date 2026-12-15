@@ -28,7 +28,13 @@ site (0x380504):
    of small order, a generator with nothing to give, a call out of turn;
 4. every call returns as a cdecl function (its arguments left, EBX ESI EDI
    EBP kept), and the begin site goes on at 0x38050A with ECX and ESP as the
-   replaced instructions leave them.
+   replaced instructions leave them;
+5. offline mode (patch 389): a fresh game whose command line (the engine's
+   copy at 0xA7DDD0) has `-skhid_offline`, its start's hook run (patch 389's
+   at configs.start, which parses it and hands the sign-in its key), seals
+   its sign-in to the offline server's key (sign_in_cipher::OFFLINE, its own
+   put in its place here); one with the key in a quoted value or with a
+   value, or none, to Skhid's.
 """
 import hashlib
 import struct
@@ -53,13 +59,17 @@ THREAD_SLOT = 0x870118                           # kernel32 GetCurrentThreadId
 NAME = b"skhid sign-in cipher 1"
 # The released game's key (sign_in_cipher::SKHID): the check puts its own in its place.
 SKHID = bytes.fromhex("858df2b7ad42c2a5ae047e9e9cae5a7baad2dba212a242d2512aab5605cab44b")
+# The offline server's (sign_in_cipher::OFFLINE): the check puts its own in its place too.
+OFFLINE = bytes.fromhex("9e3a6ca0c2f5239ef4de17a586e64c3e9aeb0ad46d4371ae6fdc11386bfb976f")
+# The engine's command line: a buffer_string {begin, end, capacity end} over its 4 KiB.
+COMMAND_LINE, COMMAND_TEXT = 0xA7DDD0, 0xA7DDDC
 ERROR_NONE, ERROR_SSL, ERROR_WANT_READ = 0, 1, 2
 NOT_DONE = 0xFFFFFFFF
 
 DATA = 0x30000000
 SSL, RBIO, WBIO, BUFFER, FRAME = (DATA + 0x1000 * i for i in range(5))
 STUBS = DATA + 0x10000
-THREAD, RETURN = STUBS, STUBS + 0x20
+THREAD, RETURN, LOG = STUBS, STUBS + 0x20, STUBS + 0x100
 STACK = 0x21000000
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0E0E0E0E,
         UC_X86_REG_EBP: 0x0019FF00}
@@ -112,6 +122,15 @@ class Run:
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
         emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.word(THREAD_SLOT, THREAD)
+        # the patches' log (offline mode's line): GetCurrentProcessId, CreateFileA, WriteFile (its
+        # bytes kept), CloseHandle; GetEnvironmentVariableA unset
+        for n, (iat, code) in enumerate(((0x8701B8, "b82a000000c3"), (0x870048, "b844000000c21c00"),
+                                         (0x870108, "b801000000c21400"), (0x870040, "b801000000c20400"),
+                                         (0x8701B4, "31c0c20c00"))):
+            self.word(iat, LOG + 0x10 * n)
+            emu.mem_write(LOG + 0x10 * n, bytes.fromhex(code))
+        emu.hook_add(UC_HOOK_CODE, self.write_file, begin=LOG + 0x20, end=LOG + 0x20)
+        self.log = bytearray()
         self.word(SSL + 0xC, RBIO)
         self.word(SSL + 0x10, WBIO)
         for address, stub in ((BIO_READ, self.bio_read), (BIO_WRITE, self.bio_write),
@@ -166,6 +185,10 @@ class Run:
         assert bytes(emu.mem_read(file, 20)) == b"skhid sign-in cipher"
         self.errors.append(reason)
         self.returns(0)
+
+    def write_file(self, emu, address, size, _):
+        _, data, length = self.arguments(3)
+        self.log += emu.mem_read(data, length)
 
     def done(self, emu, address, size, _):
         emu.emu_stop()
@@ -250,8 +273,12 @@ def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    # patch 389's handler at the game's start (configs.start), called alone: the site's other hooks
+    # register console variables, which this check has no console for
+    configs_start = next(va for name, va, *_ in base.BUILT_ARENA[0].every if name == "hook_offline_on_configs_start")
     server = Server()
-    assert bytes(built).count(SKHID) == 1, "the exe holds the released game's public key once"
+    # The key's start (sign_in_cipher's) and the start's parse's answer (offline's), each replaced.
+    assert bytes(built).count(SKHID) == 2, "the exe holds the released game's public key twice"
     run = Run(bytes(built).replace(SKHID, server.public))
 
     first_hello = run.connect(server)
@@ -324,6 +351,27 @@ def main():
     run.connect(server)
     assert run.write(password) == (len(password), ERROR_NONE) and server.open(bytes(run.to_server)) == password
     print("ok a sign-in after the failures works; every call returned as cdecl, EBX ESI EDI EBP kept")
+
+    # Offline mode: each game is fresh (the command line is read once, at the first sign-in).
+    assert bytes(built).count(OFFLINE) == 1, "the exe holds the offline server's public key once"
+    offline_server = Server()
+    image = bytes(built).replace(SKHID, server.public).replace(OFFLINE, offline_server.public)
+    for line, signs_in_to in ((b"-server=127.0.0.1:47234 -skhid_offline", offline_server),
+                              (b"--skhid_offline", offline_server),
+                              (b'-match_replay="C:\\a -skhid_offline" -server=x:1', server),
+                              (b"-skhid_offline=1", server),
+                              (b"-server=skhid.link:47234", server)):
+        game = Run(image)
+        assert game.read(COMMAND_LINE) == COMMAND_TEXT == game.read(COMMAND_LINE + 4), "empty in the image"
+        game.emu.mem_write(COMMAND_TEXT, line + b"\0")
+        game.word(COMMAND_LINE + 4, COMMAND_TEXT + len(line))
+        assert game.call(configs_start, BUFFER) == 0, "the start's hook goes on"
+        game.connect(signs_in_to)
+        assert game.write(password) == (len(password), ERROR_NONE)
+        assert signs_in_to.open(bytes(game.to_server)) == password
+        assert (b"offline mode" in game.log) == (signs_in_to is offline_server), bytes(game.log)
+    print("ok -skhid_offline seals the sign-in to the offline server's key; a quoted one, one with a value "
+          "or none to Skhid's")
 
 
 if __name__ == "__main__":

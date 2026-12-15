@@ -24,14 +24,14 @@ drop weight from the dictionary and the config; each item has its row in
   0.26g or the released patches (checked: dictionary, modification ids of every item config).
 - **Ids**: 1824 to 1862, the next free after 1823 (1817, 1818 stay reserved for the unshipped
   masks); version 2's 1884 to 1893, the next free after 1883 on main and in the released patches
-  (`content-edit/items.tsv`, a row per dictionary entry; 1877 stays the parked mountain rucksack's,
+  (`content-edit/items.tsv`, a row per dictionary entry; 1877 is the Bundeswehr 35 L backpack,
   1901 on are the scope fits). 0.69d's own ids (762 to 2195) clash with the scopes (2001 to 2468).
 - **Textures**: 0.69d's DDS as they are (the formats of 0.26g's decals: DXT5 diffuse and normal
   map, DXT1 fmap and smap; 0.26g's fmaps are 512² or 16²), each with 0.26g's `.options` of the same role (0.69d's
   hold the same values in its newer format). Boar hunter and Deer hunter (1_10, 1_11) have a 128²
   normal map and 256² fmap and smap in 0.69d, kept so (every 0.26g normal map is 512²; the bake
   samples each layer on its own).
-- **Where they go**: as any decal: two on a vest or trousers, one on a weapon (#273); Steam camo
+- **Where they go**: as any decal: two on a vest, trousers or a weapon (#273 gave weapons one; two since the weapon kit, client patch 68; the owner confirmed two, 2026-11-28); Steam camo
   on any vest, trousers and weapon.
 - **Texts**: 0.69d's in the six languages. Fixed: English "Clover оrnament" (a Cyrillic o),
   "Flag Of …" → "Flag of …", Polish "Flaga Nigeri" → "Flaga Nigerii".

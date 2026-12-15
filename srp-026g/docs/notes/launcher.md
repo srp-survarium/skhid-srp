@@ -512,7 +512,7 @@ Launcher state (this+0x2DD4), rendering in `refresh_status` (0x16811) (PROVEN):
 | 2 | `start_updater` entry | 0x86 "Checking game version..." | 0 | off |
 | 3 | updater started, `run_as_copy` | 0x86 | 0 | off |
 | 4 | pipe connected | by updater state, below | | unchanged |
-| 6 | updater state 13, 14 or 17 (`set_state` 0x145A5, also resets `SetThreadExecutionState(ES_CONTINUOUS)`) | 0x87 "The latest version of the game is installed" (status bar window hidden, single text) | full | on for state 14 only |
+| 6 | updater state 13, 14 or 17 (`set_state` 0x145A5, also resets `SetThreadExecutionState(ES_CONTINUOUS)`) | 0x87 "The latest version of the game is installed" (status bar window hidden, single text; nothing shows it again: the Skhid launcher shows it while the updater downloads or installs, in state 4 with updater state 8, 9 or 16, and hides it otherwise, `client-patches/launcher/README.md` patch 20) | full | on for state 14 only |
 | 7 | updater state 22 | 0xB2 "Server maintenance..." | full | off |
 | 8 | any failure, or disconnect with updater state != 15 | 0x88 "Error" | 0 | unchanged |
 
@@ -528,7 +528,7 @@ Updater state (this+0x2DD8) while the launcher is in state 4, and the side effec
 | 5 | 0xAF "An error has occurred during checking current version, retrying..." |
 | 6 | 0x89 "Download is starting..." |
 | 8 | 0x8A "Checking downloaded files" + " N%" (N = current/total), bar = current/total |
-| 9 | downloading: bar = current/total; line 1 = 0xD6 "Estimated time < T" with T = (total - current) / speed (only if speed > 0 and T <= 31,104,000 s); line 2 = 0x8D "S left" with S = total - current (only if total > 0); line 3 = 0xD5 "Speed V" (low 32 bits of speed) |
+| 9 | downloading: bar = current/total; line 1 = 0xD6 "Estimated time < T" with T = (total - current) / speed (only if speed > 0 and T <= 31,104,000 s); line 2 = 0x8D "S left" with S = total - current (only if total > 0); line 3 = 0xD5 "Speed V" (low 32 bits of speed). Lines 1, 2, 3 are drawn left-aligned, centred, right-aligned across the status bar's width (`set_status_texts` 0x1B48D). The Skhid launcher (`client-patches/launcher/README.md` patch 22): "S left" is line 1, no time, "Speed V" only while speed > 0 |
 | 10 | 0xAD "An error has occurred during downloading, retrying..." |
 | 11 | 0xB1 "Saving downloaded files..." |
 | 12 | 0x8C "Download complete", bar full |
@@ -637,7 +637,7 @@ Never send: type 0, 24, anything above 25, or a zero-length frame.
 | 0xBF | Package is corrupted | message 23 |
 | 0xC0 | An error has occurred during installation | prompt |
 | 0xC1 | An error has occurred during running shell command | prompt |
-| 0xC2 / 0xC3 / 0xC4 | PROJECT\nWEBSITE / CREATE\nACCOUNT / SHOP | button labels (0x1B8FF..) |
+| 0xC2 / 0xC3 / 0xC4 | PROJECT\nWEBSITE / CREATE\nACCOUNT / SHOP | button labels (0x1B8FF..); 0xC3 is OFFLINE's caption in the Skhid launcher (patch 19) |
 | 0xC5 / 0xC6 | PLAY / UPDATING... | Play button enabled / disabled image |
 | 0xC7 / 0xC8 | SAVE / CANCEL | settings |
 | 0xD2..0xD4 | Settings / Allow torrent / Port: | settings |
@@ -929,6 +929,13 @@ suffix string instead (e.g. set the first character of 0x3F600 to NUL).
 
 The label/index pairs are written to 0x48280.. by the initialiser at 0x3A5D6. The launcher's own UI
 languages are exactly these five string tables in `.rsrc` (selected with `SetThreadUILanguage`).
+The texts are loaded with `LoadStringW` (`load_string` 0x137A8, `LoadStringW(NULL, id, ..)`, and 16
+other references to the import, 0x3B3A4), so the table is the resource loader's choice: on Windows
+the thread's UI language. Under Wine `SetThreadUILanguage` is a stub (it returns the LANGID, sets
+nothing) and the loader goes by the user's locale: the launcher's texts are the locale's whatever its
+language is (seen 2026-12-13, Wine 11.8: an en-US prefix with `localization russian` shows the
+Russian page and English texts, a ru-RU one with `localization english` the English page and Russian
+texts).
 An `RCDATA` resource 500 exists per language (2 bytes: en 0, ru 1, uk 2, de 3, pl 4); no code
 reference to it was found (UNKNOWN use).
 

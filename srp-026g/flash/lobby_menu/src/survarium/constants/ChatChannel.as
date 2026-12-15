@@ -29,6 +29,11 @@ package survarium.constants
       // srp's room chat
       public static const ROOM:int = 10;
       
+      // srp's: GENERAL's and ROOM's lines given later than they were said (Chat.saidAt); the server's only
+      public static const GENERAL_KEPT:int = 11;
+      
+      public static const ROOM_KEPT:int = 12;
+      
       public function ChatChannel()
       {
          super();

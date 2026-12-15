@@ -51,6 +51,14 @@ Validation: validator tests and affected-crate Clippy pass. Production-encoder
 fixtures cover TDM rules, statistics in all four modes, one and twenty players,
 truncation, malformed held steps and body-relative player offsets.
 
+After the statistics' tail come exe patch 165's two blocks (`world::Counted`): the
+per-weapon counts (`world::Weapons`, 2026-11-20) and who killed whom
+(`world::Deaths`, 2026-12-14: each death by its victim and its killer, an
+`Option<Place>` of the match's places and never the victim, with how it was
+dealt). Each is read to its own length, the second to the section's exact end,
+and each is held to the place records' events (`snapshot_rules.md` 3.5, 3.6). A
+world with the first block alone is a game's of before the second.
+
 ## Player-state and inventory checks
 
 The third part extracts the player-tail parser and its fifteen regressions:
@@ -292,6 +300,30 @@ them, and `animation_validate` runs in the walk on every upload the server
 checks and every world patch 87 loads. All 177,672 animated player blocks of
 the 20,668 kept worlds in `private/live-worlds-*` pass it.
 
+## Clip ids within the match's registry (2026-12-14)
+
+A player's tree names each clip by its id: the rank of its pair among the pairs
+the match's animations registry numbered (`animation-ids.md`, "The registry's
+count"). The frame walk keeps the highest id a world names
+(`Frame::highest_clip`), and the check holds it below the match's numbered pairs,
+as any index is held by its table (`Frame::clips_within`; refused as
+`ClipPastRegistry`: `player <n> at <offset>: clip id <id>, past the <count> pairs
+the match registered`).
+
+- **The server** (`Context::clips`) counts the pairs from its game data and the
+  match's kits (`survarium::v026g::animation_registry`): one count for each
+  number of late joiners a game may have installed (`with_contexts`), each Arms
+  Race ladder gun included. Data whose guns' or battery's clips cannot be read
+  as their registrators read them stops at start.
+- **The game** (patch 87) leaves `Context::clips` `None` and bounds the world by
+  its own registry once `weapon_pickup::before_world_load` has registered the
+  guns the world names; its log line names the clip and its registry's count.
+
+The model was read against the uploads of 43 live matches of revisions 92 to 94
+(19,398 worlds; the node records decoded by the model's numbering, every id's pair
+an item's clip exactly where its node animates the item) and the local matches of
+`local-clients-rel97` (`animation-ids.md`).
+
 ## Player states to their exact end on the server
 
 Each player's state is read to its block's exact end
@@ -329,6 +361,51 @@ single-byte mutations of those worlds 28,959 are refused, against 18,726
 without the objects and kits: most bytes of a state are free values
 (positions, times, health) that no layout bounds.
 
+## What a world's fields say of one another (from 2026-11-29)
+
+A game writes a world from one set of live objects, so its fields agree with
+one another, and the game's code after a load relies on that. The check holds
+a world to those relations where the match's kits are known (the server; the
+game's own check has no kits and is as it was, so the drift gate compares the
+same two verdicts as before). Each relation was counted over the whole corpus
+on 2026-11-29 (132 recordings, 27,034 worlds, 269,438 player states) and holds
+in every one; `world/player_tail.rs`, `world/inventory.rs`, `world/objects.rs`
+and `world::relations` have each one's reader in the exe.
+
+- **The registry of active objects** (`[core+18B4Ch]`, `weapon_pickup.md`): a
+  place's guns from six times the place (its usable kits in order, each kit's
+  weapon slots in order), the map's batteries from 120, patch 85's three ids
+  a place from 195. `m_current_active_object` and `m_target_active_object`
+  name the state's own: a gun of the kit it uses, the battery it carries (the
+  target also the picked gun waiting for its switch, or a battery it takes),
+  or none. A living player with a gun has both; a carrier holds its battery.
+- **The gun in the hands is the one saved with its hands' part**, and no
+  other: `weapon_core::deserialize` reads that part only when its own object
+  has a user (0x2E35B1), and a gun has one exactly while it is its player's
+  current active object. The item walk takes the shape from the state's own
+  `m_current_active_object`, so the bytes are read as the game reads them.
+- **`m_carried_item` is one of the map's batteries**, the one the gather rule
+  has carried, in one state; **`m_active_slot` is a weapon slot with a gun**;
+  **every item's owner is the state's own player and kit.**
+- **The held object's selector is dead exactly when the player is**; a weapon
+  state that waits for an animation names the handle it plays (0, 2, 4, 6; a
+  fire state 8, a second barrel 9).
+- **No player effect and no hit effect** in a state (both counts are 0 in
+  every state recorded).
+- **A usable object's users** (a trap's, a resupply zone's, an artefact
+  container's, a battery container's, a lying battery's) are each a place
+  named once. The place may have no state or no usable data: a player who
+  left mid-use, or was put in another kit, stays named until the object's
+  own tick lets him go.
+- **An artefact has an owner exactly while taken, active or disabled.**
+
+The scripted games' states (`scripted.rs`, `players::untouched_items`) are
+written so: the kit's first gun in the hands, idle.
+
+Evidence: `tools/check world-check` passes every world of the corpus with the
+relations (27,034 passed, none refused); the relations' own tests are in
+`world/player_tail.rs` and `world/objects.rs`.
+
 ## Native deserialization bounds
 
 Patch 115 ports the FSM, anomaly and artefact guards to generated lohooks, typed
@@ -344,7 +421,12 @@ checks 0x310465 and 0x33A73F, the serialize 0x33A51B, can-throw 0x2E40BF,
 attach_grenade 0x33A7F5; the server refuses a throw or a selected grenade
 slot of no grenade set of the kit), and an animation to wait for
 by the state's own handles (its class's register_animations: 4, 5, 9 or 10;
-the callbacks 0x30DB7D, 0x310692, 0x310CF0). It is independent of runtime message
+the callbacks 0x30DB7D, 0x310692, 0x310CF0), and a weapon's current and next
+ammo ids by its own ammo slots' count (+5B0h, at the load 0x2E3513 and 0x2E35ED;
+a picked gun's list is the picking game's, which the stream does not say, so the
+world check bounds those ids by eight), a weapon's magazine by its capacity
+(+5E4h, at the store 0x2E34F5) and its fire-queue type by its fire queues' count
+(+5E7h, at 0x2E3504). It is independent of runtime message
 and semantic-world enforcement. The checked stock instructions confirm the FSM's
 ESI/EDI and two stack inputs; the re-kit records that stronger ABI evidence.
 
@@ -486,19 +568,22 @@ or of the data it is read with makes real worlds unreadable. On 2026-11-06 the
 check of 50,205 live uploads found two such layout faults (active artefact
 cores, the effects floats) that every local test had missed. Four guards:
 
-- **Before a release: real worlds, the server's own check.**
+- **Before a merge: real worlds, the server's own check.**
   `srp-world-check --data <server-game-data.db> <recordings, dumps or folders>`
   (`servers/match-server/src/bin/srp-world-check.rs`,
   `v026g::world_check`) checks every complete upload of match recordings with
   `world_validation::check`, the match server's own function, against each
   match's roster (its 0xE4s and header), and the kept dumps of a match whose
   recording is given with them. Exit 1 on any refusal, any world it could not
-  check, or none checked. `release/release.sh` runs it in step 2 on the new
-  server data with the target's newest 3 kept recordings (or `--worlds
-  <folder>`), and stops before the go on any refusal. A release that changes
-  what games write is checked with recordings of its own games (a match on the
-  test environment; one against bots is kept), as the live games' are refused
-  then. With rev 51's content data and the typed check (#1458), the 372
+  check, or none checked. `tools/check`'s `world-check` runs it over the
+  private corpus of live recordings and local test matches (below); a PR that
+  changes what games write plays a local test match first. The release does
+  not run it any more (the owner, 2026-11-27): `release/release.sh` checked
+  the target's newest 3 kept recordings in step 2, today's games' worlds and
+  never what the new exe sends, and old ones blocked rev74. A release smoke
+  match (a headless local match against bots with the release's own exe and
+  server, every uploaded world checked) is the planned replacement. With rev
+  51's content data and the typed check (#1458), the 372
   non-empty live recordings of 2026-11-05..07: 175,872 worlds, all pass;
   one world with its effects' last byte changed is refused at `effects at
   0x67e9: the closing part at 12 is not every world's`.
@@ -811,9 +896,9 @@ what bounds it:
   hits > 64, recent hits that do not fit (0x2E5480 reader). The inventory's
   carried-item and active/target-object ids index 255-entry tables with a null
   check (a u8 is always an entry or guarded none, safe by construction); the
-  artefact ids index a 128-entry table with NO null check, so `artefact_index`
-  bounds them (< `context.artefacts`), and `slots_begin + A <= 23` bounds the
-  write base.
+  artefact ids index a 255-entry table (exe patch 109's room; the stock exe's
+  128 inline) with NO null check, so `artefact_index` bounds them
+  (< `context.artefacts`), and `slots_begin + A <= 23` bounds the write base.
 - player-controlled strings (chat, name, clan tag, URL, daily message): the
   engine's `packet_reader::r_string` (0.10b `packet_reader_inline.h`) reads a u8
   length `L`, does a buffer-clamped copy, then `string[L] = 0` -- the NUL write
@@ -872,8 +957,8 @@ bytes). The 65 readers' loop bounds fall into:
   (0x27B880, `messages::options`), kd-stats `< roster` (0x323952, `rules`),
   the ammo id / FSM state / affect & hit counts above;
 - a byte that indexes a global object table, read then used only after a null
-  check -- the 255-entry tables are safe for any u8, the 128-entry artefact
-  table is bounded by the validator: 0x301660 (battery portable object,
+  check -- the 255-entry tables are safe for any u8, the artefact table (255
+  entries, exe patch 109's room) is bounded by the validator: 0x301660 (battery portable object,
   `[+0x130][id]`), 0x31C5B0 and the inventory 0x2FE550 (artefact `[+0x18940]
   [id]` < `context.artefacts`), 0x2E3490 (weapon ammo id < list);
 - fixed-size records memcpy'd with a constant length (no packet length):
@@ -889,7 +974,7 @@ The covering invariant: the validator reads every player state and section to
 its EXACT END against the match config (proven on 50,205 live uploads and
 3,919/3,920 local worlds), so it consumes the same bytes as the native reader,
 and it caps every packet count to the native fixed-array size (affects 8, hits
-64, slots 23, ammo 8, artefacts 128, players 20, FSM state < the list). The
+64, slots 23, ammo 8, artefacts 255, players 20, FSM state < the list). The
 affects cap is load-bearing and shown at the site: `body_part_parameters::
 deserialize` 0x32AFE0, read in full, reads a byte `affects_count` and its
 "affects_count buffer overflow" assert FALLS THROUGH in release (`DAT_02260BB7`
@@ -900,7 +985,7 @@ angle/position/state fields then the byte-indexed weapon table and the place-
 indexed tables (`[+0x115]*0x704`, place < 20) and calls the sub-readers above;
 no unbounded packet count or index. The inventory reader 0x2FE550, also read in full, indexes the weapon
 table `[+0x18B4C]` and the artefact table `[+0x18940]` by a byte, null-checked
-and validator-bounded (artefact id < `context.artefacts` 128). A count
+and validator-bounded (artefact id < `context.artefacts` <= 255). A count
 it does not cap is one the native code takes from its own config, not the
 packet. The client string readers are the one exception to "read to exact end":
 `read_squad_info` 0x274720 reads a member name as `len = r<u8>; memcpy(dst+0x10,

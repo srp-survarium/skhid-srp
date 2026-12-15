@@ -16,7 +16,6 @@ use windows_sys::Win32::{
     System::{
         Environment::GetCommandLineW, LibraryLoader::GetModuleFileNameW, SystemInformation::*,
     },
-    UI::Shell::*,
 };
 
 pub const COUNT: usize = 32;
@@ -28,13 +27,15 @@ pub const PACKED_BYTES: u64 = 16 * 1024 * 1024; // log local headers + data + ce
 pub const INPUT_BYTES: u64 = 256 * 1024 * 1024; // source bytes read, including failed attempts
 const AGE: u64 = 48 * 60 * 60 * 10_000_000;
 pub const SCOPES: [&str; 6] = [
-    "documents",
+    "user",
     "game-exe",
     "game-root",
     "install-root",
     "install-temp",
     "game-logs",
 ];
+/// The scope of the game's user folder, `game\user\`.
+const USER_SCOPE: usize = 0;
 /// The scope of the exe's folder, `game\binaries\x86\`.
 const EXE_SCOPE: usize = 1;
 /// The scope of the run logs' folder, `game\logs\` (beside `game\torrent`).
@@ -225,37 +226,39 @@ fn unnamed_log(name: &[u16]) -> bool {
                 .any(|n| same(stem, n)))
 }
 
-/// `game\logs\` (the run logs, beside `game\torrent`) of the exe's folder
-/// `exe`, `...\game\binaries\x86\`; empty for any other folder.
-pub fn game_logs(exe: &[u16]) -> Wide<1024> {
-    let mut logs = Wide::new();
+/// `game\` of the exe's folder `exe`, `...\game\binaries\x86\`; empty for
+/// any other folder.
+pub fn game_folder(exe: &[u16]) -> Wide<1024> {
+    let mut folder = Wide::new();
     let n = exe.len();
     // Only for the known installation layout, never from CWD.
-    if n >= 13
-        && same(&exe[n - 13..], b"binaries\\x86\\")
-        && (logs.wide(&exe[..n - 13]).is_err() || write!(logs, "logs\\").is_err())
-    {
-        logs.truncate(0);
+    if n >= 13 && same(&exe[n - 13..], b"binaries\\x86\\") {
+        let _ = folder.wide(&exe[..n - 13]);
     }
-    logs
+    folder
+}
+
+/// `game\<name>\` of the exe's folder `exe`; empty for any other folder.
+fn in_game(exe: &[u16], name: &str) -> Wide<1024> {
+    let mut folder = game_folder(exe);
+    if folder.len != 0 && write!(folder, "{name}\\").is_err() {
+        folder.truncate(0);
+    }
+    folder
+}
+
+/// `game\logs\`: the run logs, beside `game\torrent`.
+pub fn game_logs(exe: &[u16]) -> Wide<1024> {
+    in_game(exe, "logs")
+}
+
+/// `game\user\`: the game's user folder (user.cfg, its own logs).
+pub fn game_user(exe: &[u16]) -> Wide<1024> {
+    in_game(exe, "user")
 }
 
 pub unsafe fn folders() -> [Wide<1024>; 6] {
     let mut folders = [const { Wide::new() }; 6];
-    let docs = &mut folders[0];
-    if SHGetFolderPathW(
-        null_mut(),
-        CSIDL_PERSONAL as i32,
-        null_mut(),
-        0,
-        docs.buf.as_mut_ptr(),
-    ) == 0
-    {
-        docs.len = docs.buf.iter().position(|&c| c == 0).unwrap_or(0);
-        if docs.len == 0 || write!(docs, "\\Survarium\\").is_err() {
-            docs.truncate(0);
-        }
-    }
     let exe = &mut folders[1];
     let n = GetModuleFileNameW(null_mut(), exe.buf.as_mut_ptr(), exe.buf.len() as u32) as usize;
     if n == 0 || n >= exe.buf.len() {
@@ -284,6 +287,7 @@ pub unsafe fn folders() -> [Wide<1024>; 6] {
             let _ = write!(install[1], "temp\\");
         }
     }
+    folders[USER_SCOPE] = game_user(&folders[EXE_SCOPE].buf[..n]);
     folders[LOGS_SCOPE] = game_logs(&folders[EXE_SCOPE].buf[..n]);
     folders
 }

@@ -1,0 +1,16 @@
+# Patch 351: an own input the frame comes too late for is put on the current
+# tick (README "An own input after a long frame"). Only the decisions: the
+# two sites and their handlers. The sites are sites_026g.tsv's; the logic is
+# own_input.rs and vostok/own_input.rs.
+name = "own_input"
+patch = 351
+
+# snap_input<player_input> making the grid tick of an own input
+[[hook]]
+site = "own_input.snap_tick"
+handler = "on_snap_tick"
+
+# snap_input<profile_input>: the same of a kit choice
+[[hook]]
+site = "own_input.kit_snap_tick"
+handler = "on_kit_snap_tick"

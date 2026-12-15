@@ -4,6 +4,7 @@ package survarium.controls
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import survarium.player.ReasonsTip;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
@@ -162,6 +163,33 @@ package survarium.controls
 
       private var _band:DisplayObject;
 
+      // The first notice's place under the player panel, and the space between notices.
+      private static const NOTICES_TOP:Number = 108;
+
+      private static const NOTICES_GAP:Number = 6;
+
+      // The offline notice (showOffline); none online.
+      private var _offline:OfflineNotice;
+
+      // The replay link's own place, the notices above it moving it down from there.
+      private var _videoHomeY:Number;
+
+      // A clock in the unused gold-balance space, visible until the last ordered answer.
+      private var _sync:ReasonsTip = new ReasonsTip();
+
+      public function showPending(value:Boolean) : void
+      {
+         if(!value && this._sync.visible)
+         {
+            this._sync.hideNow();
+         }
+         this._sync.visible = value;
+         if(value)
+         {
+            this._sync.tipData = {name:LocalizationData.getName("st_srp_lobby_sync_pending")};
+         }
+      }
+
       // The game's own label of Play while it is the rooms' Leave, and ours.
       private var _roomsPlayLabel:String;
 
@@ -180,8 +208,23 @@ package survarium.controls
          this.txGeneric = this.panel_player.btn_add_regular_money.content.txMoney;
          this.showBalanceWithoutBox();
          this.videoTutorial = this.left_corner.videoTutorial;
+         this._videoHomeY = this.videoTutorial.y;
          // No gold: its box in the top bar is hidden (the owner, 2026-11-08).
          this.btn_add_premium_money.visible = false;
+         this._sync.x = this.btn_add_premium_money.x + 10;
+         this._sync.y = this.btn_add_premium_money.y + this.btn_add_premium_money.height / 2;
+         this._sync.focusable = false;
+         this._sync.graphics.lineStyle(1.5,0xe3c98f);
+         this._sync.graphics.beginFill(0x171717,0.8);
+         this._sync.graphics.drawCircle(0,0,7);
+         this._sync.graphics.endFill();
+         this._sync.graphics.moveTo(0,-4);
+         this._sync.graphics.lineTo(0,0);
+         this._sync.graphics.lineTo(3,2);
+         this.panel_player.addChild(this._sync);
+         this._sync.validateNow();
+         this._sync.tooltipRendererName = "SrvProfileTipRendererStyled";
+         this._sync.visible = false;
          this.txGeneric.mouseEnabled = this.btn_add_regular_money.mouseEnabled = false;
          this.playBtn = this.play_container.playBtn;
          this.factionHint = this.panelFaction.factionHint;
@@ -240,10 +283,36 @@ package survarium.controls
          this.sortAdminMessages();
       }
       
+      // The notices under the player panel, top down: offline (OfflineNotice), the replay link
+      // (videoTutorial), the server's maintenance (labelInfo) and admin (labelInfoAdmin) notices.
       private function sortAdminMessages() : void
       {
-         this.labelInfo.y = this.left_corner.videoTutorial.visible ? 164 : 108;
+         var top:Number = NOTICES_TOP;
+         if(this._offline != null)
+         {
+            this._offline.x = this.labelInfo.x;
+            this._offline.y = top;
+            top += this._offline.plateHeight + NOTICES_GAP;
+         }
+         var video:DisplayObject = this.left_corner.videoTutorial;
+         video.y = this._videoHomeY + (top - NOTICES_TOP);
+         this.labelInfo.y = video.visible ? top + 56 : top;
          this.labelInfoAdmin.y = this.labelInfo.visible ? this.labelInfo.y + 60 : this.labelInfo.y;
+      }
+
+      // The game plays offline (exe patch 389, LobbyMenu.srp_offline, told once): its notice from
+      // now on.
+      public function showOffline() : void
+      {
+         this._offline = new OfflineNotice();
+         this._offline.addEventListener(Event.CHANGE,this.onOfflineTexts);
+         addChild(this._offline);
+         this.sortAdminMessages();
+      }
+
+      private function onOfflineTexts(e:Event) : void
+      {
+         this.sortAdminMessages();
       }
       
       public function set_admin_label(valueLabel:String, text:String = "") : void

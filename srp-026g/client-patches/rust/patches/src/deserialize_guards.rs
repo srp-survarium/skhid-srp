@@ -59,7 +59,8 @@ pub fn on_fire_animation_sound(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_grenade_ready(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenadeReadyExit> {
     match deserialize::grenade_when_ready(ctx) {
         Grenade::None | Grenade::InSet => Flow::Continue,
-        Grenade::Outside => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::NotReady),
+        Grenade::Sponge { ready: true } => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::Ready),
+        Grenade::Outside | Grenade::Sponge { ready: false } => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::NotReady),
     }
 }
 
@@ -67,8 +68,8 @@ pub fn on_grenade_ready(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenad
 /// them or with a set that is not a grenade set, nothing is thrown.
 pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenadeThrowExit> {
     match deserialize::grenade_to_throw(ctx) {
-        Grenade::InSet => Flow::Continue,
-        Grenade::None | Grenade::Outside => Flow::Exit(DeserializeGuardsOnGrenadeThrowExit::Done),
+        Grenade::InSet | Grenade::Sponge { ready: false } => Flow::Continue,
+        Grenade::None | Grenade::Outside | Grenade::Sponge { ready: true } => Flow::Exit(DeserializeGuardsOnGrenadeThrowExit::Done),
     }
 }
 
@@ -161,4 +162,37 @@ pub fn on_grenade_attach(ctx: &mut Context<'_>) -> Flow<NoExit> {
         ctx.set_reg(Reg::Eax, 0);
         Flow::Skip
     }
+}
+
+/// A weapon's `m_current_ammo_id` comes from the world as any byte; it
+/// indexes the weapon's ammo slots, which hold the list's count. One past
+/// them is stored as the first, so no reader indexes past the list.
+pub fn on_ammo_current(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_current_ammo_in_list(ctx);
+    Flow::Continue
+}
+
+/// As [`on_ammo_current`], for `m_next_ammo_id` (the ammo switch's end
+/// indexes the list with it).
+pub fn on_ammo_next(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_next_ammo_in_list(ctx);
+    Flow::Continue
+}
+
+/// A weapon's `m_ammo_in_magazine` comes from the world as any byte; the
+/// double-barrel's idle animation picks a handle by it, among the state's
+/// three (its constructor's, 0x30F0EF). More than the capacity becomes it,
+/// as the game itself holds; the pick stays in the handles while a gun with
+/// that state holds at most two, as the stock game needs too.
+pub fn on_magazine(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_magazine_in_capacity(ctx);
+    Flow::Continue
+}
+
+/// A weapon's `m_fire_queue_type` comes from the world as any byte; the draw
+/// and the fire states index the fire-queue descriptor array with it. One
+/// past the array becomes 0, its first entry, so no reader indexes past it.
+pub fn on_fire_queue(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_fire_queue_in_list(ctx);
+    Flow::Continue
 }

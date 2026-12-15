@@ -216,6 +216,8 @@ fn guessed_context(mask: u32) -> Context<'static> {
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
+        clips: None,
     }
 }
 
@@ -534,6 +536,7 @@ fn section_pieces(kind: Kind, section: Section<'_>, context: &Context<'_>) -> Op
             );
             pieces.push(piece("tail", &statistics.tail()));
             pieces.push(piece("weapons", &statistics.weapons()));
+            pieces.push(piece("deaths", &statistics.deaths()));
         }
         Kind::Objects => {
             let objects = GameObjects::read(&section, context.objects?).ok()?;
@@ -733,6 +736,7 @@ mod tests {
         };
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: survarium::v026g::item_params::body_parts(),
         };
         let context = Context {

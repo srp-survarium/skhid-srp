@@ -30,7 +30,10 @@
   key. It falls from the palm (pulled back from a wall in front) to the
   ground below, and stays there for the rest of the match: no return to its
   anomaly. Either team takes it with Use. With no ground below the palm it
-  is not dropped: the game's own death handling keeps it.
+  is not dropped: the game's own death handling keeps it (a Coil, Rattle's object as
+  the Sponge, draws by Rattle's callback too). The ground's state,
+  6, is every kind's (`artefact_carry::ground::STATE`); a Sponge's armed and
+  exploded states are past it ([Sponge](sponge.md), "Its states").
 - **No gun falls from a carrier** (the owner, 2026-10-29): a gun drops at
   death only from hands that held it. A carrier's hands held the artefact
   (its gun lowered, out of the scene), so only the artefact falls; the gun
@@ -117,8 +120,17 @@ rig (`make_pose_clip`). No clip is shipped in resources.db:
 arm/finger curves (`artefact_carry/curves.rs`), blended by the raise. The pose layer
 preserves locomotion and native camera bones. An eye-relative two-bone solve
 targets the right wrist at `(0.10, -0.14, 0.34)` m, preserves limb lengths,
-and limits reach to 96 percent extension. Authored curves provide relaxed
-finger curl and lower/raise motion.
+and limits reach to 96 percent extension. Authored curves provide the
+lower/raise motion.
+
+The raised four fingers' knuckle spread and roll (X, Y) are 0.69d's open
+right hand: the last frame of `key_objects/.../1st_view/.../hide`, the hand
+that has let go of the battery (0.26g's `hidetest` has the same hand), so a
+small gap parts them. Their curl (Z) is halfway between that hand's, nearly
+flat, and the first cup (the owner's pick, 2026-12-14): a light bend, the
+ring and little fingers a little more. The first raised fingers scaled the
+battery grip down: the four lay side by side, pressed together, and once
+spread, that cup bent them too much.
 
 The held hand is never still (`Life` in `pose.rs`): the wrist target breathes
 up to 7 mm up and down every 4.2 s and drifts a few millimetres on slower,
