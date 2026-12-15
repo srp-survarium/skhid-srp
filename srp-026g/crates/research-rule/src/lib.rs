@@ -804,6 +804,9 @@ pub fn read(state: &mut State, params: &Params, input: &[u8]) -> Option<usize> {
     Some(HEAD_BYTES + zones * ZONE_BYTES)
 }
 
+mod raw;
+pub use raw::{DEFAULT_AWARD, DEFAULT_HALF_HEIGHT, DEFAULT_REACH, ParamError, RawList, RawParams, RawShape, RawZone};
+
 #[cfg(test)]
 mod tests;
 

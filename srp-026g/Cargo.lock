@@ -905,6 +905,7 @@ dependencies = [
  "lzma-rust2",
  "quick-order",
  "recoil",
+ "research-rule",
  "resources-db",
  "second-sight",
  "serde",

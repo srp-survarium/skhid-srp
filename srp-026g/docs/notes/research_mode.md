@@ -90,6 +90,13 @@ rewards); the lobby (`GameMode.RESEARCH`, the rooms' and matches' mode names).
   units as `capture_zones[] {cp_id, position,
   shapes[] {type 0 sphere / 1 box / 2 cylinder, position, axis_x, axis_y, axis_z, half}}` in
   world space, `capture_award` 100, `capture_reach` 0.38 (half the body's 0.76 m), `capture_half_height` 0.9 (half its 1.8 m standing, when the game gives none).
+- **The server's reading of the config.** The server (`survarium::v026g::maps::research_params`,
+  `MapMode::research`) fills a `research_rule::RawParams` and turns it into the rule's numbers with
+  `Params::parse`: the arithmetic of the game's rule (`research_arena`'s `read_params`), so both hold
+  the same capture times, rates and units (its tests pin the shipped config's). The glue keeps its own
+  copy of that arithmetic until a client revision switches it to `Params::parse`. The server is the
+  stricter reader: a key of another type than the game reads (a number, a list, a float3), or numbers
+  the rule cannot play, stop its data.
 - `projects/level_0N/<w>_5/client_project` (w day, evening, rain, prerain): 0.26g's `<w>_4`
   with what 0.27d's `_5` changed against its own `_4`: the units' props (chargers, antennas,
   turbines, transmitters, diesel generators, monitors: render visuals and collision objects),

@@ -454,6 +454,9 @@ pub struct MapMode {
     /// ([`super::catch_battery::params_of_mode`]). Some exactly when `mode` is
     /// [`GameMode::CatchTheBattery`].
     pub catch_battery: Option<&'static super::catch_battery::Params>,
+    /// Research: its rule's parameters and units, as the game's rule reads them from the same config
+    /// ([`research_params`], `research_rule::Params::parse`). Some exactly when `mode` is [`GameMode::Research`].
+    pub research: Option<&'static research_rule::Params>,
     /// How many respawn points the project has: every entry of its
     /// `server_objects.respawn_points`, whatever its team or layer, is
     /// loaded (`player_respawn_rule_cook` 0x2C6910), so this is how many
@@ -724,6 +727,96 @@ pub fn artefact_hunt_params(
             ParamError::Bases => "artefact_hunt.bases",
         };
         ConfigError(format!("Artifact Hunt's rule refuses its `{key}`"))
+    })
+}
+
+/// Research's rule parameters and units from its mode config (`mode`), as the game's rule reads them (exe patch 53,
+/// `research_arena`'s `read_params`; `research_mode.md`, "Data"): `parameters`' `capture_time_in_s`,
+/// `resource_per_s` and `capture_zones` lists, `resources_count`, `restore_multiplier`, srp's optional
+/// `capture_award`, `capture_reach` and `capture_half_height`, each number an int or a float as the game reads it
+/// (an int as a float), every position and axis a float3. A key of another type, or values
+/// [`research_rule::Params::parse`] refuses, stop the data: the game would not play that config.
+pub fn research_params(mode: &ConfigValue) -> Result<research_rule::Params, ConfigError> {
+    use research_rule::{
+        MAX_CAPTURE, MAX_OWNED, MAX_SHAPES, MAX_ZONES, ParamError, Params, RawList, RawParams, RawShape, RawZone,
+    };
+    let parameters = mode.req("parameters")?;
+    let number = |table: &ConfigValue, key: &str, what: &str| match table.get(key) {
+        Some(value) => value.as_f32().ok_or_else(|| ConfigError(format!("{what}'s `{key}` is not a number"))),
+        None => Err(ConfigError(format!("{what} has no `{key}`"))),
+    };
+    let optional = |key: &str| match parameters.get(key) {
+        None => Ok(None),
+        Some(value) => {
+            value.as_f32().map(Some).ok_or_else(|| ConfigError(format!("`parameters.{key}` is not a number")))
+        }
+    };
+    let float3 = |table: &ConfigValue, key: &str, what: &str| match table.get(key) {
+        Some(ConfigValue::Float3(value)) => Ok(*value),
+        _ => Err(ConfigError(format!("{what}'s `{key}` is not a float3"))),
+    };
+    fn list<'a>(table: &'a ConfigValue, key: &str, what: &str) -> Result<&'a [ConfigValue], ConfigError> {
+        match table.get(key) {
+            Some(ConfigValue::Indexed(items)) => Ok(items),
+            _ => Err(ConfigError(format!("{what}'s `{key}` is not a list"))),
+        }
+    }
+    // A list of numbers: each entry an int or a float.
+    fn numbers<const N: usize>(items: &[ConfigValue], key: &str) -> Result<RawList<f32, N>, ConfigError> {
+        let mut bad = None;
+        let raw = RawList::read(items.len(), 0.0, |i| {
+            items[i].as_f32().unwrap_or_else(|| {
+                bad = Some(i);
+                0.0
+            })
+        });
+        match bad {
+            Some(i) => Err(ConfigError(format!("`parameters.{key}[{i}]` is not a number"))),
+            None => Ok(raw),
+        }
+    }
+    let what = "`parameters`";
+    let zones = list(parameters, "capture_zones", what)?;
+    let mut read = [RawZone::NONE; MAX_ZONES];
+    for (zone, slot) in zones.iter().zip(read.iter_mut()) {
+        let shapes = list(zone, "shapes", "a unit")?;
+        let mut raw_shapes = [RawShape::NONE; MAX_SHAPES];
+        for (shape, raw) in shapes.iter().zip(raw_shapes.iter_mut()) {
+            let what = "a unit's shape";
+            *raw = RawShape {
+                kind: number(shape, "type", what)?,
+                position: float3(shape, "position", what)?,
+                axes: [float3(shape, "axis_x", what)?, float3(shape, "axis_y", what)?, float3(shape, "axis_z", what)?],
+                half: float3(shape, "half", what)?,
+            };
+        }
+        *slot = RawZone {
+            cp_id: number(zone, "cp_id", "a unit")?,
+            position: float3(zone, "position", "a unit")?,
+            shapes: RawList::read(shapes.len(), RawShape::NONE, |i| raw_shapes[i]),
+        };
+    }
+    let raw = RawParams {
+        capture_time_in_s: numbers::<MAX_CAPTURE>(list(parameters, "capture_time_in_s", what)?, "capture_time_in_s")?,
+        resource_per_s: numbers::<MAX_OWNED>(list(parameters, "resource_per_s", what)?, "resource_per_s")?,
+        resources_count: number(parameters, "resources_count", what)?,
+        restore_multiplier: number(parameters, "restore_multiplier", what)?,
+        capture_award: optional("capture_award")?,
+        capture_reach: optional("capture_reach")?,
+        capture_half_height: optional("capture_half_height")?,
+        capture_zones: RawList::read(zones.len(), RawZone::NONE, |i| read[i]),
+    };
+    Params::parse(&raw).map_err(|error| {
+        ConfigError(match error {
+            ParamError::Zones => format!("Research's rule refuses its `parameters.capture_zones`: 1 to {MAX_ZONES} units"),
+            ParamError::Shapes { zone } => {
+                format!("Research's rule refuses unit {zone}'s `shapes`: 1 to {MAX_SHAPES} shapes")
+            }
+            ParamError::ShapeKind { zone, shape } => {
+                format!("Research's rule refuses unit {zone}'s shape {shape}: its `type` is none of 0, 1, 2")
+            }
+            ParamError::Values => "Research's rule cannot play its `parameters`' numbers".to_owned(),
+        })
     })
 }
 
@@ -1130,6 +1223,10 @@ impl MapMode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
         };
+        let research = match rule_mode {
+            RuleMode::Research => Some(&*Box::leak(Box::new(research_params(mode)?))),
+            _ => None,
+        };
         let catch_battery = match rule_mode {
             RuleMode::CatchTheBattery => Some(&*Box::leak(Box::new(super::catch_battery::params_of_mode(mode)?))),
             _ => None,
@@ -1181,6 +1278,7 @@ impl MapMode {
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
             artefact_hunt,
+            research,
             catch_battery,
             respawn_points: objects.respawn_points,
             spawn_protection_ms: objects.spawn_protection_ms,
@@ -1780,6 +1878,10 @@ mod tests {
         assert_eq!((map.respawn_points, map.container_teams), (14, None));
         assert_eq!((map.resources_count, map.tickets_count), (100, 0));
         assert!(!map.mode.rules().has_batteries());
+        // The rule's numbers and units, as the game reads them; no other mode has them.
+        let research = map.research.unwrap();
+        assert_eq!((research.zone_count, research.target), (3, 100 * research_rule::MICRO));
+        assert!(table.iter().filter(|row| row.id != added.id).all(|row| row.research.is_none()));
         // The stock maps are as they were.
         assert!(
             table
@@ -1906,6 +2008,100 @@ mod tests {
         assert!(one.contains("`artefact_hunt.bases`"), "{one}");
         let lift = changed(&["artefact_hunt", "item", "drop_lift"], Some(ConfigValue::Integer(0)));
         assert!(lift.contains("drop_lift` is not a float"), "{lift}");
+    }
+
+    #[test]
+    fn a_research_config_gives_the_rules_numbers_and_one_it_refuses_stops_the_data() {
+        use research_rule::{MICRO, ShapeKind};
+        let mode = |parameters: Vec<(String, ConfigValue)>| {
+            ConfigValue::Named(vec![("parameters".into(), ConfigValue::Named(parameters))])
+        };
+        let params = research_params(&mode(fixtures::research_parameters())).unwrap();
+        // 14.9 s x 1000 in floats is 14900 ms, as the game's glue computes it.
+        assert_eq!(params.capture_ms, [20000, 18000, 15000, 14900, 14800, 14700, 14600, 14500]);
+        assert_eq!((params.owned_count, params.points_rate), (3, [375, 750, 1750]));
+        assert_eq!((params.target, params.award, params.reach, params.half_height), (100 * MICRO, 100, 0.38, 0.9));
+        assert_eq!(params.restore_rate, params.capture_rate[0] / 2);
+        let kinds: Vec<Vec<ShapeKind>> = params.zones[..params.zone_count as usize]
+            .iter()
+            .map(|zone| zone.shapes[..zone.shape_count as usize].iter().map(|shape| shape.kind).collect())
+            .collect();
+        assert_eq!(kinds, [vec![ShapeKind::Cylinder], vec![ShapeKind::Box; 2], vec![ShapeKind::Sphere]]);
+        assert_eq!(params.zones.map(|zone| zone.cp_id), [0, 1, 2]);
+
+        let changed = |key: &str, value: Option<ConfigValue>| {
+            let mut parameters = fixtures::research_parameters();
+            parameters.retain(|(name, _)| name != key);
+            parameters.extend(value.map(|value| (key.to_owned(), value)));
+            research_params(&mode(parameters))
+        };
+        // srp's keys are optional; an int is a number as the game reads it.
+        let defaults = changed("capture_reach", None).unwrap();
+        assert_eq!(defaults.reach, research_rule::DEFAULT_REACH);
+        let whole = changed("restore_multiplier", Some(ConfigValue::Integer(1))).unwrap();
+        assert_eq!(whole.restore_rate, whole.capture_rate[0]);
+        let refused = |key: &str, value: Option<ConfigValue>| changed(key, value).unwrap_err().0;
+        let missing = refused("resources_count", None);
+        assert!(missing.contains("has no `resources_count`"), "{missing}");
+        let text = refused("capture_reach", Some(ConfigValue::String("far".into())));
+        assert!(text.contains("`parameters.capture_reach` is not a number"), "{text}");
+        let entry = refused(
+            "resource_per_s",
+            Some(ConfigValue::Indexed(vec![ConfigValue::Float(0.1), ConfigValue::String("x".into())])),
+        );
+        assert!(entry.contains("`parameters.resource_per_s[1]` is not a number"), "{entry}");
+        let no_units = refused("capture_zones", Some(ConfigValue::Indexed(Vec::new())));
+        assert!(no_units.contains("refuses its `parameters.capture_zones`"), "{no_units}");
+        let restore = refused("restore_multiplier", Some(ConfigValue::Float(1.5)));
+        assert!(restore.contains("cannot play"), "{restore}");
+        // A unit's shape of another type, and one with an axis as a list (the game would read it raw).
+        type Table = Vec<(String, ConfigValue)>;
+        let units = |change: &dyn Fn(&mut Table)| {
+            let mut parameters = fixtures::research_parameters();
+            let (_, ConfigValue::Indexed(units)) = parameters.iter_mut().find(|(name, _)| name == "capture_zones").unwrap()
+            else {
+                panic!()
+            };
+            let ConfigValue::Named(unit) = &mut units[1] else { panic!() };
+            let (_, ConfigValue::Indexed(shapes)) = unit.iter_mut().find(|(name, _)| name == "shapes").unwrap() else {
+                panic!()
+            };
+            let ConfigValue::Named(shape) = &mut shapes[1] else { panic!() };
+            change(shape);
+            research_params(&mode(parameters)).unwrap_err().0
+        };
+        let kind = units(&|shape| shape[0].1 = ConfigValue::Integer(3));
+        assert!(kind.contains("unit 1's shape 1: its `type`"), "{kind}");
+        let axis = units(&|shape| {
+            shape[2].1 = ConfigValue::Indexed(vec![ConfigValue::Float(1.0); 3]);
+        });
+        assert!(axis.contains("`axis_x` is not a float3"), "{axis}");
+    }
+
+    /// Every Research map of the players' data (`SRP_GAME_DATA`) plays the numbers the pack gives them all.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA: a release's or this tree's server game data; run alone"]
+    fn the_research_maps_of_the_game_data_play_the_packs_numbers() {
+        let path = std::env::var_os(super::super::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+        super::super::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+        let maps: Vec<&MapMode> = playable_in(GameMode::Research).collect();
+        assert!(!maps.is_empty());
+        for map in &maps {
+            let research = map.research.unwrap_or_else(|| panic!("{}: no rule", map.id));
+            assert_eq!(research.capture_ms, [20000, 18000, 15000, 14900, 14800, 14700, 14600, 14500], "{}", map.id);
+            assert_eq!(research.points_rate, [375, 750, 1750], "{}", map.id);
+            assert_eq!(
+                (research.target, research.award, research.reach, research.half_height),
+                (100 * research_rule::MICRO, 100, 0.38, 0.9),
+                "{}",
+                map.id
+            );
+            assert_eq!(research.restore_rate, research.capture_rate[0] / 2, "{}", map.id);
+            assert_eq!(research.zone_count, 3, "{}", map.id);
+            let shapes = research.zones.map(|zone| zone.shape_count);
+            eprintln!("{:3} {:24} shapes {shapes:?}", map.id, map.project);
+        }
+        eprintln!("{} Research maps", maps.len());
     }
 
     #[test]
