@@ -5,7 +5,7 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 ## 2026-12-15 — Per-scope reticle choice (#2760)
 
-- Implemented in patch 396 and the lobby movie. Both the Attachments panel and unbound
+- Implemented in patch 396 and the lobby movie. Both the inventory dialog and unbound
   gameplay keys edit the same owned scope. The server persists choices at schema 38,
   sends ordered `A9` before inventory and defers the inventory refresh during play.
   The original ten shop collimators get lists from the content edit. Pack
@@ -13,7 +13,7 @@ Statuses distinguish implementation, host/native testing, real play and release.
   materials. No world, simulation or patch revision change. Unreleased.
 - Host and native checks passed for `patches-crate`, `reticle-table`, `reticle`,
   `first-person-occlusion`, `attachments`, `second-sights-view`, `hold-keys`,
-  `reticle-steppers`, `weapon-kit`, `lobby-prediction`, `localization`,
+  `reticle-steppers`, `weapon-kit`, `inventory-menu`, `lobby-prediction`, `localization`,
   `localization-harness`, `content-edit`, `scope-reticles` and `cargo:survarium`.
   The isolated lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors`
   passed using the local server archive. It changes all ten scopes, enters a simulated
@@ -32,15 +32,30 @@ Statuses distinguish implementation, host/native testing, real play and release.
   XR308 and dot, and the repurchased DeltaPoint. Its triangle disappeared during
   sprint and returned on aim. The other seven collimators had content and server
   checks only. These were local Player vs Bots trials, exited before the timer.
-- Lobby follow-up in Wine at 1280×720. The editor under the model showed the EOTech
-  ring and DeltaPoint triangle on separate tabs. Changing the side and the triangle's
-  colour and size updated item 90 without changing item 91. Removing and refitting
-  both items showed the single-sight heading, separate second-sight row and original
-  hint when empty. The attachment slots stayed in place. The schematic preview does
-  not reproduce in-game bloom. No additional match was needed for this movie change.
-  `private/local-clients-reticle-dot` has the test executable and dictionaries at
-  local revision 100 over release 98, plus the final movie in test patch 101.
-- Base `cf01b3111b` reproduces the four failing tests. One session persistence fixture
+- The inventory Modification action and the fitted slot now open the same item dialog.
+  In the 1280×720 Wine client, the inventory button opened the NcSTAR. Its switch to
+  blue and size 2/4 persisted on item 88. The context menu opened the EOTech and the
+  second slot opened the DeltaPoint. Esc returned to the attachment slots. Left/Right
+  still changed the weapon's record separately. The preview approximates in-game glow.
+  The local setup `private/local-clients-reticle-dot` uses test executable and dictionaries
+  at revision 100 over release 98, with the new movie in local test patch 103.
+- Selecting by model previously chose the oldest copy in a match. The local draw now
+  reads the current kit's actual weapon item. Its packed kit holds the main sight's ID.
+  The ordered lobby table supplies the exact second sight where the kit only names a
+  model. Drawing and key handling use the same resolved item. The extra data and code
+  crossed the arena limit, raised by 64 KiB. The local executable grew by 8 KiB.
+  Unicorn checked both slots with two copies. Ruffle also checked right-click Buy on
+  a fitted grip, muzzle device and sight. In Wine, right-click Buy on the original
+  NcSTAR gave item 92. Its green cross at 6 and item 88's blue bullseye at 8 were
+  visible together in inventory. The floating weapon card showed item 91's green ring.
+  After restarting, the local profile had item 88 on weapon 68 and I fitted item 92 to
+  weapon 53. The Wine client timed out under CPU load. The local matches above predate
+  the change to how the draw picks between duplicate items.
+  Ruffle checked the two marks on the same floating weapon card, a single mark on the
+  collimator's own card and no stale marks after reusing the card. The separate
+  `lobby-reroll` harness passed with more time after its wrapper timed out.
+- Base `cf01b3111b` reproduces the `weapon-details` harness failure at frame 130
+  (a null label in `ModificatorListRenderer.updateText`) and four failing Rust tests. One session persistence fixture
   needs modification 1374. Three lobby preset tests expect room level 5 and receive 6.
   Strict Clippy also reports existing `clone_on_copy` in rewards tests and
   `obfuscated_if_else` in rooms. The reticle changes introduce no diagnostics there.

@@ -132,6 +132,9 @@ package survarium.data
       // a collimator scope's reticle (the exe's srp_reticle, parsed once: InventoryList); null for an
       // item without the choice
       public var reticle:ReticleChoice;
+
+      // A9 supplies the exact copy for a packed kit that only names its type.
+      public var secondSightItem:uint;
       
       public var content:Array;
       
@@ -252,6 +255,7 @@ package survarium.data
          itemData.fromBundle = origin.fromBundle;
          itemData.additionalSlots = origin.additionalSlots;
          itemData.reticle = origin.reticle;
+         itemData.secondSightItem = origin.secondSightItem;
          return itemData;
       }
    }

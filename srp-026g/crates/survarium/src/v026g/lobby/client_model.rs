@@ -348,6 +348,7 @@ pub enum Decoded {
     ScopeReticles {
         lists: Vec<DecodedReticleLists>,
         items: Vec<(u32, u16, Numbers)>,
+        seconds: Vec<super::reticles::SecondSight>,
     },
     SignedOut,
 }
@@ -2140,5 +2141,17 @@ fn scope_reticles(r: &mut Reader<'_>, dictionary: &Dictionary) -> Result<Decoded
         }
         items.push((item_id, dict_id, numbers));
     }
-    Ok(Decoded::ScopeReticles { lists, items })
+    let n = usize::from(r.u16()?);
+    r.count("second sights", n, super::reticles::MAX_SECOND_SIGHTS)?;
+    let mut seconds = Vec::with_capacity(n);
+    for _ in 0..n {
+        let (weapon, sight) = (r.u32()?, r.u32()?);
+        if weapon == 0 || sight == 0 || !items.iter().any(|item| item.0 == sight)
+            || seconds.iter().any(|other: &super::reticles::SecondSight| other.weapon == weapon)
+        {
+            return Err(r.bad("invalid second sight"));
+        }
+        seconds.push(super::reticles::SecondSight { weapon, sight });
+    }
+    Ok(Decoded::ScopeReticles { lists, items, seconds })
 }

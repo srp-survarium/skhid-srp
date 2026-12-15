@@ -16,7 +16,7 @@
 //!   <item> <value>` (the value `pattern | size << 8 | colour << 16 | brightness << 24 | 0x52 <<
 //!   56`), and the server answers with `A9`, the inventory and the account, from which the
 //!   movie redraws.
-//! - **The drawing** (`draw`): [`drawn_for_dict`], the fitted optic's reticle by its dict id.
+//! - **The drawing** (`draw`): [`drawn`], the fitted copy and its reticle.
 //!
 //! Model paths go into a pool that is never rewritten ([`NamePool`]), so a [`Drawn`]'s model is
 //! a C string for the process whatever later messages bring. Nothing here changes what a match
@@ -45,6 +45,7 @@ pub const MAX_PATTERNS: usize = 16;
 pub const MAX_SIZES: usize = 8;
 pub const MAX_COLOURS: usize = 8;
 pub const MAX_ITEMS: usize = 128;
+const MAX_SECOND_SIGHTS: usize = 1024;
 /// The longest name and model path, without the zero.
 const NAME_LIMIT: usize = 23;
 const MODEL_LIMIT: usize = 95;
@@ -228,10 +229,25 @@ enum Step {
     Dimmer,
 }
 
+/// Which copy the local player sees. Only a resolved copy is editable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scope {
+    item: u32,
+    dict: u16,
+}
+
+/// A named second sight in a packed kit has only a type. A9 supplies its ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fitted {
+    Item(u32),
+    SecondOf(u32),
+}
+
 /// The table: every scope type's lists and the account's scope items.
 pub struct Table {
     lists: Bounded<Lists, MAX_SCOPES>,
     items: Bounded<Item, MAX_ITEMS>,
+    seconds: Bounded<(u32, u32), MAX_SECOND_SIGHTS>,
 }
 
 const EMPTY_LISTS: Lists = Lists {
@@ -245,6 +261,7 @@ impl Table {
     pub const fn new() -> Table {
         Table {
             lists: Bounded::new(EMPTY_LISTS),
+            seconds: Bounded::new((0, 0)),
             items: Bounded::new(Item { item: 0, dict: 0, choice: Choice::DEFAULT }),
         }
     }
@@ -264,6 +281,7 @@ impl Table {
         if read.is_err() {
             self.lists.clear();
             self.items.clear();
+            self.seconds.clear();
         }
         read
     }
@@ -272,6 +290,7 @@ impl Table {
         use Malformed::{Count, Length, Reference, Value};
         self.lists.clear();
         self.items.clear();
+        self.seconds.clear();
         let scopes = usize::from(r.u8().ok_or(Length)?);
         if scopes > MAX_SCOPES {
             return Err(Count);
@@ -324,21 +343,40 @@ impl Table {
             }
             self.items.push(Item { item, dict, choice }).ok_or(Count)?;
         }
+        let seconds = usize::from(r.u16().ok_or(Length)?);
+        if seconds > MAX_SECOND_SIGHTS {
+            return Err(Count);
+        }
+        for _ in 0..seconds {
+            let (weapon, sight) = (r.u32().ok_or(Length)?, r.u32().ok_or(Length)?);
+            if weapon == 0 || sight == 0 || self.item(sight).is_none() || self.second(weapon).is_some() {
+                return Err(Reference);
+            }
+            self.seconds.push((weapon, sight)).ok_or(Count)?;
+        }
         if !r.is_empty() {
             return Err(Length);
         }
         Ok(())
     }
 
-    fn owned(&self, dict: u16) -> Option<&Item> {
-        self.items.as_slice().iter().filter(|held| held.dict == dict).min_by_key(|held| held.item)
+    fn second(&self, weapon: u32) -> Option<u32> {
+        self.seconds.as_slice().iter().find(|pair| pair.0 == weapon).map(|pair| pair.1)
+    }
+
+    fn resolve(&self, dict: u16, fitted: Option<Fitted>) -> Option<Scope> {
+        let item = match fitted? {
+            Fitted::Item(item) => item,
+            Fitted::SecondOf(weapon) => self.second(weapon)?,
+        };
+        self.item(item).filter(|held| held.dict == dict).map(|_| Scope { item, dict })
     }
 
     /// Step the very item used for drawing. Successive presses build on
     /// the last choice immediately, before the next account refresh.
-    fn step(&mut self, dict: u16, step: Step) -> Option<Item> {
-        let held = *self.owned(dict)?;
-        let lists = self.lists(dict)?;
+    fn step(&mut self, scope: Scope, step: Step) -> Option<Item> {
+        let held = *self.item(scope.item).filter(|item| item.dict == scope.dict)?;
+        let lists = self.lists(scope.dict)?;
         let mut choice = held.choice;
         match step {
             Step::Next => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
@@ -356,13 +394,12 @@ impl Table {
         Some(*item)
     }
 
-    /// The optic `dict`'s reticle: that of the account's item of it with the lowest item id, or
-    /// its lists' default when the account holds none (a weapon picked up in a match); none
-    /// for a scope without lists.
-    fn drawn_for_dict(&self, dict: u16) -> Option<Drawn> {
+    /// Unknown or unowned copies draw the default without an edit target.
+    fn drawn(&self, dict: u16, fitted: Option<Fitted>) -> Option<(Drawn, Option<Scope>)> {
         let lists = self.lists(dict)?;
-        let choice = self.owned(dict).map_or(Choice::DEFAULT, |held| held.choice);
-        choice.drawn(lists)
+        let scope = self.resolve(dict, fitted);
+        let choice = scope.and_then(|scope| self.item(scope.item)).map_or(Choice::DEFAULT, |held| held.choice);
+        Some((choice.drawn(lists)?, scope))
     }
 
     /// The `46 05` value of item `item`'s choice `numbers`, when the table has the item and its
@@ -394,11 +431,9 @@ static TABLE: Lock<Table> = Lock::new(Table::new());
 /// The model paths of every message the process read.
 static MODELS: NamePool<MAX_MODELS, { MODEL_LIMIT + 1 }> = NamePool::new();
 
-/// The fitted optic `dict`'s reticle (`draw`'s question): the account's choice for its scope
-/// item of that type, its lists' default when it holds none; none for a scope without lists (its
-/// aimed model is drawn as it is).
-pub fn drawn_for_dict(thread: &Thread, dict: u16) -> Option<Drawn> {
-    TABLE.with(thread, |table| table.drawn_for_dict(dict))
+/// Resolve the visual and the editable item against one account snapshot.
+pub fn drawn(thread: &Thread, dict: u16, fitted: Option<Fitted>) -> Option<(Drawn, Option<Scope>)> {
+    TABLE.with(thread, |table| table.drawn(dict, fitted))
 }
 
 /// lobby_client::on_message_received before its jump table: srp's `A9` read into the table and
@@ -430,6 +465,9 @@ pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyMessageExit
 pub fn on_inventory_item(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(object) = InventoryItemObject::at(ctx) else { return Flow::Continue };
     let item = object.item_id();
+    if let Some(sight) = TABLE.with(ctx.thread(), |table| table.second(item)) {
+        object.give_second_sight(sight);
+    }
     let found = TABLE.with(ctx.thread(), |table| {
         let held = *table.item(item).filter(|held| held.dict == object.dict())?;
         Some((held, *table.lists(held.dict)?))
@@ -480,8 +518,8 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
         _ => return Flow::Continue,
     };
     if let Some((inventory, weapon)) = LobbyInventory::during_play(key.handler())
-        && let Some(dict) = super::draw::aimed(ctx.thread(), weapon)
-        && let Some(item) = TABLE.with(ctx.thread(), |table| table.step(dict.get(), step))
+        && let Some(scope) = super::draw::aimed(ctx.thread(), weapon)
+        && let Some(item) = TABLE.with(ctx.thread(), |table| table.step(scope, step))
     {
         inventory.send_reticle(item.item, item.choice.value());
     }
@@ -563,6 +601,7 @@ mod tests {
                 self.0.extend(dict.to_le_bytes());
                 self.0.extend(numbers);
             }
+            self.0.extend(0u16.to_le_bytes());
             self.0
         }
     }
@@ -589,44 +628,72 @@ mod tests {
         let bytes = two_scopes(&[(70, COBRA, [1, 2, 1, 9]), (40, NCSTAR, [2, 0, 2, 0]), (41, NCSTAR, [1, 1, 0, 10])]);
         let (table, read) = table_of(&bytes);
         assert_eq!(read, Ok(()));
-        let cobra = table.drawn_for_dict(COBRA).unwrap();
+        let (cobra, _) = table.drawn(COBRA, Some(Fitted::Item(70))).unwrap();
         assert_eq!(cobra.model.to_bytes(), b"weapons/reticles_069/cobra_cross");
         assert_eq!((cobra.scale, cobra.rgb, cobra.brightness.get()), (0.5, [0.0, 1.0, 0.0], 9));
-        // Two of one type: the lowest item id's.
-        let ncstar = table.drawn_for_dict(NCSTAR).unwrap();
+        let (ncstar, _) = table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap();
         assert_eq!(ncstar.model.to_bytes(), b"weapons/reticles_069/ncstar_starburst");
         assert_eq!((ncstar.rgb, ncstar.brightness.get()), ([0.0, 0.0, 1.0], 0));
         // The same path is one C string for the process.
-        let again = table_of(&bytes).0.drawn_for_dict(COBRA).unwrap();
+        let (again, _) = table_of(&bytes).0.drawn(COBRA, Some(Fitted::Item(70))).unwrap();
         assert!(core::ptr::eq(again.model, cobra.model));
         // A scope with no lists draws as it is.
-        assert_eq!(table.drawn_for_dict(2101), None);
+        assert_eq!(table.drawn(2101, None), None);
+    }
+
+    #[test]
+    fn two_copies_of_one_model_are_independent_in_either_slot() {
+        let mut bytes = two_scopes(&[(40, NCSTAR, [1, 0, 1, 6]), (41, NCSTAR, [2, 1, 2, 4])]);
+        let end = bytes.len() - 2;
+        bytes.truncate(end);
+        bytes.extend([1, 0, 50, 0, 0, 0, 41, 0, 0, 0]);
+        let (mut table, read) = table_of(&bytes);
+        assert_eq!(read, Ok(()));
+        let (first, _) = table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap();
+        let other = table.drawn(NCSTAR, Some(Fitted::Item(41))).unwrap();
+        assert_ne!(first, other.0);
+        assert_eq!(table.drawn(NCSTAR, Some(Fitted::SecondOf(50))), Some(other));
+        assert_eq!(table.step(other.1.unwrap(), Step::Brighter).unwrap().item, 41);
+        assert_eq!(table.item(40).unwrap().choice.brightness.get(), 6);
+        for unknown in [None, Some(Fitted::Item(42)), Some(Fitted::SecondOf(51))] {
+            let (default, target) = table.drawn(NCSTAR, unknown).unwrap();
+            assert_eq!(target, None);
+            assert_eq!(default.model.to_bytes(), b"weapons/reticles_069/dot");
+        }
+        bytes[end] = 2;
+        bytes.extend([50, 0, 0, 0, 40, 0, 0, 0]);
+        assert_eq!(table.read(Reader::new(&bytes), &POOL), Err(Malformed::Reference));
+        assert_eq!(table.second(50), None);
+        bytes[end + 10] = 51;
+        bytes[end + 14] = 42;
+        assert_eq!(table_of(&bytes).1, Err(Malformed::Reference));
     }
 
     #[test]
     fn presses_wrap_the_owned_lists_and_stop_at_both_brightness_limits() {
         let (mut table, _) = table_of(&two_scopes(&[(41, NCSTAR, [1, 0, 0, 9]), (40, NCSTAR, [0, 3, 2, 0])]));
-        assert_eq!(table.step(COBRA, Step::Next), None);
-        assert_eq!(table.step(NCSTAR, Step::Dimmer), None);
-        assert_eq!(table.step(NCSTAR, Step::Previous).unwrap().choice.pattern, 2);
-        assert_eq!(table.step(NCSTAR, Step::Next).unwrap().choice.pattern, 0);
-        assert_eq!(table.step(NCSTAR, Step::Size).unwrap().choice.size, 0);
-        assert_eq!(table.step(NCSTAR, Step::Colour).unwrap().choice.colour, 0);
+        let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
+        assert_eq!(table.step(Scope { item: 40, dict: COBRA }, Step::Next), None);
+        assert_eq!(table.step(scope, Step::Dimmer), None);
+        assert_eq!(table.step(scope, Step::Previous).unwrap().choice.pattern, 2);
+        assert_eq!(table.step(scope, Step::Next).unwrap().choice.pattern, 0);
+        assert_eq!(table.step(scope, Step::Size).unwrap().choice.size, 0);
+        assert_eq!(table.step(scope, Step::Colour).unwrap().choice.colour, 0);
         for b in 1..=10 {
-            let item = table.step(NCSTAR, Step::Brighter).unwrap();
+            let item = table.step(scope, Step::Brighter).unwrap();
             assert_eq!(item.item, 40);
             assert_eq!(item.choice.brightness.get(), b);
         }
-        assert_eq!(table.step(NCSTAR, Step::Brighter), None);
+        assert_eq!(table.step(scope, Step::Brighter), None);
         assert_eq!(table.item(41).unwrap().choice.pattern, 1);
-        assert_eq!(table.drawn_for_dict(NCSTAR).unwrap().brightness.get(), 10);
+        assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap().0.brightness.get(), 10);
     }
 
     #[test]
     fn a_scope_the_account_lacks_draws_its_default() {
         let (table, read) = table_of(&two_scopes(&[]));
         assert_eq!(read, Ok(()));
-        let cobra = table.drawn_for_dict(COBRA).unwrap();
+        let (cobra, _) = table.drawn(COBRA, None).unwrap();
         assert_eq!(cobra.model.to_bytes(), b"weapons/reticles_069/dot");
         assert_eq!((cobra.scale, cobra.rgb, cobra.brightness), (1.0, [1.0, 0.0, 0.0], Brightness::DEFAULT));
     }
@@ -652,7 +719,7 @@ mod tests {
             let mut table = Table::new();
             assert_eq!(table.read(Reader::new(&good), &POOL), Ok(()));
             assert_eq!(table.read(Reader::new(bytes), &POOL), Err(why));
-            assert_eq!(table.drawn_for_dict(COBRA), None);
+            assert_eq!(table.drawn(COBRA, None), None);
             assert!(table.item(70).is_none());
         };
         refused(&good[..good.len() - 1], Malformed::Length);
@@ -673,9 +740,9 @@ mod tests {
         let seventeen: Vec<&str> = seventeen.iter().map(String::as_str).collect();
         refused(&Message::new(1).scope(COBRA, &seventeen, &SIZES, &[RED]).items(&[]), Malformed::Count);
         // None at all: an empty table.
-        let (empty, read) = table_of(&[0, 0, 0]);
+        let (empty, read) = table_of(&[0, 0, 0, 0, 0]);
         assert_eq!(read, Ok(()));
-        assert_eq!(empty.drawn_for_dict(COBRA), None);
+        assert_eq!(empty.drawn(COBRA, None), None);
     }
 
     #[test]

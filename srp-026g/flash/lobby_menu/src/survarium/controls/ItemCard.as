@@ -68,6 +68,12 @@ package survarium.controls
       
       public function upgradeItem(event:ButtonEvent = null) : void
       {
+         // Both the inventory button and the owned item's context menu come here.
+         if(this._data && this._data.reticle)
+         {
+            this._inventory.editReticle(this._data);
+            return;
+         }
          trace("upgradeItem::",this._data.itemId,this._data.icon,this._data.messIcon);
          var rerollItem:ItemData = this._data.clone();
          rerollItem.itemId = this._data.itemId;

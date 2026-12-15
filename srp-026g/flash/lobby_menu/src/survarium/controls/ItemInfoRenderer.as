@@ -6,6 +6,7 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.geom.Rectangle;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -30,6 +31,8 @@ package survarium.controls
    import survarium.data.LocalizationData;
    import survarium.upgrade.UpgradeWindow;
    import survarium.upgrade.SightPlace;
+   import survarium.upgrade.ReticleChoice;
+   import survarium.upgrade.ReticlePreview;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
@@ -364,6 +367,32 @@ package survarium.controls
          this.textFieldStatus.visible = show;
       }
       
+      // A badge beside each fitted sight on the floating weapon card. Locate the
+      // second row after wrapping the first, which can span several translated lines.
+      private function showReticles(item:ItemData) : void
+      {
+         var scope:ItemData = item && item.isWeapon ? UpgradeWindow.attachedScope(item) as ItemData : item;
+         var second:ItemData = item && item.isWeapon ? UpgradeWindow.attachedIn(item,CosmeticSlot.SECOND_SIGHT) as ItemData : null;
+         var mainChoice:ReticleChoice = scope && scope.descriptor <= ItemPlace.INVENTORY ? scope.reticle : null;
+         var secondChoice:ReticleChoice = second ? second.reticle : null;
+         var field:TextField = textFieldDescription;
+         var top:Number = item && item.isWeapon ? 52 : 32;
+         var next:Number = top;
+         if(mainChoice || secondChoice)
+         {
+            field.x = 41;
+            field.width = 204;
+            if(secondChoice && (scope || UpgradeWindow.stockScopes[item.dictId]))
+            {
+               var start:int = field.text.search(/[\r\n]/) + 1;
+               var bounds:Rectangle = start > 0 ? field.getCharBoundaries(start) : null;
+               next += bounds ? bounds.y - 2 : field.getLineMetrics(0).height;
+            }
+         }
+         ReticlePreview.badge(this,mainChoice,22,top + 12,24);
+         ReticlePreview.badge(this,secondChoice,22,next + 12,24,"secondReticleBadge");
+      }
+
       protected function scopeHintText(item:ItemData) : String
       {
          var scope:Object = null;
@@ -475,6 +504,7 @@ package survarium.controls
          updateDetailsText();
          if(!item)
          {
+            this.showReticles(null);
             return;
          }
          trace(this.itemName,this.itemAmmoName,this.textFieldDescription,this.topBlackContainer);
@@ -549,6 +579,7 @@ package survarium.controls
             this.textFieldDescription.autoSize = TextFieldAutoSize.LEFT;
             this.textFieldDescription.visible = true;
          }
+         this.showReticles(item);
          this.textFieldItemLevel.text = item.itemLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.itemLevel) : "";
          trace("INFOCAT::",item.isStack,item.descriptor);
          if(item.isWeapon || item.superCategory == SuperCategory.ITEMS)
@@ -607,6 +638,7 @@ package survarium.controls
 
       private function naturalHeaderHeight() : Number
       {
+         if(getChildByName("reticleBadge") && !textFieldDescription.visible) return 60;
          return textFieldDescription.visible && !_listBelow ? textFieldDescription.y + textFieldDescription.height : (itemAmmoName.visible ? 55 : 37);
       }
 

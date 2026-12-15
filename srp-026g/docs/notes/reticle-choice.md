@@ -7,10 +7,16 @@ Tags: PROVEN (read in the data or code named), LIKELY, OPEN, [srp] our choice.
 
 ## Player controls
 
-Open Attachments to see the editor under the weapon preview. Select a fitted sight by its
-tab or slot. If only one sight is adjustable, the editor opens for it automatically. Each
-owned collimator with a list in its config can be changed for free. Its choice follows the
-item to every weapon. Selling it clears the choice.
+Select an owned collimator in Inventory and click **Modification**, or choose **Modification**
+from its right-click menu. The editor works even when the item is unequipped. A click on a
+fitted sight in Attachments opens the same dialog. Each step is saved immediately for free.
+Close the dialog with Esc, the X or a click outside. The choice follows that item to every
+weapon. Selling the item clears the choice.
+
+For a second setup, right-click the module in Inventory or in its fitted slot and choose
+**Buy**. Confirm the price, then choose **Modification** on the new copy. Buying a copy
+leaves the first one fitted. Each owned collimator shows its own mark above the name at the
+bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
 The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
 use these keys. A player's own binding takes priority.
@@ -204,11 +210,15 @@ u8 n lists × {                                  every scope type with lists, ea
 }
 u16 n items (0..128) × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colour, u8 brightness }
                                                  the account's scope items with lists, by item id
+u16 n second sights (0..1024) × { u32 weapon item id, u32 scope item id }
 ```
 
   The lists are those of every scope type, not only those the account owns. A gun picked up in a
   match may carry a scope the account lacks, and its aimed view then draws that scope's default.
-  Each item names a listed scope and indexes its lists.
+  Each item names a listed scope and indexes its lists. A second sight must be one of
+  those items. A weapon occurs at most once in the last list. The server reads this list
+  from the account before packing the weapon's upgrades for the older client. The packed
+  kit can represent a second sight by model alone, losing the choice between two copies.
 - At load a choice is held against the item's current lists. A choice they no longer hold, an
   item with no lists and an item the inventory lacks all read as the default (logged).
 - Selling the scope (any change that takes the item out of the inventory) drops its choice
@@ -223,11 +233,15 @@ u16 n items (0..128) × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colo
   A message that does not parse leaves the table empty (one line in the patches' log). Model paths
   go into an append-only pool (`vostok::names::NamePool`), so a model's `&'static CStr` never
   changes.
-- **For the drawing:** `reticle::table::drawn_for_dict(thread: &Thread, dict: u16) ->
-  Option<Drawn>`, with `Drawn { model: &'static CStr, scale: f32, rgb: [f32; 3], brightness:
-  Brightness }` and `Brightness::get() -> u8` (0..=10). It returns the choice of the account's
-  item of that dict id (the lowest item id when it holds several), or that scope's default when it
-  holds none. It returns `None` only for a scope without lists, whose aimed model is drawn as it is.
+- For a local draw, `DrawnGun::profile_item` finds the held weapon in slot 7 or 10
+  of the current kit and reads its profile item. `weapon_kit::Logical` resolves that
+  item's records. An explicit sight gives its own item ID. A named second sight uses
+  the weapon's item ID to look up that copy in `A9`. Both require the model in view
+  to match. `reticle::table::drawn` returns the drawing and its edit target together.
+  A missing or mismatched copy draws the model's default and accepts no edits. A model
+  without lists keeps its existing markings.
+- Patch 396 takes the combined arena limit from `0x3b0000` to `0x3c0000`. The item
+  mapping and selection code grew the local executable by 8 KiB over the first PR build.
 - **The window's side.**
   - `srp_set_reticle(item, pattern, size, colour, brightness)`, five AS3 uints (ints and Numbers
     are taken too). It is hooked at `lobby.callback` after patch 207's `srp_set_upgrade_value`
@@ -235,6 +249,8 @@ u16 n items (0..128) × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colo
     `engine_send_apply_decal` only when the table has the item with lists that hold the choice
     and the inventory has the item. Otherwise it sends nothing and writes a log line (at most one
     a second). Either way it returns al 1 without the native dispatch.
+  - The weapon object's `srp_second_item` carries the exact second sight from the same
+    table. The packed kit's own item ID already identifies a main sight.
   - `setup_inventory_data`, at `lobby_menu.inventory_item` (0x28867F, the item's AS3 object
     filled), gives each scope item of the table a member `srp_reticle`:
 
@@ -278,15 +294,24 @@ srp_reticle = {
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
-- The Attachments page keeps its drop targets in place. The editor uses the space under the
-  model where the attachment hint normally appears. A single editable item gets a heading.
-  With two, the fitted names are tabs. Two identical names use the slot labels instead.
-  Clicking a tab or a slot selects the same item and inventory filter.
-- A fitted second sight gets a separate Left/Right row with the switch key (`{SCOPE_NEXT}`).
-  This row also works on its own when neither item has a `srp_reticle` member.
-- The four steppers show the in-match keys below the values. The lobby draws a schematic
-  preview from the account's pattern, size, colour and brightness. It approximates the
-  in-match material and glow at menu scale.
+- The inventory button and context menu use the same Modification action. An owned item
+  with a `srp_reticle` member opens the editor directly. Ordinary modification rolls keep
+  their existing window and request. The inventory validates ownership and ignores predicted
+  item IDs. It refreshes the editor from both kinds of inventory update and closes it if the
+  item disappears, changes kind or loses its reticle lists.
+- Clicking a fitted sight keeps the slot filter and opens the same editor for that item's ID.
+  The dialog joins the lobby's modal stack so one Esc returns to the underlying page. Opening
+  Attachments or fitting an item alone leaves the editor closed.
+- Right-clicking a fitted module uses the window's normal Buy confirmation. An inventory
+  row in the attachment window can also open Modification. A purchase leaves the existing
+  slot intact. The miniatures reuse the editor's pattern drawing with a minimum stroke,
+  size and opacity so that even the smallest, dimmest choice remains legible. They pass
+  mouse events through to the tile. The weapon card puts each mark by its own sight name.
+- The separate Left/Right control stays on Attachments and shows the switch key
+  (`{SCOPE_NEXT}`) when the second sight is fitted.
+- The editor lists the in-match keys beside the four values and draws a schematic preview
+  from the account's pattern, size, colour and brightness. It approximates the in-match
+  material and glow at menu scale.
 - A stepper wraps around its list. Brightness goes from 0 to 10 and does not wrap.
 - A step calls `srp_set_reticle` with all four values and waits for the account to redraw.
 - The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
@@ -357,15 +382,18 @@ with its material appended once; the emission is set when it changes.
 
 The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes an unbound key down only.
 It requires a live match, a connected lobby and an alive, inserted local player. The last
-aimed draw identifies the sight by dict ID and the weapon by identity. The held item must still
-match. The second model can stay present at the hip, so its aim progress is checked as well.
+aimed draw keeps the resolved scope item ID, its type and the weapon identity. The held
+weapon and scope must still match. The second model can stay present at the hip, so its aim progress is checked as well.
 Switching patterns keeps the sight selected even during a model query. A hide, release or change
 of view clears it. The client sends the same validated `46 05` value used from the window.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
   It checks the material, frame, removal, key presses during loading and the outgoing arguments.
+  Two copies with different choices exercise the newer copy in each weapon slot.
 - `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.
-  `tools/check reticle-steppers` runs the movie in Ruffle with both slots and all 12 languages.
+  `tools/check reticle-steppers` checks tile reuse, the second of two copies, Buy for all
+  module kinds, both fitted slots, the floating card, the dialog lifecycle and text fit in
+  12 languages in Ruffle.
 - The lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors` runs alone
   with `SRP_GAME_DATA` set to the built archive. Use the lobby-server library tests with that
   filter and `-- --ignored`. It enters and ends a simulated match and checks the resulting

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use survarium::v026g::lobby::{self, ScopeReticle, ServerMessage, WireError};
 use survarium::v026g::reticles::{Numbers, Reticle, Reticles};
+use survarium::v026g::weapon_modules;
 
 use super::account::{Account, Item};
 
@@ -111,7 +112,15 @@ pub fn owned(account: &Account, reticles: &Reticles) -> Vec<ScopeReticle> {
 pub fn message_with(account: &Account, reticles: &Reticles) -> Result<ServerMessage, WireError> {
     let items = owned(account, reticles);
     let lists: Vec<_> = reticles.iter().collect();
-    lobby::scope_reticles(&lists, &items)
+    // The packed kit names only a type in this slot. Preserve the chosen copy
+    // before packing, including when both slots use the same type.
+    let slot = weapon_modules::slot_of(weapon_modules::Kind::SecondSight);
+    let seconds: Vec<_> = account.inventory.iter().filter_map(|host| {
+        let held = host.upgrades.iter().find(|held| held.param == slot)?;
+        items.iter().any(|item| item.item_id == held.id && u32::from(item.dict_id) == held.a)
+            .then_some(lobby::reticles::SecondSight { weapon: host.item_id, sight: held.id })
+    }).take(lobby::reticles::MAX_SECOND_SIGHTS).collect();
+    lobby::scope_reticles(&lists, &items, &seconds)
 }
 
 /// [`message_with`] the players' game data's lists.
@@ -193,14 +202,22 @@ mod tests {
         account.add_item(PSO, FULL_CONDITION);
         let cross = reticles.of(LEUPOLD).unwrap().reticle(numbers(1, 0, 1, 2)).unwrap();
         account.reticles.choose(second, cross);
+        let weapon = account.add_item(3, FULL_CONDITION);
+        account.item_mut(weapon).unwrap().upgrades.push(super::super::account::Upgrade {
+            id: second,
+            a: u32::from(LEUPOLD),
+            param: weapon_modules::slot_of(weapon_modules::Kind::SecondSight),
+            value: 0,
+        });
         let message = message_with(&account, &reticles).unwrap();
         let mut client = Client::new();
         client
             .receive(&lobby::signed_in(0, false))
             .unwrap();
-        let Decoded::ScopeReticles { lists, items } = client.receive(&message).unwrap() else {
+        let Decoded::ScopeReticles { lists, items, seconds } = client.receive(&message).unwrap() else {
             panic!("not A9");
         };
+        assert_eq!(seconds, [lobby::reticles::SecondSight { weapon, sight: second }]);
         // Both types' lists, the one the account lacks too.
         let dicts: Vec<u16> = lists.iter().map(|list| list.dict_id).collect();
         assert_eq!(dicts, [LEUPOLD, ONE_P69]);
@@ -212,6 +229,6 @@ mod tests {
             ]
         );
         // The test data's own lists: none, an empty message.
-        assert_eq!(message_with(&account, Reticles::shared()).unwrap().body(), &[0, 0, 0]);
+        assert_eq!(message_with(&account, Reticles::shared()).unwrap().body(), &[0, 0, 0, 0, 0]);
     }
 }

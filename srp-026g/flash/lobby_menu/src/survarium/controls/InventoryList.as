@@ -42,6 +42,7 @@ package survarium.controls
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.upgrade.ReticleChoice;
+   import survarium.upgrade.ReticlePanel;
    import survarium.interfaces.IAmmoShare;
    import survarium.interfaces.IInventoryItemFactory;
    import survarium.interfaces.IInventoryItemRenderer;
@@ -1240,9 +1241,14 @@ package survarium.controls
             itemData.upgrades = [{id:9003}];
          }
          item.upgrades = itemData.upgrades;
+         if(itemData.srp_second_item != undefined)
+         {
+            item.secondSightItem = uint(itemData.srp_second_item);
+         }
          if(itemData.srp_reticle != undefined)
          {
             item.reticle = ReticleChoice.parse(itemData.srp_reticle);
+            this.refreshReticle();
          }
          if((item.upgrades))
          {
@@ -1442,6 +1448,7 @@ package survarium.controls
             }
             item.upgrades = itemData.upgrades;
             item.name = ownName(item);
+            item.secondSightItem = uint(itemData.srp_second_item);
             // the exe gives a collimator scope its reticle (srp_reticle) with every inventory
             item.reticle = ReticleChoice.parse(itemData.srp_reticle);
             this._inventoryItems[i] = item;
@@ -1473,6 +1480,7 @@ package survarium.controls
          }
          _cardItem = null;
          _inventoryItemsDict = tempDictionary;
+         this.refreshReticle();
          _entries = entries;
          var pp:ILocalPlayerProfile = parent["player_profile"];
          pp.handleUnresolvedItems();
@@ -2323,6 +2331,49 @@ package survarium.controls
          return owned ? this._inventoryItemsDict[item.itemId] : item;
       }
 
+      private var _reticleEditor:ReticlePanel;
+
+      public function get editingReticle() : Boolean
+      {
+         return this._reticleEditor != null && this._reticleEditor.current != null;
+      }
+
+      // Resolve both entry points against the account. A shop entry or a bundle can share an
+      // inventory id, and an item can disappear between a menu opening and its click.
+      public function editReticle(item:ItemData) : void
+      {
+         if(!item || item.descriptor > ItemPlace.INVENTORY || !item.reticle || !this.owns(item.itemId) || this.editingReticle)
+         {
+            return;
+         }
+         var owned:ItemData = this._inventoryItemsDict[item.itemId];
+         if(!owned.enabled || !owned.reticle || owned.dictId != item.dictId || Guesses.guessedId(owned.itemId))
+         {
+            return;
+         }
+         dispatchEvent(new Event(HIDE_ITEM_HINT));
+         if(!this._reticleEditor)
+         {
+            this._reticleEditor = new ReticlePanel();
+         }
+         this._reticleEditor.open(parent,owned);
+      }
+
+      private function refreshReticle() : void
+      {
+         if(!this.editingReticle)
+         {
+            return;
+         }
+         var item:ItemData = this._reticleEditor.current;
+         if(this._inventoryItemsDict[item.itemId] !== item || !item.reticle)
+         {
+            this._reticleEditor.close();
+            return;
+         }
+         this._reticleEditor.refresh();
+      }
+
       protected function upgradeItem(e:Event = null) : void
       {
          if(this.menuItem() == null)
@@ -2748,6 +2799,7 @@ package survarium.controls
       
       private function onLocal(value:*) : void
       {
+         this.refreshReticle();
          this.checkboxCompareItems.label = LocalizationData.getName("checkbox_compare_items");
          this.checkboxCompareItems.tooltipRendererName = "SrvProfileTipRenderer";
          this.checkboxCompareItems.tipData = {name:LocalizationData.getName("checkbox_compare_items_hint")};
@@ -2893,7 +2945,7 @@ package survarium.controls
       // window keys then do nothing, as their letters are the search's).
       public function takesTyping() : Boolean
       {
-         if(this._searchBox == null || !visible || stage == null)
+         if(this._searchBox == null || !visible || stage == null || this.editingReticle)
          {
             return false;
          }
@@ -3982,7 +4034,7 @@ package survarium.controls
          var upgrade:UpgradeWindow = this.findUpgradeWindow();
          if(craft != null || upgrade != null)
          {
-            this.showWindowMenu(activeItem,craft,upgrade);
+            this.showWindowMenu(itemData,craft,upgrade);
             return;
          }
          if(this._inventoryLocked)
@@ -4042,7 +4094,7 @@ package survarium.controls
                         }
                      }
                   }
-                  if(owned && rerollable)
+                  if(owned && (rerollable || itemData.reticle != null))
                   {
                      options.push({
                         name:LocalizationData.getName("btn_reroll_label"),
@@ -4495,9 +4547,18 @@ package survarium.controls
       // locks the list. While it is open, the right-click menu has Buy and
       // Sell only, by the list's own rules for them; nothing else (no
       // Upgrade). Locked otherwise: no menu.
-      private function showWindowMenu(activeItem:DragSlot, craft:MessageCraftItem, upgrade:UpgradeWindow) : void
+      // Fixed slots carry a display copy. Resolve the real account item before offering
+      // Buy so the regular price dialog gets the correct model even on an unselected slot.
+      public function showAttachmentMenu(item:ItemData, upgrade:UpgradeWindow) : void
       {
-         var item:Object = activeItem.data;
+         if(item && this.owns(item.itemId))
+         {
+            this.showWindowMenu(this.getInventoryItem(item.itemId),null,upgrade);
+         }
+      }
+
+      private function showWindowMenu(item:Object, craft:MessageCraftItem, upgrade:UpgradeWindow) : void
+      {
          if(item == null || !(item.enabled || this.buyable(item)))
          {
             return;
@@ -4505,6 +4566,16 @@ package survarium.controls
          var owned:Boolean = item.descriptor <= ItemPlace.INVENTORY;
          var held:Boolean = craft != null ? craft.holds(item.itemId) : item.itemId == upgrade.getItemId();
          var options:Array = [];
+         if(upgrade && owned && item.reticle && item.enabled && this.owns(item.itemId))
+         {
+            options.push({
+               name:LocalizationData.getName("btn_reroll_label"),
+               click_function:function(e:* = null):void
+               {
+                  editReticle(item as ItemData);
+               }
+            });
+         }
          // As the menu's own: Buy for an owned item (the one the window
          // works on too), a stack or an item of no rarity. Sell for every
          // owned item, the window's own too, unless it is the account's last

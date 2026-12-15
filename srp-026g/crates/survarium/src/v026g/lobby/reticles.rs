@@ -17,6 +17,7 @@
 //!     u8 n colours × { u8 len, name, f32 r, f32 g, f32 b },
 //! }
 //! u16 n items × { u32 item id, u16 dict id, u8 pattern, u8 size, u8 colour, u8 brightness }
+//! u16 n second sights × { u32 weapon item id, u32 sight item id }
 //! ```
 //!
 //! The lists are those of every scope type with lists (a gun picked up in a match may hold a scope
@@ -31,6 +32,16 @@ use super::{ServerId, ServerMessage, WireError, Writer, at_most};
 /// The most items the client's table holds.
 pub const MAX_ITEMS: usize = 128;
 
+/// The kit keeps the main sight's item ID, but only the second sight's type.
+/// Keep the exact second copy for the lobby and the local player's profile.
+pub const MAX_SECOND_SIGHTS: usize = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecondSight {
+    pub weapon: u32,
+    pub sight: u32,
+}
+
 /// One scope item of the account and its reticle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScopeReticle {
@@ -44,9 +55,11 @@ pub struct ScopeReticle {
 pub fn scope_reticles(
     lists: &[(u16, &ReticleLists)],
     items: &[ScopeReticle],
+    seconds: &[SecondSight],
 ) -> Result<ServerMessage, WireError> {
     at_most("scope reticle lists", lists.len(), MAX_SCOPES)?;
     at_most("scope reticle items", items.len(), MAX_ITEMS)?;
+    at_most("second sights", seconds.len(), MAX_SECOND_SIGHTS)?;
     let mut writer = Writer::new();
     writer.u8(lists.len() as u8);
     for (index, &(dict_id, list)) in lists.iter().enumerate() {
@@ -91,6 +104,17 @@ pub fn scope_reticles(
             .u8(numbers.colour)
             .u8(numbers.brightness);
     }
+    writer.u16(seconds.len() as u16);
+    for (index, second) in seconds.iter().enumerate() {
+        if second.weapon == 0
+            || second.sight == 0
+            || !items.iter().any(|item| item.item_id == second.sight)
+            || seconds[..index].iter().any(|other| other.weapon == second.weapon)
+        {
+            return Err(WireError::BadValue("invalid second sight"));
+        }
+        writer.u32(second.weapon).u32(second.sight);
+    }
     Ok(writer.done(ServerId::ScopeReticles))
 }
 
@@ -121,30 +145,32 @@ mod tests {
             ScopeReticle { item_id: 7, dict_id: SCOPE, reticle: chosen },
             ScopeReticle { item_id: 9, dict_id: SCOPE, reticle: Reticle::DEFAULT },
         ];
-        let message = scope_reticles(&[(SCOPE, &list)], &items).unwrap();
+        let seconds = [SecondSight { weapon: 33, sight: 9 }];
+        let message = scope_reticles(&[(SCOPE, &list)], &items, &seconds).unwrap();
         assert_eq!(message.id_byte(), 0xA9);
         let body = message.body();
         assert_eq!(&body[..4], &[1, SCOPE as u8, 0, 2]);
         assert_eq!(body[4], 3);
         assert_eq!(&body[5..8], b"dot");
         assert_eq!(body[8] as usize, "weapons/reticles_069/dot".len());
-        let tail = &body[body.len() - 2 - 2 * 10..];
+        let tail = &body[body.len() - 2 - 2 * 10 - 10..];
         assert_eq!(tail[..2], [2, 0]);
         assert_eq!(tail[2..12], [7, 0, 0, 0, SCOPE as u8, 0, 1, 2, 1, 9]);
-        assert_eq!(tail[12..], [9, 0, 0, 0, SCOPE as u8, 0, 0, 0, 0, 6]);
-        let Decoded::ScopeReticles { lists: read, items: read_items } =
+        assert_eq!(tail[12..22], [9, 0, 0, 0, SCOPE as u8, 0, 0, 0, 0, 6]);
+        assert_eq!(tail[22..], [1, 0, 33, 0, 0, 0, 9, 0, 0, 0]);
+        let Decoded::ScopeReticles { lists: read, items: read_items, seconds: read_seconds } =
             signed_in_client().receive(&message).unwrap()
         else {
             panic!("not A9");
         };
+        assert_eq!(read_seconds, seconds);
         assert_eq!(read.len(), 1);
         assert_eq!(read[0].patterns[1], ("ncstar_cross".into(), "weapons/reticles_069/ncstar_cross".into()));
         assert_eq!(read[0].sizes, vec![1.0, 0.75, 0.5, 0.35]);
         assert_eq!(read[0].colours[1], ("green".into(), [0.0, 1.0, 0.0]));
         assert_eq!(read_items[0], (7, SCOPE, chosen.numbers()));
-        // None at all: two bytes and a count.
-        let empty = scope_reticles(&[], &[]).unwrap();
-        assert_eq!(empty.body(), &[0, 0, 0]);
+        let empty = scope_reticles(&[], &[], &[]).unwrap();
+        assert_eq!(empty.body(), &[0, 0, 0, 0, 0]);
         assert!(signed_in_client().receive(&empty).is_ok());
     }
 
@@ -156,10 +182,13 @@ mod tests {
             .reticle(Numbers { pattern: 1, size: 0, colour: 0, brightness: 6 })
             .unwrap();
         let item = ScopeReticle { item_id: 7, dict_id: SCOPE, reticle: chosen };
-        assert!(scope_reticles(&[(SCOPE, &short)], &[item]).is_err());
-        assert!(scope_reticles(&[], &[item]).is_err());
-        assert!(scope_reticles(&[(SCOPE, &long), (SCOPE, &long)], &[]).is_err());
+        assert!(scope_reticles(&[(SCOPE, &short)], &[item], &[]).is_err());
+        assert!(scope_reticles(&[], &[item], &[]).is_err());
+        assert!(scope_reticles(&[(SCOPE, &long), (SCOPE, &long)], &[], &[]).is_err());
+        let second = SecondSight { weapon: 5, sight: 1 };
+        assert!(scope_reticles(&[(SCOPE, &long)], &[], &[second]).is_err());
+        assert!(scope_reticles(&[(SCOPE, &long)], &[item], &[second, second]).is_err());
         let many = vec![item; MAX_ITEMS + 1];
-        assert!(scope_reticles(&[(SCOPE, &long)], &many).is_err());
+        assert!(scope_reticles(&[(SCOPE, &long)], &many, &[]).is_err());
     }
 }

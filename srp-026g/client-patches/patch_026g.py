@@ -3838,7 +3838,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # 0x310000 through 269, then 0x320000, 0x340000 and 0x360000. The lobby
 # stack in revision 88 took the limit to 0x370000, the December 10 merges
 # to 0x380000, Sponge and Rattle to 0x390000, Vostok to 0x3a0000 and the Coil to 0x3b0000.
-ARENA_LIMIT = 0x3b0000
+# Per-item reticles (patch 396), including the exact second-sight IDs, need the next 64 KiB.
+ARENA_LIMIT = 0x3c0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

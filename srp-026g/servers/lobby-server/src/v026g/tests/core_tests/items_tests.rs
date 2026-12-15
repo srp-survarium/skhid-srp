@@ -1205,7 +1205,7 @@ fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
         world.ask(alice, ask::place(item, item, choice.value()));
         let received = world.take(alice);
         assert!(received.iter().any(|message| matches!(message,
-            Decoded::ScopeReticles { lists, items }
+            Decoded::ScopeReticles { lists, items, .. }
                 if lists.len() == scopes.len() && items.contains(&(item, dict, choice))
         )));
     }

@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
-# check.sh <lobby_menu tree> [work dir]: the reticle's steppers of the weapon's Attachments window
+# check.sh <lobby_menu tree> [work dir]: the collimator's reticle dialog
 # (docs/notes/reticle-choice.md, "The movie"), in Ruffle (CPU only: lavapipe on its own virtual X
 # display, never the GPU). As scripts/weapon-kit/check.sh: a test copy of the tree is built with
 # weapon-kit's HarnessExternal.as (it records the exe's calls) in place of ExternalInterface, over the
 # original movie.json names as tools/checks/movie.sh keeps it (run that first). ReticleHarness.as
 # makes the lobby movie's own upgrade window and inventory, fed as the exe feeds them (a collimator
 # scope item's srp_reticle member), and checks:
-# - the panel (title and the Pattern, Size, Colour, Brightness steppers) shown only while the scope
-#   slot holds a scope with the member: not for a scope without it, an empty slot, the Appearance
-#   page, armour; a scope put in or taken out shows or hides it at once;
+# - a reused tile, the second of two copies, slot badges and right-click Buy for all module kinds;
+# - the item's Modification button, the same dialog from a fitted sight, no automatic editor on
+#   Attachments, no editor on a plain scope, removal closing the editor, Esc and the close button;
 # - each step's call: srp_set_reticle(scope item, pattern, size, colour, brightness), all four values,
 #   the one stepped one on or back; pattern, size and colour wrapping around their lists, brightness
 #   stopping at 0 and 10 (its arrow disabled there, a press sending nothing); a list of one: nothing;
 # - the panel showing what the account brings (the inventory again), not what a step asked for;
 # - members out of the contract's bounds giving no panel (ReticleChoice.parse);
-# - the editor clear of the slot column, the tabs following both sights, the preview and side switch
-#   clear of the controls, all slots above Confirm;
+# - the centered dialog with a large preview, independent of the slot column and side switch;
 # - every language's title, names and each pattern's and colour's text fitting their fields.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log,
 # reticle.png: the HK416's window with the panel).
@@ -50,7 +49,7 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from localization_026g import CATALOG, LANGUAGES, expand_keys, read_translations
-KEYS = {'btn_upgrade_label': 'st_btn_upgrade_label', 'scope_window_title': 'st_srp_attachments',
+KEYS = {'btn_upgrade_label': 'st_btn_upgrade_label', 'btn_reroll_label': 'st_btn_reroll_label', 'scope_window_title': 'st_srp_attachments',
         'decal_slot': 'st_decal_slot', 'camo_slot': 'st_camo_slot',
         'scope_slot': 'st_picatinny_scope_medium_name', 'default_scope': 'st_default_scope_name',
         'scope_screen_hint': 'st_srp_scope_screen_hint', 'modification_screen_hint': 'st_modification_screen_hint',
@@ -78,7 +77,7 @@ harness_compile "$here/ReticleHarness.as" 1280,720 -source-path+="$work"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
 harness_display 1280x720 imagemagick
 harness_run ReticleHarness.log -p low --width 1280 --height 720 ReticleHarness.swf
-if wait_for ReticleHarness.log 'RETICLE shot'; then
+if wait_for ReticleHarness.log 'RETICLE \(shot\|RESULT\)' && grep -q 'RETICLE shot' "$work/ReticleHarness.log"; then
     sleep 1
     DISPLAY=$display import -window root "$work/reticle.png" 2>/dev/null || true
 fi

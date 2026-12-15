@@ -79,7 +79,7 @@ def message(items):
     out += struct.pack("<H", len(items))
     for item, dict_id, numbers in items:
         out += struct.pack("<IH", item, dict_id) + bytes(numbers)
-    return out
+    return out + struct.pack("<HII", 1, uv.A, NC_SCOPE)
 
 
 GOOD = message([(SCOPE, COBRA, (1, 2, 1, 9)), (NC_SCOPE, NCSTAR, (0, 0, 0, 6))])
@@ -228,7 +228,9 @@ def main():
     item_case("the NcSTAR scope item, its default", NC_SCOPE,
               (0, 0, 0, 6, ["dot", "ncstar_bullseye", "ncstar_starburst"], 4, ["red", "green", "blue"]))
     item_case("a scope item of no list (PSO-1)", OTHER, None)
-    item_case("a weapon", uv.A, None)
+    weapon = ours.item(index[uv.A])
+    report(weapon[1].get(ITEM_OBJECT) == {"srp_second_item": NC_SCOPE},
+           "the weapon names its exact second sight on the movie object")
 
     print("srp_set_reticle (lobby_menu::scaleform_callback 0x28C2C0)")
     uint = lambda n: (uv.GFX_UINT, n)

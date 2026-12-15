@@ -1,5 +1,6 @@
 package survarium.upgrade
 {
+   import flash.display.DisplayObjectContainer;
    import flash.display.GradientType;
    import flash.display.Graphics;
    import flash.display.Shape;
@@ -10,6 +11,31 @@ package survarium.upgrade
    public class ReticlePreview extends Sprite
    {
       private var mark:Shape = new Shape();
+
+      // Recycled tiles, slots and hover cards keep one mouse-transparent lens per
+      // position. The compact drawing has a minimum stroke and size at small UI scales.
+      public static function badge(owner:DisplayObjectContainer, choice:ReticleChoice, x:Number, y:Number, diameter:Number, id:String = "reticleBadge") : void
+      {
+         var lens:ReticlePreview = owner.getChildByName(id) as ReticlePreview;
+         if(!choice)
+         {
+            if(lens)
+            {
+               owner.removeChild(lens);
+            }
+            return;
+         }
+         if(!lens)
+         {
+            lens = new ReticlePreview();
+            lens.name = id;
+            owner.addChild(lens);
+         }
+         lens.x = x;
+         lens.y = y;
+         lens.scaleX = lens.scaleY = diameter / 114;
+         lens.show(choice,true);
+      }
 
       public function ReticlePreview()
       {
@@ -28,16 +54,17 @@ package survarium.upgrade
          addChild(mark);
       }
 
-      public function show(choice:ReticleChoice) : void
+      public function show(choice:ReticleChoice, compact:Boolean = false) : void
       {
          var g:Graphics = mark.graphics;
          var pattern:String = choice.patternName;
          var colour:uint = choice.colourName == "green" ? 0x71FF57 : (choice.colourName == "blue" ? 0x55A5FF : 0xFF5047);
          var light:Number = choice.value(ReticleChoice.BRIGHTNESS) / ReticleChoice.BRIGHTNESS_MAX;
-         mark.alpha = 0.35 + light * 0.65;
-         mark.scaleX = mark.scaleY = 1 - 0.6 * choice.value(ReticleChoice.SIZE) / Math.max(1,choice.count(ReticleChoice.SIZE) - 1);
+         mark.alpha = compact ? 0.72 + light * 0.28 : 0.35 + light * 0.65;
+         var size:Number = choice.value(ReticleChoice.SIZE) / Math.max(1,choice.count(ReticleChoice.SIZE) - 1);
+         mark.scaleX = mark.scaleY = compact ? 1.09 - 0.28 * size : 1 - 0.6 * size;
          g.clear();
-         g.lineStyle(2.5 + light * 1.5,colour);
+         g.lineStyle(compact ? 8 : 2.5 + light * 1.5,colour);
          switch(pattern)
          {
             case "eotech_ring":
@@ -50,10 +77,10 @@ package survarium.upgrade
                g.beginFill(colour);
                for(var i:int = 0; i < 4; i++)
                {
-                  g.drawCircle(0,i * 16 - 16,2.5);
+                  g.drawCircle(0,i * 16 - 16,compact ? 5 : 2.5);
                   if(i > 0)
                   {
-                     g.drawRect(i == 2 ? -17 : 9,i * 16 - 18,8,4);
+                     g.drawRect(i == 2 ? -20 : 9,i * 16 - 18,compact ? 12 : 8,compact ? 7 : 4);
                   }
                }
                g.endFill();
@@ -73,7 +100,7 @@ package survarium.upgrade
                return;
             case "cobra_tick":
             case "cobra_tick_dot":
-               var top:int = pattern == "cobra_tick" ? -10 : 10;
+               var top:int = pattern == "cobra_tick" ? -10 : (compact ? 14 : 10);
                g.moveTo(-23,top + 19);
                g.lineTo(0,top);
                g.lineTo(23,top + 19);
@@ -85,16 +112,17 @@ package survarium.upgrade
             case "dppro_triangle":
                g.lineStyle();
                g.beginFill(colour);
-               g.moveTo(0,-18);
-               g.lineTo(17,12);
-               g.lineTo(-17,12);
-               g.lineTo(0,-18);
+               var radius:int = compact ? 28 : 18;
+               g.moveTo(0,-radius);
+               g.lineTo(radius,0.68 * radius);
+               g.lineTo(-radius,0.68 * radius);
+               g.lineTo(0,-radius);
                g.endFill();
                return;
          }
          g.lineStyle();
          g.beginFill(colour);
-         g.drawCircle(0,0,pattern == "dot" ? 7 : 3.5);
+         g.drawCircle(0,0,pattern == "dot" ? (compact ? 14 : 7) : (compact ? 6 : 3.5));
          g.endFill();
       }
 

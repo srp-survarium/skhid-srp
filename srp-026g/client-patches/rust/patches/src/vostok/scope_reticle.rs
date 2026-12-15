@@ -87,6 +87,12 @@ impl<'t> InventoryItemObject<'t> {
         unsafe { *self.item.dict() }
     }
 
+    /// A weapon's exact second sight, before the packed kit loses the item ID.
+    pub fn give_second_sight(&self, sight: u32) -> bool {
+        // SAFETY: the live frame's item object, as in give_reticle.
+        unsafe { set_uint_member(self.frame.object(), c"srp_second_item", sight) }
+    }
+
     /// The object's member `srp_reticle` is a new AS3 object of `member`'s values, made with the
     /// lobby movie (its arrays too), each released after it is set (the item's object holds it
     /// then). Whether it was set: not when the object is no AS3 one or the movie made nothing.

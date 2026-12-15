@@ -1,11 +1,12 @@
 package survarium.upgrade
 {
    import flash.display.Shape;
+   import flash.display.Sprite;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import survarium.buttons.ButtonClick;
 
-   // Both the sight tabs and the two halves of the side switch use the lobby's gold selection line.
+   // Shared typography and buttons for the placement strip and the item editor.
    public class SightButton extends ButtonClick
    {
       public var caption:TextField;
@@ -20,29 +21,40 @@ package survarium.upgrade
          _originalHeight = _height = h;
          plate = new Shape();
          addChild(plate);
-         caption = new TextField();
-         caption.embedFonts = true;
-         caption.selectable = caption.mouseEnabled = false;
-         caption.x = 6;
-         caption.width = w - 12;
-         // Hidden controls still contribute to getBounds before their first text arrives.
-         caption.height = h;
-         addChild(caption);
+         caption = field(this,"caption",6,0,w - 12);
+      }
+
+      public static function field(host:Sprite, id:String, x:int, y:int, w:int) : TextField
+      {
+         var label:TextField = new TextField();
+         label.name = id;
+         label.embedFonts = true;
+         label.selectable = label.mouseEnabled = false;
+         label.x = x;
+         label.y = y;
+         label.width = w;
+         label.height = 36;
+         host.addChild(label);
+         return label;
+      }
+
+      public static function fit(label:TextField, value:String, colour:uint, size:int, align:String = "center") : void
+      {
+         var format:TextFormat = new TextFormat("Calibri",size,colour,true);
+         format.align = align;
+         label.text = value;
+         do
+         {
+            format.size = size--;
+            label.defaultTextFormat = format;
+            label.setTextFormat(format);
+         }
+         while(label.textWidth + 4 > label.width && size >= 12);
       }
 
       public function set text(value:String) : void
       {
-         var size:int = 20;
-         var format:TextFormat = new TextFormat("Calibri",size,null,true);
-         format.align = "center";
-         caption.text = value;
-         do
-         {
-            format.size = size--;
-            caption.defaultTextFormat = format;
-            caption.setTextFormat(format);
-         }
-         while(caption.textWidth + 4 > caption.width && size >= 12);
+         fit(caption,value,0xB9C6CC,20);
          caption.height = caption.textHeight + 4;
          caption.y = Math.round((_height - caption.height) / 2) - 1;
          paint();

@@ -157,6 +157,39 @@ impl<'t> DrawnGun<'t> {
         unsafe { self.weapon.user().is_some_and(|user| read(user.local()) != 0) }
     }
 
+    /// The profile item for this particular local weapon slot. The player
+    /// keeps a separate inventory for each kit, including two identical guns.
+    pub fn profile_item(&self, gun: u16) -> Option<(u32, super::upgrades::Records)> {
+        // SAFETY: the live weapon and its user at draw, the two inventory
+        // slots hold the inventory item subobject of their weapon.
+        let (profile, kit, slot) = unsafe {
+            let user = self.weapon.user()?;
+            let slots = user.inventory()?.slots();
+            let slot = [7, 10].into_iter().find(|&at| slots.at(at).item() == Some(self.weapon.item()))?;
+            (user.profile()?, read(user.kit()), slot)
+        };
+        // SAFETY: the user's live match profile, at most three kits and
+        // 69 item records (the same bounds as lobby_dress::target_of).
+        let record = unsafe {
+            if kit >= read(profile.kit_count()).min(3) {
+                return None;
+            }
+            let word = profile.kit_slots().at(usize::from(kit)).slots().at(slot);
+            let index = usize::from(read(word.item()));
+            if index >= usize::from(read(profile.item_count()).min(69)) {
+                return None;
+            }
+            profile.items().at(index)
+        };
+        // SAFETY: this live profile record owns its bounded upgrade vector.
+        unsafe {
+            if read(record.dict()) != gun {
+                return None;
+            }
+            Some((read(record.id()), super::upgrades::read(record.upgrades())?))
+        }
+    }
+
     /// The frame the optic's aimed model was put at this draw (+660h, the
     /// update at 0x245012), while it is in the scene (the local player's gun
     /// aimed in the first person).

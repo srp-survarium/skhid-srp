@@ -516,7 +516,7 @@ package
                   expectSide("the wide kit",1,3);
                   checkFourLayout();
                   require(Window.secondSightSide(inventory.getInventoryItem(WIDE_RIFLE_ID)) == 1 && Window.attachedIn(inventory.getInventoryItem(WIDE_RIFLE_ID),Slot.SECOND_SIGHT).itemId == OPTIC_A_HIGH_ID,"the weapon's card reads its second sight and side (attachedIn, secondSightSide)");
-                  require(window.reticlePanel.hint.text == WeaponKitText.DATA.english.st_srp_reticle_switch,"the editor names the second sight's switch");
+                  require(window.placement.hint.text == WeaponKitText.DATA.english.st_srp_reticle_switch,"the editor names the second sight's switch");
                   trace("WEAPONKIT the window at " + window.x + "," + window.y + " visible " + window.visible + ", its container at " + window.container.x + "," + window.container.y + " visible " + window.container.visible + ", on the stage at " + window.container.localToGlobal(new Point(0,0)));
                   trace("WEAPONKIT shot second");
                   wait = 240;
@@ -818,23 +818,23 @@ package
       // A side button's press, as CLIK's button dispatches it.
       private function press(side:int) : void
       {
-         window.reticlePanel.sideButtons[side].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+         window.placement.sideButtons[side].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
       }
 
       private function sideButtonsShown() : Boolean
       {
-         return window.reticlePanel.sideButtons[0].visible || window.reticlePanel.sideButtons[1].visible;
+         return window.placement.visible;
       }
 
       // The toggle shown, `side` chosen (the other not), each side enabled by the mask (1 left, 2 right).
       private function expectSide(what:String, side:int, sides:int) : void
       {
-         var b:Array = window.reticlePanel.sideButtons;
+         var b:Array = window.placement.sideButtons;
          trace("WEAPONKIT " + what + ": the toggle " + b.map(function(x:*, i:int, a:Array):String
          {
             return x.name + (x.visible ? "" : " hidden") + (x.chosen ? " chosen" : "") + (x.enabled ? "" : " disabled");
          }).join(", "));
-         require(b[0].visible && b[1].visible,what + ": the toggle shown");
+         require(window.placement.visible && b[0].visible && b[1].visible,what + ": the toggle shown");
          require(b[side].chosen && !b[1 - side].chosen,what + ": side " + side + " chosen");
          require(b[0].enabled == ((sides & 1) != 0) && b[1].enabled == ((sides & 2) != 0),what + ": the sides " + sides + " enabled");
       }
@@ -864,7 +864,7 @@ package
          trace("WEAPONKIT the window's frame " + bounds + ", its Confirm button " + confirm + "; the HK416's Attachments: " + shown.map(function(s:*, i:int, a:Array):String
          {
             return s.name + " at " + s.x + "," + s.y + " scale " + s.actualScaleX + " square " + square(s) + " label " + label(s);
-         }).join("; ") + "; the toggle " + window.reticlePanel.sideButtons.map(function(b:*, i:int, a:Array):String
+         }).join("; ") + "; the toggle " + window.placement.sideButtons.map(function(b:*, i:int, a:Array):String
          {
             return b.name + " " + b.getBounds(window.container);
          }).join(", "));
@@ -879,12 +879,12 @@ package
                require(a.top >= above.bottom && Math.abs(a.x + a.width / 2 - (square(shown[i - 1]).x + square(shown[i - 1]).width / 2)) < 0.01,"the HK416's slot " + i + " " + a + " under slot " + (i - 1) + "'s label " + above + ", on its middle line");
             }
          }
-         var editor:* = window.reticlePanel;
+         var editor:* = window.placement;
          var left:Rectangle = editor.sideButtons[0].getBounds(window.container);
          var right:Rectangle = editor.sideButtons[1].getBounds(window.container);
          require(editor.visible && !window.infoContainer.visible,"only the side control strip is shown");
          require(left.top == right.top && left.right <= right.left && right.right < bounds.left,"the two side buttons together, clear of the slots");
-         require(editor.current == null && !editor.mainTab.visible && !editor.secondTab.visible,"no tabs without choices");
+         require(!inventory.editingReticle,"placement does not open the item editor");
          require(left.left >= editor.sideLabel.getBounds(window.container).right && right.right <= editor.hint.getBounds(window.container).left,"side switch clear of its label and hint");
       }
 
@@ -1160,9 +1160,9 @@ package
          {
             fits(language,page + " hint",window.infoContainer.infoDescr);
          }
-         for each(var b:* in window.reticlePanel.sideButtons)
+         for each(var b:* in window.placement.sideButtons)
          {
-            if(b.visible)
+            if(window.placement.visible && b.visible)
             {
                fits(language,page + " " + b.name,b.caption);
             }

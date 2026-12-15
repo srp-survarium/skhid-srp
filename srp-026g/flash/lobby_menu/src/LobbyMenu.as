@@ -3109,7 +3109,7 @@ package
       
       public function has_active_message() : Boolean
       {
-         return Message.isAnyMessage() != -1 || MainScene.activePop != null;
+         return Message.isAnyMessage() != -1 || MainScene.activePop != null || (this.inventory_list && this.inventory_list.editingReticle);
       }
       
       // The exe asks this on every key (0x26CB80) and, on Esc, calls close_active_window when it

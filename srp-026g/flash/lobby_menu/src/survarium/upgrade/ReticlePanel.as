@@ -1,74 +1,70 @@
 package survarium.upgrade
 {
+   import flash.display.DisplayObjectContainer;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.text.TextField;
-   import flash.text.TextFormat;
    import scaleform.clik.events.ButtonEvent;
+   import survarium.controls.Modals;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
+   import survarium.player.LocalPlayerProfile;
 
-   // A single editor under the model. The tabs follow the fitted items in slot order.
-   // The bottom strip belongs to the second sight, whichever tab is selected.
+   // One inventory item for the lifetime of the dialog, even if a refresh selects another tile.
+   // The inventory reuses its ItemData until that instance is removed or changes kind.
    public class ReticlePanel extends Sprite
    {
-      public static const STEP:String = "reticleStep";
-      public static const WIDTH:Number = 896;
-      private static const STRIP:int = 56;
-      private static const HEIGHT:int = 184;
-      private static const ARROW:int = 32;
-      private static const ROW:int = 103;
-      private static const COLUMN_WIDTHS:Array = [222,144,158,168];
+      private static const WIDTH:int = 842;
+      private static const HEIGHT:int = 342;
+      private static const ARROW:int = 40;
       private static const KEYS:Array = ["PgUp / PgDn","End","Home","Ins / Del"];
 
+      public var dialog:Sprite = new Sprite();
       public var title:TextField;
-      public var mainTab:SightButton;
-      public var secondTab:SightButton;
-      public var sideButtons:Array = [];
+      public var itemName:TextField;
+      public var closeButton:CloseButtonDef = new CloseButtonDef();
       public var preview:ReticlePreview = new ReticlePreview();
       public var labels:Array = [];
       public var values:Array = [];
       public var backArrows:Array = [];
       public var nextArrows:Array = [];
-
-      private var controls:Sprite = new Sprite();
-      private var singleName:TextField;
-      public var sideLabel:TextField;
-      public var hint:TextField;
       private var _current:ItemData;
-      public var stepped:ReticleChoice;
 
       public function ReticlePanel()
       {
          super();
-         addChild(controls);
-         title = addText(controls,"reticleTitle",8,13,142);
-         singleName = addText(controls,"singleSight",156,12,722);
-         mainTab = addButton("mainSight",156,358);
-         secondTab = addButton("secondSight",518,360);
-         preview.x = 78;
-         preview.y = 119;
-         controls.addChild(preview);
-         var left:int = 156;
+         name = "reticleEditor";
+         addChild(dialog);
+         plate(0,0,WIDTH,HEIGHT,0x03070A);
+         plate(2,2,WIDTH - 4,HEIGHT - 4,0x415159);
+         plate(3,3,WIDTH - 6,HEIGHT - 6,0x10191F);
+         plate(3,3,WIDTH - 6,60,0x090F14);
+         plate(3,63,WIDTH - 6,1,0x344047);
+         plate(3,63,258,2,0xD6A35D);
+         title = SightButton.field(dialog,"reticleTitle",24,15,222);
+         itemName = SightButton.field(dialog,"itemName",252,14,522);
+         closeButton.setActualSize(36,36);
+         closeButton.x = WIDTH - 50;
+         closeButton.y = 14;
+         closeButton.addEventListener(ButtonEvent.CLICK,close);
+         dialog.addChild(closeButton);
+         preview.x = 132;
+         preview.y = 202;
+         preview.scaleX = preview.scaleY = 1.86;
+         dialog.addChild(preview);
+         plate(261,86,1,232,0x344047);
          for each(var stepper:int in ReticleChoice.STEPPERS)
          {
-            var w:int = COLUMN_WIDTHS[stepper];
-            labels[stepper] = addText(controls,"reticleLabel" + stepper,left,67,w);
-            controls.graphics.beginFill(0x04090D,0.8);
-            controls.graphics.drawRect(left,ROW,w,38);
-            controls.graphics.endFill();
-            backArrows[stepper] = addArrow("reticleBack" + stepper,left,false);
-            values[stepper] = addText(controls,"reticleValue" + stepper,left + ARROW,ROW + 3,w - ARROW * 2);
-            nextArrows[stepper] = addArrow("reticleNext" + stepper,left + w - ARROW,true);
-            fit(addText(controls,"reticleKey" + stepper,left,147,w),KEYS[stepper],0x8FA0AA,17);
-            left += w + 10;
+            var top:int = 86 + stepper * 62;
+            labels[stepper] = SightButton.field(dialog,"reticleLabel" + stepper,286,top + 7,150);
+            plate(448,top,244,46,0x070D11);
+            backArrows[stepper] = addArrow("reticleBack" + stepper,448,top,false);
+            values[stepper] = SightButton.field(dialog,"reticleValue" + stepper,448 + ARROW,top + 5,244 - 2 * ARROW);
+            nextArrows[stepper] = addArrow("reticleNext" + stepper,692 - ARROW,top,true);
+            SightButton.fit(SightButton.field(dialog,"key" + stepper,700,top + 9,128),KEYS[stepper],0x91A4B0,18);
          }
-         sideLabel = addText(this,"sideLabel",8,0,142);
-         for each(var side:int in SightPlace.SIDES)
-         {
-            sideButtons.push(addButton("sideButton" + side,156 + side * 113,111));
-         }
-         hint = addText(this,"secondSightHint",396,0,482);
+         addEventListener(MouseEvent.CLICK,onClick);
       }
 
       public function get current() : ItemData
@@ -76,81 +72,72 @@ package survarium.upgrade
          return _current;
       }
 
-      public function get panelHeight() : Number
+      public function open(host:DisplayObjectContainer, item:ItemData) : void
       {
-         return (controls.visible ? HEIGHT : 0) + (sideLabel.visible ? STRIP : 0);
+         _current = item;
+         host.addChild(this);
+         stage.addEventListener(Event.RESIZE,layout,false,-1);
+         stage.focus = this;
+         layout();
+         refresh();
+         Modals.open(this,Modals.LOBBY,close,shown);
       }
 
-      public function showSights(main:ItemData, second:ItemData, preferSecond:Boolean, side:int, sides:int) : void
+      private function shown() : Boolean
       {
-         var primary:ItemData = main && main.reticle ? main : null;
-         var secondary:ItemData = second && second.reticle ? second : null;
-         _current = secondary && (preferSecond || !primary) ? secondary : primary;
-         visible = _current != null || second != null;
-         controls.visible = _current != null;
-         mainTab.visible = secondTab.visible = primary != null && secondary != null;
-         sideLabel.visible = hint.visible = second != null;
-         var stripY:int = controls.visible ? HEIGHT : 0;
-         for each(var index:int in SightPlace.SIDES)
+         return stage != null && visible;
+      }
+
+      private function layout(event:Event = null) : void
+      {
+         var w:Number = MainScene.stageWidth;
+         var h:Number = MainScene.stageHeight;
+         graphics.clear();
+         graphics.beginFill(0x020508,0.68);
+         graphics.drawRect(0,0,w,h);
+         graphics.endFill();
+         dialog.scaleX = dialog.scaleY = Math.min(1,(w - 32) / WIDTH,(h - 32) / HEIGHT);
+         dialog.x = Math.round((w - WIDTH * dialog.scaleX) / 2);
+         dialog.y = Math.round((h - HEIGHT * dialog.scaleY) / 2);
+      }
+
+      private function onClick(event:MouseEvent) : void
+      {
+         if(event.target == this)
          {
-            var button:SightButton = sideButtons[index];
-            button.visible = second != null;
-            button.y = stripY + 8;
-            button.chosen = button.visible && index == side;
-            button.enabled = button.visible && (sides & SightPlace.bit(index)) != 0;
-            if(button.visible)
+            close();
+         }
+      }
+
+      public function close(event:Event = null) : void
+      {
+         Modals.leave(this);
+         if(stage)
+         {
+            stage.removeEventListener(Event.RESIZE,layout);
+            if(stage.focus && contains(stage.focus))
             {
-               button.text = LocalizationData.getName(SightPlace.labelKey(index));
+               stage.focus = null;
             }
          }
-         if(!visible)
+         if(parent)
          {
-            return;
+            parent.removeChild(this);
          }
-
-         graphics.clear();
-         plate(0,0,WIDTH,panelHeight,0x03070A);
-         plate(2,2,WIDTH - 4,panelHeight - 4,0x344047);
-         plate(3,3,WIDTH - 6,panelHeight - 6,0x10191F);
-         if(second)
-         {
-            plate(3,stripY + 2,WIDTH - 6,STRIP - 5,0x090F14);
-            sideLabel.y = hint.y = stripY + 12;
-            fit(sideLabel,LocalizationData.getName("st_srp_second_sight"),0xDCE2E4,20);
-            fit(hint,LocalizationData.getName("st_srp_reticle_switch"),0xB4C0C7,19,"right");
-         }
-         if(!_current)
-         {
-            return;
-         }
-
-         plate(3,3,WIDTH - 6,52,0x090F14);
-         fit(title,LocalizationData.getName("st_srp_reticle_title"),0xDCE2E4,20);
-         singleName.visible = !mainTab.visible;
-         if(mainTab.visible)
-         {
-            // Different instances of the same item have independent settings.
-            var sameName:Boolean = main.name == second.name;
-            mainTab.text = sameName ? LocalizationData.getName("st_srp_scope_slot") : main.name;
-            secondTab.text = sameName ? LocalizationData.getName("st_srp_second_sight") : second.name;
-            mainTab.chosen = primary == _current;
-            secondTab.chosen = secondary == _current;
-         }
-         else
-         {
-            fit(singleName,_current.name,0xF5D6A0,22,"left");
-         }
-         showChoice(_current.reticle);
+         _current = null;
       }
 
-      // A STEP press asks for a new choice without changing the displayed account state.
-      private function showChoice(choice:ReticleChoice) : void
+      // Each step is saved immediately. Only the account's reply changes the preview.
+      public function refresh() : void
       {
+         var choice:ReticleChoice = _current.reticle;
+         SightButton.fit(title,LocalizationData.getName("st_srp_reticle_title"),0xCED9DE,23,"left");
+         SightButton.fit(itemName,_current.name,0xF5D6A0,25,"left");
          preview.show(choice);
          for each(var stepper:int in ReticleChoice.STEPPERS)
          {
-            fit(labels[stepper],LocalizationData.getName(ReticleChoice.labelKey(stepper)),0xB4C0C7,20);
-            fit(values[stepper],choice.text(stepper),0xEFF3F2,22);
+            SightButton.fit(labels[stepper],LocalizationData.getName(ReticleChoice.labelKey(stepper)),0xB4C0C7,22,"left");
+            SightButton.fit(values[stepper],choice.text(stepper),0xEFF3F2,24);
             PageArrow(backArrows[stepper]).enabled = choice.canStep(stepper,-1);
             PageArrow(nextArrows[stepper]).enabled = choice.canStep(stepper,1);
          }
@@ -158,60 +145,22 @@ package survarium.upgrade
 
       private function plate(x:int, y:int, w:int, h:int, colour:uint) : void
       {
-         graphics.beginFill(colour);
-         graphics.drawRect(x,y,w,h);
-         graphics.endFill();
+         dialog.graphics.beginFill(colour);
+         dialog.graphics.drawRect(x,y,w,h);
+         dialog.graphics.endFill();
       }
 
-      private function addButton(id:String, left:int, width:int) : SightButton
-      {
-         var button:SightButton = new SightButton(width,38);
-         button.name = id;
-         button.x = left;
-         button.y = 9;
-         addChild(button);
-         return button;
-      }
-
-      private static function addText(parent:Sprite, id:String, x:int, y:int, width:int) : TextField
-      {
-         var field:TextField = new TextField();
-         field.name = id;
-         field.embedFonts = true;
-         field.selectable = field.mouseEnabled = false;
-         field.x = x;
-         field.y = y;
-         field.width = width;
-         field.height = 32;
-         parent.addChild(field);
-         return field;
-      }
-
-      private function addArrow(id:String, left:int, right:Boolean) : PageArrow
+      private function addArrow(id:String, left:int, top:int, right:Boolean) : PageArrow
       {
          var arrow:PageArrow = new PageArrow();
          arrow.name = id;
          arrow.pointRight = right;
-         arrow.resizeArrow(ARROW,38);
+         arrow.resizeArrow(ARROW,46);
          arrow.x = left;
-         arrow.y = ROW;
+         arrow.y = top;
          arrow.addEventListener(ButtonEvent.CLICK,onArrow);
-         controls.addChild(arrow);
+         dialog.addChild(arrow);
          return arrow;
-      }
-
-      private static function fit(field:TextField, text:String, colour:uint, size:int, align:String = "center") : void
-      {
-         var f:TextFormat = new TextFormat("Calibri",size,colour,true);
-         f.align = align;
-         field.text = text;
-         do
-         {
-            f.size = size--;
-            field.defaultTextFormat = f;
-            field.setTextFormat(f);
-         }
-         while(field.textWidth + 4 > field.width && size >= 12);
       }
 
       private function onArrow(event:ButtonEvent) : void
@@ -228,8 +177,8 @@ package survarium.upgrade
          {
             return;
          }
-         stepped = _current.reticle.stepped(stepper,direction);
-         dispatchEvent(new Event(STEP));
+         var choice:ReticleChoice = _current.reticle.stepped(stepper,direction);
+         LocalPlayerProfile.itemCall("srp_set_reticle",_current.itemId,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
       }
    }
 }

@@ -64,7 +64,7 @@ def text(value):
     return bytes([len(value)]) + value.encode()
 
 
-def message(choices, scopes=(1771,)):
+def message(choices, scopes=(1771,), seconds=()):
     """A9's body: `scopes` (the sample's EOTech) with lists, the account's EOTech items' choices."""
     out = bytes([len(scopes)])
     for scope in scopes:
@@ -76,7 +76,24 @@ def message(choices, scopes=(1771,)):
     out += struct.pack("<H", len(choices))
     for item, numbers in choices:
         out += struct.pack("<IH", item, scopes[0]) + bytes(numbers)
-    return out
+    return out + struct.pack("<H", len(seconds)) + b"".join(struct.pack("<II", *pair) for pair in seconds)
+
+
+def profile(run, player, weapon, gun, scope, value, slot=7):
+    """The match profile for this slot, with one packed kit and its own item id."""
+    inventory, body = run.block(0x200), run.block(0x4634)
+    run.u32(player + 0x10C, inventory)
+    run.u32(inventory + 0x10C + slot * 4, weapon + 0x10)
+    run.u32(player + 0x6B8, body)
+    run.emu.mem_write(player + 0x115, bytes([0]))
+    run.emu.mem_write(body + 0x57, bytes([1]))
+    run.emu.mem_write(body + 0x1564, bytes([1]))
+    run.u32(body + 0x98 + slot * 4, 0)
+    item = body + 0x1568
+    run.emu.mem_write(item, struct.pack("<IH", 53, gun))
+    record = item + 0x6C
+    run.emu.mem_write(item + 0x60, struct.pack("<III", record, record + 24, record + 72))
+    run.emu.mem_write(record, struct.pack("<IIQB", SCOPE_ITEM, scope, value, 3))
 
 
 def inverse(m):
@@ -292,7 +309,8 @@ def main():
         report(A.close(A.multiply(a1, cases[(AK, EOTECH, 0, 0)]["optic"][1])[0:11], eye[0:11], 1e-4),
                "its axes the eye's (the EOTech's eye in the gun's plane)")
 
-    report(run.dispatch(message([(SCOPE_ITEM, (0, 2, 1, 9))])) == DISPATCH_DONE, "A9 again: green, size 2, brightness 9")
+    profile(run, run.u32(weapon + 8), weapon, AK, EOTECH, 0xA703000000000000, slot=10)
+    report(run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 2, 1, 9))])) == DISPATCH_DONE, "A9 again: green, size 2, brightness 9")
     stopped, calls, rendered = draw(run, weapon, W1)
     ours = [(op, at) for op, inst, at in rendered if inst == instance]
     report(calls == [("set", renderer, ref, effects, 0, handle, (0.0, round(MULTIPLIERS[9], 4), 0.0, 1.0))],
@@ -362,7 +380,9 @@ def main():
     run.time(S.T - 20, 50_000)
     run.emu.mem_write(run.player + 0x116, bytes([1]))
     client, lobby = run.connect(weapon)
-    run.dispatch(message([(SCOPE_ITEM, (0, 1, 1, 6))], scopes=(S.DPPRO, EOTECH)))
+    profile(run, run.player, weapon, S.HK416, EOTECH, 0xA883000000000000 | (S.DPPRO << 36))
+    run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 1, 1, 6))],
+                         scopes=(S.DPPRO, EOTECH), seconds=[(53, SCOPE_ITEM)]))
     run.draw(weapon, S.WORLD, S.BONES)
     run.press(S.T)
     run.tick(weapon, S.T + 500)

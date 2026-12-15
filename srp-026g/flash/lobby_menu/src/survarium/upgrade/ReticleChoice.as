@@ -13,7 +13,7 @@ package survarium.upgrade
    public class ReticleChoice
    {
 
-      // the steppers, in the window's order (ReticlePanel's columns)
+      // the steppers, in the window's order (ReticlePanel's rows)
       public static const PATTERN:int = 0;
 
       public static const SIZE:int = 1;
