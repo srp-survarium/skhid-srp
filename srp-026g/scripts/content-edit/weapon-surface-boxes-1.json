@@ -1,0 +1,5 @@
+{
+ "_about": "The guns' surfaces (every 0.69 remodel model, which every gun item draws) bounded where they are drawn: each surface's box becomes its vertices' box. The exporters stored it turned half a turn about the up axis (-x, y, -z), as patch 85 found of the model box (docs/notes/weapon_pickup.md), but the game bounds a surface by its box as stored, under the model's matrix (0x157EF0), and draws the mesh unturned: a gun's box lay behind its grip, and the light's shadow-map faces and the hi-Z sphere took it there. In the classic lobby the ceiling light's shadow left out the AK-74M's barrel, handguard and stock (the owner, 2026-12-14, the rev98 test: no gun in the character's shadow; rev88 and rev97 the same; the 0.26g AK-74M's turned boxes still reached that face). With its vertices' boxes the remodel casts its whole shadow there. Model boxes stay as they are: patch 85 turns its own.",
+ "_inputs": [{"files": "models/weapons/remodel_069/*.skinned_model/render/*/converted_model"}],
+ "vertex_boxes": [{"files": "models/weapons/remodel_069/*.skinned_model/render/*/export_properties"}]
+}

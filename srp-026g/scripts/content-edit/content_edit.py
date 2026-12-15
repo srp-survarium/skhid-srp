@@ -24,6 +24,10 @@ Edits (edits.json):
                                                        path's `name[i]` is item i of an indexed table
   "set_vector":     [{"file", "path", "from", "to"}]   a float2/3/4 (e.g. a model's `bounding_box/min`): `from` the
                                                        live components, `to` the new ones, in place
+  "vertex_boxes":   [{"files" (glob on surfaces' export_properties)}]
+                    each skinned surface's box becomes its converted_model vertices' box (declare
+                    the converted_models in _inputs); its live box must be that box turned half a
+                    turn about the up axis (-x, y, -z), as the exporters stored it (vertex_box)
   "set_bool":       [{"file", "path", "from", "to"}]   a native boolean; both values must be JSON booleans,
                                                        type and every other byte are preserved
   "rename_key":     [{"files" (glob on the game path), "table", "from", "to"}]
@@ -323,6 +327,24 @@ def set_vector(buf, path, frm, to):
     if any(abs(a - b) > 1e-6 for a, b in zip(old, frm)):
         raise ValueError('%s is %r, not %r: the base is not the live data' % (path, old, frm))
     struct.pack_into(fmt, buf, at, *to)
+
+
+def vertex_box(buf, mesh):
+    """A skinned surface's export_properties `buf` takes the box of its converted_model `mesh` (chunk 3:
+    u32 size, u32 count, then `count` vertices of (size - 4) / count bytes, each from its position).
+    The live box must be that box turned half a turn about the up axis (-x, y, -z), as the 0.26g and
+    0.69d exporters stored it. The game bounds the surface by its box as stored, under the model's
+    matrix (0x157EF0: the frustum and shadow-map culling, the hi-Z sphere), where the mesh is drawn
+    unturned: a gun's turned box lies behind its grip."""
+    chunk, size, count = struct.unpack_from('<III', mesh)
+    if chunk != 3 or not count or (size - 4) % count or (size - 4) // count not in (36, 40, 44, 48):
+        raise ValueError('not a skinned surface vertex chunk')
+    stride = (size - 4) // count
+    points = [struct.unpack_from('<3f', mesh, 12 + i * stride) for i in range(count)]
+    lo = [min(p[k] for p in points) for k in range(3)]
+    hi = [max(p[k] for p in points) for k in range(3)]
+    set_vector(buf, 'bounding_box/min', [-hi[0], lo[1], -hi[2]], lo)
+    set_vector(buf, 'bounding_box/max', [-lo[0], hi[1], -lo[2]], hi)
 
 
 def set_bool(buf, path, frm, to):
@@ -3067,6 +3089,17 @@ def main():
     for e in edits.get('set_vector', []):
         set_vector(buf(e['file']), e['path'], e['from'], e['to'])
         allowed.setdefault(e['file'], set()).add('/' + e['path'])
+    for e in edits.get('vertex_boxes', []):
+        surfaces = sorted(fnmatch.filter(files, e['files']))
+        if not surfaces:
+            sys.exit('vertex_boxes %s: no file' % e['files'])
+        for p in surfaces:
+            mesh = p.rsplit('/', 1)[0] + '/converted_model'
+            if mesh not in files:
+                sys.exit('%s: not in the live folder' % mesh)
+            vertex_box(buf(p), open(files[mesh], 'rb').read())
+            allowed.setdefault(p, set()).update({'/bounding_box/min', '/bounding_box/max'})
+        print('vertex_boxes %s: %d surfaces' % (e['files'], len(surfaces)))
     for e in edits.get('set_bool', []):
         set_bool(buf(e['file']), e['path'], e['from'], e['to'])
         allowed.setdefault(e['file'], set()).add('/' + e['path'])

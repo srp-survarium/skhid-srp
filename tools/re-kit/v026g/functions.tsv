@@ -3148,3 +3148,4 @@ va	status	ref_021d	name
 0x0031c360	observed		vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back
 0x00297bc0	observed		survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]
 0x00245d80	observed		survarium::weapon::fx_history_find [descriptive]
+0x00157ef0	observed		vostok::render::render_surface_instance::update_bounds [descriptive]
