@@ -4837,6 +4837,8 @@ st_srp_unit_mps	%1$s m/s
 st_srp_unit_percent	%1$s%
 st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
+st_srp_visor_close	Fechar viseira
+st_srp_visor_open	Abrir viseira
 st_srp_vsync_hint	Cada quadro aparece quando a tela é atualizada.\n+ A imagem não fica cortada ao virar a câmera\n- A mira pode demorar um pouco para responder ao mouse
 st_srp_vulkan_dedicated_gpu	Preferir a GPU dedicada
 st_srp_vulkan_dedicated_gpu_hint	Escolhe a placa de vídeo mais forte em notebooks.\n+ Melhor desempenho em notebooks\n- Gasta mais bateria
