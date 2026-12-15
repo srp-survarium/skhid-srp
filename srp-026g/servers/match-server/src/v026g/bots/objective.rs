@@ -4,7 +4,7 @@
 //! not a mode's own) asks what the objective is, never which mode it is nor
 //! whether a body `carrying` something:
 //!
-//! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items or tickets),
+//! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items, tickets or points),
 //!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
 //! - **Where** it is: [`ObjectiveMap::home_spots`].
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
@@ -19,9 +19,10 @@
 //!   every such number at compile time instead of falling to a default.
 //!
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
-//! boundary: a mode the bots do not play (Research) is an error there, not
-//! batteries. What a mode has (its [`Shape`]) is fixed per mode; its numbers are
-//! the map's (`MapMode`), never a literal here.
+//! boundary: a mode the bots do not play (the free-for-alls, Freeze Tag, Artifact Hunt) is an error there, not
+//! batteries. What a mode has (its [`Shape`]) is fixed per mode; its numbers are the map's (`MapMode`), never a literal
+//! here. Which modes the server's bots are offered in is another thing: the maps `session::v026g::pvb::MAPS` lists
+//! (Research has rules here and no offered map yet).
 
 use std::fmt;
 
@@ -40,9 +41,11 @@ pub(crate) enum Mode {
     Batteries,
     TimedBatteries,
     TeamDeathmatch,
+    /// Three units to capture; a side's points come from the units it owns (`docs/notes/research_mode.md`).
+    Research,
 }
 
-/// A mode id the bots do not play (Research, or none known).
+/// A mode id the bots do not play (the free-for-alls, Freeze Tag, Artifact Hunt, or none known).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Unsupported(u8);
 
@@ -57,7 +60,7 @@ impl std::error::Error for Unsupported {}
 impl Mode {
     /// Every mode the bots play, for the loops of tests and tallies.
     #[cfg(test)]
-    pub(super) const ALL: [Mode; 3] = [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch];
+    pub(super) const ALL: [Mode; 4] = [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch, Mode::Research];
 
     /// The mode of a map's `mode.mode` id.
     #[cfg(test)]
@@ -65,15 +68,15 @@ impl Mode {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
-    /// The mode of a match's typed rules (`RuleMode`): Research, Free for All (every place its own side; the bots
-    /// know two teams only), Freeze Tag and Artifact Hunt are none the bots play.
+    /// The mode of a match's typed rules (`RuleMode`): Free for All (every place its own side; the bots know two teams
+    /// only), Freeze Tag and Artifact Hunt are none the bots play.
     pub(super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Batteries),
             RuleMode::TimedBatteries => Ok(Self::TimedBatteries),
             RuleMode::TeamDeathmatch => Ok(Self::TeamDeathmatch),
-            RuleMode::Research
-            | RuleMode::FreeForAll
+            RuleMode::Research => Ok(Self::Research),
+            RuleMode::FreeForAll
             | RuleMode::FreezeTag
             | RuleMode::ArtefactHunt
             | RuleMode::CatchTheBattery
@@ -95,6 +98,7 @@ impl Mode {
             Self::Batteries => RuleMode::Batteries,
             Self::TimedBatteries => RuleMode::TimedBatteries,
             Self::TeamDeathmatch => RuleMode::TeamDeathmatch,
+            Self::Research => RuleMode::Research,
         }
     }
 
@@ -110,6 +114,7 @@ impl Mode {
             Self::TeamDeathmatch => each.tdm,
             Self::Batteries => each.batteries,
             Self::TimedBatteries => each.timed,
+            Self::Research => each.research,
         }
     }
 
@@ -126,6 +131,7 @@ pub(super) struct ByMode<T> {
     pub(super) tdm: T,
     pub(super) batteries: T,
     pub(super) timed: T,
+    pub(super) research: T,
 }
 
 /// How a side scores.
@@ -135,6 +141,8 @@ pub(super) enum ScoreKind {
     Items,
     /// Tickets, one spent a death (Team Deathmatch).
     Tickets,
+    /// Points a second by the units a side owns, first to the goal (Research).
+    Points,
 }
 
 /// When a dead body comes back.
@@ -187,6 +195,7 @@ impl Shape {
                 respawn: RespawnKind::WhileTickets,
                 items: None,
             },
+            Mode::Research => Self { sides: Sides::Teams, score: ScoreKind::Points, respawn: RespawnKind::Always, items: None },
         }
     }
 }
@@ -198,6 +207,10 @@ enum Score {
     Items { to_win: u32 },
     /// Each side starts with `tickets_count` tickets.
     Tickets { full: u32 },
+    /// The rule's goal and rates (`MapMode::research`, as `research_rule::Params::parse` reads the config): `goal` in
+    /// millionths of a point; `rates[n - 1]` the millionths of a point a side earns each `research_rule::RATE_MS` ms
+    /// while it owns `n` units.
+    Points { goal: u32, rates: [u32; research_rule::MAX_OWNED] },
 }
 
 /// When a dead body comes back, with the map's numbers ([`RespawnKind`]).
@@ -299,14 +312,18 @@ pub(crate) struct ModeRules {
 /// Why a match's map gives the bots no rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ModeError {
-    /// The bots do not play the mode (Research, the free-for-alls, Freeze Tag, Artifact Hunt).
+    /// The bots do not play the mode (the free-for-alls, Freeze Tag, Artifact Hunt).
     NotPlayed(GameMode),
+    /// The mode's rule takes its numbers from the map's config, and the map has none (`MapMode::research` none: only a
+    /// map made by hand, as the game data's are read with them).
+    NoRule(GameMode),
 }
 
 impl fmt::Display for ModeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotPlayed(mode) => write!(f, "the bots do not play {mode:?}"),
+            Self::NoRule(mode) => write!(f, "the map gives no rule numbers for {mode:?}"),
         }
     }
 }
@@ -323,6 +340,10 @@ impl ModeRules {
         let score = match shape.score {
             ScoreKind::Items => Score::Items { to_win: map.victory_items_count },
             ScoreKind::Tickets => Score::Tickets { full: map.tickets_count },
+            ScoreKind::Points => match map.research {
+                Some(rule) => Score::Points { goal: rule.target, rates: rule.points_rate },
+                None => return Err(ModeError::NoRule(game)),
+            },
         };
         let ms = map.respawn_time.saturating_mul(1000);
         let respawn = match shape.respawn {
@@ -349,6 +370,7 @@ impl ModeRules {
             score: match self.score {
                 Score::Items { .. } => ScoreKind::Items,
                 Score::Tickets { .. } => ScoreKind::Tickets,
+                Score::Points { .. } => ScoreKind::Points,
             },
             respawn: match self.respawn {
                 Respawn::Always { .. } => RespawnKind::Always,
@@ -395,7 +417,7 @@ impl ObjectiveMap {
         self.shape.items.is_some()
     }
 
-    /// How a side scores: items home, or tickets.
+    /// How a side scores: items home, tickets, or points from the units it owns.
     pub(super) fn score(self) -> ScoreKind {
         self.shape.score
     }
@@ -491,7 +513,7 @@ impl ObjectiveMap {
         (self.shape.score == ScoreKind::Tickets).then(|| view.points[usize::from(team & 1)])
     }
 
-    /// Our points minus theirs, for `team` (tickets count a tenth).
+    /// Our points minus theirs, for `team` (tickets and Research's points count a tenth).
     #[cfg(test)]
     pub(super) fn score_gap(self, view: &MatchView, team: u8) -> f32 {
         self.score_gap_full_at(view, team, None)
@@ -500,7 +522,8 @@ impl ObjectiveMap {
     /// [`Self::score_gap`] with Team Deathmatch's tickets read so that `full_tickets` of them are
     /// [`super::signals::BEHIND_FULL`] points (fix-team 4 `tdm.gap_full_tickets`); `None`: a tenth each, so "fully behind"
     /// took 30 tickets, which a Team Deathmatch match seldom reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13
-    /// tickets apart, the loser's gap read 0.4-1.8 of the 3).
+    /// tickets apart, the loser's gap read 0.4-1.8 of the 3). Research's whole points count a tenth: 30 behind, of a
+    /// 100-point race, is fully behind.
     pub(super) fn score_gap_full_at(self, view: &MatchView, team: u8, full_tickets: Option<f32>) -> f32 {
         let (ours, theirs) = (view.points[usize::from(team & 1)], view.points[usize::from(!team & 1)]);
         let gap = ours as f32 - theirs as f32;
@@ -508,6 +531,7 @@ impl ObjectiveMap {
             (ScoreKind::Tickets, Some(full)) => gap * super::signals::BEHIND_FULL / full,
             (ScoreKind::Tickets, None) => gap / 10.0,
             (ScoreKind::Items, _) => gap,
+            (ScoreKind::Points, _) => gap / 10.0,
         }
     }
 
@@ -603,13 +627,11 @@ mod tests {
     use crate::v026g::bots::plays::tests::Scenario;
 
     #[test]
-    fn the_modes_the_bots_play_parse_and_research_does_not() {
-        for rules in [RuleMode::Batteries, RuleMode::TimedBatteries, RuleMode::TeamDeathmatch] {
+    fn the_modes_the_bots_play_parse() {
+        for rules in [RuleMode::Batteries, RuleMode::TimedBatteries, RuleMode::TeamDeathmatch, RuleMode::Research] {
             assert_eq!(Mode::parse(rules.number()).map(Mode::id), Ok(rules.number()));
             assert_eq!(Mode::of_rules(rules).map(Mode::rules), Ok(rules));
         }
-        assert_eq!(Mode::parse(RuleMode::Research.number()), Err(Unsupported(5)));
-        assert_eq!(Mode::of_rules(RuleMode::Research), Err(Unsupported(5)));
         assert_eq!(Mode::parse(0), Err(Unsupported(0)));
         assert_eq!(Mode::parse(6), Err(Unsupported(6)));
         // `ALL` is every mode the parse gives.
@@ -626,7 +648,7 @@ mod tests {
             (G::Batteries, Some(Mode::Batteries)),
             (G::TimedBatteries, Some(Mode::TimedBatteries)),
             (G::TeamDeathmatch, Some(Mode::TeamDeathmatch)),
-            (G::Research, None),
+            (G::Research, Some(Mode::Research)),
             (G::FreeForAll, None),
             (G::FreezeTag, None),
             (G::Blackout, Some(Mode::Batteries)),
@@ -642,7 +664,8 @@ mod tests {
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. Every offered Player vs Bots map gives its rules, in each of the three modes the bots play.
+    /// by name. Every offered Player vs Bots map gives its rules, in each of the three modes offered (the test data has
+    /// no Research map: [`a_research_map_gives_its_rules_numbers`]).
     #[test]
     fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         use survarium::v026g::maps;
@@ -658,6 +681,10 @@ mod tests {
                     match rules.score {
                         Score::Items { to_win } => assert_eq!(to_win, map.victory_items_count, "{id:?}"),
                         Score::Tickets { full } => assert_eq!(full, map.tickets_count, "{id:?}"),
+                        Score::Points { goal, rates } => {
+                            let rule = map.research.expect("a Research map has its rule's numbers");
+                            assert_eq!((goal, rates), (rule.target, rule.points_rate), "{id:?}");
+                        }
                     }
                     if let Some(Spawns::Clock { every_ms, stations, .. }) = rules.items {
                         assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
@@ -671,9 +698,10 @@ mod tests {
                     assert_eq!(mode, map.mode, "{id:?}");
                     assert!(Mode::of_rules(mode.rules()).is_err(), "{id:?}");
                 }
+                Err(error @ ModeError::NoRule(_)) => panic!("{id:?}: {error}"),
             }
         }
-        // The data has maps of all three modes the bots play, and Blackout maps (as batteries).
+        // The data has maps of the three offered modes, and Blackout maps (as batteries).
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
         assert!(blackout > 0);
         let mut offered = std::collections::BTreeSet::new();
@@ -686,12 +714,12 @@ mod tests {
         assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
     }
 
-    /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots play and
-    /// both respawn states, the new question gives what the old expression gave (`has_homes` was "not Team
-    /// Deathmatch").
+    /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots played then
+    /// and both respawn states, the new question gives what the old expression gave (`has_homes` was "not Team
+    /// Deathmatch"). Research's answers: [`research_scores_by_points_with_no_items`].
     #[test]
     fn each_split_question_answers_what_has_homes_did() {
-        for mode in Mode::ALL {
+        for mode in [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch] {
             let objective = mode.objective();
             let has_homes = mode != Mode::TeamDeathmatch;
             let mut s = Scenario::field(mode);
@@ -731,7 +759,7 @@ mod tests {
     fn each_body_question_answers_what_is_actor_did() {
         for mode in Mode::ALL {
             let objective = mode.objective();
-            let has_items = mode != Mode::TeamDeathmatch;
+            let has_items = objective.has_items();
             for carrying in [None, Some(0), Some(3)] {
                 let mut s = Scenario::field(mode);
                 s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = carrying;
@@ -766,7 +794,7 @@ mod tests {
     }
 
     /// Every play that has numbers by mode reads each mode's own: the weights apart, the hold times Team Deathmatch's own
-    /// and the batteries' in both battery modes.
+    /// (and Research's), the batteries' in both battery modes.
     #[test]
     fn every_play_table_has_every_modes_keys() {
         use crate::v026g::bots::plays::{PlayKind, crossfire, cut, flank, hold_exit, numbers};
@@ -783,6 +811,7 @@ mod tests {
                 Mode::TeamDeathmatch => ("weight_tdm", ("hold_tdm_min_s", "hold_tdm_max_s")),
                 Mode::Batteries => ("weight_batteries", ("hold_batteries_min_s", "hold_batteries_max_s")),
                 Mode::TimedBatteries => ("weight_timed", ("hold_batteries_min_s", "hold_batteries_max_s")),
+                Mode::Research => ("weight_research", ("hold_tdm_min_s", "hold_tdm_max_s")),
             };
             for each in weights {
                 assert_eq!((mode.by_mode(each).name(), mode.by_mode(each).kind()), (weight, each.tdm.kind()));
@@ -795,11 +824,11 @@ mod tests {
     }
 
     /// The objective's questions read the mode's [`Shape`]; their answers are what the old match on the modes gave,
-    /// for every mode and every question.
+    /// for every mode it had and every question.
     #[test]
     fn the_shape_answers_as_the_match_on_the_modes_did() {
         let full = crate::v026g::bots::signals::BEHIND_FULL;
-        for mode in Mode::ALL {
+        for mode in [Mode::Batteries, Mode::TimedBatteries, Mode::TeamDeathmatch] {
             let (tdm, timed) = (mode == Mode::TeamDeathmatch, mode == Mode::TimedBatteries);
             let objective = mode.objective();
             assert_eq!(objective.has_items(), !tdm, "{mode:?}");
@@ -823,13 +852,55 @@ mod tests {
         }
     }
 
+    /// Research by its [`Shape`]: no items (so no homes, no carrier, no clock), points from the units owned, a tenth of
+    /// the gap each, and the dead always come back.
+    #[test]
+    fn research_scores_by_points_with_no_items() {
+        let objective = Mode::Research.objective();
+        assert!(!objective.has_items());
+        assert_eq!(objective.score(), ScoreKind::Points);
+        assert!(!objective.refills_on_a_clock());
+        let mut s = Scenario::field(Mode::Research);
+        assert!(objective.home_spots(&s.tactics.world.map).is_empty());
+        s.view.points = [30, 70];
+        s.view.battery_clock = Some(clock_at_12s());
+        assert_eq!(objective.tickets(&s.view, 0), None);
+        assert_eq!(objective.score_gap(&s.view, 0), -4.0);
+        assert_eq!(objective.score_gap_full_at(&s.view, 1, Some(5.0)), 4.0);
+        assert_eq!(objective.clock(&s.view), ObjectiveClock::Never);
+        for can in [[true, true], [false, false]] {
+            s.view.can_respawn = can;
+            assert!(objective.may_respawn(&s.view, 0));
+            assert!(!objective.enemy_spent(&s.view, 0));
+        }
+    }
+
+    /// A Research map (as the Research pack adds one: `survarium`'s fixture) gives the rules of its config: the rule's
+    /// goal and rates, the respawn time, no items. A map without the rule's numbers is refused by name.
+    #[test]
+    fn a_research_map_gives_its_rules_numbers() {
+        use survarium::v026g::maps::fixtures;
+        let added = fixtures::AddedMap::level_12_research();
+        let table = fixtures::table_of(&fixtures::with_map(&added)).unwrap();
+        let map = table.iter().find(|map| map.id == added.id).unwrap();
+        let rules = ModeRules::of(map).unwrap();
+        assert_eq!((rules.mode, rules.game), (Mode::Research, GameMode::Research));
+        let micro = research_rule::MICRO;
+        assert_eq!(rules.score, Score::Points { goal: 100 * micro, rates: [375, 750, 1750] });
+        assert_eq!(rules.respawn, Respawn::Always { ms: map.respawn_time * 1000 });
+        assert_eq!(rules.items, None);
+        assert_eq!(rules.shape(), Shape::of(Mode::Research));
+        let bare = MapMode { research: None, ..*map };
+        assert_eq!(ModeRules::of(&bare), Err(ModeError::NoRule(GameMode::Research)));
+    }
+
     #[test]
     fn only_the_battery_modes_have_homes_and_actors() {
         for mode in Mode::ALL {
             let mut s = Scenario::field(mode);
             s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = Some(0);
             s.bot(1, 0, Vec3::new(22.0, 0.0, 30.0));
-            let hauls = mode != Mode::TeamDeathmatch;
+            let hauls = matches!(mode, Mode::Batteries | Mode::TimedBatteries);
             let objective = mode.objective();
             assert_eq!(objective.has_items(), hauls, "{mode:?}");
             assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");

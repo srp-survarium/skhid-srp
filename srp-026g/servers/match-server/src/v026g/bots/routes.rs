@@ -255,13 +255,15 @@ impl RouteTable {
     }
 
     /// The humans' perch share of a map (`level` 1-8) for a mode, by how it scores (items: the battery modes' group;
-    /// tickets: deathmatch's), the all-modes share when the table has none for the group.
+    /// tickets: deathmatch's; points: Research's, which the table has no column for yet), the all-modes share when the
+    /// table has none for the group.
     pub(super) fn perch_share(&self, level: u8, score: ScoreKind) -> Option<PerchShare> {
         let name = format!("level_{level:02}");
         let row = self.perch_maps.iter().find(|r| r.level == name)?;
         let by_mode = match score {
             ScoreKind::Items => row.share_batteries,
             ScoreKind::Tickets => row.share_tdm,
+            ScoreKind::Points => None,
         };
         Some(PerchShare {
             p75: row.p75,
@@ -507,8 +509,9 @@ mod tests {
         assert_eq!(table.perch_share(1, ScoreKind::Items).unwrap().share, 0.0521);
         assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().share, 0.0651);
         assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().p75, 22.3);
-        // No mode group in the row: the all-modes share.
+        // No mode group in the row: the all-modes share; Research has no group in any row.
         assert_eq!(table.perch_share(2, ScoreKind::Tickets).unwrap().share, 0.05);
+        assert_eq!(table.perch_share(1, ScoreKind::Points).unwrap().share, 0.0575);
     }
 
     #[test]
