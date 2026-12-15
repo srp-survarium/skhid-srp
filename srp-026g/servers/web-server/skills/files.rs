@@ -69,6 +69,7 @@ files! {
     "icons/532.webp" => "image/webp",
     "icons/533.webp" => "image/webp",
     "icons/534.webp" => "image/webp",
+    "icons/535.webp" => "image/webp",
     "icons/541.webp" => "image/webp",
     "icons/542.webp" => "image/webp",
     "icons/branch-0.webp" => "image/webp",

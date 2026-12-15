@@ -3306,6 +3306,38 @@
 },
 {
 "game": {
+"en": "Courier",
+"uk": "Кур’єр",
+"ru": "Курьер",
+"de": "Kurier",
+"pl": "Kurier",
+"sr": "Kurir",
+"cs": "Kurýr",
+"hu": "Futár",
+"fi": "Kuriiri",
+"be": "Кур’ер",
+"hr": "Kurir",
+"pt": "Mensageiro"
+}
+},
+{
+"html": {
+"en": "After a death, your kit&#x27;s artifacts move into the kit you respawn in, as many as its free containers hold.",
+"uk": "Після смерті артефакти комплекту переходять у комплект, у якому ви відроджуєтеся, скільки вміститься в його контейнери.",
+"ru": "После смерти артефакты комплекта переходят в комплект, в котором вы возрождаетесь, сколько поместится в его контейнеры.",
+"de": "Nach dem Tod wandern die Artefakte deiner Ausrüstung in die Ausrüstung, mit der du wieder erscheinst, so viele ihre Behälter fassen.",
+"pl": "Po śmierci artefakty zestawu przechodzą do zestawu, w którym się odradzasz, ile zmieści się w jego pojemnikach.",
+"sr": "Posle smrti artefakti opreme prelaze u opremu sa kojom se ponovo pojavljuješ, koliko stane u njene kontejnere.",
+"cs": "Po smrti přejdou artefakty výbavy do výbavy, ve které se znovu objevíš, kolik se vejde do jejích kontejnerů.",
+"hu": "Halál után a felszerelés artefaktumai átkerülnek abba a felszerelésbe, amellyel újraéledsz, amennyi a tárolóiba fér.",
+"fi": "Kuoleman jälkeen varustesarjan artefaktit siirtyvät varustesarjaan, jolla synnyt uudelleen, niin monta kuin sen säiliöihin mahtuu.",
+"be": "Пасля смерці артэфакты камплекта пераходзяць у камплект, у якім вы адраджаецеся, колькі змесціцца ў яго кантэйнеры.",
+"hr": "Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.",
+"pt": "Após morrer, os artefatos do seu kit passam para o kit em que você renascer, até onde couberem nos recipientes livres dele."
+}
+},
+{
+"game": {
 "en": "Spring II",
 "uk": "Пружина II",
 "ru": "Пружина II",
@@ -3402,34 +3434,34 @@
 },
 {
 "game": {
-"en": "Courier",
-"uk": "Кур’єр",
-"ru": "Курьер",
-"de": "Kurier",
-"pl": "Kurier",
-"sr": "Kurir",
-"cs": "Kurýr",
-"hu": "Futár",
-"fi": "Kuriiri",
-"be": "Кур’ер",
-"hr": "Kurir",
-"pt": "Mensageiro"
+"en": "Coil II",
+"uk": "Котушка II",
+"ru": "Катушка II",
+"de": "Spule II",
+"pl": "Cewka II",
+"sr": "Kalem II",
+"cs": "Cívka II",
+"hu": "Tekercs II",
+"fi": "Kela II",
+"be": "Катушка II",
+"hr": "Zavojnica II",
+"pt": "Bobina II"
 }
 },
 {
 "html": {
-"en": "After a death, your kit&#x27;s artifacts move into the kit you respawn in, as many as its free containers hold.",
-"uk": "Після смерті артефакти комплекту переходять у комплект, у якому ви відроджуєтеся, скільки вміститься в його контейнери.",
-"ru": "После смерти артефакты комплекта переходят в комплект, в котором вы возрождаетесь, сколько поместится в его контейнеры.",
-"de": "Nach dem Tod wandern die Artefakte deiner Ausrüstung in die Ausrüstung, mit der du wieder erscheinst, so viele ihre Behälter fassen.",
-"pl": "Po śmierci artefakty zestawu przechodzą do zestawu, w którym się odradzasz, ile zmieści się w jego pojemnikach.",
-"sr": "Posle smrti artefakti opreme prelaze u opremu sa kojom se ponovo pojavljuješ, koliko stane u njene kontejnere.",
-"cs": "Po smrti přejdou artefakty výbavy do výbavy, ve které se znovu objevíš, kolik se vejde do jejích kontejnerů.",
-"hu": "Halál után a felszerelés artefaktumai átkerülnek abba a felszerelésbe, amellyel újraéledsz, amennyi a tárolóiba fér.",
-"fi": "Kuoleman jälkeen varustesarjan artefaktit siirtyvät varustesarjaan, jolla synnyt uudelleen, niin monta kuin sen säiliöihin mahtuu.",
-"be": "Пасля смерці артэфакты камплекта пераходзяць у камплект, у якім вы адраджаецеся, колькі змесціцца ў яго кантэйнеры.",
-"hr": "Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.",
-"pt": "Após morrer, os artefatos do seu kit passam para o kit em que você renascer, até onde couberem nos recipientes livres dele."
+"en": "Your Coils weaken only your enemies&#x27; artifacts, not your teammates&#x27;.",
+"uk": "Ваші Котушки послаблюють лише артефакти ворогів, але не союзників.",
+"ru": "Ваши Катушки ослабляют только артефакты врагов, но не союзников.",
+"de": "Deine Spulen schwächen nur die Artefakte deiner Gegner, nicht die deiner Teamkameraden.",
+"pl": "Twoje Cewki osłabiają tylko artefakty wrogów, nie sojuszników.",
+"sr": "Tvoji Kalemi slabe samo artefakte neprijatelja, ne saigrača.",
+"cs": "Tvé Cívky oslabují jen artefakty nepřátel, ne spoluhráčů.",
+"hu": "A Tekercseid csak az ellenfelek artefaktumait gyengítik, a csapattársakét nem.",
+"fi": "Kelasi heikentävät vain vihollisten artefakteja, eivät joukkuetoveriesi.",
+"be": "Вашы Катушкі слабяць толькі артэфакты ворагаў, але не саюзнікаў.",
+"hr": "Tvoje Zavojnice slabe samo artefakte neprijatelja, ne suigrača.",
+"pt": "Suas Bobinas enfraquecem só os artefatos dos inimigos, não os dos aliados."
 }
 },
 {
