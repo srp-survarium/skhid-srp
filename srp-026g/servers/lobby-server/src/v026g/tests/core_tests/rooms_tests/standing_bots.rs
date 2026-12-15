@@ -178,6 +178,57 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
 }
 
 #[test]
+fn level_six_bot_vote_equips_every_kit_for_the_room() {
+    use survarium::v026g::item_params::item_params;
+    use survarium::v026g::loadouts::{BotRole, BotTier, bot_of};
+
+    for gear in [3, 6] {
+        let mut world = with_maps();
+        let alice = world.connect("Alice");
+        with_gear(&mut world, alice, gear);
+        world.advance(Duration::from_secs(2));
+        let key = world.core.rooms.level_room(6).unwrap().key;
+        rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+        rows(&mut world, alice, ROOM_VOTE_BASE, 1);
+        room_match_starts(&mut world, &[alice], LONE_START);
+        let made = world.host.made.locked();
+        let mut roles = Vec::new();
+        for bot in made[0].1.players.iter().filter(|player| player.driven) {
+            let profile = &bot.profile;
+            let (tier, role) = bot_of(profile).expect("a bot the match server recognises");
+            assert_eq!(tier, BotTier::Six);
+            roles.push(role);
+            // The seven clothing slots, in 0.21d dictionary order by slot.
+            let hunter = [86, 102, 83, 87, 84, 40, 85];
+            let army = [60, 43, 58, 49, 59, 41, 62];
+            let (expected, outfit) = match role {
+                BotRole::Flanker => ("kiparis", hunter),
+                BotRole::Rusher => ("akmn", army),
+                BotRole::Support => ("ak_74u", army),
+                BotRole::Camper => ("sks", hunter),
+            };
+            assert_eq!(profile.kits.len(), 3);
+            let (index, _) = profile.kits[0].slots[7].unwrap();
+            let weapon = profile.items[usize::from(index)].dict_id;
+            assert_eq!(Dictionary::shared().item(weapon).unwrap().name, expected);
+            for kit in &profile.kits {
+                let worn = std::array::from_fn(|slot| {
+                    let (index, _) = kit.slots[slot].unwrap();
+                    profile.items[usize::from(index)].dict_id
+                });
+                assert_eq!(worn, outfit, "{role}");
+                let levels = kit.slots.iter().flatten().map(|&(i, _)| {
+                    item_params(profile.items[usize::from(i)].dict_id).unwrap().match_making_level
+                });
+                assert_eq!(levels.max(), Some(6), "{role}");
+            }
+        }
+        assert_eq!(roles.len(), 9);
+        assert!(BotRole::ALL.iter().all(|role| roles.contains(role)));
+    }
+}
+
+#[test]
 fn play_counts_people_and_stops_a_human_vote_when_the_opponent_leaves() {
     let mut world = with_maps();
     world.advance(Duration::from_secs(2));

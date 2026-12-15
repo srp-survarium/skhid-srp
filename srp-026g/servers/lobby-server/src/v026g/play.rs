@@ -157,11 +157,8 @@ fn server_bot_name(n: usize) -> String {
 /// tier (`loadouts::bot_kits`):
 /// each another weapon in slot 7 with its own ammo, as much as the kit's
 /// ammo bags hold and six lives of it in storage (`BOT_AMMO_LIVES`); the
-/// role's armour, which opens three or four pockets of two, and in them
-/// two medkits, two bandages, two bear traps (a grenade and no traps for the
-/// support) and the radio where a pocket is left
-/// (`loadouts::bot_pockets`). Its kits carry the skills of
-/// its kits' gear level (`bot_skills::BOT_SKILL_TIERS`), as a player's
+/// role's armour and the supplies that fit its pockets. Each kit carries
+/// the skills of its gear level (`bot_skills::BOT_SKILL_TIERS`), as a player's
 /// carry the player's. The match server reads the equipment and the role
 /// back from the profile (`loadouts::bot_equipment_of`). The profile is
 /// `loadouts::bot_profile`, which the real-map bench builds its bots' from
@@ -1163,7 +1160,12 @@ impl Core<'_> {
         // TEST ONLY: a client test may choose the roles (`client_test.rs`).
         #[cfg(feature = "client-test")]
         let bot_roles = super::client_test::roles(pvb.map(|choice| (choice.size, choice.map_id)), &bot_teams, bot_roles);
-        let bot_tier = BotTier::of_gear(gear);
+        // The level 6 room keeps its own outfits even when the first
+        // players are below the cap and a level 6 player joins in play.
+        let bot_tier = match room {
+            Some(RoomLaunch { max_level: 6, .. }) => BotTier::Six,
+            _ => BotTier::of_gear(gear),
+        };
         let bot_equipment = BotEquipment::of(bot_tier, self.settings.pvb.rusher_kits);
         if bots > 0 {
             log::info!(
@@ -1666,17 +1668,16 @@ mod tests {
                         }
                     }
                 }
-                // The pockets' things (medkits, the radio and the grenades,
-                // or with the owner's kit bandages, traps or a grenade and
-                // the radio) in the open pockets, whichever kit is on.
-                let (pockets, _) = loadouts::pockets(loadouts::bot_kit(equipment, role));
-                let held = if loadouts::new_kit() {
-                    loadouts::bot_pockets(role, pockets)
-                } else {
-                    loadouts::BOT_POCKETS.to_vec()
-                };
-                for item in held {
-                    assert!(loadouts::POCKET_SLOTS[..pockets as usize].contains(&item.slot));
+                // Check the actual profile against the slots the armour opens.
+                for kit in &profile.kits {
+                    let layout = loadouts::KitLayout::of_match_kit(kit, &profile.items);
+                    for (n, &slot) in loadouts::POCKET_SLOTS.iter().enumerate() {
+                        if let Some((index, count)) = kit.slots[usize::from(slot)] {
+                            assert!(n < layout.pockets() as usize, "{tier} {role} slot {slot}");
+                            let item = &profile.items[usize::from(index)];
+                            assert!(u32::from(count) <= layout.pocket_cells(item.dict_id).capacity);
+                        }
+                    }
                 }
             }
             // The client's reader takes the profiles as they are, and the

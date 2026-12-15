@@ -22,7 +22,7 @@
 //!    other (`play::server_bot_teams`), on the map chosen. The bots wear
 //!    the equipment of the player's tier (`loadouts::BotTier::of_gear` of
 //!    its equipment level, `matchmaking::gear_level`: 0-5 → bots of level
-//!    4-5, 6-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
+//!    4-5, 6 → 6, 7-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
 //!    of two parties, of levels or of a gather window; the play counts towards no
 //!    map rotation. A Play whose hold ran out within [`EXPIRED_REFUSED`]
 //!    is refused (`st_cant_change_ready_state`) and never goes into a
