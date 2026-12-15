@@ -159,7 +159,7 @@ pub const AMMO_POUCH: SkillIntent = SkillIntent { want: &[102, 104, 108, 109], o
 /// [`resolve`] gives each skill at most the live tree's ranks; the patch's caps are the tree's (the text test of the
 /// patch's caps keeps them so). On the tree of 2026-11-19 (revision 57 on: row 1 holds only 302 and 342, row 2 needs 3
 /// points; 311 at three ranks since the regeneration pace update) it resolves to 302:2, 342:1, 312:3, 311:3, its 9 points;
-/// on revision 56's tree to 302:2, 301:1, 312:3, 311:3:
+/// on revision 56's tree to 302:2, 301:1, 312:3, 311:3 (311 has five ranks there):
 /// - 302 Fast Bandaging: a healing medicine's activation delay shorter (`Skills::use_time` at `medical.use_time` 0x33D486,
 ///   XMM0 the activation delay, `sites_026g.tsv`);
 /// - 312 Medical Training (its row needs 3 points above): `drug_amount_modifier` (modifier 57), the drug's amounts up;
@@ -1235,7 +1235,7 @@ mod tests {
     /// [A341, A372] [`MEDICAL`] on the medical tab of `scripts/content-edit/medical-skills-1.json`: the tree of 2026-11-19
     /// (revision 57 on; the same rows as `skills.rs`'s `medical_tree`) opens row 2 with 342 Brothers in Arms and gives
     /// 302:2, 342:1, 312:3, 311:3, its 9 points, nothing locked or short; revision 56's tree (301 in row 1, 342 in row 3)
-    /// opens it with 301 as before, 302:2, 301:1, 312:3, 311:3.
+    /// opens it with 301 as before, 302:2, 301:1, 312:3, 311:3 (311 short of its five ranks there).
     #[test]
     fn the_medical_block_opens_row_2_on_both_trees() {
         #[rustfmt::skip]
@@ -1267,7 +1267,8 @@ mod tests {
         let build = resolve(&rev56, &[MEDICAL]).expect("the tree allows the block");
         assert_eq!(build.skills, [(302, 2), (301, 1), (312, 3), (311, 3)]);
         assert_eq!((build.level, build.unspent), (9, 0));
-        assert!(build.short.is_empty(), "{:?}", build.short);
+        // 311 has five ranks there, two more than the block's points reach.
+        assert_eq!(build.short, [Shortfall { skill: 311, got: 3, ranks: 5, why: Short::Points }]);
     }
 
     /// The live tree's layout (revision 98's game data, `scripts/content-edit/*.json`): each skill's ranks, threshold, place
