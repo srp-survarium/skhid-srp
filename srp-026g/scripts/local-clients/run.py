@@ -378,12 +378,50 @@ def stop(config: Config, state: dict) -> None:
     write_json(state_path(config), state)
 
 
+def slow_disk(path: Path) -> str | None:
+    """Why the disk the file `path` is read from is slow for the game's texture streaming, or None.
+
+    The streamer reads a map's textures as it needs them, hundreds at a time and scattered over
+    resources.db. Measured 2026-12-15 (map 129, the first batch of 400 textures, the upload cap
+    lifted): 22.4 s from a 7200 rpm disk through ntfs-3g, 0.8 s from the SSD; in a game at
+    58 frames a second the map stayed blurry for 12 s and more instead of about 2."""
+    real = path.resolve()
+    mounts = []
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        fields = line.split()
+        tail = fields[fields.index("-") + 1:]
+        mounts.append((Path(fields[4].replace("\\040", " ")), tail[0], tail[1]))
+    mount, fstype, source = max((m for m in mounts if real.is_relative_to(m[0])), key=lambda m: len(m[0].parts))
+    if fstype.startswith("fuse"):
+        return f"{mount} is a {fstype} mount"
+    block = Path("/sys/class/block") / Path(source).name
+    if not block.exists():
+        return None
+    disk = block.resolve()
+    if (disk / "partition").exists():
+        disk = disk.parent
+    rotational = disk / "queue/rotational"
+    if rotational.exists() and rotational.read_text().strip() == "1":
+        return f"{mount} is on a rotating disk ({disk.name})"
+    return None
+
+
+def warn_slow_disks(config: Config) -> None:
+    for archive in sorted(config.game.glob("resources.db*")):
+        why = slow_disk(archive)
+        if why:
+            print(f"Warning: {archive.name} is read from {archive.resolve()}; {why}. The game streams its "
+                  "textures from there: each map stays blurry for its first seconds, up to a minute. "
+                  "Keep resources.db and its patches on the SSD.", file=sys.stderr)
+
+
 def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
     if not 1 <= count <= len(config.accounts):
         raise ValueError(f"count must be between 1 and {len(config.accounts)}")
     if state["clients"] or state.get("server"):
         raise ValueError("a run is already recorded; use restart or stop first")
     preflight(config, not clients_only)
+    warn_slow_disks(config)
     revisions = check_revisions(config, count)
     for index in range(count):
         prepare_prefix(config, index)
