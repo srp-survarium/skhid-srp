@@ -490,10 +490,10 @@ mod tests {
     /// [A241] The aim sway is the live table at its points, linear between them and held at the ends; only the automatics sway.
     #[test]
     fn the_aim_sway_follows_the_live_table() {
-        assert_eq!(aim_sway_deg(0), 0.164);
-        assert_eq!(aim_sway_deg(625), 0.281);
-        assert!((aim_sway_deg(750) - 0.2945).abs() < 1e-4, "{}", aim_sway_deg(750));
-        assert_eq!(aim_sway_deg(10_000), 0.351);
+        assert_eq!(aim_sway_deg(0), 0.0);
+        assert_eq!(aim_sway_deg(625), 0.73);
+        assert!((aim_sway_deg(750) - 0.765).abs() < 1e-4, "{}", aim_sway_deg(750));
+        assert_eq!(aim_sway_deg(10_000), 0.85);
         assert!(AIM_SWAY_DEG.windows(2).all(|w| w[0].0 < w[1].0));
         for gun in guns() {
             let auto = matches!(gun.class(), "rifle" | "smg" | "mg");
