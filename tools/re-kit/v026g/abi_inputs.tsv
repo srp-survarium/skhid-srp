@@ -8468,3 +8468,4 @@ va	name	location	role	basis
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5CA87	a propagator plays a voice only while its gain +4Ch (after any Rattle factor of patch 59) is above 0.01 (0xA2D774, -40 dB); at or under it the voice is released when the options let it be displaced (+11h)	observed
 0x00297bc0	survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]	ESI	the effect (a weapon sound handler state +158h..+170h)	observed
 0x00245d80	survarium::weapon::fx_history_find [descriptive]	entry ESP+12	the ring's oldest index (weapon+82Ch); ESP+20 past its newest (+828h); ESI the key {time, id, float}: a record of the same id and float within 49 ms is found (0x245DF9)	observed
+0x00157ef0	vostok::render::render_surface_instance::update_bounds [descriptive]	ESI	the render_surface_instance (set_transform 0x158D00: mov esi,[edi])	observed
