@@ -791,7 +791,7 @@ pub(crate) struct Game {
     pub(crate) spread: bool,
     /// The client's sprint and jump gates on shots and the aim-in (`SRP_BENCH_SPRINT_GATE`, `SRP_BENCH_JUMP_GATE`).
     pub(crate) gates: bench_spread::ClientGates,
-    /// [A241] An aimed automatic's shot leaves right of the view by the client's aim sway when `Live` (`SRP_BENCH_AIM_SWAY=live`,
+    /// [A241] An aimed automatic's shot leaves toward the larger yaw of the view by the client's aim sway when `Live` (`SRP_BENCH_AIM_SWAY=live`,
     /// [`crate::v026g::bots::recoil::AIM_SWAY_DEG`]); and each team's shots so turned, with the degrees in all.
     pub(crate) aim_sway: crate::v026g::bots::recoil::ClientSway,
     pub(crate) swayed: [(u32, f32); 2],
@@ -2178,7 +2178,8 @@ impl Game {
         shield.fired();
         let body = &self.bodies[shooter];
         let eye = Self::eye(body);
-        // [A241] Down the sights an automatic's shot leaves right of the view by the client's aim sway (a smaller yaw is right).
+        // [A241] Down the sights an automatic's shot leaves toward the larger yaw of the view by the client's aim sway, as the
+        // live bullets do (`recoil::AIM_SWAY_DEG`).
         let sway_deg = if self.aim_sway == crate::v026g::bots::recoil::ClientSway::Live && crate::v026g::bots::recoil::sways(body.gun) {
             body.spread.aimed_ms(body.keys, at).map_or(0.0, crate::v026g::bots::recoil::aim_sway_deg)
         } else {
@@ -2190,7 +2191,7 @@ impl Game {
             team.1 += sway_deg;
         }
         let body = &self.bodies[shooter];
-        let [fx, fz] = forward(body.yaw - sway_deg.to_radians());
+        let [fx, fz] = forward(body.yaw + sway_deg.to_radians());
         let pitch = body.view_elevation();
         let (c, s) = (pitch.cos(), pitch.sin());
         let dir = Vec3::new(fx * c, s, fz * c);

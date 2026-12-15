@@ -1022,8 +1022,8 @@ impl Reflex {
             (self.aim.error.0 * fade + self.aim.wander.0 + floor * (rng.unit() - 0.5)) * zoom,
             (self.aim.error.1 * fade + self.aim.wander.1 + floor * 0.5 * (rng.unit() - 0.5)) * zoom,
         );
-        // [A241] The aim sway taken back, only where the client sways: left by the share of it its hand takes
-        // back of the kick. Uses `aim_from(since, c)` like the zoom factor above so pre-aim/re-acquire offsets match.
+        // [A241] The aim sway taken back, only where the client sways: the view held toward the smaller yaw (the shot leaves
+        // toward the larger, `recoil::AIM_SWAY_DEG`) by the share of it its hand takes back of the kick. Uses `aim_from(since, c)` like the zoom factor above so pre-aim/re-acquire offsets match.
         let sway_deg = match aim_since {
             Some(since)
                 if self.aim.client_sway == super::recoil::ClientSway::Live && super::recoil::sways(gun) =>
@@ -1040,7 +1040,7 @@ impl Reflex {
             _ => 0.0,
         };
         let drawn = error;
-        let error = (error.0 + sway_deg.to_radians(), error.1);
+        let error = (error.0 - sway_deg.to_radians(), error.1);
         // What a player knows of his own hand: the error to expect, not this tick's draw (`aim_settle`).
         let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class), fade, wander_deg, zoom);
         // [recoil] The kick's rise of the view this tick, taken back by the
