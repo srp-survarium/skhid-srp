@@ -248,10 +248,11 @@ impl Reflex {
         me: &PlaceView,
         plan: &super::super::smoke::SmokePlan,
         hold_ms: u32,
+        throw_power: f32,
     ) -> Option<super::super::smoke::SmokeAim> {
         let reach = super::super::smoke::Reach {
             mesh,
-            grenade: *super::super::smoke::SmokeGrenade::of_game_data(),
+            grenade: super::super::smoke::SmokeGrenade::of_game_data().thrown_with(throw_power),
             thrower: arc::Thrower {
                 feet: me.feet,
                 crouched: me.throw_crouched(),
@@ -361,7 +362,7 @@ impl Reflex {
                     && off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() =>
             {
                 if let Some(mesh) = self.aim.sight.ground() {
-                    let Some(aim) = Self::reverify_smoke_aim(&mesh, me, &t.plan, hold_ms) else {
+                    let Some(aim) = Self::reverify_smoke_aim(&mesh, me, &t.plan, hold_ms, self.grenades.throw_power) else {
                         log::debug!(
                             "reflex: cancelling smoke throw ({:?}) before press: re-verified arc blocked or too close",
                             t.plan.for_use

@@ -205,9 +205,9 @@ impl Ground for Mesh<'_> {
 }
 
 /// A grenade's numbers, from its config (`weapons::GrenadeParams`, the game data's):
-/// - `speed`: the throw's speed before the player's modifiers, m/s (`throw_power`, 0x309B91 into
-///   item+0x2B8, used at 0x30A2D5; the bots have no modifier 27, `grenade_throw_power`, so it is the
-///   speed). PROVEN.
+/// - `speed`: the throw's speed, m/s: `throw_power` (0x309B91 into item+0x2B8, used at 0x30A2D5) times
+///   `max(0, 1 + S27)` of the thrower's kit ([`Grenade::thrown_with`]; modifier 27 `grenade_throw_power`, skill 203:
+///   `grenade_set_core::throw_grenade` 0x30A250, call 0x30A2DE). PROVEN.
 /// - `fuse_s`: from the press to the blast, seconds (`ttl_ms`, 0x30A120). PROVEN.
 /// - `splash_m`: the blast's reach, metres (`splash_radius`; lethal within about 2.4 m of the
 ///   centre).
@@ -309,6 +309,14 @@ impl Grenade {
             .iter()
             .find(|(frag, _)| *frag == name)
             .map(|(_, grenade)| grenade)
+    }
+
+    /// This grenade thrown by a kit whose modifier 27 (`grenade_throw_power`: skill 203 Grenadier +0.1 a rank, and what the
+    /// worn items add) sums to `power`: the game's velocity is the view's forward times `throw_power` times
+    /// `max(0, 1 + S27)` (`grenade_set_core::throw_grenade` 0x30A250, call 0x30A2DE to `set_linear_velocity`), so 17 m/s
+    /// is 20.4 at Grenadier's two ranks. Nothing else of the grenade changes.
+    pub(super) fn thrown_with(self, power: f32) -> Self {
+        Self { speed: self.speed * (1.0 + power).max(0.0), ..self }
     }
 
     /// The velocity of a throw along the view (yaw, pitch at the launch).
@@ -556,6 +564,7 @@ impl Flight {
 
     /// The throw of a view (`yaw`, `pitch` at the launch) by `thrower`, from his release point, of the bots' grenade
     /// ([`Grenade::bots`]).
+    #[cfg(test)]
     pub(super) fn thrown(thrower: &Thrower, yaw: f32, pitch: f32) -> Self {
         Self::thrown_by(*Grenade::bots(), thrower, yaw, pitch)
     }
@@ -1179,6 +1188,43 @@ mod tests {
         let velocity = level_landing(0.0).velocity;
         near(velocity.z, Grenade::bots().speed, 1e-4, "speed along");
         near(velocity.y, -5.5, 1e-3, "speed down");
+    }
+
+    /// [203] A throw planned at a kit's throw power lands where it is aimed by the game's own rule: the velocity is the
+    /// view's forward times `throw_power` times `max(0, 1 + S27)` (`grenade_set_core::throw_grenade` 0x30A250, call
+    /// 0x30A2DE), built here apart from the planner. The plan of the base speed for the same place, thrown at the kit's
+    /// power, would fly long: the miss the bots made before.
+    #[test]
+    fn a_throw_planned_at_the_kits_power_lands_by_the_games_rule() {
+        let base = *Grenade::bots();
+        let power = 0.2; // Grenadier (203) at its two ranks.
+        let thrown = base.thrown_with(power);
+        near(thrown.speed, base.speed * 1.2, 1e-5, "the speed");
+        assert_eq!((thrown.fuse_s, thrown.splash_m), (base.fuse_s, base.splash_m));
+        assert_eq!(base.thrown_with(-2.0).speed, 0.0, "max(0, 1 + S27)");
+        assert_eq!(base.thrown_with(0.0), base);
+        let thrower = Thrower { feet: Vec3::ZERO, crouched: false, launch_ms: launch_after_ms(0) };
+        let game_flight = |yaw: f32, pitch: f32| Flight {
+            start: thrower.release(yaw),
+            velocity: view_forward(yaw, pitch) * base.speed * (1.0 + power).max(0.0),
+            grenade: thrown,
+            max_s: thrown.flight_s(thrower.launch_ms),
+        };
+        for at in [Vec3::new(0.0, 0.0, 12.0), Vec3::new(8.0, 0.0, 20.0), Vec3::new(-5.0, 0.0, 28.0)] {
+            let (yaw, pitch) = thrower.pitch_for(&thrown, at).expect("in reach");
+            let planned = Flight::thrown_by(thrown, &thrower, yaw, pitch);
+            let game = game_flight(yaw, pitch);
+            near((planned.velocity - game.velocity).length(), 0.0, 1e-4, "the planner's velocity is the game's");
+            let lands = game.first_contact(&Floor { y: 0.0 }, game.max_s).expect("it comes down").point;
+            near(lands.distance_xz(at), 0.0, 0.3, &format!("at {at:?}"));
+            // Planned for the base speed and thrown at the kit's power: long.
+            let (yaw, pitch) = thrower.pitch_for(&base, at).expect("in the base reach");
+            let long = game_flight(yaw, pitch).first_contact(&Floor { y: 0.0 }, game.max_s).expect("it comes down").point;
+            assert!(long.distance_xz(Vec3::ZERO) > at.distance_xz(Vec3::ZERO) + 1.5, "{at:?}: {long:?}");
+        }
+        // The kit's power reaches farther than the base speed.
+        let far = Vec3::new(0.0, 0.0, 36.0);
+        assert!(thrower.pitch_for(&base, far).is_none() && thrower.pitch_for(&thrown, far).is_some());
     }
 
     #[test]

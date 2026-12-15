@@ -139,6 +139,9 @@ pub(super) struct GrenadeCounts {
     /// The server's list of live grenades at this tick (`Tracker::live_grenades`) and what its throw keys
     /// came to; `None` until a bench tick has read them (the made-up matches never do).
     pub(super) live: Vec<LiveGrenade>,
+    /// [203] Each place's grenade throw power at this tick (`Tracker::throw_power`): the stand-in throws at it, as the game
+    /// does (`arc::Grenade::thrown_with`).
+    pub(super) throw_power: Vec<f32>,
     pub(super) listed: Option<ThrowCounts>,
     pub(super) live_blasts: LiveBlasts,
     /// Bodies inside the radius at the launch, by [thrower, his teammates, enemies] (bench runs only): the
@@ -696,9 +699,10 @@ impl Topic for GrenadeCounts {
         self
     }
 
-    fn bots(&mut self, bots: &Bots, _game: &Game) {
+    fn bots(&mut self, bots: &Bots, game: &Game) {
         self.listed = Some(bots.tracker.throw_counts());
         self.live = bots.tracker.live_grenades().to_vec();
+        self.throw_power = (0..game.bodies.len()).map(|place| bots.tracker.throw_power(place)).collect();
     }
 
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
@@ -893,8 +897,11 @@ impl GrenadeCounts {
                 crouched: rec.keys & key::CROUCH != 0,
                 launch_ms: throw.launch() - throw.press,
             };
+            // The game's throw: at the thrower's kit's throw power (`arc::Grenade::thrown_with`).
+            let power = self.throw_power.get(throw.thrower).copied().unwrap_or(0.0);
+            let frag = arc::Grenade::bots().thrown_with(power);
             let Some(landing) =
-                arc::Flight::thrown(&thrower, rec.yaw, rec.pitch).landing(&arc::Mesh(&game.world.sight))
+                arc::Flight::thrown_by(frag, &thrower, rec.yaw, rec.pitch).landing(&arc::Mesh(&game.world.sight))
             else {
                 continue;
             };

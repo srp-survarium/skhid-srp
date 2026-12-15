@@ -88,7 +88,8 @@ pub struct BotSkillTier {
 ///
 /// [`BotSkillTier::last`] doubles the points of every tier (2026-12-15): 35, 36 and 46 more, for 70, 72 and 92 on the live
 /// tree with the owner's kit (`player_bots_skills.md` §7), and the skills the bots' code learned since add on top in the two
-/// lower tiers (74, 76 and 92 with the pocket skills and Dexterous Hands). Every tier's last block has the same core:
+/// lower tiers (76, 78 and 92 with the pocket skills, Dexterous Hands and Grenadier). Every tier's last block has the same
+/// core:
 /// - 208 movement speed and 202 the overweight penalty, five ranks each (gear 11-15 holds them already);
 /// - 112 Bear Arms: a weapon's own slowing is not added (the bots' speed model follows it, [`kit_speeds`]);
 /// - 103's third rank: bolt and pump actions cycle faster (the bots time a bolt by the clip, `guns::Factors`);
@@ -102,15 +103,16 @@ pub struct BotSkillTier {
 /// - 113 Deep Pockets: one more pocket, for the trap roles' grenade or the radio beside the smoke (no bot kit has a second
 ///   weapon, which it takes away; [`BotPocketRoom`]);
 /// - 401 Dexterous Hands x3: the ammo crate's take in 2.3 s instead of 3 s, a battery's take animation 30 % faster (the
-///   bots hold the crate's key as long as the client counts, `match-server` `bots/plays/resupply.rs`).
+///   bots hold the crate's key as long as the client counts, `match-server` `bots/plays/resupply.rs`);
+/// - 203 Grenadier x2: frags and smokes thrown at 1.2 times the speed (17 to 20.4 m/s), about 40 % farther (the bots plan
+///   and track every throw at their kit's power, `match-server` `bots/arc.rs` `Grenade::thrown_with`).
 ///
 /// Then every tier takes 211 (a hit takes 30 % less stamina); gear 1-5 201's third rank; gear 6-10 and 11-15 205, stamina
-/// after a kill; gear 11-15 502 Resistance, 523 Forest Protection (bullets -20 % inside an anomaly, its row opened by 501
-/// and 512) and 110 the injury penalty two ranks. Gear 11-15's last skills are its fillers: they take the points left, and
-/// a skill the bots' code learns takes them first (105, then 110; 105 has none left). The lower tiers have no filler: such
-/// a skill adds its points on top (2026-12-16, the plan's §7). Left out: 203 grenade power (the bots plan their throws for
-/// the base speed), 321 Adrenalin (a speed the bots' movement model drops), 214 Heavyweight (no sprint), 402 Dense Smoke (a
-/// cloud longer than the bots' model of it).
+/// after a kill; gear 11-15 502 Resistance and 523 Forest Protection (bullets -20 % inside an anomaly, its row opened by
+/// 501 and 512). Gear 11-15's fillers (105, then 110) gave their points to the skills the bots' code learned, and none is
+/// left since 203; the lower tiers have no filler, so those skills added their points on top (2026-12-16, the plan's §7).
+/// Left out: 321 Adrenalin (a speed the bots' movement model drops), 214 Heavyweight (no sprint), 402 Dense Smoke (a cloud
+/// longer than the bots' model of it).
 ///
 /// [`BotPocketRoom`]: super::loadouts::BotPocketRoom
 #[rustfmt::skip]
@@ -120,20 +122,20 @@ pub const BOT_SKILL_TIERS: [BotSkillTier; 3] = [
     BotSkillTier {
         up_to_gear_level: 5,
         intent: SkillIntent { want: &[101, 204, 209], open: &[201], points: 15 },
-        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 201, 211], open: &[324], points: 39 },
+        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 201, 211], open: &[324], points: 41 },
     },
     // Gear 6 to 10: and stamina spent.
     BotSkillTier {
         up_to_gear_level: 10,
         intent: SkillIntent { want: &[101, 201, 204, 209], open: &[], points: 20 },
-        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 205, 211], open: &[324], points: 40 },
+        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 205, 211], open: &[324], points: 42 },
     },
     // Gear 11 to 15: and movement speed and the overweight penalty.
     BotSkillTier {
         up_to_gear_level: 15,
         intent: SkillIntent { want: &[101, 201, 204, 209, 202, 208], open: &[], points: 30 },
         last: SkillIntent {
-            want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 211, 113, 401, 205, 502, 523, 110, 105],
+            want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 211, 113, 401, 203, 205, 502, 523, 110, 105],
             open: &[324, 501, 512],
             points: 46,
         },
@@ -1084,10 +1086,10 @@ mod tests {
                         assert_eq!(points_of(&build.skills, id), ranks(id), "{tier:?} {pouch} {id}");
                     }
                 }
-                // None of the skills left out (see the table): 213 and 214 (the carry), 203 (the throws are planned for the
-                // base speed), 321 (a speed the movement model drops), 402 (a cloud longer than the bots' model), 334 (322
-                // excludes it); 102, 103 and 108 only with the pouch.
-                for left_out in [213, 214, 203, 321, 402, 334] {
+                // None of the skills left out (see the table): 213 and 214 (the carry), 321 (a speed the movement model
+                // drops), 402 (a cloud longer than the bots' model), 334 (322 excludes it); 102, 103 and 108 only with the
+                // pouch.
+                for left_out in [213, 214, 321, 402, 334] {
                     assert_eq!(points_of(&build.skills, left_out), 0, "{left_out}");
                 }
                 if !pouch {
@@ -1313,30 +1315,30 @@ mod tests {
         tree
     }
 
-    /// The builds with the owner's kit on the live tree, by tier: 74, 76 and 92 points.
+    /// The builds with the owner's kit on the live tree, by tier: 76, 78 and 92 points.
     #[rustfmt::skip]
     const DOUBLED: [&[(u16, u8)]; 3] = [
         &[
             (101, 5), (204, 3), (201, 3), (209, 5), (102, 3), (104, 2), (108, 3), (103, 3), (109, 1), (302, 2),
             (342, 1), (312, 3), (311, 3), (208, 5), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
-            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (211, 3),
+            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (211, 3),
         ],
         &[
             (101, 5), (201, 3), (204, 3), (209, 5), (102, 3), (104, 2), (108, 3), (103, 3), (109, 1), (302, 2),
             (342, 1), (312, 3), (311, 3), (208, 5), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
-            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (205, 2), (211, 3),
+            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (205, 2), (211, 3),
         ],
         &[
             (101, 5), (201, 3), (204, 3), (209, 5), (202, 5), (208, 5), (102, 3), (104, 2), (108, 3), (103, 3),
             (109, 1), (302, 2), (342, 1), (312, 3), (311, 3), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
-            (322, 1), (106, 3), (107, 3), (211, 3), (113, 1), (401, 3), (205, 2), (502, 5), (501, 3), (512, 2),
-            (523, 4), (110, 2),
+            (322, 1), (106, 3), (107, 3), (211, 3), (113, 1), (401, 3), (203, 2), (205, 2), (502, 5), (501, 3),
+            (512, 2), (523, 4),
         ],
     ];
 
     /// The last block on the live tree's layout ([`live_layout`]): with the owner's kit and the medical block it opens
     /// Strong Bones' row with 324, Additional Medicine's after it, the aim tab's rows 3 and 4 with the pouch's points and Forest
-    /// Protection's with 501 and 512, and the builds come to 74, 76 and 92 points, every wanted skill at all its ranks
+    /// Protection's with 501 and 512, and the builds come to 76, 78 and 92 points, every wanted skill at all its ranks
     /// ([`the_builds_hold`]). Without the pouch or the medical block it is off, and the builds are as before.
     #[test]
     fn the_last_block_doubles_the_points_on_the_live_trees_layout() {
@@ -1350,7 +1352,7 @@ mod tests {
             // Only the block's fillers fall short, of points.
             assert!(build.short.iter().all(|short| LAST_FILLERS.contains(&short.skill) && short.why == Short::Points), "{:?}", build.short);
         }
-        assert_eq!(with.iter().map(|build| (build.level, build.unspent)).collect::<Vec<_>>(), [(74, 0), (76, 4), (92, 4)]);
+        assert_eq!(with.iter().map(|build| (build.level, build.unspent)).collect::<Vec<_>>(), [(76, 0), (78, 4), (92, 4)]);
         // The tiers' intents keep the tests' tree's points: on this tree gear 6-10 and 11-15 leave 4 of them.
         let without = |tier: &BotSkillTier| resolve(&tree, &[tier.intent, MEDICAL]).unwrap();
         for tier in &BOT_SKILL_TIERS {
@@ -1667,7 +1669,7 @@ mod tests {
     /// the builds the server resolves at its start hold ([`the_builds_hold`], the medical block on, the last block with the
     /// owner's kit), and the medical block changes only the client's packed ranks (modifier 43 `armored_trap`,
     /// `client-patches/rust/patches/src/medical_skills.rs` `Skills::parse`) and `drug_amount`. With the owner's kit the builds
-    /// are those of the live tree's layout ([`DOUBLED`]): 74, 76 and 92 points, every packed rank read by the game within
+    /// are those of the live tree's layout ([`DOUBLED`]): 76, 78 and 92 points, every packed rank read by the game within
     /// its cap ([`the_game_reads_every_rank`]). Prints each build (the owner's table). `tools/checks.tsv` `bot-skills-live`
     /// runs it on the server game data of the tree.
     #[test]
@@ -1719,6 +1721,8 @@ mod tests {
                     // Dexterous Hands at 3: the crate's 3 s in 2308 ms, a battery's take 1.3 times as fast.
                     assert_eq!(technical.crate_elapsed(3_000), 2_308);
                     assert_eq!(technical.battery_take_speed(), 1.3);
+                    // Grenadier at 2: throws at 1.2 times the speed.
+                    assert!((with.modifiers[index("grenade_throw_power")] - 0.2).abs() < 1e-6);
                     assert!((with.modifiers[index("fall_damage")] + 0.3).abs() < 1e-6);
                     assert_eq!(with.modifiers[index("move_speed_weapon_penalty")], 1.0);
                     assert!((with.modifiers[index("movement_speed")] - 0.05).abs() < 1e-6);
@@ -1736,6 +1740,6 @@ mod tests {
             }
         }
         let levels: Vec<u8> = BOT_SKILL_TIERS.iter().map(|tier| builds.of(tier, true).level).collect();
-        assert_eq!(levels, [74, 76, 92]);
+        assert_eq!(levels, [76, 78, 92]);
     }
 }

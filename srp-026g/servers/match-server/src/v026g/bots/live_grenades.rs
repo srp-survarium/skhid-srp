@@ -401,6 +401,9 @@ pub(crate) struct KitPockets {
     /// Each kit's glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1422..1424`),
     /// in the same order; a kit past the list has `0.0`.
     throw_time: Vec<f32>,
+    /// Each kit's grenade throw power, modifier 27's sum (`grenade_throw_power`: skill 203 and the worn items'
+    /// `grenade_throw_power_modifier`), in the same order; a kit past the list has `0.0` ([`Grenade::thrown_with`]).
+    throw_power: Vec<f32>,
     in_use: KitIndex,
 }
 
@@ -412,6 +415,7 @@ impl KitPockets {
             kits,
             skills: Vec::new(),
             throw_time: Vec::new(),
+            throw_power: Vec::new(),
             in_use: KitIndex(0),
         })
     }
@@ -429,6 +433,16 @@ impl KitPockets {
     /// The glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`) of the kit in use.
     fn throw_time_modifier(&self) -> f32 {
         self.throw_time.get(self.in_use.0).copied().unwrap_or(0.0)
+    }
+
+    /// The same pockets, the kits' grenade throw power (modifier 27's sum, in the kits' order).
+    fn with_throw_power(self, throw_power: Vec<f32>) -> Self {
+        Self { throw_power, ..self }
+    }
+
+    /// The grenade throw power (modifier 27's sum, [`Grenade::thrown_with`]) of the kit in use.
+    fn throw_power(&self) -> f32 {
+        self.throw_power.get(self.in_use.0).copied().unwrap_or(0.0)
     }
 
     /// The technical skills of the kit in use (none for a kit the list does not reach, a bot's: the bots take no
@@ -562,7 +576,15 @@ impl KitPockets {
                     .sum()
             })
             .collect();
-        Self::new(kits).map(|pockets| pockets.with_skills(skills).with_throw_time(throw_time))
+        // Grenade throw power (modifier 27: skill 203, the worn items' `grenade_throw_power_modifier`), as the game sums it.
+        let power = survarium::v026g::skills::modifier_index("grenade_throw_power").expect("a modifier of the 68");
+        let throw_power = profile
+            .kits
+            .iter()
+            .take(kits.len())
+            .map(|kit| survarium::v026g::bot_skills::kit_modifier(&profile.items, &kit.slots, &kit.modifiers, power))
+            .collect();
+        Self::new(kits).map(|pockets| pockets.with_skills(skills).with_throw_time(throw_time).with_throw_power(throw_power))
     }
 }
 
@@ -573,6 +595,7 @@ impl From<Pockets> for KitPockets {
             kits: vec![pockets],
             skills: Vec::new(),
             throw_time: Vec::new(),
+            throw_power: Vec::new(),
             in_use: KitIndex(0),
         }
     }
@@ -639,6 +662,11 @@ impl Throws {
     /// The glove grenade throw-time modifier (`#2999`) of the kit in use, or `0.0` when unread.
     pub(super) fn throw_time_modifier(&self) -> f32 {
         self.pockets().map_or(0.0, KitPockets::throw_time_modifier)
+    }
+
+    /// The grenade throw power (modifier 27's sum) of the kit in use, or `0.0` when unread.
+    pub(super) fn throw_power(&self) -> f32 {
+        self.pockets().map_or(0.0, KitPockets::throw_power)
     }
 
     /// What a place's throw keys throw, decided from its profile with [`KitPockets::of_profile`]: the one reader of the live

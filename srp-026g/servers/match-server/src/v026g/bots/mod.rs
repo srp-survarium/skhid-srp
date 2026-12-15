@@ -783,6 +783,7 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             bot.reflex.set_frags_left(self.tracker.frags_left(bot.place));
             bot.reflex.set_smoke_key(self.tracker.smoke_key(bot.place));
+            bot.reflex.set_throw_power(self.tracker.throw_power(bot.place));
         }
     }
 
