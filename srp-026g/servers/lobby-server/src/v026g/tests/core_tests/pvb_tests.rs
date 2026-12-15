@@ -338,6 +338,7 @@ fn the_bots_wear_the_equipment_of_the_players_tier() {
     for (gear, tier) in [
         (3, BotTier::Low),
         (5, BotTier::Low),
+        (6, BotTier::Six),
         (8, BotTier::Mid),
         (12, BotTier::High),
         (15, BotTier::High),

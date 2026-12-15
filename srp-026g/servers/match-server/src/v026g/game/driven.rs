@@ -1862,7 +1862,7 @@ mod tests {
     /// again exactly when the storage behind the slot has it (the store of 100, not the old count).
     #[test]
     fn a_bots_pockets_are_its_kits_and_a_new_life_follows_the_storage() {
-        use survarium::v026g::loadouts::{self, BOT_GRENADE, PocketStore};
+        use survarium::v026g::loadouts::{self, PocketStore};
         let mut supports_with_one = 0;
         for role in BotRole::ALL {
             for tier in BotTier::ALL {
@@ -1870,12 +1870,8 @@ mod tests {
                 let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
                 let kit = &loadouts::bot_kits_in_stored(equipment, role, true, false, PocketStore::PerLife)[0];
                 let (open, _) = loadouts::pockets(kit);
-                let expect_new: u32 = loadouts::bot_pockets(role, open)
-                    .iter()
-                    .filter(|item| item.name == BOT_GRENADE.name)
-                    .map(|item| item.count)
-                    .sum();
-                assert!(expect_new == 0 || role == BotRole::Support, "{role:?} {tier:?}: only the support carries one");
+                let expect_new = u32::from(role == BotRole::Support && open >= 4);
+                assert_eq!(loadouts::grenades_in(kit), expect_new, "{role:?} {tier:?}");
                 supports_with_one += u32::from(expect_new == 1);
                 let at = format!("{role:?} {tier:?}");
                 let stocked = profile_of(role, tier, true, PocketStore::PerLife);
@@ -1884,7 +1880,8 @@ mod tests {
                 assert_eq!(grenades_in_lives(&matched), (expect_new, 0), "{at}: owner's kit, storage at the count");
                 let old = profile_of(role, tier, false, PocketStore::PerLife);
                 // The old pockets' frag (`loadouts::BOT_GRENADE`): one, an RGD-5 taking two units of a pocket of two.
-                assert_eq!(grenades_in_lives(&old), (1, 1), "{at}: the old pockets");
+                let expect_old = u32::from(open >= 3);
+                assert_eq!(grenades_in_lives(&old), (expect_old, expect_old), "{at}: the old pockets");
                 assert!(matches!(Throws::of_profile(&stocked, Player::Bot, false), Throws::Bot(_)), "{at}");
             }
         }

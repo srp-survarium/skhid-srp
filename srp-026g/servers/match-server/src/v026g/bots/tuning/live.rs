@@ -40,7 +40,7 @@ use session::v026g::bot_desk::Rates;
 use session::v026g::bot_desk::Refused;
 use session::v026g::bot_desk::Text;
 
-use super::BotTier;
+use super::aim::SkillBracket;
 use super::TypeCalibration;
 use super::Check;
 use crate::v026g::bots::guns::WeaponClass;
@@ -361,11 +361,11 @@ const METHOD: Text = Text {
 };
 
 /// A band of the players' equipment, as the page names it.
-fn band(tier: BotTier) -> Text {
+fn band(tier: SkillBracket) -> Text {
     match tier {
-        BotTier::Low => Text { en: "Equipment 0-5", uk: "Спорядження 0–5" },
-        BotTier::Mid => Text { en: "Equipment 6-10", uk: "Спорядження 6–10" },
-        BotTier::High => Text { en: "Equipment 11-15", uk: "Спорядження 11–15" },
+        SkillBracket::Low => Text { en: "Equipment 0-6", uk: "Спорядження 0–6" },
+        SkillBracket::Mid => Text { en: "Equipment 7-10", uk: "Спорядження 7–10" },
+        SkillBracket::High => Text { en: "Equipment 11-15", uk: "Спорядження 11–15" },
     }
 }
 
@@ -375,8 +375,8 @@ fn rates(tuning: &Tuning) -> Rates {
     let skill = Text { en: "Skill", uk: "Навичка" };
     let mut points: Vec<RatePoint> =
         [0.0, 0.5, 1.0].into_iter().map(|at| RatePoint { band: skill, what: None, skill: at }).collect();
-    for tier in BotTier::ALL {
-        let row = tuning.skill.of_tier(tier);
+    for tier in SkillBracket::ALL {
+        let row = tuning.skill.bracket(tier);
         points.extend(
             [
                 (Text { en: "floor", uk: "мінімум" }, row.min),
@@ -440,41 +440,41 @@ const SHARE: Unit = Unit::Number { min: 0.0, max: 1.0 };
 /// A K/D.
 const KD: Unit = Unit::Number { min: 0.1, max: 10.0 };
 
-/// The knobs of the page. The brackets are the tiers of [`super::SkillTuning`] (players of equipment 0-5 meet bots of
-/// tier 4-5, and so on: [`BotTier`]): each one's floor, start and ceiling (A244), which the page sets, under the scale's
+/// The knobs of the page. The brackets are the tiers of [`super::SkillTuning`] (players of equipment 0-6 meet bots of
+/// tiers 4-5 and 6, and so on: [`SkillBracket`]): each one's floor, start and ceiling (A244), which the page sets, under the scale's
 /// top, `skill.max`, shown only. The hits are each class's skill-1 factor (`aim.class_aim`, A243) as the rate it gives.
 const KNOBS: &[Knob] = &[
     Knob {
         key: "skill.tiers.4-5.min",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 0-5: floor", uk: "Спорядження 0–5: мінімум" },
+        label: Text { en: "Equipment 0-6: floor", uk: "Спорядження 0–6: мінімум" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Low).min),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Low).min),
     },
     Knob {
         key: "skill.tiers.4-5.start",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 0-5: start", uk: "Спорядження 0–5: старт" },
+        label: Text { en: "Equipment 0-6: start", uk: "Спорядження 0–6: старт" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Low).start),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Low).start),
     },
     Knob {
         key: "skill.tiers.9-10.min",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 6-10: floor", uk: "Спорядження 6–10: мінімум" },
+        label: Text { en: "Equipment 7-10: floor", uk: "Спорядження 7–10: мінімум" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Mid).min),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Mid).min),
     },
     Knob {
         key: "skill.tiers.9-10.start",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 6-10: start", uk: "Спорядження 6–10: старт" },
+        label: Text { en: "Equipment 7-10: start", uk: "Спорядження 7–10: старт" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Mid).start),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Mid).start),
     },
     Knob {
         key: "skill.tiers.13-15.min",
@@ -482,7 +482,7 @@ const KNOBS: &[Knob] = &[
         set: Set::Page,
         label: Text { en: "Equipment 11-15: floor", uk: "Спорядження 11–15: мінімум" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::High).min),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::High).min),
     },
     Knob {
         key: "skill.tiers.13-15.start",
@@ -490,23 +490,23 @@ const KNOBS: &[Knob] = &[
         set: Set::Page,
         label: Text { en: "Equipment 11-15: start", uk: "Спорядження 11–15: старт" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::High).start),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::High).start),
     },
     Knob {
         key: "skill.tiers.4-5.max",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 0-5: ceiling", uk: "Спорядження 0–5: стеля" },
+        label: Text { en: "Equipment 0-6: ceiling", uk: "Спорядження 0–6: стеля" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Low).max),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Low).max),
     },
     Knob {
         key: "skill.tiers.9-10.max",
         group: Group::Brackets,
         set: Set::Page,
-        label: Text { en: "Equipment 6-10: ceiling", uk: "Спорядження 6–10: стеля" },
+        label: Text { en: "Equipment 7-10: ceiling", uk: "Спорядження 7–10: стеля" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::Mid).max),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::Mid).max),
     },
     Knob {
         key: "skill.tiers.13-15.max",
@@ -514,7 +514,7 @@ const KNOBS: &[Knob] = &[
         set: Set::Page,
         label: Text { en: "Equipment 11-15: ceiling", uk: "Спорядження 11–15: стеля" },
         unit: SHARE,
-        read: |t| f64::from(t.skill.of_tier(BotTier::High).max),
+        read: |t| f64::from(t.skill.bracket(SkillBracket::High).max),
     },
     Knob {
         key: "skill.max",
@@ -1171,13 +1171,13 @@ mod tests {
         assert_eq!(patch_of(&live.state.locked().changes, &Tuning::default()), serde_json::json!({"skill": {"every_s": 60}}));
     }
 
-    /// The brackets ship as the owner set them (2026-11-01: equipment 0-5 0.0-0.6 from 0.3, 6-10 0.2-0.8 from 0.5, 11-15
-    /// 0.3-0.9 from 0.6; A244); the page moves a band's floor and start inside its ceiling, and a match's team then
+    /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15
+    /// 0.3-0.9 from 0.6. The page moves a band's floor and start inside its ceiling, and a match's team then
     /// starts there.
     #[test]
     fn the_page_sets_the_brackets_floor_and_start_in_their_order() {
         let live = LiveTuning::default();
-        let shipped: Vec<_> = BotTier::ALL.iter().map(|&tier| live.for_match().tuning().skill.of_tier(tier)).map(|row| (row.min, row.start, row.max)).collect();
+        let shipped: Vec<_> = SkillBracket::ALL.iter().map(|&tier| live.for_match().tuning().skill.bracket(tier)).map(|row| (row.min, row.start, row.max)).collect();
         assert_eq!(shipped, [(0.0, 0.3, 0.6), (0.2, 0.5, 0.8), (0.3, 0.6, 0.9)]);
         // The floors and starts before A244, each inside its band's ceiling.
         let made = set(
@@ -1194,14 +1194,17 @@ mod tests {
         .unwrap();
         assert_eq!(made.len(), 6);
         let next = live.for_match();
-        let rows: Vec<_> = BotTier::ALL.iter().map(|&tier| next.tuning().skill.of_tier(tier)).map(|row| (row.min, row.start)).collect();
+        let rows: Vec<_> = SkillBracket::ALL.iter().map(|&tier| next.tuning().skill.bracket(tier)).map(|row| (row.min, row.start)).collect();
         assert_eq!(rows, [(0.3, 0.6), (0.5, 0.75), (0.65, 0.85)]);
         // The start may go under its old floor when the floor goes with it, in one save.
         set(&live, &[("skill.tiers.4-5.min", "0.05"), ("skill.tiers.4-5.start", "0.1")]).unwrap();
-        assert_eq!(live.for_match().tuning().skill.of_tier(BotTier::Low).start, 0.1);
+        let edited = live.for_match();
+        for tier in [super::super::BotTier::Low, super::super::BotTier::Six] {
+            assert_eq!(edited.tuning().skill.of_tier(tier).start, 0.1);
+        }
         // A band's ceiling moves too, above its start; the next match's dial keeps to it.
         set(&live, &[("skill.tiers.13-15.max", "0.95")]).unwrap();
-        assert_eq!(live.for_match().tuning().skill.of_tier(BotTier::High).max, 0.95);
+        assert_eq!(live.for_match().tuning().skill.bracket(SkillBracket::High).max, 0.95);
         // The view: the floors, starts and ceilings settable, the scale's top shown only, the group's note says why.
         let view = live.view();
         let brackets = view.groups.iter().find(|group| group.key == "brackets").unwrap();
@@ -1413,7 +1416,7 @@ mod tests {
         assert_eq!(live.for_match(), LoadedTuning::default());
         assert_eq!(live.view().rates, preview.before);
         assert!(live.view().audit.is_empty());
-        // A bracket: the 6-10 band's ceiling 0.8 -> 0.9, each class read there (as at the 11-15 ceiling, 0.9).
+        // A bracket: the 7-10 band's ceiling 0.8 -> 0.9, each class read there (as at the 11-15 ceiling, 0.9).
         let preview = live.preview(&asked(&[("skill.tiers.9-10.max", "0.9")])).unwrap();
         assert_eq!(preview.edits, [edit("skill.tiers.9-10.max", "0.8", "0.9")]);
         let ceiling = 8;

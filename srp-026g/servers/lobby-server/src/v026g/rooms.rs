@@ -304,6 +304,8 @@ pub(super) struct RoomLaunch {
     pub played: Played,
     /// The room's minimum of players (`MatchSetup::room_minimum`).
     pub minimum: u8,
+    /// The room's equipment limit at launch, including for a bot vote.
+    pub max_level: u8,
     pub kind: RoomKind,
 }
 
@@ -2607,6 +2609,7 @@ impl Core<'_> {
         let played = card.played;
         let size = usize::from(room.spec.size);
         let public_bots = card.bots();
+        let max_level = room.max_level();
         let room_minimum = if room.host.mixed() && !public_bots {
             2
         } else {
@@ -2871,6 +2874,7 @@ impl Core<'_> {
             RoomLaunch {
                 played,
                 minimum: room_minimum,
+                max_level,
                 kind,
             },
         );
