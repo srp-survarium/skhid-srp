@@ -1531,6 +1531,11 @@ mod tests {
         for tier in [BotTier::Mid, BotTier::High] {
             assert_eq!(made_kits(tier).count(), RusherKit::ALL.len(), "{tier}");
         }
+        // The fastest bot stays inside the band the grids' fixed fastest level stands for (`match-server`
+        // `bots/tuning/grid.rs` `FASTEST_LEVEL_BAND`, 1.00-1.20: outside it the release warns and the grids need a rebuild).
+        let fastest = fastest_of_every_bot();
+        eprintln!("the fastest bot movement level: {fastest:.4}");
+        assert!((1.0..=1.2).contains(&fastest), "{fastest}");
     }
 
     #[test]
