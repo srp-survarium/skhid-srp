@@ -4297,6 +4297,8 @@ st_srp_face	Твар
 st_srp_face_card	Твар %1$s
 st_srp_form_edge_helmet_5_closed	Апусціць забрала
 st_srp_form_edge_helmet_5_closed_back	Падняць забрала
+st_srp_form_rpd_bipod	Усталяваць сошкі
+st_srp_form_rpd_bipod_back	Зняць сошкі
 st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Часта раўнейшыя кадры і меншая затрымка кіравання\n- Alt+Tab у іншыя праграмы павольнейшы
 st_srp_graphics_preset_hint	Змяняе адразу некалькі налад графікі.\n+ Чым вышэйшая якасць, тым больш дакладныя асвятленне і цені.\n- Частата кадраў можа знізіцца. Толькі мінімум зніжае дэталізацыю.\nРаздзяляльнасць, маштаб рэндэрынгу і згладжванне захоўваюцца.
 st_srp_grenade_throw_time	Час кідка гранаты

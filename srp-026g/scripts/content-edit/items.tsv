@@ -806,6 +806,7 @@ items	name	base_cost	premium	like	start	form	retired
 2293	mauser_m712	55000	false				
 2294	ks_23m	26000	false				
 2295	ppsh_drum	6000	false				
+2300	rpd_bipod	34490	false			rpd	
 2401	fitn_acog_ta31_hk416	0	false				
 2402	fitn_elcan_specterdr_hk416	0	false				
 2403	fitn_aimpoint_compm4_hk416	0	false				

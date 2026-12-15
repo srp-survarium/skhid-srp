@@ -173,7 +173,8 @@ struct Choice {
     params: &'static ItemParams,
 }
 
-/// Every item of a group, by group, level and dictionary order.
+/// Every item of a group, by group, level and dictionary order: a gun's other form (the RPD with
+/// its bipod) is that gun.
 fn grouped() -> &'static [Choice] {
     static ITEMS: OnceLock<Vec<Choice>> = OnceLock::new();
     ITEMS.get_or_init(|| {
@@ -182,8 +183,9 @@ fn grouped() -> &'static [Choice] {
             .iter()
             .filter(|item| item.retired_for.is_none())
             .filter_map(|item| {
-                Some(Choice {
-                    group: Group::of(item.category)?,
+                let group = Group::of(item.category)?;
+                (item.form_of.is_none() || !group.is_weapon()).then_some(Choice {
+                    group,
                     item,
                     params: item_params::item_params(item.dict_id)?,
                 })
