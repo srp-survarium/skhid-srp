@@ -1225,8 +1225,10 @@ package
          addChild(this.player_profile);
          addChild(this.squadList);
          this.player_profile.visible = false;
-         this.topMenu.tabPage.buttonWidth = 125;
-         this.topMenu.tabPage.width = 990;
+         // 0.21's tabs (LobbyMenu of 0.21d): 100 wide, six of them around Play (three, its room, three:
+         // the bar centred on Play), the seventh (the missions) past its end (TopMenu.toggleQuests)
+         this.topMenu.tabPage.buttonWidth = 100;
+         this.topMenu.tabPage.width = 840;
          this.topMenu.tabPage.validateNow();
          this.statusPanel.setTopMenu(this.topMenu);
          this._wheelsMC.playAnimation(false);

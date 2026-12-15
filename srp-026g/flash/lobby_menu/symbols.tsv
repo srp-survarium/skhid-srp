@@ -1,0 +1,24 @@
+# Symbols of 0.21d's lobby (srp-026g/flash/021d/lobby_menu) moved in whole, bound to our classes
+# (tools/actionscript/moved.py; docs/notes/ui-021-look.md): <class> <from> <edits>, tab-separated.
+# <from> the donor's symbol (its class name, or #<id>); `-` keeps ours where a moved symbol places
+# the donor's; `=` the donor's art bound to no class. Edits: <name>- places nothing, <old>><new>
+# renames an instance, <name>/<edit> edits inside the instance <name>.
+#
+# The main screen: the top bar, its tabs, the bottom bar.
+SrvTopMenuContainer	SrvStatusPanel	profiles_container- right_corner/btn_premium- right_corner/icon_premium- right_corner/txPremium- right_corner/hintButtonP- right_corner/hintButtonG- right_corner/btn_add_premium_money- right_corner/btn_add_regular_money-	# the gold, premium and character profiles srp has none of; silver is no button
+LobbyGameSearchPrepare	-	# the search panel: a later step (rooms and Player vs Bots)
+CoinsIcon2	=	# the top bar's coin (our CoinsIcon2 is every price's, 32 frames)
+SrvTopMenu	SrvTopMenu
+SrvTopMenuBar	SrvTopMenuBar
+WindowTabToggleButton	WindowTabToggleButton
+SrvBottomPanel	SrvBottomPanel	btn_friends>btnFriends
+SrvButtonBarBottom	SrvButtonBarBottom
+SrvButtonFriends	SrvButtonFriends
+ButtonBottomInviteArrow	ButtonBottomInviteArrow
+ButtonChatTabBottom	ButtonChatTabBottom
+LabelMaintence	LabelMaintence	# the maintenance and admin notices under the player panel
+NameEditButton	NameEditButton	# the nickname's rename
+ButtonInfoHint	ButtonInfoHint	# the welcome back (daily bonus) window
+SvButton2Small	SvButton2Small	# the match settings under Play
+SvButton1	SvButton1	# the lobby and face buttons (in the premium tile's place)
+LobbyMenu_TopPanelIcons	LobbyMenu_TopPanelIcons	# the top tabs' medallions (TabToggleButton)

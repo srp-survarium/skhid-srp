@@ -157,7 +157,21 @@ def without_bitmaps(movie, names):
     return swf.compressed(swf.join(header, kept), movie)
 
 
-def code_into(current, built, tree=None, donor_tags=None):
+def without_moved(movie, donor_tags, original_tags):
+    """`movie` without the bindings an earlier test's moved symbols made (moved.py): those of classes
+    the donor binds that the tree's original does not, which the move binds anew."""
+    import swf
+    earlier = {name for _, name in swf.symbol_classes(donor_tags)} - {name for _, name in swf.symbol_classes(original_tags)}
+    header, tags = swf.split(movie)
+    out = []
+    for kind, raw in tags:
+        if kind == swf.SYMBOL_CLASS:
+            raw = swf.symbol_class([(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if name not in earlier])
+        out.append((kind, raw))
+    return swf.compressed(swf.join(header, out), movie)
+
+
+def code_into(current, built, tree=None, donor_tags=None, original=None):
     """The setup's movie `current` with the code of `built`: its graphics (the packs' icons) kept,
     and the bitmaps of `tree` (the movie tree built) put in: added where it lacks them, in place of
     its own where it has them (a tree's bitmaps/ are its source: an earlier test's stay otherwise),
@@ -174,11 +188,19 @@ def code_into(current, built, tree=None, donor_tags=None):
         gone = bound(current) - bound(built)
         current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)} | gone)
     new = bound(built) - bound(current)
+    movement = flash_tree.movement(tree) if tree else None
+    if movement and movement.moves:
+        # the classes the moved symbols bind come with them (moved.py)
+        new -= {name for _, name in swf.symbol_classes(donor_tags[movement.donor])} | {m.cls for m in movement.moves}
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
     if new - {b.name for b in added}:
-        raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
+        raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new - {b.name for b in added})[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags)
+    if movement and movement.moves:
+        # the symbols it moves in are the tree's source too: in place of the setup's (an earlier test's)
+        current = without_moved(current, donor_tags[movement.donor], swf.split(original)[1])
+    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags, (),
+                                movement)
     flash_tree.check(movie)
     return movie
 
@@ -211,7 +233,7 @@ def original_of(bin, setup, spec, out):
     each path's newest file only), from the originals the checks keep by their sha256."""
     import flash_tree
     archive = setup.game / spec['archive']
-    if archive.is_file():
+    if archive.is_file() and not spec.get('build'):
         patch = [] if spec['archive'] == 'resources.db' else ['--patch', archive]
         run([bin, 'get', '--db', setup.game / 'resources.db', *patch, '--out', out, spec['movie']])
         return
@@ -322,7 +344,7 @@ def gather(inputs, setup, bin, work):
                                      derived=derived(tree, setup, files, work))
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
-            files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
+            files[spec['movie']] = code_into(current, built, tree, donor_tags, original.read_bytes()) if current else built
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs

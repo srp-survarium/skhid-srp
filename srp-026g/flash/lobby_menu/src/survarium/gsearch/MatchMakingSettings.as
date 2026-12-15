@@ -208,8 +208,23 @@ package survarium.gsearch
       {
          super();
          stop();
+         // its sections' boxes are its timeline's from the start: taken before the texts, which may
+         // be there already (the top bar makes it in code, ui-021-look.md)
+         this.takeBoxes();
          LocalizationData.addCallback(this.initLocal,"label_status");
          addEventListener(Event.RENDER,this.configUI);
+      }
+
+      private function takeBoxes() : void
+      {
+         checkBoxClan = this.clanGame.checkBoxClan;
+         checkBoxRankBattle = this.clanGame.checkBoxRankBattle;
+         checkBoxTournamentBattle = this.clanGame.checkBoxTournamentBattle;
+         checkBoxTrainingBattle = this.trainingGame.checkBoxTrainingBattle;
+         checkBoxPVP = this.pvpGame.checkBoxPVP;
+         checkBoxCharging = this.pvpGame.checkBoxCharging;
+         checkBoxTeam = this.pvpGame.checkBoxTeam;
+         checkBoxPVE = this.freeGame.checkBoxPVE;
       }
       
       public static function pvbTake(rows:Array) : Boolean
@@ -251,14 +266,6 @@ package survarium.gsearch
       private function configUI(event:Event) : void
       {
          removeEventListener(Event.RENDER,this.configUI);
-         checkBoxClan = this.clanGame.checkBoxClan;
-         checkBoxRankBattle = this.clanGame.checkBoxRankBattle;
-         checkBoxTournamentBattle = this.clanGame.checkBoxTournamentBattle;
-         checkBoxTrainingBattle = this.trainingGame.checkBoxTrainingBattle;
-         checkBoxPVP = this.pvpGame.checkBoxPVP;
-         checkBoxCharging = this.pvpGame.checkBoxCharging;
-         checkBoxTeam = this.pvpGame.checkBoxTeam;
-         checkBoxPVE = this.freeGame.checkBoxPVE;
          this.checkBoxClan.enabled = this.checkBoxPVP.enabled = false;
          this.checkBoxPVP.selected = true;
          this.checkBoxCharging.iconIndex = 6;

@@ -76,3 +76,12 @@ python3 tools/actionscript/flash_tree.py build srp-026g/flash/<movie> <original.
 # Cut the original from the archive movie.json names
 python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archive> <original.swf>
 ```
+
+## 0.21d's movies and the symbols moved from them
+
+`021d/<movie>` (lobby_menu, main_menu, login_menu, cursor) are 0.21d's movies as source, built over
+0.21d's own movies (`movie.json` `"build": "0.21d"`: `tools/checks/movie.sh 021d/<movie>` takes the
+original out of 0.21d's resources.db, `SKHID_DB_021D`). They are references, never shipped: the
+lobby's look comes from them (docs/notes/ui-021-look.md). A tree's `symbols.tsv` moves a symbol of
+the tree `movie.json` `symbols_from` names into its movie whole, bound to our class
+(`tools/actionscript/moved.py`).

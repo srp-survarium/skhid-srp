@@ -218,3 +218,16 @@ Until 2026-10-21 the trees were proven to recompile revision 24 byte for byte
 and a change was compiled class by class into revision 24's code. The owner,
 2026-10-21: "we don't need anything for decomp matching now". That machinery
 is in git history, before the one-run build.
+
+## Symbols moved from another movie
+
+`moved.py`: a tree's `symbols.tsv` (`<class> <from> [edits]`, tab-separated) copies the symbol
+`<from>` of the tree `movie.json` `symbols_from` names (0.21d's lobby, `srp-026g/flash/021d/lobby_menu`)
+into the movie with everything it draws, under new character ids, and binds `<class>` to it in place
+of the symbol it was bound to. `<from>` is the donor's class name or `#<id>`; `-` keeps ours wherever
+a moved symbol places the donor's `<class>`; `=` takes the donor's art bound to no class. A donor
+symbol that a moved one draws and that the donor binds to a class comes under that class (the tree
+must have it); a class both movies bind needs a row. Edits: `<name>-`, `<old>><new>`,
+`<name>/<edit>`. Text keeps the donor's look with the movie's font of the same name and style
+(`symbol_fonts`: `ours`, or `donor` for a comparison). The build, `graphics` and `tools/test-patch`
+all move them.

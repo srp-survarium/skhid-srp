@@ -27,7 +27,7 @@ package survarium.controls
    import survarium.Util;
    import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
-   import survarium.face.FaceButton;
+   import survarium.face.FaceChoice;
    import survarium.gsearch.LobbyGameSearch;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.messages.MessageBase;
@@ -59,11 +59,14 @@ package survarium.controls
       // closed (LobbyMenu, docs/notes/face-choice.md)
       public static const FACE_WINDOW:String = "faceWindow";
 
-      // the lobby button: the player panel's (topPanelLeftContainer_56)
-      public var btn_lobby:PanelButton;
+      // the lobby button: in the money corner's premium tile's place (0.21's top bar)
+      public var btn_lobby:Button;
 
-      // the face button: the player panel's, left of the lobby button
-      public var btn_face:FaceButton;
+      // the face button: under the lobby button
+      public var btn_face:Button;
+
+      // the welcome back window's button (the daily bonus), by the faction's icon
+      public var btn_daily:Button;
 
       private var _show_query:Boolean = true;
       
@@ -74,14 +77,12 @@ package survarium.controls
       // the player level shown as the top-rank icon in place of its number
       private static const TOP_RANK_LEVEL:int = 100;
       
-      // meaning not traced: set_day_progress hides the daily bonus text at this step
+      // the welcome back window's victories a day (st_daily_bonus_description: the first three)
       private static const DAILY_PROGRESS_LAST:int = 3;
       
       private var _anno_message:String = "";
       
-      public var panelFaction:MovieClip;
-      
-      public var panel_players_block:MovieClip;
+public var panel_players_block:MovieClip;
       
       public var panel_player:MovieClip;
       
@@ -121,13 +122,12 @@ package survarium.controls
       
       public var background:MovieClip;
       
+      // the faction's icon and name (the player panel's): its rank and progress their hint
       public var factionHint:ToolTip;
-      
+
       public var icon_generic:MovieClip;
       
       public var txGeneric:TextField;
-      
-      public var centerContainerTop:MovieClip;
       
       public var right_corner:MovieClip;
       
@@ -137,11 +137,11 @@ package survarium.controls
       
       public var newItemsIcon:MovieClip;
       
-      public var videoTutorial:MovieClip;
-      
-      public var labelInfo:MovieClip;
-      
-      public var labelInfoAdmin:MovieClip;
+      public var videoTutorial:SrvLabel;
+
+      public var labelInfo:SrvLabel;
+
+      public var labelInfoAdmin:SrvLabel;
       
       public var changeNameCost:int;
       
@@ -161,8 +161,6 @@ package survarium.controls
       
       protected var _factionData:Object;
 
-      private var _band:DisplayObject;
-
       // The first notice's place under the player panel, and the space between notices.
       private static const NOTICES_TOP:Number = 108;
 
@@ -171,10 +169,8 @@ package survarium.controls
       // The offline notice (showOffline); none online.
       private var _offline:OfflineNotice;
 
-      // The replay link's own place, the notices above it moving it down from there.
-      private var _videoHomeY:Number;
 
-      // A clock in the unused gold-balance space, visible until the last ordered answer.
+      // A clock where the gold balance was, visible until the last ordered answer.
       private var _sync:ReasonsTip = new ReasonsTip();
 
       public function showPending(value:Boolean) : void
@@ -195,24 +191,20 @@ package survarium.controls
 
       private var _roomsOurLabel:String;
       
+      // 0.21's top bar (srp-026g/flash/021d/lobby_menu's SrvStatusPanel, symbols.tsv; docs/notes/
+      // ui-021-look.md): the player panel (name, level, its progress, the faction) on the left, Play in
+      // the middle with the players and matches online under it, the money corner on the right with the
+      // silver alone (no gold, no premium, silver no button: the owner, 2026-11-08), the lobby and face
+      // buttons in the premium tile's place.
       public function StatusPanel()
       {
          super();
-         trace("StatusPanel",this.panel_player,this.right_corner);
-         this.btn_lobby = this.panel_player.btn_lobby;
-         this.btn_face = this.panel_player.btn_face;
-         this.right_corner = this.panelFaction;
-         this.icon_generic = this.panel_player.icon_generic;
-         this.btn_add_regular_money = this.panel_player.btn_add_regular_money;
-         this.btn_add_premium_money = this.panel_player.btn_add_premium_money;
-         this.txGeneric = this.panel_player.btn_add_regular_money.content.txMoney;
-         this.showBalanceWithoutBox();
-         this.videoTutorial = this.left_corner.videoTutorial;
-         this._videoHomeY = this.videoTutorial.y;
-         // No gold: its box in the top bar is hidden (the owner, 2026-11-08).
-         this.btn_add_premium_money.visible = false;
-         this._sync.x = this.btn_add_premium_money.x + 10;
-         this._sync.y = this.btn_add_premium_money.y + this.btn_add_premium_money.height / 2;
+         this.icon_generic = this.right_corner.icon_generic;
+         this.txGeneric = this.right_corner.txGeneric;
+         this.txGeneric.mouseEnabled = false;
+         this.placeCornerButtons();
+         this._sync.x = this.icon_generic.x + this.icon_generic.width / 2;
+         this._sync.y = this.icon_generic.y - 22;
          this._sync.focusable = false;
          this._sync.graphics.lineStyle(1.5,0xe3c98f);
          this._sync.graphics.beginFill(0x171717,0.8);
@@ -221,27 +213,167 @@ package survarium.controls
          this._sync.graphics.moveTo(0,-4);
          this._sync.graphics.lineTo(0,0);
          this._sync.graphics.lineTo(3,2);
-         this.panel_player.addChild(this._sync);
+         this.right_corner.addChild(this._sync);
          this._sync.validateNow();
          this._sync.tooltipRendererName = "SrvProfileTipRendererStyled";
          this._sync.visible = false;
-         this.txGeneric.mouseEnabled = this.btn_add_regular_money.mouseEnabled = false;
          this.playBtn = this.play_container.playBtn;
-         this.factionHint = this.panelFaction.factionHint;
          this.newItemsIcon.visible = false;
-         this.btnChangeName = this.panel_player.btnChangeName;
-         trace("StatusPanel11",this.playBtn,this.newItemsIcon,this.btnChangeName,this.matchSettings,this.labelInfo);
-         this.btnChangeName.addEventListener(ComponentEvent.STATE_CHANGE,this.updateIconPosition);
-         this.btnChangeName.preventAutosizing = true;
-         this.btnChangeName.constraintsDisabled = true;
-         this.panel_player.btnChangeName.addEventListener(ButtonEvent.CLICK,this.showChangeNameMessage);
-         this.right_corner.btnShowDailyMessage.addEventListener(ButtonEvent.CLICK,this.showDailyMessage);
-         trace("StatusPanel2",this.play_container.dropDownButton,this.panel_player.txLevel,this.matchSettings);
-         this.dropDownButton = this.play_container.dropDownButton;
+         this.placeNameButton();
+         this.placeFaction();
+         this.placeMatchSettings();
+         this.placeNotices();
+         this.panel_player.txLevel.text = "";
+      }
+
+      // The lobby and face buttons (0.21's brass SvButton1), one over the other in the premium tile's
+      // place: the owner, 2026-10-31 "remove premium button and put lobby button there instead",
+      // 2026-11-09 the face button beside it.
+      private static const TILE_X:Number = 101;
+
+      private static const TILE_Y:Number = 9;
+
+      private static const TILE_W:Number = 186;
+
+      private static const TILE_H:Number = 34;
+
+      private static const TILE_GAP:Number = 6;
+
+      // The welcome back window (the daily bonus): the money corner's first row, where the gold was,
+      // its button (0.21's ButtonInfoHint) in the coin's place and the day's doubled victories
+      // ("1/3") in the amount's, in the amount's format.
+      private static const DAILY_X:Number = 304;
+
+      private static const DAILY_Y:Number = 8;
+
+      private var _dailyText:TextField;
+
+      private function placeDaily() : void
+      {
+         this.btn_daily = new ButtonInfoHint();
+         this.btn_daily.x = DAILY_X;
+         this.btn_daily.y = DAILY_Y;
+         this.right_corner.addChild(this.btn_daily);
+         this.btn_daily.addEventListener(ButtonEvent.CLICK,this.showDailyMessage);
+         var like:TextField = this.txGeneric;
+         this._dailyText = new TextField();
+         this._dailyText.defaultTextFormat = like.getTextFormat(0,1);
+         this._dailyText.embedFonts = like.embedFonts;
+         this._dailyText.antiAliasType = like.antiAliasType;
+         this._dailyText.filters = like.filters;
+         this._dailyText.selectable = false;
+         this._dailyText.mouseEnabled = false;
+         this._dailyText.autoSize = TextFieldAutoSize.LEFT;
+         this._dailyText.x = like.x;
+         this._dailyText.y = like.y - 46;
+         this.right_corner.addChild(this._dailyText);
+      }
+
+      private function placeCornerButtons() : void
+      {
+         this.placeDaily();
+         this.btn_lobby = this.cornerButton(TILE_Y);
+         this.btn_face = this.cornerButton(TILE_Y + TILE_H + TILE_GAP);
+         LocalizationData.addCallback(this.lobbyLabel,"st_srp_lobby_title");
+         LocalizationData.addCallback(this.faceLabel,"st_srp_face");
+         FaceChoice.shared().addEventListener(Event.CHANGE,this.onFaceChoice);
+         this.onFaceChoice(null);
+      }
+
+      // The face button hidden with one face; shown before srp's account comes (the lobby is shown a
+      // moment before it), so that it is there with the lobby button (face-choice.md).
+      private function onFaceChoice(e:Event) : void
+      {
+         this.btn_face.visible = FaceChoice.shared().count != 1;
+      }
+
+      private function cornerButton(atY:Number) : Button
+      {
+         var button:Button = new SvButton1();
+         button.x = TILE_X;
+         button.y = atY;
+         button.preventAutosizing = true;
+         button.setSize(TILE_W,TILE_H);
+         this.right_corner.addChild(button);
+         return button;
+      }
+
+      private function lobbyLabel(text:String) : void
+      {
+         this.btn_lobby.label = text.toUpperCase();
+      }
+
+      private function faceLabel(text:String) : void
+      {
+         this.btn_face.label = text.toUpperCase();
+      }
+
+      // The nickname's rename (0.21's pencil, NameEditButton), after the name.
+      private function placeNameButton() : void
+      {
+         this.btnChangeName = new NameEditButton();
+         this.panel_player.addChild(this.btnChangeName);
+         this.btnChangeName.addEventListener(ButtonEvent.CLICK,this.showChangeNameMessage);
+         this.updateIconPosition();
+      }
+
+      // The faction: 0.21's icon and name in the player panel; its rank and progress their hint (an
+      // area with no look over them), a press on them the missions (TopMenu.toggleQuests).
+      private function placeFaction() : void
+      {
+         var icon:DisplayObject = this.panel_player.icon;
+         var name:TextField = this.panel_player.textFieldFaction;
+         this.factionHint = new hitnArea();
+         this.factionHint.x = Math.min(icon.x,name.x);
+         this.factionHint.y = icon.y;
+         this.factionHint.width = Math.max(icon.x + icon.width,name.x + name.width) - this.factionHint.x;
+         this.factionHint.height = name.y + name.height - icon.y;
+         this.factionHint.buttonMode = true;
+         this.factionHint.addEventListener(MouseEvent.CLICK,this.onFactionClick);
+         this.panel_player.addChild(this.factionHint);
+         name.text = " ";
+         icon.visible = false;
+      }
+
+      // The match settings (the mode, and Player vs Bots: MatchMakingSettings) open from a button
+      // under Play, 0.21's small silver one at Play's width; the settings themselves are still 0.26's
+      // (a later step of ui-021-look.md).
+      private function placeMatchSettings() : void
+      {
+         this.dropDownButton = new SvButton2Small();
+         this.dropDownButton.preventAutosizing = true;
+         this.dropDownButton.x = 0;
+         this.dropDownButton.y = this.playBtn.y + this.playBtn.height + 2;
+         this.dropDownButton.setSize(this.playBtn.width,26);
+         this.play_container.addChild(this.dropDownButton);
+         this.matchSettings = new SrvTopMatchSelection();
+         this.matchSettings.y = this.play_container.y + this.dropDownButton.y + 28;
+         addChild(this.matchSettings);
          this.matchSettings.playContainer = this.play_container;
          this.dropDownButton.addEventListener(ButtonEvent.CLICK,this.showMatchSettings);
-         this.panel_player.txLevel.text = "";
          this.matchSettings.visible = false;
+      }
+
+      // The notices under the player panel, each 0.21's maintenance label (LabelMaintence): the replay
+      // link (the game's video link: replay_link_026g.asm), the server's maintenance and admin notices;
+      // the offline notice (OfflineNotice) above them.
+      private function placeNotices() : void
+      {
+         this.videoTutorial = this.notice();
+         this.videoTutorial.mouseEnabled = true;
+         this.videoTutorial.buttonMode = true;
+         this.videoTutorial.addEventListener(MouseEvent.CLICK,this.showVT);
+         this.labelInfo = this.notice();
+         this.labelInfoAdmin = this.notice();
+      }
+
+      private function notice() : SrvLabel
+      {
+         var label:SrvLabel = new LabelMaintence();
+         label.visible = false;
+         label.mouseEnabled = false;
+         addChild(label);
+         return label;
       }
       
       private function showMatchSettings(e:ButtonEvent) : void
@@ -278,26 +410,39 @@ package survarium.controls
       public function set_info_label(value:String, text2:String = "") : void
       {
          this.labelInfo.visible = value != "";
-         this.labelInfo.textField.text = value;
-         this.labelInfo.textFieldTimer.text = text2;
+         this.labelInfo.text = text2 != "" ? value + "  " + text2 : value;
          this.sortAdminMessages();
       }
       
       // The notices under the player panel, top down: offline (OfflineNotice), the replay link
-      // (videoTutorial), the server's maintenance (labelInfo) and admin (labelInfoAdmin) notices.
+      // (videoTutorial), the server's maintenance (labelInfo) and admin (labelInfoAdmin) notices, each
+      // shown at 0.21's maintenance label's place and size (StatusPanel of 0.21d, its draw).
+      private static const NOTICE_W:Number = 389;
+
+      private static const NOTICE_H:Number = 33;
+
+      private static const NOTICE_GAP:Number = 4;
+
       private function sortAdminMessages() : void
       {
-         var top:Number = NOTICES_TOP;
+         var x:Number = this.left_corner.x + 53;
+         var top:Number = this.left_corner.height - 31;
          if(this._offline != null)
          {
-            this._offline.x = this.labelInfo.x;
+            this._offline.x = x;
             this._offline.y = top;
-            top += this._offline.plateHeight + NOTICES_GAP;
+            top += this._offline.plateHeight + NOTICE_GAP;
          }
-         var video:DisplayObject = this.left_corner.videoTutorial;
-         video.y = this._videoHomeY + (top - NOTICES_TOP);
-         this.labelInfo.y = video.visible ? top + 56 : top;
-         this.labelInfoAdmin.y = this.labelInfo.visible ? this.labelInfo.y + 60 : this.labelInfo.y;
+         for each(var label:SrvLabel in [this.videoTutorial,this.labelInfo,this.labelInfoAdmin])
+         {
+            label.x = x;
+            label.y = top;
+            label.setSize(NOTICE_W,NOTICE_H);
+            if(label.visible)
+            {
+               top += NOTICE_H + NOTICE_GAP;
+            }
+         }
       }
 
       // The game plays offline (exe patch 389, LobbyMenu.srp_offline, told once): its notice from
@@ -318,10 +463,7 @@ package survarium.controls
       public function set_admin_label(valueLabel:String, text:String = "") : void
       {
          this.labelInfoAdmin.visible = valueLabel != "";
-         this.labelInfoAdmin.textFieldLabel.text = valueLabel;
-         this.labelInfoAdmin.textField.autoSize = TextFieldAutoSize.LEFT;
-         this.labelInfoAdmin.textField.text = text;
-         this.labelInfoAdmin.background.height = this.labelInfoAdmin.textField.y + this.labelInfoAdmin.textField.textHeight + 22;
+         this.labelInfoAdmin.text = text != "" ? valueLabel + ": " + text : valueLabel;
          this.sortAdminMessages();
       }
       
@@ -341,16 +483,10 @@ package survarium.controls
       
       public function set active_faction(value:int) : void
       {
-         this.panelFaction.btnActiveFaction.icon.mouseEnabled = false;
-         if(value != Faction.NONE)
-         {
-            this.panelFaction.btnActiveFaction.icon.gotoAndStop(value + 1);
-         }
-         else
-         {
-            this.panelFaction.btnActiveFaction.icon.gotoAndStop(1);
-         }
-         this.panelFaction.btnActiveFaction.icon.visible = true;
+         var icon:MovieClip = this.panel_player.icon;
+         icon.mouseEnabled = false;
+         icon.gotoAndStop(value != Faction.NONE ? value + 1 : 1);
+         icon.visible = true;
       }
       
       public function set query(value:uint) : void
@@ -429,12 +565,11 @@ package survarium.controls
       public function setTopMenu(value:MovieClip) : void
       {
          _topMenu = value;
-         this._topMenu.questButton = this.panelFaction.btnActiveFaction;
       }
       
       public function setPlayerName(value:String) : void
       {
-         this.panel_player.textFieldName.text = (this._clanAbb) && (this._clanState == ClanState.OVERVIEW || this._clanState == ClanState.MANAGE) ? "[" + this._clanAbb + "] " + value : value;
+         this.panel_player.textFieldName.text = this._clanAbb && (this._clanState == ClanState.OVERVIEW || this._clanState == ClanState.MANAGE) ? "[" + this._clanAbb + "] " + value : value;
          this.panel_player.textFieldName.mouseEnabled = false;
          this.panel_player.textFieldName.mouseChildren = false;
          this.updateIconPosition();
@@ -471,23 +606,6 @@ package survarium.controls
          }
       }
       
-      // The silver balance is no button (the owner, 2026-11-08: "silver is a button, even though it
-      // doesn't do anything, it shouldn't be a button"): its coin and amount (the box's `content`) are
-      // taken out of the money box into the panel, where they were on the screen, and the box is
-      // hidden. What the box's timeline might place again stays inside the hidden box.
-      private function showBalanceWithoutBox() : void
-      {
-         var box:MovieClip = this.btn_add_regular_money as MovieClip;
-         var content:DisplayObject = box.content;
-         var at:Point = this.panel_player.globalToLocal(box.localToGlobal(new Point(content.x,content.y)));
-         content.x = at.x;
-         content.y = at.y;
-         content.scaleX *= box.scaleX;
-         content.scaleY *= box.scaleY;
-         this.panel_player.addChildAt(content,this.panel_player.getChildIndex(box) + 1);
-         box.visible = false;
-      }
-
       public function setMoneyData(generic:uint) : void
       {
          this.panel_player.hintButton.alpha = 0;
@@ -545,15 +663,6 @@ package survarium.controls
          {
             this.playBtn.enabled = false;
          }
-         var textBonus:* = (this.right_corner.btnShowDailyMessage.content as MovieClip).getChildByName("textBonus");
-         if((textBonus))
-         {
-            textBonus.visible = false;
-         }
-         this.labelInfo.mouseEnabled = false;
-         this.labelInfo.visible = false;
-         this.labelInfoAdmin.mouseEnabled = false;
-         this.labelInfoAdmin.visible = false;
          var tx:TextField = this.txGeneric;
          var txF:TextFormat = tx.getTextFormat(0,1);
          tx.autoSize = TextFieldAutoSize.LEFT;
@@ -561,39 +670,29 @@ package survarium.controls
          LocalizationData.addButton(this.playBtn,"Play");
          panel_games_block = this.mid_back.getChildByName("panel_games_block") as MovieClip;
          panel_players_block = this.mid_back.getChildByName("panel_players_block") as MovieClip;
-         // mid_back's third child is the band behind the bar (a 1920 wide picture, unnamed)
-         var i:int = 0;
-         while(i < this.mid_back.numChildren)
-         {
-            if(this.mid_back.getChildAt(i) != panel_games_block && this.mid_back.getChildAt(i) != panel_players_block)
-            {
-               _band = this.mid_back.getChildAt(i);
-            }
-            i++;
-         }
+         // 0.21's constraints (StatusPanel of 0.21d)
          constraints.addElement("btn_settings",this.btn_settings,Constraints.RIGHT);
          constraints.addElement("btn_off",this.btn_off,Constraints.RIGHT);
-         constraints.addElement("panel_info_blog",this.panel_info_blog,Constraints.LEFT);
+         constraints.addElement("play_container",this.play_container,Constraints.CENTER_H);
+         constraints.addElement("mid_back",this.mid_back,Constraints.CENTER_H);
+         constraints.addElement("panel_info_blog",this.panel_info_blog,Constraints.RIGHT);
          constraints.addElement("panel_player",this.panel_player,Constraints.LEFT);
          constraints.addElement("panel_time_block",this.panel_time_block,Constraints.RIGHT);
          constraints.addElement("panel_ping_block",this.panel_ping_block,Constraints.RIGHT);
-         constraints.addElement("panel_message",this.panel_message,Constraints.LEFT);
          constraints.addElement("lobbyGameSearch",this.lobbyGameSearch,Constraints.CENTER_H);
          constraints.addElement("right_corner",this.right_corner,Constraints.RIGHT);
          constraints.addElement("left_corner",this.left_corner,Constraints.LEFT);
-         constraints.addElement("centerContainerTop",this.centerContainerTop,Constraints.CENTER_H);
-         this.panelFaction.hintButtonFactionProgress.toolTipRendererName = "SrvProfileTipRenderer";
+         constraints.addElement("matchSettings",this.matchSettings,Constraints.CENTER_H);
          this.matchSettings.addEventListener(MatchMakingSettings.TOURNAMENT_DESELECTED,this.updateMatchSettings);
          this.matchSettings.addEventListener(MatchMakingSettings.TOURNAMENT_SELECTED,this.updateMatchSettings);
          if((this._topMenu))
          {
-            this._topMenu.y = -4;
+            this._topMenu.y = -5;
             addChildAt(this._topMenu,getChildIndex(this.play_container) - 1);
             constraints.addElement("top_menu",this._topMenu,Constraints.CENTER_H);
          }
          this.btn_lobby.addEventListener(ButtonEvent.CLICK,this.onClickLobby);
          this.btn_face.addEventListener(ButtonEvent.CLICK,this.onClickFace);
-         this.left_corner.btnKnowledgeBase.addEventListener(ButtonEvent.CLICK,this.onKnowlengeBaseClick);
          var date:Date = new Date();
          _time = getTimer() - date.milliseconds - int(date.seconds) * 1000;
          this.updateTime();
@@ -605,33 +704,28 @@ package survarium.controls
          this.panel_player.top_rank_icon.visible = false;
          this.lobbyGameSearch.mouseEnabled = false;
          this.lobbyGameSearch.visible = false;
-         this.panel_player.addEventListener(MouseEvent.CLICK,this.showProfilesList);
-         stage.addEventListener(MouseEvent.CLICK,this.hideProfilesList);
-         this.btn_settings.tooltipRendererName = "SrvTextHintRenderer";
+         this.btn_settings.tooltipRendererName = "SrvProfileTipRenderer";
          this.btn_off.tooltipRendererName = "SrvProfileTipRenderer";
          this.btnChangeName.tooltipRendererName = "SrvProfileTipRenderer";
          this.factionHint.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.panel_player.hintButton.tooltipRendererName = "SrvProfileTipRenderer";
-         this.right_corner.btnShowDailyMessage.tooltipRendererName = "SrvProfileTipRenderer";
-         this.left_corner.btnKnowledgeBase.tooltipRendererName = "SrvProfileTipRenderer";
-         this.left_corner.videoTutorial.visible = false;
-         this.left_corner.videoTutorial.closeBtn.addEventListener(MouseEvent.CLICK,this.closeVT);
-         this.left_corner.videoTutorial.clickArea.addEventListener(MouseEvent.CLICK,this.showVT);
-         this.left_corner.notesTutorial.visible = false;
-         // The stock "Buy gold" label: there is no gold.
-         if((this.right_corner.textFieldShop))
-         {
-            this.right_corner.textFieldShop.visible = false;
-         }
+         this.btn_daily.tooltipRendererName = "SrvProfileTipRenderer";
+         LocalizationData.addTextField(this.panel_player.textFieldLevel,"LEVEL");
+         var levelFormat:TextFormat = this.panel_player.textFieldLevel.getTextFormat();
+         levelFormat.size = Number(levelFormat.size) + 2;
+         this.panel_player.textFieldLevel.setTextFormat(levelFormat);
+         this.panel_player.textFieldLevel.defaultTextFormat = levelFormat;
+         this.panel_ping_block.visible = false;
          LocalizationData.addCallback(this.updateButtons,"btn_settings_label");
          stage.addEventListener(Event.RESIZE,this.onStageResize);
          players = 0;
          games = 0;
+         this.sortAdminMessages();
       }
       
       public function showVideoTutorialLink(bool:Boolean) : void
       {
-         this.left_corner.videoTutorial.visible = bool;
+         this.videoTutorial.visible = bool;
          this.sortAdminMessages();
       }
       
@@ -664,18 +758,11 @@ package survarium.controls
          ExternalInterface.call("video_tutorial_link_clicked");
       }
       
-      private function closeVT(e:MouseEvent) : void
-      {
-         trace("video_tutorial_hide_clicked");
-         this.left_corner.videoTutorial.visible = false;
-         ExternalInterface.call("video_tutorial_hide_clicked");
-         this.sortAdminMessages();
-      }
-      
+
       private function updateMatchSettings(e:Event) : void
       {
          var selectedOption:String = (this.matchSettings.checkBoxClan.selected) ? LocalizationData.getName("match_settings_clan_match") : LocalizationData.getName("match_settings_checkbox_PVP");
-         this.play_container.dropDownButton.label = selectedOption;
+         this.dropDownButton.label = selectedOption;
       }
       
       public function setFactionProgress(value:Object) : void
@@ -685,61 +772,48 @@ package survarium.controls
          this.updateFactionData(value);
       }
       
+      // 0.21 shows the faction's name in the player panel (as it comes); its rank and label, and the
+      // progress to the next rank, are the hint of its icon and name.
       protected function updateFactionData(value:Object) : void
       {
-         var factionProgressText:String = null;
-         var tipText:String = null;
-         this.panelFaction.textFieldFactionName.text = (this._activeFactionName) ? "«" + this._activeFactionName.toUpperCase() + "»" : "";
-         if((value))
+         var name:TextField = this.panel_player.textFieldFaction;
+         name.defaultTextFormat = name.getTextFormat();
+         name.text = this._activeFactionName ? this._activeFactionName : " ";
+         var tipText:String = this._activeFactionName ? Util.styledChar(this._activeFactionName,"white") : "";
+         if(value)
          {
-            this.panelFaction.textFieldFactionProgress.styleSheet = MainScene.textStyleSheet;
-            factionProgressText = value.faction_rank + ", " + value.faction_label;
-            this.panelFaction.textFieldFactionProgress.text = factionProgressText;
+            tipText += "\n" + value.faction_rank + ", " + value.faction_label + "\n" + int(value.faction_progress) + "%";
          }
-         if((value))
-         {
-            tipText = Util.styledChar(this._activeFactionName,"white") + "\n" + value.faction_label;
-            this.panelFaction.factionHint.tipData = {
-               tipText:tipText,
-               name:tipText,
-               faction_label:value.faction_label,
-               faction_rank:value.faction_rank
-            };
-            this.panelFaction.factionProgressIndicator.value = value.faction_progress;
-         }
-         else
-         {
-            this.panelFaction.factionHint.tipData = {
-               tipText:this._activeFactionName,
-               name:this._activeFactionName,
-               faction_label:"",
-               faction_rank:""
-            };
-            this.panelFaction.factionProgressIndicator.value = 0;
-         }
+         this.factionHint.tipData = {
+            tipText:tipText,
+            name:tipText,
+            faction_label:value ? value.faction_label : "",
+            faction_rank:value ? value.faction_rank : ""
+         };
       }
       
-      // The top bar spans the lobby's width (MainScene.stageWidth, in the lobby's units: 1920 below
-      // an aspect of 1.85, wider above) at its own scale 1: the constraints move its parts to their
-      // edges or the middle, none is stretched. (Stretching the panel to that width and scaling its
-      // parts back assumed the panel's bounds stay those of its symbol; they do not, so on a wide
-      // screen everything ended short of the right edge, and Play, not constrained, was stretched
-      // over the Clan tab.)
+      // 0.21's layout (StatusPanel of 0.21d, its draw): up to an aspect of 1.85 the bar is 1920 wide
+      // at most with its corners' bridges; wider, it spans the lobby with the corners at its edges and
+      // no bridges. The constraints move its parts to their edges or the middle; none is stretched.
       override protected function draw() : void
       {
+         var wide:Boolean = MainScene.stageWidth / MainScene.stageHeight >= 1.85;
+         this.right_corner.bridge_top_panel.visible = !wide;
+         this.left_corner.bridge_top_panel.visible = !wide;
          if(isInvalid(InvalidationType.SETTINGS))
          {
             setActualScale(1,1);
             if((constraints))
             {
-               constraints.update(MainScene.stageWidth,_originalHeight);
+               constraints.update(wide ? MainScene.stageWidth : Math.min(MainScene.stageWidth,1920),_originalHeight);
             }
-            // the band behind the bar covers the lobby's whole width
-            this._band.width = MainScene.stageWidth;
-            this.reflowPlayers();
          }
-         this.play_container.x = this.centerContainerTop.x;
-         this.matchSettings.x = int(this.play_container.x + 8);
+         this.dropDownButton.x = this.playBtn.x;
+         if(this.dropDownButton.width != this.playBtn.width)
+         {
+            this.dropDownButton.width = this.playBtn.width;
+         }
+         this.sortAdminMessages();
          dispatchEvent(new Event(LAID_OUT));
       }
       
@@ -748,36 +822,9 @@ package survarium.controls
          constraints = new Constraints(this,ConstrainMode.COUNTER_SCALE);
       }
       
+      // The players and matches online sit where 0.21's bar has them (under Play, in mid_back).
       private function reflowPlayers(useAnimations:Boolean = false) : void
       {
-         var panelGamesSize:int = this.panel_players_block.tx_online.textWidth + 50;
-         var playersX:int;
-         var gamesX:int;
-         var totalWidth:int;
-         var newPos:int;
-         if(this.lobbyGameSearch.visible)
-         {
-            playersX = this.lobbyGameSearch.x - panelGamesSize;
-            gamesX = this.lobbyGameSearch.x + this.lobbyGameSearch.width + 10;
-         }
-         else
-         {
-            totalWidth = panelGamesSize + this.panel_games_block.tx_online.textWidth + 22;
-            newPos = this.centerContainerTop.x + (this.centerContainerTop.width - totalWidth) / 2 - 3;
-            playersX = newPos;
-            gamesX = newPos + panelGamesSize;
-         }
-         trace("reflowPlayers",playersX,gamesX,this.mid_back.width,this.play_container.x);
-         if(!useAnimations)
-         {
-            this.panel_players_block.x = playersX;
-            this.panel_games_block.x = gamesX;
-         }
-         else
-         {
-            TweenLite.to(this.panel_players_block,0.1,{x:playersX});
-            TweenLite.to(this.panel_games_block,0.1,{x:gamesX});
-         }
       }
       
       public function showChangeNameMessage(e:ButtonEvent = null) : void
@@ -791,27 +838,29 @@ package survarium.controls
          _changeNicknameMessage = Message.showMessage("change_name",messageData);
       }
       
-      private function updateButtons(value:*, value2:*) : void
+      private function updateButtons(value:* = null, value2:* = null) : void
       {
          this.btn_settings.data = {name:LocalizationData.getName("btn_settings_label")};
          this.btn_off.data = {name:LocalizationData.getName("btn_exit_label")};
          this.btnChangeName.data = {name:LocalizationData.getName("btn_change_name_label")};
-         this.left_corner.btnKnowledgeBase.data = {name:LocalizationData.getName("btn_knowledge_base")};
-         this.left_corner.videoTutorial.textField.text = LocalizationData.getName("youtube_video_tutorial_button");
-         this.left_corner.videoTutorial.closeBtn.x = this.left_corner.videoTutorial.textField.x + this.left_corner.videoTutorial.textField.textWidth + 10;
-         this.right_corner.btnShowDailyMessage.data = {name:LocalizationData.getName("daily_bonus_hint")};
-         this.play_container.dropDownButton.label = LocalizationData.getName("match_settings_checkbox_PVP");
+         this.videoTutorial.text = LocalizationData.getName("youtube_video_tutorial_button");
+         this.dropDownButton.label = LocalizationData.getName("match_settings_checkbox_PVP");
+         this.dailyHint();
       }
-      
+
+      // The welcome back window's progress: the day's doubled victories (of three), in the button's hint.
+      private var _dayProgress:uint = 0;
+
       public function set_day_progress(value:uint) : void
       {
-         this.right_corner.btnShowDailyMessage.content.bonusProgressIndicator.gotoAndStop(value + 1);
-         this.right_corner.btnShowDailyMessage.data = {name:LocalizationData.getName("daily_bonus_hint")};
-         var textBonus:* = (this.right_corner.btnShowDailyMessage.content as MovieClip).getChildByName("textBonus");
-         if((textBonus))
-         {
-            textBonus.visible = value != DAILY_PROGRESS_LAST;
-         }
+         this._dayProgress = value;
+         this.dailyHint();
+      }
+
+      private function dailyHint() : void
+      {
+         this._dailyText.text = Math.min(this._dayProgress,DAILY_PROGRESS_LAST) + "/" + DAILY_PROGRESS_LAST;
+         this.btn_daily.data = {name:LocalizationData.getName("daily_bonus_hint") + "\n" + LocalizationData.getName("daily_bonus_progress") + ": " + Math.min(this._dayProgress,DAILY_PROGRESS_LAST) + "/" + DAILY_PROGRESS_LAST};
       }
       
       private function hideProfilesList(e:Event) : void
@@ -854,6 +903,14 @@ package survarium.controls
          ExternalInterface.call("power_off_button_click");
       }
       
+      private function onFactionClick(e:MouseEvent) : void
+      {
+         if(this._topMenu != null)
+         {
+            (this._topMenu as TopMenu).toggleQuests();
+         }
+      }
+
       private function onClickLobby(e:ButtonEvent) : void
       {
          dispatchEvent(new Event(LOBBY_WINDOW));
@@ -886,32 +943,19 @@ package survarium.controls
          }
       }
       
+      // 0.21's clock under the bar's right half (the player's own time).
       private function updateTime() : void
       {
          var date:Date = new Date();
+         this.panel_time_block.txTime.text = Util.getZeroString(date.hours,2) + ":" + Util.getZeroString(date.minutes,2);
       }
       
+      // The rename's pencil after the name.
       private function updateIconPosition(e:Event = null) : void
       {
-         var newWidth:int = this.panel_player.textFieldName.getWidth() + 32;
-         this.btnChangeName.setSize(newWidth,this.btnChangeName.height);
-         this.btnChangeName.setActualSize(newWidth,this.btnChangeName.height);
-      }
-      
-      private function onKnowlengeBaseClick(e:Event) : void
-      {
-         var object:Object = {
-            text:LocalizationData.getName("go_to_knowledge_base_message"),
-            onYes:this.goToKnowledgeBase,
-            label_ok:LocalizationData.getName("btn_go_to_online_store"),
-            label_cancel:LocalizationData.getName("cancel")
-         };
-         Message.showMessage("apply",object,true);
-      }
-      
-      protected function goToKnowledgeBase() : void
-      {
-         ExternalInterface.call("go_to_knowledge_base");
+         var name:* = this.panel_player.textFieldName;
+         this.btnChangeName.x = name.x + name.getWidth() + 10;
+         this.btnChangeName.y = name.y + 4;
       }
       
       // Play in a room or a room's queue (survarium.rooms): "Leave room" or

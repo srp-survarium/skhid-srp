@@ -97,11 +97,20 @@ package survarium.buttons
          constraintsDisabled = true;
       }
       
+      // 0.26's Play has two fields (the label and its glow), 0.21's one (textField2, symbols.tsv):
+      // each the label, in its own format.
       override protected function updateText() : void
       {
-         super.updateText();
-         textField.text = _label;
-         this.textField2.text = _label;
+         if(textField != null)
+         {
+            super.updateText();
+            textField.text = _label;
+         }
+         if(this.textField2 != null)
+         {
+            this.textField2.defaultTextFormat = this.textField2.getTextFormat();
+            this.textField2.text = _label != null ? _label : "";
+         }
       }
       
       override protected function handleMouseRelease(event:MouseEvent) : void

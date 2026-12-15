@@ -3,6 +3,7 @@ package survarium.buttons
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.external.ExternalInterface;
+   import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import flash.utils.clearInterval;
    import flash.utils.setInterval;
@@ -19,9 +20,7 @@ package survarium.buttons
       
       public var background:Sprite;
       
-      public var overlay:Sprite;
-      
-      protected var flashInterval:int = -1;
+      protected var flashInterval:int;
       
       protected var _actualWidth:int = 82;
       
@@ -33,15 +32,16 @@ package survarium.buttons
          addEventListener(Event.RENDER,this.step);
       }
       
-      override public function set width(value:Number) : void
+      override public function set width(param1:Number) : void
       {
          if(this.background)
          {
-            this.updateBackgroundWidth(value);
+            this.background.width = param1;
+            this.new_icon.width = param1 - 7;
          }
          else
          {
-            super.width = value;
+            super.width = param1;
          }
       }
       
@@ -54,9 +54,9 @@ package survarium.buttons
          return super.width;
       }
       
-      override public function set data(value:Object) : void
+      override public function set data(param1:Object) : void
       {
-         _data = value;
+         _data = param1;
          invalidate(InvalidationType.DATA);
       }
       
@@ -73,25 +73,25 @@ package survarium.buttons
       override protected function updateText() : void
       {
          preventAutosizing = true;
-         mouseChildren = false;
+         mouseChildren = true;
          textField.mouseEnabled = false;
+         this.icon.mouseEnabled = false;
          this.background.mouseEnabled = false;
-         this.overlay.visible = false;
          if(_data)
          {
             textField.text = _data.name;
          }
-         width = this._actualWidth;
-         if(_data && (selected || !_data.blink) && this.flashInterval != -1)
+         this.width = this._actualWidth;
+         if(Boolean(_data) && (Boolean(selected || !_data.blink)) && this.flashInterval != 0)
          {
             clearInterval(this.flashInterval);
-            flashInterval = -1;
+            this.flashInterval = 0;
             _data.blink = false;
+            if(this.new_icon)
+            {
+               this.new_icon.alpha = 0;
+            }
             textField.text = _data.name;
-            blink = false;
-         }
-         if(isInvalid(InvalidationType.SIZE) || isInvalid(InvalidationType.DATA))
-         {
          }
       }
       
@@ -99,10 +99,10 @@ package survarium.buttons
       {
          if(_data)
          {
-            if(_data.blink && this.flashInterval == -1)
+            if(Boolean(_data.blink) && !this.flashInterval)
             {
                invalidate(InvalidationType.STATE);
-               flashInterval = setInterval(this.fnc_flash,200);
+               this.flashInterval = setInterval(this.fnc_flash,200);
                blink = true;
             }
          }
@@ -144,87 +144,90 @@ package survarium.buttons
          }
          if(isInvalid(InvalidationType.SIZE))
          {
-            if(parent && parent.parent is ButtonBar)
+            if(Boolean(parent) && parent.parent is ButtonBar)
             {
                (parent.parent as ButtonBar).invalidateSize();
             }
          }
+         if(isInvalid(InvalidationType.SIZE) || isInvalid(InvalidationType.DATA))
+         {
+            this.icon.width = 27 / scaleX;
+            this.icon.x = ((textField as TextField).x + (textField as TextField).getLineMetrics(0).x - this.icon.width) / scaleX;
+         }
       }
       
-      protected function close(e:Event) : void
+      protected function close(param1:Event) : void
       {
          ExternalInterface.call("chat_tab_close",_data.id);
       }
       
-      override protected function setState(state:String) : void
+      override protected function setState(param1:String) : void
       {
-         if(_data && _data is Object)
+         var _loc6_:String = null;
+         var _loc7_:uint = 0;
+         var _loc8_:uint = 0;
+         var _loc9_:String = null;
+         if(Boolean(_data) && _data is Object)
          {
-            _state = state;
+            _state = param1;
          }
-         var prefixes:Vector.<String> = getStatePrefixes();
-         var states:Array = _stateMap[state];
-         if(states == null || states.length == 0)
+         var _loc2_:Vector.<String> = getStatePrefixes();
+         var _loc3_:Array = _stateMap[param1];
+         if(_loc3_ == null || _loc3_.length == 0)
          {
             return;
          }
-         var l:uint = prefixes.length;
-         for(var i:uint = 0; i < l; i++)
+         var _loc4_:uint = _loc2_.length;
+         var _loc5_:uint = 0;
+         while(_loc5_ < _loc4_)
          {
-            var prefix:String;
-            var sl:uint;
-            var j:uint;
-            var thisLabel:String;
-            prefix = prefixes[i];
-            sl = states.length;
-            for(j = 0; j < sl; j++)
+            _loc6_ = _loc2_[_loc5_];
+            _loc7_ = _loc3_.length;
+            _loc8_ = 0;
+            while(_loc8_ < _loc7_)
             {
-               thisLabel = prefix + states[j];
-               if(_labelHash[thisLabel])
+               _loc9_ = _loc6_ + _loc3_[_loc8_];
+               if(_labelHash[_loc9_])
                {
-                  _newFrame = thisLabel;
+                  _newFrame = _loc9_;
                   invalidateState();
                   return;
                }
+               _loc8_++;
             }
+            _loc5_++;
          }
       }
       
-      protected function stepClose(e:Event) : void
+      protected function stepClose(param1:Event) : void
       {
-         var newSize:int = Math.max(this.width - 20,80);
-         _actualWidth = newSize;
+         var _loc2_:int = Math.max(this.width - 20,80);
+         this._actualWidth = _loc2_;
          if(this.background)
          {
-            this.updateBackgroundWidth(newSize);
+            this.background.width = _loc2_;
          }
          invalidateSize();
          if(this.width <= 80)
          {
-            removeEventListener(e.type,this.stepClose);
+            removeEventListener(param1.type,this.stepClose);
             ExternalInterface.call("chat_tab_close",_data.id);
             return;
          }
       }
       
-      protected function updateBackgroundWidth(value:Number) : void
+      protected function step(param1:Event) : void
       {
-         this.overlay.width = value - 6;
-         this.background.width = value;
-      }
-      
-      protected function step(e:Event) : void
-      {
-         var newSize:int = Math.min(this.width + 25,this._maxSize);
-         _actualWidth = newSize;
+         var _loc2_:int = Math.min(this.width + 25,this._maxSize);
+         this._actualWidth = _loc2_;
          if(this.background)
          {
-            this.updateBackgroundWidth(newSize);
+            this.background.width = _loc2_;
          }
          invalidateSize();
          if(this.width >= this._maxSize)
          {
-            removeEventListener(e.type,this.step);
+            removeEventListener(param1.type,this.step);
             return;
          }
       }
