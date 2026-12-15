@@ -200,11 +200,15 @@ pub(crate) enum Count {
     /// design-p1c §6 (`threat.pair_target`): a hold given no job at a tick because a hold covering common ground with it
     /// ranks above it (spot-ticks).
     PairLeftOut,
+    /// [smoke: shot through] A mate killed through the team's smoke (counted for its killer); a smoke plan against an
+    /// enemy who kills through smoke refused.
+    ThroughSmokeKill,
+    ThroughSmokeRefused,
 }
 
 /// The [`Count`]s, in order, and their names in the tally.
 #[cfg(test)]
-pub(crate) const COUNTS: [(Count, &str); 28] = [
+pub(crate) const COUNTS: [(Count, &str); 30] = [
     (Count::ReplanAsked, "replan_asked"),
     (Count::ReplanClear, "replan_clear"),
     (Count::Recast, "recast"),
@@ -233,6 +237,8 @@ pub(crate) const COUNTS: [(Count, &str); 28] = [
     (Count::CrossfireSpotRefused, "crossfire_spot_refused"),
     (Count::CrossfireChokeOnSpot, "crossfire_choke_on_spot"),
     (Count::PairLeftOut, "pair_left_out"),
+    (Count::ThroughSmokeKill, "through_smoke_kill"),
+    (Count::ThroughSmokeRefused, "through_smoke_refused"),
 ];
 
 #[cfg(test)]

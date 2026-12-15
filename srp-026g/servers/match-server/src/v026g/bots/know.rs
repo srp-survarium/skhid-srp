@@ -620,6 +620,8 @@ pub(super) struct TeamOrders {
     pub(super) push: super::push::Push,
     /// Coordinated TDM strike state (`tdm.strike`), set by the commander at its tick.
     pub(super) tdm_strike: super::tdm_strike::TdmStrike,
+    /// [smoke: shot through] The enemies who kill the team's bots through its smoke (the commander's, `TeamThreat::sees_through`).
+    pub(super) sees_through_smoke: Vec<Place>,
 }
 
 /// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.
