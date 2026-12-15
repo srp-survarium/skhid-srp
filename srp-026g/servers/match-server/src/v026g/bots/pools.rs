@@ -39,6 +39,28 @@ const PARTS: usize = 20;
 /// just after it mends, `motor::Hurt`).
 pub(super) const LIMB_BROKEN: f32 = 0.005;
 
+/// [Strong Bones] An arm's or a leg's most: the native [`LIMB_MAX`] and 10 % more a rank of 332 Strong Bones (the client's
+/// `Skills::limb_health`, which `vostok/medical.rs` `initialize` applies to each limb pool's maximum and health at the body's
+/// start; 0.75 at its five ranks). The world gives a pool's health, not its maximum: the bot's own kit says it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LimbMax(f32);
+
+impl LimbMax {
+    /// No Strong Bones.
+    pub(crate) const NATIVE: Self = Self(LIMB_MAX);
+    /// Strong Bones' share of the native most a rank.
+    const PER_RANK: f32 = 0.1;
+
+    /// With Strong Bones at `rank`.
+    pub(super) fn of_bones(rank: u32) -> Self {
+        Self(LIMB_MAX * (1.0 + rank as f32 * Self::PER_RANK))
+    }
+
+    pub(super) fn get(self) -> f32 {
+        self.0
+    }
+}
+
 /// What a consumable treats; a limb group is both limbs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pool {
@@ -50,17 +72,6 @@ pub(super) enum Pool {
     Infection,
 }
 
-impl Pool {
-    fn max(self) -> f32 {
-        match self {
-            Self::Body => BODY_MAX,
-            Self::Head => HEAD_MAX,
-            Self::Legs | Self::Hands => LIMB_MAX,
-            Self::Pain => PAIN_MAX,
-            Self::Infection => INFECTION_MAX,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pools {
@@ -70,6 +81,8 @@ pub(crate) struct Pools {
     pub(super) hands: [f32; 2],
     pub(super) pain: f32,
     pub(super) infection: f32,
+    /// The limbs' most ([`LimbMax`]): what a whole arm or leg holds.
+    pub(super) limb_max: LimbMax,
 }
 
 impl Pools {
@@ -80,6 +93,7 @@ impl Pools {
         hands: [LIMB_MAX; 2],
         pain: PAIN_MAX,
         infection: INFECTION_MAX,
+        limb_max: LimbMax::NATIVE,
     };
 
     /// The body pool alone known (a bot whose world gave no more): the
@@ -88,8 +102,8 @@ impl Pools {
         Self { body, ..Self::FULL }
     }
 
-    /// From a world's `part_health`; none if it has not the pools.
-    pub(crate) fn of_world(part_health: &[f32]) -> Option<Self> {
+    /// From a world's `part_health`, the limbs' most `limb_max` (the body's own skills); none if it has not the pools.
+    pub(crate) fn of_world(part_health: &[f32], limb_max: LimbMax) -> Option<Self> {
         if part_health.len() < PARTS {
             return None;
         }
@@ -100,7 +114,19 @@ impl Pools {
             hands: HANDS.map(|i| part_health[i]),
             pain: part_health[PAIN],
             infection: part_health[INFECTION],
+            limb_max,
         })
+    }
+
+    /// A pool's most.
+    fn max(&self, pool: Pool) -> f32 {
+        match pool {
+            Pool::Body => BODY_MAX,
+            Pool::Head => HEAD_MAX,
+            Pool::Legs | Pool::Hands => self.limb_max.get(),
+            Pool::Pain => PAIN_MAX,
+            Pool::Infection => INFECTION_MAX,
+        }
     }
 
     /// The missing share of a pool, `[0, 1]`: of a pair of limbs, the worse
@@ -114,7 +140,7 @@ impl Pools {
             Pool::Pain => self.pain,
             Pool::Infection => self.infection,
         };
-        (1.0 - value / pool.max()).clamp(0.0, 1.0)
+        (1.0 - value / self.max(pool)).clamp(0.0, 1.0)
     }
 
     /// [Gap 4] How far the body is from death: the least share left of the four lethal pools, the body (1.0), the head
@@ -160,7 +186,8 @@ impl Pools {
 
     /// `amount` added to a pool (each limb of a pair), up to its most.
     pub(super) fn add(&mut self, pool: Pool, amount: f32) {
-        let up = |value: &mut f32| *value = (*value + amount).clamp(0.0, pool.max());
+        let most = self.max(pool);
+        let up = |value: &mut f32| *value = (*value + amount).clamp(0.0, most);
         match pool {
             Pool::Body => up(&mut self.body),
             Pool::Head => up(&mut self.head),
@@ -202,7 +229,7 @@ mod tests {
         parts[17] = 0.4;
         parts[PAIN] = 0.5;
         parts[INFECTION] = 0.9;
-        let pools = Pools::of_world(&parts).unwrap();
+        let pools = Pools::of_world(&parts, LimbMax::NATIVE).unwrap();
         assert_eq!(pools.body, 0.6);
         assert!((pools.missing(Pool::Body) - 0.4).abs() < 1e-6);
         assert!((pools.missing(Pool::Head) - 0.75).abs() < 1e-6);
@@ -211,7 +238,7 @@ mod tests {
         assert!(pools.limb_broken());
         assert!((pools.missing(Pool::Pain) - 0.5).abs() < 1e-6);
         assert!((pools.missing(Pool::Infection) - 0.1).abs() < 1e-6);
-        assert_eq!(Pools::of_world(&parts[..19]), None);
+        assert_eq!(Pools::of_world(&parts[..19], LimbMax::NATIVE), None);
         assert!(!Pools::FULL.limb_broken());
         assert_eq!(Pools::FULL.missing(Pool::Body), 0.0);
     }
@@ -226,5 +253,27 @@ mod tests {
         assert_eq!(pools.body, 1.0);
         assert_eq!(pools.legs, [0.4, 0.5]);
         assert_eq!(pools.head, HEAD_MAX);
+    }
+
+    /// [Strong Bones] With 332 at five ranks a limb holds 0.75: a leg at 0.5 misses a third, a medicine's health fills it
+    /// to 0.75; without the skill 0.5 is whole.
+    #[test]
+    fn strong_bones_raise_the_limbs_most() {
+        assert_eq!(LimbMax::of_bones(0), LimbMax::NATIVE);
+        let bones = LimbMax::of_bones(5);
+        assert!((bones.get() - 0.75).abs() < 1e-6);
+        let mut parts = vec![1.0; PARTS];
+        parts[6] = 0.5;
+        parts[7] = 0.75;
+        parts[16] = 0.75;
+        parts[17] = 0.75;
+        let pools = Pools::of_world(&parts, bones).unwrap();
+        assert!((pools.missing(Pool::Legs) - 1.0 / 3.0).abs() < 1e-6);
+        assert_eq!(pools.missing(Pool::Hands), 0.0);
+        let mut healed = pools;
+        healed.add(Pool::Legs, 0.5);
+        assert_eq!(healed.legs, [bones.get(); 2]);
+        let native = Pools::of_world(&parts, LimbMax::NATIVE).unwrap();
+        assert_eq!(native.missing(Pool::Legs), 0.0);
     }
 }

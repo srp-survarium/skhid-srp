@@ -5702,7 +5702,7 @@ fn hit_on(pools: Pools, hit_box: &str, amount: f32) -> Pools {
         let index = body.parts.iter().position(|part| &part.name == pool).expect("a pool of the data");
         parts[index] = (parts[index] - c * amount).max(0.0);
     }
-    Pools::of_world(&parts).expect("the body table's pools")
+    Pools::of_world(&parts, crate::v026g::bots::pools::LimbMax::NATIVE).expect("the body table's pools")
 }
 
 /// [FT1] An SMG bot (an Uzi, 40 m) at `start` with `armour(box)` on its boxes, hit from `enemy_at` by player 1, known as

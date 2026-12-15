@@ -691,7 +691,7 @@ pub(crate) fn tell(game: &mut Game, bots: &mut Bots, tick: u32) {
     let hits: Vec<u32> = seen.iter().map(|seen| seen.enemy_hits).collect();
     bots.hit_markers(&hits);
     for (place, seen) in seen.iter().enumerate() {
-        bots.pools(place, seen.pools);
+        bots.stand_in_pools(place, seen.pools);
         bots.bullet_hit(place, seen.last_hit_ms);
         bots.stock(place, tick, &seen.readings);
     }
@@ -715,6 +715,7 @@ pub(crate) fn seen(body: &Body) -> Seen {
             hands: [Pool::Hand(0), Pool::Hand(1)].map(|pool| pools.value(pool)),
             pain: pools.value(Pool::Pain),
             infection: pools.value(Pool::Infection),
+            limb_max: crate::v026g::bots::pools::LimbMax::NATIVE,
         },
         readings: body.heal.readings(body.alive),
         last_hit_ms: body.last_hit,
