@@ -14,6 +14,7 @@
 mod lanes;
 mod memory;
 mod region_field;
+mod units;
 
 use mapdata::Vec3;
 
@@ -654,6 +655,8 @@ pub struct TeamKnowledge {
     pub(super) running: PlaysRunning,
     pub(super) fights: TeamFights,
     pub(super) orders: TeamOrders,
+    /// Research: the units as the team's HUD shows them ([`units::UnitBeliefs`]).
+    pub(super) units: units::UnitBeliefs,
     claimed: TeamClaims,
 }
 

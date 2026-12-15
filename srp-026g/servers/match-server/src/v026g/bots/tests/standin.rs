@@ -3457,6 +3457,8 @@ impl Game {
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
+            // Research: the stand-in has no rule of its own yet (the bench's zone model comes with Research's cells).
+            research: None,
             batteries: self
                 .batteries
                 .iter()

@@ -29,6 +29,7 @@
 
 mod carriers;
 mod moment;
+pub(super) mod research;
 mod throws;
 
 use std::collections::VecDeque;
@@ -50,6 +51,7 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, StationsInPlay,
     close_fix_contact, eye_height, still_eye,
 };
+pub(crate) use research::{CaptureTimes, Ring, Shown, UnitShown, UnitsShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -101,6 +103,8 @@ pub(crate) struct WorldFacts {
     pub(crate) can_respawn: Option<[bool; 2]>,
     /// Timed batteries: what the world says a player sees of the rule, once it started.
     pub(crate) battery_clock: Option<BatteryClock>,
+    /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
+    pub(crate) research: Option<UnitsShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
     /// `None` when the world has no respawn rule.
     pub(crate) respawns: Option<Vec<(Place, u32)>>,
@@ -240,6 +244,7 @@ pub(super) struct Tracker {
     points: [u32; 2],
     can_respawn: [bool; 2],
     battery_clock: Option<BatteryClock>,
+    research: Option<UnitsShown>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -349,6 +354,7 @@ impl Tracker {
             points: [0, 0],
             can_respawn: [true, true],
             battery_clock: None,
+            research: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
@@ -1197,6 +1203,9 @@ impl Tracker {
         if facts.battery_clock.is_some() {
             self.battery_clock = facts.battery_clock;
         }
+        if let Some(research) = &facts.research {
+            self.research = Some(research.clone());
+        }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
             for &(place, at) in respawns {
@@ -1469,6 +1478,7 @@ impl Tracker {
             world_time: self.world_time,
             can_respawn: self.can_respawn,
             battery_clock: self.battery_clock,
+            research: self.research.clone(),
             stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
             smoke: Clouds::new(self.clouds.clone()),
