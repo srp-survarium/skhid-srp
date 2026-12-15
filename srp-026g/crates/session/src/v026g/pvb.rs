@@ -32,13 +32,14 @@ use survarium::v026g::maps::MapId;
 use super::match_kind::PaidAs;
 
 /// The maps offered against the server's bots, by `maps_dict` id (the owner's
-/// list of 2026-10-16): the day of each of the eight levels in batteries (mode
-/// 2: 61 Rudnya to 103) and in Team Deathmatch (mode 4: 117 to 138). No timed
-/// batteries (mode 3), no Research (mode 5), no Free for All, no Artifact Hunt
-/// (mode 13), no evening/rain, no London (level 9), no 0.21 or STALKER maps,
-/// and no level 88. Both Player vs Bots and private rooms with bots are
-/// restricted to these 16 maps.
-pub const MAPS: [MapId; 16] = [
+/// list of 2026-10-16, and timed batteries since the bots play it): the day of
+/// each of the eight levels in batteries (mode 2: 61 Rudnya to 103), in timed
+/// batteries (mode 3: 62 to 104) and in Team Deathmatch (mode 4: 117 to 138).
+/// No Research (mode 5), no Free for All, no Artifact Hunt (mode 13), no
+/// evening/rain, no London (level 9), no 0.21 or STALKER maps, and no level 88.
+/// Both Player vs Bots and private rooms with bots are restricted to these 24
+/// maps.
+pub const MAPS: [MapId; 24] = [
     MapId::new(61),
     MapId::new(67),
     MapId::new(73),
@@ -47,6 +48,14 @@ pub const MAPS: [MapId; 16] = [
     MapId::new(91),
     MapId::new(97),
     MapId::new(103),
+    MapId::new(62),
+    MapId::new(68),
+    MapId::new(74),
+    MapId::new(80),
+    MapId::new(86),
+    MapId::new(92),
+    MapId::new(98),
+    MapId::new(104),
     MapId::new(117),
     MapId::new(120),
     MapId::new(123),

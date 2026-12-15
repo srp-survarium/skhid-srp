@@ -117,7 +117,8 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
         .collect();
     assert_eq!(listed, MAPS);
     assert_eq!(maps[0], "61;1;2;5");
-    assert_eq!(maps[8], "117;1;4;5");
+    assert_eq!(maps[8], "62;1;3;5");
+    assert_eq!(maps[16], "117;1;4;5");
 
     let (ticket, team) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
     assert_eq!(team, 0);
@@ -383,7 +384,7 @@ fn every_refusal_says_its_code() {
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;no;2;0;15;0;5");
 
     let carol = world.connect("Carol");
-    for (size, map_id) in [(8, 181), (8, 62), (7, 61), (12, 61)] {
+    for (size, map_id) in [(8, 181), (8, 64), (7, 61), (12, 61)] {
         assert_eq!(
             choose(&mut world, carol, size, MapId::new(map_id)),
             "B2;no;10;0;15;0;5",

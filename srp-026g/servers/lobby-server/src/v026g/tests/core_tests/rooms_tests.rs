@@ -2459,7 +2459,7 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     assert_eq!(bot_maps.len(), crate::v026g::pvb::MAPS.len());
     assert!(bot_maps.len() < entries.len());
     world.core.settings.pvb.enabled = true;
-    // Even if every entry were listed, only the 16 offered PvB maps are ready.
+    // Even if every entry were listed, only the 24 offered PvB maps are ready.
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
     // The pool tells which maps the bots play.
     let pool = rows(&mut world, alice, ROOM_POOL_BASE, 255);
@@ -3091,7 +3091,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     rows(&mut world, bob, ROOM_PIN_BASE + 42, 1);
     assert_eq!(header(&rows(&mut world, bob, ROOM_JOIN_BASE + key, 1))[1], "R");
 
-    // With bots: only the 16 offered PvB maps of those chosen.
+    // With bots: only the 24 offered PvB maps of those chosen.
     let bot_maps: Vec<MapId> = entries
         .iter()
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
@@ -3213,8 +3213,8 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
     assert!(setup.kind.vs_bots() && !setup.kind.pin_room(), "{:?}", setup.kind);
 }
 
-/// Private rooms with bots are strictly restricted to the 16 supported PvB maps
-/// (Batteries and Team Deathmatch, day) whose pre-built files are ready:
+/// Private rooms with bots are strictly restricted to the 24 supported PvB maps
+/// (Batteries, Timed Batteries and Team Deathmatch, day) whose pre-built files are ready:
 /// unsupported maps/modes are rejected on creation, mixed pools retain only
 /// supported maps, and starting a match is refused if a built file goes missing.
 #[test]
@@ -3250,9 +3250,10 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         .next()
         .expect("a FreeForAll map")
         .id;
+    // A Timed Batteries map outside the offered days (evening, rain).
     let timed = maps::playable_in(GameMode::TimedBatteries)
-        .next()
-        .expect("a TimedBatteries map")
+        .find(|map| !MAPS.contains(&map.id))
+        .expect("an unoffered TimedBatteries map")
         .id;
     world.core.settings.maps = vec![bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed];
     let entries = world.core.room_entries();

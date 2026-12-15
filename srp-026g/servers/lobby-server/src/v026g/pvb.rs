@@ -391,8 +391,8 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
 }
 
 /// The maps of `maps` the server's bots play: only the offered Player vs Bots
-/// maps ([`MAPS`]) in the modes they play (batteries and Team Deathmatch: not
-/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Catch
+/// maps ([`MAPS`]) in the modes they play (batteries, timed batteries and Team
+/// Deathmatch: not Research, Free for All, Freeze Tag, Artifact Hunt, Catch
 /// the Battery or Blackout, nor evening/rain/other levels outside [`MAPS`])
 /// and with a bots' map in `dir` (`SRP_MAPDATA_DIR`, the match server's:
 /// without one its bots only run their script).
@@ -406,10 +406,13 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
     .collect()
 }
 
-/// Whether the server's bots play `mode` ([`bot_maps`]): batteries and Team Deathmatch; the match server refuses them
-/// in any other (`bots::objective::ModeRules::for_match`), timed batteries too.
+/// Whether the server's bots play `mode` ([`bot_maps`]): batteries, timed batteries and Team Deathmatch; the match
+/// server refuses them in any other (`bots::objective::ModeRules::of`).
 pub fn bots_play(mode: maps::GameMode) -> bool {
-    matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch)
+    matches!(
+        mode,
+        maps::GameMode::Batteries | maps::GameMode::TimedBatteries | maps::GameMode::TeamDeathmatch
+    )
 }
 
 /// The offered maps as the dictionary has them: [`MAPS`], each with its
@@ -768,12 +771,12 @@ impl Core<'_> {
 mod tests {
     use super::*;
 
-    /// The owner's list: the day of each level in batteries and in Team
-    /// Deathmatch, every one playable on this server's data; no London
-    /// (level 9: maps 181 to 183), no level 88, no timed batteries and no
-    /// free-for-all.
+    /// The owner's list: the day of each level in batteries, in timed
+    /// batteries and in Team Deathmatch, every one playable on this server's
+    /// data; no London (level 9: maps 181 to 183), no level 88, no Research
+    /// and no free-for-all.
     #[test]
-    fn the_maps_are_the_days_of_batteries_and_team_deathmatch_and_playable() {
+    fn the_maps_are_the_days_of_the_bots_modes_and_playable() {
         assert_eq!(offered_maps().count(), MAPS.len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
@@ -781,12 +784,7 @@ mod tests {
             assert_eq!(map.weather, maps::weather::DAY, "{} is not day", map.id);
             // The owner's list, as it is.
             assert_eq!(map.id, MAPS[n]);
-            assert!(
-                matches!(
-                    map.mode,
-                    maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
-                ),
-                "{} is mode {:?}",
+            assert!(bots_play(map.mode), "{} is mode {:?}",
                 map.id,
                 map.mode
             );
@@ -806,9 +804,7 @@ mod tests {
                 || map.level == 88
                 || matches!(
                     map.mode,
-                    maps::GameMode::TimedBatteries
-                        | maps::GameMode::Research
-                        | maps::GameMode::ArtefactHunt
+                    maps::GameMode::Research | maps::GameMode::ArtefactHunt
                 )
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
@@ -828,7 +824,7 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// The bots play only the 16 offered PvB maps ([`MAPS`]) in their modes with
+    /// The bots play only the 24 offered PvB maps ([`MAPS`]) in their modes with
     /// a bots' map file, nothing else: every map has one here but those in
     /// batteries.
     #[test]
@@ -846,10 +842,7 @@ mod tests {
         let expected: Vec<MapId> = maps::playable()
             .filter(|map| {
                 MAPS.contains(&map.id)
-                    && matches!(
-                        map.mode,
-                        maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
-                    )
+                    && bots_play(map.mode)
                     && with_file.iter().any(|other| other.project == map.project)
             })
             .map(|map| map.id)
@@ -857,7 +850,7 @@ mod tests {
         assert!(!found.is_empty());
         assert_eq!(found, expected);
         assert!(found.iter().all(|id| MAPS.contains(id)));
-        // Playable Batteries/TDM maps outside the 16 offered maps (evening,
+        // Playable Batteries/TDM maps outside the 24 offered maps (evening,
         // rain, London, 0.21, STALKER) are excluded even with a file on disk.
         let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
             .filter(|map| !MAPS.contains(&map.id))
@@ -885,14 +878,16 @@ mod tests {
         assert!(of(maps::GameMode::Blackout).iter().all(|id| !found.contains(id)));
     }
 
-    /// Timed batteries are none of the bots' modes (the match server refuses
-    /// them there): a map of it with a bots' map file is not theirs, for a
-    /// room with bots neither.
+    /// Timed batteries are one of the bots' modes: its offered maps (the eight
+    /// levels' day) with a bots' map file are theirs, for a room with bots
+    /// too; its other maps (evening, rain) are not, file or no file.
     #[test]
-    fn the_bots_play_no_timed_batteries() {
-        assert!(!bots_play(maps::GameMode::TimedBatteries));
+    fn the_bots_play_the_offered_timed_batteries_maps() {
+        assert!(bots_play(maps::GameMode::TimedBatteries));
         let timed: Vec<&MapMode> = maps::playable_in(maps::GameMode::TimedBatteries).collect();
-        assert!(!timed.is_empty());
+        let offered: Vec<MapId> = timed.iter().map(|map| map.id).filter(|id| MAPS.contains(id)).collect();
+        assert_eq!(offered.len(), 8);
+        assert!(offered.len() < timed.len(), "timed batteries has maps outside the offered ones");
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-timed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for map in &timed {
@@ -900,12 +895,12 @@ mod tests {
         }
         let found = bot_maps(timed.iter().copied(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(found.is_empty(), "{found:?}");
+        assert_eq!(found, offered);
         let config = Config {
             bot_maps: timed.iter().map(|map| map.id).collect(),
             ..Config::default()
         };
-        assert!(config.bot_maps_ready().is_empty());
+        assert_eq!(config.bot_maps_ready(), offered);
     }
 
     /// Artifact Hunt is none of the bots' modes, as Research: a map of it
