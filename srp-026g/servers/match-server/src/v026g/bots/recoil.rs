@@ -413,12 +413,19 @@ impl Cadence {
     }
 }
 
-/// [A241] An aimed shot's drift off the view to the right, degrees, by the time since the aim began, ms: the mean over the live
-/// bots' aimed bullets of each band (fx-struct's A233 table: 90,193 bullets of the 407 PvB recordings of 2026-10-29..31, each one's
-/// ground direction against its shooter's view; joined with the shooters' AIM key by fx-fights' `a241_aim_drift.py`), at the band's
-/// middle; bullets per band 21,959 / 18,954 / 18,911 / 10,600 / 5,944 / 5,420 / 1,757 / 1,016 / 140. Not aiming they drift 0.10
-/// degrees left (5,234). PROVEN as measured; it follows the aim, not the trigger (the first shots alone: +0.12 at 0-100 ms of aim,
-/// +0.38 at 2-3 s).
+/// [A241] An aimed shot's drift off the view, degrees toward the larger yaw (`atan2(-vx, vz)` of the bullet's velocity less the
+/// shooter's view yaw; `kin::forward`), by the time since the aim began, ms: the mean over the live bots' aimed rifle and
+/// submachine-gun bullets of each band, at the band's middle. Measured on the 114 PvB recordings of revision 97 (2026-12-13..15):
+/// each bullet read from the recorded worlds' bullet section on its first path (none after a ricochet or a change of path), its
+/// shooter named by the bullet, the shooter's view at the bullet's birth rebuilt from the recorded per-tick turns (to 0.01
+/// degrees), the time since the aim began from the recorded AIM key. Bullets per band 89 (0-250 ms, -0.04: taken as 0) / 4,250 /
+/// 5,735 / 5,673 / 10,941 / 9,271 / 37,149; every band's standard error 0.01 degrees or less. A flat angle: the same at 5-15 m
+/// (+0.90) and 60-100 m (+0.88) after 1 s of aim, so not the muzzle's parallax. Rifles drift more than submachine guns after
+/// 1 s (+0.92 / +0.73), a first shot less than a burst's (+0.64 / +0.85..1.00). Players' bullets drift the same way (+0.38 after
+/// 1 s) and the players hold their view against it (-0.53 off the target's bearing), so their bullets land on him.
+///
+/// The table this replaces (2026-10-29, 0.16-0.41 degrees) was taken with the opposite sign: the counter turned the view
+/// toward the drift, and live the bots' bullets passed +0.91 degrees off the target's bearing.
 ///
 /// Read in the client (LIKELY the cause: the channel's value was not traced to degrees, so the table is the bullets'): while the aim key is down
 /// (`[weapon+0x5E8]`, set by `instant_aim_start` 0x2E1B50, cleared by `instant_aim_end` 0x2E1BF0) the breath sway's horizontal term
@@ -429,19 +436,18 @@ impl Cadence {
 /// leaves from (`instant_fire` 0x2E23A0), and his crosshair stays on the shot. The guns' `breath_vibration` (resources.db): the
 /// rifles `base_period` 5 s, `base_horizontal_amplitude` 0.05; the submachine guns 10 s, 0.02; the RPK 20 s, 0.04. The recoil's
 /// side kick has no side (`min/max_left_recoil` = `right` on every automatic but the A-91 and the VAL).
-pub(super) const AIM_SWAY_DEG: [(u32, f32); 9] = [
-    (50, 0.164),
-    (175, 0.070),
-    (375, 0.180),
-    (625, 0.281),
-    (875, 0.308),
-    (1250, 0.278),
-    (1750, 0.277),
-    (2500, 0.413),
-    (3500, 0.351),
+pub(super) const AIM_SWAY_DEG: [(u32, f32); 7] = [
+    (125, 0.0),
+    (375, 0.42),
+    (625, 0.73),
+    (875, 0.80),
+    (1250, 0.85),
+    (1750, 0.95),
+    (2500, 0.85),
 ];
 
-/// [A241] [`AIM_SWAY_DEG`] at `aim_ms` since the aim began, degrees to the right: linear between its points, held at the ends.
+/// [A241] [`AIM_SWAY_DEG`] at `aim_ms` since the aim began, degrees toward the larger yaw: linear between its points, held at the
+/// ends.
 pub(super) fn aim_sway_deg(aim_ms: u32) -> f32 {
     let (first, last) = (AIM_SWAY_DEG[0], AIM_SWAY_DEG[AIM_SWAY_DEG.len() - 1]);
     if aim_ms <= first.0 {
@@ -484,10 +490,10 @@ mod tests {
     /// [A241] The aim sway is the live table at its points, linear between them and held at the ends; only the automatics sway.
     #[test]
     fn the_aim_sway_follows_the_live_table() {
-        assert_eq!(aim_sway_deg(0), 0.164);
-        assert_eq!(aim_sway_deg(625), 0.281);
-        assert!((aim_sway_deg(750) - 0.2945).abs() < 1e-4, "{}", aim_sway_deg(750));
-        assert_eq!(aim_sway_deg(10_000), 0.351);
+        assert_eq!(aim_sway_deg(0), 0.0);
+        assert_eq!(aim_sway_deg(625), 0.73);
+        assert!((aim_sway_deg(750) - 0.765).abs() < 1e-4, "{}", aim_sway_deg(750));
+        assert_eq!(aim_sway_deg(10_000), 0.85);
         assert!(AIM_SWAY_DEG.windows(2).all(|w| w[0].0 < w[1].0));
         for gun in guns() {
             let auto = matches!(gun.class(), "rifle" | "smg" | "mg");

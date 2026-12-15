@@ -1114,6 +1114,43 @@ fn with_the_sway_counter_its_aimed_shots_take_the_sway_back() {
     assert!((low..=high).contains(&mean), "mean taken back {mean} deg, the table {low}-{high}");
 }
 
+/// [A241] An aimed automatic's shot leaves toward the larger yaw of the view (`recoil::AIM_SWAY_DEG`), so the counter holds the
+/// view toward the smaller yaw: with the client's sway the aim's yaw error is less than without it, by up to the table.
+#[test]
+fn the_sway_counter_holds_the_view_toward_the_smaller_yaw() {
+    use super::super::recoil::ClientSway;
+    let run = |sway: ClientSway| {
+        let aim = AimTuning::default();
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        let at = Vec3::new(0.0, 0.0, 20.0);
+        let enemy = body(1, 1, at, 0.0);
+        facing(&mut me, enemy.chest());
+        let view = view_of(vec![me.clone(), enemy]);
+        let mut memory = Memory::default();
+        let mut reflex = Reflex::armed(Arms::of_test_role("support"));
+        let mut rng = Rng::new(11);
+        let mut out = Vec::new();
+        for k in 0..200 {
+            let now = 1_000 + k * 50;
+            sense(&mut memory, &[percept(1, at, now, Source::Seen)], now);
+            if k % 5 == 0 {
+                reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 1.0, &mut rng);
+            }
+            reflex.set_client_sway(sway);
+            out.push(reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng).error.0);
+        }
+        out
+    };
+    let without = run(ClientSway::Absent);
+    let turned: Vec<f32> =
+        run(ClientSway::Live).iter().zip(&without).map(|(a, b)| (a - b).to_degrees()).filter(|d| d.abs() > 1e-4).collect();
+    assert!(!turned.is_empty(), "the counter acted");
+    let high = super::super::recoil::AIM_SWAY_DEG.iter().fold(0.0f32, |h, &(_, d)| h.max(d));
+    for d in &turned {
+        assert!((-high - 1e-3..0.0).contains(d), "the view held {d} deg off, toward the smaller yaw by at most {high}");
+    }
+}
+
 fn facing_fight(
     role: &str,
     distance: f32,
