@@ -4,7 +4,7 @@
 //! - **Worth** ([`Worth::of`]): metres of nearness an enemy counts for in `Reflex::choose`. An objective actor
 //!   (in the battery modes a carrier: his hands hold the battery and cannot shoot back, `process_quick_slots`
 //!   0x2D8DA0) and an enemy acting against the team's objective (a thief of its battery, on its HUD) are asked
-//!   of the objective ([`super::objective::ObjectiveMap::is_actor`], the team's knowledge), never of a mode; a hurt
+//!   of the objective ([`super::objective::ObjectiveMap::carries`], the team's knowledge), never of a mode; a hurt
 //!   enemy is one hit from dying. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
 //!   came 11 s after the pickup.
 //! - **Hurt, as seen** ([`Wounds`]): an estimate from the bullets the team saw land, not a read of an enemy's

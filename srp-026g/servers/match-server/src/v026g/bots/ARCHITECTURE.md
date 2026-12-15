@@ -377,7 +377,11 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `Mode::of_rules` and its `GameMode` out of the refused arm of `ModeRules::of`; its `Shape::of` row (what the mode
    has; every number is read from the map's `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and
    `Mode::by_mode()` with its field in `ByMode` (the plays that have a number per mode then need theirs).
-2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, `is_actor`, `refills_on_a_clock`, `clock`, `tickets`, `score_gap`,
+2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, the body questions
+   (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the battery carrier today; a mode whose
+   scoring act is a play's state answers `busy_with_objective` from that play too, a body running it at the objective
+   being busy for the commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
+   `tickets`, `score_gap`,
    `enemy_spent`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
    and `may_respawn(view, team)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or

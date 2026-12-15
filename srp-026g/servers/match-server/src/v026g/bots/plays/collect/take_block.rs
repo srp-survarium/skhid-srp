@@ -276,7 +276,7 @@ pub(crate) struct TakeBlocks {
 /// asked). Empty while it carries one.
 pub(crate) fn take_blocks(cx: &Ctx, offered: &[Candidate]) -> TakeBlocks {
     let mut list = Vec::new();
-    if cx.view.objective().has_items() && !cx.view.objective().is_actor(cx.me) {
+    if cx.view.objective().has_items() && !cx.view.objective().carries(cx.me) {
         for battery in 0..cx.view.batteries.len() {
             let Some(at) = cx.battery_lying(battery) else {
                 continue;

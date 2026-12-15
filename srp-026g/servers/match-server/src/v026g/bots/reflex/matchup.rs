@@ -628,7 +628,7 @@ impl Reflex {
         if now < self.outrange.next_outranged {
             return;
         }
-        if sit.view.objective().is_actor(me) {
+        if sit.view.objective().keeps_way(me) {
             self.outrange.outranged_stats.task_kept += 1;
             return;
         }

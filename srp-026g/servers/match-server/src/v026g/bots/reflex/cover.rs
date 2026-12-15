@@ -212,7 +212,7 @@ impl Reflex {
             && let Some(toward) = threat.bearing
         {
             // A carrier keeps its way home.
-            if sit.view.objective().is_actor(me) {
+            if sit.view.objective().keeps_way(me) {
                 hit_marks::add(me.team, hit_marks::Mark::CoverDeclined);
                 return Sought::Declined;
             }
@@ -357,7 +357,7 @@ impl Reflex {
         };
         let off_m = at.distance_xz(me.feet);
         // A carrier keeps its way home, a push its way: where it stands, as before.
-        if sit.view.objective().is_actor(me) || self.maneuver.push.is_some_and(|p| now < p.until) {
+        if sit.view.objective().keeps_way(me) || self.maneuver.push.is_some_and(|p| now < p.until) {
             self.cover_reload.reload_cover = ReloadCover::Here;
             self.cover_reload.reload_cover_stats.kept_way += 1;
             return;

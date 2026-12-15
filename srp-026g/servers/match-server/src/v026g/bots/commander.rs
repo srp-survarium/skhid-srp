@@ -398,14 +398,14 @@ fn apply_push_preemption(
     candidates: &mut [plays::Candidate],
     current: Option<&Assignment>,
     commit: &mut team::Commit,
-    is_actor: bool,
+    busy_with_objective: bool,
 ) -> bool {
     let push_play = match role {
         super::push::Role::Taker(target) => target.play(),
         super::push::Role::Escort { taker } => (plays::PlayKind::CoverHuman, plays::TargetRef::Place(taker)),
         super::push::Role::Home { .. } => return false,
     };
-    let protected = is_actor
+    let protected = busy_with_objective
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
         || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
@@ -532,10 +532,11 @@ fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: 
     !in_fight && !zone_walk && !in_breach && !in_job
 }
 
-/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it carries
-/// a battery ([`objective::ObjectiveMap::is_actor`]); `health`: its body's; `playing`: it runs the job play of a role it
-/// holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no bot is free; a bot on its job's play is free
-/// otherwise; one not on it is not while on Retreat, in a strike role, on another held play or at low health.
+/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it is busy
+/// with the objective, the battery carrier ([`objective::ObjectiveMap::busy_with_objective`]); `health`: its body's;
+/// `playing`: it runs the job play of a role it holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no
+/// bot is free; a bot on its job's play is free otherwise; one not on it is not while on Retreat, in a strike role, on
+/// another held play or at low health.
 fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
     use super::threat::Busy;
     let running = b.playing.assignment.as_ref().filter(|_| !playing);
@@ -574,10 +575,10 @@ fn apply_tdm_strike_preemption(
     candidates: &mut [plays::Candidate],
     current: Option<&Assignment>,
     commit: &mut team::Commit,
-    is_actor: bool,
+    busy_with_objective: bool,
 ) -> bool {
     let strike_play = role.play();
-    let protected = is_actor
+    let protected = busy_with_objective
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
         || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
