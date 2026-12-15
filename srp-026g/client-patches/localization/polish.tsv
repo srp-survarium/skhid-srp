@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment069_snow_20_torso_7_name	Kamizelka kuloodporna "Śnieg-20"
 st_srp_face	Twarz
 st_srp_face_card	Twarz %1$s
+st_srp_form_edge_helmet_5_closed	Zamknij przyłbicę
+st_srp_form_edge_helmet_5_closed_back	Otwórz przyłbicę
 st_srp_fullscreen_hint	Gra zajmuje cały ekran.\n+ Często równiejsze klatki i mniejsze opóźnienie sterowania\n- Alt+Tab do innych programów działa wolniej
 st_srp_graphics_preset_hint	Zmienia kilka ustawień grafiki naraz.\n+ Wyższa jakość poprawia oświetlenie i szczegółowość cieni.\n- Może obniżyć FPS. Tylko minimum zmniejsza szczegółowość w oddali.\nRozdzielczość, skala renderowania i wygładzanie pozostają bez zmian.
 st_srp_grenade_throw_time	Czas rzutu granatem

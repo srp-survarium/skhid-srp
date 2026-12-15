@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_form_edge_helmet_5_closed	Fechar viseira
+st_srp_form_edge_helmet_5_closed_back	Abrir viseira
 st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e menos atraso nos controles\n- Alt+Tab para outros programas fica mais lento
 st_srp_graphics_preset_hint	Altera várias opções gráficas de uma vez.\n+ Níveis mais altos melhoram a iluminação e os detalhes das sombras.\n- O FPS pode cair. Só o mínimo reduz os detalhes à distância.\nResolução, escala de renderização e suavização de bordas são mantidas.
 st_srp_grenade_throw_time	Tempo de arremesso da granada

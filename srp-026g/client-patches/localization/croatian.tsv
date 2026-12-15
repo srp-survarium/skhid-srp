@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis još nije dostupan.
 st_srp_equipment069_snow_20_torso_7_name	Prsluk Snow-20
 st_srp_face	Lice
 st_srp_face_card	Lice %1$s
+st_srp_form_edge_helmet_5_closed	Spusti vizir
+st_srp_form_edge_helmet_5_closed_back	Podigni vizir
 st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike i manje kašnjenje kontrola\n- Alt+Tab do drugih programa je sporiji
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
 st_srp_grenade_throw_time	Vrijeme bacanja granate

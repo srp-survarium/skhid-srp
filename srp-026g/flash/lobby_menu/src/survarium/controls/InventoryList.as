@@ -2417,19 +2417,22 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
-      // The menu entry of an item with another form (ItemCopies' forms): a base item closes, its
-      // form opens; null for any other item.
+      // The menu entry of an item with another form (ItemCopies' forms), its pair's own text: on the
+      // base item st_srp_form_<form> (Close visor, Attach bipod), on the form st_srp_form_<form>_back
+      // (Open visor, Remove bipod); null for any other item.
       private static function formLabel(dictId:int) : String
       {
-         if(ItemFactory.isOtherForm(dictId))
+         var form:String = ItemFactory.formName(dictId);
+         if(form == null)
          {
-            return "st_srp_visor_open";
+            return null;
          }
-         return ItemFactory.hasOtherForm(dictId) ? "st_srp_visor_close" : null;
+         return "st_srp_form_" + form + (ItemFactory.isOtherForm(dictId) ? "_back" : "");
       }
 
-      // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its
-      // other form by the server (srp_switch_form: client patch, lobby request 46 0B).
+      // The menu's form switch (Close visor, Attach bipod, ...): the owned item the menu was opened
+      // on, switched to its other form by the server (srp_switch_form: client patch, lobby request
+      // 46 0B).
       protected function switchForm(event:Event = null) : void
       {
          var item:ItemData = this.menuItem();
@@ -4069,8 +4072,8 @@ package survarium.controls
                   }
                }
             }
-            // The other form of an item that has one (the Keeper's visor closed or open,
-            // docs/notes/visor-switch.md); the server answers with the account.
+            // The other form of an item that has one (the Keeper's visor closed or open, the RPD with
+            // or without its bipod, docs/notes/visor-switch.md); the server answers with the account.
             if(itemAvailable && owned && formLabel(int(itemData.dictId)) != null)
             {
                options.push({

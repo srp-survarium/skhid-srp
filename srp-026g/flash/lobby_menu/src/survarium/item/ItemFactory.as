@@ -203,6 +203,14 @@ package survarium.item
          return copies("base")[dictId] != null;
       }
       
+      // The name of the other form of the item's pair (the closed Keeper's, the RPD with its bipod's),
+      // whichever of the two the item is; null for an item of no pair.
+      public static function formName(dictId:int) : String
+      {
+         var row:Object = copies("form")[dictId] || copies("base")[dictId];
+         return row == null ? null : String(row.name);
+      }
+      
       // A golden item's plain item, another form's base item (the closed Keeper's open one);
       // anything else itself.
       public static function plainOf(dictId:int) : int

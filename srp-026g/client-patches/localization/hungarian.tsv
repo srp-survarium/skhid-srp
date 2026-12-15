@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	A leírás még nem érhető el.
 st_srp_equipment069_snow_20_torso_7_name	„Hó-20” golyóálló mellény
 st_srp_face	Arc
 st_srp_face_card	Arc %1$s
+st_srp_form_edge_helmet_5_closed	Rostély le
+st_srp_form_edge_helmet_5_closed_back	Rostély fel
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_grenade_throw_time	Gránátdobás ideje
