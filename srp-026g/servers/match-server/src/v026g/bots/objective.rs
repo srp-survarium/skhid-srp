@@ -7,8 +7,10 @@
 //! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items or tickets),
 //!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
 //! - **Where** it is: [`ObjectiveMap::home_spots`].
-//! - **Who** does the scoring act now: [`ObjectiveMap::is_actor`] (a body of
-//!   ours; its hands are its own business and stay `carrying`),
+//! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
+//!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
+//!   [`ObjectiveMap::escorted`]
+//!   (each the battery carrier today; its hands are its own business and stay `carrying`),
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],
@@ -421,19 +423,49 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether a body of ours is doing the mode's scoring act now (rule
-    /// 2): the carrier in the battery modes, nobody in Team Deathmatch. A
-    /// role, not the hands: an actor is never pulled off, not a free
-    /// mate, never calm to stop. What its hands cannot do (fire, sprint,
-    /// use an item) is `carrying` on the body.
-    pub(super) fn is_actor(self, body: &PlaceView) -> bool {
+    /// Whether a body of ours does the mode's scoring act with its body now (rule 2): the carrier in the battery modes,
+    /// nobody in Team Deathmatch. Private: the callers ask what it means for them, each its own question below, so a mode
+    /// whose scoring act is another answers each apart (a capture is the play's state, not the body's place: a bot
+    /// crossing a unit is no carrier, and none of these is true for it; a mode whose act is a play's answers
+    /// `busy_with_objective` from that play too). What its hands cannot do (fire, sprint, use an item) is `carrying` on
+    /// the body.
+    fn carrier(self, body: &PlaceView) -> bool {
         self.has_items() && body.carrying.is_some()
     }
 
-    /// The living players of `team` that are actors now.
+    /// Whether the body holds the mode's item: no play that fetches, waits for, guards or takes one is offered to it
+    /// (Ambush, Escort, GuardLead, Intercept, LateDenial, Raid, Collect's takes), and it keeps no enemy busy for a mate's
+    /// take (a take's coverers: its hands cannot shoot).
+    pub(super) fn carries(self, body: &PlaceView) -> bool {
+        self.carrier(body)
+    }
+
+    /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
+    /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, and is never calm to stop
+    /// for a trap.
+    pub(super) fn keeps_way(self, body: &PlaceView) -> bool {
+        self.carrier(body)
+    }
+
+    /// Whether the body's slot is shaky: the slot rule gives it no hold against a teammate's claim (`team.rs`).
+    pub(super) fn shaky_slot(self, body: &PlaceView) -> bool {
+        self.carrier(body)
+    }
+
+    /// Whether the body is busy with the objective: busy for the threat jobs, and not pre-empted by a push or a strike.
+    pub(super) fn busy_with_objective(self, body: &PlaceView) -> bool {
+        self.carrier(body)
+    }
+
+    /// Whether a teammate is one to escort: the escort's post is asked where he is.
+    pub(super) fn escorted(self, body: &PlaceView) -> bool {
+        self.carrier(body)
+    }
+
+    /// The living players of `team` that carry the mode's item now.
     #[cfg(test)]
     fn own_actors(self, view: &MatchView, team: u8) -> impl Iterator<Item = &PlaceView> {
-        view.team(team).filter(move |body| self.is_actor(body))
+        view.team(team).filter(move |body| self.carries(body))
     }
 
     /// Whether the objective's refills come on a clock, so a spot seen
@@ -689,6 +721,32 @@ mod tests {
         }
     }
 
+    /// [F1] The questions `is_actor` was split into each answer what it did, for every mode and body: the battery modes'
+    /// carrier, nobody in Team Deathmatch. `is_actor` was `has_items() && carrying.is_some()`; the call sites, by question:
+    /// `carries` (Ambush, Escort's own, GuardLead, Intercept, LateDenial, Raid, Collect's takes, a take's coverers),
+    /// `keeps_way` (the reflex's cover, legs and match-up, the trap reaction's calm), `shaky_slot` (the commander's
+    /// slots), `busy_with_objective` (the threat jobs, the push's and the strike's pre-emption), `escorted` (whom Escort
+    /// covers).
+    #[test]
+    fn each_body_question_answers_what_is_actor_did() {
+        for mode in Mode::ALL {
+            let objective = mode.objective();
+            let has_items = mode != Mode::TeamDeathmatch;
+            for carrying in [None, Some(0), Some(3)] {
+                let mut s = Scenario::field(mode);
+                s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = carrying;
+                let body = &s.view.places[0];
+                let was_actor = has_items && carrying.is_some();
+                let case = format!("{mode:?} carrying {carrying:?}");
+                assert_eq!(objective.carries(body), was_actor, "{case}");
+                assert_eq!(objective.keeps_way(body), was_actor, "{case}");
+                assert_eq!(objective.shaky_slot(body), was_actor, "{case}");
+                assert_eq!(objective.busy_with_objective(body), was_actor, "{case}");
+                assert_eq!(objective.escorted(body), was_actor, "{case}");
+            }
+        }
+    }
+
     /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other; no mode hides a line yet.
     #[test]
     fn the_hud_ledger_names_every_line() {
@@ -774,8 +832,8 @@ mod tests {
             let hauls = mode != Mode::TeamDeathmatch;
             let objective = mode.objective();
             assert_eq!(objective.has_items(), hauls, "{mode:?}");
-            assert_eq!(objective.is_actor(&s.view.places[0]), hauls, "{mode:?}");
-            assert!(!objective.is_actor(&s.view.places[1]), "{mode:?}");
+            assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
+            assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, 0).count(), usize::from(hauls), "{mode:?}");
             assert_eq!(objective.for_team(&s.view, &s.team, 0).own_actors().count(), usize::from(hauls), "{mode:?}");
         }

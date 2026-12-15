@@ -14,9 +14,9 @@ impl CommanderPass<'_> {
                 let Some(role) = state.knowledge.orders.push.role(*place) else {
                     continue;
                 };
-                let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));
+                let busy = view.place(*place).is_some_and(|me| view.objective().busy_with_objective(me));
                 let mut commit = self.commits.iter().find(|(p, _)| p == place).map_or(team::Commit::Free, |&(_, c)| c);
-                if apply_push_preemption(role, candidates, current.as_ref(), &mut commit, is_actor) {
+                if apply_push_preemption(role, candidates, current.as_ref(), &mut commit, busy) {
                     self.commits.retain(|(p, _)| p != place);
                     log::debug!(
                         "commander: team {team} bot {place} push {role:?} preempts non-alarm hold at {now} ms"
@@ -30,9 +30,9 @@ impl CommanderPass<'_> {
                 let Some(role) = state.knowledge.orders.tdm_strike.role(*place) else {
                     continue;
                 };
-                let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));
+                let busy = view.place(*place).is_some_and(|me| view.objective().busy_with_objective(me));
                 let mut commit = self.commits.iter().find(|(p, _)| p == place).map_or(team::Commit::Free, |&(_, c)| c);
-                if apply_tdm_strike_preemption(role, candidates, current.as_ref(), &mut commit, is_actor) {
+                if apply_tdm_strike_preemption(role, candidates, current.as_ref(), &mut commit, busy) {
                     self.commits.retain(|(p, _)| p != place);
                     log::debug!(
                         "commander: team {team} bot {place} tdm_strike {role:?} preempts passive hold at {now} ms"

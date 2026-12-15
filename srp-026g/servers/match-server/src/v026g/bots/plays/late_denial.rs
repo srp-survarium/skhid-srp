@@ -156,7 +156,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         });
         return;
     }
-    if cx.view.objective().is_actor(cx.me) || theirs.batteries == 0 {
+    if cx.view.objective().carries(cx.me) || theirs.batteries == 0 {
         return;
     }
     // [OB4] Never once a sprint there and a use cannot beat the end.

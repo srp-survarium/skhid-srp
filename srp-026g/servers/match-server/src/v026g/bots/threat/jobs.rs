@@ -239,7 +239,7 @@ pub(crate) const JOB_SHARE: usize = 3;
 /// Why a living teammate may take no job or Breach role now ([`Mate::busy`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Busy {
-    /// An objective actor ([`super::super::objective::ObjectiveMap::is_actor`]): it carries a battery.
+    /// Busy with the objective ([`super::super::objective::ObjectiveMap::busy_with_objective`]): it carries a battery.
     Carrier,
     /// Nothing left to fire.
     Dry,

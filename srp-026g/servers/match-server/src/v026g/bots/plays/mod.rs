@@ -1304,7 +1304,7 @@ impl Ctx<'_> {
     fn coverers(&self) -> Vec<&PlaceView> {
         self.view
             .team(self.me.team)
-            .filter(|mate| mate.place != self.me.place && !self.view.objective().is_actor(mate))
+            .filter(|mate| mate.place != self.me.place && !self.view.objective().carries(mate))
             .collect()
     }
 

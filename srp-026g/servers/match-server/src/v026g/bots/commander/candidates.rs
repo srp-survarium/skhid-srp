@@ -88,7 +88,7 @@ impl CommanderPass<'_> {
                 // [anomaly batteries] A take inside an energy core's zones walks out by its own way first (its straight steps
                 // are no route the shut-goal tests read).
                 commits.push((bot.place, team::Commit::ZoneWalk));
-            } else if cx.view.objective().is_actor(me)
+            } else if cx.view.objective().shaky_slot(me)
                 || goal_shut(&bot.playing.intent, me, bot.routing.no_ways.proven_no_ways(), now)
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {

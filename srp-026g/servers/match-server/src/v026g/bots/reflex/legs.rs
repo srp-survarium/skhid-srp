@@ -115,7 +115,7 @@ impl Reflex {
         let can_rush_off_duel = !in_duel
             && !self.dry()
             && me.health >= PUNISH_HEALTH_MIN
-            && !sit.view.objective().is_actor(me)
+            && !sit.view.objective().keeps_way(me)
             && self.maneuver.push.is_none_or(|p| now >= p.until);
         let dangerous_held = |who: Place, at: Vec3| {
             sit.team.is_some_and(|team| {
@@ -270,7 +270,7 @@ impl Reflex {
         if self.maneuver.push.is_some_and(|p| now < p.until)
             || self.engage.target.is_some()
             || !matches!(self.maneuver.cover, Cover::Open)
-            || sit.view.objective().is_actor(me)
+            || sit.view.objective().keeps_way(me)
             || self.dry()
         {
             return;
