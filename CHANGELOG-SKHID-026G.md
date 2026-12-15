@@ -9,76 +9,32 @@ release that made it what it is now.
 
 ---
 
-## 15 Dec, 09:35 — TODO: the owner's words (update required)
+## 15 Dec, 09:35 — Game update 98 (update required)
 
-<!-- Revision 98 (026g-rev98), released 2026-12-15 09:35 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 98 (026g-rev98), released 2026-12-15 09:35 UTC. -->
 
-- TODO: #3943 Changelog: revision 97
-- TODO: #3945 Bot refactor Phase 3: pipelines as stages, big structs as sub-states (no behaviour change)
-- TODO: #3946 Offline server starts on patched games
-- TODO: #3949 SSDO filter: no white specks in grass below High post
-- TODO: #3941 Sponge held in the hand, its states as retail's
-- TODO: #3944 Launcher line: no time, speed while downloading
-- TODO: #3950 Bot matches: relays leave before the bots' poll
-- TODO: #3951 Close Combat: every bush rustles
-- TODO: #3953 Bot rounds: late joiners' drop floor by time played
-- TODO: #3954 Glock and Mauser at level 14
-- TODO: #3956 Wiki slowdown table: the roll's own numbers, up to the cap
-- TODO: #3957 Rooms: players apart from bots, free places shown
-- TODO: #3959 Sponge cloud: every body part, dead in 2.5 s
-- TODO: #3960 Rooms: bots of a bot vote hold match places
-- TODO: #3963 Level rooms' vote: PvP row first
-- TODO: #3961 check_rattle: one stub per address in the emulator
-- TODO: #3958 Rattle: carried steps heard 15 % less far
-- TODO: #3962 Wiki: step and shot reach in metres and dB
-- TODO: #3965 Hi-Z: no wall or tree missing when turning
-- TODO: #3964 Artefact hold: relaxed open hand
-- TODO: #3969 Ragdoll: relaxed dead hands
-- TODO: #3968 Players page: favourite weapon by its kills
-- TODO: #3966 Daily leaders and Matches count matches with bots
-- TODO: #3970 Launcher: bar shown during bots' data download
-- TODO: #3971 Courier in row III
-- TODO: #3975 Launcher: language pick keeps PLAY on
-- TODO: #3976 TAA: thin branches steady while walking
-- TODO: #3978 Launcher: bar only during downloads, also in maintenance
-- TODO: #3977 Re-kit: 0.69d sound mixer rows
-- TODO: #3979 L85A2: shot heard far like other guns
-- TODO: #3980 Number decals and muzzle devices checks
-- TODO: #3972 Site and survarium tests green
-- TODO: #3974 Rooms: long map names whole
-- TODO: #3973 Patches crate: Clippy clean
-- TODO: #3981 Hi-Z: test the bounds with the depth's camera
-- TODO: #3982 Bots: phase 3 finished: route search in stages, counters per match, a stricter ratchet
-- TODO: #3983 Maps wiki: a map's versions in one view
-- TODO: #3967 Coil: a Keeper artefact that disables artefacts within 10 m
-- TODO: #3987 Bots' bench: a failed search puts its goal on cool-down, as on the server
-- TODO: #3990 Shots heard on time, off screen too
-- TODO: #3988 v0.11 weathers: 0.11e's god rays
-- TODO: #3984 Weapon card: shot heard up to
-- TODO: #3986 Wiki weapons: shot heard up to
-- TODO: #3991 Shot sound log (SKHID_SHOT_SOUND_LOG)
-- TODO: #4006 Shot reach: clearly heard
-- TODO: #4009 Sponge cloud: past every isolation
-- TODO: #4023 Content: technical skills after Coil II
-- TODO: #4024 Coil: crash at every match load
-- TODO: #4030 Bots: big files split by subject, one list of the plays, typed numbers (no behaviour change)
-- TODO: #4029 Coil: glow down to Larkspur's, clearer disabled message
-- TODO: #4026 TAA: held weapon steady while turning
-- TODO: #4025 Updater: delete read-only patch files
-- TODO: #4031 v0.11 weathers: lamp cones as 0.11e
-- TODO: #4032 v0.11 weathers: no shade fixed to the screen
-- TODO: #4033 Fix the content build: Coil settings, v0.11 cones
-- TODO: #4034 Coil: crystal in the icon's deep cobalt
-- TODO: #4035 release/lib.sh: shellcheck clean
-- TODO: #4037 Fort v0.21: crystals glow again
-- TODO: #4038 Fort v0.21: crystals' bright red glow
-- TODO: #4036 Coil: crystal lit at the edges as glass
-- TODO: #4039 Bots: an item is as visible as its users need, and what nothing uses is gone
-- TODO: #4044 Lobby: remodel guns cast their whole shadow
-- TODO: #4041 Form switch texts per pair
-- TODO: #4043 RPD with a bipod
-- TODO: #4042 Bench centre for the RPD with bipod
-- TODO: #4045 Bench row for the RPD with bipod, assembled
+### General
+* Right-click the RPD to attach or remove its bipod.
+* Weapon card (Alt): shows how far each gun's shot is heard.
+* L85A2: its shot is heard as far as other guns'.
+
+### Artifacts
+* New artefact: **Coil** (Keeper skill only for now). Activated, it disables every artefact within 10 m, your own too. While carried, artefacts around it work 10% weaker.
+* New skill **Coil II**: the weakening only hits enemies.
+* **Sponge**: Its cloud hits every body part and kills in 2.5 s, and no isolation protects against it.
+* **Rattle**: while you carry it, your steps are heard 15% less far. It stacks with quiet steps.
+* **Courier** moved to skill row III.
+
+### Graphics
+- No walls or trees missing for a frame when turning past a corner.
+- Anti-aliasing (TAA): the held weapon stays steady while turning, and thin branches while walking.
+- No white specks in grass below High post-processing.
+- Vostok Radar Station (v0.11): god rays and lamp cones as in 0.11e, and no shade stuck to the screen.
+
+### Fixes
+- Shots are heard on time, including from off screen.
+- Lobby: guns cast their whole shadow.
+- Offline mode should work now.
 
 ## 14 Dec, 12:01 — Game update 97 (update required)
 
