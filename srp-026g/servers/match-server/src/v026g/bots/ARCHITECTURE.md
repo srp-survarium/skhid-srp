@@ -281,7 +281,7 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
 
 ### Behaviour
 
-- **General rules only.** No per-map tweaks. Report a change's effect on all 16 offered maps where behaviour could change.
+- **General rules only.** No per-map tweaks. Report a change's effect on all 24 offered maps where behaviour could change.
 - **Bots never get dumber.** A behaviour change has its own A/B bench gate (`srp-026g/scripts/bot-bench/`).
 - **A switch is for the bench.** Once the bench confirms a fix, it stays ON and the switch and its OFF path go.
 - **Plays choose targets; search and drive only report proofs** (a failed search, a shut link). They do not pick a goal.
@@ -383,8 +383,8 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    and `may_respawn(view, team)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
    for what the new mode means by it.
-4. Keep it refused in `ModeRules::for_match` until it is benched. `registry.rs` refuses a match with server bots in a
-   mode `for_match` refuses (and on maps outside the offered Player vs Bots list).
+4. Offer it only once it is benched: its maps join `session::v026g::pvb::MAPS` (and the lobby's `pvb::bots_play`) then.
+   `registry.rs` refuses a match with server bots on a map outside that list, and in a mode `ModeRules::of` refuses.
 5. The new field of `ByMode` does not compile until every play that has a number by mode names its own: a `WEIGHT_<MODE>` in
    the play's `numbers!` and its place in `WEIGHT` (Flank, Crossfire, HoldExit, Cut), and the mode's hold times in `HOLD_S`
    (Crossfire, HoldExit, Cut). Add the mode to `objective.rs`'s `every_play_table_has_every_modes_keys`, which has each mode's
