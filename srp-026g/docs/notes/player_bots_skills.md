@@ -267,8 +267,9 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
 The owner asked to at least double the bots' points. Each tier has a last block (`BotSkillTier::last`), spent after the
 pouch and the medical block, whose points open its rows: on only with the owner's kit, the medical block, and a tree that
 has every skill of it (`bot_skills::last_block`; the tests' tree, 0.26g's own archive, has no medical, technical or
-artefact tab, so its builds stay as above). On the live tree the builds come to 70, 72 and 92 points (35, 36 and 46
-before). Each higher tier keeps what the lower has.
+artefact tab, so its builds stay as above). On the live tree the builds came to 70, 72 and 92 points (35, 36 and 46
+before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (71 and 73 with the pocket skills), and
+gear 11–15 gives up its fillers for them. Each higher tier keeps what the lower has.
 
 | new | points | what it gives | the bots |
 |---|---|---|---|
@@ -279,17 +280,26 @@ before). Each higher tier keeps what the lower has.
 | 404 Blast Drill ×2 | 2 | own and teammates' grenades hurt half | passive |
 | 324 ×3 | 3 | opens Strong Bones' row; nothing for a bot (no antitoxin) | — |
 | 332 Strong Bones ×5 | 5 | arms and legs +50 % | followed (the bots' pools, `pools::LimbMax`) |
-| 334 Full Recovery | 1 | health regenerates to full | followed (`kit_regeneration`, modifier 9) |
+| 322 Additional Medicine | 1 | a third medkit and a third bandage in their pockets | followed (the kit tables, below) |
 | 106 ×3, 107 ×3 | 6 | hip and moving spread −12 % | passive (only shots not aimed in) |
+| 113 Deep Pockets | 1 | one more pocket (no second weapon: no bot kit has one) | followed (the kit tables, below) |
 | 211 ×3 | 3 | a hit takes 30 % less stamina | passive |
 | 201 third rank (gear 1–5) | 1 | stamina spent −4 % | followed |
 | 205 ×2 (gear 6–15) | 2 | stamina after a kill | passive |
-| 110 ×3, 502 ×5, 501 ×3, 512 ×2, 523 ×4, 105 ×3 (gear 11–15) | 20 | injury penalty, Resistance, Forest Protection (bullets −20 % in an anomaly); 501, 512 and 105 are fillers | passive; 502 followed in the zones' cost |
+| 110 ×3, 502 ×5, 501 ×3, 512 ×2, 523 ×4, 105 ×2 (gear 11–15) | 19 | injury penalty, Resistance, Forest Protection (bullets −20 % in an anomaly); 501, 512 and 105 are fillers | passive; 502 followed in the zones' cost |
 
 - Left out: 203 grenade power (the bots plan every throw for the base speed), 321 Adrenalin (the body model drops a
   speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
-  322 Additional Medicine (it excludes 334, and the bots' pockets do not read it). The fillers are the first points a
-  skill the bots' code learns takes.
+  334 Full Recovery (322 excludes it; the owner chose Full Recovery until the pockets followed 322, then 322).
+- Gear 11–15's last skill is its filler: it takes the points left, and a skill the bots' code learns takes it first (105,
+  then 110). Gear 1–5 and 6–10 have no filler: such a skill adds its points on top (the owner: "at least double").
+- **The pockets** (`loadouts::BotPocketRoom`, `bot_pockets`): the room is what the game's kit layout of the bot's armour
+  and its tier's skills opens (`KitLayout::of_kit`): Deep Pockets' pocket, and Additional Medicine's one more unit of a
+  medicine. The pockets are filled in this order, as many as open (three at least): the medkits and the bandages to the
+  room's units, a trap role's traps, the radio, then one RGD-5; the radio takes the last pocket filled. So a trap role
+  with five pockets carries a grenade too, and the smoke of the bot tuning goes in a free pocket where one is left
+  (`KitSmoke::place`). Every bot kit is one the game's layout keeps (`every_bot_kit_is_kept_by_its_layout`, on the tests'
+  data and on the players').
 - The speed band: the fastest bot of gear 6–10 is at most 1.156 with 208 and a weapon in hands (1.106 before), gear 1–5
   1.12, inside the grids' 1.00–1.20; above the 1.11 the grids fly their jumps at, which the gate bench's stuck verdict at
   gear 9–10 and 4–5 judges.

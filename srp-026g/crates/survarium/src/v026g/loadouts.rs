@@ -2169,25 +2169,57 @@ fn worn(equipment: BotEquipment, role: BotRole, new: bool) -> Vec<(u8, &'static 
     armour
 }
 
-/// The pockets a bot of `role` fills when its armour opens `open` of them,
-/// the owner's kit of 2026-10-26: two medkits, two bandages, then two
-/// bear traps for the roles that place them ([`BotRole::carries_traps`]);
-/// the support has no traps and instead one RGD-5 where a fourth pocket
-/// is open. The radio, which works by being carried, takes the last pocket
-/// there is: the fourth, and the third of the support without a grenade.
-/// So the quick-use keys are the medkit's (rank 1), the bandages' (2) and
-/// the trap's (3), and the grenade is thrown with [`GRENADE_BIT`].
-pub fn bot_pockets(role: BotRole, open: u32) -> Vec<BotKitItem> {
+/// The room a bot's pockets have ([`bot_pockets`]): what the game's layout of its kit ([`KitLayout::of_kit`]: its
+/// armour, and its tier's skills, [`BotSkillTier::modifiers_with`]) opens and lets a pocket hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BotPocketRoom {
+    /// The open pockets: the armour's and Deep Pockets' (113, modifier 15 `pocket_slots`: one more), at most
+    /// [`MAX_POCKETS`].
+    pub open: u32,
+    /// The units of a medicine (the medkit, the bandages) a pocket holds: its size, and one more with Additional Medicine
+    /// (322, bit 15 of modifier 43, [`KitLayout::pocket_cells`]), at most [`MAX_POCKET_UNITS`].
+    pub medicine: u32,
+}
+
+impl BotPocketRoom {
+    /// The room of a bot of `tier` wearing `armour` (the names of its pieces), with the owner's kit `new` or without.
+    pub fn of<'a>(tier: BotTier, armour: impl IntoIterator<Item = &'a str>, new: bool) -> Self {
+        let dictionary = Dictionary::shared();
+        let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers_with(new);
+        let worn = armour.into_iter().filter_map(|name| dictionary.item_named(name)).map(|item| (item.dict_id, None));
+        let layout = KitLayout::of_kit(worn, &skills);
+        let medkit = dictionary.item_named(BOT_MEDKIT.name).map_or(0, |item| item.dict_id);
+        Self { open: layout.pockets(), medicine: layout.pocket_cells(medkit).capacity }
+    }
+
+    /// The room of the pockets of a bot of `role` with `equipment` and the owner's kit `new`: its armour's ([`worn`]).
+    pub fn of_bot(equipment: BotEquipment, role: BotRole, new: bool) -> Self {
+        Self::of(equipment.tier, worn(equipment, role, new).into_iter().map(|(_, name)| name), new)
+    }
+}
+
+/// The pockets a bot of `role` fills in `room` ([`BotPocketRoom`]), the owner's kit of 2026-10-26: a pocket of medkits,
+/// one of bandages, then two bear traps for the roles that place them ([`BotRole::carries_traps`]), then the radio, then
+/// one RGD-5, as many as the pockets open (three at least). The radio, which works by being carried, takes the last pocket
+/// filled. So three pockets give a trap role its traps and the support the radio; a fourth gives a trap role the radio and
+/// the support its grenade; a fifth (Deep Pockets) gives a trap role a grenade too. The quick-use keys are the medkit's
+/// (rank 1), the bandages' (2) and the trap's (3), and the grenade is thrown with [`GRENADE_BIT`].
+pub fn bot_pockets(role: BotRole, room: BotPocketRoom) -> Vec<BotKitItem> {
     let one_grenade = BotKitItem {
         count: 1,
         ..BOT_GRENADE
     };
-    let wanted = match (role.carries_traps(), open) {
-        (true, 0..=3) => vec![BOT_MEDKIT, BOT_BANDAGES, BOT_TRAP],
-        (true, _) => vec![BOT_MEDKIT, BOT_BANDAGES, BOT_TRAP, BOT_RADIO],
-        (false, 0..=3) => vec![BOT_MEDKIT, BOT_BANDAGES, BOT_RADIO],
-        (false, _) => vec![BOT_MEDKIT, BOT_BANDAGES, one_grenade, BOT_RADIO],
-    };
+    let medicine = |item: BotKitItem| BotKitItem { count: room.medicine, ..item };
+    let mut wanted = vec![medicine(BOT_MEDKIT), medicine(BOT_BANDAGES)];
+    if role.carries_traps() {
+        wanted.push(BOT_TRAP);
+    }
+    wanted.extend([BOT_RADIO, one_grenade]);
+    wanted.truncate((room.open as usize).max(3));
+    if let Some(at) = wanted.iter().position(|item| item.name == BOT_RADIO.name) {
+        let radio = wanted.remove(at);
+        wanted.push(radio);
+    }
     wanted
         .into_iter()
         .zip(POCKET_SLOTS)
@@ -2205,18 +2237,6 @@ pub fn bot_trap(kit: &Loadout) -> Option<(u32, u8)> {
             && dictionary.item(item.dict_id).is_some_and(|each| each.name == BOT_TRAP.name)
     })?;
     BOT_TRAP.input_bit.map(|bit| (item.count, bit))
-}
-
-/// The pockets `armour` opens ([`pockets`] of a kit not yet built).
-fn pockets_opened<'a>(armour: impl IntoIterator<Item = &'a str>) -> u32 {
-    let dictionary = Dictionary::shared();
-    let added: f32 = armour
-        .into_iter()
-        .filter_map(|name| dictionary.item_named(name))
-        .map(|item| default_modifier(item.dict_id, "pocket_slots_modifier"))
-        .sum();
-    (item_params::player().pocket_slots_count + added.max(0.0) as u32)
-        .min(POCKET_SLOTS.len() as u32)
 }
 
 /// Every piece of the `k`-th kit (0 on) of a bot of `role` with `equipment`
@@ -2269,7 +2289,7 @@ pub fn bot_kit_items_in(
         ..kit_item(name, slot, 1, None)
     }));
     if new {
-        items.extend(bot_pockets(role, pockets_opened(names())));
+        items.extend(bot_pockets(role, BotPocketRoom::of(tier, names(), new)));
     } else {
         items.extend(BOT_POCKETS);
     }
@@ -2346,12 +2366,12 @@ pub fn bot_kits_in_kit(
 ) -> [Loadout; 3] {
     std::array::from_fn(|k| {
         let items = bot_kit_items_in(equipment, role, k, new, upgrades);
-        let open = pockets_opened(
-            items
-                .iter()
-                .filter(|item| !POCKET_SLOTS.contains(&item.slot))
-                .map(|item| item.name),
-        );
+        let open = BotPocketRoom::of(
+            equipment.tier,
+            items.iter().filter(|item| !POCKET_SLOTS.contains(&item.slot)).map(|item| item.name),
+            new,
+        )
+        .open;
         // The frags are the owner's kit's (the old kit gives every role two), before the smoke so it goes after every grenade.
         let items = if new { kit.medkit.apply(kit.frags.apply(role, items)) } else { items };
         bot_loadout(&kit.smoke.place(items, open).0, kit.store)
@@ -3830,6 +3850,27 @@ mod tests {
             .collect()
     }
 
+    /// [`bot_pockets`] fills its room in order: the medicine to the room's units, a trap role's traps, the radio (always
+    /// last), then a grenade; three pockets at least.
+    #[test]
+    fn a_bots_pockets_fill_their_room_in_order() {
+        let names = |role, open, medicine| -> Vec<(u8, &str, u32)> {
+            bot_pockets(role, BotPocketRoom { open, medicine }).iter().map(|item| (item.slot, item.name, item.count)).collect()
+        };
+        let (m, b, t, r, g) = (BOT_MEDKIT.name, BOT_BANDAGES.name, BOT_TRAP.name, BOT_RADIO.name, BOT_GRENADE.name);
+        for open in [1, 3] {
+            assert_eq!(names(BotRole::Flanker, open, 2), [(13, m, 2), (14, b, 2), (15, t, 2)]);
+            assert_eq!(names(BotRole::Support, open, 2), [(13, m, 2), (14, b, 2), (15, r, 1)]);
+        }
+        assert_eq!(names(BotRole::Flanker, 4, 2), [(13, m, 2), (14, b, 2), (15, t, 2), (16, r, 1)]);
+        assert_eq!(names(BotRole::Support, 4, 2), [(13, m, 2), (14, b, 2), (15, g, 1), (16, r, 1)]);
+        // A fifth pocket (Deep Pockets): a trap role's grenade, before the radio; the support has nothing more to fill.
+        for open in [5, 6] {
+            assert_eq!(names(BotRole::Camper, open, 3), [(13, m, 3), (14, b, 3), (15, t, 2), (16, g, 1), (17, r, 1)]);
+            assert_eq!(names(BotRole::Support, open, 3), [(13, m, 3), (14, b, 3), (15, g, 1), (16, r, 1)]);
+        }
+    }
+
     #[test]
     fn the_bots_kit_has_a_pocket_for_each_thing_it_uses() {
         let dictionary = Dictionary::shared();
@@ -3845,7 +3886,7 @@ mod tests {
             assert!(count >= 3, "{at}: {count} pockets");
             assert_eq!(size, 2, "{at}");
             let armour = tier_armour(equipment, role);
-            assert_eq!(count, pockets_opened(armour.iter().copied()), "{at}");
+            assert_eq!(count, BotPocketRoom::of(tier, armour.iter().copied(), true).open, "{at}");
             let fourth = matches!(
                 (tier, role),
                 (BotTier::High, _)
@@ -4068,7 +4109,7 @@ mod tests {
                         }
                     }
                     // Today's kit opens exactly the three pockets it fills.
-                    let opened = pockets_opened(a_old.iter().map(|&(_, name)| name));
+                    let opened = BotPocketRoom::of(tier, a_old.iter().map(|&(_, name)| name), false).open;
                     assert!(opened >= 3, "{at}");
                     for item in &old {
                         assert!(dictionary.item_named(item.name).is_some(), "{at}");
