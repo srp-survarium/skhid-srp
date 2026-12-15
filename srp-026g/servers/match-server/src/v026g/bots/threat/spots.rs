@@ -1110,13 +1110,13 @@ impl ThreatSpots {
         self.held(now).filter(move |s| kept == KeptOut::All || !s.is_sensed())
     }
 
-    /// [`Self::covered_regions_kept`], less the regions `hidden` says smoke hides from the spot's shooter (given his feet and
-    /// the region), and the regions so opened (covered by no held spot's clear line). `smoke.spot_rules`.
-    pub(crate) fn covered_regions_smoked(&self, now: u32, kept: KeptOut, hidden: impl Fn(Vec3, u32) -> bool) -> (Vec<u32>, Vec<u32>) {
+    /// [`Self::covered_regions_kept`], less the regions `hidden` says smoke hides from the spot's shooter (given his feet, who
+    /// he is and the region), and the regions so opened (covered by no held spot's clear line). `smoke.spot_rules`.
+    pub(crate) fn covered_regions_smoked(&self, now: u32, kept: KeptOut, hidden: impl Fn(Vec3, Place, u32) -> bool) -> (Vec<u32>, Vec<u32>) {
         let (mut covered, mut opened) = (Vec::new(), Vec::new());
         for spot in self.kept(now, kept) {
             for &r in spot.covered().into_iter().flatten() {
-                if hidden(spot.at, r) {
+                if hidden(spot.at, spot.shooter, r) {
                     opened.push(r);
                 } else {
                     covered.push(r);

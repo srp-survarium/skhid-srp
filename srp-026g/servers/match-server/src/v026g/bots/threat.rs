@@ -113,6 +113,8 @@ pub(super) struct TeamThreat {
     /// [take.clear_first] A battery's held line a Breach was refused on: not made due again until what it was refused for
     /// changes ([`BatteryRefused::stands`]) or `breach::DUE_MS` passes.
     pub(super) battery_refused: Vec<BatteryRefused>,
+    /// [smoke: shot through] The mates an enemy killed through the team's own smoke: who, when (`facts.rs`, [`Self::sees_through`]).
+    pub(super) through_smoke: Vec<(Place, u32)>,
     /// The battery lines a Breach was refused on at this commander tick, for the caller to rest.
     pub(super) battery_refused_now: Vec<u32>,
     /// [A391] The team's Breaches over the match: spawn-exit spots made due, Breaches opened, gone, and crossers asked to
@@ -125,6 +127,28 @@ pub(super) struct TeamThreat {
     pub(super) kills: Vec<super::breach::Kill>,
     /// [A342c `threat.replan_on_cue`] The cued spots its bots were told to look at their routes for.
     pub(super) cued_seen: Vec<u32>,
+}
+
+/// [smoke: shot through] Kills through the team's smoke that mark their killer as one smoke does not hide from: two, as a held
+/// spot is held from its second kill (`threat.job_kills`).
+pub(super) const THROUGH_SMOKE_KILLS: usize = 2;
+
+/// [smoke: shot through] How long a kill through the team's smoke is counted, ms: two minutes, a threat spot's memory of one
+/// death.
+pub(super) const THROUGH_SMOKE_KEEP_MS: u32 = 120_000;
+
+impl TeamThreat {
+    /// [smoke: shot through] The enemies the team's smoke does not hide from at `now`: [`THROUGH_SMOKE_KILLS`] kills of its
+    /// bots through its own smoke or more in the last [`THROUGH_SMOKE_KEEP_MS`]; sorted. Older kills are forgotten here.
+    /// A player reads the same from the kill feed: who killed his mate, from where, and that his own cloud stood between.
+    pub(super) fn sees_through(&mut self, now: u32) -> Vec<Place> {
+        self.through_smoke.retain(|&(_, t)| now.saturating_sub(t) <= THROUGH_SMOKE_KEEP_MS);
+        let mut who: Vec<Place> = self.through_smoke.iter().map(|&(p, _)| p).collect();
+        who.sort_unstable();
+        who.dedup();
+        who.retain(|p| self.through_smoke.iter().filter(|(q, _)| q == p).count() >= THROUGH_SMOKE_KILLS);
+        who
+    }
 }
 
 /// A death of the team: who, by whom if the kill feed told, when.
