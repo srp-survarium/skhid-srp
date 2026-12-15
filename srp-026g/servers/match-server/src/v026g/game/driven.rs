@@ -49,7 +49,6 @@ use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::motor::Hurt;
 use crate::v026g::bots::objective::ModeRules;
-use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::foliage::{self, Foliage};
 use crate::v026g::bots::grass::{self, Grass};
@@ -1077,9 +1076,7 @@ impl Game {
                 walkers.bots.hit_kind(place, snapshot.time);
                 // [2e] The body's recent hits (`m_recent_hits`): its stagger in the reckoning.
                 walkers.bots.hits(place, &motion.recent_hits);
-                if let Some(pools) = Pools::of_world(&damage.part_health) {
-                    walkers.bots.pools(place, pools);
-                }
+                walkers.bots.pools(place, &damage.part_health);
                 walkers.bots.bullet_hit(place, damage.last_hit_time_ms);
             }
             // [F1] The place's saved stamina record (`srp_validate`'s view of the state, the world format's one definition): a

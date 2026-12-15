@@ -33,6 +33,7 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::pockets::{ProfilePockets, quick_use_of};
+use super::pools::LimbMax;
 
 /// A press is in a world made this long after it, ms: the input goes a
 /// tick or two ahead of the match clock to the client, which applies it at
@@ -90,7 +91,9 @@ const METABOLISM_PER_RANK_MS: u32 = 500;
 ///   `drug_amount_modifier`; the getter's form `B x max(0, 1 + k S)`, 0x2D5AE0; k = 1 for it is LIKELY, the constructor
 ///   0x33CAC0's call of modifier 57 is the read that proves it: `docs/notes/bandages.md`);
 /// - `regeneration_sooner_ms`: natural regeneration starts this much sooner, Metabolism (311, bits 6..8) x 1000 ms ([`METABOLISM_PER_RANK_MS`])
-///   (`Skills::regeneration_delay_ms`).
+///   (`Skills::regeneration_delay_ms`);
+/// - `limb_max`: what a whole arm or leg holds, Strong Bones (332, bits 17..19) +10 % a rank (`Skills::limb_health`,
+///   [`LimbMax`]): the bot's own pools read the world's limbs against it.
 ///
 /// A value modifier 43 cannot hold (not an exact integer of 24 bits, a rank over 5) is read as no skill, as the client
 /// refuses it.
@@ -99,11 +102,12 @@ pub(super) struct DrugFactors {
     pub(super) delay: f32,
     pub(super) amount: f32,
     pub(super) regeneration_sooner_ms: u32,
+    pub(super) limb_max: LimbMax,
 }
 
 impl DrugFactors {
     /// No medical skill.
-    pub(super) const NONE: Self = Self { delay: 1.0, amount: 1.0, regeneration_sooner_ms: 0 };
+    pub(super) const NONE: Self = Self { delay: 1.0, amount: 1.0, regeneration_sooner_ms: 0, limb_max: LimbMax::NATIVE };
 
     /// The factors `modifiers` (a kit's 68) give: none when a rank is over the client's cap ([`MEDICAL_CAPS`]), as the client
     /// reads it (`Skills::parse` refuses the whole set, `vostok/medical.rs` takes no skill).
@@ -118,6 +122,7 @@ impl DrugFactors {
             delay: 1.0 - rank(3) as f32 * BANDAGING_PER_RANK,
             amount: (1.0 + modifiers[at("drug_amount")]).max(0.0),
             regeneration_sooner_ms: rank(6) * METABOLISM_PER_RANK_MS,
+            limb_max: LimbMax::of_bones(rank(17)),
         }
     }
 
@@ -1142,10 +1147,15 @@ mod tests {
         let f = DrugFactors::of_modifiers(&m);
         assert!((f.delay - 0.9).abs() < 1e-6 && (f.amount - 1.24).abs() < 1e-6, "{f:?}");
         assert_eq!(f.regeneration_sooner_ms, 1_500);
-        for refused in [0.5, 7.0 * 8.0, 3.0 * 8.0 + 3.0 * 64.0, 4.0 * 64.0, 5.0 * 64.0, -8.0, f32::NAN] {
+        assert_eq!(f.limb_max, LimbMax::NATIVE);
+        // Strong Bones at five (bits 17..19): limbs hold 0.75.
+        m[at("armored_trap")] = (1 + 2 * 8 + 3 * 64 + 3 * 512 + (5 << 17)) as f32;
+        let f = DrugFactors::of_modifiers(&m);
+        assert!((f.limb_max.get() - 0.75).abs() < 1e-6 && (f.delay - 0.9).abs() < 1e-6, "{f:?}");
+        for refused in [0.5, 7.0 * 8.0, 3.0 * 8.0 + 3.0 * 64.0, 4.0 * 64.0, 5.0 * 64.0, -8.0, f32::NAN, (6 << 17) as f32] {
             m[at("armored_trap")] = refused;
             let f = DrugFactors::of_modifiers(&m);
-            assert_eq!((f.delay, f.regeneration_sooner_ms), (1.0, 0), "{refused}");
+            assert_eq!((f.delay, f.regeneration_sooner_ms, f.limb_max), (1.0, 0, LimbMax::NATIVE), "{refused}");
         }
     }
     /// [F65] The numbers the bots copy from the client patch are the patch's own: the caps of `medical_skills.rs`'s
@@ -1211,6 +1221,8 @@ mod tests {
                 eprintln!("{tier:?} {role:?}: {f:?}");
                 assert!((f.delay - 0.9).abs() < 1e-6 && (f.amount - 1.24).abs() < 1e-6, "{tier:?} {role:?} {f:?}");
                 assert_eq!(f.regeneration_sooner_ms, 1_500);
+                // Strong Bones at five with the owner's kit (the bots' last block): limbs hold 0.75.
+                assert!((f.limb_max.get() - 0.75).abs() < 1e-6, "{tier:?} {role:?} {f:?}");
             }
         }
     }
