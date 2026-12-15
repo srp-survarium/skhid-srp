@@ -4297,6 +4297,8 @@ st_srp_face	Лицо
 st_srp_face_card	Лицо %1$s
 st_srp_form_edge_helmet_5_closed	Опустить забрало
 st_srp_form_edge_helmet_5_closed_back	Поднять забрало
+st_srp_form_rpd_bipod	Установить сошки
+st_srp_form_rpd_bipod_back	Снять сошки
 st_srp_fullscreen_hint	Игра занимает весь экран.\n+ Часто ровнее кадры и меньше задержка управления\n- Alt+Tab в другие программы медленнее
 st_srp_graphics_preset_hint	Меняет сразу несколько настроек графики.\n+ Чем выше качество, тем точнее освещение и тени.\n- Частота кадров может снизиться. Только минимум снижает детализацию.\nРазрешение, масштаб рендеринга и сглаживание сохраняются.
 st_srp_grenade_throw_time	Время броска гранаты

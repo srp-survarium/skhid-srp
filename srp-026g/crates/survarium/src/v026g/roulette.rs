@@ -776,12 +776,14 @@ impl Pool {
                 .max_by_key(|&&(level, _, ammo)| (level, std::cmp::Reverse(ammo.ammo)))
                 .map(|&(_, _, ammo)| ammo)
         };
-        // The guns of `category` fitting `slots` in `band`'s levels, each with its ammunition.
+        // The guns of `category` fitting `slots` in `band`'s levels, each with its ammunition; a gun's
+        // other form (the RPD with its bipod) is that gun.
         let guns = |category: u8, (gun_slot, ammo_slots): (u8, [u8; 2]), levels: Band| {
             gear
                 .iter()
                 .filter(|item| {
                     !item.is_stack
+                        && item.form_of.is_none()
                         && item.category == category
                         && dictionary.fits(item.dict_id, gun_slot)
                         && item_params::item_params(item.dict_id).is_some_and(|p| p.gun.is_some())

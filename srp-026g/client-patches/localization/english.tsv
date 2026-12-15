@@ -4297,6 +4297,8 @@ st_srp_face	Face
 st_srp_face_card	Face %1$s
 st_srp_form_edge_helmet_5_closed	Close visor
 st_srp_form_edge_helmet_5_closed_back	Open visor
+st_srp_form_rpd_bipod	Attach bipod
+st_srp_form_rpd_bipod_back	Remove bipod
 st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower
 st_srp_graphics_preset_hint	Changes several graphics settings at once.\n+ Higher presets add richer lighting and finer shadows.\n- They can lower FPS. Only Minimal reduces distance detail.\nResolution, render scale and antialiasing stay as set.
 st_srp_grenade_throw_time	Grenade throw time

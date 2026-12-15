@@ -1637,7 +1637,8 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     let ammo = damage::ammo();
     let mut weapons: Vec<Value> = Vec::new();
     for w in weapons::all() {
-        if !in_game(w.dict_id) {
+        // A gun's other form (the RPD with its bipod) shoots as that gun.
+        if !in_game(w.dict_id) || dictionary.item(w.dict_id).is_some_and(|item| item.form_of.is_some()) {
             continue;
         }
         let rounds: Vec<&str> = ammo
