@@ -68,6 +68,8 @@ struct CommanderPass<'a> {
     #[cfg(test)]
     bench_human: Option<Place>,
     #[cfg(test)]
+    bench_human_takes: plays::PlayKind,
+    #[cfg(test)]
     bench_camper: &'a Option<super::tests::BenchCamper>,
     tracker: &'a view::Tracker,
     memo: &'a plays::memo::Memo,
@@ -188,6 +190,8 @@ impl Bots {
             research_units: self.research_units.as_ref(),
             #[cfg(test)]
             bench_human: self.bench_human,
+            #[cfg(test)]
+            bench_human_takes: self.bench_human_takes,
             #[cfg(test)]
             bench_camper: &self.bench_camper,
             tracker: &self.tracker,

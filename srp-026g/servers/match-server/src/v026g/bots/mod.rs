@@ -491,9 +491,12 @@ pub(super) struct Bots {
     tunings: tuning::TeamTunings,
     /// The real-map bench's human stand-in (`SRP_BENCH_HUMAN`, CG-12):
     /// the plays take this bot for a human, and its commander gives it
-    /// Raid whenever Raid is a candidate.
+    /// [`Self::bench_human_takes`] whenever that is a candidate.
     #[cfg(test)]
     bench_human: Option<Place>,
+    /// The play the stand-in human takes whenever it is a candidate: Raid, or Capture (`SRP_BENCH_HUMAN_PLAY=capture`).
+    #[cfg(test)]
+    bench_human_takes: plays::PlayKind,
     /// [A244] The self-balancing counts the stand-in human's duels as a human's (`SRP_BENCH_HUMAN_DIAL=on`): the tracker
     /// takes his place for a bot, so without it the bench's dial never moves.
     #[cfg(test)]

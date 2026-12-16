@@ -30,6 +30,10 @@
 #                         the reverse, so a map's sides cancel in each pair
 #   H2H_TESTED            a head-to-head's changed team in each arm, A=<0|1>,B=<0|1>: h2h-read.py scores
 #                         its wins and margin, paired by map and seed (h2h-read.log)
+#   AB_TEAM               a plain A/B whose change is for one team (0 or 1) alone, as the stand-in human's:
+#                         h2h-read.py --team scores that team's wins and margin by arm (ab-team-read.log)
+#   SRP_BENCH_HUMAN       the place the plays take for a human, in both arms (a stand-in human run)
+#   SRP_BENCH_HUMAN_PLAY  what he plays, in both arms: bot, hunter or capture (needs SRP_BENCH_HUMAN)
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
@@ -107,6 +111,7 @@ ONE_SIDE=${SRP_BENCH_ONE_SIDE:-}
 SIDE1_TUNING_A=${SRP_BENCH_SIDE1_TUNING_A:-${SRP_BENCH_SIDE1_TUNING:-}}
 SIDE1_TUNING_B=${SRP_BENCH_SIDE1_TUNING_B:-${SRP_BENCH_SIDE1_TUNING:-}}
 H2H_TESTED=${H2H_TESTED:-}
+AB_TEAM=${AB_TEAM:-}
 case $ONE_SIDE in
 '' | off | 0) ONE_SIDE= ;;
 on | 1) ;;
@@ -115,9 +120,15 @@ esac
 [[ -n $ONE_SIDE || ( -z $SIDE1_TUNING_A && -z $SIDE1_TUNING_B ) ]] ||
     die "SRP_BENCH_SIDE1_TUNING* is team 1's tuning in a head-to-head: set SRP_BENCH_ONE_SIDE=on"
 [[ -z $H2H_TESTED || -n $ONE_SIDE ]] || die "H2H_TESTED scores a head-to-head: set SRP_BENCH_ONE_SIDE=on"
+[[ -z $AB_TEAM || $AB_TEAM == 0 || $AB_TEAM == 1 ]] || die "AB_TEAM: '$AB_TEAM' is no team: 0 or 1"
+[[ -z $AB_TEAM || -z $H2H_TESTED ]] || die "AB_TEAM reads a plain A/B, H2H_TESTED a head-to-head: one of them"
 if [[ -n ${SRP_BENCH_SECONDS:-} ]]; then
     [[ $SRP_BENCH_SECONDS =~ ^[1-9][0-9]*$ ]] || die "SRP_BENCH_SECONDS: '$SRP_BENCH_SECONDS' is no whole number of seconds"
 fi
+if [[ -n ${SRP_BENCH_HUMAN:-} ]]; then
+    [[ $SRP_BENCH_HUMAN =~ ^[0-9]+$ ]] || die "SRP_BENCH_HUMAN: '$SRP_BENCH_HUMAN' is no place number"
+fi
+[[ -z ${SRP_BENCH_HUMAN_PLAY:-} || -n ${SRP_BENCH_HUMAN:-} ]] || die "SRP_BENCH_HUMAN_PLAY is the stand-in human's: set SRP_BENCH_HUMAN"
 
 build_test_bin() {
     local src=$1 out_log=$2 exe
@@ -192,6 +203,8 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     [[ -z $SIDE1_TUNING_A ]] || echo "side1_tuning_A $SIDE1_TUNING_A"
     [[ -z $SIDE1_TUNING_B ]] || echo "side1_tuning_B $SIDE1_TUNING_B"
     [[ -z $H2H_TESTED ]] || echo "h2h_tested $H2H_TESTED"
+    [[ -z $AB_TEAM ]] || echo "ab_team $AB_TEAM"
+    [[ -z ${SRP_BENCH_HUMAN:-} ]] || echo "human ${SRP_BENCH_HUMAN} ${SRP_BENCH_HUMAN_PLAY:-bot}"
     echo "seeds $SEEDS"
     echo "modes $MODES"
     echo "maps $MAPS"
@@ -221,6 +234,8 @@ export BENCH_SECONDS="${SRP_BENCH_SECONDS:-}"
 export BENCH_ONE_SIDE="$ONE_SIDE"
 export BENCH_SIDE1_TUNING_A="$SIDE1_TUNING_A"
 export BENCH_SIDE1_TUNING_B="$SIDE1_TUNING_B"
+export BENCH_HUMAN="${SRP_BENCH_HUMAN:-}"
+export BENCH_HUMAN_PLAY="${SRP_BENCH_HUMAN_PLAY:-}"
 export BENCH_SIDES="$SIDES"
 export BENCH_EVENTS="$EVENTS"
 export BENCH_FINGERPRINT="$FINGERPRINT"
@@ -251,6 +266,8 @@ arm=$1 mode=$2 map=$3 seed=$4
     [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
     [[ -z $BENCH_SECONDS ]] || export SRP_BENCH_SECONDS="$BENCH_SECONDS"
     [[ -z $BENCH_ONE_SIDE ]] || export SRP_BENCH_ONE_SIDE=on
+    [[ -z $BENCH_HUMAN ]] || export SRP_BENCH_HUMAN="$BENCH_HUMAN"
+    [[ -z $BENCH_HUMAN_PLAY ]] || export SRP_BENCH_HUMAN_PLAY="$BENCH_HUMAN_PLAY"
     if [[ $arm == A ]]; then
         bin=$BENCH_ABIN
         work=$BENCH_WORK_A
@@ -354,6 +371,10 @@ python3 "$HERE/ab-read.py" "$OUT_DIR" | tee "$OUT_DIR/ab-read.log"
 if [[ -n $H2H_TESTED ]]; then
     echo "== Scoring the head-to-head with h2h-read.py =="
     python3 "$HERE/h2h-read.py" "$OUT_DIR" --tested "$H2H_TESTED" | tee "$OUT_DIR/h2h-read.log"
+fi
+if [[ -n $AB_TEAM ]]; then
+    echo "== Scoring team $AB_TEAM by arm with h2h-read.py =="
+    python3 "$HERE/h2h-read.py" "$OUT_DIR" --team "$AB_TEAM" | tee "$OUT_DIR/ab-team-read.log"
 fi
 identical=0
 if [[ $REQUIRE_IDENTICAL == 1 ]]; then

@@ -68,6 +68,7 @@ impl CommanderPass<'_> {
                     })
                     .collect();
                 let stations = stations_of(&ErrandMap { tactics, memo, tuning }, shown, &payers);
+                let humans_inside = if capture.humans { research_plan::humans_inside(view, team) } else { Vec::new() };
                 let side = team_bots.iter().find_map(|b| b.side);
                 match home_of(&tactics.world.map, side) {
                     Some(home) => research_plan::plan(&PlanInput {
@@ -81,6 +82,7 @@ impl CommanderPass<'_> {
                         time_left_s: view.time_left_s,
                         near_m: capture.near_m,
                         two_inside: capture.two_inside,
+                        humans_inside: &humans_inside,
                     }),
                     None => ResearchPlan::default(),
                 }

@@ -75,9 +75,9 @@ impl CommanderPass<'_> {
             blocks.push((bot.place, plays::collect::take_blocks(&cx, &candidates)));
             #[cfg(test)]
             if self.bench_human == Some(bot.place)
-                && candidates.iter().any(|c| c.kind == plays::PlayKind::Raid)
+                && candidates.iter().any(|c| c.kind == self.bench_human_takes)
             {
-                candidates.retain(|c| c.kind == plays::PlayKind::Raid);
+                candidates.retain(|c| c.kind == self.bench_human_takes);
             }
             let goal = match bot.playing.intent.go {
                 Go::To { at, .. } => Some(at),

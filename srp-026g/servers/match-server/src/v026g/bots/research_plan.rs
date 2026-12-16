@@ -28,13 +28,18 @@
 //!   theirs): no plan; the restores of our units go on (`plays::capture`).
 //!
 //! The plan needs at most as many bots inside as the team has living; a bot left over covers a planned unit from a watch
-//! spot. A unit whose stands are all under zones on all match is no target while no living bot of the team bears its
+//! spot.
+//!
+//! **A human of ours inside a unit not ours** (design 5.6) is our capture, whether or not the plan has it: his unit is in
+//! every plan, at no way, with him counted inside (P and the ring's time by the count with him). The bots leave it to him
+//! (none inside, a spare one covers him from a watch spot), join him where two are planned inside (an enemy's unit with an
+//! enemy known near it), or both; the units left are planned around his. A unit whose stands are all under zones on all match is no target while no living bot of the team bears its
 //! zone errand (`plays::capture::priced_stand_of`: its crossing and a capture's time in the zone at Research's spend). "Home first", "two when level", "the third when ahead" and "deny their third" come out of the one value.
 
 use mapdata::Vec3;
 use research_rule::{MAX_ZONES, MICRO, Params};
 
-use super::view::UnitsShown;
+use super::view::{MatchView, UnitsShown};
 
 /// The study's chance a step succeeds (revision 37+): a neutral unit by the count inside at the start (one, two or more).
 const P_NEUTRAL: [f32; 2] = [0.57, 0.80];
@@ -83,20 +88,32 @@ pub(crate) struct PlanInput<'a> {
     pub(crate) near_m: f32,
     /// The bench's "2 inside" switch (`plays.capture.two_inside`): two bots inside every planned unit.
     pub(crate) two_inside: bool,
+    /// Our living humans inside each unit (the HUD's own places inside that are no bot), in the config's order; none with
+    /// the bench's switch `plays.capture.human` off.
+    pub(crate) humans_inside: &'a [u8],
 }
 
-/// The team's plan: how many bots each unit gets (0: not in the plan; 1: one inside; 2: two, inside or one covering).
+/// A unit's two Capture slots: the first goes inside, the second covers from a watch spot (or goes inside too).
+pub(crate) const SLOTS: usize = 2;
+
+/// The team's plan: which of each unit's Capture slots it offers. None: not in the plan; the first: one inside; both: two,
+/// inside or one covering; the second alone: a cover of a human of ours inside.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ResearchPlan {
-    slots: [u8; MAX_ZONES],
+    offers: [[bool; SLOTS]; MAX_ZONES],
     /// The points the plan is expected to earn (the log's).
     value: f32,
 }
 
 impl ResearchPlan {
-    /// The Capture slots unit `unit` gets.
+    /// Whether the plan offers unit `unit`'s slot `slot`.
+    pub(crate) fn offers(&self, unit: usize, slot: usize) -> bool {
+        self.offers.get(unit).and_then(|slots| slots.get(slot)).is_some_and(|&offered| offered)
+    }
+
+    /// How many of unit `unit`'s slots the plan offers: the bots it takes there.
     pub(crate) fn slots(&self, unit: usize) -> u32 {
-        self.slots.get(unit).map_or(0, |&n| u32::from(n))
+        self.offers.get(unit).map_or(0, |slots| slots.iter().filter(|&&offered| offered).count() as u32)
     }
 
     pub(crate) fn value(&self) -> f32 {
@@ -127,6 +144,18 @@ struct Unit {
     /// Our progress on it, and theirs (draining first), thousandths.
     ours_permille: u32,
     theirs_permille: u32,
+    /// Our humans inside: his capture is ours, at no way.
+    humans: usize,
+}
+
+/// Our living humans inside each unit, as the HUD shows the team's own places inside (a bot's place is none), in the
+/// config's order; none in another mode.
+pub(crate) fn humans_inside(view: &MatchView, team: u8) -> Vec<u8> {
+    let Some(shown) = view.research.as_ref() else {
+        return Vec::new();
+    };
+    let humans = view.team(team).filter(|p| p.alive && !p.bot).fold(0u32, |mask, p| mask | 1 << p.place);
+    shown.units.iter().map(|unit| (unit.own_inside(team) & humans).count_ones() as u8).collect()
 }
 
 /// Points a second for owning `owned` units.
@@ -146,7 +175,7 @@ fn time_to(points: f32, rate: f32) -> f32 {
 
 /// The team's plan.
 pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
-    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, near_m, two_inside } = *input;
+    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, near_m, two_inside, humans_inside } = *input;
     let count = shown.units.len().min(stations.len()).min(MAX_ZONES);
     if bots.is_empty() || count == 0 {
         return ResearchPlan::default();
@@ -181,6 +210,7 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
                 guarded: enemies.iter().any(|&enemy| enemy.distance_xz(station) < near_m),
                 ours_permille: ring(team),
                 theirs_permille,
+                humans: humans_inside.get(u).map_or(0, |&n| usize::from(n)),
             }
         })
         .collect();
@@ -192,15 +222,27 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
     if our_time < their_best.min(time_left_s) {
         return ResearchPlan::default();
     }
-    let targets: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].open).collect();
+    // A human's units are in every plan; the others are the plan's choice.
+    let his: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].humans > 0).collect();
+    let targets: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].open && units[u].humans == 0).collect();
+    // The bots sent inside: as many as the count planned inside wants beside our humans there, none into a unit they may
+    // not enter.
+    let bots_in = |u: usize| {
+        let planned: usize = if two_inside || (units[u].owner == Owner::Theirs && units[u].guarded) { 2 } else { 1 };
+        if units[u].open { planned.saturating_sub(units[u].humans) } else { 0 }
+    };
+    // The count inside: his humans with the bots sent.
+    let inside = |u: usize| units[u].humans + bots_in(u);
     let mut best = ResearchPlan::default();
     let mut best_bot_s = f32::INFINITY;
-    for set in 1..(1u32 << targets.len()) {
-        let mut chosen: Vec<usize> = targets.iter().enumerate().filter(|&(i, _)| set >> i & 1 != 0).map(|(_, &u)| u).collect();
-        let inside = |u: usize| if two_inside || (units[u].owner == Owner::Theirs && units[u].guarded) { 2 } else { 1 };
-        if chosen.iter().map(|&u| inside(u)).sum::<usize>() > bots.len() {
+    for set in 0..(1u32 << targets.len()) {
+        let mut chosen: Vec<usize> = his.clone();
+        chosen.extend(targets.iter().enumerate().filter(|&(i, _)| set >> i & 1 != 0).map(|(_, &u)| u));
+        if chosen.iter().map(|&u| bots_in(u)).sum::<usize>() > bots.len() {
             continue;
         }
+        // His capture runs from where he is: no way.
+        let way_s = |u: usize| if units[u].humans > 0 { 0.0 } else { units[u].way_s };
         // The steps in the order they fall: each unit's own bots work it at once, so by when each is done.
         let capture_s = |u: usize, n: usize| shown.captures.with(n).map_or(f32::INFINITY, |ms| ms as f32 / 1000.0) * {
             let unit = units[u];
@@ -209,7 +251,7 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
                 _ => (unit.theirs_permille + 1000 - unit.ours_permille.min(1000)) as f32 / 1000.0,
             }
         };
-        chosen.sort_by(|&a, &b| (units[a].way_s + capture_s(a, inside(a))).total_cmp(&(units[b].way_s + capture_s(b, inside(b)))));
+        chosen.sort_by(|&a, &b| (way_s(a) + capture_s(a, inside(a))).total_cmp(&(way_s(b) + capture_s(b, inside(b)))));
         let (mut ours_k, mut theirs_k) = (ours, theirs);
         let margin = |o: usize, t: usize| rate(params, o) - rate(params, t);
         // How long a gain made at `at` s lasts, with the teams then owning `o` and `t` units.
@@ -227,37 +269,39 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
                 _ => P_NEUTRAL[n.min(2) - 1],
             };
             let full_s = capture_s(u, n);
-            let mut at = unit.way_s;
+            let mut at = way_s(u);
             if unit.owner == Owner::Theirs {
                 // The neutralisation: their rate drops at once.
                 at += full_s * unit.theirs_permille as f32 / (unit.theirs_permille + 1000) as f32;
                 value += p * (margin(ours_k, theirs_k - 1) - margin(ours_k, theirs_k)) * lasts(at, ours_k, theirs_k - 1, unit.rank);
                 theirs_k -= 1;
-                at = unit.way_s + full_s;
+                at = way_s(u) + full_s;
             } else {
                 at += full_s;
             }
             value += p * (margin(ours_k + 1, theirs_k) - margin(ours_k, theirs_k)) * lasts(at, ours_k + 1, theirs_k, unit.rank);
             ours_k += 1;
-            bot_s += n as f32 * (unit.way_s + full_s);
+            bot_s += bots_in(u) as f32 * (unit.way_s + full_s);
         }
         // The most points; of two that earn alike (within a hundredth of a point), the fewer bot-seconds.
         let better = value > best.value + 0.01 || (value > 0.0 && (value - best.value).abs() <= 0.01 && bot_s < best_bot_s);
         if better {
             best_bot_s = bot_s;
-            let mut slots = [0u8; MAX_ZONES];
+            let mut offers = [[false; SLOTS]; MAX_ZONES];
             for &u in &chosen {
-                slots[u] = inside(u) as u8;
+                for slot in offers[u].iter_mut().take(bots_in(u)) {
+                    *slot = true;
+                }
             }
-            // A bot left over covers a planned unit with one inside, the soonest done first.
-            let mut spare = bots.len() - chosen.iter().map(|&u| inside(u)).sum::<usize>();
+            // A bot left over covers a planned unit with one inside, his or a bot's, the soonest done first.
+            let mut spare = bots.len() - chosen.iter().map(|&u| bots_in(u)).sum::<usize>();
             for &u in &chosen {
-                if spare > 0 && slots[u] == 1 {
-                    slots[u] = 2;
+                if spare > 0 && inside(u) == 1 && !offers[u][1] {
+                    offers[u][1] = true;
                     spare -= 1;
                 }
             }
-            best = ResearchPlan { slots, value };
+            best = ResearchPlan { offers, value };
         }
     }
     best
@@ -290,10 +334,37 @@ mod tests {
     const HOME: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 
     fn plan_with(stations: &[Station], shown: &UnitsShown, bots: &[Vec3], enemies: &[Vec3], time_left_s: f32) -> ResearchPlan {
+        plan_with_humans(stations, shown, bots, enemies, time_left_s, &[])
+    }
+
+    fn plan_with_humans(
+        stations: &[Station],
+        shown: &UnitsShown,
+        bots: &[Vec3],
+        enemies: &[Vec3],
+        time_left_s: f32,
+        humans_inside: &[u8],
+    ) -> ResearchPlan {
         let p = params();
-        let input =
-            PlanInput { params: &p, shown, team: 0, stations, bots, enemies, home: HOME, time_left_s, near_m: 25.0, two_inside: false };
+        let input = PlanInput {
+            params: &p,
+            shown,
+            team: 0,
+            stations,
+            bots,
+            enemies,
+            home: HOME,
+            time_left_s,
+            near_m: 25.0,
+            two_inside: false,
+            humans_inside,
+        };
         plan(&input)
+    }
+
+    /// Which slots of each unit the plan offers.
+    fn offered(plan: &ResearchPlan) -> Vec<[bool; SLOTS]> {
+        (0..3).map(|u| [plan.offers(u, 0), plan.offers(u, 1)]).collect()
     }
 
     fn plan_of(shown: &UnitsShown, bots: &[Vec3], enemies: &[Vec3], time_left_s: f32) -> ResearchPlan {
@@ -346,5 +417,32 @@ mod tests {
         let neutral = shown([None; 3], [0, 0]);
         let shut = [OPEN[0], OPEN[1], Station::Shut(STATIONS[2])];
         assert_eq!(planned(&plan_with(&shut, &neutral, &[HOME; 3], &[], 900.0)), [2, 1, 0]);
+    }
+
+    /// [design 5.6] A human of ours inside the home unit is our capture: the bots leave it to him and plan the others around
+    /// his (one bot: B; two: B and C); a bot left over covers him from a watch spot (his unit's second slot alone).
+    #[test]
+    fn a_human_inside_is_our_capture_and_the_bots_plan_around_him() {
+        let neutral = shown([None; 3], [0, 0]);
+        let him = [1, 0, 0];
+        let (none, first, second) = ([false, false], [true, false], [false, true]);
+        let plan = |bots: &[Vec3]| offered(&plan_with_humans(&OPEN, &neutral, bots, &[], 900.0, &him));
+        assert_eq!(plan(&[HOME]), [none, first, none]);
+        assert_eq!(plan(&[HOME; 2]), [none, first, first]);
+        assert_eq!(plan(&[HOME; 3]), [second, first, first]);
+        // Without him the bots take the home unit first.
+        assert_eq!(offered(&plan_of(&neutral, &[HOME], &[], 900.0)), [first, none, none]);
+    }
+
+    /// [design 5.6] A human of ours inside an enemy's unit with an enemy known near it: two are planned inside, so a bot
+    /// joins him; into a unit the bots may not enter (shut) none goes.
+    #[test]
+    fn a_bot_joins_a_human_where_two_go_inside() {
+        let theirs = shown([Some(Team::Zero), Some(Team::One), Some(Team::One)], [10, 30]);
+        let plan = plan_with_humans(&OPEN, &theirs, &[HOME], &[STATIONS[1]], 900.0, &[0, 1, 0]);
+        assert_eq!(offered(&plan)[1], [true, false], "{plan:?}");
+        let shut = [OPEN[0], Station::Shut(STATIONS[1]), OPEN[2]];
+        let plan = plan_with_humans(&shut, &theirs, &[HOME], &[STATIONS[1]], 900.0, &[0, 1, 0]);
+        assert!(!plan.offers(1, 0), "{plan:?}");
     }
 }

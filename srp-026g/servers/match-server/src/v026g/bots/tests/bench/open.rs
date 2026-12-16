@@ -51,6 +51,11 @@ impl<'a> MatchBench<'a> {
         let smoke_habit = human.as_ref().and_then(|h| standin_smoke::SmokeHabit::start(h.place, seed, level, mode.number(), per_team));
         let trap_habit = human.as_ref().and_then(|h| standin_trap_habit::TrapHabit::start(h.place, seed, level, mode.number(), per_team));
         bots.bench_human = human.as_ref().map(|h| h.place);
+        // [design 5.6] `SRP_BENCH_HUMAN_PLAY=capture`: the stand-in human goes for units.
+        if HumanPlay::from_env() == HumanPlay::Capture {
+            assert!(bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY=capture needs SRP_BENCH_HUMAN=<place>");
+            bots.bench_human_takes = super::super::plays::PlayKind::Capture;
+        }
         bots.bench_human_dial = bench_settings().var("SRP_BENCH_HUMAN_DIAL").as_deref() == Ok("on");
         bots.bench_enemy_lanes = EnemyLanes::from_env();
         let blocks = BlockTally::default();
