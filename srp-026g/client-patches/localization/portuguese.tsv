@@ -4793,9 +4793,9 @@ st_srp_technical_411_description	Velocidade de desarme de armadilhas:
 st_srp_technical_411_name	Sapador
 st_srp_technical_412_description	Ouça o pino quando um inimigo próximo for lançar uma granada.
 st_srp_technical_412_name	Ouvido Apurado
-st_srp_technical_413_description	Com tanque de oxigênio no kit:
+st_srp_technical_413_description	Com tanque de oxigênio (máx. +1 para tanques de nível 1–6)
 st_srp_technical_413_name	Bolso do Tanque
-st_srp_technical_414_description	Com tanque de oxigênio no kit:
+st_srp_technical_414_description	Com tanque de oxigênio (máx. +1 para tanques de nível 1–6)
 st_srp_technical_414_name	Bolso Fundo
 st_srp_technical_422_description	Pegue uma granada ativa perto de você com a tecla de usar e jogue-a de volta. O tempo da espoleta continua correndo.
 st_srp_technical_422_name	De Volta ao Remetente

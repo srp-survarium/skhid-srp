@@ -3118,15 +3118,17 @@ def main():
         written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
                                            lambda path: open(files[path], 'rb').read())
         bufs.update({p: data[p] for p in written})
-        for p, touched in lists.items():  # a rewritten list: its items past the old count added, past the new gone
-            source = bytearray(open(files[p], 'rb').read())
-            for lst in touched:
-                was, now = rec(source, find(source, lst[1:]))[4], rec(data[p], find(data[p], lst[1:]))[4]
+        for p, paths in written.items():
+            had = {} if p in made else {q: v for q, _, v in walk(bytearray(open(files[p], 'rb').read()))}
+            for lst in lists.get(p, ()):
+                # A second bonus can extend a list the first just created. Its whole path is
+                # added below. Only a pre-existing list has an old count to compare.
+                if lst not in had:
+                    continue
+                was, now = had[lst], rec(data[p], find(data[p], lst[1:]))[4]
                 grown.setdefault(p, {})[lst] = now - was
                 added.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(was, now))
                 gone.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(now, was))
-        for p, paths in written.items():
-            had = set() if p in made else {q for q, _, _ in walk(bytearray(open(files[p], 'rb').read()))}
             allowed.setdefault(p, set()).update(q for q in paths if q in had or p in made)
             for q in (q for q in paths if q not in had and p not in made and
                       not any(q.startswith(lst + '[') for lst in lists.get(p, ()))):

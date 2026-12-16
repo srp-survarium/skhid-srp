@@ -111,7 +111,7 @@ impl Rates {
                 if Arms::of_kit(equipment, role, k).is_none_or(|arms| arms.primary.0.item != item) {
                     continue;
                 }
-                let modifiers = bot_skills::bot_modifiers(&kits);
+                let modifiers = bot_skills::bot_kit_modifiers(&kits, k);
                 let capacity = bot_skills::carry_capacity(kit, &modifiers);
                 let weight = kit.weight();
                 let t = bot_skills::weight_cost(weight, capacity);
@@ -497,7 +497,6 @@ mod tests {
             let mut seen = Vec::new();
             for role in roles {
                 let kits = bot_kits(equipment, role);
-                let modifiers = bot_skills::bot_modifiers(&kits);
                 for (k, kit) in kits.iter().enumerate() {
                     let Some(arms) = Arms::of_kit(equipment, role, k) else {
                         continue;
@@ -508,6 +507,7 @@ mod tests {
                     }
                     seen.push(item);
                     let body = Rates::of(tier, item);
+                    let modifiers = bot_skills::bot_kit_modifiers(&kits, k);
                     let bot = stamina::Rates::of_kit(kit, &modifiers);
                     assert_eq!((bot.spend(), bot.regen(), bot.jump()), (body.spend, body.regen, body.jump), "{tier:?} {role:?} {k} {item}");
                 }

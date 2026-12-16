@@ -4793,9 +4793,9 @@ st_srp_technical_411_description	Ansojen purkamisen nopeus:
 st_srp_technical_411_name	Pioneeri
 st_srp_technical_412_description	Kuulet sokan, kun lähellä oleva vihollinen alkaa heittää kranaattia.
 st_srp_technical_412_name	Tarkka kuulo
-st_srp_technical_413_description	Happipullo varusteissa:
+st_srp_technical_413_description	Happipullo varusteissa (enintään +1 tason 1–6 pulloilla)
 st_srp_technical_413_name	Pullotasku
-st_srp_technical_414_description	Happipullo varusteissa:
+st_srp_technical_414_description	Happipullo varusteissa (enintään +1 tason 1–6 pulloilla)
 st_srp_technical_414_name	Syvät taskut
 st_srp_technical_422_description	Poimi lähellä oleva laukaistu kranaatti käyttönäppäimellä ja heitä se takaisin. Sytytin palaa edelleen.
 st_srp_technical_422_name	Takaisin lähettäjälle
