@@ -1190,7 +1190,7 @@ impl Core<'_> {
             (Some(choice), _) => plain(choice.map_id),
             (None, Some(played)) => (played.map().id, Some(played)),
             // Neither a room's nor against bots: a map of the pool drawn at
-            // random, never Blackout (a room's mode only, by its card) nor a
+            // random, never Blackout (chosen explicitly in a room or PvB) nor a
             // mode of each for himself (this match is of two teams, up to 20 players).
             (None, None) => {
                 let drawn = |map: &&maps::MapMode| {

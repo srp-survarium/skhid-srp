@@ -23,18 +23,25 @@ fn release_data_has_four_complete_ballots() {
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    assert_eq!(world.core.room_entries().iter().filter(|entry| entry.bots).count(), crate::v026g::pvb::MAPS.len());
     world.advance(Duration::from_secs(2));
     let rooms = &world.core.rooms;
     assert_eq!(rooms.len(), 4);
     let ffa = rooms.standing().unwrap();
     assert_eq!(ffa.cards.len(), 8, "{:?}", ffa.cards);
     assert!(!ffa.is_public());
+    assert_level_ballots(rooms);
+}
+
+fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
     for cap in [6, 10, 15] {
         let room = rooms.level_room(cap).unwrap();
         assert_eq!(room.cards.len(), 8);
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
+        let blackout = room.cards.iter().filter(|card| card.bots() && card.played.mode() == maps::GameMode::Blackout);
+        assert_eq!(blackout.count(), 1, "level {cap} bot row");
     }
 }
 
@@ -175,6 +182,31 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
         assert_eq!(setup.kind, kind);
         assert_eq!(setup.players.iter().filter(|p| p.driven).count(), driven);
     }
+}
+
+#[test]
+fn a_blackout_bot_vote_starts_the_selected_map_solo() {
+    let mut world = with_maps();
+    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    let alice = world.connect("Alice");
+    world.advance(Duration::from_secs(2));
+    assert_level_ballots(&world.core.rooms);
+    let room = world.core.rooms.level_room(6).unwrap();
+    let key = room.key;
+    let vote = room
+        .cards
+        .iter()
+        .position(|card| card.bots() && card.played.mode() == maps::GameMode::Blackout)
+        .unwrap();
+    let selected = room.cards[vote].played;
+    rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    rows(&mut world, alice, ROOM_VOTE_BASE + vote as u32, 1);
+    room_match_starts(&mut world, &[alice], LONE_START);
+    let made = world.host.made.locked();
+    let setup = &made[0].1;
+    assert_eq!(setup.played, selected);
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 9);
 }
 
 #[test]

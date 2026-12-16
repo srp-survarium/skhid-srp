@@ -146,32 +146,29 @@ fn a_timed_batteries_match_takes_no_server_bots() {
     assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
 }
 
-/// The server's bots play only the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
-/// Batteries and Team Deathmatch, day) in both PvB and private bot rooms: an unoffered
-/// Batteries/TDM map (evening/rain or another level) is refused with server bots and allowed
-/// for players alone.
+/// PvB and rooms accept each offered map, including the Blackout variants.
+/// Other weather on the same level remains available to humans alone.
 #[test]
-fn server_bots_only_play_the_16_supported_pvb_maps() {
+fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let unoffered = maps::playable()
-        .find(|map| {
-            matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
-                && !MAPS.contains(&map.id)
-        })
-        .expect("a playable Batteries/TDM map outside pvb::MAPS")
+    let unoffered = maps::playable_in(GameMode::Blackout)
+        .find(|map| map.weather != maps::weather::DAY)
+        .expect("a Blackout map in another weather")
         .id;
 
     for kind in [
         MatchKind::WithBots(BotsFrom::Play),
         MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
+        MatchKind::WithBots(BotsFrom::Standing),
     ] {
-        for map_id in [MAP_BATTERIES, MAP_TDM] {
+        for map_id in MAPS {
             let mut ok = seated(5, map_id, &[3, 4]);
             ok.kind = kind;
             let ticket = registry.create(ok).expect("supported bot map");
+            assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, map_id);
             registry.end(ticket.match_id);
         }
         let mut bad = seated(5, unoffered, &[3, 4]);

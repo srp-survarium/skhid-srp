@@ -528,8 +528,8 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, on one of 16 maps (the day of each level, batteries and Team
-  Deathmatch). Its teams are fixed: no late joiner.
+  10 a side, with 24 choices across eight daytime levels in Batteries, Team Deathmatch
+  and Blackout. Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),

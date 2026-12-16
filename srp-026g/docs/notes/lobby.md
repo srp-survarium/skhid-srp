@@ -367,7 +367,7 @@ Requests (`request_players_range(start, count)`, `int` arguments, as §2.16.1):
 Reply to the status: one `91`, both numbers 0 in every row, at most `count` rows (the header always):
 
 - row 0, `place = 2 050 000 000`: `B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default map>;<running>;<max matches>`, `sizes` joined by `.`. Example: `B1;0;3;5;6.8.10;8;61;2;5` (allowed; the player's equipment level 3 of at most 5; sizes 6, 8, 10, 8 first; Rudnya batteries first; 2 bot matches of at most 5).
-- row `i` from 1, `place = 2 050 000 000 + i`: a map offered, `<map_id>;<level>;<mode>;<free>`. `free` is how many more matches against bots may start now (0: none, the map's slot is busy); with the mode off it is 0. The maps are the server's own list (16: the day of each level 1 to 8 in batteries, mode 2, and in Team Deathmatch, mode 4; never London, a timed battery or another weather): the movie shows only these.
+- Map rows start at `i = 1`, with `place = 2 050 000 000 + i` and `<map_id>;<level>;<mode>;<free>`. `free` is how many more matches against bots may start now, zero with the mode off. The movie shows the server's list of up to 24 choices on daytime levels 1 to 8 in Batteries (2), Team Deathmatch (4) and Blackout (6).
 
 Reply to a choice: one `91` with one row at the start asked:
 

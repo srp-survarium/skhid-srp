@@ -61,7 +61,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
+  - Each vote draws up to four ready Batteries, Team Deathmatch or Blackout bot maps
     followed by up to four maps for humans from the whole pool. A card's row
     is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
     a day map may be on either row, or on both of one ballot (the owner's of
@@ -378,10 +378,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       unclicked"). Turned on, it unticks every mode and map the bots play none of; they are
       greyed and cannot be chosen while it is on, and the pool's count is of the rest. Turned
       off, they can be chosen again and stay unticked until ticked.
-    - The bots play batteries, timed batteries and Team Deathmatch (not Research, which the
-      match server refuses them, nor Blackout, which Play vs Bots never offered) on a map with a
-      bots' map file in `SRP_MAPDATA_DIR`, and only with Player vs Bots on (`SRP_PVB`). The
-      server keeps only those maps of the pool sent; none of them: refused (code 8).
+    - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
+      on the eight daytime levels with ready bot files. Blackout uses the same files as Batteries.
+      The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
       (`RoomKind { entry, players }`). Turned on, "With bots" leaves the PIN field optional, its

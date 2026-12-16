@@ -3,6 +3,30 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Blackout with bots
+
+Implemented on `feat/blackout-bots` from `58b5c4c5be`. The eight daytime
+Blackout maps use their Batteries projects and full bot awareness. The lobby
+offers 24 map ids over 16 projects. The PvB menu preserves the selected level
+when switching modes. Public votes and private bot rooms use the same list.
+The existing wire format, simulation and saved worlds are unchanged.
+
+The focused lobby run passed 155 tests with three ignored. An isolated run of
+`release_data_has_four_complete_ballots` also passed on local game data
+SHA-256 `25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+All 24 eligible entries reached the room pool. Each public level ballot
+had four bot cards including one Blackout card, and four PvP cards.
+The 28 match registry and objective tests passed with two test threads.
+`ffa-ui` passed in Ruffle, including the bot vote, private room creation
+and PvB mode switch. The server's PvB end-to-end test and `cargo:web-server`
+passed.
+
+The wider session and end-to-end runs hit missing modification 1374.
+Three lobby preset tests still expect a level 5 cap. Localization reported
+`st_srp_form_` in InventoryList. Strict Clippy reported existing warnings in
+session rewards, the room list and bot modules. The full match test run
+was stopped for excessive thread load. No native match, deployment or release.
+
 ## 2026-12-13 — Public level rooms and PLAY
 
 Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three

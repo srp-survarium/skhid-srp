@@ -21,8 +21,7 @@ package
     // fewer deaths, then the place in the match (the order its rows come in). Then Team Deathmatch,
     // 10 a side: each side in its column, the names and the score back, no standings.
     // Player vs Bots too (the match settings panel, SrvTopMatchSelection, told the server's status
-    // rows): free for all a mode of its menu after the protective device and Team Deathmatch, named
-    // by srp's text; chosen, the map menu lists the levels the server offers a free for all on.
+    // rows). Blackout and free for all each get their own label and map ids.
     // Ends showing the 10 player free for all for check.sh's screenshot, after a Team Deathmatch
     // one. Prints "RESULTS ..." lines and "RESULTS RESULT pass" or "RESULTS RESULT fail: ...".
     public class FfaResultsHarness extends Sprite
@@ -147,24 +146,32 @@ package
         }
 
         // The server's status (B1: allowed, sizes 3 to 5) and its maps "<map>;<level>;<mode>;<free>":
-        // batteries and Team Deathmatch on Rudnya and School, then the day free for all of each.
+        // The three daytime bot modes, plus the synthetic free for all rows.
         private function bots():void
         {
             var rows:Array = [];
             var sent:Array = ["B1;0;3;5;3.4.5;4;61;0;5", "61;1;2;1", "67;2;2;1", "117;1;4;1", "120;2;4;1",
-                "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
+                "219;1;6;1", "222;2;6;1", "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
             for (var i:int = 0; i < sent.length; ++i)
                 rows.push({nickname: sent[i], place: 2050000000 + i, ranking: 0, ranking_diff: 0});
             require(domain.getDefinition("survarium.gsearch.MatchMakingSettings").pvbTake(rows), "the status taken");
             var menus:Array = botMenus();
             var modes:Array = String(menus[1].rows).split(", ");
-            require(modes.length == 3 && modes[0].split("=")[1] == "2" && modes[1].split("=")[1] == "4"
-                && modes[2] == "Free for all=" + FREE_FOR_ALL, "the bot modes: " + menus[1].rows);
+            require(modes.length == 4 && modes[0].split("=")[1] == "2" && modes[1].split("=")[1] == "4"
+                && modes[2] == "Protective device: blackout=6"
+                && modes[3] == "Free for all=" + FREE_FOR_ALL, "the bot modes: " + menus[1].rows);
             require(menus[2].rows == "Rudnya=61, School=67", "the bot maps of the first mode: " + menus[2].rows);
-            // free for all chosen, as the open list's click tells it (closed, the menu tells nothing)
+            // Choose School, then switch to Blackout and keep the same level with its new id.
             var ListEvent:Class = domain.getDefinition("scaleform.clik.events.ListEvent") as Class;
+            menus[2].menu.selectedIndex = 1;
+            menus[2].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 1));
             menus[1].menu.selectedIndex = 2;
             menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 2));
+            menus = botMenus();
+            require(menus[2].rows == "Rudnya=219, School=222" && menus[2].menu.selectedIndex == 1,
+                "the Blackout map selection: " + menus[2].rows);
+            menus[1].menu.selectedIndex = 3;
+            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 3));
             menus = botMenus();
             require(menus[2].rows == "Rudnya=12, School=15", "the bot maps of free for all: " + menus[2].rows);
             trace("RESULTS Player vs Bots: modes " + menus[1].rows + "; free for all's maps " + menus[2].rows);
