@@ -3,6 +3,37 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Chemical Plant v0.11
+
+[Chemical Plant](notes/chemical-v011.md) uses the v0.11 renderer for day,
+evening and rain. It has 24 choices across eight modes. The five team
+modes extend both spawn areas into the side buildings. The bot pool
+uses two day layouts for nine of the choices. The older Vostok level 13
+entries are retired. The existing map and world formats still apply.
+
+The combined server and quick content built on `8fbcd50401`. All 60 bot
+exports matched the preview byte for byte. The two ignored lobby tests
+passed separately with the matching database and exports. They covered
+90 choices, 24 independent layouts, four complete ballots, the loss of
+six or three choices if a day file is missing, and 36 weather pairs.
+
+Passed content-edit, lamp-authoring, localization, ffa-maps, ffa-ui
+(30 Team Deathmatch rows), vostok-anomalies, bot-map-keys and
+cargo:lobby-server (351 unit tests, six ignored, one doc test).
+Session Clippy passed. The session suite passed 655 tests and failed
+the existing starter-kit reload case on item 44, modification 1374.
+
+Both day layouts passed grid, sight and tactics readback. All 52 starts
+on each layout have paths to both new buildings. The eight new starts
+have two-way paths, as do the 35 objective locations on the Batteries
+layout. Bots can leave the original upper starts 8–18 but cannot get
+back to them from the other team's side. The private file check verified
+99 entries and all 24 sets of filenames against the combined database.
+An isolated server accepted all 24 Chemical Plant choices and offered
+the nine bot choices with just the two day files and their prebuilds.
+The ten changed files passed SHA-256 verification in private staging.
+No native bot match, release or change to the running game server.
+
 ## 2026-12-16 — Protective device: Faction Wars
 
 Implemented on `feat/faction-wars` over `4b4dfa53e2`.

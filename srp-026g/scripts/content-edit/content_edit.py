@@ -114,6 +114,11 @@ Edits (edits.json):
                                                        with `from`) is also a new file at `to` + the rest
                                                        of its path, a path no live file has; applied first,
                                                        the globs below see the copies
+  "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
+                    take the matching records of a source list in order, preserving native types.
+                    In each file's same list, "replace" fills exactly as many matching slots without
+                    moving any neighbours. "append" requires no matches and puts them at the end.
+                    Declare the source in _inputs. Runs just after copy, before individual edits.
   "localization":   "relative/path/to/tsv/folder"
                     compile every registered language from its complete TSV dictionary;
                     preserve all source keys, check formats and the native text buffer limit;
@@ -724,6 +729,40 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     records.append(value_record(buf, 0, '', as_table(value, vectors)))
     REC.pack_into(buf, off, append_array(buf, records), name, crc, kind, count + 1)
     return count
+
+
+def copy_entries(buf, source, path, where, expected_count, action):
+    """Keep object indices stable when taking a group of records from another config."""
+    def selected(data, off):
+        if rec(data, off)[3] != T_INDEXED:
+            raise ValueError(f'{path}: expected an indexed table')
+        return [i for i, c in enumerate(children(data, off)) if matches(data, c, where)]
+
+    if not where or expected_count <= 0 or action not in ('replace', 'append'):
+        raise ValueError(f'{path}: need a filter, a positive count and replace or append')
+    src, dst = find(source, path), find(buf, path)
+    take, slots = selected(source, src), selected(buf, dst)
+    want = expected_count if action == 'replace' else 0
+    if len(take) != expected_count or len(slots) != want:
+        raise ValueError(f'{path}: {where} matched {len(take)} source and {len(slots)} target entries, '
+                         f'expected {expected_count} and {want}')
+    source_items = children(source, src)
+    entries = [source_items[i] for i in take]
+    records = [value_record(buf, 0, '', subtree(source, c)) for c in entries]
+    targets = children(buf, dst)
+    if action == 'append':
+        slots = range(len(targets), len(targets) + len(records))
+        existing = [bytes(buf[c:c + 24]) for c in targets]
+        _, name, crc, kind, count = rec(buf, dst)
+        REC.pack_into(buf, dst, append_array(buf, existing + records), name, crc, kind, count + len(records))
+        targets = children(buf, dst)
+    else:
+        for i, record in zip(slots, records):
+            buf[targets[i]:targets[i] + 24] = record
+    for i, c in zip(slots, entries):
+        if walk(buf, targets[i]) != walk(source, c):
+            raise ValueError(f'{path}[{i}]: copied record differs from its source')
+    return slots
 
 
 def items_of(buf, path):
@@ -3156,6 +3195,20 @@ def main():
             bufs[q] = bytearray(open(files[p], 'rb').read())
             n += 1
         print('copy %s -> %s: %d files' % (e['files'], e['to'], n))
+    shifts, added, grown, gone = {}, {}, {}, {}
+    for e in edits.get('copy_entries', []):
+        source = Path(files[e['source']]).read_bytes()
+        table = '/' + e['list']
+        for p in e['files']:
+            slots = copy_entries(buf(p), source, e['list'], e['where'], e['expected_count'], e['action'])
+            paths = [f'{table}[{i}]' for i in slots]
+            added.setdefault(p, []).extend(paths)
+            if e['action'] == 'replace':
+                gone.setdefault(p, []).extend(paths)
+            else:
+                grown.setdefault(p, {}).setdefault(table, 0)
+                grown[p][table] += len(paths)
+            print(f'copy_entries {p}{table}: {e["action"]} {len(paths)} from {e["source"]}')
     prefixed = {}
     for e in edits.get('scale', []):
         n = 0
@@ -3210,8 +3263,6 @@ def main():
         allowed.setdefault(e['file'], set()).update(paths)
         remade.setdefault(e['file'], set()).update(
             q for q in paths if rec(buf(e['file']), find(buf(e['file']), q[1:]))[3] == T_INDEXED)
-    shifts, added, grown = {}, {}, {}  # grown: file -> table -> entries added (less those removed)
-    gone = {}
     if stats is not None:
         category, columns, rows = stats
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
