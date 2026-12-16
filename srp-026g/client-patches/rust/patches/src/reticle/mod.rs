@@ -10,6 +10,21 @@ pub mod live;
 pub mod preview;
 pub mod table;
 
+use crate::vostok::{Context, Flow, NoExit, ReticleOnAppendedExit};
+
+pub fn on_atlas(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::effect_compile::keep_forward_atlas(ctx, c"weapons/reticles_069/collimator_reticles");
+    Flow::Continue
+}
+
+pub fn on_appended(ctx: &mut Context<'_>) -> Flow<ReticleOnAppendedExit> {
+    if crate::vostok::reticle::draw_appended(ctx).is_some() {
+        Flow::Exit(ReticleOnAppendedExit::Drawn)
+    } else {
+        Flow::Continue
+    }
+}
+
 pub use live::on_frame;
 pub use draw::{on_other, on_character, on_culled, on_draw, on_hidden, on_loaded, on_second, on_release, on_tick};
 pub use preview::{on_body, on_close, on_close as on_shutdown};

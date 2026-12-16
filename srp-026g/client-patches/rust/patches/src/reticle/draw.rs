@@ -284,7 +284,8 @@ fn mounted(gun: &DrawnGun<'_>, view: Mounted) -> Option<[Option<Want>; 2]> {
             Mounted::Lobby(bench) => {
                 let item = if sight == Sight::Main { bench.main } else { bench.second };
                 let (id, drawn) = table::inspection(thread, item?, None)?;
-                if named.gun.get() != bench.gun || id != dict.get() {
+                // A preview without an inventory entry has only its model key.
+                if gun.inventory_gun().unwrap_or(named.gun).get() != bench.gun || id != dict.get() {
                     return None;
                 }
                 drawn
@@ -330,7 +331,7 @@ fn first_person(gun: &DrawnGun<'_>) -> Option<[Option<Want>; 2]> {
         {
             (key.drawn(thread, sight, dict.get())?, Some(target))
         } else {
-            let fitted = gun.profile_item(named.gun.get()).and_then(|(weapon, records)| {
+            let fitted = gun.profile_item().and_then(|(weapon, records)| {
                 let kit = weapon_kit::Logical::unpack(records.as_slice()).ok()?;
                 live::fitted(weapon, &kit, dict.get(), sight)
             });

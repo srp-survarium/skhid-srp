@@ -248,7 +248,7 @@ pub(super) fn publish(client: &NetworkClient<'_>, player: &Player<'_>, seed: u32
     let named = attachments::kept(thread, gun)?.named;
     let kit = match key.copy.acquired {
         Acquired::Spawn(_) => {
-            let (id, upgrades) = player.fitted_profile(key.copy.slot, named.gun.get())?;
+            let (id, upgrades) = player.fitted_profile(key.copy.slot)?;
             Some((id, Logical::unpack(upgrades.as_slice()).ok()?))
         }
         Acquired::Pickup(_) => None,

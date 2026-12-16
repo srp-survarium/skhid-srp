@@ -8,6 +8,7 @@ patch = 169
 [[hook]]
 site = "forward.compile_begin"
 handler = "on_forward_begin"
+order = 0
 
 # particle_lighting's call of compile_begin: the same byte's DXT1 bit
 [[hook]]

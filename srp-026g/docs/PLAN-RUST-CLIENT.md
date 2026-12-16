@@ -40,6 +40,15 @@ released. No release is authorized by this plan.
   drawn body. The notice and simulation are unchanged.
 
 - 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
+  The local follow-up restores the shared pixel constant after drawing a
+  custom pattern. Unicorn verified colour isolation. The red lobby glass
+  reported on revision 99 still needs visual confirmation.
+  A second local fix uses the inventory weapon to find the fitted scope
+  when a skin replaces the model. Unicorn covered two painted weapons
+  sharing one scope across slots and kits. In-game verification is pending.
+  The local build also requests the full reticle atlas on first use.
+  The DDS check confirmed the change in initial resolution. Check the
+  sharpness of the first pattern in a running match.
   Rust owns the ordered lobby table, validation, in-match key handling and rendering.
   The item editor uses the weapon workbench's camera, framing, wheel, drag and
   rotation code. The slider previews brightness locally and saves on release.
