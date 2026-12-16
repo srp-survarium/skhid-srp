@@ -79,7 +79,7 @@ package survarium.gsearch
       // the map level picked first: Rudnya (pvbLevelName)
       public static const PVB_LEVEL_DEFAULT:int = 1;
       
-      // the rows of the size, mode and map menus (the server offers 16 bot maps)
+      // The map menu lists only the levels for the selected mode.
       public static const PVB_SIZE_ROWS:int = 3;
       
       public static const PVB_MODE_ROWS:int = 3;
@@ -565,10 +565,10 @@ package survarium.gsearch
          return key != null ? LocalizationData.getName(key) : "";
       }
       
-      // The game's own name of a mode, without its trailing spaces; free for all's is srp's.
+      // Custom modes use the same localized names as room votes.
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.FREE_FOR_ALL)
+         if(mode == GameMode.BLACKOUT || mode == GameMode.FREE_FOR_ALL)
          {
             return RoomsText.modeName(mode);
          }
@@ -765,10 +765,10 @@ package survarium.gsearch
          }
       }
       
-      // The mode menu's kinds: team deathmatch, free for all, the protective device (every other mode).
+      // Keep Blackout separate even though it shares the Batteries levels.
       protected function pvbKind(mode:int) : int
       {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
+         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
       }
       
       protected function pvbMapRow(id:int) : Object

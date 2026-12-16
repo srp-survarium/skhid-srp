@@ -31,14 +31,11 @@ use survarium::v026g::maps::MapId;
 
 use super::match_kind::PaidAs;
 
-/// The maps offered against the server's bots, by `maps_dict` id (the owner's
-/// list of 2026-10-16): the day of each of the eight levels in batteries (mode
-/// 2: 61 Rudnya to 103) and in Team Deathmatch (mode 4: 117 to 138). No timed
-/// batteries (mode 3), no Research (mode 5), no Free for All, no Artifact Hunt
-/// (mode 13), no evening/rain, no London (level 9), no 0.21 or STALKER maps,
-/// and no level 88. Both Player vs Bots and private rooms with bots are
-/// restricted to these 16 maps.
-pub const MAPS: [MapId; 16] = [
+/// Daytime maps for Player vs Bots, public bot votes and private bot rooms,
+/// in menu order by `maps_dict` id. Blackout shares each Batteries project's
+/// bot files but keeps its own map id throughout selection and launch.
+pub const MAPS: [MapId; 24] = [
+    // Batteries
     MapId::new(61),
     MapId::new(67),
     MapId::new(73),
@@ -47,6 +44,7 @@ pub const MAPS: [MapId; 16] = [
     MapId::new(91),
     MapId::new(97),
     MapId::new(103),
+    // Team Deathmatch
     MapId::new(117),
     MapId::new(120),
     MapId::new(123),
@@ -55,6 +53,15 @@ pub const MAPS: [MapId; 16] = [
     MapId::new(132),
     MapId::new(135),
     MapId::new(138),
+    // Blackout
+    MapId::new(219),
+    MapId::new(222),
+    MapId::new(225),
+    MapId::new(228),
+    MapId::new(231),
+    MapId::new(234),
+    MapId::new(237),
+    MapId::new(240),
 ];
 
 /// `SRP_PVB_MAX_MATCHES` when unset.
