@@ -16,6 +16,7 @@ RELEASE = HERE.parents[2] / 'release'
 sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit'), str(RELEASE)]
 import clips
 import contact
+import stance
 import config_compact
 import content_edit as ce
 
@@ -25,10 +26,6 @@ ROOT = Path('animations/single/weapons')
 DONOR = ROOT / 'base/player/3rd_view/lobby'
 MODELS = 'models/weapons/remodel_069/*/*.skinned_model/render/export_properties'
 BLEND = 20  # frames each way
-# Midpoint Euler offsets in radians. Solved on the scavenger rig for a
-# 2 cm lift of both ankle and toe above the line between their endpoints.
-STEP = {'LeftUpLeg': (0, -.043, .126), 'LeftKnee': (0, 0, -.132),
-        'LeftLeg': (0, 0, -.129), 'LeftFoot': (-.022, -.022, .130)}
 
 
 class Order(Enum):
@@ -98,11 +95,8 @@ def read(path, *, donor=False):
     return Motion(bones, tracks, events, end)
 
 
-def transition(a, b, lift):
-    # Two Hermite spans. Ease the weight transfer at both ends, lifting
-    # the stepping foot at mid-stride while the support foot stays planted.
-    curve = clips.Channel.bezier([0, BLEND / 2, BLEND], [a, (a + b) / 2 + lift, b],
-                                 [0, 1.5 * (b - a) / BLEND, 0])
+def transition(a, b):
+    curve = clips.Channel.bezier([0, BLEND], [a, b], [0, 0])
     return curve.knots, curve.points
 
 
@@ -123,23 +117,21 @@ def concatenate(parts):
     return knots[:-2], values + [clips.UNUSED]
 
 
-def mix_track(bone, axis, old, new, group, order):
+def mix_track(bone, axis, old, new, shift, order):
     times, points = new
     rest = old[1][0]
-    offset = lift = 0
+    offset = 0
     if axis < 3 and bone in ('Hip', 'Weapon', 'Item'):
-        # Displacement of RightFoot in Root space, in metres.
-        offset = ((-.013, 0, -.005) if group == 'rifle' else (-.009, 0, -.065))[axis]
+        offset = shift[axis]
     if 3 <= axis < 6:
         offset = math.tau * round((rest - points[0]) / math.tau)
-        lift = STEP.get(bone, (0, 0, 0))[axis - 3]
     values = [x + offset for x in points[:-1]] + [clips.UNUSED]
     # One arm track makes a full revolution in rifle_04. Rebase the
     # outgoing pose (and any following old curve) to the same winding.
     winding = math.tau * round((values[-2] - rest) / math.tau) if 3 <= axis < 6 else 0
     first = old[1][-2] if order == Order.OLD_FIRST else rest
-    parts = [transition(first, values[0], lift), (times, values),
-             transition(values[-2], rest + winding, lift)]
+    parts = [transition(first, values[0]), (times, values),
+             transition(values[-2], rest + winding)]
     if order == Order.OLD_FIRST:
         parts.insert(0, old)
     elif order == Order.NEW_FIRST:
@@ -230,6 +222,7 @@ def preview(old, new, group, order, parents, pause):
     if new and new.bones != old.bones:
         raise ValueError('the rigs differ')
     duration = (old.end if 'old' in order.value else 0) + (new.end + 2 * BLEND if new else 0)
+    legs, shift = stance.rebase(old, new, parents) if new else ({}, None)
     moving = moving_index(new, parents) if group == 'pistol' else {}
     tracks = []
     for i, source in enumerate(old.tracks):
@@ -241,12 +234,12 @@ def preview(old, new, group, order, parents, pause):
         elif bone == 'RightIndex1' and axis in moving:
             a = clips.Channel.constant(INDEX[bone][axis - 3], old.end)
             b = moving[axis]
-            track = mix_track(bone, axis, (a.knots, a.points), (b.knots, b.points), group, order)
+            track = mix_track(bone, axis, (a.knots, a.points), (b.knots, b.points), shift, order)
         elif bone in INDEX and 3 <= axis < 6:
             c = clips.Channel.constant(INDEX[bone][axis - 3], duration)
             track = c.knots, c.points
         elif new:
-            track = mix_track(bone, axis, source, new.tracks[i], group, order)
+            track = mix_track(bone, axis, source, legs.get((bone, axis), new.tracks[i]), shift, order)
         else:
             track = source
         still = clips.Channel.constant(track[1][0], pause)
@@ -341,7 +334,7 @@ def pack(base, donor, modules, out):
         dest.write_bytes(after)
         operations.append(dict(op='replace_file', path=str(path), base_sha256=digest(before)))
         outputs.update(f'{digest(after)}  {path}\n'.encode())
-    manifest = dict(format_version=1, id='lobby-idles-069', version='4', target_build='0.26g',
+    manifest = dict(format_version=1, id='lobby-idles-069', version='5', target_build='0.26g',
                     description='Mixed 0.26g and 0.69d lobby previews and relaxed right index poses.',
                     requires=['weapon-modules'], operations=operations,
                     notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])
