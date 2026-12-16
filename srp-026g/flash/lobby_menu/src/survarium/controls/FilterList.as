@@ -10,6 +10,7 @@ package survarium.controls
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.TileList;
    import scaleform.clik.data.DataProvider;
+   import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.InputEvent;
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.interfaces.IListItemRenderer;
@@ -99,6 +100,7 @@ package survarium.controls
             return;
          }
          _partDataMode = false;
+         _selectedIndex = _newSelectedIndex = -1;
          dataProvider = this._providers[providerId];
          if(dataProvider)
          {
@@ -297,10 +299,38 @@ package survarium.controls
       
       override public function set selectedIndex(value:int) : void
       {
-         _newSelectedIndex = value;
-         invalidateSelectedIndex();
-         focusIndex = value;
-         dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,_selectedIndex,-1,-1,getRendererAt(_selectedIndex),dataProvider[_selectedIndex]));
+         // TileList also writes this property when refreshing its renderers.
+         if(value != _selectedIndex)
+         {
+            this.choose(value,false);
+         }
+      }
+
+      override protected function handleItemClick(event:ButtonEvent) : void
+      {
+         var renderer:IListItemRenderer = event.currentTarget as IListItemRenderer;
+         if(renderer && renderer.selectable && dispatchItemEvent(event))
+         {
+            this.choose(renderer.index,MainScene.isShift);
+         }
+      }
+
+      // The provider owns the selection. A redraw reads it, never toggles it.
+      private function choose(index:int, multiple:Boolean) : void
+      {
+         if(!dataProvider || index < 0 || index >= dataProvider.length || dataProvider[index].enabled === false)
+         {
+            return;
+         }
+         if(!multiple)
+         {
+            this.deselectAll();
+         }
+         dataProvider[index].selected = !multiple || !dataProvider[index].selected;
+         _selectedIndex = _newSelectedIndex = index;
+         focusIndex = index;
+         this.refreshData();
+         dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,index,-1,-1,getRendererAt(index),dataProvider[index]));
       }
       
       override protected function refreshData() : void
@@ -357,7 +387,11 @@ package survarium.controls
       
       public function deselectAll() : void
       {
-         trace("deselectAll");
+         _selectedIndex = _newSelectedIndex = -1;
+         for each(var item:Object in dataProvider)
+         {
+            item.selected = false;
+         }
          var i:uint = 0;
          var renderer:IListItemRenderer;
          while(i < _renderers.length)
@@ -380,39 +414,6 @@ package survarium.controls
             renderer.validateNow();
             i++;
          }
-      }
-      
-      override protected function updateSelectedIndex() : void
-      {
-         if(_totalRenderers == 0)
-         {
-            return;
-         }
-         var renderer:IListItemRenderer = getRendererAt(_selectedIndex,scrollPosition);
-         if(renderer != null)
-         {
-            renderer.validateNow();
-         }
-         _selectedIndex = _newSelectedIndex;
-         invalidateSelectedIndex();
-         if(_selectedIndex < 0 || _selectedIndex >= _dataProvider.length)
-         {
-            return;
-         }
-         renderer = getRendererAt(_selectedIndex,_scrollPosition);
-         if(renderer != null)
-         {
-            renderer.selected = !renderer.selected;
-            renderer.validateNow();
-         }
-         else
-         {
-            scrollToIndex(_selectedIndex);
-            renderer = getRendererAt(_selectedIndex,scrollPosition);
-            renderer.selected = !renderer.selected;
-            renderer.validateNow();
-         }
-         dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,_selectedIndex,-1,-1,getRendererAt(_selectedIndex),dataProvider[_selectedIndex]));
       }
    }
 }

@@ -50,8 +50,9 @@ package survarium.player
       }
 
       // The kit's whole set, null for none.
-      public function show(set:ArmourSet) : void
+      public function showWorn(worn:Array) : void
       {
+         var set:ArmourSet = ArmourSet.whole(worn);
          _lines = set != null ? set.lines : [];
          _view.visible = _lines.length > 0;
          _tip.updateEffects(_view.visible ? this : null);

@@ -27,20 +27,27 @@ package survarium.controls
       
       public var inventoryTabPage:ButtonBar;
       
-      // the filter lists of the shop's tabs (optionControl.filterList: a tab's SuperCategory - 1)
+      // Category IDs are game data. Magazine allocation has no browser tab.
+      private static const TABS:Array = [SuperCategory.ALL,SuperCategory.EQUIPMENT,
+         SuperCategory.WEAPONS,SuperCategory.ITEMS,SuperCategory.UPGRADES];
       private static const EQUIPMENT_FILTERS:int = 0;
-      
       private static const WEAPON_FILTERS:int = 1;
-      
-      private static const AMMO_FILTERS:int = 2;
-      
-      private static const ITEM_FILTERS:int = 3;
-      
-      private static const UPGRADE_FILTERS:int = 4;
-      
-      // the "all" tab's (empty) list
-      private static const NO_FILTERS:int = 5;
-      
+      private static const ITEM_FILTERS:int = 2;
+      private static const UPGRADE_FILTERS:int = 3;
+      private static const NO_FILTERS:int = 4;
+
+      public function selectCategoryTab(category:int) : void
+      {
+         var index:int = TABS.indexOf(category);
+         if(index >= 0) inventoryTabPage.selectedIndex = index;
+      }
+
+      protected function get selectedCategory() : int
+      {
+         var index:int = inventoryTabPage.selectedIndex;
+         return index < 0 ? SuperCategory.ALL : TABS[index];
+      }
+
       public var mainTabBar:ButtonBar = new ButtonBar();
       
       public var sellersTabPage:ButtonBar;
@@ -103,43 +110,16 @@ package survarium.controls
       public function focusCategory(category:int) : void
       {
          trace("focusCategory::",category,this.lastSelectedIndex);
-         this.inventoryTabPage.dataProvider = new DataProvider([{
-            name:LocalizationData.getName("filter_all"),
-            icon:1,
-            index:1,
-            enabled:SuperCategory.ALL == category || category == SuperCategory.NO_FOCUS
-         },{
-            name:LocalizationData.getName("filter_equipment"),
-            icon:2,
-            index:2,
-            enabled:SuperCategory.EQUIPMENT == category || category == SuperCategory.NO_FOCUS
-         },{
-            name:LocalizationData.getName("filter_weapons"),
-            icon:3,
-            index:4,
-            enabled:SuperCategory.WEAPONS == category || category == SuperCategory.NO_FOCUS
-         },{
-            name:LocalizationData.getName("filter_ammo"),
-            icon:4,
-            index:5,
-            enabled:SuperCategory.AMMO == category || category == SuperCategory.NO_FOCUS
-         },{
-            name:LocalizationData.getName("filter_items"),
-            icon:5,
-            index:3,
-            enabled:SuperCategory.ITEMS == category || category == SuperCategory.NO_FOCUS
-         },{
-            name:LocalizationData.getName("filter_upgrades"),
-            icon:6,
-            index:6,
-            enabled:SuperCategory.UPGRADES == category || category == SuperCategory.NO_FOCUS
-         }]);
+         var rows:Array = categories();
+         for(var index:int = 0; index < rows.length; ++index)
+            rows[index].enabled = category == SuperCategory.NO_FOCUS || TABS[index] == category;
+         this.inventoryTabPage.dataProvider = new DataProvider(rows);
          if(category != SuperCategory.NO_FOCUS)
          {
             lastCategory = this.inventoryTabPage.selectedIndex;
             lastSelectedIndex = this.itemsTileList.selectedIndex;
             lastFilterIndexes = this.optionControl.filterList.getSelectedPositions();
-            this.inventoryTabPage.selectedIndex = category;
+            selectCategoryTab(category);
             trace("getLastSelectedIndex",this.itemsTileList.selectedIndex,this.lastFilterIndexes);
          }
          else
@@ -190,7 +170,6 @@ package survarium.controls
          removeEventListener(Event.RENDER,this.init);
          this.optionControl.filterList.registerDataProvider(EQUIPMENT_FILTERS,new DataProvider(filterRows(ShopFilters.EQUIPMENT)));
          this.optionControl.filterList.registerDataProvider(WEAPON_FILTERS,new DataProvider(filterRows(ShopFilters.WEAPONS)));
-         this.optionControl.filterList.registerDataProvider(AMMO_FILTERS,new DataProvider(filterRows(ShopFilters.AMMO)));
          this.optionControl.filterList.registerDataProvider(ITEM_FILTERS,new DataProvider(filterRows(ShopFilters.ITEMS)));
          this.optionControl.filterList.registerDataProvider(UPGRADE_FILTERS,new DataProvider(filterRows(ShopFilters.UPGRADES)));
          this.optionControl.filterList.registerDataProvider(NO_FILTERS,new DataProvider([]));
@@ -199,31 +178,7 @@ package survarium.controls
             this.mainTabBar.dataProvider = new DataProvider([{"name":LocalizationData.getName("shop_label")},{"name":LocalizationData.getName("inventory_label")}]);
          }
          trace("FW::2");
-         this.inventoryTabPage.dataProvider = new DataProvider([{
-            "name":LocalizationData.getName("filter_all"),
-            "icon":1,
-            "index":1
-         },{
-            "name":LocalizationData.getName("filter_equipment"),
-            "icon":2,
-            "index":2
-         },{
-            "name":LocalizationData.getName("filter_weapons"),
-            "icon":3,
-            "index":4
-         },{
-            "name":LocalizationData.getName("filter_ammo"),
-            "icon":4,
-            "index":5
-         },{
-            "name":LocalizationData.getName("filter_items"),
-            "icon":5,
-            "index":3
-         },{
-            "name":LocalizationData.getName("filter_upgrades"),
-            "icon":6,
-            "index":6
-         }]);
+         this.inventoryTabPage.dataProvider = new DataProvider(categories());
          this.optionControl.filterList.setDataProvider(NO_FILTERS);
          this.inventoryTabPage.selectedIndex = SuperCategory.ALL;
          this.itemsTileList.selectedIndex = -1;
@@ -248,33 +203,21 @@ package survarium.controls
          this.optionControl.addEventListener(ListEvent.INDEX_CHANGE,this.changeInventoryFilterFromFilters);
       }
       
+      private static function categories() : Array
+      {
+         return [
+            {name:LocalizationData.getName("filter_all"),icon:1,index:1},
+            {name:LocalizationData.getName("filter_equipment"),icon:2,index:2},
+            {name:LocalizationData.getName("filter_weapons"),icon:3,index:4},
+            {name:LocalizationData.getName("filter_items"),icon:5,index:3},
+            {name:LocalizationData.getName("filter_upgrades"),icon:6,index:6}
+         ];
+      }
+
       protected function changeInventoryFilter(event:Event) : void
       {
-         trace("updateCurrentDatProvider");
-         if(this.inventoryTabPage.selectedIndex == SuperCategory.EQUIPMENT)
-         {
-            this.optionControl.filterList.setDataProvider(EQUIPMENT_FILTERS);
-         }
-         else if(this.inventoryTabPage.selectedIndex == SuperCategory.WEAPONS)
-         {
-            this.optionControl.filterList.setDataProvider(WEAPON_FILTERS);
-         }
-         else if(this.inventoryTabPage.selectedIndex == SuperCategory.AMMO)
-         {
-            this.optionControl.filterList.setDataProvider(AMMO_FILTERS);
-         }
-         else if(this.inventoryTabPage.selectedIndex == SuperCategory.ITEMS)
-         {
-            this.optionControl.filterList.setDataProvider(ITEM_FILTERS);
-         }
-         else if(this.inventoryTabPage.selectedIndex == SuperCategory.UPGRADES)
-         {
-            this.optionControl.filterList.setDataProvider(UPGRADE_FILTERS);
-         }
-         else
-         {
-            this.optionControl.filterList.setDataProvider(NO_FILTERS);
-         }
+         var index:int = inventoryTabPage.selectedIndex;
+         this.optionControl.filterList.setDataProvider(index > 0 ? index - 1 : NO_FILTERS);
          if(this.optionControl.filterList)
          {
             this.optionControl.filterList.invalidate(InvalidationType.SIZE);

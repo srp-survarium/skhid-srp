@@ -821,7 +821,7 @@ impl MatchReport {
                 push[0] = spent?;
             }
             push.push(wire::level_and_skills(account)?);
-            push.push(wire::reputations(account)?);
+            push.extend(wire::reputations(account)?);
             push.push(wire::quests(account, now));
             if let Some(own) = own {
                 push.push(wire::player_row(own));

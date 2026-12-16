@@ -173,6 +173,20 @@ package survarium.controls
       
       // Skhid: an item's name longer than its field is made smaller first, down to 80 % of the field's
       // own size, and scrolls only if it still does not fit.
+      public function fitCaption(value:String, span:int) : void
+      {
+         if(_sw != span)
+         {
+            _sw = _mw = span;
+            _mask.graphics.clear();
+            _mask.graphics.beginFill(0);
+            _mask.graphics.drawRect(0,0,span,height);
+            _mask.graphics.endFill();
+            _fitted = null;
+         }
+         fittedText = value;
+      }
+
       public function set fittedText(value:String) : void
       {
          // the same name again (a card refreshed) keeps its size and its scroll

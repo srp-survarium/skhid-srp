@@ -478,7 +478,10 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n",
+            "set\tlabel\tpieces\n\
+             zubr_um4\tst_ren_torso_6_name\t{}\n\
+             keeper\tst_edge_torso_5_name\t{keeper}\n\
+             ozk_18kb\tst_ren_torso_5_name\t{ozk}\n",
             ids(&ZUBR)
         )
     );

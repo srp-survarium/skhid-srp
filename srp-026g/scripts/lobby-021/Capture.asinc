@@ -1,0 +1,33 @@
+// Wait for one full frame of paint, then keep the pane open until
+// check.sh has saved its pixels. The speed of X11 capture varies with load.
+private var pendingScreen:String;
+
+private function capture(screen:String) : void
+{
+   pendingScreen = screen;
+   removeEventListener(Event.ENTER_FRAME,step);
+   addEventListener(Event.ENTER_FRAME,paint);
+}
+
+private function paint(event:Event) : void
+{
+   removeEventListener(Event.ENTER_FRAME,paint);
+   addEventListener(Event.ENTER_FRAME,ready);
+}
+
+private function ready(event:Event) : void
+{
+   removeEventListener(Event.ENTER_FRAME,ready);
+   stage.addEventListener(flash.events.KeyboardEvent.KEY_DOWN,resume,true);
+   stage.addEventListener(flash.events.KeyboardEvent.KEY_DOWN,resume);
+   trace("HOME " + pendingScreen);
+}
+
+private function resume(event:flash.events.KeyboardEvent) : void
+{
+   if(event.keyCode != 123) return; // F12 on the harness's private display
+   event.stopImmediatePropagation();
+   stage.removeEventListener(flash.events.KeyboardEvent.KEY_DOWN,resume,true);
+   stage.removeEventListener(flash.events.KeyboardEvent.KEY_DOWN,resume);
+   addEventListener(Event.ENTER_FRAME,step);
+}

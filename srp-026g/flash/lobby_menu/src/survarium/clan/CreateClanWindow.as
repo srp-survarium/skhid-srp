@@ -116,7 +116,7 @@ package survarium.clan
       
       public function set clanPlayers(value:uint) : void
       {
-         this.textFieldStatus.text = LocalizationData.getName("clan_players_ready") + value.toString() + "/" + this._playersRequired.toString();
+         this.textFieldStatus.text = LocalizationData.getName("clan_players_ready").replace(/\s+$/,"") + " " + value.toString() + "/" + this._playersRequired.toString();
       }
       
       public function set registrationPaid(value:Boolean) : void
@@ -172,13 +172,18 @@ package survarium.clan
          this.textFieldPaid.text = "";
          this.btnPayRegistration.enabled = !this.textFieldPaid.visible && this.payRegistrationStepper.enabled;
          this.btnPayRegistration.label = LocalizationData.getName(this.textFieldPaid.visible ? "clan_registration_paid" : "clan_buy_registration_button_label");
+         this.showRegistrationCost(this._registrationMoneyProgress,this._clanCost);
+         this.updateRegistrationStepper();
+      }
+
+      protected function showRegistrationCost(progress:uint, cost:uint) : void
+      {
          this.textFieldCostValue.styleSheet = MainScene.textStyleSheet;
-         this.textFieldCostValue.text = Util.styledChar(this._registrationMoneyProgress.toString(),"highlight") + " / " + this._clanCost.toString();
+         this.textFieldCostValue.text = Util.styledChar(progress.toString(),"highlight") + " / " + cost.toString();
          this.moneyIcon.x = this.textFieldCostValue.x + this.textFieldCostValue.width - this.textFieldCostValue.textWidth - this.moneyIcon.width - 5;
          this.textFieldRegister.width = this.moneyIcon.x - 20;
          trace("textFieldRegister::",this.textFieldRegister.text,this.textFieldRegister.textWidth);
          this.textFieldRegister.x = this.moneyIcon.x - this.textFieldRegister.width - this.moneyIcon.width;
-         this.updateRegistrationStepper();
       }
       
       public function setClanCreationCostProgress(progress:uint) : void
@@ -222,16 +227,7 @@ package survarium.clan
          this.loadingIndicatorAbb.gotoAndStop(1);
          if(isValid == false)
          {
-            this.warningContainerAbb.textField.text = errorText;
-            this.warningContainerAbb.visible = true;
-            if(this.warningContainerAbb.currentFrame == 1)
-            {
-               this.warningContainerAbb.gotoAndPlay(2);
-            }
-            else if(this.warningContainerAbb.currentFrame > 10)
-            {
-               this.warningContainerAbb.gotoAndPlay(10);
-            }
+            this.showClanWarning(this.warningContainerAbb,errorText);
          }
       }
       
@@ -245,19 +241,18 @@ package survarium.clan
          this.loadingIndicator.gotoAndStop(1);
          if(isValid == false)
          {
-            this.warningContainer.textField.text = errorText;
-            this.warningContainer.visible = true;
-            if(this.warningContainer.currentFrame == 1)
-            {
-               this.warningContainer.gotoAndPlay(2);
-            }
-            else if(this.warningContainer.currentFrame > 10)
-            {
-               this.warningContainer.gotoAndPlay(10);
-            }
+            this.showClanWarning(this.warningContainer,errorText);
          }
       }
       
+      protected function showClanWarning(container:MovieClip, message:String) : void
+      {
+         container.textField.text = message;
+         container.visible = true;
+         if(container.currentFrame == 1) container.gotoAndPlay(2);
+         else if(container.currentFrame > 10) container.gotoAndPlay(10);
+      }
+
       override protected function configUI() : void
       {
          super.configUI();

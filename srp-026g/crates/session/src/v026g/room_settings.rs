@@ -381,7 +381,11 @@ mod tests {
         // New room opens from the window's copy; `start` takes the copy, or
         // with none every default.
         let on_new = function(create, "internal function onNew(");
-        assert!(on_new.contains("start(win._form);"), "{on_new}");
+        assert!(on_new.contains("openForm(false,backToList);"), "{on_new}");
+        let form = function(create, "internal function openForm(");
+        let (defaults, bots) = form.split_once("if (withBots)").expect("optional bot mode");
+        assert!(defaults.contains("start(win._form);"), "{defaults}");
+        assert!(bots.contains("setBots(true);"), "{bots}");
         let start = function(create, "private function start(form:Object)");
         let (none, copy) = start
             .split_once("return;")

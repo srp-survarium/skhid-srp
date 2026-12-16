@@ -24,9 +24,9 @@ harness_work "${2:-}"
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
 harness_compile "$here/ShopOwnedHarness.as" 1280,720 -source-path+="$work"
 # The native Scaleform placements Ruffle refuses, so the list's and the card's named children exist.
-"${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
+"${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf" --slider-labels
 harness_display 1280x720 imagemagick
-HARNESS_TIMEOUT=120 harness_run ShopOwnedHarness.log -p low --width 1280 --height 720 ShopOwnedHarness.swf
+HARNESS_TIMEOUT=120 harness_run ShopOwnedHarness.log --dummy-external-interface -p low --width 1280 --height 720 ShopOwnedHarness.swf
 # The harness holds the list a while after each SHOT line: each one shot as it comes.
 taken=0
 while :; do
@@ -35,6 +35,7 @@ while :; do
         grep -q 'SHOPMARK RESULT' "$work/ShopOwnedHarness.log" && break
         sleep 0.1
     done
+    (( $(grep -c 'SHOPMARK SHOT ' "$work/ShopOwnedHarness.log") > taken )) || break
     name=$(grep -o 'SHOPMARK SHOT .*' "$work/ShopOwnedHarness.log" | sed -n "$((taken + 1))s/^SHOPMARK SHOT //p")
     [[ -n $name ]] || break
     sleep 0.5

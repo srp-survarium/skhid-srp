@@ -331,7 +331,8 @@ package survarium.controls
       private var _ownedAsks:Timer;
 
       // The inventory's Sell duplicates button (makeSellDuplicates), and its tip holding it.
-      private var _sellDuplicates:SrvButtonSkinned;
+      public var sellDuplicatesButtonClass:Class = SrvButtonSkinned;
+      private var _sellDuplicates:Button;
 
       private var _sellTip:ReasonsTip;
 
@@ -348,7 +349,6 @@ package survarium.controls
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OVER,this.newItemOver);
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.newItemOut);
          itemsTileList.addEventListener(ListEvent.ITEM_CLICK,this.onItemPress);
-         sellersTabPage.addEventListener(MouseEvent.MOUSE_UP,this.checkReskin);
          optionControl.shopTab = this.shopTab;
          optionControl.setCheckBox(this.checkbox_all_traders);
          this._inventoryItemsDict = new Dictionary(true);
@@ -725,7 +725,7 @@ package survarium.controls
          var filterOptions:Object = optionControl.getFilterOptions();
          var seller:int = sellersTabPage.selectedIndex != -1 ? (sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id) : Faction.NONE;
          var item:ItemData;
-         this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,seller,filterOptions);
+         this.ApplyInventoryFilter(supper,selectedCategory,seller,filterOptions);
          this.listSearchWords();
       }
       
@@ -737,6 +737,8 @@ package survarium.controls
          inventoryTabPage.mouseChildren = !value;
          btnClose.mouseEnabled = !value;
          this.checkbox_all_traders.mouseEnabled = !value;
+         sellersTabPage.mouseEnabled = !value;
+         sellersTabPage.mouseChildren = !value;
          optionControl.mouseEnabled = !value;
          optionControl.mouseChildren = !value;
          this.itemControlPanel.mouseEnabled = !value;
@@ -1257,7 +1259,7 @@ package survarium.controls
             {
                supper = optionControl.getSelectedIndexes();
                filterOptions = optionControl.getFilterOptions();
-               this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+               this.ApplyInventoryFilter(supper,selectedCategory,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
             }
             else
             {
@@ -1371,7 +1373,7 @@ package survarium.controls
          var bundleItems:Array;
          var j:uint;
          var newItem:ItemData;
-         this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,seller,filterOptions);
+         this.ApplyInventoryFilter(supper,selectedCategory,seller,filterOptions);
       }
       
       [Event(name="change",type="flash.events.Event")]
@@ -1477,7 +1479,7 @@ package survarium.controls
          var itemId:int;
          var created:Boolean;
          var victory_screen:*;
-         this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+         this.ApplyInventoryFilter(supper,selectedCategory,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
          dispatchEvent(new Event(Event.CHANGE));
          this.listSearchWords();
          this.updateSellDuplicates();
@@ -1519,11 +1521,15 @@ package survarium.controls
          });
          sellersTabPage.dataProvider = new DataProvider(factions);
          sellersTabPage.invalidate(InvalidationType.ALL);
-         sellersTabPage.buttonWidth = 98;
-         sellersTabPage.width = factions.length * sellersTabPage.buttonWidth + 30;
+         sellersTabPage.buttonWidth = sellerWidth;
+         // CLIK counter-scales its 10 px ButtonBar inside the timeline.
+         // At 500 px each 95 px cell is exactly 38 twips in that bar.
+         // A fractional step rounds differently at the last emblem.
+         sellersTabPage.width = (Faction.TRADING_FACTIONS + 1) * 100;
+         sellersTabPage.validateNow();
          if(sellersTabPage.selectedIndex != -1)
          {
-            this.ApplyInventoryFilter(null,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id);
+            this.changeInventoryFilterFromFilters(null);
          }
          this.listSearchWords();
       }
@@ -1722,7 +1728,7 @@ package survarium.controls
          }
          if(mainTabBar.selectedIndex == InventoryTab.INVENTORY && (this._search != null || this._filterItems != null || this._filterDictId != -1))
          {
-            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
+            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),selectedCategory,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
          }
          else
          {
@@ -1738,8 +1744,11 @@ package survarium.controls
          }
       }
 
-      // A tile's rename icon (InventoryItem): the profiles' rename window for the item, its name
-      // shown at Accept (ItemNames.rename). Empty is the stock name again, once it has one of its own.
+      // The panel supplies its own editor. Both paths use the same ownership
+      // rules and ItemNames prediction, including an empty name to reset.
+      public var sellerWidth:int = 98;
+      public var editItemName:Function;
+
       private function onItemRename(e:Event) : void
       {
          var item:ItemData = e.target is InventoryItem ? (e.target as InventoryItem).data as ItemData : null;
@@ -1749,6 +1758,12 @@ package survarium.controls
          }
          var id:int = item.itemId;
          var custom:String = ItemNames.shown(id);
+         var apply:Function = function(text:String):void { ItemNames.rename(id,text); };
+         if(editItemName != null)
+         {
+            editItemName(e.target,custom == null ? item.stockName : custom,custom != null,apply);
+            return;
+         }
          Message.showMessage("rename",{
             windowLabel:LocalizationData.getName("change"),
             acceptLabel:LocalizationData.getName("ok"),
@@ -1756,10 +1771,7 @@ package survarium.controls
             defaultText:item.stockName,
             currentName:custom == null ? "" : custom,
             allowEmpty:custom != null,
-            accept:function(text:String):void
-            {
-               ItemNames.rename(id,text);
-            }
+            accept:apply
          });
       }
 
@@ -1958,7 +1970,7 @@ package survarium.controls
       
       public function setPrimaryItem(value:ItemData) : void
       {
-         if(!value)
+         if(!value || value.superCategory == SuperCategory.AMMO)
          {
             this.bundleList.visible = false;
             return;
@@ -2341,6 +2353,7 @@ package survarium.controls
       
       protected function sellObject(value:ItemData) : void
       {
+         if(!value || value.superCategory == SuperCategory.AMMO) return;
          var _objData:ItemData = value;
          trace("Try to Sell pr:" + " uid:" + _objData.dictId + " cnt:" + _objData.value + " iss:" + _objData.isStack + " price:" + int(GangShop.getInstance().getItemPrice(_objData.dictId)) + " cost:" + _objData.cost);
          var _obj:Object = new Object();
@@ -2457,15 +2470,16 @@ package survarium.controls
          this.sellObject(this.ownedCopy(item));
       }
       
+      // Home uses a grid-wide search field.
+      public var searchBounds:Rectangle;
+
       override protected function configureInventoryTab() : void
       {
          var itemRendererName:String = "SrvInvRenderer";
          itemsTileList.itemRendererName = itemRendererName;
          super.configureInventoryTab();
          sellersTabPage.addEventListener(IndexEvent.INDEX_CHANGE,this.changeInventoryFilterFromSeller);
-         sellersTabPage.doubleClickEnabled = true;
-         sellersTabPage.container.doubleClickEnabled = true;
-         sellersTabPage.container.addEventListener(MouseEvent.DOUBLE_CLICK,this.onBtnSelectAllClick);
+         sellersTabPage.addEventListener(ButtonEvent.CLICK,this.onSellerClick);
          mainTabBar.addEventListener(IndexEvent.INDEX_CHANGE,this.changeActiveItems);
          mainTabBar.selectedIndex = InventoryTab.INVENTORY;
          mainTabBar.visible = false;
@@ -2477,18 +2491,18 @@ package survarium.controls
          // (its label and its choices) is taken off the list.
          removeChild(getChildByName("sortTab"));
          removeChild(getChildByName("textField"));
-         inventoryTabPage.buttonWidth = 95;
+         inventoryTabPage.buttonWidth = 114;
          (this.bundleList.list as ScrollingList).itemRendererName = itemRendererName;
          this.itemControlPanel.updateData(null);
          this.bundleList.visible = false;
          itemsTileList.columnWidth = 185;
          itemsTileList.rowHeight = 135;
          this.onFilterShowed();
-         sellersTabPage.doubleClickEnabled = true;
          doubleClickEnabled = true;
-         sellersTabPage.enabled = false;
          this.checkbox_all_traders.selected = true;
          this.checkbox_all_traders.toggle = true;
+         this.checkbox_all_traders.allowDeselect = false;
+         this.syncSellerButton();
          black_gradient.height -= 25;
          black_gradient.y += 25;
          black_gradient.alpha = 0.8;
@@ -2496,6 +2510,8 @@ package survarium.controls
          this.shopTab.visible = false;
          optionControl.addEventListener(Event.RESIZE,this.updateTileListSize);
          this.itemControlPanel.setInvenory(this);
+         // Fit both translated labels before measuring the gap between them.
+         UnfocusedCheckBox(this.checkboxCompareItems).fitLabel();
          this.checkboxCompareItems.selected = true;
          this.checkboxCompareItems.addEventListener(ButtonEvent.CLICK,this.showCompareCheckbox);
          this.makeSearch();
@@ -2506,7 +2522,7 @@ package survarium.controls
 
       // Sell duplicates (sell-duplicates.md; the owner, 2026-11-14: "on the right in Comparing items
       // band", the item row above being for the item selected): the lobby's own button
-      // (SrvButtonSkinned), at the right of the compare box's row; in the inventory only; greyed while
+      // at the right of the compare box's row; in the inventory only; greyed while
       // there is nothing to sell or the inventory is locked. Its tip holds it (the owner, 2026-12-04:
       // "when hovering sell duplicates it should tell sell rules"): the pointer over the button, lit
       // or greyed (ButtonClick keeps the mouse), reaches the tip (MOUSE_OVER bubbles).
@@ -2515,7 +2531,7 @@ package survarium.controls
          _sellTip = new ReasonsTip();
          this._sellTip.focusable = false;
          this._sellTip.visible = !this.isShop;
-         _sellDuplicates = new SrvButtonSkinned();
+         _sellDuplicates = new sellDuplicatesButtonClass();
          this._sellDuplicates.addEventListener(ButtonEvent.CLICK,this.onSellDuplicatesClick);
          this._sellTip.addChild(this._sellDuplicates);
          addChild(this._sellTip);
@@ -2759,14 +2775,14 @@ package survarium.controls
       private function makeSearch() : void
       {
          _searchBox = new TextInputFriendName();
-         var w:int = int(this._searchBox.width * SEARCH_WIDE);
+         var w:int = int(searchBounds ? searchBounds.width : this._searchBox.width * SEARCH_WIDE);
          var h:int = int(this._searchBox.height) + SEARCH_GROW;
          this._searchBox.setSize(w,h);
          var margin:int = SEARCH_ICON_RIGHT + SEARCH_ICON_SIZE + SEARCH_ICON_GAP;
          this._searchBox.getTextFormat().rightMargin = margin;
          this._searchBox.defaultTextFormat.rightMargin = margin;
          this._searchBox.textSize = Number(this._searchBox.getTextFormat().size) + SEARCH_GROW;
-         this._searchBox.x = int((background.width - w) / 2);
+         this._searchBox.x = searchBounds ? searchBounds.x : int((background.width - w) / 2);
          this._searchBox.addEventListener(Event.CHANGE,this.onSearchChange);
          this._searchBox.textField.addEventListener(KeyboardEvent.KEY_UP,this.onSearchBoxKey);
          addChild(this._searchBox);
@@ -3103,7 +3119,7 @@ package survarium.controls
          var supper:Array = optionControl.getSelectedIndexes();
          var filterOptions:Object = optionControl.getFilterOptions();
          var seller:int = sellersTabPage.selectedIndex != -1 ? (sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id) : Faction.NONE;
-         this.ApplyInventoryFilter(supper,this._filterDictId != -1 ? SuperCategory.ALL : (inventoryTabPage.selectedIndex),seller,filterOptions);
+         this.ApplyInventoryFilter(supper,this._filterDictId != -1 ? SuperCategory.ALL : (selectedCategory),seller,filterOptions);
          dataProvider = itemsTileList.dataProvider as DataProvider;
          var index:int = -1;
          for(var i:int = 0; chosen != null && dataProvider != null && i < dataProvider.length; i++)
@@ -3900,13 +3916,6 @@ package survarium.controls
          }
       }
       
-      private function onBtnSelectAllClick(e:MouseEvent) : void
-      {
-         trace("onBtnSelectAllClick::DOUBLE_CLICK");
-         optionControl.checkbox_all_traders.selected = true;
-         optionControl.dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE));
-      }
-      
       protected function updateTileListSize(e:Event = null) : void
       {
          this.onFilterShowed();
@@ -3960,6 +3969,9 @@ package survarium.controls
             return;
          }
          var itemData:ItemData = activeItem.data as ItemData;
+         // A kit slot can still be clicked even with no matching list row.
+         // Magazine counts belong to the kit and have no trading menu.
+         if(!itemData || itemData.superCategory == SuperCategory.AMMO) return;
          var options:Array;
          var itemAvailable:Boolean;
          var owned:Boolean;
@@ -4129,7 +4141,7 @@ package survarium.controls
       
       protected function changeInventoryFilterFromSeller(e:Event) : void
       {
-         trace("changeInventoryFilterFromSeller::-1");
+         this.checkbox_all_traders.selected = false;
          itemsTileList.selectedIndex = -1;
          itemsTileList.validateNow();
          this.changeInventoryFilterFromFilters(null);
@@ -4139,29 +4151,18 @@ package survarium.controls
       {
          var supper:Array = optionControl.getSelectedIndexes();
          var filterOptions:Object = optionControl.getFilterOptions();
-         var allFaction:Boolean = (filterOptions.allTraders);
-         trace("fromFilter",supper,"|",sellersTabPage.selectedIndex,allFaction,sellersTabPage.mouseEnabled);
-         if(allFaction && sellersTabPage.mouseEnabled)
-         {
-            sellersTabPage.enabled = false;
-         }
-         else if(!allFaction && !sellersTabPage.mouseEnabled)
-         {
-            sellersTabPage.enabled = true;
-         }
+         this.syncSellerButton();
          if((sellersTabPage.dataProvider[sellersTabPage.selectedIndex]))
          {
-            this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+            this.ApplyInventoryFilter(supper,selectedCategory,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
          }
       }
       
       override protected function changeInventoryFilter(e:Event) : void
       {
          super.changeInventoryFilter(e);
-         var supper:Array = optionControl.getSelectedIndexes();
+         // reset sends INDEX_CHANGE after clearing the new category's subtypes.
          optionControl.reset(false);
-         var filterOptions:Object = optionControl.getFilterOptions();
-         this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
       }
       
       protected function sellAll(e:ButtonEvent) : void
@@ -4180,15 +4181,24 @@ package survarium.controls
          }
       }
       
-      protected function checkReskin(e:Event) : void
+      // All is a peer of the sellers. Keep the bar's last valid index for
+      // item lookups, but leave every seller clickable while All is lit.
+      private function syncSellerButton() : void
       {
-         if(!sellersTabPage.enabled)
+         var button:Button = sellersTabPage.getButtonAt(sellersTabPage.selectedIndex);
+         if(button)
          {
-            if(optionControl.checkbox_all_traders.selected)
-            {
-               optionControl.checkbox_all_traders.selected = false;
-               optionControl.dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE));
-            }
+            button.selected = !this.checkbox_all_traders.selected;
+         }
+      }
+
+      private function onSellerClick(e:ButtonEvent) : void
+      {
+         // Clicking the same seller after All doesn't change the bar index.
+         // For other sellers INDEX_CHANGE has already cleared All.
+         if(this.checkbox_all_traders.selected)
+         {
+            this.changeInventoryFilterFromSeller(e);
          }
       }
       
@@ -4198,7 +4208,7 @@ package survarium.controls
          var supper:Array = optionControl.getSelectedIndexes();
          var filterOptions:Object = optionControl.getFilterOptions();
          var seller:int = sellersTabPage.selectedIndex != -1 ? (sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id) : Faction.NONE;
-         this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,seller,filterOptions);
+         this.ApplyInventoryFilter(supper,selectedCategory,seller,filterOptions);
       }
       
       public function filterItem(itemDictId:int) : void
@@ -4211,8 +4221,8 @@ package survarium.controls
          var supper:Array = optionControl.getSelectedIndexes();
          var filterOptions:Object = optionControl.getFilterOptions();
          var seller:int = sellersTabPage.selectedIndex != -1 ? (sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id) : Faction.NONE;
-         trace("filterItem::",this._filterDictId,inventoryTabPage.selectedIndex);
-         this.ApplyInventoryFilter(supper,this._filterDictId != -1 ? SuperCategory.ALL : (inventoryTabPage.selectedIndex),seller,filterOptions);
+         trace("filterItem::",this._filterDictId,selectedCategory);
+         this.ApplyInventoryFilter(supper,this._filterDictId != -1 ? SuperCategory.ALL : (selectedCategory),seller,filterOptions);
          if((itemDictId))
          {
             _filterselectedId = itemsTileList.selectedIndex;
@@ -4233,7 +4243,7 @@ package survarium.controls
             var itemData:ItemData;
             var isFiltered:Boolean;
             itemData = this._inventoryItems[i];
-            isFiltered = !filtered[itemData.dictId] && this._filterItems.indexOf(itemData.dictId) != -1;
+            isFiltered = itemData.superCategory != SuperCategory.AMMO && !filtered[itemData.dictId] && this._filterItems.indexOf(itemData.dictId) != -1;
             if(isFiltered)
             {
                filtered[itemData.dictId] = true;
@@ -4302,6 +4312,8 @@ package survarium.controls
          }
          function checkBaseOptions(value:ItemData):Boolean
          {
+            // Keep the catalogue and stacks for the loadout's magazine choices.
+            if(value.superCategory == SuperCategory.AMMO) return false;
             var isWeapon:Boolean = options.weapons == WeaponHands.ALL || ItemFactory.getCategory(value.category) != SuperCategory.WEAPONS || (value.oneHanded && options.weapons == WeaponHands.ONE_HANDED || value.oneHanded == false && options.weapons == WeaponHands.TWO_HANDED);
             return (options.allTraders || isSeller(value,value.factionId)) && isWeapon && (isStacked(value)) && (!options.onlyEnabled || (isEnabled(value))) && !leftOutAsOwned(value) && UpgradeWindow.listsItem(value);
          }

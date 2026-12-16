@@ -360,6 +360,24 @@ package survarium.controls
          }
       }
       
+      // A native 8E represents every unlock, but its point counter stops at
+      // 65535. A reserved 91 immediately following it supplies larger totals.
+      public function takePrestige(rows:Array) : Boolean
+      {
+         if(!rows || !rows.length || !rows[0] || Number(rows[0].place) != 2097700000) return false;
+         for each(var row:Object in rows)
+         {
+            var parts:Array = /^FP1;([1-4]);([0-9]{5,10})$/.exec(String(row.nickname));
+            if(!parts) continue;
+            var seller:uint = uint(parts[1]);
+            var total:Number = Number(parts[2]);
+            if(_currentProgress[seller] >= 65535 && total > 65535 && total <= uint.MAX_VALUE)
+               _currentProgress[seller] = uint(total);
+         }
+         invalidateData();
+         return true;
+      }
+
       public function setPlayerProgress(seller:uint, level:uint, progress:uint, disableText:String) : void
       {
          trace("setPlayerProgress",seller,level,progress,disableText,"trade::",isInvalid(InvalidationType.DATA));
@@ -501,11 +519,6 @@ package survarium.controls
          var j:int;
          var factionBonus:int;
          var iconContainer:IconContainer;
-         var unlockedLevel:int;
-         var last:int;
-         var tot:int;
-         var next:int;
-         var cur:int;
          var statusStr:String;
          var hintStr:String;
          var names:Array;
@@ -545,19 +558,8 @@ package survarium.controls
                iconContainer = IconContainer.getInstance("factionIconsBig");
                if((sellerName))
                {
-                  unlockedLevel = (this._unlockedLevel[i]);
-                  last = (this._reputations[i][unlockedLevel]);
-                  if(this._reputations[i][unlockedLevel + 1] == undefined)
-                  {
-                     tot = (this._reputations[i][unlockedLevel]);
-                     next = (this._reputations[i][unlockedLevel]);
-                  }
-                  else
-                  {
-                     tot = this._reputations[i][unlockedLevel + 1] - last;
-                     next = (this._reputations[i][unlockedLevel + 1]);
-                  }
-                  cur = next == last ? next : (this._currentProgress[i] - last);
+                  var standing:FactionStanding = new FactionStanding(this._reputations[i],this._currentProgress[i],this._unlockedLevel[i]);
+                  var displayRank:uint = standing.rank;
                   statusStr = "";
                   if(this.disabled[i] != "")
                   {
@@ -565,7 +567,7 @@ package survarium.controls
                   }
                   else
                   {
-                     statusStr = this._names[i][unlockedLevel];
+                     statusStr = standing.title(this._names[i][displayRank]);
                   }
                   hintStr = "";
                   names = this._names[i];
@@ -573,9 +575,9 @@ package survarium.controls
                   trace("genSellerNames::",i,"_",names);
                   for(l = 0; l < names.length; l++)
                   {
-                     if(unlockedLevel == l)
+                     if(displayRank == l)
                      {
-                        factionRank = names[l];
+                        factionRank = standing.title(names[l]);
                         hintStr += this.styledChar(factionRank,"current") + "\n";
                      }
                      else
@@ -586,12 +588,11 @@ package survarium.controls
                   factionIcon = iconContainer.getIcon(i * 3);
                   factionSelectedIcon = iconContainer.getIcon(i * 3 + 2);
                   factionEnabled = this.disabled[i] == "";
-                  trace("addRepItem::",i,hintStr,factionIcon,cur / tot * 100,sellerName,"reputation_progress::",this._currentProgress[i],"Level::",unlockedLevel,"cur::",cur,"tot",tot,"prev",last,this._names[i][unlockedLevel],"|",this._reputations[i][0],"unl::",this._reputations[i][unlockedLevel],"unl_nxt::",this._reputations[i][unlockedLevel + 1],this._currentProgress[i],"::",this._currentProgress[i] / this._reputations[i][unlockedLevel] * 100);
                   progress.push({
                      faction_bonus:(factionBonus == 0 ? "" : (factionBonus > 0 ? "+" : "") + factionBonus.toString()),
                      faction_hint:hintStr,
-                     faction_progress:(factionEnabled ? int(cur / tot * 100) : 0),
-                     faction_label:String(Util.styledChar(String(Util.getMoneyString(Math.min(cur,next))),"highlight") + " / " + Util.getMoneyString(tot)),
+                     faction_progress:factionEnabled && standing.required ? int(standing.earned / standing.required * 100) : 0,
+                     faction_label:String(Util.styledChar(String(Util.getMoneyString(standing.earned)),"highlight") + " / " + Util.getMoneyString(standing.required)),
                      faction_name:sellerName,
                      faction_icon:factionIcon,
                      faction_selected_icon:factionSelectedIcon,
@@ -600,8 +601,11 @@ package survarium.controls
                      faction_color_state:(factionEnabled ? 10477451 : 15101265),
                      faction_id:i,
                      faction_rank:factionRank,
-                     faction_current:Math.min(this._currentProgress[i],next),
-                     faction_next:next
+                     faction_prestige:standing.prestige,
+                     faction_earned:standing.earned,
+                     faction_required:standing.required,
+                     faction_current:standing.points,
+                     faction_next:standing.next
                   });
                }
             }

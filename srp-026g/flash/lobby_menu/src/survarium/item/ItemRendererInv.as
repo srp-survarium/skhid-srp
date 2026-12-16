@@ -144,7 +144,7 @@ package survarium.item
       // Whether a point of the stage is on the rename icon shown.
       public function renameHit(stageX:Number, stageY:Number) : Boolean
       {
-         return this._rename != null && this._rename.visible && this._rename.hitTestPoint(stageX,stageY,false);
+         return this._rename != null && this._rename.visible && this._rename.getBounds(stage).contains(stageX,stageY);
       }
 
       protected function updateScopeBadge(item:ItemData, show:Boolean) : void

@@ -9,6 +9,8 @@ package survarium.ammo
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.SliderEvent;
+   import survarium.Util;
+   import survarium.data.LocalizationData;
    import survarium.data.Guesses;
    import survarium.data.Relocation;
    import survarium.controls.PlayerInfo;
@@ -473,7 +475,7 @@ package survarium.ammo
             i = 0;
             while(i < this._ammoList.length)
             {
-               if(this._ammoList[i] && this._ammoList[i].slot == slot)
+               if(this._ammoList[i] && this._ammoList[i].slotId == slot)
                {
                   return this._ammoList[i];
                }
@@ -541,6 +543,19 @@ package survarium.ammo
       
       public function setAmmo(event:ButtonEvent = null) : void
       {
+         applySelection();
+         this.clear();
+      }
+
+      // The magazine drawer stays open between edits. Apply one complete kit
+      // per user choice without clearing the rows or closing the popup.
+      public function chooseMagazines() : void
+      {
+         if(_shown && _btn_yes.enabled) applySelection();
+      }
+
+      private function applySelection() : void
+      {
          this.fresh();
          _relocateArray = new Array();
          var i:int = 0;
@@ -559,13 +574,12 @@ package survarium.ammo
             i++;
          }
          trace("ASL::apply_profile_items");
+         this._btn_yes.enabled = this._btn_cancel.enabled = false;
          ExternalInterface.call("apply_profile_items",this._relocateArray);
-         this.clear();
          if(this._updateFunction is Function)
          {
             this._updateFunction(0);
          }
-         this._btn_yes.enabled = this._btn_cancel.enabled = false;
       }
       
       public function reflowElements() : void
@@ -783,6 +797,10 @@ package survarium.ammo
          trace("updateWeightOnChange::",this.tx_weigth,PlayerInfo.curWeight,this.aviableWeight,totalWeight,PlayerInfo.maxWeight,"calculated",Number(PlayerInfo.maxWeight - this.aviableWeight + totalWeight).toPrecision(2));
          if(this.tx_weigth)
          {
+            var projected:Number = PlayerInfo.maxWeight - this.aviableWeight + totalWeight;
+            this.tx_weigth.text = LocalizationData.getName("equipment_weight") + "   " +
+               Util.fixed(projected,2,true) + " / " + Util.getNumberString(PlayerInfo.maxWeight);
+            this.tx_weigth.textColor = projected > PlayerInfo.maxWeight ? 0xcf5550 : 0xe4d5ba;
          }
       }
       
@@ -890,9 +908,12 @@ package survarium.ammo
             profileId = this._profileID;
             dictId = (ammo.dictId);
             targetSlotId = element.index;
-            sourceSlotId = ammo.source_slot != undefined ? (ammo.source_slot) : ItemPlace.INVENTORY;
+            // apply_profile_items returns every existing allocation to
+            // inventory before placing the selected quantities.
+            sourceSlotId = ItemPlace.INVENTORY;
             moveCount = element.slider.position;
-            inventoryCount = (element.slider.value_storage);
+            // Removing a magazine never orders reserve stock.
+            inventoryCount = element.group == GROUP_AMMO ? moveCount : element.slider.value_storage;
             trace("prepare relocate:",element.name,"target:",targetSlotId,"source:",sourceSlotId,"count:",moveCount,inventoryCount,"name",ammo.name,element.pair,itemId,ammo.itemId);
             if(inventoryCount)
             {
@@ -921,7 +942,7 @@ package survarium.ammo
          _ammoList = value;
          if(value.length)
          {
-            value.sortOn(["weapon_target","slot"],Array.NUMERIC);
+            value.sortOn(["weaponTarget","slotId"],Array.NUMERIC);
          }
          var _ammoSlots:uint = AmmoView.SLOTS;
          var _shift:uint = 0;

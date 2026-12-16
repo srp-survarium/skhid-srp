@@ -207,6 +207,7 @@ package survarium.controls
       public function reset(resetTraders:Boolean = true) : void
       {
          this.filterList.deselectAll();
+         this.selectAll.selected = true;
          if(resetTraders)
          {
             this.checkbox_all_traders.selected = true;

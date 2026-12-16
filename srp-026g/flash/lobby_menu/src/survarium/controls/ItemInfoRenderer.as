@@ -308,6 +308,13 @@ package survarium.controls
                label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects),
                name:ModificationRolls.explain(modifier.props)
             };
+            // The four reputation lines already carry the faction emblem.
+            // Keep the localized value and style intact, plus the full hover tip.
+            if(modifier.props.length == 1 && int(modifier.props[0].prop_id) >= 128 && int(modifier.props[0].prop_id) <= 131)
+            {
+               var endName:int = entry.label.indexOf(": ");
+               if(endName >= 0) entry.label = LocalizationData.getName("reputation") + entry.label.substr(endName);
+            }
             if(modifier.isDefault)
             {
                builtIn.push({prop:int(modifier.props[0].prop_id),entry:entry});
@@ -669,6 +676,7 @@ package survarium.controls
             this.textFieldDescription.y = this.bottomLine.y + 6;
             this.background.height = this.textFieldDescription.y + this.textFieldDescription.height + 6;
          }
+         layoutFooter();
          this.defaultModfiersBack.visible = this.defaultModifiersList.visible = hasDefaultModifiers;
          this.defaultModifiersList.y = this.propsBottomLine.y + 10;
          this.defaultModfiersBack.y = this.propsBottomLine.y + 2;
@@ -678,6 +686,10 @@ package survarium.controls
             this.orangeOverlay.y = this.propsTopLine.y;
             this.orangeOverlay.height = this.propsBottomLine.y - this.orangeOverlay.y;
          }
+      }
+
+      protected function layoutFooter() : void
+      {
       }
 
       public function get data() : Object

@@ -16,6 +16,8 @@ package survarium.controls
       
       override protected function updateRenderers() : void
       {
+         // A dynamically created bar can render before its first item renderer is assigned.
+         if(!_itemRendererClass) return;
          var offsetX:Number = 0;
          var offsetY:Number = 0;
          var overflowIndex:int = -1;

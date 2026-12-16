@@ -1,8 +1,7 @@
 package survarium.constants
 {
    // The group of item categories an item is shown in (ItemFactory.getCategory, ItemData.superCategory):
-   // the shop's tabs, filter_all / filter_equipment / filter_weapons / filter_ammo / filter_items /
-   // filter_upgrades (FiltersWindow.focusCategory; a tab's index is its value).
+   // FiltersWindow maps the five browser tabs to these IDs. AMMO is loadout-only.
    public class SuperCategory
    {
       

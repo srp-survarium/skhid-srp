@@ -247,6 +247,22 @@ UI `fill_char_info` 0x224420: `points_available = level − Σpoints`, `points_u
 ### 2.14 0x8E reputations (old 0x36 09) — PROVEN 0x271740 (0.21d 0x19E4CD)
 `u8 n` (lc+0x1EA994; initial 0xFF = "never received"), `n × 8` bytes of `player_reputation` (memcpy; the same 8-byte record: u32 faction, u16, u16 points. The points are read as a u16 at +6: PROVEN 0x225AB0; the faction thresholds go up to 35250, so they fit), then **NEW `u8 quest_active_faction`** (lc+0x1EA998) → `root.set_quest_active_faction`. 0 → the client shows `choose_faction_message` (0x225D4C, 0x21D428). UI 0x225AB0 also uses the 0x96 mask (lc+0x1EE610).
 
+**Faction prestige in Skhid.** The server keeps lifetime points per faction
+in the existing u32 account field. It caps only the 8E value at 65,535. If
+any total exceeds that value, the next message is a reserved 91 list starting
+at place `2097700000`. Each nickname is `FP1;<faction>;<lifetime points>`.
+Only factions above the limit have rows. Both reputation pushes at sign-in
+and later refreshes use this order. The movie consumes these rows before
+Players dispatch and applies them only to a capped native total.
+
+The final threshold in the faction's own level data is the cycle length.
+The quotient gives prestige and the remainder gives rank progress. Zero
+prestige has no prefix. The display uses Roman numerals through 3999 and
+decimal digits above the game's Roman table. Lifetime reputation still
+determines shop access, unlock notifications and mission difficulty. A
+previously capped account continues from its stored value. The server has
+no record of earlier points discarded at the old limit.
+
 ### 2.15 0x8F ranked total and nickname (old 0x36 0A) — PROVEN 0x271300
 `u32 ranked_players_total` (lc+0x1EE5FC; shown later by the 0x9D handler via `ranking_set_players_total_count` 0x227700: its only caller is 0x274D8E, so a later `8F` alone never changes the page's count, and the page shows no row past the count it has. Seen live 2026-10-12; srp follows the `8F` of a first ranking page with a `9D` with `show` off), `str nickname` → lc+0x1E55D0 (buffer size not measured; GUESS 64). Then `root.set_account_name` 0x223840 and `root.set_local_player` 0x209AC0. The layout equals 0.21d.
 

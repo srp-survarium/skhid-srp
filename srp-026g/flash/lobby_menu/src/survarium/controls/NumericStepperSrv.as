@@ -76,9 +76,17 @@ package survarium.controls
          textField.tabEnabled = textField.mouseEnabled = this._editable;
       }
       
+      // An unfocused timeline field can report a caret at the end of its
+      // sample text (or -1). Only preserve the caret during a real edit.
+      private function editingValue() : Boolean
+      {
+         return _editable && stage != null && stage.focus == textField
+             && textField.selectionBeginIndex > 0 && textField.selectionEndIndex > 0;
+      }
+
       override public function handleInput(event:InputEvent) : void
       {
-         if(textField.selectionBeginIndex != 0 && textField.selectionEndIndex != 0)
+         if(editingValue())
          {
             return;
          }
@@ -118,7 +126,7 @@ package survarium.controls
       
       override protected function updateLabel() : void
       {
-         if(textField.selectionBeginIndex != 0 && textField.selectionEndIndex != 0)
+         if(editingValue())
          {
             return;
          }

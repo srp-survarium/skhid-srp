@@ -187,31 +187,31 @@ package survarium.ammo
                continue;
             }
             _mainSlot = this._pdData[this._targetAmmo[i].weapon_slot];
-            if((_mainSlot) && (_mainSlot.id))
+            if((_mainSlot) && (_mainSlot.itemId))
             {
                if((this._targetAmmo[i].ammo_slots.length))
                {
                   for(j = 0; j < this._targetAmmo[i].ammo_slots.length; j++)
                   {
                      _targetSlot = this._pdData[this._targetAmmo[i].ammo_slots[j]];
-                     if((_targetSlot) && (_targetSlot.id))
+                     if((_targetSlot) && (_targetSlot.itemId && _targetSlot.clipSize))
                      {
-                        _ammoShare.aviableWeight += _targetSlot.condition_or_stack / _targetSlot.clip_size * _targetSlot.weight;
+                        _ammoShare.aviableWeight += _targetSlot.value / _targetSlot.clipSize * _targetSlot.weight;
                      }
                   }
                }
                else
                {
-                  _ammoShare.aviableWeight += _mainSlot.weight * _mainSlot.condition_or_stack;
+                  _ammoShare.aviableWeight += _mainSlot.weight * _mainSlot.value;
                }
             }
          }
          trace("calc_free_weight_end:",_ammoShare.aviableWeight,PlayerInfo.curWeight);
          var wp1:Object = this._pdData[this._targetAmmo[0].weapon_slot];
          var wp2:Object = this._pdData[this._targetAmmo[1].weapon_slot];
-         var _mainSlot:Object;
+         var _mainSlot:ItemData;
          var j:int;
-         var _targetSlot:Object;
+         var _targetSlot:ItemData;
          if((wp1 && wp1.dictId != undefined) && (wp2) && wp2.dictId != undefined)
          {
             if(ItemFactory.isSame(wp1.dictId,wp2.dictId))

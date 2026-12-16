@@ -6,8 +6,6 @@ package survarium.rooms
     import flash.events.KeyboardEvent;
     import flash.events.MouseEvent;
     import flash.events.TimerEvent;
-    import flash.geom.Matrix;
-    import flash.display.Shape;
     import flash.text.TextField;
     import flash.text.TextFormat;
     import flash.utils.Timer;
@@ -66,7 +64,7 @@ package survarium.rooms
         private static const WINDOWS:Array = ["inventory_list", "shop_list", "ranking", "charWindow",
             "clanWindow", "questWindow", "modifierWindow"];
 
-        internal var look:RoomsLook;
+        internal var look:RoomsSkin;
         internal var listView:RoomsList;
         internal var createView:RoomsCreate;
         internal var roomView:RoomsRoom;
@@ -188,6 +186,7 @@ package survarium.rooms
                 }
                 catch (e:Error)
                 {
+                    trace("RoomsWindow reply failed", e, e.getStackTrace());
                 }
             }
             return true;
@@ -213,7 +212,7 @@ package survarium.rooms
             addChild(backdrop);
             var content:Sprite = new Sprite();
             addChild(content);
-            look = new RoomsLook(content, backdrop, format.font, format.bold);
+            look = new RoomsSkin(content, backdrop, format.font, format.bold);
             listView = new RoomsList(this);
             createView = new RoomsCreate(this);
             roomView = new RoomsRoom(this);
@@ -625,6 +624,14 @@ package survarium.rooms
             if (!value)
             {
                 releaseInputFocus();
+                // Closing a creation form by any route ends that visit. A room
+                // joined on the server still takes precedence on the next show.
+                if (_view == "create")
+                {
+                    _view = "list";
+                    _code = RoomCode.NONE;
+                    look._scrollPx = 0;
+                }
                 _offer = null;
                 _openedByPlayAt = 0;
             }
@@ -698,24 +705,11 @@ package survarium.rooms
         {
             try
             {
-                // The design's 1280 x 720, fitted whole on a wider or taller
-                // screen.
-                var k:Number = Math.min(MainScene.stageWidth / DESIGN_W, MainScene.stageHeight / DESIGN_H);
-                scaleX = k;
-                scaleY = k;
-                var w:int = int(DESIGN_W - LEFT - RIGHT);
-                var h:int = int((_panel.y - BOTTOM_GAP) / k - TOP);
-                // The make form's height at least.
-                if (h < MIN_H)
-                    h = MIN_H;
-                if (w != look._w || h != look._h)
-                {
-                    look._w = w;
-                    look._h = h;
+                var oldWidth:Number = look._w;
+                var oldHeight:Number = look._h;
+                look.place(this, _panel.y);
+                if (oldWidth != look._w || oldHeight != look._h)
                     render();
-                }
-                x = int(LEFT * k);
-                y = int(_panel.y - BOTTOM_GAP - look._h * k);
             }
             catch (e:Error)
             {
@@ -1252,34 +1246,12 @@ package survarium.rooms
                 : _view == "create" ? say("st_srp_rooms_new") : say("st_srp_rooms_servers");
             look._scrollInner = null;
             look._scrollThumb = null;
-            // The shop's look: a near black body with a thin edge, and a slim
-            // steel header with the title in the middle and two small square
-            // buttons at its right.
-            var body:Shape = new Shape();
-            var bg:* = body.graphics;
-            // The inventory's frame and header, by its colours: a 1 px edge,
-            // a near-black band with the bold title in its middle, and a
-            // darker line of 3 px under it.
-            bg.beginFill(0x3A3E44, 1);
-            bg.drawRect(0, 0, look._w, look._h);
-            bg.endFill();
-            bg.beginFill(0x131517, 0.97);
-            bg.drawRect(1, 1, look._w - 2, look._h - 2);
-            bg.endFill();
-            var m:Matrix = new Matrix();
-            m.createGradientBox(look._w, RoomsLook.HEAD_H, Math.PI / 2, 0, 0);
-            bg.beginGradientFill("linear", [0x0F1114, 0x0B0D10], [1, 1], [0, 255], m);
-            bg.drawRect(1, 1, look._w - 2, RoomsLook.HEAD_H);
-            bg.endFill();
-            bg.beginFill(0x040507, 1);
-            bg.drawRect(1, RoomsLook.HEAD_H + 1, look._w - 2, 3);
-            bg.endFill();
-            look._backdrop.addChild(body);
+            look.frame(_view);
             // A member: the tabs in place of the title.
             if (_room != null)
                 drawTabs();
             else
-                look.text(look._content, title, 0, 10, look._w, 15, 0xD5D8DA, "center");
+                look.title(title);
             look.closeButton(onHide);
             if (_view == "room" && _room != null)
                 roomView.render();
@@ -1302,8 +1274,7 @@ package survarium.rooms
         // The header's two tabs while we are in a room (the owner's of
         // 2026-10-22: "you still stay in the room, but you can look at other
         // rooms"): My room, our room's view; All rooms, the list (a room made
-        // from it too). Chosen as the list's rows are: a dark gold fill and a
-        // gold bar, here along its bottom.
+        // from it too).
         private function drawTabs():void
         {
             var tabW:Number = 160;
@@ -1316,16 +1287,7 @@ package survarium.rooms
                 var tab:Sprite = new Sprite();
                 tab.x = x + i * tabW;
                 tab.y = 1;
-                tab.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 0.6 : 0.01);
-                tab.graphics.drawRect(0, 0, tabW, RoomsLook.HEAD_H);
-                tab.graphics.endFill();
-                if (on)
-                {
-                    tab.graphics.beginFill(RoomsLook.GOLD, 1);
-                    tab.graphics.drawRect(0, RoomsLook.HEAD_H - 3, tabW, 3);
-                    tab.graphics.endFill();
-                }
-                look.text(tab, say(tabs[i][1]), 0, 9, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
+                look.tab(tab, say(tabs[i][1]), tabW, on);
                 tab.name = tabs[i][0];
                 tab.buttonMode = true;
                 tab.mouseChildren = false;
@@ -1432,47 +1394,26 @@ package survarium.rooms
             cover.graphics.drawRect(0, 0, look._w, look._h);
             cover.graphics.endFill();
             look._content.addChild(cover);
-            var w:Number = 560;
-            var h:Number = _offer.target ? 178 : 150;
-            var x:Number = int((look._w - w) / 2);
-            var y:Number = int((look._h - h) / 2);
-            var box:Shape = new Shape();
-            box.graphics.beginFill(0x3A3E44, 1);
-            box.graphics.drawRect(x, y, w, h);
-            box.graphics.endFill();
-            box.graphics.beginFill(0x131517, 1);
-            box.graphics.drawRect(x + 1, y + 1, w - 2, h - 2);
-            box.graphics.endFill();
-            look._content.addChild(box);
             var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", _offer.max, _offer.gear)
                 : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
                 : LocalizationData.format(_offer.kind == 1 ? "st_srp_rooms_offer_higher" : "st_srp_rooms_offer_fits",
                     _offer.max, _offer.gear, LocalPlayerProfile.loadoutName(_offer.preset), _offer.level);
-            var tf:TextField = look.text(look._content, "", x + 20, y + 18, w - 40, 15, RoomsLook.LIGHT, "center");
-            tf.multiline = true;
-            tf.wordWrap = true;
-            tf.height = 48;
-            tf.text = text;
+            var choice:String = "";
             if (_offer.target)
             {
                 var players:String = say("st_srp_rooms_players");
-                var choice:String = say("st_srp_rooms_level") + " " + _offer.max + "  ·  " + players + " " + _offer.players;
+                choice = say("st_srp_rooms_level") + " " + _offer.max + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
-                RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
             }
-            var bw:Number = _offer.target ? 250 : 200;
-            var by:Number = y + h - 50;
             // Play that would queue, or a full room's queue: "Queue" goes on
             // as it is; else "Enter anyway" (the kits as they are) or "Exit"
             // (nothing).
             var asIs:Boolean = _offer.target || _offer.queue || _offer.kind == 1;
             var first:String = _offer.target ? "st_srp_rooms_enter_empty" : _offer.queue ? "st_srp_rooms_queue" : _offer.kind == 1 ? "st_srp_rooms_enter_anyway" : "st_srp_rooms_exit";
-            look.button(look._content, say(first), x + w / 2 - bw - 8, by, bw,
-                asIs ? onOfferAsIs : onOfferExit, null, 32);
             var accept:String = say(_offer.kind == 4 ? "st_srp_lobby_title"
                 : _offer.waitForSeat ? "st_srp_rooms_switch_queue" : "st_srp_rooms_switch_enter");
-            look.button(look._content, accept, x + w / 2 + 8, by, bw, onOfferSwitch, null, 32, true);
+            look.offer(text, choice, say(first), accept, asIs ? onOfferAsIs : onOfferExit, onOfferSwitch, onOfferExit);
         }
 
         private function onOfferAsIs(e:Event):void

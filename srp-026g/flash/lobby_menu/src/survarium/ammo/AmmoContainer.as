@@ -6,7 +6,6 @@ package survarium.ammo
    import flash.text.TextField;
    import scaleform.clik.controls.Button;
    import scaleform.clik.core.UIComponent;
-   import survarium.data.LocalizationData;
    
    public class AmmoContainer extends UIComponent
    {
@@ -30,7 +29,7 @@ package survarium.ammo
          mask = this.maskSprite;
          addEventListener(FocusEvent.FOCUS_IN,this.onFocusIn);
          addEventListener(FocusEvent.FOCUS_OUT,this.onFocusIn);
-         LocalizationData.addTextField(this.tx_total_label,"ff_ammo_total_cost_label");
+         this.tx_total_label.text = "";
       }
       
       private function onFocusIn(event:FocusEvent) : void

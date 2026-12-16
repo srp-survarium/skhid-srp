@@ -86,11 +86,14 @@ package survarium.messages
          this.textInput.text = _data.currentName;
          this.btnAccept.enabled = false;
          addEventListener(Event.RENDER,this.onFocusRender);
+         if(stage) stage.invalidate();
       }
       
       private function onFocusRender(event:Event) : void
       {
          removeEventListener(event.type,this.onFocusRender);
+         // A fast close may detach the dialog before the pending render.
+         if(!stage) return;
          stage.focus = this.textInput;
          this.textInput.textField.setSelection(0,this.textInput.textField.text.length);
       }

@@ -7,7 +7,7 @@
 //! player paid with, or 0 for money (`change_player_nickname(name,
 //! radioButtonPremium.selected ? 0 : voucherId)`; PROVEN): the vouchers are
 //! gone (the owner, 2026-11-08: "for renames remove rename ticket too"), so
-//! a rename is paid in silver, 0x8D's fourth value
+//! the price in silver is 0x8D's fourth value
 //! (`root.set_change_name_cost`), and the u32 is not kept. The answer is
 //! `83 49 04 0` (no voucher taken). The new name itself reaches the client
 //! in `8F`.
@@ -19,9 +19,8 @@
 //! only: the sign-in is not touched. [choice] A new name must be shown by
 //! no other account and be no other account's login (so nobody can pose as
 //! the owner of a login). The shared store serializes registration and
-//! renaming, rechecking availability before charging. The price is
-//! `SRP_RENAME_COST` silver, by default 25,000 (what
-//! the rename voucher cost: its 250 gold in silver).
+//! renaming, rechecking availability before charging. Renames are free
+//! unless the operator sets a silver price with `SRP_RENAME_COST`.
 
 use super::account::{Account, cap_name};
 use super::premium::Settings;
@@ -111,8 +110,20 @@ mod tests {
     }
 
     #[test]
-    fn a_rename_is_paid_in_silver() {
-        let settings = Settings::default();
+    fn a_rename_is_free_by_default_even_with_no_silver() {
+        let mut account = Account::new("Alice");
+        account.generic_money = 0;
+        assert_eq!(rename(&mut account, &Settings::default(), "Alisa"), Ok(0));
+        assert_eq!(account.name, "Alisa");
+        assert_eq!(account.generic_money, 0);
+    }
+
+    #[test]
+    fn a_configured_rename_price_is_paid_in_silver() {
+        let settings = Settings {
+            rename_cost: 25_000,
+            ..Settings::default()
+        };
         let mut account = Account::new("Alice");
         account.generic_money = settings.rename_cost + 5_000;
         assert_eq!(rename(&mut account, &settings, "Alisa"), Ok(settings.rename_cost));
@@ -130,12 +141,6 @@ mod tests {
         account.generic_money = settings.rename_cost;
         rename(&mut account, &settings, &"x".repeat(100)).unwrap();
         assert_eq!(account.name.len(), 63);
-        // A price of 0 is free.
-        let free = Settings {
-            rename_cost: 0,
-            ..settings
-        };
-        assert_eq!(rename(&mut account, &free, "Alice"), Ok(0));
     }
 
     #[test]

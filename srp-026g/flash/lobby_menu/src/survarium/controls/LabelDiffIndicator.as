@@ -11,6 +11,7 @@ package survarium.controls
    import survarium.constants.Colors;
    import survarium.constants.PropertyDirection;
    import survarium.player.MatchEffects;
+   import survarium.item.ItemDetailsView;
    
    public class LabelDiffIndicator extends DiffIndicator
    {
@@ -86,16 +87,37 @@ package survarium.controls
             _valueY = textFieldValue.y;
          }
          var natural:Number = _valueWidth * scale;
+         textFieldLabel.autoSize = TextFieldAutoSize.NONE;
+         textFieldLabel.wordWrap = false;
+         // Scaleform requires a Boolean at every loop edge. Keep the
+         // optional Class reference outside the width comparison entirely.
+         if(ItemDetailsView.weaponKeys != null)
+            fitRangeFonts(textFieldValue.x + natural - textFieldLabel.x - 10,scale);
          var wanted:Number = Math.max(natural,textFieldValue.textWidth * Math.max(1,scale) + 5);
          resize(textFieldValue,wanted);
          textFieldValue.x += natural - wanted;
-         textFieldLabel.autoSize = TextFieldAutoSize.NONE;
-         textFieldLabel.wordWrap = false;
          var labelWidth:Number = textFieldLabel.textWidth * Math.max(1,textFieldLabel.scaleX);
          var valueStart:Number = textFieldValue.x + wanted - textFieldValue.textWidth * Math.max(1,scale) - 4;
          // With a margin: Scaleform lays the embedded Calibri out close to, not exactly as, this.
          _valueLine = textFieldLabel.x + labelWidth * 1.05 + 6 > valueStart ? 1 : 0;
          textFieldValue.y = _valueY + _valueLine * textFieldLabel.getLineMetrics(0).height * textFieldLabel.scaleY;
+      }
+
+      private function fitRangeFonts(span:Number, scale:Number) : void
+      {
+         // Keep translated labels and the two ends of a range on one
+         // baseline. Reduce both fonts together before resorting to wrapping.
+         var left:TextFormat = textFieldLabel.getTextFormat();
+         var right:TextFormat = textFieldValue.getTextFormat();
+         while(textFieldLabel.textWidth * Math.max(1,textFieldLabel.scaleX) * 1.05 +
+               textFieldValue.textWidth * Math.max(1,scale) > span &&
+               int(left.size) > 11 && int(right.size) > 11)
+         {
+            left.size = int(left.size) - 1;
+            right.size = int(right.size) - 1;
+            textFieldLabel.setTextFormat(left);
+            textFieldValue.setTextFormat(right);
+         }
       }
 
       public function setDetailText(label:String, value:String, verdict:String = null) : void

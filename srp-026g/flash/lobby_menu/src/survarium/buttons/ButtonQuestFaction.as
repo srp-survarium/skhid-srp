@@ -1,6 +1,9 @@
 package survarium.buttons
 {
    import flash.display.Sprite;
+   import flash.text.TextField;
+   import flash.text.TextFormat;
+   import temp_test_fla.weapon_compare_mc_8;
    import flash.events.MouseEvent;
    import flash.events.TimerEvent;
    import scaleform.clik.controls.StatusIndicator;
@@ -16,6 +19,7 @@ package survarium.buttons
       
       public var selectedIcon:Sprite;
       
+      private var prestige:TextField;
       private var _active:Boolean = false;
       
       protected var statesActive:Vector.<String> = Vector.<String>(["active_",""]);
@@ -101,6 +105,31 @@ package survarium.buttons
       {
          trace("BQF::",icon,_data,this.progressIndicator);
          this.selectedIcon.visible = this._active;
+         if(_data && _data.faction_prestige)
+         {
+            if(!prestige)
+            {
+               var sample:weapon_compare_mc_8 = new weapon_compare_mc_8();
+               sample.indicator.validateNow();
+               prestige = sample.indicator.textFieldLabel;
+               prestige.styleSheet = null;
+               var fmt:TextFormat = prestige.defaultTextFormat;
+               fmt.align = "center";
+               fmt.size = 17;
+               fmt.color = 0xe9ba74;
+               prestige.defaultTextFormat = fmt;
+               prestige.multiline = prestige.wordWrap = prestige.mouseEnabled = false;
+               prestige.x = 3;
+               prestige.y = 9;
+               prestige.height = 25;
+               addChild(prestige);
+            }
+            prestige.text = _data.faction_prestige;
+            prestige.width = Math.max(60,prestige.textWidth + 4);
+            prestige.scaleX = 60 / prestige.width;
+            prestige.visible = true;
+         }
+         else if(prestige) prestige.visible = false;
          if(_data)
          {
             _data.icon = _data.faction_id;

@@ -251,7 +251,7 @@ package {
    shows(item(false),weapon(2300,"A-545"));
    require(line(cards[1],M)=="Pierces: Concrete · 52%" && both(M)==[GREEN,RED].join(),"more damage kept is better: "+both(M));
    // The weapon's own wall penetration roll (192, +10 %) weighs every wall A / 1.1: 7N22 keeps 85 % at concrete.
-   var rolled:Object=item(false);rolled.modifiers=[{props:[{prop_id:192,prop_value:"0.1"}]}];
+   var rolled:Object=item(false);rolled.modifiers=[{icon:33,textValue:"Bonus +10%",props:[{prop_id:192,prop_value:"0.1"}]}];
    shows(rolled,item(false));
    require(line(cards[0],M)=="Pierces: Concrete · 85%" && both(M)==[GREEN,RED].join(),"a wall penetration roll: "+line(cards[0],M));
    // Equal: neutral. Ctrl: neutral.

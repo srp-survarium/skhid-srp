@@ -2347,8 +2347,8 @@ fn the_supplies_used_are_taken_and_autobuy_puts_them_right() {
     assert!(reward.spent.autobuy_ammo.is_empty());
     let alice = account(&store, 10);
     assert_eq!(alice.item(kits).unwrap().condition_or_stack, 5);
-    // The free ammo comes back by the clip.
-    assert!(alice.item(ammo).unwrap().condition_or_stack >= 50);
+    // Magazine choices are preserved exactly, even after partial use.
+    assert_eq!(alice.item(ammo).unwrap().condition_or_stack, 50);
     // Bob's block is not known and he fired nothing: nothing is taken.
     assert!(report.players[1].reward.supplies_used.is_empty());
 

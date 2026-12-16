@@ -300,7 +300,7 @@ package
                   break;
                case 7:
                   // The upgrades tab too.
-                  inventory.inventoryTabPage.selectedIndex = domain.getDefinition("survarium.constants.SuperCategory").UPGRADES;
+                  inventory.selectCategoryTab(domain.getDefinition("survarium.constants.SuperCategory").UPGRADES);
                   break;
                case 8:
                   trace("SHOPMARK not owned only, upgrades: " + names());

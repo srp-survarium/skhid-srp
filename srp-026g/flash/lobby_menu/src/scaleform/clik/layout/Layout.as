@@ -459,7 +459,7 @@ package scaleform.clik.layout
       
       protected function evaluateLayoutForSprite(spr:Sprite) : void
       {
-         if(spr == null)
+         if(spr == null || !("layoutData" in spr))
          {
             return;
          }

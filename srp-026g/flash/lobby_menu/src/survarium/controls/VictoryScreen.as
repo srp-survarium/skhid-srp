@@ -776,14 +776,21 @@ package survarium.controls
          this.iconsTeam2.visible = false;
          this.treasureCount.visible = false;
          this.spriteTreasure.visible = false;
-         this.spriteArrow.visible = false;
+         if(this.spriteArrow) this.spriteArrow.visible = false;
          this.dropChanceLabel.visible = false;
          this.dropChanceValueLabel.visible = false;
-         this.percentSprite.visible = false;
-         this.btnShare.label = "";
-         this.btnShare.enabled = false;
-         this.btnSave.label = "";
-         this.btnSave.enabled = false;
+         if(this.percentSprite) this.percentSprite.visible = false;
+         // Only the stock timeline includes the inactive social buttons.
+         if(this.btnShare)
+         {
+            this.btnShare.label = "";
+            this.btnShare.enabled = false;
+         }
+         if(this.btnSave)
+         {
+            this.btnSave.label = "";
+            this.btnSave.enabled = false;
+         }
          this.totalScore.visible = false;
          this._hintRenderer.visible = false;
          this.syncImage.alpha = 1;
@@ -1333,7 +1340,7 @@ package survarium.controls
          this.iconsTeam2.visible = true;
          this.treasureCount.visible = true;
          this.spriteTreasure.visible = true;
-         this.spriteArrow.visible = true;
+         if(this.spriteArrow) this.spriteArrow.visible = true;
          if(!parent)
          {
             trace("setDataVS::failed");
@@ -1378,7 +1385,7 @@ package survarium.controls
          this.score_container.visible = true;
          this.dropChanceLabel.visible = true;
          this.dropChanceValueLabel.visible = true;
-         this.percentSprite.visible = true;
+         if(this.percentSprite) this.percentSprite.visible = true;
          this.updateScoreComponents(this._data.score_components);
          this.updateScores();
          trace("best_players_container",this.best_players_container);

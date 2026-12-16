@@ -2,15 +2,12 @@ package survarium.item
 {
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
-   import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import survarium.buttons.ModificatorListRenderer;
-   import survarium.controls.ItemInfoRenderer;
    import survarium.data.IconContainer;
-   import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
 
    // What an item can roll, beside the modification (reroll) and upgrade (craft) windows
@@ -27,24 +24,12 @@ package survarium.item
       // The layer it is drawn in: LobbyMenu's item cards' (_cards), above every window.
       public static var layer:DisplayObjectContainer;
 
-      // The card's skin until its timeline has filled it (native timelines fill nested fields on
-      // their first frames; a hidden one's were never filled in the game: so the panel waits at alpha
-      // 0, never hidden, until it takes the skin's parts; WeightTipRenderer waits so too).
-      private var _skin:ItemInfoRenderer;
-
-      private var _background:MovieClip;
-
-      private var _body:MovieClip;
-
-      private var _heading:MovieClip;
+      private const _panel:ModifierPanel = new ModifierPanel();
 
       private var _rows:Array = [];
 
       // Where it is shown: {window, top} (show), null while hidden.
       private var _at:Object;
-
-      // The space above and below the heading's text, as the weight tooltip's.
-      private static const GAP:Number = 3;
 
       // The space between two groups of rows (BonusGroup: the owner 2026-12-07, "sort them by type").
       private static const GROUP_GAP:Number = 8;
@@ -54,8 +39,7 @@ package survarium.item
          super();
          alpha = 0;
          mouseEnabled = mouseChildren = false;
-         this._skin = ItemInfoRenderer.warningSkin();
-         addChild(this._skin);
+         addChild(this._panel);
          layer.addChild(this);
          addEventListener(Event.ENTER_FRAME,this.takeSkin);
       }
@@ -153,22 +137,8 @@ package survarium.item
       // The card's frame, body and heading, once the skin's timeline has filled them.
       private function takeSkin(e:Event) : void
       {
-         if(this._skin.background == null || this._skin.topBlackContainer == null || this._skin.criticalSeparator == null || this._skin.criticalSeparator.textField == null)
-         {
-            return;
-         }
+         if(!this._panel.prepare()) return;
          removeEventListener(Event.ENTER_FRAME,this.takeSkin);
-         this._background = this._skin.background;
-         this._body = this._skin.topBlackContainer;
-         this._heading = this._skin.criticalSeparator;
-         addChildAt(this._background,0);
-         addChildAt(this._body,1);
-         addChildAt(this._heading,2);
-         removeChild(this._skin);
-         this._skin = null;
-         // The card hides its defects' separator (ItemInfoRenderer.configUI); here it is the heading.
-         this._heading.visible = true;
-         this._heading.textField.text = LocalizationData.getName("st_srp_possible_modifiers");
          alpha = 1;
          this.place();
       }
@@ -177,7 +147,7 @@ package survarium.item
       // as it is (alpha 0).
       private function place() : void
       {
-         if(this._skin != null)
+         if(!this._panel.background)
          {
             return;
          }
@@ -189,19 +159,18 @@ package survarium.item
          this.layOut();
          var bounds:Rectangle = this._at.window.getBounds(layer);
          var right:Number = layer.globalToLocal(new Point(layer.stage.stageWidth,0)).x;
-         var w:Number = this._background.width;
+         var w:Number = this._panel.background.width;
          this.x = bounds.right + 3 + w <= right ? bounds.right + 3 : bounds.left - 3 - w;
          var anchor:Point = this._at.window.parent.localToGlobal(new Point(0,this._at.top));
-         this.y = Math.max(bounds.top,Math.min(layer.globalToLocal(anchor).y,bounds.bottom - this._background.height));
+         this.y = this._panel.top(bounds,layer.globalToLocal(anchor).y);
          layer.addChild(this);
       }
 
-      // The card's frame, body and heading around the rows, as the weight tooltip lays its out.
+      // Each skin measures its title before the rows determine the width.
       private function layOut() : void
       {
-         var w:Number = this._heading.width + 12;
-         this._heading.y = 2 + GAP - this._heading.textField.y;
-         var y:Number = 2 + GAP + this._heading.textField.textHeight + 4 + GAP;
+         var w:Number = this._panel.minimumWidth;
+         var y:Number = this._panel.firstRow;
          var row:ModificatorListRenderer;
          var group:* = undefined;
          for each(row in this._rows)
@@ -216,13 +185,7 @@ package survarium.item
             y += row.getRect(row).height;
             w = Math.max(w,row.x + row.textFieldLabel.x + row.textFieldLabel.textWidth + 12);
          }
-         this._background.x = this._background.y = 0;
-         this._background.width = Math.ceil(w);
-         this._background.height = Math.ceil(y + 6);
-         this._body.x = this._body.y = 2;
-         this._body.width = this._background.width - 4;
-         this._body.height = this._background.height - 4;
-         this._heading.x = (this._background.width - this._heading.width) / 2;
+         this._panel.fit(Math.ceil(w),Math.ceil(y + 6));
       }
    }
 }

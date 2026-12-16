@@ -233,6 +233,15 @@ package survarium.ammo
          super.configUI();
       }
       
+      public static const CHOSEN:String = "magazineChosen";
+
+      public function choose(amount:Number) : void
+      {
+         if(!enabled || amount < minimum || amount > total || amount == value) return;
+         value = amount;
+         dispatchEvent(new flash.events.Event(CHOSEN));
+      }
+
       override public function handleInput(event:InputEvent) : void
       {
          if(event.isDefaultPrevented())
@@ -245,30 +254,30 @@ package survarium.ammo
          switch(details.navEquivalent)
          {
             case NavigationCode.RIGHT:
-               if(keyPress && value < this.total * _snapInterval)
+               if(keyPress && value < this.total)
                {
-                  value = value + _snapInterval;
+                  choose(value + _snapInterval);
                   event.handled = true;
                }
                break;
             case NavigationCode.LEFT:
                if(keyPress)
                {
-                  value = value - _snapInterval;
+                  choose(value - _snapInterval);
                   event.handled = true;
                }
                break;
             case NavigationCode.HOME:
                if(!keyPress)
                {
-                  value = minimum;
+                  choose(minimum);
                   event.handled = true;
                }
                break;
             case NavigationCode.END:
                if(!keyPress)
                {
-                  value = maximum;
+                  choose(this.total);
                   event.handled = true;
                }
             break;
@@ -329,7 +338,7 @@ package survarium.ammo
          {
             return;
          }
-         value = newValue;
+         choose(newValue);
          if(!liveDragging)
          {
             dispatchEvent(new SliderEvent(SliderEvent.VALUE_CHANGE,false,true,_value));
@@ -361,7 +370,7 @@ package survarium.ammo
             {
                return;
             }
-            value = newValue;
+            choose(newValue);
          }
          this.updateThumb();
          if(liveDragging)
@@ -390,6 +399,15 @@ package survarium.ammo
             // A cell the pointer would add or take away shows the slider's own preview.
             preview = cellValue >= this._selectValue && cellValue < value && this._selectValue < value || cellValue >= value && cellValue < this._selectValue && this._selectValue >= value;
             blocked = i < this.openCells && i >= this.openCells - this.blockedCells;
+            // Keep the full set of magazine positions visible. The track still
+            // ends at total, so a space used by another type cannot be picked.
+            if(cell is ItemRoundCell && cellValue >= this.total)
+            {
+               cell.gotoAndStop(4);
+               cell.transform.colorTransform = new ColorTransform(.58,.6,.64,.48);
+               i++;
+               continue;
+            }
             if(preview)
             {
                cell.transform.colorTransform = NO_TINT;

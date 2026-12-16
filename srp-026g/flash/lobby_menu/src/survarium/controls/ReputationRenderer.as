@@ -68,11 +68,6 @@ package survarium.controls
          if(_data)
          {
             this.hintButton.data = {name:Util.styledChar(_data.faction_name,"white") + "\n" + _data.faction_label + Util.styledChar("fff\n\n\n","small") + _data.faction_hint};
-            this.factionProgress.visible = true;
-            if(_data.faction_progress == 0)
-            {
-               _data.faction_progress = 1;
-            }
             this.factionProgress.visible = _data.faction_progress != 0;
             this.factionProgress.set_progress(_data.faction_progress);
             if(_data.selected)

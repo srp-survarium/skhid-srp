@@ -186,14 +186,29 @@ pub fn level_and_skills(account: &Account) -> Result<ServerMessage, WireError> {
     )
 }
 
-/// `8E`: the reputations and the faction whose quests the account takes.
-pub fn reputations(account: &Account) -> Result<ServerMessage, WireError> {
-    let list: Vec<(u8, u16)> = account
-        .reputations
-        .iter()
-        .map(|&(faction, points)| (faction, points.min(u32::from(u16::MAX)) as u16))
-        .collect();
-    lobby::reputations(&list, account.quest_faction)
+/// The native `8E` carries enough points to unlock every seller. When an
+/// account outgrows its u16, send the full totals immediately afterwards in
+/// the movie's reserved `91` range. Older movies ignore those rows.
+const PRESTIGE_PLACE: u32 = 2_097_700_000;
+
+pub fn reputations(account: &Account) -> Result<Vec<ServerMessage>, WireError> {
+    let mut list = Vec::with_capacity(account.reputations.len());
+    let mut overflow = Vec::new();
+    for &(faction, points) in &account.reputations {
+        let native = u16::try_from(points).unwrap_or_else(|_| {
+            overflow.push(lobby::Ranked {
+                name: format!("FP1;{faction};{points}"),
+                favourite: None,
+            });
+            u16::MAX
+        });
+        list.push((faction, native));
+    }
+    let mut messages = vec![lobby::reputations(&list, account.quest_faction)?];
+    if !overflow.is_empty() {
+        messages.push(lobby::ranking_list(PRESTIGE_PLACE - 1, &overflow)?);
+    }
+    Ok(messages)
 }
 
 /// `92`: the account's quests at `now` (Unix seconds).
@@ -309,7 +324,10 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
         player_row(info.own),
         money(account),
         unlocked_factions(account),
-        reputations(account)?,
+    ];
+    let reputation = reputations(account)?;
+    push.extend_from_slice(&reputation);
+    push.extend([
         lobby::service_prices(&rules::service_prices()),
         services(),
         // The shop's list and the premium items sold one by one.
@@ -320,8 +338,8 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
         // link the redraw of the first `8E` can come before it and leave the
         // shop with no items until the next `8E`. The first `8E` stays
         // before the `8A`: the "can buy" marks need the reputations.
-        reputations(account)?,
-    ];
+    ]);
+    push.extend(reputation);
     if info.need_shop_items {
         // The premium shop: no offer (`shop_offers`), an empty list for the
         // window the client fills from it.
@@ -435,7 +453,7 @@ mod tests {
         );
         #[rustfmt::skip]
         assert_eq!(
-            bytes(&reputations(&account).unwrap()),
+            bytes(&reputations(&account).unwrap()[0]),
             [
                 0x8E, 4,
                 1, 0, 0, 0, 0, 0, 0, 0,  2, 0, 0, 0, 0, 0, 0, 0,
@@ -446,6 +464,30 @@ mod tests {
         assert_eq!(bytes(&quests(&account, NOW)), [0x92, 0, 0, 0, 0]);
         assert_eq!(bytes(&services()), [0x94, 0]);
         assert_eq!(bytes(&unlocked_factions(&account)), [0x96, 0x0F]);
+    }
+
+    #[test]
+    fn prestige_totals_follow_the_native_reputations_only_above_65535() {
+        let mut account = Account::new("Alice");
+        account.add_reputation(1, 65_535);
+        assert_eq!(reputations(&account).unwrap().len(), 1);
+        account.add_reputation(1, 1);
+        account.add_reputation(3, 70_535);
+        let push = sign_in_push(&account, &SignInInfo::at(NOW)).unwrap();
+        let read = Client::new().receive_all(&push).unwrap();
+        let mut seen = 0;
+        for pair in read.windows(2) {
+            if let Decoded::Reputations { reputations, .. } = &pair[0] {
+                assert_eq!(reputations, &[(1, 65535), (2, 0), (3, 65535), (4, 0)]);
+                let Decoded::EloList(rows) = &pair[1] else { panic!("missing totals") };
+                assert_eq!(rows, &[
+                    ("FP1;1;65536".into(), PRESTIGE_PLACE, 0, 0),
+                    ("FP1;3;70535".into(), PRESTIGE_PLACE + 1, 0, 0),
+                ]);
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 2);
     }
 
     #[test]
@@ -556,8 +598,11 @@ mod tests {
             .receive_all(&sign_in_push(&account, &SignInInfo::at(NOW)).unwrap())
             .unwrap();
 
-        // Buy one of everything the shop lists.
+        // The catalogue includes the magazine rows the kit picker needs.
         for record in prices::price_list() {
+            if super::super::autobuy::is_ammo(record.dict_id) {
+                continue;
+            }
             let bought = rules::buy(
                 &mut account,
                 record.dict_id,
@@ -640,9 +685,9 @@ mod tests {
             .receive(&lobby::permitted_sold(sold.item_id, sold.amount))
             .unwrap();
         let mut push = after_change(&account).unwrap();
+        push.push(level_and_skills(&account).unwrap());
+        push.extend(reputations(&account).unwrap());
         push.extend([
-            level_and_skills(&account).unwrap(),
-            reputations(&account).unwrap(),
             quests(&account, NOW),
             squad_member_account(&account).unwrap(),
         ]);

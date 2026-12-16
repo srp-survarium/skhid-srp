@@ -23,7 +23,7 @@ package
    // Each buy is caught at GangShop.buyFunction (LobbyMenu.try_buy_item in the game, which opens
    // the buy dialog).
    // Sell (the owner, 2026-11-27: "when in shop rmb on equipment there is no sell button"): every
-   // owned item's menu lists it, in the inventory and in the shop: the kit's weapon, ammo, helmet,
+   // tradable item's menu lists it in both views. The kit's magazines have no trading menu. Test the weapon, helmet,
    // body armour and medkit in both, and in the inventory the rows of a body armour, an artefact, a
    // camouflage and a decal (none of those three goes in a kit: the kit's artefact places are closed
    // placeholders, PaperDollBase.handleQuickSlots); Sell opens the sale's question (MessageAskSell)
@@ -337,7 +337,15 @@ package
                      }
                      else
                      {
-                        chooseSell(sell.itemId,sell.what);
+                        if(sell.itemId == 15)
+                        {
+                           require(!domain.getDefinition("survarium.controls.SrvContextMenu").visisble,
+                              sell.what + " must have no trading menu");
+                        }
+                        else
+                        {
+                           chooseSell(sell.itemId,sell.what);
+                        }
                      }
                      break;
                   }
@@ -469,8 +477,8 @@ package
          trace("INVMENU Sell asks: item " + data.id + " (dict " + data.uid + "), count " + data.count + ", price " + data.price + ", stack " + data.is_stack);
          require(data.sell == true && data.id == itemId,what + ": Sell asked about item " + data.id + ", not " + itemId);
          require(data.price == SELL_PRICE,what + ": the price is " + data.price + ", not " + SELL_PRICE);
-         // A stack offers all the inventory has (the kit's pocket holds less of the ammo), else one.
-         var count:int = itemId == 15 ? 60 : (itemId == 12 ? 3 : 1);
+         // A stack offers the full inventory count.
+         var count:int = itemId == 12 ? 3 : 1;
          require(data.count == count,what + ": " + data.count + " to sell, not " + count);
          asked = ask;
       }

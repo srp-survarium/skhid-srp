@@ -48,8 +48,8 @@ with inventory ... not character, but character menu ... with 3 profiles current
   its seller while another seller sells the item unlocked (Buy is listed by what the shop sells,
   `buyable`; the greyed row takes no selection). Checked by `scripts/inventory-menu/check.sh`.
 - **Sell in a kit item's menu in the shop** (the owner, 2026-11-27: "when in shop rmb on equipment
-  there is no sell button"): the menu lists Sell for every owned item, in the shop as in the
-  inventory: a kit's weapon, ammo, armour, pocket item (`InventoryList.showContextMenu`). The stock
+  there is no sell button"): the menu lists Sell for owned equipment and pocket items in both tabs
+  (`InventoryList.showContextMenu`). Magazines have no trading menu. The stock
   menu left Sell out of the shop altogether, where it listed only the shop's entries; the kits came
   to the shop with this note and Sell stayed out. Sell sells the item the menu was opened on
   (`InventoryList.sellMenuItem`), not the list's selected row (none in the shop), at a quarter of

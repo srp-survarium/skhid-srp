@@ -481,7 +481,8 @@ package
          (this._itemFactory as ItemFactory).setRewardIcons(rewardIcons);
          this.setlayout();
          stage.stageFocusRect = false;
-         stage.focusRect = null;
+         // Only Scaleform allows setting focusRect on the stage itself.
+         if(Extensions.isScaleform) stage.focusRect = null;
          var timer:Timer = MainScene.getTimerInstance();
          timer.delay = 1000 * 60;
          timer.start();
@@ -1268,7 +1269,6 @@ package
          trace("onProfileContextMenu",sfEvent,e.target,e.currentTarget);
          var mouseIdx:uint = sfEvent == null ? MouseEventEx.LEFT_BUTTON : sfEvent.buttonIdx;
          var options:Array;
-         trace("mouseIdx",mouseIdx,sfEvent.mouseIdx,sfEvent.buttonIdx);
          if(mouseIdx == MouseEventEx.RIGHT_BUTTON && e.target is Button && (e.target.enabled))
          {
             options = [];
@@ -1283,7 +1283,7 @@ package
          }
       }
       
-      private function showProfileRename(value:Object) : void
+      protected function showProfileRename(value:Object) : void
       {
          Message.showMessage("rename",{
             windowLabel:LocalizationData.getName("profile_rename_label"),
@@ -1475,7 +1475,7 @@ package
       private function showItemHint(e:ListEvent) : void
       {
          this.dropCardRest();
-         if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
+         if(DragManager.inDrag() || !e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
@@ -1543,6 +1543,7 @@ package
       private function buildItemHint(e:ListEvent) : void
       {
          this._cardRest = null;
+         if(DragManager.inDrag()) return;
          this.dropCardLeave();
          var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
@@ -1621,7 +1622,7 @@ package
       // upgraded always the left card (craft-menu.md, "Comparing items").
       private function showCraftSlotHint(e:ListEvent) : void
       {
-         if(!e.itemData || !this.craftOpen())
+         if(DragManager.inDrag() || !e.itemData || !this.craftOpen())
          {
             return;
          }
@@ -1668,6 +1669,9 @@ package
          {
             this.itemHintRenderer.y = this.inventory_list.y + this._pdTarget.y + this.inventory_list.itemsTileList.y - 3;
          }
+         // Leave both upgrade slots exposed. The source and comparison
+         // stay together to the left of the work area, even on the first row.
+         if(this.craftOpen()) this.itemHintRenderer.x = this.craftWindow.x - this.itemHintRenderer.width - 3;
          var itemHintBottomPos:int = this.itemHintRenderer.y + this.itemHintRenderer.height;
          var maxPos:int;
          var itemHintSecBottomPos:int;
@@ -1983,6 +1987,7 @@ package
       private function dragCallback(e:DragEvent) : void
       {
          trace("DRAG_CALL_BACK::",e.type,this.player_profile.visible);
+         if(e.type == DragEvent.DRAG_START) this.hideItemHint(null);
          if((this.craftWindow) && (this.craftWindow.parent))
          {
             this.craftWindow.onDrag(e);
@@ -4129,7 +4134,7 @@ package
       
       public function ranking_set_data(value:Array) : void
       {
-         this.ranking.fillPlayers(value);
+         if(!this.shop_list.takePrestige(value)) this.ranking.fillPlayers(value);
       }
       
       public function ranking_set_player(value:Object) : void

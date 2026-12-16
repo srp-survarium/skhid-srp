@@ -8,25 +8,14 @@ package survarium.rooms
     import flash.events.MouseEvent;
     import flash.geom.Matrix;
     import flash.text.TextField;
-    import flash.utils.getTimer;
-    import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
     import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
-    import survarium.constants.UiSound;
     import survarium.data.LocalizationData;
 
-    // The asker's room, after the design: what it is, the banner with the
-    // countdown, the vote (always there) and the members, each place of the
-    // room a slot; Leave, Join match, and Switch room to one of a lower max
-    // level that takes us.
-    public class RoomsRoom
+    // The original 0.26 ballot, team sheet and roster.
+    public class RoomsRoom extends RoomSession
     {
-        // The vote's alert: the game's (UiSound.INVITE, its important
-        // message's), not the match's own start (UiSound.MATCH_FOUND), the owner's; once a vote, when 10 s
-        // or less are left of it (the vote runs until the match starts, the
-        // owner's of 2026-10-19), also with the window hidden.
-        private static const ALERT_SECS:int = 10;
         // A private room's team names and counts over its rows, and the width
         // of a row's small buttons (move, kick).
         private static const TEAM_HEAD:int = 20;
@@ -46,25 +35,9 @@ package survarium.rooms
         // The chosen card's "NEXT MAP" label's line, under the mode tag (10 to 34).
         private static const NEXT_MAP_Y:int = 40;
 
-        private var win:RoomsWindow;
-        private var look:RoomsLook;
-        private var _banner:TextField;
-        private var _bannerLabel:TextField;
-        private var _bannerHint:TextField;
-        // In its match: the map and mode it is played on, under the hint.
-        private var _bannerMap:TextField;
-        internal var _alerted:Boolean = false;
-        // A right-click on a member: the game's right-click menu with "Show
-        // player's information" (LobbyMenu.showPlayerInfoMenu, the
-        // player-gear feature), naming the member by its place in our room's
-        // state and its serial (as a kick does).
-        internal var _roomHits:Array = [];
-
         public function RoomsRoom(win:RoomsWindow)
         {
-            super();
-            this.win = win;
-            look = win.look;
+            super(win);
         }
 
         // The asker's room, after the design: what it is, the banner with the
@@ -80,11 +53,7 @@ package survarium.rooms
                 + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
-            var band:Shape = new Shape();
-            band.graphics.beginFill(room.phase == RoomPhase.WAITING ? 0x0A0E12 : 0x3C280C, 0.85);
-            band.graphics.drawRect(1, 76, look._w - 2, 50);
-            band.graphics.endFill();
-            look._content.addChild(band);
+            look.banner(room.phase == RoomPhase.WAITING);
             _bannerLabel = look.text(look._content, "", 16, 90, 300, 15, RoomsLook.GREY);
             _banner = look.text(look._content, "", 260, 82, 200, 30, room.phase == RoomPhase.WAITING ? RoomsLook.LIGHT : RoomsLook.GOLD);
             // In its match: the hint higher, the match's map and mode under it.
@@ -94,12 +63,7 @@ package survarium.rooms
             banner();
             var y:Number = ballot(room);
             // The players: one list, the sides drawn when the match starts.
-            var panel:Shape = new Shape();
-            panel.graphics.lineStyle(1, 0x26323C);
-            panel.graphics.beginFill(0x080C10, 0.78);
-            panel.graphics.drawRect(16, y, look._w - 32, look._h - RoomsLook.FOOT_H - y - 8);
-            panel.graphics.endFill();
-            look._content.addChild(panel);
+            look.panel(16, y, look._w - 32, look._h - RoomsLook.FOOT_H - y - 8);
             look.text(look._content, win.say("st_srp_rooms_players").toUpperCase(), 28, y + 10, 140, 15, RoomsLook.LIGHT);
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
@@ -307,151 +271,6 @@ package survarium.rooms
             inner.addChild(box);
         }
 
-        private function onKickAt(m:int):void
-        {
-            if (win._room != null)
-                win.ask(RoomsWire.KICK + m + RoomsWire.MEMBERS_MAX * (int(win._room.serial) % RoomsWire.KICK_CHECKS), 1);
-        }
-
-        // The owner moves the member at that place to the other team: the
-        // place and the state's serial, as a kick names it.
-        private function onMoveAt(m:int):void
-        {
-            if (win._room != null)
-                win.ask(RoomsWire.MOVE + m + RoomsWire.MEMBERS_MAX * (int(win._room.serial) % RoomsWire.KICK_CHECKS), 1);
-        }
-
-        // The team of the member at `m` of a private room's list (`A;<sides>`).
-        internal function teamOf(m:int):int
-        {
-            var teams:String = win._room != null && win._room.teams != null ? win._room.teams : "";
-            return teams.charAt(m) == "1" ? 1 : 0;
-        }
-
-        // Whether the asker may start its room's match now: it owns a private
-        // room (a PIN) that is not playing one (the server checks it too).
-        internal function startsByOwner():Boolean
-        {
-            var room:Object = win._room;
-            return room != null && RoomKind.isPrivate(room.kind) && room.owner && room.phase == RoomPhase.WAITING;
-        }
-
-        private function myFit():int
-        {
-            if (win._room != null)
-                for (var i:int = 0; i < win._room.members.length; i++)
-                    if (win._room.members[i].me)
-                        return win._room.members[i].fit;
-            return RoomFit.YES;
-        }
-
-        internal function alertNear():void
-        {
-            if (win._room == null || win._room.phase != RoomPhase.VOTE || _alerted)
-                return;
-            var left:int = win._room.secs - int((getTimer() - win._roomAt) / 1000);
-            if (left <= ALERT_SECS)
-            {
-                _alerted = true;
-                RoomsLook.gameSound(UiSound.INVITE);
-            }
-        }
-
-        // The countdown, kept moving between the server's answers.
-        internal function banner():void
-        {
-            if (win._room == null || _banner == null || _banner.parent != look._content)
-                return;
-            var passed:int = int((getTimer() - win._roomAt) / 1000);
-            var fit:int = myFit();
-            var unfit:String = fit == RoomFit.KIT ? win.say("st_srp_rooms_unfit_kit") : fit == RoomFit.GEAR ? win.say("st_srp_rooms_unfit_gear") : "";
-            if (win._room.phase == RoomPhase.VOTE)
-            {
-                _bannerLabel.text = win.say("st_srp_rooms_voting").toUpperCase();
-                _banner.text = RoomsText.clock(win._room.secs - passed);
-                // No vote hint (the owner's of 2026-10-30): only its kit or gear.
-                _bannerHint.text = unfit;
-            }
-            else if (win._room.phase == RoomPhase.COUNTDOWN)
-            {
-                _bannerLabel.text = win.say("st_srp_rooms_starts").toUpperCase();
-                _banner.text = RoomsText.clock(win._room.secs - passed);
-                var e:Object = win.entry(win._room.next);
-                _bannerHint.text = unfit != "" ? unfit : (e != null ? win.say("st_srp_rooms_next_map") + ": " + win.levelName(e.level) + " · "
-                    + win.weatherName(e.weather) + " · " + win.modeName(e.mode) : "");
-            }
-            else if (win._room.phase == RoomPhase.IN_MATCH)
-            {
-                _bannerLabel.text = win.say("st_srp_rooms_playing").toUpperCase();
-                // The map its match is played on (the server's `L` row) and its mode.
-                var played:Object = win.entry(win._room.last);
-                var playedMode:int = win._room.lastMode != 0 ? win._room.lastMode : (played != null ? played.mode : 0);
-                RoomsLook.fitName(_bannerMap, played != null ? win.levelName(played.level) + " · " + win.modeName(playedMode) : "", "");
-                _banner.text = RoomsText.clock(win._room.secs + passed);
-                // Waiting to go into it: the seconds left, counted here; or
-                // why it cannot go in now; or its own kit or gear.
-                var why:String = RoomsText.joinWhyText(win._room.joinWhy);
-                _bannerHint.text = win._room.joinIn >= 0
-                    ? LocalizationData.format("st_srp_rooms_join_in", Math.max(0, win._room.joinIn - passed))
-                    : why != "" ? why
-                    : unfit != "" ? unfit : win.say("st_srp_rooms_late_hint");
-            }
-            else if (RoomKind.isPrivate(win._room.kind))
-            {
-                // A private room: its owner's Start, nobody's count.
-                _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + win._room.size * 2;
-                _bannerHint.text = unfit != "" ? unfit : win._room.owner ? win.say("st_srp_rooms_start_hint") : win.say("st_srp_rooms_waiting_owner");
-            }
-            else
-            {
-                _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + (win._room.mixed ? win._room.size * 2 : win._room.min);
-                _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
-                RoomsLook.fitSize(_bannerHint, 11);
-            }
-        }
-
-        // LEAVE in the room: the only way out of it (the cross only hides
-        // the window).
-        private function onLeave(e:Event):void
-        {
-            if (win._view == "room" && win._room != null)
-                win.ask(RoomsWire.LEAVE, 1);
-        }
-
-        // Into the room's match now, without waiting for the countdown.
-        private function onJoinMatch(e:Event):void
-        {
-            if (win._steps.length > 0)
-                return;
-            win.busy(e);
-            win.ask(RoomsWire.JOIN_MATCH, 1);
-            win._fastUntil = getTimer() + 5000;
-        }
-
-        // A private room's owner starts its match now, with whoever is in.
-        private function onStart(e:Event):void
-        {
-            if (win._steps.length > 0 || !startsByOwner())
-                return;
-            win.busy(e);
-            win.ask(RoomsWire.START, 1);
-            win._fastUntil = getTimer() + 5000;
-        }
-
-        // The room offered of a lower max level: joining it leaves ours.
-        private function onSwitch(e:Event):void
-        {
-            var to:Object = e.currentTarget.data;
-            if (to == null || win._steps.length > 0)
-                return;
-            win.busy(e);
-            win._code = RoomCode.NONE;
-            win.ask(RoomsWire.JOIN + to.key, 1);
-            win._fastUntil = getTimer() + 5000;
-        }
-
         // A second row uses the space below the countdown. Keep the roster
         // at the same height as a single-row vote, even with all 16 seats full.
         private function ballot(room:Object):int
@@ -605,37 +424,6 @@ package survarium.rooms
             look.text(cell, String(card.votes), w - 7 - numberWidth, 7, numberWidth, 17,
                 card.mine ? 0x101418 : RoomsLook.LIGHT, "center");
             return left;
-        }
-
-        private function onVote(e:MouseEvent):void
-        {
-            castVote(e.currentTarget as DisplayObject, e);
-        }
-
-        private function castVote(control:DisplayObject, e:MouseEvent):void
-        {
-            RoomsLook.clickSound();
-            win.ask(RoomsWire.VOTE + int(control.name), 1);
-        }
-
-        private function onKick(e:Event):void
-        {
-            // The place in the list this state gave, and that state's serial:
-            // a kick from an older list does nothing.
-            if (win._room != null)
-                win.ask(RoomsWire.KICK + int(e.currentTarget.data) + RoomsWire.MEMBERS_MAX * (int(win._room.serial) % RoomsWire.KICK_CHECKS), 1);
-        }
-
-        // The whole name of the member at that place of our room (the state
-        // cuts a long one at 32 bytes and ends it with "…"): from our room's
-        // member rows (`S1;G`) when they have it, else the state's.
-        internal function wholeName(place:int, cut:String):String
-        {
-            if (win._room == null || win._seen == null || win._seen.key != win._room.key || place >= win._seen.members.length)
-                return cut;
-            var whole:String = String(win._seen.members[place].name);
-            var head:String = cut.charAt(cut.length - 1) == RoomsLook.DOTS ? cut.substr(0, cut.length - 1) : cut;
-            return whole.substr(0, head.length) == head ? whole : cut;
         }
     }
 }
